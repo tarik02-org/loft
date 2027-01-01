@@ -3,7 +3,6 @@ import type { PluginId, PluginInfo, PluginState } from "@loft/domain/Plugin";
 import type { PluginManifest } from "@loft/domain/PluginBuild";
 import type { PluginSigner } from "@loft/domain/PluginSigner";
 import { neededBy } from "@loft/plugin/host/needed";
-import type { runPlugins } from "@loft/plugin/host/runPlugins";
 import type { ServerPlugin } from "@loft/plugin/server/ServerPlugin";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -92,10 +91,15 @@ export const makeInstalled = (own: ReadonlyArray<ServerPlugin>) => {
 };
 type Installed = ReturnType<typeof makeInstalled>;
 
-type Runner = Effect.Success<ReturnType<typeof runPlugins>>;
+interface PluginRunner<E> {
+  readonly infos: SubscriptionRef.SubscriptionRef<ReadonlyArray<PluginInfo>>;
+  readonly want: (ids: ReadonlySet<PluginId>, again?: PluginId) => Effect.Effect<void, E>;
+  readonly install: (plugin: ServerPlugin) => Effect.Effect<void, E>;
+  readonly remove: (id: PluginId) => Effect.Effect<void, E>;
+}
 
 /** Has those run that a person wants, each in the newest build that starts. */
-export const makeSettling = Effect.fn("makeSettling")(function* ({
+export const makeSettling = Effect.fn("makeSettling")(function* <E>({
   installed,
   builds,
   found,
@@ -111,7 +115,7 @@ export const makeSettling = Effect.fn("makeSettling")(function* ({
   readonly along: ReadonlyArray<PluginManifest>;
   readonly setups: Effect.Success<typeof makeSetups>;
   readonly agentsAt: (id: PluginId) => Effect.Effect<number>;
-  readonly runner: Pick<Runner, "infos" | "want" | "install" | "remove">;
+  readonly runner: PluginRunner<E>;
 }) {
   const store = yield* PluginStore;
   const { isStopping } = yield* Stopping;

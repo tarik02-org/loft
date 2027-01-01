@@ -1,9 +1,11 @@
-import { untrustedIn } from "@loft/domain/Environment";
+import { EnvironmentUnavailable, untrustedIn } from "@loft/domain/Environment";
 import type * as Environment from "@loft/domain/Environment";
 import { ask } from "@loft/plugin/host/ask";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
+import { queryClient } from "#/connection/client.ts";
 import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
 import { useChange } from "#/queries/change.ts";
@@ -40,7 +42,32 @@ export const folderToBegin = ({ id, folder = "~" }: Environment.Environment): Ef
       )
     : Effect.succeed(folder);
 
-const environmentStatus = (environmentId: Environment.EnvironmentId) => loft["environments.status"]({ environmentId });
+type Unreachable = ReadonlyArray<Environment.EnvironmentId>;
+const isUnavailable = Schema.is(EnvironmentUnavailable);
+
+/** Remember what the last operation told us. The sidebar must not probe hosts. */
+export const onHost = <A, E>(id: Environment.EnvironmentId, operation: Effect.Effect<A, E>) => {
+  const note = (down: boolean) =>
+    Effect.sync(() => {
+      queryClient.setQueryData<Unreachable>(KEYS.unreachable, (known = []) => {
+        if (known.includes(id) === down) {
+          return known;
+        }
+        return down ? [...known, id] : known.filter((one) => one !== id);
+      });
+    });
+
+  return operation.pipe(
+    Effect.tap(() => note(false)),
+    Effect.tapError((error) => (isUnavailable(error) ? note(error.reason === "Unreachable") : Effect.void)),
+  );
+};
+
+export const useUnreachableHosts = () =>
+  useQuery<Unreachable>({ queryKey: KEYS.unreachable, queryFn: skipToken }).data ?? [];
+
+const environmentStatus = (environmentId: Environment.EnvironmentId) =>
+  onHost(environmentId, loft["environments.status"]({ environmentId }));
 
 export const scanHostKey = (environmentId: Environment.EnvironmentId) =>
   ask(loft["environments.hostKey"]({ environmentId }));

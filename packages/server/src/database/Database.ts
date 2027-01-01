@@ -10,6 +10,7 @@ import { compareMigrations, NotAlone, runMigrations } from "@loft/database/migra
 import { rows } from "@loft/database/Store";
 import { postgresOptions } from "@loft/database/statements";
 import { unwatched } from "@loft/database/unwatched";
+import { runUpgrades } from "@loft/database/upgrades";
 import { isOwnBuild } from "@loft/domain/Update";
 
 import { CHANNEL, LEAVING } from "../changes/watchedTables.ts";
@@ -20,7 +21,7 @@ import { COPIES, copyBefore } from "./copyBefore.ts";
 import { dropOldCopies } from "./oldCopies.ts";
 import { clearLog, keepLogSmall, START_PARAMS } from "./pgliteLog.ts";
 import { keepRoom } from "./pgliteRoom.ts";
-import { resealLegacy } from "./resealLegacy.ts";
+import { resealLegacyUpgrade } from "./resealLegacy.ts";
 import { sameKey } from "./sameKey.ts";
 import { sameTables } from "./sameTables.ts";
 import Tables from "./migrations/0001_Tables.ts";
@@ -54,6 +55,13 @@ import SealedCalls from "./migrations/0028_SealedCalls.ts";
 import OldAppearance from "./migrations/0029_OldAppearance.ts";
 import MachineFromTemplate from "./migrations/0030_MachineFromTemplate.ts";
 import QueryIndexes from "./migrations/0031_QueryIndexes.ts";
+import AppliedUpgrades from "./migrations/0032_AppliedUpgrades.ts";
+import MachineCreations from "./migrations/0033_MachineCreations.ts";
+import PendingFailover from "./migrations/0034_PendingFailover.ts";
+import ProfileTargets from "./migrations/0035_ProfileTargets.ts";
+import InboxInstructions from "./migrations/0036_InboxInstructions.ts";
+import TurnFiles from "./migrations/0037_TurnFiles.ts";
+import SettingsPresets from "./migrations/0038_SettingsPresets.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -87,6 +95,13 @@ export const migrations = {
   "0029_OldAppearance": OldAppearance,
   "0030_MachineFromTemplate": MachineFromTemplate,
   "0031_QueryIndexes": QueryIndexes,
+  "0032_AppliedUpgrades": AppliedUpgrades,
+  "0033_MachineCreations": MachineCreations,
+  "0034_PendingFailover": PendingFailover,
+  "0035_ProfileTargets": ProfileTargets,
+  "0036_InboxInstructions": InboxInstructions,
+  "0037_TurnFiles": TurnFiles,
+  "0038_SettingsPresets": SettingsPresets,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */
@@ -108,6 +123,14 @@ const listeningTo = Effect.fnUntraced(function* (channel: string) {
 const listening = listeningTo(CHANNEL);
 /** Whether no server works on this database, for one that does not listen yet itself. */
 export const isAlone = Effect.map(listening, (count) => count === 0);
+/** Whether no other server works on this database, accounting for listeners this server holds itself. */
+export const isAloneBeside = (own: Effect.Effect<number>) =>
+  Effect.gen(function* () {
+    const before = yield* own;
+    const count = yield* listening;
+    const after = yield* own;
+    return count <= Math.min(before, after);
+  });
 /** For a server that stops: whether there is another one that does not. */
 export const hasAnother = Effect.gen(function* () {
   // Itself at least, which may not have said so yet.
@@ -135,6 +158,9 @@ const fits = Effect.flatMap(loftVersion, (version) =>
 
 const asSetting = rows(Schema.Struct({ value: Schema.String }));
 
+/** One-shot upgrade and cleanup tasks owned by Loft core, tracked in `applied_upgrades`. */
+export const coreUpgrades = [resealLegacyUpgrade] as const;
+
 /** With all tables, and sealed with this server's key. */
 const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>
   Layer.provideMerge(
@@ -148,7 +174,7 @@ const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>
               yield* migrate;
               yield* sql`SELECT set_config('lock_timeout', ${lockTimeout?.value ?? "0"}, true)`;
               yield* sameKey;
-              yield* resealLegacy;
+              yield* runUpgrades({ _tag: "Core" }, coreUpgrades, { isAlone });
             }),
           ),
         ),

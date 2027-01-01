@@ -15,7 +15,7 @@ const encodeThing = Schema.encodeSync(Schema.fromJsonString(Thing));
 const thing = (ref: InstanceRef): string => encodeThing({ _tag: "Equipment", ref });
 
 /** Whatever has settings. */
-export const PLACES = ["global_settings", "zones", "projects"] as const;
+export const PLACES = ["global_settings", "zones", "projects", "settings_presets"] as const;
 
 export const makeInstanceNames = Effect.fn("makeInstanceNames")(function* () {
   const sql = yield* SqlClient.SqlClient;

@@ -17,7 +17,7 @@ Choose **New project** on **Projects**, or **New project in it…** in a project
 
 **To move one into another**, drag it onto that in the sidebar, or choose **Move into a project…** in its menu. A thread that is alone moves the same way, and keeps its own files. It goes with everything inside. If its instructions, equipment, rights or zone would change, Loft shows that first. Otherwise a dragged project moves at once, and you can undo it.
 
-**Give it its own files…**, in a thread's menu, takes one of several threads out of the files they share. It's then a row of its own, below the project. Use it when a thread needs its own instructions, equipment or settings. Its history, link and place in a chat stay, and its subagents, events and automations come along. The files are copied. You can't undo it.
+**Make a project** in a thread's menu turns one of several threads into a project inside the current one. It gets its own row and a copy of the files. You can give it its own instructions, equipment and settings. The thread keeps its history, link and place in a chat. Its subagents, events and automations come along. If the agent or any subagent is working, it pauses after its current step and resumes in the new project. You can't undo this.
 
 ## Settings and instructions
 
@@ -25,13 +25,26 @@ Choose **Project settings** under the folder before the first tab, or in the pro
 
 - **General**: name, zone, where the project belongs, projects inside it and when threads settle.
 - **Where it works**: environments, folders, repositories and [credentials](keychain.md#for-one-project).
-- **Agents**: instructions, models, equipment and Glance.
-- **Permissions**: permission level, rules and approver instructions.
+- **Agents**: instructions, models and equipment.
+- **Plugins**: which tools and instructions agents get. To stop a plugin itself, choose **Settings → All plugins → Everywhere**.
+- **Thread view**, **Panels** and **Glance**: what threads show, where tabs open and what you see beside a thread.
+- **Permissions**: permission level, rules, the [Approver](permissions.md#be-asked-less) and its instructions.
 - **Work**: threads, events and what plugins add, such as automations and memory.
 
 The settings count for the project and all projects inside it. Its name, folders and environments are its own.
 
 Settings come from the widest place to the narrowest: everywhere, the zone, each parent, the project, the thread. The narrowest one wins. **Instructions** for agents add up instead. Each value says where it comes from.
+
+To share settings, open **Settings → General**. Choose **Everywhere** or the zone name at the top, then **New preset…**. Name the preset and choose zones, projects or **Everywhere**. It also applies to the projects inside those you choose.
+
+Choose a preset at the top to edit it on the usual settings pages. Changes are saved as you go. **Edit…** changes the name, mode, priority and where it applies. **Reset** leaves a setting out of the preset.
+
+Choose **Changed** to see just what you set in a preset, zone or project. You can search those settings too.
+
+- **Default** fills in what the chosen zone or project leaves out.
+- **Enforced** locks the settings in the preset, even in projects inside that place. Choose the name beside the lock to open that preset. Remove the place or switch to **Default** to get your own settings back.
+
+Higher priority wins between defaults at the same place, and between enforced presets wherever they apply. Choose different numbers if the order matters.
 
 ## Folders
 

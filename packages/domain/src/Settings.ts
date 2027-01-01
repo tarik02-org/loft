@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import type { Preset } from "./Preset.ts";
 import type { PluginId } from "./Plugin.ts";
 import { Levels, Mains } from "./Equipment.ts";
 import { LevelId, USUAL_LEVEL } from "./LevelId.ts";
@@ -7,11 +8,11 @@ import { CommitSettings } from "./CommitSettings.ts";
 import { FileSettings } from "./FileSettings.ts";
 import { Arrangement } from "./Glance.ts";
 import { wholeIn } from "./limits.ts";
-import { Effort, ModelId, partsOf } from "./Model.ts";
+import { Effort, ModelId, partsOf, Speed } from "./Model.ts";
 import { NotificationChoice } from "./NotificationChoice.ts";
 import { Limit, ModelSettings } from "./ModelSettings.ts";
 import { Panels } from "./Panels.ts";
-import { Chosen, chosenIn } from "./Profile.ts";
+import { Chosen, chosenIn, ProfileId } from "./Profile.ts";
 import { Restriction, Runner, Which } from "./Restriction.ts";
 import { MachineSettings, USUAL } from "./Retention.ts";
 import type { Retention } from "./Retention.ts";
@@ -28,6 +29,8 @@ const Remote = Schema.String.check(
   ),
 );
 
+export const NO_APPROVER = "nobody";
+
 /** A model that makes images, by its ID, which has a slash, or none at all. */
 export const NO_IMAGES = "nothing";
 export const ImageMaker = Schema.Union([Schema.Literal(NO_IMAGES), ModelId.check(Schema.isNonEmpty())]);
@@ -37,10 +40,20 @@ export type ImageMaker = typeof ImageMaker.Type;
 export const MOST_WAKES = 1000;
 export const WAKES = { min: 1, max: MOST_WAKES } as const;
 export const SETTLE_DAYS = { min: 0, max: 365 } as const;
+export const FAILOVER_DELAY_SECONDS = { min: 0, max: 3600 } as const;
 export const STARTED_AT_ONCE = { min: 1, max: 100 } as const;
 
 export const Unanswered = Schema.Literals(["goOn", "wait"]);
 export type Unanswered = typeof Unanswered.Type;
+
+export const Failover = Schema.Struct({
+  /** In order. An empty list turns off profiles from the places above. */
+  profiles: Schema.optionalKey(Schema.UniqueArray(ProfileId.check(Schema.isNonEmpty()))),
+  allowHarnessSwitch: Schema.optionalKey(Schema.Boolean),
+  maxFailoversPerTurn: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  delaySeconds: Schema.optionalKey(wholeIn(FAILOVER_DELAY_SECONDS)),
+});
+export type Failover = typeof Failover.Type;
 
 /** What one place says about how agents work, and how their threads are shown. What it leaves out comes from the places above it. */
 export const Settings = Schema.Struct({
@@ -50,12 +63,14 @@ export const Settings = Schema.Struct({
   model: Schema.optionalKey(Chosen),
   /** Of a model; a profile has its own. */
   effort: Schema.optionalKey(Effort),
+  speed: Schema.optionalKey(Speed),
   /** What subagents use when their agent does not say. */
   subagentModel: Schema.optionalKey(Chosen),
   /** What models are asked beside the conversations, for small things such as the title of a thread. */
   smallModel: Schema.optionalKey(Chosen),
   /** What makes images where an agent wants one. Without it, `imageModels.ts` says which. */
   imageModel: Schema.optionalKey(ImageMaker),
+  failover: Schema.optionalKey(Failover),
   /** How a conversation is handed over to another engine: the ID of a way, see `Handover.ts`. */
   handover: Schema.optionalKey(Schema.NonEmptyString),
   /** What is set of ways, by their IDs. Their plugins read it. */
@@ -107,17 +122,10 @@ export const Settings = Schema.Struct({
   template: Schema.optionalKey(TemplateId),
   /** What the work is about. Agents are told of them, and nothing is cloned by itself. */
   repositories: Schema.optionalKey(Schema.Array(Remote)),
-  /** Only what is said for everywhere counts. */
-  files: Schema.optionalKey(FileSettings),
-  /** Of Loft itself, so only what is said for everywhere counts too. */
-  updates: Schema.optionalKey(UpdateSettings),
-  /**
-   * The plugin that decides before the person is asked, by its ID, or `nobody`. The first that there is without it. Only
-   * what is said for everywhere counts.
-   */
+  /** The plugin that decides before the person is asked, by its ID, or `nobody`. The first there is without it. */
   approver: Schema.optionalKey(Schema.String),
   /**
-   * What it may allow, and what it has to ask about, in the person's own words. Unlike `approver` each place has its own.
+   * What it may allow, and what it has to ask about, in the person's own words.
    * Agents must never get a way to change it: it gives leave.
    */
   approverInstructions: Schema.optionalKey(Schema.NonEmptyString),
@@ -126,7 +134,7 @@ export const Settings = Schema.Struct({
    * something else, or it waits for as long as it takes. Neither of them allows anything.
    */
   unanswered: Schema.optionalKey(Unanswered),
-  /** What of an agent's work threads show: `docs/internals/interface.md`. Only what is said for everywhere counts. */
+  /** What of an agent's work threads show: `docs/internals/interface.md`. */
   view: Schema.optionalKey(SaidView),
   /** How the blocks beside a thread are arranged: `docs/internals/interface.md`. */
   glance: Schema.optionalKey(Arrangement),
@@ -135,6 +143,22 @@ export const Settings = Schema.Struct({
 });
 export type Settings = typeof Settings.Type;
 
+/** A write must not silently drop fields. Old project and zone rows are read with `Settings` instead. */
+export const onlyGlobal = {
+  files: Schema.optionalKey(Schema.Never),
+  updates: Schema.optionalKey(Schema.Never),
+};
+export const PlaceSettings = Schema.Struct({ ...Settings.fields, ...onlyGlobal }).pipe(Schema.decodeTo(Settings));
+export type PlaceSettings = typeof PlaceSettings.Type;
+
+/** Everywhere also holds settings of Loft itself. These never enter the cascade. */
+export const GlobalSettings = Schema.Struct({
+  ...Settings.fields,
+  files: Schema.optionalKey(FileSettings),
+  updates: Schema.optionalKey(UpdateSettings),
+});
+export type GlobalSettings = typeof GlobalSettings.Type;
+
 /**
  * What one thread may say for itself. Another setting is a field here once all who ask for it know the thread, and so ask
  * `Projects.settingsOf`: to those that know only the project a thread says nothing.
@@ -142,6 +166,7 @@ export type Settings = typeof Settings.Type;
 export const ThreadSettings = Schema.Struct({
   eventWakesPerMinute: Settings.fields.eventWakesPerMinute,
   eventWakesPerHour: Settings.fields.eventWakesPerHour,
+  isQuiet: Settings.fields.isQuiet,
 });
 export type ThreadSettings = typeof ThreadSettings.Type;
 
@@ -155,24 +180,26 @@ export type Lasting = typeof Lasting.Type;
 
 /** The place that says something. */
 export const Source = Schema.Struct({
-  kind: Schema.Literals(["global", "zone", "project", "policy", "thread"]),
+  kind: Schema.Literals(["global", "zone", "project", "policy", "thread", "preset"]),
+  enforced: Schema.optionalKey(Schema.Boolean),
   /** Projects may be called alike. There is none for everywhere. */
   id: Schema.NullOr(Schema.String),
   name: Schema.String,
 });
 export type Source = typeof Source.Type;
-export const sourceName = ({ kind, name }: Source): string => (kind === "global" ? "Everywhere" : `${kind} ${name}`);
+export const sourceName = ({ kind, name }: Source): string =>
+  kind === "global" ? "Everywhere" : kind === "preset" ? `preset “${name}”` : `${kind} ${name}`;
 
 export interface Layer {
   readonly source: Source;
-  readonly settings: Settings;
+  readonly settings: PlaceSettings;
 }
 
 /** A place that has settings. */
 interface Place {
   readonly id: string;
   readonly name: string;
-  readonly settings: Settings;
+  readonly settings: PlaceSettings;
 }
 
 /**
@@ -180,19 +207,55 @@ interface Place {
  * see `lineTo`.
  */
 export function layersOf(
-  global: Settings,
+  { files: _files, updates: _updates, ...global }: GlobalSettings,
   zone: Place | undefined,
   projects: ReadonlyArray<Place>,
+  presets: ReadonlyArray<Preset> = [],
 ): ReadonlyArray<Layer> {
   const placed = (kind: "zone" | "project", { id, name, settings }: Place): Layer => ({
     source: { kind, id, name },
     settings,
   });
-  return [
+  const places: Layer[] = [
     { source: { kind: "global", id: null, name: "Everywhere" }, settings: global },
     ...(zone === undefined ? [] : [placed("zone", zone)]),
     ...projects.map((project) => placed("project", project)),
   ];
+  if (presets.length === 0) {
+    return places;
+  }
+
+  const defaults = new Map<number, Layer[]>();
+  const enforced: Layer[] = [];
+  const ordered = presets.toSorted((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const { id, name, mode, holds, settings } of ordered) {
+    // An attachment inside another applies just once, even for instructions.
+    const index = places.findLastIndex(({ source }) =>
+      holds.some((hold) => {
+        switch (hold._tag) {
+          case "Everywhere":
+            return source.kind === "global";
+          case "Zone":
+            return source.kind === "zone" && source.id === hold.zoneId;
+          case "Project":
+            return source.kind === "project" && source.id === hold.projectId;
+        }
+      }),
+    );
+    if (index < 0) {
+      continue;
+    }
+
+    const source = { kind: "preset", id, name } as const;
+    if (mode === "enforced") {
+      enforced.push({ source: { ...source, enforced: true }, settings });
+    } else {
+      const at = defaults.get(index) ?? [];
+      at.push({ source, settings });
+      defaults.set(index, at);
+    }
+  }
+  return places.flatMap((place, index) => (defaults.get(index) ?? []).concat(place)).concat(enforced);
 }
 
 /** What a thread says itself, behind all of `layersOf`: it is the narrowest place. All but its level is only for a while. */
@@ -218,8 +281,15 @@ export interface Said<A> {
   readonly value: A;
 }
 
-/** The last place that says something wins. */
-const replacing = <A>(said: ReadonlyArray<Said<A>>): Said<A> | undefined => said.at(-1);
+/** A thread can speak after the places, but not over an enforced setting. */
+const replacing = <A>(said: ReadonlyArray<Said<A>>): Said<A> | undefined =>
+  said.findLast(({ source }) => source.enforced) ?? said.at(-1);
+
+/** With enforced instructions, a local text must not contradict or grant more than the preset. */
+const instructionsIn = (said: ReadonlyArray<Said<string>>) => {
+  const enforced = said.filter(({ source }) => source.enforced);
+  return enforced.length === 0 ? said : enforced;
+};
 
 /** Every place counts. */
 const adding = <A>(said: ReadonlyArray<Said<A>>): ReadonlyArray<Said<A>> => said;
@@ -230,6 +300,45 @@ export const byName = <A>(said: ReadonlyArray<Said<Readonly<Record<string, A>>>>
     said.flatMap(({ source, value }) => Object.entries(value).map(([name, one]) => [name, { source, value: one }])),
   );
 
+/** A picker is a single choice, including when its options are left at their defaults. */
+export const PICKERS = {
+  model: ["model", "effort", "speed"],
+  handover: ["handover", "handoverOptions"],
+  settle: ["settleWhenDone", "settleDoneAfterHours"],
+} as const satisfies Record<string, ReadonlyArray<keyof Settings>>;
+
+/** Older places could store only part of a choice. Fill in the missing part from below. */
+function picker<K extends keyof Settings>(layers: ReadonlyArray<Layer>, keys: readonly [K, ...K[]]) {
+  const [first, ...others] = keys;
+  let from: Source | undefined;
+  let values: Settings = {};
+  for (const { source, settings } of layers) {
+    if (!keys.some((key) => settings[key] !== undefined) || (from?.enforced && !source.enforced)) {
+      continue;
+    }
+    const primary = settings[first];
+    const complete =
+      primary !== undefined &&
+      (source.kind === "preset" ||
+        typeof primary === "object" ||
+        primary === false ||
+        others.some((key) => settings[key] !== undefined));
+    if (complete) {
+      values = settings;
+    } else {
+      // A paid speed belongs to one model only, even when reading an older model-only row.
+      const { speed: _speed, ...lower } = values;
+      values = { ...(settings.model !== undefined && settings.model !== values.model ? lower : values), ...settings };
+    }
+    from = source;
+  }
+  const at = <Name extends K>(key: Name): Said<NonNullable<Settings[Name]>> | undefined => {
+    const value = values[key];
+    return value === undefined || from === undefined ? undefined : { source: from, value };
+  };
+  return { source: from, at };
+}
+
 /** What the layers say together. A new setting is a field above and its rule here. */
 export function resolve(layers: ReadonlyArray<Layer>) {
   const said = <Key extends keyof Settings>(key: Key): ReadonlyArray<Said<NonNullable<Settings[Key]>>> =>
@@ -237,15 +346,41 @@ export function resolve(layers: ReadonlyArray<Layer>) {
       const value = settings[key];
       return value === undefined ? [] : [{ source, value }];
     });
+
+  const model = picker(layers, PICKERS.model);
+  const handover = picker(layers, PICKERS.handover);
+  const options = handover.at("handoverOptions");
+  const settle = picker(layers, PICKERS.settle);
+  const backups = said("failover");
+  const last = <K extends keyof Failover>(key: K): Said<NonNullable<Failover[K]>> | undefined => {
+    const place = backups.findLast(({ value }) => value[key] !== undefined);
+    const value = place?.value[key];
+    return place === undefined || value === undefined ? undefined : { source: place.source, value };
+  };
+  const failoverFrom = {
+    profiles: last("profiles"),
+    allowHarnessSwitch: last("allowHarnessSwitch"),
+    maxFailoversPerTurn: last("maxFailoversPerTurn"),
+    delaySeconds: last("delaySeconds"),
+  };
+  const failover: Required<Failover> = {
+    profiles: failoverFrom.profiles?.value ?? [],
+    allowHarnessSwitch: failoverFrom.allowHarnessSwitch?.value ?? false,
+    maxFailoversPerTurn: failoverFrom.maxFailoversPerTurn?.value ?? 2,
+    delaySeconds: failoverFrom.delaySeconds?.value ?? 0,
+  };
+
   const values = {
-    instructions: adding(said("instructions")),
-    model: replacing(said("model")),
-    effort: replacing(said("effort")),
+    instructions: instructionsIn(said("instructions")),
+    model: model.at("model"),
+    effort: model.at("effort"),
+    speed: model.at("speed"),
     subagentModel: replacing(said("subagentModel")),
     smallModel: replacing(said("smallModel")),
     imageModel: replacing(said("imageModel")),
-    handover: replacing(said("handover")),
-    handoverOptions: byName(said("handoverOptions")),
+    failover,
+    handover: handover.at("handover"),
+    handoverOptions: byName(options === undefined ? [] : [options]),
     providers: byName(said("providers")),
     // Place before place: what a narrower one says of a family counts before what a wider one says of a model.
     engines: adding(said("engines")),
@@ -255,8 +390,8 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     plugins: byName(said("plugins")),
     pluginOptions: byName(said("pluginOptions")),
     settleAfterDays: replacing(said("settleAfterDays")),
-    settleWhenDone: replacing(said("settleWhenDone")),
-    settleDoneAfterHours: replacing(said("settleDoneAfterHours")),
+    settleWhenDone: settle.at("settleWhenDone"),
+    settleDoneAfterHours: settle.at("settleDoneAfterHours"),
     level: replacing(said("level")),
     commits: byName(said("commits")),
     // Place before place: what one says of a kind counts before what a wider one says of an instance. See `levelOf`.
@@ -270,10 +405,8 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     machines: byName(said("machines")),
     template: replacing(said("template")),
     repositories: adding(said("repositories")),
-    files: byName(said("files")),
-    updates: byName(said("updates")),
     approver: replacing(said("approver")),
-    approverInstructions: adding(said("approverInstructions")),
+    approverInstructions: instructionsIn(said("approverInstructions")),
     unanswered: replacing(said("unanswered")),
     view: replacing(said("view")),
     glance: replacing(said("glance")),
@@ -281,11 +414,33 @@ export function resolve(layers: ReadonlyArray<Layer>) {
   } satisfies Record<keyof Settings, unknown>;
   return {
     ...values,
+    failoverFrom,
+    pickerFrom: { model: model.source, handover: handover.source, settle: settle.source },
     /** The zone that this is in; none for what holds everywhere. */
     zone: layers.find(({ source }) => source.kind === "zone")?.source,
   };
 }
 export type Resolved = ReturnType<typeof resolve>;
+
+/** What applies even without a zone or project. */
+export const everywhere = ({
+  settings,
+  presets,
+}: {
+  readonly settings: GlobalSettings;
+  readonly presets: ReadonlyArray<Preset>;
+}): Resolved => resolve(layersOf(settings, undefined, [], presets));
+
+/** A profile has its own choices. Fallback models must not borrow another model's options. */
+export function defaultChoice(settings: Resolved, model: Chosen, own: Settings = {}) {
+  if (typeof model !== "string" || (model !== settings.model?.value && model !== own.model)) {
+    return { model, effort: null };
+  }
+  const complete = own.model !== undefined && (own.effort !== undefined || own.speed !== undefined);
+  const effort = own.effort ?? (complete ? null : (settings.effort?.value ?? null));
+  const speed = own.speed ?? (complete || model !== settings.model?.value ? undefined : settings.speed?.value);
+  return { model, effort, ...(speed === undefined ? {} : { speed }) };
+}
 
 /** Whether threads may use a model. A provider nobody spoke of is open to all. */
 export const allowsModel = ({ providers }: Pick<Resolved, "providers">, model: ModelId): boolean =>

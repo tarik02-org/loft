@@ -11,7 +11,7 @@ import type { Around } from "#/timeline/surroundings.ts";
 import { withQuiet } from "#/timeline/quiet.ts";
 import type { QuietTurn } from "#/timeline/quiet.ts";
 import type { Row, TimelineInput } from "#/timeline/row.ts";
-import { turnRows } from "#/timeline/rows.ts";
+import { turnRows, withoutAdjacentOutcomes } from "#/timeline/rows.ts";
 import type { LoadedTurn } from "#/thread/threadView.ts";
 import * as RowId from "#/timeline/rowId.ts";
 
@@ -61,7 +61,7 @@ export function timelineRows(input: TimelineInput, some: ReadonlyArray<Thread.Tu
   // A quiet one is behind what stands in the turns before it.
   return some !== input.turns && rows.some(({ kind }) => kind === "quiet")
     ? timelineRows(input)
-    : withQuiet(rows, input.expanded, input.look.view.hasEvents);
+    : withoutAdjacentOutcomes(withQuiet(rows, input.expanded, input.look.view.hasEvents));
 }
 
 const isEach = Arr.makeEquivalence(Equivalence.strictEqual<unknown>());
@@ -153,11 +153,13 @@ export function makeTimeline() {
       next.set(key, { turn, isLatest, live, around: beside, look: input.look, asked, called, rows });
     }
     drawn = next;
-    const rows = withQuiet(
-      withGaps(input, input.turns, (turn) => next.get(keyOf(turn))?.rows ?? []),
-      input.expanded,
-      input.look.view.hasEvents,
-    ).map((row) => (row.kind === "news" ? replaceEqualDeep(news.get(row.id), row) : row));
+    const rows = withoutAdjacentOutcomes(
+      withQuiet(
+        withGaps(input, input.turns, (turn) => next.get(keyOf(turn))?.rows ?? []),
+        input.expanded,
+        input.look.view.hasEvents,
+      ).map((row) => (row.kind === "news" ? replaceEqualDeep(news.get(row.id), row) : row)),
+    );
     news = new Map(rows.flatMap((row) => (row.kind === "news" ? [[row.id, row]] : [])));
     return rows;
   };

@@ -34,6 +34,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   zones: { zones: [] },
   environments: { environments: [], environment_zones: [] },
   settings: { global_settings: [] },
+  presets: { settings_presets: ["created_at", "updated_at"], settings_preset_places: [] },
   // With levels, with what is said of tools where they are set up, and with what others may ask for.
   policies: { policies: [], policy_places: [], tool_words: [], may_ask: [], tagged: [] },
   providers: {
@@ -96,7 +97,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   // Those of the same table that a person opened: see `SHELLS`.
   shells: {},
   // Whoever works in one writes `last_active_at` every few seconds. It only puts off when that one goes to sleep.
-  machines: { machines: ["worker", "worker_until", "away_since", "last_active_at"] },
+  machines: { machine_creations: [], machines: ["worker", "worker_until", "away_since", "last_active_at"] },
   // Which of them are there is in the memory of the process.
   computers: { computers: ["seen_at"], ticket_uses: [] },
   machineTemplates: { machine_templates: [], machine_template_zones: [] },

@@ -28,12 +28,16 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 **Nobody answers in time:** [the agent goes on](#when-nobody-answers), and nothing is allowed by that.
 
-**An approver** is asked before the person, but not about what a hard rule or the level asks, and never while somebody else has a hand in the work. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words that it is about, and whose those are. It never sees what tools or pages said. What others said in threads gets to it only [where a request goes by that](#what-a-request-goes-by), and never as leave.
+**An approver** is asked before the person, but not about what a hard rule or the level asks. Where the work is the person's alone, it goes by their words. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words that it is about, and whose those are. It never sees what tools or pages said. What others said in threads gets to it only [where a request goes by that](#what-a-request-goes-by), and never as leave.
+
+**Which approver** (`access/ApprovingLive.ts`) goes by the nearest choice: the project, its parents, the zone, then everywhere. Without a choice Loft asks the first one registered. `nobody` and a missing plugin both leave it to the person. All projects in `Threads.workFrom` must agree on one approver, also for [what others may ask for](#what-others-may-ask-for).
+
+For the person's own work, every project that `stepsBack` follows must agree too. That includes work passed to an existing thread with `tell_thread`, reminders and the places that [quoted words](#what-a-request-goes-by) come from. Otherwise an agent could choose another approver by passing the work on.
 
 **What the person has set for it** (`approverInstructions`, everywhere, for a zone or a project) comes before all that was said, as steps of their own. It is their own word, so a yes can go by it each time anew. It changes nothing of what an approver is asked about.
 
 - What they say in the work counts before it, and the nearer place before the wider one. That is for the approver to weigh.
-- The server checks one thing: if the work was begun from another project, a yes goes only by what holds in all of these. What the others say can only hold it back. Otherwise an agent could look for a project where more is allowed.
+- The server checks one thing: a yes goes only by instructions that hold in all the projects that must agree on the approver. What the others say can only hold it back. Otherwise an agent could look for a project where more is allowed.
 - Agents have no way to change settings, and must not get one for this.
 - The answer keeps the place, so the row in the thread leads to the field.
 

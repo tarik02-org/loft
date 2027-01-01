@@ -1,5 +1,6 @@
 import type { EngineSessionId } from "@loft/domain/Engine";
 import type { BranchId, ThreadId } from "@loft/domain/Thread";
+import { INSTRUCTIONS_CONTEXT_ID } from "@loft/domain/ThreadContext";
 import { expect, layer } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -7,7 +8,7 @@ import type * as Layer from "effect/Layer";
 
 import type { ContextQueries } from "../../../src/context/ContextsLive.ts";
 import type { SaidAt } from "../../../src/context/ContextStoreTest.ts";
-import { LOFT } from "../../../src/context/part.ts";
+import { INSTRUCTIONS_ORDER, INSTRUCTIONS_PREFIX, LOFT } from "../../../src/context/part.ts";
 import type { Part } from "../../../src/context/part.ts";
 
 export interface Conversation {
@@ -81,6 +82,23 @@ export const contextStoreContract = <E, R>(
         expect(yield* store.text(sessionId, "instructions", "a/notes")).toBeUndefined();
         expect(yield* store.text(sessionId, "message", "m/more")).toBeUndefined();
         expect((yield* store.all).filter((one) => one.sessionId === sessionId)).toHaveLength(4);
+      }),
+    );
+
+    it.effect("reads back custom instruction parts from a session prompt, or undefined before instructed", () =>
+      Effect.gen(function* () {
+        const { store, sessionId } = yield* begin;
+        expect(yield* store.instructions(sessionId)).toBeUndefined();
+
+        yield* store.replace(sessionId, "instructions", [partOf("loft/basics")]);
+        expect(yield* store.instructions(sessionId)).toEqual([]);
+
+        const order = partOf(INSTRUCTIONS_ORDER, "Widest first.");
+        const global = partOf(`${INSTRUCTIONS_PREFIX}global`, "# Instructions: for everything\n\nBe kind.");
+        const project = partOf(`${INSTRUCTIONS_PREFIX}project/p1`, "# Instructions: project App\n\nBe brief.");
+        yield* store.replace(sessionId, "instructions", [partOf("loft/basics"), order, global, project]);
+
+        expect(yield* store.instructions(sessionId)).toEqual([order, global, project]);
       }),
     );
 
@@ -285,6 +303,37 @@ export const contextStoreContract = <E, R>(
           id: messageId,
         });
         expect(yield* store.messageAt(thread.id, thread.branchId, answer)).toMatchObject({ before: first, id: null });
+      }),
+    );
+
+    it.effect("reads just the knowledge of one part across compaction", () =>
+      Effect.gen(function* () {
+        const { store, ground, thread, sessionId } = yield* begin;
+        const pos1 = yield* ground.says(thread, { kind: "User" });
+        yield* store.tell(
+          sessionId,
+          news({
+            told: [
+              {
+                id: INSTRUCTIONS_CONTEXT_ID,
+                source: LOFT,
+                title: "Instructions",
+                text: "# Instructions\n\nRule 1.",
+                known: [{ kind: "project", id: "p", value: "Rule 1." }],
+              },
+              { id: "other/part", source: LOFT, title: "Other", text: "Unrelated text", known: { v: 1 } },
+            ],
+          }),
+        );
+
+        expect(yield* store.knownPart(sessionId, INSTRUCTIONS_CONTEXT_ID, 0)).toEqual({
+          known: [{ kind: "project", id: "p", value: "Rule 1." }],
+          isSummedUp: false,
+        });
+        expect(yield* store.knownPart(sessionId, INSTRUCTIONS_CONTEXT_ID, pos1 + 1)).toEqual({
+          known: [{ kind: "project", id: "p", value: "Rule 1." }],
+          isSummedUp: true,
+        });
       }),
     );
   });

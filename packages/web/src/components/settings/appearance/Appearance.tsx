@@ -1,7 +1,7 @@
 import { builtIn } from "@loft/client/appearance/builtInThemes";
 import { themeOf } from "@loft/client/appearance/themes";
 import type { NamedTheme } from "@loft/client/appearance/themes";
-import { GLANCE } from "@loft/domain/Glance";
+import { GLANCE, isUsual as isUsualGlance } from "@loft/domain/Glance";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { PALETTE_RANGES, ROLES, SHAPE_RANGES } from "@loft/domain/Theme";
@@ -16,7 +16,7 @@ import { Button } from "@loft/ui/button";
 import { Note, Problem } from "@loft/ui/notes";
 import { saidOnPage } from "@loft/ui/saidOnPage";
 import { Select } from "@loft/ui/select";
-import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { Override, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { Switch } from "@loft/ui/switch";
 import { accentFor, readingsOf, wordsOf } from "@loft/ui/themeProperties";
@@ -32,7 +32,9 @@ import { appearance, useAppearance } from "#/appearance/appearance.ts";
 import { useCommandColors } from "#/appearance/commandColors.ts";
 import { closesLeft } from "#/appearance/worn.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { ArrangeList } from "#/components/glance/ArrangeList.tsx";
+import { OnlyEverywhere, SameInAllZones } from "#/components/settings/place.tsx";
+import { useWholeSetting } from "#/components/settings/useWholeSetting.tsx";
+import { BlockChoices } from "#/components/glance/ArrangeList.tsx";
 import { RowSettings } from "#/components/settings/appearance/RowSettings.tsx";
 import { ThemeList, themesOf } from "#/components/settings/appearance/ThemeList.tsx";
 
@@ -106,18 +108,23 @@ function Appearance() {
 
   return (
     <>
-      <Problem
-        error={isBehind ? { message: "Not saved yet: Loft's server isn't responding. Loft keeps trying." } : null}
-      />
-      <Worn now={now} />
+      <OnlyEverywhere>
+        <Problem
+          error={isBehind ? { message: "Not saved yet: Loft's server isn't responding. Loft keeps trying." } : null}
+        />
+        <Worn now={now} />
+      </OnlyEverywhere>
+      <GlanceSettings />
+      <SameInAllZones what="Themes and rows" />
+      <OnlyEverywhere>
+        <SettingsSection {...PARTS.rows}>
+          <RowSettings />
+        </SettingsSection>
 
-      <SettingsSection {...PARTS.rows}>
-        <RowSettings />
-      </SettingsSection>
-
-      <Values now={now} mode={mode} />
-      {!isSearched && <span ref={showsApp} hidden data-shows-app="" />}
-      <ThemeList part={PARTS.themes} now={now} />
+        <Values now={now} mode={mode} />
+        {!isSearched && <span ref={showsApp} hidden data-shows-app="" />}
+        <ThemeList part={PARTS.themes} now={now} />
+      </OnlyEverywhere>
     </>
   );
 }
@@ -253,11 +260,6 @@ function Worn({ now }: { readonly now: State }) {
         {...PARTS.commands}
         control={<Switch aria-label={PARTS.commands.title} checked={colored} onCheckedChange={setColored} />}
       />
-      <Group part={PARTS.glance}>
-        <div className="max-w-80">
-          <ArrangeList />
-        </div>
-      </Group>
     </SettingsSection>
   );
 }
@@ -717,8 +719,38 @@ const Many = ({ of, now, usual, readings, says, onChange, onReset }: ManyProps) 
   </>
 );
 
+function GlanceSettings() {
+  const { value, from, say, canOmitDefault, isChanged, action, problem } = useWholeSetting("glance", GLANCE);
+
+  return (
+    <>
+      <Problem error={problem} />
+      <SettingsSection {...PARTS.glance} isChanged={isChanged} action={action}>
+        <Override from={from}>
+          <div className="max-w-80 p-2">
+            <BlockChoices
+              arrangement={value}
+              change={(glance) => say(canOmitDefault && isUsualGlance(glance) ? undefined : glance)}
+            />
+          </div>
+        </Override>
+      </SettingsSection>
+    </>
+  );
+}
+
+export const glancePage: OwnPage = {
+  name: "appearance",
+  title: GLANCE,
+  isByPlace: true,
+  icon: PaletteIcon,
+  parts: [PARTS.glance],
+  body: GlanceSettings,
+};
+
 export const appearancePage: OwnPage = {
   name: "appearance",
+  isByPlace: true,
   title: "Appearance",
   icon: PaletteIcon,
   words: "theme colors dark mode font look design style customize",

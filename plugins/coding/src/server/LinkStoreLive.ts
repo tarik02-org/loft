@@ -47,7 +47,7 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
   )`;
   const found = (condition: Statement.Fragment) => sql`
     SELECT id::text, thread_id::text AS "threadId", by, address, note, watched AS "isWatched", glance, seen, mark, problem,
-      is_own AS "isOwn",
+      is_own AS "isOwn", watch_events AS "on",
       ${millisOf(sql, "looked_at")} AS "lookedAt", ${millisOf(sql, "ended_at")} AS "endedAt",
       ${refOf} AS ref
     FROM plugin_coding.links WHERE ${condition} ORDER BY created_at, number
@@ -65,12 +65,12 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
           FROM json_to_recordset(${JsonText.of(spoken)}::text::json) AS s(address text, repository text, kind text, number integer)
         )
       )`),
-    watched: (threads) =>
+    watched: (threads, scripts = []) =>
       sql`
         SELECT id::text, thread_id::text AS "threadId", ${refOf} AS ref,
           ${millisOf(sql, sql`coalesce(watched_at, created_at)`)} AS since
         FROM plugin_coding.links
-        WHERE watched AND NOT hidden
+        WHERE (watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT hidden
           AND ${threads === undefined ? sql`true` : sql`thread_id = ANY(${uuids(threads)}::text[]::uuid[])`}
         ORDER BY created_at, number
       `.pipe(asWatched),
@@ -87,11 +87,11 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
       WHERE l.kind = 'pull' AND NOT l.hidden ORDER BY l.created_at, l.number
     `.pipe(asPulls),
     withAccount: (ref) => shown(isOf(ref)),
-    due: ({ at, isShown, resting, putAway, pace: { watched, shown: others, quiet } }) => {
+    due: ({ at, isShown, scripts = [], resting, putAway, pace: { watched, shown: others, quiet } }) => {
       const [rarely, less] = quiet;
       const isAmong = (ids: Iterable<ThreadId>) => sql`thread_id = ANY(${uuids([...ids])}::text[]::uuid[])`;
       const settled = [...putAway].flatMap(([id, by]) => (by === "project" ? [id] : []));
-      const isWaited = sql`(watched AND NOT ${isAmong(putAway.keys())})`;
+      const isWaited = sql`((watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT ${isAmong(putAway.keys())})`;
       return shown(sql`
         (${isWaited} OR (
           ${isOpen} AND ${isShown}::boolean AND (NOT ${isAmong(settled)} OR looked_at IS NULL OR looked_at < stirred_at)
@@ -198,12 +198,12 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
       yield* sql`UPDATE plugin_coding.links SET glance = NULL, seen = NULL, mark = NULL WHERE ${isMeant(of)}`;
     }),
     hide: Effect.fn("LinkStore.hide")(function* (id) {
-      yield* sql`UPDATE plugin_coding.links SET hidden = true, watched = false WHERE id = ${uuid(id)}`;
+      yield* sql`UPDATE plugin_coding.links SET hidden = true, watched = false, seen = seen - 'passive' WHERE id = ${uuid(id)}`;
     }),
-    watch: Effect.fn("LinkStore.watch")(function* (id, isWatched, note) {
+    watch: Effect.fn("LinkStore.watch")(function* (id, isWatched, note, on) {
       yield* sql`
         UPDATE plugin_coding.links SET watched = ${isWatched}::boolean AND ${isOpen}, note = ${note ?? null},
-          watched_at = ${yield* now}
+          watch_events = ${on === undefined ? null : JsonText.of(on)}::text::jsonb, watched_at = ${yield* now}
         WHERE id = ${uuid(id)}
       `;
     }),

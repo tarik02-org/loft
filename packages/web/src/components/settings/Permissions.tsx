@@ -1,4 +1,3 @@
-import { useGeneralSettings } from "@loft/client/queries/settings";
 import { useGivenSecrets, useTakeSecretBack } from "@loft/client/queries/credentials";
 import { useBringThreads } from "@loft/client/queries/broughtThreads";
 import {
@@ -26,8 +25,7 @@ import { Badge } from "@loft/ui/badge";
 import { Button } from "@loft/ui/button";
 import { useFirstRows } from "@loft/ui/firstRows";
 import { Empty, Problem, State } from "@loft/ui/notes";
-import { Select } from "@loft/ui/select";
-import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { OpenSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { useNow } from "@loft/ui/useNow";
 import * as Elapsed from "@loft/utils/Elapsed";
@@ -37,28 +35,26 @@ import { useContext } from "react";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { LevelRow } from "#/components/levels/LevelRow.tsx";
-import { ApproverInstructions, PART as INSTRUCTIONS } from "#/components/permissions/ApproverInstructions.tsx";
+import { PART as INSTRUCTIONS } from "#/components/permissions/ApproverInstructions.tsx";
+import { ApproverSettings, PART as APPROVER } from "#/components/permissions/ApproverSettings.tsx";
 import { Levels } from "#/components/permissions/Levels.tsx";
 import { calledIn, MayAskList } from "#/components/permissions/MayAskFor.tsx";
 import { BASIC_POLICY, Policies } from "#/components/permissions/Policies.tsx";
 import { PART as UNANSWERED, UnansweredRow } from "#/components/permissions/UnansweredRow.tsx";
-import { NOBODY, useApprovers, useHasApprover } from "#/components/permissions/useApprovers.ts";
+import { useApprovers } from "#/components/permissions/useApprovers.ts";
 import { usePlaceNames } from "#/components/permissions/usePlaceNames.ts";
 import {
   OnlyEverywhere,
   PlaceContext,
+  useChoicesOnly,
   SameInAllZones,
   useChosenPlace,
   usePlaceSettings,
 } from "#/components/settings/place.tsx";
+import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { calledServer } from "@loft/client/connection/serverTitles";
 
 const PARTS = settingsParts({
-  approver: {
-    title: "Approver",
-    description: "Approves what your own messages ask for.",
-    words: "before you are asked automatic approval small model decides automatic allow nobody",
-  },
   level: {
     title: "Levels",
     description: "Each thread has one.",
@@ -88,14 +84,18 @@ const PARTS = settingsParts({
 
 /** What agents may do: by the level of a thread, by policies, and because a person once said so. */
 function Permissions() {
+  const openSource = useOpenSource("permissions");
   const zone = useChosenPlace(useContext(PlaceContext));
-  const hasApprovers = useApprovers().length > 0;
+  if (useChoicesOnly()) {
+    return <Usual hasLevel />;
+  }
   return (
     <>
       <Usual hasLevel={zone !== undefined} />
       <OnlyEverywhere>
-        <ApproverRow />
-        <Levels part={PARTS.level} />
+        <OpenSource value={(source) => openSource(source, PARTS.level.id)}>
+          <Levels part={PARTS.level} />
+        </OpenSource>
       </OnlyEverywhere>
       <Policies part={PARTS.policies} zone={zone} />
       <ByHandList zoneId={zone?.id} />
@@ -103,45 +103,7 @@ function Permissions() {
         <MayAskList part={PARTS.mayAsk} />
       </OnlyEverywhere>
       <GivenList zoneId={zone?.id} />
-      <SameInAllZones what={hasApprovers ? "Approver and levels" : "Levels"} />
-    </>
-  );
-}
-
-function ApproverRow() {
-  const kept = useSettings().approverInstructions;
-  const { shown, change, changed, problem } = useGeneralSettings();
-  const approvers = useApprovers();
-  const [first] = approvers;
-  if (first === undefined) {
-    return null;
-  }
-  return (
-    <>
-      <Problem error={problem} />
-      <SettingsSection id={null} title="Automatic approval">
-        <SettingsRow
-          {...PARTS.approver}
-          description={shown.approver === NOBODY ? undefined : PARTS.approver.description}
-          control={
-            <Select<string>
-              aria-label={PARTS.approver.title}
-              value={shown.approver ?? first[0]}
-              options={[...approvers, [NOBODY, "Off"]]}
-              onChange={(approver) => {
-                change(withSaid(shown, { approver }));
-              }}
-            />
-          }
-        />
-      </SettingsSection>
-      {shown.approver !== NOBODY && (
-        <ApproverInstructions
-          value={shown.approverInstructions}
-          kept={kept}
-          onTell={(approverInstructions) => changed(withSaid(shown, { approverInstructions }))}
-        />
-      )}
+      <SameInAllZones what="Levels" />
     </>
   );
 }
@@ -150,7 +112,7 @@ const USUAL = { ...PARTS.level, title: "Default level", description: "For thread
 
 /** What holds in a place. Everywhere, the usual level is chosen in the list of them. */
 function Usual({ hasLevel }: { readonly hasLevel: boolean }) {
-  const { settings, inherited, change, problem } = usePlaceSettings();
+  const { settings, local, inherited, change, problem } = usePlaceSettings();
   return (
     <>
       <Problem error={problem} />
@@ -158,7 +120,7 @@ function Usual({ hasLevel }: { readonly hasLevel: boolean }) {
         {hasLevel && (
           <LevelRow
             part={USUAL}
-            said={settings.level}
+            said={local.level}
             above={inherited.level}
             onSay={(level) => {
               change(withSaid(settings, { level }));
@@ -166,13 +128,14 @@ function Usual({ hasLevel }: { readonly hasLevel: boolean }) {
           />
         )}
         <UnansweredRow
-          said={settings.unanswered}
+          said={local.unanswered}
           above={inherited.unanswered}
           onSay={(unanswered) => {
             change(withSaid(settings, { unanswered }));
           }}
         />
       </SettingsSection>
+      <ApproverSettings />
     </>
   );
 }
@@ -318,7 +281,7 @@ export const permissionsPage: OwnPage = {
   isByPlace: true,
   icon: StampIcon,
   words: "access allowed allow ask",
-  // Those of secrets are there only once there are some, and that of approvers while there are any.
+  // Credentials and approvers have rows only while there are any.
   parts: [UNANSWERED, PARTS.level, PARTS.policies, PARTS.byHand, PARTS.mayAsk],
   Things: thingsOf(
     () => ({
@@ -327,12 +290,11 @@ export const permissionsPage: OwnPage = {
       said: useSaidByHand().data,
       given: useGivenSecrets().data,
       mayAsk: useMayAsk().data,
-      approvers: useApprovers(),
-      hasApprover: useHasApprover(),
+      approvers: useApprovers(useSettings().approver),
     }),
-    ({ levels, policies, said = [], given = [], mayAsk = [], approvers, hasApprover }) => [
-      ...(approvers.length === 0 ? [] : [{ ...PARTS.approver, key: PARTS.approver.id }]),
-      ...(hasApprover ? [{ ...INSTRUCTIONS, key: INSTRUCTIONS.id }] : []),
+    ({ levels, policies, said = [], given = [], mayAsk = [], approvers }) => [
+      ...(approvers.chosen === undefined ? [] : [{ ...APPROVER, key: APPROVER.id }]),
+      ...(approvers.isOn ? [{ ...INSTRUCTIONS, key: INSTRUCTIONS.id }] : []),
       ...[...choosable(levels), BASIC_POLICY, ...policies].map(({ id, name }) => ({ key: id, title: name })),
       ...said.map(({ id, thing }) => ({ key: id, title: showHidden(describeThing(thing, calledServer)) })),
       ...mayAsk.map(({ id, whom, words }) => ({ key: id, title: `${calledIn(whom)}: ${words}` })),

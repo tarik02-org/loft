@@ -18,7 +18,12 @@ export const OUTCOMES = {
 } as const;
 
 /** What a turn took, in the row under its answer: `26s`, `14 steps`. */
-export const tookOf = ({ took, steps, activeAgents, askedBy }: WorkUnder): ReadonlyArray<string> => [
+export const tookOf = ({
+  took,
+  steps,
+  activeAgents,
+  askedBy,
+}: Pick<WorkUnder, "took" | "steps" | "activeAgents" | "askedBy">): ReadonlyArray<string> => [
   ...(took === undefined ? [] : [took]),
   ...(steps === 0 ? [] : [Plural.count(steps, "step")]),
   ...(activeAgents === 0 ? [] : [Plural.count(activeAgents, "active agent")]),
@@ -27,4 +32,8 @@ export const tookOf = ({ took, steps, activeAgents, askedBy }: WorkUnder): Reado
 
 /** What there is more to read of something that happened to the conversation. */
 export const moreIn = (content: Thread.ItemContent) =>
-  content._tag === "Compaction" ? content.summary : content._tag === "User" ? content.text : undefined;
+  content._tag === "Compaction"
+    ? content.summary
+    : content._tag === "User" || content._tag === "Instructions"
+      ? content.text
+      : undefined;

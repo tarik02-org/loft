@@ -153,6 +153,11 @@ export const useForkThread = () =>
 export const useMakeProject = (threadId: Thread.ThreadId) =>
   useChange<void, Project>(() => loft["threads.makeProject"]({ threadId }), { reads: [KEYS.threads, KEYS.projects] });
 
+export const useDecideFailover = (id: Thread.ThreadId, pendingId: string) =>
+  useChange((decision: "switch" | "wait" | "stop") => loft["threads.decideFailover"]({ id, pendingId, decision }), {
+    reads: [threadRow(id)],
+  });
+
 export const useStop = (threadId: Thread.ThreadId) =>
   useChange<void, void>(() => loft["threads.stop"]({ threadId }), { reads: [threadRow(threadId)] });
 

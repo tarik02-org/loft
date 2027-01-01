@@ -126,7 +126,11 @@ export function useSeparate() {
 /** What agents have proposed, and the person has not decided yet. */
 export function useProposals() {
   const client = useClient();
-  return useQuery({ ...toldBy("proposals"), queryFn: asking(() => client.proposals()) });
+  return useQuery({
+    queryKey: [CONTACTS, TOPICS.proposals],
+    staleTime: Infinity,
+    queryFn: asking(() => client.proposals()),
+  });
 }
 export function useDecide() {
   const client = useClient();

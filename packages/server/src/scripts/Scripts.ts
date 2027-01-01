@@ -26,11 +26,11 @@ import { makeHiding } from "./hiding.ts";
 import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import type { Hiding } from "./hiding.ts";
 import { progressOf, runScript } from "./runScript.ts";
-import { calledIn, emittedIn, inWords, isAside, stoppedBy } from "./scriptCalls.ts";
+import { calledIn, emittedIn, finishesQuietly, inWords, isAside, isOutput, stoppedBy } from "./scriptCalls.ts";
 import type { Emitted } from "./scriptCalls.ts";
 import type { EndedScript, ScriptProgress } from "./runScript.ts";
 import { ScriptJournal } from "./ScriptJournal.ts";
-import { API, EMIT, ScriptVm } from "./ScriptVm.ts";
+import { API, EMIT, SAY, ScriptVm } from "./ScriptVm.ts";
 import type { CallAnswer, MadeCall } from "./ScriptVm.ts";
 
 const isInBackground = Schema.is(Schema.Struct({ background: Schema.Literal(true) }));
@@ -38,7 +38,8 @@ const isInBackground = Schema.is(Schema.Struct({ background: Schema.Literal(true
 const DESCRIPTION = `Run JavaScript in a sandbox: \`code\` is the body of an async function. Types are allowed, and ignored. Tools are \`await tools.<name>(args)\`, with the arguments they have outside: all that you are offered, and those that are not listed. A call answers with a value of the type that \`api\` shows, mostly a text, and throws if it failed. That of \`tools.bash\` is \`{ output, exitCode }\`, and it does not throw for a code other than 0. Only what you \`return\` or \`console.log\` comes back, and what tools that are not listed show as pictures: so filter, join and count in the script, and start calls that do not need each other together, with \`Promise.all\`. \`Buffer\`, \`URL\` and \`structuredClone\` are there, and nothing else of Node or a browser: no \`fetch\`, \`fs\`, \`process\`, \`require\`, \`Intl\` or timers.
 \`await api("bash", …)\` shows how tools are called and what they answer, \`await api("<server>")\` those of a server, and \`await api({ query: "what you want to do", namespace: "<server>" })\` finds some to call in a script.
 \`await tools.wait_for_threads({ threads })\` waits, however long it takes, for what threads answer that the script started or wrote to, subagents too: give it what those calls answered. What the script takes so is not told to you again; the rest comes as messages once it is over.
-\`emit(value)\` hands out a result at once: the person sees it, and it stays if the script fails or is stopped. With \`background: true\` you go on at once, and are told of what it hands out in messages; \`emit(value, { wake: false })\` is only for the person. A single call is stopped by \`tools.bash(args, { timeout: 60_000 })\`, in milliseconds, or by the \`{ signal }\` of an \`AbortController\`.`;
+\`emit(value)\` hands out a result at once: the person sees it, and it stays if the script fails or is stopped. With \`background: true\` you go on at once, and are told of what it hands out in messages; \`emit(value, { wake: false })\` is only for the person. \`say(markdown)\` posts a message in this thread without waking you. End a background script with \`done({ wake: false })\` to skip its completion message on success only. Errors, timeouts and ordinary returns still wake you. With the coding plugin, \`await tools.wait_for_pull({ pull })\` waits for checks across restarts without waking you; inspect \`state\` and \`checked\` before acting.
+A single call is stopped by \`tools.bash(args, { timeout: 60_000 })\`, in milliseconds, or by the \`{ signal }\` of an \`AbortController\`.`;
 
 const BASH = "bash" satisfies OwnTool;
 
@@ -126,6 +127,7 @@ interface ScriptsOptions {
   readonly guard: Effect.Effect<void, LeaseLost>;
   /** Something is to be shown of a script that runs. */
   readonly changed: () => void;
+  readonly say: (callId: CallId, text: string) => Effect.Effect<void>;
   /**
    * Hands the agent what a script gives out, if it went on without that: then it answers so. Otherwise the agent has it
    * with the result. Each is told once, however often it is handed over.
@@ -142,6 +144,7 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
   awaitNamed,
   guard,
   changed,
+  say,
   handOut,
   handedOut,
 }: ScriptsOptions) {
@@ -170,7 +173,7 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
     resumable: true,
     leavable: true,
     inBackground: isInBackground,
-    run: Effect.fnUntraced(function* ({ code }, call) {
+    run: Effect.fnUntraced(function* ({ code, background }, call) {
       const id = { threadId, callId: call.callId };
       yield* awaitNamed(code);
       const record = yield* throughOutages(
@@ -230,7 +233,7 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
       const make = Effect.fnUntraced(function* (one: MadeCall, isAgain: boolean) {
         const { n } = one;
         const { name, input, deadline = null } = calledIn(one);
-        if (one.name === EMIT) {
+        if (isOutput(one)) {
           return { value: "", isError: false };
         }
         if (name === API) {
@@ -299,7 +302,17 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
           made: (calls) =>
             Effect.suspend(() => {
               hiding.learn(calls);
-              return written(Effect.andThen(journal.made(id, calls), alsoHandOut(calls)));
+              return written(
+                Effect.gen(function* () {
+                  const added = yield* journal.made(id, calls);
+                  for (const { n, name, input } of calls) {
+                    if (name === SAY && added.has(n) && Array.isArray(input) && typeof input[0] === "string") {
+                      yield* say(call.callId, Excerpt.counted(hiding.text(input[0]), LONGEST_RESULT));
+                    }
+                  }
+                  yield* alsoHandOut(calls);
+                }),
+              );
             }),
           answered: (answers, after) =>
             written(journal.answered(id, answers, after)).pipe(
@@ -342,9 +355,16 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
           : []),
       ].join("\n");
       const people = met.length === 0 ? {} : { people: met };
+      const quiet =
+        background === true && end.left === 0 && !end.text && finishesQuietly([...progress.made.values()].at(-1));
       return end.isError
         ? yield* new Tool.ToolFailure({ message: text, ...people })
-        : { text, ...people, ...(images.length === 0 ? {} : { images: images.slice(-MOST_IMAGES) }) };
+        : {
+            text,
+            ...people,
+            ...(quiet ? { isQuiet: true as const } : {}),
+            ...(images.length === 0 ? {} : { images: images.slice(-MOST_IMAGES) }),
+          };
     }),
   });
 

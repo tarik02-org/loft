@@ -10,7 +10,9 @@ import { Projects } from "../projects/Projects.ts";
 import { isBackgroundCommand } from "./bashTool.ts";
 import { StoredLeftCall } from "./LeftCallStore.ts";
 
-const asCommands = rows(Schema.Struct({ id: ThreadId, callId: CallId, input: StoredLeftCall.fields.input }));
+const asCommands = rows(
+  Schema.Struct({ id: ThreadId, callId: CallId, tool: Schema.String, input: StoredLeftCall.fields.input }),
+);
 
 export const onSettle = Effect.fn("onSettle")(function* (stop: (id: ThreadId, callId: CallId) => Effect.Effect<void>) {
   const sql = yield* SqlClient.SqlClient;
@@ -28,11 +30,15 @@ export const onSettle = Effect.fn("onSettle")(function* (stop: (id: ThreadId, ca
           UNION ALL SELECT t.id FROM threads t JOIN family f ON t.parent_id = f.id
         ) SELECT id FROM family`;
     const calls = yield* sql`
-      SELECT thread_id::text AS id, call_id AS "callId", input FROM left_calls
-      WHERE thread_id IN (${settled}) AND outcome IS NULL AND tool = 'bash'
+      SELECT thread_id::text AS id, call_id AS "callId", tool, input FROM left_calls l
+      WHERE thread_id IN (${settled}) AND outcome IS NULL AND (
+        tool IN ('bash', 'create_environment') OR EXISTS (
+          SELECT FROM machine_creations c WHERE c.thread_id = l.thread_id AND c.left_id = l.call_id
+        )
+      )
     `.pipe(asCommands, ask);
-    for (const { id, callId, input } of calls) {
-      if (isBackgroundCommand(input)) {
+    for (const { id, callId, tool, input } of calls) {
+      if (tool !== "bash" || isBackgroundCommand(input)) {
         yield* stop(id, callId);
       }
     }

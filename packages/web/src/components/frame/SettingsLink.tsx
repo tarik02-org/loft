@@ -40,7 +40,7 @@ interface SettingsLinkProps {
 export const EVERYWHERE = "everywhere";
 
 /**
- * What the address says for a page of the settings, without what it said of a sign-in. `place` is the zone
+ * What the address says for a page of the settings, without what it said of a sign-in. `place` is the zone or preset
  * whose settings are shown. Without it that stays as one goes through the pages; a row alone is of what holds everywhere.
  */
 export const toSettings = (settings: Section | undefined, row?: string, place?: string) => ({
@@ -125,7 +125,7 @@ function usePageLink() {
         to: "/connections",
         search: (now) => {
           const current = now.settings === undefined ? shown : now.place;
-          const zone = place ?? (row === undefined ? current : undefined);
+          const zone = place ?? (row === undefined && !current?.startsWith("preset:") ? current : undefined);
           return { ...toSettings(undefined), ...target, place: zone === EVERYWHERE ? undefined : zone };
         },
       });

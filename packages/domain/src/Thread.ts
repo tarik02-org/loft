@@ -36,7 +36,6 @@ export const ThreadState = Schema.Literals(["idle", "running", "failed"]);
 const EndedState = Schema.Literals(["done", "failed", "stopped"]);
 export type ThreadState = typeof ThreadState.Type;
 
-/** A conversation with an agent. It needs nothing else: a project and environments can be added later, or never. */
 /** What a thread was given, while something else runs it, as that cannot. */
 export const InsteadOf = Schema.Struct({
   model: ModelId,
@@ -50,6 +49,45 @@ export const InsteadOf = Schema.Struct({
 });
 export type InsteadOf = typeof InsteadOf.Type;
 
+export const FailureKind = Schema.Literals([
+  "transient",
+  "rate_limit",
+  "overloaded",
+  "quota",
+  "auth",
+  "prompt",
+  "context_length",
+  "cancelled",
+  "tool",
+]);
+export type FailureKind = typeof FailureKind.Type;
+
+export const PendingFailover = Schema.Struct({
+  id: Schema.String,
+  model: ModelId,
+  target: ModelId,
+  profileId: Schema.NullOr(ProfileId),
+  /** The name of the target model or profile. */
+  name: Schema.String,
+  reason: FailureKind,
+  /** When to try the original model again, or null until somebody resets the provider. */
+  until: Schema.NullOr(Schema.Finite),
+  /** When the countdown ends, in milliseconds since the epoch. */
+  deadline: Schema.Finite,
+  phase: Schema.Literals(["countdown", "waiting", "switch", "stop"]),
+  trace: Schema.Array(Schema.String),
+  blocked: Schema.Boolean,
+});
+export type PendingFailover = typeof PendingFailover.Type;
+
+export const failoverAt = ({ phase, deadline, until, model }: PendingFailover, current: ModelId) => {
+  if (model !== current) {
+    return 0;
+  }
+  return phase === "countdown" ? deadline : phase === "waiting" ? until : 0;
+};
+
+/** A conversation with an agent. It needs nothing else: a project and environments can be added later, or never. */
 export const Thread = Schema.Struct({
   id: ThreadId,
   projectId: ProjectId,
@@ -69,6 +107,7 @@ export const Thread = Schema.Struct({
   /** What it got its model from, if that was a profile. One without an ID was deleted since, and the thread goes on with what it had. */
   profile: Schema.optionalKey(Schema.Struct({ id: Schema.NullOr(ProfileId), name: Schema.String })),
   insteadOf: Schema.optionalKey(InsteadOf),
+  pendingFailover: Schema.optionalKey(PendingFailover),
   state: ThreadState,
   /**
    * The calls that its agent went on without and that still run, with their tools: each wakes it once it has ended. Left
@@ -146,6 +185,9 @@ export const Thread = Schema.Struct({
   updatedAt: Schema.Finite,
 });
 export type Thread = typeof Thread.Type;
+
+export const activeSettings = ({ settings }: Pick<Thread, "settings">, now: number): Lasting | undefined =>
+  settings !== undefined && settings.until > now ? settings : undefined;
 
 /** So long a thread is at hand after something has happened in it, in milliseconds. */
 export const AT_HAND = 30 * 86_400_000;
@@ -259,8 +301,9 @@ export const UpdateThread = Schema.Struct({
   unread: Schema.optionalKey(Schema.Boolean),
   /** Whether a person is done with it. With `false` it also does not settle by itself until they write there. */
   settled: Schema.optionalKey(Schema.Boolean),
+  /** Mute until told otherwise. Unmuting ends a temporary mute too. */
   isQuiet: Schema.optionalKey(Schema.Boolean),
-  /** What it is to say itself from now on, for so many milliseconds; `null` for nothing. */
+  /** For so many milliseconds, or until any other temporary settings end. `null` restores wake limits without unmuting. */
   settings: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({
@@ -478,6 +521,9 @@ export type Limit = typeof Limit.Type;
 
 /** Of an error. */
 const failing = {
+  failureKind: Schema.optionalKey(FailureKind),
+  /** How long the provider asks to wait, in milliseconds. */
+  retryAfter: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
   /** Set where it is that a limit is reached. */
   limit: Schema.optionalKey(Limit),
   /**
@@ -642,7 +688,7 @@ export const RestartItem = Schema.TaggedStruct("Restart", {
   /** A parent that asks its subagent to continue waits for a new answer. */
   by: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, isAwaited: Schema.Literal(true) })),
   /** Set when asked to go on: how its last run ended. */
-  after: Schema.optionalKey(Schema.Literals(["failed", "stopped"])),
+  after: Schema.optionalKey(Schema.Literals(["failed", "stopped", "transient"])),
   /** Set where its provider could not answer, and it goes on by itself with another one. With neither, the server was restarted. */
   insteadOf: Schema.optionalKey(ModelId),
 });
@@ -706,13 +752,22 @@ export const HandoverItem = Schema.TaggedStruct("Handover", {
 export type HandoverItem = typeof HandoverItem.Type;
 /** Why nothing goes on, where no answer says it. */
 export const FailureItem = Schema.TaggedStruct("Failure", {
+  isFailover: Schema.optionalKey(Schema.Literal(true)),
   text: Schema.String,
   /** Set where the reason is that a limit is reached. */
   ...failing,
 });
 
+/** Updated custom instructions were delivered to the agent in `<context>`. */
+export const InstructionsItem = Schema.TaggedStruct("Instructions", {
+  text: Schema.String,
+  /** Set when all custom instructions were cleared. */
+  cleared: Schema.optionalKey(Schema.Literal(true)),
+});
+export type InstructionsItem = typeof InstructionsItem.Type;
+
 /** What Loft itself says of a thread. */
-export const NoteItem = Schema.Union([ChoiceItem, EnvironmentItem, HandoverItem, FailureItem]);
+export const NoteItem = Schema.Union([ChoiceItem, EnvironmentItem, HandoverItem, FailureItem, InstructionsItem]);
 export type NoteItem = typeof NoteItem.Type;
 export const NOTE_KINDS: ReadonlyArray<NoteItem["_tag"]> = NoteItem.members.map(
   ({ fields }) => fields._tag.schema.literal,
@@ -804,7 +859,28 @@ export const Holder = Schema.Struct({
 export type Holder = typeof Holder.Type;
 
 /** From a message, or what woke the thread, to the end of the answer, and what came until the next. */
+/** Where a comparison succeeded, even if no changes remained. */
+export const ComparedFolder = Schema.Struct({
+  environment: Schema.String,
+  isPrimary: Schema.Boolean,
+  path: Schema.String,
+  isMain: Schema.Boolean,
+});
+export type ComparedFolder = typeof ComparedFolder.Type;
+
+export const TurnFile = Schema.Struct({
+  path: Schema.String,
+  at: Schema.optionalKey(Schema.String),
+  added: Schema.Int,
+  removed: Schema.Int,
+  text: Schema.String,
+  isTooLong: Schema.Boolean,
+});
+export type TurnFile = typeof TurnFile.Type;
+
 export const Turn = Schema.Struct({
+  files: Schema.optionalKey(Schema.Array(TurnFile)),
+  compared: Schema.optionalKey(Schema.Array(ComparedFolder)),
   /** From 1 on; what was before the first turn is turn 0. */
   ordinal: Schema.Int,
   /** The position it begins at, also where only its end is given. */

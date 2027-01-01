@@ -5,7 +5,7 @@ import type { HarnessModel } from "@loft/domain/Harness";
 import { Effort } from "@loft/domain/Model";
 import { EngineFailed } from "@loft/engine/Engine";
 import { Environments } from "@loft/plugin/server/Environments";
-import { isOlder, makeHarnessHome } from "@loft/plugin/server/HarnessHome";
+import { checkVersion, makeHarnessHome } from "@loft/plugin/server/HarnessHome";
 import type { FoundHarness, HarnessRelease } from "@loft/plugin/server/HarnessHome";
 import type { HarnessPlace, HarnessProgram } from "@loft/plugin/server/Harnesses";
 import * as DateTime from "effect/DateTime";
@@ -181,13 +181,9 @@ export const makeClaudeCode = Effect.fn("makeClaudeCode")(function* (
         ],
         { concurrency: "unbounded" },
       );
-      const version = /\d+(?:\.\d+)+/.exec(said.text)?.[0];
-      if (version === undefined) {
-        const { troubles, exitCode } = said;
-        return { state: { _tag: "Failed", detail: troubles === "" ? `It ended with ${exitCode}.` : troubles } };
-      }
-      if (isOlder(version, CLAUDE_CODE)) {
-        return { state: { _tag: "TooOld", version, least: CLAUDE_CODE } };
+      const version = checkVersion(said, CLAUDE_CODE);
+      if (typeof version !== "string") {
+        return { state: version };
       }
       const signedIn = Option.filter(decodeStatus(status.text), ({ loggedIn }) => loggedIn);
       if (Option.isNone(signedIn)) {

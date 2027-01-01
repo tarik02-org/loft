@@ -1,6 +1,8 @@
 import type { SDKAssistantMessageError, TerminalReason } from "@anthropic-ai/claude-agent-sdk";
-
 import { hasNothingLeft, nothingLeft } from "@loft/domain/providerWords";
+import type * as Thread from "@loft/domain/Thread";
+import { providerFailure } from "@loft/engine/Engine";
+import { AGENT_BROKE, PROVIDERS_PLACE } from "@loft/plugin/server/HarnessSessions";
 
 import type { Account } from "./Place.ts";
 import type { Result } from "./said.ts";
@@ -13,8 +15,6 @@ export interface Trouble {
   /** In the program's words, which speak of commands that Loft does not have. */
   readonly detail: string;
 }
-
-const WHERE = "in Settings, under Providers";
 
 /** What the provider itself said, without the program's words around it. */
 const saidBy = ({ detail }: Trouble): string =>
@@ -35,7 +35,7 @@ const WORDS: Readonly<Record<SDKAssistantMessageError, (trouble: Trouble) => str
   authentication_failed: (trouble) =>
     trouble.status === 403
       ? `The provider does not let this API key do that: ${saidBy(trouble)}`
-      : `The provider does not accept the API key. Enter another one ${WHERE}.`,
+      : `The provider does not accept the API key. Enter another one ${PROVIDERS_PLACE}.`,
   oauth_org_not_allowed: (trouble) => andSaid("The organization of the account may not use the provider so", trouble),
   account_on_hold: (trouble) => andSaid("The provider has put the account of the API key on hold", trouble),
   verification_required: (trouble) => andSaid("The provider first wants the account of the API key verified", trouble),
@@ -58,7 +58,8 @@ const WORDS: Readonly<Record<SDKAssistantMessageError, (trouble: Trouble) => str
 };
 /** What is said otherwise where somebody has signed in, and no key of a provider is used. */
 const WORDS_OF_ACCOUNT: Readonly<Record<string, ((trouble: Trouble, account: Account) => string) | undefined>> = {
-  authentication_failed: (_trouble, { host }) => `Claude Code is not signed in on ${host}. How to sign in is ${WHERE}.`,
+  authentication_failed: (_trouble, { host }) =>
+    `Claude Code is not signed in on ${host}. How to sign in is ${PROVIDERS_PLACE}.`,
   account_on_hold: (trouble) => andSaid("The account is on hold", trouble),
   verification_required: (trouble) => andSaid("The account has to be verified first", trouble),
   billing_error: () => "The account has no credit left. Choose another model.",
@@ -67,22 +68,47 @@ const WORDS_OF_ACCOUNT: Readonly<Record<string, ((trouble: Trouble, account: Acc
 };
 const isKnown = (kind: string): kind is SDKAssistantMessageError => Object.hasOwn(WORDS, kind);
 
-/** Those that say of the provider that it cannot now, and not of what it was asked. */
-const UNABLE: ReadonlySet<string> = new Set([
-  "authentication_failed",
-  "oauth_org_not_allowed",
-  "account_on_hold",
-  "verification_required",
-  "cloud_credential_error",
-  "billing_error",
-  "rate_limit",
-  "overloaded",
-  "server_error",
-] satisfies ReadonlyArray<SDKAssistantMessageError>);
-export const isUnable = (trouble: Trouble | undefined): boolean =>
-  trouble !== undefined && (UNABLE.has(trouble.kind) || hasNothingLeft(trouble.detail));
+const KINDS: Readonly<Record<SDKAssistantMessageError, Thread.FailureKind | undefined>> = {
+  authentication_failed: "auth",
+  oauth_org_not_allowed: "auth",
+  account_on_hold: "auth",
+  verification_required: "auth",
+  cloud_credential_error: "auth",
+  billing_error: "quota",
+  rate_limit: "rate_limit",
+  overloaded: "overloaded",
+  server_error: "transient",
+  invalid_request: "prompt",
+  max_output_tokens: "prompt",
+  model_not_found: undefined,
+  unknown: undefined,
+};
 
 const TOO_LONG: TerminalReason = "prompt_too_long";
+
+export const failureOf = (
+  {
+    subtype,
+    terminal_reason: reason,
+    api_error_status: status,
+  }: Pick<Result, "subtype" | "terminal_reason" | "api_error_status">,
+  trouble: Trouble | undefined,
+): Pick<Thread.AssistantItem, "failureKind" | "isUnable"> => {
+  if (subtype === "error_max_turns" || subtype === "error_max_budget_usd") {
+    return {};
+  }
+  if (reason === TOO_LONG) {
+    return { failureKind: "context_length" };
+  }
+  if ((reason === "aborted_streaming" && trouble === undefined) || reason === "aborted_tools") {
+    return { failureKind: "cancelled" };
+  }
+  if (reason === "malformed_tool_use_exhausted" || reason === "tool_deferred_unavailable") {
+    return { failureKind: "tool" };
+  }
+  const hint = trouble !== undefined && isKnown(trouble.kind) ? KINDS[trouble.kind] : undefined;
+  return providerFailure(trouble?.detail ?? "", trouble?.status ?? status ?? undefined, hint);
+};
 
 const troubleWith = (trouble: Trouble, reason: string | undefined, account: Account | undefined): string =>
   reason === TOO_LONG
@@ -107,6 +133,6 @@ export const reasonOf = (
     return "The run cost more than it may.";
   }
   return trouble === undefined
-    ? "The agent broke."
+    ? AGENT_BROKE
     : troubleWith({ ...trouble, status: trouble.status ?? status }, reason, account);
 };

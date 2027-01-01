@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { isUnable, reasonOf } from "./failures.ts";
+import { failureOf, reasonOf } from "./failures.ts";
 import type { Trouble } from "./failures.ts";
 
 const BROKE = { subtype: "error_during_execution" };
@@ -58,6 +58,7 @@ it("says why a run ended that no provider has ended", () => {
 });
 
 it("knows when another provider may well answer, and when none would", () => {
+  const isUnable = (problem: Trouble | undefined) => failureOf(BROKE, problem).isUnable === true;
   const kinds = ["rate_limit", "authentication_failed", "overloaded", "server_error", "billing_error"];
   expect(kinds.map((kind) => isUnable(trouble(kind)))).toEqual(kinds.map(() => true));
   const asked = ["invalid_request", "max_output_tokens", "model_not_found", "something_new"];
@@ -66,4 +67,14 @@ it("knows when another provider may well answer, and when none would", () => {
   const empty = trouble("invalid_request", "API Error: 400 You're out of extra usage.");
   expect(isUnable(empty)).toBe(true);
   expect(reasonOf(BROKE, empty)).toMatch(/has no usage left.*: You're out of extra usage\.$/);
+});
+
+it("uses the final status, except where the request or the stop ended this turn", () => {
+  const result = { ...BROKE, api_error_status: 503 };
+  expect(failureOf(result, undefined)).toEqual({ failureKind: "transient", isUnable: true });
+  expect(failureOf(result, trouble("unknown", "auth_unavailable"))).toEqual({ failureKind: "auth", isUnable: true });
+  expect(failureOf({ ...result, terminal_reason: "prompt_too_long" }, undefined)).toEqual({
+    failureKind: "context_length",
+  });
+  expect(failureOf({ ...result, terminal_reason: "aborted_tools" }, undefined)).toEqual({ failureKind: "cancelled" });
 });

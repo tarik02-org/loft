@@ -16,7 +16,7 @@ import { PluginStore } from "./PluginStore.ts";
 interface Said {
   readonly id: PluginId;
   readonly name: string;
-  readonly said: Pick<PluginInfo, "version" | "newer" | "failed">;
+  readonly said: Pick<PluginInfo, "version" | "newer" | "failed" | "updatesItself">;
 }
 
 /** Plugins among all that gets newer versions. Each has its own word for whether it updates by itself. */
@@ -36,7 +36,8 @@ export const makePluginUpdates = Effect.fn("makePluginUpdates")(function* ({
   const catalog = yield* Catalog;
   const store = yield* PluginStore;
 
-  const thingOf = ({ id, name, said: { version, newer, failed } }: Said): ReadonlyArray<UpdatableThing> => {
+  const thingOf = ({ id, name, said }: Said): ReadonlyArray<UpdatableThing> => {
+    const { version, newer, failed, updatesItself } = said;
     if (version === undefined) {
       return [];
     }
@@ -49,6 +50,8 @@ export const makePluginUpdates = Effect.fn("makePluginUpdates")(function* ({
         name,
         version,
         newer: next?.version,
+        release: newer?.release,
+        updatesItself,
         notes: notesOf(newer?.changes, newer?.page),
         place: { page: "plugins", row: id },
         agents: agentsAt(id),

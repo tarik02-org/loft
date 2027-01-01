@@ -16,7 +16,7 @@ These signs work wherever you write one:
 
 You can also drag tabs, files, [threads of a project](workspace.md#the-threads-of-a-project), rows of the sidebar, rows of [Glance](workspace.md#glance), and pull requests and issues from their list into the message. After you drop or paste something, you can keep typing right after it. The agent can read whatever you mention.
 
-**Files, pictures and captures** that you paste, drop or add also stand in the text, where the cursor was or where you dropped them. So you can write "this one looks right, that one doesn't", and the agent knows which is which. Copy a name in the text to use it again, or drag it elsewhere. A file leaves the message with the last place that names it, and undo brings back both. Removing it above the text removes it there, too. In your answers to an agent's questions it works the same.
+**Files, pictures and captures** that you paste, drop or add also stand in the text, where the cursor was or where you dropped them. So you can write "this one looks right, that one doesn't", and the agent knows which is which. Press a picture in the text or above it to see it in full before sending. Copy a name in the text to use it again, or drag it elsewhere. A file leaves the message with the last place that names it, and undo brings back both. Removing it above the text removes it there, too. In your answers to an agent's questions it works the same.
 
 **Videos** play right in the thread. Use the player to go full screen, or the arrow below it to download the file if your browser can't play it.
 
@@ -73,7 +73,9 @@ You also find it in the menu of a step: **Always show Git commands**, for exampl
 
 Commands can print in color. To see plain text instead, turn off **Settings → Appearance → Colored command output**. The agent always reads plain text.
 
-**It holds for all threads.** **Settings → Thread view** has the same, with a picture of a thread. There you also choose how answers and questions look, and the picture shows it:
+In **Settings → Thread view**, choose a view for **Everywhere** or a zone. In **Project settings → Thread view**, choose one for just that project and the projects inside it. Changes beside a thread apply everywhere unless the view comes from a zone or a project. Then they stay in the project.
+
+In **Everywhere** you also choose how answers and questions look. The picture shows it:
 
 - **Answers** come **by word**, **by paragraph** or **whole**. By paragraph, points of a list and rows of a table come one at a time, and long code in parts.
 - **Questions** of an agent are there **one at a time** or **all at once**, unless the agent says how.
@@ -85,7 +87,9 @@ Open a search in a repository to see matches by file and line. File lists, commi
 
 An answer from another thread or a subagent takes one line. Press it to open that thread and see the full answer, including its files and quotations.
 
-**The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. Press a folder to fold its files, or the total to fold the whole list. **Show all** reveals the files beyond the first six. It doesn't know what a command has changed. For that, open **Changes**.
+**The list of edited files** under an answer shows what changed during that turn. Press **Diff** to see it all, or a file to go to its changes. Press a folder to fold its files, or the total to fold the whole list. **Show all** reveals the files beyond the first six.
+
+In a Git checkout this includes what commands changed, even if the agent committed it. It can include someone else's work in the same folder, too. You can still read the changes when the sandbox is gone. Where Loft couldn't compare the checkout before and after, it shows what the agent wrote with **edit** and **write**.
 
 ## Long threads
 

@@ -3,7 +3,7 @@ import { asked, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { UsageByModel } from "@loft/domain/Engine";
 import type { ModelId } from "@loft/domain/Model";
 import type { ModelTask } from "@loft/domain/ModelTask";
-import { layersOf, modelOption, resolve } from "@loft/domain/Settings";
+import { everywhere, modelOption } from "@loft/domain/Settings";
 import { addUsed } from "@loft/domain/Usage";
 import type { EngineEvent, EngineQuestion } from "@loft/engine/Engine";
 import { ModelFailed } from "@loft/plugin/server/Models";
@@ -71,7 +71,7 @@ export const makeSideModels = Effect.fn("makeSideModels")(function* () {
   /** What holds for whoever asks, and the model of the thread if it is one; nothing if that is gone. */
   const placeOf = Effect.fnUntraced(function* (of: Asker) {
     if (of === null) {
-      return { settings: resolve(layersOf(yield* catalog.settings, undefined, [])) };
+      return { settings: everywhere(yield* catalog.defaults) };
     }
     const thread = "threadId" in of ? yield* orDieAway(asked(store.meta(of.threadId))) : undefined;
     const projectId = "projectId" in of ? of.projectId : thread?.projectId;

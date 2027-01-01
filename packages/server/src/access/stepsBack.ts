@@ -66,6 +66,7 @@ interface Passed {
 }
 
 export interface StepsBack {
+  readonly projectIds: ReadonlySet<ProjectId>;
   readonly steps: ReadonlyArray<Step>;
   /** Only by the person's own word, and not by their leave to do this very thing once before. */
   readonly canGoBy: (index: number, action: Action) => boolean;
@@ -425,7 +426,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
       waiting.push(...(yield* passedIn(load, thread, { after: firstOf(found, MOST_WORDS) }, leaves)));
     }
 
-    const elsewhere = new Set<ThreadId>();
+    const elsewhere = new Map<ThreadId, ProjectId>();
     const followed = new Set<string>();
     const passed: Array<Placed> = [];
     const handedOn: Array<Said> = [];
@@ -459,7 +460,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
       }
       followed.add(name);
       if (!isKnown) {
-        elsewhere.add(origin.threadId);
+        elsewhere.set(origin.threadId, place.thread.projectId);
       }
       const { thread, position, at } = place;
       const found = yield* anchor(thread.id, position, at);
@@ -477,9 +478,15 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     const pointedAt = new Map([...handedOn.slice(-MOST_BROUGHT), ...named].map((one) => [keyOf(one), one]));
     for (const place of pointedAt.values()) {
       const thread = yield* load.metaOf(place.threadId);
-      const there = thread === undefined ? [] : yield* history.itemsAround(place.threadId, place.position, REACH);
+      if (thread === undefined) {
+        return undefined;
+      }
+      if (!ofWork.has(thread.id)) {
+        elsewhere.set(thread.id, thread.projectId);
+      }
+      const there = yield* history.itemsAround(place.threadId, place.position, REACH);
       const item = there.find(({ position }) => position === place.position);
-      if (thread === undefined || item === undefined) {
+      if (item === undefined) {
         continue;
       }
       const said = (yield* Effect.forEach(there, (one) =>
@@ -502,7 +509,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
 
     // Phase 2: slice cached histories from `since`, merge cards, and format steps.
     const since = starts.length === 0 ? undefined : Math.min(...starts);
-    const all = [...new Set([...ofWork, ...elsewhere, ...[...pointedAt.values()].map(({ threadId }) => threadId)])];
+    const all = [...ofWork, ...elsewhere.keys()];
     const declined = (yield* Effect.forEach([id, ...all.filter((one) => !ofWork.has(one))], (one) =>
       requests.declined(one),
     ))
@@ -548,6 +555,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     };
 
     return {
+      projectIds: new Set([...line.map(({ projectId }) => projectId), ...elsewhere.values()]),
       steps: steps.map((one) => {
         const { at: _at, id: _id, in: _in, place: _place, allowed: _allowed, corrected: _corrected, ...step } = one;
         const pointed = isPointedAt(one) ? { isNamed: true as const } : {};

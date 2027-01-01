@@ -7,6 +7,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
+import * as Struct from "effect/Struct";
 
 import { LinkId } from "../Link.ts";
 import { Accounts } from "../contract/Accounts.ts";
@@ -71,10 +72,10 @@ export const LinkStoreTest = Layer.effect(
               threadId === id || (isOwn && started.includes(threadId)) || keys.has(itemKey(address, ref)),
           );
         }),
-      watched: (wanted) =>
+      watched: (wanted, scripts = []) =>
         Effect.sync(() =>
           shown(rows.values()).flatMap(({ id, threadId, ref, isWatched }) =>
-            isWatched && (wanted === undefined || wanted.includes(threadId))
+            (isWatched || scripts.includes(id)) && (wanted === undefined || wanted.includes(threadId))
               ? [{ id, threadId, ref, since: rows.get(id)?.watchedAt ?? 0 }]
               : [],
           ),
@@ -114,13 +115,13 @@ export const LinkStoreTest = Layer.effect(
         Effect.map(isMeant({ ref }), (isIt) =>
           shown([...rows.values()].filter((row) => isIt(row) && row.ref.accountId === ref.accountId)),
         ),
-      due: ({ at, isShown, resting, putAway, pace: { watched, shown: others, quiet } }) =>
+      due: ({ at, isShown, scripts = [], resting, putAway, pace: { watched, shown: others, quiet } }) =>
         Effect.sync(() => {
           return shown(
             [...rows.values()].filter((row) => {
               const { lookedAt, stirredAt, seen } = row;
               const by = putAway.get(row.threadId);
-              const isWaited = row.isWatched && by === undefined;
+              const isWaited = (row.isWatched || scripts.includes(row.id)) && by === undefined;
               const isSeen = by !== "project" || lookedAt === null || lookedAt < stirredAt;
               const rarely =
                 seen?.isRunning === true
@@ -171,6 +172,7 @@ export const LinkStoreTest = Layer.effect(
           endedAt: null,
           address,
           note: null,
+          on: null,
           isWatched: false,
           glance: null,
           seen: null,
@@ -260,16 +262,21 @@ export const LinkStoreTest = Layer.effect(
         Effect.sync(() => {
           change(
             (row) => row.id === id,
-            () => ({ isHidden: true, isWatched: false }),
+            ({ seen }) => ({
+              isHidden: true,
+              isWatched: false,
+              seen: seen === null ? null : Struct.omit(seen, ["passive"]),
+            }),
           );
         }),
-      watch: Effect.fnUntraced(function* (id, isWatched, note) {
+      watch: Effect.fnUntraced(function* (id, isWatched, note, on) {
         const now = yield* Clock.currentTimeMillis;
         change(
           (row) => row.id === id,
           (row) => ({
             isWatched: isWatched && isOpen(row),
             note: note ?? null,
+            on: on ?? null,
             watchedAt: now,
           }),
         );

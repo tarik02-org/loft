@@ -119,7 +119,7 @@ function quieten(entries: Array<Entry>, insteadOf: ModelId): void {
 
 /** A turn's items as entries. `live` is there for the one that goes on. */
 export function shownTurn(
-  { first, state, startedAt, endedAt, usage, isShared, askedBy: askers, items }: Thread.Turn,
+  { first, state, startedAt, endedAt, usage, isShared, askedBy: askers, items, files, compared }: Thread.Turn,
   around: Around,
   live: Thread.Live | undefined,
   callOf: (callId: CallId) => Thread.ToolCall | undefined,
@@ -211,11 +211,19 @@ export function shownTurn(
         note(
           content.after === undefined
             ? "Loft restarted and asked the agent to continue"
-            : "You asked the agent to continue",
+            : content.after === "transient"
+              ? "Loft tried the same model again"
+              : "You asked the agent to continue",
         );
         break;
       case "Compaction":
         note("Context compacted", content.summary);
+        break;
+      case "Instructions":
+        note(
+          content.cleared ? "Instructions cleared" : "Instructions updated",
+          content.text === "" ? undefined : content.text,
+        );
         break;
       case "Handover":
         note([plainHandover(content), ...cameTo(content)].join(" · "));
@@ -266,6 +274,8 @@ export function shownTurn(
   return {
     first,
     at: startedAt,
+    files,
+    compared,
     prompt,
     woken,
     entries: names === undefined ? entries : entries.map((entry) => askedForBy(entry, names)),

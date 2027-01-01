@@ -1,5 +1,6 @@
 import { useGeneralSettings } from "@loft/client/queries/settings";
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
+import type { Source } from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
 import { isWebAddress } from "@loft/domain/webAddress";
 import type { AddressOption } from "@loft/plugin/client/Addresses";
@@ -91,15 +92,17 @@ function Itself({ info }: { readonly info: PluginInfo }) {
 interface AddressRowProps {
   readonly address: AddressOption;
   readonly said: string;
+  readonly from: Source | undefined;
   /** None where it is empty. */
   readonly onSay: (address: string | undefined) => void;
 }
 
-function AddressRow({ address, said, onSay }: AddressRowProps) {
+function AddressRow({ address, said, from, onSay }: AddressRowProps) {
   const [isWrong, setIsWrong] = useState(false);
   return (
     <SettingsRow
       {...addressPart(address)}
+      from={from}
       says={[said]}
       control={
         <Input
@@ -135,17 +138,20 @@ function AddressRow({ address, said, onSay }: AddressRowProps) {
 
 /** Where the plugin gets things from, for all of this Loft. */
 function AddressRows({ addresses }: { readonly addresses: ReadonlyArray<AddressOption> }) {
-  const { shown, change, problem } = useGeneralSettings();
+  const { shown, inherited, change, problem } = useGeneralSettings();
   const { pluginOptions = {} } = shown;
   return (
     <>
       <SettingsSection {...ADDRESSES}>
         {addresses.map((address) => {
-          const said = pluginOptions[address.name];
+          const above =
+            pluginOptions[address.name] === undefined ? inherited.pluginOptions.get(address.name) : undefined;
+          const said = pluginOptions[address.name] ?? above?.value;
           return (
             <AddressRow
               key={address.name}
               address={address}
+              from={above?.source}
               said={typeof said === "string" ? said : ""}
               onSay={(entered) => {
                 change({ ...shown, pluginOptions: withSaid(pluginOptions, { [address.name]: entered }) });

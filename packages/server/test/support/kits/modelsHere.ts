@@ -1,7 +1,7 @@
 import { ZoneId } from "@loft/domain/Zone";
 import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
 import { EngineId } from "@loft/domain/Engine";
-import { NOTHING_KNOWN } from "@loft/domain/Model";
+import { NOTHING_KNOWN, partsOf } from "@loft/domain/Model";
 import type { ModelFacts } from "@loft/domain/Model";
 import type { Profile } from "@loft/domain/Profile";
 import { ProjectId } from "@loft/domain/Project";
@@ -37,6 +37,7 @@ import { profileStoreTest } from "../../../src/profiles/ProfileStoreTest.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Harnesses } from "../../../src/providers/Harnesses.ts";
 import type { OfferedHarness } from "../../../src/providers/Harnesses.ts";
+import { ProviderHealth } from "../../../src/providers/ProviderHealth.ts";
 import { Providers } from "../../../src/providers/Providers.ts";
 import { makeFallingBack } from "../../../src/threads/fallingBack.ts";
 import { Mentioned } from "../../../src/threads/Mentioned.ts";
@@ -86,6 +87,7 @@ export const makeModelsHere = Effect.gen(function* () {
   const thread: {
     choice: ThreadChoice;
     insteadOf: KeptInstead | null;
+    handed: boolean;
     lastTurn: Thread.TurnState;
     /** What it ends with, notes aside. */
     last: Thread.ItemContent | undefined;
@@ -103,6 +105,7 @@ export const makeModelsHere = Effect.gen(function* () {
     },
     insteadOf: null,
     lastTurn: "done",
+    handed: false,
     last: undefined,
     sent: [],
   };
@@ -136,13 +139,18 @@ export const makeModelsHere = Effect.gen(function* () {
 
   const around = Layer.mergeAll(
     WithoutDatabase,
+    ProviderHealth.layer,
     Layer.mock(Changes, { server: "here", tell: () => Effect.void }),
     Layer.mock(Providers, {
       variables: [],
       offered: Effect.sync(() => offers.providers),
       zones: Effect.succeed(new Map()),
     }),
-    Layer.mock(Harnesses, { offered: Effect.sync(() => offers.signedIn) }),
+    Layer.mock(Harnesses, {
+      offered: Effect.sync(() => offers.signedIn),
+      behind: (model) =>
+        Effect.succeed(offers.signedIn.find(({ provider }) => provider === partsOf(model).provider)?.provider ?? null),
+    }),
     Layer.mock(TurnedOff, { list: Effect.sync(() => offers.off.map((row) => ({ page: PROVIDERS, row }))) }),
     Layer.mock(Projects, {
       equipped: (id) =>
@@ -165,6 +173,10 @@ export const makeModelsHere = Effect.gen(function* () {
           thread.choice = choice;
           thread.insteadOf = null;
         }),
+      setHandover: () =>
+        Effect.sync(() => {
+          thread.handed = true;
+        }),
       standIn: (_id, choice, insteadOf) =>
         Effect.sync(() => {
           thread.choice = choice;
@@ -180,6 +192,7 @@ export const makeModelsHere = Effect.gen(function* () {
     }),
     Layer.mock(Threads, { setup: () => Effect.sync(() => thread.choice.setup) }),
     Layer.mock(History, {
+      note: () => Effect.void,
       lastTurn: () => Effect.sync(() => thread.lastTurn),
       itemsBefore: () =>
         Effect.sync(() => (thread.last === undefined ? [] : [{ position: 1, createdAt: 0, content: thread.last }])),
@@ -205,6 +218,7 @@ export const makeModelsHere = Effect.gen(function* () {
     threadNow,
     settings,
     context,
+    health: Context.get(context, ProviderHealth),
     engines: Context.get(context, Engines),
     profiles: Context.get(context, Profiles),
     fallingBack: yield* Effect.provideContext(makeFallingBack, context),

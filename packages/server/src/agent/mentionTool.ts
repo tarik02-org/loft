@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Equipment } from "../equipment/Equipment.ts";
+import { Plugins } from "../plugins/Plugins.ts";
 import { keepingIn } from "../files/keeping.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { Skills } from "../skills/Skills.ts";
@@ -57,6 +58,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
   const catalog = yield* Catalog;
   const skills = yield* Skills;
   const equipment = yield* Equipment;
+  const plugins = yield* Plugins;
   const vitals = yield* EnvironmentVitals;
   const keep = yield* keepingIn(projectId);
 
@@ -148,7 +150,8 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
       case "equipment": {
         const found = (yield* equipment.of(projectId, threadId)).find(({ instance }) => instance.ref === id);
         // The person's own words brought it in. What they sent away since is as if it were not there.
-        return found?.standing === "here"
+        return found?.standing === "here" &&
+          (found.plugin === undefined || (yield* plugins.isUsedIn(found.plugin, projectId)))
           ? `# ${id}\n\n${found.instance.kindName}. It is here. \`equip\` it again to read how it is used.`
           : yield* gone;
       }

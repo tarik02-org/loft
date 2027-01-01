@@ -1,5 +1,6 @@
 import type { NotFound, Rejected } from "@loft/domain/error";
 import { renderMention } from "@loft/domain/Mention";
+import { defaultChoice } from "@loft/domain/Settings";
 import type { Resolved } from "@loft/domain/Settings";
 import * as Tool from "@loft/engine/Tool";
 import * as Effect from "effect/Effect";
@@ -80,7 +81,7 @@ export const makeActingTools = Effect.gen(function* () {
   const projects = yield* Projects;
   const finding = yield* makeFinding;
   const starting = yield* makeStarting;
-  const { usableChoice } = yield* makeModelChoice;
+  const { usableDefault } = yield* makeModelChoice;
   const whenRead = yield* makeWhenRead;
   /** With which it begins threads where it says nothing. */
   const usualIn = Effect.fnUntraced(function* (settings: Resolved) {
@@ -104,14 +105,14 @@ export const makeActingTools = Effect.gen(function* () {
       const { work } = yield* starting.pick(asked, {
         settings,
         levels: outside.levelsIn(who, projectId),
-        usual: usableChoice(usual, { settings, effort: null }).pipe(
+        usual: usableDefault(settings, usual).pipe(
           Effect.flatMap(Effect.fromNullishOr),
           Effect.catchTag("NoSuchElementError", () =>
             Tool.failed("Say a `model`: the usual one cannot be used there."),
           ),
         ),
       });
-      return { projectId, choice: { model: usual, effort: null, ...work } };
+      return { projectId, choice: { ...defaultChoice(settings, work.model ?? usual), ...work } };
     });
     return {
       look: LOOK(
@@ -123,7 +124,7 @@ export const makeActingTools = Effect.gen(function* () {
             about: Effect.fnUntraced(function* (_project, offers) {
               const { settings } = offers;
               const usual = yield* usualIn(settings);
-              const choice = usual === undefined ? undefined : yield* usableChoice(usual, { settings, effort: null });
+              const choice = usual === undefined ? undefined : yield* usableDefault(settings, usual);
               return {
                 usual:
                   choice === undefined

@@ -1,14 +1,22 @@
 # Updates
 
-**Settings → Updates** lists everything Loft works with that has a newer version: Loft itself, plugins, Loft Link on your computers, the program on your servers for sandboxes, [templates that follow a tag](sandboxes.md#follow-a-tag), and the harnesses that Loft has installed for your providers. Press **Update** for one, or **Update all**.
+**Settings → Updates** lists everything Loft works with that has a newer version: Loft itself, plugins, imported skills, Loft Link on your computers, the program on your servers for sandboxes, [templates that follow a tag](sandboxes.md#follow-a-tag), and the harnesses that Loft has installed for your providers. Press **Update** for one, or **Update all**.
 
 - **What's new** opens the release notes where the update comes with them. Use **View release** to open the release page when there is one.
 - **An update waits** until no agent would lose something by it, and the row says so. **Update now** doesn't wait.
-- **Update all** leaves out what you have to look at first, such as a plugin whose publisher you don't trust yet. Loft comes last.
-- **A harness** such as Claude Code comes in the version that Loft was tested with. A newer one of its maker is offered with that remark, never installs by itself, and isn't part of **Update all**. If it doesn't start or answer there, the version before stays. Yours is kept until Loft brings an even newer one. One from a repository of your choice is updated from its releases in the same way.
+- **Update all** leaves out what you have to look at first, such as a plugin whose publisher you don't trust yet. It also skips manual-only items, skills and untested harnesses. Loft comes last.
+- **A harness** such as Claude Code comes in the version that Loft was tested with. Only choose **Install automatically** if you want to take versions that haven't been tested with Loft. If it doesn't start or answer there, the version before stays. Yours is kept until Loft brings an even newer one. One from a repository of your choice is updated from its releases in the same way.
 - **For each kind** you choose what happens: **Off**, **Notify me** (the default) or **Install automatically**. A dot at Settings tells you about the kinds on **Notify me**. A plugin can also have a setting of its own, in its menu.
 
 If Loft can't update a program from there, the row has the command to run.
+
+## Wait before automatic updates
+
+Loft waits **3 days** from publication by default. Change **Minimum release age** in **Settings → Updates**, or enter **0** for no wait. **Update now** skips this wait for one version. If agents are still working, you can let them finish.
+
+- **Add exception** for one harness, plugin, imported skill or Loft. Choose **Manual only** to keep its version, **No wait** or **Custom wait**. Changing the wait doesn't turn automatic updates on. Open an exception and choose **Use default** to remove it.
+- Loft checks the age of the **newest** release. If a channel such as Nightly publishes more often than the wait, it may never catch up. Choose **No wait** for Loft to follow it closely.
+- Updates marked as security fixes skip the wait but not **Manual only**. Releases without a date also skip the wait. Git and MCP skills have no publication date: only turn on automatic updates for skills if you trust their sources. A skill with warnings still needs your review.
 
 ## While there are only nightlies
 

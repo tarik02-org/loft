@@ -1,4 +1,3 @@
-import { useModels } from "@loft/plugin/client/known";
 import { Button } from "@loft/ui/button";
 import { MaskedName } from "@loft/ui/MaskedName";
 import { Fold } from "@loft/ui/Fold";
@@ -10,28 +9,14 @@ import { RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useClient } from "../client/days.ts";
-import { useAskedLimits } from "../client/limits.tsx";
+import { useAskedLimits, useShownLimits } from "../client/limits.tsx";
 import type { useLimits } from "../client/limits.tsx";
-import { apart, nameOf, resetTime, usedWords } from "../client/limitWords.ts";
+import { apart, NEARLY, nameOf, resetTime, usedWords } from "../client/limitWords.ts";
 import type { KnownAccount, KnownProvider, Unknown } from "../client/limitWords.ts";
 import { OLD_AFTER } from "../LimitRpcs.ts";
-import type { AccountLimits, ProviderLimits } from "../LimitRpcs.ts";
-
-/** From here on it is nearly full. */
-const NEARLY = 0.8;
+import type { AccountLimits } from "../LimitRpcs.ts";
 
 type Known = NonNullable<ReturnType<typeof useLimits>["data"]>;
-
-/** Those of providers that are still there, and of those that were never heard, whether they are asked now. */
-export function useShownLimits(known: Known | undefined): ReadonlyArray<ProviderLimits> {
-  const there = new Set(useModels().map(({ provider }) => provider));
-  const heard = known?.heard ?? [];
-  const names = new Set([...heard.map(({ provider }) => provider), ...(known?.asked ?? [])]);
-  return [...names]
-    .filter((name) => there.has(name))
-    .toSorted((one, other) => one.localeCompare(other))
-    .map((provider) => ({ provider, accounts: heard.find((one) => one.provider === provider)?.accounts ?? [] }));
-}
 
 /** What was there before, for as long as something goes on: so nothing moves meanwhile. */
 function useStill<Value>(value: Value, isGoingOn: boolean): Value {
@@ -192,7 +177,7 @@ function LimitRow({ limit, now }: LimitRowProps) {
         <span
           className={cn(
             "block h-full rounded-full",
-            used >= 1 ? "bg-destructive" : used > NEARLY ? "bg-warning" : "bg-primary/70",
+            used >= 1 ? "bg-destructive" : used >= NEARLY ? "bg-warning" : "bg-primary/70",
           )}
           style={{ width: `${used * 100}%` }}
         />

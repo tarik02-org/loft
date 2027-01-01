@@ -124,7 +124,7 @@ function Page({ thread, project, words }: PageProps) {
   const isAway = useIsAway();
   const isMissed = useThreadView(open, (view) => view.isMissed === true) && isAway;
   const isUnsure = useIsUnsure();
-  const opening = useThreadOpening(thread.id);
+  const opening = useThreadOpening(open);
   const { isInSight } = useConversation();
   const start = useStart();
   const openTerminal = (callId: CallId) => {
@@ -154,7 +154,10 @@ function Page({ thread, project, words }: PageProps) {
     forkedFrom: threads.find(({ id }) => id === thread.forkedFrom?.threadId),
     subagents: threads.filter((other) => other.parent?.threadId === thread.id),
   }));
+  const settings = useSettingsFor(project);
   const viewing = useViewing({
+    project,
+    resolved: settings.view,
     inputNow: () => {
       const { gaps, later, live } = open.view.getState();
       return { turns, gaps, later, live, running: isRunning, children: subagents, requests };
@@ -175,7 +178,6 @@ function Page({ thread, project, words }: PageProps) {
   /** Whose agent it works for. */
   const asker = parent ?? startedBy;
   const cameFrom = parent ?? forkedFrom;
-  const settings = useSettingsFor(project);
   const hasUsage = turns.some(({ ordinal }) => ordinal > 0);
   const usage = useUsage({ thread, settings, turns: isRead ? turns : undefined, subagents });
   const working = state === "running" || (!isUnsure && subagents.some((subagent) => subagent.state === "running"));
@@ -195,7 +197,12 @@ function Page({ thread, project, words }: PageProps) {
   const run = useThreadRun({
     thread,
     isWorking: working,
-    isCutOff: isRead && (state === "failed" || turns.at(-1)?.state === "stopped" || thread.held !== undefined),
+    isCutOff:
+      isRead &&
+      (state === "failed" ||
+        turns.at(-1)?.state === "failed" ||
+        turns.at(-1)?.state === "stopped" ||
+        thread.held !== undefined),
     offered,
   });
   useThreadCommands({
@@ -260,6 +267,7 @@ function Page({ thread, project, words }: PageProps) {
       goToCall(thread.id, open.view.getState().turns, callId);
     },
     openFiles: opening.openFiles,
+    openChanges: opening.openChanges,
     openThread: opening.openThread,
     toEnd: () => timeline.current?.toEnd(),
     cite,

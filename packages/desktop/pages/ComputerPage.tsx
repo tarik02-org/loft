@@ -1,4 +1,5 @@
 import type { ComputerRules } from "@loft/domain/Computer";
+import { useRuntime, useStart } from "@loft/plugin/host/runtime";
 import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
 import { Note } from "@loft/ui/notes";
 import * as Effect from "effect/Effect";
@@ -23,17 +24,11 @@ const AT_FIRST: ComputerRules = {
   sites: ["registry.npmjs.org", "github.com"],
 };
 const NO_ANSWER = { _tag: "Problem", words: "The app isn't responding. Try again." } as const;
-/** Has the person choose a folder, by a dialog of the system. */
-const choose = (use: (chosen: ChosenFolder) => void) => {
-  askShell(ChooseFolder, null).pipe(
-    Effect.catchTag("ShellSilent", () => Effect.succeed(NO_ANSWER)),
-    Effect.map(use),
-    Effect.runFork,
-  );
-};
 
 /** Where the person says what agents get of this computer. No server has a say in it, nor sees it before it is saved. */
 export function ComputerPage({ first }: { readonly first: ComputerShown }) {
+  const runtime = useRuntime();
+  const start = useStart();
   const { server, now, problem, openWay } = first;
   const [rules, setRules] = useState(now?.rules ?? AT_FIRST);
   /** The paths of what is to be taken away, of all that was dropped into conversations. */
@@ -50,18 +45,27 @@ export function ComputerPage({ first }: { readonly first: ComputerShown }) {
     setSaved(undefined);
     setRules((before) => ({ ...before, ...next }));
   };
-  const run = (asking: Effect.Effect<ComputerSaved, ShellSilent>, otherwise: string) => {
+
+  const choose = (use: (chosen: ChosenFolder) => void) => {
+    askShell(ChooseFolder, null).pipe(
+      Effect.catchTag("ShellSilent", () => Effect.succeed(NO_ANSWER)),
+      Effect.map(use),
+      start,
+    );
+  };
+
+  const save = (asking: Effect.Effect<ComputerSaved, ShellSilent>, otherwise: string) => {
     setIsBusy(true);
     setRefused(otherwise);
-    asking.pipe(
+    return asking.pipe(
       Effect.catchTag("ShellSilent", () => Effect.succeed(NO_ANSWER)),
       Effect.map((answer) => {
         setSaved(answer);
         setIsBusy(false);
       }),
-      Effect.runFork,
     );
   };
+
   const isChanged = now === null || taken.length > 0 || !Equal.equals(now.rules, rules);
   const tickets = (now?.tickets ?? []).filter(({ path }) => !taken.includes(path));
 
@@ -118,9 +122,11 @@ export function ComputerPage({ first }: { readonly first: ComputerShown }) {
         isBusy={isBusy}
         maySave={isSteady && isChanged && (now !== null || rules.folders.length > 0)}
         onSave={(mayEnd) => {
-          run(
-            askShell(SaveComputer, { rules, taken, mayEnd, anyway: openWay !== null }),
-            now === null ? "Couldn't add this computer" : "Couldn't save your changes",
+          start(
+            save(
+              askShell(SaveComputer, { rules, taken, mayEnd, anyway: openWay !== null }),
+              now === null ? "Couldn't add this computer" : "Couldn't save your changes",
+            ),
           );
         }}
         onRemove={() => {
@@ -133,13 +139,7 @@ export function ComputerPage({ first }: { readonly first: ComputerShown }) {
             title="Remove this computer?"
             description="Running commands stop, and Loft Link is removed from this computer. Your folders stay as they are."
             action="Remove"
-            onConfirm={() =>
-              Effect.runPromise(
-                Effect.sync(() => {
-                  run(askShell(RemoveComputer, null), "Couldn't remove this computer");
-                }),
-              )
-            }
+            onConfirm={() => runtime.runPromise(save(askShell(RemoveComputer, null), "Couldn't remove this computer"))}
             onClose={() => {
               setRemoving(false);
             }}

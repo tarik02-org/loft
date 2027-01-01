@@ -33,6 +33,7 @@ function mayComeBack({ dock, projectId, drafts }: Around, tab: ClosedTab): boole
   }
   switch (tab.component) {
     case "thread":
+    case "turnDiff":
     case "context": {
       const { threadId } = tab.params;
       return (knownNow().threads.find(({ id }) => id === threadId)?.projectId ?? projectId) === projectId;

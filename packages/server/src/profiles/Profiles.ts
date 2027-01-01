@@ -34,6 +34,8 @@ export type Choice = {
 
 /** What goes with a plain model, and where it is chosen. */
 export interface PlainChoice {
+  /** Only a new thread takes a turn in a balanced pool, never a preview. */
+  readonly starting?: boolean;
   readonly settings: Resolved;
   readonly engine?: EngineId | undefined;
   /** That of the thread so far, which stays if it may run the model and settings name none for it. */

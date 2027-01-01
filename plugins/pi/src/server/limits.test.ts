@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { isUnable, limitOf } from "./limits.ts";
+import { failureOf, limitOf } from "./limits.ts";
 
 const NOW = Date.UTC(2026, 11, 25, 12);
 const MINUTE = 60_000;
@@ -58,5 +58,15 @@ it.each([
   ["a wrong request", 400, "prompt is too long", false],
   ["a model that is not there", 404, "", false],
 ])("tells what a provider cannot now from what it was asked wrongly: %s", (_, status, error, expected) => {
-  expect(isUnable(error, status === undefined ? undefined : { status, headers: {}, at: NOW })).toBe(expected);
+  expect(failureOf(error, status === undefined ? undefined : { status, headers: {}, at: NOW }).isUnable === true).toBe(
+    expected,
+  );
+});
+
+it("keeps a requested wait without inventing a rate limit on an overloaded service", () => {
+  expect(failureOf("busy", { status: 529, headers: { "retry-after": "3" }, at: NOW })).toEqual({
+    isUnable: true,
+    failureKind: "overloaded",
+    retryAfter: 3000,
+  });
 });

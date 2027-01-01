@@ -1,10 +1,11 @@
 import { TokenId } from "@loft/domain/Auth";
 import { CallId } from "@loft/domain/CallId";
 import { ModelId } from "@loft/domain/Model";
+import { ProfileId } from "@loft/domain/Profile";
 import type { ProjectId } from "@loft/domain/Project";
 import type { SubscriptionId } from "@loft/domain/Subscription";
 import { ThreadId } from "@loft/domain/Thread";
-import type { MessageItem, ReportItem } from "@loft/domain/Thread";
+import type { MessageItem, PendingFailover, ReportItem } from "@loft/domain/Thread";
 import { expect, layer } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -77,8 +78,9 @@ export const threadStoresContract = <E>(
         const startedBy = { threadId: starter, callId: CallId.make("call"), isAwaited: true };
         const setup = { profile: "Careful", compactAt: null, maxSteps: 3, handover: "one/way", options: {} };
         const id = yield* add({ title: "Winds", effort: "low", setup, startedBy });
-        const settings = { settings: { eventWakesPerMinute: 3 }, until: 1_000 };
+        const settings = { settings: { eventWakesPerMinute: 3, isQuiet: true }, until: 1_000 };
         yield* store.setSettings(id, settings);
+        yield* store.setQuiet(id, true);
         yield* store.setUnread(id, true);
         const shown = yield* store.get(id);
         expect(shown).toMatchObject({
@@ -99,9 +101,89 @@ export const threadStoresContract = <E>(
         const later = yield* store.get(id);
         expect(later?.title).toBe("Tides");
         expect(later?.settings).toBeUndefined();
+        expect(later?.isQuiet).toBe(true);
         expect((yield* store.some([id, NOBODY])).map((one) => one.id)).toEqual([id]);
         expect(yield* store.get(NOBODY)).toBeUndefined();
         expect(yield* store.get(ThreadId.make("no ID"))).toBeUndefined();
+      }),
+    );
+
+    const countdown: PendingFailover = {
+      id: "first",
+      model: ModelId.make("one/team/model"),
+      target: ModelId.make("another/model"),
+      profileId: null,
+      name: "Another",
+      reason: "rate_limit",
+      until: 30_000,
+      deadline: 5_000,
+      phase: "countdown",
+      trace: [],
+      blocked: true,
+    };
+
+    it.effect("keep a pending failover until cleared, even when the thread changes model", () =>
+      Effect.gen(function* () {
+        const { store, add } = yield* all;
+        const id = yield* add();
+        const pending: PendingFailover = {
+          ...countdown,
+          model: PLAIN.model,
+          profileId: ProfileId.make("careful"),
+          name: "Careful",
+          phase: "switch",
+          trace: ["demo/echo"],
+          blocked: false,
+        };
+        yield* store.setPendingFailover(id, pending);
+        yield* store.choose(id, { ...PLAIN, model: pending.target });
+        yield* store.setState(id, "running");
+        expect((yield* store.get(id))?.pendingFailover).toEqual(pending);
+        expect((yield* store.meta(id))?.pendingFailover).toEqual(pending);
+        expect((yield* store.workOf(id)).pendingFailover).toEqual(pending);
+
+        const stopped: PendingFailover = { ...pending, phase: "stop" };
+        yield* store.setPendingFailover(id, stopped);
+        expect((yield* store.workOf(id)).pendingFailover).toEqual(stopped);
+
+        yield* store.setPendingFailover(id, null);
+        expect(yield* store.get(id)).not.toHaveProperty("pendingFailover");
+        expect(yield* store.meta(id)).not.toHaveProperty("pendingFailover");
+        expect(yield* store.workOf(id)).not.toHaveProperty("pendingFailover");
+      }),
+    );
+
+    it.effect("reset only the original model's cooldown, or the whole provider's, without moving the countdown", () =>
+      Effect.gen(function* () {
+        const { store, add } = yield* all;
+        const waiting: PendingFailover = {
+          ...countdown,
+          id: "second",
+          model: ModelId.make("one/other"),
+          reason: "auth",
+          until: null,
+          phase: "waiting",
+        };
+        const other = { ...waiting, id: "third", model: ModelId.make("one-more/team/model"), target: countdown.model };
+        const [first, second, third] = [
+          yield* add({ model: countdown.model }),
+          yield* add({ model: waiting.model }),
+          yield* add({ model: other.model }),
+        ];
+        yield* store.setPendingFailover(first, countdown);
+        yield* store.setPendingFailover(second, waiting);
+        yield* store.setPendingFailover(third, other);
+        const pending = (id: ThreadId) => Effect.map(store.workOf(id), (work) => work.pendingFailover);
+
+        yield* store.resetFailovers({ provider: "one", model: countdown.model }, 1_000);
+        expect(yield* pending(first)).toEqual({ ...countdown, until: 1_000 });
+        expect(yield* pending(second)).toEqual(waiting);
+        expect(yield* pending(third)).toEqual(other);
+
+        yield* store.resetFailovers({ provider: "one", model: null }, 2_000);
+        expect(yield* pending(first)).toEqual({ ...countdown, until: 2_000 });
+        expect(yield* pending(second)).toEqual({ ...waiting, until: 2_000 });
+        expect(yield* pending(third)).toEqual(other);
       }),
     );
 

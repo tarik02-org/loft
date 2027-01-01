@@ -2,7 +2,7 @@ import type { Model } from "@loft/domain/Model";
 import type { Chosen, Profile } from "@loft/domain/Profile";
 import type * as Settings from "@loft/domain/Settings";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
-import { fromOrReset, SettingsRow } from "@loft/ui/settingsLayout";
+import { shownValue, fromOrReset, SettingsRow } from "@loft/ui/settingsLayout";
 import { cn } from "@loft/ui/utils";
 
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
@@ -38,7 +38,7 @@ interface ModelRowProps {
 
 /** The model of work that may have another one than threads. */
 export function ModelRow({ part, placeholder, said, above, offered, onSay }: ModelRowProps) {
-  const chosen = said ?? above?.value;
+  const chosen = shownValue(said, above);
   return (
     <SettingsRow
       {...part}
@@ -52,7 +52,7 @@ export function ModelRow({ part, placeholder, said, above, offered, onSay }: Mod
           placeholder={placeholder}
           side="bottom"
           efforts={false}
-          className={cn("border-border", said === undefined && "text-muted-foreground")}
+          className={cn("border-border", (said === undefined || above?.source.enforced) && "text-muted-foreground")}
           {...offered}
           agents={false}
           value={chosen === undefined ? undefined : { model: chosen, effort: null }}

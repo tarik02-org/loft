@@ -1,6 +1,8 @@
 import { allHere, oneHere, openApp, wordsOf } from "./app.ts";
 import { MODEL } from "./conversations.ts";
 
+import { changedBy } from "@loft/domain/SettingsChange";
+import type { Settings } from "@loft/domain/Settings";
 import { ProfileId } from "@loft/domain/Profile";
 import type { Profile } from "@loft/domain/Profile";
 import { expect, it } from "vite-plus/test";
@@ -16,7 +18,16 @@ let profile: Profile = {
   maxSteps: null,
   options: {},
 };
+let settings: Settings = { model: MODEL.id, speed: "ultrafast" };
 const app = await openApp(["tides"], (server) => {
+  server.answer("settings.get", () => settings);
+  server.answer("settings.change", (change) => {
+    settings = changedBy(settings, change);
+    return settings;
+  });
+  server.answer("providers.imageModels", () => []);
+  server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("policies.list", () => []);
   server.answer("providers.models", () => [
     {
       ...MODEL,
@@ -51,8 +62,9 @@ it("shows the rate before choosing Fast and starts the thread with it", async ()
   await app.open("tides");
   await app.pressNew();
   await app.until("the model of a new thread", () => picker()?.getAttribute("aria-label")?.includes("Echo") === true);
+  expect(picker()?.getAttribute("aria-label")).toContain("Ultrafast");
   picker()?.click();
-  await pressInFront("SpeedNormal");
+  await pressInFront("SpeedUltrafast");
   await app.until("the choices", () => option("Fast") !== undefined);
   expect(option("Fast")?.textContent).toContain("$5 / $20");
   option("Fast")?.click();
@@ -78,4 +90,15 @@ it("shows the speed saved in a profile and sends the new choice", async () => {
   await app.until("the new speed", () => oneHere('[role=dialog] [aria-label="Model: Echo, Fast"]') !== null);
   await pressInFront("Save");
   await app.until("the profile to be saved", () => profile.speed === "fast");
+});
+
+it("saves speed with the model in General", async () => {
+  window.history.pushState(null, "", "/?settings=general");
+  await pressInFront("Model of new threads: Echo, Ultrafast");
+  await app.until("the current model", () => oneHere("[role=option][aria-selected=true]") !== null);
+  await pressInFront("SpeedUltrafast");
+  await app.until("the choices", () => option("Fast") !== undefined);
+  option("Fast")?.click();
+  await app.until("the speed to be saved", () => settings.speed === "fast");
+  expect(app.server.asked("settings.change").at(-1)).toMatchObject({ model: MODEL.id, effort: null, speed: "fast" });
 });

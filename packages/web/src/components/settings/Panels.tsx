@@ -1,18 +1,18 @@
-import { useGeneralSettings } from "@loft/client/queries/settings";
+import { canChooseArea, comesUpAs, kindAs, withPanel } from "@loft/client/tabs/panelSettings";
 import { ComesUp, PanelArea } from "@loft/domain/Panels";
 import type { Panel, Panels as PanelSettings } from "@loft/domain/Panels";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { Problem } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
-import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { Override, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { Switch } from "@loft/ui/switch";
 import { cn } from "@loft/ui/utils";
 import { PanelsTopLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useWholeSetting } from "#/components/settings/useWholeSetting.tsx";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { USUAL_PANELS, canChooseArea, comesUpAs, kindAs, withPanel } from "@loft/client/tabs/panelSettings";
 import { knownKinds } from "#/dock/tabKinds.ts";
 import type { KnownKind } from "#/dock/tabKinds.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
@@ -65,11 +65,12 @@ const lookOf = (said: string | undefined) => cn("w-full", said === undefined && 
 
 interface KindRowProps {
   readonly known: KnownKind;
+  readonly isOwn: boolean;
   readonly panels: PanelSettings;
   readonly onSay: (change: Panel | undefined) => void;
 }
 
-function KindRow({ known: { title, icon, kind }, panels, onSay }: KindRowProps) {
+function KindRow({ known: { title, icon, kind }, isOwn, panels, onSay }: KindRowProps) {
   const said = panels.kinds?.[kind.name];
   const { area, isMaximized } = kindAs(kind, panels);
   const way = comesUpAs(kind, panels);
@@ -80,7 +81,7 @@ function KindRow({ known: { title, icon, kind }, panels, onSay }: KindRowProps) 
       title={title}
       words={`${PARTS.kinds.words} ${AREAS[area]} ${kind.isOffered ? WAYS[way] : ""}`}
       onReset={
-        said === undefined
+        !isOwn || said === undefined
           ? undefined
           : () => {
               onSay(undefined);
@@ -134,19 +135,18 @@ function KindRow({ known: { title, icon, kind }, panels, onSay }: KindRowProps) 
 
 /** Where the tabs of each kind open, and which of them without being pressed: `docs/internals/interface.md`. */
 function Panels() {
-  const { shown, change, problem } = useGeneralSettings();
+  const { value: panels, say, problem, from, action, isChanged, isOwn } = useWholeSetting("panels", "Panels");
   const { contributed } = usePlugins();
-  const { panels = USUAL_PANELS } = shown;
-  const say = (next: PanelSettings) => {
-    change({ ...shown, panels: next });
-  };
   const { isQuiet, ...loud } = panels;
+
   return (
     <>
       <Problem error={problem} />
-      <SettingsSection id={null} title="Panels">
+      <SettingsSection id={null} title="Panels" action={action}>
         <SettingsRow
+          source={from}
           {...PARTS.offered}
+          isChanged={isChanged}
           control={
             <Switch
               aria-label={PARTS.offered.title}
@@ -158,40 +158,44 @@ function Panels() {
           }
         />
       </SettingsSection>
-      <SettingsSection
-        {...PARTS.kinds}
-        more={
-          <>
-            <p>If you move a kind of panel in a project, it keeps opening there until you close that group.</p>
-            <p>
-              If you restore a maximized panel, it stays restored in that project until you maximize it again. “Tidy up
-              the panels” resets both.
-            </p>
-            <p>
-              A panel that opens behind has a dot until you look at it. One that opens in front never covers the panel
-              you are using.
-            </p>
-          </>
-        }
-      >
-        <Heading />
-        {knownKinds(contributed).map((known) => (
-          <KindRow
-            key={known.kind.name}
-            known={known}
-            panels={panels}
-            onSay={(said) => {
-              say(withPanel(panels, known.kind, said));
-            }}
-          />
-        ))}
-      </SettingsSection>
+      <Override from={from}>
+        <SettingsSection
+          {...PARTS.kinds}
+          more={
+            <>
+              <p>If you move a kind of panel in a project, it keeps opening there until you close that group.</p>
+              <p>
+                If you restore a maximized panel, it stays restored in that project until you maximize it again. “Tidy
+                up the panels” resets both.
+              </p>
+              <p>
+                A panel that opens behind has a dot until you look at it. One that opens in front never covers the panel
+                you are using.
+              </p>
+            </>
+          }
+        >
+          <Heading />
+          {knownKinds(contributed).map((known) => (
+            <KindRow
+              key={known.kind.name}
+              known={known}
+              isOwn={isOwn}
+              panels={panels}
+              onSay={(said) => {
+                say(withPanel(panels, known.kind, said));
+              }}
+            />
+          ))}
+        </SettingsSection>
+      </Override>
     </>
   );
 }
 
 export const panelsPage: OwnPage = {
   name: "panels",
+  isByPlace: true,
   title: "Panels",
   icon: PanelsTopLeftIcon,
   words: "tabs layout workspace dock maximize",

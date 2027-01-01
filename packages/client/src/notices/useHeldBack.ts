@@ -1,7 +1,7 @@
 import type * as Project from "@loft/domain/Project";
 import { layerOfThread, wakeLimitsIn } from "@loft/domain/Settings";
 import type { Source } from "@loft/domain/Settings";
-import type * as Thread from "@loft/domain/Thread";
+import * as Thread from "@loft/domain/Thread";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { wakeTime } from "@loft/utils/wallClock";
 
@@ -37,12 +37,17 @@ export function useHeldBack({ thread, project, now, openLimit }: HeldBackOptions
   const isWaiting = useWorthSaying(state === "running" || wakesCount === 0 ? undefined : wakesAt);
   const usual = useSettingsFor(project);
   const settings = useSettingsFor(project, layerOfThread(thread, now));
-  const more = raised(wakeLimitsIn(settings));
+  const current = Thread.activeSettings(thread, now);
   const wake = useWakeNow(id);
   const update = useUpdateThread(id);
   const isBusy = wake.isPending || update.isPending;
   // The limit of a minute holds nothing back for longer than that.
   const isOfHour = wakesAt !== undefined && wakesAt - now > 2 * MINUTE;
+  const locked = {
+    hour: settings.eventWakesPerHour?.source.enforced === true,
+    minute: settings.eventWakesPerMinute?.source.enforced === true,
+  };
+  const more = (isOfHour ? locked.hour : locked.minute) ? undefined : raised(wakeLimitsIn(settings), locked);
   const notice: Notice | undefined =
     !isWaiting || wakesAt === undefined
       ? undefined
@@ -66,7 +71,10 @@ export function useHeldBack({ thread, project, now, openLimit }: HeldBackOptions
               ? []
               : [
                   {
-                    label: "Raise limit for an hour",
+                    label:
+                      current?.settings.isQuiet === undefined
+                        ? "Raise limit for an hour"
+                        : `Raise limit until ${wakeTime(current.until, now)}`,
                     look: "other" as const,
                     isOff: isBusy,
                     run: () => {

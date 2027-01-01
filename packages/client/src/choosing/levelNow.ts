@@ -19,6 +19,7 @@ const AS: Readonly<Record<Settings.Source["kind"], string>> = {
   global: "Default",
   zone: "From the zone",
   policy: "From the policy",
+  preset: "From the preset",
   project: "From the project",
   thread: "From the thread",
 };
@@ -69,7 +70,7 @@ const othersOf = (
 export function useLevelNow({ own, above, turn }: Pick<LevelChoice, "own" | "above" | "turn">) {
   const made = useLevels();
   const inherited = levelNamed(made, above?.value ?? USUAL_LEVEL);
-  const chosen = own === undefined ? inherited : levelNamed(made, own);
+  const chosen = above?.source.enforced || own === undefined ? inherited : levelNamed(made, own);
   const { askedBy = [], levels = [], heldBy = [] } = turn ?? {};
   // One that goes as far as this thread anyway limits nothing.
   const holding = heldBy.filter(({ level }) => !isWithin(chosen, levelNamed(made, level)));
@@ -100,7 +101,7 @@ export function useLevelNow({ own, above, turn }: Pick<LevelChoice, "own" | "abo
     asAbove: `${above === undefined ? "Default" : AS[above.source.kind]}: ${inherited.name}`,
     /** Where it is from, if the thread says nothing itself. */
     from:
-      own === undefined && above !== undefined
+      (own === undefined || above?.source.enforced) && above !== undefined
         ? `${inherited.name} is from ${Settings.sourceName(above.source)}`
         : undefined,
     /** The level of the turn. */

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
 import { CodingRpcs } from "../CodingRpcs.ts";
+import type { AccountId } from "../contract/Forge.ts";
 import { ForgeProblem, isFor } from "../contract/Forge.ts";
 import { piecesOf } from "../contract/jobLog.ts";
 import { abilitiesOf, extrasOf } from "./abilities.ts";
@@ -35,6 +36,15 @@ export const handlers = CodingRpcs.toLayer(
     const mine = yield* Mine;
     const putPicture = yield* makePutting;
 
+    const codeOf = Effect.fnUntraced(function* (id: AccountId) {
+      const account = (yield* accounts.list).find((one) => one.id === id);
+      if (account === undefined) {
+        return undefined;
+      }
+      const adapter = (yield* forges.adapters).get(account.kind);
+      return adapter?.forge.address === account.address ? adapter.code : undefined;
+    });
+
     return CodingRpcs.of({
       hosts: () =>
         Stream.unwrap(
@@ -52,6 +62,8 @@ export const handlers = CodingRpcs.toLayer(
       accounts: () => Effect.all({ accounts: accounts.list, sites: accounts.openSites }),
       statuses: () => accounts.statuses,
       look: ({ id }) => accounts.look(id),
+      pullUpdates: ({ id }) => Effect.flatMap(codeOf(id), (code) => code?.updates?.(id) ?? Effect.succeed(null)),
+      retryEvents: ({ id }) => Effect.flatMap(codeOf(id), (code) => code?.retryEvents?.(id) ?? Effect.void),
       links: () => links.list,
       spoken: ({ projectId }) => spoken.inProject(projectId),
       speakers: (ref) => spoken.speakers(ref),
@@ -90,6 +102,9 @@ export const handlers = CodingRpcs.toLayer(
       myIssues: () => mine.issues,
       lookAtMyIssues: () => mine.lookAtIssues,
       pull: (ref) => reading.pull(ref),
+      pushes: (ref) => accounts.askCode(ref.accountId, (code, host) => code.pushes({ ...host, ...ref })),
+      compare: ({ ref, range }) =>
+        accounts.askCode(ref.accountId, (code, host) => code.compare({ ...host, ...ref }, range)),
       files: (ref) => reading.files(ref),
       commit: (ref) => reading.commit(ref),
       file: ({ accountId, ...of }) => accounts.askCode(accountId, (code, host) => code.file({ ...host, ...of })),

@@ -28,6 +28,8 @@ export class HandoverStopped extends Schema.TaggedError<HandoverStopped>()("Hand
 /** A call goes on that another process could not take up. */
 export class CannotClose extends Schema.TaggedError<CannotClose>()("CannotClose", {}) {}
 
+export class CannotPause extends Schema.TaggedError<CannotPause>()("CannotPause", {}) {}
+
 /** Why nobody has to wait for a session any more. */
 type Over = EngineGone | LeaseLost | SessionReplaced;
 
@@ -38,6 +40,8 @@ interface Equipped {
   readonly unlisted: string;
   /** What plugins say in the instructions. */
   readonly contributed: ReadonlyArray<Part>;
+  /** Custom instructions frozen for this session's initial prompt, once instructed. */
+  readonly instructions?: ReadonlyArray<Part>;
   /** What came and went since the last message. */
   readonly news: Effect.Effect<string | undefined>;
 }
@@ -56,6 +60,7 @@ export interface AgentSession extends Omit<EngineSession, "settled" | "stop"> {
   readonly branchId: BranchId;
   /** Where its thread was as it was opened: its tools work there. */
   readonly projectId: ProjectId;
+  readonly setHasEnvironments: (has: boolean) => void;
   readonly choose: (choice: Parameters<EngineSessions["Service"]["choose"]>[1]) => Effect.Effect<void>;
   readonly missed: Effect.Effect<Untold | undefined>;
   readonly untold: Effect.Effect<Untold | undefined>;
@@ -122,7 +127,7 @@ export class AgentSessions extends Context.Service<
     readonly whileClosed: <A, E, R>(
       ids: ReadonlyArray<Thread.ThreadId>,
       change: Effect.Effect<A, E, R>,
-    ) => Effect.Effect<A, E | CannotClose | LeaseLost, R>;
+    ) => Effect.Effect<A, E | CannotClose | CannotPause | LeaseLost, R>;
     /** Whether another server has the thread. */
     readonly isElsewhere: (id: Thread.ThreadId) => Effect.Effect<boolean>;
     /** Waits until no other server has the thread, or for some seconds: it may be done there what was to be done. */

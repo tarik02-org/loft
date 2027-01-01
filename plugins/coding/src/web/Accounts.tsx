@@ -17,6 +17,8 @@ import { Button } from "@loft/ui/button";
 import { DialogPresence, FormDialog } from "@loft/ui/dialogs";
 import { Chips, SwitchField } from "@loft/ui/fields";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { useNow } from "@loft/ui/useNow";
+import { wakeTime } from "@loft/utils/wallClock";
 import * as Effect from "effect/Effect";
 import { LogInIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -27,11 +29,12 @@ import {
   useAddAccounts,
   useLookAt,
   useOverview,
+  usePullUpdates,
   useRemoveAccount,
   useSites,
 } from "../client/coding.ts";
 import { accountName, accountsOf } from "../contract/Forge.ts";
-import type { Account, Forge, HostSite } from "../contract/Forge.ts";
+import type { Account, Forge, HostSite, PullUpdates } from "../contract/Forge.ts";
 import { markOf } from "./marks.ts";
 import { TITLE, ACCOUNTS, opensSeveral, useFreeConnections, whose, calledOf, useStatusOf } from "./AccountsKnown.tsx";
 
@@ -151,6 +154,21 @@ export function Accounts() {
   );
 }
 
+function howUpdated({ watching, streams, retryAt }: PullUpdates, now: number): string {
+  if (watching === 0) {
+    return "Not watching any pull requests";
+  }
+  if (streams === watching) {
+    return "Event Streams + polling";
+  }
+  if (streams > 0) {
+    return `Event Streams (${streams} of ${watching}) + polling`;
+  }
+  return retryAt !== undefined && retryAt > now
+    ? `Polling · Event Streams unavailable · retry at ${wakeTime(retryAt, now).replaceAll(" ", "\u00a0")}`
+    : "Polling · Reconnecting to Event Streams";
+}
+
 interface OpenAccountProps {
   readonly account: Account;
   readonly title: string;
@@ -162,13 +180,32 @@ interface OpenAccountProps {
 
 function OpenAccount({ account, title, status, onSignIn, onClose }: OpenAccountProps) {
   useLookAt(account.id);
+  const { updates, retry } = usePullUpdates(account.id);
+  const now = useNow();
+  const facts = [...status.facts];
+  if (updates !== undefined && updates !== null) {
+    facts.push({ name: "PR updates", value: { _tag: "Text", text: howUpdated(updates, now), since: null } });
+  }
+
   return (
     <ConnectionDialog
       title={title}
       detail={`${accountName(account)} · ${account.credential}`}
-      status={status}
+      status={{ state: status.state, facts }}
       actions={
-        status.state._tag === "Broken" && onSignIn !== undefined && <Button onClick={onSignIn}>Sign in again</Button>
+        status.state._tag === "Broken"
+          ? onSignIn !== undefined && <Button onClick={onSignIn}>Sign in again</Button>
+          : status.state._tag === "Well" &&
+            updates?.canRetry === true && (
+              <Button
+                isBusy={retry.isPending}
+                onClick={() => {
+                  retry.mutate(undefined, { failed: "Couldn't retry Event Streams" });
+                }}
+              >
+                Retry now
+              </Button>
+            )
       }
       onClose={onClose}
     >

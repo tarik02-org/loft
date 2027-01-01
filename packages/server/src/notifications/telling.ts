@@ -2,6 +2,7 @@ import type { Ask, Request } from "@loft/domain/Request";
 import { isAwaited } from "@loft/domain/Request";
 import type { Resolved } from "@loft/domain/Settings";
 import type { Item, Thread, TurnState } from "@loft/domain/Thread";
+import { activeSettings } from "@loft/domain/Thread";
 import { fragmentId } from "@loft/domain/Reference";
 import { isStillAtWork } from "@loft/domain/WaitsFor";
 import type { WaitsFor } from "@loft/domain/WaitsFor";
@@ -18,6 +19,7 @@ const LONGEST_TITLE = 120;
 
 /** What is known of a thread that is to be judged. */
 export interface Standing {
+  readonly now: number;
   readonly thread: Thread;
   /** The one whose agent started it, if one did. */
   readonly parent: Thread | undefined;
@@ -111,8 +113,13 @@ const newsOf = ({ thread, requests, waits, wants, lastTurn, begun, heard, isForP
 
 /** What a person is to know of a thread now; nothing if there is nothing, or they do not want to. */
 export function tellOf(standing: Standing): ToTell | undefined {
-  const { thread, parent, settings } = standing;
-  if (thread.closedAt !== null || thread.isQuiet || parent?.isQuiet || settings.isQuiet?.value === true) {
+  const { thread, parent, settings, now } = standing;
+  const isParentMuted = parent !== undefined && (parent.isQuiet || activeSettings(parent, now)?.settings.isQuiet);
+  if (
+    thread.closedAt !== null ||
+    settings.isQuiet?.value === true ||
+    (!settings.isQuiet?.source.enforced && (thread.isQuiet || isParentMuted))
+  ) {
     return undefined;
   }
   const news = newsOf(standing);

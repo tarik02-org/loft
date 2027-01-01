@@ -3,7 +3,10 @@ import type { Along, Citation } from "@loft/domain/Citation";
 import { FINISH_TOOL, ownCall } from "@loft/domain/OwnTool";
 import { isNothingToTell } from "@loft/domain/quietEnd";
 import * as Thread from "@loft/domain/Thread";
+import * as Effect from "effect/Effect";
 
+import type { History } from "../history/History.ts";
+import type { Telling } from "../history/told.ts";
 import type { HandedOn } from "./Forwards.ts";
 
 /** For an agent that asked, where it has nothing. */
@@ -45,10 +48,7 @@ const handedIn = (within: ReadonlyArray<Citation> = [], along: Along = {}): { re
  * The items as somebody with limits is told them, from which the last word can still be read: told is not what a call was
  * given, and that is how it ended.
  */
-export const asTold = (
-  items: ReadonlyArray<Thread.Item>,
-  told: ReadonlyArray<Thread.Item>,
-): ReadonlyArray<Thread.Item> => {
+const asTold = (items: ReadonlyArray<Thread.Item>, told: ReadonlyArray<Thread.Item>): ReadonlyArray<Thread.Item> => {
   const calls = new Map(
     items.flatMap(({ position, content }) =>
       content._tag === "Assistant" ? [[position, content.toolCalls] as const] : [],
@@ -95,6 +95,10 @@ export function lastWordOf(items: ReadonlyArray<Thread.Item>, failed: boolean): 
     .map(({ content }) => content)
     .findLast((content) => !Thread.isNote(content) && content._tag !== "Plugin");
   if (failed) {
+    const end = items.at(-1)?.content;
+    if (end?._tag === "Failure" && end.isFailover) {
+      return { state: "failed", text: end.text };
+    }
     const error = last?._tag === "Assistant" ? last.error : null;
     return { state: "failed", text: error ?? "It failed before it could answer." };
   }
@@ -109,3 +113,12 @@ export function lastWordOf(items: ReadonlyArray<Thread.Item>, failed: boolean): 
     ? { state: "done", text: last.text, ...handedIn(last.citations) }
     : { state: "stopped", text: "It was stopped before it answered." };
 }
+
+export const lastAnswer = Effect.fnUntraced(function* (
+  history: History["Service"],
+  thread: Thread.Thread,
+  tell: Telling,
+) {
+  const items = yield* history.itemsAfter(thread.id, 0);
+  return lastWordOf(asTold(items, yield* tell(items)), thread.state === "failed");
+});

@@ -1,6 +1,4 @@
-import { useGeneralSettings } from "@loft/client/queries/settings";
 import { settingsParts } from "@loft/domain/SettingsPart";
-import { withSaid } from "@loft/domain/SettingsChange";
 import type { Chosen } from "@loft/domain/Theme";
 import { Choice } from "@loft/ui/Choice";
 import { Problem } from "@loft/ui/notes";
@@ -12,6 +10,8 @@ import { useState } from "react";
 
 import { appearance, useChosen } from "#/appearance/appearance.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
+import { OnlyEverywhere } from "#/components/settings/place.tsx";
+import { useWholeSetting } from "#/components/settings/useWholeSetting.tsx";
 import { ASKED_FIELDS, ASKED_ORDER } from "#/components/view/AskedFields.tsx";
 import type { Asked, AskedFieldSpec } from "#/components/view/AskedFields.tsx";
 import { sceneOf } from "#/components/view/pictured.ts";
@@ -62,23 +62,30 @@ function AskedField<Of extends Asked>({ of, onScene }: AskedFieldProps<Of>) {
 
 /** How much of a thread is there, with a picture of the moment that the last choice is about. */
 function View() {
-  const { shown, change, problem } = useGeneralSettings();
+  const view = useWholeSetting("view", PARTS.view.title);
   const [scene, setScene] = useState(() => sceneOf("done"));
   const isSearched = useIsSearched();
   const asked = ASKED_ORDER.map((of) => <AskedField key={of} of={of} onScene={setScene} />);
+
   return (
     <>
-      <Problem error={problem} />
-      <SettingsSection {...PARTS.view} plain>
+      <Problem error={view.problem} />
+      <SettingsSection {...PARTS.view} isChanged={view.isChanged} plain action={view.action}>
         <ViewSettings
-          says={shown.view ?? {}}
+          says={view.value}
+          from={view.from}
           scene={scene}
           onScene={setScene}
-          onSay={(view) => {
-            change(withSaid(shown, { view }));
+          onSay={(next) => {
+            if (Object.keys(next).length > 0) {
+              view.say(next);
+            } else {
+              // An explicit Normal overrides a different look from above.
+              view.say(view.canOmitDefault ? undefined : { look: "normal" });
+            }
           }}
         >
-          {!isSearched && (
+          {!isSearched && view.kind === "global" && (
             <div data-setting={PARTS.said.id} className="relative">
               <ShownMark id={PARTS.said.id} />
               <FieldsOf title={PARTS.said.title}>{asked}</FieldsOf>
@@ -86,13 +93,18 @@ function View() {
           )}
         </ViewSettings>
       </SettingsSection>
-      {isSearched && <SettingsSection {...PARTS.said}>{asked}</SettingsSection>}
+      {isSearched && (
+        <OnlyEverywhere>
+          <SettingsSection {...PARTS.said}>{asked}</SettingsSection>
+        </OnlyEverywhere>
+      )}
     </>
   );
 }
 
 export const viewPage: OwnPage = {
   name: "view",
+  isByPlace: true,
   title: "Thread view",
   icon: MessagesSquareIcon,
   words: "conversation messages timeline chat",

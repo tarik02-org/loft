@@ -37,9 +37,17 @@ The server enforces this for people, automations, subagents and plugins alike: `
 
 ## When a provider can't
 
-A limit, an empty account, an outage or a refused key: the harness says so with `isUnable`. Loft then continues with whatever the _person_ named as next, in the profile or the default. If they named nothing, the turn fails. No provider ever sees a thread that nobody meant for it.
+The harness reports a `failureKind` on an assistant item or `Ended`. `threadRuns.ts` reserves the model before opening the session. `fallingBack.ts` continues once on a transient failure, then skips that model. It skips the retry for rate limits, overload, quota and authentication. Stops, tool errors, rejected requests and context limits never switch. The server handles retries for Pi in a thread, not for separate questions.
 
-The turn continues where it was. Before a later turn, Loft returns to the first provider: a minute after the limit resets, or after 15 minutes if nobody knows when. `threads.instead_of` remembers what the thread was given.
+`ProviderHealth` lives in one server process. A failure pauses the model for the time the provider said, otherwise for 5, 15, then 30 minutes. Only the first thread after that probes. Its first answer lets others in, even if a tool then takes a while. A refused key blocks the provider until reset. A restart clears this memory, except for issues restored from pending failovers.
+
+With a positive delay, `threads.pending_failover` holds the target, deadline, reset time and attempts. The thread stays running without reserving a model. The runner wakes on thread changes or the deadline, including after a restart. Both the person's choice and the final handoff check the pending ID under the thread lock. Waiting for reset replaces the switch deadline with the original provider's cooldown; resetting in Settings brings it forward. A failed session needs a restart message, whereas a blocked model never took the original message.
+
+A profile's primary model and ordered `targets` come before the place's backup profiles. A model target names its provider exactly. A profile target contributes its primary model and setup, not another pool. Existing `next` chains still work, including temporary plain models. Without a place list, a bare model can try other named providers.
+
+`Profiles.choose` selects a healthy target at thread creation. `failover` takes the first; `balance` advances a round-robin cursor per profile in the server process. Previews never advance it. The model, harness and setup written to the thread keep the choice across turns and restarts. A switch within a pool keeps the pool's profile ID, so the next failure still checks its targets first. Editing the profile updates its threads as before.
+
+Each field comes from the nearest place that sets it. Only offered, permitted profiles count. Only a switch in an existing thread needs explicit permission to change harnesses and uses the ordinary handoff. Switching to a profile writes the choice itself; a temporary provider route still keeps `threads.instead_of`. A turn that runs out of choices fails with its attempts. Messages that reached no provider stay in the inbox.
 
 ## Questions beside threads
 

@@ -1,4 +1,4 @@
-import { millisOf, rows } from "@loft/database/Store";
+import { millisOf, rows, uuid } from "@loft/database/Store";
 import { now } from "@loft/database/time";
 import { Limits } from "@loft/domain/Auth";
 import { UsageByModel } from "@loft/domain/Engine";
@@ -19,7 +19,7 @@ import type * as Statement from "effect/sql/Statement";
 
 import { makeLines } from "./lines.ts";
 import { countingIn, jsonOfMark, MarkColumn } from "./Mark.ts";
-import { LastOfThread, ShownTurn, StoredTurn, TurnSoFar, TurnStore } from "./TurnStore.ts";
+import { LastOfThread, ShownTurn, StartedTurn, StoredTurn, TurnPatch, TurnSoFar, TurnStore } from "./TurnStore.ts";
 import type { ShownTurn as Shown, TurnKey, TurnNow } from "./TurnStore.ts";
 
 const asTurns = rows(StoredTurn);
@@ -55,10 +55,13 @@ const holdersOf = ({ mark, levelChosenAt }: Effect.Success<ReturnType<typeof asS
   );
   return holders.length === 0 ? null : holders;
 };
+const asStarted = rows(StartedTurn);
 const asLast = rows(LastOfThread);
 const asSoFar = rows(TurnSoFar);
 const asForPerson = rows(Schema.Struct({ isForPerson: Schema.Boolean }));
 const asFirsts = rows(Schema.Struct({ first: Schema.Int }));
+const encodeTrees = Schema.encodeEffect(Schema.fromJsonString(StartedTurn.fields.trees));
+const encodeFiles = Schema.encodeEffect(Schema.fromJsonString(TurnPatch));
 const encodeUsage = Schema.encodeEffect(Schema.fromJsonString(UsageByModel));
 
 export const makeTurnStore = Effect.fn("makeTurnStore")(function* () {
@@ -93,6 +96,15 @@ export const makeTurnStore = Effect.fn("makeTurnStore")(function* () {
     );
 
   return TurnStore.of({
+    started: (id) =>
+      Effect.map(
+        sql`
+          SELECT t.branch_id::text AS "branchId", t.ordinal, t.trees FROM branches b
+          JOIN turns t ON t.branch_id = b.id
+          WHERE b.thread_id = ${uuid(id)} AND b.is_current AND t.state = 'running' AND t.trees IS NOT NULL
+        `.pipe(asStarted),
+        ([turn]) => turn,
+      ),
     all: sql`
       SELECT branch_id::text AS "branchId", ${columns(sql`state`)}, ceiling, leaves FROM turns ORDER BY branch_id, ordinal
     `.pipe(asTurns),
@@ -148,7 +160,8 @@ export const makeTurnStore = Effect.fn("makeTurnStore")(function* () {
               b.thread_id::text AS "threadOf"
             FROM ${shownTurns} JOIN branches b ON b.id = o.branch_id
           )
-          SELECT "isShared", CASE WHEN state = 'running' AND upper IS NULL THEN ceiling END AS mark, (
+          SELECT "isShared", CASE WHEN upper IS NULL OR files_at <= upper THEN files END AS patch,
+          CASE WHEN state = 'running' AND upper IS NULL THEN ceiling END AS mark, (
             SELECT ${millisOf(sql, "t.level_chosen_at")} FROM threads t WHERE t.id = "ofThread"
           ) AS "levelChosenAt", (
             SELECT jsonb_agg(DISTINCT jsonb_build_object('name', party->'name', 'limitsAt', CASE
@@ -195,10 +208,11 @@ export const makeTurnStore = Effect.fn("makeTurnStore")(function* () {
       const { state, ceiling, leaves, usage, context } = yield* columnsOf(turn);
       yield* sql`
         INSERT INTO turns (
-          branch_id, ordinal, first_position, session_id, state, ceiling, leaves, usage, context, started_at, ended_at
+          branch_id, ordinal, first_position, session_id, state, ceiling, leaves, usage, context, trees, started_at, ended_at
         ) VALUES (
           ${branchId}, ${ordinal}, ${first}, ${sessionId}, ${state}, ${ceiling}::text::jsonb, ${leaves}::text::jsonb,
           ${usage}::text::jsonb, ${context}::integer,
+          ${turn.trees === undefined ? null : yield* Effect.orDie(encodeTrees(turn.trees))}::text::jsonb,
           ${time}, CASE WHEN ${state}::text <> 'running' THEN ${time} END
         )
       `;
@@ -208,6 +222,8 @@ export const makeTurnStore = Effect.fn("makeTurnStore")(function* () {
       yield* sql`
         UPDATE turns SET state = ${state}, ceiling = ${ceiling}::text::jsonb, leaves = ${leaves}::text::jsonb,
           usage = ${usage}::text::jsonb, context = coalesce(${context}::integer, context),
+          files = coalesce(${turn.patch === undefined ? null : yield* Effect.orDie(encodeFiles(turn.patch.value))}::text::jsonb, files),
+          files_at = coalesce(${turn.patch?.at ?? null}::bigint, files_at),
           ended_at = CASE WHEN ${hasEnded}::boolean THEN ${yield* now}
             WHEN ${state}::text <> 'running' THEN ended_at END
         WHERE ${isIt({ branchId, ordinal })}

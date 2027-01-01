@@ -68,13 +68,21 @@ export const makeBeginning = Effect.gen(function* () {
       Effect.gen(function* () {
         const project = "projectId" in place ? yield* projects.get(place.projectId) : yield* beginWith(place);
         const { settings } = yield* projects.equipped(project.id);
-        const choice = yield* profiles.choose(chosen, { settings, engine, effort, speed, context, cache });
+        const choice = yield* profiles.choose(chosen, {
+          starting: true,
+          settings,
+          engine,
+          effort,
+          speed,
+          context,
+          cache,
+        });
         yield* checkModel(settings, choice, choice.setup?.profile, yield* isForOutside(message));
         const files = yield* claim(message, project.id);
         const id = yield* ask(
           store.add({ ...choice, projectId: project.id, title: titled(files), startedBy: started?.by ?? null, newId }),
         );
-        if (level !== undefined) {
+        if (level !== undefined && !settings.level?.source.enforced) {
           // What an agent or a program begins has it from them.
           yield* ask(store.setLevel(id, level, message.source === "user" && message.through === undefined));
         }
@@ -161,12 +169,12 @@ export const makeBeginning = Effect.gen(function* () {
     }) {
       const parent = yield* meta(parentId);
       const { settings } = yield* projects.equipped(parent.projectId);
-      const chosen = yield* choiceForChild(parent, settings, work);
+      const chosen = yield* choiceForChild(parent, settings, work, true);
       yield* transaction(
         Effect.gen(function* () {
           const id = yield* store.addChild({ parentId, callId, title: storable(title), choice: chosen });
           if (id !== undefined) {
-            if (work?.level !== undefined) {
+            if (work?.level !== undefined && !settings.level?.source.enforced) {
               yield* store.setLevel(id, work.level);
             }
             const calledAt = knowsConversation ? yield* history.callAt(parentId, callId) : undefined;

@@ -1,5 +1,5 @@
 import type { ProjectId } from "@loft/domain/Project";
-import type { Settings } from "@loft/domain/Settings";
+import type { Settings, GlobalSettings } from "@loft/domain/Settings";
 import { changeOf } from "@loft/domain/SettingsChange";
 import type { SaveZone, ZoneId } from "@loft/domain/Zone";
 import * as Effect from "effect/Effect";
@@ -9,7 +9,7 @@ import { Projects } from "../../src/projects/Projects.ts";
 
 // For tests that want a place to say this and nothing else, whatever it said before.
 
-export const saveSettings = Effect.fnUntraced(function* (settings: Settings) {
+export const saveSettings = Effect.fnUntraced(function* (settings: GlobalSettings) {
   const catalog = yield* Catalog;
   yield* catalog.changeSettings(changeOf(yield* catalog.settings, settings));
 });

@@ -30,17 +30,21 @@ const begun = Effect.fnUntraced(function* (digest?: string, status = 200) {
     body: null,
     draft: false,
     prerelease: false,
+    published_at: "2026-12-01T12:00:00Z",
+    security: true,
     assets: [{ name: "rower-1.0.0.zip", url: `${RELEASES}/assets/1`, ...(digest === undefined ? {} : { digest }) }],
   };
   const http = HttpClient.make((request, { href }) =>
     Effect.succeed(
       HttpClientResponse.fromWeb(
         request,
-        href === `${RELEASES}/tags/v1.0.0`
-          ? Response.json(release)
-          : href === `${RELEASES}/assets/1`
-            ? new Response(new Uint8Array(archive), { status })
-            : new Response(null, { status: 404 }),
+        href === `${RELEASES}?per_page=100`
+          ? Response.json([release])
+          : href === `${RELEASES}/tags/v1.0.0`
+            ? Response.json(release)
+            : href === `${RELEASES}/assets/1`
+              ? new Response(new Uint8Array(archive), { status })
+              : new Response(null, { status: 404 }),
       ),
     ),
   );
@@ -51,6 +55,13 @@ const begun = Effect.fnUntraced(function* (digest?: string, status = 200) {
 });
 
 layer(Layer.merge(NodeServices.layer, Digest.layerWebCrypto))((it) => {
+  it.effect("keeps the publication date and security flag of a release even without notes", () =>
+    Effect.gen(function* () {
+      const { newest } = yield* begun();
+      expect((yield* newest(REPOSITORY)).release).toEqual({ publishedAt: "2026-12-01T12:00:00Z", security: true });
+    }),
+  );
+
   it.effect("has the program here for as long as somebody takes it, and nothing of it afterwards", () =>
     Effect.gen(function* () {
       const { get } = yield* begun();

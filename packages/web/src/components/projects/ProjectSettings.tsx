@@ -1,19 +1,18 @@
 import * as Effect from "effect/Effect";
 import { readBy } from "@loft/utils/answering";
-import { useProjects, useSettings, useTemplates, useZones } from "@loft/client/queries/lists";
-import { useConfigureProject, useEnterZone, useEquip, useUpdateProject } from "@loft/client/queries/projects";
-import { GLANCE } from "@loft/domain/Glance";
+import { useProjects, useTemplates, useZones } from "@loft/client/queries/lists";
+import { useEnterZone, useEquip, useUpdateProject } from "@loft/client/queries/projects";
 import type * as Project from "@loft/domain/Project";
 import { repositoryOf } from "@loft/domain/Repository";
 import type * as Settings from "@loft/domain/Settings";
-import { layersOf, repositoriesIn, resolve } from "@loft/domain/Settings";
+import { repositoriesIn } from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
 import type { Saying } from "@loft/domain/SettingsChange";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { byId, lineTo } from "@loft/domain/projectTree";
+import type { ZoneId } from "@loft/domain/Zone";
 import { isIn } from "@loft/domain/Zones";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
-import { Fold } from "@loft/ui/Fold";
 import { Things } from "@loft/ui/Things";
 import { Button } from "@loft/ui/button";
 import { FormDialog } from "@loft/ui/dialogs";
@@ -21,20 +20,18 @@ import { Field, text } from "@loft/ui/fields";
 import { KeptInput } from "@loft/ui/KeptInput";
 import { Problem } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
-import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
-import { Switch } from "@loft/ui/switch";
+import { fromOrReset, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 
 import { EnvironmentPicker } from "#/components/equipment/EnvironmentPicker.tsx";
 import { ProjectFolders } from "#/components/folders/ProjectFolders.tsx";
 import { useMainFolders } from "@loft/client/folders/mainFolders";
-import { ArrangeList } from "#/components/glance/ArrangeList.tsx";
-import { useArrangement } from "@loft/client/glance/useArrangement";
 import { nameFrom } from "@loft/client/projects/branchFacts";
-import { ApproverInstructions } from "#/components/permissions/ApproverInstructions.tsx";
+import { ApproverSettings } from "#/components/permissions/ApproverSettings.tsx";
 import { RulesOfProject } from "#/components/permissions/RulesOfProject.tsx";
-import { useHasApprover } from "#/components/permissions/useApprovers.ts";
 import { ProjectCredentials } from "#/components/projects/ProjectCredentials.tsx";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
+import { NotificationChoices } from "#/components/settings/Notifications.tsx";
+import { usePlaceSettings, useChoicesOnly, isLocal } from "#/components/settings/place.tsx";
 import { SettingsFields } from "#/components/settings/SettingsFields.tsx";
 import type { ReactNode } from "react";
 import { SettingsLink } from "#/components/frame/SettingsLink.tsx";
@@ -60,7 +57,6 @@ export const PARTS = settingsParts({
     description: "Its threads, and those of projects inside, can ask for these. No other project sees its own.",
     words: "secrets tokens passwords logins keys keychain",
   },
-  glance: { title: GLANCE, description: "Use a separate arrangement for this project and the projects inside." },
 });
 
 /** What a project says for its threads and for all inside, with where everything else is from. Each change is kept at once. */
@@ -75,24 +71,21 @@ export function ProjectSettings({
 }) {
   const zones = useZones();
   const projects = useProjects();
-  const settings = useSettings();
-  const templates = useTemplates();
+  const { settings: value, inherited, change, problem } = usePlaceSettings();
   const ask = useAsk();
+  const choicesOnly = useChoicesOnly();
+  const extra = (content: ReactNode) => (choicesOnly ? null : content);
   const update = useUpdateProject(project.id);
-  const configure = useConfigureProject(project.id);
   const enter = useEnterZone(project.id);
   const equip = useEquip(project);
   const folders = useMainFolders(project);
-  const hasApprover = useHasApprover();
   const zone = zones.find(({ id }) => id === project.zoneId);
   const known = byId(projects);
   const parents = lineTo(known, project.parentId);
-  // Shown as it was chosen, before the server has said that it is kept.
-  const value = configure.isPending ? configure.variables.wanted : project.settings;
-  const inherited = resolve(layersOf(settings, zone, parents));
-  const say = (change: Saying<Settings.Settings>) => {
-    configure.mutate({ shown: value, wanted: withSaid(value, change) }, { failed: SHOWN_HERE });
+  const say = (next: Saying<Settings.Settings>) => {
+    change(withSaid(value, next));
   };
+
   const { template } = value;
   const usualTemplate = template ?? inherited.template?.value;
   const environmentIds = equip.isPending ? equip.variables.environmentIds : project.environmentIds;
@@ -178,39 +171,9 @@ export function ProjectSettings({
             />
           }
         />
-        {(templates.length > 0 || usualTemplate !== undefined) && (
-          <SettingsRow
-            {...PARTS.template}
-            from={template === undefined ? inherited.template?.source : undefined}
-            onReset={
-              template === undefined
-                ? undefined
-                : () => {
-                    say({ template: undefined });
-                  }
-            }
-            control={
-              <Select<NonNullable<Settings.Settings["template"]> | "">
-                aria-label={PARTS.template.title}
-                className="w-44"
-                value={usualTemplate ?? ""}
-                options={[
-                  ...(usualTemplate === undefined ? [["", "None"] as const] : []),
-                  ...templates
-                    .filter((one) => isIn(one.zones, project.zoneId))
-                    .map(({ id, name }) => [id, name] as const),
-                ]}
-                onChange={(next) => {
-                  if (next !== "") {
-                    say({ template: next });
-                  }
-                }}
-              />
-            }
-          />
-        )}
+        <TemplateSetting zoneId={project.zoneId} />
       </SettingsSection>
-      <ProjectFolders {...PARTS.folders} project={project} />
+      {extra(<ProjectFolders {...PARTS.folders} project={project} />)}
       <Repositories
         own={value.repositories ?? []}
         inherited={repositoriesIn(inherited)}
@@ -218,83 +181,70 @@ export function ProjectSettings({
           say({ repositories });
         }}
       />
-      <ProjectCredentials {...PARTS.credentials} project={project} zone={zone} parents={parents} />
+      {extra(<ProjectCredentials {...PARTS.credentials} project={project} zone={zone} parents={parents} />)}
     </>
   );
   const permissions = (
     <>
       {/* Below the level, which is the last of those. */}
-      <RulesOfProject project={project} zone={zone} parents={parents} template={usualTemplate} />
-      {hasApprover && (
-        <ApproverInstructions
-          value={value.approverInstructions}
-          kept={project.settings.approverInstructions}
-          inherited={inherited.approverInstructions}
-          onTell={(approverInstructions) =>
-            configure.mutateAsync({ shown: value, wanted: withSaid(value, { approverInstructions }) })
-          }
-        />
-      )}
+      {extra(<RulesOfProject project={project} zone={zone} parents={parents} template={usualTemplate} />)}
+      <ApproverSettings />
     </>
   );
   return (
     <>
-      <Problem error={configure.error} />
+      <Problem error={problem} />
       <Problem error={update.error} />
       <Problem error={enter.error} />
       <Problem error={equip.error} />
-      {section === "general" && general}
-      {children}
-      {section === "environments" && environments}
-      {section === "agents" && project.isNamed && (
-        <SettingsSection title="Project" id={null}>
-          <OwnGlance project={project} />
-        </SettingsSection>
+      {extra(
+        <>
+          {section === "general" && general}
+          {children}
+        </>,
       )}
-      <SettingsFields
-        section={section}
-        value={value}
-        kept={project.settings}
-        inherited={inherited}
-        zoneId={zone?.id}
-        projectIds={[...parents, project].map(({ id }) => id)}
-        onChange={(wanted) => {
-          configure.mutate({ shown: value, wanted }, { failed: SHOWN_HERE });
-        }}
-        onSave={(wanted) => configure.mutateAsync({ shown: value, wanted })}
-      />
+      {section === "environments" && environments}
+      <SettingsFields section={section} projectIds={[...parents, project].map(({ id }) => id)} />
+      {section === "general" && <NotificationChoices />}
       {section === "permissions" && permissions}
     </>
   );
 }
 
-/** Whether the blocks beside its threads are arranged for it alone, and how. */
-function OwnGlance({ project }: { readonly project: Project.Project }) {
-  const { arrangement, isOwn, from, change, giveUp } = useArrangement(project);
+export function TemplateSetting({ zoneId }: { readonly zoneId?: ZoneId }) {
+  const { settings: value, local, inherited, change: onChange } = usePlaceSettings();
+  const templates = useTemplates();
+  const chosen = value.template ?? inherited.template?.value;
+  if (templates.length === 0 && chosen === undefined) {
+    return null;
+  }
+  const say = (template: Settings.Settings["template"]) => {
+    onChange(withSaid(value, { template }));
+  };
+
   return (
     <SettingsRow
-      {...PARTS.glance}
-      from={from}
+      {...PARTS.template}
+      {...fromOrReset(local.template, inherited.template?.source, () => say(undefined))}
       control={
-        <Switch
-          aria-label={`${GLANCE} of its own`}
-          checked={isOwn}
-          onCheckedChange={(own) => {
-            if (own) {
-              change(arrangement, true);
-            } else {
-              giveUp();
+        <Select<NonNullable<Settings.Settings["template"]> | "">
+          aria-label={PARTS.template.title}
+          className="w-44"
+          value={chosen ?? ""}
+          options={[
+            ...(chosen === undefined ? [["", "None"] as const] : []),
+            ...templates
+              .filter((one) => zoneId === undefined || isIn(one.zones, zoneId))
+              .map(({ id, name }) => [id, name] as const),
+          ]}
+          onChange={(next) => {
+            if (next !== "") {
+              say(next);
             }
           }}
         />
       }
-    >
-      <Fold open={isOwn}>
-        <div className="max-w-80 pt-2">
-          <ArrangeList project={project} isPlaceShown={false} />
-        </div>
-      </Fold>
-    </SettingsRow>
+    />
   );
 }
 
@@ -304,7 +254,7 @@ interface RepositoriesProps {
   readonly onChange: (own: ReadonlyArray<string>) => void;
 }
 
-function Repositories({ own, inherited, onChange }: RepositoriesProps) {
+export function Repositories({ own, inherited, onChange }: RepositoriesProps) {
   const named = new Set(inherited.map(({ value }) => repositoryOf(value)));
   const all: ReadonlyArray<{ readonly remote: string; readonly source?: Settings.Source }> = [
     ...inherited.map(({ value, source }) => ({ remote: value, source })),
@@ -315,6 +265,7 @@ function Repositories({ own, inherited, onChange }: RepositoriesProps) {
       {...PARTS.repositories}
       empty="No repositories yet."
       things={all}
+      isChanged={isLocal}
       keyOf={({ remote }) => remote}
       nameOf={({ remote }) => repositoryOf(remote) ?? remote}
       detail={({ remote }) => remote}

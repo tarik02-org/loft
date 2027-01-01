@@ -1,5 +1,5 @@
 import { usualFor } from "@loft/domain/howModelsWork";
-import { modelOption } from "@loft/domain/Settings";
+import { defaultChoice, modelOption } from "@loft/domain/Settings";
 import type * as Settings from "@loft/domain/Settings";
 import type * as Project from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
@@ -59,9 +59,8 @@ export function useModelChoice(
   const last = useOfThreads(lastOf);
   const settings = useSettingsFor({ ...(id === undefined ? {} : { id }), parentId, zoneId });
   const offered = useOffered(settings);
-  const effort = settings.effort?.value ?? null;
-  const configured = [also === undefined ? undefined : modelOption(settings, also), settings.model].flatMap((said) =>
-    said === undefined ? [] : [{ model: said.value, effort: typeof said.value === "string" ? effort : null }],
+  const configured = [also === undefined ? undefined : modelOption(settings, also), settings.model].map((said) =>
+    said === undefined ? undefined : defaultChoice(settings, said.value),
   );
   const [first] = offered.models;
   /** Where settings say how long a model thinks, what was chosen for the last thread was for that one alone. */
@@ -73,7 +72,7 @@ export function useModelChoice(
     chosen,
     ...configured,
     ...last.map((one) => (hasUsualEffort(one) ? { model: one.model, effort: null } : one)),
-    first === undefined ? undefined : { model: first.id, effort },
+    first === undefined ? undefined : { model: first.id, effort: null },
   ]);
   return { offered, choice, settings };
 }

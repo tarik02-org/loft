@@ -1,6 +1,7 @@
 import { USUAL } from "@loft/domain/Theme";
 import { Button } from "@loft/ui/button";
 import { ScrollArea } from "@loft/ui/scroll-area";
+import { Override, SectionSource } from "@loft/ui/settingsLayout";
 import { Sheet } from "@loft/ui/Sheet";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { cn } from "@loft/ui/utils";
@@ -36,8 +37,14 @@ interface ThreadViewCardProps {
 function Fields({ viewing, onClose }: Pick<ThreadViewCardProps, "viewing"> & { readonly onClose?: () => void }) {
   const { says: said, say, point } = viewing;
   const { answers, questions, answeredQuestions } = useChosen();
+  const isGlobal = viewing.local === undefined;
   const isAskedChanged =
-    answers !== USUAL.answers || questions !== USUAL.questions || answeredQuestions !== USUAL.answeredQuestions;
+    isGlobal &&
+    (answers !== USUAL.answers || questions !== USUAL.questions || answeredQuestions !== USUAL.answeredQuestions);
+  const canReset =
+    viewing.local === undefined
+      ? Object.keys(said).length > 0 || isAskedChanged
+      : viewing.local.settings.view !== undefined;
   const says = useStore(viewing.here, ({ nothing, moment }) =>
     nothing !== undefined ? NOTHING[nothing] : moment !== undefined ? MOMENTS[moment] : undefined,
   );
@@ -47,7 +54,9 @@ function Fields({ viewing, onClose }: Pick<ThreadViewCardProps, "viewing"> & { r
         <h2 className="text-xs font-medium text-muted-foreground max-md:text-lg max-md:font-semibold max-md:text-foreground">
           {VIEW}
         </h2>
-        <span className="truncate text-xs text-muted-foreground/70 max-md:text-sm">for all threads</span>
+        <span className="truncate text-xs text-muted-foreground/70 max-md:text-sm">
+          {viewing.local === undefined ? "for all threads" : `in ${viewing.local.name}`}
+        </span>
         {onClose !== undefined && (
           <Button size="icon-xs" variant="ghost-muted" aria-label="Close" className="ms-auto" onClick={onClose}>
             <XIcon />
@@ -56,8 +65,11 @@ function Fields({ viewing, onClose }: Pick<ThreadViewCardProps, "viewing"> & { r
       </div>
       <ScrollArea scrollFade className="min-h-0">
         <div className="grid grid-cols-[minmax(0,1fr)] px-1">
-          <ViewFields says={said} onSay={say} onPoint={point} />
-          <AskedFields />
+          <SectionSource title={VIEW} from={viewing.preset} />
+          <Override from={viewing.preset}>
+            <ViewFields says={said} onSay={say} onPoint={point} />
+          </Override>
+          {isGlobal && <AskedFields />}
         </div>
       </ScrollArea>
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t ps-3 pe-1.5 text-xs text-muted-foreground max-md:h-12 max-md:text-sm">
@@ -67,9 +79,9 @@ function Fields({ viewing, onClose }: Pick<ThreadViewCardProps, "viewing"> & { r
         <Button
           size="xs"
           variant="ghost-muted"
-          disabled={Object.keys(said).length === 0 && !isAskedChanged}
+          disabled={!canReset || viewing.preset?.enforced}
           onClick={() => {
-            say({});
+            viewing.reset();
             if (isAskedChanged) {
               appearance.choose({
                 answers: USUAL.answers,

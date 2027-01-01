@@ -2,7 +2,7 @@ import { ModelId } from "@loft/domain/Model";
 import { expect, it } from "vite-plus/test";
 
 import type { HeardLimit, ProviderLimits } from "../LimitRpcs.ts";
-import { apart, limitOfModel, nameOf, resetTime, usedOf } from "./limitWords.ts";
+import { apart, quotaRing, limitOfModel, nameOf, resetTime, usedOf } from "./limitWords.ts";
 
 const [NOW, HOUR] = [1_800_000_000_000, 3_600_000];
 const limit = (more: Partial<HeardLimit> = {}): HeardLimit => ({
@@ -107,4 +107,14 @@ it("tells what nobody knows from the rest: a limit, an account and a provider", 
     { provider: "buoy", account: null, limit: null, problems: [] },
     { provider: "quay", account: ta, limit: null, problems: [] },
   ]);
+});
+
+it("weights each provider once and warns for the fullest limit, not the average", () => {
+  const other = { provider: "pier", accounts: [{ account: null, limits: [limit({ used: 0.2 })], problems: [] }] };
+  const ring = (one: HeardLimit) => quotaRing([...alone(limit({ used: 0 }), one), other], NOW);
+  expect(ring(limit({ used: 0.6 }))).toEqual({ used: 0.4, tone: "normal", label: "boat: 60% used, pier: 20% used" });
+  expect(ring(limit({ used: 0.8 }))?.tone).toBe("warning");
+  expect(ring(limit({ isReached: true }))).toMatchObject({ tone: "error", used: 0.6 });
+  expect(quotaRing(alone(limit({ until: NOW }), limit({ used: null })), NOW)).toBeUndefined();
+  expect(quotaRing(alone(limit({ used: 0 })), NOW)?.used).toBe(0);
 });

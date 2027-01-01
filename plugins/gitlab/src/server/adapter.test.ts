@@ -3,9 +3,12 @@ import { commitOn, itemOn } from "@loft/plugin-coding/pages";
 import { pictureOnHost } from "@loft/plugin-coding/contract/pictures";
 import { answering, reply } from "@loft/plugin-coding/testing/answering";
 import type { Reply } from "@loft/plugin-coding/testing/answering";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
+import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 
 import { FORGE, makeAdapter } from "./adapter.ts";
@@ -180,6 +183,50 @@ it.live("counts the lines of files, and says of a long one only that it is there
       // That of the merge base still has it.
       expect.objectContaining({ path: "old.ts", kind: "Deleted", commit: "ba5e" }),
     ]);
+  }),
+);
+
+it.live("starts at the original merge base and pairs successive heads across pages, even after a force push", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      "GET /merge_requests/5/versions": inPages(
+        [{ head_commit_sha: "aaa", base_commit_sha: "new-base", created_at: "2026-01-03T10:00:00Z" }],
+        [
+          { head_commit_sha: "bbb", base_commit_sha: "base", created_at: "2026-01-02T10:00:00Z" },
+          { head_commit_sha: "aaa", base_commit_sha: "base", created_at: "2026-01-01T10:00:00Z" },
+        ],
+      ),
+    });
+
+    expect(yield* adapter.code.pushes({ ...APP, number: 5 })).toEqual([
+      { before: "base", after: "aaa", at: Date.parse("2026-01-01T10:00:00Z"), title: "Version 1" },
+      { before: "aaa", after: "bbb", at: Date.parse("2026-01-02T10:00:00Z"), title: "Version 2" },
+      { before: "bbb", after: "aaa", at: Date.parse("2026-01-03T10:00:00Z"), title: "Version 3" },
+    ]);
+  }),
+);
+
+it.live("compares the two trees directly and keeps partial results when GitLab times out", () =>
+  Effect.gen(function* () {
+    const { adapter, asked } = adapterFor({
+      "GET /repository/compare": {
+        compare_timeout: true,
+        diffs: [
+          { new_path: "old.ts", old_path: "old.ts", deleted_file: true, diff: "@@ -1 +0,0 @@\n-one" },
+          { new_path: "new.ts", old_path: "new.ts", new_file: true, diff: "@@ -0,0 +1 @@\n+one" },
+        ],
+      },
+    });
+
+    const result = yield* adapter.code.compare({ ...APP, number: 5 }, { before: "bbb", after: "aaa" });
+    expect(asked[0]?.query).toMatchObject({ from: "bbb", to: "aaa", straight: "true" });
+    expect(result).toMatchObject({
+      isCut: true,
+      files: [
+        { path: "old.ts", kind: "Deleted", removed: 1, commit: "bbb" },
+        { path: "new.ts", kind: "Added", added: 1, commit: "aaa" },
+      ],
+    });
   }),
 );
 
@@ -715,6 +762,43 @@ it.live("finds by words and by whose it is, and creates an issue with all at onc
       labels: ["sea"],
       assignee_ids: [idOf("bob")],
     });
+  }),
+);
+
+it.effect("gives user lookup and merge-request listing separate timeouts when awaitsMe is set", () =>
+  Effect.gen(function* () {
+    const { http } = answering({
+      answers: {
+        "GET /api/v4/user": user("ann"),
+        "GET /merge_requests": [merge],
+      },
+      missing: { message: "404 Not found" },
+      addressOf: ({ pathname }) => pathname.replace("/api/v4/projects/acme%2Fweb%2Fapp", ""),
+    });
+    const [userStarted, listStarted] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+    const [userGate, listGate] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+    const slow = HttpClient.mapRequestEffect(http, (request) =>
+      Effect.gen(function* () {
+        const isUser = request.url.endsWith("/api/v4/user");
+        yield* Deferred.succeed(isUser ? userStarted : listStarted, undefined);
+        yield* Deferred.await(isUser ? userGate : listGate);
+        return request;
+      }),
+    );
+    const adapter = yield* makeAdapter().pipe(Effect.provideService(HttpClient.HttpClient, slow));
+
+    const fiber = yield* Effect.forkChild(adapter.code.pulls(APP, { state: "open", awaitsMe: true }));
+    yield* Deferred.await(userStarted);
+    yield* TestClock.adjust("20 seconds");
+    yield* Deferred.succeed(userGate, undefined);
+
+    yield* Deferred.await(listStarted);
+    yield* TestClock.adjust("20 seconds");
+    yield* Deferred.succeed(listGate, undefined);
+
+    const found = yield* Fiber.join(fiber);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.number).toBe(5);
   }),
 );
 

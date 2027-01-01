@@ -115,7 +115,7 @@ const Nothing = Layer.mergeAll(
     Layer.mock(Requests, {}),
     Layer.mock(SideModels, {}),
     Layer.mock(ImageModels, { register: () => Effect.void }),
-    Layer.mock(Catalog, { settings: Effect.succeed({}) }),
+    Layer.mock(Catalog, { defaults: Effect.succeed({ settings: {}, presets: [] }), settings: Effect.succeed({}) }),
     Layer.mock(InstanceNames, {}),
     Layer.mock(Connections, {}),
     Layer.mock(CredentialPlaces, { place: () => undefined }),
@@ -215,6 +215,7 @@ export const makePluginsHere = Effect.gen(function* () {
     }),
     Layer.mock(Catalog, {
       settings: Effect.sync(() => everywhere),
+      defaults: Effect.sync(() => ({ settings: everywhere, presets: [] })),
       changeSettings: (change) =>
         Effect.sync(() => {
           everywhere = changedBy(everywhere, change);
@@ -240,6 +241,7 @@ export const makePluginsHere = Effect.gen(function* () {
     Layer.succeed(DataDirectory, { path: dataDir }),
     Layer.mock(Changes, {
       server: "here",
+      ownListeners: Effect.succeed(0),
       signal: (signal) => Effect.asVoid(PubSub.publish(signals, signal)),
       signals: Effect.map(PubSub.subscribe(signals), (heard) => ({ next: PubSub.take(heard) })),
       watch: () => Effect.void,

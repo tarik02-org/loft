@@ -1,6 +1,7 @@
 import type * as Project from "@loft/domain/Project";
 import { Boundary, PartBoundary } from "@loft/ui/Boundary";
 import { useIsHere, WhileHere } from "@loft/ui/here";
+import { besideButtons } from "@loft/ui/titleBar";
 import { useStart } from "@loft/plugin/client/start";
 import { orTell } from "@loft/plugin/client/tell";
 import * as Effect from "effect/Effect";
@@ -17,7 +18,7 @@ import { allEnvironmentIds } from "@loft/client/equipment/ofThread";
 import { useEnvironments, useOfThreads, useProjects } from "@loft/client/queries/lists";
 import { connection, useIsAway } from "@loft/client/connection/connection";
 import { showFolders } from "@loft/client/queries/lastLists";
-import { knownNow } from "@loft/client/queries/together";
+import { knownNow, useSettingsFor } from "@loft/client/queries/together";
 import { useSavedLayout } from "@loft/client/queries/projects";
 import { useOpenShell } from "@loft/client/queries/terminals";
 import { useFork } from "@loft/plugin/client/effects";
@@ -132,7 +133,10 @@ const Empty = inDock(function Empty({ dock }: { readonly dock: Arrangement }) {
             <ThreadsButton />
           </header>
         ) : (
-          <div className="h-(--strip-height) shrink-0 empty:hidden">
+          <div
+            ref={besideButtons}
+            className="h-(--strip-height) shrink-0 ps-(--room-start) pe-(--room-end) empty:hidden"
+          >
             <ProjectHead dock={dock} group={undefined} />
           </div>
         )}
@@ -230,6 +234,11 @@ function ArrangedDock({
   const projects = useProjects();
   const environmentIds = useOfThreads((threads) => allEnvironmentIds(alone, { threads, projects, environments }));
   const project = { ...alone, environmentIds };
+  const { panels } = useSettingsFor(project);
+  const preferences = useRef(panels);
+  useLayoutEffect(() => {
+    preferences.current = panels;
+  }, [panels]);
   const [dock, setDock] = useState<Arrangement>();
   const [isSeen, setIsSeen] = useState(false);
   useLayoutEffect(() => {
@@ -349,7 +358,7 @@ function ArrangedDock({
               // It follows some frames late, and the text sways while the sidebar opens.
               disableAutoResizing
               onReady={({ api }) => {
-                const made = makeArrangement(api);
+                const made = makeArrangement(api, () => preferences.current?.value ?? {});
                 restore(made, layout);
                 closeMoved(made, project.id, knownNow().threads);
                 setDock(made);

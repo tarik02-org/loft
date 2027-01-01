@@ -33,12 +33,12 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
     if (own !== undefined) {
       return Settings.machineSettings(own, spec.retention);
     }
-    const shared = yield* catalog.settings;
+    const { settings: shared, presets } = yield* catalog.defaults;
     const [zone] =
       zones._tag === "Only" && zones.zoneIds.length === 1
         ? (yield* catalog.zones).filter(({ id }) => isIn(zones, id))
         : [];
-    return Settings.machineSettings(Settings.resolve(Settings.layersOf(shared, zone, [])), spec.retention);
+    return Settings.machineSettings(Settings.resolve(Settings.layersOf(shared, zone, [], presets)), spec.retention);
   });
 
   /**
@@ -88,21 +88,24 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
   const checkLimit = Effect.fnUntraced(function* (atOnce: number, id?: EnvironmentId) {
     yield* store.lockCount;
     const others = (yield* awakeNow).filter((other) => other.id !== id);
-    const asker = yield* AskedBy;
-    // A person need not wait behind agents.
-    const line = asker === undefined ? [] : yield* turns;
-    const own = line.findIndex(({ threadId }) => threadId === asker?.threadId);
-    const ahead = line.slice(0, own === -1 ? line.length : own).filter(({ needsPlace }) => needsPlace);
-    if (others.length < atOnce && others.length + ahead.length >= atOnce) {
-      return yield* new Rejected({
-        reason: "InUse",
-        detail: `The limit is ${atOnce} sandboxes awake at once, and other agents were refused one before you: the next free places are theirs`,
-      });
-    }
     if (others.length >= atOnce) {
       return yield* new Rejected({
         reason: "InUse",
         detail: `${others.length === 1 ? "One sandbox is" : `${others.length} sandboxes are`} awake, and the limit is ${atOnce}: ${others.map(({ name }) => name).join(", ")}. One goes to sleep automatically when nothing runs there for a while`,
+      });
+    }
+
+    const asker = yield* AskedBy;
+    // A person need not wait behind agents.
+    const line = asker === undefined ? [] : yield* turns;
+    const own = line.findIndex(
+      ({ threadId, callId }) => threadId === asker?.threadId && (callId === undefined || callId === asker.callId),
+    );
+    const ahead = line.slice(0, own === -1 ? line.length : own).filter(({ needsPlace }) => needsPlace);
+    if (others.length + ahead.length >= atOnce) {
+      return yield* new Rejected({
+        reason: "InUse",
+        detail: `The limit is ${atOnce} sandboxes awake at once, and other agents were refused one before you: the next free places are theirs`,
       });
     }
     return undefined;

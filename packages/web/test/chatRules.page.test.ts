@@ -91,7 +91,7 @@ const find = async (name: string, words: string) => {
 
 it("answers a pending group and edits just that chat inline", async () => {
   expect(app.asksSomething()).toBe(false);
-  expect(oneHere("nav[aria-label=Pages] a[href*=connections]")?.textContent).toContain("1 waiting for you");
+  expect(oneHere("nav[aria-label=Pages] a[href*=connections]")?.textContent).toContain("Needs your attention");
   await app.until("the rules", () => card("Family") !== null);
   expect(card("Testers")).toBeNull();
   await app.touch("Everyone here");

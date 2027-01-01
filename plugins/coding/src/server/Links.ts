@@ -6,6 +6,7 @@ import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 
 import type { Link, LinkId } from "../Link.ts";
+import type { WatchEvents } from "./news.ts";
 import type { LinkedBy } from "./LinkStore.ts";
 import type {
   ChangedIssue,
@@ -20,6 +21,8 @@ import type {
 } from "../contract/Adapters.ts";
 import type {
   AsSeen,
+  Checked,
+  PullState,
   CodePlace,
   Comment,
   ForgeProblem,
@@ -53,9 +56,20 @@ export class Links extends Context.Service<
       ref: ItemRef,
       by: Exclude<LinkedBy, "branch">,
     ) => Effect.Effect<Link, ForgeProblem | NotFound>;
+    readonly waitForPull: (
+      threadId: ThreadId,
+      ref: ItemRef,
+    ) => Effect.Effect<
+      {
+        readonly state: PullState;
+        readonly checked: Checked | null;
+        readonly commit: string;
+      },
+      ForgeProblem | NotFound
+    >;
     readonly remove: (id: LinkId) => Effect.Effect<void>;
     /** Whether the thread is woken when something happens, with a note of what it wants to do then. */
-    readonly watch: (id: LinkId, isWatched: boolean, note?: string) => Effect.Effect<void>;
+    readonly watch: (id: LinkId, isWatched: boolean, note?: string, on?: WatchEvents) => Effect.Effect<void>;
     /** Writes a comment. Threads that watch are not told of it: it is their own, or the person's here. */
     readonly say: (ref: ItemRef, said: Said, threadId?: ThreadId) => Effect.Effect<Comment, ForgeProblem>;
     /**

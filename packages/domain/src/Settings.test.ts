@@ -72,3 +72,73 @@ it("accepts waits in whole minutes without changing stored hours", () => {
   expect([0, 1, 24, 3 / 60, 5 / 60, 31 / 60, 365 * 24].every(acceptsWait)).toBe(true);
   expect([-1, 0.001, 366 * 24].some(acceptsWait)).toBe(false);
 });
+
+it("keeps instance settings out of the cascade and attributes each override to its place", () => {
+  const global = {
+    files: { keepDays: 3 },
+    updates: { kinds: {} },
+    plugins: { coding: true, notes: false },
+    approver: "helper",
+    view: { look: "full" },
+    panels: { isQuiet: true },
+  } as const;
+  const zone = place("Work", {
+    plugins: { coding: false },
+    approver: "nobody",
+    glance: { order: [], hidden: ["notes"] },
+  });
+  const parent = place("Site", { view: { look: "calm" }, panels: { isQuiet: false } });
+  const child = place("Page", { plugins: { notes: true } });
+  const values = resolve(layersOf(global, zone, [parent, child]));
+  expect(values).not.toHaveProperty("files");
+  expect(values).not.toHaveProperty("updates");
+  expect(values.approver).toMatchObject({ value: "nobody", source: { id: "work" } });
+  expect(values.view).toMatchObject({ value: { look: "calm" }, source: { id: "site" } });
+  expect(values.panels).toMatchObject({ value: { isQuiet: false }, source: { id: "site" } });
+  expect(values.glance).toMatchObject({ value: { hidden: ["notes"] }, source: { id: "work" } });
+  expect(values.plugins.get("coding")).toMatchObject({ value: false, source: { id: "work" } });
+  expect(values.plugins.get("notes")).toMatchObject({ value: true, source: { id: "page" } });
+});
+
+it("inherits each failover choice separately and replaces the whole order, even with no backups", () => {
+  expect(resolve([]).failover).toEqual({
+    profiles: [],
+    allowHarnessSwitch: false,
+    maxFailoversPerTurn: 2,
+    delaySeconds: 0,
+  });
+
+  const first = ProfileId.make("one");
+  const second = ProfileId.make("two");
+  const global = { failover: { profiles: [first], allowHarnessSwitch: true, delaySeconds: 30 } };
+  const zone = place("Work", { failover: { maxFailoversPerTurn: 1 } });
+  const site = place("Site", { failover: { profiles: [second, first] } });
+  const layers = layersOf(global, zone, [site]);
+  expect(resolve(layers).failover).toEqual({
+    profiles: [second, first],
+    allowHarnessSwitch: true,
+    maxFailoversPerTurn: 1,
+    delaySeconds: 30,
+  });
+
+  const docs = place("Docs", { failover: { profiles: [], allowHarnessSwitch: false, delaySeconds: 0 } });
+  expect(resolve(layersOf(global, zone, [site, docs])).failover).toEqual({
+    profiles: [],
+    allowHarnessSwitch: false,
+    maxFailoversPerTurn: 1,
+    delaySeconds: 0,
+  });
+});
+
+it("accepts only whole, nonnegative failover limits", () => {
+  expect(isSettings({ failover: { maxFailoversPerTurn: 0 } })).toBe(true);
+  expect(isSettings({ failover: { maxFailoversPerTurn: -1 } })).toBe(false);
+  expect(isSettings({ failover: { maxFailoversPerTurn: 0.5 } })).toBe(false);
+});
+
+const accepts = (delaySeconds: number) => isSettings({ failover: { delaySeconds } });
+
+it("accepts a failover delay of up to an hour in whole seconds", () => {
+  expect([0, 15, 3600].every(accepts)).toBe(true);
+  expect([-1, 0.5, 3601].some(accepts)).toBe(false);
+});

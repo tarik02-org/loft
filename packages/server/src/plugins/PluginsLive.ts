@@ -1,3 +1,4 @@
+import type { NotAlone } from "@loft/database/migrating";
 import { atomically, passingOver, query, throughOutages } from "@loft/database/statements";
 import type { PluginId, PluginSetup } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
@@ -52,6 +53,11 @@ const NONE = Effect.succeed([]);
 const stopping = (stopsAfter?: ReadonlyArray<string>) => (stopsAfter === undefined ? {} : { stopsAfter });
 
 const settingUp = (setup?: PluginSetup) => (setup === undefined ? {} : { setup });
+
+const deferNotAlone = (effect: Effect.Effect<void, NotAlone>) =>
+  Effect.catchTag(effect, "NotAlone", ({ message }) =>
+    Effect.logWarning("A plugin waits for another server to stop before migrating", { detail: message }),
+  );
 
 export const makePlugins = Effect.fn("makePlugins")(function* (
   own: ReadonlyArray<ServerPlugin>,
@@ -133,7 +139,14 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
   yield* settle();
   yield* SubscriptionRef.changes(seen).pipe(
     Stream.map((all) =>
-      all.map(({ id, said: { version, newer, failed } }) => [id, version, newer?.build, failed?.build]),
+      all.map(({ id, said: { version, newer, failed, updatesItself } }) => [
+        id,
+        version,
+        newer?.build,
+        newer?.release,
+        failed?.build,
+        updatesItself,
+      ]),
     ),
     Stream.changesWith(Equal.equals),
     Stream.drop(1),
@@ -143,7 +156,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
   const passing = passingOver("Which plugins are on was not looked for");
   // Servers on one database run the same plugins. Each finds in the table which.
   const lookAgain = (turned?: PluginId) =>
-    throughOutages(Semaphore.withPermits(inTurn, 1)(settle(turned))).pipe(passing);
+    throughOutages(Semaphore.withPermits(inTurn, 1)(deferNotAlone(settle(turned)))).pipe(passing);
   const { next } = yield* changes.signals;
   yield* next.pipe(
     Effect.flatMap((said) => (said.kind === "pluginTurned" ? lookAgain(said.id) : Effect.void)),
@@ -161,11 +174,12 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
   }).pipe(passing, Effect.delay(LOOKS_AGAIN), Effect.forever, Effect.forkScoped);
 
   /** After a change of one that did not come with Loft: other servers and pages have it then. */
-  const changed = (id: PluginId) => Effect.andThen(changes.signal({ kind: "pluginTurned", id }), settle(id));
+  const changed = (id: PluginId) =>
+    Effect.andThen(changes.signal({ kind: "pluginTurned", id }), deferNotAlone(settle(id)));
   yield* throughOutages(
     // Other servers find it by their looks, as each takes it once its own agents have nothing to lose.
     Effect.flatMap(found.lookAround, (ids) =>
-      ids.length === 0 ? Effect.void : Semaphore.withPermits(inTurn, 1)(settle()),
+      ids.length === 0 ? Effect.void : Semaphore.withPermits(inTurn, 1)(deferNotAlone(settle())),
     ),
   ).pipe(
     Effect.catchDefect((defect) => Effect.logError("Newer versions of plugins were not looked for", { defect })),
@@ -180,7 +194,12 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
       : Effect.fail(new NotFound({ entity: "Plugin", id }));
 
   const take: Plugins["Service"]["take"] = Effect.fn("Plugins.take")(
-    (build, by) => Effect.flatMap(found.take(build, by), changed),
+    (build, by) =>
+      Effect.flatMap(found.take(build, by), (id) =>
+        Effect.andThen(changes.signal({ kind: "pluginTurned", id }), settle(id)).pipe(
+          Effect.catchTag("NotAlone", ({ message }) => new Rejected({ reason: "InUse", detail: message })),
+        ),
+      ),
     Semaphore.withPermits(inTurn, 1),
   );
   const updateItself: Plugins["Service"]["updateItself"] = Effect.fn("Plugins.updateItself")(
@@ -196,7 +215,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
       }),
       agentsAt: losing,
       take,
-      check: Effect.andThen(found.lookNow, Semaphore.withPermits(inTurn, 1)(settle())),
+      check: Effect.andThen(found.lookNow, Semaphore.withPermits(inTurn, 1)(deferNotAlone(settle()))),
       updateItself,
     }),
   );
@@ -252,7 +271,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
     find: found.find,
     take,
     distrust: Effect.fn("Plugins.distrust")(
-      (fingerprint) => Effect.andThen(found.distrust(fingerprint), settle()),
+      (fingerprint) => Effect.andThen(found.distrust(fingerprint), deferNotAlone(settle())),
       Semaphore.withPermits(inTurn, 1),
     ),
     updateItself,
@@ -285,10 +304,11 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
         yield* file === undefined ? mustBeInstalled(id) : Effect.orDie(found.add(file));
         yield* query(store.turn(id, isOn));
         yield* changes.signal({ kind: "pluginTurned", id });
-        return yield* settle(id);
+        return yield* deferNotAlone(settle(id));
       },
       Semaphore.withPermits(inTurn, 1),
     ),
+    usedIn,
     isUsedIn: (id, projectId) => Effect.map(usedIn(projectId), (used) => used.has(id)),
     offers: Effect.fn("Plugins.offers")(function* (thread) {
       const used = yield* usedIn(thread.projectId);

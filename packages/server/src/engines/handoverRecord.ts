@@ -122,6 +122,7 @@ const sectionOf = (
     case "Environment":
     case "Handover":
     case "Failure":
+    case "Instructions":
       return undefined;
   }
 };

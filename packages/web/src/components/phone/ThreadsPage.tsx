@@ -1,10 +1,11 @@
 import { useNarrowing } from "@loft/client/finding/narrowing";
 import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
+import { useShownZone } from "@loft/client/finding/shownZone";
 import { offerOf } from "@loft/client/commands/offers";
 import { useDraftsForList } from "@loft/client/drafts/useThreadDrafts";
 import { homesIn } from "@loft/client/projects/homes";
 import { narrowed } from "@loft/client/projects/narrowed";
-import { sectionsOf } from "@loft/client/projects/threadList";
+import { NO_ANCESTORS, sectionsOf } from "@loft/client/projects/threadList";
 import type { Branch } from "@loft/client/projects/threadList";
 import { waitingIn } from "@loft/client/projects/waiting";
 import { useProjects } from "@loft/client/queries/lists";
@@ -12,12 +13,13 @@ import { useChoosing } from "@loft/client/finding/choosing";
 import { useListDoings } from "@loft/client/finding/listDoings";
 import { useOfWork } from "@loft/client/queries/together";
 import type { Project } from "@loft/domain/Project";
+import { byId } from "@loft/domain/projectTree";
 import { Button } from "@loft/ui/button";
 import { KEEPS_SCROLL } from "@loft/ui/pages";
 import { slides, Slides } from "@loft/ui/Slides";
 import { useNow } from "@loft/ui/useNow";
 import { SearchIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
@@ -51,6 +53,8 @@ function Section({ title, children }: { readonly title: string; readonly childre
   );
 }
 
+const EMPTY_WHERE = {};
+
 /** Where the app begins on a phone: all threads, those first that wait for the person. */
 export function ThreadsPage() {
   const now = useNow();
@@ -58,29 +62,37 @@ export function ThreadsPage() {
   const list = useRef<HTMLDivElement>(null);
   const [snoozing, setSnoozing] = useState<ReadonlyArray<Project>>([]);
   const [isSnoozing, setIsSnoozing] = useState(false);
+  const zone = useShownZone();
   const narrowing = useNarrowing();
   const { isMeant, isNarrowed } = narrowing;
   const doings = useListDoings();
   const projects = useProjects();
+  const projectsById = useMemo(() => byId(projects), [projects]);
   const { begun, draftsAt, atTheTop: top } = useDraftsForList(projects);
   const sections = useOfWork((lists) => sectionsOf({ ...lists, begun }, now));
   const pinned = narrowed(sections.pinned, isMeant);
   const active = narrowed(sections.active, isMeant);
   const waiting = useOfWork(waitingIn).filter(({ thread }) => {
-    const project = projects.find(({ id }) => id === thread.projectId);
+    const project = projectsById.get(thread.projectId);
     return project !== undefined && isMeant(project);
   });
 
-  const navigation: Navigation = {
-    surface: "mobile",
-    now,
-    at: {},
-    draftsAt,
-    above: new Set<string>(waiting.map(({ thread }) => thread.id)),
-    Row: PhoneBranchRow,
-    DraftRow: PhoneDraftRow,
-    FoldRow,
-  };
+  const above = useMemo(() => new Set<string>(waiting.map(({ thread }) => thread.id)), [waiting]);
+  const navigation = useMemo<Navigation>(
+    () => ({
+      surface: "mobile",
+      now,
+      at: EMPTY_WHERE,
+      activeAncestors: NO_ANCESTORS,
+      shownZone: zone?.id,
+      draftsAt,
+      above,
+      Row: PhoneBranchRow,
+      DraftRow: PhoneDraftRow,
+      FoldRow,
+    }),
+    [now, zone, draftsAt, above],
+  );
 
   // They are in no project yet, so in none that is chosen.
   const atTheTop = isNarrowed ? [] : top;

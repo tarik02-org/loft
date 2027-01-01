@@ -14,23 +14,13 @@ import type { RefObject } from "react";
 import { isThere, useAppRows } from "#/components/frame/appRows.ts";
 import type { AppRow, RowToCome } from "#/components/frame/appRows.ts";
 import { useRowMenu } from "#/components/frame/rowMenu.ts";
-import { RowLink, WaitingIn, waitingWords } from "#/components/frame/RowLink.tsx";
+import { Indicators } from "#/components/frame/PageIndicators.tsx";
+import { RowLink } from "#/components/frame/RowLink.tsx";
 import { LABEL, NAV_ROW } from "#/components/sidebar/rowLook.ts";
 import { useHeld } from "#/components/sidebar/useHeld.ts";
 
 const SMALL_ROW =
   "flex h-7 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground active:bg-sidebar-row-active focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
-
-const Waiting = ({ count }: { readonly count: number | undefined }) =>
-  count !== undefined &&
-  count > 0 && (
-    <>
-      <span aria-hidden className="shrink-0 text-xs font-semibold text-warning-foreground tabular-nums">
-        {count}
-      </span>
-      <span className="sr-only">{waitingWords(count)}</span>
-    </>
-  );
 
 interface Shown {
   readonly id: string;
@@ -89,6 +79,7 @@ export function AppRows({ within }: AppRowsProps) {
                     key={id}
                     isOpen={isOpen}
                     more={more}
+                    here={here}
                     entries={ofAll}
                     onHeld={() => {
                       setIsHeldOpen(true);
@@ -130,6 +121,7 @@ export function AppRows({ within }: AppRowsProps) {
 
 interface ShowMoreProps {
   readonly isOpen: boolean;
+  readonly here: string | undefined;
   readonly more: ReadonlyArray<AppRow | RowToCome>;
   readonly entries: () => ReadonlyArray<MenuEntry>;
   /** Hears that a row is held over it for a while. */
@@ -137,7 +129,7 @@ interface ShowMoreProps {
   readonly onToggle: () => void;
 }
 
-function ShowMore({ isOpen, more, entries, onHeld, onToggle }: ShowMoreProps) {
+function ShowMore({ isOpen, more, here, entries, onHeld, onToggle }: ShowMoreProps) {
   const { setItem, style, isOver } = useSorted(SHOW_MORE);
   useHeld(isOver, isOpen ? undefined : onHeld);
   useFoundAgain(
@@ -152,7 +144,7 @@ function ShowMore({ isOpen, more, entries, onHeld, onToggle }: ShowMoreProps) {
             <FoldChevron isOpen={isOpen} className="size-3.5" />
           </span>
           <span className={LABEL}>{isOpen ? "Show less" : "Show more"}</span>
-          {!isOpen && <WaitingIn rows={more.filter(isThere)}>{(count) => <Waiting count={count} />}</WaitingIn>}
+          {!isOpen && <Indicators rows={more.filter(isThere).filter((one) => one.id !== here)} />}
         </button>
       </ContextMenu>
     </div>
@@ -176,7 +168,7 @@ function Row({ row, isOpen, entries }: RowProps) {
             <RowLink row={row} className={NAV_ROW}>
               <row.icon className="size-4.5 shrink-0" />
               <span className={LABEL}>{row.title}</span>
-              <WaitingIn rows={[row]}>{(count) => <Waiting count={count} />}</WaitingIn>
+              <Indicators rows={[row]} />
             </RowLink>
           </ContextMenu>
         ) : (

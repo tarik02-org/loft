@@ -28,6 +28,7 @@ const REVIEWED: Partial<Record<Review["verdict"], Reviewed>> = {
 const shownAs = ({
   address: _address,
   note: _note,
+  on: _on,
   seen: _seen,
   lookedAt: _lookedAt,
   mark: _mark,
@@ -40,9 +41,17 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
   const accounts = yield* Accounts;
   const store = yield* LinkStore;
   const mine = yield* Mine;
-  const { leave, pullOf, marksOf, inTurn, inTurnToMerge, look, lookEverywhere, link } = yield* makeRefreshing();
+  const { leave, allowedFor, pullOf, marksOf, inTurn, inTurnToMerge, look, lookEverywhere, link, waits } =
+    yield* makeRefreshing();
   const finding = yield* makeFinding({ onFound: (ref) => look(ref) });
-  const { pullLinked, shown } = yield* makeRounds({ finding, look, marksOf, leave });
+  const { pullLinked, shown, reconsider } = yield* makeRounds({
+    finding,
+    look,
+    marksOf,
+    leave,
+    allowedFor,
+    watched: waits.watched,
+  });
 
   const stir = Effect.fnUntraced(function* (of: Parameters<LinkStore["Service"]["stir"]>[0]) {
     yield* ask(store.stir(of, yield* Clock.currentTimeMillis));
@@ -92,12 +101,17 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
       }
       return shownAs(linked);
     }),
-    remove: (id) => ask(store.hide(id)),
-    watch: Effect.fn("Links.watch")(function* (id: LinkId, isWatched, note) {
-      yield* ask(store.watch(id, isWatched, note));
+    remove: (id) => ask(store.hide(id)).pipe(Effect.andThen(waits.changed(id)), Effect.andThen(reconsider)),
+    waitForPull: Effect.fn("Links.waitForPull")(function* (threadId, ref) {
+      const linked = yield* link(threadId, ref, "watch");
+      return yield* waits.wait(linked, reconsider);
+    }),
+    watch: Effect.fn("Links.watch")(function* (id: LinkId, isWatched, note, on) {
+      yield* ask(store.watch(id, isWatched, note, on));
       if (isWatched) {
         yield* stir({ id });
       }
+      yield* reconsider;
     }),
     say: Effect.fn("Links.say")(function* (ref, said, threadId) {
       const { repository, kind, number } = ref;
@@ -225,6 +239,12 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
     merge: Effect.fn("Links.merge")(function* (ref, { method, commit, isReady = false }, threadId) {
       const merged = yield* Effect.gen(function* () {
         const { methods, commit: last, stack, state } = yield* pullOf(ref, threadId);
+        if (commit !== undefined && commit !== last) {
+          return yield* new ForgeProblem({
+            reason: "Changed",
+            detail: "The last commit changed. Check the pull request again.",
+          });
+        }
         const chosen = method ?? methods[0];
         if (chosen === undefined || !methods.includes(chosen)) {
           return yield* new ForgeProblem({

@@ -23,7 +23,7 @@ const endAfter = (...messages: ReadonlyArray<Readonly<Record<string, unknown>>>)
 const refused = (error: string) => ({
   type: "assistant",
   uuid: "1",
-  message: { id: "m", content: [{ type: "text", text: "API Error: 429 No more for now" }] },
+  message: { id: "m", content: [{ type: "text", text: "API Error: No more for now" }] },
   error,
 });
 const told = (status: string) => ({
@@ -33,7 +33,11 @@ const told = (status: string) => ({
 const limit = { resetsAt: RESETS * 1000 };
 
 it("says until when a limit lasts, if the provider did", () => {
-  expect(endAfter(told("rejected"), refused("rate_limit"))).toMatchObject({ state: "failed", limit });
+  expect(endAfter(told("rejected"), refused("rate_limit"))).toMatchObject({
+    state: "failed",
+    failureKind: "rate_limit",
+    limit,
+  });
   expect(
     endAfter({
       type: "system",
@@ -43,7 +47,7 @@ it("says until when a limit lasts, if the provider did", () => {
       error: "rate_limit",
       usage_limit: { resets_at: RESETS },
     }),
-  ).toMatchObject({ state: "failed", limit });
+  ).toMatchObject({ state: "failed", failureKind: "rate_limit", limit });
 });
 
 it("does not take a warning, or a limit that is not what went wrong, for one that is reached", () => {
@@ -131,4 +135,13 @@ it("counts what is kept for an hour at twice the price, and says how long that i
     6.5,
     60 * MINUTE,
   ]);
+});
+
+it.each([
+  ["authentication_failed", "auth"],
+  ["billing_error", "quota"],
+  ["overloaded", "overloaded"],
+  ["server_error", "transient"],
+])("tells Loft when another provider may answer: %s", (kind, failureKind) => {
+  expect(endAfter(refused(kind))).toMatchObject({ failureKind, isUnable: true });
 });

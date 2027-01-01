@@ -12,11 +12,11 @@ export function viewEntries(
   work: Work,
   { view, change, openFields }: ReturnType<ViewStore["getState"]>,
 ): ReadonlyArray<MenuEntry> {
+  const all: MenuEntry = { label: "View…", icon: SlidersHorizontalIcon, onSelect: () => openFields?.() };
   if (change === undefined) {
-    return [];
+    return openFields === undefined ? [] : [all];
   }
   const deed = deedOf(work);
-  const all: MenuEntry = { label: "View…", icon: SlidersHorizontalIcon, onSelect: () => openFields?.() };
   if (deed === "thinking" || deed === "words" || !isApart(deed)) {
     const group = groupOf(deed);
     const isShown = view[`shows.${group}`];

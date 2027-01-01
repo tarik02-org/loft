@@ -2,7 +2,7 @@ import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import type { Stored } from "@loft/database/Store";
 import type { ProjectId } from "@loft/domain/Project";
-import { MessageItem, ReportItem, ThreadId } from "@loft/domain/Thread";
+import { InstructionsItem, MessageItem, ReportItem, ThreadId } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -37,6 +37,7 @@ export const WaitingMessage = Schema.Struct({
   isThrottled: Schema.Boolean,
   /** Whether others are told with it: `toldWith`. */
   hasOthers: Schema.Boolean,
+  hasInstructions: Schema.Boolean,
   /** Whose word from outside stands behind it. */
   ceiling: MarkColumn,
 });
@@ -46,6 +47,7 @@ export const beginsTurn = ({ isHeld, isThrottled }: Pick<WaitingMessage, "isHeld
   !isHeld && !isThrottled;
 
 export const TakenMessage = Schema.Struct({
+  instructions: Schema.NullOr(InstructionsItem),
   message: MessageItem,
   /** Whose word from outside stands behind it. */
   ceiling: MarkColumn,
@@ -212,6 +214,8 @@ export class ThreadInbox extends Context.Service<
     /** The same for these. Answers with those that were not held before. */
     readonly setAside: (messageIds: ReadonlyArray<string>) => Stored<ReadonlyArray<string>>;
     readonly letGo: (messageIds: ReadonlyArray<string>) => Stored<void>;
+    /** What went in context with this message, until the engine takes it or gives it back. */
+    readonly setInstructions: (messageId: string, instructions: InstructionsItem | null) => Stored<void>;
     /** Has these wait behind all others, in this order. */
     readonly putLast: (messageIds: ReadonlyArray<string>) => Stored<void>;
 

@@ -51,7 +51,7 @@ it("says in words what a project has from its settings", () => {
     templates: [{ id: "t", name: "node" }],
     ways: [{ id: "handover/summary", name: "Summary" }],
     engine: (id: string) => (id === "pi" ? "Pi" : id),
-    plugins: [{ id: "shelf", name: "Shelf" }],
+    plugins: [{ id: "shelf", name: "Shelf", approver: "Small model" }],
     options: [{ id: "shelf/reviews", name: "Model of reviews" }],
   };
   const said = (setting: string, value: Schema.Json, name = "") => {
@@ -60,6 +60,8 @@ it("says in words what a project has from its settings", () => {
     return `${title}: ${text}`;
   };
   expect(said("settleDoneAfterHours", 72)).toBe("Settle after the work is done: 3 days");
+  expect(said("approver", "shelf")).toBe("Approver: Small model");
+  expect(said("approver", "nobody")).toBe("Approver: Off");
   expect([
     said("instructions", "Use pnpm."),
     said("model", "demo/echo"),

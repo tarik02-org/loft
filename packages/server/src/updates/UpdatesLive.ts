@@ -1,7 +1,8 @@
 import { passingOver, throughOutages } from "@loft/database/statements";
 import { Rejected } from "@loft/domain/error";
 import { LOFT_KEYS } from "@loft/domain/Signed";
-import { isOwnBuild, USUAL_MODE, usualSource } from "@loft/domain/Update";
+import { LOFT_ITSELF, updatableId } from "@loft/domain/Updatable";
+import { autoUpdateAt, isOwnBuild, USUAL_MODE, usualSource } from "@loft/domain/Update";
 import type { UpdateSource } from "@loft/domain/Update";
 import { bySha256, getWhole } from "@loft/plugin/server/Download";
 import { SetupFailed } from "@loft/plugin/server/Setup";
@@ -133,11 +134,8 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
   const lookFor = Effect.fnUntraced(
     function* (isAsked: boolean) {
       const build = yield* builds.running;
-      const {
-        mode = USUAL_MODE,
-        from = usualSource(build?.published ?? version),
-        credential,
-      } = (yield* catalog.settings).updates ?? {};
+      const { updates } = yield* catalog.settings;
+      const { mode = USUAL_MODE, from = usualSource(build?.published ?? version), credential } = updates ?? {};
       if (!Equal.equals(from, lookedAt)) {
         // What was found elsewhere is not to be had here.
         lookedAt = from;
@@ -156,7 +154,8 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
       problem = null;
       // What a person has had started stays until they say otherwise.
       const isByItself = mode === "itself" && !isOwnBuild((yield* going) ?? version);
-      if (isByItself && (yield* failed)?.version !== found.version) {
+      const at = autoUpdateAt(updates, updatableId(LOFT_ITSELF, LOFT_ITSELF), found.release);
+      if (isByItself && at !== null && at <= checkedAt && (yield* failed)?.version !== found.version) {
         yield* update;
       }
       logged = null;
@@ -235,6 +234,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
         canHardRestart,
         canUpdate: isLaunched && own !== undefined,
         newer: newer?.version ?? null,
+        release: newer?.release,
         notes: newer?.notes,
         isUpdating: getting !== undefined || isGoing,
         checkedAt,

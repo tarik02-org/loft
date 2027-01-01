@@ -62,6 +62,15 @@ beforeAll(async () => {
   await app.open("tides");
 });
 
+const ring = (row: string) => document.querySelector(`nav[aria-label=Pages] ${row} [aria-label*='house: 92% used']`);
+
+it("shows the quota on Show more while folded, then only on Usage", async () => {
+  await app.until("the folded ring", () => ring("button") !== null);
+  document.querySelector<HTMLElement>("nav[aria-label=Pages] button")?.click();
+  await app.until("the usage ring", () => ring("a[href*=usage]") !== null);
+  expect(ring("button")).toBeNull();
+});
+
 const rows = () => allHere("[role=option]").map(({ textContent }) => textContent);
 it("has a sign beside a model whose limit is nearly used, and beside no other", async () => {
   await app.press("Model: Echo, permission level Standard");

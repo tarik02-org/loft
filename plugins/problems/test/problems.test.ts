@@ -149,6 +149,9 @@ it.effect("tells an answer to the threads that are blocked and go on, and to no 
     yield* host.move(moved, elsewhere);
 
     const { id } = yield* host.latest;
+    const [listed] = yield* host.problems.list;
+    expect(listed?.blocked).toContain(parent.id);
+    expect(listed?.blocked).not.toContain(subagent.id);
     expect((yield* host.problems.get(id)).waiting).toBe(2);
     const answered = { state: "done", answer: "It has 8 GB now" } as const;
     expect(yield* host.problems.answer(id, answered)).toBe(2);
@@ -244,4 +247,49 @@ it.effect(
       expect(host.begun[0]?.asking.request?.body).toContain('{"name":"S3","version":"0.3.0"}');
       expect(yield* host.problems.list).toMatchObject([{ workThreadId: threadId }]);
     }),
+);
+
+it.effect("hands the notification to another blocked reporter and never leaves an empty problem", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const zone = yield* host.zone;
+    const [one, two] = [yield* host.threadIn(zone), yield* host.threadIn(zone)];
+    yield* host.told(one, MEMORY);
+    yield* host.told(two, MEMORY);
+    const { id } = yield* host.latest;
+    const { reports } = yield* host.problems.get(id);
+    const [first, last] = yield* Effect.all([Effect.fromNullishOr(reports[0]), Effect.fromNullishOr(reports[1])]);
+    yield* host.problems.deleteReport(id, first.id);
+    expect([yield* host.wantsIn(one), yield* host.wantsIn(two)]).toEqual([0, 1]);
+    expect(yield* Effect.flip(host.problems.deleteReport(id, last.id))).toMatchObject({ _tag: "Rejected" });
+    expect(yield* host.problems.get(id)).toMatchObject({ waiting: 1, reports: [{ id: last.id }] });
+    yield* host.problems.deleteProblem(id);
+    expect(yield* host.wantsIn(two)).toBe(0);
+    expect(yield* host.problems.list).toEqual([]);
+  }),
+);
+
+it.effect("keeps notes in the order written, even on a retry after an edit", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const thread = yield* host.threadIn(yield* host.zone);
+    yield* host.told(thread, MEMORY);
+    const { id } = yield* host.latest;
+    const first = { newId: "fb1d582e-0bce-45d2-8fb2-950a3e689731" };
+    yield* host.problems.comment(id, "Checking", first);
+    yield* host.problems.comment(id, "Confirmed", { newId: "0bed62e1-fbe6-44e1-b834-40476eb0dc16" });
+    const initial = yield* host.problems.get(id);
+    expect(initial.comments.map(({ text }) => text)).toEqual(["Checking", "Confirmed"]);
+
+    const note = yield* Effect.fromNullishOr(initial.comments[0]);
+    yield* TestClock.adjust("1 minute");
+    yield* host.problems.editComment(id, note.id, "Checking on Linux");
+    yield* host.problems.comment(id, "Checking", first);
+    expect((yield* host.problems.get(id)).comments).toMatchObject([
+      { ...note, text: "Checking on Linux", updatedAt: note.createdAt + 60_000 },
+      { text: "Confirmed" },
+    ]);
+    yield* host.problems.deleteComment(id, note.id);
+    expect((yield* host.problems.get(id)).comments).toMatchObject([{ text: "Confirmed" }]);
+  }),
 );

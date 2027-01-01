@@ -7,7 +7,7 @@ import { Level } from "./Equipment.ts";
 import { LevelId } from "./LevelId.ts";
 import { Line } from "./Permission.ts";
 import type { Policy } from "./Policy.ts";
-import { Effort } from "./Model.ts";
+import { Effort, Speed } from "./Model.ts";
 import { Chosen } from "./Profile.ts";
 import { Limit, ModelSettings } from "./ModelSettings.ts";
 import { Restriction, Runner } from "./Restriction.ts";
@@ -18,7 +18,7 @@ import { TemplateId } from "./TemplateId.ts";
 import { levelIn } from "./Instance.ts";
 import * as JsonText from "@loft/utils/JsonText";
 import type { Instance } from "./Instance.ts";
-import { byName, ImageMaker, repositoriesIn, Source, Unanswered } from "./Settings.ts";
+import { byName, Failover, ImageMaker, repositoriesIn, Source, Unanswered } from "./Settings.ts";
 import type { Resolved, Said, Settings } from "./Settings.ts";
 import { ZoneId } from "./Zone.ts";
 
@@ -36,9 +36,14 @@ export const Fact = Schema.Union([
   said("instructions", alone, Schema.String),
   said("model", alone, Chosen),
   said("effort", alone, Effort),
+  said("speed", alone, Speed),
   said("subagentModel", alone, Chosen),
   said("smallModel", alone, Chosen),
   said("imageModel", alone, ImageMaker),
+  said("failover", Schema.Literal("profiles"), Failover.fields.profiles.schema),
+  said("failover", Schema.Literal("allowHarnessSwitch"), Failover.fields.allowHarnessSwitch.schema),
+  said("failover", Schema.Literal("maxFailoversPerTurn"), Failover.fields.maxFailoversPerTurn.schema),
+  said("failover", Schema.Literal("delaySeconds"), Failover.fields.delaySeconds.schema),
   said("handover", alone, Schema.String),
   said("handoverOptions", Schema.String, Schema.Json),
   said("providers", Schema.String, Schema.Boolean),
@@ -60,6 +65,7 @@ export const Fact = Schema.Union([
   said("machines", Schema.Literals(Struct.keys(MachineSettings.fields)), Schema.Finite),
   said("isQuiet", alone, Schema.Boolean),
   said("level", alone, LevelId),
+  said("approver", alone, Schema.String),
   said("approverInstructions", alone, Schema.String),
   said("unanswered", alone, Unanswered),
   said("template", alone, TemplateId),
@@ -108,8 +114,13 @@ export const MovePreview = Schema.Struct({
 });
 export type MovePreview = typeof MovePreview.Type;
 
+const field = <const Setting extends string, const Name extends string, Value>(
+  setting: Setting,
+  name: Name,
+  value: Said<Value> | undefined,
+) => (value === undefined ? [] : [{ setting, name, ...value }]);
 const one = <const Setting extends string, Value>(setting: Setting, value: Said<Value> | undefined) =>
-  value === undefined ? [] : [{ setting, name: "" as const, ...value }];
+  field(setting, "", value);
 const each = <const Setting extends string, Value>(setting: Setting, values: ReadonlyArray<Said<Value>>) =>
   values.flatMap((single) => one(setting, single));
 const named = <const Setting extends string, Value>(setting: Setting, values: ReadonlyMap<string, Said<Value>>) =>
@@ -135,9 +146,16 @@ export function factsOf(
     instructions: each("instructions", settings.instructions),
     model: one("model", settings.model),
     effort: one("effort", settings.effort),
+    speed: one("speed", settings.speed),
     subagentModel: one("subagentModel", settings.subagentModel),
     smallModel: one("smallModel", settings.smallModel),
     imageModel: one("imageModel", settings.imageModel),
+    failover: [
+      ...field("failover", "profiles", settings.failoverFrom.profiles),
+      ...field("failover", "allowHarnessSwitch", settings.failoverFrom.allowHarnessSwitch),
+      ...field("failover", "maxFailoversPerTurn", settings.failoverFrom.maxFailoversPerTurn),
+      ...field("failover", "delaySeconds", settings.failoverFrom.delaySeconds),
+    ],
     handover: one("handover", settings.handover),
     handoverOptions: named("handoverOptions", settings.handoverOptions),
     providers: named("providers", settings.providers),
@@ -168,14 +186,12 @@ export function factsOf(
     }),
     isQuiet: one("isQuiet", settings.isQuiet),
     level: one("level", settings.level),
+    approver: one("approver", settings.approver),
     approverInstructions: each("approverInstructions", settings.approverInstructions),
     unanswered: one("unanswered", settings.unanswered),
     template: one("template", settings.template),
     repositories: each("repositories", repositoriesIn(settings)),
     notifications: UNMOVED,
-    files: UNMOVED,
-    updates: UNMOVED,
-    approver: UNMOVED,
     view: UNMOVED,
     glance: UNMOVED,
     panels: UNMOVED,
@@ -191,8 +207,10 @@ export function factsOf(
   ];
 }
 
-/** What tells one from others, whichever place says it. */
-export const factKey = ({ setting, name, value }: Fact): string => JsonText.of([setting, name, value]);
+/** Enforcing the same value can still override what a thread chose for itself. */
+export const factKey = ({ setting, name, value, source }: Fact): string =>
+  JsonText.of([setting, name, value, source.enforced ?? false]);
+
 /** Those of the first that the second does not have, whichever place says them. */
 export const without = (facts: ReadonlyArray<Fact>, others: ReadonlyArray<Fact>): ReadonlyArray<Fact> => {
   const known = new Set(others.map(factKey));

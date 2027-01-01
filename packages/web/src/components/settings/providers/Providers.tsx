@@ -37,12 +37,12 @@ import {
 } from "#/components/settings/providers/HarnessPage.tsx";
 import { MarkDialog } from "#/components/settings/providers/MarkDialog.tsx";
 import { FoundModels, ModelList } from "#/components/settings/providers/ModelList.tsx";
+import { HEALTH, ProviderHealth } from "#/components/settings/providers/ProviderHealth.tsx";
 import { ProviderDialog } from "#/components/settings/providers/ProviderDialog.tsx";
 import { useZonesOfProviders } from "#/components/settings/providers/zonesOfProviders.ts";
 import { useProviderEntries } from "#/components/settings/providers/useProviderEntries.tsx";
 import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { PROTOCOLS, nameOf } from "@loft/client/models/providerModels";
-import { withOwn } from "@loft/client/settings/settingsFor";
 import {
   useCheckProvider,
   useProviderMarks,
@@ -89,11 +89,13 @@ type One = { readonly name: Provider["name"]; readonly service?: Provider; reado
 
 /** Whether threads of the zone that the page is shown for may use one. The search finds all of them. */
 function useIsUsableHere() {
-  const { zoneId, settings, inherited } = usePlaceSettings();
+  const {
+    zoneId,
+    there: { providers },
+  } = usePlaceSettings();
   const isSearched = useIsSearched();
   const zonesOf = useZonesOfProviders();
-  const { providers } = withOwn(inherited, settings);
-  return (name: Provider["name"]) =>
+  return (name: string) =>
     zoneId === undefined || isSearched || (isIn(zonesOf(name), zoneId) && (providers.get(name)?.value ?? true));
 }
 
@@ -261,6 +263,7 @@ function Providers() {
           program === undefined ? remove.mutateAsync(name) : removeHarness.mutateAsync(name)
         }
       />
+      <ProviderHealth isShown={isUsableHere} />
       {services.map((one) => (
         <FoundModels
           key={one.name}
@@ -483,6 +486,7 @@ export const providersPage: OwnPage = {
   Things: thingsOf(
     () => ({ providers: useProviders(), harnesses: useHarnesses() }),
     ({ providers, harnesses }) => [
+      { key: HEALTH.id, title: HEALTH.title, words: HEALTH.words ?? "" },
       ...providers.flatMap((provider) => [
         { key: provider.name, title: provider.name, words: provider.baseUrl },
         ...provider.models.map((model) => ({

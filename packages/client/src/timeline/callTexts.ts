@@ -47,13 +47,13 @@ export const givenTo = ({ call }: Call): ReadonlyArray<readonly [variable: strin
 const Edits = Schema.Array(Schema.Struct({ oldText: Schema.String, newText: Schema.String }));
 const decodeEdits = Schema.decodeUnknownOption(Edits);
 
-interface Change {
+export interface Change {
   readonly before: string;
   readonly after: string;
 }
 
 /** What the call changes. Pi also takes a single edit without a list. */
-export function changesOf({ call }: Call): ReadonlyArray<Change> {
+export function changesOf({ call }: Pick<Call, "call">): ReadonlyArray<Change> {
   const { content, edits, oldText, newText } = call.arguments;
   if (typeof content === "string") {
     return [{ before: "", after: content }];

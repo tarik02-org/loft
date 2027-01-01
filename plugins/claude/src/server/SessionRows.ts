@@ -4,6 +4,7 @@ import { atomically, query } from "@loft/database/statements";
 import { ImageType } from "@loft/domain/Attachment";
 import { rows } from "@loft/database/Store";
 import { ModelId, Price } from "@loft/domain/Model";
+import { makeSessionBase } from "@loft/plugin/server/HarnessSessions";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -83,11 +84,7 @@ const MAIN = "";
 export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
   const sql = yield* SqlClient.SqlClient;
   const provideSql = Effect.provideService(SqlClient.SqlClient, sql);
-
-  const begin = (seed: string | undefined) =>
-    query(sql`
-      INSERT INTO plugin_claude.sessions (id, seed) VALUES (${id}, ${seed ?? null}) ON CONFLICT DO NOTHING
-    `);
+  const { begin, livesIn, forget } = yield* makeSessionBase("plugin_claude", id);
   const load = (subpath: string): Effect.Effect<ReadonlyArray<Row>> =>
     sql`
       SELECT n::float8 AS n, entry FROM plugin_claude.entries
@@ -139,9 +136,7 @@ export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
       `.pipe(asSessions, query),
       ([session]) => session,
     ),
-    /** Says who has its record, before there is any. */
-    livesIn: (harness: string | undefined) =>
-      Effect.asVoid(query(sql`UPDATE plugin_claude.sessions SET harness = ${harness ?? null} WHERE id = ${id}`)),
+    livesIn,
     /** Begins it with what another one had at a line, which only the program that has that one can read. */
     beginFork: (harness: string, { native, at }: { readonly native: string; readonly at: string }) =>
       Effect.asVoid(
@@ -262,7 +257,7 @@ export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
         begin(undefined),
         Effect.flatMap(write(MAIN, entries), (n) => settle(n)),
       ).pipe(atomically, provideSql),
-    forget: Effect.asVoid(query(sql`DELETE FROM plugin_claude.sessions WHERE id = ${id}`)),
+    forget,
   };
 });
 export type SessionRows = Effect.Success<ReturnType<typeof makeSessionRows>>;

@@ -113,6 +113,19 @@ beforeAll(async () => {
       all = [...all, next];
       return next.environment;
     });
+    loft.answer("environments.update", ({ environmentId, ...saved }) => {
+      if (all.some(({ environment }) => environment.id !== environmentId && environment.name === saved.name)) {
+        throw new Error("This name is taken");
+      }
+      all = all.map((one) =>
+        one.environment.id === environmentId ? { ...one, environment: { ...one.environment, ...saved } } : one,
+      );
+      const updated = all.find(({ environment }) => environment.id === environmentId)?.environment;
+      if (updated === undefined) {
+        throw new Error("Not found");
+      }
+      return updated;
+    });
     loft.answer("terminals.open", ({ projectId, environmentId }) => ({
       id: TerminalId.make(`term-${environmentId}`),
       environmentId,
@@ -173,10 +186,14 @@ const EVERY = ["In trouble", "node-4d", "Awake", "node-2b", "Asleep", "python-3c
 it("leaves one row on the page of environments, which leads to all of them", async () => {
   goTo("/environments");
   await app.sees("5 sandboxes");
+  expect(document.querySelector("nav[aria-label=Pages] button")?.textContent).toBe("Show more. Not working");
   expect(text()).not.toContain("node-1a");
   await app.press("5 sandboxes");
   await shows(...EVERY);
   expect(window.location.pathname).toBe("/sandboxes");
+  expect(document.querySelector("nav[aria-label=Pages] a[href*=sandboxes]")?.textContent).toBe(
+    "Sandboxes. Not working",
+  );
 });
 
 it("says of each whose it is and what is wrong with it", () => {
@@ -295,6 +312,7 @@ it("makes another one, and has only those of the zone that is shown", async () =
   work()?.click();
   await shows("Archived", "node-5e");
   expect(window.location.pathname).toBe("/sandboxes");
+  expect(document.querySelector("nav[aria-label=Pages] a[href*=sandboxes]")?.textContent).toBe("Sandboxes");
   goTo("/environments");
   await app.sees("1 sandbox");
   // The page that it leads to would have none.
@@ -420,4 +438,66 @@ it("offers Terminal in the menu for awake and asleep sandboxes, and hides it for
   goTo("/sandboxes/id-node-5e/terminal");
   await app.sees("Back to sandboxes");
   expect(app.server.asked("terminals.openAlone").length).toBe(openedBefore);
+});
+
+it("renames a sandbox from its row menu and validates uniqueness", async () => {
+  goTo("/sandboxes");
+  flushSync(() => {
+    document.querySelector<HTMLElement>("[data-app-sidebar] [aria-label^='Zone: ']")?.click();
+  });
+  await app.until("personal zone", () =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].some((one) =>
+      one.textContent.startsWith("personal"),
+    ),
+  );
+  [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")]
+    .find((one) => one.textContent.startsWith("personal"))
+    ?.click();
+  await app.until("node-2b row", () => rowOf("node-2b") !== null);
+
+  await app.press("More for node-2b");
+  await app.until("rename entry", () => menuEntries().includes("Rename…"));
+  pressMenu("Rename…");
+  await app.until(
+    "rename dialog",
+    () => document.querySelector("[role=dialog]")?.textContent.includes("Rename node-2b") === true,
+  );
+
+  const input = document.querySelector<HTMLInputElement>("[role=dialog] input[name=name]");
+  expect(input?.value).toBe("node-2b");
+  expect(input?.getAttribute("pattern")).toBe("[a-z0-9][a-z0-9\\-]*");
+  expect(input?.getAttribute("maxlength")).toBe("41");
+
+  // Unchanged name closes without calling environments.update.
+  const callsBefore = app.server.asked("environments.update").length;
+  await app.press("Rename");
+  await app.until("dialog closed", () => document.querySelector("[role=dialog]") === null);
+  expect(app.server.asked("environments.update").length).toBe(callsBefore);
+
+  // Duplicate name shows an error and keeps the dialog open.
+  await app.press("More for node-2b");
+  await app.until("rename entry again", () => menuEntries().includes("Rename…"));
+  pressMenu("Rename…");
+  await app.until("rename dialog again", () => document.querySelector("[role=dialog] input[name=name]") !== null);
+  const nameInput = document.querySelector<HTMLInputElement>("[role=dialog] input[name=name]");
+  if (nameInput === null) {
+    throw new Error("Expected name input");
+  }
+  typeInto(nameInput, "node-1a");
+  await app.press("Rename");
+  await app.until(
+    "duplicate error",
+    () => document.querySelector("[role=dialog]")?.textContent.includes("This name is taken") === true,
+  );
+
+  // Valid new name saves with isNamed: true and updates the row.
+  typeInto(nameInput, "api-box");
+  await app.press("Rename");
+  await app.until("dialog closed after rename", () => document.querySelector("[role=dialog]") === null);
+  expect(app.server.asked("environments.update").at(-1)).toMatchObject({
+    environmentId: EnvironmentId.make("id-node-2b"),
+    name: "api-box",
+    target: { _tag: "Made", templateId: TemplateId.make("node"), isNamed: true },
+  });
+  await app.until("updated row name", () => rowOf("node-2b")?.textContent.includes("api-box") === true);
 });

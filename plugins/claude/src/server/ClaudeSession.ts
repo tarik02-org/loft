@@ -221,7 +221,7 @@ export const openSession = Effect.fn("ClaudeSession.open")(function* ({
     held: outbox.held,
     configure: Effect.fnUntraced(function* (given: SessionSettings) {
       // It gives up at once at such a limit, whatever comes next.
-      const wanted = Struct.omit(given, ["hasNext"]);
+      const wanted = Struct.omit(given, ["managesRetries"]);
       if (state.settings !== undefined && Equal.equals(state.settings, wanted)) {
         return "now";
       }

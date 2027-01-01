@@ -4,6 +4,7 @@ import { asked, makeAtomically, orDieAway } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type { PluginId } from "@loft/domain/Plugin";
 import * as Skill from "@loft/domain/Skill";
+import { SKILLS } from "@loft/domain/Updatable";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -11,6 +12,8 @@ import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import type * as Digest from "effect/crypto/Digest";
 
+import { Catalog } from "../catalog/Catalog.ts";
+import { AllUpdates } from "../updates/AllUpdates.ts";
 import { Instances } from "../equipment/Instances.ts";
 import { InstanceNamesLive } from "../catalog/InstanceNamesLive.ts";
 import { GitRemotesLive } from "../git/GitRemotesLive.ts";
@@ -30,7 +33,7 @@ import { fileOf, makeSkillOffers } from "./skillOffers.ts";
 import { Skills } from "./Skills.ts";
 import { SkillStore } from "./SkillStore.ts";
 import { SkillStoreLive } from "./SkillStoreLive.ts";
-import { makeSkillUpdates } from "./skillUpdates.ts";
+import { makeSkillUpdates, skillUpdates } from "./skillUpdates.ts";
 
 const MAX_FOUND = 200;
 const CHECKED_EVERY = Duration.days(1);
@@ -226,6 +229,28 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
       );
     }, orDieAway),
 
+    checkAll: orDieAway(checkPlacesOf(() => true)),
+
+    takeNewer: Effect.fn("Skills.takeNewer")(
+      function* (before) {
+        const skill = yield* store.locked(before.name);
+        if (
+          skill === undefined ||
+          !Skill.isSameSource(skill.source, before.source) ||
+          skill.current.digest !== before.current.digest ||
+          skill.newer === null ||
+          skill.newer.digest !== before.newer?.digest ||
+          skill.newer.notes.length > 0 ||
+          skill.problem !== null
+        ) {
+          return yield* invalid("The skill changed. Check again.");
+        }
+        yield* store.take(skill.name);
+      },
+      atomically,
+      orDieAway,
+    ),
+
     checkDue: Effect.gen(function* () {
       const due = (yield* Clock.currentTimeMillis) - Duration.toMillis(CHECKED_EVERY);
       yield* checkPlacesOf(({ checkedAt }) => checkedAt === null || checkedAt < due);
@@ -241,11 +266,19 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
 /** With a look for newer versions of what is due, at the start and then every hour. */
 export const SkillsLive = Layer.effect(
   Skills,
-  Effect.tap(orDieAway(makeSkills()), ({ checkDue }) =>
-    checkDue.pipe(
+  Effect.gen(function* () {
+    const own = yield* orDieAway(makeSkills());
+    const catalog = yield* Catalog;
+    yield* (yield* AllUpdates).add(skillUpdates(own, catalog));
+    yield* Effect.gen(function* () {
+      if ((yield* catalog.settings).updates?.kinds?.[SKILLS] !== "off") {
+        yield* own.checkDue;
+      }
+    }).pipe(
       Effect.catchCause((cause) => Effect.logError("Newer versions of skills were not looked for", cause)),
       Effect.repeat(Schedule.spaced(Duration.hours(1))),
       Effect.forkScoped,
-    ),
-  ),
+    );
+    return own;
+  }),
 ).pipe(Layer.provide(Layer.mergeAll(SkillStoreLive, CalledSkillStoreLive, GitRemotesLive, InstanceNamesLive)));

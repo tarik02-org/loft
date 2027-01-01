@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 
 import { usedBy, rateFor } from "./events.ts";
 import type { Counting, Rate } from "./events.ts";
-import { isUnable, limitOf } from "./limits.ts";
+import { failureOf } from "./limits.ts";
 import type { Answered } from "./limits.ts";
 import { keptFor, retentionFor } from "./models/keptFor.ts";
 import type { Retention } from "./models/keptFor.ts";
@@ -82,10 +82,6 @@ export const makeModelBinding = Effect.fnUntraced(function* (
   const priced = new Map<ModelId, Rate>();
   /** How the last request was answered. It is still the last one when Pi writes down that it failed. */
   let answered: Answered | undefined;
-  /** How the last answer failed, if it did. */
-  let failure: string | undefined;
-  /** Something else goes on where the provider cannot. */
-  let hasNext = false;
   /** What summaries took that nobody was told of yet. If the server stops before it is, that is not counted. */
   let summed: Record<string, Usage> = {};
   const pricing = (id: ModelId) => priced.get(id);
@@ -139,26 +135,10 @@ export const makeModelBinding = Effect.fnUntraced(function* (
     /** For Pi, which looks one up for each request. */
     models,
     imageLimits: () => imageLimits(model),
-    /** Pi reads them also once a request has failed, to know whether to try again. */
-    settings: () => {
-      const usual = harnessSettings(options, retention);
-      return hasNext && failure !== undefined && limitOf(failure, answered) !== undefined
-        ? { ...usual, retry: { ...usual.retry, enabled: false } }
-        : usual;
-    },
-    /** Hears of each answer before Pi goes on from it. */
-    heard: ({ errorMessage }: AssistantMessage) => {
-      failure = errorMessage;
-    },
+    settings: () => harnessSettings(options, retention),
     counting: {
       pricing,
-      failing: (error) => {
-        const limit = limitOf(error, answered);
-        return {
-          ...(limit === undefined ? {} : { limit }),
-          ...(isUnable(error, answered) ? { isUnable: true } : {}),
-        };
-      },
+      failing: (error) => failureOf(error, answered),
       summed: () => {
         const used = summed;
         summed = {};
@@ -234,8 +214,9 @@ export const makeModelBinding = Effect.fnUntraced(function* (
     /** Works as is set from now on. Answers with what Pi is to be told of it. */
     choose: Effect.fnUntraced(function* (settings: SessionSettings) {
       const { model: chosen, effort, maxSteps, instructions } = settings;
-      options = yield* readPiOptions(settings.options);
-      hasNext = settings.hasNext === true;
+      const chosenOptions = yield* readPiOptions(settings.options);
+      // When Loft manages recovery, even the last provider in the chain gets its retries from Loft alone.
+      options = settings.managesRetries ? { ...chosenOptions, retries: 0 } : chosenOptions;
       const { window, compaction } = compactionOf(settings, options);
       const found = yield* source.get({
         chosen,

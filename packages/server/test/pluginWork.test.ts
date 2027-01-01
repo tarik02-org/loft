@@ -168,7 +168,7 @@ layer(
       const [usual, own] = [ModelId.make("demo/echo"), ModelId.make("demo/small")];
       const { id } = yield* projectIn((yield* zone).id, {
         name: "choices",
-        settings: { model: usual, pluginOptions: { "bells/night": own } },
+        settings: { model: usual, effort: "high", speed: "fast", pluginOptions: { "bells/night": own } },
       });
       const begin = Effect.fnUntraced(function* (option?: string) {
         const threadId = yield* work.begin({
@@ -179,9 +179,13 @@ layer(
           ...(option === undefined ? {} : { option }),
           asking: { text: "Look", standing: NOBODY },
         });
-        return (yield* (yield* Threads).get(threadId)).model;
+        const { model, effort, speed } = yield* (yield* Threads).get(threadId);
+        return { model, effort, speed };
       });
-      expect([yield* begin(), yield* begin("bells/night"), yield* begin("bells/day")]).toEqual([usual, own, usual]);
+      const configured = { model: usual, effort: "high", speed: "fast" };
+      expect(yield* begin()).toEqual(configured);
+      expect(yield* begin("bells/night")).toEqual({ model: own, effort: null, speed: undefined });
+      expect(yield* begin("bells/day")).toEqual(configured);
     }),
   );
 

@@ -135,10 +135,11 @@ const planned = Effect.fnUntraced(function* (state: State, thread: Thread.Thread
     }),
   );
   const { need, plan } = yield* Effect.provide(makeSessionPlanning(), around);
-  const { sessionId, from, isFirst } = yield* plan(thread, () => Effect.void);
+  const { sessionId, from, forkedFrom, isFirst } = yield* plan(thread, () => Effect.void);
   return {
     sessionId,
     from,
+    forkedFrom,
     isFirst,
     added,
     notes,
@@ -165,14 +166,14 @@ it.effect("begins a thread with a session that knows nothing, and goes on with t
 
 it.effect("takes up another session where that was, and says that it knows nothing that came after", () =>
   Effect.gen(function* () {
-    const { added, from, inherited, need, notes, sessionId } = yield* planned({ last: said() });
-    expect([sessionId, from]).toEqual([NEW, { _tag: "Fork", native: "n-old", at: "p7" }]);
+    const { added, from, forkedFrom, inherited, need, notes, sessionId } = yield* planned({ last: said() });
+    expect([sessionId, from, forkedFrom]).toEqual([NEW, { _tag: "Fork", native: "n-old", at: "p7" }, OLD]);
     expect(added).toMatchObject([{ told: 7, began: 7 }]);
     expect(inherited).toEqual([{ to: NEW, from: OLD, position: 7 }]);
     expect([notes, need]).toEqual([[], undefined]);
     // The server stopped before the engine had it.
     const again = yield* planned({ last: said(), goingOn: { id: PLANNED, native: null } });
-    expect([again.sessionId, again.from._tag, again.added]).toEqual([PLANNED, "Fork", []]);
+    expect([again.sessionId, again.from._tag, again.forkedFrom, again.added]).toEqual([PLANNED, "Fork", OLD, []]);
   }),
 );
 

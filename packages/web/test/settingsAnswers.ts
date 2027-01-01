@@ -24,6 +24,8 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import { KEYS } from "@loft/client/connection/keys";
 
+import { preset } from "./settingsServer.ts";
+
 // What the server answers when the settings are drawn, with something of each kind, as it is sent.
 
 const asked = LoftRpcs.merge(CodingRpcs, MemoryRpcs, ModelsDevRpcs, PortalRpcs, UsageRpcs);
@@ -126,6 +128,9 @@ export const known = [
     limits: [{ models: "Gemini", most: { effort: "low" } }],
   }),
   answered("policies.list", KEYS.policies, []),
+  answered("presets.list", KEYS.presets, [
+    preset({ isQuiet: true }, { name: "Shipping", holds: [{ _tag: "Zone", zoneId: ZoneId.make(zone.id) }] }),
+  ]),
   answered("levels.list", KEYS.levels, []),
   answered("providers.list", KEYS.providers, [
     {
@@ -217,6 +222,7 @@ export const known = [
       id: "5d0c7a1e-2f0b-4c57-9a43-0a4b6f0d1c11",
       zoneId: "zone",
       title: "A sandbox has too little memory",
+      links: [],
       state: "open",
       answer: null,
       isByAgent: false,
@@ -225,6 +231,7 @@ export const known = [
       lastAt: TIME,
       severity: "blocked",
       tool: "change_environment",
+      blocked: [],
       count: 2,
     },
   ]),

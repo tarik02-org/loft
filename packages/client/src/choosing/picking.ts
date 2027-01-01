@@ -1,12 +1,14 @@
 import { modelFor } from "#/models/modelChoice.ts";
 import type { ModelChoice } from "#/models/modelChoice.ts";
 import type { EngineId } from "@loft/domain/Engine";
+import { partsOf } from "@loft/domain/Model";
 import type { Effort, Model, ModelId, Speed } from "@loft/domain/Model";
+import { makerOf } from "@loft/domain/modelNames";
 import type { Profile } from "@loft/domain/Profile";
 import type { Resolved } from "@loft/domain/Settings";
 import { contextsOf } from "@loft/domain/howModelsWork";
 import type { workFor } from "@loft/domain/howModelsWork";
-import { eachModel, routesFor, sameAs } from "@loft/domain/whoRuns";
+import { allowedIn, eachModel, routesFor, sameAs } from "@loft/domain/whoRuns";
 import { usePreferenceSet } from "@loft/plugin/client/view";
 import * as SearchWords from "@loft/utils/SearchWords";
 import { useState } from "react";
@@ -28,7 +30,16 @@ export const rowOf = (one: Model | Profile): string => ("model" in one ? `profil
 export const waysOf = (settings: Resolved, models: ReadonlyArray<Model>, id: ModelId): ReadonlyArray<Model> =>
   routesFor(settings, models, sameAs(models, id)[0]?.id ?? id);
 
+// A harness may give only the model ID, not its maker's full ID. Mark those rows too without merging their routes.
+const markKey = ({ vendor, made, id }: Model) => `${vendor}/${makerOf(made ?? partsOf(id).name).name}`;
+
+export function sharedModels(settings: Resolved, models: ReadonlyArray<Model>) {
+  const groups = Map.groupBy(allowedIn(settings, models), markKey);
+  return (model: Model) => groups.get(markKey(model))?.some(({ engine }) => engine !== model.engine) === true;
+}
+
 export interface Picked {
+  readonly isShared: (model: Model) => boolean;
   readonly models: ReadonlyArray<Model>;
   readonly profiles: ReadonlyArray<Profile>;
   readonly profile: Profile | undefined;
@@ -50,6 +61,7 @@ export interface Picked {
     readonly cache: number | null;
   };
   readonly efforts: boolean;
+  readonly speeds?: boolean;
   readonly agents: boolean;
   readonly contexts: boolean;
   readonly onChange: (choice: ModelChoice) => void;
@@ -64,7 +76,7 @@ export interface Opened {
 }
 export const USUALLY: Opened = { words: "" };
 
-type Choosing = Omit<Picked, "efforts" | "profiles" | "ways" | "missed" | "work">;
+type Choosing = Omit<Picked, "isShared" | "efforts" | "profiles" | "ways" | "missed" | "work">;
 
 /** What it comes to that somebody chooses a model or a profile, also where no list of them is open. */
 export function choosing({
@@ -152,6 +164,7 @@ export function usePicking({
   agents,
   contexts,
   onChange,
+  isShared,
   begins = "",
 }: Omit<Picked, "efforts"> & { readonly /** What is searched at first. */ begins?: string }) {
   const { plainly, kept, own, asIs, pick, chooseAgent } = choosing({
@@ -238,8 +251,8 @@ export function usePicking({
     }
   };
   const chooseSpeed = (speed: Speed) => {
-    if (running !== undefined) {
-      onChange(plainly(running, { ...own, speed }, asIs));
+    if (current !== undefined && profile === undefined) {
+      onChange(plainly(current, { ...own, speed }, asIs));
     }
   };
   const chooseCache = (minutes: number) => {
@@ -260,6 +273,7 @@ export function usePicking({
   };
   return {
     models,
+    showEngine: (model: Model) => agents && isShared(model),
     able,
     through,
     running,

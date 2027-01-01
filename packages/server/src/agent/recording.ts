@@ -18,6 +18,7 @@ import { Attachments } from "../files/Attachments.ts";
 import { Folders } from "../folders/Folders.ts";
 import { History } from "../history/History.ts";
 import { SentCalls } from "../mcp/SentCalls.ts";
+import { ProviderHealth } from "../providers/ProviderHealth.ts";
 import { Repositories } from "../repositories/Repositories.ts";
 import { traceOf } from "../folders/work.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
@@ -98,6 +99,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
   const history = yield* History;
   const sentCalls = yield* SentCalls;
   const repositories = yield* Repositories;
+  const health = yield* ProviderHealth;
   const requests = yield* Requests;
   const threads = yield* Threads;
   const inbox = yield* ThreadInbox;
@@ -173,6 +175,9 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
     const calls = new Map<CallId, Thread.ToolCall>();
     return Effect.fnUntraced(function* (content: Thread.AssistantItem | Thread.ToolResultItem) {
       if (content._tag === "Assistant") {
+        if (content.toolCalls.length > 0 && content.error === null && !content.stopped) {
+          yield* health.answered(thread.id);
+        }
         for (const call of content.toolCalls) {
           calls.set(call.callId, call);
         }
@@ -196,6 +201,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
     guard: Sink["inTransaction"]["guard"],
     names: CallNames,
     show: (live: EngineLive) => Effect.Effect<void>,
+    aroundTurn: NonNullable<Sink["inTransaction"]["aroundTurn"]> = (_, commit) => commit,
   ): Sink => {
     let last: EngineLive = NOTHING_LIVE;
     let isRecorded = false;
@@ -207,10 +213,13 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
       );
     return {
       record: (told) =>
-        throughOutages(
-          Effect.andThen(guard, recordAndSay(told)).pipe(atomically, Effect.provideService(SqlClient.SqlClient, sql)),
+        aroundTurn(
+          { starts: told.some((one) => one._tag === "Taken"), ends: told.some((one) => one._tag === "Ended") },
+          throughOutages(
+            Effect.andThen(guard, recordAndSay(told)).pipe(atomically, Effect.provideService(SqlClient.SqlClient, sql)),
+          ),
         ),
-      inTransaction: { guard, record: recordAndSay },
+      inTransaction: { guard, record: recordAndSay, aroundTurn },
       live: (live) =>
         Effect.suspend(() => {
           // Whoever follows the thread reads it again for this, so not for every word. It is only for the order, so that an

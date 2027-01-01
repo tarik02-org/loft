@@ -1,3 +1,4 @@
+import type { Preset } from "@loft/domain/Preset";
 import type { CallId } from "@loft/domain/CallId";
 import { byId, groupsAmong, lineTo } from "@loft/domain/projectTree";
 import type * as Settings from "@loft/domain/Settings";
@@ -477,6 +478,7 @@ export interface Sections {
 
 interface Configured extends Known {
   readonly zones: ReadonlyArray<Zone.Zone>;
+  readonly presets?: ReadonlyArray<Preset>;
   readonly settings: Settings.Settings;
   /** Those that somebody has begun a thread in, and not sent it. */
   readonly begun?: ReadonlySet<string | null>;
@@ -601,18 +603,71 @@ function grown(known: Configured, now: number, apart: (one: Branch) => boolean):
         (isAway(one, known) ? done : open).push(one);
       }
     }
-    return { open: lowLast(open, ({ isLow }) => isLow), done };
+    return {
+      open: lowLast(open, ({ isLow }) => isLow),
+      done: done.toSorted((one, other) => other.updatedAt - one.updatedAt),
+    };
   };
   return grow(null);
 }
 
+interface TreeCacheEntry {
+  readonly known: Configured;
+  readonly now: number;
+  readonly trees: Trees;
+  byId?: ReadonlyMap<Project.ProjectId, Branch>;
+}
+
+interface SectionsCacheEntry {
+  readonly known: Configured;
+  readonly now: number;
+  readonly sections: Sections;
+}
+
+const CACHE_LIMIT = 4;
+const treeCache: TreeCacheEntry[] = [];
+const sectionsCache: SectionsCacheEntry[] = [];
+
+const sameConfigured = (one: Configured, other: Configured): boolean =>
+  one.projects === other.projects &&
+  one.threads === other.threads &&
+  one.older === other.older &&
+  one.requests === other.requests &&
+  one.subscriptions === other.subscriptions &&
+  one.waits === other.waits &&
+  one.outcomes === other.outcomes &&
+  one.zones === other.zones &&
+  one.presets === other.presets &&
+  one.settings === other.settings &&
+  one.places === other.places &&
+  one.begun === other.begun;
+
+function cachedTrees(known: Configured, now: number): TreeCacheEntry {
+  const index = treeCache.findIndex((entry) => entry.now === now && sameConfigured(entry.known, known));
+  const hit = index === -1 ? undefined : treeCache[index];
+  if (hit !== undefined) {
+    if (index > 0) {
+      treeCache.splice(index, 1);
+      treeCache.unshift(hit);
+    }
+    return hit;
+  }
+  const entry: TreeCacheEntry = { known, now, trees: grown(known, now, () => false) };
+  treeCache.unshift(entry);
+  if (treeCache.length > CACHE_LIMIT) {
+    treeCache.pop();
+  }
+  return entry;
+}
+
 /** All projects as they are within each other, those that are done apart. */
-export const treesOf = (known: Configured, now: number): Trees => grown(known, now, () => false);
+export const treesOf = (known: Configured, now: number): Trees => cachedTrees(known, now).trees;
 
 /** One project of all, with its threads and what is inside of it; nothing for one that is gone. */
 export function branchOf(known: Configured, id: Project.ProjectId, now: number): Branch | undefined {
-  const { open, done } = treesOf(known, now);
-  return everyBranch([...open, ...done]).find(({ project }) => project.id === id);
+  const entry = cachedTrees(known, now);
+  entry.byId ??= new Map(everyBranch([...entry.trees.open, ...entry.trees.done]).map((one) => [one.project.id, one]));
+  return entry.byId.get(id);
 }
 
 /** Whether a thread is the only one that its project has, which then stands for it: what is done to it is done to that. */
@@ -623,6 +678,15 @@ export const endOf = (branch: Branch, { id, closedAt }: Pick<Thread.Thread, "id"
 
 /** The sidebar's list. A project is in one place of it: under its parent, unless it is pinned or snoozed. */
 export function sectionsOf(known: Configured, now: number): Sections {
+  const index = sectionsCache.findIndex((entry) => entry.now === now && sameConfigured(entry.known, known));
+  const hit = index === -1 ? undefined : sectionsCache[index];
+  if (hit !== undefined) {
+    if (index > 0) {
+      sectionsCache.splice(index, 1);
+      sectionsCache.unshift(hit);
+    }
+    return hit.sections;
+  }
   const pinned: Branch[] = [];
   const snoozed: Branch[] = [];
   const { open, done } = grown(known, now, (one) => {
@@ -632,12 +696,17 @@ export function sectionsOf(known: Configured, now: number): Sections {
     }
     return place !== undefined;
   });
-  return {
+  const sections: Sections = {
     pinned: pinned.toSorted((one, other) => (one.project.pin ?? 0) - (other.project.pin ?? 0)),
     active: open,
     snoozed: snoozed.toSorted((one, other) => (one.project.snoozedUntil ?? 0) - (other.project.snoozedUntil ?? 0)),
-    settled: done.toSorted((one, other) => other.updatedAt - one.updatedAt),
+    settled: done,
   };
+  sectionsCache.unshift({ known, now, sections });
+  if (sectionsCache.length > CACHE_LIMIT) {
+    sectionsCache.pop();
+  }
+  return sections;
 }
 
 /** Whether a thread is left in peace, as the server has it in `PutAway`. */
@@ -729,28 +798,81 @@ export function helpersOf(standing: ReturnType<typeof standingOf>, { id }: Pick<
 
 /** Which projects somebody has folded, or unfolded, against how they are at first. */
 export type Folds = Readonly<Record<string, boolean>>;
+
 /** From this level on, what is inside is folded at first. */
-const FOLDED_FROM = 3;
-export const isUnfolded = (folds: Folds, { id }: Pick<Project.Project, "id">, level: number): boolean =>
-  folds[id] ?? level < FOLDED_FROM;
+export const FOLDED_FROM = 2;
+
+export const NO_ANCESTORS: ReadonlySet<Project.ProjectId> = new Set();
+
+export const defaultUnfolded = (
+  branch: Pick<Branch, "isSettled"> & { readonly project: Pick<Project.Project, "id"> },
+  level: number,
+  activeAncestors?: ReadonlySet<Project.ProjectId>,
+): boolean => (!branch.isSettled && level < FOLDED_FROM) || activeAncestors?.has(branch.project.id) === true;
+
+export const isUnfolded = (
+  folds: Folds,
+  { id }: Pick<Project.Project, "id">,
+  level: number,
+  defaultOpen = level < FOLDED_FROM,
+): boolean => folds[id] ?? defaultOpen;
 
 /** What the address says of where the person is. */
 export interface Whereabouts {
   readonly projectId?: string | undefined;
   readonly threadId?: string | undefined;
 }
+
 export const isAt = (branch: Branch, { threadId, projectId }: Whereabouts): boolean =>
   branch.project.id === projectId || membersOf(branch).some(({ id }) => id === threadId);
+
+/** The currently active project and its strict displayed ancestors in the sidebar tree (respecting pinned/snoozed hoisting). */
+export function activeAncestorsIn(
+  sections: Pick<Sections, "pinned" | "active" | "snoozed" | "settled">,
+  at: Whereabouts,
+): { readonly activeId: Project.ProjectId | undefined; readonly ancestors: ReadonlySet<Project.ProjectId> } {
+  if (at.projectId === undefined && at.threadId === undefined) {
+    return { activeId: undefined, ancestors: NO_ANCESTORS };
+  }
+  const walk = (
+    branches: ReadonlyArray<Branch>,
+    trail: ReadonlyArray<Project.ProjectId>,
+  ): { readonly activeId: Project.ProjectId; readonly ancestors: ReadonlySet<Project.ProjectId> } | undefined => {
+    for (const one of branches) {
+      if (isAt(one, at)) {
+        return { activeId: one.project.id, ancestors: trail.length === 0 ? NO_ANCESTORS : new Set(trail) };
+      }
+      const next = [...trail, one.project.id];
+      const found = walk(one.children, next) ?? walk(one.done, next);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return undefined;
+  };
+  return (
+    walk(sections.pinned, []) ??
+    walk(sections.active, []) ??
+    walk(sections.snoozed, []) ??
+    walk(sections.settled, []) ?? { activeId: undefined, ancestors: NO_ANCESTORS }
+  );
+}
 
 /** What all in these wait for. */
 export const awaitedIn = (all: ReadonlyArray<Branch>): ReadonlyArray<WaitsFor> => everyBranch(all).flatMap(awaitedOf);
 
 /** Those that somebody has written in, also if all of that is settled, from the top of the sidebar to its end, without those in folded ones. */
-export function inOrder({ pinned, active }: Pick<Sections, "pinned" | "active">, folds: Folds): ReadonlyArray<Branch> {
+export function inOrder(
+  { pinned, active }: Pick<Sections, "pinned" | "active">,
+  folds: Folds,
+  activeAncestors?: ReadonlySet<Project.ProjectId>,
+): ReadonlyArray<Branch> {
   const walk = (all: ReadonlyArray<Branch>, level: number): ReadonlyArray<Branch> =>
     all.flatMap((one) => [
       ...(isEmpty(one) ? [] : [one]),
-      ...(isUnfolded(folds, one.project, level) ? walk(one.children, level + 1) : []),
+      ...(isUnfolded(folds, one.project, level, defaultUnfolded(one, level, activeAncestors))
+        ? walk(one.children, level + 1)
+        : []),
     ]);
   return [...walk(pinned, 1), ...walk(active, 1)];
 }

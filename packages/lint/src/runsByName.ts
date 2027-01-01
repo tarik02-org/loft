@@ -2,7 +2,7 @@ import { defineRule } from "vite-plus/lint/plugins";
 
 import { fileOf, isForTests } from "./imports.ts";
 
-const IN_APP = /^packages\/(?:client|ui|web)\/src\//;
+const IN_APP = /^packages\/(?:(?:client|ui|web)\/src|desktop\/pages)\//;
 
 /** The files that run effects themselves, each with why nobody can do it for them. */
 const RUNS: ReadonlyMap<string, string> = new Map([

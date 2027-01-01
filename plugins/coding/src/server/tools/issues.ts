@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 
 import type { ItemRef } from "../../contract/Forge.ts";
 import { Commented, IssueCreated, IssueListed, IssueRead, IssueUpdated, Watched } from "./answers.ts";
+import { IssueEvent } from "../news.ts";
 import { refused } from "../usable.ts";
 import { BY, Changes, Given, makeChanging } from "./changing.ts";
 import { As, makeKit, State, Text, tool, Words } from "./kit.ts";
@@ -277,13 +278,14 @@ export const issueTools = Tools.addMade(
           name: "watch",
           category: "read",
           description:
-            "Wakes you when somebody comments on an issue, changes its status or assigns it. Answers how it is now. End your turn then: it goes on until the issue is closed. Watch it again to change the note.",
+            "Wakes you when somebody comments on an issue, changes its status or assigns it. Answers how it is now. End your turn then: it goes on until the issue is closed. Use `on` to wake only on selected events. Other updates come as news on your next turn. Watch again to replace the note and filter; omit `on` for all events.",
           input: Schema.Struct({
             ...Issue,
+            on: Schema.optionalKey(Schema.NonEmptyArray(IssueEvent)),
             note: Schema.String.annotate({ description: "What you want to do then" }),
           }),
           output: Watched,
-          run: ({ issue, account, note }) => watch("issue", { name: issue, account, note }),
+          run: ({ issue, account, note, on }) => watch("issue", { name: issue, account, note, on }),
         }),
         tool({
           name: "stop_watching",

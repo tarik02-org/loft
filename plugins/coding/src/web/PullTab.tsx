@@ -23,6 +23,7 @@ import { Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } fr
 
 import { CODE } from "../client/tabs.ts";
 import { useAccess, useFiles, useForgeOf, usePull, useRights, useWantedChanges } from "../client/coding.ts";
+import { useVersions } from "../client/versions.ts";
 import { useEditing } from "../client/editing.ts";
 import { useReviewDraft } from "../client/reviewing.ts";
 import { hasFailed, isOver } from "../contract/Forge.ts";
@@ -120,7 +121,9 @@ function PullPage({ pull, project, shown, isFetching, onRefresh }: PullPageProps
   const start = useStart();
   // On a phone it is a page of its own.
   const isCode = part === "code" && !isPhone;
+  const versions = useVersions(of, shown && isCode);
   const showCode = () => {
+    versions.choose(undefined);
     if (isPhone) {
       start(tabs.open(CODE.at(of)));
     } else {
@@ -136,7 +139,10 @@ function PullPage({ pull, project, shown, isFetching, onRefresh }: PullPageProps
   const scroll = useRef<AnchoredScrollHandle>(null);
   const { tests } = useChangesLooks();
   // How many of them are tests is in their paths alone.
-  const { data: files } = useFiles(of, pull.commit, shown && (isCode || !tests.isOn));
+  const { data: all } = useFiles(of, pull.commit, shown && (isCode || !tests.isOn));
+  const comparing = isCode && versions.selected !== undefined;
+  const files = comparing ? versions.comparison.data?.files : all;
+  const count = comparing ? files?.length : pull.files;
   const { hidden } = useTestFiles(files);
 
   const areLinesWanted = useAreLinesWanted(of);
@@ -240,10 +246,17 @@ function PullPage({ pull, project, shown, isFetching, onRefresh }: PullPageProps
           className="shrink-0"
           options={[
             { id: "overview", name: "Overview" },
-            { id: "code", name: `Code ${pull.files - hidden}`, tip: hidden > 0 ? testsHidden(hidden) : undefined },
+            {
+              id: "code",
+              name: count === undefined ? "Code" : `Code ${count - hidden}`,
+              tip: hidden > 0 ? testsHidden(hidden) : undefined,
+            },
           ]}
           value={part}
-          onChange={setPart}
+          onChange={(next) => {
+            versions.choose(undefined);
+            setPart(next);
+          }}
         />
         {failed > 0 && (
           <Button
@@ -267,6 +280,7 @@ function PullPage({ pull, project, shown, isFetching, onRefresh }: PullPageProps
         {isCode ? (
           <Suspense fallback={<ChangesOutline hasBar={false} />}>
             <CodeTab
+              versions={versions}
               pull={pull}
               shown={shown}
               tree={{
@@ -375,7 +389,7 @@ function Overview({ pull, editing, titleRef, scroll }: OverviewProps) {
         <Speakers of={ref} />
       </Facts>
       <div className="max-w-5xl min-w-0 space-y-4 px-4 pt-3 pb-6">
-        {pull.stack !== undefined && <StackRows of={ref} stack={pull.stack} />}
+        {pull.stack !== undefined && <StackRows of={ref} stack={pull.stack} mayMerge={mayManage} />}
         <Obstacles pull={pull} />
         {editing.edit === undefined && <Description text={body} />}
         <Conversation

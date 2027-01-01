@@ -62,6 +62,28 @@ it.effect("reach the browsers that listen, and tell nobody on the way what they 
   }),
 );
 
+it.effect("mute one thread and its subagent for a minute, but not the thread beside it", () =>
+  Effect.gen(function* () {
+    const { here, told } = yield* desk;
+    const one = yield* here.thread("The cellar");
+    const two = yield* here.thread("The attic");
+    const helper = yield* here.thread("The steps");
+    const settings = { settings: { isQuiet: true }, until: (yield* Clock.currentTimeMillis) + 60_000 };
+    const parent = { threadId: one.id, callId: CallId.make("steps") };
+
+    yield* here.becomes(one, { thread: { ...one, settings } });
+    yield* here.becomes(two, { thread: { ...two, projectId: one.projectId } });
+    yield* here.becomes(helper, { thread: { ...helper, projectId: one.projectId, parent, state: "failed" } });
+    yield* here.arrived(1);
+    expect(yield* told).toEqual([two.id]);
+
+    yield* here.later("1 minute");
+    yield* here.goesOn(one, 3);
+    yield* here.becomes(helper, { requests: [asks(helper, "help")] });
+    expect((yield* here.arrived(3)).map(({ tag }) => tag).toSorted()).toEqual([one.id, two.id, helper.id].toSorted());
+  }),
+);
+
 it.effect("tell what is of no thread on every browser and channel that is on", () =>
   Effect.gen(function* () {
     const { here, server } = yield* desk;

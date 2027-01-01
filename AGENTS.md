@@ -44,7 +44,7 @@ Loft is one server that keeps threads, runs their agents and reaches the environ
 ## Pull requests
 
 1. Branch from `origin/master` in a worktree of its own. One pull request is about one thing.
-2. Commits and titles are short and in lower case, and name no agent's program.
+2. Commits and titles are short and in lower case, and name no agent's program. **Start a pull request title with a verb in the English imperative** (`a`–`z`): `make changed files subtle and clickable`. At most 100 characters, without a prefix (`feat:`, `fix:`, `WIP:`) or a final period.
 3. `pnpm check` and `pnpm typecheck` both pass: each finds what the other misses.
 4. Docs change with the code they are about. `.changeset` stays as it is [until the first release](docs/internals/releasing.md#versions-and-changelogs).
 5. Pictures go into the pull request, not into the repository. `docs/images/` is the exception, for those that a command makes.

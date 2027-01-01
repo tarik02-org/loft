@@ -1,12 +1,16 @@
 import { sizeWords } from "@loft/client/equipment/machines";
 import { allEnvironmentIds, withWords, wordsOf } from "@loft/client/equipment/ofThread";
-import { useEnvironments, useMachines, useZones, useModels, useProjects, useThreads } from "@loft/client/queries/lists";
+import { queries } from "@loft/client/queries/lists";
+import type { Environment as EnvRecord, EnvironmentId } from "@loft/domain/Environment";
 import type { Machine } from "@loft/domain/Machine";
 import type { Project } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
 import { MakerMark } from "@loft/ui/MakerMark";
 import { cn } from "@loft/ui/utils";
+import { makeSteady } from "@loft/utils/steady";
+import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { CpuIcon, MemoryStickIcon, ServerIcon } from "lucide-react";
+import { useState } from "react";
 
 import { PluginMarks } from "#/components/plugins/PluginControls.tsx";
 
@@ -61,12 +65,95 @@ export function Places({ names, sandboxes, compact }: PlacesProps) {
         <span className="flex min-w-0 shrink-[10000] items-center gap-1 overflow-hidden">
           <ServerIcon aria-hidden className="size-3.5 shrink-0" />
           <span className="truncate">{compact ? names[0] : names.join(", ")}</span>
-          {compact && names.length > 1 && <span>+{names.length - 1}</span>}
+          {compact && names.length > 1 && (
+            <>
+              <span aria-hidden className="shrink-0">
+                +{names.length - 1}
+              </span>
+              <span className="sr-only">, {names.slice(1).join(", ")}</span>
+            </>
+          )}
         </span>
       )}
       <Sizes sandboxes={sandboxes} compact={compact} />
     </>
   );
+}
+
+interface ResolvedPlaces {
+  readonly names: readonly string[];
+  readonly sandboxes: readonly Sandbox[];
+}
+
+const ENV_AND_MACHINES = [queries.environments, queries.machines] as const;
+const ALL_ENV_SOURCES = [queries.threads, queries.projects, queries.environments, queries.machines] as const;
+
+function resolvePlaces(
+  environmentIds: ReadonlyArray<EnvironmentId>,
+  environments: ReadonlyArray<EnvRecord>,
+  machines: ReadonlyArray<Machine>,
+): ResolvedPlaces {
+  const places = environments
+    .filter(({ id, isTurnedOff }) => isTurnedOff !== true && environmentIds.includes(id))
+    .map(({ id, name, target }) => ({
+      name,
+      isNamed: target._tag !== "Made" || target.isNamed === true,
+      spec: machines.find(({ environmentId }) => environmentId === id)?.spec,
+    }));
+
+  const names = places.flatMap(({ name, isNamed, spec }) => (isNamed || spec === undefined ? [name] : []));
+  const sandboxes = places.flatMap(({ name, isNamed, spec }) =>
+    isNamed || spec === undefined ? [] : [{ name, ...spec }],
+  );
+  return { names, sandboxes };
+}
+
+function OwnThreadEnvironment({
+  thread,
+  project,
+  compact,
+}: {
+  readonly thread: Thread;
+  readonly project: Project;
+  readonly compact: boolean;
+}) {
+  const [steady] = useState(makeSteady<ResolvedPlaces>);
+  const { names, sandboxes } = useSuspenseQueries({
+    queries: ENV_AND_MACHINES,
+    combine: ([environments, machines]) =>
+      steady(
+        resolvePlaces(
+          withWords(project, thread.equipment ?? [], environments.data).environmentIds,
+          environments.data,
+          machines.data,
+        ),
+      ),
+  });
+  return <Places names={names} sandboxes={sandboxes} compact={compact} />;
+}
+
+function InheritedEnvironment({
+  thread,
+  project,
+  compact,
+}: {
+  readonly thread: Thread | undefined;
+  readonly project: Project;
+  readonly compact: boolean;
+}) {
+  const [steady] = useState(makeSteady<ResolvedPlaces>);
+  const { names, sandboxes } = useSuspenseQueries({
+    queries: ALL_ENV_SOURCES,
+    combine: ([threads, projects, environments, machines]) => {
+      const known = { threads: threads.data, projects: projects.data, environments: environments.data };
+      const environmentIds =
+        thread === undefined
+          ? allEnvironmentIds(project, known)
+          : withWords(project, wordsOf(thread, known), environments.data).environmentIds;
+      return steady(resolvePlaces(environmentIds, environments.data, machines.data));
+    },
+  });
+  return <Places names={names} sandboxes={sandboxes} compact={compact} />;
 }
 
 function Environment({
@@ -78,29 +165,18 @@ function Environment({
   readonly project: Project;
   readonly compact: boolean;
 }) {
-  const threads = useThreads();
-  const projects = useProjects();
-  const environments = useEnvironments();
-  const machines = useMachines();
-
-  const known = { threads, projects, environments };
-  const environmentIds =
-    thread === undefined
-      ? allEnvironmentIds(project, known)
-      : withWords(project, wordsOf(thread, known), environments).environmentIds;
-
-  const places = environments
-    .filter(({ id, isTurnedOff }) => isTurnedOff !== true && environmentIds.includes(id))
-    .map(({ id, name }) => ({ name, spec: machines.find(({ environmentId }) => environmentId === id)?.spec }));
-
-  const names = places.flatMap(({ name, spec }) => (spec === undefined ? [name] : []));
-  const sandboxes = places.flatMap(({ name, spec }) => (spec === undefined ? [] : [{ name, ...spec }]));
-
-  return <Places names={names} sandboxes={sandboxes} compact={compact} />;
+  return thread !== undefined && thread.parent === null && thread.startedBy === null ? (
+    <OwnThreadEnvironment thread={thread} project={project} compact={compact} />
+  ) : (
+    <InheritedEnvironment thread={thread} project={project} compact={compact} />
+  );
 }
 
 function Model({ thread }: { readonly thread: Thread }) {
-  const model = useModels().find(({ id }) => id === thread.model);
+  const model = useSuspenseQuery({
+    ...queries.models,
+    select: (all) => all.find(({ id }) => id === thread.model),
+  }).data;
 
   return model === undefined ? null : (
     <span role="img" aria-label={model.name} className="flex shrink-0">
@@ -110,9 +186,12 @@ function Model({ thread }: { readonly thread: Thread }) {
 }
 
 function ZoneName({ project }: { readonly project: Project }) {
-  const zone = useZones().find(({ id }) => id === project.zoneId);
+  const name = useSuspenseQuery({
+    ...queries.zones,
+    select: (all) => all.find(({ id }) => id === project.zoneId)?.name,
+  }).data;
 
-  return zone === undefined ? null : <span className="min-w-0 shrink-[1000] truncate">{zone.name}</span>;
+  return name === undefined ? null : <span className="min-w-0 shrink-[1000] truncate">{name}</span>;
 }
 
 export function detailsOf(project: Project, thread: Thread | undefined) {

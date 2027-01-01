@@ -42,6 +42,7 @@ export const WHAT_BECOMES = {
   project_folders: "copied",
   said_by_hand: "stays",
   seen_checkouts: "copied",
+  settings_preset_places: "stays",
   terminals: "goes",
   threads: "goes",
   views: "goes",
@@ -62,7 +63,7 @@ const COPIED = [
   "called_skill_files",
 ] as const satisfies ReadonlyArray<keyof typeof WHAT_BECOMES>;
 
-const Moved = Schema.Struct({ id: ThreadId, title: Schema.String, state: ThreadState, isSubagent: Schema.Boolean });
+const Moved = Schema.Struct({ id: ThreadId, state: ThreadState });
 const asMoved = rows(Moved);
 const asColumns = rows(Schema.Struct({ name: Schema.String }));
 const Found = Schema.Struct({
@@ -124,7 +125,7 @@ export const makeSplitRows = Effect.gen(function* () {
           SELECT id FROM threads WHERE id = ${uuid(id)}
           UNION ALL SELECT t.id FROM threads t JOIN down ON t.parent_id = down.id
         )
-        SELECT t.id::text, t.title, t.state, t.parent_id IS NOT NULL AS "isSubagent" FROM threads t
+        SELECT t.id::text, t.state FROM threads t
         WHERE t.id IN (SELECT id FROM down) ORDER BY t.created_at, t.id FOR UPDATE
       `.pipe(asMoved),
     /** What there is to know before a thread leaves its project. */

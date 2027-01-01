@@ -1,5 +1,5 @@
 import type { Arrangement } from "#/dock/Arrangement.ts";
-import { kindOf } from "#/dock/grid.ts";
+import { usualKindOf } from "#/dock/grid.ts";
 import { showAgain } from "#/dock/opening.ts";
 
 /** A tab as the history of the window keeps it. */
@@ -19,7 +19,7 @@ export const frontOf = ({ api }: Arrangement): ReadonlyArray<Shown> =>
 
 const isOpen = ({ api }: Arrangement, { id }: Shown) => api.getPanel(id) !== undefined;
 /** What is only looked at gives its place to the next one, and nobody has closed it. */
-const isLookedAt = ({ component, params }: Shown) => kindOf(component, params).isLookedAt;
+const isLookedAt = ({ component, params }: Shown) => usualKindOf(component, params).isLookedAt;
 export const canBeShown = (dock: Arrangement, shown: Shown): boolean => isOpen(dock, shown) || isLookedAt(shown);
 
 /**

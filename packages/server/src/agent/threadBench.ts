@@ -14,6 +14,7 @@ import type * as Scope from "effect/Scope";
 
 import { LOFT } from "../context/part.ts";
 import { makeImages } from "../environments/fileTools.ts";
+import { History } from "../history/History.ts";
 import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { makeScripts } from "../scripts/Scripts.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
@@ -73,6 +74,7 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
   recording: { completed, noticing },
 }: BenchesOptions) {
   const { forAgent } = yield* KnownSecrets;
+  const history = yield* History;
   const leftCalls = yield* LeftCalls;
   const liveThreads = yield* LiveThreads;
   const measuring = yield* Measuring;
@@ -155,6 +157,11 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
       awaitNamed: (code) => servers.named(code, (server) => last.some(({ name }) => name === server), offerWith),
       guard: lease.check,
       changed,
+      say: Effect.fnUntraced(function* (callId, text) {
+        if ((yield* history.callAt(id, callId)) !== undefined) {
+          yield* history.note(id, { _tag: "Assistant", text, thinking: "", toolCalls: [], error: null });
+        }
+      }),
       handOut: Effect.fnUntraced(function* (callId, emitted) {
         const one = going.find(id, callId);
         const n = one === undefined ? undefined : numberOf(one);

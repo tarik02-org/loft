@@ -55,13 +55,13 @@ import {
 } from "../src/testing/fakeForge.ts";
 
 const refused = () => new ForgeProblem({ reason: "Refused", detail: "Its host has nothing of the kind" });
-const HOSTS = [adapter, trackerHost, codeHost, markingHost, mixedHost];
 
 /** Loft for this plugin, with hosts that are only in memory, and accounts there. */
-export const makeCodingHost = Effect.fnUntraced(function* () {
+export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
   const host = yield* makePluginHost("coding");
   const accounts: Array<Account> = [];
   const usable = new Map<ProjectId, ReadonlyArray<AccountId>>();
+  const off = new Set<AccountId>();
 
   /** Whom Loft is on hosts. None is ever asked too much, or not let in. */
   const AccountsHere = Layer.unwrap(
@@ -80,7 +80,8 @@ export const makeCodingHost = Effect.fnUntraced(function* () {
       });
       return Layer.mock(Accounts, {
         list: Effect.sync(() => [...accounts]),
-        usableIn: (id) => Effect.sync(() => accounts.filter((one) => usable.get(id)?.includes(one.id))),
+        usableIn: (id) =>
+          Effect.sync(() => accounts.filter((one) => !off.has(one.id) && usable.get(id)?.includes(one.id))),
         hereIn: (id, threadId) =>
           Effect.map(equipment.here(id, threadId), (all) =>
             all.flatMap(({ row, isMain }) =>
@@ -91,8 +92,9 @@ export const makeCodingHost = Effect.fnUntraced(function* () {
           Effect.map(equipment.reachable(id), (all) =>
             all.flatMap(({ row }) => accounts.filter((one) => one.id === row)),
           ),
-        resting: Effect.succeed([]),
+        resting: Effect.sync(() => [...off].map((id) => ({ id, detail: "Off in Settings" }))),
         ask,
+        signIn: (id) => ask(id, (_, at) => Effect.succeed(at)),
         askIssues: (id, use) =>
           ask(id, ({ issues }, at) => (issues === undefined ? Effect.fail(refused()) : use(issues, at))),
         askCode: (id, use) => ask(id, ({ code }, at) => (code === undefined ? Effect.fail(refused()) : use(code, at))),
@@ -112,7 +114,7 @@ export const makeCodingHost = Effect.fnUntraced(function* () {
       Layer.provideMerge(
         Layer.effectDiscard(
           Effect.flatMap(Forges, ({ take }) =>
-            Effect.forEach(HOSTS, (one) =>
+            Effect.forEach([first, trackerHost, codeHost, markingHost, mixedHost], (one) =>
               take(one, { id: PluginId.make(one.forge.kind), name: one.forge.name, tell: () => Effect.void }),
             ),
           ),
@@ -120,6 +122,8 @@ export const makeCodingHost = Effect.fnUntraced(function* () {
       ),
       Layer.provideMerge(host.layer),
     ),
+    turnOff: (id: AccountId) => off.add(id),
+    revoke: (project: ProjectId) => usable.delete(project),
     /** An account that threads of these projects have. */
     account: (
       projects: ReadonlyArray<ProjectId>,
@@ -189,8 +193,9 @@ export const makeCoding = Effect.fnUntraced(function* (
   store: Layer.Layer<LinkStore, never, Accounts | Threads> = LinkStoreTest,
   /** What brings commits to hosts and back. Only few tests have it. */
   git: Layer.Layer<Clones | Environments | Keychain, never, Accounts | Forges | Repositories> = NO_GIT,
+  firstHost = adapter,
 ) {
-  const host = yield* makeCodingHost();
+  const host = yield* makeCodingHost(firstHost);
   const sources = yield* makeAdded<Source>();
   /** The files of all projects, by their paths. Those in `/tmp` are in none of their folders. */
   const files = new Map<string, Uint8Array>();

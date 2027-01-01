@@ -1,3 +1,4 @@
+import type { Preset } from "./Preset.ts";
 import type { Project, ProjectId } from "./Project.ts";
 import type { Outcome } from "./ProjectOutcome.ts";
 import { byId, lineTo } from "./projectTree.ts";
@@ -241,7 +242,13 @@ export function prepareSettlement(
     projects,
     zones,
     settings,
-  }: { readonly projects: ReadonlyArray<Project>; readonly zones: ReadonlyArray<Zone>; readonly settings: Settings },
+    presets,
+  }: {
+    readonly presets?: ReadonlyArray<Preset>;
+    readonly projects: ReadonlyArray<Project>;
+    readonly zones: ReadonlyArray<Zone>;
+    readonly settings: Settings;
+  },
   now: number,
 ) {
   const known = byId(projects);
@@ -249,7 +256,7 @@ export function prepareSettlement(
   const zone = new Map(zones.map((one) => [one.id, one]));
   return (project: Project, activity: Activity) => {
     const { threads, count, lastWord, hasLead, needsPerson, goesOn } = activity;
-    const said = resolve(layersOf(settings, zone.get(project.zoneId), lineTo(known, project.id)));
+    const said = resolve(layersOf(settings, zone.get(project.zoneId), lineTo(known, project.id), presets));
     const by = { days: said.settleAfterDays?.value ?? SETTLE_AFTER_DAYS, hoursAfterDone: hoursAfterDone(said) };
     const done = hasLead ? [] : doneByThreads(project.id, threads);
     const unused = isUnused(project, { threads: count, inside: children.get(project.id)?.length ?? 0 });

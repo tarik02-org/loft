@@ -248,13 +248,13 @@ export const makeHarnessHome = Effect.fn("makeHarnessHome")(function* (
     const { file, room } = release;
     const url = feed === undefined ? build.url : "";
     const own = [folder, versionOf({ version }), file, build.inside];
-    const argv = [BRING, "sh", ...own, ...build.sum, `${Math.ceil(room / 1024)}`, url];
+    const argv = sh(BRING, ...own, ...build.sum, `${Math.ceil(room / 1024)}`, url);
     const err = printedText({ most: 1000, from: "end" });
     const decoder = new TextDecoder();
     let [rest, got, size] = ["", 0, 0];
     const program = yield* open(
       environment,
-      { argv: ["sh", "-c", ...argv] },
+      { argv },
       {
         stdout: (bytes) => {
           const lines = `${rest}${decoder.decode(bytes, { stream: true })}`.split("\n");
@@ -364,17 +364,10 @@ export const makeHarnessHome = Effect.fn("makeHarnessHome")(function* (
   /** Finds it now. Nothing is brought for that. */
   const find = Effect.fnUntraced(function* (place: HarnessPlace) {
     const [version, program] = place.program === null ? [versionOf(place), release.file] : ["", place.program];
-    const { exitCode, text, troubles } = yield* printed(place, [
-      "sh",
-      "-c",
-      FIND,
-      "sh",
-      place.folder,
-      version,
-      program,
-      place.isTried === true ? "tried" : "",
-      ...parts,
-    ]);
+    const { exitCode, text, troubles } = yield* printed(
+      place,
+      sh(FIND, place.folder, version, program, place.isTried === true ? "tried" : "", ...parts),
+    );
     const [folder = "", at = "", machine = ""] = text.split("\n");
     if (exitCode !== 0) {
       return yield* failed(troubles === "" ? "Couldn't create its folder." : troubles);
@@ -487,9 +480,33 @@ export const makeHarnessHome = Effect.fn("makeHarnessHome")(function* (
 });
 export type HarnessHome = Effect.Success<ReturnType<typeof makeHarnessHome>>;
 
+/** Runs a POSIX shell snippet with positional arguments (`$1`, `$2`, …). */
+export const sh = (script: string, ...args: ReadonlyArray<string>): ReadonlyArray<string> => [
+  "sh",
+  "-c",
+  script,
+  "sh",
+  ...args,
+];
+
+/** The folder of one session in a harness's home. */
+export const workDirectoryOf = (folder: string, session: string): string => `${folder}/work/${session}`;
+
 /** Whether a version, as `2.1.9`, comes before another one. */
 export const isOlder = (version: string, least: string): boolean => {
   const [own, other] = [version, least].map((one) => one.split(".").map(Number));
   const at = (other ?? []).findIndex((part, index) => part !== own?.[index]);
   return at !== -1 && (own?.[at] ?? 0) < (other?.[at] ?? 0);
+};
+
+/** Reads the version from `--version` output, or answers with the `Failed` / `TooOld` state. */
+export const checkVersion = (
+  { text, troubles, exitCode }: Pick<SaidThere, "text" | "troubles" | "exitCode">,
+  least: string,
+): string | Extract<HarnessLook["state"], { readonly _tag: "Failed" | "TooOld" }> => {
+  const version = /\d+(?:\.\d+)+/.exec(text)?.[0];
+  if (version === undefined) {
+    return { _tag: "Failed", detail: troubles === "" ? `It ended with ${exitCode}.` : troubles };
+  }
+  return isOlder(version, least) ? { _tag: "TooOld", version, least } : version;
 };

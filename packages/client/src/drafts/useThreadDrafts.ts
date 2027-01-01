@@ -21,6 +21,7 @@ export const useThreadDrafts = (is: (draft: BegunThread) => boolean, here?: stri
 
 type Group = ReadonlyArray<BegunThread>;
 const NONE: Group = [];
+const NO_BEGUN: ReadonlySet<string | null> = new Set();
 
 function makeGroups() {
   let previous = new Map<string | null, Array<BegunThread>>();
@@ -54,7 +55,7 @@ function makeGroups() {
     previous = groups;
 
     const draftsAt = (id: string | null): Group => groups.get(id) ?? NONE;
-    return { begun, atTheTop: draftsAt(null), draftsAt };
+    return { begun: begun.size === 0 ? NO_BEGUN : begun, atTheTop: draftsAt(null), draftsAt };
   };
 }
 

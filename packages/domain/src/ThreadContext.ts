@@ -5,7 +5,7 @@ import { ThreadId, ToolCall } from "./Thread.ts";
 
 /** Whose words a part is made of: Loft's, a plugin's, a server's, or a place's where a person wrote them. */
 export const PartSource = Schema.Struct({
-  kind: Schema.Literals(["loft", "plugin", "server", "global", "zone", "policy", "project", "thread"]),
+  kind: Schema.Literals(["loft", "plugin", "server", "global", "zone", "policy", "preset", "project", "thread"]),
   /** For people. */
   name: Schema.String,
 });
@@ -143,6 +143,16 @@ export const PieceText = Schema.Struct({
   ),
 });
 export type PieceText = typeof PieceText.Type;
+
+export const INSTRUCTIONS_CONTEXT_ID = "loft/instructions";
+
+/** Updated custom instructions waiting to be delivered on the next turn. */
+export const PendingInstructions = Schema.Struct({
+  text: Schema.String,
+  /** Set when all custom instructions were cleared. */
+  cleared: Schema.Boolean,
+});
+export type PendingInstructions = typeof PendingInstructions.Type;
 
 /** What the agent of a thread was given, as it was given. */
 export const ThreadContext = Schema.Struct({

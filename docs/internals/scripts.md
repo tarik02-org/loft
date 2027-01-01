@@ -24,9 +24,29 @@ An update is such a restart. A script goes on in the server before for as long a
 - **From `bash`** the output and the exit code, whatever it is. It throws only if there is no code.
 - **An error** begins with the name of the tool, as a script may have made many calls.
 - **`wait_for_threads`** waits for subagents and other threads. Each answer goes to the script or to its agent, never to both.
-- **`emit`** hands out results before the end.
+- **`emit`** hands out results before the end. `emit(value, { wake: false })` is for the person alone.
+- **`say(markdown)`** writes a message from the agent in the thread. It goes into history in the same transaction as its call, only on the first insert. It neither depends on a turn still running nor starts one.
+- **`done({ wake: false })`** as the last call of a `background: true` script with no result skips the wake on success. The thread shows the outcome and the calls without a new turn. An error, a timeout or an ordinary return wakes the agent, and `emit` still sends its own messages.
 
 There are no timers, modules, network or `process`. A script that uses one is told what to do instead (`explain.ts`).
+
+## Waiting for checks
+
+The coding plugin offers `tools.wait_for_pull` in scripts. It answers once checks pass or fail, or the pull request closes or merges. Without checks it waits. Give it a timeout if necessary. It uses the same streams and rounds as `pulls__watch` but doesn't start or replace a watch that wakes the agent. A separate watch still wakes it. Stopping the call drops its registration. Losing access to the account or removing the link fails the wait. On replay an unanswered call reads the current state and waits again if needed.
+
+For example, in a background script where the person asked to merge on green:
+
+```js
+const pull = "acme/app#12";
+const { state, checked, commit } = await tools.wait_for_pull({ pull });
+if (state !== "open" || checked !== "passing") return { state, checked, commit };
+const result = await tools.pulls__merge({ pull, commit });
+if (result !== "Merged") return result;
+say("Merged **acme/app#12**");
+done({ wake: false });
+```
+
+The merge asks for the usual permissions. Giving it the commit prevents merging a later push.
 
 ## Secrets
 
@@ -34,7 +54,7 @@ A script gets the tool's answer, not the text that an agent would see. It can pi
 
 `script_calls` keeps the arguments and answers sealed with the server key, bound to the thread, script, call number and which of the two it is. `mcp_calls` seals the text for the call preview too. Replay gets the original values. The transaction that records the result deletes both sets of calls and the `scripts` row. The UI then reads the summaries in the thread item.
 
-What leaves the script as text (including logs, errors, `emit` and call summaries) hides recognizable tokens, known secrets and what the script has handed to `save_credential`, even before approval. A direct tool answer hides known and recognizable secrets unless the person authorized a reveal. This is a safeguard against accidents: a script can transform a value, or emit an unrecognizable password before telling Loft it is a secret.
+What leaves the script as text (including logs, errors, `emit`, `say` and call summaries) hides recognizable tokens, known secrets and what the script has handed to `save_credential`, even before approval. A direct tool answer hides known and recognizable secrets unless the person authorized a reveal. This is a safeguard against accidents: a script can transform a value, or emit an unrecognizable password before telling Loft it is a secret.
 
 ## Limits
 

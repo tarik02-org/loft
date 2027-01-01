@@ -14,7 +14,8 @@ import { useHasNewer } from "@loft/client/queries/updates";
 import { NAV } from "#/components/settings/frame.ts";
 import type { Group, Page } from "#/components/settings/pages.ts";
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
-import { RowLink, WaitingIn } from "#/components/frame/RowLink.tsx";
+import { Indicators } from "#/components/frame/PageIndicators.tsx";
+import { RowLink } from "#/components/frame/RowLink.tsx";
 import { useRowMenu } from "#/components/frame/rowMenu.ts";
 import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
 import { SettingsLink } from "#/components/frame/SettingsLink.tsx";
@@ -82,17 +83,7 @@ function PagesOfPhone() {
             <RowLink row={row} className={cn(ROW, "text-sidebar-foreground")}>
               <row.icon className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">{row.title}</span>
-              <WaitingIn rows={[row]}>
-                {(count) =>
-                  count !== undefined &&
-                  count > 0 && (
-                    <span className="shrink-0 text-sm font-semibold text-warning-foreground tabular-nums">
-                      {count}
-                      <span className="sr-only"> waiting for you</span>
-                    </span>
-                  )
-                }
-              </WaitingIn>
+              <Indicators rows={[row]} />
             </RowLink>
           )}
         </Holding>
@@ -130,6 +121,7 @@ interface SettingsNavProps {
   readonly className?: string;
   /** On top, on a phone. */
   readonly header: ReactNode;
+  readonly inPreset: boolean;
 }
 
 /** The pages of the settings under a search over all of them. */
@@ -148,6 +140,7 @@ export function SettingsNav({
   isUncovered,
   className,
   header,
+  inPreset,
 }: SettingsNavProps) {
   const listId = useId();
   const signOut = useSignOut();
@@ -236,7 +229,7 @@ export function SettingsNav({
           data-coming={arePluginsHere ? undefined : ""}
           className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain p-2 pt-3 max-md:pb-32"
         >
-          {isPhone && projectId === undefined && <PagesOfPhone />}
+          {isPhone && projectId === undefined && !inPreset && <PagesOfPhone />}
           {groups.map(({ title: heading, pages }) => (
             <div
               key={heading ?? pages[0]?.name}
@@ -261,7 +254,7 @@ export function SettingsNav({
               )}
             </div>
           ))}
-          {projectId === undefined && (
+          {projectId === undefined && !inPreset && (
             <button
               type="button"
               disabled={signOut.isPending}

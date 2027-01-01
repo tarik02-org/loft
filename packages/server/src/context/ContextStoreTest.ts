@@ -11,6 +11,7 @@ import * as Struct from "effect/Struct";
 import type { Tools } from "./Contexts.ts";
 import { MarkKind } from "./ContextsLive.ts";
 import type { ContextQueries, StoredPart } from "./ContextsLive.ts";
+import { isInstructionPart } from "./part.ts";
 import type { LeftOut, Part } from "./part.ts";
 
 /** Something that a thread shows. */
@@ -131,6 +132,17 @@ export const contextStoreTest = (around: AroundContexts): ContextQueries => {
         const row = rows.find((one) => one.sessionId === sessionId && one.place === place && one.id === id);
         return row === undefined || row.text === null ? undefined : bytesOf(row.text);
       }),
+    instructions: (sessionId) =>
+      Effect.sync(() => {
+        const own = rows.filter((one) => one.sessionId === sessionId && one.place === "instructions");
+        if (own.length === 0) {
+          return undefined;
+        }
+        return own
+          .filter((row) => isInstructionPart(row) && row.text !== null)
+          .toSorted(inOrder)
+          .map(({ id, source, title, text }) => ({ id, source, title, text: text ?? "" }));
+      }),
     toldFrom: (sessionId, position) =>
       Effect.sync(() => {
         const ofThread = [...around.sessions].flatMap(([id, thread]) =>
@@ -152,6 +164,22 @@ export const contextStoreTest = (around: AroundContexts): ContextQueries => {
             const bytes = text === null || isSummedUp ? null : bytesOf(text);
             return bytes === null && known === null ? [] : [{ id, source, title, bytes, isSummedUp, known }];
           });
+      }),
+    knownPart: (sessionId, id, position) =>
+      Effect.sync(() => {
+        const ofThread = [...around.sessions].flatMap(([one, thread]) =>
+          thread === around.sessions.get(sessionId) ? [one] : [],
+        );
+        const line = ofThread.slice(0, ofThread.indexOf(sessionId) + 1);
+        const found = line
+          .toReversed()
+          .map((one) =>
+            rows.find((row) => row.sessionId === one && row.place === "message" && row.id === id && row.known !== null),
+          )
+          .find((row) => row !== undefined);
+        return found === undefined
+          ? undefined
+          : { known: found.known, isSummedUp: found.sessionId !== sessionId || found.position < position };
       }),
     lastSaid: (id) =>
       Effect.sync(() => around.threads.get(id)?.said.findLast(({ sessionId }) => sessionId !== undefined)?.at),

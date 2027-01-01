@@ -5,12 +5,13 @@ import * as Schema from "effect/Schema";
 import { Reviewed, itemKey } from "../contract/Forge.ts";
 import type { ItemRef } from "../contract/Forge.ts";
 import type { StoredLink } from "./LinkStore.ts";
-import { endOf } from "./news.ts";
+import { endOf, PassiveEvent, Seen } from "./news.ts";
 import type { Who } from "./news.ts";
 
 /** How something was as an agent was told last, of what is news. */
 const Standing = Schema.Struct({
   state: Schema.Literals(["open", "merged", "closed"]),
+  passive: Seen.fields.passive,
   /** What its checks came to last: that they run is no news. */
   checked: Schema.optionalKey(Schema.Literals(["passing", "failing"])),
   reviewed: Schema.optionalKey(Reviewed),
@@ -31,6 +32,10 @@ const WHAT = {
   changesRequested: "Changes requested",
   approved: "Approved",
   passing: "Checks passed",
+  comments: "New comment",
+  reviews: "New review",
+  status: "Status changed",
+  assignees: "Assignees changed",
 } as const;
 type What = keyof typeof WHAT;
 
@@ -105,16 +110,28 @@ export function sinceLast(
   }
   const all = [...byKey].map(([key, row]) => {
     const last = before?.[key];
-    const now = standingOf(row, last);
+    const passive = isOwn(row) ? row.seen?.passive : undefined;
+    const now = { ...standingOf(row, last), ...(passive === undefined ? {} : { passive }) };
     // Of what it has started, the end is news also where it comes with the first word. All else is known as it is found.
     const from = last ?? (row.endedAt !== null && started.includes(row.threadId) ? OPEN : now);
     const news = before === undefined ? [] : newsOf(row, from, now);
+    const changes = news.filter(({ what, who }) => who !== threadId && !(isOwn(row) && isToldAnyway(row, what)));
+    if (passive !== undefined) {
+      for (const what of PassiveEvent.literals) {
+        if (
+          passive[what] !== undefined &&
+          passive[what] !== last?.passive?.[what] &&
+          !changes.some((one) => one.what === what)
+        ) {
+          changes.push({ what });
+        }
+      }
+    }
+
     return {
       key,
       now,
-      news: news
-        .filter(({ what, who }) => who !== threadId && !(isOwn(row) && isToldAnyway(row, what)))
-        .map((one): News => Object.assign({ ref: row.ref }, one)),
+      news: changes.map((one): News => Object.assign({ ref: row.ref }, one)),
     };
   });
   return {

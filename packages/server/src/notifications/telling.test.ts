@@ -42,6 +42,7 @@ const settingsWith = (settings: Settings) =>
   resolve([{ source: { kind: "global", id: null, name: "Everywhere" }, settings }]);
 /** A thread whose agent has just answered what a person wrote. */
 const done: Standing = {
+  now: 0,
   thread,
   parent: undefined,
   settings: settingsWith({}),
@@ -155,4 +156,15 @@ const about = (names: ReadonlyArray<string>) => ({ about: names.join(",") });
 it.prop("tells again only what is new, and takes back only what is over", [Names, Names], ([told, now]) => {
   expect(isCovered(about(told), about(now))).toBe(now.every((name) => told.includes(name)));
   expect(sharesWith(about(told), about(now))).toBe(now.some((name) => told.includes(name)));
+});
+
+it("uses enforced notification settings before a thread mute or its parent's mute", () => {
+  const source = { kind: "preset", id: "office", name: "Office", enforced: true } as const;
+  const settings = resolve([{ source, settings: { isQuiet: false } }]);
+  const quiet: Thread = { ...thread, isQuiet: true };
+  expect(tellOf({ ...done, thread: quiet, settings })?.kind).toBe("done");
+  expect(tellOf({ ...done, parent: quiet, settings })?.kind).toBe("done");
+  expect(
+    tellOf({ ...done, parent: { ...thread, settings: { settings: { isQuiet: true }, until: 2000 } }, settings })?.kind,
+  ).toBe("done");
 });

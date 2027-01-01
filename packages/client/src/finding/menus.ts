@@ -2,7 +2,7 @@ import { renderMention } from "@loft/domain/Mention";
 import type { Mention } from "@loft/domain/Mention";
 import type * as Project from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
-import { ThreadId } from "@loft/domain/Thread";
+import { activeSettings, ThreadId } from "@loft/domain/Thread";
 import type { SplitPreview } from "@loft/domain/SplitPreview";
 import { useStart } from "@loft/plugin/client/start";
 import { orTell } from "@loft/plugin/client/tell";
@@ -20,6 +20,7 @@ import type { Branch, Whereabouts } from "#/projects/threadList.ts";
 import { useThread } from "#/queries/broughtThreads.ts";
 import { branchNow, knownNow } from "#/queries/together.ts";
 import { useContinue, useForkThread, useStop, useUpdateThread } from "#/queries/threads.ts";
+import { settingsFor } from "#/settings/settingsFor.ts";
 import { snoozeOptions } from "#/waking/snooze.ts";
 
 /** Hooks need one where there is none. */
@@ -193,6 +194,10 @@ function useThreadActions<Icon>(
     const atOnce = ways.entriesOfThread(thread.id);
     const setUp = ways.setUpOfThread(thread);
     const stands = own && branch?.isProject === false && !beside;
+    const now = Date.now();
+    const current = activeSettings(thread, now);
+    const locked = settingsFor(knownNow(), { id: thread.projectId, parentId: null }).isQuiet?.source.enforced;
+    const isMuted = thread.isQuiet || current?.settings.isQuiet === true;
 
     return actions([
       ...ofTurn(),
@@ -238,7 +243,7 @@ function useThreadActions<Icon>(
         },
       },
       beside && {
-        label: "Give it its own files…",
+        label: "Make a project",
         icon: icons.newInside,
         onSelect: () => {
           // Known before the dialog opens, so that nothing moves in it.
@@ -247,7 +252,7 @@ function useThreadActions<Icon>(
               Effect.map((preview) => {
                 ask({ kind: "makeProject", thread, preview });
               }),
-              orTell("Couldn't check whether the thread can have its own files"),
+              orTell("Couldn't check whether the thread can become a project"),
             ),
           );
         },
@@ -268,16 +273,30 @@ function useThreadActions<Icon>(
       },
       ...setUp,
       ...(stands ? besides(ways.entriesOfProject(branch.project), [...atOnce, ...setUp]) : []),
-      {
-        label: thread.isQuiet ? "Unmute" : "Mute",
-        icon: thread.isQuiet ? icons.notify : icons.quiet,
+      !locked && {
+        label: isMuted ? "Unmute" : "Mute",
+        icon: isMuted ? icons.notify : icons.quiet,
+        ...(!thread.isQuiet && current?.settings.isQuiet
+          ? { detail: `Muted until ${wakeTime(current.until, now)}` }
+          : {}),
         onSelect: () => {
           update.mutate(
-            { isQuiet: thread.isQuiet !== true },
-            { failed: thread.isQuiet ? "Couldn't unmute the thread" : "Couldn't mute the thread" },
+            { isQuiet: !isMuted },
+            { failed: isMuted ? "Couldn't unmute the thread" : "Couldn't mute the thread" },
           );
         },
       },
+      !locked &&
+        !isMuted && {
+          label: current === undefined ? "Mute for an hour" : `Mute until ${wakeTime(current.until, now)}`,
+          icon: icons.quiet,
+          onSelect: () => {
+            update.mutate(
+              { settings: { settings: { isQuiet: true }, lasts: 3_600_000 } },
+              { failed: "Couldn't mute the thread" },
+            );
+          },
+        },
       ...referenceEntries(
         ways,
         { kind: "thread", id: thread.id, label: thread.title },

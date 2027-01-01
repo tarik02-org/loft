@@ -149,26 +149,30 @@ export function useWholeItem(
   return isPartial ? undefined : content;
 }
 
-/** The same outside of what is drawn, for what is copied. */
-const wholeOf = (threadId: Thread.ThreadId, given: Thread.ItemHead, prefix: string): Promise<Thread.ItemContent> =>
-  ask(
-    Effect.gen(function* () {
-      const [head] = isBriefAt(given, prefix)
-        ? yield* loft["threads.heads"]({ threadId, positions: [given.position] })
-        : [];
-      const item = head ?? given;
-      const parts = yield* Effect.forEach(
-        partsUnder(item, prefix),
-        ({ path }) =>
-          Effect.map(
-            answerOf(() => queryClient.fetchQuery(partQuery(threadId, item.position, path))),
-            (part) => [path, part] as const,
-          ),
-        { concurrency: "unbounded" },
-      );
-      return filled(item, new Map(parts));
-    }),
+/** Reads just what is under a path outside of a drawn row. */
+export const readWhole = Effect.fnUntraced(function* (
+  threadId: Thread.ThreadId,
+  given: Thread.ItemHead,
+  prefix: string,
+) {
+  const [head] = isBriefAt(given, prefix)
+    ? yield* loft["threads.heads"]({ threadId, positions: [given.position] })
+    : [];
+  const item = head ?? given;
+  const parts = yield* Effect.forEach(
+    partsUnder(item, prefix),
+    ({ path }) =>
+      Effect.map(
+        answerOf(() => queryClient.fetchQuery(partQuery(threadId, item.position, path))),
+        (part) => [path, part] as const,
+      ),
+    { concurrency: "unbounded" },
   );
+  return filled(item, new Map(parts));
+});
+
+const wholeOf = (threadId: Thread.ThreadId, given: Thread.ItemHead, prefix: string): Promise<Thread.ItemContent> =>
+  ask(readWhole(threadId, given, prefix));
 
 /** The text of an item that `pick` finds at a path. */
 export interface LongText {

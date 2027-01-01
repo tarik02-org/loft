@@ -15,7 +15,7 @@ import { AskedBy } from "../machines/AskedBy.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 import { cameTo, endingOf, hasEnded, isLeft, leftText, mayLeave, outcomeOf, takeUpAs } from "./heldCall.ts";
 import type { HeldCall, HeldExit } from "./heldCall.ts";
-import { cutsIn } from "./LeftCalls.ts";
+import { cutsIn, LeaveCall } from "./LeftCalls.ts";
 import type { Bench, BenchOptions } from "./LeftCalls.ts";
 import { makeLeavingCalls } from "./leavingCalls.ts";
 import { LeftCallStore } from "./LeftCallStore.ts";
@@ -138,7 +138,23 @@ export const makeBenches = Effect.fn("makeBenches")(function* ({ wake, show }: B
           }
         },
         ended: (exit) => ended(one, cameTo(one, exit)),
-      });
+      }).pipe(
+        Effect.provideService(LeaveCall, (write) =>
+          Effect.gen(function* () {
+            const alreadyLeft = isLeft(one);
+            if (!alreadyLeft) {
+              yield* leaveOne(one, { _tag: "Asked", write });
+            }
+            if ((yield* Deferred.await(one.kept)) === undefined) {
+              return yield* Effect.interrupt;
+            }
+            // A message or a sibling call in the same script got there first.
+            if (alreadyLeft) {
+              yield* writes.guarded(write).pipe(Effect.catchTag("LeaseLost", () => Effect.interrupt));
+            }
+          }),
+        ),
+      );
 
     /** The agent that waited for it is stopped. One that it went on without is not over by that. */
     const stopAwaited = (one: HeldCall) =>

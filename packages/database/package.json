@@ -20,6 +20,7 @@
     "./time": "./src/time.ts",
     "./together": "./src/together.ts",
     "./unwatched": "./src/unwatched.ts",
+    "./upgrades": "./src/upgrades.ts",
     "./zones": "./src/zones.ts"
   },
   "dependencies": {

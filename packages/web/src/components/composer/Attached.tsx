@@ -10,6 +10,7 @@ import type { LucideIcon } from "lucide-react";
 
 import { CaptureTile } from "@loft/ui/CaptureTile";
 import type { AttachedLook } from "@loft/ui/MentionChip";
+import { PreviewPicture } from "#/components/editor/PreviewPicture.tsx";
 import { useTickets } from "#/components/environments/useTickets.ts";
 import { SecretTile } from "#/components/composer/MessageSecrets.tsx";
 import { RemoveTile } from "@loft/ui/RemoveTile";
@@ -232,10 +233,12 @@ function UploadTile({ upload, onRemove }: { readonly upload: Upload; readonly on
             }
           />
         ) : (
-          <img src={preview} alt={name} {...pictureNamed(name)} className="size-full object-cover" />
+          <PreviewPicture name={name} url={preview} className="block size-full">
+            <img src={preview} alt={name} {...pictureNamed(name)} className="size-full object-cover" />
+          </PreviewPicture>
         )}
         {state._tag === "Uploading" && (preview !== undefined || percent === undefined) && (
-          <span className="absolute inset-0 grid place-items-center bg-background/60 text-xs font-medium tabular-nums">
+          <span className="pointer-events-none absolute inset-0 grid place-items-center bg-background/60 text-xs font-medium tabular-nums">
             {percent === undefined ? <Spinner size="sm" /> : `${percent} %`}
           </span>
         )}

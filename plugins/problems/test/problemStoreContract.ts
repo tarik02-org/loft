@@ -9,9 +9,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 
-import { ProblemId, ReportId } from "../src/Problem.ts";
+import { CommentId, ProblemId, ReportId } from "../src/Problem.ts";
 import { ProblemStore } from "../src/server/ProblemStore.ts";
-import type { NewReport } from "../src/server/ProblemStore.ts";
+import type { NewComment, NewReport } from "../src/server/ProblemStore.ts";
 
 /** Makes what problems are of, wherever that is kept. */
 export class ProblemGround extends Context.Service<
@@ -23,6 +23,13 @@ export class ProblemGround extends Context.Service<
 >()("@loft/plugin-problems/test/ProblemGround") {}
 
 const newId = () => crypto.randomUUID();
+
+export const commentBy = (threadId: ThreadId | null): NewComment => ({
+  id: CommentId.make(newId()),
+  text: "Try again",
+  byAgent: threadId !== null,
+  threadId,
+});
 
 export const reportBy = (
   { id: threadId, projectId }: { readonly id: ThreadId; readonly projectId: ProjectId },
@@ -116,7 +123,69 @@ export const problemStoreContract = <E>(where: Layer.Layer<ProblemStore | Proble
       }),
     );
 
-    it.effect("moves reports, and lets go of a problem that has none left", () =>
+    it.effect("keeps edits and unique links without changing what the agents reported", () =>
+      Effect.gen(function* () {
+        const [store, ground] = [yield* ProblemStore, yield* ProblemGround];
+        const zoneId = yield* ground.zone;
+        const thread = yield* ground.thread(zoneId);
+        const id = yield* opened(zoneId, "One", reportBy(thread));
+        const link = "https://example.org/1";
+        yield* store.update(id, { title: "Two", severity: "idea", addLink: link });
+        yield* store.update(id, { addLink: link });
+        yield* store.add(id, reportBy(thread, { severity: "blocked" }));
+        expect(yield* store.get(id)).toMatchObject({
+          title: "Two",
+          severity: "idea",
+          links: [link],
+          reports: [{ severity: "slowed" }, { severity: "blocked" }],
+        });
+        yield* store.update(id, { removeLink: link });
+        expect((yield* store.get(id))?.links).toEqual([]);
+      }),
+    );
+
+    it.effect("keeps a comment's source and edits through retries, and deletes it only on its problem", () =>
+      Effect.gen(function* () {
+        const [store, ground] = [yield* ProblemStore, yield* ProblemGround];
+        const zoneId = yield* ground.zone;
+        const thread = yield* ground.thread(zoneId);
+        const id = yield* opened(zoneId, "One", reportBy(thread));
+        const other = yield* opened(zoneId, "Other", reportBy(thread));
+        const comment = commentBy(thread.id);
+        yield* store.comment(id, comment);
+        yield* store.editComment(id, comment.id, "Try later");
+        yield* store.comment(id, comment);
+        yield* store.editComment(other, comment.id, "Wrong one");
+        yield* store.deleteComment(other, comment.id);
+        expect((yield* store.get(id))?.comments).toMatchObject([{ ...comment, text: "Try later" }]);
+        yield* store.deleteComment(id, comment.id);
+        expect((yield* store.get(id))?.comments).toEqual([]);
+      }),
+    );
+
+    it.effect("deletes reports with their calls and recalculates how bad the problem is", () =>
+      Effect.gen(function* () {
+        const [store, ground] = [yield* ProblemStore, yield* ProblemGround];
+        const zoneId = yield* ground.zone;
+        const thread = yield* ground.thread(zoneId);
+        const first = reportBy(thread, { severity: "blocked" });
+        const next = reportBy(thread);
+        const id = yield* opened(zoneId, "One", first);
+        yield* store.add(id, next);
+        const other = yield* opened(zoneId, "Other", reportBy(thread));
+        yield* store.deleteReport(other, first.id);
+        expect((yield* store.get(id))?.severity).toBe("blocked");
+        yield* store.deleteReport(id, first.id);
+        expect(yield* store.madeBy(first)).toBeUndefined();
+        expect((yield* store.get(id))?.severity).toBe("slowed");
+        yield* store.deleteProblem(id);
+        expect(yield* store.get(id)).toBeUndefined();
+        expect(yield* store.madeBy(next)).toBeUndefined();
+        expect(yield* store.countSince(thread.id, 0)).toBe(1);
+      }),
+    );
+
+    it.effect("moves comments and links only with the last report", () =>
       Effect.gen(function* () {
         const [store, ground] = [yield* ProblemStore, yield* ProblemGround];
         const zoneId = yield* ground.zone;
@@ -125,11 +194,30 @@ export const problemStoreContract = <E>(where: Layer.Layer<ProblemStore | Proble
         const from = yield* opened(zoneId, "From", one);
         yield* store.add(from, other);
         const into = yield* opened(zoneId, "Into", last);
+        const shared = "https://example.org/1";
+        const extra = "https://example.org/2";
+        const earlier = commentBy(thread.id);
+        const later = commentBy(null);
+        yield* store.update(from, { addLink: shared });
+        yield* store.update(from, { addLink: extra });
+        yield* store.update(into, { addLink: shared });
+        yield* store.comment(from, earlier);
+        yield* store.comment(into, later);
+
         yield* store.move(one.id, into);
-        expect((yield* store.get(from))?.reports.map(({ id }) => id)).toEqual([other.id]);
+        expect(yield* store.get(from)).toMatchObject({
+          reports: [{ id: other.id }],
+          comments: [earlier],
+          links: [shared, extra],
+        });
+        expect(yield* store.get(into)).toMatchObject({ comments: [later], links: [shared] });
         yield* store.move(other.id, into);
         expect(yield* store.get(from)).toBeUndefined();
-        expect((yield* store.get(into))?.reports.map(({ id }) => id)).toEqual([one.id, other.id, last.id]);
+        expect(yield* store.get(into)).toMatchObject({
+          reports: [{ id: one.id }, { id: other.id }, { id: last.id }],
+          comments: [earlier, later],
+          links: [shared, extra],
+        });
       }),
     );
 

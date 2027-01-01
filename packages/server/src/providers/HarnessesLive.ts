@@ -26,7 +26,7 @@ import { HarnessStoreLive } from "./HarnessStoreLive.ts";
 import { Providers } from "./Providers.ts";
 import { ProviderStore } from "./ProviderStore.ts";
 import { ProviderStoreLive } from "./ProviderStoreLive.ts";
-import { chosenOver, makeHarnessUpdates, programOf } from "./harnessUpdates.ts";
+import { chosenOver, makeHarnessUpdates, pinnedVersion, programOf } from "./harnessUpdates.ts";
 import { isNamedBy } from "./releaseFiles.ts";
 import { RepositoryPrograms } from "./RepositoryPrograms.ts";
 
@@ -81,6 +81,7 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     if (kind === undefined || newerOnes.isTrying(name)) {
       return described(one);
     }
+    const { updates } = yield* catalog.settings;
     const environment =
       one.environmentId === null
         ? undefined
@@ -89,8 +90,16 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
       environment === undefined
         ? { state: away("Its server no longer exists") }
         : yield* kind
-            .look({ environment, folder: one.folder, ...programOf(repositories, kind, one) })
+            .look({
+              environment,
+              folder: one.folder,
+              ...programOf(repositories, kind, one, updates),
+            })
             .pipe(Effect.catchTag("EnvironmentUnavailable", ({ message }) => Effect.succeed({ state: away(message) })));
+    const pinned = pinnedVersion(one, updates);
+    if (!("version" in state) && pinned !== undefined && one.chosen !== pinned) {
+      yield* asked(store.choose(one, pinned));
+    }
     yield* asked(store.say(one, { state, models }));
     return described(yield* find(name));
   }, orDieAway);
@@ -115,9 +124,10 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
   /** Has those that Loft looks after and that are on get the version that it brings now, if they had another one. */
   const lookAtOld = Effect.fnUntraced(
     function* (kind: HarnessProgram) {
+      const { updates } = yield* catalog.settings;
       const old = (yield* asked(store.list)).filter((one) => {
         const { program, state } = one;
-        const version = chosenOver(kind, one) ?? kind.version;
+        const version = chosenOver(kind, one, updates) ?? kind.version;
         return (
           one.kind === kind.id &&
           program === null &&
@@ -186,7 +196,7 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
       }
       return {
         environmentId: one.environmentId,
-        ...kind.shell({ folder: one.folder, ...programOf(repositories, kind, one) }),
+        ...kind.shell({ folder: one.folder, ...programOf(repositories, kind, one, (yield* catalog.settings).updates) }),
       };
     }, orDieAway),
     kinds: Effect.sync(() =>
@@ -281,8 +291,9 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     }, orDieAway),
     there: Effect.gen(function* () {
       const environments = yield* catalog.environments;
+      const { updates } = yield* catalog.settings;
       return (yield* known).map(({ one, program }) =>
-        Object.assign(programOf(repositories, program, one), {
+        Object.assign(programOf(repositories, program, one, updates), {
           ...Struct.pick(one, ["name", "kind", "folder", "models"]),
           environment: environments.find(({ id }) => id === one.environmentId) ?? null,
         }),

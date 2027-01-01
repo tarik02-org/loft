@@ -47,14 +47,41 @@ it("shows the highlights separately from all commits since the last nightly", ()
     "bbbbbbb docs: explain it",
   ]);
   const [highlights, full] = body.split("<details><summary>Full changelog</summary>");
-  expect(highlights).toContain("Features");
+  expect(highlights).toContain("### Changes");
   expect(highlights).toContain("show the map");
-  expect(highlights).toContain("Fixes");
+  expect(highlights).toContain("### Fixes");
   expect(highlights).toContain("keep the draft (#7)");
   expect(highlights).not.toContain("explain it");
   expect(full).toContain("bbbbbbb docs: explain it");
   expect(full).toContain("c0ffee1 fix(web): keep the draft (#7)");
   expect(body).toContain("</details>");
+});
+
+it("formats lowercase imperative titles into changes and fixes instead of hiding them in full changelog", () => {
+  const body = Nightly.notes([
+    "3fba5a1 allow renaming sandboxes and show custom names in row cards (#228)",
+    "dafc360 fix windows file tools and keep sandbox programs out of caches (#185)",
+    "08fb118 feat(web): make ChangedFiles subtle and clickable (#211)",
+    "50c701e chore: remove unused ci commands (#192)",
+  ]);
+  const [highlights, full] = body.split("<details><summary>Full changelog</summary>");
+  expect(highlights).toContain("### Changes");
+  expect(highlights).toContain("- allow renaming sandboxes and show custom names in row cards (#228)");
+  expect(highlights).toContain("- make ChangedFiles subtle and clickable (#211)");
+  expect(highlights).toContain("### Fixes");
+  expect(highlights).toContain("- fix windows file tools and keep sandbox programs out of caches (#185)");
+  expect(highlights).not.toContain("### Other");
+  expect(highlights).not.toContain("remove unused ci commands");
+  expect(full).toContain("- 3fba5a1 allow renaming sandboxes and show custom names in row cards (#228)");
+  expect(full).toContain("- 50c701e chore: remove unused ci commands (#192)");
+});
+
+it("falls back to other highlights when a nightly has only maintenance commits", () => {
+  const body = Nightly.notes(["aaaaaaa docs: clarify release notes", "bbbbbbb chore: update lockfile"]);
+  const [highlights] = body.split("<details><summary>Full changelog</summary>");
+  expect(highlights).toContain("### Other");
+  expect(highlights).toContain("- clarify release notes");
+  expect(highlights).toContain("- update lockfile");
 });
 
 it.effect("prunes the same nights as the images, without touching deployed or deleting in a dry run", () =>
