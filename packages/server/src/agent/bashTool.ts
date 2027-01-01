@@ -24,7 +24,7 @@ function colorsOf({ sgr }: Pick<CommandEnd, "sgr">, whole: string, kept: string)
 }
 
 /** How many commands of a thread may run at the same time. */
-const COMMANDS_AT_ONCE = 16;
+export const commandSlots = Semaphore.make(16);
 
 /** That its agent goes on at once. In a script, it is the script that goes on beside the agent. */
 export const isBackgroundCommand = Schema.is(Schema.Struct({ background: Schema.Literal(true) }));
@@ -34,19 +34,21 @@ interface BashOptions extends Pick<Effect.Success<ReturnType<typeof makeThreadCr
   readonly placeOf: (at: string | undefined) => Effect.Effect<Place, Tool.ToolFailure>;
   /** Keeps what is too much to be shown. */
   readonly keep: Keep;
+  readonly slots?: Semaphore.Semaphore;
   /** What the agent has in the place of logins for Git. */
   readonly insteadOfLogin: Effect.Effect<UsesByHost>;
 }
 
 /** The commands of one thread's agent. */
 export const makeBashTool = Effect.fn("makeBashTool")(function* ({
+  slots,
   placeOf,
   keep,
   give,
   commitsFor,
   insteadOfLogin,
 }: BashOptions) {
-  const commands = yield* Semaphore.make(COMMANDS_AT_ONCE);
+  const commands = slots ?? (yield* commandSlots);
   /** With what the agent can do in place of an answer. */
   const advised = Effect.fnUntraced(function* (silence: Tool.Silence) {
     const { question } = silence;

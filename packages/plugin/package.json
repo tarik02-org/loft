@@ -161,6 +161,7 @@
     "./server/Waits": "./src/server/Waits.ts",
     "./server/Wants": "./src/server/Wants.ts",
     "./server/Caller": "./src/server/Caller.ts",
+    "./server/Commands": "./src/server/Commands.ts",
     "./server/StorageKinds": "./src/server/StorageKinds.ts",
     "./server/EnvironmentProvider": "./src/server/EnvironmentProvider.ts",
     "./server/Handover": "./src/server/Handover.ts",

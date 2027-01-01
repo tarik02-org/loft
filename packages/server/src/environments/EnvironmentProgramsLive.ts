@@ -66,10 +66,19 @@ export const makeEnvironmentPrograms = Effect.fn("makeEnvironmentPrograms")(func
     open: Effect.fn("EnvironmentPrograms.open")((environment, start, on, options) =>
       Effect.flatMap(connections.opened(environment), (opened) => openIn(environment, opened, start, on, options)),
     ),
-    openCommand: Effect.fn("EnvironmentPrograms.openCommand")(function* (environment, { command, ...start }, on) {
+    openCommand: Effect.fn("EnvironmentPrograms.openCommand")(function* (
+      environment,
+      { command, within = [], ...start },
+      on,
+    ) {
       const opened = yield* connections.opened(environment);
       const { argv = [], env } = yield* startInBash(environment, opened, command);
-      return yield* openIn(environment, opened, { ...start, argv, env: { ...start.env, ...env } }, on);
+      return yield* openIn(
+        environment,
+        opened,
+        { ...start, argv: [...within, ...argv], env: { ...start.env, ...env } },
+        on,
+      );
     }),
   });
 });

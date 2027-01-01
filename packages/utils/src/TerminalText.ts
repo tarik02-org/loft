@@ -91,7 +91,12 @@ export function make(clean: (line: string) => string = (line) => line, mode: "te
   };
 }
 
-const USUAL = { characters: 48_000, lines: 2000 };
+export const USUAL = { characters: 48_000, lines: 2000 };
+
+export const endOf = (text: string, { characters, lines } = USUAL) => {
+  const kept = Excerpt.clipEnd(text, characters);
+  return Number.isFinite(lines) ? kept.split("\n").slice(-lines).join("\n") : kept;
+};
 
 /**
  * The end of a long text, which is where commands say how they went. It says how much that is, of a text whose beginning
@@ -99,8 +104,7 @@ const USUAL = { characters: 48_000, lines: 2000 };
  */
 export function tail(text: string, rest = "", most: Partial<typeof USUAL> & { readonly of?: number } = {}): string {
   const { characters, lines, of: all = text.length } = { ...USUAL, ...most };
-  const kept = Excerpt.clipEnd(text, characters);
-  const end = Number.isFinite(lines) ? kept.split("\n").slice(-lines).join("\n") : kept;
+  const end = endOf(text, { characters, lines });
   return end.length === all
     ? text
     : `[Only the end is shown: ${end.length} of ${all} characters${rest === "" ? "" : `. ${rest}`}]\n${end}`;

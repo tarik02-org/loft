@@ -13,7 +13,7 @@ import type { makeFolderTool } from "../folders/folderTool.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
 import { makeAddPlugin } from "./addPluginTool.ts";
 import { makeAskPerson } from "./askPerson.ts";
-import { makeBashTool } from "./bashTool.ts";
+import { type commandSlots, makeBashTool } from "./bashTool.ts";
 import { makeConnectServerTool } from "./connectServerTool.ts";
 import type { ConnectedServers } from "./connectServerTool.ts";
 import { makeChangeTool } from "./changeEnvironmentTool.ts";
@@ -49,6 +49,7 @@ type Made<Make extends (...options: never) => Effect.Effect<unknown, unknown, un
 
 /** What a thread has besides, and its tools are made with. */
 interface ToolParts {
+  readonly slots: Effect.Success<typeof commandSlots>;
   readonly thread: ThreadMeta;
   readonly scripts: Pick<Scripts, "tool">;
   readonly credentials: Pick<Made<typeof makeThreadCredentials>, "commitsFor" | "give" | "lend" | "tools">;
@@ -80,10 +81,11 @@ const alone = <E, R>(who: keyof typeof FOR, make: (parts: ToolParts) => Effect.E
  */
 const SOURCES = [
   alone("all", ({ scripts }) => Effect.succeed(scripts.tool)),
-  alone("all", ({ thread: { id, projectId }, credentials: { give, commitsFor }, plugins: { insteadOfLogin } }) =>
+  alone("all", ({ slots, thread: { id, projectId }, credentials: { give, commitsFor }, plugins: { insteadOfLogin } }) =>
     Effect.gen(function* () {
       const { named } = yield* Places;
       return yield* makeBashTool({
+        slots,
         placeOf: (at) => named(id, at),
         keep: yield* keepingIn(projectId),
         give,

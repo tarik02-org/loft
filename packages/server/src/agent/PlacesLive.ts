@@ -111,8 +111,62 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
           );
     });
     const begun = (callId: CallId) => terminals.hasRun(threadId, callId);
+
+    const projectFolders = Effect.map(folders.list(projectId), (all) =>
+      all.filter(({ environmentId }) => environmentId === environment.id).map(({ path }) => path),
+    );
+    const prepare = Effect.fnUntraced(function* (cwd: string | undefined, alreadyBegun = false) {
+      if (alreadyBegun) {
+        return {};
+      }
+      if (yield* InSandbox) {
+        const readOnlyFolders = [
+          ...(from === undefined || environment.target._tag === "Local" ? [] : [from.path]),
+          ...(yield* projectFolders),
+        ];
+        return {
+          within: yield* awake(
+            environment,
+            sandboxIn({ print: programs.print, traceless, local: localSandbox }, environment, readOnlyFolders, cwd),
+          ),
+        };
+      }
+      if (environment.target._tag !== "Local" || !localSandbox.isLocalMode) {
+        return {};
+      }
+      // Grant writes only to current project folders, never a cached former main folder or default folder.
+      const outcome = yield* awake(
+        environment,
+        localSandbox.command(environment, { readOnly: false, folders: yield* projectFolders, cwd }),
+      );
+      if (outcome._tag === "Ready") {
+        return { within: outcome.argv };
+      }
+      if (!warnedSandbox.has(outcome.reason)) {
+        warnedSandbox.add(outcome.reason);
+        yield* Effect.logWarning("Local-mode OS sandbox is unavailable", {
+          environment: environment.name,
+          reason: outcome.reason,
+        });
+      }
+      return { reason: outcome.reason };
+    });
+
+    const folder = (cwd: string | undefined) => (cwd === undefined ? (from?.path ?? "~") : meant(cwd));
     const place: Place = {
       name: environment.name,
+      programs: {
+        wake: Effect.mapError(woken(environment), Tool.toFailure),
+        environment,
+        folder,
+        prepare: Effect.fnUntraced(function* (cwd) {
+          const ready = yield* prepare(cwd === undefined ? yield* start : meant(cwd));
+          if (ready.reason !== undefined) {
+            return yield* Tool.failed(`Cannot isolate the command: ${ready.reason}`);
+          }
+          return ready.within ?? [];
+        }),
+      },
       isWholeComputer: isWholeComputer(environment),
       canBeUsed: mayBeUsed(environment).pipe(
         Effect.andThen(
@@ -155,61 +209,18 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
             : (yield* awake(environment, shells.named(environment, named))).path;
         const run = (within?: ReadonlyArray<string>) =>
           terminals.run({ ...command, cwd, shell: shellPath, thread, callId, environment, output, resumes, within });
-        const projectFolders = Effect.map(folders.list(projectId), (all) =>
-          all.filter(({ environmentId }) => environmentId === environment.id).map(({ path }) => path),
-        );
-        if (!(yield* InSandbox)) {
-          if (environment.target._tag === "Local" && localSandbox.isLocalMode && !alreadyBegun) {
-            // Grant writes only to current project folders, never a cached former main folder or default folder.
-            const outcome = yield* awake(
-              environment,
-              localSandbox.command(environment, { readOnly: false, folders: yield* projectFolders, cwd }),
-            );
-            if (outcome._tag === "Ready") {
-              const end = yield* run(outcome.argv);
-              const other = named === undefined ? yield* inPlaceOfBash(environment) : undefined;
-              const note = other === undefined ? undefined : joinNotes(end.note, ranIn(other));
-              return note === undefined ? end : { ...end, note };
-            }
-            if (!warnedSandbox.has(outcome.reason)) {
-              warnedSandbox.add(outcome.reason);
-              yield* Effect.logWarning("Local-mode OS sandbox is unavailable; running command without sandbox", {
-                environment: environment.name,
-                reason: outcome.reason,
-              });
-            }
-            const end = yield* run();
-            const other = named === undefined ? yield* inPlaceOfBash(environment) : undefined;
-            const note = joinNotes(
-              end.note,
-              other === undefined ? undefined : ranIn(other),
-              withoutLocalSandboxNote(outcome.reason),
-            );
-            return note === undefined ? end : { ...end, note };
-          }
-          const end = yield* run();
-          const other = named === undefined ? yield* inPlaceOfBash(environment) : undefined;
-          return other === undefined ? end : { ...end, note: ranIn(other) };
+        const { within, reason } = yield* prepare(cwd, alreadyBegun);
+        if (yield* InSandbox) {
+          return yield* leavingNothing(run(within));
         }
-        const readOnlyFolders = [
-          ...(from === undefined || environment.target._tag === "Local" ? [] : [from.path]),
-          ...(yield* projectFolders),
-        ];
-        return yield* alreadyBegun
-          ? leavingNothing(run())
-          : leavingNothing(
-              run(
-                yield* awake(
-                  environment,
-                  sandboxIn(
-                    { print: programs.print, traceless, local: localSandbox },
-                    environment,
-                    readOnlyFolders,
-                    cwd,
-                  ),
-                ),
-              ),
-            );
+        const end = yield* run(within);
+        const other = named === undefined ? yield* inPlaceOfBash(environment) : undefined;
+        const joined = joinNotes(
+          end.note,
+          other === undefined ? undefined : ranIn(other),
+          reason === undefined ? undefined : withoutLocalSandboxNote(reason),
+        );
+        return joined === undefined ? end : { ...end, note: joined };
       }),
     };
     return place;

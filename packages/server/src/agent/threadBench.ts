@@ -20,6 +20,8 @@ import { makeScripts } from "../scripts/Scripts.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
 import { Threads } from "../threads/Threads.ts";
 import { ASK_TOOL, FINISH_TOOL } from "@loft/domain/OwnTool";
+import { commandSlots } from "./bashTool.ts";
+import { makePluginCommands } from "./pluginCommands.ts";
 import { makeAsides } from "./asides.ts";
 import { ownNames } from "./callNames.ts";
 import type { CallNames } from "./callNames.ts";
@@ -96,7 +98,9 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
     const credentials = yield* makeThreadCredentials({ id, projectId });
     const servers = yield* makeThreadServers({ id, projectId });
     const refreshTools: Effect.Effect<void> = Effect.suspend(() => Effect.asVoid(offerWith(servers.known)));
-    const plugins = yield* makeThreadPlugins(thread, refreshTools);
+    const slots = yield* commandSlots;
+    const commands = yield* makePluginCommands(credentials.give, slots);
+    const plugins = yield* makeThreadPlugins(thread, refreshTools, commands);
     const seeing = yield* makeSeeing(thread, images);
     const withAsides = makeAsides((tool, input) =>
       Effect.map(folder.asides(tool, input), (lines) => [...lines, ...servers.asides(tool)]),
@@ -200,6 +204,7 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
       forDevelopers,
       image,
     } = yield* makeThreadTools({
+      slots,
       thread,
       scripts,
       credentials,

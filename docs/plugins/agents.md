@@ -45,6 +45,40 @@ Agents call it `launches__read`. [Policies](../guide/permissions.md#policies) kn
 | `insteadOfLogin`, in `Tools.add`    | hosts on which your tools stand in for a Git login, and which to use there                              |
 | `knownAs`                           | a name without the plugin's ID, such as `schedule`                                                      |
 
+### Run a command in the calling thread
+
+Inside `PluginTool.run`, get `Commands` from `Caller` with `yield* Commands`. Pass a program and its arguments, not a quoted command line:
+
+```ts
+import { Commands } from "@loft/plugin/server/Commands";
+import * as PluginTool from "@loft/plugin/server/PluginTool";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+const status = PluginTool.make({
+  name: "status",
+  category: "read",
+  description: "Show the changes in a Git checkout.",
+  input: Schema.Struct({ at: Schema.optionalKey(Schema.String), cwd: Schema.optionalKey(Schema.String) }),
+  run: Effect.fnUntraced(function* ({ at, cwd }) {
+    const commands = yield* Commands;
+    const result = yield* commands.run({ at, argv: ["git", "status"], cwd });
+    return result.exitCode === 0 ? result.stdout : result.stderr;
+  }),
+});
+```
+
+For a pipe, use this **instead**. Don't put an agent's words into a shell script.
+
+```ts
+const result = yield * commands.shell({ at, command: "git status | head -20", cwd, timeout: 30 });
+```
+
+- One foreground command per tool call. Loft checks the command separately from the tool, even for a `read` tool. Give a tool that changes files the right category so it won't run again after a restart.
+- `at` names an attached environment. Leave it out for the main or only one. `cwd` starts at the same folder as `bash`. The `workspace` shell has no program pipes; neither method runs there.
+- `timeout` is in seconds, with no limit by default. A refusal, timeout or failure to start fails the effect with `ToolFailure`. A program that finishes returns `exitCode`, `stdout`, `stderr` and `isCut`. If `isCut`, only the end of one or both streams is there (up to 48,000 characters and 2,000 lines each).
+- Pass credential names as `credentials: { TOKEN: "loft/token" }`, never values in the arguments. Loft checks their use and masks them in both streams. Signing keys, interactive terminals and background commands stay with `bash`.
+
 ### When the category says too little
 
 A tool can say itself what a call is about to do. It is then decided target by target, and the person is asked once about all that's left:
