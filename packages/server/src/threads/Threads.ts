@@ -213,14 +213,14 @@ export class Threads extends Context.Service<
     /** Only the last run continues the turn. A blocked model hasn't taken the message yet. */
     readonly fallBack: (
       id: Thread.ThreadId,
-      isAtWork: () => boolean,
+      status: () => "working" | "stopped" | "ready",
       attempt: {
         readonly model: ModelId;
         readonly reservation: Reservation;
         readonly retried: boolean;
         readonly trace: ReadonlyArray<string>;
       },
-    ) => Effect.Effect<"end" | "retry" | "pending" | NextAttempt, NotFound>;
+    ) => Effect.Effect<"gone" | "end" | "retry" | "pending" | NextAttempt, NotFound>;
     readonly decideFailover: (
       id: Thread.ThreadId,
       pendingId: string,

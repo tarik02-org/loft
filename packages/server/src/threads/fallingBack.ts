@@ -164,7 +164,7 @@ export const makeFallingBack = Effect.gen(function* () {
 
   const fallBack: Threads["Service"]["fallBack"] = Effect.fn("Threads.fallBack")(function* (
     id,
-    isAtWork,
+    status,
     { model, reservation, retried, trace },
   ) {
     yield* turn(id);
@@ -173,7 +173,11 @@ export const makeFallingBack = Effect.gen(function* () {
     if (thread.pendingFailover !== undefined) {
       return "pending" as const;
     }
-    if (isAtWork() || now === undefined || now.choice.model !== model) {
+    const state = status();
+    if (state === "working") {
+      return "gone" as const;
+    }
+    if (state === "stopped" || now === undefined || now.choice.model !== model) {
       return "end" as const;
     }
 
@@ -283,7 +287,7 @@ export const makeFallingBack = Effect.gen(function* () {
       return "gone" as const;
     }
 
-    const at = failoverAt(pending);
+    const at = failoverAt(pending, thread.model);
     if (at === null || at > (yield* Clock.currentTimeMillis)) {
       return "pending" as const;
     }
@@ -291,7 +295,9 @@ export const makeFallingBack = Effect.gen(function* () {
     const { phase, model, trace, blocked, until } = pending;
     yield* ask(store.setPendingFailover(id, null));
     if (phase === "stop" || thread.model !== model) {
-      yield* ask(inbox.hold(id));
+      if (phase === "stop" || blocked) {
+        yield* ask(inbox.hold(id));
+      }
       return "idle" as const;
     }
     if (phase === "waiting") {

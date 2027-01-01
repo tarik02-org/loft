@@ -195,7 +195,12 @@ function Page({ thread, project, words }: PageProps) {
   const run = useThreadRun({
     thread,
     isWorking: working,
-    isCutOff: isRead && (state === "failed" || turns.at(-1)?.state === "stopped" || thread.held !== undefined),
+    isCutOff:
+      isRead &&
+      (state === "failed" ||
+        turns.at(-1)?.state === "failed" ||
+        turns.at(-1)?.state === "stopped" ||
+        thread.held !== undefined),
     offered,
   });
   useThreadCommands({

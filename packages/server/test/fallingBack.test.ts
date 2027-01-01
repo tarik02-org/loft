@@ -54,8 +54,13 @@ const begun = Effect.gen(function* () {
       return Effect.gen(function* () {
         const { model } = here.thread.choice;
         const reservation = yield* here.health.reserve(model, THREAD);
-        const result = yield* fallBack(THREAD, () => isAtWork, { model, reservation, trace: [], retried: false });
-        return typeof result !== "string";
+        const result = yield* fallBack(THREAD, () => (isAtWork ? "working" : "ready"), {
+          model,
+          reservation,
+          trace: [],
+          retried: false,
+        });
+        return result === "gone" ? result : typeof result !== "string";
       });
     },
     goBack: goBack(THREAD),
@@ -115,7 +120,7 @@ it.effect("stays where it is if the request was wrong, if it works again, or if 
     const { isUnable: _, ...wrong } = unable();
     expect(yield* failed(wrong)).toBe(false);
     expect(yield* failed({ _tag: "User", text: "hello" })).toBe(false);
-    expect(yield* failed(unable(), true)).toBe(false);
+    expect(yield* failed(unable(), true)).toBe("gone");
     yield* give(OTHER);
     expect(yield* failed(unable())).toBe(false);
     expect(yield* threadNow).toMatchObject({ model: OTHER });

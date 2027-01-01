@@ -149,11 +149,11 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
           return "idle" as const;
         }
       } else if (working.has(id)) {
-        return "idle" as const;
+        return "gone" as const;
       }
 
       const next = yield* Effect.orDie(
-        threads.fallBack(id, () => working.has(id) || stops() !== before, {
+        threads.fallBack(id, () => (working.has(id) ? "working" : stops() !== before ? "stopped" : "ready"), {
           model,
           reservation,
           trace,
@@ -185,12 +185,12 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     );
 
     for (;;) {
-      const choice = (yield* Effect.orDie(threads.meta(id))).pendingFailover;
+      const { pendingFailover: choice, model } = yield* Effect.orDie(threads.meta(id));
       if (choice === undefined) {
         return "gone" as const;
       }
       yield* health.restore(choice);
-      const deadline = failoverAt(choice);
+      const deadline = failoverAt(choice, model);
       const left = deadline === null ? Infinity : deadline - (yield* Clock.currentTimeMillis);
       if (left > 0) {
         yield* Queue.take(changed).pipe(Effect.timeoutOption(Math.min(left, 60_000)));

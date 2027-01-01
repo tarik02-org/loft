@@ -7,7 +7,7 @@ import { beforeAll, expect, it, vi } from "vite-plus/test";
 let app: Awaited<ReturnType<typeof openApp>>;
 
 beforeAll(async () => {
-  app = await openApp(["switching", "waiting", "clock"], (server) => {
+  app = await openApp(["switching", "waiting", "clock", "stopped"], (server) => {
     server.answer("threads.decideFailover", () => undefined);
   });
 });
@@ -63,6 +63,20 @@ it("can wait for a manual reset and still stop the thread", async () => {
     { id, pendingId: "key", decision: "wait" },
     { id, pendingId: "key", decision: "stop" },
   ]);
+});
+
+it("offers Continue when a failed turn is idle after Stop thread", async () => {
+  const id = "stopped";
+  app.say(id, "failed", [user("Check the logs")]);
+  await app.open(id);
+  const setState = (state: "running" | "idle") =>
+    app.server.tell("threads.events", [{ _tag: "State", state, waiting: [] }], ({ threadId }) => threadId === id);
+  await app.button("Continue");
+  setState("running");
+  const stop = await app.button("Stop");
+  setState("idle");
+  await app.until("the turn to end", () => !stop.isConnected || stop.getAttribute("aria-label") !== "Stop");
+  expect(document.querySelector('button[aria-label="Continue"]')).not.toBeNull();
 });
 
 it("counts down to the server's deadline without asking to switch a second time", async () => {

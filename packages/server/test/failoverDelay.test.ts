@@ -117,6 +117,20 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
     ),
   );
 
+  it.effect("drops an indefinite wait as soon as the person changes model", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id, pending, second } = yield* countdown();
+        const threads = yield* Threads;
+        yield* threads.decideFailover(id, pending.id, "wait");
+        yield* threads.update(id, { model: second.model("opus") }, "person");
+        const stopped = yield* rested(id);
+        expect(stopped.pendingFailover).toBeUndefined();
+        expect(second.apis.asked).toHaveLength(0);
+      }),
+    ),
+  );
+
   it.effect.each(["card", "thread"])("stops without a switch from the %s", (source) =>
     onServer(
       Effect.gen(function* () {

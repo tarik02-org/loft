@@ -80,8 +80,12 @@ export const PendingFailover = Schema.Struct({
 });
 export type PendingFailover = typeof PendingFailover.Type;
 
-export const failoverAt = ({ phase, deadline, until }: PendingFailover) =>
-  phase === "countdown" ? deadline : phase === "waiting" ? until : 0;
+export const failoverAt = ({ phase, deadline, until, model }: PendingFailover, current: ModelId) => {
+  if (model !== current) {
+    return 0;
+  }
+  return phase === "countdown" ? deadline : phase === "waiting" ? until : 0;
+};
 
 /** A conversation with an agent. It needs nothing else: a project and environments can be added later, or never. */
 export const Thread = Schema.Struct({
