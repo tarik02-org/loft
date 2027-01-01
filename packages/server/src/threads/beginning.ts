@@ -82,7 +82,7 @@ export const makeBeginning = Effect.gen(function* () {
         const id = yield* ask(
           store.add({ ...choice, projectId: project.id, title: titled(files), startedBy: started?.by ?? null, newId }),
         );
-        if (level !== undefined) {
+        if (level !== undefined && !settings.level?.source.enforced) {
           // What an agent or a program begins has it from them.
           yield* ask(store.setLevel(id, level, message.source === "user" && message.through === undefined));
         }
@@ -174,7 +174,7 @@ export const makeBeginning = Effect.gen(function* () {
         Effect.gen(function* () {
           const id = yield* store.addChild({ parentId, callId, title: storable(title), choice: chosen });
           if (id !== undefined) {
-            if (work?.level !== undefined) {
+            if (work?.level !== undefined && !settings.level?.source.enforced) {
               yield* store.setLevel(id, work.level);
             }
             const calledAt = knowsConversation ? yield* history.callAt(parentId, callId) : undefined;

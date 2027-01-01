@@ -43,7 +43,8 @@ export const makeEquipped = Effect.fn("makeEquipped")(function* () {
       const parents = line.slice(0, -1);
       const own = line.at(-1) ?? (yield* new NotFound({ entity: "Project", id }));
       const zone = (yield* catalog.zones).find((candidate) => candidate.id === own.zoneId);
-      const layers = Settings.layersOf(yield* catalog.settings, zone, line);
+      const { settings, presets } = yield* catalog.defaults;
+      const layers = Settings.layersOf(settings, zone, line, presets);
       return { own, parents, settings: Settings.resolve(layers), layers };
     }),
   );

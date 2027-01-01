@@ -1,10 +1,12 @@
 import { Rejected } from "@loft/domain/error";
 import type { Chosen } from "@loft/domain/Profile";
 import { modelNamed, restrictionInWords } from "@loft/domain/Restriction";
+import { defaultChoice } from "@loft/domain/Settings";
 import type { Resolved } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
 import { hindranceOf } from "@loft/domain/whoRuns";
 import * as Effect from "effect/Effect";
+import * as Struct from "effect/Struct";
 
 import { Engines } from "../engines/Engines.ts";
 import { Profiles } from "../profiles/Profiles.ts";
@@ -93,23 +95,23 @@ export const makeModelChoice = Effect.gen(function* () {
       ? undefined
       : choice;
   });
+  const usableDefault = (settings: Resolved, model: Chosen) =>
+    usableChoice(model, { settings, ...defaultChoice(settings, model) });
+
   /** What a thread works with that another one's agent begins. */
-  const choiceBy = Effect.fnUntraced(function* (
-    from: ThreadMeta,
-    settings: Resolved,
-    { model, engine, effort, level }: AskedWork = {},
-  ) {
-    const usual = settings.model?.value;
-    const isUsable = usual !== undefined && (yield* usableChoice(usual, { settings, effort: null })) !== undefined;
+  const choiceBy = Effect.fnUntraced(function* (from: ThreadMeta, settings: Resolved, work: AskedWork = {}) {
+    const said = settings.model?.value;
+    const usual = said !== undefined && (yield* usableDefault(settings, said)) !== undefined ? said : undefined;
     const own = from.profile === undefined || from.profile.id === null ? from.model : { profile: from.profile.id };
-    const chosen = model ?? (isUsable ? usual : own);
+    const chosen = work.model ?? usual ?? own;
+    const choice: Pick<Thread.StartThread, "model" | "effort" | "speed"> =
+      chosen === from.model && chosen !== usual
+        ? Struct.pick(from, ["model", "effort", "speed"])
+        : defaultChoice(settings, chosen);
     return {
-      model: chosen,
-      ...(engine === undefined ? {} : { engine }),
-      effort: effort ?? (chosen === from.model ? from.effort : null),
-      ...(chosen === from.model && from.speed !== undefined ? { speed: from.speed } : {}),
+      ...choice,
+      ...work,
       context: chosen === from.model ? (from.context ?? null) : null,
-      ...(level === undefined ? {} : { level }),
     };
   });
   /** The same of a subagent; nothing if it works as its parent does. */
@@ -126,5 +128,5 @@ export const makeModelChoice = Effect.gen(function* () {
       : yield* usableChoice(asked, { starting, settings, engine, preferred: parent.engine, effort: effort ?? null });
   });
 
-  return { checkModel, checkThread, usableChoice, choiceBy, choiceForChild };
+  return { checkModel, checkThread, usableChoice, usableDefault, choiceBy, choiceForChild };
 });

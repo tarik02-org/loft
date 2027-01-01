@@ -56,6 +56,7 @@ const TITLES = {
   instructions: "Instructions",
   model: "Model",
   effort: "Effort",
+  speed: "Speed",
   subagentModel: "Model for subagents",
   smallModel: "Default model for tasks",
   imageModel: "What makes images",
@@ -204,6 +205,7 @@ export function describeFact(
       return { title: TITLES[fact.setting], value: onOrOff(fact.value) };
     case "instructions":
     case "approverInstructions":
+    case "speed":
     case "effort":
     case "settleAfterDays":
     case "eventWakesPerMinute":

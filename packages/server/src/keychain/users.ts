@@ -89,6 +89,7 @@ const speaker = (way: "told" | "policy", kind: string, name: string, place: Sett
 
 /** A text of a person that names credentials, with where it holds. */
 interface Told {
+  readonly holds?: ReadonlyArray<Holding> | undefined;
   readonly text: string;
   readonly as: CredentialUserHere;
   readonly zoneId?: ZoneId | undefined;
@@ -96,6 +97,7 @@ interface Told {
 }
 
 interface Saying {
+  readonly holds?: ReadonlyArray<Holding>;
   readonly name: string;
   readonly settings: Settings;
   readonly place: SettingsPlace;
@@ -188,6 +190,12 @@ export const makeUsers = Effect.fn("makeUsers")(function* () {
         settings: yield* catalog.settings,
         place: { page: "general", row: null },
       },
+      ...(yield* catalog.presets).map(({ id, name, settings, holds }) => ({
+        name,
+        settings,
+        holds,
+        place: { page: "presets", row: id } as const,
+      })),
       ...(yield* catalog.zones).map(({ id, name, settings }) => ({
         name,
         settings,
@@ -213,7 +221,8 @@ export const makeUsers = Effect.fn("makeUsers")(function* () {
         projectId,
         as: speaker("told", kindName, name, { page, row }),
       })),
-      ...(yield* said).map(({ name, settings, place, zoneId, projectId }) => ({
+      ...(yield* said).map(({ name, settings, place, zoneId, projectId, holds }) => ({
+        holds,
         text: settings.instructions ?? "",
         zoneId,
         projectId,
@@ -262,8 +271,10 @@ export const makeUsers = Effect.fn("makeUsers")(function* () {
             : true;
       return [
         ...(chosen.get(ref) ?? []).map(([, one]) => one),
-        ...texts.flatMap(({ text, zoneId, projectId, as }) => {
-          const isHeard = zoneId === undefined || (projectId === undefined ? isInZone(zoneId) : isInProject(projectId));
+        ...texts.flatMap(({ text, zoneId, projectId, as, holds }) => {
+          const isHeard =
+            holds?.some(reaches) ??
+            (zoneId === undefined || (projectId === undefined ? isInZone(zoneId) : isInProject(projectId)));
           return isHeard && isNamedIn(text, ref) ? [as] : [];
         }),
         ...policies

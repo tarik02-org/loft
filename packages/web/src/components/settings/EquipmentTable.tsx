@@ -1,15 +1,14 @@
-import { LevelSelect } from "#/components/settings/LevelSelect.tsx";
 import { LEVELS, LEVEL_HINTS, matching, severalOf } from "@loft/client/equipment/equipment";
 import { useRenameEquipment } from "@loft/client/queries/equipment";
 import { useEquipment } from "@loft/client/queries/lists";
+import { HERE } from "@loft/client/settings/settingsFor";
 import { EVERYTHING, everyOf, kindOf, levelOf, nameOf } from "@loft/domain/Equipment";
-import type { Level, Levels, Mains, SaidOf } from "@loft/domain/Equipment";
+import type { Level, SaidOf } from "@loft/domain/Equipment";
 import { levelIn, saidToPeople } from "@loft/domain/Instance";
 import type { Instance } from "@loft/domain/Instance";
 import type * as Settings from "@loft/domain/Settings";
-import { withSaid } from "@loft/domain/SettingsChange";
+import { changedBy } from "@loft/domain/SettingsChange";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
-import type { ZoneId } from "@loft/domain/Zone";
 import { isIn } from "@loft/domain/Zones";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import { ShownThing } from "@loft/ui/ShownThing";
@@ -26,12 +25,12 @@ import * as Plural from "@loft/utils/Plural";
 import { EllipsisIcon, PencilIcon } from "lucide-react";
 import { useContext, useState } from "react";
 
+import { LevelSelect } from "#/components/settings/LevelSelect.tsx";
+import type { usePlaceSettings } from "#/components/settings/place.tsx";
 import { useFoldedGroups } from "#/components/settings/foldedGroups.ts";
 
 /** From so many on they are searched. */
 const MANY = 8;
-/** This place among those above it, which is told from them by itself: any of them may be called the same. */
-export const HERE: Settings.Source = { kind: "global", id: null, name: "" };
 
 const OF: Readonly<Record<SaidOf, (several: string) => string>> = {
   instance: () => "",
@@ -50,19 +49,6 @@ const saidBy = (source: Settings.Source | undefined, of: SaidOf, several: string
         ...(source === HERE ? {} : { source }),
       };
 
-interface EquipmentTableProps {
-  readonly part: SettingsPart;
-  readonly own: Levels;
-  readonly mains: Mains;
-  /** What the places above this one say. */
-  readonly inherited: Settings.Resolved;
-  /** Which agents have there, on which the levels of their skills depend. */
-  readonly plugins: Settings.Resolved["plugins"];
-  /** The zone of the place; none if it is for all of them. */
-  readonly zoneId: ZoneId | undefined;
-  readonly onChange: (change: { readonly equipment: Levels } | { readonly mains: Mains }) => void;
-}
-
 interface LevelRowProps {
   /** For links: the ref of an instance. */
   readonly id?: string;
@@ -72,6 +58,7 @@ interface LevelRowProps {
   readonly problem?: string | null;
   /** What is said here; nothing if it is from elsewhere. */
   readonly said: Level | undefined;
+  readonly isChanged: boolean;
   readonly level: Level;
   readonly from?: string;
   /** The place that `from` names. */
@@ -90,6 +77,7 @@ function LevelRow({
   description,
   problem = null,
   said,
+  isChanged,
   level,
   from,
   source,
@@ -112,10 +100,11 @@ function LevelRow({
       onOpen={fold?.onToggle}
       isExpanded={fold?.isOpen}
       state={problem === null ? undefined : <State tone="warning">Not working</State>}
-      {...fromOrReset(said, from, () => {
+      {...fromOrReset(source?.enforced ? undefined : said, from, () => {
         onSay(undefined);
       })}
       source={source}
+      isChanged={isChanged}
       control={
         <>
           <LevelSelect
@@ -163,7 +152,19 @@ function byGroup(all: ReadonlyArray<Instance>): ReadonlyArray<GroupRow | Instanc
 }
 
 /** All that threads can work with, and how usual each is here: `docs/internals/equipment.md`. */
-export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, onChange }: EquipmentTableProps) {
+interface EquipmentTableProps {
+  readonly part: SettingsPart;
+  readonly place: Pick<
+    ReturnType<typeof usePlaceSettings>,
+    "settings" | "local" | "inherited" | "there" | "kind" | "zoneId" | "change"
+  >;
+}
+
+export function EquipmentTable({ part, place }: EquipmentTableProps) {
+  const { settings, local, inherited, zoneId, change } = place;
+  const { equipment: own = {}, mains = {} } = settings;
+  const together = place.there;
+
   const equipment = useEquipment();
   const isSearched = useIsSearched();
   const [written, setQuery] = useState("");
@@ -171,17 +172,17 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
   const { id: cameFor } = useContext(ShownThing);
   const [renaming, setRenaming] = useState<Instance>();
   const folded = useFoldedGroups();
+
   const offered = equipment.filter(
     ({ zones, isTemporary }) => !isTemporary && (zoneId === undefined || isIn(zones, zoneId)),
   );
-  const say = (name: string, level: Level | undefined) => {
-    onChange({ equipment: withSaid(own, { [name]: level }) });
-  };
-  /** With what is said here among the places above. */
-  const together = {
-    equipment: [...inherited.equipment, { source: HERE, value: own }],
-    plugins,
-  };
+
+  const choice = (name: string) => ({
+    said: own[name],
+    isChanged: local.equipment?.[name] !== undefined,
+    onSay: (level: Level | undefined) => change(changedBy(settings, { equipment: { [name]: level ?? null } })),
+  });
+
   const like = new Set(
     matching(
       offered.map((instance) => ({ instance })),
@@ -195,6 +196,7 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
   const usual = levelOf(together.equipment, `${EVERYTHING}/${EVERYTHING}`);
   /** What is looked for is shown wherever it is. */
   const isOpen = (group: string) => isSearched || query !== "" || !folded.has(group);
+
   return (
     <SettingsSection
       {...part}
@@ -210,12 +212,9 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
           isKind
           title="Everything"
           description={`${LEVEL_HINTS[usual.level]}. Applies to everything not set below.`}
-          said={own[EVERYTHING]}
+          {...choice(EVERYTHING)}
           level={usual.level}
           {...saidBy(usual.source, "instance", "")}
-          onSay={(level) => {
-            say(EVERYTHING, level);
-          }}
         />
       )}
       {[...Map.groupBy(found, ({ ref }) => kindOf(ref))].map(([kind, all]) => {
@@ -226,19 +225,20 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
         const several = severalOf(first);
         // As one of that kind is that nothing speaks of.
         const ofKind = levelOf(together.equipment, `${kind}/${EVERYTHING}`);
-        const main = mains[kind] ?? inherited.mains.get(kind)?.value;
+        const above = inherited.mains.get(kind);
+        const main = mains[kind] ?? above?.value;
+        const chooseMain = (ref: Instance["ref"] | undefined) => {
+          change(changedBy(settings, { mains: { [kind]: ref ?? null } }));
+        };
         return (
           <section key={kind} aria-label={several} className="divide-y divide-border/50">
             <div className="bg-muted/72">
               <LevelRow
                 isKind
                 title={`All ${several}`}
-                said={own[everyOf(kind)]}
+                {...choice(everyOf(kind))}
                 level={ofKind.level}
                 {...saidBy(ofKind.source, ofKind.of === "instance" ? "kind" : ofKind.of, several)}
-                onSay={(level) => {
-                  say(everyOf(kind), level);
-                }}
               />
             </div>
             <div className={cn("divide-y divide-border/50", !isSearched && "ps-4")}>
@@ -247,9 +247,7 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
                   id={null}
                   title={`Default ${first.kindName}`}
                   description="Used when an agent doesn't say which one."
-                  {...fromOrReset(mains[kind], inherited.mains.get(kind)?.source, () => {
-                    onChange({ mains: withSaid(mains, { [kind]: undefined }) });
-                  })}
+                  {...fromOrReset(local.mains?.[kind], above?.source, () => chooseMain(undefined))}
                   control={
                     <Select<Instance["ref"] | "">
                       aria-label={`Default of ${several}`}
@@ -261,7 +259,7 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
                       value={main ?? ""}
                       onChange={(next) => {
                         if (next !== "") {
-                          onChange({ mains: withSaid(mains, { [kind]: next }) });
+                          chooseMain(next);
                         }
                       }}
                     />
@@ -286,12 +284,9 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
                         },
                       }}
                       description={Plural.count(count, first.kindName.toLowerCase())}
-                      said={own[key]}
+                      {...choice(key)}
                       level={level}
                       {...saidBy(source, of, several)}
-                      onSay={(next) => {
-                        say(key, next);
-                      }}
                     />
                   );
                 }
@@ -308,15 +303,14 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
                     words={`${ref} ${instance.kindName}`}
                     description={saidToPeople(instance)}
                     problem={problem}
-                    said={own[ref]}
+                    {...choice(ref)}
                     level={level}
                     // One that only follows its group says nothing that the row of that does not say.
-                    {...(instance.group === undefined || of === "instance" ? saidBy(source, of, several) : {})}
-                    onSay={(next) => {
-                      say(ref, next);
-                    }}
+                    {...(instance.group === undefined || of === "instance" || source?.kind === "preset"
+                      ? saidBy(source, of, several)
+                      : {})}
                     onRename={
-                      canRename
+                      canRename && place.kind !== "preset"
                         ? () => {
                             setRenaming(instance);
                           }
@@ -343,11 +337,8 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
             key={name}
             title={name}
             description="Not available: its plugin is off, or it hasn't been added yet."
-            said={own[name]}
+            {...choice(name)}
             level={own[name] ?? "off"}
-            onSay={(level) => {
-              say(name, level);
-            }}
           />
         ))}
       <DialogPresence>

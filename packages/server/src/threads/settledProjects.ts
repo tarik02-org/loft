@@ -1,3 +1,4 @@
+import type { Preset } from "@loft/domain/Preset";
 import type { Project, ProjectId } from "@loft/domain/Project";
 import type { Settings } from "@loft/domain/Settings";
 import { countingOf, prepareSettlement } from "@loft/domain/settling";
@@ -8,6 +9,7 @@ import type { Zone } from "@loft/domain/Zone";
 interface Known {
   readonly projects: ReadonlyArray<Project>;
   readonly zones: ReadonlyArray<Zone>;
+  readonly presets?: ReadonlyArray<Preset>;
   readonly settings: Settings;
   readonly threads: ReadonlyArray<
     GoingThread & {

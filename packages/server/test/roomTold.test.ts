@@ -50,7 +50,7 @@ const place = Effect.fnUntraced(function* (settings: Settings = {}) {
     Layer.mergeAll(
       WithoutDatabase,
       machineStoreTest(makeStoredRows()),
-      Layer.mock(Catalog, { settings: Effect.succeed(settings) }),
+      Layer.mock(Catalog, { defaults: Effect.succeed({ settings: settings, presets: [] }) }),
       Layer.mock(EnvironmentProviders, {
         // SAFETY: only what is said here is asked of it.
         all: Effect.sync(() => [{ id: KVM, name: "microsandbox on nimbus", ...provider } as EnvironmentProvider]),

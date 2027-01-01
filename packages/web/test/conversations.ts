@@ -347,6 +347,7 @@ export function makeConversations(names: ReadonlyArray<string>) {
     "profiles.engines": () => [{ id: MODEL.engine, name: "Demo", options: {} }],
     "profiles.list": () => [],
     "policies.list": () => [],
+    "presets.list": () => [],
     "levels.list": () => [],
     "providers.list": () => [],
     "providers.health": () => [],

@@ -115,7 +115,11 @@ const newsOf = ({ thread, requests, waits, wants, lastTurn, begun, heard, isForP
 export function tellOf(standing: Standing): ToTell | undefined {
   const { thread, parent, settings, now } = standing;
   const isParentMuted = parent !== undefined && (parent.isQuiet || activeSettings(parent, now)?.settings.isQuiet);
-  if (thread.closedAt !== null || thread.isQuiet || isParentMuted || settings.isQuiet?.value === true) {
+  if (
+    thread.closedAt !== null ||
+    settings.isQuiet?.value === true ||
+    (!settings.isQuiet?.source.enforced && (thread.isQuiet || isParentMuted))
+  ) {
     return undefined;
   }
   const news = newsOf(standing);

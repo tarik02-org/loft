@@ -1,3 +1,4 @@
+import type { Preset } from "@loft/domain/Preset";
 import type { CallId } from "@loft/domain/CallId";
 import { byId, groupsAmong, lineTo } from "@loft/domain/projectTree";
 import type * as Settings from "@loft/domain/Settings";
@@ -477,6 +478,7 @@ export interface Sections {
 
 interface Configured extends Known {
   readonly zones: ReadonlyArray<Zone.Zone>;
+  readonly presets?: ReadonlyArray<Preset>;
   readonly settings: Settings.Settings;
   /** Those that somebody has begun a thread in, and not sent it. */
   readonly begun?: ReadonlySet<string | null>;
@@ -635,6 +637,7 @@ const sameConfigured = (one: Configured, other: Configured): boolean =>
   one.waits === other.waits &&
   one.outcomes === other.outcomes &&
   one.zones === other.zones &&
+  one.presets === other.presets &&
   one.settings === other.settings &&
   one.places === other.places &&
   one.begun === other.begun;

@@ -26,6 +26,7 @@ let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
   app = await openApp(["garden", "charts", "tides", "piers", "buoys"], (server) => {
     server.answer("zones.list", () => ZONES);
+    server.answer("handover.ways", () => []);
   });
   app.enter("garden", HOME);
   app.moveUnder("buoys", "piers");
@@ -108,6 +109,30 @@ it("asks first where something changes, with the target chosen", async () => {
   await app.press("Move");
   await app.until("it to be moved", () => moves().length === told + 1);
   expect(moves().at(-1)).toMatchObject({ projectId: idOf("charts"), parentId: idOf("tides") });
+  await app.until("no dialog", () => dialog() === undefined);
+});
+
+it("asks before threads can use their own permission levels again", async () => {
+  const told = moves().length;
+  const level = { setting: "level", name: "", value: "read" } as const;
+  const preview: MovePreview = {
+    problem: null,
+    zone: { from: PERSONAL, to: PERSONAL },
+    comes: [{ ...level, source: { kind: "project", id: idOf("buoys"), name: "buoys" } }],
+    goes: [{ ...level, source: { kind: "preset", id: "safety", name: "Safety", enforced: true } }],
+    credentials: { comes: [], goes: [] },
+    kept: { comes: [], goes: [], stays: [] },
+  };
+  app.server.answer("projects.previewMove", () => preview);
+
+  await (
+    await holdOver("buoys", "tides")
+  )();
+  await app.until("the permission levels", () => dialog()?.textContent.includes("Permission level") === true);
+  expect(moves()).toHaveLength(told);
+  expect(dialog()?.textContent).toContain("Read only (enforced)");
+  expect(dialog()?.textContent).toContain("Threads can use their own permission levels again.");
+  await app.press("Cancel");
   await app.until("no dialog", () => dialog() === undefined);
 });
 

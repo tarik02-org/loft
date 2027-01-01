@@ -58,17 +58,24 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("starts a thread, a project and a subagent with what a person could choose, by the names they have", () =>
     Effect.gen(function* () {
       yield* withSecond();
-      const { word, model, asker, ask } = yield* place();
+      const { word, model, asker, ask } = yield* place((id) => ({ model: id("small"), effort: "high", speed: "fast" }));
       yield* projectSays(asker.projectId, ofOwn("projects", "allow"));
+
       const asked = { model: `${word} large`, agent: "second", effort: "low", level: "Read only" };
       const has = { model: model("large"), engine: SECOND, effort: "low", level: "read" };
       expect((yield* ask("start_thread", { title: "t", task: "hello", wait: false, ...asked })).isError).toBe(false);
-      expect(yield* newest(asker.id)).toMatchObject(has);
+      const started = yield* newest(asker.id);
+      expect(started).toMatchObject(has);
+      expect(started.speed).toBeUndefined();
       expect((yield* ask("start_project", { name: "p", task: "hello", wait: false, ...asked })).isError).toBe(false);
       expect(yield* newest(asker.id)).toMatchObject(has);
       expect((yield* ask("delegate", { title: "s", task: "hello", ...asked })).isError).toBe(false);
       const [child] = yield* childrenOf(asker.id);
       expect(child).toMatchObject(has);
+
+      yield* ask("start_thread", { title: "usual", task: "hello", wait: false });
+      const usual = (yield* startedBy(asker.id)).find(({ title }) => title === "usual");
+      expect(usual).toMatchObject({ model: model("small"), effort: "high", speed: "fast" });
     }),
   );
 

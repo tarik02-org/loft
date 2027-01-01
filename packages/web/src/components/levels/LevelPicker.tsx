@@ -64,7 +64,7 @@ export function LevelPicker({
           }}
         >
           {choosable(made).map((level) => (
-            <MenuRadioItem key={level.id} value={level.id} closeOnClick>
+            <MenuRadioItem disabled={above?.source.enforced} key={level.id} value={level.id} closeOnClick>
               <span className="flex gap-2">
                 <LevelIcon level={level.id} className="mt-1" />
                 <span className="grid min-w-0">
@@ -85,7 +85,7 @@ export function LevelPicker({
           />
         )}
         {(own !== undefined || from !== undefined) && <MenuSeparator />}
-        {own !== undefined && (
+        {own !== undefined && !above?.source.enforced && (
           <MenuItem
             onClick={() => {
               onChange(null);
@@ -94,7 +94,12 @@ export function LevelPicker({
             {asAbove}
           </MenuItem>
         )}
-        {from !== undefined && <p className="px-2 py-1 text-xs text-muted-foreground">{from}</p>}
+        {from !== undefined && (
+          <p className="px-2 py-1 text-xs text-muted-foreground">
+            {from}
+            {above?.source.enforced && " · Enforced"}
+          </p>
+        )}
       </MenuPopup>
     </Menu>
   );

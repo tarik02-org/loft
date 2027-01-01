@@ -1,4 +1,5 @@
 // @module-tag database
+import { ModelId } from "@loft/domain/Model";
 import { NotFound } from "@loft/domain/error";
 import type { Settings } from "@loft/domain/Settings";
 import type { SettingsChange } from "@loft/domain/SettingsChange";
@@ -17,14 +18,26 @@ interface Place {
   readonly settings: Effect.Effect<Settings, unknown>;
 }
 
-/** Everywhere, a zone and a project, each with nothing to say yet. */
+/** One of each kind, with nothing to say yet. */
 const places = Effect.gen(function* () {
   const catalog = yield* Catalog;
   const projects = yield* Projects;
   const { id: zoneId } = yield* zone;
   const { projectId } = yield* thread();
+  const { id: presetId } = yield* catalog.createPreset({
+    name: `Preset for ${zoneId}`,
+    mode: "default",
+    priority: 1,
+    settings: {},
+    holds: [],
+  });
+
   return {
     everywhere: { change: catalog.changeSettings, settings: catalog.settings },
+    preset: {
+      change: (settings) => catalog.configurePreset(presetId, settings),
+      settings: Effect.map(catalog.presets, (all) => all.find(({ id }) => id === presetId)?.settings ?? {}),
+    },
     zone: {
       change: (settings) => catalog.updateZone(zoneId, { settings }),
       settings: Effect.map(catalog.zones, (all) => all.find(({ id }) => id === zoneId)?.settings ?? {}),
@@ -36,9 +49,43 @@ const places = Effect.gen(function* () {
   } satisfies Record<string, Place>;
 });
 
-const NOTHING: SettingsChange = { effort: null, settleAfterDays: null };
+const MODEL = ModelId.make("demo/echo");
+const NOTHING: SettingsChange = { model: null, settleAfterDays: null };
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("enforces an ancestor preset without overwriting local settings", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog;
+      const projects = yield* Projects;
+      const parent = yield* projects.make({ name: "Parent", parentId: null, zoneId: (yield* zone).id, settings: {} });
+      const local = { plugins: { notes: true }, eventWakesPerMinute: 17 };
+      const child = yield* projects.make({ name: "Child", parentId: parent.id, settings: local });
+      const input = {
+        name: "Safety",
+        priority: 10,
+        mode: "enforced",
+        holds: [{ _tag: "Project", projectId: parent.id }],
+        settings: { plugins: { notes: false }, eventWakesPerMinute: 4 },
+      } as const;
+      const { id } = yield* catalog.createPreset(input);
+      const { settings } = yield* projects.equipped(child.id);
+      expect(settings.plugins.get("notes")).toMatchObject({
+        value: false,
+        source: { kind: "preset", id, enforced: true },
+      });
+      expect(settings.eventWakesPerMinute?.value).toBe(4);
+
+      yield* projects.configure(child.id, { plugins: { mail: true } });
+      expect((yield* projects.settingsIn(child.id)).plugins.get("notes")?.value).toBe(false);
+      expect((yield* projects.get(child.id)).settings).toMatchObject(local);
+      yield* catalog.updatePreset(id, { ...input, mode: "default" });
+      expect((yield* projects.settingsIn(child.id)).plugins.get("notes")?.value).toBe(true);
+      yield* catalog.updatePreset(id, { ...input, holds: [] });
+      expect((yield* projects.settingsIn(child.id)).eventWakesPerMinute?.value).toBe(17);
+      yield* catalog.removePreset(id);
+    }),
+  );
+
   it.effect("reads old place rows without global fields, preserving global settings on unrelated changes", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -85,7 +132,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         Object.entries(yield* places),
         ([name, { change, settings }]: [string, Place]) =>
           Effect.gen(function* () {
-            yield* change({ effort: "low", settleAfterDays: 3 });
+            yield* change({ model: MODEL, effort: "low", settleAfterDays: 3 });
             yield* change({ settleAfterDays: null });
             const { effort, settleAfterDays } = yield* settings;
             yield* change(NOTHING);
@@ -93,7 +140,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
           }),
       );
       const each = { effort: "low", settleAfterDays: undefined };
-      expect(Object.fromEntries(seen)).toEqual({ everywhere: each, zone: each, project: each });
+      expect(Object.fromEntries(seen)).toEqual({ everywhere: each, preset: each, zone: each, project: each });
     }),
   );
 
@@ -117,14 +164,14 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         Object.entries(yield* places),
         ([name, { change, settings }]: [string, Place]) =>
           Effect.gen(function* () {
-            yield* atOnce(change({ effort: "low" }), change({ settleAfterDays: 3 }), "settings");
+            yield* atOnce(change({ model: MODEL, effort: "low" }), change({ settleAfterDays: 3 }), "settings");
             const { effort, settleAfterDays } = yield* settings;
             yield* change(NOTHING);
             return [name, { effort, settleAfterDays }] as const;
           }),
       );
       const each = { effort: "low", settleAfterDays: 3 };
-      expect(Object.fromEntries(seen)).toEqual({ everywhere: each, zone: each, project: each });
+      expect(Object.fromEntries(seen)).toEqual({ everywhere: each, preset: each, zone: each, project: each });
     }),
   );
 });

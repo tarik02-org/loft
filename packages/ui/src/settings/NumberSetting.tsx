@@ -3,7 +3,7 @@ import type { Said } from "@loft/domain/Settings";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 
 import { KeptInput } from "#/settings/KeptInput.tsx";
-import { fromOrReset, SettingsRow } from "#/settings/settingsLayout.tsx";
+import { shownValue, fromOrReset, SettingsRow } from "#/settings/settingsLayout.tsx";
 
 interface NumberSettingProps {
   readonly part: SettingsPart;
@@ -22,7 +22,7 @@ interface NumberSettingProps {
 
 /** A setting that is a number, as it is said here or comes from above. */
 export function NumberSetting({ part, said, above, usual, min, max, isKept = false, onSay }: NumberSettingProps) {
-  const shown = said ?? above?.value ?? usual;
+  const shown = shownValue(said, above) ?? usual;
   return (
     <SettingsRow
       {...part}

@@ -30,7 +30,7 @@ export interface ModelOption<Id extends string> {
 
 /** What the model there is can work with, each where there is something to choose or to say. */
 export function useModelOptions(
-  { current, agent, missed, work, byHand, efforts, contexts }: Picked,
+  { current, profile, agent, missed, work, byHand, efforts, speeds, contexts }: Picked,
   { running, sizes, able, through, isAgentAsked, ...choose }: ReturnType<typeof usePicking>,
 ) {
   const engineName = useEngineNames();
@@ -56,15 +56,15 @@ export function useModelOptions(
     };
   };
   const speed: ModelOption<Speed> | undefined =
-    !efforts || running?.speeds === undefined
+    !efforts || !speeds || profile !== undefined || current?.speeds === undefined
       ? undefined
       : {
           label: "Speed",
           now: SPEEDS[byHand.speed ?? "normal"],
           value: byHand.speed ?? "normal",
           usual: "normal",
-          options: running.speeds.map((id) => {
-            const price = priceAt(running.facts, id);
+          options: current.speeds.map((id) => {
+            const price = priceAt(current.facts, id);
             return {
               id,
               name: SPEEDS[id],

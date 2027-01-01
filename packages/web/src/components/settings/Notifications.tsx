@@ -6,7 +6,6 @@ import {
   useTryChannel,
   useTryDevice,
 } from "@loft/client/queries/notifications";
-import { useGeneralSettings } from "@loft/client/queries/settings";
 import { TRIAL } from "@loft/domain/Notification";
 import type { Channel, ChannelId, ChannelTells, Device } from "@loft/domain/Notification";
 import type { NotificationChoice } from "@loft/domain/NotificationChoice";
@@ -17,7 +16,7 @@ import { SHOWN_HERE } from "@loft/plugin/client/change";
 import type { SettingsThingsProps } from "@loft/plugin/web/SettingsPage";
 import { Button } from "@loft/ui/button";
 import { Problem, State } from "@loft/ui/notes";
-import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { fromOrReset, OpenSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { Select } from "@loft/ui/select";
 import { Switch } from "@loft/ui/switch";
 import { showToast } from "@loft/ui/toasts";
@@ -28,7 +27,9 @@ import { useEffect, useState } from "react";
 
 import type { OwnPage } from "#/components/frame/page.ts";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { OnlyEverywhere, SameInAllZones, usePlaceSettings } from "#/components/settings/place.tsx";
 import { iconOf, placesOf } from "#/components/settings/plugins/ofPlugin.ts";
+import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
 import { deviceName } from "@loft/client/settings/deviceName";
 import type { PushHere } from "#/connection/push.ts";
@@ -83,9 +84,12 @@ const IN_THE_WAY: Readonly<Partial<Record<PushHere["may"], { readonly title: str
 function Notifications() {
   return (
     <>
-      <Devices />
-      <Channels />
-      <Choices />
+      <OnlyEverywhere>
+        <Devices />
+        <Channels />
+      </OnlyEverywhere>
+      <NotificationChoices />
+      <SameInAllZones what="Devices and channels" />
     </>
   );
 }
@@ -323,30 +327,38 @@ function Channels() {
   );
 }
 
-function Choices() {
-  const { shown, change, problem } = useGeneralSettings();
-  const said = shown.notifications ?? {};
-  const row = (choice: NotificationChoice) => (
-    <SettingsRow
-      key={choice}
-      {...PARTS[choice]}
-      control={
-        <Switch
-          aria-label={PARTS[choice].title}
-          checked={said[choice] ?? true}
-          onCheckedChange={(on) => {
-            change(withSaid(shown, { notifications: { ...said, [choice]: on } }));
-          }}
-        />
-      }
-    />
-  );
+export function NotificationChoices() {
+  const { settings, local, inherited, change, problem } = usePlaceSettings();
+  const openSource = useOpenSource("notifications");
+  const said = settings.notifications ?? {};
+
+  const row = (choice: NotificationChoice) => {
+    const above = inherited.notifications.get(choice);
+    const say = (on: boolean | undefined) => {
+      change(withSaid(settings, { notifications: withSaid(said, { [choice]: on }) }));
+    };
+    return (
+      <SettingsRow
+        key={choice}
+        {...PARTS[choice]}
+        {...fromOrReset(local.notifications?.[choice], above?.source, () => say(undefined))}
+        control={
+          <Switch
+            aria-label={PARTS[choice].title}
+            checked={said[choice] ?? above?.value ?? true}
+            onCheckedChange={say}
+          />
+        }
+      />
+    );
+  };
+
   return (
-    <>
+    <OpenSource value={openSource}>
       <SettingsSection {...PARTS.when}>{WHEN.map(row)}</SettingsSection>
       <SettingsSection {...PARTS.shown}>{row("names")}</SettingsSection>
       <Problem error={problem} />
-    </>
+    </OpenSource>
   );
 }
 
@@ -362,6 +374,7 @@ function Notified({ children }: SettingsThingsProps) {
 export const notificationsPage: OwnPage = {
   name: "notifications",
   title: "Notifications",
+  isByPlace: true,
   icon: BellIcon,
   words: "push alerts sound mute quiet",
   parts: Object.values(PARTS),

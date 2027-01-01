@@ -19,6 +19,7 @@ One name for each thing, in the app, its messages, the command line and the docs
 - **Project**: several **threads** with their files and settings, which belong together; it can be inside another one. A **thread** that is alone in its own is only called a thread, until it gets a second one beside it. _Avoid_: workspace, place
 - **Row**: one place to work in, in the sidebar: a **project**, or a **thread** that is alone in its own. The **threads** of a **project** are inside it, and have no rows. _Avoid_: item, entry
 - **Zone**: a boundary around **projects**: a **thread** reaches only what is in its own. _Avoid_: workspace, space
+- **Preset**: settings saved under a name to use in several **zones** or **projects**, as defaults or enforced
 - **All zones**, **Only**: where something may be used. All has new **zones** too, and can have exceptions ("All but Work"). _Avoid_: everywhere, global
 - **Chat**: a channel, group or direct message in a service such as Slack, and never a **thread**. _Avoid_: conversation, place
 - **View**: what of an **agent**'s work **threads** show. You set it everywhere, for a **zone** or for a **project**. _Avoid_: look, layout, detail level

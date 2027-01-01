@@ -42,6 +42,7 @@ export const WHAT_BECOMES = {
   project_folders: "copied",
   said_by_hand: "stays",
   seen_checkouts: "copied",
+  settings_preset_places: "stays",
   terminals: "goes",
   threads: "goes",
   views: "goes",

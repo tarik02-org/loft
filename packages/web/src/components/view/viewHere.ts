@@ -21,7 +21,7 @@ interface ViewHere extends Marks {
   /** The one that rows are made by. */
   readonly view: ThreadView;
   /** Changes a value, and shows all there is to change; nothing where that cannot be, as in a picture. */
-  readonly change?: <Key extends ViewKey>(key: Key, value: ThreadView[Key]) => void;
+  readonly change?: (<Key extends ViewKey>(key: Key, value: ThreadView[Key]) => void) | undefined;
   readonly openFields?: () => void;
   /** Has the rows go softly to where a change puts them. */
   readonly glides?: (change: () => void) => void;

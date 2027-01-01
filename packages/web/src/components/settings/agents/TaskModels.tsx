@@ -1,10 +1,8 @@
 import { offeredBy } from "@loft/client/models/modelChoice";
 import { useModels, useProfiles } from "@loft/client/queries/lists";
-import { withOwn } from "@loft/client/settings/settingsFor";
 import type { ModelTask } from "@loft/domain/ModelTask";
 import { chosenIn } from "@loft/domain/Profile";
 import { modelOption, usesPlugin } from "@loft/domain/Settings";
-import type * as Settings from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { ModelTasks } from "@loft/plugin/client/ModelTasks";
@@ -16,7 +14,7 @@ import { ListChecksIcon } from "lucide-react";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { ModelRow } from "#/components/settings/agents/ModelRow.tsx";
-import { usePlaceSettings } from "#/components/settings/place.tsx";
+import { useChoicesOnly, usePlaceSettings } from "#/components/settings/place.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
 
@@ -43,59 +41,50 @@ const useTasks = () =>
     one.thing.title.localeCompare(other.thing.title),
   );
 
-interface TaskModelsProps {
-  readonly value: Settings.Settings;
-  /** What the places above this one say. */
-  readonly inherited: Settings.Resolved;
-  readonly onChange: (value: Settings.Settings) => void;
-}
-
 /** Which model does what beside the threads of a place. */
-export function TaskModels({ value, inherited, onChange }: TaskModelsProps) {
+export function TaskModels() {
+  const { settings: value, local, inherited, there, change: onChange, problem, kind } = usePlaceSettings();
   const models = useModels();
   const profiles = useProfiles();
   const tasks = useTasks();
-  const there = withOwn(inherited, value);
+  const choicesOnly = useChoicesOnly();
+  const openSource = useOpenSource(tasksPage.name);
   const offered = offeredBy({ models, profiles }, there);
   return (
-    <SettingsSection {...PARTS.tasks}>
-      <ModelRow
-        part={PARTS.small}
-        placeholder="The provider's cheapest"
-        said={value.smallModel}
-        above={inherited.smallModel}
-        offered={offered}
-        onSay={(smallModel) => {
-          onChange(withSaid(value, { smallModel }));
-        }}
-      />
-      {tasks
-        .filter(({ plugin }) => usesPlugin(there, plugin))
-        .map(({ key, thing: task }) => (
-          <ModelRow
-            key={key}
-            part={{ id: taskKey(task), title: task.title }}
-            placeholder={usualOf(task)}
-            said={chosenIn(value.pluginOptions?.[task.name])}
-            above={modelOption(inherited, task.name)}
-            offered={offered}
-            onSay={(next) => {
-              onChange(withSaid(value, { pluginOptions: withSaid(value.pluginOptions ?? {}, { [task.name]: next }) }));
-            }}
-          />
-        ))}
-    </SettingsSection>
-  );
-}
-
-/** What the place says that the settings are shown for. */
-function PlaceTasks() {
-  const { settings, inherited, change, problem } = usePlaceSettings();
-  const openSource = useOpenSource(tasksPage.name);
-  return (
     <OpenSource value={openSource}>
-      <Problem error={problem} />
-      <TaskModels value={settings} inherited={inherited} onChange={change} />
+      {kind !== "project" && <Problem error={problem} />}
+      <SettingsSection {...PARTS.tasks}>
+        <ModelRow
+          part={PARTS.small}
+          placeholder="The provider's cheapest"
+          said={local.smallModel}
+          above={inherited.smallModel}
+          offered={offered}
+          onSay={(smallModel) => {
+            onChange(withSaid(value, { smallModel }));
+          }}
+        />
+        {tasks
+          .filter(
+            ({ plugin, thing }) =>
+              usesPlugin(there, plugin) || (choicesOnly && local.pluginOptions?.[thing.name] !== undefined),
+          )
+          .map(({ key, thing: task }) => (
+            <ModelRow
+              key={key}
+              part={{ id: taskKey(task), title: task.title }}
+              placeholder={usualOf(task)}
+              said={chosenIn(local.pluginOptions?.[task.name])}
+              above={modelOption(inherited, task.name)}
+              offered={offered}
+              onSay={(next) => {
+                onChange(
+                  withSaid(value, { pluginOptions: withSaid(value.pluginOptions ?? {}, { [task.name]: next }) }),
+                );
+              }}
+            />
+          ))}
+      </SettingsSection>
     </OpenSource>
   );
 }
@@ -109,5 +98,5 @@ export const tasksPage: OwnPage = {
   Things: thingsOf(useTasks, (tasks) =>
     tasks.map(({ thing: task }) => ({ key: taskKey(task), title: task.title, detail: PARTS.tasks.title })),
   ),
-  body: PlaceTasks,
+  body: TaskModels,
 };

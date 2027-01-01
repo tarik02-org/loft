@@ -208,6 +208,26 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     }),
   );
 
+  it.effect("tells of presets both for a change to one and when a zone it holds in goes away", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog;
+      const { id: zoneId } = yield* zone;
+      const preset = yield* catalog.createPreset({
+        name: "Dock",
+        mode: "default",
+        priority: 1,
+        settings: { isQuiet: true },
+        holds: [{ _tag: "Zone", zoneId }],
+      });
+
+      const removed = yield* toldBy(catalog.removeZone(zoneId));
+      expect(removed.heard).toEqual(["presets", "zones"]);
+      expect(yield* catalog.presets).toContainEqual({ ...preset, holds: [] });
+      const changed = yield* toldBy(catalog.updatePreset(preset.id, { ...preset, mode: "enforced", holds: [] }));
+      expect(changed.heard).toEqual(["presets"]);
+    }),
+  );
+
   it.effect("is silent about writes that change nothing people see", () =>
     Effect.gen(function* () {
       const env = yield* environment((yield* zone).id);

@@ -1,4 +1,5 @@
 import { openApp } from "./app.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
 import { CallId } from "@loft/domain/CallId";
 import { ProjectId } from "@loft/domain/Project";
@@ -148,4 +149,18 @@ it("shows a destructive spinner when a thread fails while its subagent is still 
   // Clean up for any later tests.
   app.know("tides-helper", { state: "idle" });
   app.know("tides", { state: "idle", unread: false });
+});
+
+it("omits mute actions for an enforced choice", async () => {
+  await app.open("charts");
+  const reads = app.server.asked("presets.list").length;
+  setPresets(app.server, [preset({ isQuiet: false })]);
+  await app.until("the preset", () => app.server.asked("presets.list").length > reads);
+  await app.until("the sidebar", () => app.besides("Settle charts") !== undefined);
+  app
+    .besides("Settle charts")
+    ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+  await app.until("thread menu", () => document.querySelector("[role=menuitem]") !== null);
+  expect(document.querySelector("[role=menu]")?.textContent).not.toContain("Mute");
+  app.key("Escape");
 });

@@ -85,6 +85,8 @@ export interface ThingsProps<Thing> {
   readonly foldOf?: ((thing: Thing) => Fold | undefined) | undefined;
   /** Given where the place that is changed says something of it. */
   readonly onReset?: (thing: Thing) => (() => void) | undefined;
+  /** For things this place can add and remove rather than reset. */
+  readonly isChanged?: (thing: Thing) => boolean;
   /** What there is to say of a thing below its row. */
   readonly more?: (thing: Thing) => ReactNode;
   /** In place of the filter that long lists have anyway. */
@@ -143,7 +145,7 @@ export function Things<Thing>({
   first,
   last,
   ways,
-  things,
+  things: rows,
   error = null,
   keyOf,
   nameOf,
@@ -161,6 +163,7 @@ export function Things<Thing>({
   isWithin,
   foldOf,
   onReset,
+  isChanged,
   more,
   filter,
   dialog,
@@ -179,7 +182,8 @@ export function Things<Thing>({
   const [removing, setRemoving] = useState<Thing>();
   const [query, setQuery] = useState("");
   const shown = useContext(ShownThing);
-  const { finding, inside } = useSearchedSection({ id, title, description, words: otherWords });
+  const { finding, inside, onlyChanged } = useSearchedSection({ id, title, description, words: otherWords });
+  const things = onlyChanged ? rows.filter((thing) => isChanged?.(thing) ?? onReset?.(thing) !== undefined) : rows;
   const searchedOf = (thing: Thing) => ({ words: wordsOf?.(thing) ?? "", says: saysOf?.(thing) });
   const [most, setMost] = useState({ of: inside?.words, count: MANY });
   // Other words begin with the first few again.
@@ -197,9 +201,13 @@ export function Things<Thing>({
         : "left out"
       : isFound?.(thing) === true
         ? "found"
-        : findingOf(inside, writtenIn({ title: nameOf(thing), description: detail(thing), ...searchedOf(thing) }));
+        : findingOf(
+            inside,
+            writtenIn({ title: nameOf(thing), description: detail(thing), ...searchedOf(thing) }),
+            onlyChanged,
+          );
   const isSearched = inside !== undefined || query !== "";
-  const heads = headsOf(things, isWithin);
+  const heads = headsOf(things, onlyChanged ? undefined : isWithin);
   /** One that others belong to is there for as long as one of them is, so that these are not taken for something else. */
   const findings = new Map(things.map((thing) => [thing, findingFor(thing)]));
   for (const [thing, head] of heads) {
@@ -343,6 +351,7 @@ export function Things<Thing>({
                   description={detail(thing)}
                   {...searchedOf(thing)}
                   isFound={isFound?.(thing)}
+                  isChanged={isChanged?.(thing)}
                   from={from?.(thing)}
                   state={state?.(thing)}
                   onReset={onReset?.(thing)}

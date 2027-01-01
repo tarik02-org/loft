@@ -2,6 +2,7 @@ import { allHere, calls, openApp, user } from "./app.ts";
 import { haveDrags, pickUp, roomInDock } from "./dragEvents.ts";
 import { coding } from "./runningPlugin.ts";
 import { letGo, moveTo, placeRows, say } from "./sidebarRows.ts";
+import { preset, setPresets } from "./settingsServer.ts";
 
 import { CallId } from "@loft/domain/CallId";
 import { CredentialRef } from "@loft/domain/Credential";
@@ -395,4 +396,12 @@ it("orders the blocks by their handles, and puts none into a message by that", a
   expect(names()).toEqual(["Browsers", ...before.filter((name) => name !== "Browsers")]);
   await app.until("the server to be told", () => app.server.asked("settings.change").length === 1);
   expect(app.written()).toBe(written);
+});
+
+it("does not offer to move or hide a block locked by a preset", async () => {
+  await openCard();
+  setPresets(app.server, [preset({ glance: { order: [], hidden: ["context"] } })]);
+  await app.until("the preset's order", () => !names().includes("Context"));
+  expect(find("Browsers: move or hide")).toBeUndefined();
+  expect(find("Browsers: menu")).toBeDefined();
 });

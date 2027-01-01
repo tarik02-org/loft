@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { arranged, isUsual, moved, stepped, USUAL_ARRANGEMENT, withShown } from "@loft/domain/Glance";
 import type { Project } from "@loft/domain/Project";
 import { Button } from "@loft/ui/button";
+import { Override, SectionSource } from "@loft/ui/settingsLayout";
 import { slide } from "@loft/ui/slide";
 import { Switch } from "@loft/ui/switch";
 import { cn } from "@loft/ui/utils";
@@ -87,26 +88,31 @@ export function ArrangeList({ project }: { readonly project: Project }) {
   const { arrangement, home, isOwn, from, change, giveUp } = useArrangement(project);
   const ownId = useId();
   return (
-    <BlockChoices arrangement={arrangement} change={change}>
-      {home !== undefined && (
-        <label htmlFor={ownId} className="flex cursor-pointer items-center gap-2">
-          <Switch
-            id={ownId}
-            size="sm"
-            checked={isOwn}
-            onCheckedChange={(own) => {
-              if (own) {
-                change(arrangement, true);
-              } else {
-                giveUp();
-              }
-            }}
-          />
-          <span className="max-w-40 truncate">Only in {home.name}</span>
-        </label>
-      )}
-      {from !== undefined && <span className="truncate">From {from.name}</span>}
-    </BlockChoices>
+    <>
+      {from?.kind === "preset" && <SectionSource title="Glance" from={from} />}
+      <Override from={from}>
+        <BlockChoices arrangement={arrangement} change={change}>
+          {home !== undefined && (
+            <label htmlFor={ownId} className="flex cursor-pointer items-center gap-2">
+              <Switch
+                id={ownId}
+                size="sm"
+                checked={isOwn}
+                onCheckedChange={(own) => {
+                  if (own) {
+                    change(arrangement, true);
+                  } else {
+                    giveUp();
+                  }
+                }}
+              />
+              <span className="max-w-40 truncate">Only in {home.name}</span>
+            </label>
+          )}
+          {from?.kind === "project" && <span className="truncate">From {from.name}</span>}
+        </BlockChoices>
+      </Override>
+    </>
   );
 }
 

@@ -22,6 +22,7 @@ import { makeSessionStore } from "./history/SessionStoreLive.ts";
 import { makeThreadInbox } from "./history/ThreadInboxLive.ts";
 import { makeThreadStore } from "./history/ThreadStoreLive.ts";
 import { makeTurnStore } from "./history/TurnStoreLive.ts";
+import { makeCatalog } from "./catalog/CatalogLive.ts";
 import { InstanceNamesLive } from "./catalog/InstanceNamesLive.ts";
 import { storedAnsweredServers } from "./mcp/FoundServersLive.ts";
 import { makeMcpRegistry } from "./mcp/McpRegistryLive.ts";
@@ -56,6 +57,7 @@ const STORES: Readonly<Record<string, Effect.Effect<unknown, unknown, SqlClient.
   scripts: storedScripts,
   seen_checkouts: Effect.flatMap(makeCheckoutStore(), ({ all }) => all),
   session_parts: storedContextParts,
+  settings_presets: Effect.flatMap(Effect.provide(makeCatalog(), InstanceNamesLive), ({ presets }) => presets),
   skills: Effect.flatMap(makeSkillStore(), ({ all }) => all),
   stored_files: storedFileRows,
   subscriptions: Effect.flatMap(makeSubscriptionStore(), ({ all }) => all),

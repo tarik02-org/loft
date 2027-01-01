@@ -37,13 +37,17 @@ export function useHeldBack({ thread, project, now, openLimit }: HeldBackOptions
   const isWaiting = useWorthSaying(state === "running" || wakesCount === 0 ? undefined : wakesAt);
   const usual = useSettingsFor(project);
   const settings = useSettingsFor(project, layerOfThread(thread, now));
-  const more = raised(wakeLimitsIn(settings));
   const current = Thread.activeSettings(thread, now);
   const wake = useWakeNow(id);
   const update = useUpdateThread(id);
   const isBusy = wake.isPending || update.isPending;
   // The limit of a minute holds nothing back for longer than that.
   const isOfHour = wakesAt !== undefined && wakesAt - now > 2 * MINUTE;
+  const locked = {
+    hour: settings.eventWakesPerHour?.source.enforced === true,
+    minute: settings.eventWakesPerMinute?.source.enforced === true,
+  };
+  const more = (isOfHour ? locked.hour : locked.minute) ? undefined : raised(wakeLimitsIn(settings), locked);
   const notice: Notice | undefined =
     !isWaiting || wakesAt === undefined
       ? undefined

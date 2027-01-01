@@ -6,7 +6,7 @@ import type * as Settings from "@loft/domain/Settings";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { LevelIcon } from "@loft/ui/LevelIcon";
 import { Select } from "@loft/ui/select";
-import { fromOrReset, OpenSource, SettingsRow } from "@loft/ui/settingsLayout";
+import { shownValue, fromOrReset, OpenSource, SettingsRow } from "@loft/ui/settingsLayout";
 
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 
@@ -32,7 +32,7 @@ export function LevelRow({ part, said, above, onSay }: LevelRowProps) {
         control={
           <Select
             aria-label={part.title}
-            value={levelNamed(made, said ?? above?.value ?? USUAL_LEVEL).id}
+            value={levelNamed(made, shownValue(said, above) ?? USUAL_LEVEL).id}
             options={choosable(made).map(({ id, name }) => [id, name, <LevelIcon key={id} level={id} />] as const)}
             onChange={onSay}
           />

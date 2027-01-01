@@ -85,6 +85,7 @@ export const makeProjectsHere = Effect.gen(function* () {
       zones: Effect.sync(zonesNow),
       usualZone: Effect.suspend(() => Effect.orDie(Effect.fromNullishOr(zonesNow()[0]))),
       settings: Effect.sync(() => around.settings),
+      defaults: Effect.sync(() => ({ settings: around.settings, presets: [] })),
       policies: Effect.sync(() => policies),
       environments: Effect.sync(environments),
       environment: (id) =>

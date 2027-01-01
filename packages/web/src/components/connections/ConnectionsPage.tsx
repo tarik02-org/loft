@@ -21,7 +21,7 @@ import { AddTo, Choices, Connecting, PageConnections } from "#/components/connec
 import type { Selection } from "#/components/connections/AddTo.tsx";
 import { Rows, useItemsHere } from "#/components/connections/KindPage.tsx";
 import type { Item } from "#/components/connections/KindPage.tsx";
-import { PlaceContext } from "#/components/settings/place.tsx";
+import { EditingPlace } from "#/components/settings/place.tsx";
 import { waitingFor } from "#/components/connections/ConnectionsCount.tsx";
 import { PageParts } from "#/components/frame/PageParts.tsx";
 import { KINDS } from "#/components/connections/kinds.ts";
@@ -55,13 +55,13 @@ export function ConnectionsPage(destination: Destination) {
   const { place, services, page, section } = route;
   const inspected = section === "overview" ? "all" : page?.under === undefined ? page?.services?.[0]?.for : undefined;
   return (
-    <PlaceContext value={place}>
+    <EditingPlace value={place}>
       <ZoneHereContext value={place}>
         <Connecting services={services} inspect={inspected}>
           {(selection) => <Workspace route={route} {...selection} />}
         </Connecting>
       </ZoneHereContext>
-    </PlaceContext>
+    </EditingPlace>
   );
 }
 

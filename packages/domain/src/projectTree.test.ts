@@ -5,7 +5,10 @@ import { InstanceRef } from "./Equipment.ts";
 import { changedBy, factsOf, without } from "./ProjectMove.ts";
 import { byId, DEEPEST, insideOf, lineTo, meantOf, whyNotInside } from "./projectTree.ts";
 import { PolicyId } from "./Policy.ts";
-import { layersOf, repositoriesIn, resolve } from "./Settings.ts";
+import { PresetId } from "./Preset.ts";
+import type { Preset } from "./Preset.ts";
+import { ProjectId } from "./Project.ts";
+import { layerOfThread, layersOf, repositoriesIn, resolve } from "./Settings.ts";
 import type { Settings } from "./Settings.ts";
 
 const one = (id: string, parentId: string | null = null) => ({ id, parentId });
@@ -110,6 +113,29 @@ it("tells apart what two places say, and not who says the same", () => {
   expect(without(after, before)).toEqual([
     { setting: "plugins", name: "memory", value: true, source: { kind: "project", id: "two", name: "two" } },
   ]);
+});
+
+it("reports losing an enforced permission level even when the project default stays the same", () => {
+  const parent = { id: ProjectId.make("parent"), name: "Parent", settings: {} };
+  const project = place("child", { level: "read" });
+  const preset: Preset = {
+    id: PresetId.make("safety"),
+    name: "Safety",
+    priority: 1,
+    mode: "enforced",
+    holds: [{ _tag: "Project", projectId: parent.id }],
+    settings: { level: "read" },
+  };
+  const before = layersOf({}, undefined, [parent, project], [preset]);
+  const after = layersOf({}, undefined, [project], [preset]);
+  const thread = layerOfThread({ id: "thread", title: "Deploy", level: "full" }, 0);
+
+  expect(resolve([...before, ...thread]).level?.value).toBe("read");
+  expect(resolve([...after, ...thread]).level?.value).toBe("full");
+  expect(changedBy(factsOf(resolve(before), [], []), factsOf(resolve(after), [], []))).toMatchObject({
+    comes: [{ setting: "level", value: "read", source: { id: project.id } }],
+    goes: [{ setting: "level", value: "read", source: { id: preset.id, enforced: true } }],
+  });
 });
 
 it("tells which policies come and go with their lines", () => {

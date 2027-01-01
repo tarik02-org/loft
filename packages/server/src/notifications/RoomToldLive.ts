@@ -1,6 +1,6 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { Told } from "@loft/domain/Notification";
-import { layersOf, resolve } from "@loft/domain/Settings";
+import { everywhere } from "@loft/domain/Settings";
 import type { ProviderId } from "@loft/domain/Template";
 import { keepLooking } from "@loft/utils/keepLooking";
 import * as Plural from "@loft/utils/Plural";
@@ -42,10 +42,9 @@ export const makeRoomTold = Effect.fn("makeRoomTold")(function* () {
   const { topics } = yield* Changes;
   const atomically = yield* makeAtomically;
 
-  const choiceNow = Effect.map(
-    catalog.settings,
-    (settings) => resolve(layersOf(settings, undefined, [])).notifications,
-  );
+  const choiceNow = Effect.gen(function* () {
+    return everywhere(yield* catalog.defaults).notifications;
+  });
   /** Nothing of a server that is away: nobody knows how it does. */
   const newsOf = Effect.fnUntraced(function* ({ provider, stuck }: MakingRoom, at: number) {
     const choice = yield* choiceNow;

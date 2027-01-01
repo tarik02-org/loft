@@ -20,19 +20,20 @@ interface SettingsSearchOptions {
   readonly pages: ReadonlyArray<Page>;
   /** The page that is shown without a search. */
   readonly shown: SettingsPageId;
+  readonly onlyChanged: boolean;
   readonly onGo: (page: SettingsPageId, row: string | undefined) => void;
 }
 
 /** What somebody searches the settings for, and what has it. Without words again, the page is where it was. */
-export function useSettingsSearch({ pages, shown, onGo }: SettingsSearchOptions) {
+export function useSettingsSearch({ pages, shown, onlyChanged, onGo }: SettingsSearchOptions) {
   const scroller = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   // All pages are looked through, and one letter is in most of what they have: the field does not wait for that.
   const settled = useSettledDown(query);
   const asked = useDeferredValue(query === "" ? "" : settled);
   const words = useMemo(() => SearchWords.of(asked), [asked]);
-  const isSearching = words.length > 0;
-  const { words: foundBy, hits } = useHits(scroller, words);
+  const isSearching = onlyChanged || words.length > 0;
+  const { words: foundBy, hits } = useHits(scroller, words, isSearching);
   const isAnswered = query === asked && foundBy === words;
   const found = pages.flatMap((page) =>
     hits.filter(({ page: name }) => name === page.name).map(({ count, rank }) => ({ shown: page, count, rank })),
@@ -57,11 +58,16 @@ export function useSettingsSearch({ pages, shown, onGo }: SettingsSearchOptions)
     before.current = 0;
     setQuery("");
   }, []);
-  const go = (name: SettingsPageId) => {
+  const highlight = (name: SettingsPageId) => {
+    setChosen(name);
+    scroller.current?.querySelector(`[data-page="${CSS.escape(name)}"]`)?.scrollIntoView();
+  };
+  const open = (name: SettingsPageId) => {
     const wanted = scroller.current === null ? undefined : bestRowOn(scroller.current, name, words);
     leave();
     onGo(name, wanted);
   };
+  const go = onlyChanged ? highlight : open;
   const goToBest = () => {
     // It may not have been looked for yet.
     isWaiting.current = !isAnswered;
@@ -82,10 +88,10 @@ export function useSettingsSearch({ pages, shown, onGo }: SettingsSearchOptions)
   const last = useRef(shown);
   useLayoutEffect(() => {
     if (scroller.current !== null) {
-      scroller.current.scrollTop = words.length > 0 || last.current !== shown ? 0 : before.current;
+      scroller.current.scrollTop = onlyChanged || words.length > 0 || last.current !== shown ? 0 : before.current;
     }
     last.current = shown;
-  }, [words, shown]);
+  }, [words, shown, onlyChanged]);
 
   return {
     /** For what scrolls, with all pages in it while somebody searches. */
@@ -100,11 +106,9 @@ export function useSettingsSearch({ pages, shown, onGo }: SettingsSearchOptions)
     search,
     /** Is over with it, as somebody goes to a page. */
     leave,
+    open,
     go,
     goToBest,
-    highlight: (name: SettingsPageId) => {
-      setChosen(name);
-      scroller.current?.querySelector(`[data-page="${CSS.escape(name)}"]`)?.scrollIntoView();
-    },
+    highlight,
   };
 }

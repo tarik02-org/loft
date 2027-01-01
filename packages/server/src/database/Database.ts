@@ -61,6 +61,7 @@ import PendingFailover from "./migrations/0034_PendingFailover.ts";
 import ProfileTargets from "./migrations/0035_ProfileTargets.ts";
 import InboxInstructions from "./migrations/0036_InboxInstructions.ts";
 import TurnFiles from "./migrations/0037_TurnFiles.ts";
+import SettingsPresets from "./migrations/0038_SettingsPresets.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -100,6 +101,7 @@ export const migrations = {
   "0035_ProfileTargets": ProfileTargets,
   "0036_InboxInstructions": InboxInstructions,
   "0037_TurnFiles": TurnFiles,
+  "0038_SettingsPresets": SettingsPresets,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */

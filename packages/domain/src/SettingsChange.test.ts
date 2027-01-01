@@ -32,6 +32,8 @@ it("says only what a person has changed, name by name where settings have names"
     instructions: null,
     settleAfterDays: 14,
     effort: "low",
+    speed: null,
+    model: null,
     providers: { openai: null, local: true },
   });
   expect(changeOf(SHOWN, { ...SHOWN, equipment: { "mcp/search": "demand", "mcp/tracker": "on" } })).toEqual({});
@@ -139,4 +141,57 @@ it("can override the failover delay with zero and reset it without losing other 
   const updated = changedBy(settings, decodeChange(encodeChange(changeOf({}, immediate))));
   expect(updated).toEqual({ failover: { maxFailoversPerTurn: 1, delaySeconds: 0 } });
   expect(changedBy(updated, decodeChange(encodeChange(changeOf(immediate, {}))))).toEqual(settings);
+});
+
+it("changes a model setting and an option without replacing others on the same family and harness", () => {
+  const shown = { modelSettings: { GPT: { context: 200_000, options: { pi: { pace: 1, crew: 4 } } } } };
+  const wanted = { modelSettings: { GPT: { options: { pi: { pace: 2, cutoff: null } } } } };
+  const mine = decodeChange(encodeChange(changeOf(shown, wanted)));
+
+  const meanwhile: GlobalSettings = {
+    modelSettings: {
+      GPT: { effort: "low", context: 200_000, options: { pi: { pace: 1, crew: 4, extra: true }, other: { cost: 1 } } },
+    },
+  };
+
+  expect(changedBy(meanwhile, mine)).toEqual({
+    modelSettings: {
+      GPT: { effort: "low", options: { pi: { pace: 2, cutoff: null, extra: true }, other: { cost: 1 } } },
+    },
+  });
+  expect(changedBy(shown, changeOf(shown, {}))).toEqual({});
+  expect(changedBy(meanwhile, changeOf(shown, {}))).toEqual({
+    modelSettings: { GPT: { effort: "low", options: { pi: { extra: true }, other: { cost: 1 } } } },
+  });
+});
+
+it("changes and resets whole picker choices even across concurrent edits", () => {
+  const model = ModelId.make("demo/a");
+  const shown = {
+    model,
+    effort: "high",
+    speed: "fast",
+    handover: "short",
+    handoverOptions: { short: { count: 3 } },
+    settleWhenDone: true,
+    settleDoneAfterHours: 1,
+  } as const;
+  const concurrent = {
+    model: ModelId.make("demo/b"),
+    effort: "low",
+    handover: "record",
+    handoverOptions: { record: {} },
+    settleWhenDone: false,
+    isQuiet: true,
+  } as const;
+  const wanted = {
+    ...shown,
+    effort: "medium",
+    handoverOptions: { short: { count: 4 } },
+    settleDoneAfterHours: 0,
+  } as const;
+  const choices = decodeChange(encodeChange(changeOf(shown, wanted)));
+  expect(changedBy(concurrent, choices)).toEqual({ ...wanted, isQuiet: true });
+  expect(changedBy(shown, { model: null, handover: null, settleWhenDone: null })).toEqual({});
+  expect(changedBy(shown, changeOf({ model, handover: "record", settleWhenDone: false }, {}))).toEqual({});
 });

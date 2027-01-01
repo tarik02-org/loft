@@ -8,7 +8,7 @@ import { CopyRule } from "@loft/domain/FileSettings";
 import { Level, levelNamed } from "@loft/domain/Level";
 import { Line } from "@loft/domain/Permission";
 import { Policy } from "@loft/domain/Policy";
-import type { Holding, SavePolicy } from "@loft/domain/Policy";
+import { Preset } from "@loft/domain/Preset";
 import { ENVIRONMENTS } from "@loft/domain/TurnedOff";
 import * as Settings from "@loft/domain/Settings";
 import { ToolWords, wordsAfter } from "@loft/domain/ToolWords";
@@ -22,19 +22,23 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
-import { atomically, mustBeThere, query, rejectable } from "@loft/database/statements";
+import { atomically, inserted, mustBeThere, query, rejectable } from "@loft/database/statements";
 import { makeFitting, rows, uuid } from "@loft/database/Store";
 import { CredentialUser } from "./CredentialUser.ts";
 import { InstanceNames } from "./InstanceNames.ts";
 import { InstanceNamesLive } from "./InstanceNamesLive.ts";
 import { Catalog } from "./Catalog.ts";
 import { changeSettings } from "./changeSettings.ts";
+import { holdingPlaces } from "./holdingPlaces.ts";
 import { allowsLocal } from "../site/allowsLocal.ts";
 import { ENVIRONMENT_ZONES } from "./zonedTables.ts";
 
 // None of these is left out where it is broken: with it would go what agents may not do.
 const asZones = rows(Zone.Zone);
 const asPolicies = rows(Policy);
+const PresetRow = Schema.Struct({ ...Preset.fields, description: Schema.NullOr(Schema.String) });
+const asPresets = rows(PresetRow);
+const asDefaults = rows(Schema.Struct({ settings: Settings.GlobalSettings, presets: Schema.Array(PresetRow) }));
 const asLevels = rows(Level);
 const Shells = Schema.Array(CommandShell);
 const EnvironmentRow = Schema.Struct({
@@ -56,6 +60,9 @@ const encodeToolWords = Schema.encodeEffect(Schema.fromJsonString(ToolWords));
 const encodeLines = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Line)));
 const encodeShells = Schema.encodeEffect(Schema.fromJsonString(Shells));
 const encodeTarget = Schema.encodeEffect(Schema.fromJsonString(Environment.Target));
+
+const presetOf = ({ description, ...preset }: typeof PresetRow.Type): Preset =>
+  description === null ? preset : { ...preset, description };
 
 const updated =
   (entity: NotFound["entity"], id: string) =>
@@ -109,17 +116,20 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
   const environmentRows = (condition: Statement.Fragment) =>
     Effect.map(environments(condition).pipe(asEnvironments, query), (all) => all.map(environmentOf));
 
+  const policyPlaces = holdingPlaces(sql, "policy_places", "policy_id");
   const policyRows = (condition: Statement.Fragment) =>
     sql`
-      SELECT o.id::text, o.name, o.lines, (
-        SELECT coalesce(jsonb_agg(CASE
-          WHEN p.zone_id IS NOT NULL THEN jsonb_build_object('_tag', 'Zone', 'zoneId', p.zone_id)
-          WHEN p.project_id IS NOT NULL THEN jsonb_build_object('_tag', 'Project', 'projectId', p.project_id)
-          ELSE jsonb_build_object('_tag', 'Everywhere')
-        END ORDER BY p.zone_id NULLS FIRST, p.project_id), '[]') FROM policy_places p WHERE p.policy_id = o.id
-      ) AS holds
+      SELECT o.id::text, o.name, o.lines, ${policyPlaces.holds} AS holds
       FROM policies o WHERE NOT o.is_level AND ${condition} ORDER BY lower(o.name)
     `.pipe(asPolicies, query);
+
+  const presetPlaces = holdingPlaces(sql, "settings_preset_places", "preset_id");
+  const presets = (condition: Statement.Fragment) => sql`
+    SELECT o.id::text, o.name, o.description, o.mode, o.priority::float8, o.settings, ${presetPlaces.holds} AS holds
+    FROM settings_presets o WHERE ${condition} ORDER BY o.priority DESC, o.id DESC
+  `;
+  const presetRows = (condition: Statement.Fragment) =>
+    Effect.map(presets(condition).pipe(asPresets, query), (all) => all.map(presetOf));
 
   const levelRows = (condition: Statement.Fragment) =>
     sql`
@@ -137,48 +147,22 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
     return row;
   });
 
-  const setPlace = Effect.fnUntraced(function* (id: string, holding: Holding) {
-    const known = asIds(
-      holding._tag === "Everywhere"
-        ? sql`SELECT ''::text AS id`
-        : holding._tag === "Zone"
-          ? sql`SELECT id::text FROM zones WHERE id = ${uuid(holding.zoneId)}`
-          : sql`SELECT id::text FROM projects WHERE id = ${uuid(holding.projectId)}`,
-    );
-    if ((yield* known).length === 0) {
-      return yield* new NotFound(
-        holding._tag === "Project"
-          ? { entity: "Project", id: holding.projectId }
-          : { entity: "Zone", id: holding._tag === "Zone" ? holding.zoneId : "" },
-      );
-    }
-    yield* sql`
-      INSERT INTO policy_places (policy_id, zone_id, project_id) VALUES (
-        ${id}, ${holding._tag === "Zone" ? holding.zoneId : null}::uuid,
-        ${holding._tag === "Project" ? holding.projectId : null}::uuid
-      ) ON CONFLICT DO NOTHING
-    `;
-    return undefined;
-  });
-  const setPlaces = Effect.fnUntraced(function* (id: string, { holds }: SavePolicy) {
-    yield* sql`DELETE FROM policy_places WHERE policy_id = ${id}`;
-    yield* Effect.forEach(holds, (holding) => setPlace(id, holding), { discard: true });
-  });
   const setEnvironmentZones = (id: string, { zones }: Environment.SaveEnvironment) =>
     provideSql(setZones(ENVIRONMENT_ZONES, id, zones));
 
   /** Writes a row with what belongs to it. */
-  const save = <Input, E, R>(
+  const save = <Input, A, E, R>(
     row: Effect.Effect<ReadonlyArray<{ readonly id: string }>, E, R>,
     parts: (id: string, input: Input) => Effect.Effect<void, E, R>,
     input: Input,
+    read: (condition: Statement.Fragment) => Effect.Effect<ReadonlyArray<A>>,
   ) =>
     Effect.gen(function* () {
       const ids = yield* row;
       for (const { id } of ids) {
         yield* parts(id, input);
       }
-      return ids;
+      return yield* written(ids, read);
     }).pipe(sql.withTransaction, rejectable);
 
   return Catalog.of({
@@ -237,6 +221,17 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
       sql`SELECT settings FROM global_settings`.pipe(asSettings, query),
       ([row]) => row?.settings ?? {},
     ),
+    defaults: oncePerMoment(() =>
+      sql`
+        SELECT coalesce((SELECT settings FROM global_settings), '{}') AS settings,
+          (SELECT coalesce(jsonb_agg(p), '[]') FROM (${presets(sql`true`)}) p) AS presets
+      `.pipe(
+        asDefaults,
+        inserted,
+        query,
+        Effect.map(({ settings, presets: all }) => ({ settings, presets: all.map(presetOf) })),
+      ),
+    )(undefined),
     changeSettings: Effect.fn("Catalog.changeSettings")(
       (change) => Effect.asVoid(changeSettings(["global_settings"], change)),
       atomically,
@@ -249,7 +244,7 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
         INSERT INTO policies (id, name, lines, is_level)
         VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${json}::text::jsonb, false) RETURNING id::text
       `);
-      return yield* Effect.flatMap(written(yield* save(row, setPlaces, input), policyRows), mustBeThere());
+      return yield* Effect.flatMap(save(row, policyPlaces.set, input, policyRows), mustBeThere());
     }),
     updatePolicy: Effect.fn("Catalog.updatePolicy")(function* (id, input) {
       const json = yield* Effect.orDie(encodeLines(input.lines));
@@ -257,9 +252,39 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
         UPDATE policies SET name = ${input.name}, lines = ${json}::text::jsonb
         WHERE id = ${uuid(id)} AND NOT is_level RETURNING id::text
       `);
-      return yield* Effect.flatMap(written(yield* save(row, setPlaces, input), policyRows), updated("Policy", id));
+      return yield* Effect.flatMap(save(row, policyPlaces.set, input, policyRows), updated("Policy", id));
     }),
     removePolicy: (id) => sql`DELETE FROM policies WHERE id = ${uuid(id)} AND NOT is_level`.pipe(query, Effect.asVoid),
+    presets: oncePerMoment(() => presetRows(sql`true`))(undefined),
+    createPreset: Effect.fn("Catalog.createPreset")(function* (input, newId) {
+      const settings = yield* Effect.orDie(encodeSettings(input.settings));
+      const time = yield* now;
+      const row = asIds(sql`
+        INSERT INTO settings_presets (id, name, description, mode, priority, settings, created_at, updated_at)
+        VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${input.description ?? null}, ${input.mode},
+          ${input.priority}, ${settings}::text::jsonb, ${time}, ${time}) RETURNING id::text
+      `);
+      return yield* Effect.flatMap(save(row, presetPlaces.set, input, presetRows), mustBeThere());
+    }),
+    updatePreset: Effect.fn("Catalog.updatePreset")(function* (id, input) {
+      const row = asIds(sql`
+        UPDATE settings_presets SET name = ${input.name}, description = ${input.description ?? null},
+          mode = ${input.mode}, priority = ${input.priority}, updated_at = ${yield* now}
+        WHERE id = ${uuid(id)} RETURNING id::text
+      `);
+      return yield* Effect.flatMap(save(row, presetPlaces.set, input, presetRows), updated("Preset", id));
+    }),
+    configurePreset: Effect.fn("Catalog.configurePreset")(
+      function* (id, change) {
+        if (!(yield* changeSettings(["settings_presets", id], change))) {
+          return yield* new NotFound({ entity: "Preset", id });
+        }
+        return yield* Effect.flatMap(written([{ id }], presetRows), mustBeThere());
+      },
+      atomically,
+      provideSql,
+    ),
+    removePreset: (id) => sql`DELETE FROM settings_presets WHERE id = ${uuid(id)}`.pipe(query, Effect.asVoid),
     toolWords: sql`SELECT words || jsonb_build_object('set', name) AS words FROM tool_words ORDER BY name`.pipe(
       asToolWords,
       query,
@@ -322,10 +347,7 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
         VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${target}::text::jsonb, ${input.copies ?? null}, ${input.folder ?? null},
           ${input.shell ?? null}) RETURNING id::text
       `);
-      return yield* Effect.flatMap(
-        written(yield* save(row, setEnvironmentZones, input), environmentRows),
-        mustBeThere(),
-      );
+      return yield* Effect.flatMap(save(row, setEnvironmentZones, input, environmentRows), mustBeThere());
     }),
     updateEnvironment: Effect.fn("Catalog.updateEnvironment")(function* (id, input) {
       yield* checkName(input.name);
@@ -342,10 +364,7 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
         }
         return ids;
       });
-      return yield* Effect.flatMap(
-        written(yield* save(row, setEnvironmentZones, input), environmentRows),
-        updated("Environment", id),
-      );
+      return yield* Effect.flatMap(save(row, setEnvironmentZones, input, environmentRows), updated("Environment", id));
     }),
     noteShells: Effect.fn("Catalog.noteShells")(function* (id, shells) {
       const json = yield* Effect.orDie(encodeShells(shells));

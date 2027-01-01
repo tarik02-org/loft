@@ -42,6 +42,7 @@ export const queries = {
   models: list(KEYS.models, "providers.models"),
   profiles: list(KEYS.profiles, "profiles.list"),
   settings: list(KEYS.settings, "settings.get"),
+  presets: list(KEYS.presets, "presets.list"),
   policies: list(KEYS.policies, "policies.list"),
   levels: list(KEYS.levels, "levels.list"),
   providers: list(KEYS.providers, "providers.list"),
@@ -80,6 +81,7 @@ export const useProfiles = () => useSuspenseQuery(queries.profiles).data;
 export const useSettings = () => useSuspenseQuery(queries.settings).data;
 /** Those that a person has made: `choosable` has those that came with Loft too. */
 export const useLevels = () => useSuspenseQuery(queries.levels).data;
+export const usePresets = () => useSuspenseQuery(queries.presets).data;
 export const usePolicies = () => useSuspenseQuery(queries.policies).data;
 export const useProviders = () => useSuspenseQuery(queries.providers).data;
 /** Programs that a person has signed in to, whose models stand beside those of providers. */

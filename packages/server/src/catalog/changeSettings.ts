@@ -1,5 +1,7 @@
 import { rows, uuid } from "@loft/database/Store";
 import { query } from "@loft/database/statements";
+import { now } from "@loft/database/time";
+import type { PresetId } from "@loft/domain/Preset";
 import type { ProjectId } from "@loft/domain/Project";
 import { Settings, GlobalSettings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
@@ -17,7 +19,11 @@ const global = stored(GlobalSettings);
 const local = stored(Settings);
 
 /** Whose settings: each has an ID but those that hold everywhere, or a change would be one of all rows. */
-type Whose = readonly ["global_settings"] | readonly ["zones", ZoneId] | readonly ["projects", ProjectId];
+type Whose =
+  | readonly ["global_settings"]
+  | readonly ["zones", ZoneId]
+  | readonly ["projects", ProjectId]
+  | readonly ["settings_presets", PresetId];
 
 /**
  * Changes the settings of one place in the transaction of the caller. Answers whether it is there. Its row is locked before any of it is read, so that of two changes at once each finds what the other has done.
@@ -31,6 +37,7 @@ export const changeSettings = Effect.fn("changeSettings")(function* ([place, id]
     return false;
   }
   const json = yield* Effect.orDie(encode(changedBy(row.settings, change)));
-  yield* query(sql`UPDATE ${sql(place)} SET settings = ${json}::text::jsonb WHERE ${condition}`);
+  const updated = place === "settings_presets" ? sql`, updated_at = ${yield* now}` : sql``;
+  yield* query(sql`UPDATE ${sql(place)} SET settings = ${json}::text::jsonb${updated} WHERE ${condition}`);
   return true;
 });

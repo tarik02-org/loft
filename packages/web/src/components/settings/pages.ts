@@ -27,6 +27,7 @@ import { notificationsPage } from "#/components/settings/Notifications.tsx";
 import { panelsPage } from "#/components/settings/Panels.tsx";
 import { permissionsPage } from "#/components/settings/Permissions.tsx";
 import { zonesPage } from "#/components/settings/Places.tsx";
+import { presetsPage } from "#/components/settings/Presets.tsx";
 import { pluginsPage } from "#/components/settings/Plugins.tsx";
 import { PluginPage } from "#/components/settings/plugins/PluginPage.tsx";
 import { ADDRESSES, addressesOf, addressPart, iconOf } from "#/components/settings/plugins/ofPlugin.ts";
@@ -34,7 +35,7 @@ import { securityPage } from "#/components/settings/Security.tsx";
 import { shortcutsPage } from "#/components/settings/Shortcuts.tsx";
 import { agentsPage } from "#/components/settings/agents/ModelRules.tsx";
 import { tasksPage } from "#/components/settings/agents/TaskModels.tsx";
-import { appearancePage } from "#/components/settings/appearance/Appearance.tsx";
+import { appearancePage, glancePage } from "#/components/settings/appearance/Appearance.tsx";
 import { keychainPage } from "#/components/settings/keychain/Keychain.tsx";
 import { profilesPage } from "#/components/settings/profiles/Profiles.tsx";
 import { providersPage } from "#/components/settings/providers/Providers.tsx";
@@ -120,7 +121,7 @@ const GROUPS: ReadonlyArray<Group<OwnPages> & { readonly of?: SettingsGroup }> =
       alone(skillsPage),
     ],
   },
-  { title: "Access", of: "access", pages: [zonesPage, permissionsPage, keychainPage].map(alone) },
+  { title: "Access", of: "access", pages: [zonesPage, presetsPage, permissionsPage, keychainPage].map(alone) },
   PLUGINS,
   {
     title: "Loft",
@@ -285,6 +286,24 @@ export function settingsPages(
       isListed ? [] : [{ ...page, under: { name: "plugins", title: "All plugins" } }],
     ),
   };
+}
+
+/** Only the parts a preset can set. No global or service management alongside the choices. */
+export function forPreset({ groups: all }: SettingsPages): SettingsPages {
+  const groups = all.flatMap((group) => {
+    const pages = group.pages.filter(isByPlace).map((page) =>
+      page.name === appearancePage.name
+        ? pageOf(alone(glancePage))
+        : {
+            name: page.name,
+            title: page.title,
+            icon: page.icon,
+            parts: page.parts.filter((part) => part.page.isByPlace),
+          },
+    );
+    return pages.length === 0 ? [] : [{ ...group, pages }];
+  });
+  return { groups, pages: groups.flatMap(({ pages }) => pages), bare: [] };
 }
 
 const FOR_KEYBOARDS = new Set<SettingsPageId>([shortcutsPage.name]);
