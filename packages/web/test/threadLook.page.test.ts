@@ -200,6 +200,6 @@ it("suppresses adjacent command outcome echoes while keeping non-adjacent outcom
   expect(app.count("Worked for")).toBe(0);
   expect(app.count("Failed · Move refresh to typed CI and check types")).toBe(1);
   expect(app.count("Expose typed pin errors and recheck workspace types")).toBe(1);
-  expect(app.count("Expose typed pin errors and recheck workspace types · done")).toBe(0);
-  expect(app.count("Run integration suite · done")).toBe(1);
+  expect(app.count("Done · Expose typed pin errors and recheck workspace types")).toBe(0);
+  expect(app.count("Done · Run integration suite")).toBe(1);
 });
