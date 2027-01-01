@@ -82,6 +82,15 @@ export const makeSubscriptionStore = Effect.fn("makeSubscriptionStore")(function
         asKept(kept(sql`s.id = ${uuid(id)} AND ${isThere(sql, sql`t.project_id`)}`)),
         ([subscription]) => subscription,
       ),
+    lockProject: ({ threadId, projectId }) =>
+      Effect.map(
+        sql`
+          SELECT 1 FROM projects p JOIN threads t ON t.project_id = p.id
+          WHERE t.id = ${uuid(threadId)} AND p.id = ${uuid(projectId)} AND p.deleted_at IS NULL
+          FOR SHARE OF p
+        `,
+        (found) => found.length > 0,
+      ),
     ofHook: (key) =>
       Effect.map(
         asKept(kept(sql`s.hook_key = ${uuid(key)} AND ${isThere(sql, sql`t.project_id`)}`)),

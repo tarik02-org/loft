@@ -1,5 +1,5 @@
 import { passingOver } from "@loft/database/statements";
-import { ask } from "@loft/database/Store";
+import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { McpServerName } from "@loft/domain/McpServer";
 import type { SubscriptionId } from "@loft/domain/Subscription";
 import type { McpEvent } from "@loft/mcp/McpEvents";
@@ -7,6 +7,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import { flow } from "effect/Function";
 import * as Option from "effect/Option";
 
 import { joined } from "../history/Mark.ts";
@@ -38,6 +39,17 @@ export const makeWatching = Effect.fn("makeWatching")(function* ({ subscriptions
   const store = yield* SubscriptionStore;
   const servers = yield* McpServers;
   const putAway = yield* PutAway;
+  const inTransaction = flow(yield* makeAtomically, orDieAway);
+
+  const refuseIfOver = Effect.fnUntraced(function* (subscription: Kept) {
+    // Deleting the subscriber's project can hide the subject too. Check again with the subscriber's project locked.
+    if (!(yield* store.lockProject(subscription)) || !(yield* subjects.isOver(subscription))) {
+      return false;
+    }
+    const reason = "What it was about was deleted, or is in a zone now that this thread cannot reach.";
+    yield* subscriptions.ended(subscription, { reason: "refused", detail: reason, told: reason });
+    return true;
+  }, inTransaction);
 
   const reachableFor = ({ projectId, threadId }: Pick<Kept, "projectId" | "threadId">) =>
     // What a project that is gone uses.
@@ -49,9 +61,9 @@ export const makeWatching = Effect.fn("makeWatching")(function* ({ subscriptions
       if (!(yield* subjects.isOver(subscription))) {
         return true;
       }
-      const reason = "What it was about was deleted, or is in a zone now that this thread cannot reach.";
-      yield* subscriptions.ended(subscription, { reason: "refused", detail: reason, told: reason });
-      yield* announce;
+      if (yield* refuseIfOver(subscription)) {
+        yield* announce;
+      }
       return false;
     }
     const isServer = ({ name }: { readonly name: McpServerName }) => name === subscription.server;
