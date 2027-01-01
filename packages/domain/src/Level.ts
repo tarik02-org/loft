@@ -128,7 +128,13 @@ export function linesWithRule(
   things: ReadonlyArray<Thing>,
   word: "allow" | "never",
 ): ReadonlyArray<Line> {
-  const keepAsking = source.id === "colleague" && !things.some((thing) => Equal.equals(thing, FREE_SANDBOXES.thing));
+  const keepAsking =
+    source.id === "colleague" &&
+    !things.some(
+      (thing) =>
+        Equal.equals(thing, FREE_SANDBOXES.thing) ||
+        (thing._tag === "Own" && thing.what === "bring" && thing.target === undefined),
+    );
   return [
     ...source.lines,
     ...(keepAsking ? [{ thing: FREE_SANDBOXES.thing, word: "ask" } as const] : []),
