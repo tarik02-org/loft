@@ -89,6 +89,8 @@ pub trait Library: Send + Sync + 'static {
     /// As a computer is shut down.
     fn stop(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
     fn destroy(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
+    /// Writes a file inside a running machine as its guest agent.
+    fn write_file(&self, name: &str, path: &str, content: &[u8]) -> impl Future<Output = Result<()>> + Send;
 }
 
 pub fn missing(what: impl ToString) -> Problem {
@@ -356,5 +358,15 @@ impl Library for Microsandbox {
             ..DestroyOptions::default()
         };
         machine.destroy_with(at_once).await.map_err(refused)
+    }
+
+    async fn write_file(&self, name: &str, path: &str, content: &[u8]) -> Result<()> {
+        Sandbox::get(name)
+            .await
+            .map_err(refused)?
+            .fs()
+            .write(path, content)
+            .await
+            .map_err(refused)
     }
 }
