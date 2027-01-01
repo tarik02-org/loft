@@ -49,6 +49,7 @@ const LAST_ANSWERS = Duration.seconds(20);
 class DidNotStart extends Schema.TaggedError<DidNotStart>()("DidNotStart", {
   /** Whether it only needs the server before it gone. */
   isNotAlone: Schema.Boolean,
+  cause: Schema.Defect(),
 }) {
   override readonly [Runtime.errorReported] = false;
   override readonly [Runtime.errorExitCode] = this.isNotAlone ? NOT_ALONE : 1;
@@ -124,7 +125,7 @@ const serve = Effect.fnUntraced(function* (
         : Effect.logFatal("Loft did not start", cause),
     ),
     Effect.withSpan("server start"),
-    Effect.catchCause((cause) => Effect.fail(new DidNotStart({ isNotAlone: startsLater(cause) }))),
+    Effect.catchCause((cause) => Effect.fail(new DidNotStart({ isNotAlone: startsLater(cause), cause }))),
   );
   http.begin();
   const isHere = yield* isOnOwnComputer;
@@ -167,7 +168,7 @@ Effect.gen(function* () {
     runner: Config.option(Config.Port("LOFT_CLUSTER_PORT")),
   }).pipe(
     Effect.tapCause((cause) => Effect.logFatal("Loft did not start", cause)),
-    Effect.catchTag("ConfigError", () => Effect.fail(new DidNotStart({ isNotAlone: false }))),
+    Effect.catchTag("ConfigError", (cause) => Effect.fail(new DidNotStart({ isNotAlone: false, cause }))),
   );
 
   if (Option.isNone(runner)) {
@@ -198,12 +199,9 @@ Effect.gen(function* () {
   );
 
   const start = yield* Effect.context<Effect.Services<typeof active>>();
-  return yield* Ownership.run(
-    runner.value,
-    Effect.provideContext(active, start),
-    (resolve) => Ingress.listen(host, port, resolve).pipe(Effect.andThen(Effect.never), Effect.scoped),
-    path,
-  ).pipe(Effect.provide(PgClient.layer(postgresOptions(url))));
+  return yield* Ownership.run(runner.value, Effect.provideContext(active, start), { host, port }, path).pipe(
+    Effect.provide(PgClient.layer(postgresOptions(url))),
+  );
 }).pipe(
   Effect.provide(
     Layer.provideMerge(

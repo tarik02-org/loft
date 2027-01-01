@@ -2,10 +2,12 @@ import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 
@@ -66,6 +68,18 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
       expect(yield* exchange(port, request)).toEqual(Buffer.from([128, 17, 255, 0]));
     }),
   );
+
+  it.effect("reports a failed owner lookup with its cause, not as a handoff", () => {
+    const failure = new Cause.TimeoutError();
+    const failures: unknown[] = [];
+    const logger = Logger.make(({ cause }) => failures.push(Cause.squash(cause)));
+    return Effect.gen(function* () {
+      const port = yield* freePort;
+      yield* listen(host, port, Effect.fail(failure));
+      expect(yield* exchange(port, Buffer.alloc(0))).toHaveLength(0);
+      expect(failures).toEqual([failure]);
+    }).pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
+  });
 
   it.effect("interrupts a pending lookup, closes its caller and releases the port", () =>
     Effect.gen(function* () {

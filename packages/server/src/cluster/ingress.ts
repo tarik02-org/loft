@@ -13,29 +13,25 @@ const copy = Effect.fnUntraced(function* (from: Socket.Reader, to: Socket.Socket
   );
 }, Effect.scoped);
 
-export const listen = Effect.fn("ClusterIngress.listen")(function* (
+export const listen = Effect.fn("ClusterIngress.listen")(function* <E>(
   host: string,
   port: number,
-  resolve: Effect.Effect<string | undefined>,
+  resolve: Effect.Effect<string | undefined, E>,
 ) {
   const server = yield* NodeSocketServer.make({ host, port, allowHalfOpen: true });
-  const forward = Effect.fnUntraced(
-    function* (client: Socket.Socket) {
-      const request = yield* client.reader;
-      const path = yield* resolve;
-      if (path === undefined) {
-        return;
-      }
+  const forward = Effect.fnUntraced(function* (client: Socket.Socket) {
+    const request = yield* client.reader;
+    const path = yield* resolve;
+    if (path === undefined) {
+      return;
+    }
 
-      const owner = yield* NodeSocket.makeNet({ path, allowHalfOpen: true });
-      const response = yield* owner.reader;
-      yield* Effect.all([copy(request, owner), copy(response, client)], { concurrency: "unbounded" });
-    },
-    Effect.scoped,
-    Effect.ignore(),
-  );
+    const owner = yield* NodeSocket.makeNet({ path, allowHalfOpen: true });
+    const response = yield* owner.reader;
+    yield* Effect.all([copy(request, owner), copy(response, client)], { concurrency: "unbounded" });
+  }, Effect.scoped);
 
-  yield* Effect.forkScoped(server.run(forward));
+  return yield* Effect.forkScoped(server.run(forward));
 });
 
 /** A shard can move while a process is suspended. Linux holds this abstract address until close or process death. */

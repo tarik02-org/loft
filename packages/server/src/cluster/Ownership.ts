@@ -8,17 +8,20 @@ import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
+import { listen } from "./ingress.ts";
+
 const Owner = Entity.make("LoftOwner", [Rpc.make("resolve", { success: Schema.UndefinedOr(Schema.String) })]);
 
-export const run = Effect.fn("Ownership.run")(function* <E, E2>(
+export const run = Effect.fn("Ownership.run")(function* <E>(
   port: number,
   serve: Effect.Effect<never, E>,
-  ingress: (resolve: Effect.Effect<string | undefined>) => Effect.Effect<never, E2>,
+  ingress: { readonly host: string; readonly port: number },
   path: string,
 ) {
   const address = Option.some(new RunnerAddress.RunnerAddress({ host: "127.0.0.1", port }));
@@ -63,13 +66,8 @@ export const run = Effect.fn("Ownership.run")(function* <E, E2>(
     yield* sharding.registerSingleton("LoftServer", active);
 
     const client = yield* Owner.client;
-    const resolve = client("server")
-      .resolve()
-      .pipe(
-        Effect.timeout("3 seconds"),
-        Effect.orElseSucceed(() => undefined),
-      );
-
-    return yield* Effect.raceFirst(ingress(resolve), Deferred.await(failed));
+    const resolve = client("server").resolve().pipe(Effect.timeout("3 seconds"));
+    const serving = yield* listen(ingress.host, ingress.port, resolve);
+    return yield* Effect.raceFirst(Fiber.join(serving), Deferred.await(failed));
   }).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(owner, cluster)));
 });
