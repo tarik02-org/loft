@@ -630,7 +630,7 @@ layer(
 
         const waking = "перевір-рівень-води-зараз";
         const answer = yield* ask(id, waking);
-        const inline = (yield* beginning(id)) ?? "";
+        const inline = yield* beginning(id);
         const saved = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, firstFile));
 
         expect(new TextEncoder().encode(inline).length).toBeLessThanOrEqual(24 * 1024);

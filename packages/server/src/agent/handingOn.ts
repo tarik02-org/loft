@@ -3,7 +3,7 @@ import type { Citation } from "@loft/domain/Citation";
 import { parseMentionLink, renderMention } from "@loft/domain/Mention";
 import { mimeTypeOf } from "@loft/domain/mimeType";
 import { fragmentId, parseFragmentId, parseMessagePlace } from "@loft/domain/Reference";
-import * as Thread from "@loft/domain/Thread";
+import type * as Thread from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as ByteSource from "@loft/utils/ByteSource";
 import * as Excerpt from "@loft/utils/Excerpt";

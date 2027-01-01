@@ -54,7 +54,7 @@ export function makeSearched(given: Pick<ItemText, "text" | "isMarkdown">) {
             shown === undefined ? { start, end } : { start: shown.starts[start] ?? 0, end: shown.ends[end - 1] ?? 0 },
           );
           const prefix = shown === undefined ? text.slice(0, range.start) : shown.text.slice(0, start);
-          return { ...range, atStart: BEFORE.test(prefix) };
+          return { start: range.start, end: range.end, atStart: BEFORE.test(prefix) };
         });
       }
     }

@@ -405,8 +405,8 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       )(itemsOf(asker.id));
       expect(before).toBeGreaterThanOrEqual(0);
       const sentBefore = (yield* itemsOf(target.id)).length;
-      const tell = (message: string, forward: ReadonlyArray<string>) =>
-        call("tell_thread", { thread: linkTo(target.id), message, forward, wait: false });
+      const tell = (message: string, forwards: ReadonlyArray<string>) =>
+        call("tell_thread", { thread: linkTo(target.id), message, forward: forwards, wait: false });
       const byWords = resultOf(yield* say(asker.id, tell("By words", [`${finding}…`])));
       const byNumbered = resultOf(yield* say(asker.id, tell("By numbered", [`1. ${finding}…`])));
       const notBeginning = resultOf(yield* say(asker.id, tell("Not first", ["Second finding…"])));

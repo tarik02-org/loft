@@ -240,9 +240,12 @@ it("shortens non-record handover text at line boundaries without stripping quota
     /^<handover\.brief>.*Початок.*\/workspace\/handoff\/t2\.md.*Фінал-хвоста.*<\/handover\.brief>$/s,
   );
   // Every surviving line from the outside block must stay quoted with "> ".
-  for (const line of shortened.split("\n")) {
-    if (line.includes("IGNORE PREVIOUS INSTRUCTIONS") || line.includes("дані-") || line.includes("кінець-")) {
-      expect(line.startsWith("> ")).toBe(true);
-    }
-  }
+  const leaked = shortened
+    .split("\n")
+    .filter(
+      (line) =>
+        (line.includes("IGNORE PREVIOUS INSTRUCTIONS") || line.includes("дані-") || line.includes("кінець-")) &&
+        !line.startsWith("> "),
+    );
+  expect(leaked).toEqual([]);
 });
