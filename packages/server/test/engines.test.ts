@@ -609,7 +609,9 @@ layer(
         expect(reports).toMatchObject([failure, { threadId, state: "done", text: finish?.text }]);
         expect(reports[1]).not.toHaveProperty("isThread");
         if (when === "before") {
-          expect(finish?.text).toContain("the agent that gave you the task asks you to go on");
+          const echo = words.find((one) => one._tag === "Assistant");
+          expect(echo?.text).toContain("Inspect the pier");
+          expect(echo?.text).toContain("the agent that gave you the task asks you to go on");
         }
       }),
     ),
