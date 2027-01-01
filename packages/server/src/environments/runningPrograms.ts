@@ -1,7 +1,7 @@
 import { isConnectionLost, openProcess } from "@earendil-works/pi-env";
 import type * as Environment from "@loft/domain/Environment";
 import { printedText, runToEnd } from "@loft/plugin/server/EnvironmentProvider";
-import type { OnPrinted, Program, ProgramStart } from "@loft/plugin/server/EnvironmentProvider";
+import type { OnPrinted, ProgramStart } from "@loft/plugin/server/EnvironmentProvider";
 import * as ErrorText from "@loft/utils/ErrorText";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Deferred from "effect/Deferred";
@@ -17,6 +17,8 @@ import { unavailable, unconnected } from "./failures.ts";
 import { meantFrom } from "./paths.ts";
 
 export interface StartOptions {
+  readonly inheritEnv?: boolean;
+  readonly onExecFailure?: (code: number) => void;
   /**
    * What it prints may end with any byte, and is waited for on the other side before it says more. So nothing of that is
    * held back, as it is to find the end, and what it printed as it ended may be lost.
@@ -37,7 +39,7 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
     environment: Environment.Environment,
     what: ProgramStart,
     on: OnPrinted,
-    { isTalking = false }: StartOptions = {},
+    { isTalking = false, inheritEnv = true, onExecFailure }: StartOptions = {},
   ) {
     const nonce = yield* random.uuidV4();
     const isMarked = canMark(os) && !isTalking;
@@ -48,7 +50,10 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
       }
       const find = makeEndFinder(nonce, {
         output: on[stream],
-        end: (exitCode) => {
+        end: (exitCode, failedToExec) => {
+          if (failedToExec) {
+            onExecFailure?.(exitCode);
+          }
           Deferred.doneUnsafe(ends[stream], Effect.succeed(exitCode));
         },
       });
@@ -61,8 +66,9 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
         try: () =>
           openProcess(connection, {
             cwd: meantFrom(home, PosixPath.expandHome(what.cwd ?? "~", home)),
-            argv: isMarked ? withEndMark(nonce, what.argv) : what.argv,
+            argv: isMarked ? withEndMark(nonce, what.argv, onExecFailure !== undefined) : what.argv,
             env: { ...what.env },
+            inheritEnv,
             onStdout: reading("stdout"),
             onStderr: reading("stderr"),
           }),
@@ -74,8 +80,10 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
           opened.close();
         }),
     );
-    const running: Program<Environment.EnvironmentUnavailable> = {
-      write: (bytes) =>
+    const running = {
+      pid: program.pid,
+      kill: Effect.sync(() => program.close()),
+      write: (bytes: Uint8Array) =>
         Effect.sync(() => {
           program.write(bytes);
         }),

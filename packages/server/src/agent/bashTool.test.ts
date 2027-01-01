@@ -7,7 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "@effect/vitest";
 
-import { makeBashTool } from "./bashTool.ts";
+import { commandSlots, makeBashTool } from "./bashTool.ts";
 import type { Command, Place } from "./Places.ts";
 import { NOTHING_GIVEN } from "../credentials/given.ts";
 import type { Given } from "../credentials/given.ts";
@@ -49,7 +49,8 @@ it.live("asks for credentials once, and not again for a call that goes on after 
         }),
       (callId) => Effect.succeed(callId === "old"),
     );
-    const bash = yield* makeBashTool({
+    const bash = makeBashTool({
+      slots: yield* commandSlots,
       keep: (path) => Effect.succeed(`in ${path}`),
       placeOf: () => Effect.succeed(place),
       commitsFor: () => Effect.undefined,
@@ -88,7 +89,8 @@ it.live("runs so many commands at once and no more, and the rest as soon as one 
         return { output: "done\n", exitCode: 0 };
       }),
     );
-    const bash = yield* makeBashTool({
+    const bash = makeBashTool({
+      slots: yield* commandSlots,
       keep: (path) => Effect.succeed(`in ${path}`),
       placeOf: () => Effect.succeed(place),
       commitsFor: () => Effect.undefined,
@@ -120,7 +122,8 @@ it.effect("tells of no silence of a command that is meant to be silent, unless i
         ),
       ),
     );
-    const bash = yield* makeBashTool({
+    const bash = makeBashTool({
+      slots: yield* commandSlots,
       keep: (path) => Effect.succeed(`in ${path}`),
       placeOf: () => Effect.succeed(place),
       commitsFor: () => Effect.undefined,
@@ -159,7 +162,8 @@ it.effect("says what its agent has for a login that Git wants, where there is so
     yield* Effect.forEach(
       questions,
       Effect.fnUntraced(function* (question) {
-        const bash = yield* makeBashTool({
+        const bash = makeBashTool({
+          slots: yield* commandSlots,
           keep: (path) => Effect.succeed(`in ${path}`),
           placeOf: () => Effect.succeed(asking(question)),
           commitsFor: () => Effect.undefined,

@@ -1,3 +1,4 @@
+import type * as Semaphore from "effect/Semaphore";
 import * as Effect from "effect/Effect";
 import { WORKSPACE } from "@loft/domain/WorkspaceFile";
 import type * as Tool from "@loft/engine/Tool";
@@ -38,7 +39,7 @@ import { makeStopThread } from "./stopThread.ts";
 import { Subagents } from "./Subagents.ts";
 import { makeTellThread } from "./tellThread.ts";
 import { makeTerminalTools } from "./terminalTools.ts";
-import type { makeThreadCredentials } from "./threadCredentials.ts";
+import type { ThreadCredentials } from "./threadCredentials.ts";
 import type { makeThreadEquipment } from "./threadEquipment.ts";
 import type { makeThreadPlugins } from "./threadPlugins.ts";
 import { makeWhatToStart } from "./whatToStart.ts";
@@ -49,9 +50,10 @@ type Made<Make extends (...options: never) => Effect.Effect<unknown, unknown, un
 
 /** What a thread has besides, and its tools are made with. */
 interface ToolParts {
+  readonly slots: Semaphore.Semaphore;
   readonly thread: ThreadMeta;
   readonly scripts: Pick<Scripts, "tool">;
-  readonly credentials: Pick<Made<typeof makeThreadCredentials>, "commitsFor" | "give" | "lend" | "tools">;
+  readonly credentials: Pick<ThreadCredentials, "commitsFor" | "give" | "lend" | "tools">;
   readonly equipment: Pick<Made<typeof makeThreadEquipment>, "tool">;
   readonly folder: Pick<Made<typeof makeFolderTool>, "tool">;
   readonly plugins: Pick<Made<typeof makeThreadPlugins>, "insteadOfLogin" | "readMention">;
@@ -80,10 +82,11 @@ const alone = <E, R>(who: keyof typeof FOR, make: (parts: ToolParts) => Effect.E
  */
 const SOURCES = [
   alone("all", ({ scripts }) => Effect.succeed(scripts.tool)),
-  alone("all", ({ thread: { id, projectId }, credentials: { give, commitsFor }, plugins: { insteadOfLogin } }) =>
+  alone("all", ({ slots, thread: { id, projectId }, credentials: { give, commitsFor }, plugins: { insteadOfLogin } }) =>
     Effect.gen(function* () {
       const { named } = yield* Places;
-      return yield* makeBashTool({
+      return makeBashTool({
+        slots,
         placeOf: (at) => named(id, at),
         keep: yield* keepingIn(projectId),
         give,

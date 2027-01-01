@@ -17,6 +17,7 @@ import { Threads } from "../threads/Threads.ts";
 import { calledAs, Plugins } from "../plugins/Plugins.ts";
 import type { PluginOffer } from "../plugins/Plugins.ts";
 import { usesByHost } from "../terminals/gitLogins.ts";
+import type { CommandsForCall } from "./pluginCommands.ts";
 import { makeSending } from "./sending.ts";
 import { unlistedIn } from "./unlisted.ts";
 
@@ -33,6 +34,7 @@ export interface OfferedPlugin {
 export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
   { id: threadId, projectId, parent }: Pick<Thread.Thread, "id" | "projectId" | "parent">,
   refreshTools: Effect.Effect<void>,
+  commands: CommandsForCall,
 ) {
   const access = yield* Access;
   const calls = yield* SentCalls;
@@ -61,7 +63,7 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
     yield* mustBeUsed(plugin, name);
     const { asks, shows } = tool;
     const mayRepeat = tool.category === "read" || tool.mayRepeat === true;
-    const { input, letter } = yield* sending.begin(call, given, {
+    const { input, letter, state } = yield* sending.begin(call, given, {
       target: `${set}/${tool.name}`,
       category: tool.category,
       mayBeUsual: tool.mayBeUsual,
@@ -78,7 +80,10 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
       yield* yield* Tool.CallNeedsEnd;
     }
     yield* calls.sent(id);
-    const output = yield* Effect.provideService(tool.run(input, { ...call, letter }), Caller, calling);
+    const output = yield* Effect.provideService(tool.run(input, { ...call, letter }), Caller, {
+      ...calling,
+      commands: commands(id, call, mayRepeat, state.isLost),
+    });
     yield* sending.answered(call, Tool.outputOf(output).text);
     return output;
   });

@@ -45,6 +45,78 @@ Agents call it `launches__read`. [Policies](../guide/permissions.md#policies) kn
 | `insteadOfLogin`, in `Tools.add`    | hosts on which your tools stand in for a Git login, and which to use there                              |
 | `knownAs`                           | a name without the plugin's ID, such as `schedule`                                                      |
 
+### Run a program in the calling thread
+
+Inside `PluginTool.run`, get an Effect `ChildProcessSpawner` for an attached environment. Leave out `at` for the main or only one. `cwd` starts at the same folder as `bash`. Neither `workspace` nor Loft's own server stands in for a missing environment.
+
+```ts
+import * as Tool from "@loft/engine/Tool";
+import { Commands } from "@loft/plugin/server/Commands";
+import * as PluginTool from "@loft/plugin/server/PluginTool";
+import * as Effect from "effect/Effect";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as Schema from "effect/Schema";
+
+const status = PluginTool.make({
+  name: "status",
+  category: "read",
+  description: "Show the first twenty changes in a Git checkout.",
+  input: Schema.Struct({ at: Schema.optionalKey(Schema.String), cwd: Schema.optionalKey(Schema.String) }),
+  run: Effect.fnUntraced(function* ({ at, cwd }) {
+    const commands = yield* Commands;
+    const spawner = yield* commands.spawner({ at });
+    const changes = ChildProcess.make("git", ["status", "--short"], { cwd }).pipe(
+      ChildProcess.pipeTo(ChildProcess.make("head", ["-20"])),
+    );
+    return yield* spawner.string(changes).pipe(Effect.mapError(Tool.toFailure));
+  }),
+});
+```
+
+**Streams.** `spawner.spawn(command)` gives a handle in your scope. You can also yield the command itself. For instance, inside `run`, with `Stream` from `effect/Stream` and `ChildProcessSpawner` from `effect/process/ChildProcessSpawner`:
+
+```ts
+const count = Effect.fnUntraced(function* () {
+  const spawner = yield* (yield* Commands).spawner();
+  const command = ChildProcess.make("wc", ["-c"], { stderr: "ignore" });
+  return yield* Effect.gen(function* () {
+    const process = yield* command;
+    yield* Stream.run(Stream.make(new TextEncoder().encode("hello")), process.stdin);
+    const text = yield* Stream.mkString(Stream.decodeText(process.stdout));
+    return `${yield* process.exitCode}: ${text.trim()}`;
+  }).pipe(Effect.provideService(ChildProcessSpawner, spawner), Effect.scoped, Effect.mapError(Tool.toFailure));
+});
+```
+
+- Use `streamLines` or `streamString` for long output. With a handle, read both pipes as the program runs, or ignore unused output. The daemon pushes output without waiting for the reader. A backlog over 128 chunks or 8 MiB per pipe fails the process with `WouldBlock` rather than silently dropping bytes. The daemon acknowledges queueing input, not reading it. Each stdin, including a pipeline link, therefore accepts at most 8 MiB or 8192 nonempty writes **in total**. Exceeding either limit fails with `WouldBlock`. For larger transfers, use files or a pipeline inside an explicit shell on the environment. Closing the scope, also on `Effect.timeout` or cancellation, stops its process groups. They don't survive a disconnect.
+- `stdin` accepts a byte stream, `stdout` and `stderr` accept sinks. Pipe `stdout`, `stderr` or `all` to `stdin`. `env` replaces the environment's variables unless `extendEnv: true`. Pass literal arguments; to run a script, name the shell explicitly, as in `ChildProcess.make("bash", ["-c", "git status | head -20"])`.
+- `pid` is the remote process ID reported by the daemon, which can be a wrapper. Use `exitCode` and `kill()`; the transport can't report signals or implement `exitStatus`, individual signals, `unref`, detached processes, host descriptors or additional file descriptors.
+- Loft checks the whole pipeline separately from the tool, even for a `read` tool. Give credential names with `{ at, credentials: { TOKEN: "loft/token" } }`. They apply to every stage and are masked in plugin-visible output, not on private pipes between programs. A live pipe masks possible secret prefixes at chunk boundaries too, so it can return a prompt without waiting for more bytes. When Loft needs an OS sandbox, both APIs reject environment overrides, including credentials, to protect the sandbox launcher. Never put secrets in `env`, arguments or scripts: those are shown for approval. `Redacted` values and signing keys aren't accepted here.
+
+**A command that survives a restart.** Use a kept terminal instead of a scoped process. The thread and call ID identify one operation. Loft runs the tool again, so do no other work that can't be repeated. Each codemode subcall has its own call ID. Use the same command, credentials, timeout, folder and environment on re-entry. A different operation or environment is refused.
+
+Loft guarantees **at most one launch attempt**, not exactly one execution. It records the attempt before sending it. After restart it uses the stored terminal ID or looks for the launch tag in that environment. If another server has already claimed the launch, a new follower checks for the ID or tag for up to five seconds, or until the original deadline if sooner. If neither appears, Loft reports uncertainty instead of trying again. A late reply triggers a best-effort stop, but the command may still be running. That includes a crash after claiming the launch but before sending it. Check the result before starting a new call. A completed call returns its stored result. `timeoutSeconds` keeps its original deadline across restarts; it cannot stop a disconnected environment while Loft is down.
+
+```ts
+const build = PluginTool.make({
+  name: "build",
+  category: "write",
+  mayRepeat: true,
+  leavable: true,
+  description: "Build the project.",
+  input: Schema.Struct({ at: Schema.optionalKey(Schema.String) }),
+  run: Effect.fnUntraced(function* ({ at }) {
+    const commands = yield* Commands;
+    const result = yield* commands.startOrAttach(ChildProcess.make("pnpm", ["build"]), { at });
+    return `Exit ${result.exitCode}\n${result.output}`;
+  }),
+});
+```
+
+Set `leavable: true` for long builds. Otherwise the ordinary 11-minute tool limit still applies even with a longer command timeout.
+
+The terminal streams to the call and returns the end of its combined output, not separate pipes. It takes one program with literal arguments and optional `cwd`, run through Bash. Pass `credentials` or `timeoutSeconds` beside `at`. Pipelines, live streams, sinks and other process options are refused before launch.
+
 ### When the category says too little
 
 A tool can say itself what a call is about to do. It is then decided target by target, and the person is asked once about all that's left:
