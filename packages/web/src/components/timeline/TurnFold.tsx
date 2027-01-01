@@ -20,6 +20,7 @@ interface TurnHeaderProps {
   readonly rest: Rest | undefined;
   readonly expanded: boolean;
   readonly isBelow: boolean;
+  readonly compact?: boolean | undefined;
   readonly children: ReactNode;
   readonly trailing?: ReactNode;
 }
@@ -69,13 +70,13 @@ function RestButton({
 }
 
 /** Over a turn or under it, for all of it. */
-function TurnHeader({ folds, rest, expanded, isBelow, children, trailing }: TurnHeaderProps) {
+function TurnHeader({ folds, rest, expanded, isBelow, compact, children, trailing }: TurnHeaderProps) {
   const { toggle } = useContext(TimelineContext).open;
   return (
     <div
       className={cn(
         "group/timeline-row border-border/60 pe-0.5",
-        isBelow ? "border-t pt-2 pb-1" : "border-b pt-1 pb-2",
+        compact ? "py-0.5" : isBelow ? "border-t pt-2 pb-1" : "border-b pt-1 pb-2",
       )}
     >
       <div className="relative flex items-center gap-1">
@@ -155,6 +156,7 @@ export const TurnFold = ({ row }: { readonly row: RowOf<"turn-fold"> }) => (
     rest={row.rest}
     expanded={row.expanded}
     isBelow={row.place === "below"}
+    compact={row.compact}
     trailing={<RowTimestamp at={row.at} className="ms-auto" />}
   >
     <span>
