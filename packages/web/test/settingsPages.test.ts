@@ -173,6 +173,7 @@ const load = async () => {
     { queryClient },
     { pageFor, settingsPages },
     { PageParts },
+    { EditingPlace },
     { ProjectDialogs },
     { listedPages, SettingsEntries },
     { CommandsRunning },
@@ -182,6 +183,7 @@ const load = async () => {
     import("@loft/client/connection/client"),
     import("../src/components/settings/pages.ts"),
     import("../src/components/frame/PageParts.tsx"),
+    import("../src/components/settings/place.tsx"),
     import("../src/components/projects/ProjectDialogs.tsx"),
     import("../src/components/settings/SettingsEntries.tsx"),
     import("../src/components/commands/CommandsRunning.tsx"),
@@ -203,7 +205,11 @@ const load = async () => {
   const InLoft = ({ children }: { readonly children?: React.ReactNode }) =>
     createElement(LoftProvider, { ...loft, projects: useProjects(), zones: useZones() }, children);
   const draw = async (children: React.ReactNode): Promise<string> => {
-    const app = createElement(CommandsRunning, null, createElement(ProjectDialogs, null, children));
+    const app = createElement(
+      CommandsRunning,
+      null,
+      createElement(ProjectDialogs, null, createElement(EditingPlace, { value: undefined, children })),
+    );
     const inLoft = createElement(InLoft, null, app);
     const page = createElement(
       ViewsContext,
