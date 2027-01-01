@@ -1,6 +1,8 @@
 import { freeAt, roomFor } from "@loft/ui/titleBar";
 import { describe, expect, it } from "vite-plus/test";
 
+import titleBarCss from "@loft/ui/title-bar.css?raw";
+
 import manifestRaw from "../public/manifest.webmanifest?raw";
 
 // A window of 1000 pixels. Its buttons are 140 wide at the end on Windows and Linux, and 80 at the start on a Mac.
@@ -14,6 +16,13 @@ describe("web app manifest", () => {
       display: "standalone",
       display_override: ["window-controls-overlay", "standalone"],
     });
+  });
+
+  it("defines CSS env(titlebar-area-*) fallbacks and avoids double-insetting narrow settings dialogs", () => {
+    expect(titleBarCss).toContain("@media (display-mode: window-controls-overlay)");
+    expect(titleBarCss).toContain("env(titlebar-area-height, 0px)");
+    expect(titleBarCss).toContain("env(titlebar-area-x, 0px)");
+    expect(titleBarCss).toContain(':root[data-title-bar] [data-slot="dialog-viewport"]:has(> [data-by-address])');
   });
 });
 

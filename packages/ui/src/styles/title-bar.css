@@ -85,3 +85,10 @@
   -webkit-app-region: initial;
   app-region: initial;
 }
+
+/* Narrow full-screen settings already clear the overlay through `--safe-top`. */
+@media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+  :root[data-title-bar] [data-slot="dialog-viewport"]:has(> [data-by-address]) {
+    padding-top: 0;
+  }
+}
