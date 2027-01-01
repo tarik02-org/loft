@@ -6,8 +6,8 @@ actionlint = "1.7.12"
 # Some tests open files with it.
 sops = "3.13.3"
 # The version that Loft brings to hosts: `plugins/opencode/src/server/builds.ts`.
-"github:anomalyco/opencode" = "2.6.7"
+"github:anomalyco/opencode" = "2.7.0"
 # So is this one, by `plugins/antigravity/src/server/builds.ts`.
-"http:antigravity" = { version = "1.6.4", platforms = { linux-x64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-x64/cli_linux_x64.tar.gz", checksum = "sha512:ec5844c3130cd78b9ccdb10ec9bf6f6ec960933b4cc3efe7c23c6a80b4635591d2a4b3cc9d8e25c5afe0b60adddca3452cbea67112bade42f09240ad5e1d3272" }, linux-arm64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-arm/cli_linux_arm64.tar.gz", checksum = "sha512:4ccca64dd7eb8aafcc0513350f4d7f3b46c71c2a71751eca329a0c492b4c59fe627d9e741786dcba0fb02c70143747392eb1380573ce0629690868afee409265" } } }
+"http:antigravity" = { version = "1.6.7", platforms = { linux-x64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.7-6098544143237120/linux-x64/cli_linux_x64.tar.gz", checksum = "sha512:2de21550d8eebf98b21e7c5bbb430dadece3dc66a1ae021cab3feeab2fe42b76fc5729f446f4d7158f645225034b78465dcbdbcda4b7cab20500744de58fba6b" }, linux-arm64 = { url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.7-6098544143237120/linux-arm/cli_linux_arm64.tar.gz", checksum = "sha512:07912ba513449f8804faf28dccf258482a104121f1c661f517f61dba1518533abcccef3451ef7b0463648a7260745ef2f088964a1c2de82d9727aacbab57eddd" } } }
 # `rcodesign`, which signs the desktop app for Macs.
 "github:indygreg/apple-platform-rs" = { version = "0.29.0", version_prefix = "apple-codesign/" }
