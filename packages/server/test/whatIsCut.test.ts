@@ -79,11 +79,11 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
   it.effect("shows the last items of a long thread whole, and says where what was before begins", () =>
     Effect.gen(function* () {
-      const { id } = yield* thread([]);
+      const { id, projectId } = yield* thread([]);
       for (const name of ["first", "second", "third", "fourth"]) {
         yield* say(id, `= ${`${name} `.repeat(1500)}`);
       }
-      const other = yield* thread([]);
+      const other = yield* thread([], projectId);
       const text = yield* answerTo(other.id, "read_mention", { link: `loft:thread/${id}` });
       const [, position] = /\[Only the end is shown\. `read_thread` at (\d+) has what was before/.exec(text) ?? [];
       expect(text).toContain("fourth");

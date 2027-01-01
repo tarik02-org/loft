@@ -119,13 +119,15 @@ export const makeSubscriptions = Effect.fn("makeSubscriptions")(function* () {
     ended: own.ended,
     subscribe: yield* makeSubscribing({ news, subjects, usableFor }),
     change: Effect.fn("Subscriptions.change")(function* (id, changed, callId) {
-      const { threadId, ceiling } = yield* one(id);
+      const { threadId, ceiling, server, callId: madeBy } = yield* one(id);
       if (changed.at !== undefined && changed.at <= (yield* Clock.currentTimeMillis)) {
         return yield* invalid("The time it should end at has passed");
       }
       const both = joined([ceiling, yield* ask(marks.of({ threadId, callId }))]);
       if (!(yield* ask(store.change(id, { ...changed, ceiling: both })))) {
-        return yield* invalid("It is over");
+        return yield* invalid(
+          server === LOFT && madeBy === null ? "It is over, or only the person may extend it." : "It is over",
+        );
       }
       yield* haveChanged;
       return (yield* ask(store.shown(id))) ?? (yield* new NotFound({ entity: "Subscription", id }));

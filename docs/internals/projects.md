@@ -54,7 +54,7 @@ A tree of projects is in one zone, because everything in it talks to each other:
 
 ## Moving
 
-`projects.previewMove` lists everything that would come and go: instructions, policies, models, memories, credentials. The app shows it before anything happens.
+`projects.previewMove` lists everything that would come and go: instructions, policies, models, memories, credentials. The app adds the change in default thread visibility by comparing `inFamily` in the current and proposed project trees. Dragging to another parent also opens this preview. It is advisory: another move can intervene. Agent tools check the actual placement.
 
 Moving to another zone is refused while the project has a sandbox or something attached that isn't in the new zone. Memories stay behind in the old zone, because that is where they were learned. [Credentials of the project](credentials.md#for-one-project) go along.
 

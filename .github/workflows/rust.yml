@@ -90,7 +90,7 @@ jobs:
           packages: --ignore-scripts --filter @loft/server
 
       - name: Keep what is compiled
-        uses: jdx/mr-boxington-action@07f898513763cc2e72480bbaf7f85ba651ebfc95 # v1.9.0
+        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
           working-directory: crates
           cache-key: rust-${{ matrix.system }}-${{ github.sha }}

@@ -122,7 +122,7 @@ const recover = Effect.fn("recover")(function* ({ turn, session, tools, isStoppe
           content._tag === "Report" ||
           content._tag === "Outcome" ||
           (content._tag === "Wake" && content.happenings.length > 0))
-          ? [renderMessage(content, { boundary: boundaryOf(messageId), paths: new Map() })]
+          ? [renderMessage(content, { boundary: boundaryOf(messageId), inbox: messageId, paths: new Map() })]
           : [],
       ),
     },

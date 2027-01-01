@@ -2,17 +2,25 @@
 import { ask } from "@loft/database/Store";
 import type { ProjectId } from "@loft/domain/Project";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, layer } from "@effect/vitest";
 import { now } from "@loft/database/time";
 
 import { deleteProject } from "../src/actions/deleteProject.ts";
 import { forgetDeleted } from "../src/actions/ForgetDeletedLive.ts";
+import { makeOwnSubjects } from "../src/events/ownEvents.ts";
+import { makeSubscriptionChanges } from "../src/events/subscriptionChanges.ts";
+import { makeSubscriptionNews } from "../src/events/subscriptionNews.ts";
+import { makeWatching } from "../src/events/watching.ts";
 import { Subscriptions } from "../src/events/Subscriptions.ts";
+import { SubscriptionStoreLive } from "../src/events/SubscriptionStoreLive.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
+import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Search } from "../src/search/Search.ts";
 import { Threads } from "../src/threads/Threads.ts";
+import { HappeningStoreLive } from "../src/threads/HappeningStoreLive.ts";
 import { Waiting } from "../src/threads/Waiting.ts";
 import { environment, say, start, thread, unasked, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
@@ -78,13 +86,23 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a deleted
       `;
       const listed = Effect.map(subscriptions.list, (all) => all.filter(({ threadId }) => threadId === id));
       const before = yield* listed;
-      yield* deleteProject(projectId);
+      const subjects = yield* makeOwnSubjects();
+      const watcher = yield* makeWatching({
+        subscriptions: yield* makeSubscriptionChanges(),
+        news: yield* makeSubscriptionNews,
+        subjects: {
+          // Delete after the sweep has selected the subscription, just before it looks up the subject.
+          isOver: (subscription) =>
+            Effect.andThen(Effect.orDie(projects.setAside([projectId])), subjects.isOver(subscription)),
+        },
+      });
+      yield* watcher.sweep;
       const meanwhile = yield* listed;
       yield* projects.restore(projectId);
       expect(before).toHaveLength(1);
       expect(meanwhile).toEqual([]);
       expect(yield* listed).toMatchObject([{ state: { _tag: "Active" } }]);
-    }),
+    }).pipe(Effect.provide(Layer.mergeAll(SubscriptionStoreLive, ThreadStoreLive, HappeningStoreLive))),
   );
 
   it.effect("goes for good after 30 days, with those that went with it", () =>

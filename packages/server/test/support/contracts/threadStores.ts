@@ -733,24 +733,44 @@ export const threadStoresContract = <E>(
         yield* send(id, question(asker, "not awaited", false));
         expect(yield* inbox.lastAsked(id, asker, false)).toBeUndefined();
         const given = yield* send(id, task("the task"));
-        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: given, isOpen: true, report: null });
+        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({
+          ceiling: null,
+          id: given,
+          isOpen: true,
+          report: null,
+        });
         expect(yield* inbox.lastAsked(id, asker, false)).toBeUndefined();
         const asked = yield* send(id, question(asker, "a question"));
         const report = answerOf(id, "it is");
         yield* inbox.add(asker, report, reportKey(asked), OWN);
-        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: asked, isOpen: false, report });
+        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ ceiling: null, id: asked, isOpen: false, report });
         const next = yield* send(id, question(asker, "another"));
         yield* inbox.withhold(asker, reportKey(next));
-        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: next, isOpen: false, report: null });
+        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({
+          ceiling: null,
+          id: next,
+          isOpen: false,
+          report: null,
+        });
         const settled = yield* send(id, question(asker, "one more"));
         yield* inbox.settle(settled);
-        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: settled, isOpen: false, report: null });
+        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({
+          ceiling: null,
+          id: settled,
+          isOpen: false,
+          report: null,
+        });
 
         const restart = { _tag: "Restart", calls: [], said: [], after: "failed" } as const;
         const continued = yield* send(id, { ...restart, by: { threadId: asker, isAwaited: true } });
         yield* send(id, restart);
 
-        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: continued, isOpen: true, report: null });
+        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({
+          ceiling: null,
+          id: continued,
+          isOpen: true,
+          report: null,
+        });
         expect(yield* inbox.unanswered(id)).toMatchObject([{ id: continued, askedBy: asker }]);
       }),
     );

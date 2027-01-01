@@ -4,7 +4,7 @@
 #   pnpm bundle && podman build -t loft .     (or: docker build -t loft -f Containerfile .)
 
 # It matches mise.toml. Bump the tag and its digest together.
-FROM docker.io/library/node:26.13.1-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS base
+FROM docker.io/library/node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS base
 
 # `git` reads repositories of skills and `ssh` reaches environments. `curl` is for microsandbox on this server, whose
 # installer needs it. `tini` ends what terminals leave behind: they outlive the program that started them.

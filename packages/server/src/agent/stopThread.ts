@@ -4,11 +4,11 @@ import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Access } from "../access/Access.ts";
 import { makeBeginOnce } from "./sending.ts";
 import { Projects } from "../projects/Projects.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 import { makeReadable } from "../threads/readable.ts";
+import { makeSendingWork } from "./sendingWork.ts";
 import type { Subagents } from "./Subagents.ts";
 import { gone, threadNamed } from "./tellThread.ts";
 
@@ -22,7 +22,7 @@ export const makeStopThread = Effect.fn("makeStopThread")(function* (
   { id: threadId, projectId }: Pick<Thread.Thread, "id" | "projectId">,
   { stopFor }: Pick<Subagents["Service"], "stopFor">,
 ) {
-  const access = yield* Access;
+  const sending = yield* makeSendingWork;
   const beginOnce = yield* makeBeginOnce(threadId);
   const going = yield* GoingCalls;
   const projects = yield* Projects;
@@ -46,16 +46,24 @@ export const makeStopThread = Effect.fn("makeStopThread")(function* (
       if (target.id === threadId) {
         return yield* Tool.failed("That is this conversation itself. End your turn instead.");
       }
-      if (target.parent?.threadId !== threadId) {
-        const { name: project } = yield* Effect.orDie(projects.get(target.projectId));
-        yield* access.check({ threadId, callId }, { kind: "thread.stop", target: project, detail: target.title });
-        // The person may have taken days to allow it.
-        if ((yield* readable.thread(target.id, { threadId, callId }, "act")) === undefined) {
-          return yield* gone;
-        }
-      }
+      const asker = { threadId, callId };
+      const guard = yield* sending.allow(
+        asker,
+        projectId,
+        Effect.gen(function* () {
+          const now = yield* readable.thread(target.id, asker, "act");
+          if (now === undefined || now.projectId !== target.projectId) {
+            return yield* gone;
+          }
+          const project = yield* projects.get(now.projectId).pipe(Effect.catchTag("NotFound", () => Effect.fail(gone)));
+          const { actions, placement } = yield* sending.across(projectId, project, `Stop ${now.title}`);
+          actions.unshift({ kind: "thread.stop", target: project.name, detail: now.title });
+          return actions.map((action) => Object.assign({}, action, { approvalScope: `${placement}:${target.id}` }));
+        }),
+      );
       const isAtWork = target.state === "running" || target.queuedAt !== undefined || going.hasSome(target.id);
       yield* beginOnce(callId);
+      yield* guard.verify;
       yield* stopFor(threadId, target);
       return stoppedText(target, isAtWork);
     }),

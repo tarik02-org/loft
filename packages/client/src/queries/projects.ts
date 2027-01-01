@@ -57,10 +57,6 @@ export const useMoveProject = () =>
     { reads: [KEYS.projects] },
   );
 
-/** What moving one would change, as it is now. */
-export const previewOfMove = (projectId: Project.ProjectId, parentId: Project.ProjectId | null) =>
-  orAway(loft["projects.previewMove"]({ projectId, parentId }));
-
 /** What moving each would change, and what is in the way. */
 export const useMovePreviews = (projectIds: ProjectIds, parentId: Project.ProjectId | null) =>
   useQueries({

@@ -16,6 +16,10 @@ export const OWN: Readonly<Record<Own, string>> = {
   commands: "Run commands",
   computers: "Work on a computer",
   bring: "Add equipment",
+  "thread.search": "Search outside the project family",
+  "thread.read": "Read outside the project family",
+  "thread.send": "Send work outside the project family",
+  "thread.escalate": "Send work to an agent with more permissions",
   threads: "Write to, start and stop other threads",
   projects: "Start projects",
   "credentials.use": "Use credentials",
@@ -109,6 +113,13 @@ const NOUNS: Readonly<Record<Own, { readonly all: string; readonly one: (target:
   commands: { all: "commands", one: at("commands") },
   computers: { all: "work on a computer", one: at("work") },
   bring: { all: "adding equipment", one: (target) => `adding ${nameOf(target)}` },
+  "thread.search": { all: "search outside the project family", one: at("search outside the project family") },
+  "thread.read": { all: "read outside the project family", one: at("read outside the project family") },
+  "thread.send": { all: "send work outside the project family", one: at("send work outside the project family") },
+  "thread.escalate": {
+    all: "send work to an agent with more permissions",
+    one: at("send work to an agent with more permissions"),
+  },
   threads: { all: "work in other threads", one: at("work in threads") },
   projects: { all: "starting projects", one: at("starting projects") },
   "credentials.use": { all: "using credentials", one: (target) => `using ${target}` },
@@ -190,6 +201,14 @@ export function describeAction(
       return `stop being woken by ${target}`;
     case "project.start":
       return `start a project inside ${target}`;
+    case "thread.search":
+      return `search outside the project family: ${target}`;
+    case "thread.read":
+      return `read outside the project family: ${target}`;
+    case "thread.send":
+      return `send work outside the project family: ${target}`;
+    case "thread.escalate":
+      return `send work to an agent with more permissions: ${target}`;
     case "thread.tell":
       return `write to threads of ${target}`;
     case "thread.start":

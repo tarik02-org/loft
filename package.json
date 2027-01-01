@@ -36,6 +36,7 @@
     "@loft/lint": "workspace:^",
     "@types/node": "catalog:",
     "tsrs": "catalog:",
+    "typescript": "catalog:",
     "vite-plus": "catalog:"
   },
   "engines": {
