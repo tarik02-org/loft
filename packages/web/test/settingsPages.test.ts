@@ -208,7 +208,7 @@ const load = async () => {
     const app = createElement(
       CommandsRunning,
       null,
-      createElement(ProjectDialogs, null, createElement(EditingPlace, { value: undefined, children })),
+      createElement(ProjectDialogs, null, createElement(EditingPlace, { value: undefined }, children)),
     );
     const inLoft = createElement(InLoft, null, app);
     const page = createElement(

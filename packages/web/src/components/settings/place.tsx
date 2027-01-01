@@ -94,7 +94,7 @@ export function EditingPlace({
   children,
 }: {
   readonly value: string | undefined;
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
 }) {
   const place = useEditing(value);
   return (
