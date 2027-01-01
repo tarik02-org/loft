@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   take:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     # Of the same version as `playwright-core` in pnpm-workspace.yaml, so that the fonts are the same each time.
     container:
