@@ -1,3 +1,4 @@
+import type { CallId } from "@loft/domain/CallId";
 import { showHidden } from "@loft/domain/hiddenText";
 import { inWords } from "@loft/domain/providerWords";
 import { ownCall } from "@loft/domain/OwnTool";
@@ -8,6 +9,7 @@ import type { Request } from "@loft/domain/Request";
 import type { ThreadLook } from "@loft/domain/ThreadView";
 import type * as Thread from "@loft/domain/Thread";
 import * as Elapsed from "@loft/utils/Elapsed";
+import * as Plural from "@loft/utils/Plural";
 import { endedOf } from "@loft/utils/unfinishedMarkdown";
 
 import type { Entry, Message, Shown, Woken } from "#/timeline/entry.ts";
@@ -43,6 +45,79 @@ export function eachReasonOnce(
     );
   };
   return rows.some(isLeftOut) ? rows.filter((row, index) => !isLeftOut(row, index)) : rows;
+}
+
+const endsTurnRow = (row: Row): boolean =>
+  row.kind === "news" ||
+  row.kind === "turn-fold" ||
+  (row.kind === "user" && !row.steer) ||
+  row.kind === "working" ||
+  row.kind === "request" ||
+  row.kind === "gap";
+
+const endedOutcomeOf = (
+  row: Row,
+): { readonly callId: CallId; readonly state: "done" | "failed" | "stopped" } | undefined => {
+  if (row.kind !== "note" || row.item.content._tag !== "Outcome") {
+    return undefined;
+  }
+  const { callId, state, byPerson, byAccess } = row.item.content;
+  if (byPerson !== undefined || byAccess !== undefined) {
+    return undefined;
+  }
+  return state === "done" || state === "failed" || state === "stopped" ? { callId, state } : undefined;
+};
+
+const trailingCallOf = (row: Row): Work | undefined => {
+  const work = row.kind === "work" ? row.work : row.kind === "work-group" ? row.works.at(-1) : undefined;
+  return work?.content._tag === "Call" ? work : undefined;
+};
+
+/**
+ * Without outcome notes that stand right after the row of their own call with nothing shown in between: that row
+ * already displays the title and final status.
+ */
+export function withoutAdjacentOutcomes(rows: ReadonlyArray<Row>): ReadonlyArray<Row> {
+  const dropped = new Set<number>();
+  let lastCall: Work | undefined;
+  let hasBelow = false;
+
+  for (const [index, row] of rows.entries()) {
+    if (row.kind === "turn-fold" || row.kind === "working") {
+      if (hasBelow) {
+        hasBelow = false;
+        lastCall = undefined;
+      }
+      if (row.place === "below") {
+        hasBelow = true;
+      } else if (row.place === "above") {
+        lastCall = undefined;
+      }
+      continue;
+    }
+
+    if (hasBelow && endsTurnRow(row)) {
+      hasBelow = false;
+      lastCall = undefined;
+    }
+
+    const ended = endedOutcomeOf(row);
+    if (
+      ended !== undefined &&
+      lastCall !== undefined &&
+      lastCall.content._tag === "Call" &&
+      lastCall.content.call.callId === ended.callId &&
+      lastCall.status === ended.state
+    ) {
+      dropped.add(index);
+      lastCall = undefined;
+      continue;
+    }
+
+    lastCall = trailingCallOf(row);
+  }
+
+  return dropped.size === 0 ? rows : rows.filter((_, index) => !dropped.has(index));
 }
 
 const SUMMING_UP = { kind: "thinking", label: "Compacting the thread", icon: "bot" } as const;
@@ -550,14 +625,20 @@ function bodyRows(
     const index = rows.findLastIndex((row) => row.kind === "assistant" && row.final);
     const answer = rows[index];
     const head = rows[0];
+    const held = new Set(holds);
+    const steps = parts.filter((part) => part.isWork && held.has(part.id)).length;
     if (answer?.kind === "assistant") {
-      const held = new Set(holds);
-      const steps = parts.filter((part) => part.isWork && held.has(part.id)).length;
       const toggles = holds.length === 0 ? [] : header.toggles;
       const work: WorkUnder = { id, toggles, expanded: header.expanded, rest, took, askedBy, activeAgents, steps };
       rows[index] = { ...answer, work };
-    } else if (head?.kind === "turn-fold") {
-      rows[0] = { ...head, place: "above" };
+    } else if (head?.kind === "turn-fold" && (holds.length > 0 || activeAgents > 0 || turn.isStopped)) {
+      const compact = [
+        ...(turn.isStopped ? ["Stopped"] : []),
+        ...(steps === 0 ? [] : [Plural.count(steps, "step")]),
+        ...(askedBy === undefined ? [] : [askedBy]),
+      ];
+      const label = compact.length > 0 ? compact.join(" · ") : activeAgents > 0 ? "" : "Work";
+      rows[0] = { ...head, label, place: "above" };
     }
   }
 
@@ -649,6 +730,7 @@ function quietRows(turn: Shown, parts: ReadonlyArray<Part>, view: View): Readonl
     all.some(({ entry }) => isSilent(entry)) &&
     !all.some(({ entry, isWork }) => isWork && !(entry._tag === "Work" && isAboutSilence(entry)));
   const did = silent ? [] : all;
+  const hasLine = view.look.view.line !== "hidden";
   const id = RowId.fold(turn.first);
   const took: Row = { kind: "took", id, at: turn.at, label: `Worked for ${Elapsed.exactly(turn.endedAt - turn.at)}` };
 
@@ -659,10 +741,10 @@ function quietRows(turn: Shown, parts: ReadonlyArray<Part>, view: View): Readonl
     const own = parts.filter((part) => !later(part));
     return bodyRows(turn, own, view, "finished");
   });
-  const rows = deferred(() => (did.length === 0 ? [] : [took, ...rowsOf(did, view)]));
+  const rows = deferred(() => (did.length === 0 ? [] : [...(hasLine ? [took] : []), ...rowsOf(did, view)]));
   return [
     ...rowsOf(came, view),
-    { kind: "quiet", holds: did.length === 0 ? [] : [id, ...did.map(idOf)], rows, usual },
+    { kind: "quiet", holds: did.length === 0 ? [] : [...(hasLine ? [id] : []), ...did.map(idOf)], rows, usual },
     ...rowsOf(parts.filter(later), view),
   ];
 }

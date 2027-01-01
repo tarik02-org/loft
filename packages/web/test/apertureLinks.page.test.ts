@@ -182,8 +182,8 @@ it("previews and opens the page without unfolding the browser call", async () =>
     () => document.querySelector("[data-slot=tooltip-viewport]") === null,
   );
   app.say("shore", "idle", [{ _tag: "ToolResult", callId, name, text: "Tide tables", isError: false, callLink }]);
-  await app.sees("Worked for");
-  flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
+  await app.sees("1 step");
+  flushSync(() => app.buttonsSaying("1 step").at(-1)?.click());
   await app.until("the browser row", () => row() !== null);
   const button = document.querySelector<HTMLButtonElement>(selector);
   expect(button).not.toBeNull();
@@ -217,7 +217,7 @@ it("shows browser scripts with the tab, destination and separate output", async 
     },
   ]);
   await app.open("script");
-  flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
+  flushSync(() => app.buttonsSaying("1 step").at(-1)?.click());
   await app.press("Worked in a browser: Check high water");
   await app.sees("return page.screenshot()");
   expect(document.querySelector('[aria-label="Output"]')?.textContent).toBe("tab: 4\nThe pictures are in high.png");
