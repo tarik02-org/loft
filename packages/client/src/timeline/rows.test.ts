@@ -235,6 +235,19 @@ it("suppresses adjacent outcome rows right after their own bash and codemode cal
   }
 });
 
+it("names a detached script without repeating its body and puts its state first", () => {
+  const command = "python - <<'PY'\nprint('sample')\nPY\npnpm test";
+  const turn = turnOf([
+    userAt(1, "check"),
+    itemAt(2, says("", [bash("c1", command)])),
+    leftResult(3, "c1"),
+    itemAt(4, says("Started in background.")),
+    outcome(5, "c1", "failed"),
+  ]);
+  const rows = timelineRows(inputOf([turn]));
+  expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Failed · python …"]);
+});
+
 it("keeps outcome rows when another row or message stands between the call and its outcome", () => {
   const withInterveningMessage = turnOf([
     userAt(1, "run suite"),
@@ -244,7 +257,7 @@ it("keeps outcome rows when another row or message stands between the call and i
     outcome(5, "c1", "done"),
   ]);
   const rows = timelineRows(inputOf([withInterveningMessage]));
-  expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Run integration suite · done"]);
+  expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Done · Run integration suite"]);
 
   const withInterveningCall = turnOf([
     userAt(1, "run two"),
@@ -256,8 +269,8 @@ it("keeps outcome rows when another row or message stands between the call and i
   ]);
   const twoRows = timelineRows(inputOf([withInterveningCall], { look: lookWith({ isTogether: false }) }));
   expect(twoRows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual([
-    "pnpm test · done",
-    "pnpm lint · done",
+    "Done · pnpm test",
+    "Done · pnpm lint",
   ]);
 });
 
@@ -284,11 +297,11 @@ it("suppresses cross-turn adjacent outcome when hidden turn-fold separates them,
 
   // Visible line above Turn 2 (when Turn 2 has its own work header): bar stands between work(c1) and Outcome(c1).
   const above = timelineRows(inputOf([first, secondWithWork], { look: lookWith({ folds: false, line: "above" }) }));
-  expect(above.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Check types · done"]);
+  expect(above.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Done · Check types"]);
 
   // Visible line below Turn 1: Turn 1's below bar stands between work(c1) and Turn 2's header + Outcome(c1).
   const below = timelineRows(inputOf([first, secondWithWork], { look: lookWith({ folds: false, line: "below" }) }));
-  expect(below.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Check types · done"]);
+  expect(below.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Done · Check types"]);
 });
 
 it("keeps outcome when call is inside a collapsed work-toggle and suppresses it once expanded at the tail", () => {
@@ -301,7 +314,7 @@ it("keeps outcome when call is inside a collapsed work-toggle and suppresses it 
   ]);
 
   const collapsed = timelineRows(inputOf([turn], { expanded: new Set(["fold:1:end"]) }));
-  expect(collapsed.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Run tests · done"]);
+  expect(collapsed.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Done · Run tests"]);
 
   const expanded = timelineRows(inputOf([turn], { expanded: new Set(["fold:1:end", "group:a"]) }));
   expect(expanded.filter((row) => row.kind === "note")).toEqual([]);
@@ -330,8 +343,8 @@ it("never suppresses silent, elsewhere, person-answered, or access-answered outc
 
   const rows = timelineRows(inputOf([turn], { look: lookWith({ folds: false, isTogether: false }) }));
   expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual([
-    "pnpm dev · silent for long",
-    "pnpm build · in the first thread",
+    "Silent for long · pnpm dev",
+    "In the first thread · pnpm build",
     "You answered",
     "Alice answered",
   ]);
@@ -359,7 +372,7 @@ it("keeps an adjacent outcome when the preceding call row does not match its fin
     kind: "note",
     id: "2",
     at: 2000,
-    label: "pnpm test · done",
+    label: "Done · pnpm test",
     text: undefined,
     item: { ...outcome(2, "c1", "done"), parts: [] },
     expanded: false,
@@ -384,7 +397,7 @@ it("keeps an outcome when an approver decision renders under the command row", (
     outcome(4, "c1", "done"),
   ]);
   const standaloneRows = timelineRows(inputOf([standalone], { requests: [byApprover] }));
-  expect(standaloneRows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Run tests · done"]);
+  expect(standaloneRows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Done · Run tests"]);
 
   const grouped = turnOf([
     userAt(1, "run"),
@@ -396,7 +409,7 @@ it("keeps an outcome when an approver decision renders under the command row", (
   const groupedRows = timelineRows(
     inputOf([grouped], { requests: [byApprover], expanded: new Set(["fold:1:end", "group:a"]) }),
   );
-  expect(groupedRows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Run tests · done"]);
+  expect(groupedRows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Done · Run tests"]);
 });
 
 it("keeps delivered instructions notes pinned outside turn folds", () => {
