@@ -1,4 +1,4 @@
-import { hasNothingLeft, nothingLeft } from "@loft/domain/providerWords";
+import { accountLimitReached, AGENT_BROKE, serviceRefused, signInRefused } from "@loft/plugin/server/HarnessSessions";
 import type * as Thread from "@loft/domain/Thread";
 import { providerFailure } from "@loft/engine/Engine";
 
@@ -19,32 +19,20 @@ const KINDS = new Map<string, Thread.FailureKind>([
 /** Why a turn failed, for a person. `now` is when that was. */
 export const failureOf = (trouble: Trouble | undefined, host: string, now: number) => {
   if (trouble === undefined) {
-    return { reason: "The agent broke." };
+    return { reason: AGENT_BROKE };
   }
   const { type, message, retryAfterMs } = trouble;
   const failure = providerFailure(message, trouble.status, KINDS.get(type));
-  const details =
-    retryAfterMs === undefined || retryAfterMs < 0
-      ? failure
-      : {
-          ...failure,
-          retryAfter: retryAfterMs,
-          ...(failure.failureKind === "rate_limit" ? { limit: { resetsAt: now + retryAfterMs } } : {}),
-        };
+  const retryAfter = retryAfterMs === undefined || retryAfterMs < 0 ? undefined : retryAfterMs;
+  const details = retryAfter === undefined ? failure : { ...failure, retryAfter };
   if (failure.failureKind === "auth") {
-    return {
-      reason: `The service does not accept the sign-in of OpenCode on ${host}. How to sign in is in Settings, under Providers.`,
-      ...details,
-    };
+    return { ...signInRefused("The service", "OpenCode", host), ...details };
   }
   if (failure.failureKind === "rate_limit") {
-    return {
-      reason: `The limit of the account is reached: ${message}`,
-      ...details,
-    };
+    return { ...accountLimitReached(message, retryAfter === undefined ? undefined : now + retryAfter), ...details };
   }
   if (type === "provider.transport") {
     return { reason: `The service can't be reached: ${message}`, ...details };
   }
-  return { reason: hasNothingLeft(message) ? nothingLeft(message) : `The service refused: ${message}`, ...details };
+  return { ...serviceRefused(message, "The service refused", false), ...details };
 };

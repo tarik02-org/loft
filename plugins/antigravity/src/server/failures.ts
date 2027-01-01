@@ -1,4 +1,4 @@
-import { hasNothingLeft, nothingLeft } from "@loft/domain/providerWords";
+import { accountLimitReached, serviceRefused, signInRefused } from "@loft/plugin/server/HarnessSessions";
 import { providerFailure } from "@loft/engine/Engine";
 
 /** It tells what went wrong as a word of the agent, and says that the turn has ended well. */
@@ -17,19 +17,15 @@ export const failureOf = (trouble: string, host: string, now: number) => {
   const failure = providerFailure(message, code);
   const seconds = RETRY.exec(trouble)?.groups?.["seconds"];
   if (failure.failureKind === "auth") {
-    return {
-      reason: `Google does not accept the sign-in of Antigravity on ${host}. How to sign in is in Settings, under Providers.`,
-      ...failure,
-    } as const;
+    return { ...signInRefused("Google", "Antigravity", host), ...failure };
   }
   if (failure.failureKind === "rate_limit") {
     const retryAfter = Number(seconds) * 1000;
     return {
-      reason: `The limit of the account is reached: ${message}`,
+      ...accountLimitReached(message, Number.isFinite(retryAfter) ? now + retryAfter : undefined),
       ...failure,
-      ...(Number.isFinite(retryAfter) ? { retryAfter, limit: { resetsAt: now + retryAfter } } : {}),
-    } as const;
+      ...(Number.isFinite(retryAfter) ? { retryAfter } : {}),
+    };
   }
-  const reason = hasNothingLeft(message) ? nothingLeft(message) : `Antigravity did not answer: ${message}`;
-  return { reason, ...failure };
+  return { ...serviceRefused(message, "Antigravity did not answer", false), ...failure };
 };

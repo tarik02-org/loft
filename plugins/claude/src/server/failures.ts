@@ -2,6 +2,7 @@ import type { SDKAssistantMessageError, TerminalReason } from "@anthropic-ai/cla
 import { hasNothingLeft, nothingLeft } from "@loft/domain/providerWords";
 import type * as Thread from "@loft/domain/Thread";
 import { providerFailure } from "@loft/engine/Engine";
+import { AGENT_BROKE, PROVIDERS_PLACE } from "@loft/plugin/server/HarnessSessions";
 
 import type { Account } from "./Place.ts";
 import type { Result } from "./said.ts";
@@ -14,8 +15,6 @@ export interface Trouble {
   /** In the program's words, which speak of commands that Loft does not have. */
   readonly detail: string;
 }
-
-const WHERE = "in Settings, under Providers";
 
 /** What the provider itself said, without the program's words around it. */
 const saidBy = ({ detail }: Trouble): string =>
@@ -36,7 +35,7 @@ const WORDS: Readonly<Record<SDKAssistantMessageError, (trouble: Trouble) => str
   authentication_failed: (trouble) =>
     trouble.status === 403
       ? `The provider does not let this API key do that: ${saidBy(trouble)}`
-      : `The provider does not accept the API key. Enter another one ${WHERE}.`,
+      : `The provider does not accept the API key. Enter another one ${PROVIDERS_PLACE}.`,
   oauth_org_not_allowed: (trouble) => andSaid("The organization of the account may not use the provider so", trouble),
   account_on_hold: (trouble) => andSaid("The provider has put the account of the API key on hold", trouble),
   verification_required: (trouble) => andSaid("The provider first wants the account of the API key verified", trouble),
@@ -59,7 +58,8 @@ const WORDS: Readonly<Record<SDKAssistantMessageError, (trouble: Trouble) => str
 };
 /** What is said otherwise where somebody has signed in, and no key of a provider is used. */
 const WORDS_OF_ACCOUNT: Readonly<Record<string, ((trouble: Trouble, account: Account) => string) | undefined>> = {
-  authentication_failed: (_trouble, { host }) => `Claude Code is not signed in on ${host}. How to sign in is ${WHERE}.`,
+  authentication_failed: (_trouble, { host }) =>
+    `Claude Code is not signed in on ${host}. How to sign in is ${PROVIDERS_PLACE}.`,
   account_on_hold: (trouble) => andSaid("The account is on hold", trouble),
   verification_required: (trouble) => andSaid("The account has to be verified first", trouble),
   billing_error: () => "The account has no credit left. Choose another model.",
@@ -133,6 +133,6 @@ export const reasonOf = (
     return "The run cost more than it may.";
   }
   return trouble === undefined
-    ? "The agent broke."
+    ? AGENT_BROKE
     : troubleWith({ ...trouble, status: trouble.status ?? status }, reason, account);
 };
