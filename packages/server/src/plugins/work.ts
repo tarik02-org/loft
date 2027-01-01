@@ -74,10 +74,14 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
             : { model, effort };
         return yield* asked(
           Effect.map(
-            threads.startAutomatic(
-              { place, ...choice, ...(level === undefined ? {} : { level }), message, isQuiet },
+            threads.start("automation", {
+              place,
+              ...choice,
+              ...(level === undefined ? {} : { level }),
+              message,
+              isQuiet,
               title,
-            ),
+            }),
             ({ id }) => id,
           ),
         );
@@ -93,7 +97,7 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
         const choice = yield* usualModel(projectId);
         return yield* asked(
           Effect.flatMap(
-            threads.startReport({ projectId, title, ...choice, most, message: reported }),
+            threads.start("report", { place: { projectId }, title, ...choice, most, message: reported }),
             (thread): Effect.Effect<ThreadId, TooOften> =>
               thread === "tooOften" ? Effect.fail(new TooOften({})) : Effect.succeed(thread.id),
           ),

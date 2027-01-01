@@ -16,6 +16,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import { Access } from "../src/access/Access.ts";
+import { PluginRegistryLive } from "../src/registry/PluginRegistry.ts";
 import { Ceilings } from "../src/threads/Ceilings.ts";
 import { Requests } from "../src/access/Requests.ts";
 import { makeThreadServers } from "../src/agent/threadServers.ts";
@@ -30,7 +31,6 @@ import { makeMcpTools } from "../src/mcp/McpToolsLive.ts";
 import { McpTools } from "../src/mcp/McpTools.ts";
 import { promptOf } from "../src/mcp/offer.ts";
 import { SentCalls } from "../src/mcp/SentCalls.ts";
-import { ToolSets } from "../src/mcp/ToolSets.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Site } from "../src/site/Site.ts";
 import { nowhere } from "./support/fakes/nowhere.ts";
@@ -98,7 +98,7 @@ const around = (names: ReadonlyArray<string>) =>
           usable: () => Effect.succeed(servers.map(({ server }) => server)),
           connect,
         }),
-        Layer.mock(ToolSets, { ownerOf: () => Effect.undefined }),
+        PluginRegistryLive,
         Layer.mock(Instances, { register: () => Effect.void }),
         Layer.mock(Access, {}),
         Layer.mock(Ceilings, {}),

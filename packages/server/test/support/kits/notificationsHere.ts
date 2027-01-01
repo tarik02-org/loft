@@ -24,14 +24,14 @@ import { Requests } from "../../../src/access/Requests.ts";
 import { Changes } from "../../../src/changes/Changes.ts";
 import { History } from "../../../src/history/History.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
-import { AddedChannels, makeAddedChannels } from "../../../src/notifications/AddedChannels.ts";
-import { AddedWants } from "../../../src/notifications/AddedWants.ts";
+import { turnOnChannel } from "../../../src/notifications/channels.ts";
 import { Notifications } from "../../../src/notifications/Notifications.ts";
 import { makeNotifications } from "../../../src/notifications/NotificationsLive.ts";
 import { NotificationStore } from "../../../src/notifications/NotificationStore.ts";
 import { noteIn, notificationStoreTest } from "../../../src/notifications/NotificationStoreTest.ts";
 import type { NotificationTables } from "../../../src/notifications/NotificationStoreTest.ts";
 import type { Standing } from "../../../src/notifications/telling.ts";
+import { PluginRegistry, makePluginRegistry } from "../../../src/registry/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Secrets } from "../../../src/secrets/Secrets.ts";
 import { Site } from "../../../src/site/Site.ts";
@@ -61,7 +61,8 @@ export const makeNotificationsHere = Effect.gen(function* () {
   const tables: NotificationTables = { threads, sessions, notices: new Map(), sends: new Map() };
   const store = Context.get(yield* Layer.build(notificationStoreTest(tables)), NotificationStore);
   const topics = yield* PubSub.unbounded<ReadonlyArray<News>>();
-  const channels = yield* Effect.provideService(makeAddedChannels, NotificationStore, store);
+  const registry = yield* makePluginRegistry;
+  const { channels } = registry;
   let settings: Settings = {};
 
   const of = <A>(id: ThreadId, what: (known: Known) => A) =>
@@ -97,8 +98,10 @@ export const makeNotificationsHere = Effect.gen(function* () {
     }),
     Layer.mock(Requests, { ofThread: (id) => of(id, ({ requests }) => requests) }),
     Layer.mock(Waiting, { of: (id) => of(id, ({ waits }) => waits) }),
-    Layer.succeed(AddedChannels, channels),
-    Layer.mock(AddedWants, { of: (id) => of(id, ({ wants }) => wants) }),
+    Layer.succeed(PluginRegistry, {
+      ...registry,
+      wants: { ...registry.wants, of: (id) => of(id, ({ wants }) => [...wants]) },
+    }),
     Layer.succeed(Site, makeSite({ origin: "https://loft.example", port: 0 })),
     Layer.mock(Changes, { server: "here", topics: Stream.fromPubSub(topics) }),
     WithoutDatabase,
@@ -148,7 +151,8 @@ export const makeNotificationsHere = Effect.gen(function* () {
     addChannel: (id: PluginId, channel: NotificationChannel) =>
       channels.add(channel, { id, name: id, tell: () => Effect.void }),
     /** The plugin says that a person has just set it up. */
-    turnOnChannel: (id: PluginId, name: string) => channels.turnOn({ id, name: id, tell: () => Effect.void }, name),
+    turnOnChannel: (id: PluginId, name: string) =>
+      turnOnChannel(store)({ id, name: id, tell: () => Effect.void }, name),
     makeSecrets,
     start,
     becomes,

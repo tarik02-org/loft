@@ -13,6 +13,7 @@ import { makeLeapingClock } from "@loft/domain/testing/leapingClock";
 import { outcomeIn, say } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 
 // The whole way from a question at a terminal to the agent: which plugin has something for a login is known only in a
 // whole Loft. What is taken for a question is in `questionsAtTerminals.test.ts`.
@@ -59,7 +60,7 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin], clo
       expect(told?.text).toContain(advice);
       expect(told?.text.endsWith(`\nUsername for '${address}':`)).toBe(true);
       expect(outcome).toMatchObject({ state: "done", text: expect.stringContaining("8 letters") });
-      expect(JSON.stringify(yield* threads.itemsAfter(id, 0))).not.toContain("ghp_mine");
+      expect(JSON.stringify(yield* itemsOf(id))).not.toContain("ghp_mine");
       expect(after.leftCalls ?? []).toEqual([]);
     }),
   );

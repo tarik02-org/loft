@@ -543,7 +543,15 @@ const makeChatStoreTest = Effect.sync((): Store => {
             ),
         ),
       forgetOld: Effect.map(now, (at) => {
-        const named = new Set(replies.where().map(({ answers }) => answers?.mark.id));
+        const named = new Set<MarkId>();
+        for (const { answers, forwards } of replies.where()) {
+          if (answers !== undefined) {
+            named.add(answers.mark.id);
+          }
+          for (const mark of forwards ?? []) {
+            named.add(mark.id);
+          }
+        }
         marks.removeWhere(({ id, madeAt }) => madeAt < at - KNOWN_DAYS * DAY && !named.has(id));
       }),
     },

@@ -28,7 +28,7 @@ const starting = Effect.fnUntraced(function* (startedAtOnce: number) {
   const asker = yield* here.thread({ projectId: PIER });
   const start = Effect.fnUntraced(function* (title: string, { projectId = PIER, script }: More = {}) {
     const by = { threadId: asker, callId: CallId.make(title), isAwaited: true };
-    const made = yield* threads.startBeside({ by, projectId, title, task: title, script });
+    const made = yield* threads.start("beside", { by, projectId, title, task: title, script });
     yield* made.queuedAt === undefined ? Effect.void : events.publish({ _tag: "Queued" });
     return made;
   });
@@ -41,7 +41,7 @@ const starting = Effect.fnUntraced(function* (startedAtOnce: number) {
     ends: ({ id }: Pick<Thread, "id">) =>
       takes(id).pipe(Effect.andThen(finishes(id, "Done")), Effect.andThen(rests(id))),
     /** How each is that was started, by its title. */
-    standing: Effect.map(threads.startedBy(asker), (all) =>
+    standing: Effect.map(Effect.orDie(here.store.startedBy(asker)), (all) =>
       Object.fromEntries(all.map(({ title, state, queuedAt }) => [title, queuedAt === undefined ? state : "waits"])),
     ),
     /** What it has heard of these. */
@@ -77,7 +77,7 @@ it.live("goes on with those that waited as another server begins, each of them o
     yield* ends(one);
     yield* end;
     const [second, third] = [yield* here.server, yield* here.server];
-    expect((yield* second.threads.workOf(two.id)).isUnfinished).toBe(false);
+    expect((yield* second.store.workOf(two.id)).isUnfinished).toBe(false);
     yield* Effect.all([second.startQueue, third.startQueue], { concurrency: "unbounded" });
     const began = Effect.sync(() => [...second.began, ...third.began]);
     yield* began.pipe(waitUntil("one to begin", (now) => now.length > 0));
@@ -140,7 +140,7 @@ it.live(
         { _tag: "Failure", text: "Not started: your settings no longer let agents start this." },
       ]);
       expect(yield* threads.get(two.id)).toMatchObject({ unread: true, held: 1 });
-      expect((yield* threads.workOf(two.id)).isUnfinished).toBe(false);
+      expect((yield* here.store.workOf(two.id)).isUnfinished).toBe(false);
     }).pipe(Effect.scoped),
 );
 
@@ -190,7 +190,7 @@ it.live("takes only so many that wait, and is of nobody else's", () =>
     expect(Object.values(yield* standing).filter((state) => state === "waits")).toHaveLength(20);
     const other = yield* here.thread({ projectId: PIER });
     const by = { threadId: other, callId: CallId.make("other"), isAwaited: true };
-    const begun = yield* threads.startBeside({ by, projectId: PIER, title: "other", task: "other" });
+    const begun = yield* threads.start("beside", { by, projectId: PIER, title: "other", task: "other" });
     expect(begun.state).toBe("running");
   }).pipe(Effect.scoped),
 );

@@ -9,11 +9,11 @@ import { expect, layer } from "@effect/vitest";
 import { History } from "../src/history/History.ts";
 import { Terminals } from "../src/terminals/Terminals.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { hastened } from "./support/hastened.ts";
 import { environment, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart, runOutside, stopServer } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, untilMade } from "./support/plain.ts";
+import { lastPosition } from "./support/threads.ts";
 
 /** The server is off for a while, in which commands print nothing. */
 const passSilently = Effect.fnUntraced(function* (minutes = 12) {
@@ -32,7 +32,7 @@ const passSilently = Effect.fnUntraced(function* (minutes = 12) {
 });
 
 const positionOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  return yield* lastPosition(id);
 });
 /** A thread with files that say how far its command is, and that let it end. */
 const threadHere = Effect.gen(function* () {

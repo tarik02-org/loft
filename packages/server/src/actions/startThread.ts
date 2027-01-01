@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import { withLineComments } from "@loft/domain/LineComment";
 import { Rejected } from "@loft/domain/error";
 import type { ProjectId } from "@loft/domain/Project";
@@ -9,6 +10,7 @@ import { AgentRunner } from "../agent/AgentRunner.ts";
 import { once } from "@loft/database/once";
 import { Folders } from "../folders/Folders.ts";
 import type { Party } from "../history/Mark.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { ServerSkills } from "../skills/ServerSkills.ts";
 import { Threads } from "../threads/Threads.ts";
 import { keyOfSent } from "./sendMessage.ts";
@@ -22,8 +24,9 @@ export const startThread = Effect.fn("startThread")(function* (
   const folders = yield* Folders;
   const skills = yield* ServerSkills;
   const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const runner = yield* AgentRunner;
-  const find = (id: string) => Effect.map(threads.some([ThreadId.make(id)]), ([made]) => made);
+  const find = (id: string) => Effect.map(ask(threadStore.some([ThreadId.make(id)])), ([made]) => made);
   const before = newId === undefined ? undefined : yield* find(newId);
   if (before !== undefined) {
     // Whoever started it may have been gone before its agent was woken.
@@ -50,10 +53,12 @@ export const startThread = Effect.fn("startThread")(function* (
       once(
         newId,
         find,
-        threads.start(
-          { ...thread, message: { ...message, ...(newId === undefined ? {} : { key: keyOfSent(newId) }) }, newId },
+        threads.start("user", {
+          ...thread,
+          message: { ...message, ...(newId === undefined ? {} : { key: keyOfSent(newId) }) },
+          newId,
           prepare,
-        ),
+        }),
       ),
       ({ id }) => runner.wake(id),
     ),

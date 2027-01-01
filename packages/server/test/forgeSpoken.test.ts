@@ -29,6 +29,7 @@ import { account, codingApp, untilSome, working } from "./support/kits/forgeKit.
 import { outcomeIn, quiet, say } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, texts } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 
 const SPOKEN = PluginTopic.make("coding/spoken");
 afterEach(resetForge);
@@ -164,7 +165,7 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin] }), 
       const ref: ItemRef = { accountId, repository: "acme/app", kind: "pull", number: 5 };
       yield* Effect.flatMap(codingApp.services, ({ links }) => links.add(id, ref, "person"));
       const told = Effect.fnUntraced(function* (thread_: ThreadId) {
-        const items = yield* (yield* Threads).itemsAfter(thread_, 0);
+        const items = yield* itemsOf(thread_);
         return items.flatMap(({ content }) => (content._tag === "Plugin" ? [content.text] : []));
       });
       // Of anything else nobody asked to hear.
@@ -173,9 +174,7 @@ layer(LoftTest({ plugins: [codingPlugin, fakeForgePlugin, codingApp.plugin] }), 
       const conflicts = yield* told(id);
       pulls.set(5, aPull(5, { title: "Five", state: "merged" }));
       yield* Effect.flatMap(codingApp.services, ({ links }) => links.look(ref));
-      const items = yield* (yield* Threads)
-        .itemsAfter(id, 0)
-        .pipe(stays((all) => all.at(-1)?.content._tag === "Plugin"));
+      const items = yield* itemsOf(id).pipe(stays((all) => all.at(-1)?.content._tag === "Plugin"));
       const seen = {
         conflicts,
         merged: yield* told(id),

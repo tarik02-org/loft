@@ -12,11 +12,11 @@ import { expect, layer } from "@effect/vitest";
 import { answerRequest } from "../src/actions/answerRequest.ts";
 import { Requests } from "../src/access/Requests.ts";
 import { Credentials } from "../src/credentials/Credentials.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { environment, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { tablesWith } from "./support/tablesWith.ts";
+import { lastPosition } from "./support/threads.ts";
 
 const VALUE = "asked-7c/Qx+52mPwLrUv";
 const LOGIN = "asked-9d/Rw+63nQyMsTx";
@@ -34,7 +34,7 @@ const NEED = { need: "To publish the release", kind: "token", service: "GitHub" 
 const asking = (more: object = {}) => call("ask_for_credential", { ...NEED, ...more });
 const fromScript = (more: object = {}) => `tools.ask_for_credential(${JSON.stringify({ ...NEED, ...more })})`;
 const lastOf = Effect.fnUntraced(function* (id: ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  return yield* lastPosition(id);
 });
 /** What a thread or a subagent of it asks for now. */
 const open = Effect.fnUntraced(function* (id: ThreadId) {

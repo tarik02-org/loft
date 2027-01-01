@@ -17,10 +17,10 @@ import { ThreadStore } from "../history/ThreadStore.ts";
 import { linkingText } from "../history/told.ts";
 import type { Telling } from "../history/told.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { makeSearched, shownAt } from "./finding.ts";
 import { quotesIn } from "./quotes.ts";
 import { References } from "./References.ts";
-import { RepeatingTools } from "./RepeatingTools.ts";
 import { CITED, textsOf } from "./texts.ts";
 import type { ItemText } from "./texts.ts";
 
@@ -116,7 +116,7 @@ const lookFor = (
 export const makeReferences = Effect.fn("makeReferences")(function* () {
   const history = yield* History;
   const threads = yield* ThreadStore;
-  const repeating = yield* RepeatingTools;
+  const repeating = (yield* PluginRegistry).repeating;
   /** Notes, for one, tell an agent of reasons from other threads. */
   const isRepeated = ({ content }: Thread.Item) => content._tag === "ToolResult" && repeating.has(content.name);
 

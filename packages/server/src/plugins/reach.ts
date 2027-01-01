@@ -4,6 +4,7 @@ import type { Work as WorkOfPlugins } from "@loft/plugin/server/Work";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import type { History } from "../history/History.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
@@ -17,7 +18,7 @@ export const makePluginReach = Effect.fn("makePluginReach")(function* () {
   const marks = yield* MarkStore;
   const projects = yield* Projects;
   const threads = yield* Threads;
-  const services = yield* Effect.context<Ceilings | Projects | Threads>();
+  const services = yield* Effect.context<Ceilings | History | Projects | Threads>();
   return {
     reachOf: Effect.fn("Work.reachOf")(function* (call) {
       const caller = yield* Effect.orDie(threads.meta(call.threadId));

@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import { isWaitedFor } from "@loft/domain/Request";
 import type * as Thread from "@loft/domain/Thread";
 import { holdsUp, kindOfWait } from "@loft/domain/WaitsFor";
@@ -6,7 +7,7 @@ import * as Effect from "effect/Effect";
 
 import { Requests } from "../access/Requests.ts";
 import type { Unanswered } from "../history/ThreadInbox.ts";
-import { Threads } from "../threads/Threads.ts";
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 import { awaitsOutcome } from "./heldCall.ts";
@@ -18,7 +19,7 @@ export type Hold = WaitsFor | { readonly _tag: "Person"; readonly name: string; 
 /** Says what is to come before a thread answers each thing that it was asked. */
 export const makeHolds = Effect.gen(function* () {
   const requests = yield* Requests;
-  const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const waiting = yield* Waiting;
   const going = yield* GoingCalls;
   /** `isStopped`: its agent was, and does nothing with what it listens to. */
@@ -35,7 +36,7 @@ export const makeHolds = Effect.gen(function* () {
     );
     // An answer that has come, and is told as soon as it may be woken, belongs to what it was asked.
     const isToHear =
-      waits.some(({ _tag }) => _tag === "Messages") && (isTasked(thread) || (yield* threads.isAsking(id)));
+      waits.some(({ _tag }) => _tag === "Messages") && (isTasked(thread) || (yield* ask(inbox.isAsking(id))));
     return ({ at }: Pick<Unanswered, "at">): ReadonlyArray<Hold> => [
       ...waits.filter((one) =>
         one._tag === "Messages" ? isToHear : holdsUp(one, at) && (!isStopped || kindOfWait(one) === "work"),

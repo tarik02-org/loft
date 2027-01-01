@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask as askStore } from "@loft/database/Store";
 import * as Layer from "effect/Layer";
 import type { AttachmentId } from "@loft/domain/Attachment";
 import { ModelId } from "@loft/domain/Model";
@@ -23,6 +24,7 @@ import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Contexts } from "../src/context/Contexts.ts";
 import { EngineSessions } from "../src/engines/EngineSessions.ts";
 import { Handovers } from "../src/engines/Handovers.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -32,6 +34,7 @@ import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, utf8 } from "./support/plain.ts";
 import { profile, provide } from "./support/kits/modelKit.ts";
 import { configure } from "./support/saidSettings.ts";
+import { childrenOf, itemsOf, lastPosition } from "./support/threads.ts";
 
 const enginePlugin = (engine: Engine) =>
   ServerPlugin.make({
@@ -83,7 +86,7 @@ const answerAfter = Effect.fnUntraced(function* (id: ThreadId, position: number)
   const threads = yield* Threads;
   const looked = Effect.gen(function* () {
     // A subagent gives its answer with a call, whose result comes behind that.
-    const last = (yield* threads.itemsAfter(id, position)).findLast(
+    const last = (yield* itemsOf(id, position)).findLast(
       ({ content }) => content._tag !== "ToolResult" || content.name !== "finish",
     )?.content;
     const { state } = yield* threads.get(id);
@@ -96,7 +99,7 @@ const begin = Effect.fnUntraced(function* (
   text = "hello",
   attachmentIds: ReadonlyArray<AttachmentId> = [],
 ) {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [] },
     effort: null,
     title: "handed over",
@@ -112,7 +115,7 @@ const send = Effect.fnUntraced(function* (id: ThreadId, text: string) {
   yield* (yield* AgentRunner).wake(id);
 });
 const ask = Effect.fnUntraced(function* (id: ThreadId, text: string) {
-  const before = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  const before = yield* lastPosition(id);
   yield* send(id, text);
   return yield* answerAfter(id, before);
 });
@@ -120,9 +123,7 @@ const change = Effect.fnUntraced(function* (id: ThreadId, to: Thread.UpdateThrea
   yield* (yield* Threads).update(id, to);
 });
 const handovers = Effect.fnUntraced(function* (id: ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).flatMap(({ content }) =>
-    content._tag === "Handover" ? [content] : [],
-  );
+  return (yield* itemsOf(id)).flatMap(({ content }) => (content._tag === "Handover" ? [content] : []));
 });
 const preview = Effect.fnUntraced(function* (id: ThreadId) {
   const thread = yield* (yield* Threads).get(id);
@@ -383,13 +384,11 @@ layer(
         const rested = yield* threads
           .get(id)
           .pipe(waitUntil(`thread ${id} at rest`, ({ state }) => state !== "running"));
-        const { isUnfinished } = yield* threads.workOf(id);
+        const { isUnfinished } = yield* askStore((yield* ThreadStore).workOf(id));
         const notes = yield* handovers(id);
         yield* change(id, { handover: { way: "record" } });
         yield* ask(id, "and me");
-        const said = (yield* threads.itemsAfter(id, 0)).flatMap(({ content }) =>
-          content._tag === "User" ? [content.text] : [],
-        );
+        const said = (yield* itemsOf(id)).flatMap(({ content }) => (content._tag === "User" ? [content.text] : []));
         const { held } = yield* threads.get(id);
         const seen = { handover, rested, isUnfinished, notes, said: said.slice(-2), held, later: yield* handovers(id) };
         expect(seen.handover).toEqual({
@@ -484,7 +483,7 @@ layer(
             with_conversation: true,
           }),
         );
-        const [child] = yield* (yield* Threads).children(id);
+        const [child] = yield* childrenOf(id);
         if (child === undefined) {
           return yield* Effect.die(new Error("There is no subagent"));
         }
@@ -513,9 +512,7 @@ layer(
         yield* ask(id, `summed up: walnuts ${"w".repeat(2000)}`);
         yield* ask(id, `kept: kumquats ${"k".repeat(2000)}`);
         yield* (yield* AgentRunner).compact(id);
-        const summary = (yield* (yield* Threads).itemsAfter(id, 0)).find(
-          ({ content }) => content._tag === "Compaction",
-        );
+        const summary = (yield* itemsOf(id)).find(({ content }) => content._tag === "Compaction");
         expect(summary?.content).toMatchObject({ keepsFrom: expect.any(Number) });
         const all = yield* textsBy(id, SIMPLE);
         expect(all.map(({ way }) => way)).toEqual(WAYS);

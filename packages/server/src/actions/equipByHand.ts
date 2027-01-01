@@ -1,8 +1,9 @@
+import { ask } from "@loft/database/Store";
 import type * as Project from "@loft/domain/Project";
 import * as Effect from "effect/Effect";
 
 import { History } from "../history/History.ts";
-import { Threads } from "../threads/Threads.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 
 /** Does what a person wants with a project or a thread of it, and notes in each conversation which environments came and went there. */
@@ -12,7 +13,9 @@ export const notingEnvironments = Effect.fn("notingEnvironments")(function* <A, 
 ) {
   const projects = yield* Projects;
   const history = yield* History;
-  const threads = (yield* (yield* Threads).list).filter(({ projectId, parent }) => projectId === id && parent === null);
+  const threads = (yield* ask((yield* ThreadStore).list)).filter(
+    ({ projectId, parent }) => projectId === id && parent === null,
+  );
   const namesNow = Effect.forEach(threads, (thread) =>
     Effect.map(projects.equipped(id, thread.id), ({ environments }) => environments.map(({ name }) => name)),
   );

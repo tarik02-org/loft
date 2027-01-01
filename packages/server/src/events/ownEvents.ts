@@ -17,6 +17,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { Requests } from "../access/Requests.ts";
+import { History } from "../history/History.ts";
 import type { Mark } from "../history/Mark.ts";
 import { limitingIn, restored } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
@@ -170,6 +171,7 @@ export const makeOwnEvents = Effect.fn("makeOwnEvents")(function* (options: {
   const requests = yield* Requests;
   const store = yield* SubscriptionStore;
   const threads = yield* Threads;
+  const history = yield* History;
 
   const wanted = (name: string) =>
     Effect.map(ask(store.kept({ server: LOFT, state: "active" })), (all) => all.filter(({ event }) => event === name));
@@ -238,7 +240,7 @@ export const makeOwnEvents = Effect.fn("makeOwnEvents")(function* (options: {
       if ((yield* Effect.forEach(names, wanted)).every((all) => all.length === 0)) {
         return;
       }
-      const items = yield* threads.itemsAfter(thread.id, 0);
+      const items = yield* history.itemsAfter(thread.id, 0);
       const { state, text } = lastWordOf(items, hasFailed);
       const data = Effect.succeed({ state, text });
       const id = `${thread.id}:${items.at(-1)?.position ?? 0}`;

@@ -23,20 +23,21 @@ import { storeItems } from "../src/history/store.ts";
 import { SessionStoreLive } from "../src/history/SessionStoreLive.ts";
 import { TellingStoreLive } from "../src/history/TellingStoreLive.ts";
 import { ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
-import { SpendingsLive } from "../src/history/Spendings.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { TurnStore } from "../src/history/TurnStore.ts";
 import { TurnStoreLive } from "../src/history/TurnStoreLive.ts";
 import type { PageSize } from "../src/history/paging.ts";
 import { BranchStoreLive } from "../src/history/BranchStoreLive.ts";
+import { PluginRegistryLive } from "../src/registry/PluginRegistry.ts";
 import { atOnce } from "./support/atOnce.ts";
 import { forFile } from "./support/forFile.ts";
+import { itemsOf } from "./support/threads.ts";
 
 const runtime = await forFile(
   Layer.build(
     Layer.provideMerge(
-      Layer.mergeAll(HistoryLive, ItemStoreLive, ThreadStoreLive).pipe(Layer.provide(SpendingsLive)),
+      Layer.mergeAll(HistoryLive, ItemStoreLive, ThreadStoreLive).pipe(Layer.provide(PluginRegistryLive)),
       Layer.provideMerge(Layer.effectDiscard(migrate), DatabaseTest),
     ),
   ),
@@ -104,7 +105,7 @@ const talk = Effect.fnUntraced(function* (id: Thread.ThreadId, text: string) {
 });
 const said = (id: Thread.ThreadId) =>
   Effect.gen(function* () {
-    const items = yield* (yield* History).itemsAfter(id, 0);
+    const items = yield* itemsOf(id);
     return items.map(({ content }) => ("text" in content ? content.text : content._tag));
   });
 const turnsOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
@@ -113,7 +114,7 @@ const turnsOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
 });
 const lastPosition = (id: Thread.ThreadId) =>
   Effect.gen(function* () {
-    return (yield* (yield* History).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+    return (yield* itemsOf(id)).at(-1)?.position ?? 0;
   });
 
 it.live("keeps long parts apart, gives them back whole, and equal ones are there once", () =>
@@ -845,7 +846,7 @@ const readsWhile = (meanwhile: Effect.Effect<void>) => {
         BranchStoreLive,
         SessionStoreLive,
         TellingStoreLive,
-        SpendingsLive,
+        PluginRegistryLive,
       ),
     ),
   );

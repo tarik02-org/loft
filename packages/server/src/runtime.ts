@@ -60,14 +60,11 @@ import type { McpServers } from "./mcp/McpServers.ts";
 import { HandoversLive } from "./engines/HandoversLive.ts";
 import { FoldersLive } from "./folders/FoldersLive.ts";
 import { HistoryLive } from "./history/HistoryLive.ts";
-import { SpendingsLive } from "./history/Spendings.ts";
 import { ImageModelsLive } from "./images/ImageModelsLive.ts";
-import { ItemKindsLive } from "./history/ItemKindsLive.ts";
 import { ForgetDeletedLive } from "./actions/ForgetDeletedLive.ts";
+import { PluginRegistryLive } from "./registry/PluginRegistry.ts";
 import { SettleMachinesLive } from "./threads/SettleMachinesLive.ts";
 import { TidyLive } from "./threads/TidyLive.ts";
-import { AddedChannelsLive } from "./notifications/AddedChannels.ts";
-import { AddedWantsLive } from "./notifications/AddedWants.ts";
 import { NotificationsLive } from "./notifications/NotificationsLive.ts";
 import { RoomToldLive } from "./notifications/RoomToldLive.ts";
 import type { NotificationOptions } from "./notifications/NotificationsLive.ts";
@@ -80,13 +77,11 @@ import { LeaveNotesLive } from "./access/LeaveNotesLive.ts";
 import { LateAnswersLive } from "./access/LateAnswersLive.ts";
 import { RequestsLive } from "./access/RequestsLive.ts";
 import { ReferencesLive } from "./references/ReferencesLive.ts";
-import { RepeatingToolsLive } from "./references/RepeatingTools.ts";
 import { PlacesLive } from "./repositories/PlacesLive.ts";
 import { RepositoriesLive } from "./repositories/RepositoriesLive.ts";
 import { ownFiles } from "./plugins/ownFiles.ts";
 import { PluginsLive } from "./plugins/PluginsLive.ts";
 import { EnvironmentVitalsLive } from "./vitals/EnvironmentVitalsLive.ts";
-import { ToolSetsLive } from "./mcp/ToolSetsLive.ts";
 import { OutsideLive } from "./outside/OutsideLive.ts";
 import { ProjectionsLive } from "./projections/ProjectionsLive.ts";
 import { SearchLive } from "./search/SearchLive.ts";
@@ -107,7 +102,6 @@ import { ThemesLive } from "./themes/ThemesLive.ts";
 import { AtWorkLive } from "./threads/AtWorkLive.ts";
 import { CeilingsLive } from "./threads/CeilingsLive.ts";
 import { PutAwayLive } from "./threads/PutAwayLive.ts";
-import { RestHooksLive } from "./threads/RestHooks.ts";
 import { WaitingLive } from "./threads/WaitingLive.ts";
 import { ThreadEventsLive } from "./threads/ThreadEventsLive.ts";
 import { ResumesLive } from "./threads/ResumesLive.ts";
@@ -131,10 +125,7 @@ import { UpdatesLive } from "./updates/UpdatesLive.ts";
 import { WakerLive } from "./events/WakerLive.ts";
 import { PlaceFilesLive } from "./files/PlaceFilesLive.ts";
 import { WorkspaceFilesLive } from "./files/WorkspaceFilesLive.ts";
-import { BelongingsLive } from "./projects/BelongingsLive.ts";
-import { ProjectOutcomesLive } from "./projects/ProjectOutcomesLive.ts";
 import { ProjectsLive } from "./projects/ProjectsLive.ts";
-import { SplitsLive } from "./projects/Splits.ts";
 import type { OPEN_HOOKS } from "./site/openRoutes.ts";
 
 type McpServersLayer = Layer.Layer<McpServers, never, SqlClient.SqlClient | Layer.Services<typeof McpServersLive>>;
@@ -158,9 +149,7 @@ const RoomsLive = Layer.merge(
   ProjectsLive,
   Layer.provideMerge(Layer.merge(AttachmentsLive, UploadsLive), StoredFilesLive),
 ).pipe(
-  Layer.provideMerge(
-    Layer.mergeAll(CatalogLive, InstancesLive, ToolSetsLive, BelongingsLive, ProjectOutcomesLive, SplitsLive),
-  ),
+  Layer.provideMerge(Layer.merge(CatalogLive, InstancesLive)),
   Layer.provideMerge(EnvironmentsLive),
   Layer.provideMerge(BlobsLive),
   Layer.provideMerge(Layer.mergeAll(EnvironmentProvidersLive, MachineRecordsLive, MachineTemplatesLive)),
@@ -250,13 +239,10 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
       Layer.provideMerge(
         Layer.merge(PutAwayLive, AtWorkLive),
         Layer.mergeAll(
-          AddedChannelsLive,
-          AddedWantsLive,
           AllUpdatesLive,
           CeilingsLive,
           EndedThreadsLive,
           ResumesLive,
-          RestHooksLive,
           ThreadEventsLive,
           ThreadWakesLive,
           WaitingLive,
@@ -271,13 +257,8 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
           Layer.provideMerge(EngineSessionsLive, Layer.merge(HandoversLive, SideModelsLive)),
         ),
         Layer.provideMerge(
-          Layer.mergeAll(
-            ProfilesLive,
-            Layer.provideMerge(ReferencesLive, RepeatingToolsLive),
-            ContextsLive,
-            GivenCredentialsLive,
-          ),
-          Layer.mergeAll(HistoryLive, EnginesLive, ImageModelsLive, ItemKindsLive),
+          Layer.mergeAll(ProfilesLive, ReferencesLive, ContextsLive, GivenCredentialsLive),
+          Layer.mergeAll(HistoryLive, EnginesLive, ImageModelsLive),
         ),
       ),
     ),
@@ -288,5 +269,5 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
       ),
     ),
     Layer.provideMerge(Layer.provideMerge(EquipmentLive, RoomsLive)),
-    Layer.provideMerge(Layer.provideMerge(LeavingLive, Layer.mergeAll(ChangesLive, StoppingLive, SpendingsLive))),
+    Layer.provideMerge(Layer.provideMerge(LeavingLive, Layer.mergeAll(ChangesLive, StoppingLive, PluginRegistryLive))),
   );

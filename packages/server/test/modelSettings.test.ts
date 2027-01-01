@@ -3,11 +3,11 @@ import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { Usages } from "../src/usage/Usages.ts";
 import { say, settled } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { profile, provide, startWith } from "./support/kits/modelKit.ts";
+import { itemsOf } from "./support/threads.ts";
 
 const PRICE = { input: 10, output: 100, cacheRead: 1, cacheWrite: 12 };
 
@@ -53,7 +53,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         const after = yield* usages.thread(id);
         yield* say(id, "go on");
         const next = yield* usages.thread(id);
-        const items = yield* (yield* Threads).itemsAfter(id, 0);
+        const items = yield* itemsOf(id);
         const seen = {
           early,
           isShortDone,

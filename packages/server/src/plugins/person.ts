@@ -14,6 +14,7 @@ import { Changes } from "../changes/Changes.ts";
 import { History } from "../history/History.ts";
 import { placeParty, placesIn } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { Site } from "../site/Site.ts";
 import { Resumes } from "../threads/Resumes.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
@@ -39,6 +40,7 @@ export const makePluginPerson = Effect.fn("makePluginPerson")(function* (
   const resumes = yield* Resumes;
   const site = yield* Site;
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const usualModel = yield* makeUsualModel;
   const wakes = yield* ThreadWakes;
 
@@ -87,13 +89,13 @@ export const makePluginPerson = Effect.fn("makePluginPerson")(function* (
       begin: Effect.fn("Person.begin")(function* ({ projectId, message, title }) {
         const usual = yield* usualModel(projectId);
         const thread = { place: { projectId }, ...usual, title, message: own(message) };
-        return yield* asked(Effect.map(threads.start(thread), ({ id }) => id));
+        return yield* asked(Effect.map(threads.start("user", thread), ({ id }) => id));
       }),
       say: (id, message) => asked(Effect.as(threads.enqueue(id, { source: "user", ...own(message) }), id)),
       stop: Effect.fn("Person.stop")(function* (id, { key, name }) {
         const { state } = yield* threads.meta(id);
         const mine = { plugin, key, name };
-        yield* threads.takeBack(id, mine);
+        yield* ask(inbox.takeBack(id, placeParty(id, mine).id));
         const at = placesIn(id, yield* threads.markOfTurn(id));
         if (state !== "running" || at.every((one) => one.id !== placeParty(id, mine).id)) {
           return;

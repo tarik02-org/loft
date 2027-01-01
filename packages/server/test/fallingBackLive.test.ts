@@ -99,7 +99,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
         const { first, second, projectId } = yield* twoProviders({ window: 200_000, price });
         first.apis.closing = { after: 0, ...USED_UP };
         const threads = yield* Threads;
-        const { id } = yield* threads.start({
+        const { id } = yield* threads.start("user", {
           place: { projectId },
           model: first.model(OPUS),
           effort: null,

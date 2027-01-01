@@ -29,7 +29,7 @@ import {
 } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, untilMade } from "./support/plain.ts";
-import { linkTo } from "./support/threads.ts";
+import { itemsOf, linkTo } from "./support/threads.ts";
 
 const settle = (id: ProjectId, settled = true) => Effect.flatMap(Projects, ({ update }) => update(id, { settled }));
 const isSettled = (id: ProjectId) =>
@@ -120,7 +120,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("who is pu
     Effect.gen(function* () {
       const [one, two] = [yield* thread(), yield* thread()];
       const threads = yield* Threads;
-      const wakes = Effect.map(threads.itemsAfter(one.id, 0), (items) =>
+      const wakes = Effect.map(itemsOf(one.id), (items) =>
         items.flatMap(({ content }) => (content._tag === "Wake" ? content.happenings : [])),
       );
       yield* (yield* Subscriptions).subscribe(one.id, {

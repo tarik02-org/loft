@@ -45,7 +45,7 @@ const quietly = Effect.fnUntraced(function* (
   bodies: () => ReadonlyArray<Body>,
 ) {
   mood = "calm";
-  const { id } = yield* (yield* Threads).start({
+  const { id } = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [] },
     model,
     effort: null,

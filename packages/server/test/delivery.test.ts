@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import { CallId } from "@loft/domain/CallId";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
@@ -8,6 +9,7 @@ import { makeDelivery } from "../src/agent/delivery.ts";
 import type { Delivery } from "../src/agent/delivery.ts";
 import { Attachments } from "../src/files/Attachments.ts";
 import { UNDECODABLE_IMAGE_NOTE } from "../src/history/render/attachments.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { NOTHING_TOLD } from "./support/nothingTold.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -79,12 +81,12 @@ const handOver = Effect.fnUntraced(function* (session: Session, ...messages: Rea
   const { id }: Pick<Thread.Thread, "id"> = yield* thread();
   for (const message of messages) {
     yield* threads.enqueue(id, message);
-    yield* threads.hold(id);
+    yield* ask((yield* ThreadInbox).hold(id));
     yield* threads.setState(id, "idle");
   }
   const { deliver } = yield* makeDelivery();
   const isStale = yield* deliver(id, session, goesOn);
-  return { isStale, waiting: (yield* threads.pending(id)).length };
+  return { isStale, waiting: (yield* pending(yield* ThreadInbox, id)).length };
 });
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
@@ -137,7 +139,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const { deliver } = yield* makeDelivery();
       const { id } = yield* thread();
       yield* threads.enqueue(id, { ...user("one"), ...more });
-      yield* threads.hold(id);
+      yield* ask((yield* ThreadInbox).hold(id));
       yield* threads.setState(id, "idle");
       const [first, second] = [played({}), played({})];
       let looks = 0;
@@ -146,7 +148,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         looks += 1;
         return first.done.length === 0 && looks > 1;
       });
-      const waiting = (yield* threads.pending(id)).length;
+      const waiting = (yield* pending(yield* ThreadInbox, id)).length;
       yield* deliver(id, second.session, goesOn);
       expect(first.done).toEqual([]);
       expect(waiting).toBe(1);
@@ -187,12 +189,13 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const seen: Array<readonly [string, boolean]> = [];
       const { id, projectId } = yield* thread();
       const [threads, projects] = [yield* Threads, yield* Projects];
+      const inbox = yield* ThreadInbox;
       const { deliver } = yield* makeDelivery();
       const { session } = played({});
       /** Nobody else runs the thread meanwhile. */
       const write = Effect.fnUntraced(function* (text: string) {
         yield* threads.enqueue(id, user(text));
-        yield* threads.hold(id);
+        yield* ask(inbox.hold(id));
         yield* threads.setState(id, "idle");
       });
       const changed = Effect.gen(function* () {
@@ -223,7 +226,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       // As the run of each does.
       while (waiting.length < 2) {
         yield* deliver(id, watched, goesOn);
-        waiting.push((yield* threads.pending(id)).length);
+        waiting.push((yield* pending(yield* ThreadInbox, id)).length);
       }
       expect(seen).toEqual([
         [expect.stringContaining("before the change"), false],
@@ -271,7 +274,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
           images: seen,
         },
       });
-      yield* threads.hold(id);
+      yield* ask((yield* ThreadInbox).hold(id));
       yield* threads.setState(id, "idle");
       const { deliver } = yield* makeDelivery();
       yield* deliver(id, session, goesOn);

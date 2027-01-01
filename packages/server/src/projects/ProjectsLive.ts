@@ -20,8 +20,8 @@ import * as Schema from "effect/Schema";
 import { Catalog } from "../catalog/Catalog.ts";
 import { changeSettings } from "../catalog/changeSettings.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
-import { Spendings } from "../history/Spendings.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "./Projects.ts";
 import type { BeginningWithZones, Brought, Settlement } from "./Projects.ts";
 import { ProjectStore } from "./ProjectStore.ts";
@@ -37,7 +37,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
   const store = yield* ProjectStore;
   const catalog = yield* Catalog;
   const threads = yield* ThreadStore;
-  const spendings = yield* Spendings;
+  const spendings = (yield* PluginRegistry).spendings;
   const atomically = yield* makeAtomically;
   const { cross, mustFit, zoneFor } = yield* makeZoneRules();
   /** What changes the tree or a zone, one after another. */

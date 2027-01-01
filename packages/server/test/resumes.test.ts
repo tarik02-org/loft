@@ -37,7 +37,7 @@ const withLimits = Effect.gen(function* () {
 
 it.effect("goes on once, a little after the reset, and not again when that ends at a limit too", () =>
   Effect.gen(function* () {
-    const { threads, resumes, takes, fail, limited, dueAt } = yield* withLimits;
+    const { threads, pending, resumes, takes, fail, limited, dueAt } = yield* withLimits;
     const { id } = yield* limited;
     expect(yield* dueAt(RESET - HOUR)).toEqual({ ids: [], next: null });
     yield* resumes.set(id);
@@ -47,9 +47,7 @@ it.effect("goes on once, a little after the reset, and not again when that ends 
     // Clocks differ, so it does not ask on the second.
     expect(yield* dueAt(RESET)).toEqual({ ids: [], next: at });
     expect(yield* dueAt(at)).toEqual({ ids: [id], next: null });
-    expect((yield* threads.pending(id)).map(({ message }) => message)).toMatchObject([
-      { _tag: "Restart", after: "failed" },
-    ]);
+    expect((yield* pending(id)).map(({ message }) => message)).toMatchObject([{ _tag: "Restart", after: "failed" }]);
     expect(yield* takes(id)).toEqual(["Restart"]);
     yield* fail(id, RESET + 5 * HOUR);
     expect(yield* dueAt(RESET + 6 * HOUR)).toEqual({ ids: [], next: null });
