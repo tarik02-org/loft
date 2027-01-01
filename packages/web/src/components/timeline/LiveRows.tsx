@@ -97,7 +97,7 @@ function LastThought({ thought }: { readonly thought: Work }) {
   const height = useEasedHeight();
   return (
     // As a part of a column it would not get lower than what is in it.
-    <div ref={height} className="min-h-0 w-full min-w-0">
+    <div ref={height} className="col-span-full min-h-0 w-full min-w-0">
       <div>{isSeen && lines.length > 0 && <Thought lines={lines} />}</div>
     </div>
   );
@@ -177,7 +177,7 @@ export function LiveWork({ row }: { readonly row: RowOf<"work-live"> }) {
   const line = (
     <button
       type="button"
-      className={cn(LIVE_BUTTON, "min-w-0 flex-col")}
+      className={cn(LIVE_BUTTON, "min-w-0 flex-col", row.retry && "col-span-full row-start-1 grid grid-cols-subgrid")}
       aria-expanded={expanded}
       onClick={() => {
         toggle(groupId);
@@ -187,7 +187,7 @@ export function LiveWork({ row }: { readonly row: RowOf<"work-live"> }) {
       <span className="flex min-h-7 max-w-full items-center gap-2">
         {expanded ? <LogRow icon={<RowIcon name="hammer" />} label={count} /> : <Now work={work} />}
         <span className="flex h-7 shrink-0 items-center gap-1 text-xs text-faint-foreground tabular-nums">
-          {!expanded && steps > 1 && count}
+          {!expanded && steps > 1 && <span className={row.retry ? "max-[360px]:sr-only" : undefined}>{count}</span>}
           <FoldChevron isOpen={expanded} className="size-3" />
         </span>
       </span>
@@ -195,10 +195,16 @@ export function LiveWork({ row }: { readonly row: RowOf<"work-live"> }) {
   );
   return (
     <Tip fitRow says={preview}>
-      <div className="flex items-end gap-2">
+      <div className={cn("items-end gap-2", row.retry ? "grid grid-cols-[minmax(0,1fr)_auto]" : "flex")}>
         {line}
-        {button}
-        {row.retry !== undefined && <Retrying key={row.retry.id} {...row.retry} />}
+        {row.retry === undefined ? (
+          button
+        ) : (
+          <div className="col-start-2 row-start-1 flex items-center gap-2">
+            {button}
+            <Retrying key={row.retry.id} {...row.retry} />
+          </div>
+        )}
       </div>
     </Tip>
   );

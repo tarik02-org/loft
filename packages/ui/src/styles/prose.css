@@ -324,17 +324,6 @@
   }
 }
 
-/* What the agent does after a message is mostly known within a moment, and "Thinking" is for when it is not. */
-.thinking-comes {
-  animation: thinking-comes var(--arrive-duration) 1s ease-out backwards;
-}
-
-@keyframes thinking-comes {
-  from {
-    opacity: 0;
-  }
-}
-
 /* A light that goes over a label while something goes on: the label once more, and only as much of it as is in the light.
    In few steps, as this may go on for hours. What moves is a window with the light in it, and what is in the window goes
    the other way, so it stays where it is: browsers do that beside the page. With a `mask-position` they would work out
