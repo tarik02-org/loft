@@ -35,8 +35,8 @@ catalog:
   # the codes of authenticator apps
   otpauth: ^9.6.0
   # exact and in lockstep: they are of the version of the Aperture server they speak to
-  "@aperture-browser/control-api": 1.0.0-beta.20
-  "@aperture-browser/session-react": 1.0.0-beta.20
+  "@aperture-browser/control-api": 1.0.0-beta.25
+  "@aperture-browser/session-react": 1.0.0-beta.25
   # what a style sheet names, and what a page does: both are put into it
   "@csstools/css-tokenizer": ^4.0.3
   parse5: ^8.1.1

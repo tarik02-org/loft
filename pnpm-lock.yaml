@@ -190,11 +190,11 @@ catalogs:
       specifier: 0.3.358
       version: 0.3.358
     '@aperture-browser/control-api':
-      specifier: 1.0.0-beta.20
-      version: 1.0.0-beta.20
+      specifier: 1.0.0-beta.25
+      version: 1.0.0-beta.25
     '@aperture-browser/session-react':
-      specifier: 1.0.0-beta.20
-      version: 1.0.0-beta.20
+      specifier: 1.0.0-beta.25
+      version: 1.0.0-beta.25
     '@base-ui/react':
       specifier: ^1.9.0
       version: 1.10.0
@@ -614,11 +614,11 @@ catalogs:
       version: 5.1.1
 
 overrides:
+  '@electron/rebuild@4.2.1>node-gyp': ^13.2.0
   '@electron/universal@2.0.3>minimatch': ^11.0.31
   app-builder-lib@26.18.0>minimatch: ^11.0.31
   app-builder-lib@26.18.0>semver: ^7.8.6
   app-builder-lib@26.18.0>tar: ^8.2.3
-  '@electron/rebuild@4.2.1>node-gyp': ^13.2.0
   vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
   '@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-darwin-arm64': '-'
   '@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-darwin-x64': '-'
@@ -1770,10 +1770,10 @@ importers:
     dependencies:
       '@aperture-browser/control-api':
         specifier: 'catalog:'
-        version: 1.0.0-beta.20(effect@4.2.2)
+        version: 1.0.0-beta.25(effect@4.2.2)
       '@aperture-browser/session-react':
         specifier: 'catalog:'
-        version: 1.0.0-beta.20(@types/react@19.3.4)(effect@4.2.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.0.0-beta.25(@types/react@19.3.4)(effect@4.2.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@base-ui/react':
         specifier: 'catalog:'
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3255,18 +3255,18 @@ packages:
       zod:
         optional: true
 
-  '@aperture-browser/control-api@1.0.0-beta.20':
-    resolution: {integrity: sha512-0f6sT/0dHRXJo4MVW0lSldkJtxbAQAeULdymcWTw1TolaDYZ7R7jWDWV0Tdv/XZZzEPatly5uCxwxHMXu3nhfA==}
+  '@aperture-browser/control-api@1.0.0-beta.25':
+    resolution: {integrity: sha512-Xk3Y8WOKtBO8r1QLi0JGNIB0zWnWo8xj/iRaYIiZsd4UeF2nF3NELgNrIthf+h2xgHXS/3+0x1HUmkVN/zJVRA==}
     peerDependencies:
       effect: ^4.0.0
 
-  '@aperture-browser/session-client@1.0.0-beta.20':
-    resolution: {integrity: sha512-I7FNsTkH1nhsEfuKkf4vwedXYWwDWEvmrZufkUnhP4MOzLptpoJi/VkhEhJzyRDarmGh1Yv9lWANn9T7DZFTNg==}
+  '@aperture-browser/session-client@1.0.0-beta.25':
+    resolution: {integrity: sha512-lo237FPen8hRYMsnauhptA94M7GC9mpgDoqjoETVmfQh2Yx4ArLtWzmxrtd9IjnfTEDPp4mJGPWZqzeCjo49IQ==}
     peerDependencies:
       effect: ^4.0.0
 
-  '@aperture-browser/session-react@1.0.0-beta.20':
-    resolution: {integrity: sha512-Agn6nJ1qetwYSXH9J2Gv1MIXDGuibb+Hq3eO4sObPn27zq5dvIashb16c57pUFIS4n3XZmG2PIPX4TkBZ5pnag==}
+  '@aperture-browser/session-react@1.0.0-beta.25':
+    resolution: {integrity: sha512-SqVXq0U8dSPbIhVX8r3y0jemYMU2dMFEP5MVvGBxcCfL3Y0HbFeAMXCWdNx4SUbo5nd56UsexT6i7tKjLqa9Bg==}
     peerDependencies:
       effect: ^4.0.0
       react: ^19.2.7
@@ -4639,23 +4639,12 @@ packages:
     resolution: {integrity: sha512-2OhfbIrTd4op25wMunjAIqdBpTzcI5aBMy95x+5XdRJdtqKcP2/M/A0ODKmcfCz7GriNsOX24UYt2zK3qJY+0A==}
     engines: {node: '>=20.19'}
 
-  '@tanstack/hotkeys@0.36.0':
-    resolution: {integrity: sha512-kgpt1ri0zpEJ6zAzPtngKDhxU/SWRnMGTb/Re/5iJyXKO9+D6fn7+vvJNYFEnD2ss+oZDTUFAS87NwoFcfYUWw==}
-    engines: {node: '>=20'}
-
   '@tanstack/hotkeys@1.1.0':
     resolution: {integrity: sha512-p3/D+XIgHS3x3JVD6zD14z13INQsBoPAzIMkB8byrp1uLKxg5PIy2dLthC2foq6ZXTWHv3gRI6TTfVewJQA9Gw==}
     engines: {node: '>=20'}
 
   '@tanstack/query-core@5.109.0':
     resolution: {integrity: sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==}
-
-  '@tanstack/react-hotkeys@0.27.5':
-    resolution: {integrity: sha512-ncJbgmkRTnVy3LKWOkSc7//zupmcoJfpd5yjtcWfgG7NnDxfH5WgiB3jwxq56vGl0BzIwY/DA1fAsL8V5924fA==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      react: '>=18.0.0'
-      react-dom: '>=18.0.0'
 
   '@tanstack/react-hotkeys@1.1.0':
     resolution: {integrity: sha512-jG1hB+4OCkh/um9PKasiJH2YxCX/nSSKeN7LXISSNzcLQ/D2dFzcDsKaUGhZdSBRAxOUrAbTKiMXRlN4lcBUvQ==}
@@ -7057,8 +7046,8 @@ packages:
       '@types/react': '>=18'
       react: '>=18'
 
-  react-resizable-panels@4.28.1:
-    resolution: {integrity: sha512-MhZDec3uecjpBppPfxTWovfVNHXaH4mojLmoOPUIjqvo/KHTyRa9xpXM9PbPIRRaaRj7z5cSPVqKViZI1aK6tA==}
+  react-resizable-panels@4.28.2:
+    resolution: {integrity: sha512-Pb8LJPjQnlGwk5BOQvZkFewcme5II+uonn8toIoaAF298b7I2eUts26qvqszhqF0FuFNqUu/e6pSLyHyu+UVaA==}
     peerDependencies:
       '@types/react': ^18.2.6 || ^19.0.0
       react: ^18.0.0 || ^19.0.0
@@ -7780,24 +7769,24 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@aperture-browser/control-api@1.0.0-beta.20(effect@4.2.2)':
+  '@aperture-browser/control-api@1.0.0-beta.25(effect@4.2.2)':
     dependencies:
       effect: 4.2.2
 
-  '@aperture-browser/session-client@1.0.0-beta.20(effect@4.2.2)':
+  '@aperture-browser/session-client@1.0.0-beta.25(effect@4.2.2)':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
       effect: 4.2.2
       tus-js-client: 4.3.1
 
-  '@aperture-browser/session-react@1.0.0-beta.20(@types/react@19.3.4)(effect@4.2.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@aperture-browser/session-react@1.0.0-beta.25(@types/react@19.3.4)(effect@4.2.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@aperture-browser/session-client': 1.0.0-beta.20(effect@4.2.2)
+      '@aperture-browser/session-client': 1.0.0-beta.25(effect@4.2.2)
       '@base-ui/react': 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/abstract': 0.5.4
       '@dnd-kit/dom': 0.5.4
       '@dnd-kit/react': 0.5.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tanstack/react-hotkeys': 0.27.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-hotkeys': 1.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@use-gesture/react': 10.3.1(react@19.3.1)
       class-variance-authority: 0.7.1
       clsx: 2.1.1
@@ -7806,7 +7795,7 @@ snapshots:
       next-themes: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-resizable-panels: 4.28.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react-resizable-panels: 4.28.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       sonner: 2.0.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tailwind-merge: 3.7.3
     transitivePeerDependencies:
@@ -9258,17 +9247,9 @@ snapshots:
 
   '@tanstack/history@1.162.6': {}
 
-  '@tanstack/hotkeys@0.36.0': {}
-
   '@tanstack/hotkeys@1.1.0': {}
 
   '@tanstack/query-core@5.109.0': {}
-
-  '@tanstack/react-hotkeys@0.27.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@tanstack/hotkeys': 0.36.0
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
 
   '@tanstack/react-hotkeys@1.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -11964,7 +11945,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  react-resizable-panels@4.28.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  react-resizable-panels@4.28.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
