@@ -13,7 +13,7 @@ import * as Statement from "effect/sql/Statement";
 
 import { placeParty } from "../src/history/Mark.ts";
 import { answeredKey, reportKey } from "../src/history/ThreadInbox.ts";
-import { ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
+import { makeThreadInbox, ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { HappeningStore } from "../src/threads/HappeningStore.ts";
 import { HappeningStoreLive } from "../src/threads/HappeningStoreLive.ts";
@@ -78,6 +78,25 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
       const taken = yield* inbox.countUnread(id, ["chat:dock:1", "chat:dock:2", "chat:dock:3"]);
       expect(both).toEqual({ coming: 1, stopped: 1 });
       expect(taken).toEqual({ coming: 0, stopped: 1 });
+    }),
+  );
+
+  it.effect("keeps each submitted instruction update until taken, even after reopening, and drops returned ones", () =>
+    Effect.gen(function* () {
+      const { inbox, id } = yield* here;
+      const submit = Effect.fnUntraced(function* (text: string) {
+        yield* inbox.add(id, { _tag: "User", text }, null, { ceiling: null });
+        const message = (yield* inbox.idsWaiting(id)).at(-1) ?? "";
+        yield* inbox.setInstructions(message, { _tag: "Instructions", text });
+        yield* inbox.setDelivered(message);
+        return message;
+      });
+      const first = yield* submit("Use tabs.");
+      const second = yield* submit("Use spaces.");
+      const reopened = yield* makeThreadInbox();
+      yield* reopened.giveBack(id, second);
+      expect((yield* reopened.take(id, first, 1))?.instructions).toEqual({ _tag: "Instructions", text: "Use tabs." });
+      expect((yield* reopened.take(id, second, 2))?.instructions).toBeNull();
     }),
   );
 

@@ -145,6 +145,9 @@ export const makeShownThread = Effect.fnUntraced(function* (
       case "Compaction":
         add({ _tag: "Text", position }, [markdown(content.summary, { lineBreaks: false })]);
         break;
+      case "Instructions":
+        add({ _tag: "Text", position }, [markdown(content.text, { lineBreaks: false })]);
+        break;
       case "Plugin":
         add({ _tag: "Text", position }, texts(content.text));
         break;

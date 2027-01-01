@@ -656,15 +656,16 @@ export function Editor({
         handleDrop: (_view, event) => isCarrying(event.dataTransfer),
         clipboardTextSerializer: (slice) => toMarkdown({ type: "doc", content: slice.content.toJSON() ?? [] }),
       },
-      onCreate: ({ editor: field }) => {
-        // Who comes back goes on writing at the end.
-        field.commands.setTextSelection(field.state.doc.content.size);
-      },
       onUpdate: ({ editor: field }) => {
         change(field.isEmpty ? undefined : field.getJSON());
       },
     });
-  const [editor] = useState(makeEditor);
+  const [editor] = useState(() => {
+    const field = makeEditor();
+    // Tiptap emits create again when a hidden tab remounts its view.
+    field.once("create", () => field.commands.setTextSelection(field.state.doc.content.size));
+    return field;
+  });
 
   useEffect(() => {
     if (!editor.isDestroyed) {

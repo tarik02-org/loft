@@ -32,4 +32,8 @@ export const tookOf = ({
 
 /** What there is more to read of something that happened to the conversation. */
 export const moreIn = (content: Thread.ItemContent) =>
-  content._tag === "Compaction" ? content.summary : content._tag === "User" ? content.text : undefined;
+  content._tag === "Compaction"
+    ? content.summary
+    : content._tag === "User" || content._tag === "Instructions"
+      ? content.text
+      : undefined;

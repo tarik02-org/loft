@@ -41,6 +41,21 @@ export const ThreadInboxTest = Layer.unwrap(
     const waiting = (id: ThreadId) => ofThread(id).filter(({ isDelivered }) => !isDelivered);
     const withKey = (id: ThreadId, key: string) => ofThread(id).find((row) => row.key === key);
     const hasOthers = (id: string) => those(({ withId }) => withId === id).length > 0;
+    const asWaiting = ({ id, at, message, instructions, isHeld, isThrottled, ceiling }: StoredInboxMessage) =>
+      message === null
+        ? []
+        : [
+            {
+              id,
+              at,
+              message,
+              isHeld,
+              isThrottled,
+              hasOthers: hasOthers(id),
+              hasInstructions: instructions !== undefined && instructions !== null,
+              ceiling,
+            },
+          ];
     const set = (
       is: (row: StoredInboxMessage) => boolean,
       to: (row: StoredInboxMessage) => Partial<StoredInboxMessage>,
@@ -82,22 +97,13 @@ export const ThreadInboxTest = Layer.unwrap(
     return Layer.mock(ThreadInbox, {
       waiting: (id) =>
         Effect.sync(() => ({
-          fitting: waiting(id).flatMap(({ id: messageId, at, message, isHeld, isThrottled, withId, ceiling }) =>
-            message === null || withId !== null
-              ? []
-              : [{ id: messageId, at, message, isHeld, isThrottled, hasOthers: hasOthers(messageId), ceiling }],
-          ),
+          fitting: waiting(id)
+            .filter(({ withId }) => withId === null)
+            .flatMap(asWaiting),
           broken: [],
         })),
       // What takes one is not here: with these, an agent has taken what it was given.
-      untaken: (id) =>
-        Effect.sync(() =>
-          waiting(id).flatMap(({ id: messageId, at, message, isHeld, isThrottled, ceiling }) =>
-            message === null
-              ? []
-              : [{ id: messageId, at, message, isHeld, isThrottled, hasOthers: hasOthers(messageId), ceiling }],
-          ),
-        ),
+      untaken: (id) => Effect.sync(() => waiting(id).flatMap(asWaiting)),
       has: (id, key) => Effect.sync(() => withKey(id, key) !== undefined),
       takeBack: (id, party) =>
         Effect.map(
@@ -294,6 +300,7 @@ export const ThreadInboxTest = Layer.unwrap(
         ),
       letGo: (ids) => set(isAmong(ids), () => ({ isHeld: false, isThrottled: false })),
 
+      setInstructions: (messageId, instructions) => set(isAmong([messageId]), () => ({ instructions })),
       setDelivered: (messageId) =>
         set(
           ({ id, withId }) => id === messageId || withId === messageId,
