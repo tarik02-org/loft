@@ -70,7 +70,7 @@ const worldOf = ({ there = [], sleeps = false, isHere = false, problem = null, c
       check: (_call, intended) =>
         Effect.sync(() => {
           // Bringing it in asks, and what is done in it does not.
-          if (intended.kind !== "environment.attach") {
+          if (intended.kind !== "equipment.take") {
             return {};
           }
           asked.push(intended);
@@ -140,8 +140,8 @@ it.effect("asks for an environment with the folder that the work is in, and has 
     const said = yield* equip({ folder: "~/work/tides" });
     expect(asked).toMatchObject([
       {
-        kind: "environment.attach",
-        target: "nimbus",
+        kind: "equipment.take",
+        target: "env/nimbus",
         about: "Starts in ~/work/tides",
         folders: { environmentId: NIMBUS.id, home: HOME, folders: [{ path: `${HOME}/work/tides` }] },
       },
