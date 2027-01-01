@@ -25,7 +25,7 @@ import type { Ways } from "#/components/waits/ShownWait.tsx";
 import { WaitRow } from "#/components/waits/WaitRow.tsx";
 
 const PART =
-  "cursor-pointer rounded-sm text-foreground/85 whitespace-nowrap pointer-coarse:-my-2 pointer-coarse:py-2 outline-none hover:text-foreground hover:underline focus-visible:inset-ring-2 focus-visible:inset-ring-ring";
+  "min-w-0 cursor-pointer truncate rounded-sm text-foreground/85 pointer-coarse:-my-2 pointer-coarse:py-2 outline-none hover:text-foreground hover:underline focus-visible:inset-ring-2 focus-visible:inset-ring-ring";
 
 interface PartProps {
   readonly threadId: ThreadId;
@@ -164,12 +164,7 @@ export function WaitsLine({ threadId, state, isSeenBeside, silences, ways }: Wai
   }
   const waking = waitsWhile(waits, { isPutAway: putAway !== undefined });
   const paused = waits.filter((one) => !waking.includes(one));
-  const settled = putAway !== undefined && (
-    <>
-      <PauseIcon aria-hidden className="size-3 shrink-0 opacity-70" />
-      <span className="shrink-0">{paused.length > 0 ? "Paused while settled:" : "Settled"}</span>
-    </>
-  );
+  const names = <Parts threadId={threadId} waits={waking} silences={silences} ways={ways} />;
 
   return (
     <div
@@ -183,17 +178,23 @@ export function WaitsLine({ threadId, state, isSeenBeside, silences, ways }: Wai
         <>
           <HourglassIcon aria-hidden className="size-3 shrink-0 opacity-70" />
           <span className="shrink-0">{isWorking ? "Meanwhile:" : "Continues after:"}</span>
+          {putAway === undefined ? (
+            <div className="flex min-w-0 items-center gap-1.5 scroll-px-[50%] overflow-x-auto overflow-y-hidden overscroll-x-contain whitespace-nowrap bars-none *:shrink-0 pointer-coarse:h-8">
+              {names}
+            </div>
+          ) : (
+            names
+          )}
         </>
       )}
-      {waking.length === 0 && settled}
-      {waits.length > 0 && (
-        <div className="flex min-w-0 items-center gap-1.5 scroll-px-[50%] overflow-x-auto overflow-y-hidden overscroll-x-contain whitespace-nowrap bars-none *:shrink-0 pointer-coarse:h-8">
-          <Parts threadId={threadId} waits={waking} silences={silences} ways={ways} />
-          {waking.length > 0 && settled}
+      {putAway !== undefined && (
+        <>
+          <PauseIcon aria-hidden className="size-3 shrink-0 opacity-70" />
+          <span className="shrink-0">{paused.length > 0 ? "Paused while settled:" : "Settled"}</span>
           <Parts threadId={threadId} waits={paused} silences={silences} ways={ways} isPaused />
-        </div>
+          <Reopen threadId={threadId} putAway={putAway} />
+        </>
       )}
-      {putAway !== undefined && <Reopen threadId={threadId} putAway={putAway} />}
     </div>
   );
 }
