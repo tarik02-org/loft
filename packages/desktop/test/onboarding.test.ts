@@ -213,7 +213,11 @@ it.live("starts the one on this computer where that is stopped, and removes it w
         Effect.gen(function* () {
           expect(yield* look(electron)).toMatchObject({ isBringing: true, local: HERE });
           expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
-          yield* electron.say(TELL, '{"_tag":"OtherServer"}', from(electron, `${OVER_TLS}/`));
+          electron.local.answers.set("remove", () => [{ type: "problem", words: "Service busy" }]);
+          yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', from(electron, `${OVER_TLS}/`));
+          const { failed } = yield* look(electron);
+          expect(failed).toMatchObject({ isRemoval: true, problem: { detail: "Service busy" } });
+          electron.local.answers.set("remove", () => [{ type: "done" }]);
           yield* electron.say("forget", JSON.stringify(HERE), from(electron));
           expect(electron.local.asked).toContain("remove");
         }),
@@ -340,15 +344,6 @@ it.live(
               from(electron, `${HOME}/`),
             );
             expect(shown(electron)).toEqual([`${OVER_TLS}/`]);
-            const remove = electron.local.answers.get("remove");
-            electron.local.answers.set("remove", () => [{ type: "problem", words: "Service busy" }]);
-            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', from(electron, `${OVER_TLS}/`));
-            expect((yield* look(electron)).failed).toMatchObject({ problem: { detail: "Service busy" } });
-            if (remove !== undefined) {
-              electron.local.answers.set("remove", remove);
-            }
-            yield* electron.say("local/open", "null", from(electron));
-
             // Removing local while signed into it transitions seamlessly to the picker in the same window.
             yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', from(electron, `${OVER_TLS}/`));
             expect(shown(electron)).toEqual([PAGE]);

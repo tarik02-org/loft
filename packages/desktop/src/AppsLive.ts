@@ -314,7 +314,9 @@ export const makeApps = Effect.fn("makeApps")(function* () {
           yield* Effect.ignore(servers.forget(own));
         }
         if (here) {
-          const failed = Result.isFailure(removed) ? { server: from.server, problem: removed.failure } : null;
+          const failed = Result.isFailure(removed)
+            ? { server: from.server, problem: removed.failure, isRemoval: true }
+            : null;
           yield* page.open({ reuse: from.window, failed });
         }
         yield* tellDesktop;

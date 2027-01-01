@@ -579,6 +579,8 @@ it.live("keeps pickers independent and switches only the window that asked", () 
       const second = from(electron, page);
       yield* electron.newWindow;
       const third = from(electron, page);
+      yield* electron.say("forget", JSON.stringify(HOME), second);
+      expect(electron.noted).not.toContain(`forgot ${partitionOf(HOME)}`);
       expect(addresses(electron)).toEqual([HOME, page, page]);
 
       const work = Server.make("https://work.example.com");
@@ -649,30 +651,17 @@ it.live("keeps notifications with the same tag separate across servers", () =>
   ),
 );
 
-it.live("allows an unsaved app to stop removal from another window", () =>
-  running({ kept: KNOWN }, (electron) =>
-    Effect.gen(function* () {
-      yield* electron.newWindow;
-      electron.setMayLeave(false);
-      yield* electron.say("forget", JSON.stringify(HOME), from(electron, "loft-shell://pages/"));
-      expect(addresses(electron)).toEqual([HOME, "loft-shell://pages/"]);
-      expect(electron.noted).not.toContain(`forgot ${partitionOf(HOME)}`);
-    }),
-  ),
-);
-
 it.live("does not silently restart other windows for a new unencrypted server", () =>
   running({ kept: KNOWN }, (electron) =>
     Effect.gen(function* () {
       electron.answers.set(`${NAS}/api/health`, Response.json({ status: "ready" }));
       yield* electron.newWindow;
-      electron.setConfirm(false);
-      yield* electron.say("connect", connecting(NAS, true), from(electron, "loft-shell://pages/"));
-      expect(electron.noted.some((what) => what.startsWith("restart"))).toBe(false);
-      electron.setConfirm(true);
-      electron.setMayLeave(false);
-      yield* electron.say("connect", connecting(NAS, true), from(electron, "loft-shell://pages/"));
-      expect(electron.noted.some((what) => what.startsWith("restart"))).toBe(false);
+      for (const agree of [false, true]) {
+        electron.setConfirm(agree);
+        electron.setMayLeave(!agree);
+        yield* electron.say("connect", connecting(NAS, true), from(electron, "loft-shell://pages/"));
+        expect(electron.noted.some((what) => what.startsWith("restart"))).toBe(false);
+      }
       expect(addresses(electron)).toEqual([HOME, "loft-shell://pages/"]);
     }),
   ),
