@@ -276,6 +276,7 @@ export function SettingsFields({ section = "all", projectIds }: SettingsFieldsPr
               className={cn("border-border", value.model === undefined && "text-muted-foreground")}
               {...offered}
               agents={false}
+              speeds
               value={usual === undefined ? undefined : defaultChoice(inherited, usual, value)}
               onChange={({ model, effort, speed }) => {
                 change({

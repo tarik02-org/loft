@@ -2,6 +2,7 @@ import { typeInto } from "./draw.ts";
 import { openApp } from "./app.ts";
 import { editableZones, preset, setPresets } from "./settingsServer.ts";
 
+import { ModelId } from "@loft/domain/Model";
 import type { Settings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
 import { ZoneId } from "@loft/domain/Zone";
@@ -262,6 +263,39 @@ it("follows a lock into the preset, and filters to its explicit choices, not tho
   expect(found()).toEqual([]);
   await app.press("Changed");
   await app.sees("From preset “Safety”");
+});
+
+it("counts, locks and resets each picker as one choice", async () => {
+  const settings = {
+    model: ModelId.make("demo/local"),
+    effort: "low",
+    speed: "fast",
+    handover: "record",
+    handoverOptions: { record: {} },
+    settleWhenDone: true,
+    settleDoneAfterHours: 0,
+  } as const;
+  zones.list = [{ ...zoneOf(WORK), settings }];
+  setPresets(
+    app.server,
+    [preset({ model: ModelId.make("demo/team"), handover: "automatic", settleWhenDone: false }, quiet)],
+    "zones",
+  );
+  window.history.pushState(null, "", `/?settings=general&place=${WORK}`);
+  await app.sees("From preset “Safety”");
+  await app.press("Changed");
+  await app.until("three choices", () => found().join() === "General3");
+  const titles = ["New threads", "Handoff", "Settle when the work is done"];
+  for (const title of titles) {
+    expect(find("button", `Reset ${title}`)).toBeUndefined();
+  }
+  expect(zoneOf(WORK).settings).toEqual(settings);
+  setPresets(app.server, []);
+  for (const title of titles) {
+    await app.press(`Reset ${title}`);
+  }
+  await app.sees("No settings changed here.");
+  expect(zoneOf(WORK).settings).toEqual({});
 });
 
 it("keeps explicit local settings in Changed while a preset locks them, without counting its other values", async () => {

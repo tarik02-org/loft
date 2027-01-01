@@ -14,7 +14,7 @@ import { ListChecksIcon } from "lucide-react";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { ModelRow } from "#/components/settings/agents/ModelRow.tsx";
-import { usePlaceSettings } from "#/components/settings/place.tsx";
+import { useChoicesOnly, usePlaceSettings } from "#/components/settings/place.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
 
@@ -47,6 +47,7 @@ export function TaskModels() {
   const models = useModels();
   const profiles = useProfiles();
   const tasks = useTasks();
+  const choicesOnly = useChoicesOnly();
   const openSource = useOpenSource(tasksPage.name);
   const offered = offeredBy({ models, profiles }, there);
   return (
@@ -64,7 +65,10 @@ export function TaskModels() {
           }}
         />
         {tasks
-          .filter(({ plugin }) => usesPlugin(there, plugin))
+          .filter(
+            ({ plugin, thing }) =>
+              usesPlugin(there, plugin) || (choicesOnly && local.pluginOptions?.[thing.name] !== undefined),
+          )
           .map(({ key, thing: task }) => (
             <ModelRow
               key={key}

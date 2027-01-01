@@ -34,6 +34,8 @@ Every value comes with the place it is from, so the app can say it and lead ther
 
 Enforcement is on read. Named choices such as plugin switches are locked individually. Where instructions for agents or for the approver are enforced, only the enforced texts count, in priority order. Repositories, restrictions and limits still add up: a preset cannot lift another restriction. The app leaves hidden local overrides out of both sides of a settings change, so detaching a preset reveals them again.
 
+A picker is one choice: a model with its effort and speed, a handoff method with its options, or when to settle completed work. `SettingsChange` replaces or resets the whole choice, even when only one field changed. Older places may have only part of a choice; `resolve` fills gaps from below, but never carries a paid speed to another model.
+
 On the web, `place=preset:<id>` selects the preset on the same settings pages as a zone. It has no layers above it. `presets.configure` applies a sparse `SettingsChange` under a row lock. `presets.update` changes only the details and attachments, so an open form cannot overwrite a setting changed in the meantime.
 
 `GlobalSettings` stores the defaults and two settings of the server itself, `files` and `updates`. `layersOf` leaves those two out. `PlaceSettings` and `SettingsChange` refuse them in writes to zones, projects and presets. Old rows are read with `Settings`, which drops them.

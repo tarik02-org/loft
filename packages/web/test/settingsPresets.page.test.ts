@@ -2,6 +2,7 @@ import { openApp } from "./app.ts";
 import { coding } from "./runningPlugin.ts";
 import { editableZones, preset } from "./settingsServer.ts";
 
+import { MEMORY, DREAM } from "@loft/plugin-memory/Memory";
 import { ModelId } from "@loft/domain/Model";
 import { refOf } from "@loft/domain/Equipment";
 import { ALL_ZONES } from "@loft/domain/Zones";
@@ -40,7 +41,12 @@ const app = await openApp(["Tides"], (server) => {
   ]);
   server.answer("handover.ways", () => []);
   server.answer("providers.imageModels", () => []);
-  server.answer("plugins.watch", () => [[{ ...coding, isByPlace: true, approver: "Small model" }]]);
+  server.answer("plugins.watch", () => [
+    [
+      { ...coding, isByPlace: true, approver: "Small model" },
+      { ...coding, id: MEMORY, name: "Memory", isByPlace: true },
+    ],
+  ]);
   zones.answer(server);
   server.answer("notifications.devices", () => []);
   server.answer("notifications.key", () => "key");
@@ -217,4 +223,18 @@ it("opens a project’s task model lock in the Models part of the selected prese
   await app.button("Reset Default");
   expect(new URLSearchParams(window.location.search).get("settings")).toBe("tasks");
   expect(document.querySelector("[data-page=models]")).not.toBeNull();
+});
+
+it("lets Changed reset the saved task model of a disabled plugin", async () => {
+  zones.replace({
+    ...work(),
+    settings: { plugins: { [MEMORY]: false }, pluginOptions: { [DREAM.name]: ModelId.make("demo/echo") } },
+  });
+  app.server.tell("changes.watch", [["zones"]]);
+  window.history.pushState(null, "", "/?settings=models&place=work");
+  await app.button("Settings of: Work");
+  await app.press("Changed");
+  await app.press("Reset Memory");
+  await app.until("the task model to be reset", () => work().settings.pluginOptions === undefined);
+  expect(work().settings.plugins).toEqual({ [MEMORY]: false });
 });

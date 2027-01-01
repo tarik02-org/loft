@@ -24,12 +24,13 @@ export function WorkFields({
   const forNew = useZoneForNew();
   const zoneId = useProjects().find(({ id }) => id === projectId)?.zoneId ?? zoneOfNew ?? forNew;
   const { offered, choice } = useModelChoice({ parentId: projectId }, zoneId, chosen, option);
+  const work = choice && { model: choice.model, effort: choice.effort };
   return children({
-    work: choice && { model: choice.model, effort: choice.effort },
+    work,
     fields: (
       <FieldGroup label="Works with">
         <div className="flex flex-wrap items-center gap-1">
-          <ModelPicker {...offered} agents={false} value={choice} side="bottom" onChange={onChoose} />
+          <ModelPicker {...offered} agents={false} value={work} side="bottom" onChange={onChoose} />
           {environments !== undefined && (
             <EnvironmentPicker
               value={{ parentId: projectId, environmentIds: environments.ids }}

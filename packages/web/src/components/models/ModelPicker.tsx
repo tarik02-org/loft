@@ -74,6 +74,7 @@ interface ModelPickerProps {
   readonly side?: "top" | "bottom";
   /** Whether the effort is chosen here too. */
   readonly efforts?: boolean;
+  readonly speeds?: boolean;
   /** Whether the engine and the provider are chosen here too, where there are several for a model. */
   readonly agents?: boolean;
   /** Whether it is chosen here too how much of the window is used. Without it, only where agents are. */
@@ -104,6 +105,7 @@ export function ModelPicker({
   side = "top",
   efforts = true,
   agents = true,
+  speeds = agents,
   contexts = agents,
   isSubagent = false,
   className,
@@ -129,6 +131,7 @@ export function ModelPicker({
     settings,
     efforts,
     agents,
+    speeds,
     contexts,
     isSubagent,
     insteadOf,
