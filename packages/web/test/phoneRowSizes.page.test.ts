@@ -1,11 +1,14 @@
 import { PHONE, sizePage } from "./page.ts";
 import { openApp } from "./app.ts";
+import { Places } from "#/components/rows/Equipment.tsx";
 
 import { ENV, refOf } from "@loft/domain/Equipment";
 import { EnvironmentId } from "@loft/domain/Environment";
 import type { Environment } from "@loft/domain/Environment";
 import type { Machine } from "@loft/domain/Machine";
 import { ProviderId, TemplateId } from "@loft/domain/Template";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, it } from "vite-plus/test";
 
 // What the row of a thread on a phone says of where it works. There is no layout here: what gives way is not seen.
@@ -50,7 +53,7 @@ let app: Awaited<ReturnType<typeof openApp>>;
 
 beforeAll(async () => {
   sizePage(PHONE);
-  app = await openApp(["tides", "charts", "piers", "boats", "berths", "docks"], (server) => {
+  app = await openApp(["tides", "charts", "piers", "boats", "berths", "docks", "quays"], (server) => {
     server.answer("environments.list", () => [
       place("harbor", { _tag: "Ssh", host: "harbor.example" }),
       place("node-7ee5", MADE),
@@ -68,6 +71,7 @@ beforeAll(async () => {
   app.workOn("charts", "harbor", "node-7ee5");
   app.workOn("piers", "node-6f6e", "node-7ee5");
   app.workOn("docks", "api-box");
+  app.workOn("quays", "harbor", "api-box");
 
   await app.until(
     "where they work",
@@ -93,6 +97,20 @@ it("shows the custom name of a named sandbox instead of its CPU and RAM", () => 
   expect(target?.textContent).toContain("api-box");
   expect(target?.querySelector(".lucide-server")).toBeInstanceOf(Element);
   expect(target?.querySelector(".lucide-cpu")).toBeNull();
+});
+
+it("keeps a renamed sandbox accessible beside a server in normal and compact rows", () => {
+  const target = row("quays");
+  expect(target?.textContent).toContain("harbor, api-box");
+  expect(target?.querySelector(".lucide-cpu")).toBeNull();
+
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(
+    createElement(Places, { compact: true, names: ["harbor", "api-box"], sandboxes: [] }),
+  );
+  expect(host.querySelector(".truncate")?.textContent).toBe("harbor");
+  expect(host.querySelector('span[aria-hidden="true"]')?.textContent).toBe("+1");
+  expect(host.querySelector(".sr-only")?.textContent).toBe(", api-box");
 });
 
 it("keeps the name of what a person has named, before the size of a sandbox", () => {
