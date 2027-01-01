@@ -534,7 +534,7 @@ layer(
         const catalog = yield* Catalog;
         const before = yield* catalog.settings;
         const id = yield* threadOn(SIMPLE);
-        yield* saveSettings({ ...before, instructions: "Speak of fruit." });
+        yield* saveSettings({ ...before, repositories: ["https://github.com/acme/fruit.git"] });
         yield* say(id, "apples");
         yield* rested(id);
         const known = yield* knownIn(id);

@@ -1,3 +1,4 @@
+import { useRuntime, useStart } from "@loft/plugin/host/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
@@ -6,7 +7,7 @@ import type { Server } from "../src/address.ts";
 import { ChooseWhere, Connect, Forget, Look } from "../src/contract.ts";
 import type { Shown } from "../src/contract.ts";
 import { ConnectPage } from "./ConnectPage.tsx";
-import { LocalPage, showLog } from "./LocalPage.tsx";
+import { LocalPage, useShowLog } from "./LocalPage.tsx";
 import { ProblemPage } from "./ProblemPage.tsx";
 import { nameOf } from "./problems.ts";
 import { askShell } from "./shell.ts";
@@ -17,6 +18,10 @@ class NotRemoved extends Schema.TaggedError<NotRemoved>()("NotRemoved", { messag
 
 /** What the shell shows while there is no app: once a server is open, it closes this window. */
 export function Pages({ first: asOpened }: { readonly first: Shown }) {
+  const runtime = useRuntime();
+  const start = useStart();
+  const showLog = useShowLog();
+
   const [first, setFirst] = useState(asOpened);
   const [servers, setServers] = useState(first.servers);
   const [failed, setFailed] = useState(first.failed);
@@ -37,7 +42,7 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
           setIsChoosing(true);
         }),
       ),
-      Effect.runFork,
+      start,
     );
   };
 
@@ -82,7 +87,7 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
           Effect.catchTag("ShellSilent", () =>
             Effect.fail(new NotRemoved({ message: "Couldn't remove Loft from this computer. Try again." })),
           ),
-          Effect.runPromise,
+          runtime.runPromise,
         );
   const choose = (chosen: "here" | "there" | null) => {
     run(

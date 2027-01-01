@@ -1,4 +1,5 @@
 import type { ReleaseNotes } from "@loft/domain/Updatable";
+import type { ReleaseInfo } from "@loft/domain/Update";
 import type { HarnessRepository } from "@loft/domain/Harness";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import type { GivenProgram } from "@loft/plugin/server/Harnesses";
@@ -11,6 +12,7 @@ export interface ProgramRelease {
   readonly tag: string;
   readonly names: ReadonlyArray<string>;
   readonly notes?: ReleaseNotes | undefined;
+  readonly release?: ReleaseInfo | undefined;
 }
 
 /** Programs that people have named a repository for, whose releases have them. */

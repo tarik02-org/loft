@@ -27,6 +27,7 @@ const UNTOLD = [
   "passkeys",
   "plugin-data",
   "project-commands",
+  "provider-health",
   "public-key",
   "push-here",
   "push-key",

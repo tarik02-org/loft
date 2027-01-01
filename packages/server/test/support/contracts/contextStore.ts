@@ -7,7 +7,7 @@ import type * as Layer from "effect/Layer";
 
 import type { ContextQueries } from "../../../src/context/ContextsLive.ts";
 import type { SaidAt } from "../../../src/context/ContextStoreTest.ts";
-import { LOFT } from "../../../src/context/part.ts";
+import { INSTRUCTIONS_ORDER, INSTRUCTIONS_PREFIX, LOFT } from "../../../src/context/part.ts";
 import type { Part } from "../../../src/context/part.ts";
 
 export interface Conversation {
@@ -81,6 +81,23 @@ export const contextStoreContract = <E, R>(
         expect(yield* store.text(sessionId, "instructions", "a/notes")).toBeUndefined();
         expect(yield* store.text(sessionId, "message", "m/more")).toBeUndefined();
         expect((yield* store.all).filter((one) => one.sessionId === sessionId)).toHaveLength(4);
+      }),
+    );
+
+    it.effect("reads back custom instruction parts from a session prompt, or undefined before instructed", () =>
+      Effect.gen(function* () {
+        const { store, sessionId } = yield* begin;
+        expect(yield* store.instructions(sessionId)).toBeUndefined();
+
+        yield* store.replace(sessionId, "instructions", [partOf("loft/basics")]);
+        expect(yield* store.instructions(sessionId)).toEqual([]);
+
+        const order = partOf(INSTRUCTIONS_ORDER, "Widest first.");
+        const global = partOf(`${INSTRUCTIONS_PREFIX}global`, "# Instructions: for everything\n\nBe kind.");
+        const project = partOf(`${INSTRUCTIONS_PREFIX}project/p1`, "# Instructions: project App\n\nBe brief.");
+        yield* store.replace(sessionId, "instructions", [partOf("loft/basics"), order, global, project]);
+
+        expect(yield* store.instructions(sessionId)).toEqual([order, global, project]);
       }),
     );
 

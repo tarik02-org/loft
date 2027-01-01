@@ -130,7 +130,13 @@ export const joined = (seed: string | undefined, messages: ReadonlyArray<KeptMes
   files: messages.flatMap(({ content }) => content.files.map((file) => ({ ...file }))),
 });
 
-export const failedBy = ({ reason }: Unreached): Ending => ({ _tag: "Ended", state: "failed", reason, isUnable: true });
+export const failedBy = ({ reason }: Unreached): Ending => ({
+  _tag: "Ended",
+  state: "failed",
+  reason,
+  failureKind: "transient",
+  isUnable: true,
+});
 
 export const resultItem = ({ callId, name, output, isError }: LateResult): EngineEvent => ({
   _tag: "Item",
@@ -161,6 +167,6 @@ export const endedAs = (
   }
 
   return end.outcome === "interrupted" && state.isStopping
-    ? { _tag: "Ended", state: "stopped" }
+    ? { _tag: "Ended", state: "stopped", failureKind: "cancelled" }
     : { _tag: "Ended", state: "failed", ...failureOf(end.trouble, host, now) };
 };

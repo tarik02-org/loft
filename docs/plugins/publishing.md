@@ -63,7 +63,7 @@ Attach the file to a release on GitHub, named `<id>-<version>.loft`. People ente
 
 An address that always has the newest file works as well.
 
-Loft looks for new versions every six hours. The person sees your `CHANGELOG.md` or the text of the release, and updates. If they chose **Update automatically**, Loft installs a new version by itself if it is signed with a key they trust, the same as before. It waits until no agent works with the plugin, so nothing is cut off. If that never happens, the next start of Loft takes the new version. Unsigned ones never update by themselves. A new major version always waits for the person, so raise it if you change or delete what the plugin has stored.
+Loft looks for new versions every six hours. [Automatic updates](../server/updates.md#wait-before-automatic-updates) use the publication date on GitHub. A `plugin.json` can also give `release.publishedAt` (an ISO timestamp) and `release.security` (`true` for a security fix). The person sees your `CHANGELOG.md` or the text of the release, and updates. If they chose **Update automatically**, Loft installs a new version by itself if it is signed with a key they trust, the same as before. It waits until no agent works with the plugin, so nothing is cut off. If that never happens, the next start of Loft takes the new version. Unsigned ones never update by themselves. A new major version always waits for the person, so raise it if you change or delete what the plugin has stored.
 
 If a version doesn't start, the one before runs again. Its tables stay as the newer one left them.
 

@@ -1,13 +1,13 @@
 import type { LocalServerStep } from "@loft/domain/LocalServer";
+import { useFork, useStart } from "@loft/plugin/host/runtime";
 import { Spinner } from "@loft/ui/spinner";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { LocalStep, OpenLocal, ShowLocalLog } from "../src/contract.ts";
+import { OpenLocal, ShowLocalLog } from "../src/contract.ts";
 import type { Problem } from "../src/ServerProblem.ts";
 import { ProblemPage } from "./ProblemPage.tsx";
-import { askShell } from "./shell.ts";
+import { askShell, hearLocalStep } from "./shell.ts";
 
 const WORDS: Readonly<Record<LocalServerStep, string>> = {
   copying: "Copying Loft to this computer…",
@@ -16,19 +16,17 @@ const WORDS: Readonly<Record<LocalServerStep, string>> = {
 };
 const NO_ANSWER: Problem = { reason: "local", detail: "The app isn't responding" };
 
-const openLocal = (tell: (problem: Problem | null) => void) => {
-  askShell(OpenLocal, null).pipe(
-    Effect.catchTag("ShellSilent", () => Effect.succeed(NO_ANSWER)),
-    Effect.map(tell),
-    Effect.runFork,
-  );
-};
-export const showLog = {
-  name: "Show log",
-  onAct: () => {
-    Effect.runFork(Effect.ignore(askShell(ShowLocalLog, null)));
-  },
-};
+const openLocal = askShell(OpenLocal, null).pipe(Effect.catchTag("ShellSilent", () => Effect.succeed(NO_ANSWER)));
+
+export function useShowLog() {
+  const start = useStart();
+  return {
+    name: "Show log",
+    onAct: () => {
+      start(Effect.ignore(askShell(ShowLocalLog, null)));
+    },
+  };
+}
 
 interface LocalPageProps {
   /** What leads to another choice, by its name. */
@@ -39,16 +37,11 @@ interface LocalPageProps {
 export function LocalPage({ leave }: LocalPageProps) {
   const [step, setStep] = useState<LocalServerStep>("starting");
   const [problem, setProblem] = useState<Problem | null>(null);
-  useEffect(() => {
-    openLocal(setProblem);
-  }, []);
-  useEffect(
-    () =>
-      window.loftPages.heedLocalStep((told) => {
-        Option.map(LocalStep.decode(told), setStep);
-      }),
-    [],
-  );
+  const showLog = useShowLog();
+
+  useFork(() => hearLocalStep(setStep), []);
+  useFork(() => (problem === null ? Effect.map(openLocal, setProblem) : undefined), [problem]);
+
   return problem === null ? (
     <main className="grid min-h-svh content-center justify-items-center gap-4 p-6">
       <Spinner size="lg" tone="muted" />
@@ -61,7 +54,6 @@ export function LocalPage({ leave }: LocalPageProps) {
       onTryAgain={() => {
         setProblem(null);
         setStep("starting");
-        openLocal(setProblem);
       }}
       others={[showLog, leave]}
     />

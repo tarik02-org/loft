@@ -1,7 +1,7 @@
 import { LevelId } from "@loft/domain/LevelId";
 import { ProfileId } from "@loft/domain/Profile";
 import { ThreadSettings } from "@loft/domain/Settings";
-import { Thread } from "@loft/domain/Thread";
+import { PendingFailover, Thread } from "@loft/domain/Thread";
 import type { InsteadOf } from "@loft/domain/Thread";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
@@ -28,6 +28,7 @@ export const ThreadMetaRow = Schema.Struct({
   isQuiet: Schema.Boolean,
   profile: Schema.NullOr(Schema.Struct({ id: Schema.NullOr(ProfileId), name: Schema.String })),
   insteadOf: Schema.NullOr(KeptInstead),
+  pendingFailover: Schema.NullOr(PendingFailover),
 });
 
 /** As it is shown, but for what is left out there if there is none. */
@@ -65,6 +66,7 @@ export const metaOf = ({
   isKeptOpen,
   isQuiet,
   insteadOf,
+  pendingFailover,
   ...thread
 }: typeof ThreadMetaRow.Type): ThreadMeta => ({
   ...thread,
@@ -81,6 +83,7 @@ export const metaOf = ({
   ...(reopenedAt === null ? {} : { reopenedAt }),
   ...(isKeptOpen ? { isKeptOpen } : {}),
   ...(isQuiet ? { isQuiet } : {}),
+  ...(pendingFailover === null ? {} : { pendingFailover }),
   ...(insteadOf === null ? {} : { insteadOf: shownInstead(insteadOf) }),
 });
 

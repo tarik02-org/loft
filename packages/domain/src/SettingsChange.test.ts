@@ -126,3 +126,17 @@ it.each([{ files: { keepDays: 2 } }, { updates: { kinds: {} } }])(
     expect(storedProject(settings)).toEqual({ isQuiet: true });
   },
 );
+
+it("removes inherited backups without overwriting a concurrent change to the limit", () => {
+  const change = decodeChange(encodeChange(changeOf({}, { failover: { profiles: [] } })));
+  const settings = { failover: { maxFailoversPerTurn: 1 } };
+  expect(changedBy(settings, change)).toEqual({ failover: { profiles: [], maxFailoversPerTurn: 1 } });
+});
+
+it("can override the failover delay with zero and reset it without losing other changes", () => {
+  const immediate = { failover: { delaySeconds: 0 } };
+  const settings = { failover: { maxFailoversPerTurn: 1 } };
+  const updated = changedBy(settings, decodeChange(encodeChange(changeOf({}, immediate))));
+  expect(updated).toEqual({ failover: { maxFailoversPerTurn: 1, delaySeconds: 0 } });
+  expect(changedBy(updated, decodeChange(encodeChange(changeOf(immediate, {}))))).toEqual(settings);
+});

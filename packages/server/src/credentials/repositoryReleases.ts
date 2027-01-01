@@ -1,6 +1,7 @@
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { ReleasePlace } from "@loft/domain/ReleasePlace";
 import { writeReleasePlace } from "@loft/domain/ReleasePlace";
+import { GitHubRelease, releaseInfo, type ReleaseInfo } from "@loft/domain/Update";
 import { NotFound, Rejected } from "@loft/domain/error";
 import * as PercentCode from "@loft/utils/PercentCode";
 import * as UrlPath from "@loft/utils/UrlPath";
@@ -20,6 +21,8 @@ const OfGitHub = Schema.Struct({
   html_url: Schema.String,
   tag_name: Schema.String,
   body: Schema.NullOr(Schema.String),
+  published_at: Schema.optionalKey(GitHubRelease.fields.published_at),
+  security: GitHubRelease.fields.security,
   draft: Schema.Boolean,
   prerelease: Schema.Boolean,
   assets: Schema.Array(
@@ -34,6 +37,8 @@ const OfGitHub = Schema.Struct({
 const OfGitLab = Schema.Struct({
   tag_name: Schema.String,
   description: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  released_at: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  security: Schema.optionalKey(Schema.Boolean),
   /** Of a day that is still to come. */
   upcoming_release: Schema.optionalKey(Schema.Boolean),
   _links: Schema.Struct({ self: Schema.String }),
@@ -60,6 +65,7 @@ export interface Release {
   readonly body: string | null;
   readonly page: string;
   readonly isPrerelease: boolean;
+  readonly release?: ReleaseInfo | undefined;
   readonly files: ReadonlyArray<ReleaseFile>;
 }
 
@@ -80,12 +86,13 @@ const read = <A>(schema: Schema.ConstraintDecoder<A>, whose: string) =>
 
 const fromGitHub =
   (sign: Sign) =>
-  ({ tag_name: tag, body, html_url: page, prerelease: isPrerelease, assets }: typeof OfGitHub.Type): Release => ({
-    tag,
-    body,
-    page,
-    isPrerelease,
-    files: assets.map(({ name, url, digest }) => ({
+  (one: typeof OfGitHub.Type): Release => ({
+    tag: one.tag_name,
+    body: one.body,
+    page: one.html_url,
+    isPrerelease: one.prerelease,
+    release: releaseInfo(one.published_at, one.security),
+    files: one.assets.map(({ name, url, digest }) => ({
       name,
       // The address of the API gives the file itself only if it is asked for that.
       request: sign(HttpClientRequest.get(url).pipe(HttpClientRequest.setHeader("accept", "application/octet-stream"))),
@@ -135,12 +142,13 @@ export const makeRepositoryReleases = Effect.fn("makeRepositoryReleases")(functi
       // The last one of that name is what it gives.
       return files.findLast((one) => one.file_name === wantedFile)?.file_sha256 ?? undefined;
     });
-    return ({ tag_name: tag, description, _links, assets }: typeof OfGitLab.Type): Release => ({
-      tag,
-      body: description ?? null,
-      page: _links.self,
+    return ({ _links: links, ...one }: typeof OfGitLab.Type): Release => ({
+      tag: one.tag_name,
+      body: one.description ?? null,
+      page: links.self,
       isPrerelease: false,
-      files: assets.links.map(({ name, url }) => ({
+      release: releaseInfo(one.released_at, one.security),
+      files: one.assets.links.map(({ name, url }) => ({
         name,
         request: get(url),
         sha256: sumOf(url).pipe(Effect.orElseSucceed(() => undefined)),

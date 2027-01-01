@@ -1,5 +1,5 @@
 import { changedBy } from "@loft/domain/SettingsChange";
-import type { Settings } from "@loft/domain/Settings";
+import type { GlobalSettings } from "@loft/domain/Settings";
 import { passing, waitUntil } from "@loft/domain/testing/waiting";
 import { updatableId } from "@loft/domain/Updatable";
 import { UpdateFailed } from "@loft/plugin/server/Updatables";
@@ -15,7 +15,7 @@ import { makeAllUpdates } from "./AllUpdatesLive.ts";
 
 /** Things of one kind that are what a test says, and the order in which they were updated. */
 const makeHere = Effect.gen(function* () {
-  let settings: Settings = {};
+  let settings: GlobalSettings = {};
   let told = 0;
   const all = yield* makeAllUpdates().pipe(
     Effect.provide([
@@ -62,7 +62,17 @@ const makeHere = Effect.gen(function* () {
     return { id: updatableId(kind, id), become: (next: Partial<UpdatableThing>) => become({ ...thing, ...next }) };
   });
   const shown = (id: string) => Effect.map(all.now, (now) => now.things.find((one) => one.id === id));
-  return { all, add, done, shown, settings: () => settings, told: () => told };
+  return {
+    all,
+    add,
+    done,
+    shown,
+    set: (next: GlobalSettings) => {
+      settings = next;
+    },
+    settings: () => settings,
+    told: () => told,
+  };
 });
 
 it.effect("waits for as long as an agent would lose something, and no longer once a person says so", () =>
@@ -173,5 +183,24 @@ it.effect("updates by itself only the kinds for which that was chosen, and none 
       { id: "boats", title: "boats", mode: "itself" },
       { id: "cars", title: "cars", mode: "tell" },
     ]);
+  }),
+);
+
+it.effect("shows the wait, allows one manual install and installs only eligible harnesses on schedule", () =>
+  Effect.gen(function* () {
+    const { add, all, done, set, shown } = yield* makeHere;
+    set({ updates: { kinds: { harnesses: "itself" }, exceptions: { "harnesses/stable": "manual" } } });
+    const release = { publishedAt: "1969-12-29T00:20:00Z" };
+    const fresh = { release, isUntested: true } as const;
+    const first = yield* add("harnesses", "first", fresh);
+    yield* add("harnesses", "second", fresh);
+    yield* add("harnesses", "stable", fresh);
+    yield* add("harnesses", "urgent", { ...fresh, release: { ...release, security: true } });
+    expect((yield* shown(first.id))?.waitMillis).toBe(1200000);
+    yield* all.start(first.id, { isNow: false });
+    yield* Effect.void.pipe(passing("10 minutes"));
+    expect(done).toEqual(["first", "urgent"]);
+    yield* Effect.void.pipe(passing("15 minutes"));
+    expect(done).toEqual(["first", "urgent", "second"]);
   }),
 );

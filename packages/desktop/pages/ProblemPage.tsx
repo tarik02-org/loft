@@ -1,6 +1,9 @@
+import { useFork } from "@loft/plugin/host/runtime";
 import { Trouble } from "@loft/ui/Trouble";
 import type { TroubleAction } from "@loft/ui/Trouble";
-import { useEffect, useEffectEvent } from "react";
+import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
+import { useEffectEvent } from "react";
 
 import type { Problem } from "../src/ServerProblem.ts";
 import { tell } from "./problems.ts";
@@ -19,16 +22,12 @@ interface ProblemPageProps {
 export function ProblemPage({ server, problem, onTryAgain, others }: ProblemPageProps) {
   const { kind, says, passes } = tell(problem, server);
   const tryAgain = useEffectEvent(onTryAgain);
-  useEffect(() => {
+  useFork(() => {
     if (!passes) {
       return undefined;
     }
-    const timer = window.setInterval(() => {
-      tryAgain();
-    }, AGAIN_MILLISECONDS);
-    return () => {
-      window.clearInterval(timer);
-    };
+    const retry = Effect.sync(() => tryAgain());
+    return Effect.schedule(retry, Schedule.spaced(AGAIN_MILLISECONDS));
   }, [passes]);
   return (
     <Trouble

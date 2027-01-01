@@ -1,3 +1,4 @@
+import type { Context } from "vite-plus/lint/plugins";
 import { defineRule } from "vite-plus/lint/plugins";
 
 import { CLIENT } from "./clientDrawsNothing.ts";
@@ -11,8 +12,6 @@ const OF_PAGES = "This also runs without a page. What `@loft/client` needs of it
 const REFUSED: ReadonlyMap<string, string> = new Map([
   ["setTimeout", TIMERS],
   ["clearTimeout", TIMERS],
-  ["setInterval", TIMERS],
-  ["clearInterval", TIMERS],
   ["setImmediate", TIMERS],
   ["queueMicrotask", TIMERS],
   ["encodeURIComponent", CODES],
@@ -28,6 +27,13 @@ const REFUSED: ReadonlyMap<string, string> = new Map([
   ["process", OF_PAGES],
 ]);
 
+export const globalReferences = (context: Context) => {
+  const { through = [], variables = [] } = context.sourceCode.scopeManager.globalScope ?? {};
+  // Those of the language itself are variables that nobody defines, and all others lead nowhere.
+  const ofLanguage = variables.filter(({ defs }) => defs.length === 0).flatMap(({ references }) => references);
+  return [...through, ...ofLanguage];
+};
+
 /** Names that are there without an import, and that something of ours or of Effect stands for. */
 export const globals = defineRule({
   create(context) {
@@ -39,10 +45,7 @@ export const globals = defineRule({
       message === OF_PAGES ? isClient : message === CODES ? hasCodes : true;
     return {
       Program() {
-        const { through = [], variables = [] } = context.sourceCode.scopeManager.globalScope ?? {};
-        // Those of the language itself are variables that nobody defines, and all others lead nowhere.
-        const ofLanguage = variables.filter(({ defs }) => defs.length === 0).flatMap(({ references }) => references);
-        for (const { identifier } of [...through, ...ofLanguage]) {
+        for (const { identifier } of globalReferences(context)) {
           const message = REFUSED.get(identifier.name);
           if (message !== undefined && isRefused(message)) {
             context.report({ node: identifier, message });

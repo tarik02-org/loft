@@ -2,7 +2,7 @@ import { Button } from "@loft/ui/button";
 import { DialogPresence } from "@loft/ui/dialogs";
 import { useState } from "react";
 
-import { AddPluginDialog } from "#/components/settings/AddPluginDialog.tsx";
+import { AddPluginDialog } from "#/components/kit/laterDialogs.ts";
 
 export function AddPlugin() {
   const [isOpen, setIsOpen] = useState(false);

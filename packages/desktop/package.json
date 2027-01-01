@@ -18,6 +18,7 @@
     "@effect/vitest": "catalog:",
     "@fontsource-variable/golos-text": "catalog:",
     "@loft/domain": "workspace:^",
+    "@loft/plugin": "workspace:^",
     "@loft/plugin-build": "workspace:^",
     "@loft/ui": "workspace:^",
     "@loft/utils": "workspace:^",

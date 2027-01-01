@@ -1,6 +1,7 @@
-import * as Duration from "effect/Duration";
 import { hasNothingLeft } from "@loft/domain/providerWords";
 import type * as Thread from "@loft/domain/Thread";
+import { providerFailure } from "@loft/engine/Engine";
+import * as Duration from "effect/Duration";
 
 /** How a provider answered a request, whatever it said then. */
 export interface Answered {
@@ -54,16 +55,22 @@ const inText = (text: string, now: number): ReadonlyArray<number> => {
   ];
 };
 
-const inHeaders = (headers: Answered["headers"], now: number): ReadonlyArray<number> => {
+const inHeaders = (headers: Answered["headers"], now: number, isLimit: boolean): ReadonlyArray<number> => {
   const read = (name: string, moment: (value: string) => number) => {
     const value = headers[name];
     return value === undefined ? [] : [moment(value)];
   };
-  return [
-    ...read("anthropic-ratelimit-unified-reset", (value) => momentOf(Number(value), now)),
+  const delays = [
     ...read("retry-after-ms", (value) => now + Number(value)),
     // A number of seconds, or a date.
     ...read("retry-after", (value) => (Number.isNaN(Number(value)) ? Date.parse(value) : now + Number(value) * SECOND)),
+  ];
+  if (!isLimit) {
+    return delays;
+  }
+  return [
+    ...read("anthropic-ratelimit-unified-reset", (value) => momentOf(Number(value), now)),
+    ...delays,
     ...read("x-ratelimit-reset", (value) => momentOf(Number(value), now)),
   ];
 };
@@ -76,21 +83,25 @@ export const limitOf = (error: string, answered: Answered | undefined): Thread.L
   }
   const { headers, at } = answered;
   // Its own words are about this limit, while headers may be about any.
-  const resetsAt = [...inText(error, at), ...inHeaders(headers, at)].find(
+  const resetsAt = [...inText(error, at), ...inHeaders(headers, at, true)].find(
     (moment) => moment > at && moment < at + FURTHEST,
   );
   return resetsAt === undefined ? undefined : { resetsAt: Math.round(resetsAt) };
 };
 
-/** Refused, without credit, not let in, too slow, and too much. */
-const UNABLE: ReadonlySet<number> = new Set([401, 402, 403, 408, 429]);
-/** What a provider says that has begun to answer. */
-const BREAKS_OFF = /overloaded_error|rate_limit_error|api_error|server_error/;
-
-/** Whether an error says of the provider that it cannot now, and not of what it was asked. Without an answer it is away. */
-export const isUnable = (error: string, answered: Answered | undefined): boolean =>
-  answered === undefined ||
-  UNABLE.has(answered.status) ||
-  answered.status >= 500 ||
-  BREAKS_OFF.test(error) ||
-  hasNothingLeft(error);
+export const failureOf = (error: string, answered: Answered | undefined) => {
+  const failure = providerFailure(error, answered?.status);
+  if (answered === undefined) {
+    return failure;
+  }
+  if (failure.failureKind === "overloaded" || failure.failureKind === "transient") {
+    const { headers, at } = answered;
+    const retryAt = inHeaders(headers, at, false).find((moment) => moment > at && moment < at + FURTHEST);
+    return retryAt === undefined ? failure : { ...failure, retryAfter: Math.round(retryAt - at) };
+  }
+  const limit = limitOf(error, answered);
+  if (limit !== undefined) {
+    return { ...failure, limit, retryAfter: limit.resetsAt - answered.at };
+  }
+  return failure;
+};

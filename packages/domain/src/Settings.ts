@@ -11,7 +11,7 @@ import { Effort, ModelId, partsOf } from "./Model.ts";
 import { NotificationChoice } from "./NotificationChoice.ts";
 import { Limit, ModelSettings } from "./ModelSettings.ts";
 import { Panels } from "./Panels.ts";
-import { Chosen, chosenIn } from "./Profile.ts";
+import { Chosen, chosenIn, ProfileId } from "./Profile.ts";
 import { Restriction, Runner, Which } from "./Restriction.ts";
 import { MachineSettings, USUAL } from "./Retention.ts";
 import type { Retention } from "./Retention.ts";
@@ -39,10 +39,20 @@ export type ImageMaker = typeof ImageMaker.Type;
 export const MOST_WAKES = 1000;
 export const WAKES = { min: 1, max: MOST_WAKES } as const;
 export const SETTLE_DAYS = { min: 0, max: 365 } as const;
+export const FAILOVER_DELAY_SECONDS = { min: 0, max: 3600 } as const;
 export const STARTED_AT_ONCE = { min: 1, max: 100 } as const;
 
 export const Unanswered = Schema.Literals(["goOn", "wait"]);
 export type Unanswered = typeof Unanswered.Type;
+
+export const Failover = Schema.Struct({
+  /** In order. An empty list turns off profiles from the places above. */
+  profiles: Schema.optionalKey(Schema.UniqueArray(ProfileId.check(Schema.isNonEmpty()))),
+  allowHarnessSwitch: Schema.optionalKey(Schema.Boolean),
+  maxFailoversPerTurn: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  delaySeconds: Schema.optionalKey(wholeIn(FAILOVER_DELAY_SECONDS)),
+});
+export type Failover = typeof Failover.Type;
 
 /** What one place says about how agents work, and how their threads are shown. What it leaves out comes from the places above it. */
 export const Settings = Schema.Struct({
@@ -58,6 +68,7 @@ export const Settings = Schema.Struct({
   smallModel: Schema.optionalKey(Chosen),
   /** What makes images where an agent wants one. Without it, `imageModels.ts` says which. */
   imageModel: Schema.optionalKey(ImageMaker),
+  failover: Schema.optionalKey(Failover),
   /** How a conversation is handed over to another engine: the ID of a way, see `Handover.ts`. */
   handover: Schema.optionalKey(Schema.NonEmptyString),
   /** What is set of ways, by their IDs. Their plugins read it. */
@@ -249,6 +260,26 @@ export function resolve(layers: ReadonlyArray<Layer>) {
       const value = settings[key];
       return value === undefined ? [] : [{ source, value }];
     });
+
+  const backups = said("failover");
+  const last = <K extends keyof Failover>(key: K): Said<NonNullable<Failover[K]>> | undefined => {
+    const place = backups.findLast(({ value }) => value[key] !== undefined);
+    const value = place?.value[key];
+    return place === undefined || value === undefined ? undefined : { source: place.source, value };
+  };
+  const failoverFrom = {
+    profiles: last("profiles"),
+    allowHarnessSwitch: last("allowHarnessSwitch"),
+    maxFailoversPerTurn: last("maxFailoversPerTurn"),
+    delaySeconds: last("delaySeconds"),
+  };
+  const failover: Required<Failover> = {
+    profiles: failoverFrom.profiles?.value ?? [],
+    allowHarnessSwitch: failoverFrom.allowHarnessSwitch?.value ?? false,
+    maxFailoversPerTurn: failoverFrom.maxFailoversPerTurn?.value ?? 2,
+    delaySeconds: failoverFrom.delaySeconds?.value ?? 0,
+  };
+
   const values = {
     instructions: adding(said("instructions")),
     model: replacing(said("model")),
@@ -256,6 +287,7 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     subagentModel: replacing(said("subagentModel")),
     smallModel: replacing(said("smallModel")),
     imageModel: replacing(said("imageModel")),
+    failover,
     handover: replacing(said("handover")),
     handoverOptions: byName(said("handoverOptions")),
     providers: byName(said("providers")),
@@ -291,6 +323,7 @@ export function resolve(layers: ReadonlyArray<Layer>) {
   } satisfies Record<keyof Settings, unknown>;
   return {
     ...values,
+    failoverFrom,
     /** The zone that this is in; none for what holds everywhere. */
     zone: layers.find(({ source }) => source.kind === "zone")?.source,
   };

@@ -344,8 +344,9 @@ it("keeps updated rows visible with a checkmark after single update and update a
   expect(page()).not.toContain("up to date");
 
   // Update all keeps every remaining updated row visible with Updated too.
+  const startsBefore = app.server.asked("updates.startAll").length;
   await press("button", "Update all");
-  await app.until("update all sent", () => app.server.asked("updates.startAll").length >= 2);
+  await app.until("update all sent", () => app.server.asked("updates.startAll").length > startsBefore);
   become({
     things: [
       { ...ofLoft, version: "0.2.0", newer: null, doing: null },
@@ -375,6 +376,24 @@ it("keeps updated rows visible with a checkmark after single update and update a
   expect(row(TIDES)).not.toContain("Updated");
 });
 
+it("does not mark Loft as updated after a same-version server restart", async () => {
+  await show({
+    things: [
+      { ...ofLoft, version: "0.2.0", newer: null, doing: { _tag: "Going", step: "Restarting the server", part: null } },
+    ],
+  });
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("loft restarting", () => row(LOFT)?.includes("Restarting the server") === true);
+
+  become({
+    things: [{ ...ofLoft, version: "0.2.0", newer: null, doing: null }],
+  });
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("loft back to up to date", () => row(LOFT) === undefined);
+  expect(page()).toContain("Everything is up to date.");
+  expect(page()).not.toContain("Updated");
+});
+
 it("has a choice for each kind of what becomes of newer versions, and tells of none that is off", async () => {
   await show();
   const choice = await inSettings("[role=combobox]", "Plugins");
@@ -399,4 +418,30 @@ it("offers nobody that a kind goes by itself of which only a person updates one"
   await inSettings("[role=option]", "Notify me");
   const options = [...document.querySelectorAll("[role=option]")].map(({ textContent }) => textContent);
   expect(options).toEqual(["Off", "Notify me"]);
+});
+
+it("bypasses the release wait without interrupting agents", async () => {
+  await show({ things: [{ ...ofLoft, waitMillis: 172800000 }] });
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("the release age", () => row(LOFT)?.includes("Waiting 2 days") === true);
+  await press("button", "Update now: Loft");
+  await app.until("the early update", () => app.server.asked("updates.start").some(({ id }) => id === LOFT));
+  expect(app.server.asked("updates.start").at(-1)).toEqual({ id: LOFT, isNow: false });
+});
+
+it("keeps the Add exception dialog and its item while the new rule is being saved", async () => {
+  await show();
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("the items", () => page().includes("1 up to date"));
+  await press("button", "Add exception");
+  app.server.withhold("settings.change");
+  try {
+    await press("button", "Save");
+    await app.until("the pin shown on the page", () => row("part:age")?.includes("Manual only") === true);
+    expect(app.server.asked("settings.change").at(-1)).toEqual({ updates: { exceptions: { [LOFT]: "manual" } } });
+    expect(document.querySelector("[role=combobox][aria-label=Item]")?.textContent).toContain("Loft");
+    expect(page()).not.toContain("Edit exception");
+  } finally {
+    app.server.giveNow("settings.change");
+  }
 });

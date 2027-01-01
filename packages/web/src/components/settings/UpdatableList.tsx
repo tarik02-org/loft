@@ -1,4 +1,3 @@
-import { useSkills } from "@loft/client/queries/lists";
 import { useCheckForUpdate, useStartAllUpdates, useStartUpdate } from "@loft/client/queries/updates";
 import { scriptCommand, scriptCommandForWindows } from "@loft/domain/ownTls";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
@@ -11,6 +10,7 @@ import { Empty } from "@loft/ui/notes";
 import { Command } from "@loft/ui/parts";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { cn } from "@loft/ui/utils";
+import * as Duration from "effect/Duration";
 import * as Plural from "@loft/utils/Plural";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRightIcon, CheckIcon } from "lucide-react";
@@ -115,7 +115,7 @@ export function UpdateControl({
     );
   }
   const isWaiting = doing?._tag === "Waiting";
-  const says = isWaiting ? "Update now" : problem === null ? "Update" : "Try again";
+  const says = isWaiting || thing.waitMillis !== undefined ? "Update now" : problem === null ? "Update" : "Try again";
   return (
     <Button
       size="xs"
@@ -167,6 +167,15 @@ function WhatsNew({ notes }: { readonly notes: NonNullable<Updatable["notes"]> }
   );
 }
 
+const remaining = (millis: number) => {
+  const wait = Duration.millis(millis);
+  return Duration.toDays(wait) >= 1
+    ? Plural.count(Math.ceil(Duration.toDays(wait)), "day")
+    : Duration.toHours(wait) >= 1
+      ? Plural.count(Math.ceil(Duration.toHours(wait)), "hour")
+      : Plural.count(Math.ceil(Duration.toMinutes(wait)), "minute");
+};
+
 function UpdatableRow({
   thing,
   isUpdated = false,
@@ -204,6 +213,8 @@ function UpdatableRow({
                 <ArrowRightIcon aria-label="to" className="inline size-3" /> {newer}
               </>
             )}
+            {thing.waitMillis !== undefined && ` · Waiting ${remaining(thing.waitMillis)}`}
+            {thing.isPinned && doing === null && " · Manual only"}
             {words !== undefined && !isGoing && ` · ${words}`}
           </span>
           {isGoing && <span>{words}</span>}
@@ -227,9 +238,7 @@ function UpdatableRow({
 function LeadingElsewhere() {
   const navigate = useNavigate();
   const [, setFilter] = useSandboxFilter();
-  const openSettings = useOpenSettings();
   const sandboxes = useShownSandboxes().filter(({ hasChanged }) => hasChanged).length;
-  const skills = useSkills().filter(({ newer }) => newer !== null).length;
   return (
     <>
       {sandboxes > 0 && (
@@ -239,15 +248,6 @@ function LeadingElsewhere() {
           onOpen={() => {
             setFilter(WITH_UPDATE);
             void navigate({ to: "/sandboxes", search: toSettings(undefined) });
-          }}
-        />
-      )}
-      {skills > 0 && (
-        <SettingsRow
-          id={null}
-          title={`${Plural.count(skills, "skill")} ${skills === 1 ? "has" : "have"} a newer version`}
-          onOpen={() => {
-            openSettings("skills");
           }}
         />
       )}
@@ -290,9 +290,14 @@ const nextTracked = (tracked: TrackedUpdates, things: ReadonlyArray<Updatable>):
       continue;
     }
 
+    // Loft also reports Going during a same-version server restart, so require its version to advance.
     const finished =
-      started.has(thing.id) ||
-      (before !== undefined && (before.doing !== null || (before.newer !== null && before.version !== thing.version)));
+      thing.kind === LOFT_ITSELF
+        ? before !== undefined && before.version !== thing.version
+        : started.has(thing.id) ||
+          (before !== undefined &&
+            ((before.doing !== null && (before.newer !== null || before.version !== thing.version)) ||
+              (before.newer !== null && before.version !== thing.version)));
 
     if (finished) {
       started.delete(thing.id);
