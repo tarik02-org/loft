@@ -25,6 +25,7 @@ import { makeMachineWork } from "../src/machines/machineWork.ts";
 import { makeMachineHolds } from "../src/machines/machineHolds.ts";
 import { makeMachineKeeper } from "../src/machines/machineKeeper.ts";
 import { makeMachineLimits } from "../src/machines/machineLimits.ts";
+import { Stopping } from "../src/site/Stopping.ts";
 import { Machines } from "../src/machines/Machines.ts";
 import { clockWith } from "@loft/domain/testing/clockWith";
 import {
@@ -400,6 +401,37 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
 });
 
 layer(MachinesPlace, { excludeTestServices: true, timeout: "1 minute" })("a server that stops", (it) => {
+  it.effect("does not remember shutdown or a pending reconnect as an outage", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const box = yield* Effect.gen(function* () {
+        const scope = yield* bringProvider(of);
+        const { box: created } = yield* awake(of);
+        yield* (yield* Stopping).begin;
+        yield* Scope.close(scope, Exit.void);
+        yield* (yield* Machines).look;
+        return created;
+      }).pipe(inServerHere);
+
+      const reconnect = bringProvider(of, (one) => ({ ...one, away: "not here", connecting: true }));
+      yield* Effect.gen(function* () {
+        yield* reconnect;
+        yield* (yield* Machines).look;
+        expect((yield* (yield* MachineRecords).get(box.id))?.awaySince).toBeNull();
+        const use = yield* Effect.forkChild(using(box, Effect.void), { startImmediately: true });
+        const scope = yield* bringProvider(of);
+        yield* Fiber.join(use);
+        yield* Scope.close(scope, Exit.void);
+        yield* (yield* Machines).look;
+      }).pipe(inServerHere);
+
+      yield* Effect.gen(function* () {
+        yield* reconnect;
+        expect((yield* (yield* EnvironmentProviders).all).find(({ id }) => id === of.id)?.connecting).toBe(false);
+      }).pipe(inServerHere);
+    }),
+  );
+
   it.effect("finds a machine again that was made just before", () =>
     Effect.gen(function* () {
       const of = yield* folders();
