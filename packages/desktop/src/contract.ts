@@ -85,7 +85,9 @@ export const Shown = Schema.Struct({
   /** Whether to show the picker on launch when several servers are saved. */
   askOnLaunch: Schema.Boolean,
   /** The one that could not be opened. */
-  failed: Schema.NullOr(Schema.Struct({ server: Server, problem: Problem })),
+  failed: Schema.NullOr(
+    Schema.Struct({ server: Server, problem: Problem, isRemoval: Schema.optionalKey(Schema.Boolean) }),
+  ),
   /** The host of a server that a link leads to, and that the person has not connected to. */
   offered: Schema.NullOr(Schema.String),
   /** The one of the servers that is on this computer, and has no name that says so. */

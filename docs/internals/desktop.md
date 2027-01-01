@@ -49,11 +49,15 @@ Electron has no such menu, and only the shell knows which word is misspelled. So
 
 A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, before the page asks for menus, and within a craft, the shell shows the system's menu instead.
 
-## Single window and saved servers
+## Windows and saved servers
+
+**File → New window** always opens a new picker. A change of server replaces only the view that asked for it. Each picker keeps its own link, error and local setup attempt by the ID of its web contents. A link to a server not already open gets a new window.
+
+Windows of the same server share its partition, TLS pin, sign-in and notifications. The last app window of that server takes its notifications away when it closes. Closing a window never stops the local service.
 
 The picker and local setup use a 600 × 580 window. Opening a server restores the app’s last position, size and maximized state. Neither setup nor a picture in a separate window changes what is saved for the app.
 
-The `BaseWindow` keeps its root view. Leaving a server can destroy its renderer before the next page opens, so the shell swaps only the `WebContentsView` child. It fits the child to the content area on attachment and on resize. Each view has its own partition, preload and sandbox.
+The `BaseWindow` keeps its root view. Leaving a server can destroy its renderer before the next page opens, so the shell swaps only the `WebContentsView` child. It fits the child to the content area on attachment and on resize. Each view gets its partition, preload and sandbox when created.
 
 When several servers are saved and `askOnLaunch` is on, launching opens the server picker (`ProfilePicker.tsx`) with pinned servers in their dragged order first and unpinned servers sorted by `lastUsed` descending.
 

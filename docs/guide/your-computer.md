@@ -66,6 +66,8 @@ At the first start, it asks where Loft should run: [on this computer](../server/
 
 The app shows Loft in a window of its own, with a tray icon, notifications, and `loft://` links. Everything else is as in the browser.
 
+To work side by side, choose **File → New window** (Ctrl+Alt+Shift+N, or ⌘⌥⇧N on a Mac). On Windows and Linux, press Alt to show the menu. Choose the same server to share its sign-in, or another one, including **This computer**. **Open another server…** switches only the current window.
+
 Right-click a word that is underlined as misspelled for suggestions, or to add it to the dictionary. Hold Shift for the system's own menu.
 
 If a page crashes, the app reloads it. If it keeps crashing, the window says so, and you can reload it yourself or open another server. What you wrote in a message is still there.
