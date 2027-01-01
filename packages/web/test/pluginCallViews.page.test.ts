@@ -33,8 +33,8 @@ beforeAll(async () => {
 }, 60_000);
 
 const expandTurn = async () => {
-  await app.sees("Worked for");
-  flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
+  await app.sees("step");
+  flushSync(() => app.buttonsSaying("step").at(-1)?.click());
 };
 
 it("renders pulls__read_diff with the diff viewer, pulls__list as compact rows, and pulls__read with Markdown", async () => {

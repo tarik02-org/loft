@@ -18,7 +18,12 @@ export const OUTCOMES = {
 } as const;
 
 /** What a turn took, in the row under its answer: `26s`, `14 steps`. */
-export const tookOf = ({ took, steps, activeAgents, askedBy }: WorkUnder): ReadonlyArray<string> => [
+export const tookOf = ({
+  took,
+  steps,
+  activeAgents,
+  askedBy,
+}: Pick<WorkUnder, "took" | "steps" | "activeAgents" | "askedBy">): ReadonlyArray<string> => [
   ...(took === undefined ? [] : [took]),
   ...(steps === 0 ? [] : [Plural.count(steps, "step")]),
   ...(activeAgents === 0 ? [] : [Plural.count(activeAgents, "active agent")]),

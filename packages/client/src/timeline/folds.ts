@@ -25,7 +25,7 @@ const idsOf = (row: Row): ReadonlyArray<string> =>
         : [row.id];
 
 /** Whether it is under what folds in a turn. The next prompt is not, nor what goes on now, nor what is asked for. */
-const endsTurn = (row: Row) =>
+export const endsTurn = (row: Row) =>
   row.kind === "news" ||
   row.kind === "turn-fold" ||
   (row.kind === "user" && !row.steer) ||
