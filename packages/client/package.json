@@ -276,6 +276,7 @@
     "./thread/relatives": "./src/thread/relatives.ts",
     "./thread/running": "./src/thread/running.ts",
     "./thread/showReference": "./src/thread/showReference.ts",
+    "./thread/turnDiff": "./src/thread/turnDiff.ts",
     "./thread/threadView": "./src/thread/threadView.ts",
     "./thread/useNotified": "./src/thread/useNotified.ts",
     "./thread/useThreadCommands": "./src/thread/useThreadCommands.ts",

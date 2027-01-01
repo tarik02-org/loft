@@ -43,7 +43,7 @@ export function surroundings({
   requests,
   gaps = [],
   later = [],
-}: Omit<TimelineInput, "expanded" | "running">) {
+}: Omit<TimelineInput, "expanded" | "running" | "look">) {
   const going = live.tools.filter(({ isLeft }) => isLeft);
   const childIds = new Set(children.map(({ id }) => id));
   const childrenBy = Map.groupBy(children, ({ parent }) => parent && outermost(parent.callId));

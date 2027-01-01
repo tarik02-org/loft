@@ -73,6 +73,7 @@ export const openPgStorage = Effect.fn("openPgStorage")(function* <E = never, R 
     commit: (batches, receive) =>
       whileOpen(
         commit(batches, nextId).pipe(
+          (store) => options.aroundCommit?.(batches, store) ?? store,
           Effect.tapCause(() => broken),
           Effect.map(({ stored, refused, highest }): CommitResult => {
             nextId = Math.max(nextId, highest + 1);

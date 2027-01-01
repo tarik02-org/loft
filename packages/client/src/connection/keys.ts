@@ -81,6 +81,7 @@ const UNTOLD = {
   licenses: ["licenses"],
   // What was said, or is of one state: it never changes.
   content: ["content"],
+  turnDiff: ["turn-diff"],
   reference: ["reference"],
   file: ["file"],
   contextPart: ["context-part"],

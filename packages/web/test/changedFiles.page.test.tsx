@@ -31,7 +31,7 @@ function Card({
   return (
     <TimelineContext value={{ ...actions, open, openChanges }}>
       <Tips>
-        <ChangedFiles row={{ kind: "changed", id: "1:changed", files }} />
+        <ChangedFiles row={{ kind: "changed", id: "1:changed", first: 1, files }} />
       </Tips>
     </TimelineContext>
   );
