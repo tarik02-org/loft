@@ -70,7 +70,7 @@ export const tied = Effect.fnUntraced(function* (
   yield* talks.add(threadId, null);
   return { id, connectionId, threadId, place: name };
 });
-const markIn = Effect.fnUntraced(function* (tie: TieId, messageId: string, heardId?: string) {
+export const markIn = Effect.fnUntraced(function* (tie: TieId, messageId: string, heardId?: string) {
   const { marks } = yield* ChatStore;
   const heard = heardId === undefined ? {} : { heardId };
   const all = yield* marks.add(tie, [{ messageId, authorId: "u-anna", author: "Anna", ...heard }]);
@@ -315,6 +315,33 @@ export const chatStoreContract = <E>(where: Layer.Layer<ChatStore | ChatGround, 
         yield* marks.forgetOld;
         expect(yield* marks.named(plain.id)).toBeUndefined();
         expect(yield* marks.named(answered.id)).toEqual(answered);
+      }),
+    );
+
+    it.effect("keeps forwarded messages in order through retries and delivery until the reply goes", () =>
+      Effect.gen(function* () {
+        const { marks, replies } = yield* ChatStore;
+        const pier = yield* tied("pier");
+        const [one, two] = [yield* markIn(pier.id, "one"), yield* markIn(pier.id, "two")];
+        const forwards = [two, one, two];
+        yield* passes("29 days");
+        const id = yield* replies.add({ ...replyTo(pier, 1), state: "waiting", text: "", forwards });
+        yield* passes("36 hours");
+        yield* marks.forgetOld;
+        expect(yield* replies.pending(pier.threadId)).toMatchObject([{ forwards }]);
+
+        yield* replies.posted(id, ["first"]);
+        yield* marks.forgetOld;
+        expect(yield* replies.pending(pier.threadId)).toMatchObject([{ forwards, posted: ["first"] }]);
+        yield* replies.ends(id, null);
+        yield* marks.forgetOld;
+        expect(yield* replies.shown(pier.threadId)).toMatchObject([
+          { forwarded: forwards.map(({ messageId }) => ({ messageId })) },
+        ]);
+
+        yield* replies.remove(id);
+        yield* marks.forgetOld;
+        expect(yield* marks.named(one.id)).toBeUndefined();
       }),
     );
 

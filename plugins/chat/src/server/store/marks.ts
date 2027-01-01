@@ -170,6 +170,7 @@ export const makeMarks = Effect.gen(function* () {
       Effect.asVoid(sql`
         DELETE FROM plugin_chat.marks m WHERE m.made_at < ${time} - make_interval(days => ${KNOWN_DAYS}::int)
           AND NOT EXISTS (SELECT 1 FROM plugin_chat.replies r WHERE r.mark_id = m.id)
+          AND NOT EXISTS (SELECT 1 FROM plugin_chat.reply_forwards f WHERE f.mark_id = m.id)
       `),
     ),
   };

@@ -154,7 +154,7 @@ export const linkStoreContract = <E>(where: Layer.Layer<LinkStore | LinkGround, 
           const isKnown = yield* store.isKnown(thread.projectId, ref);
           yield* store.add(thread.id, ref, "branch");
           const byBranch = yield* store.list({ threadId: thread.id });
-          yield* store.add(thread.id, { ...ref, accountId: other }, "person");
+          yield* store.add(thread.id, { ...ref, accountId: other, repository: "Acme/App" }, "person");
           const byPerson = yield* store.list({ threadId: thread.id });
           expect({ isKnown, byBranch }).toEqual({ isKnown: true, byBranch: [] });
           expect(byPerson).toMatchObject([{ id, isWatched: false, ref: { ...ref, accountId: other } }]);

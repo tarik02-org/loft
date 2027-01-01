@@ -96,6 +96,28 @@ it.live("keeps sessions apart", () =>
   }),
 );
 
+it.live("requires a revision’s document in the same session and drops both with the session", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`INSERT INTO plugin_pi.sessions (id) VALUES ('book'), ('other')`;
+    yield* sql`
+      WITH revision AS (
+        INSERT INTO plugin_pi.document_revisions VALUES ('book', 1, 1, 'base', 1, '{}')
+      ), document AS (
+        INSERT INTO plugin_pi.documents VALUES ('book', 1, 'note', 1, 'key', 'session', 1, 0, NULL, '{}')
+      ) SELECT 1
+    `;
+    expect(yield* count("plugin_pi.document_revisions", "book")).toBe(1);
+    const error = yield* Effect.flip(
+      sql`INSERT INTO plugin_pi.document_revisions VALUES ('other', 1, 1, 'base', 1, '{}')`,
+    );
+    expect(error.reason._tag).toBe("ConstraintError");
+
+    yield* sql`DELETE FROM plugin_pi.sessions WHERE id = 'book'`;
+    expect(yield* count("plugin_pi.document_revisions", "book")).toBe(0);
+  }).pipe(Effect.provideContext(runtime)),
+);
+
 it.live("keeps one base of a document that has no history", () =>
   Effect.gen(function* () {
     const session = yield* open({ sessionId: "long" }, ["one", "two", "three"]);
