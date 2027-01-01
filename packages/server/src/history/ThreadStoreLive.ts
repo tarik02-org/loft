@@ -123,7 +123,14 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
           OR t.is_kept_open OR t.queued_at IS NOT NULL
           OR EXISTS (SELECT 1 FROM requests r WHERE r.thread_id = t.id AND r.answer IS NULL)
           OR EXISTS (SELECT 1 FROM left_calls c WHERE c.thread_id = t.id AND c.outcome IS NULL)
-          OR (t.parent_id IS NULL AND (${isNew(sql`t.updated_at`)} OR (t.closed_at IS NULL AND EXISTS (
+          OR (t.parent_id IS NULL AND NOT EXISTS (
+            SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.settled IS TRUE
+              AND p.pin IS NULL AND p.snoozed_until IS NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM projects c
+                WHERE c.parent_id = p.id AND c.deleted_at IS NULL AND c.settled IS DISTINCT FROM true
+              )
+          ) AND (${isNew(sql`t.updated_at`)} OR (t.closed_at IS NULL AND EXISTS (
             SELECT 1 FROM projects p WHERE p.id = t.project_id AND (
               p.pin IS NOT NULL OR p.snoozed_until IS NOT NULL OR ${isNew(sql`p.touched_at`)} OR EXISTS (
                 SELECT 1 FROM threads b WHERE b.project_id = p.id AND ${isNew(sql`b.updated_at`)}

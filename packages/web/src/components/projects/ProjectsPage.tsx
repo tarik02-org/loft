@@ -12,8 +12,9 @@ import { ProjectId } from "@loft/domain/Project";
 import { byId, lineTo } from "@loft/domain/projectTree";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import type { Subscription } from "@loft/domain/Subscription";
+import { ZoneId } from "@loft/domain/Zone";
 import { onlyIn } from "@loft/domain/Zones";
-import { facetOf, fits, groupsOf, stillThere } from "@loft/plugin/client/facets";
+import { chosenAs, facetOf, fits, groupsOf, stillThere, valueOf } from "@loft/plugin/client/facets";
 import type { Facet } from "@loft/plugin/client/facets";
 import { useView } from "@loft/plugin/client/view";
 import { addedAt } from "@loft/plugin/host/contributed";
@@ -45,7 +46,7 @@ import {
   RotateCcwIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
@@ -65,6 +66,17 @@ import { usePlugins } from "#/plugins/plugins.ts";
 /** So many are among what a search of the settings has found. */
 const MOST_FOUND = 8;
 
+const ProjectStatus = Schema.Literals(["open", "settled", "attention", "working", "snoozed"]);
+export type ProjectStatusFilter = typeof ProjectStatus.Type;
+
+export interface ProjectsInitialFilter {
+  readonly status?: ProjectStatusFilter | undefined;
+  readonly parent?: ProjectId | undefined;
+  readonly zone?: ZoneId | undefined;
+}
+
+const isProjectStatus = Schema.is(ProjectStatus);
+
 const ProjectFilter = Schema.Struct({
   words: Schema.String,
   chosen: Schema.Array(Schema.String),
@@ -77,20 +89,27 @@ const WORKING_MARKS: ReadonlySet<Mark> = new Set(["running", "failedRunning", "a
 function useProjectList() {
   const now = useNow();
   const shownZone = useShownZone();
-  const { open, done } = useOfWork((known) => {
-    const inSight = known.projects.filter(({ zoneId }) => isShownIn(shownZone, onlyIn(zoneId)));
+  const { open, done, allTrees } = useOfWork((known) => {
+    const inSight =
+      shownZone === undefined
+        ? known.projects
+        : known.projects.filter(({ zoneId }) => isShownIn(shownZone, onlyIn(zoneId)));
     const trees = treesOf({ ...known, projects: inSight }, now);
-    return { open: projectsOnly(trees.open), done: projectsOnly(trees.done) };
+    return {
+      open: projectsOnly(trees.open),
+      done: projectsOnly(trees.done),
+      allTrees: everyBranch([...trees.open, ...trees.done]),
+    };
   });
 
-  return { now, shownZone, open, done, all: everyBranch([...open, ...done]) };
+  return { now, shownZone, open, done, all: everyBranch([...open, ...done]), allTrees };
 }
 
-function Projects({ after }: { readonly after?: React.ReactNode }) {
+function Projects({ after, initial }: { readonly after?: React.ReactNode; readonly initial?: ProjectsInitialFilter }) {
   const list = useProjectList();
   const { inside } = useSearchedSection({ id: null, title: "Projects" });
   if (inside === undefined) {
-    return <ProjectList list={list} after={after} />;
+    return <ProjectList list={list} after={after} initial={initial} />;
   }
 
   const { now, all } = list;
@@ -122,20 +141,46 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
 function ProjectList({
   list,
   after,
+  initial,
 }: {
   readonly list: ReturnType<typeof useProjectList>;
   readonly after?: React.ReactNode;
+  readonly initial?: ProjectsInitialFilter | undefined;
 }) {
-  const { now, shownZone, open, done, all } = list;
+  const { now, shownZone, open, done, all, allTrees } = list;
+  const navigate = useNavigate();
   const ask = useAsk();
   const newProject = useNewProject();
   const { settle } = useListDoings();
   const [filter, setFilter] = useView("projects/filter", ProjectFilter, ALL_PROJECTS);
   const zones = useZones();
   const allProjects = useProjects();
-  const words = SearchWords.of(filter.words);
+  const known = byId(allProjects);
+
+  const status = initial?.status;
+  const parent = initial?.parent;
+  const initialZone = initial?.zone;
+  const urlChosen = useMemo(
+    () => [
+      ...(status === undefined ? [] : [chosenAs("status", status)]),
+      ...(parent === undefined ? [] : [chosenAs("parent", parent)]),
+      ...(initialZone === undefined ? [] : [chosenAs("zone", initialZone)]),
+    ],
+    [status, parent, initialZone],
+  );
+  const hasUrlFilter = urlChosen.length > 0;
+  const urlKey = urlChosen.join("\0");
+  const [urlWords, setUrlWords] = useState({ key: urlKey, words: "" });
+
+  const activeWords = hasUrlFilter ? (urlWords.key === urlKey ? urlWords.words : "") : filter.words;
+  const activeChosen = hasUrlFilter ? urlChosen : filter.chosen;
+  const words = SearchWords.of(activeWords);
   // Old threads that are called so are in the list from then on, and their projects are found by them.
-  const { isAsked } = useOlderCalled(filter.words, useSettledDown(filter.words), now);
+  const { isAsked } = useOlderCalled(activeWords, useSettledDown(activeWords), now);
+
+  const hasParentChosen = activeChosen.some((one) => facetOf(one) === "parent");
+  const hasSettledChosen = activeChosen.includes(chosenAs("status", "settled"));
+  const pool = hasSettledChosen || hasParentChosen ? allTrees : all;
 
   const facets: ReadonlyArray<Facet<Branch>> = [
     {
@@ -152,6 +197,16 @@ function ProjectList({
           : []),
       ],
     },
+    ...(hasParentChosen
+      ? [
+          {
+            id: "parent",
+            name: "Inside",
+            of: ({ project }) => lineTo(known, project.parentId).map(({ id, name }) => ({ id, name })),
+            called: (id: string) => known.get(ProjectId.make(id))?.name,
+          } satisfies Facet<Branch>,
+        ]
+      : []),
     ...(zones.length > 1 && shownZone === undefined
       ? [
           {
@@ -164,11 +219,47 @@ function ProjectList({
       : []),
   ];
 
-  const chosen = stillThere(facets, filter.chosen).filter((value) => facets.some(({ id }) => id === facetOf(value)));
+  const chosen = stillThere(facets, activeChosen).filter((value) => facets.some(({ id }) => id === facetOf(value)));
   const isNarrowed = words.length > 0 || chosen.length > 0;
-  const found = isNarrowed ? branchesWith(all, words).filter((branch) => fits(facets, branch, chosen)) : undefined;
-  const groups = groupsOf(facets, all, chosen);
-  const { visibleBranches, several, rows } = useProjectRows(now, open, done, found);
+  const matched = isNarrowed ? branchesWith(pool, words).filter((branch) => fits(facets, branch, chosen)) : undefined;
+  const found =
+    matched !== undefined && hasSettledChosen
+      ? matched.toSorted((one, other) => other.updatedAt - one.updatedAt)
+      : matched;
+  const groups = groupsOf(facets, pool, chosen);
+  const filterKey = `${activeWords}\0${chosen.join("\0")}`;
+  const { visibleBranches, several, rows } = useProjectRows(now, open, done, found, filterKey);
+
+  const onChoose = (next: ReadonlyArray<string>) => {
+    setFilter({ words: activeWords, chosen: next });
+    if (!hasUrlFilter) {
+      return;
+    }
+    const nextStatus = next.filter((one) => facetOf(one) === "status").map(valueOf);
+    const nextParent = next.filter((one) => facetOf(one) === "parent").map(valueOf);
+    const nextZone = next.filter((one) => facetOf(one) === "zone").map(valueOf);
+    const onlyUrlFacets =
+      next.length > 0 &&
+      nextStatus.length <= 1 &&
+      nextParent.length <= 1 &&
+      nextZone.length <= 1 &&
+      next.every((one) => {
+        const facet = facetOf(one);
+        return facet === "status" || facet === "parent" || facet === "zone";
+      });
+    const statusValue = nextStatus[0];
+    void navigate({
+      to: "/projects",
+      search: onlyUrlFacets
+        ? {
+            ...(statusValue !== undefined && isProjectStatus(statusValue) ? { status: statusValue } : {}),
+            ...(nextParent[0] === undefined ? {} : { parent: ProjectId.make(nextParent[0]) }),
+            ...(nextZone[0] === undefined ? {} : { zone: ZoneId.make(nextZone[0]) }),
+          }
+        : {},
+      replace: true,
+    });
+  };
 
   const add = (
     <Button size="sm" variant="outline" onClick={() => newProject()}>
@@ -177,7 +268,6 @@ function ProjectList({
     </Button>
   );
 
-  const known = byId(allProjects);
   const chosenBranches = visibleBranches.filter(({ project }) => several.ids.has(project.id));
   // Outermost selected branches: actions on a parent already cover its nested subprojects.
   const outermost = chosenBranches.filter(
@@ -185,7 +275,7 @@ function ProjectList({
   );
   const selected = useSelectedProjects(outermost, settle, several.none);
 
-  if (all.length === 0) {
+  if (all.length === 0 && !isNarrowed) {
     return (
       <>
         <section aria-label="Projects" className="grid justify-items-center">
@@ -208,11 +298,17 @@ function ProjectList({
       <div {...stepsChoosing(several, (raw) => ProjectId.make(raw))} className="text-sm">
         <ListSearch
           what="projects"
-          words={filter.words}
-          onWords={(next) => setFilter({ ...filter, words: next })}
+          words={activeWords}
+          onWords={(next) => {
+            if (hasUrlFilter) {
+              setUrlWords({ key: urlKey, words: next });
+            } else {
+              setFilter({ words: next, chosen });
+            }
+          }}
           groups={groups}
           chosen={chosen}
-          onChoose={(next) => setFilter({ ...filter, chosen: next })}
+          onChoose={onChoose}
           end={<div className="ms-auto flex items-center gap-2 sm:h-7.5">{add}</div>}
         />
         {found?.length === 0 && !isAsked ? (
@@ -306,15 +402,16 @@ const viewsWith = (contributed: ReadonlyArray<Contributed>) =>
     { id: "automations", name: byItselfPage(contributed).title },
   ] as const;
 
-interface ProjectsPageProps {
+interface ProjectsPageProps extends ProjectsInitialFilter {
   readonly view: ProjectsView;
   /** The key of what somebody came to see. */
   readonly row: string | undefined;
 }
 
-export function ProjectsPage({ view, row }: ProjectsPageProps) {
+export function ProjectsPage({ view, row, status, parent, zone }: ProjectsPageProps) {
   const navigate = useNavigate();
   const shown = useMemo(() => ({ id: row, visit: 0 }), [row]);
+  const initial = useMemo(() => ({ status, parent, zone }), [status, parent, zone]);
   const atList = useAtList();
   return (
     <AppPage
@@ -335,7 +432,7 @@ export function ProjectsPage({ view, row }: ProjectsPageProps) {
           <ByItself />
         ) : (
           <div className="contents" {...atList}>
-            <Projects after={<RecentlyDeleted />} />
+            <Projects after={<RecentlyDeleted />} initial={initial} />
           </div>
         )}
       </ShownThing>

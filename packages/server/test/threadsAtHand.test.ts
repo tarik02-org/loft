@@ -253,3 +253,44 @@ it.live("says nothing of a project that was deleted, as long as it can be restor
     }),
   ),
 );
+
+it.live(
+  "leaves idle threads of explicitly settled projects in older, while keeping urgent, pinned, snoozed, and parent ones at hand",
+  () =>
+    inDatabase(
+      Effect.gen(function* () {
+        const settled = yield* project(1, (sql) => sql`settled = true`);
+        const idle = yield* thread(settled, 1);
+
+        const urgent = yield* project(1, (sql) => sql`settled = true`);
+        const unread = yield* thread(urgent, 1, (sql) => sql`unread = true`);
+        const running = yield* thread(urgent, 1, (sql) => sql`state = 'running'`);
+
+        const pinned = yield* project(1, (sql) => sql`settled = true, pin = 1`);
+        const pinnedThread = yield* thread(pinned, 1);
+
+        const snoozed = yield* project(1, (sql) => sql`settled = true, snoozed_until = ${timeOf(NOW + DAY)}`);
+        const snoozedThread = yield* thread(snoozed, 1);
+
+        const parent = yield* project(1, (sql) => sql`settled = true`);
+        const parentThread = yield* thread(parent, 1);
+        yield* project(1, (sql) => sql`parent_id = ${parent}::uuid`);
+
+        const { has, olderIn } = yield* seen;
+        expect(has(idle)).toBe(false);
+        expect(olderIn(settled)).toEqual({
+          projectId: settled,
+          count: 1,
+          lastAt: NOW - DAY,
+          leadsTo: idle,
+        });
+        expect([unread, running, pinnedThread, snoozedThread, parentThread].map(has)).toEqual([
+          true,
+          true,
+          true,
+          true,
+          true,
+        ]);
+      }),
+    ),
+);

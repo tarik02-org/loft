@@ -2,9 +2,10 @@ import { useShortcuts, withKeys } from "@loft/client/commands/context";
 import { offerOf, useCommands } from "@loft/client/commands/offers";
 import { ButtonDot } from "@loft/ui/ButtonDot";
 import { useDraftsForList, useThreadDraft } from "@loft/client/drafts/useThreadDrafts";
+import { useUnfoldAncestors } from "@loft/client/finding/folds";
 import { namingNow, NOT_ASKED } from "@loft/client/finding/renaming";
 import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
-import { sectionsOf } from "@loft/client/projects/threadList";
+import { activeAncestorsOf, sectionsOf } from "@loft/client/projects/threadList";
 import { useHasNewer, useIsDeveloperMode } from "@loft/client/queries/updates";
 import { needsPerson } from "@loft/client/timeline/awaited";
 import { isShownIn } from "@loft/client/projects/zoneOfPlace";
@@ -35,7 +36,7 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { Ref } from "react";
 
 import { ALL_SETTINGS, SettingsLink } from "#/components/frame/SettingsLink.tsx";
@@ -223,20 +224,46 @@ function Projects() {
     namingNow.setState((asked) => (asked.at === threadId ? asked : NOT_ASKED));
   }, [threadId]);
 
-  const { begun, atTheTop, draftsAt } = useDraftsForList(projects, draftHere);
-  const navigation: Navigation = {
-    surface: "desktop",
-    now,
-    at: draftHere === undefined ? { threadId, projectId } : { projectId },
-    draftsAt,
-    Row: DesktopRow,
-    DraftRow,
-    FoldRow: FoldButton,
-  };
+  const at = useMemo(
+    () => (draftHere === undefined ? { threadId, projectId } : { projectId }),
+    [draftHere, threadId, projectId],
+  );
+  const activeThreadProjectId = useOfThreads((all) =>
+    at.threadId === undefined ? undefined : all.find(({ id }) => id === at.threadId)?.projectId,
+  );
+  const { activeId, ancestors: activeAncestors } = useMemo(
+    () => activeAncestorsOf(projects, [], { projectId: activeThreadProjectId ?? at.projectId }),
+    [projects, activeThreadProjectId, at.projectId],
+  );
+  const unfoldAncestors = useUnfoldAncestors();
+  const previousActive = useRef(activeId);
+  useEffect(() => {
+    if (activeId !== undefined && activeId !== previousActive.current) {
+      unfoldAncestors(activeAncestors);
+    }
+    previousActive.current = activeId;
+  }, [activeId, activeAncestors, unfoldAncestors]);
 
   const zone = useShownZone();
+  const { begun, atTheTop, draftsAt } = useDraftsForList(projects, draftHere);
+  const navigation = useMemo<Navigation>(
+    () => ({
+      surface: "desktop",
+      now,
+      at,
+      activeAncestors,
+      shownZone: zone?.id,
+      draftsAt,
+      Row: DesktopRow,
+      DraftRow,
+      FoldRow: FoldButton,
+    }),
+    [now, at, activeAncestors, zone, draftsAt],
+  );
+
   const sections = useOfWork((lists) => {
-    const inSight = lists.projects.filter(({ zoneId }) => isShownIn(zone, onlyIn(zoneId)));
+    const inSight =
+      zone === undefined ? lists.projects : lists.projects.filter(({ zoneId }) => isShownIn(zone, onlyIn(zoneId)));
     return sectionsOf({ ...lists, projects: pinnedAs(inSight, shown), begun }, now);
   });
   const { pinned, active, snoozed, settled } = sections;

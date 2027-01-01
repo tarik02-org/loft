@@ -1,24 +1,28 @@
 import type { BegunThread } from "@loft/client/drafts/threadDrafts";
-import { useFolds } from "@loft/client/finding/folds";
+import { useFoldOf } from "@loft/client/finding/folds";
+import { useSettledPage } from "@loft/client/finding/outOfTheWay";
 import type { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
 import { ofDone, ofProject, SETTLED, SNOOZED } from "@loft/client/projects/homes";
 import { aloneIn, leadOfRow, nameOf, standAmong, standIn } from "@loft/client/projects/listed";
 import { isPressing } from "@loft/client/projects/standing";
 import type { Stand } from "@loft/client/projects/standing";
-import { isAt, isEmpty, isUnfolded } from "@loft/client/projects/threadList";
+import { defaultUnfolded, isAt, isEmpty } from "@loft/client/projects/threadList";
 import type { Branch, Whereabouts } from "@loft/client/projects/threadList";
+import type { ProjectId } from "@loft/domain/Project";
+import type { ZoneId } from "@loft/domain/Zone";
 import { ButtonDot } from "@loft/ui/ButtonDot";
 import { Fold } from "@loft/ui/Fold";
 import { FoldChevron } from "@loft/ui/FoldChevron";
-import { Button } from "@loft/ui/button";
+import { Button, buttonVariants } from "@loft/ui/button";
 import { cn } from "@loft/ui/utils";
-import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { memo, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 
 import { projectWork } from "#/components/frame/SettingsLink.tsx";
 import { BranchContent } from "#/components/rows/BranchContent.tsx";
 import type { Surface } from "#/components/rows/layout.ts";
-import { indented, ROW } from "#/components/sidebar/rowLook.ts";
+import { indented } from "#/components/sidebar/rowLook.ts";
 
 export interface FoldRowProps {
   readonly name: string;
@@ -34,6 +38,8 @@ export interface Navigation {
   readonly surface: Surface;
   readonly now: number;
   readonly at: Whereabouts;
+  readonly activeAncestors: ReadonlySet<ProjectId>;
+  readonly shownZone: ZoneId | undefined;
   readonly draftsAt: (id: string) => ReadonlyArray<BegunThread>;
   /** Threads already shown under Needs you on the phone. */
   readonly above?: ReadonlySet<string>;
@@ -53,15 +59,16 @@ interface BranchRowsProps {
 const FAINT = "[--sidebar-muted-foreground:var(--faint-foreground)]";
 
 function useBranchRow({ list, branch, level = 1, isApart = false, isSnoozed = false }: BranchRowsProps) {
-  const { surface, at, above, now } = list;
+  const { surface, at, activeAncestors, above, now } = list;
   const mobile = surface === "mobile";
   const { project, children, done } = branch;
   const { id } = project;
-  const [folds, setFolds] = useFolds();
+  const [foldChoice, setFold] = useFoldOf(id);
   const canFold = children.length + done.length > 0;
-  const isOpen = canFold && isUnfolded(folds, project, level);
+  const isAncestorOfActive = activeAncestors.has(id);
+  const isOpen = canFold && (foldChoice ?? defaultUnfolded(branch, level, activeAncestors));
   const toggle = () => {
-    setFolds((current) => ({ ...current, [id]: !isOpen }));
+    setFold(!isOpen);
   };
 
   const title = nameOf(branch);
@@ -105,62 +112,173 @@ function useBranchRow({ list, branch, level = 1, isApart = false, isSnoozed = fa
     </>
   );
   const row = { name: ofProject(id), title, to, fold, isLeaving: branch.ending?._tag === "Leaving", children: content };
-  return { branch, at, above, now, row, level, isSnoozed, alone: aloneIn(branch), own, canFold, isOpen, toggle };
+  return {
+    branch,
+    at,
+    isAncestorOfActive,
+    above,
+    now,
+    row,
+    level,
+    isSnoozed,
+    alone: aloneIn(branch),
+    own,
+    canFold,
+    isOpen,
+    toggle,
+  };
 }
 
 export type BranchRowProps = ReturnType<typeof useBranchRow> & { readonly children: ReactNode };
 
+interface SettledFooterProps {
+  readonly surface: Surface;
+  readonly level: number;
+  readonly loadMore: (() => void) | undefined;
+  readonly parentId?: ProjectId | undefined;
+  readonly shownZone: ZoneId | undefined;
+}
+
+function SettledFooter({ surface, level, loadMore, parentId, shownZone }: SettledFooterProps) {
+  const search = {
+    status: "settled" as const,
+    ...(parentId === undefined ? {} : { parent: parentId }),
+    ...(shownZone === undefined ? {} : { zone: shownZone }),
+  };
+
+  if (surface === "mobile") {
+    return (
+      <div className="flex items-center gap-1 pt-0.5">
+        {loadMore !== undefined && (
+          <Button variant="ghost-muted" className="h-11 flex-1" onClick={loadMore}>
+            Load more
+          </Button>
+        )}
+        <Link
+          to="/projects"
+          search={search}
+          className={cn(
+            buttonVariants({ variant: "ghost-muted" }),
+            "h-11",
+            loadMore !== undefined ? "shrink-0 px-3" : "w-full",
+          )}
+        >
+          View all
+        </Link>
+      </div>
+    );
+  }
+
+  const control =
+    "cursor-pointer rounded-(--control-radius) px-1.5 py-1 text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring";
+
+  return (
+    <div className="flex items-center gap-1 py-0.5 pe-2" style={indented(level)}>
+      {loadMore !== undefined && (
+        <button type="button" className={control} onClick={loadMore}>
+          Load more
+        </button>
+      )}
+      <Link to="/projects" search={search} className={cn(control, loadMore !== undefined && "ms-auto")}>
+        View all
+      </Link>
+    </div>
+  );
+}
+
+interface NestedSettledProps {
+  readonly parentId: ProjectId;
+  readonly done: ReadonlyArray<Branch>;
+  readonly list: Navigation;
+  readonly level: number;
+}
+
+/** Lazy, paginated settled children inside a project. Renders zero rows while collapsed. */
+function NestedSettled({ parentId, done, list, level }: NestedSettledProps) {
+  const { FoldRow, surface, at, activeAncestors, shownZone } = list;
+  const [showsDone, setShowsDone] = useState(false);
+  const { shown, loadMore, reset } = useSettledPage(done, showsDone);
+
+  const toggle = () => {
+    const next = !showsDone;
+    setShowsDone(next);
+    if (!next) {
+      reset();
+    }
+  };
+
+  const draw = (one: Branch) => <BranchRows key={one.project.id} branch={one} list={list} level={level} />;
+
+  const fold = (
+    <>
+      <FoldRow
+        name={ofDone(parentId)}
+        title="Settled"
+        count={done.length}
+        level={level}
+        isOpen={showsDone}
+        onToggle={toggle}
+      />
+      <Fold open={showsDone}>
+        {showsDone && (
+          <>
+            {shown.map(draw)}
+            <SettledFooter
+              surface={surface}
+              level={level}
+              loadMore={loadMore}
+              parentId={parentId}
+              shownZone={shownZone}
+            />
+          </>
+        )}
+      </Fold>
+    </>
+  );
+
+  if (surface === "mobile") {
+    return fold;
+  }
+
+  return (
+    <div className={FAINT}>
+      {/* The one that is open is not folded away with the others. */}
+      {!showsDone && done.filter((one) => isAt(one, at) || activeAncestors.has(one.project.id)).map(draw)}
+      {fold}
+    </div>
+  );
+}
+
 /** A project, or a thread that is alone in its own, with all that is below it. */
-export function BranchRows(props: BranchRowsProps) {
+export const BranchRows = memo(function BranchRows(props: BranchRowsProps) {
   const model = useBranchRow(props);
   const { list } = props;
   const { branch, level, canFold, isOpen } = model;
-  const { Row, DraftRow, FoldRow, draftsAt, surface, at } = list;
+  const { Row, DraftRow, draftsAt, surface } = list;
   const { project, children, done } = branch;
   const drafts = draftsAt(project.id);
-  const [showsDone, setShowsDone] = useState(false);
-  const draw = (one: Branch) => <BranchRows key={one.project.id} branch={one} list={list} level={level + 1} />;
+  const showInside = canFold ? isOpen : drafts.length > 0;
 
-  const settled = done.length > 0 && (
+  const inside = showInside ? (
     <>
-      <FoldRow
-        name={ofDone(project.id)}
-        title="Settled"
-        count={done.length}
-        level={level + 1}
-        isOpen={showsDone}
-        onToggle={() => {
-          setShowsDone(!showsDone);
-        }}
-      />
-      <Fold open={showsDone}>{done.map(draw)}</Fold>
-    </>
-  );
-  const inside = (
-    <>
-      {children.map(draw)}
+      {children.map((one) => (
+        <BranchRows key={one.project.id} branch={one} list={list} level={level + 1} />
+      ))}
       {drafts.map((draft) => (
         <DraftRow key={draft.id} draft={draft} level={level + 1} />
       ))}
-      {surface === "mobile"
-        ? settled
-        : done.length > 0 && (
-            <div className={FAINT}>
-              {/* The one that is open is not folded away with the others. */}
-              {!showsDone && done.filter((one) => isAt(one, at)).map(draw)}
-              {settled}
-            </div>
-          )}
+      {done.length > 0 && <NestedSettled parentId={project.id} done={done} list={list} level={level + 1} />}
     </>
-  );
+  ) : null;
+
   return (
     <Row {...model}>
-      <Fold open={canFold ? isOpen : drafts.length > 0}>
-        {surface === "mobile" ? <div className="ms-4 border-s border-edge ps-1">{inside}</div> : inside}
+      <Fold open={showInside}>
+        {showInside && (surface === "mobile" ? <div className="ms-4 border-s border-edge ps-1">{inside}</div> : inside)}
       </Fold>
     </Row>
   );
-}
+});
 
 interface OtherRowsProps {
   readonly list: Navigation;
@@ -171,11 +289,15 @@ interface OtherRowsProps {
 
 /** What nobody has to look at now, each kind behind a row. */
 export function OtherRows({ list, snoozed, settled, folds }: OtherRowsProps) {
-  const { FoldRow, surface, at, now } = list;
+  const { FoldRow, surface, at, now, shownZone } = list;
   const { settledOpen, snoozedOpen, toggleSettled, toggleSnoozed, shownSettled, showMore } = folds;
   const mobile = surface === "mobile";
   const Section = mobile ? "div" : "section";
-  const rows = shownSettled.map((branch) => <BranchRows key={branch.project.id} branch={branch} list={list} />);
+
+  const settledRows = settledOpen
+    ? shownSettled.map((branch) => <BranchRows key={branch.project.id} branch={branch} list={list} />)
+    : null;
+
   return (
     <>
       {snoozed.length > 0 && (
@@ -188,9 +310,10 @@ export function OtherRows({ list, snoozed, settled, folds }: OtherRowsProps) {
             onToggle={toggleSnoozed}
           />
           <Fold open={snoozedOpen}>
-            {snoozed.map((branch) => (
-              <BranchRows key={branch.project.id} branch={branch} list={list} isApart isSnoozed />
-            ))}
+            {snoozedOpen &&
+              snoozed.map((branch) => (
+                <BranchRows key={branch.project.id} branch={branch} list={list} isApart isSnoozed />
+              ))}
           </Fold>
         </Section>
       )}
@@ -205,17 +328,12 @@ export function OtherRows({ list, snoozed, settled, folds }: OtherRowsProps) {
             holds={mobile ? undefined : standAmong(settled, { threadId: at.threadId }, now)}
           />
           <Fold open={settledOpen}>
-            {mobile ? rows : <div className={FAINT}>{rows}</div>}
-            {showMore !== undefined &&
-              (mobile ? (
-                <Button variant="ghost-muted" className="h-11 w-full" onClick={showMore}>
-                  Show more
-                </Button>
-              ) : (
-                <button type="button" className={cn(ROW, "w-full cursor-pointer text-xs")} onClick={showMore}>
-                  Show more
-                </button>
-              ))}
+            {settledOpen && (
+              <>
+                {mobile ? settledRows : <div className={FAINT}>{settledRows}</div>}
+                <SettledFooter surface={surface} level={1} loadMore={showMore} shownZone={shownZone} />
+              </>
+            )}
           </Fold>
         </Section>
       )}

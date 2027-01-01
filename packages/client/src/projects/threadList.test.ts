@@ -14,8 +14,10 @@ import { expect, it } from "vite-plus/test";
 
 import { fitsTogether } from "#/equipment/equipment.ts";
 import {
+  activeAncestorsOf,
   begunBy,
   beside,
+  branchOf,
   countIn,
   firstOf,
   helpersOf,
@@ -27,6 +29,7 @@ import {
   putAwayBy,
   standingOf,
   threadList,
+  treesOf,
 } from "#/projects/threadList.ts";
 import type { Branch, Helpers, Places } from "#/projects/threadList.ts";
 import { endingWords } from "#/projects/markWords.ts";
@@ -749,20 +752,67 @@ it("goes from project to project as the sidebar shows them, and stops at its end
     ["pinned", { pin: 1 }],
     ["done", { settled: true }],
   ]);
-  const names = (folds = {}) => inOrder(open, folds).map((entry) => entry.project.id as string);
-  // From the third level on they are folded at first, and what nobody has written in leads nowhere.
-  expect(names()).toEqual(["pinned", "in high", "third", "low"]);
-  expect(names({ third: true })).toEqual(["pinned", "in high", "third", "fourth", "low"]);
+  const names = (folds = {}, ancestors?: ReadonlySet<ProjectId>) =>
+    inOrder(open, folds, ancestors).map((entry) => entry.project.id as string);
+  // From the second level on they are folded at first, and what nobody has written in leads nowhere.
+  expect(names()).toEqual(["pinned", "in high", "low"]);
+  expect(names({ "in high": true })).toEqual(["pinned", "in high", "third", "low"]);
+  expect(names({ "in high": true, third: true })).toEqual(["pinned", "in high", "third", "fourth", "low"]);
+  // Active-route ancestors unfold automatically when not manually folded.
+  expect(names({}, new Set([ProjectId.make("high"), ProjectId.make("in high"), ProjectId.make("third")]))).toEqual([
+    "pinned",
+    "in high",
+    "third",
+    "fourth",
+    "low",
+  ]);
   expect(names({ high: false })).toEqual(["pinned", "low"]);
   const entries = inOrder(open, {});
-  const [pinned, high, , low] = entries;
-  expect(beside(entries, pinned, 1)).toBe(high);
-  expect(beside(entries, high, -1)).toBe(pinned);
+  const [pinned, inHigh, low] = entries;
+  expect(beside(entries, pinned, 1)).toBe(inHigh);
+  expect(beside(entries, inHigh, -1)).toBe(pinned);
   expect(beside(entries, low, 1)).toBeUndefined();
   expect(beside(entries, pinned, -1)).toBeUndefined();
   // From one that is not among them, or from none.
   expect(beside(entries, settled[0], 1)).toBe(pinned);
   expect(beside(entries, undefined, -1)).toBe(pinned);
+});
+
+it("sorts nested settled branches newest-first, resolves active ancestors, and reuses cached trees", () => {
+  const parent = project("parent", now - 10, { isNamed: true, name: "Parent" });
+  const oldDone = project("old-done", now - 100, { parentId: parent.id, settled: true, name: "Old" });
+  const newDone = project("new-done", now - 200, { parentId: parent.id, settled: true, name: "New" });
+  const child = project("child", now - 5, { parentId: parent.id, name: "Child" });
+  const leaf = project("leaf", now - 1, { parentId: child.id, name: "Leaf" });
+  const leafThread = thread("leaf-t", "leaf", now - 1);
+  const snapshot = {
+    projects: [parent, oldDone, newDone, child, leaf],
+    threads: [
+      thread("old-t", "old-done", now - 500),
+      thread("new-t", "new-done", now - 2),
+      thread("child-t", "child", now - 5),
+      leafThread,
+    ],
+    older: [],
+    requests: [],
+    subscriptions: [],
+    waits: [],
+    outcomes: [],
+    zones: [{ id: zone, name: "Zone", isUsual: true, settings: {} }],
+    settings: {},
+  };
+
+  const first = sectionsOf(snapshot, now);
+  expect(sectionsOf(snapshot, now)).toBe(first);
+  expect(first.active[0]?.done.map((one) => one.project.id)).toEqual([newDone.id, oldDone.id]);
+
+  const trees = treesOf(snapshot, now);
+  expect(treesOf(snapshot, now)).toBe(trees);
+  expect(branchOf(snapshot, leaf.id, now)?.project.id).toBe(leaf.id);
+
+  const resolved = activeAncestorsOf(snapshot.projects, snapshot.threads, { threadId: leafThread.id });
+  expect(resolved.activeId).toBe(leaf.id);
+  expect([...resolved.ancestors]).toEqual([parent.id, child.id]);
 });
 
 /** A subagent of `top`, unless another is named. */

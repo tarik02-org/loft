@@ -83,8 +83,11 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
     pulls: sql`
       SELECT t.project_id::text AS "projectId", l.thread_id::text AS "threadId", ${refOf} AS ref, l.address, l.glance->>'state' AS state,
         l.seen->>'commit' AS commit, l.is_own AS "isOwn", ${millisOf(sql, "l.ended_at")} AS "endedAt"
-      FROM plugin_coding.links l JOIN threads t ON t.id = l.thread_id
-      WHERE l.kind = 'pull' AND NOT l.hidden ORDER BY l.created_at, l.number
+      FROM plugin_coding.links l
+      JOIN threads t ON t.id = l.thread_id
+      JOIN projects p ON p.id = t.project_id
+      WHERE l.kind = 'pull' AND NOT l.hidden AND p.deleted_at IS NULL
+      ORDER BY l.created_at, l.number
     `.pipe(asPulls),
     withAccount: (ref) => shown(isOf(ref)),
     due: ({ at, isShown, resting, putAway, pace: { watched, shown: others, quiet } }) => {

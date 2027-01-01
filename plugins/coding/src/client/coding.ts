@@ -13,7 +13,8 @@ import { keepPreviousData, queryOptions, skipToken, useQueries, useQuery, useQue
 import type { QueryClient } from "@tanstack/react-query";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { useEffect, useEffectEvent } from "react";
+import * as Equal from "effect/Equal";
+import { useEffect, useEffectEvent, useState } from "react";
 import { createStore, useStore } from "zustand";
 
 import { CodingRpcs } from "../CodingRpcs.ts";
@@ -151,6 +152,29 @@ export function useOverview() {
       );
     },
   };
+}
+
+function makeSteadyLinks() {
+  let last: ReadonlyArray<Link> = NO_LINKS;
+  return (next: ReadonlyArray<Link>): ReadonlyArray<Link> => {
+    if (!Equal.equals(last, next)) {
+      last = next;
+    }
+    return last;
+  };
+}
+
+/** Links belonging to a single thread, stable across updates to other threads' links. */
+export function useLinksOfThread(threadId: ThreadId): ReadonlyArray<Link> {
+  const { client } = useCoding();
+  const [steady] = useState(makeSteadyLinks);
+  const { data = NO_LINKS } = useQuery({
+    queryKey: [ALL, TOPICS.links],
+    queryFn: asking(() => client.links()),
+    select: (all) => steady(all.filter((link) => link.threadId === threadId)),
+    ...told,
+  });
+  return data;
 }
 
 /** Says that a person opened a thread, or came back to the page with it: what it is about is then looked at more often. */
