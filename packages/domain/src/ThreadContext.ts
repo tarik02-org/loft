@@ -144,6 +144,8 @@ export const PieceText = Schema.Struct({
 });
 export type PieceText = typeof PieceText.Type;
 
+export const INSTRUCTIONS_CONTEXT_ID = "loft/instructions";
+
 /** Updated custom instructions waiting to be delivered on the next turn. */
 export const PendingInstructions = Schema.Struct({
   text: Schema.String,
@@ -159,8 +161,6 @@ export const ThreadContext = Schema.Struct({
   conversation: Schema.Array(ConversationShare),
   /** How many messages and answers the summary stands for; 0 without one. */
   summedUp: Schema.Int,
-  /** Updated custom instructions waiting for the next turn, or `null` when up to date. */
-  pendingInstructions: Schema.NullOr(PendingInstructions),
 });
 export type ThreadContext = typeof ThreadContext.Type;
 

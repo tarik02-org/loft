@@ -258,8 +258,8 @@ export function contentWithin(content: ItemContent, reach: Reach): ItemContent {
       return { _tag, text, ...(limit === undefined ? {} : { limit }), ...(isFailover ? { isFailover } : {}) };
     }
     case "Instructions": {
-      const { _tag, text, cleared } = content;
-      return { _tag, text: textWithin(text, reach), ...(cleared ? { cleared } : {}) };
+      const { _tag, cleared } = content;
+      return { _tag, text: "", ...(cleared ? { cleared } : {}) };
     }
     case "Plugin": {
       const { _tag, kind, version } = content;
@@ -274,7 +274,6 @@ const PLACES: Partial<Record<ItemContent["_tag"], RegExp>> = {
   Assistant: TEXT,
   Report: TEXT,
   Failure: /^\/text$/,
-  Instructions: /^\/text$/,
   Compaction: /^\/summary$/,
 };
 /** Whether a part of an item is told, by its path: each long part is asked for by itself, and so are places of words. */

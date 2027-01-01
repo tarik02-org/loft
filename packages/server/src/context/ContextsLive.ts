@@ -7,7 +7,7 @@ import { NotFound } from "@loft/domain/error";
 import { ProjectId } from "@loft/domain/Project";
 import { MESSAGE_KINDS } from "@loft/domain/Thread";
 import type { BranchId, ThreadId } from "@loft/domain/Thread";
-import { ContextPart, PartHandover, PartSource } from "@loft/domain/ThreadContext";
+import { ContextPart, INSTRUCTIONS_CONTEXT_ID, PartHandover, PartSource } from "@loft/domain/ThreadContext";
 import type { PartPlace } from "@loft/domain/ThreadContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -32,7 +32,7 @@ import { storeContents } from "../history/store.ts";
 import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Contexts } from "./Contexts.ts";
 import type { Inherited, News, Tools } from "./Contexts.ts";
-import { INSTRUCTIONS_CONTEXT_ID, INSTRUCTIONS_ORDER, INSTRUCTIONS_PREFIX, LOFT, RECORDED } from "./part.ts";
+import { INSTRUCTIONS_ORDER, INSTRUCTIONS_PREFIX, LOFT, RECORDED } from "./part.ts";
 import type { LeftOut, Part } from "./part.ts";
 import { isFromEngine, piecesOf, readPiece, sharesOf, wholeSize } from "./pieces.ts";
 
@@ -93,6 +93,12 @@ const InstructedPart = Schema.Struct({
   bytes: Schema.NullOr(Schema.Uint8Array),
 });
 
+const KnownOnly = Schema.Struct({
+  known: Schema.NullOr(Schema.Json),
+  isSummedUp: Schema.Boolean,
+});
+
+const asKnownOnly = rows(KnownOnly);
 const asStored = rows(StoredPart);
 const asShown = rows(ContextPart);
 const asTexts = rows(Schema.Struct({ bytes: Schema.Uint8Array }));
@@ -250,6 +256,21 @@ export const makeContextQueries = Effect.fn("makeContextQueries")(function* () {
         ))
         ORDER BY p.ordinal, p.id
       `.pipe(fitting),
+    knownPart: (sessionId: EngineSessionId, id: string, position: number) =>
+      Effect.map(
+        sql`
+          WITH line AS (
+            SELECT b.id, b.seq FROM engine_sessions s
+            JOIN engine_sessions b ON b.id = s.id OR (b.branch_id = s.branch_id AND b.seq < s.seq)
+            WHERE s.id = ${sessionId}
+          )
+          SELECT p.details->'details' AS known, l.id <> ${sessionId} OR p.position < ${position} AS "isSummedUp"
+          FROM line l JOIN session_parts p ON p.session_id = l.id AND p.place = 'message'
+          WHERE p.id = ${id} AND p.details IS NOT NULL
+          ORDER BY l.seq DESC LIMIT 1
+        `.pipe(asKnownOnly),
+        ([part]) => part,
+      ),
     lastSaid: (id: ThreadId) =>
       sql`
         SELECT ${millisOf(sql, "i.created_at")} AS at FROM branches b JOIN items i ON i.branch_id = b.id
@@ -439,8 +460,7 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
         return undefined;
       }
 
-      const told = yield* ask(store.toldFrom(sessionId, summedAt > 0 ? first : 0));
-      const entry = told.find((one) => one.id === INSTRUCTIONS_CONTEXT_ID);
+      const entry = yield* ask(store.knownPart(sessionId, INSTRUCTIONS_CONTEXT_ID, summedAt > 0 ? first : 0));
       return {
         prompt,
         known: entry?.known ?? undefined,

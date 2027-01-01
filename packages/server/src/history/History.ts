@@ -105,11 +105,7 @@ export class History extends Context.Service<
     readonly endsForPerson: (id: Thread.ThreadId) => Effect.Effect<void>;
     readonly isForPerson: (id: Thread.ThreadId) => Effect.Effect<boolean>;
     /** Writes what an engine tells in one of its sessions. What it tells again is written once. */
-    readonly record: (
-      sessionId: EngineSessionId,
-      events: ReadonlyArray<EngineEvent>,
-      afterTaken?: ReadonlyMap<string, ReadonlyArray<Thread.NoteItem>>,
-    ) => Effect.Effect<void>;
+    readonly record: (sessionId: EngineSessionId, events: ReadonlyArray<EngineEvent>) => Effect.Effect<void>;
     /** Ends the turn that goes on, if one does, as nobody will. */
     readonly giveUp: (id: Thread.ThreadId) => Effect.Effect<void>;
     /** Writes what Loft itself or a plugin has to say. */

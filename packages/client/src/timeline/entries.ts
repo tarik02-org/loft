@@ -220,7 +220,10 @@ export function shownTurn(
         note("Context compacted", content.summary);
         break;
       case "Instructions":
-        note(content.cleared ? "Instructions cleared" : "Instructions updated", content.text);
+        note(
+          content.cleared ? "Instructions cleared" : "Instructions updated",
+          content.text === "" ? undefined : content.text,
+        );
         break;
       case "Handover":
         note([plainHandover(content), ...cameTo(content)].join(" · "));

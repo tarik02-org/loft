@@ -120,8 +120,8 @@ export type Key = (typeof KEYS)[keyof typeof KEYS];
 /** What is read again when the server says that something changed. */
 export const READ_WITH: Readonly<Record<Topic, ReadonlyArray<ToldKey>>> = {
   // When an environment goes to sleep is said by the settings of all places.
-  zones: [TOLD.zones, TOLD.machines, TOLD.secrets, TOLD.threadContext, TOLD.pendingInstructions],
-  settings: [TOLD.settings, TOLD.machines, TOLD.secrets, TOLD.updatables, TOLD.threadContext, TOLD.pendingInstructions],
+  zones: [TOLD.zones, TOLD.machines, TOLD.secrets, TOLD.pendingInstructions],
+  settings: [TOLD.settings, TOLD.machines, TOLD.secrets, TOLD.updatables, TOLD.pendingInstructions],
   policies: [TOLD.policies, TOLD.levels, TOLD.toolWords, TOLD.secrets, TOLD.allowOffer, TOLD.mayAsk, TOLD.tagged],
   environments: [TOLD.environments, TOLD.environmentStatus, TOLD.equipment, TOLD.secrets, TOLD.fileStates],
   // What they say of their models is said of those too.
@@ -156,7 +156,7 @@ export const READ_WITH: Readonly<Record<Topic, ReadonlyArray<ToldKey>>> = {
   mcpServers: [TOLD.mcpServers, TOLD.skillServers, TOLD.serverSkills, TOLD.equipment, TOLD.secrets],
   skills: [TOLD.skills, TOLD.skillFiles, TOLD.equipment, TOLD.secrets],
   // Only folders in its environments are shown.
-  projects: [TOLD.projects, TOLD.folders, TOLD.machines, TOLD.secrets, TOLD.threadContext, TOLD.pendingInstructions],
+  projects: [TOLD.projects, TOLD.folders, TOLD.machines, TOLD.secrets, TOLD.pendingInstructions],
   threads: [TOLD.threads, TOLD.threadCard, TOLD.threadContext, TOLD.pendingInstructions, TOLD.handover, TOLD.waits],
   waits: [TOLD.waits],
   requests: [TOLD.requests, TOLD.byHand, TOLD.waits, TOLD.allowOffer, TOLD.mayAsk],

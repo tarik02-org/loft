@@ -99,12 +99,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
 
   /** Has the engine take up the session, or begin one. It is planned anew where the engine does not have it any more. */
   const openEngine = Effect.fnUntraced(
-    function* (
-      bench: ThreadBench,
-      guard: ThreadBench["lease"]["check"],
-      givenBack: Set<string>,
-      deliveredInstructions: Map<string, Thread.InstructionsItem>,
-    ) {
+    function* (bench: ThreadBench, guard: ThreadBench["lease"]["check"], givenBack: Set<string>) {
       const { thread, calls, scripts, notice, show, tools, toolsets } = bench;
       const { id } = thread;
       const planned = yield* plan(thread);
@@ -112,7 +107,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       const names = planned.isFirst ? ownNames : makeCallNames(sessionId);
       const own = sinkOf(
         id,
-        recordOf(thread, sessionId, notice, names, { scripts, calls, givenBack, deliveredInstructions }),
+        recordOf(thread, sessionId, notice, names, { scripts, calls, givenBack }),
         guard,
         names,
         show,
@@ -170,13 +165,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
     // An engine that hears of it stops, and says nothing to whoever waits for it.
     const guard = Effect.tapError(lease.check, (error) => Deferred.fail(lost, error));
     const givenBack = new Set<string>();
-    const deliveredInstructions = new Map<string, Thread.InstructionsItem>();
-    const { planned, names, sink, session, hasBegun, lastCall } = yield* openEngine(
-      bench,
-      guard,
-      givenBack,
-      deliveredInstructions,
-    );
+    const { planned, names, sink, session, hasBegun, lastCall } = yield* openEngine(bench, guard, givenBack);
     const { engine, harness, sessionId } = planned;
 
     const contexts = yield* Effect.provideContext(Contexts, services);
@@ -288,7 +277,6 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       }),
       lastCall,
       givenBack,
-      deliveredInstructions,
       delivering: yield* Semaphore.make(1),
     };
     return opened;

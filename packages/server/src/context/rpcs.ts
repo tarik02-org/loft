@@ -10,15 +10,10 @@ export const contextRpcs = ContextRpcs.toLayer(
   Effect.gen(function* () {
     const contexts = yield* Contexts;
     const services = yield* Effect.context<Contexts | Projects | Threads>();
-    const pendingFor = (threadId: Parameters<typeof pendingInstructionsOf>[0]) =>
-      Effect.provideContext(pendingInstructionsOf(threadId), services);
 
     return ContextRpcs.of({
-      "context.thread": ({ threadId }) =>
-        Effect.all([contexts.thread(threadId), pendingFor(threadId)]).pipe(
-          Effect.map(([thread, pendingInstructions]) => Object.assign({}, thread, { pendingInstructions })),
-        ),
-      "context.pendingInstructions": ({ threadId }) => pendingFor(threadId),
+      "context.thread": ({ threadId }) => contexts.thread(threadId),
+      "context.pendingInstructions": ({ threadId }) => Effect.provideContext(pendingInstructionsOf(threadId), services),
       "context.follow": ({ threadId }) => contexts.follow(threadId),
       "context.part": (name) => contexts.text(name),
       "context.pieces": ({ threadId, withSummedUp }) => contexts.pieces(threadId, { withSummedUp }),

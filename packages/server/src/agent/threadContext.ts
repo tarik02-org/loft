@@ -2,7 +2,7 @@ import { throughOutages } from "@loft/database/statements";
 import type { EngineSessionId } from "@loft/domain/Engine";
 import { tagged } from "@loft/domain/messageTags";
 import type { Tool, Toolset } from "@loft/engine/Tool";
-import { ToolListJson } from "@loft/domain/ThreadContext";
+import { INSTRUCTIONS_CONTEXT_ID, ToolListJson } from "@loft/domain/ThreadContext";
 import type * as Thread from "@loft/domain/Thread";
 import { Caller } from "@loft/plugin/server/Caller";
 import type { At, Changed, PlacedText, Spoken, ToldLast } from "@loft/plugin/server/Told";
@@ -20,7 +20,7 @@ import * as Schema from "effect/Schema";
 
 import { Contexts } from "../context/Contexts.ts";
 import type { Known, News, Tools } from "../context/Contexts.ts";
-import { INSTRUCTIONS_CONTEXT_ID, instructionsOf, LOFT } from "../context/part.ts";
+import { instructionsOf, LOFT } from "../context/part.ts";
 import type { LeftOut, Part } from "../context/part.ts";
 import { isOfCalledSkill } from "./calledSkills.ts";
 import type { PlacedContexts } from "./placedContexts.ts";

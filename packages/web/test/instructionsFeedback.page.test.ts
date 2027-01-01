@@ -26,14 +26,13 @@ const contextParts: ThreadContext["parts"] = [
   },
 ];
 
-const app = await openApp(["Harbour"], (server) => {
+const app = await openApp(["Harbour", "Coast", "Docks"], (server) => {
   server.answer("context.pendingInstructions", () => pending);
   server.answer("context.follow", () => [1]);
   server.answer("context.thread", () => ({
     parts: contextParts,
     conversation: [{ kind: "person", count: 1, size: 40 }],
     summedUp: 0,
-    pendingInstructions: pending,
   }));
   server.answer("context.part", () => "System instructions.");
   server.answer("usage.thread", () => ({
@@ -87,6 +86,21 @@ it("shows a calm expandable pending banner on instruction change and hides it on
   pending = null;
   notifyProjectChange();
   await app.misses("Will apply on the next turn.");
+  expect(app.count("Instructions updated")).toBe(0);
+});
+
+it("shows the inherited update after moving a project and clears it when moved back", async () => {
+  app.moveUnder("Harbour", "Docks");
+  pending = { text: "Use the Coast style.", cleared: false };
+  app.moveUnder("Harbour", "Coast");
+  await app.sees("Will apply on the next turn.");
+  await app.press("Show all");
+  await app.sees("Use the Coast style.");
+
+  pending = null;
+  app.moveUnder("Harbour", "Docks");
+  await app.misses("Will apply on the next turn.");
+  await app.misses("Use the Coast style.");
   expect(app.count("Instructions updated")).toBe(0);
 });
 

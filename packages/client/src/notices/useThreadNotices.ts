@@ -14,8 +14,7 @@ import type { WakeLimit } from "#/notices/useHeldBack.ts";
 import { useKeepOffer } from "#/notices/useKeepOffer.ts";
 import { useLimit } from "#/notices/useLimit.ts";
 import { useTurn } from "#/notices/useTurn.ts";
-import { instructionsKey, usePendingInstructions } from "#/queries/context.ts";
-import { useSettingsFor } from "#/queries/together.ts";
+import { instructionsRevision, usePendingInstructions } from "#/queries/context.ts";
 import { useWholeItem } from "#/thread/longParts.ts";
 import type { ThreadRun } from "#/thread/useThreadRun.ts";
 import { failureIn, reasonIn } from "#/timeline/failure.ts";
@@ -76,13 +75,10 @@ export function useThreadNotices({
   const gone = useGone(thread, isOurs);
   const toKeep = useKeepOffer(project);
   const toAllow = useAllowOffer(thread, project);
-  const settings = useSettingsFor(project);
   const hasTurn = turns.some(({ ordinal }) => ordinal > 0);
-  const lastPosition = turns.at(-1)?.items.at(-1)?.position ?? 0;
-  const firstPosition = turns.at(-1)?.first ?? 0;
   const pendingInstructions = usePendingInstructions(
     thread.id,
-    hasTurn ? [firstPosition, lastPosition, state, instructionsKey(settings.instructions)] : undefined,
+    hasTurn ? [instructionsRevision(turns), state] : undefined,
   );
   const instructions: Notice | undefined =
     pendingInstructions === null || pendingInstructions === undefined

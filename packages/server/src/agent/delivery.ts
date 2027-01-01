@@ -90,10 +90,7 @@ type Preparable = Pick<AgentSession, "choose" | "configure" | "equip" | "recover
 export interface Addressed
   extends
     Omit<Preparable, "context">,
-    Pick<
-      AgentSession,
-      "called" | "deliveredInstructions" | "givenBack" | "missed" | "settled" | "submit" | "sumUpFirst" | "untold"
-    > {
+    Pick<AgentSession, "called" | "givenBack" | "missed" | "settled" | "submit" | "sumUpFirst" | "untold"> {
   readonly engine: { readonly can: Pick<AgentSession["engine"]["can"], "steer"> };
   readonly calls: Pick<AgentSession["calls"], "heard">;
   readonly context: Pick<AgentSession["context"], "instructed" | "news">;
@@ -315,22 +312,15 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
       }
       if (text !== "") {
         session.givenBack.delete(messageId);
-        if (context?.instructions !== undefined) {
-          session.deliveredInstructions.set(messageId, context.instructions);
+        // Taken may arrive during submit, or after the server has restarted.
+        if (context?.instructions !== undefined || waiting.hasInstructions) {
+          yield* ask(inbox.setInstructions(messageId, context?.instructions ?? null));
         }
-        yield* session
-          .submit({
-            id: messageId,
-            text,
-            images: images.map(({ mimeType, bytes }) => ({ mimeType, bytes })),
-          })
-          .pipe(
-            Effect.tapError(() =>
-              Effect.sync(() => {
-                session.deliveredInstructions.delete(messageId);
-              }),
-            ),
-          );
+        yield* session.submit({
+          id: messageId,
+          text,
+          images: images.map(({ mimeType, bytes }) => ({ mimeType, bytes })),
+        });
         if (session.engine.can.steer) {
           // Only now, so that the step that ends for it is followed by the message.
           yield* session.calls.heard(waiting);
@@ -345,7 +335,6 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
       yield* ask(inbox.setDelivered(messageId));
       if (session.givenBack.has(messageId)) {
         // Its agent was stopped since the engine got it.
-        session.deliveredInstructions.delete(messageId);
         yield* ask(inbox.giveBack(id, messageId));
       }
     }

@@ -27,11 +27,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
   const tellings = yield* TellingStore;
   const inbox = yield* ThreadInbox;
 
-  return Effect.fnUntraced(function* (
-    sessionId: EngineSessionId,
-    events: ReadonlyArray<EngineEvent>,
-    afterTaken?: ReadonlyMap<string, ReadonlyArray<Thread.NoteItem>>,
-  ) {
+  return Effect.fnUntraced(function* (sessionId: EngineSessionId, events: ReadonlyArray<EngineEvent>) {
     const session = yield* sessions.telling(sessionId);
     if (session === undefined) {
       return yield* Effect.die(new Error("The thread of the session is gone"));
@@ -100,8 +96,9 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
           for (const beside of after) {
             yield* inbox.place(beside.id, write(beside.message));
           }
-          for (const note of afterTaken?.get(event.messageId) ?? []) {
-            write(note);
+          if (taken.instructions !== null) {
+            write(taken.instructions);
+            yield* inbox.setInstructions(event.messageId, null);
           }
           const all = [taken, ...besides];
           const said = all.map((one) => ({ ceiling: one.ceiling, isNewWord: isNewWord(one.message) }));

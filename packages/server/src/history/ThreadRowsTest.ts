@@ -1,6 +1,6 @@
 import type { ProfileId, Setup } from "@loft/domain/Profile";
 import type { SubscriptionId } from "@loft/domain/Subscription";
-import type { Happening, MessageItem, ThreadId } from "@loft/domain/Thread";
+import type { Happening, InstructionsItem, MessageItem, ThreadId } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 
@@ -27,6 +27,7 @@ export interface StoredInboxMessage {
   readonly at: number;
   readonly key: string | null;
   readonly message: MessageItem | null;
+  readonly instructions?: InstructionsItem | null;
   readonly isDelivered: boolean;
   readonly isHeld: boolean;
   readonly isThrottled: boolean;

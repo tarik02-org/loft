@@ -119,10 +119,12 @@ export function Note({ row: { id, at, label, text, item, choice, expanded } }: {
   const words = choice && <ChoiceWords words={leading === undefined ? choice : [leading.name, ...choice.slice(1)]} />;
   if (text === undefined) {
     const icon =
-      leading === undefined ? (
-        <ArrowRightIcon aria-hidden className="size-4 text-icon-muted" />
-      ) : (
+      leading !== undefined ? (
         <MakerMark vendor={leading.vendor} />
+      ) : content._tag === "Instructions" ? (
+        <FileTextIcon aria-hidden className="size-4 text-icon-muted" />
+      ) : (
+        <ArrowRightIcon aria-hidden className="size-4 text-icon-muted" />
       );
     return (
       <LogRow

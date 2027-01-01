@@ -70,7 +70,7 @@ export class Contexts extends Context.Service<
     readonly lost: (sessionId: EngineSessionId, position: number) => Effect.Effect<void>;
     /** A session took up another one at a position, with all that it was told until then. */
     readonly inherited: (inherited: Inherited) => Effect.Effect<void>;
-    readonly thread: (id: ThreadId) => Effect.Effect<Omit<ThreadContext, "pendingInstructions">, NotFound>;
+    readonly thread: (id: ThreadId) => Effect.Effect<ThreadContext, NotFound>;
     /** The last position of a thread, now and whenever it is another one, for who looks at its context. */
     readonly follow: (id: ThreadId) => Stream.Stream<number, NotFound>;
     readonly text: (name: PartName) => Effect.Effect<string, NotFound>;

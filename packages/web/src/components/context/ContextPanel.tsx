@@ -1,12 +1,9 @@
 import { loft } from "@loft/client/connection/rpc";
-import { instructionsKey, useContextPart, useThreadContext } from "@loft/client/queries/context";
+import { usePendingInstructions, useContextPart, useThreadContext } from "@loft/client/queries/context";
 import { useFollowed } from "@loft/client/queries/followed";
-import { useProjects } from "@loft/client/queries/lists";
-import { useSettingsFor } from "@loft/client/queries/together";
 import { useThreadUsage } from "@loft/client/queries/usage";
-import type * as Project from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
-import { ToolListJson, tokensIn } from "@loft/domain/ThreadContext";
+import { INSTRUCTIONS_CONTEXT_ID, ToolListJson, tokensIn } from "@loft/domain/ThreadContext";
 import type { ContextPart, PendingInstructions } from "@loft/domain/ThreadContext";
 import type { ThreadUsage } from "@loft/domain/Usage";
 import { usePaneSize, useView, useViewSet } from "@loft/plugin/client/view";
@@ -287,7 +284,6 @@ function PendingInstructionsView({
 
 interface ContextPanelProps {
   readonly threadId: Thread.ThreadId;
-  readonly projectId: Project.ProjectId;
   /** Whether it is in sight: it follows the thread only then. */
   readonly shown: boolean;
 }
@@ -304,7 +300,7 @@ const ContextOutline = () => (
 );
 
 /** All that the agent of a thread has in its context, as it was given, part by part. */
-export function ContextPanel({ threadId, projectId, shown }: ContextPanelProps) {
+export function ContextPanel({ threadId, shown }: ContextPanelProps) {
   /** How far the thread has come. */
   const last = useFollowed({
     // An effect follows it anew if it is another one.
@@ -312,10 +308,12 @@ export function ContextPanel({ threadId, projectId, shown }: ContextPanelProps) 
     take: (_before: number | undefined, now) => now,
     isShown: shown,
   });
-  const project = useProjects().find(({ id }) => id === projectId);
-  const settings = useSettingsFor(project ?? { parentId: null });
-  const instructions = project === undefined ? "" : instructionsKey(settings.instructions);
-  const { data: context, error } = useThreadContext(threadId, last, instructions);
+  const { data: context, error } = useThreadContext(threadId, last);
+  const delivered = context?.parts.find(({ id, place }) => place === "message" && id === INSTRUCTIONS_CONTEXT_ID);
+  const pending = usePendingInstructions(
+    threadId,
+    shown && context !== undefined ? [context.summedUp, delivered?.toldAt ?? 0] : undefined,
+  );
   const usage = useThreadUsage(threadId, last === undefined ? undefined : [last]) ?? { context: null, window: null };
   const [chosen, setChosen] = useView("open", Opened, null);
   const size = usePaneSize("context");
@@ -329,7 +327,7 @@ export function ContextPanel({ threadId, projectId, shown }: ContextPanelProps) 
   if (context === undefined) {
     return <ContextOutline />;
   }
-  const groups = groupsOf(context);
+  const groups = groupsOf(context, pending);
   const estimated = groups.reduce((sum, { tokens }) => sum + tokens, 0);
   const readable = groups.flatMap(({ rows }) => rows).filter(canRead);
   const said = chosen === CONVERSATION || isKind(chosen) ? chosen : undefined;

@@ -73,12 +73,10 @@ const rowOf = (part: ContextPart, detail = sourceLabel(part.source), title = par
 });
 
 /** What an agent has in its context, by where it stands there. */
-export function groupsOf({
-  parts,
-  conversation,
-  summedUp,
-  pendingInstructions,
-}: ThreadContext): ReadonlyArray<ContextGroup> {
+export function groupsOf(
+  { parts, conversation, summedUp }: ThreadContext,
+  pendingInstructions: PendingInstructions | null = null,
+): ReadonlyArray<ContextGroup> {
   const at = (...places: ReadonlyArray<ContextPart["place"]>) => parts.filter(({ place }) => places.includes(place));
   const group = (name: ContextGroup["name"], rows: ReadonlyArray<ContextRow>): ContextGroup => ({
     name,

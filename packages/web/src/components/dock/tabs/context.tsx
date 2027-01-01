@@ -17,7 +17,7 @@ function ContextPanel(props: PanelProps) {
   const shown = useShown(props.api);
   return thread !== undefined ? (
     <PanelBody {...props}>
-      <ContextView threadId={threadId} projectId={thread.projectId} shown={shown} />
+      <ContextView threadId={threadId} shown={shown} />
     </PanelBody>
   ) : isAsked ? (
     <Waiting className="h-full" />

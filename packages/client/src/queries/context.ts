@@ -1,4 +1,3 @@
-import type * as Settings from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
 import type { ContextPart, Piece } from "@loft/domain/ThreadContext";
 import { ask } from "@loft/plugin/host/ask";
@@ -8,14 +7,19 @@ import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
 import { keptFor } from "#/queries/keptFor.ts";
 
-/** Effective instruction chain key without display names, so renames alone do not refetch. */
-export const instructionsKey = (instructions: ReadonlyArray<Settings.Said<string>>): string =>
-  JSON.stringify(instructions.map(({ source: { kind, id }, value }) => [kind, id, value]));
+/** Ordinary assistant and tool output doesn't change which instructions the engine has. */
+export function instructionsRevision(turns: ReadonlyArray<Thread.Turn>): string {
+  const turn = turns.at(-1);
+  const last = turn?.items.findLast(
+    ({ content }) => content._tag === "Instructions" || content._tag === "Compaction" || content._tag === "Handover",
+  );
+  return `${turn?.first ?? 0}:${last?.position ?? 0}`;
+}
 
-/** What the agent was given, read again with each item that the thread gets or when effective instructions change. */
-export const useThreadContext = (threadId: Thread.ThreadId, last: number | undefined, instructions?: string) =>
+/** What the agent was given, read again with each item that the thread gets. */
+export const useThreadContext = (threadId: Thread.ThreadId, last: number | undefined) =>
   useQuery({
-    queryKey: [...KEYS.threadContext, threadId, last, instructions],
+    queryKey: [...KEYS.threadContext, threadId, last],
     queryFn: () => ask(loft["context.thread"]({ threadId })),
     enabled: last !== undefined,
     placeholderData: keepPreviousData,
