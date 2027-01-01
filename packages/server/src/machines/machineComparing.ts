@@ -131,7 +131,8 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
     const own = Map.groupBy(yield* alive, (one) => one.spec.provider);
     const due = all.filter(
       (provider) =>
-        isEach || own.get(provider.id)?.some(isAwake) || now - (compared.get(provider) ?? 0) >= STRANGERS_STAY_MS / 2,
+        !provider.connecting &&
+        (isEach || own.get(provider.id)?.some(isAwake) || now - (compared.get(provider) ?? 0) >= STRANGERS_STAY_MS / 2),
     );
     yield* Effect.forEach(
       due,

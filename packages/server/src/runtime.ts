@@ -151,7 +151,9 @@ const RoomsLive = Layer.merge(
   Layer.provideMerge(Layer.merge(CatalogLive, InstancesLive)),
   Layer.provideMerge(EnvironmentsLive),
   Layer.provideMerge(BlobsLive),
-  Layer.provideMerge(Layer.mergeAll(EnvironmentProvidersLive, MachineRecordsLive, MachineTemplatesLive)),
+  Layer.provideMerge(
+    Layer.merge(Layer.provideMerge(EnvironmentProvidersLive, MachineRecordsLive), MachineTemplatesLive),
+  ),
   Layer.provideMerge(TurnedOffLive),
   Layer.provideMerge(ConnectionsLive),
   Layer.provideMerge(CredentialPlacesLive),

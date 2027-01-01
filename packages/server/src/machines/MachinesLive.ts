@@ -130,8 +130,8 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
   const keeper = yield* makeMachineKeeper(holds, limits);
 
   /** For a person, or an agent: that it is away is nothing they did wrong. */
-  const providerOf = ({ provider }: Pick<MachineRecord["spec"], "provider">) =>
-    Effect.mapError(providers.get(provider), ({ detail }) => new Rejected({ reason: "Unavailable", detail }));
+  const providerOf = ({ provider }: Pick<MachineRecord["spec"], "provider">, wait = true) =>
+    Effect.mapError(providers.get(provider, { wait }), ({ detail }) => new Rejected({ reason: "Unavailable", detail }));
   /** What agents were refused that this server knows to wait, so that not each use of a machine asks for it. */
   const waiting = new Map(
     (yield* orDieAway(asked(store.waits)))
@@ -275,6 +275,14 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     by?: MachineCall,
     newId?: string,
   ) {
+    // A program needs the database to sign in. Never wait for it inside the creation transaction.
+    if ((yield* providers.all).some((one) => one.connecting)) {
+      const template = yield* Effect.option(templates.get(templateId));
+      if (template._tag === "Some") {
+        yield* Effect.ignore(providers.get(template.value.provider));
+      }
+    }
+
     const id = yield* Effect.gen(function* () {
       const mine = by === undefined ? undefined : yield* store.madeBy(by);
       if (mine !== undefined) {
@@ -282,7 +290,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       }
       const template = yield* templates.get(templateId);
       const { name, zones: open, id: _id, growsTo: _growsTo, follows: _follows, ...spec } = template;
-      yield* checkRoom(yield* providerOf(spec), sizeOf(spec));
+      yield* checkRoom(yield* providerOf(spec, false), sizeOf(spec));
       // What it comes to know there must not reach the other zones of the template.
       const own = projectId === null ? undefined : (yield* projects.get(projectId)).zoneId;
       const zones = own === undefined ? open : isIn(open, own) ? onlyIn(own) : NO_ZONE;
