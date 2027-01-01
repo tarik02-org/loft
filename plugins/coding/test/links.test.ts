@@ -221,6 +221,80 @@ it.effect("wakes a thread that watches with what happened, but not with what it 
   }),
 );
 
+for (const state of ["merged", "closed"] as const) {
+  it.effect(`keeps other changes for the next turn and wakes only when ${state}`, () =>
+    Effect.gen(function* () {
+      pulls.set(11, aPull(11));
+      const coding = yield* makeCoding();
+      const { thread } = yield* coding.working();
+      const pull = "acme/app#11";
+      yield* coding.use(thread, "pulls__watch", { pull, note: "Fix it", on: ["checks"] });
+      yield* coding.use(thread, "pulls__watch", { pull, note: "Continue", on: ["merged", "closed"] });
+      const first = yield* coding.toldSince(thread, "links", UNTOLD);
+      const [link] = yield* coding.links.ofThread(thread.id);
+      const { ref } = yield* Effect.fromNullishOr(link);
+
+      change(11, { checks: [checkOf("build", "failure")], merging: "conflicts" });
+      yield* coding.links.look(ref);
+      change(11, {
+        checks: [checkOf("build", "success")],
+        entries: [
+          { _tag: "Said", comment: comment("c", "Why?") },
+          { _tag: "Reviewed", verdict: "approved", comment: comment("r", "Great") },
+        ],
+      });
+      yield* coding.links.look(ref);
+      yield* coding.links.look(ref);
+      expect(yield* coding.itemsOf(thread)).toEqual([]);
+
+      change(11, { state });
+      yield* coding.links.look(ref);
+      expect(yield* coding.itemsOf(thread)).toMatchObject([
+        { wakes: true, item: { data: { note: "Continue", news: { happened: [state] } } } },
+      ]);
+      const next = yield* coding.toldSince(thread, "links", { ...UNTOLD, known: first?.known });
+      expect(next?.text.split("\n")).toEqual([
+        "- Checks failed: acme/app#11",
+        "- In conflict with the branch it goes into: acme/app#11",
+        "- Checks passed: acme/app#11",
+        "- New comment: acme/app#11",
+        "- New review: acme/app#11",
+      ]);
+      expect((yield* coding.toldSince(thread, "links", { ...UNTOLD, known: next?.known }))?.text).toBe("");
+    }),
+  );
+}
+
+it.effect("keeps comments passive alongside an active review and resets the filter when omitted", () =>
+  Effect.gen(function* () {
+    pulls.set(12, aPull(12));
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working();
+    const pull = "acme/app#12";
+    yield* coding.use(thread, "pulls__watch", { pull, note: "Read", on: ["reviews"] });
+
+    const entries = [
+      { _tag: "Said", comment: comment("c", "Why?") },
+      { _tag: "Reviewed", verdict: "approved", comment: comment("r", "Great") },
+    ] as const;
+    change(12, { entries });
+    const [link] = yield* coding.links.ofThread(thread.id);
+    const { ref } = yield* Effect.fromNullishOr(link);
+    yield* coding.links.look(ref);
+    const next = yield* coding.toldSince(thread, "links", UNTOLD);
+    expect(next?.text).toContain("New comment: acme/app#12");
+
+    yield* coding.use(thread, "pulls__watch", { pull, note: "All" });
+    yield* TestClock.adjust("1 second");
+    change(12, { entries: [...entries, { _tag: "Said", comment: comment("d", "Again") }] });
+    yield* coding.links.look(ref);
+    expect(yield* coding.itemsOf(thread)).toMatchObject([
+      { wakes: true, item: { data: { note: "Read", news: { comments: [{ review: "approved" }] } } } },
+      { wakes: true, item: { data: { note: "All", news: { comments: [{ text: "Again" }] } } } },
+    ]);
+  }),
+);
+
 it.effect("has what a thread opened for its own work, and what it only watches once it works on its branch", () =>
   Effect.gen(function* () {
     pulls.set(41, aPull(41, { head: "of-others" }));

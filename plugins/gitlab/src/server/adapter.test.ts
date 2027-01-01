@@ -3,9 +3,12 @@ import { commitOn, itemOn } from "@loft/plugin-coding/pages";
 import { pictureOnHost } from "@loft/plugin-coding/contract/pictures";
 import { answering, reply } from "@loft/plugin-coding/testing/answering";
 import type { Reply } from "@loft/plugin-coding/testing/answering";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
+import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 
 import { FORGE, makeAdapter } from "./adapter.ts";
@@ -715,6 +718,43 @@ it.live("finds by words and by whose it is, and creates an issue with all at onc
       labels: ["sea"],
       assignee_ids: [idOf("bob")],
     });
+  }),
+);
+
+it.effect("gives user lookup and merge-request listing separate timeouts when awaitsMe is set", () =>
+  Effect.gen(function* () {
+    const { http } = answering({
+      answers: {
+        "GET /api/v4/user": user("ann"),
+        "GET /merge_requests": [merge],
+      },
+      missing: { message: "404 Not found" },
+      addressOf: ({ pathname }) => pathname.replace("/api/v4/projects/acme%2Fweb%2Fapp", ""),
+    });
+    const [userStarted, listStarted] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+    const [userGate, listGate] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+    const slow = HttpClient.mapRequestEffect(http, (request) =>
+      Effect.gen(function* () {
+        const isUser = request.url.endsWith("/api/v4/user");
+        yield* Deferred.succeed(isUser ? userStarted : listStarted, undefined);
+        yield* Deferred.await(isUser ? userGate : listGate);
+        return request;
+      }),
+    );
+    const adapter = yield* makeAdapter().pipe(Effect.provideService(HttpClient.HttpClient, slow));
+
+    const fiber = yield* Effect.forkChild(adapter.code.pulls(APP, { state: "open", awaitsMe: true }));
+    yield* Deferred.await(userStarted);
+    yield* TestClock.adjust("20 seconds");
+    yield* Deferred.succeed(userGate, undefined);
+
+    yield* Deferred.await(listStarted);
+    yield* TestClock.adjust("20 seconds");
+    yield* Deferred.succeed(listGate, undefined);
+
+    const found = yield* Fiber.join(fiber);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.number).toBe(5);
   }),
 );
 

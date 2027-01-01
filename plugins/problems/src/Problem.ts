@@ -59,7 +59,30 @@ export const Report = Schema.Struct({
 });
 export type Report = typeof Report.Type;
 
+export const CommentId = Schema.String.pipe(Schema.brand("ProblemCommentId"));
+export type CommentId = typeof CommentId.Type;
+
+export const ProblemComment = Schema.Struct({
+  id: CommentId,
+  text: Schema.String,
+  byAgent: Schema.Boolean,
+  threadId: Schema.NullOr(ThreadId),
+  createdAt: Schema.Finite,
+  updatedAt: Schema.Finite,
+});
+export type ProblemComment = typeof ProblemComment.Type;
+
+export const ProblemUpdate = Schema.Struct({
+  title: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(LONGEST_TITLE))),
+  severity: Schema.optionalKey(Severity),
+  addLink: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(LONGEST_TEXT))),
+  removeLink: Schema.optionalKey(Schema.NonEmptyString),
+});
+export type ProblemUpdate = typeof ProblemUpdate.Type;
+
 const line = {
+  links: Schema.Array(Schema.String),
+  severity: Severity,
   id: ProblemId,
   /** It is known there alone. */
   zoneId: ZoneId,
@@ -76,7 +99,6 @@ const line = {
 };
 export const ProblemLine = Schema.Struct({
   ...line,
-  severity: Severity,
   tool: Schema.NullOr(Schema.String),
   count: Schema.Int,
 });
@@ -86,6 +108,7 @@ export const Problem = Schema.Struct({
   ...line,
   /** The oldest first. */
   reports: Schema.Array(Report),
+  comments: Schema.Array(ProblemComment),
   /** How many threads are blocked by it and go on with an answer. */
   waiting: Schema.Int,
 });

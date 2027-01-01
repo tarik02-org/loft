@@ -20,6 +20,7 @@ import type {
 } from "../../contract/Forge.ts";
 import { Accounts } from "../../contract/Accounts.ts";
 import { Forges } from "../Forges.ts";
+import type { WatchEvents } from "../news.ts";
 import { Links } from "../Links.ts";
 import type { Said } from "../Links.ts";
 import { Repositories } from "../Repositories.ts";
@@ -237,7 +238,13 @@ export const makeKit = Effect.fn("makeKit")(function* () {
         name,
         account,
         note,
-      }: { readonly name: string | undefined; readonly account: string | undefined; readonly note: string },
+        on,
+      }: {
+        readonly name: string | undefined;
+        readonly account: string | undefined;
+        readonly note: string;
+        readonly on: WatchEvents | undefined;
+      },
     ) {
       const { threadId, isSubagent } = yield* Caller;
       if (isSubagent) {
@@ -250,7 +257,7 @@ export const makeKit = Effect.fn("makeKit")(function* () {
       if (link.glance !== null && isOver(link.glance.state)) {
         return { now: { ...link.glance, isWatched: false }, said: "It is over, so you are not woken by it" };
       }
-      yield* links.watch(link.id, true, note);
+      yield* links.watch(link.id, true, note, on);
       return { now: { ...link.glance, isWatched: true } };
     }),
     stopWatching: Effect.fnUntraced(function* (kind: ItemRef["kind"], name: string | undefined) {

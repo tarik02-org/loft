@@ -15,9 +15,10 @@ import { useContext, useState } from "react";
 
 import { isWaiting } from "../Problem.ts";
 import type { ProblemLine } from "../Problem.ts";
-import { useProblems } from "../client/problems.ts";
+import { useDeleteProblem, useProblems } from "../client/problems.ts";
 import { BeginDialog } from "./BeginDialog.tsx";
 import { JoinDialog } from "./JoinDialog.tsx";
+import { Links } from "./ProblemDetails.tsx";
 import { ProblemDialog } from "./ProblemDialog.tsx";
 import { factsOf, standingOf } from "./words.ts";
 
@@ -34,7 +35,9 @@ const IS: Readonly<Record<typeof Which.Type, (line: ProblemLine) => boolean>> = 
 };
 const NONE: ReadonlyArray<ProblemLine> = [];
 
-type Doing = { readonly what: "begin" | "join"; readonly problem: ProblemLine };
+type Doing =
+  | { readonly what: "begin"; readonly problem: Pick<ProblemLine, "id" | "title" | "zoneId"> }
+  | { readonly what: "join"; readonly problem: ProblemLine };
 
 /** What agents have reported of Loft, on a page of its own. */
 export function Problems() {
@@ -43,6 +46,7 @@ export function Problems() {
   const { id: cameFor } = useContext(ShownThing);
   const zones = useZones();
   const { data, error } = useProblems();
+  const remove = useDeleteProblem();
   const now = useNow();
   const [doing, setDoing] = useState<Doing>();
   const all = data ?? NONE;
@@ -129,13 +133,17 @@ export function Problems() {
           const { name, tone } = standingOf(line);
           return <State tone={tone}>{name}</State>;
         }}
+        more={({ links }) => links.length > 0 && <Links links={links} />}
+        removes="Delete"
+        warning={() => "All reports, comments and links will be deleted too. This can't be undone."}
+        onRemove={({ id }) => remove.run({ problemId: id })}
         opens={() => "look"}
         dialog={(line, onClose) => (
           <ProblemDialog
             problemId={line?.id}
-            onBegin={() => {
+            onBegin={(problem) => {
               onClose();
-              setDoing(line && { what: "begin", problem: line });
+              setDoing({ what: "begin", problem });
             }}
             onClose={onClose}
           />

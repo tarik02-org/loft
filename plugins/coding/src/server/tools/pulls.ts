@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 
 import { MergeMethod, Verdict, mergesToo, unstacksToo } from "../../contract/Forge.ts";
 import type { ItemRef, PullItem } from "../../contract/Forge.ts";
+import { PullEvent } from "../news.ts";
 import { refused } from "../usable.ts";
 import { LogPart, diffOf, logOf, wantedOf } from "./answer.ts";
 import { Commented, PullListed, PullOpened, PullRead, PullUpdated, Watched } from "./answers.ts";
@@ -423,13 +424,14 @@ export const pullTools = Tools.addMade(
           name: "watch",
           category: "read",
           description:
-            "Wakes you when the checks of a pull request end, somebody comments or reviews, it conflicts, or it is merged or closed. Answers how it is now. End your turn then: it goes on until it is merged or closed. Watch it again to change the note.",
+            'Wakes you when the checks of a pull request end, somebody comments or reviews, it conflicts, or it is merged or closed. Answers how it is now. End your turn then: it goes on until it is merged or closed. Use `on: ["merged", "closed"]` to wake only then. Other updates come as news on your next turn. Watch again to replace the note and filter; omit `on` for all events.',
           input: Schema.Struct({
             ...Pull,
+            on: Schema.optionalKey(Schema.NonEmptyArray(PullEvent)),
             note: Schema.String.annotate({ description: "What you want to do then" }),
           }),
           output: Watched,
-          run: ({ pull, account, note }) => watch("pull", { name: pull, account, note }),
+          run: ({ pull, account, note, on }) => watch("pull", { name: pull, account, note, on }),
         }),
         tool({
           name: "stop_watching",
