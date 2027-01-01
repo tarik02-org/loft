@@ -95,7 +95,7 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
           return;
         }
         const { engine, harness, branchId, projectId, settled } = open.value;
-        const thread = yield* threads.get(id);
+        const thread = yield* threads.meta(id);
         const wanted = yield* Effect.provideContext(engineOf(thread, engine.id), services);
         const running = wanted === undefined ? undefined : yield* engines.find(wanted);
         if (

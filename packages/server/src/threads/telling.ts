@@ -17,13 +17,13 @@ export const makeTelling = Effect.gen(function* () {
   const marks = yield* MarkStore;
   const inbox = yield* ThreadInbox;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, turn } = yield* makeOneThread;
+  const { meta, turn } = yield* makeOneThread;
   const { checkThread } = yield* makeModelChoice;
   const { post, reportFor, answered, isForOutside } = yield* makePosting;
 
   return {
     enqueue: Effect.fn("Threads.enqueue")(function* (id, message) {
-      const thread = yield* get(id);
+      const thread = yield* meta(id);
       if (["user", "automation", "outside", "report", "agent"].includes(message.source)) {
         yield* checkThread(thread, yield* isForOutside(message));
       }
@@ -38,7 +38,7 @@ export const makeTelling = Effect.gen(function* () {
     tell: Effect.fn("Threads.tell")(function* (id, { by, text, handed, script, keepsLevel, wake = true, ...key }) {
       yield* turn(id);
       const letter = { text, ...key, ...(wake ? {} : { wake: false as const }) };
-      const thread = yield* get(id);
+      const thread = yield* meta(id);
       const signal = wake || thread.state === "running";
       if ("access" in by) {
         yield* checkThread(thread, true);
@@ -46,7 +46,7 @@ export const makeTelling = Effect.gen(function* () {
         return signal;
       }
       const { threadId, isAwaited } = by;
-      const { title } = yield* get(threadId);
+      const { title } = yield* meta(threadId);
       const teller = { threadId, title, isAwaited };
       const message = { source: "agent" as const, handed, by: teller, sender: by, script, keepsLevel, ...letter };
       yield* checkThread(thread, yield* isForOutside(message));
@@ -57,7 +57,7 @@ export const makeTelling = Effect.gen(function* () {
       function* (asker, messageId, report) {
         // A script of it may just be about to wait for this, or be over.
         yield* turn(asker);
-        const thread = Option.getOrUndefined(yield* Effect.option(get(asker)));
+        const thread = Option.getOrUndefined(yield* Effect.option(meta(asker)));
         if (thread === undefined) {
           return undefined;
         }

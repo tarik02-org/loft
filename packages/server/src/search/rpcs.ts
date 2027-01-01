@@ -14,7 +14,7 @@ export const searchRpcs = SearchRpcs.toLayer(
       "search.find": (wanted) => search.find(wanted),
       "search.inThread": ({ threadId, words }) =>
         Effect.gen(function* () {
-          yield* threads.get(threadId);
+          yield* threads.meta(threadId);
           return yield* search.inThread(threadId, words, { notes: yield* notes.ofThread(threadId) });
         }),
     });

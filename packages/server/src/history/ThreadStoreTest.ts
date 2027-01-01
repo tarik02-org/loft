@@ -3,7 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { shownOf } from "./shownThread.ts";
+import { metaOf, shownOf } from "./shownThread.ts";
 import { change, idOf, ThreadRows } from "./ThreadRowsTest.ts";
 import type { StoredThread } from "./ThreadRowsTest.ts";
 import { ThreadStore } from "./ThreadStore.ts";
@@ -52,6 +52,20 @@ const choiceIn = ({
   profileId,
   setup,
 });
+
+const meta = ({
+  profileId,
+  setup,
+  forkedFrom: _forkedFrom,
+  lastPosition: _position,
+  isWoken: _isWoken,
+  queuedFor: _for,
+  ...row
+}: StoredThread) =>
+  metaOf({
+    ...row,
+    profile: setup === null ? null : { id: profileId, name: setup.profile },
+  });
 
 /**
  * `ThreadStore` in memory, with what tests without a database ask. Of a transaction that fails, what it was given stays,
@@ -125,6 +139,11 @@ export const ThreadStoreTest = Layer.unwrap(
           those((row) => row.id === id),
           ([thread]) => thread,
         ),
+      meta: (id) =>
+        Effect.sync(() => {
+          const found = threads.get(id);
+          return found === undefined ? undefined : meta(found);
+        }),
       children: (id) => those(({ parent }) => parent?.threadId === id),
       childOf: (id, callId) =>
         Effect.map(

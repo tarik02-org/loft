@@ -27,11 +27,11 @@ export const makeQueueing = Effect.gen(function* () {
   const history = yield* History;
   const projects = yield* Projects;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, turn } = yield* makeOneThread;
+  const { meta, turn } = yield* makeOneThread;
   const { checkThread } = yield* makeModelChoice;
 
   const placesOf = Effect.fnUntraced(function* (asker: Thread.ThreadId, except?: Thread.ThreadId) {
-    const most = startedAtOnceIn(yield* projects.settingsOf(yield* get(asker)));
+    const most = startedAtOnceIn(yield* projects.settingsOf(yield* meta(asker)));
     return { ...(yield* ask(store.countStarted(asker, except))), most };
   });
   /** The same, and nobody else takes a place from then on until the transaction ends. */
@@ -60,7 +60,7 @@ export const makeQueueing = Effect.gen(function* () {
       if (atWork >= most) {
         return false;
       }
-      yield* checkThread(yield* get(id));
+      yield* checkThread(yield* meta(id));
       return yield* ask(store.leaveQueue(id, "running"));
     }, transaction),
     dropQueued: Effect.fn("Threads.dropQueued")(function* (id, why) {

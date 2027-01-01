@@ -221,7 +221,7 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
     giveUp: (id) => orders.ask(id, { _tag: "GiveUp" }, endings.giveUp(id)),
     endStrays: (id) => orders.ask(id, { _tag: "EndStrays" }, endStrays(id)),
     endCall: Effect.fn("AgentRunner.endCall")(function* (id, callId) {
-      const { state, parent, startedBy } = yield* threads.get(id);
+      const { state, parent, startedBy } = yield* threads.meta(id);
       // One that rests is not woken for it, unless somebody waits for what it has to say in the end.
       const isAwaited =
         state === "running" ||
@@ -239,13 +239,13 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
       );
     }),
     goOn: Effect.fn("AgentRunner.goOn")(function* (id, newId) {
-      if ((yield* threads.get(id)).state !== "running") {
+      if ((yield* threads.meta(id)).state !== "running") {
         yield* threads.goOn(id, newId);
       }
       yield* runs.wake(id);
     }, Effect.uninterruptible),
     compact: Effect.fn("AgentRunner.compactAnywhere")(function* (id, keep) {
-      yield* threads.get(id);
+      yield* threads.meta(id);
       yield* orders.ask(id, { _tag: "Compact", ...(keep === undefined ? {} : { keep }) }, Effect.void);
       // The one that has it still is at work there, and puts it in place after its next step.
       return (yield* sessions.isElsewhere(id)) || (yield* compact(id, keep));

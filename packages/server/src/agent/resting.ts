@@ -112,7 +112,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
     const timeLeft = Effect.map(Clock.currentTimeMillis, (now) => keptUntil - now);
     const isAsItWas = Effect.map(endOf(id), (now) => now === end);
     const doing = Effect.gen(function* () {
-      const now = yield* threads.get(id);
+      const now = yield* threads.meta(id);
       if (isStopping()) {
         return "this server stops";
       }
@@ -165,7 +165,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
         return;
       }
       // What its model said last is kept from then on, and the agent comes to its end a moment later. The next look has it.
-      if (left !== undefined && (yield* threads.get(id)).state !== "idle") {
+      if (left !== undefined && (yield* threads.meta(id)).state !== "idle") {
         return;
       }
       const last = yield* lastOf(id, left);

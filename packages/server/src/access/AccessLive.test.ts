@@ -72,6 +72,7 @@ const answering = (
     Layer.mock(SaidByHand, { here: () => Effect.succeed({ keptAt: () => [], forTurn }) }),
     Layer.mock(Threads, {
       get: () => Effect.succeed({ projectId: PROJECT } as never),
+      meta: () => Effect.succeed({ projectId: PROJECT } as never),
       workFrom: () => Effect.succeed([{ projectId: PROJECT }] as never),
     }),
   );

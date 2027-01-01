@@ -2,7 +2,6 @@ import { throughOutages } from "@loft/database/statements";
 import { imageModelsFor } from "@loft/domain/imageModels";
 import { extensionOf } from "@loft/domain/mimeType";
 import type { ModelId } from "@loft/domain/Model";
-import type * as Thread from "@loft/domain/Thread";
 import { WORKSPACE } from "@loft/domain/WorkspaceFile";
 import * as Tool from "@loft/engine/Tool";
 import { ImageQuality, ImageShape } from "@loft/plugin/server/Generators";
@@ -19,6 +18,7 @@ import { fitted } from "../environments/fileTools.ts";
 import type { Images } from "../environments/fileTools.ts";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { Attachments } from "../files/Attachments.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { ImageModels } from "../images/ImageModels.ts";
 import { lookAtPicture } from "../images/lookAtPicture.ts";
 import { Projects } from "../projects/Projects.ts";
@@ -64,7 +64,7 @@ export const makeGenerateImage = Effect.fn("makeGenerateImage")(function* ({
   images,
   place,
 }: {
-  readonly thread: Thread.Thread;
+  readonly thread: ThreadMeta;
   readonly images: Images;
   readonly place: (at: string) => Effect.Effect<Place, Tool.ToolFailure>;
 }) {
@@ -134,7 +134,7 @@ export const makeGenerateImage = Effect.fn("makeGenerateImage")(function* ({
     resumable: true,
     leavable: true,
     run: Effect.fnUntraced(function* ({ title, prompt, references = [], shape, quality, model: named }, { callId }) {
-      const there = yield* takenFor((yield* Effect.orDie(threads.get(threadId))).model);
+      const there = yield* takenFor((yield* Effect.orDie(threads.meta(threadId))).model);
       if (there === undefined) {
         return yield* Tool.failed(
           "Nothing makes images here now. The person chooses what does in Settings, under General.",

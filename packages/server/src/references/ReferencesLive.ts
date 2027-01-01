@@ -169,7 +169,7 @@ export const makeReferences = Effect.fn("makeReferences")(function* () {
     );
     const [text] = texts;
     const shown = text === undefined ? undefined : shownAt(text, { start, end });
-    const thread = yield* ask(threads.get(threadId));
+    const thread = yield* ask(threads.meta(threadId));
     if (text === undefined || shown === undefined || thread === undefined) {
       return yield* new NotFound({ entity: "Content", id: `${threadId}/${position}${path}` });
     }

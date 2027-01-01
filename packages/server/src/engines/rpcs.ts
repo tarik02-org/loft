@@ -13,7 +13,7 @@ export const handoverRpcs = HandoverRpcs.toLayer(
     return HandoverRpcs.of({
       "handover.ways": () => handovers.ways,
       "handover.preview": Effect.fnUntraced(function* ({ threadId }) {
-        const thread = yield* threads.get(threadId);
+        const thread = yield* threads.meta(threadId);
         const need = yield* sessions.need(thread);
         return need === undefined ? null : yield* handovers.preview(thread, need);
       }),

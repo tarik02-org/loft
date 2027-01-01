@@ -144,7 +144,7 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
       gives: yield* machines.gives(environment),
       begun,
       run: Effect.fnUntraced(function* (command, { callId, output, resumes }) {
-        const thread = yield* Effect.orDie(threads.get(threadId));
+        const thread = yield* Effect.orDie(threads.meta(threadId));
         const alreadyBegun = yield* begun(callId);
         // One that goes on is where it was, whatever became of the folder since.
         const cwd = command.cwd !== undefined ? meant(command.cwd) : alreadyBegun ? undefined : yield* start;
@@ -315,7 +315,7 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
   };
 
   const named: Places["Service"]["named"] = Effect.fnUntraced(function* (threadId, at, isEnvironment = false) {
-    const thread = yield* Effect.orDie(threads.get(threadId));
+    const thread = yield* Effect.orDie(threads.meta(threadId));
     const equipped = yield* Effect.orDie(projects.equipped(thread.projectId, threadId));
     const { environments: attached } = equipped;
     if (!isEnvironment && (at === WORKSPACE || (at === undefined && attached.length === 0))) {

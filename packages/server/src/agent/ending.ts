@@ -33,7 +33,7 @@ export const serveEnded = Effect.gen(function* () {
   const lastOf = (id: Thread.ThreadId, kind: "User" | "Assistant", most: number) =>
     history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: [kind], most });
 
-  const asideOf = Effect.fnUntraced(function* ({ id, model, speed }: Thread.Thread) {
+  const asideOf = Effect.fnUntraced(function* ({ id, model, speed }: Pick<Thread.Thread, "id" | "model" | "speed">) {
     const failed = (detail: string) => new ModelFailed({ model, detail, used: {} });
     const open = yield* sessions.held(id);
     const call = open?.lastCall();
@@ -81,7 +81,7 @@ export const serveEnded = Effect.gen(function* () {
         at: `${yield* history.branch(id)} ${last.position}`,
         asked: asked.text,
         answered: last.content.text,
-        aside: yield* asideOf(yield* threads.get(id)),
+        aside: yield* asideOf(yield* threads.meta(id)),
       } satisfies Ended;
     }),
   );

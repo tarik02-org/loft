@@ -53,6 +53,7 @@ import MakingRoom from "./migrations/0027_MakingRoom.ts";
 import SealedCalls from "./migrations/0028_SealedCalls.ts";
 import OldAppearance from "./migrations/0029_OldAppearance.ts";
 import MachineFromTemplate from "./migrations/0030_MachineFromTemplate.ts";
+import QueryIndexes from "./migrations/0031_QueryIndexes.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -85,6 +86,7 @@ export const migrations = {
   "0028_SealedCalls": SealedCalls,
   "0029_OldAppearance": OldAppearance,
   "0030_MachineFromTemplate": MachineFromTemplate,
+  "0031_QueryIndexes": QueryIndexes,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */

@@ -32,7 +32,7 @@ export const makeBeginning = Effect.gen(function* () {
   const profiles = yield* Profiles;
   const instances = yield* Instances;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get } = yield* makeOneThread;
+  const { get, meta } = yield* makeOneThread;
   const { checkModel, choiceBy, choiceForChild } = yield* makeModelChoice;
   const { claim, postWith, post, isForOutside } = yield* makePosting;
   const { queueIfFull } = yield* makeQueueing;
@@ -123,7 +123,7 @@ export const makeBeginning = Effect.gen(function* () {
 
     const { by, title, task, handed, work, script } = input;
     const { threadId, callId, isAwaited } = by;
-    const from = yield* get(threadId);
+    const from = yield* meta(threadId);
     const projectId = origin === "project" ? from.projectId : input.projectId;
     const { settings } = yield* projects.equipped(projectId);
     const choice = yield* choiceBy(from, settings, work);
@@ -159,7 +159,7 @@ export const makeBeginning = Effect.gen(function* () {
       knowsConversation = false,
       script,
     }) {
-      const parent = yield* get(parentId);
+      const parent = yield* meta(parentId);
       const { settings } = yield* projects.equipped(parent.projectId);
       const chosen = yield* choiceForChild(parent, settings, work);
       yield* transaction(

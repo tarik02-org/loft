@@ -19,7 +19,7 @@ export const terminalRpcs = TerminalRpcs.toLayer(
     const folders = yield* Folders;
     const { environment } = yield* Catalog;
     return TerminalRpcs.of({
-      "terminals.commands": ({ threadId }) => Effect.flatMap(threads.get(threadId), store.commands),
+      "terminals.commands": ({ threadId }) => Effect.flatMap(threads.meta(threadId), store.commands),
       "terminals.shells": ({ projectId }) => Effect.andThen(projects.get(projectId), store.shells(projectId)),
       "terminals.running": ({ environmentId }) => store.runningIn(environmentId),
       "terminals.atWork": ({ terminalId }) => store.isAtWork(terminalId),

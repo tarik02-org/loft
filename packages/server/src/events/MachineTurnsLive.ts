@@ -54,7 +54,7 @@ export const makeMachineTurns = Effect.fn("makeMachineTurns")(function* (pace: D
 
   /** The name of what it waits for, `null` for a new one; nothing if that does not matter any more. */
   const wanted = Effect.fnUntraced(function* ({ threadId, environmentId }: MachineWait) {
-    const thread = Option.getOrUndefined(yield* Effect.option(threads.get(threadId)));
+    const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(threadId)));
     if (thread === undefined) {
       return undefined;
     }

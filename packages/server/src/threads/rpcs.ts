@@ -110,7 +110,7 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
       "threads.previewProject": ({ threadId }) => Effect.provideContext(previewProject(threadId), services),
       "threads.stop": ({ threadId }) =>
         // Its subagents may work while it waits for a limit, and a person who stops them does not want it to go on.
-        threads.get(threadId).pipe(Effect.andThen(resumes.cancel(threadId)), Effect.andThen(runner.stop(threadId))),
+        threads.meta(threadId).pipe(Effect.andThen(resumes.cancel(threadId)), Effect.andThen(runner.stop(threadId))),
       "threads.card": Effect.fnUntraced(function* ({ threadId }) {
         const usage = yield* usages.thread(threadId);
         const { turns } = yield* history.turns(yield* history.branch(threadId), { size: LAST_TURNS });
@@ -127,24 +127,24 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
       "threads.goOn": ({ threadId, newId }) => runner.goOn(threadId, newId),
       "threads.wakeNow": ({ threadId }) => waker.wakeNow(threadId),
       "threads.resumeAtReset": ({ threadId, isOn }) =>
-        isOn ? resumes.set(threadId) : Effect.andThen(threads.get(threadId), resumes.cancel(threadId)),
+        isOn ? resumes.set(threadId) : Effect.andThen(threads.meta(threadId), resumes.cancel(threadId)),
       "threads.compact": ({ threadId, keep }) => runner.compact(threadId, keep),
       "threads.turns": Effect.fnUntraced(function* ({ threadId, before, from }) {
-        yield* threads.get(threadId);
+        yield* threads.meta(threadId);
         const page = yield* history.turns(yield* history.branch(threadId), { before, from, size: OLDER });
         return { after: page.after, turns: inBrief(page.turns) };
       }),
       "threads.window": Effect.fnUntraced(function* ({ threadId, ...where }) {
-        yield* threads.get(threadId);
+        yield* threads.meta(threadId);
         const window = yield* history.window(yield* history.branch(threadId), where);
         return { ...window, turns: inBrief(window.turns) };
       }),
       "threads.heads": Effect.fnUntraced(function* ({ threadId, positions }) {
-        yield* threads.get(threadId);
+        yield* threads.meta(threadId);
         return yield* history.headsAt(yield* history.branch(threadId), positions);
       }),
       "threads.outline": ({ threadId, before }) =>
-        Effect.andThen(threads.get(threadId), outlineOf(history, threadId, before)),
+        Effect.andThen(threads.meta(threadId), outlineOf(history, threadId, before)),
       "threads.content": ({ threadId, position, path }) => history.content(threadId, { position, path }),
       "threads.events": ({ threadId, after, from }) => inPieces(beganInBrief(events.after(threadId, after, from))),
     });

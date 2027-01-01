@@ -5,6 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { makeLines } from "../history/lines.ts";
 import { reportKey } from "../history/ThreadInbox.ts";
+import { isAgentTask } from "../history/ThreadInboxLive.ts";
 import { GivenTask, MissedOutcome, MissedReport, MissedStore } from "./MissedStore.ts";
 
 const asTasks = rows(GivenTask);
@@ -20,7 +21,7 @@ export const makeMissedStore = Effect.fn("makeMissedStore")(function* () {
   const tasks = sql`
     SELECT c.id::text AS child, c.state, m.id::text AS task, coalesce(m.key, c.parent_call_id) AS "callId", m.seq
     FROM threads c JOIN thread_inbox m ON m.thread_id = c.id
-    WHERE m.message->>'_tag' = 'User' AND m.message->>'from' = 'agent' AND m.message->'by' IS NULL
+    WHERE ${isAgentTask(sql, sql`m.message`)}
   `;
 
   return MissedStore.of({

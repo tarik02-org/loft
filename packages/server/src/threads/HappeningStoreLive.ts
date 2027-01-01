@@ -69,6 +69,7 @@ export const makeHappeningStore = Effect.fn("makeHappeningStore")(function* () {
     hasUntold: Effect.fn("HappeningStore.hasUntold")(function* (id, keyStart) {
       const found = yield* sql`
         SELECT 1 FROM thread_wakes WHERE subscription_id = ${id} AND told_at IS NULL AND starts_with(key, ${keyStart})
+        LIMIT 1
       `;
       return found.length > 0;
     }),

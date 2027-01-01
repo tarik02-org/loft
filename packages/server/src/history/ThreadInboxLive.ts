@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 
 import { jsonOfMark, MarkColumn } from "./Mark.ts";
 import type { Mark } from "./Mark.ts";
@@ -43,6 +44,10 @@ const encodeMessage = Schema.encodeEffect(Schema.fromJsonString(MessageItem));
 
 const idsOf = (found: ReadonlyArray<{ readonly id: string }>) => found.map(({ id }) => id);
 const countOf = ([row]: ReadonlyArray<{ readonly count: number }>) => row?.count ?? 0;
+
+/** Matches `thread_inbox_agent_task` for tasks sent by another agent without a `by` caller. */
+export const isAgentTask = (sql: SqlClient.SqlClient, message: Statement.Fragment): Statement.Fragment =>
+  sql`${message}->>'_tag' = 'User' AND ${message}->>'from' = 'agent' AND ${message}->'by' IS NULL`;
 
 export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -151,41 +156,44 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     unanswered: (id) => {
       const those = id === undefined ? sql`t.state <> 'running'` : sql`t.id = ${uuid(id)}`;
       return sql`
+        WITH latest_task AS (
+          SELECT m.id, m.thread_id, coalesce(t.parent_id, t.started_by) AS asker,
+            m.created_at, m.delivered_at, m.seq, m.script, r.created_at AS reported_at
+          FROM threads t
+          CROSS JOIN LATERAL (
+            SELECT i.id, i.thread_id, i.created_at, i.delivered_at, i.seq, i.script
+            FROM thread_inbox i
+            WHERE i.thread_id = t.id AND ${isAgentTask(sql, sql`i.message`)}
+            ORDER BY i.seq DESC LIMIT 1
+          ) m
+          LEFT JOIN thread_inbox r ON r.thread_id = coalesce(t.parent_id, t.started_by)
+            AND r.key = ${reportKey("")}::text || m.id
+          WHERE ${those} AND (t.parent_id IS NOT NULL OR (t.started_by IS NOT NULL AND t.is_awaited))
+        )
         SELECT a.id::text, a.thread_id::text AS "threadId", a.asker::text AS "askedBy",
           ${millisOf(sql, "a.created_at")} AS at, a.is_task AS "isTask", a.delivered_at IS NOT NULL AS "isDelivered",
           EXISTS (SELECT 1 FROM scripts s WHERE s.thread_id = a.asker AND s.call_id = a.script) AS "isForScript"
         FROM (
-          SELECT m.*, coalesce(t.parent_id, t.started_by) AS asker, true AS is_task
-          FROM threads t CROSS JOIN LATERAL (
-            SELECT * FROM thread_inbox i
-            WHERE i.thread_id = t.id AND i.message->>'_tag' = 'User' AND i.message->>'from' = 'agent'
-              AND i.message->'by' IS NULL
-            ORDER BY i.seq DESC LIMIT 1
-          ) m
-          WHERE ${those} AND (t.parent_id IS NOT NULL OR (t.started_by IS NOT NULL AND t.is_awaited)) AND NOT EXISTS (
-            SELECT 1 FROM thread_inbox r
-            WHERE r.thread_id = coalesce(t.parent_id, t.started_by) AND r.key = ${reportKey("")}::text || m.id
-          )
+          SELECT lt.id, lt.thread_id, lt.asker, lt.created_at, lt.delivered_at, lt.seq, lt.script, true AS is_task
+          FROM latest_task lt
+          WHERE lt.reported_at IS NULL
           UNION ALL
-          SELECT l.*, coalesce(t.parent_id, t.started_by), true
-          FROM threads t CROSS JOIN LATERAL (
-            SELECT * FROM thread_inbox i
-            WHERE i.thread_id = t.id AND i.message->>'_tag' = 'User' AND i.message->>'from' = 'agent'
-              AND i.message->'by' IS NULL
-            ORDER BY i.seq DESC LIMIT 1
-          ) m JOIN thread_inbox r ON r.thread_id = coalesce(t.parent_id, t.started_by)
-            AND r.key = ${reportKey("")}::text || m.id
+          SELECT l.id, l.thread_id, lt.asker, l.created_at, l.delivered_at, l.seq, l.script, true AS is_task
+          FROM latest_task lt
           CROSS JOIN LATERAL (
-            SELECT * FROM thread_inbox i
-            WHERE i.thread_id = t.id AND starts_with(i.key, ${answeredKey("")}) AND i.created_at > r.created_at
+            SELECT i.id, i.thread_id, i.created_at, i.delivered_at, i.seq, i.script
+            FROM thread_inbox i
+            WHERE i.thread_id = lt.thread_id AND starts_with(i.key, ${answeredKey("")})
+              AND i.created_at > lt.reported_at
             ORDER BY i.seq DESC LIMIT 1
           ) l
-          WHERE ${those} AND (t.parent_id IS NOT NULL OR (t.started_by IS NOT NULL AND t.is_awaited)) AND NOT EXISTS (
+          WHERE lt.reported_at IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM thread_inbox o
-            WHERE o.thread_id = coalesce(t.parent_id, t.started_by) AND o.key = ${reportKey("")}::text || l.id
+            WHERE o.thread_id = lt.asker AND o.key = ${reportKey("")}::text || l.id
           )
           UNION ALL
-          SELECT m.*, m.asked_by, false FROM threads t JOIN thread_inbox m ON m.thread_id = t.id
+          SELECT m.id, m.thread_id, m.asked_by, m.created_at, m.delivered_at, m.seq, m.script, false AS is_task
+          FROM threads t JOIN thread_inbox m ON m.thread_id = t.id
           WHERE ${those} AND m.asked_by IS NOT NULL
         ) a ORDER BY a.is_task DESC, a.seq
       `.pipe(asUnanswered);
@@ -215,8 +223,7 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     lastTask: (id) =>
       sql`
         SELECT id::text FROM thread_inbox
-        WHERE thread_id = ${uuid(id)} AND message->>'_tag' = 'User' AND message->>'from' = 'agent'
-          AND message->'by' IS NULL
+        WHERE thread_id = ${uuid(id)} AND ${isAgentTask(sql, sql`message`)}
         ORDER BY seq DESC LIMIT 1
       `.pipe(
         asIds,

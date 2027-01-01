@@ -49,7 +49,7 @@ export const makeFallingBack = Effect.gen(function* () {
   const profiles = yield* Profiles;
   const projects = yield* Projects;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, turn } = yield* makeOneThread;
+  const { meta, turn } = yield* makeOneThread;
   const { post } = yield* makePosting;
 
   /** What runs one after the other cannot, that first which the thread was given. What is gone is left out. */
@@ -119,7 +119,7 @@ export const makeFallingBack = Effect.gen(function* () {
 
   const fallBack: Threads["Service"]["fallBack"] = Effect.fn("Threads.fallBack")(function* (id, isAtWork) {
     yield* turn(id);
-    const thread = yield* get(id);
+    const thread = yield* meta(id);
     const [last] = yield* history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: TELLING, most: 1 });
     const failure = last?.content;
     const now = yield* ask(store.choiceOf(id));
@@ -145,7 +145,7 @@ export const makeFallingBack = Effect.gen(function* () {
 
   const goBack: Threads["Service"]["goBack"] = Effect.fn("Threads.goBack")(function* (id) {
     yield* turn(id);
-    const thread = yield* get(id);
+    const thread = yield* meta(id);
     const { insteadOf = null } = (yield* ask(store.choiceOf(id))) ?? {};
     const now = yield* Clock.currentTimeMillis;
     if (insteadOf === null || insteadOf.until > now || (yield* history.lastTurn(id)) === "running") {

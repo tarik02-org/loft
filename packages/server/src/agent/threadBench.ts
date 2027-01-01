@@ -88,7 +88,7 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
    */
   const makeBench = Effect.fn("AgentRunner.bench")(function* (id: Thread.ThreadId) {
     const lease = yield* leaseOf(id);
-    const thread = yield* threads.get(id);
+    const thread = yield* threads.meta(id);
     const { projectId } = thread;
     const folder = yield* makeFolderTool({ id, projectId });
     const credentials = yield* makeThreadCredentials({ id, projectId });

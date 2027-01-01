@@ -54,7 +54,7 @@ export const makeCeilings = Effect.fn("makeCeilings")(function* () {
     }),
     behind: Effect.fn("Ceilings.behind")(function* (place) {
       const mark = yield* ask(marks.of(place));
-      const { levelChosenAt } = yield* Effect.orDie(threads.get(place.threadId));
+      const { levelChosenAt } = yield* Effect.orDie(threads.meta(place.threadId));
       return Arr.dedupe(
         [...(limitingIn(mark) ?? []), ...levelsIn(countingIn(mark, levelChosenAt))].map(({ id }) => id),
       );
@@ -82,7 +82,7 @@ export const makeCeilings = Effect.fn("makeCeilings")(function* () {
       return lesser.length === 0 ? undefined : { from: own.name, to: Arr.dedupe(lesser.map(({ name }) => name)) };
     }),
     levels: Effect.fn("Ceilings.levels")(function* (place) {
-      const thread = yield* Effect.orDie(threads.get(place.threadId));
+      const thread = yield* Effect.orDie(threads.meta(place.threadId));
       const settings = yield* Effect.orDie(projects.settingsOf(thread));
       const mark = yield* ask(marks.of(place));
       const made = yield* catalog.levels;

@@ -129,6 +129,11 @@ const begun = Effect.gen(function* () {
           const one = threads.get(id);
           return one === undefined ? undefined : threadOf(id, { projectId: one.projectId, model: one.model });
         }),
+      meta: (id) =>
+        Effect.sync(() => {
+          const one = threads.get(id);
+          return one === undefined ? undefined : threadOf(id, { projectId: one.projectId, model: one.model });
+        }),
       addSideUse: (id, used) =>
         Effect.sync(() => {
           const one = threads.get(id);

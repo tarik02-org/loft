@@ -11,6 +11,7 @@ import * as Semaphore from "effect/Semaphore";
 import { History } from "../history/History.ts";
 import type { Question, Unanswered } from "../history/ThreadInbox.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { finishedIn, lastWordOf } from "../threads/lastWord.ts";
 import { reportKey, ThreadInbox } from "../history/ThreadInbox.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
@@ -188,7 +189,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
 
   /** Tells all of these the same. Answers nobody twice. */
   const answerAll = Effect.fnUntraced(function* (
-    { id, title, parent, projectId }: Thread.Thread,
+    { id, title, parent, projectId }: ThreadMeta,
     due: ReadonlyArray<Unanswered>,
     answered: Pick<Reported, "handed" | "state" | "text">,
   ) {
@@ -208,7 +209,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   });
 
   /** Asks the agent of a thread whose answer waits for nothing whether it is done. Answers whether it goes on with that. */
-  const askToFinish = Effect.fnUntraced(function* ({ id, state }: Thread.Thread, messageId: string) {
+  const askToFinish = Effect.fnUntraced(function* ({ id, state }: ThreadMeta, messageId: string) {
     const keys = Array.from({ length: MOST_ASKED }, (_, index) => `finish:${messageId}:${index + 1}`);
     const sent = yield* Effect.forEach(keys, (key) => ask(inbox.has(id, key)));
     const key = keys[sent.indexOf(false)];
@@ -216,7 +217,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
       return false;
     }
     // Another server may have asked it since.
-    if ((yield* Effect.orDie(threads.get(id))).state === state) {
+    if ((yield* Effect.orDie(threads.meta(id))).state === state) {
       yield* Effect.orDie(
         threads.enqueue(id, { source: "loft", text: GO_ON, note: "Asked whether it is done", key, begins: true }),
       );
@@ -229,7 +230,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
 
   /** Tells whoever has waited for long what for, once: it may do something about it. */
   const sayWaiting = Effect.fnUntraced(function* (
-    { id, title, state, parent }: Thread.Thread,
+    { id, title, state, parent }: ThreadMeta,
     items: ReadonlyArray<Thread.Item>,
     unanswered: ReadonlyArray<Unanswered>,
     holds: (one: Unanswered) => ReadonlyArray<Hold>,
@@ -272,7 +273,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
 
   return Subagents.of({
     tools,
-    report: Effect.fn("subagents.report")(function* (thread: Thread.Thread, failed: boolean) {
+    report: Effect.fn("subagents.report")(function* (thread: ThreadMeta, failed: boolean) {
       const { id } = thread;
       // One that it was not given yet is answered later, unless nothing goes on here.
       const unanswered = (yield* ask(inbox.unanswered(id))).filter(({ isDelivered }) => isDelivered || failed);
