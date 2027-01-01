@@ -1,3 +1,4 @@
+import { partsOf } from "@loft/domain/Model";
 import { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -29,6 +30,7 @@ const NEW = {
   level: null,
   levelChosenAt: null,
   insteadOf: null,
+  pendingFailover: null,
   lastPosition: 0,
   isWoken: false,
 } satisfies Partial<StoredThread>;
@@ -188,6 +190,7 @@ export const ThreadStoreTest = Layer.unwrap(
                 isUnfinished: isUnfinished(row),
                 isShown: row.state === "running" && row.resumesAt === null && row.wakesAt === null,
                 standsIn: row.insteadOf !== null,
+                ...(row.pendingFailover === null ? {} : { pendingFailover: row.pendingFailover }),
                 model: row.model,
                 hasAnswered: answered.has(id),
               };
@@ -255,6 +258,20 @@ export const ThreadStoreTest = Layer.unwrap(
 
       setTitle: (id, title) => set(id, () => ({ title })),
       setUnread: (id, unread) => set(id, () => ({ unread })),
+      setPendingFailover: (id, pendingFailover) => set(id, () => ({ pendingFailover })),
+      resetFailovers: ({ provider, model }, until) =>
+        Effect.sync(() => {
+          for (const [id, row] of threads) {
+            const pending = row.pendingFailover;
+            if (
+              pending !== null &&
+              partsOf(pending.model).provider === provider &&
+              (model === null || pending.model === model)
+            ) {
+              threads.set(id, { ...row, pendingFailover: { ...pending, until } });
+            }
+          }
+        }),
       choose: (id, choice) => choose(id, choice, null),
       touch: (id) => set(id, (_, now) => ({ updatedAt: now })),
       settle: (id, isSettled) =>

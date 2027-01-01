@@ -37,6 +37,7 @@ export type ImageMaker = typeof ImageMaker.Type;
 export const MOST_WAKES = 1000;
 export const WAKES = { min: 1, max: MOST_WAKES } as const;
 export const SETTLE_DAYS = { min: 0, max: 365 } as const;
+export const FAILOVER_DELAY_SECONDS = { min: 0, max: 3600 } as const;
 export const STARTED_AT_ONCE = { min: 1, max: 100 } as const;
 
 export const Unanswered = Schema.Literals(["goOn", "wait"]);
@@ -47,6 +48,7 @@ export const Failover = Schema.Struct({
   profiles: Schema.optionalKey(Schema.UniqueArray(ProfileId.check(Schema.isNonEmpty()))),
   allowHarnessSwitch: Schema.optionalKey(Schema.Boolean),
   maxFailoversPerTurn: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  delaySeconds: Schema.optionalKey(wholeIn(FAILOVER_DELAY_SECONDS)),
 });
 export type Failover = typeof Failover.Type;
 
@@ -257,11 +259,13 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     profiles: last("profiles"),
     allowHarnessSwitch: last("allowHarnessSwitch"),
     maxFailoversPerTurn: last("maxFailoversPerTurn"),
+    delaySeconds: last("delaySeconds"),
   };
   const failover: Required<Failover> = {
     profiles: failoverFrom.profiles?.value ?? [],
     allowHarnessSwitch: failoverFrom.allowHarnessSwitch?.value ?? false,
     maxFailoversPerTurn: failoverFrom.maxFailoversPerTurn?.value ?? 2,
+    delaySeconds: failoverFrom.delaySeconds?.value ?? 0,
   };
 
   const values = {

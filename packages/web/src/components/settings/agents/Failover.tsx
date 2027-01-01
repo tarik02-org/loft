@@ -1,5 +1,5 @@
 import type { Profile, ProfileId } from "@loft/domain/Profile";
-import type * as Settings from "@loft/domain/Settings";
+import * as Settings from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { NumberSetting } from "@loft/ui/NumberSetting";
@@ -20,6 +20,7 @@ export const BACKUPS = settingsParts({
     description: "Hand off the thread if a backup needs another harness.",
   },
   maxFailoversPerTurn: { title: "Maximum switches per turn", description: "0 means never." },
+  delaySeconds: { title: "Delay before switching, seconds", description: "0 means switch immediately." },
 });
 
 interface FailoverProps {
@@ -107,6 +108,15 @@ export function Failover({ profiles, own = EMPTY, inherited, onChange, onSave }:
         min={0}
         max={Number.MAX_SAFE_INTEGER}
         onSay={(maxFailoversPerTurn) => onSave(withSaid(own, { maxFailoversPerTurn }))}
+      />
+      <NumberSetting
+        isKept
+        part={BACKUPS.delaySeconds}
+        said={own.delaySeconds}
+        above={failoverFrom.delaySeconds}
+        usual={failover.delaySeconds}
+        {...Settings.FAILOVER_DELAY_SECONDS}
+        onSay={(delaySeconds) => onSave(withSaid(own, { delaySeconds }))}
       />
     </SettingsSection>
   );

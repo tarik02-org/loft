@@ -8,6 +8,7 @@ import type * as Attachment from "@loft/domain/Attachment";
 import type { Along } from "@loft/domain/Citation";
 import type { EnvironmentId } from "@loft/domain/Environment";
 import type { NotFound, Rejected } from "@loft/domain/error";
+import type { HealthKey } from "@loft/domain/ProviderHealth";
 import type { Chosen, Setup } from "@loft/domain/Profile";
 import type * as Thread from "@loft/domain/Thread";
 import type { ToolFacts } from "@loft/domain/ToolFacts";
@@ -24,6 +25,11 @@ import type { QueuedThread, ThreadMeta } from "../history/ThreadStore.ts";
 import type { Reservation } from "../providers/ProviderHealth.ts";
 import type { BegunWork } from "./begunWork.ts";
 import type { HandedOn } from "./Forwards.ts";
+
+export interface NextAttempt {
+  readonly model: ModelId;
+  readonly trace: ReadonlyArray<string>;
+}
 
 /** What somebody wrote, now or before. */
 interface Written {
@@ -214,7 +220,18 @@ export class Threads extends Context.Service<
         readonly retried: boolean;
         readonly trace: ReadonlyArray<string>;
       },
-    ) => Effect.Effect<"end" | "retry" | { readonly model: ModelId; readonly reason: string }, NotFound>;
+    ) => Effect.Effect<"end" | "retry" | "pending" | NextAttempt, NotFound>;
+    readonly decideFailover: (
+      id: Thread.ThreadId,
+      pendingId: string,
+      decision: "switch" | "wait" | "stop",
+    ) => Effect.Effect<void, NotFound | Rejected>;
+    readonly finishFailover: (
+      id: Thread.ThreadId,
+      pendingId: string,
+    ) => Effect.Effect<"gone" | "pending" | "failed" | "idle" | NextAttempt, NotFound>;
+    readonly cancelFailover: (id: Thread.ThreadId) => Effect.Effect<boolean>;
+    readonly resetHealth: (key: HealthKey) => Effect.Effect<void>;
     /** Has what the thread was given run it again, if it is time for that and no turn goes on. */
     readonly goBack: (id: Thread.ThreadId) => Effect.Effect<void, NotFound>;
     /** Calls it something better, unless it is called something else than it was by then. */

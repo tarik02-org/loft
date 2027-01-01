@@ -1,7 +1,11 @@
 import { isOutage, OUTAGE, throughOutages } from "@loft/database/statements";
 import { ask } from "@loft/database/Store";
 import type { ModelId } from "@loft/domain/Model";
+import { failoverAt } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
+import * as Clock from "effect/Clock";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
@@ -48,7 +52,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   const history = yield* History;
   const leftStops = yield* makeLeftStops;
   const { isStopping } = yield* Stopping;
-  const { signal } = yield* Changes;
+  const { signal, threads: written } = yield* Changes;
   const runs = yield* FiberSet.make<void>();
   /** What a server that stops does not begin waits for the next one, which finds it in the database. */
   const unlessStopping = Effect.suspend(() => (isStopping() ? Effect.never : Effect.void));
@@ -57,6 +61,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   const running = makeRunCounts();
   /** Those with one that is on a session, and does not wait for the database to come back. */
   const working = makeRunCounts();
+  const deciding = makeRunCounts();
   /** Those whose session is open for one: not while it waits for another server, or for this one to stop. */
   const active = makeRunCounts(activeThreads);
   const { setState, sayState, giveUp, end, sayMissing, sayBroke, reportWaiting } = yield* makeRunEnds(working.has);
@@ -172,6 +177,32 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     }
   }, Effect.scoped);
 
+  const waitForChoice = Effect.fnUntraced(function* (id: Thread.ThreadId) {
+    const changed = yield* Queue.sliding<void>(1);
+    yield* written.pipe(
+      Stream.runForEach((ids) => (ids === "all" || ids.has(id) ? Queue.offer(changed, undefined) : Effect.void)),
+      Effect.forkScoped({ startImmediately: true }),
+    );
+
+    for (;;) {
+      const choice = (yield* Effect.orDie(threads.meta(id))).pendingFailover;
+      if (choice === undefined) {
+        return "gone" as const;
+      }
+      yield* health.restore(choice);
+      const deadline = failoverAt(choice);
+      const left = deadline === null ? Infinity : deadline - (yield* Clock.currentTimeMillis);
+      if (left > 0) {
+        yield* Queue.take(changed).pipe(Effect.timeoutOption(Math.min(left, 60_000)));
+        continue;
+      }
+      const result = yield* Effect.orDie(threads.finishFailover(id, choice.id));
+      if (result !== "pending") {
+        return result;
+      }
+    }
+  }, Effect.scoped);
+
   const runHere = Effect.fn("AgentRunner.run")(
     function* (id: Thread.ThreadId) {
       const work = yield* ask(threadStore.workOf(id));
@@ -179,28 +210,38 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         return;
       }
       let model = work.model;
-      if (work.standsIn) {
+      let waiting = work.pendingFailover !== undefined;
+      if (work.standsIn && !waiting) {
         yield* Effect.orDie(threads.goBack(id));
         model = (yield* Effect.orDie(threads.meta(id))).model;
       }
       let { isShown } = work;
-      const trace: Array<string> = [];
+      let trace: ReadonlyArray<string> = [];
       for (;;) {
         if (!work.hasAnswered) {
           yield* events.publish({ _tag: "Begun", threadId: id });
         }
-        const result = yield* tryModel(id, model, isShown, trace);
+        const result = yield* waiting
+          ? waitForChoice(id).pipe(deciding.during(id))
+          : tryModel(id, model, isShown, trace);
+        if (result === "gone") {
+          return;
+        }
+        waiting = result === "pending";
+        if (result === "pending") {
+          continue;
+        }
         isShown = false;
         if (typeof result !== "string") {
           model = result.model;
-          trace.push(result.reason);
+          trace = result.trace;
           continue;
         }
         yield* result === "failed" ? Effect.logWarning("A run ended without an answer") : Effect.logInfo("A run ended");
         if (yield* end(id, result)) {
           return;
         }
-        trace.length = 0;
+        trace = [];
         model = (yield* Effect.orDie(threads.meta(id))).model;
       }
     },
@@ -280,7 +321,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     /** Whether there is a run, also one that waits for the database to come back. */
     isRunning: running.has,
     /** Whether one is on a session. */
-    isWorking: working.has,
+    isWorking: (id: Thread.ThreadId) => working.has(id) || deciding.has(id),
   };
 });
 export type ThreadRuns = Effect.Success<ReturnType<typeof makeThreadRuns>>;

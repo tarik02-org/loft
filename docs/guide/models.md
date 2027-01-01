@@ -68,7 +68,13 @@ Say what the profile is for. Agents read that when they choose one for a subagen
 
 In **Settings → Models → Automatic failover**, choose backup profiles in order. Set the order everywhere, in a zone, or in a project's settings under **Agents**. Choose another profile in a numbered row to swap their places. Reset a setting to use what the place above says.
 
-Loft tries a broken connection once more unless the provider asks it to wait longer than a second. For a limit, an overload, an empty account or a refused key, it goes straight to the next available profile. The thread stays on that profile. A backup can see the conversation, so choose only providers you trust with it. A different harness needs **Allow a different harness** and gets the usual [handoff](#harnesses).
+Loft tries a broken connection once more unless the provider asks it to wait longer than a second. For a limit, an overload, an empty account or a refused key, it tries the next available profile. The thread stays on that profile. A backup can see the conversation, so choose only providers you trust with it. A different harness needs **Allow a different harness** and gets the usual [handoff](#harnesses).
+
+**Delay before switching** is in seconds, from 0 (switch immediately) to 3600. With a delay, the thread shows why the provider failed, when it can try again and which backup will take over. When the countdown ends, Loft switches even if the page is closed. Before then you can:
+
+- **Switch now** to use the backup right away.
+- **Wait for reset** to retry the original model when its cooldown ends. For a refused key, fix the sign-in and reset the provider in Settings → Models.
+- **Stop** to end the turn without switching. You can also stop while waiting for a reset.
 
 A turn can switch twice by default. Set the maximum to **0** for no switches. Without a backup list, the profile's **Fallback** or the other providers you named for the model still apply. A provider standing in for the same model is temporary.
 

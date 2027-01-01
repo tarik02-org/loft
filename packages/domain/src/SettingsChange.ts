@@ -30,6 +30,7 @@ const named = {
       profiles: said(Failover.fields.profiles),
       allowHarnessSwitch: said(Failover.fields.allowHarnessSwitch),
       maxFailoversPerTurn: said(Failover.fields.maxFailoversPerTurn),
+      delaySeconds: said(Failover.fields.delaySeconds),
     } satisfies Record<keyof Failover, unknown>),
   ),
   handoverOptions: saidOfNames(fields.handoverOptions),

@@ -149,3 +149,11 @@ it("tells of the way to hand over as of all else that a project has from where i
     facts("one", { files: { keepDays: 3 }, glance: { order: [], hidden: [] }, panels: { isQuiet: true } }),
   ).toHaveLength(EVERYWHERE.length);
 });
+
+it("shows a change to immediate failover before moving a project", () => {
+  const before = facts("one", { failover: { delaySeconds: 30 } });
+  const after = facts("two", { failover: { delaySeconds: 0 } });
+  expect(without(after, before)).toEqual([
+    { setting: "failover", name: "delaySeconds", value: 0, source: { kind: "project", id: "two", name: "two" } },
+  ]);
+});
