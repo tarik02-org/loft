@@ -104,6 +104,23 @@ A shard is not permission to write. A lease identifies the holder and epoch. Gua
 
 Loft Link and Microsandbox connections enter through either HTTP server. Each service has a separate entity that pairs programs and owns the active links. Threads on other nodes use RPC streams for commands, port data and program output. Moving those shards cancels open pairing invitations and can interrupt connections; the programs reconnect. Contacts uses a singleton for periodic lookups. The chat receivers, automation and notification senders keep their existing database claims.
 
+### Choosing how servers coordinate
+
+Use Effect Cluster to find the running code. Use PostgreSQL to decide which changes can commit. A feature can need both.
+
+| If you need…                                     | Use…                                                               | Example                                                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| One background loop for all of Loft              | An Effect Cluster singleton                                        | Periodic contact lookups                                                                                      |
+| A long-lived owner for each independent resource | An entity keyed by the resource that must move together            | Loft Link keeps pairing and active links together because a computer's identity isn't known when it connects. |
+| Access to a live resource on another server      | Entity RPC, with a stream for ongoing output                       | A command on a connected Microsandbox server                                                                  |
+| Several workers sharing independent jobs         | PostgreSQL row claims, e.g. `FOR UPDATE SKIP LOCKED`               | Push notifications and due automations                                                                        |
+| Changes that must succeed or fail together       | One database transaction                                           | Reset a provider and clear the corresponding waits.                                                           |
+| Protection against a previous owner resuming     | Check the lease holder, epoch and expiry in the write transaction. | Settle a question and store the subagent's answer.                                                            |
+
+A plugin tool that only needs the calling thread's services can run on that thread's server. It doesn't need its own entity. Keep a database claim when it protects a durable outcome, even if a singleton decides when to look for work.
+
+For an external action, use a stable operation ID and the recipient's idempotency support where available. Otherwise record the claim before sending and reconcile an uncertain result rather than blindly repeating it. For example, `launch_claimed` guards a kept command's launch, not its stdin. A lost acknowledgement does not tell us whether the process received the bytes.
+
 ### When a runner goes away
 
 Only the inbox and other Loft records are durable. Effect Cluster stores shard ownership in PostgreSQL, but not a second copy of the requests. Its socket reconnects independently of calls. `cluster/transport.ts` lets Sharding try up to three remote sends, 750 ms apart, if the destination rejected the request before dispatch. After a lost reply only listed reads and a thread wake can be sent again. Never repeat a command, a frame or a partially delivered stream. Watches start fresh subscriptions from a snapshot.
