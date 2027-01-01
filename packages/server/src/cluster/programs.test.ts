@@ -1,6 +1,15 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- Exercise the runner boundary. */
 import { expect, it } from "@effect/vitest";
-import { makeRelaySessions, makeSequence, remote, remoteStream, required } from "@loft/plugin/server/Programs";
+import {
+  RelayBudget,
+  makeRelayBudget,
+  makeRelayQueue,
+  makeRelaySessions,
+  makeSequence,
+  remote,
+  remoteStream,
+  required,
+} from "@loft/plugin/server/Programs";
 import * as Cause from "effect/Cause";
 import { PersistenceError } from "effect/cluster/ClusterError";
 import * as Deferred from "effect/Deferred";
@@ -98,7 +107,10 @@ it.effect("keeps one result across a cancelled caller and rejects missing or sta
 
 it.effect("keeps a slow output pull through empty polls and a lost reply, then expires an abandoned stream", () =>
   Effect.gen(function* () {
-    const sessions = yield* makeRelaySessions<string, number, number, string>("lost");
+    const sessions = yield* makeRelaySessions<string, number, number, string>("lost", {
+      output: (n) => n,
+      input: (n) => n,
+    });
     const stopped = yield* Deferred.make<void>();
     let opened = 0;
     let pulls = 0;
@@ -131,4 +143,103 @@ it.effect("keeps a slow output pull through empty polls and a lost reply, then e
     expect(yield* Effect.flip(sessions.write("id", 0, 7))).toBe("lost");
     yield* sessions.close("id");
   }),
+);
+
+it.effect("shares slots across opening and active sessions and releases a cancelled open", () =>
+  Effect.gen(function* () {
+    const make = makeRelaySessions<string, number, number, string>("lost", { output: (n) => n, input: (n) => n });
+    const a = yield* make;
+    const b = yield* make;
+    const entered = yield* Deferred.make<void>();
+    const waiting = yield* Effect.forkChild(
+      a.start("pending", Effect.andThen(Deferred.succeed(entered, undefined), Effect.never)),
+    );
+    yield* Deferred.await(entered);
+    const open = Effect.succeed({ output: Stream.never, send: () => Effect.void });
+    expect(yield* Effect.flip(b.start("second", open))).toBe("lost");
+    yield* Fiber.interrupt(waiting);
+    expect(yield* Effect.flip(a.start("failed", Effect.fail("refused")))).toBe("refused");
+    yield* b.start("second", open);
+    expect(yield* Effect.flip(a.start("first", open))).toBe("lost");
+    yield* b.close("second");
+    yield* a.start("first", open);
+  }).pipe(Effect.provideService(RelayBudget, makeRelayBudget({ channels: 1, bytes: 8 }))),
+);
+
+it.effect("charges retained replies once, allows heartbeat and EOF when full, and returns queued bytes", () =>
+  Effect.gen(function* () {
+    const sessions = yield* makeRelaySessions<string, number, number, string>("lost", {
+      output: (n) => n,
+      input: (n) => n,
+    });
+    const q = yield* makeRelayQueue<Uint8Array>(2);
+    const bytes = new Uint8Array(4);
+    const writes: number[] = [];
+    yield* sessions.start(
+      "a",
+      Effect.succeed({
+        output: Stream.make(4),
+        send: (n: number) =>
+          Effect.sync(() => {
+            writes.push(n);
+          }),
+      }),
+    );
+    expect(yield* q.offer(bytes)).toBe(true);
+    expect(yield* sessions.read("a", 0)).toEqual([4]);
+    expect(yield* sessions.read("a", 0)).toEqual([4]);
+    expect(q.offerUnsafe(bytes)).toBe(false);
+    expect(yield* sessions.read("a", -1)).toEqual([]);
+    yield* sessions.write("a", 0, 0);
+    expect(yield* Effect.flip(sessions.write("a", 1, 1))).toBe("lost");
+    expect(writes).toEqual([0]);
+    expect(yield* q.takeAll).toEqual([bytes]);
+    expect(q.offerUnsafe(bytes)).toBe(true);
+    expect(yield* sessions.read("a", 1)).toBeNull();
+    expect(q.offerUnsafe(bytes)).toBe(true);
+    yield* q.shutdown;
+    const other = yield* makeRelayQueue<Uint8Array>(1);
+    expect(other.offerUnsafe(new Uint8Array(8))).toBe(true);
+  }).pipe(Effect.provideService(RelayBudget, makeRelayBudget({ channels: 2, bytes: 8 }))),
+);
+
+it.effect("returns a waiting offer on cancellation without releasing the queued frame", () =>
+  Effect.gen(function* () {
+    const full = yield* makeRelayQueue<Uint8Array>(1);
+    const other = yield* makeRelayQueue<Uint8Array>(2);
+    const frame = new Uint8Array(4);
+    expect(full.offerUnsafe(frame)).toBe(true);
+    const waiting = yield* Effect.forkChild(full.offer(frame));
+    yield* TestClock.adjust(0);
+    expect(other.offerUnsafe(frame)).toBe(false);
+    yield* Fiber.interrupt(waiting);
+    expect(other.offerUnsafe(frame)).toBe(true);
+    expect(other.offerUnsafe(frame)).toBe(false);
+    yield* full.shutdown;
+    expect(other.offerUnsafe(frame)).toBe(true);
+  }).pipe(Effect.provideService(RelayBudget, makeRelayBudget({ channels: 2, bytes: 8 }))),
+);
+
+it.effect("counts a slow pull that finishes between polls until its session expires", () =>
+  Effect.gen(function* () {
+    const sessions = yield* makeRelaySessions<string, number, number, string>("lost", {
+      output: (n) => n,
+      input: (n) => n,
+    });
+    const q = yield* makeRelayQueue<Uint8Array>(1);
+    const frame = new Uint8Array(4);
+    const open = Effect.succeed({
+      output: Stream.fromEffect(Effect.delay(Effect.succeed(4), "6 seconds")),
+      send: () => Effect.void,
+    });
+    yield* sessions.start("slow", open);
+    const poll = yield* Effect.forkChild(sessions.read("slow", 0));
+    yield* TestClock.adjust(0);
+    yield* TestClock.adjust("7 seconds");
+    expect(yield* Fiber.join(poll)).toEqual([]);
+    expect(q.offerUnsafe(frame)).toBe(false);
+    yield* TestClock.adjust("60 seconds");
+    expect(q.offerUnsafe(frame)).toBe(true);
+    yield* sessions.start("new", open);
+  }).pipe(Effect.provideService(RelayBudget, makeRelayBudget({ channels: 1, bytes: 4 }))),
 );

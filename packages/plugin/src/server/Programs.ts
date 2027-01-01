@@ -18,6 +18,7 @@ import * as Stream from "effect/Stream";
 import { Opening } from "../Opening.ts";
 import type { SetupFailed } from "./Setup.ts";
 
+export { RelayBudget, makeRelayBudget, makeRelayQueue, relayFrameBytes } from "./relayBudget.ts";
 export { makeRelaySessions, makeSequence } from "./relaySessions.ts";
 
 /** Somebody has called as a program. Anybody can: who it is, it has to show. */
