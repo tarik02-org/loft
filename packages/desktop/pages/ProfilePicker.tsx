@@ -1,17 +1,15 @@
-import { closestCenter, DndContext, MeasuringStrategy, pointerWithin, useDraggable, useDroppable } from "@dnd-kit/core";
-import type { CollisionDetection, DragEndEvent, DragOverEvent, DragStartEvent } from "@dnd-kit/core";
-import { SortableContext } from "@dnd-kit/sortable";
+import { DndContext, pointerWithin, useDraggable, useDroppable } from "@dnd-kit/core";
 import type { LocalServerState } from "@loft/domain/LocalServer";
 import { Button } from "@loft/ui/button";
 import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
-import { Flying, inAColumn, useDragSensors, usePutOrder, useSorted } from "@loft/ui/dragging";
+import { Flying, useDragSensors } from "@loft/ui/dragging";
 import { Note } from "@loft/ui/notes";
 import { Spinner } from "@loft/ui/spinner";
 import { Switch } from "@loft/ui/switch";
 import { Tip } from "@loft/ui/Tip";
 import { cn } from "@loft/ui/utils";
 import {
-  ChevronRightIcon,
+  ClockIcon,
   GripVerticalIcon,
   LaptopIcon,
   PinIcon,
@@ -21,18 +19,16 @@ import {
   XIcon,
 } from "lucide-react";
 import { useState } from "react";
-import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from "react";
 
 import type { Server } from "../src/address.ts";
 import { orderedServers } from "../src/Kept.ts";
 import type { ServerUsed } from "../src/Kept.ts";
 import type { Problem } from "../src/ServerProblem.ts";
 import { nameOf, tell } from "./problems.ts";
+import { Stage } from "./Stage.tsx";
 
 const PIN_DROP = "drop:pin";
 const RECENT_DROP = "drop:recent";
-
-const isDropZone = (id: string) => id === PIN_DROP || id === RECENT_DROP;
 
 interface ProfilePickerProps {
   readonly servers: ReadonlyArray<Server>;
@@ -63,34 +59,22 @@ export function nextPinnedOrder(
   activeId: Server,
   overId: string,
 ): ReadonlyArray<Server> | undefined {
-  const isPinned = currentPinned.includes(activeId);
-  if (overId === PIN_DROP) {
-    return isPinned ? undefined : [...currentPinned, activeId];
+  const from = currentPinned.indexOf(activeId);
+  const to = overId === PIN_DROP ? 0 : currentPinned.findIndex((server) => server === overId);
+  if (from === to) {
+    return undefined;
   }
-  if (overId === RECENT_DROP) {
-    return isPinned ? currentPinned.filter((server) => server !== activeId) : undefined;
-  }
-  const overIndex = currentPinned.findIndex((server) => server === overId);
-  if (overIndex !== -1) {
-    if (isPinned) {
-      const fromIndex = currentPinned.indexOf(activeId);
-      if (fromIndex === overIndex) {
-        return undefined;
-      }
-      return currentPinned.toSpliced(fromIndex, 1).toSpliced(overIndex, 0, activeId);
-    }
-    return currentPinned.toSpliced(overIndex, 0, activeId);
-  }
-  // Dropped over an unpinned server row: unpin if currently pinned.
-  return isPinned ? currentPinned.filter((server) => server !== activeId) : undefined;
+
+  const others = from < 0 ? currentPinned : currentPinned.toSpliced(from, 1);
+  return to < 0 ? others : others.toSpliced(to, 0, activeId);
 }
 
 const localStatusText = (state: LocalServerState["state"]): string => {
   switch (state) {
     case "running":
-      return "Running on this computer";
+      return "Running";
     case "stopped":
-      return "Stopped · Click to start";
+      return "Stopped";
     case "starting":
       return "Starting…";
     case "failing":
@@ -102,221 +86,141 @@ const localStatusText = (state: LocalServerState["state"]): string => {
 
 interface RowProps {
   readonly server: Server;
-  readonly isLocal: boolean;
+  readonly localState: LocalServerState["state"] | undefined;
   readonly isPinned: boolean;
   readonly isMostRecent: boolean;
-  readonly localState: LocalServerState["state"];
-  readonly isAsking: boolean;
-  readonly isThisAsked: boolean;
-  readonly isDragging: boolean;
-  readonly setItem: Ref<HTMLLIElement>;
-  readonly setHandle?: Ref<HTMLDivElement> | undefined;
-  readonly style?: CSSProperties | undefined;
-  readonly handleProps?: HTMLAttributes<HTMLElement> | undefined;
+  readonly asked: Server | undefined;
   readonly onConnect: () => void;
   readonly onTogglePin: () => void;
   readonly onRemove: () => void;
+  readonly draggedIndex: number;
+  readonly index: number;
 }
 
 function ProfileRow({
   server,
-  isLocal,
+  localState,
   isPinned,
   isMostRecent,
-  localState,
-  isAsking,
-  isThisAsked,
-  isDragging,
-  setItem,
-  setHandle,
-  style,
-  handleProps,
+  asked,
   onConnect,
   onTogglePin,
   onRemove,
+  draggedIndex,
+  index,
 }: RowProps) {
-  const title = isLocal ? "This computer" : nameOf(server);
-  const subtitle = isLocal ? localStatusText(localState) : isMostRecent ? "Last used" : "Saved server";
-  const dotClass = isLocal
-    ? localState === "running"
-      ? "bg-success"
-      : localState === "failing"
-        ? "bg-destructive"
-        : "bg-muted-foreground/50"
-    : "bg-success/80";
+  const title = localState === undefined ? nameOf(server) : "This computer";
+  const disabled = asked !== undefined;
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: server, disabled });
+  const { setNodeRef: setTarget, isOver } = useDroppable({ id: server });
+  const showLine = isOver && isPinned && !isDragging;
+  const after = draggedIndex >= 0 && draggedIndex < index;
 
   return (
-    <li
-      ref={setItem}
-      style={style}
-      data-server={server}
-      data-pinned={isPinned ? "true" : "false"}
-      className={cn(
-        "group relative flex items-center gap-1 rounded-lg border bg-background/80 transition-[border-color,background-color,box-shadow] duration-150",
-        "hover:border-foreground/20 hover:bg-card hover:shadow-xs",
-        isDragging && "opacity-0",
-      )}
-    >
+    <li ref={setTarget} data-server={server} data-pinned={isPinned} className="relative list-none">
       <div
-        ref={setHandle}
-        {...handleProps}
-        data-drag-handle=""
-        aria-label={`Drag to ${isPinned ? "reorder or unpin" : "pin"} ${title}`}
-        className="flex min-w-0 flex-1 cursor-grab items-center active:cursor-grabbing"
+        ref={setNodeRef}
+        style={{ opacity: isDragging ? 0.24 : undefined }}
+        className="group flex items-center rounded-lg pe-2 transition-colors hover:bg-card focus-within:bg-card"
       >
-        <span
-          aria-hidden
-          className="flex shrink-0 items-center ps-2 text-muted-foreground/45 transition-colors group-hover:text-muted-foreground"
-        >
-          <GripVerticalIcon className="size-3.5" />
-        </span>
         <button
+          {...listeners}
           type="button"
-          disabled={isAsking}
+          data-drag-handle=""
+          className="flex h-13 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-2 text-left text-sm select-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+          disabled={disabled}
           onClick={onConnect}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2.5 ps-1.5 pe-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/70 text-foreground">
-            {isThisAsked ? (
-              <Spinner size="sm" tone="muted" />
-            ) : isLocal ? (
-              <LaptopIcon aria-hidden className="size-4" />
-            ) : (
-              <ServerIcon aria-hidden className="size-4" />
-            )}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2">
-              <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotClass)} />
-              <span className="truncate text-sm font-medium">{title}</span>
+          <GripVerticalIcon
+            aria-hidden
+            className="size-4 shrink-0 cursor-grab text-muted-foreground/50 group-hover:text-muted-foreground"
+          />
+          {asked === server ? (
+            <Spinner size="sm" tone="muted" />
+          ) : localState !== undefined ? (
+            <LaptopIcon aria-hidden className="size-5 shrink-0 text-primary" />
+          ) : (
+            <ServerIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+          )}
+          <span className="truncate font-medium">{title}</span>
+          {localState !== undefined ? (
+            <span className="ms-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+              {localState === "running" && <span aria-hidden className="size-1.5 rounded-full bg-success" />}
+              {localStatusText(localState)}
             </span>
-            <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
-          </span>
+          ) : (
+            isMostRecent && <span className="ms-auto shrink-0 text-xs text-muted-foreground">Last used</span>
+          )}
         </button>
-      </div>
-      <div className="flex shrink-0 items-center gap-0.5 pe-1.5">
         <Tip says={isPinned ? "Unpin" : "Pin to top"}>
           <Button
             variant="ghost-muted"
-            size="icon-xs"
-            aria-label={isPinned ? `Unpin ${title}` : `Pin ${title}`}
-            disabled={isAsking}
+            size="icon-sm"
+            aria-label={`${isPinned ? "Unpin" : "Pin"} ${title}`}
+            disabled={disabled}
+            onClick={onTogglePin}
             className={cn(
-              "opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100",
-              isPinned && "opacity-75",
+              "transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
+              isPinned ? "text-primary" : "opacity-50",
             )}
-            onClick={(event) => {
-              event.stopPropagation();
-              onTogglePin();
-            }}
           >
-            {isPinned ? <PinOffIcon className="size-3.5" /> : <PinIcon className="size-3.5" />}
+            {isPinned ? <PinOffIcon /> : <PinIcon />}
           </Button>
         </Tip>
-        <Tip says={isLocal ? "Remove Loft from this computer" : "Remove this server and sign out"}>
+        <Tip says={localState !== undefined ? "Remove Loft from this computer" : "Remove this server and sign out"}>
           <Button
             variant="ghost-muted"
-            size="icon-xs"
-            aria-label={`Remove ${isLocal ? "Loft from this computer" : nameOf(server)}`}
-            disabled={isAsking}
-            className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-            onClick={(event) => {
-              event.stopPropagation();
-              onRemove();
-            }}
+            size="icon-sm"
+            aria-label={`Remove ${title}`}
+            disabled={disabled}
+            onClick={onRemove}
+            className="transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-destructive-foreground pointer-fine:opacity-0"
           >
-            <XIcon className="size-3.5" />
+            <XIcon />
           </Button>
         </Tip>
-        <ChevronRightIcon aria-hidden className="size-3.5 text-muted-foreground/60" />
       </div>
+      {showLine && (
+        <div
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute -inset-x-2 z-10 h-0.5 rounded-full bg-primary before:absolute before:-top-0.5 before:size-1.5 before:rounded-full before:bg-primary",
+            after ? "-bottom-px" : "-top-px",
+          )}
+        />
+      )}
     </li>
   );
 }
 
-function PinnedProfileRow(props: Omit<RowProps, "setItem" | "setHandle" | "style" | "handleProps">) {
-  const { setItem, style, setHandle, listeners } = useSorted(props.server);
-  return (
-    <ProfileRow
-      {...props}
-      setItem={setItem}
-      setHandle={setHandle}
-      style={props.isDragging ? undefined : style}
-      handleProps={listeners}
-    />
-  );
-}
-
-function RecentProfileRow(props: Omit<RowProps, "setItem" | "setHandle" | "style" | "handleProps" | "isDragging">) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({ id: props.server });
-  const { setNodeRef: setDropRef } = useDroppable({ id: props.server });
-  return (
-    <ProfileRow
-      {...props}
-      setItem={(node) => {
-        setNodeRef(node);
-        setDropRef(node);
-      }}
-      isDragging={isDragging}
-      handleProps={listeners}
-    />
-  );
-}
-
-function PinnedSection({
+function GroupLabel({
   pinned,
-  isDraggingUnpinned,
-  overPin,
-  children,
+  empty,
+  highlight,
 }: {
-  readonly pinned: ReadonlyArray<Server>;
-  readonly isDraggingUnpinned: boolean;
-  readonly overPin: boolean;
-  readonly children: ReactNode;
+  readonly pinned: boolean;
+  readonly empty: boolean;
+  readonly highlight: boolean;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: PIN_DROP });
-  if (pinned.length > 0) {
-    return (
-      <section ref={setNodeRef} aria-label="Pinned servers" className="grid gap-1.5">
-        <h2 className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
-          <PinIcon aria-hidden className="size-3" />
-          Pinned
-        </h2>
-        <SortableContext items={[...pinned]} strategy={inAColumn}>
-          <ul className="grid gap-1.5">{children}</ul>
-        </SortableContext>
-      </section>
-    );
-  }
-  if (!isDraggingUnpinned) {
-    return null;
-  }
+  const { setNodeRef, isOver } = useDroppable({ id: pinned ? PIN_DROP : RECENT_DROP });
+  const Icon = pinned ? PinIcon : ClockIcon;
   return (
-    <div
+    <li
       ref={setNodeRef}
-      data-pin-zone=""
+      data-zone={pinned ? "pinned" : "recent"}
       className={cn(
-        "loft-stage-enter flex h-11 items-center justify-center gap-1.5 rounded-lg border border-dashed text-xs transition-colors",
-        isOver || overPin ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground",
+        "flex h-11 list-none items-center gap-2 rounded-lg px-2 text-xs text-muted-foreground transition-colors",
+        empty && "border border-dashed border-border/70",
+        (highlight || isOver) && "bg-primary/10 text-primary ring-1 ring-primary ring-inset",
       )}
     >
-      <PinIcon aria-hidden className="size-3.5" />
-      Drop here to pin
-    </div>
+      <Icon aria-hidden className="size-4" />
+      <h2 className="font-medium">{pinned ? "Pinned" : "Recent"}</h2>
+      {empty && <span className="ms-auto">{pinned ? "Drag here to pin" : "Drag here to unpin"}</span>}
+    </li>
   );
 }
 
-function RecentSection({ hasPinned, children }: { readonly hasPinned: boolean; readonly children: ReactNode }) {
-  const { setNodeRef } = useDroppable({ id: RECENT_DROP });
-  return (
-    <section ref={setNodeRef} aria-label="Recent servers" className="grid gap-1.5">
-      {hasPinned && <h2 className="px-1 text-xs font-medium text-muted-foreground">Recent</h2>}
-      <ul className="grid gap-1.5">{children}</ul>
-    </section>
-  );
-}
-
-/** Variant A Unified Stage profile picker: sorted by last used, with drag-and-drop pinning & reordering. */
 export function ProfilePicker({
   servers,
   pinnedServers,
@@ -337,235 +241,121 @@ export function ProfilePicker({
   onAskOnLaunchChange,
 }: ProfilePickerProps) {
   const [removing, setRemoving] = useState(false);
-  const [dragged, setDragged] = useState<Server>();
-  const [overPin, setOverPin] = useState(false);
-  const sensors = useDragSensors();
-  const { shown: shownPinned, put } = usePutOrder(pinnedServers);
-  const { pinned, unpinned } = orderedServers({ servers, pinnedServers: shownPinned, lastUsed });
-  const mostRecent = servers[0];
+  const [dragged, setDragged] = useState<string>();
+  const [target, setTarget] = useState<string>();
+  const { pinned, unpinned } = orderedServers({ servers, pinnedServers, lastUsed });
+  const draggedIndex = pinned.findIndex((server) => server === dragged);
   const isAsking = asked !== undefined;
   const told = failed === null || isAsking ? undefined : tell(failed.problem, failed.server);
 
-  const serverOf = (id: string) => servers.find((server) => server === id);
-
-  const commitPins = (next: ReadonlyArray<Server>) => {
-    put(next);
-    onPinChange(next);
-  };
-
-  const togglePin = (server: Server) => {
-    const next = pinned.includes(server) ? pinned.filter((other) => other !== server) : [...pinned, server];
-    commitPins(next);
-  };
-
-  const detect: CollisionDetection = (options) => {
-    const inside = pointerWithin(options);
-    if (inside.length > 0) {
-      const concrete = inside.filter(({ id }) => !isDropZone(String(id)));
-      if (concrete.length > 0) {
-        return concrete;
-      }
-      const pinHit = inside.find(({ id }) => String(id) === PIN_DROP);
-      return pinHit === undefined ? inside : [pinHit];
-    }
-    const hits = closestCenter(options);
-    const pinHit = hits.find(({ id }) => String(id) === PIN_DROP);
-    if (pinned.length === 0 && pinHit !== undefined && options.pointerCoordinates !== null) {
-      const pinRect = options.droppableRects.get(PIN_DROP);
-      if (pinRect !== undefined && options.pointerCoordinates.y <= pinRect.bottom + 8) {
-        return [pinHit];
-      }
-    }
-    const concrete = hits.filter(({ id }) => !isDropZone(String(id)));
-    return concrete.length > 0 ? concrete : hits;
-  };
-
-  const onDragStart = ({ active }: DragStartEvent) => {
-    setDragged(serverOf(String(active.id)));
-    setOverPin(false);
-  };
-
-  const onDragOver = ({ active, over }: DragOverEvent) => {
-    if (over === null) {
-      setOverPin(false);
-      return;
-    }
-    const activeId = serverOf(String(active.id));
-    if (activeId === undefined) {
-      return;
-    }
-    const overId = String(over.id);
-    setOverPin(overId === PIN_DROP || pinned.some((server) => server === overId));
-    // Reorder/pin live as the pointer crosses sections so the empty place moves at once.
-    const next = nextPinnedOrder(pinned, activeId, overId);
-    if (next !== undefined) {
-      put(next);
-    }
-  };
-
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    const activeId = serverOf(String(active.id));
+  const clearDrag = () => {
     setDragged(undefined);
-    setOverPin(false);
-    if (activeId === undefined) {
-      return;
-    }
-    if (over !== null) {
-      const next = nextPinnedOrder(pinned, activeId, String(over.id));
-      const finalPins = next ?? pinned;
-      if (finalPins.join("\n") !== pinnedServers.join("\n")) {
-        commitPins(finalPins);
-      }
-    } else if (pinned.join("\n") !== pinnedServers.join("\n")) {
-      commitPins(pinned);
-    }
+    setTarget(undefined);
   };
 
-  const onDragCancel = () => {
-    setDragged(undefined);
-    setOverPin(false);
-    put(pinnedServers);
-  };
-
-  const isDraggingUnpinned = dragged !== undefined && !pinned.includes(dragged);
+  const row = (server: Server, index: number, isPinned: boolean) => (
+    <ProfileRow
+      key={server}
+      server={server}
+      index={index}
+      draggedIndex={draggedIndex}
+      isPinned={isPinned}
+      isMostRecent={server === servers[0]}
+      localState={server === local ? localState : undefined}
+      asked={asked}
+      onConnect={() => onConnect(server, false)}
+      onTogglePin={() => onPinChange(isPinned ? pinned.filter((other) => other !== server) : [server, ...pinned])}
+      onRemove={() => {
+        if (server === local) {
+          setRemoving(true);
+        } else {
+          onForget(server);
+        }
+      }}
+    />
+  );
 
   return (
-    <main className="relative grid min-h-svh content-center justify-items-center p-6 pt-12">
-      <div aria-hidden className="loft-drag-bar fixed inset-x-0 top-0 h-9" />
-      <section className="loft-stage-enter grid w-full max-w-md gap-4 rounded-xl border bg-card p-6 shadow-sm">
-        <header className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span
-              aria-hidden
-              className="flex size-7.5 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-bold tracking-tight text-primary-foreground"
-            >
-              L
-            </span>
-            <div>
-              <h1 className="text-base font-semibold tracking-tight">Open Loft</h1>
-              <p className="text-xs text-muted-foreground">Choose a server · Drag to pin or reorder</p>
-            </div>
-          </div>
-          <span className="rounded-full border bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground">
-            {servers.length} {servers.length === 1 ? "server" : "servers"}
-          </span>
-        </header>
+    <Stage title="Choose a server">
+      {told !== undefined && (
+        <Note tone={failed?.problem.reason === "open" ? "warning" : "bad"} role="alert">
+          {told.says}.
+        </Note>
+      )}
+      {trouble !== undefined && (
+        <Note tone="bad" role="alert">
+          {trouble}
+        </Note>
+      )}
 
-        {told !== undefined && (
-          <Note tone={failed?.problem.reason === "open" ? "warning" : "bad"} role="alert">
-            {told.says}.
-          </Note>
-        )}
-        {trouble !== undefined && (
-          <Note tone="bad" role="alert">
-            {trouble}
-          </Note>
-        )}
+      <DndContext
+        sensors={useDragSensors()}
+        collisionDetection={pointerWithin}
+        onDragStart={({ active }) => setDragged(String(active.id))}
+        onDragOver={({ over }) => setTarget(over === null ? undefined : String(over.id))}
+        onDragCancel={clearDrag}
+        onDragEnd={({ active, over }) => {
+          clearDrag();
+          const server = servers.find((item) => item === active.id);
+          if (server === undefined || over === null) {
+            return;
+          }
 
-        <DndContext
-          sensors={sensors}
-          measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-          collisionDetection={detect}
-          onDragStart={onDragStart}
-          onDragOver={onDragOver}
-          onDragEnd={onDragEnd}
-          onDragCancel={onDragCancel}
-        >
-          <div className="grid gap-3">
-            <PinnedSection pinned={pinned} isDraggingUnpinned={isDraggingUnpinned} overPin={overPin}>
-              {pinned.map((server) => (
-                <PinnedProfileRow
-                  key={server}
-                  server={server}
-                  isLocal={server === local}
-                  isPinned
-                  isDragging={dragged === server}
-                  isMostRecent={server === mostRecent}
-                  localState={localState}
-                  isAsking={isAsking}
-                  isThisAsked={asked === server}
-                  onConnect={() => {
-                    onConnect(server, false);
-                  }}
-                  onTogglePin={() => {
-                    togglePin(server);
-                  }}
-                  onRemove={() => {
-                    if (server === local) {
-                      setRemoving(true);
-                    } else {
-                      onForget(server);
-                    }
-                  }}
-                />
-              ))}
-            </PinnedSection>
+          const next = nextPinnedOrder(pinned, server, String(over.id));
+          if (next !== undefined) {
+            onPinChange(next);
+          }
+        }}
+      >
+        {/* Keep both targets and the source in place until release. */}
+        <ul className="-mx-2 min-w-0 select-none">
+          <GroupLabel
+            pinned
+            empty={pinned.length === 0}
+            highlight={draggedIndex < 0 && pinned.some((server) => server === target)}
+          />
+          {pinned.map((server, index) => row(server, index, true))}
+          <GroupLabel
+            pinned={false}
+            empty={unpinned.length === 0}
+            highlight={draggedIndex >= 0 && unpinned.some((server) => server === target)}
+          />
+          {unpinned.map((server, index) => row(server, index, false))}
+        </ul>
+        <Flying isSheer />
+      </DndContext>
 
-            {unpinned.length > 0 && (
-              <RecentSection hasPinned={pinned.length > 0}>
-                {unpinned.map((server) => (
-                  <RecentProfileRow
-                    key={server}
-                    server={server}
-                    isLocal={server === local}
-                    isPinned={false}
-                    isMostRecent={server === mostRecent}
-                    localState={localState}
-                    isAsking={isAsking}
-                    isThisAsked={asked === server}
-                    onConnect={() => {
-                      onConnect(server, false);
-                    }}
-                    onTogglePin={() => {
-                      togglePin(server);
-                    }}
-                    onRemove={() => {
-                      if (server === local) {
-                        setRemoving(true);
-                      } else {
-                        onForget(server);
-                      }
-                    }}
-                  />
-                ))}
-              </RecentSection>
-            )}
-          </div>
-          <Flying />
-        </DndContext>
-
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-          <div className="flex flex-wrap items-center gap-1">
-            <Button variant="ghost-muted" size="sm" disabled={isAsking} onClick={onAddServer}>
-              <PlusIcon aria-hidden className="size-3.5" />
-              Connect server
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" disabled={isAsking} onClick={onAddServer}>
+            <PlusIcon aria-hidden className="size-3.5" />
+            Add server
+          </Button>
+          {hasLocal && local === null && (
+            <Button variant="ghost-muted" size="sm" disabled={isAsking} onClick={onUseLocal}>
+              <LaptopIcon aria-hidden className="size-3.5" />
+              Use this computer
             </Button>
-            {hasLocal && local === null && (
-              <Button variant="ghost-muted" size="sm" disabled={isAsking} onClick={onUseLocal}>
-                <LaptopIcon aria-hidden className="size-3.5" />
-                Use this computer
-              </Button>
-            )}
-          </div>
-          {servers.length > 1 && (
-            <label
-              htmlFor="ask-on-launch"
-              className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"
-            >
-              <Switch
-                id="ask-on-launch"
-                size="sm"
-                checked={askOnLaunch}
-                disabled={isAsking}
-                onCheckedChange={(checked) => {
-                  onAskOnLaunchChange(checked);
-                }}
-              />
-              Ask on launch
-            </label>
           )}
-        </footer>
-      </section>
+        </div>
+        {servers.length > 1 && (
+          <label
+            htmlFor="ask-on-launch"
+            className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"
+          >
+            <Switch
+              id="ask-on-launch"
+              size="sm"
+              checked={askOnLaunch}
+              disabled={isAsking}
+              onCheckedChange={(checked) => {
+                onAskOnLaunchChange(checked);
+              }}
+            />
+            Ask on launch
+          </label>
+        )}
+      </footer>
 
       <DialogPresence>
         {removing ? (
@@ -580,6 +370,6 @@ export function ProfilePicker({
           />
         ) : undefined}
       </DialogPresence>
-    </main>
+    </Stage>
   );
 }

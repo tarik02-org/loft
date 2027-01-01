@@ -4,7 +4,7 @@ import { Spinner } from "@loft/ui/spinner";
 import { cn } from "@loft/ui/utils";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { LaptopIcon, TerminalIcon } from "lucide-react";
+import { ArrowLeftIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { CancelLocal, LocalStep, OpenLocal, ShowLocalLog } from "../src/contract.ts";
@@ -12,31 +12,15 @@ import type { LocalProgressStep } from "../src/contract.ts";
 import type { Problem } from "../src/ServerProblem.ts";
 import { ProblemPage } from "./ProblemPage.tsx";
 import { askShell } from "./shell.ts";
+import { Stage } from "./Stage.tsx";
 
 type ActiveStep = Exclude<LocalProgressStep, "ready">;
 
-interface StepCopy {
-  readonly title: string;
-  readonly detail: string;
-}
-
-const COPY: Readonly<Record<ActiveStep, StepCopy>> = {
-  copying: {
-    title: "Copying Loft to this computer",
-    detail: "Installing the local server and background service for your user.",
-  },
-  updating: {
-    title: "Updating Loft on this computer",
-    detail: "Replacing the local server with the version bundled in this app.",
-  },
-  starting: {
-    title: "Starting local server",
-    detail: "Booting Loft on this computer and verifying its local TLS certificate.",
-  },
-  signingIn: {
-    title: "Signing you in",
-    detail: "Exchanging a local user-only secret for an authenticated session.",
-  },
+const titles: Record<ActiveStep, string> = {
+  copying: "Install the local server",
+  updating: "Update the local server",
+  starting: "Start the server",
+  signingIn: "Sign you in",
 };
 
 const NO_ANSWER: Problem = { reason: "local", detail: "The app isn't responding" };
@@ -73,7 +57,7 @@ const rangeFor = (steps: ReadonlyArray<ActiveStep>, index: number): readonly [nu
   return [start, end];
 };
 
-function CheckMark({ className }: { readonly className?: string }) {
+function CheckMark() {
   return (
     <svg
       aria-hidden
@@ -83,7 +67,7 @@ function CheckMark({ className }: { readonly className?: string }) {
       strokeWidth={2.8}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={cn("loft-check-draw size-3", className)}
+      className="loft-check-draw size-3"
     >
       <path d="M20 6 9 17l-5-5" />
     </svg>
@@ -204,126 +188,92 @@ export function LocalPage({ initialState = "none", leave }: LocalPageProps) {
 
   const activeIndex = Math.max(0, steps.indexOf(step));
   const heading = isReady
-    ? "Loft is ready on this computer"
+    ? "Loft is ready"
     : steps[0] === "copying"
-      ? "Setting up This computer"
+      ? "Setting up Loft"
       : steps[0] === "updating"
-        ? "Updating This computer"
-        : "Starting This computer";
+        ? "Updating Loft"
+        : "Starting Loft";
 
   return (
-    <main className="relative grid min-h-svh content-center justify-items-center p-6 pt-12">
-      <div aria-hidden className="loft-drag-bar fixed inset-x-0 top-0 h-9" />
-      <section className="loft-stage-enter grid w-full max-w-md gap-5 rounded-xl border bg-card p-6 shadow-sm">
-        <header className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div
-              className={cn(
-                "flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors duration-200",
-                isReady ? "border-success/30 bg-success/15 text-success" : "border-border bg-muted/60 text-foreground",
-              )}
-            >
-              {isReady ? <CheckMark className="size-4" /> : <LaptopIcon aria-hidden className="size-4.5" />}
-            </div>
-            <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold tracking-tight">{heading}</h1>
-              <p className="truncate text-xs text-muted-foreground">
-                {isReady ? "Opening Loft in this window…" : "Runs as a background service for your user"}
-              </p>
-            </div>
-          </div>
-          <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{Math.round(progress)}%</span>
-        </header>
-
+    <Stage title={heading}>
+      <div className="-mt-3 grid gap-3">
+        <div className="flex justify-between gap-2 text-sm text-muted-foreground">
+          <span>This computer</span>
+          <span className="tabular-nums">
+            {isReady ? "Opening Loft…" : `Step ${activeIndex + 1} of ${steps.length}`}
+          </span>
+        </div>
         <div
           role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress)}
           aria-label={heading}
-          className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+          aria-valuenow={Math.round(progress)}
+          aria-valuetext={isReady ? "Ready" : titles[step]}
+          className="h-1 w-full overflow-hidden rounded-full bg-foreground/10"
         >
           <div
-            className={cn(
-              "relative h-full rounded-full transition-colors duration-200",
-              isReady ? "bg-success" : "loft-progress-shimmer bg-primary",
-            )}
-            style={{ width: `${progress.toFixed(1)}%` }}
+            className="loft-progress-shimmer relative h-full overflow-hidden rounded-full bg-primary"
+            style={{ width: `${progress}%` }}
           />
         </div>
+      </div>
 
-        <ol className="grid gap-0" aria-label="Setup steps">
-          {steps.map((id, index) => {
-            const isDone = isReady || index < activeIndex;
-            const isActive = !isReady && index === activeIndex;
-            const isLast = index === steps.length - 1;
-            const { title, detail } = COPY[id];
-            return (
-              <li key={id} className={cn("relative flex gap-3", !isLast && "pb-4")}>
-                {!isLast && (
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "absolute top-6 bottom-0.5 left-[10px] w-0.5 transition-colors duration-300",
-                      isDone ? "bg-success" : "bg-border",
-                    )}
-                  />
-                )}
+      <ol aria-label="Setup steps">
+        {steps.map((id, index) => {
+          const isDone = isReady || index < activeIndex;
+          const isActive = !isReady && index === activeIndex;
+          return (
+            <li
+              key={id}
+              aria-current={isActive ? "step" : undefined}
+              className="relative flex items-center gap-3 text-sm not-last:mb-6"
+            >
+              {index < steps.length - 1 && (
                 <span
                   aria-hidden
                   className={cn(
-                    "z-1 flex size-5.5 shrink-0 items-center justify-center rounded-full border transition-all duration-200",
-                    isDone
-                      ? "border-success bg-success text-primary-foreground"
-                      : isActive
-                        ? "border-primary bg-card ring-4 ring-primary/10"
-                        : "border-border bg-card",
+                    "absolute start-[calc(--spacing(3)-0.5px)] top-full h-6 w-px transition-colors",
+                    isDone ? "bg-primary/60" : "bg-border",
                   )}
-                >
-                  {isDone ? (
-                    <CheckMark />
-                  ) : isActive ? (
-                    <Spinner size="sm" tone="current" />
-                  ) : (
-                    <span className="size-1.5 rounded-full bg-border" />
-                  )}
-                </span>
-                <div className="min-w-0 flex-1 pt-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={cn(
-                        "text-sm font-medium transition-colors duration-200",
-                        isDone || isActive ? "text-foreground" : "text-muted-foreground",
-                      )}
-                    >
-                      {title}
-                    </span>
-                    {isDone && <span className="text-xs font-medium text-success">Done</span>}
-                  </div>
-                  <div
-                    className={cn(
-                      "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
-                      isActive ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-                    )}
-                  >
-                    <p className="overflow-hidden pt-0.5 text-xs text-muted-foreground">{detail}</p>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+                />
+              )}
+              <span
+                aria-hidden
+                className={cn(
+                  "grid size-6 shrink-0 place-items-center rounded-full transition-colors",
+                  isDone
+                    ? "bg-primary text-primary-foreground"
+                    : isActive
+                      ? "bg-primary/10 text-primary"
+                      : "border border-border",
+                )}
+              >
+                {isDone ? (
+                  <CheckMark />
+                ) : isActive ? (
+                  <Spinner size="sm" tone="current" />
+                ) : (
+                  <span className="size-1.5 rounded-full bg-border" />
+                )}
+              </span>
+              <span className={cn("transition-colors", isActive ? "font-medium" : "text-muted-foreground")}>
+                {titles[id]}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
 
-        <footer className="flex items-center justify-between gap-2 border-t pt-3">
-          <Button variant="ghost-muted" size="sm" onClick={showLog.onAct}>
-            <TerminalIcon aria-hidden className="size-3.5" />
-            Show log
-          </Button>
-          <Button variant="ghost-muted" size="sm" onClick={onLeave}>
-            {leave.name}
-          </Button>
-        </footer>
-      </section>
-    </main>
+      <footer className="flex items-center justify-between border-t border-border/60 pt-4">
+        <Button variant="ghost-muted" className="-ms-3" onClick={onLeave}>
+          <ArrowLeftIcon />
+          {leave.name}
+        </Button>
+        <Button variant="ghost-muted" className="-me-3" onClick={showLog.onAct}>
+          <TerminalIcon />
+          Show log
+        </Button>
+      </footer>
+    </Stage>
   );
 }

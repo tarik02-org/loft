@@ -16,6 +16,11 @@ describe("dragging profiles to pin, reorder, and unpin", () => {
     expect(nextPinnedOrder([HOME, WORK], LOCAL, WORK)).toEqual([HOME, LOCAL, WORK]);
   });
 
+  it("treats the Pinned heading as the first slot, including when every profile is pinned", () => {
+    expect(nextPinnedOrder([HOME, WORK], LOCAL, "drop:pin")).toEqual([LOCAL, HOME, WORK]);
+    expect(nextPinnedOrder([LOCAL, HOME, WORK], WORK, "drop:pin")).toEqual([WORK, LOCAL, HOME]);
+  });
+
   it("reorders pinned profiles in their dragged order", () => {
     expect(nextPinnedOrder([HOME, WORK, LOCAL], LOCAL, HOME)).toEqual([LOCAL, HOME, WORK]);
     expect(nextPinnedOrder([HOME, WORK, LOCAL], HOME, LOCAL)).toEqual([WORK, LOCAL, HOME]);
