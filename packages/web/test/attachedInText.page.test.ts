@@ -161,7 +161,7 @@ it("shows the same picture from the text and the tile without changing the messa
   await isThere("shot.png");
   const draft = editor()?.getJSON();
 
-  for (const selector of ["[contenteditable=true]", "[aria-label=Attached]"]) {
+  for (const selector of ["[aria-label=Attached]", "[contenteditable=true]"]) {
     const image = shown(allHere(`main ${selector} img`)[0]);
     act(() => {
       image.closest("button")?.focus();
@@ -172,10 +172,8 @@ it("shows the same picture from the text and the tile without changing the messa
     act(() => shown(allHere("[role=dialog] button[aria-label=Close]")[0]).click());
     await app.until("back at the field", () => allHere("[role=dialog]").length === 0);
     expect(editor()?.getJSON()).toEqual(draft);
-    if (field()?.contains(image)) {
-      expect(document.activeElement === field()).toBe(true);
-    }
   }
+  expect(document.activeElement === field()).toBe(true);
 
   await app.press("Remove shot.png");
   await app.until("no tile", () => tiles().length === 0);
