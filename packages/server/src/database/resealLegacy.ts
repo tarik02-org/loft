@@ -1,12 +1,15 @@
 import { rows, uuid } from "@loft/database/Store";
+import type { UpgradeTask } from "@loft/database/upgrades";
 import { ServiceId } from "@loft/domain/Connection";
 import { credentialRefOf } from "@loft/domain/Credential";
 import { ProjectId } from "@loft/domain/Project";
+import { compat } from "@loft/utils/Compat";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 
 import { credentialPlace, workspaceKeyPlace } from "../secrets/places.ts";
 import { Secrets } from "../secrets/Secrets.ts";
@@ -141,3 +144,18 @@ export const resealLegacy = Effect.gen(function* () {
     yield* sql`UPDATE credentials SET sealed = ${resealed} WHERE name = ${name} AND sealed = ${sealed}`;
   }
 });
+
+/** One-shot upgrade registration for `resealLegacy`, tracked in `applied_upgrades` as `core:reseal-legacy`. */
+export const resealLegacyUpgrade: UpgradeTask<SqlError.SqlError, SqlClient.SqlClient | Secrets> = compat(
+  {
+    since: "0.1.0-nightly.20261231",
+    kind: "upgrade",
+    description: "Re-seals pre-bound workspace keys and flat OAuth credentials once on startup",
+    removeWhen: "Once all databases created before 2026-12-31 have booted at least once",
+  },
+  {
+    name: "reseal-legacy",
+    kind: "upgrade",
+    run: resealLegacy,
+  },
+);

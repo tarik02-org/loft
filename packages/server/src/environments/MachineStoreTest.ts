@@ -6,8 +6,8 @@ import * as Layer from "effect/Layer";
 
 import { changeIn, isGoing } from "../blobs/StorageStoreTest.ts";
 import type { StoredRows } from "../blobs/StorageStoreTest.ts";
-import { MachineStore } from "./MachineStore.ts";
-import type { AddMachine, MachineCall, MachineChange, MachineRecord } from "./MachineStore.ts";
+import { MachineStore, machineCallKey as key } from "./MachineStore.ts";
+import type { AddMachine, Creation, MachineCall, MachineChange, MachineRecord, MachineWait } from "./MachineStore.ts";
 
 export interface MachineInMemory extends Omit<MachineRecord, "name" | "zones"> {
   readonly by: MachineCall | undefined;
@@ -58,6 +58,7 @@ const written = ({ since, lastActiveAt, ...change }: MachineChange, now: number)
 export const machineStoreTest = (rows: StoredRows) =>
   Layer.sync(MachineStore, () => {
     const { environments, machines, machineWaits, makingRoom } = rows;
+    const creations = new Map<string, Creation & MachineWait>();
     const shown = ({ by: _by, worker: _worker, workerUntil: _workerUntil, ...machine }: MachineInMemory) => {
       const { name = "", zones = NO_ZONE } = environments.get(machine.id) ?? {};
       return { ...machine, name, zones } satisfies MachineRecord;
@@ -115,10 +116,29 @@ export const machineStoreTest = (rows: StoredRows) =>
             }
           }
         }),
+      creation: (by) => Effect.sync(() => creations.get(key(by))),
+      queueCreation: (by, request, projectId) =>
+        Effect.map(Clock.currentTimeMillis, (since) => {
+          if (!creations.has(key(by))) {
+            creations.set(key(by), {
+              ...by,
+              ...request,
+              projectId,
+              since,
+              environmentId: null,
+              ceiling: null,
+              toldAt: null,
+            });
+          }
+        }),
+      endCreation: (by) => Effect.sync(() => void creations.delete(key(by))),
       waits: Effect.sync(() =>
-        [...machineWaits.values()].toSorted(
-          (one, other) => one.since - other.since || (one.threadId < other.threadId ? -1 : 1),
-        ),
+        [
+          ...machineWaits.values(),
+          ...[...creations.values()].filter(
+            (c) => ![...machines.values()].some(({ by }) => by?.threadId === c.threadId && by.callId === c.callId),
+          ),
+        ].toSorted((one, other) => one.since - other.since || (one.threadId < other.threadId ? -1 : 1)),
       ),
       wait: (wait) =>
         Effect.map(Clock.currentTimeMillis, (now) => {

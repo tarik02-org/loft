@@ -65,7 +65,14 @@ export function Places({ names, sandboxes, compact }: PlacesProps) {
         <span className="flex min-w-0 shrink-[10000] items-center gap-1 overflow-hidden">
           <ServerIcon aria-hidden className="size-3.5 shrink-0" />
           <span className="truncate">{compact ? names[0] : names.join(", ")}</span>
-          {compact && names.length > 1 && <span>+{names.length - 1}</span>}
+          {compact && names.length > 1 && (
+            <>
+              <span aria-hidden className="shrink-0">
+                +{names.length - 1}
+              </span>
+              <span className="sr-only">, {names.slice(1).join(", ")}</span>
+            </>
+          )}
         </span>
       )}
       <Sizes sandboxes={sandboxes} compact={compact} />
@@ -88,10 +95,16 @@ function resolvePlaces(
 ): ResolvedPlaces {
   const places = environments
     .filter(({ id, isTurnedOff }) => isTurnedOff !== true && environmentIds.includes(id))
-    .map(({ id, name }) => ({ name, spec: machines.find(({ environmentId }) => environmentId === id)?.spec }));
+    .map(({ id, name, target }) => ({
+      name,
+      isNamed: target._tag !== "Made" || target.isNamed === true,
+      spec: machines.find(({ environmentId }) => environmentId === id)?.spec,
+    }));
 
-  const names = places.flatMap(({ name, spec }) => (spec === undefined ? [name] : []));
-  const sandboxes = places.flatMap(({ name, spec }) => (spec === undefined ? [] : [{ name, ...spec }]));
+  const names = places.flatMap(({ name, isNamed, spec }) => (isNamed || spec === undefined ? [name] : []));
+  const sandboxes = places.flatMap(({ name, isNamed, spec }) =>
+    isNamed || spec === undefined ? [] : [{ name, ...spec }],
+  );
   return { names, sandboxes };
 }
 

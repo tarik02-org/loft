@@ -35,6 +35,7 @@ function partsOf(row: Row | QuietTurn): ReadonlyArray<readonly [id: string, how:
     case "quiet":
       return [];
     case "turn-fold":
+      return row.place === "hidden" ? [] : [[row.id, `${row.place} ${row.label}`]];
     case "working":
       return row.place === "hidden" ? [] : [[row.id, row.place]];
     case "work":

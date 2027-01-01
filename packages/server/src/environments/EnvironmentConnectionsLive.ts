@@ -39,7 +39,10 @@ const replaced = (one: Kept): Kept => ({ ...one, isReplaced: true });
 const isFor =
   ({ target }: Environment.Environment) =>
   (one: Kept) =>
-    one.isReplaced !== true && Equal.equals(one.target, target);
+    one.isReplaced !== true &&
+    (target._tag === "Made" && one.target._tag === "Made"
+      ? one.target.templateId === target.templateId
+      : Equal.equals(one.target, target));
 
 const reconnects = Metric.counter("loft.environment.reconnects", {
   description: "Connections to environments that were made again after they were lost",

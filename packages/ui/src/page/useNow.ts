@@ -1,45 +1,49 @@
 import { useSyncExternalStore } from "react";
 
-const MINUTE = 60_000;
 const SECOND = 1000;
+const MINUTE = 60 * SECOND;
 
-/** One timer per cadence, however many messages or countdowns are on screen. */
-function ticker(period: number) {
+function makeTicker(milliseconds: number) {
   const listeners = new Set<() => void>();
   let timer: number | undefined;
+  let now: number | undefined;
 
-  return (listener: () => void) => {
+  const tick = () => {
+    now = Date.now();
+    for (const tell of listeners) {
+      tell();
+    }
+  };
+
+  const subscribe = (listener: () => void) => {
     listeners.add(listener);
-    timer ??= window.setInterval(() => {
-      for (const tell of listeners) {
-        tell();
-      }
-    }, period);
+    if (timer === undefined) {
+      now = Date.now();
+      timer = window.setInterval(tick, milliseconds);
+    }
     return () => {
       listeners.delete(listener);
       if (listeners.size === 0) {
         window.clearInterval(timer);
         timer = undefined;
+        now = undefined;
       }
     };
   };
+
+  return { subscribe, snapshot: () => now ?? Math.floor(Date.now() / milliseconds) * milliseconds };
 }
 
-const subscribe = ticker(MINUTE / 2);
-const everySecond = ticker(SECOND);
-const inactive = () => () => {};
-
+const seconds = makeTicker(SECOND);
+const minutes = makeTicker(MINUTE / 2);
 const minute = () => Math.floor(Date.now() / MINUTE) * MINUTE;
 const today = () => new Date().setHours(0, 0, 0, 0);
 
+/** The time at the last tick, shared by live counters. */
+export const useNowSecond = (): number => useSyncExternalStore(seconds.subscribe, seconds.snapshot, seconds.snapshot);
+
 /** The time, to the minute. */
-export const useNow = (): number => useSyncExternalStore(subscribe, minute, minute);
+export const useNow = (): number => useSyncExternalStore(minutes.subscribe, minute, minute);
 
 /** When this day has begun. */
-export const useToday = (): number => useSyncExternalStore(subscribe, today, today);
-
-/** Seconds until a deadline, or zero when no countdown is running. */
-export function useSecondsLeft(deadline: number | null): number {
-  const left = () => (deadline === null ? 0 : Math.max(0, Math.ceil((deadline - Date.now()) / SECOND)));
-  return useSyncExternalStore(deadline === null ? inactive : everySecond, left, left);
-}
+export const useToday = (): number => useSyncExternalStore(minutes.subscribe, today, today);

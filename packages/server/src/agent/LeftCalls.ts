@@ -9,6 +9,12 @@ import type * as Scope from "effect/Scope";
 import type { WaitingMessage } from "../history/ThreadInbox.ts";
 import type { Ending } from "./heldCall.ts";
 
+/** Leaves the enclosing call, keeping the reason for the wait with it in the same transaction. */
+export const LeaveCall = Context.Reference<((write: Effect.Effect<void>) => Effect.Effect<void>) | undefined>(
+  "@loft/server/agent/LeaveCall",
+  { defaultValue: () => undefined },
+);
+
 /** Whether an agent at work is to read it at once, and to go on without the calls that take long. */
 export const cutsIn = (message: Thread.MessageItem) =>
   message._tag === "User" && (message.from === undefined || message.from === "agent") && message.by === undefined;

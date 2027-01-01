@@ -57,7 +57,21 @@ A migration is a file in `packages/server/src/database/migrations`, or an entry 
 
 `addingMigrations.test.ts` holds most of this. `UNUSED_SINCE` there names what may be dropped, and since which version it is unused.
 
-A migration that takes something away needs the older server gone. The new one says so and doesn't start: [Updates](../server/updates.md#another-server-works-on-this-database).
+A migration that takes something away needs the older server gone (`takingAway` in `Database.ts`, or `tables.takingAway` on a `ServerPlugin` in `Tables.ts`). The new one refuses to run it while another server listens on the database: [Updates](../server/updates.md#another-server-works-on-this-database).
+
+## One-shot upgrade and cleanup tasks
+
+Data conversions that need server services — such as `Secrets` or `Keychain`, which SQL alone cannot reach — run through `runUpgrades` in `upgrades.ts` and are recorded in `applied_upgrades (id, kind, applied_at)`.
+
+- **`kind: "upgrade"`** runs once on startup, records completion atomically in `applied_upgrades`, and is skipped on all subsequent startups without rescanning tables. Tasks must be safe to retry if interrupted before commit.
+- **`kind: "cleanup"`** runs once only when no other server uses the database (`isAlone`), then records completion in `applied_upgrades`. While another server is active during a rolling update, it is deferred without failing startup.
+- **Namespaces:** core tasks are recorded as `core:<name>` (registered in `coreUpgrades` of `Database.ts`, such as `resealLegacy.ts` as `core:reseal-legacy`); plugin tasks are declared on `ServerPlugin.upgrades`, run in `pluginHost.ts` after plugin migrations with full `ServerServices`, and are recorded as `plugin:<id>:<name>`.
+
+## Boundary compatibility shims
+
+Rolling-update decoders and dual-read adapters stay strictly at boundaries (stores, schemas, RPCs, routers, or one-shot upgrade tasks — organized in `compat/` modules when a subsystem needs more than one), never as `if (isLegacy)` branches inside business services.
+
+Mark each temporary boundary shim with `compat({ since, kind, description, removeWhen }, shim)` from `Compat.ts` (`@loft/utils/Compat`). It has zero runtime overhead and lets `pnpm compat-audit` list every active compat shim alongside `UNUSED_SINCE` entries from `addingMigrations.test.ts` with their age and version, so stale shims can be swept once the rolling-update window closes.
 
 ## Try old data
 

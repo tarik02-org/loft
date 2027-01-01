@@ -59,6 +59,8 @@ A rule for **Change sandboxes** counts before this. What you enter holds at once
 
 The page **Sandboxes** has all of them. You find it behind **Show more** in the sidebar, or from the page Environments. Each is listed by its project, with its own name below, and its server if you have several. Those in trouble come first, then those that are awake.
 
+Choose **Rename…** in a sandbox's menu to give it a name of your own. Its name then replaces its CPU and memory size in thread and project rows, and agents address it by the new name in `at`.
+
 Search by project, name or template, and press `/` to get to the search. **Filter** narrows the list down by state, template and server, or to those whose template has changed. What you chose stays until you change it. If you show only one [zone](projects.md#zones), you see those of that zone.
 
 Each row says how much room the sandbox takes on the disk of its server, once Loft Microsandbox there is up to date. **Largest first** puts those on top that take the most.

@@ -3,7 +3,7 @@ import { partId } from "@loft/domain/SettingsPart";
 import type { FailureKind, PendingFailover, ThreadId } from "@loft/domain/Thread";
 import { PROVIDERS } from "@loft/domain/TurnedOff";
 import { Button } from "@loft/ui/button";
-import { useSecondsLeft, useToday } from "@loft/ui/useNow";
+import { useNowSecond } from "@loft/ui/useNow";
 import { wakeTime } from "@loft/utils/wallClock";
 import { ArrowRightLeftIcon, ClockIcon } from "lucide-react";
 
@@ -25,9 +25,9 @@ interface FailoverCardProps {
 export function FailoverCard({ threadId, pending }: FailoverCardProps) {
   const { phase, until, deadline, model, name, reason } = pending;
   const decide = useDecideFailover(threadId, pending.id);
-  const today = useToday();
-  const seconds = useSecondsLeft(phase === "countdown" ? deadline : null);
-  const isCounting = seconds > 0;
+  const now = useNowSecond();
+  const seconds = Math.ceil((deadline - now) / 1000);
+  const isCounting = phase === "countdown" && seconds > 0;
   const isWaiting = phase === "waiting";
   const Icon = isWaiting ? ClockIcon : ArrowRightLeftIcon;
 
@@ -60,7 +60,7 @@ export function FailoverCard({ threadId, pending }: FailoverCardProps) {
                   </SettingsLink>
                 </>
               ) : (
-                ` · ${isWaiting ? "Retry" : "Reset"} at ${wakeTime(until, today)}`
+                ` · ${isWaiting ? "Retry" : "Reset"} at ${wakeTime(until, now)}`
               ))}
           </div>
         </div>
