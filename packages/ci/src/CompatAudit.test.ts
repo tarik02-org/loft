@@ -3,7 +3,14 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { expect, it } from "@effect/vitest";
 
-import { ageLabel, auditCompat, extractCompatEntries, extractUnusedSince, formatAuditReport } from "./CompatAudit.ts";
+import {
+  ageLabel,
+  auditCompat,
+  encodeAuditReportJson,
+  extractCompatEntries,
+  extractUnusedSince,
+  formatAuditReport,
+} from "./CompatAudit.ts";
 
 const ROOT = new URL("../../..", import.meta.url).pathname;
 
@@ -114,6 +121,64 @@ it("extracts UNUSED_SINCE entries, distinguishes empty vs missing/unparseable in
   expect(ageLabel("0.2.0", jan5)).toBe("version 0.2.0");
 });
 
+it.effect("flags shims without a retirement condition and keeps the writer exceptions it can read", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = yield* fs.makeTempDirectoryScoped();
+    const server = `${root}/packages/server`;
+    yield* fs.makeDirectory(`${server}/src`, { recursive: true });
+    yield* fs.makeDirectory(`${server}/test`);
+    yield* fs.writeFileString(
+      `${server}/src/compat.ts`,
+      [
+        'import { compat } from "@loft/utils/Compat";',
+        'compat({ since: "2026-12-30", kind: "rpc", description: "Old method" }, 1);',
+        'compat({ since: "2026-12-31", kind: "store", description: "Old row", removeWhen: " " }, 2);',
+      ].join("\n"),
+    );
+    yield* fs.writeFileString(
+      `${server}/test/addingMigrations.test.ts`,
+      ["const UNUSED_SINCE = {};", "const EXISTING_WRITERS = new Set([", '  "old writer",', "  dynamic,", "]);"].join(
+        "\n",
+      ),
+    );
+
+    const report = yield* auditCompat(root);
+    expect(report.warnings.map(({ line, message }) => [line, message])).toEqual([
+      [2, expect.stringContaining("removeWhen")],
+      [3, expect.stringContaining("removeWhen")],
+      [4, expect.stringContaining("EXISTING_WRITERS")],
+    ]);
+    expect(report.existingWriters).toEqual([
+      { file: "packages/server/test/addingMigrations.test.ts", line: 3, target: "old writer" },
+    ]);
+    const json = yield* encodeAuditReportJson(report);
+    expect(json).toContain("old writer");
+    expect(json).toContain("`removeWhen`");
+    expect(formatAuditReport(report, Date.UTC(2027, 0, 1))).toContain("removeWhen");
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("distinguishes an empty writer set from missing or dynamic exceptions", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = yield* fs.makeTempDirectoryScoped();
+    const folder = `${root}/packages/server/test`;
+    yield* fs.makeDirectory(folder, { recursive: true });
+    const warningsFor = Effect.fnUntraced(function* (declaration: string) {
+      yield* fs.writeFileString(`${folder}/addingMigrations.test.ts`, `const UNUSED_SINCE = {};\n${declaration}`);
+      return (yield* auditCompat(root)).warnings;
+    });
+
+    expect(yield* warningsFor("const EXISTING_WRITERS = new Set<string>();")).toEqual([]);
+    expect(yield* warningsFor("const EXISTING_WRITERS = new Set<string>([]);")).toEqual([]);
+    expect(yield* warningsFor("")).toMatchObject([{ message: expect.stringContaining("EXISTING_WRITERS") }]);
+    expect(yield* warningsFor("const EXISTING_WRITERS = new Set(allowed);")).toMatchObject([
+      { line: 2, message: expect.stringContaining("EXISTING_WRITERS") },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect("fails instead of reporting empty when addingMigrations.test.ts cannot be read", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -135,5 +200,8 @@ it.effect("audits the repository and reports both compat shims and UNUSED_SINCE"
     expect(formatted).toContain("resealLegacy.ts:");
     expect(formatted).toContain("Schema UNUSED_SINCE (");
     expect(formatted).toContain("public.appearance.tool_calls is gone");
+    expect(formatted).toContain("Schema EXISTING_WRITERS (");
+    expect(formatted).toContain("plugin_coding.links has a new rule");
+    expect(formatted).toContain("plugin_pi.document_revisions has a new rule");
   }).pipe(Effect.provide(NodeServices.layer)),
 );

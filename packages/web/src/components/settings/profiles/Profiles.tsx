@@ -8,13 +8,14 @@ import { useModels, useProfiles } from "@loft/client/queries/lists";
 import { useEngines, useRemoveProfile, useSaveProfile } from "@loft/client/queries/models";
 import { useSettingsFor } from "@loft/client/queries/together";
 import { speedFor } from "@loft/domain/Model";
-import type { CompactAt, Profile, Setup } from "@loft/domain/Profile";
+import type { Chosen, CompactAt, Profile, Setup } from "@loft/domain/Profile";
 import {
   COMPACT_PERCENT,
   COMPACT_TOKENS,
   LONGEST_PURPOSE,
   MAX_STEPS,
-  targetsOf,
+  fallbackOf,
+  saveFallback,
   USUAL_PERCENT,
 } from "@loft/domain/Profile";
 import { allTokens } from "@loft/domain/usageWords";
@@ -26,7 +27,6 @@ import { Input } from "@loft/ui/input";
 import { Select } from "@loft/ui/select";
 import type { SelectOption } from "@loft/ui/select";
 import * as Plural from "@loft/utils/Plural";
-import * as Equal from "effect/Equal";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -132,8 +132,9 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
   const [way, setWay] = useState<Way>(profile?.compactAt?._tag ?? "usual");
   const ways = useHandoverWays();
   const [handover, setHandover] = useState(profile?.handover ?? "");
-  const [targets, setTargets] = useState(() => (profile === undefined ? [] : targetsOf(profile)));
-  const [strategy, setStrategy] = useState(profile?.strategy ?? "failover");
+  const fallback = fallbackOf(profile);
+  const [targets, setTargets] = useState<ReadonlyArray<Chosen>>(fallback.targets);
+  const [strategy, setStrategy] = useState(fallback.strategy);
   const others = useProfiles().filter(({ id }) => id !== profile?.id);
   const [options, setOptions] = useState<Setup["options"]>(profile?.options ?? {});
 
@@ -152,17 +153,6 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
     if (choice !== undefined && next.model !== choice.model) {
       setTargets(targets.map((target) => (target === next.model ? choice.model : target)));
     }
-  };
-
-  const pool = () => {
-    if (targets.length === 0) {
-      return {};
-    }
-    // A single fallback saved as next returns to the original model when it recovers.
-    if (strategy === "failover" && profile?.next !== undefined && Equal.equals(targets, [profile.next])) {
-      return { next: profile.next };
-    }
-    return { targets, strategy };
   };
 
   const compactAtIn = (form: FormData): CompactAt | null => {
@@ -202,7 +192,7 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
           compactAt: compactAtIn(form),
           maxSteps: steps === "" ? null : Number(steps),
           ...(handover === "" ? {} : { handover }),
-          ...pool(),
+          ...saveFallback(profile, targets, strategy),
           options,
         });
       }}

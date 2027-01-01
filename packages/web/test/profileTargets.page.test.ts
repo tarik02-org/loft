@@ -26,16 +26,39 @@ let careful: Profile = {
   next: { profile: reader.id },
 };
 
+let mixed: Profile = {
+  ...careful,
+  id: ProfileId.make("mixed"),
+  name: "Mixed",
+  targets: [{ profile: reader.id }],
+};
+
 const app = await openApp(["Harbour"], (server) => {
   server.answer("harnesses.kinds", () => []);
   server.answer("handover.ways", () => []);
   server.answer("providers.health", () => []);
   server.answer("providers.models", () => [MODEL, opus, haiku]);
-  server.answer("profiles.list", () => [careful, reader]);
+  server.answer("profiles.list", () => [careful, reader, mixed]);
   server.answer("profiles.update", ({ profileId, ...profile }) => {
+    if (profileId === mixed.id) {
+      mixed = { id: profileId, ...profile };
+      return mixed;
+    }
     careful = { id: profileId, ...profile };
     return careful;
   });
+});
+
+it("does not turn a single target into a chain on an unrelated edit when both fields are present", async () => {
+  window.history.pushState(null, "", "/?settings=profiles");
+  await app.press("Mixed");
+  await app.button("Save");
+  await app.fill("Hard problems, expensive", "Small problems");
+  await app.press("Save");
+  await app.until("updated purpose", () => mixed.purpose === "Small problems");
+  expect(mixed.targets).toEqual([{ profile: reader.id }]);
+  expect(mixed.next).toEqual({ profile: reader.id });
+  expect(mixed.strategy).toBeUndefined();
 });
 
 it("keeps a legacy fallback when adding a model, moving it first and balancing new threads", async () => {
