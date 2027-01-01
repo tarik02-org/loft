@@ -1,5 +1,5 @@
 // @module-tag database
-import { now } from "@loft/database/time";
+import { databaseNow, now } from "@loft/database/time";
 import type * as Thread from "@loft/domain/Thread";
 import { waitFor, waitUntil } from "@loft/domain/testing/waiting";
 import * as Context from "effect/Context";
@@ -11,6 +11,7 @@ import { expect, layer } from "@effect/vitest";
 
 import { sendMessage } from "../src/actions/sendMessage.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { AgentSessions } from "../src/agent/AgentSessions.ts";
 import { Changes } from "../src/changes/Changes.ts";
 import { History } from "../src/history/History.ts";
 import { Stopping } from "../src/site/Stopping.ts";
@@ -53,6 +54,32 @@ layer(Layer.provideMerge(Layer.effect(Second, startAnother()), LoftThatStops()),
         yield* second.run(say(id, "from the other one"));
         const seen = yield* soon(id, "answered again", isAnswered(2));
         expect(seen.tags).toEqual(["User", "Assistant", "User", "Assistant"]);
+      }),
+    ),
+  );
+
+  it.effect("retires a paused session and rejects its final write after another server takes over", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id } = yield* thread();
+        const threads = yield* Threads;
+        const sessions = yield* AgentSessions;
+        const previous = yield* Effect.scoped(sessions.get(id));
+        yield* second.run(
+          Effect.gen(function* () {
+            const sql = yield* SqlClient.SqlClient;
+            yield* sql`UPDATE thread_leases SET expires_at = ${databaseNow} WHERE thread_id = ${id}`;
+            yield* Effect.scoped((yield* AgentSessions).get(id));
+          }),
+        );
+        expect(yield* Effect.flip(previous.lease.guarded(threads.setState(id, "failed")))).toMatchObject({
+          _tag: "LeaseLost",
+        });
+        expect(yield* Effect.flip(previous.over)).toMatchObject({ _tag: "LeaseLost" });
+        expect((yield* threads.meta(id)).state).toBe("idle");
+        yield* Effect.scoped(sessions.held(id)).pipe(
+          waitUntil("the old session to close", (held) => held === undefined),
+        );
       }),
     ),
   );

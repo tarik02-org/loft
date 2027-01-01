@@ -36,6 +36,7 @@ export const makeCompaction = Effect.fn("makeCompaction")(function* ({ prepare }
         const ready = Effect.andThen(leftStops.obey(id, session), prepare(id, session));
         const { isStale } = yield* Semaphore.withPermits(session.delivering, 1)(ready);
         if (!isStale) {
+          yield* session.lease.check;
           yield* session.compact?.(keep) ?? Effect.fail(new Rejected({ reason: "Invalid", detail: CANNOT_COMPACT }));
         }
         return isStale;

@@ -240,7 +240,11 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       Context.get(context, Resumes),
       Context.get(context, Subagents),
     ];
-    const ends = yield* makeRunEnds(() => false).pipe(Effect.provideContext(context));
+    const lease = { guarded: Effect.orDie };
+    const ends = yield* makeRunEnds(
+      () => false,
+      () => Effect.succeed(lease),
+    ).pipe(Effect.provideContext(context));
     const lookAgain = events.publish({ _tag: "Wakes" });
     const began: Array<Thread.ThreadId> = [];
     /** Begins to look for places that are free. Those that begin then are in `began`. */
@@ -305,7 +309,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       rests: (id: Thread.ThreadId, how: Exclude<Thread.TurnState, "running"> = "done") =>
         Effect.suspend(() => {
           turns.set(id, how);
-          return ends.end(id, how === "failed" ? "failed" : "idle");
+          return ends.end(id, how === "failed" ? "failed" : "idle", lease);
         }),
       end: Scope.close(scope, Exit.void),
     };

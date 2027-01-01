@@ -1,6 +1,7 @@
 // @module-tag database
 import { databaseNow } from "@loft/database/time";
-import { passing, waitUntil } from "@loft/domain/testing/waiting";
+import * as Deferred from "effect/Deferred";
+import * as TestClock from "effect/testing/TestClock";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -17,20 +18,6 @@ const expire = (id: ThreadId) =>
     SqlClient.SqlClient,
     (sql) => sql`UPDATE thread_leases SET expires_at = ${databaseNow} - interval '1 second' WHERE thread_id = ${id}`,
   );
-/** It has expired, and whoever has it does not renew it any more, as the clock of the test stands still from here on. */
-const expired = Effect.fnUntraced(function* (id: ThreadId) {
-  const renewed = Effect.andThen(
-    expire(id),
-    heldElsewhere(id, newHolder()).pipe(
-      passing("10 seconds"),
-      waitUntil("the lease to be renewed", (left) => left !== undefined),
-    ),
-  );
-  // The first time may be the one with which it begins.
-  yield* renewed;
-  yield* renewed;
-  yield* expire(id);
-});
 
 layer(MigratedDatabase)("the lease of a thread", (it) => {
   it.effect("is refused at once while another server has the thread, and there for whoever comes after that", () =>
@@ -61,19 +48,30 @@ layer(MigratedDatabase)("the lease of a thread", (it) => {
       const [one, other] = [newHolder(), newHolder()];
       const mine = yield* acquireLease(id, one);
       yield* mine.check;
-      yield* expired(id);
+      yield* expire(id);
       const theirs = yield* acquireLease(id, other);
       expect(yield* Effect.flip(mine.check)).toMatchObject({ _tag: "LeaseLost", threadId: id });
       yield* theirs.check;
     }),
   );
 
-  it.effect("stays with who has it for as long as nobody else takes it, also when it has expired", () =>
+  it.effect("refuses writes even before another server takes an expired lease", () =>
     Effect.gen(function* () {
       const id = yield* newThread;
       const mine = yield* acquireLease(id, newHolder());
-      yield* expired(id);
-      yield* mine.check;
+      yield* expire(id);
+      expect(yield* Effect.flip(mine.check)).toMatchObject({ _tag: "LeaseLost" });
+    }),
+  );
+
+  it.effect("signals a paused owner on renewal instead of reviving its expired lease", () =>
+    Effect.gen(function* () {
+      const id = yield* newThread;
+      const mine = yield* acquireLease(id, newHolder());
+      yield* expire(id);
+      yield* TestClock.adjust("11 seconds");
+      expect(yield* heldElsewhere(id, newHolder())).toBeUndefined();
+      expect(yield* Effect.flip(Deferred.await(mine.gone))).toMatchObject({ _tag: "LeaseLost" });
     }),
   );
 

@@ -1,8 +1,10 @@
 import { ask } from "@loft/database/Store";
+import type { LeaseLost } from "@loft/engine/Engine";
 import * as ErrorText from "@loft/utils/ErrorText";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import type * as Scope from "effect/Scope";
 
 import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import type { EngineMissing } from "../engines/EngineSessions.ts";
@@ -11,11 +13,17 @@ import { History } from "../history/History.ts";
 import { beginsTurn, pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
+import type { KeptLease } from "./keptLeases.ts";
 import { LiveThreads } from "./LiveThreads.ts";
 import { Subagents } from "./Subagents.ts";
 
+type Writer = Pick<KeptLease, "guarded">;
+
 /** How runs end: what the thread shows then, and who hears of it. Of several, the last one on a session says so. */
-export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: Thread.ThreadId) => boolean) {
+export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
+  isWorking: (id: Thread.ThreadId) => boolean,
+  leaseOf: (id: Thread.ThreadId) => Effect.Effect<Writer, LeaseLost, Scope.Scope>,
+) {
   const liveThreads = yield* LiveThreads;
   const subagents = yield* Subagents;
   const subscriptions = yield* Subscriptions;
@@ -27,13 +35,13 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
 
   const sayState = (id: Thread.ThreadId, state: Thread.ThreadState) =>
     Effect.andThen(events.publish({ _tag: "State", threadId: id, state }), liveThreads.works(id, state === "running"));
-  const setState = (id: Thread.ThreadId, state: Thread.ThreadState) =>
-    Effect.andThen(threads.setState(id, state), sayState(id, state));
+  const setState = (id: Thread.ThreadId, state: Thread.ThreadState, lease: Writer) =>
+    Effect.andThen(lease.guarded(threads.setState(id, state)), sayState(id, state));
 
   /** Reported first: a server that stops in between finds the thread running, and reports the same again. */
-  const report = Effect.fnUntraced(function* (id: Thread.ThreadId, state: "idle" | "failed") {
+  const report = Effect.fnUntraced(function* (id: Thread.ThreadId, state: "idle" | "failed", lease: Writer) {
     if (state === "failed") {
-      yield* history.giveUp(id);
+      yield* lease.guarded(history.giveUp(id));
     }
     const thread = yield* Effect.orDie(threads.meta(id));
     const hasFailed = state === "failed";
@@ -48,24 +56,30 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
   const reportWaiting = Effect.gen(function* () {
     const waiting = yield* ask(inbox.unanswered());
     for (const id of new Set(waiting.map(({ threadId }) => threadId))) {
-      const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
-      if (thread !== undefined && thread.state !== "running" && thread.queuedAt === undefined) {
-        yield* report(id, thread.state);
-      }
+      yield* Effect.gen(function* () {
+        const lease = yield* leaseOf(id);
+        const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
+        if (thread !== undefined && thread.state !== "running" && thread.queuedAt === undefined) {
+          yield* report(id, thread.state, lease);
+        }
+      }).pipe(
+        Effect.scoped,
+        Effect.catchTag("LeaseLost", () => Effect.void),
+      );
     }
   });
-  const giveUp = Effect.fnUntraced(function* (id: Thread.ThreadId) {
+  const giveUp = Effect.fnUntraced(function* (id: Thread.ThreadId, lease: Writer) {
     // Another run may do better, and says how it ended.
     if (!isWorking(id)) {
-      yield* report(id, "failed");
+      yield* report(id, "failed", lease);
     }
     // Also after that, which takes a while.
     if (!isWorking(id)) {
-      yield* setState(id, "failed");
+      yield* setState(id, "failed", lease);
     }
   });
   /** Answers whether there is nothing left to do for a run. */
-  const end = Effect.fnUntraced(function* (id: Thread.ThreadId, state: "idle" | "failed") {
+  const end = Effect.fnUntraced(function* (id: Thread.ThreadId, state: "idle" | "failed", lease: Writer) {
     // A later run took a message this one did not see, and says how it ended.
     if (isWorking(id)) {
       return true;
@@ -73,8 +87,8 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
     if ((yield* pending(inbox, id)).some(beginsTurn)) {
       return false;
     }
-    yield* report(id, state);
-    const isAtRest = yield* threads.rest(id, state, () => isWorking(id));
+    yield* report(id, state, lease);
+    const isAtRest = yield* lease.guarded(threads.rest(id, state, () => isWorking(id)));
     if (isAtRest) {
       yield* sayState(id, state);
     }
@@ -82,27 +96,29 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
   });
 
   /** Nothing runs the thread's agent now. Said once, however often it is tried. */
-  const sayMissing = Effect.fnUntraced(function* (id: Thread.ThreadId, { text }: EngineMissing) {
+  const sayMissing = Effect.fnUntraced(function* (id: Thread.ThreadId, { text }: EngineMissing, lease: Writer) {
     const [last] = (yield* history.itemsAround(id, Number.MAX_SAFE_INTEGER, 1)).slice(-1);
     if (last?.content._tag !== "Failure" || last.content.text !== text) {
-      yield* history.note(id, { _tag: "Failure", text });
+      yield* lease.guarded(history.note(id, { _tag: "Failure", text }));
     }
-    yield* setState(id, "running");
-    yield* giveUp(id);
+    yield* setState(id, "running", lease);
+    yield* giveUp(id, lease);
   });
 
   /** The thread says why, as its person may not see the log. What broke the run may refuse this too. */
   const sayBroke = Effect.fnUntraced(
-    function* (id: Thread.ThreadId, error: unknown) {
+    function* (id: Thread.ThreadId, error: unknown, lease: Writer) {
       if (!isWorking(id)) {
-        yield* history.note(id, {
-          _tag: "Failure",
-          text: `Loft itself broke here, not the agent: ${hide(ErrorText.of(ErrorText.causesOf(error).at(-1) ?? error))}`,
-        });
+        yield* lease.guarded(
+          history.note(id, {
+            _tag: "Failure",
+            text: `Loft itself broke here, not the agent: ${hide(ErrorText.of(ErrorText.causesOf(error).at(-1) ?? error))}`,
+          }),
+        );
       }
     },
     Effect.catchDefect((defect) => Effect.logWarning("A thread could not be told why its run broke", { defect })),
   );
 
-  return { setState, sayState, giveUp, end, sayMissing, sayBroke, reportWaiting };
+  return { sayState, giveUp, end, sayMissing, sayBroke, reportWaiting };
 });

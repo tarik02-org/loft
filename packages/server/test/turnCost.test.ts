@@ -18,6 +18,8 @@ import { lastPosition } from "./support/threads.ts";
  * `oncePerMoment` is for that, and `together` for what several plugins ask of their own tables.
  */
 const MOST_TRIPS = 114;
+// Six checks on the way to a submission and to rest, and BEGIN and COMMIT around marking it delivered.
+const MOST_FENCE_TRIPS = 8;
 const ROUNDS = 3;
 
 const spans: Array<Tracer.NativeSpan> = [];
@@ -55,7 +57,16 @@ const askers = () =>
     .filter(
       (span) => (span.attributes.has("db.query.text") || controlOf(span) !== undefined) && CAUSED.has(rootOf(span)),
     )
-    .map((span) => [controlOf(span), askerOf(span.parent)].filter((word) => word !== undefined).join(" of "));
+    .map((span) => {
+      const asker = askerOf(span.parent);
+      if (
+        (asker === "ThreadLease.guarded" || asker === "AgentRunner.run" || asker === "AgentRunner.deliver") &&
+        String(span.attributes.get("db.query.text")).includes("FROM thread_leases")
+      ) {
+        return "lease check";
+      }
+      return [controlOf(span), asker].filter((word) => word !== undefined).join(" of ");
+    });
 
 layer(LoftTest({ tracer }), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("goes to the database for a message no more often than it has to", () =>
@@ -80,8 +91,12 @@ layer(LoftTest({ tracer }), { excludeTestServices: true, timeout: "1 minute" })(
         .toSorted((one, other) => Number.parseInt(other) - Number.parseInt(one));
       console.info(`Trips for a message: ${rounds.map(({ length }) => length).join(", ")}`);
       expect(least.length).toBeGreaterThan(0);
-      // Shows who asked, once there are too many.
-      expect(least.length > MOST_TRIPS ? [`${least.length} trips`, ...counts] : []).toEqual([]);
+      // Rest already needed a transaction. Only the second pair is new.
+      const checks = least.filter((name) => name === "lease check").length;
+      const controls = least.filter((name) => name.endsWith(" of ThreadLease.guarded")).length;
+      const fences = checks + Math.max(0, controls - 2);
+      expect(fences).toBeLessThanOrEqual(MOST_FENCE_TRIPS);
+      expect(least.length - fences > MOST_TRIPS ? [`${least.length} trips`, ...counts] : []).toEqual([]);
     }),
   );
 });

@@ -3,7 +3,9 @@ import { ask } from "@loft/database/Store";
 import type { ModelId } from "@loft/domain/Model";
 import { failoverAt } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
+import { LeaseLost } from "@loft/engine/Engine";
 import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Duration from "effect/Duration";
@@ -28,6 +30,7 @@ import type { Waiting } from "../threads/Threads.ts";
 import { AgentSessions } from "./AgentSessions.ts";
 import type { Delivery } from "./delivery.ts";
 import { makeWithFreshSession } from "./freshSession.ts";
+import type { KeptLease } from "./keptLeases.ts";
 import { makeLeftStops } from "./leftStops.ts";
 import { Measuring } from "./Measuring.ts";
 import { makeRunCounts } from "./runCounts.ts";
@@ -52,7 +55,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   const events = yield* ThreadEvents;
   const history = yield* History;
   const leftStops = yield* makeLeftStops;
-  const { isStopping } = yield* Stopping;
+  const { isStopping, begun } = yield* Stopping;
   const { signal, threads: written } = yield* Changes;
   const runs = yield* FiberSet.make<void>();
   /** What a server that stops does not begin waits for the next one, which finds it in the database. */
@@ -65,10 +68,13 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   const deciding = makeRunCounts();
   /** Those whose session is open for one: not while it waits for another server, or for this one to stop. */
   const active = makeRunCounts(activeThreads);
-  const { setState, sayState, giveUp, end, sayMissing, sayBroke, reportWaiting } = yield* makeRunEnds(working.has);
+  const { sayState, giveUp, end, sayMissing, sayBroke, reportWaiting } = yield* makeRunEnds(
+    working.has,
+    sessions.lease,
+  );
 
   /** Hands over what waits, and sees it through. Whoever stored a message has written already that its thread works. */
-  const attempt = Effect.fnUntraced(function* (id: Thread.ThreadId, isShown: boolean) {
+  const attempt = Effect.fnUntraced(function* (id: Thread.ThreadId, isShown: boolean, lease: KeptLease) {
     const stops = yield* sessions.stops(id);
     let before = 0;
     /** Since before the session was asked for: a person's stop holds what waits, though it was read here before. */
@@ -76,7 +82,15 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     yield* withFreshSession(
       id,
       Effect.fnUntraced(function* (session) {
-        yield* isShown ? sayState(id, "running") : setState(id, "running");
+        if (session.lease !== lease) {
+          return yield* new LeaseLost({ threadId: id });
+        }
+        if (isShown) {
+          yield* session.lease.check;
+        } else {
+          yield* session.lease.guarded(threads.setState(id, "running"));
+        }
+        yield* sayState(id, "running");
         yield* session.hurry;
         const handOver = Effect.gen(function* () {
           if ((yield* leftStops.obey(id, session)) && !(yield* pending(inbox, id)).some(beginsTurn)) {
@@ -105,8 +119,8 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     id: Thread.ThreadId,
     error: { readonly _tag: string } & Partial<Record<"cause", unknown>>,
   ) {
-    // The one that took its place is as good as any.
-    if (error._tag === "SessionReplaced") {
+    // The one that took its place is as good as any. A lost lease retires only its own session.
+    if (error._tag === "SessionReplaced" || error._tag === "LeaseLost") {
       return true;
     }
     // Where only this run did not reach the database, the session outlasts that by itself. One that broke says so itself.
@@ -118,6 +132,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     model: ModelId,
     isShown: boolean,
     trace: ReadonlyArray<string>,
+    lease: KeptLease,
   ) {
     const stops = yield* sessions.stops(id);
     const before = stops();
@@ -140,7 +155,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     let retried = false;
     for (;;) {
       if (reservation._tag === "Reserved") {
-        const state = yield* Effect.andThen(attempt(id, isShown && !retried), history.lastTurn(id)).pipe(
+        const state = yield* Effect.andThen(attempt(id, isShown && !retried, lease), history.lastTurn(id)).pipe(
           working.during(id),
           Effect.catchTag("HandoverStopped", () => Effect.as(sessions.drop(id), "stopped" as const)),
         );
@@ -154,17 +169,19 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         return "gone" as const;
       }
 
-      const next = yield* Effect.orDie(
-        threads.fallBack(id, () => (working.has(id) ? "working" : stops() !== before ? "stopped" : "ready"), {
-          model,
-          reservation,
-          trace,
-          retried,
-        }),
+      const next = yield* lease.guarded(
+        Effect.orDie(
+          threads.fallBack(id, () => (working.has(id) ? "working" : stops() !== before ? "stopped" : "ready"), {
+            model,
+            reservation,
+            trace,
+            retried,
+          }),
+        ),
       );
       if (next === "end") {
         if (reservation._tag === "Blocked" && !working.has(id)) {
-          yield* ask(inbox.hold(id));
+          yield* lease.guarded(inbox.hold(id));
         }
         return "failed" as const;
       }
@@ -179,7 +196,11 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     }
   }, Effect.scoped);
 
-  const waitForChoice = Effect.fnUntraced(function* (id: Thread.ThreadId, { pending: seen, issue }: Waiting) {
+  const waitForChoice = Effect.fnUntraced(function* (
+    id: Thread.ThreadId,
+    { pending: seen, issue }: Waiting,
+    lease: KeptLease,
+  ) {
     const changed = yield* Queue.sliding<void>(1);
     yield* written.pipe(
       Stream.runForEach((ids) => (ids === "all" || ids.has(id) ? Queue.offer(changed, undefined) : Effect.void)),
@@ -201,15 +222,16 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         yield* Queue.take(changed).pipe(Effect.timeoutOption(Math.min(left, 60_000)));
         continue;
       }
-      const result = yield* Effect.orDie(threads.finishFailover(id, choice.id));
+      const result = yield* lease.guarded(Effect.orDie(threads.finishFailover(id, choice.id)));
       if (result !== "pending") {
         return result;
       }
     }
   }, Effect.scoped);
 
-  const runHere = Effect.fn("AgentRunner.run")(
-    function* (id: Thread.ThreadId) {
+  const workHere = Effect.fn("AgentRunner.run")(
+    function* (id: Thread.ThreadId, lease: KeptLease) {
+      yield* lease.check;
       const work = yield* ask(threadStore.workOf(id));
       if (!work.isUnfinished || work.model === undefined) {
         return;
@@ -220,7 +242,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         return;
       }
       if (work.standsIn && !waiting) {
-        yield* Effect.orDie(threads.goBack(id));
+        yield* lease.guarded(Effect.orDie(threads.goBack(id)));
         model = (yield* Effect.orDie(threads.meta(id))).model;
       }
       let { isShown } = work;
@@ -230,8 +252,8 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
           yield* events.publish({ _tag: "Begun", threadId: id });
         }
         const result = yield* waiting
-          ? waitForChoice(id, waiting).pipe(deciding.during(id))
-          : tryModel(id, model, isShown, trace);
+          ? waitForChoice(id, waiting, lease).pipe(deciding.during(id))
+          : tryModel(id, model, isShown, trace, lease);
         if (result === "gone") {
           return;
         }
@@ -247,7 +269,8 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
           continue;
         }
         yield* result === "failed" ? Effect.logWarning("A run ended without an answer") : Effect.logInfo("A run ended");
-        if (yield* end(id, result)) {
+        yield* lease.check;
+        if (yield* end(id, result, lease)) {
           return;
         }
         trace = [];
@@ -268,23 +291,38 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       times: 3,
       schedule: Schedule.exponential(Duration.seconds(1)),
     }),
-    (effect, id) =>
+    (effect, id, lease) =>
       effect.pipe(
         Effect.catchTags({
-          EngineMissing: (missing) => throughOutages(Effect.orDie(sayMissing(id, missing))),
+          EngineMissing: (missing) => throughOutages(sayMissing(id, missing, lease)),
         }),
-        // The thread is another server's: its state is not ours to change.
-        Effect.as(true),
-        Effect.catchTag("LeaseLost", () => Effect.succeed(false)),
-        Effect.catch((error) =>
-          Effect.logError("A run broke", { error }).pipe(
-            Effect.andThen(sayBroke(id, error)),
-            Effect.andThen(throughOutages(giveUp(id))),
-            Effect.as(true),
-          ),
+        Effect.catchIf(
+          (error) => error._tag !== "LeaseLost",
+          (error) => {
+            return Effect.logError("A run broke", { error }).pipe(
+              Effect.andThen(lease.check),
+              Effect.andThen(sayBroke(id, error, lease)),
+              Effect.andThen(throughOutages(giveUp(id, lease))),
+            );
+          },
         ),
       ),
   );
+
+  // Keep the same epoch through model selection, delivery and the end, even without an open session.
+  const runHere = Effect.fnUntraced(
+    function* (id: Thread.ThreadId) {
+      const lease = yield* sessions.lease(id);
+      yield* Effect.raceFirst(workHere(id, lease), Deferred.await(lease.gone));
+    },
+    Effect.scoped,
+    Effect.as(true),
+    // Another server may already have finished, without closing its session.
+    (effect, id) =>
+      Effect.catchTag(effect, "LeaseLost", () => Effect.map(ask(threadStore.workOf(id)), (work) => !work.isUnfinished)),
+    throughOutages,
+  );
+
   /** Here, or by the server that has the thread. Once that gives it away, what is left to do is done here. */
   const run = (id: Thread.ThreadId, isAsked: boolean) =>
     Effect.gen(function* () {
@@ -297,7 +335,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       yield* Effect.andThen(throughOutages(sessions.free(id)), runHere(id)).pipe(
         Effect.repeat({ until: (done) => done }),
       );
-    }).pipe(running.during(id));
+    }).pipe(Effect.raceFirst(begun), running.during(id));
 
   /** With a trace of its own, as it goes on long after whoever woke the thread was answered. */
   const followed = Effect.fnUntraced(function* (id: Thread.ThreadId, isAsked: boolean) {

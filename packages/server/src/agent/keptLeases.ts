@@ -13,12 +13,7 @@ import { acquireLease, heldElsewhere } from "./threadLease.ts";
 const LOOK_AGAIN = 10_000;
 
 /** That of a thread, for all in this process that work for it. */
-export interface KeptLease {
-  /** Refuses once another process runs the thread. */
-  readonly check: Effect.Effect<void, LeaseLost>;
-  /** Fails once that is known. */
-  readonly gone: Deferred.Deferred<never, LeaseLost>;
-}
+export type KeptLease = Effect.Success<ReturnType<typeof acquireLease>>;
 
 /** The leases that this server has, and what it knows of those of others. */
 export const makeKeptLeases = Effect.gen(function* () {
@@ -27,18 +22,16 @@ export const makeKeptLeases = Effect.gen(function* () {
 
   const leases: RcMap.RcMap<Thread.ThreadId, KeptLease, LeaseLost> = yield* RcMap.make({
     lookup: Effect.fnUntraced(function* (id: Thread.ThreadId): Effect.fn.Return<KeptLease, LeaseLost, Scope.Scope> {
-      const gone = yield* Deferred.make<never, LeaseLost>();
       let isOurs = false;
       // Made before the lease, and so closed after it was given back.
       yield* Effect.addFinalizer(() => Effect.suspend(() => (isOurs ? signal({ kind: "free", id }) : Effect.void)));
-      const { check } = yield* Effect.provideService(acquireLease(id, holder), SqlClient.SqlClient, sql);
+      const lease = yield* Effect.provideService(acquireLease(id, holder), SqlClient.SqlClient, sql);
       isOurs = true;
-      return {
-        check: Effect.tapError(check, (error) =>
-          Effect.andThen(Deferred.fail(gone, error), RcMap.invalidate(leases, id)),
-        ),
-        gone,
-      };
+      yield* Deferred.await(lease.gone).pipe(
+        Effect.catchTag("LeaseLost", () => RcMap.invalidate(leases, id)),
+        Effect.forkScoped,
+      );
+      return lease;
     }),
   });
   const elsewhere = (id: Thread.ThreadId) => Effect.provideService(heldElsewhere(id, holder), SqlClient.SqlClient, sql);
