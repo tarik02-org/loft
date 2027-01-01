@@ -65,7 +65,7 @@ import { useThreadView } from "@loft/client/thread/openThread";
 import { commandsIn, leftIn } from "@loft/client/thread/running";
 import { WaitsLine } from "#/components/waits/WaitsLine.tsx";
 import { useIsAway, useIsUnsure } from "@loft/client/connection/connection";
-import { failureIn } from "@loft/client/timeline/failure";
+import { betweenTurns, failureIn } from "@loft/client/timeline/failure";
 import { useConversation } from "#/dock/panel.ts";
 import { wantedThread } from "#/dock/wanted.ts";
 import { VersionDialog } from "#/components/timeline/VersionDialog.tsx";
@@ -120,6 +120,10 @@ function Page({ thread, project, words }: PageProps) {
   // Whether it still works, only the server knows.
   const state = isKept && isRunning ? "idle" : said;
   const turns = useThreadView(open, (view) => view.turns);
+
+  // Don't flash a banner's error in the conversation while the thread changes state.
+  const saidBelow = state === "failed" || betweenTurns(thread, state, turns.at(-1)) ? failureIn(turns)?.row : undefined;
+
   const isRead = useThreadView(open, ({ branchId }) => branchId !== undefined);
   const isAway = useIsAway();
   const isMissed = useThreadView(open, (view) => view.isMissed === true) && isAway;
@@ -338,7 +342,7 @@ function Page({ thread, project, words }: PageProps) {
                     expanded={find.open.names}
                     look={look}
                     goal={find.goal}
-                    saidBelow={state === "failed" ? failureIn(turns)?.row : undefined}
+                    saidBelow={saidBelow}
                     bar={find.bar === undefined ? null : <FindBar {...find.bar} />}
                     outline={<Outline thread={open} root={rows} />}
                     root={rows}

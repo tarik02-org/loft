@@ -15,10 +15,11 @@ interface LimitOptions {
   readonly project: Project.Project;
   readonly goOn: ThreadRun["goOn"];
   readonly now: number;
+  readonly isResuming: boolean;
 }
 
 /** Makes of what is said of a failed run until when the provider's limit lasts, and what to do about it. */
-export function useLimit({ thread, project, goOn, now }: LimitOptions) {
+export function useLimit({ thread, project, goOn, now, isResuming }: LimitOptions) {
   const update = useUpdateProject(project.id);
   const resume = useResumeAtReset(thread.id);
   const isSnoozed = project.snoozedUntil !== null && project.snoozedUntil > now;
@@ -26,16 +27,16 @@ export function useLimit({ thread, project, goOn, now }: LimitOptions) {
   // A subagent answers to a thread that may well go on.
   const isOwn = thread.parent === null;
   const actsFor = ({ resetsAt }: Thread.Limit): ReadonlyArray<Act> => [
-    ...(goOn === undefined
+    ...(goOn === undefined && !isResuming
       ? []
       : [
           {
             label: "Resume now",
             look: "first" as const,
-            isOff: goOn.isPending || goOn.problem !== undefined,
-            problem: goOn.problem,
+            isOff: goOn === undefined || goOn.isPending || goOn.problem !== undefined,
+            problem: goOn?.problem,
             run: () => {
-              goOn.run();
+              goOn?.run();
               // It would work where nobody sees it.
               if (isSnoozed) {
                 update.mutate({ snoozedUntil: null }, { failed: SHOWN_HERE });
@@ -49,7 +50,7 @@ export function useLimit({ thread, project, goOn, now }: LimitOptions) {
             label: resumesAt === undefined ? "Resume at reset" : "Cancel",
             name: resumesAt === undefined ? undefined : "Cancel resuming",
             look: "other" as const,
-            isOff: resume.isPending,
+            isOff: isResuming || resume.isPending,
             run: () => {
               resume.mutate(resumesAt === undefined, { failed: SHOWN_HERE });
             },
@@ -61,7 +62,7 @@ export function useLimit({ thread, project, goOn, now }: LimitOptions) {
           {
             label: isSnoozed ? "Wake now" : "Snooze until reset",
             look: "least" as const,
-            isOff: update.isPending,
+            isOff: isResuming || update.isPending,
             run: () => {
               update.mutate({ snoozedUntil: isSnoozed ? null : resetsAt }, { failed: SHOWN_HERE });
             },

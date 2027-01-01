@@ -103,6 +103,8 @@ Both run on a server where the person signed in, in a folder of their own.
 | If Loft stops | it continues for half an hour, and Loft reads what it missed | it ends, and the agent is told to continue |
 | Compacts      | at the size Loft says                                        | at its own size, unseen by Loft            |
 
+OpenCode Console varies `Retry-After` for `provider.free-limit`. It sets the model's cooldown, not a known reset time for the account.
+
 Loft's tools reach both as an MCP server over two named pipes on the host (`HarnessTools`). With OpenCode, a call can wait there while Loft is away.
 
 A program that begins a turn before it has the list of tools has none in all of that turn, and says nothing of it. So Loft waits for up to two minutes (`toolsInTime.ts`), and writes to the log how long it took. If they don't come, Antigravity is started once more. OpenCode's server isn't, as other sessions share it. After that the turn fails, and its message goes with the next one. Claude Agent waits by itself, for ten minutes. It names its tools as it begins a turn, and Loft ends it if its own aren't among them.
