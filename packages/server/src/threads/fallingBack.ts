@@ -2,6 +2,7 @@ import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
 import { AUTOMATIC } from "@loft/domain/Handover";
 import type { Model } from "@loft/domain/Model";
+import { fallbackOf } from "@loft/domain/Profile";
 import type { Profile, ProfileId } from "@loft/domain/Profile";
 import { isProviderFailure } from "@loft/domain/ProviderHealth";
 import type * as Thread from "@loft/domain/Thread";
@@ -68,9 +69,10 @@ export const makeFallingBack = Effect.gen(function* () {
     }
 
     const own = all.find(({ id }) => id === first.profileId);
-    if (own?.targets !== undefined) {
+    let fallback = fallbackOf(own);
+    if (own !== undefined && fallback._tag === "Pool") {
       const pool = poolOf(own, all, known);
-      if (own.strategy === "balance") {
+      if (fallback.strategy === "balance") {
         const start = pool.findIndex((one) => isSame(one, first)) + 1;
         return [...pool.slice(start), ...pool.slice(0, start)];
       }
@@ -79,8 +81,8 @@ export const makeFallingBack = Effect.gen(function* () {
 
     const order = [first];
     const seen = new Set<ProfileId>([first.profileId]);
-    let next = own?.next;
-    while (next !== undefined) {
+    while (fallback._tag === "Chain") {
+      const [next] = fallback.targets;
       if (typeof next === "string") {
         const choice = yield* profiles.choose(next, { settings, effort: null }).pipe(Effect.orDie);
         order.push(...through(choice));
@@ -93,7 +95,7 @@ export const makeFallingBack = Effect.gen(function* () {
       }
       order.push(...poolOf(target, all, known));
       seen.add(profile);
-      next = target.next;
+      fallback = fallbackOf(target);
     }
     return order;
   });

@@ -22,11 +22,15 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* sql`DELETE FROM threads WHERE id = ${id}`;
       yield* sql`INSERT INTO credentials (name, kind, description, sealed, created_at) VALUES ('two words', 'secret', '', '\\x00', ${yield* now})`;
       yield* sql`INSERT INTO provider_marks (provider, mark) VALUES ('odd', '{"_tag": "OfLater"}')`;
+      yield* sql`INSERT INTO profiles (name, engine, model, next) VALUES ('old', 'demo', 'demo/echo', '{"profile":7}')`;
+      yield* sql`INSERT INTO machine_templates (name, spec) VALUES ('old', '{}')`;
       const others = yield* broken;
+      yield* sql`DELETE FROM profiles WHERE name = 'old'`;
+      yield* sql`DELETE FROM machine_templates WHERE name = 'old'`;
       yield* sql`DELETE FROM credentials WHERE name = 'two words'`;
       yield* sql`DELETE FROM provider_marks WHERE provider = 'odd'`;
       const seen = { before, after: after.filter(({ problem }) => problem !== null), others };
-      expect(seen.others).toEqual(["credentials", "providers"]);
+      expect(seen.others).toEqual(["credentials", "machine_templates", "profiles", "providers"]);
       expect(seen.before).toEqual([]);
       expect(seen.after).toEqual([{ table: "threads", problem: expect.any(String) }]);
       expect(seen.after[0]?.problem).not.toContain("barnacle");

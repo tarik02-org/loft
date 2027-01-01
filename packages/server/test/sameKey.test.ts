@@ -1,11 +1,13 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { CallId } from "@loft/domain/CallId";
 import { credentialRefOf } from "@loft/domain/Credential";
 import { ProjectId } from "@loft/domain/Project";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -13,16 +15,21 @@ import { expect, it } from "@effect/vitest";
 import { now } from "@loft/database/time";
 
 import { runMigrations } from "@loft/database/migrating";
+import { rows } from "@loft/database/Store";
+import { runUpgrades } from "@loft/database/upgrades";
 import { unwatched } from "@loft/database/unwatched";
 import * as PgliteClient from "@effect/sql-pglite/PgliteClient";
 
-import { DatabaseLive, migrations } from "../src/database/Database.ts";
+import { coreUpgrades, DatabaseLive, migrations } from "../src/database/Database.ts";
 import { AnotherKey } from "../src/database/sameKey.ts";
+import { makeScriptJournal } from "../src/scripts/ScriptJournalLive.ts";
 import { SecretsLive } from "../src/secrets/SecretsLive.ts";
 import { CredentialValue } from "../src/credentials/value.ts";
 import { credentialPlace, workspaceKeyPlace } from "../src/secrets/places.ts";
 import { Secrets } from "../src/secrets/Secrets.ts";
 import { DataDirectory } from "../src/site/DataDirectory.ts";
+import { START, madeCall } from "./support/contracts/scriptJournal.ts";
+import { threadRow } from "./support/loft/threadRow.ts";
 
 const decodeCredentialValue = Schema.decodeUnknownEffect(Schema.fromJsonString(CredentialValue));
 
@@ -93,20 +100,46 @@ it.live("takes no key for the right one, the first time, that opens nothing of w
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+const resealMarks = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  return yield* sql`
+    SELECT id, kind FROM applied_upgrades WHERE id LIKE 'core:reseal-legacy%' ORDER BY id
+  `.pipe(rows(Schema.Struct({ id: Schema.String, kind: Schema.String })));
+});
+
+const original = { id: "core:reseal-legacy", kind: "upgrade" };
+const checked = { id: "core:reseal-legacy-v2", kind: "upgrade" };
+
+const preceding = (migration: string) =>
+  Object.fromEntries(Object.entries(migrations).filter(([key]) => key < migration));
+const historicalDatabase = (path: string) =>
+  Layer.provideMerge(SecretsLive, PgliteClient.layer({ dataDir: `${path}/pglite` })).pipe(
+    Layer.provide(Layer.succeed(DataDirectory, { path })),
+    Layer.provide(NodeCrypto.layer),
+  );
+
+const grant = {
+  service: "octo",
+  address: "https://octo.example",
+  tokenUrl: "https://octo.example/token",
+  clientId: "loft",
+  secretIn: "post",
+  rotates: true,
+};
+
+const storedOAuth = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  return yield* sql`
+    SELECT name, sealed FROM credentials WHERE kind = 'oauth' ORDER BY name
+  `.pipe(rows(Schema.Struct({ name: Schema.String, sealed: Schema.Uint8Array })));
+});
+
 it.live("re-seals legacy workspace keys and flat OAuth credentials once on startup", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dataDir = yield* fs.makeTempDirectoryScoped();
     const projectId = ProjectId.make("00000000-0000-4000-8000-000000000011");
     const tokens = { accessToken: "a", refreshToken: "r", expiresAt: 5 };
-    const grant = {
-      service: "octo",
-      address: "https://octo.example",
-      tokenUrl: "https://octo.example/token",
-      clientId: "loft",
-      secretIn: "post",
-      rotates: true,
-    };
     const origin = {
       issuer: "https://auth.example",
       clientId: "loft",
@@ -126,6 +159,7 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
     let seededFutureBytes: Uint8Array = new Uint8Array();
 
     const seedLegacy = Effect.gen(function* () {
+      yield* runMigrations("effect_sql_migrations", unwatched(null, preceding("0028_")));
       const sql = yield* SqlClient.SqlClient;
       const secrets = yield* Secrets;
       const time = yield* now;
@@ -152,31 +186,35 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
         INSERT INTO credentials (name, kind, description, sealed, created_at)
         VALUES ('oauth-future', 'oauth', '', ${futureSealed}, ${time})
       `;
-      // Simulate a pre-upgrade database that has not yet recorded core:reseal-legacy.
-      yield* sql`DELETE FROM applied_upgrades WHERE id = 'core:reseal-legacy'`;
+
+      const thread = yield* threadRow(sql);
+      yield* sql`INSERT INTO scripts (thread_id, call_id, start) VALUES (${thread}, 'unfinished', ${JSON.stringify(START)})`;
+      yield* sql`INSERT INTO script_calls (thread_id, call_id, n, name, input) VALUES (${thread}, 'unfinished', 1, 'bash', 'null')`;
+      return thread;
     });
 
-    yield* starting(dataDir, { during: seedLegacy });
+    const threadId = yield* Effect.provide(seedLegacy, historicalDatabase(dataDir));
 
     const verifyMigrated = Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const secrets = yield* Secrets;
-      const applied = yield* sql<{ id: string; kind: string }>`
-        SELECT id, kind FROM applied_upgrades WHERE id = 'core:reseal-legacy'
-      `;
+      const journal = yield* makeScriptJournal();
+      expect(yield* journal.find({ threadId, callId: CallId.make("unfinished") })).toEqual({
+        start: START,
+        made: [madeCall(1, null)],
+        answers: [],
+      });
+      const applied = yield* resealMarks;
       const [wk] = yield* sql<{
         sealed: Uint8Array;
       }>`SELECT sealed FROM workspace_keys WHERE project_id = ${projectId}::uuid`;
       const sealedKey = wk?.sealed ?? new Uint8Array();
       const openedBound = yield* secrets.open(sealedKey, workspaceKeyPlace(projectId));
       const oldAadFails = yield* Effect.isFailure(secrets.open(sealedKey, ""));
-      const rows = yield* sql<{ name: string; sealed: Uint8Array }>`
-        SELECT name, sealed FROM credentials WHERE kind = 'oauth' ORDER BY name
-      `;
       const renewals = new Map<string, unknown>();
       let futureKept = "";
       let futureBytes: Uint8Array = new Uint8Array();
-      for (const { name, sealed } of rows) {
+      for (const { name, sealed } of yield* storedOAuth) {
         const opened = yield* secrets.open(sealed, credentialPlace(credentialRefOf(name), "oauth"));
         const text = Redacted.value(opened);
         if (name === "oauth-future") {
@@ -229,7 +267,7 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
     );
 
     const expected = {
-      applied: [{ id: "core:reseal-legacy", kind: "upgrade" }],
+      applied: [original, checked],
       keyText: "project-key-material",
       oldAadFails: true,
       futureKept: futureOAuth,
@@ -247,25 +285,103 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live("retries a rolled-back check on an already marked database and reports skipped rows only once", () =>
+  Effect.gen(function* () {
+    const dataDir = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+    const flat = { _tag: "OAuth", accessToken: "private-token", refreshToken: null, expiresAt: null };
+    const future = { ...flat, grant: { ...grant, extension: "future" } };
+    const convertedName = "private-flat";
+    const skipped = (row: { name: string }) => row.name !== convertedName;
+
+    const seed = Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const secrets = yield* Secrets;
+      const time = yield* now;
+
+      expect(yield* resealMarks).toEqual([original, checked]);
+      yield* sql`DELETE FROM applied_upgrades WHERE id = ${checked.id}`;
+
+      const broken = yield* secrets.seal(Redacted.make("wrong place"), "another");
+      yield* sql`
+        INSERT INTO projects (id, zone_id, name, created_at, touched_at)
+        SELECT '00000000-0000-4000-8000-000000000033', id, 'Broken', ${time}, ${time} FROM zones LIMIT 1
+      `;
+      yield* sql`INSERT INTO workspace_keys (project_id, sealed) VALUES ('00000000-0000-4000-8000-000000000033', ${broken})`;
+      for (const [name, text] of Object.entries({
+        [convertedName]: JSON.stringify(flat),
+        "private-future": JSON.stringify(future),
+        "private-malformed": "not JSON",
+        "private-broken": null,
+      })) {
+        const sealed =
+          text === null
+            ? broken
+            : yield* secrets.seal(Redacted.make(text), credentialPlace(credentialRefOf(name), "oauth"));
+        yield* sql`
+          INSERT INTO credentials (name, kind, description, sealed, created_at)
+          VALUES (${name}, 'oauth', '', ${sealed}, ${time})
+        `;
+      }
+
+      const before = yield* storedOAuth;
+      // Try with neither marker first. Rolling back leaves the original one for the next start.
+      const interrupted = sql.withTransaction(
+        Effect.gen(function* () {
+          yield* sql`DELETE FROM applied_upgrades WHERE id = ${original.id}`;
+          yield* runUpgrades({ _tag: "Core" }, coreUpgrades);
+          expect((yield* storedOAuth).filter(skipped)).toEqual(before.filter(skipped));
+          return yield* Effect.fail("interrupted");
+        }),
+      );
+      expect(yield* Effect.flip(interrupted)).toBe("interrupted");
+      expect(yield* resealMarks).toEqual([original]);
+      expect(yield* storedOAuth).toEqual(before);
+      return before;
+    });
+
+    const warnings: Array<unknown> = [];
+    const logged = Logger.layer([
+      Logger.make(({ logLevel, message }) => {
+        if (logLevel === "Warn") {
+          warnings.push(message);
+        }
+      }),
+    ]);
+
+    const warning = [
+      "Skipped rows while upgrading workspace keys and OAuth credentials",
+      { unreadableWorkspaceKeys: 1, unreadableOAuth: 1, unrecognizedOAuth: 2, changed: 0 },
+    ];
+    const database = Layer.provideMerge(databaseAt(dataDir), logged);
+    const before = yield* Effect.provide(seed, database);
+    expect(warnings).toEqual([warning]);
+
+    const restart = Effect.provide(storedOAuth, database);
+    const after = yield* restart;
+    expect(after.filter(skipped)).toEqual(before.filter(skipped));
+    expect(after).not.toEqual(before);
+    expect(warnings).toEqual([warning, warning]);
+
+    expect(yield* restart).toEqual(after);
+    expect(warnings).toEqual([warning, warning]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live("rolls back destructive migrations if key verification fails on startup", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dataDir = yield* fs.makeTempDirectoryScoped();
-    const before = Object.fromEntries(Object.entries(migrations).filter(([key]) => key < "0029_"));
 
     // Set up a pre-0029 database sealed with the original key.
     const pglite = PgliteClient.layer({ dataDir: `${dataDir}/pglite` });
     yield* Effect.provide(
       Effect.gen(function* () {
-        yield* runMigrations("effect_sql_migrations", unwatched(null, before));
+        yield* runMigrations("effect_sql_migrations", unwatched(null, preceding("0029_")));
         const sql = yield* SqlClient.SqlClient;
         const own = yield* (yield* Secrets).fingerprint(new TextEncoder().encode("the key of this server"));
         yield* sql`INSERT INTO server_key (fingerprint) VALUES (${own})`;
       }),
-      Layer.provideMerge(SecretsLive, pglite).pipe(
-        Layer.provide(Layer.succeed(DataDirectory, { path: dataDir })),
-        Layer.provide(NodeCrypto.layer),
-      ),
+      historicalDatabase(dataDir),
     );
 
     // Replace secrets.key with a wrong key and attempt startup.

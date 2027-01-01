@@ -76,24 +76,29 @@ const columns = Effect.fnUntraced(function* (input: Profile.SaveProfile) {
   };
 }, Effect.orDie);
 
+const scopeOfRow = (sql: SqlClient.SqlClient) =>
+  sql`project_id::text AS "projectId", ${zonesOf(sql, PLACES, "profiles")} AS zones`;
+
+const profileRows = (sql: SqlClient.SqlClient, condition: Statement.Fragment) => sql`
+  SELECT id::text, name, purpose, engine, model, effort, speed, compact_at AS "compactAt", max_steps AS "maxSteps",
+    handover, options, targets, strategy, next, ${scopeOfRow(sql)}
+  FROM profiles WHERE ${condition} ORDER BY lower(name), id
+`;
+
+export const storedProfiles = Effect.flatMap(SqlClient.SqlClient, (sql) =>
+  profileRows(sql, sql`true`).pipe(asProfiles),
+);
+
 /** Profiles as people save them. */
 export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const fitting = (yield* makeFitting)("profiles", Row);
 
-  const scope = sql`project_id::text AS "projectId", ${zonesOf(sql, PLACES, "profiles")} AS zones`;
-
-  const profiles = (condition: Statement.Fragment) => sql`
-    SELECT id::text, name, purpose, engine, model, effort, speed, compact_at AS "compactAt", max_steps AS "maxSteps",
-      handover, options, targets, strategy, next, ${scope}
-    FROM profiles WHERE ${condition} ORDER BY lower(name), id
-  `;
-
   const checkName = Effect.fnUntraced(function* (input: Profile.SaveProfile, id?: string) {
     // Overlap includes zone exceptions and project ancestry, which a unique index cannot compare.
     yield* sql`LOCK TABLE profiles IN SHARE ROW EXCLUSIVE MODE`;
     const others = yield* sql`
-      SELECT ${scope} FROM profiles WHERE lower(name) = lower(${input.name}) AND id IS DISTINCT FROM ${uuid(id ?? null)}
+      SELECT ${scopeOfRow(sql)} FROM profiles WHERE lower(name) = lower(${input.name}) AND id IS DISTINCT FROM ${uuid(id ?? null)}
     `.pipe(asScopes);
     if (others.length === 0) {
       return;
@@ -131,9 +136,10 @@ export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
 
   return {
     /** By their names, without those that cannot be read. */
-    list: Effect.map(profiles(sql`true`).pipe(fitting), (found) => found.map(profileOf)),
+    list: Effect.map(profileRows(sql, sql`true`).pipe(fitting), (found) => found.map(profileOf)),
     /** One that cannot be read is a defect, and not one that is gone. */
-    get: (id: string) => Effect.map(profiles(sql`id = ${uuid(id)}`).pipe(asProfiles), ([one]) => one && profileOf(one)),
+    get: (id: string) =>
+      Effect.map(profileRows(sql, sql`id = ${uuid(id)}`).pipe(asProfiles), ([one]) => one && profileOf(one)),
     add: Effect.fn("Profiles.add")(function* (input: Profile.SaveProfile, newId?: string) {
       const { compactAt, options, targets, next } = yield* columns(input);
       const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
@@ -260,20 +266,21 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
         return yield* new NotFound({ entity: "Profile", id: chosen.profile });
       }
       const first = primary(profile);
-      if (!profile.targets?.length) {
+      const fallback = Profile.fallbackOf(profile);
+      if (fallback._tag !== "Pool" || fallback.targets.length === 0) {
         return first;
       }
 
       const known = { settings, models: yield* engines.models };
       const eligible = yield* eligibility(known, starting ? undefined : first);
-      const all = profile.targets.some((target) => typeof target !== "string") ? yield* query(store.list) : [];
+      const all = fallback.targets.some((target) => typeof target !== "string") ? yield* query(store.list) : [];
       const order = poolOf(
         profile,
         all.filter((one) => profileIn(settings, one)),
         known,
       );
       const healthy = yield* Effect.filter(order, (one) => Effect.map(eligible(one), (result) => result !== undefined));
-      if (!starting || profile.strategy !== "balance" || healthy.length < 2) {
+      if (!starting || fallback.strategy !== "balance" || healthy.length < 2) {
         return healthy[0] ?? first;
       }
 

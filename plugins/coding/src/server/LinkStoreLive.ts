@@ -119,26 +119,19 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
     add: Effect.fn("LinkStore.add")(function* (threadId, ref, by) {
       const { accountId, repository, kind, number } = ref;
       const time = yield* now;
-      // Neither unique index alone catches both races while the old server still needs its literal key.
-      const added = yield* sql`
-        INSERT INTO plugin_coding.links (
+      yield* sql`
+        INSERT INTO plugin_coding.links AS existing (
           thread_id, account_id, address, repository, kind, number, by, is_own, created_at, stirred_at
         )
         SELECT ${threadId}, id, address, ${repository}, ${kind}, ${number}, ${by === "watch" ? "agent" : by},
           ${by !== "watch"}, ${time}, ${time}
         FROM plugin_coding.accounts WHERE id = ${uuid(accountId)}
-        ON CONFLICT DO NOTHING RETURNING 1
+        ON CONFLICT (thread_id, address, lower(repository), kind, number) DO UPDATE SET
+          hidden = existing.hidden AND excluded.by = 'branch',
+          is_own = excluded.is_own OR (existing.is_own AND NOT existing.hidden),
+          account_id = CASE WHEN existing.hidden AND excluded.by <> 'branch' THEN excluded.account_id ELSE existing.account_id END
       `;
-      if (added.length === 0) {
-        yield* sql`
-          UPDATE plugin_coding.links SET
-            hidden = hidden AND ${by} = 'branch',
-            is_own = ${by !== "watch"}::boolean OR (is_own AND NOT hidden),
-            account_id = CASE WHEN hidden AND ${by} <> 'branch' THEN ${uuid(accountId)} ELSE account_id END
-          WHERE ${isMeant({ threadId, ref })}
-        `;
-      }
-    }, sql.withTransaction),
+    }),
     see: Effect.fn("LinkStore.see")(function* (id, { glance, seen, mark, isOver, at, endedAt = at }) {
       const next = { glance: sql`${encodeGlance(glance)}::text::jsonb`, seen: sql`${encodeSeen(seen)}::text::jsonb` };
       yield* sql`

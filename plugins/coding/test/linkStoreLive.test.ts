@@ -82,6 +82,9 @@ layer(Links)("the table of links", (it) => {
     Effect.gen(function* () {
       const { id } = yield* linked();
       const sql = yield* SqlClient.SqlClient;
+      expect(
+        yield* sql`SELECT conname FROM pg_constraint WHERE conrelid = 'plugin_coding.links'::regclass AND contype = 'u'`,
+      ).toEqual([]);
       const added = yield* sql`
         INSERT INTO plugin_coding.links (thread_id, account_id, address, repository, kind, number, by, created_at, stirred_at)
         SELECT thread_id, account_id, address, upper(repository), kind, number, by, created_at, stirred_at

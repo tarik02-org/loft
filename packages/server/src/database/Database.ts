@@ -21,7 +21,8 @@ import { COPIES, copyBefore } from "./copyBefore.ts";
 import { dropOldCopies } from "./oldCopies.ts";
 import { clearLog, keepLogSmall, START_PARAMS } from "./pgliteLog.ts";
 import { keepRoom } from "./pgliteRoom.ts";
-import { resealLegacyUpgrade } from "./resealLegacy.ts";
+import { resealLegacyUpgrades } from "./resealLegacy.ts";
+import { sealCallsUpgrade } from "./sealCalls.ts";
 import { sameKey } from "./sameKey.ts";
 import { sameTables } from "./sameTables.ts";
 import Tables from "./migrations/0001_Tables.ts";
@@ -163,7 +164,7 @@ const fits = Effect.flatMap(loftVersion, (version) =>
 const asSetting = rows(Schema.Struct({ value: Schema.String }));
 
 /** One-shot upgrade and cleanup tasks owned by Loft core, tracked in `applied_upgrades`. */
-export const coreUpgrades = [resealLegacyUpgrade] as const;
+export const coreUpgrades = [...resealLegacyUpgrades, sealCallsUpgrade] as const;
 
 /** With all tables, and sealed with this server's key. */
 const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>
