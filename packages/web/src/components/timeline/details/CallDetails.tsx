@@ -56,7 +56,7 @@ export function CallArguments({
     <dl
       aria-label="Arguments"
       className={cn(
-        "grid max-h-80 grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 overflow-y-auto overscroll-contain px-3 py-2 font-mono",
+        "grid max-h-80 grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 overflow-y-auto overscroll-y-contain px-3 py-2 font-mono",
         hasAbove && "border-t border-border",
       )}
     >
@@ -66,7 +66,7 @@ export function CallArguments({
             <dt className="wrap-anywhere text-muted-foreground">{showHidden(key)}</dt>
             <dd
               data-find=""
-              className="max-h-48 overflow-auto overscroll-contain rounded-sm border border-border/60 bg-background/50 px-2 py-1 wrap-anywhere whitespace-pre-wrap text-foreground/90"
+              className="max-h-48 overflow-auto overscroll-y-contain rounded-sm border border-border/60 bg-background/50 px-2 py-1 wrap-anywhere whitespace-pre-wrap text-foreground/90"
             >
               {typeof value === "string" ? (
                 showHidden(value)
@@ -132,7 +132,7 @@ export function CallAnswer({
       data-find=""
       data-answer=""
       className={cn(
-        "max-h-80 overflow-auto overscroll-contain px-3 py-2 font-mono wrap-anywhere whitespace-pre-wrap",
+        "max-h-80 overflow-auto overscroll-y-contain px-3 py-2 font-mono wrap-anywhere whitespace-pre-wrap",
         hasAbove && "border-t border-border",
         isError ? "text-destructive" : "text-foreground/85",
       )}

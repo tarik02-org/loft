@@ -27,16 +27,6 @@ export const ClaudeOptions = Schema.Struct({
     }),
   ),
 });
-/**
- * What people said before every engine had the level "Off" of an effort and the context for it. Profiles have these still:
- * without them, one that was not to think would begin to.
- */
-const former = {
-  thinking: Schema.optionalKey(Schema.Literals(["adaptive", "off"])),
-  window: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 100_000, maximum: 1_000_000 }))),
-};
-export const FORMER_OPTIONS = Object.keys(former);
-const ReadOptions = Schema.Struct({ ...ClaudeOptions.fields, ...former });
-export type ClaudeOptions = typeof ReadOptions.Type;
+export type ClaudeOptions = typeof ClaudeOptions.Type;
 
-export const readClaudeOptions = readOptions(ReadOptions);
+export const readClaudeOptions = readOptions(ClaudeOptions);

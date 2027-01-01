@@ -23,13 +23,13 @@ import * as Plural from "@loft/utils/Plural";
 import { CommandEnd, commandWords } from "./commandAnswer.ts";
 import { findApi, isUnlisted, toolMeant, toolsByName } from "./catalog.ts";
 import { makeHiding } from "./hiding.ts";
-import type { Hiding, MaskOf } from "./hiding.ts";
+import { KnownSecrets } from "../secrets/KnownSecrets.ts";
+import type { Hiding } from "./hiding.ts";
 import { progressOf, runScript } from "./runScript.ts";
 import { calledIn, emittedIn, inWords, isAside, stoppedBy } from "./scriptCalls.ts";
 import type { Emitted } from "./scriptCalls.ts";
 import type { EndedScript, ScriptProgress } from "./runScript.ts";
 import { ScriptJournal } from "./ScriptJournal.ts";
-import type { ScriptRecord } from "./ScriptJournal.ts";
 import { API, EMIT, ScriptVm } from "./ScriptVm.ts";
 import type { CallAnswer, MadeCall } from "./ScriptVm.ts";
 
@@ -49,24 +49,16 @@ const LONGEST_INPUT = 200;
 const MOST_IMAGES = 4;
 const LONGEST_ERROR = 500;
 
-const OF_BEFORE =
-  "Loft was updated while this script ran, and cannot go on with it. It was not run again, and nobody knows how far it got: look at how things are before you do the rest.";
-
 const isCommand = Schema.is(CommandEnd);
-/** Whether a command has answered it with a text, as they did once: the rest of the script would be about that. */
-const isOfBefore = ({ made, answers }: ScriptRecord) => {
-  const commands = new Set(made.filter((call) => calledIn(call).name === BASH).map(({ n }) => n));
-  return answers.some(({ n, value, isError }) => commands.has(n) && !isError && !isCommand(value));
-};
 
 /** What went wrong with a call, for a person. A command whose code says so is among them, though its script goes on. */
 const troubleOf = (name: string, { value, isError }: CallAnswer): string | null =>
   isError ? inWords(value) : name === BASH && isCommand(value) && value.exitCode !== 0 ? commandWords(value) : null;
 
 /** What a person sees of the calls. One without an answer runs, or was stopped with its script. */
-const shownCalls = (callId: CallId, { made: calls, answers }: ScriptProgress, isRunning: boolean, hiding?: Hiding) => {
-  const made = hiding === undefined ? [...calls.values()] : [...calls.values()].map(hiding.call);
-  const answered = new Map(answers.map((answer) => [answer.n, hiding?.answer(answer) ?? answer]));
+const shownCalls = (callId: CallId, { made: calls, answers }: ScriptProgress, isRunning: boolean, hiding: Hiding) => {
+  const made = [...calls.values()];
+  const answered = new Map(answers.map((answer) => [answer.n, answer]));
   const stopped = new Set(made.map((call) => stoppedBy(call, made)?.n));
   return made.flatMap((call): ReadonlyArray<Thread.ScriptCall> => {
     const { n } = call;
@@ -74,7 +66,7 @@ const shownCalls = (callId: CallId, { made: calls, answers }: ScriptProgress, is
     const answer = answered.get(n);
     const isStopped = stopped.has(n) && answer?.isError === true;
     const trouble = answer === undefined ? null : troubleOf(name, answer);
-    const quiet = emittedIn([call], LONGEST_INPUT).find(({ isTold }) => !isTold);
+    const quiet = emittedIn([call], LONGEST_INPUT, hiding.text).find(({ isTold }) => !isTold);
     if (quiet !== undefined) {
       // The result of the script has only what its agent is told.
       const said = JsonText.of({ message: quiet.text });
@@ -86,7 +78,7 @@ const shownCalls = (callId: CallId, { made: calls, answers }: ScriptProgress, is
           {
             callId: callOfScript(callId, n),
             name,
-            input: Excerpt.start(JsonText.of(input), LONGEST_INPUT),
+            input: Excerpt.start(hiding.text(JsonText.of(input)), LONGEST_INPUT),
             state: isStopped
               ? "stopped"
               : answer === undefined
@@ -96,7 +88,7 @@ const shownCalls = (callId: CallId, { made: calls, answers }: ScriptProgress, is
                 : trouble === null
                   ? "done"
                   : "failed",
-            error: trouble === null || isStopped ? null : Excerpt.start(trouble, LONGEST_ERROR),
+            error: trouble === null || isStopped ? null : Excerpt.start(hiding.text(trouble), LONGEST_ERROR),
           },
         ];
   });
@@ -121,7 +113,8 @@ const textOf = ({ text, printed, left }: EndedScript, emitted: ReadonlyArray<str
 };
 
 /** What of it the agent is told. */
-const toldIn = (calls: Iterable<MadeCall>) => emittedIn(calls, LONGEST_RESULT).filter(({ isTold }) => isTold);
+const toldIn = (calls: Iterable<MadeCall>, hiding: Hiding) =>
+  emittedIn(calls, LONGEST_RESULT, hiding.text).filter(({ isTold }) => isTold);
 
 interface ScriptsOptions {
   readonly threadId: Thread.ThreadId;
@@ -140,9 +133,6 @@ interface ScriptsOptions {
   readonly handOut: (callId: CallId, emitted: ReadonlyArray<Emitted>) => Effect.Effect<boolean>;
   /** Says that there is something of that, once it is written down. */
   readonly handedOut: Effect.Effect<void>;
-  readonly maskOf: MaskOf;
-  /** Hides something in what is kept of the answers to the calls of a script, beside its journal. */
-  readonly hideOutputs: (callId: CallId, hidden: (text: string) => string) => Effect.Effect<void>;
 }
 
 /** The scripts of one thread: a tool like any other, whichever engine calls it. */
@@ -154,9 +144,8 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
   changed,
   handOut,
   handedOut,
-  maskOf,
-  hideOutputs,
 }: ScriptsOptions) {
+  const known = yield* KnownSecrets;
   const journal = yield* ScriptJournal;
   const vm = yield* ScriptVm;
   const atomically = yield* makeAtomically;
@@ -193,11 +182,13 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
           }),
         ),
       );
-      if (record === undefined || isOfBefore(record)) {
-        return yield* Tool.failed(OF_BEFORE);
+      if (record === undefined) {
+        return yield* Tool.failed("This script no longer exists.");
       }
       const progress = progressOf(record);
-      const hiding = makeHiding(maskOf);
+      const ref = `script:${threadId}:${call.callId}`;
+      const hiding = makeHiding(known.hide, (values) => known.know(ref, values));
+      hiding.learn(record.made);
       running.set(call.callId, { progress, hiding });
       changed();
       let isOver = false;
@@ -208,7 +199,7 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
       const images: Array<Tool.Image> = [];
       /** The person sees it at once, and an agent that looks at a script that goes on. */
       const show = (calls: ReadonlyArray<MadeCall>) => {
-        for (const { text } of emittedIn(calls.map(hiding.call), LONGEST_RESULT)) {
+        for (const { text } of emittedIn(calls, LONGEST_RESULT, hiding.text)) {
           call.output(`${text}\n`);
         }
       };
@@ -295,9 +286,8 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
       /** With all from before, as its agent may have gone on without it only since then. */
       const alsoHandOut = (calls: ReadonlyArray<MadeCall>) =>
         calls.some(({ name }) => name === EMIT)
-          ? Effect.asVoid(handOut(call.callId, toldIn([...progress.made.values(), ...calls].map(hiding.call))))
+          ? Effect.asVoid(handOut(call.callId, toldIn([...progress.made.values(), ...calls], hiding)))
           : Effect.void;
-      const hideBefore = Effect.andThen(journal.hide(id, hiding.json), hideOutputs(call.callId, hiding.text));
       const end = yield* runScript({
         code,
         vm,
@@ -308,22 +298,11 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
         journal: {
           made: (calls) =>
             Effect.suspend(() => {
-              const isNew = hiding.learn(calls);
-              return written(
-                Effect.all([
-                  isNew ? hideBefore : Effect.void,
-                  journal.made(id, calls.map(hiding.call)),
-                  alsoHandOut(calls),
-                ]),
-              );
+              hiding.learn(calls);
+              return written(Effect.andThen(journal.made(id, calls), alsoHandOut(calls)));
             }),
           answered: (answers, after) =>
-            written(
-              Effect.andThen(
-                hiding.isOn() ? hideOutputs(call.callId, hiding.text) : Effect.void,
-                journal.answered(id, answers.map(hiding.answer), after),
-              ),
-            ).pipe(
+            written(journal.answered(id, answers, after)).pipe(
               Effect.tap(() =>
                 Effect.sync(() => {
                   for (const { n } of answers) {
@@ -345,8 +324,11 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
         ended: () => {
           isOver = true;
         },
-      }).pipe(Effect.catchTag("LeaseLost", () => Effect.fail(Tool.failed(Tool.TAKEN_OVER))));
-      const emitted = toldIn([...progress.made.values()].map(hiding.call));
+      }).pipe(
+        Effect.ensuring(Effect.sync(() => known.know(ref, []))),
+        Effect.catchTag("LeaseLost", () => Effect.fail(Tool.failed(Tool.TAKEN_OVER))),
+      );
+      const emitted = toldIn(progress.made.values(), hiding);
       const isHandedOut = emitted.length > 0 && (yield* handOut(call.callId, emitted));
       const said = {
         ...end,
@@ -377,14 +359,14 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
     callsOf,
     /** What is live, with what calls print and scripts call: engines need know nothing of that. */
     shown: ({ partial, tools: told }: EngineLive, printedBy: (callId: CallId) => string): Thread.Live => {
-      const known = new Set(told.map(({ callId }) => callId));
+      const live = new Set(told.map(({ callId }) => callId));
       return {
         partial,
         tools: [
           ...told.map(({ callId, name }) => ({ callId, name, output: printedBy(callId), calls: callsOf(callId) })),
           // One that goes on after a restart, before the engine does.
           ...[...running.keys()]
-            .filter((callId) => !known.has(callId))
+            .filter((callId) => !live.has(callId))
             .map((callId) => ({ callId, name: SCRIPT_TOOL, output: printedBy(callId), calls: callsOf(callId) })),
         ],
       };
@@ -395,12 +377,16 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
       const record = yield* ask(journal.find(id));
       yield* ask(journal.forget(id));
       running.delete(callId);
-      return record === undefined
-        ? undefined
-        : {
-            calls: shownCalls(callId, progressOf(record), false),
-            emitted: toldIn(record.made),
-          };
+      if (record === undefined) {
+        return undefined;
+      }
+      const hiding = makeHiding(known.hide);
+      hiding.learn(record.made);
+      return {
+        calls: shownCalls(callId, progressOf(record), false, hiding),
+        emitted: toldIn(record.made, hiding),
+        preview: (output: string) => Excerpt.counted(hiding.text(output), 4000),
+      };
     }),
   };
 });

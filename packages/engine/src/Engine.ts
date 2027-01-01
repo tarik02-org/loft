@@ -305,11 +305,6 @@ export interface Engine {
   /** What can be set of this engine alone, for a form that asks for it. */
   readonly options: Schema.Codec<EngineOptions>;
   /**
-   * The names of options that it still reads, and that nobody is offered any more: a profile from before may have them,
-   * and keeps its meaning.
-   */
-  readonly formerOptions?: ReadonlyArray<string>;
-  /**
    * Which of the levels of a model it can have it work at, where that is not all of them: by the provider's name for the
    * model. People are offered no other on this engine.
    */

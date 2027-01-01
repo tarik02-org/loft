@@ -42,7 +42,7 @@ const rowOf = (name: string) =>
 const reads = () => document.querySelector<HTMLElement>("[role=dialog] [role=switch]");
 
 it("shows whom Loft reads Slack as, and has the person say whether that is for direct chats too", async () => {
-  window.history.pushState(null, "", "/?settings=slack-account");
+  window.history.pushState(null, "", "/connections?section=slack-account");
   await app.until("the account", () => rowOf("Harbour").includes("mira"));
   expect(rowOf("Harbour")).not.toContain("direct chats");
 

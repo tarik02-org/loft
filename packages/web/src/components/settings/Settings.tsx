@@ -17,22 +17,11 @@ import { offerOf } from "@loft/client/commands/offers";
 import { useZones } from "@loft/client/queries/lists";
 import { ProjectDialogs } from "#/components/projects/ProjectDialogs.tsx";
 import { elsewhere } from "#/components/settings/elsewhere.ts";
-import { FirstConnected } from "#/components/settings/connections/FirstConnected.tsx";
-import { RowElsewhere } from "#/components/settings/RowElsewhere.tsx";
 import { ZoneHereContext } from "@loft/plugin/host/zoneHere";
 import { KEEPS_SCROLL } from "@loft/ui/pages";
 import { bringKeyboard } from "@loft/ui/standIn";
 import { bringsKeyboard } from "@loft/ui/useIsPhone";
-import {
-  ALL_CONNECTIONS,
-  allPages,
-  hasPlaces,
-  isSameEverywhere,
-  ofPhone,
-  pageFor,
-  TO_COME,
-  settingsPages,
-} from "#/components/settings/pages.ts";
+import { hasPlaces, isSameEverywhere, ofPhone, pageFor, TO_COME, settingsPages } from "#/components/settings/pages.ts";
 import {
   ALL_SETTINGS,
   EVERYWHERE,
@@ -85,7 +74,7 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
   }, [contributed, infos]);
   const found = pageFor(pages, section, row);
   const isToCome = found.isInstead === true && !arePluginsHere;
-  const { page, row: shownRow, isFormer } = isToCome ? TO_COME : found;
+  const { page, row: shownRow } = isToCome ? TO_COME : found;
   // One that was removed is none any more, and what is the same everywhere is shown there.
   const chosen = useChosenPlace(place)?.id;
   return (
@@ -96,14 +85,9 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
       onClose={onClose}
       groups={pages.groups}
       page={page}
-      searchedPages={[...allPages(pages), ...elsewhere(contributed)]}
+      searchedPages={[...pages.pages, ...elsewhere(contributed)]}
       current={isToCome ? section : (page.under?.name ?? page.name)}
-    >
-      {section === ALL_CONNECTIONS && shownRow === undefined && (
-        <FirstConnected of={page.name} pages={pages.connections} />
-      )}
-      {isFormer && shownRow !== undefined && <RowElsewhere of={page.name} row={shownRow} />}
-    </SettingsWindow>
+    />
   );
 }
 
@@ -114,7 +98,6 @@ interface WindowProps extends SettingsModalProps {
   readonly searchedPages: ReadonlyArray<Page>;
   readonly project?: Project;
   readonly actions?: ReactNode;
-  readonly children?: ReactNode;
 }
 
 export function SettingsWindow({
@@ -128,7 +111,6 @@ export function SettingsWindow({
   searchedPages,
   project,
   actions,
-  children,
 }: WindowProps) {
   const { open, onClosed } = useDialogPresence();
   const shownPlace = isSameEverywhere(page, shownRow) ? undefined : chosen;
@@ -274,7 +256,6 @@ export function SettingsWindow({
                       >
                         <div className={PAGE}>
                           <ShownThing value={came}>
-                            {!isSearching && children}
                             <SettingsPages
                               pages={isSearching ? searchedPages : [page]}
                               place={shownPlace}

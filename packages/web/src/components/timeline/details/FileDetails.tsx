@@ -35,7 +35,7 @@ export function FileDetails({ content }: { readonly content: Call }) {
           L{first}-{last}
         </span>
       </div>
-      <div className="max-h-64 cursor-text overflow-auto overscroll-contain rounded-b-md px-2.5 py-1.5">
+      <div className="max-h-64 cursor-text overflow-auto overscroll-y-contain rounded-b-md px-2.5 py-1.5">
         <CodeLines code={code} path={path}>
           {(lines) => (
             <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3" data-find="" data-answer="">

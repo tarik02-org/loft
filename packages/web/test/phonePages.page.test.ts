@@ -56,15 +56,20 @@ it("has above the settings what has no room in the bar, and leads back there", a
   await app.touch("Settings");
   await app.until("the list", () => list() !== null);
   const links = [...(list()?.querySelectorAll("a") ?? [])].map(({ textContent }) => textContent);
-  expect(links.slice(0, 6)).toEqual(["Projects", "Environments", "Sandboxes", "Usage", "Problems", "General"]);
+  expect(links.slice(0, 7)).toEqual([
+    "Projects",
+    "Environments",
+    "Connections",
+    "Sandboxes",
+    "Usage",
+    "Problems",
+    "General",
+  ]);
   await app.touch("Usage");
   await app.until("the page", () => heading() === "Usage" && document.querySelector("[role=dialog]") === null);
   expect(at()).toBe("/pages/usage");
   await app.touch("Back");
   await app.until("the list again", () => list() !== null);
-  // What was a page of the settings once.
-  window.history.pushState(null, "", "/threads?settings=usage");
-  await app.until("the page by its old link", () => at() === "/pages/usage" && heading() === "Usage");
 });
 
 const hold = async (within: string, name: string) => {
@@ -78,7 +83,7 @@ const hold = async (within: string, name: string) => {
 const nameOf = (one: Element) => one.getAttribute("aria-label") ?? one.textContent;
 const IN_LIST = "[role=dialog] nav[aria-label=Settings]";
 const inBar = () => [...document.querySelectorAll(`${IN_LIST} nav button`)].map(nameOf);
-const above = () => [...(list()?.querySelectorAll("a") ?? [])].map(nameOf).slice(0, 5);
+const above = () => [...(list()?.querySelectorAll("a") ?? [])].map(nameOf).slice(0, 6);
 
 const sheet = () => [...document.querySelectorAll("[role=dialog]")].at(-1)?.textContent ?? "";
 /** In the sheet that lies over the settings. */
@@ -104,7 +109,7 @@ it("has the menu of a page that is held arrange them, also those that are hidden
   await hold(IN_LIST, "Usage");
   await choose("Hidden");
   await app.until("no usage", () => !above().includes("Usage"));
-  expect(above()).toEqual(["Environments", "Projects", "Sandboxes", "Problems", "General"]);
+  expect(above()).toEqual(["Environments", "Projects", "Connections", "Sandboxes", "Problems", "General"]);
   await hold(`${IN_LIST} nav`, "Pull requests");
   await choose("Move down");
   await app.until("another first one", () => inBar()[1] === "Issues");
@@ -126,7 +131,7 @@ it("has the menu of a page that is held arrange them, also those that are hidden
   await choose("Reset the pages");
   await app.until("all again", () => inBar().length === 4 && above().includes("Usage"));
   expect(inBar()).toEqual(["Threads", "Pull requests", "Issues", "Settings"]);
-  expect(above()).toEqual(["Projects", "Environments", "Sandboxes", "Usage", "Problems"]);
+  expect(above()).toEqual(["Projects", "Environments", "Connections", "Sandboxes", "Usage", "Problems"]);
   // Nothing is there to be brought back.
   await hold(`${IN_LIST} nav`, "Settings");
   expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1);
@@ -135,7 +140,11 @@ it("has the menu of a page that is held arrange them, also those that are hidden
 
 it("goes from a project’s Work link to its sections and shows its menu in a sheet", async () => {
   app.fork("tides");
-  window.history.pushState(null, "", "/projects/project%20of%20tides/about");
+  window.history.pushState(
+    null,
+    "",
+    "/projects/project%20of%20tides?projectSettings=project%20of%20tides&projectPage=events",
+  );
   await app.until(
     "the project",
     () => document.querySelector("[role=dialog]")?.getAttribute("aria-label") === "Project settings: tides",

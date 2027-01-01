@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import * as ErrorText from "@loft/utils/ErrorText";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
@@ -7,7 +8,7 @@ import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import type { EngineMissing } from "../engines/EngineSessions.ts";
 import { Subscriptions } from "../events/Subscriptions.ts";
 import { History } from "../history/History.ts";
-import { beginsTurn } from "../history/ThreadInbox.ts";
+import { beginsTurn, pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
 import { LiveThreads } from "./LiveThreads.ts";
@@ -19,6 +20,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
   const subagents = yield* Subagents;
   const subscriptions = yield* Subscriptions;
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const events = yield* ThreadEvents;
   const history = yield* History;
   const { hide } = yield* KnownSecrets;
@@ -33,7 +35,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
     if (state === "failed") {
       yield* history.giveUp(id);
     }
-    const thread = yield* Effect.orDie(threads.get(id));
+    const thread = yield* Effect.orDie(threads.meta(id));
     const hasFailed = state === "failed";
     if (yield* subagents.report(thread, hasFailed)) {
       yield* subscriptions.ended(thread, hasFailed);
@@ -44,9 +46,9 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
    * them, or take too long.
    */
   const reportWaiting = Effect.gen(function* () {
-    const waiting = yield* threads.unanswered();
+    const waiting = yield* ask(inbox.unanswered());
     for (const id of new Set(waiting.map(({ threadId }) => threadId))) {
-      const thread = Option.getOrUndefined(yield* Effect.option(threads.get(id)));
+      const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
       if (thread !== undefined && thread.state !== "running" && thread.queuedAt === undefined) {
         yield* report(id, thread.state);
       }
@@ -68,7 +70,7 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (isWorking: (id: T
     if (isWorking(id)) {
       return true;
     }
-    if ((yield* threads.pending(id)).some(beginsTurn)) {
+    if ((yield* pending(inbox, id)).some(beginsTurn)) {
       return false;
     }
     yield* report(id, state);

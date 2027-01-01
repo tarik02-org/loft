@@ -75,11 +75,13 @@ Loft then changes three at a time, also when you leave the page. **Stop** keeps 
 
 After [signing in from your computer](your-computer.md#the-program-loft), `loft ssh nimbus` opens a shell in the environment `nimbus`, even in one without an SSH server.
 
-**Open in an editor…**, at files, folders and environments, opens VS Code, Cursor or Zed on your computer. The first time, you choose the editor, and Loft shows the two commands that set this up.
+**Open in an editor…**, at files, folders and environments, opens VS Code, Cursor or Zed on your computer, or gives an **SSH** command to copy for your own terminal. The first time, you choose the editor, and Loft shows the setup commands.
+
+In a sandbox's menu, **Terminal** opens a terminal tab for that sandbox directly in Loft, waking it if asleep.
 
 ## SSH hosts
 
-Servers that you only look after belong in **Settings → SSH**: a router, or a production machine. Loft installs nothing on them. You get a terminal and their files, through one or more jump hosts if needed, and can paste your `~/.ssh/config` to add them.
+Servers that you only look after belong in **Connections → SSH**: a router, or a production machine. Loft installs nothing on them. You get a terminal and their files, through one or more jump hosts if needed, and can paste your `~/.ssh/config` to add them.
 
 By default, agents can read there, and ask before every command and change. **Permissions…**, in the menu of a group, sets that for all its hosts at once.
 

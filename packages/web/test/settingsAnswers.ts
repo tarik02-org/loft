@@ -352,6 +352,7 @@ export const known = [
       isOverSigned: true,
     },
     isDeveloperMode: false,
+    canHardRestart: false,
   }),
   answered("storages.list", KEYS.storages, [
     {

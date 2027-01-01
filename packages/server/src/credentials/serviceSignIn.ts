@@ -22,7 +22,8 @@ import { isBy, OAuthApps } from "./OAuthApps.ts";
 import { invalid } from "./serviceDirectory.ts";
 import type { ServiceDirectory } from "./serviceDirectory.ts";
 import type { SignInApps } from "./signInApps.ts";
-import { makeStartedSignIns } from "./startedSignIns.ts";
+import { makeStartedSignInsWith } from "./startedSignIns.ts";
+import type { SignInQueries } from "./startedSignIns.ts";
 import { askForTokens } from "./tokenEndpoint.ts";
 import type { OAuthValue } from "./value.ts";
 import { loginOf, openedBy, urlAt } from "./whoIs.ts";
@@ -34,8 +35,7 @@ const Started = Schema.fromJsonString(
     clientId: Schema.String,
     redirectUrl: Schema.String,
     verifier: Schema.RedactedFromValue(Schema.String),
-    /** What was asked for; the version before did not write it down. */
-    scopes: Schema.optionalKey(Schema.Array(Schema.String)),
+    scopes: Schema.Array(Schema.String),
   }),
 );
 const encodeStarted = Schema.encodeEffect(Started);
@@ -45,19 +45,25 @@ interface Parts {
   readonly directory: ServiceDirectory;
   readonly apps: SignInApps;
   readonly placement: ConnectionPlacement;
+  readonly signIns: SignInQueries;
 }
 
 type SignIn = (typeof Started)["Type"];
 
 /** Signing in on the page of a service: what is asked for there, and what is made of what comes back with the browser. */
-export const makeServiceSignIn = Effect.fn("makeServiceSignIn")(function* ({ directory, apps, placement }: Parts) {
+export const makeServiceSignIn = Effect.fn("makeServiceSignIn")(function* ({
+  directory,
+  apps,
+  placement,
+  signIns,
+}: Parts) {
   const http = yield* HttpClient.HttpClient;
   const credentials = yield* Credentials;
   const stored = yield* OAuthApps;
   const uses = yield* CredentialUses;
   const digest = yield* Digest.Digest;
   const random = yield* SecureRandom.SecureRandom;
-  const started = yield* makeStartedSignIns();
+  const started = yield* makeStartedSignInsWith(signIns);
   const secret = Effect.provideService(newSecret, SecureRandom.SecureRandom, random);
 
   /**
@@ -110,7 +116,7 @@ export const makeServiceSignIn = Effect.fn("makeServiceSignIn")(function* ({ dir
 
   const exchange = Effect.fnUntraced(function* (
     { authorize: _authorize, ...method }: OAuthMethod,
-    { input, clientId, redirectUrl, verifier, scopes = method.scopes }: SignIn,
+    { input, clientId, redirectUrl, verifier, scopes }: SignIn,
     callback: URLSearchParams,
   ) {
     const { service, address } = input;

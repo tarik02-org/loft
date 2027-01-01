@@ -6,6 +6,8 @@ How Loft reaches the places where agents work, and who keeps a sandbox awake.
 
 Loft puts Pi's daemon, `pi-env`, on every environment. On a server it is where Pi keeps its tools, and in a sandbox in `~/.local/share/loft`. It does files, commands and terminals, and nothing else. It is started by Loft, over SSH or whatever the environment offers, and has no port, no key and no idea of agents.
 
+**`--token` is a delimiter, not a credential.** Pi's daemon prints `PI-ENV <token>` once so its client can skip what a login shell printed before it. Only SSH needs a random delimiter. On a stream of its own (a sandbox, Loft Link, a local daemon or `pi-env http`), the client uses the public `0` instead. The pnpm patch changes the client, not the daemon or how Loft Link signs in.
+
 **Commands outlive the connection.** The daemon holds them, and Loft finds them again after a restart. That's why a command continues through an update of Loft.
 
 The services above it, for files, terminals, programs and ports, are the same for all kinds: SSH, Loft Link, a sandbox, or Loft's own machine. Only `EnvironmentConnections` knows the difference.

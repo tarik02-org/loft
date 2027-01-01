@@ -18,7 +18,6 @@ import type { Emitted } from "../../../src/scripts/scriptCalls.ts";
 import { ScriptJournal } from "../../../src/scripts/ScriptJournal.ts";
 import { scriptJournalTest } from "../../../src/scripts/ScriptJournalTest.ts";
 import { makeScripts } from "../../../src/scripts/Scripts.ts";
-import { makeTextMask } from "../../../src/secrets/mask.ts";
 import { losable } from "../loft/losable.ts";
 
 /** What a script does to the world. Each work goes on until it is let go. */
@@ -78,7 +77,6 @@ export const makeScriptsHere = Effect.gen(function* () {
     yield* Layer.build(Layer.mergeAll(scriptJournalTest(new Set([threadId])), QuickJsVmLive, WithoutDatabase)),
   );
   const handed: Array<Emitted> = [];
-  const hidden: Array<string> = [];
 
   /** `isLeft`: the agent has gone on without the script, and so is handed what that gives out. */
   const server = Effect.fnUntraced(function* ({
@@ -104,8 +102,6 @@ export const makeScriptsHere = Effect.gen(function* () {
           return isLeft;
         }),
       handedOut: Effect.void,
-      maskOf: makeTextMask,
-      hideOutputs: (_callId, hide) => Effect.sync(() => void hidden.push(hide("pearl"))),
     }).pipe(Effect.provideContext(context));
     return {
       callsOf: (callId = "call") => scripts.callsOf(CallId.make(callId)),
@@ -138,7 +134,7 @@ export const makeScriptsHere = Effect.gen(function* () {
       }),
     };
   });
-  return { ...world, threadId, server, handed, hidden, journal: Context.get(context, ScriptJournal) };
+  return { ...world, threadId, server, handed, journal: Context.get(context, ScriptJournal) };
 });
 
 /** What the agent is told in the end, and whether that is an error. */

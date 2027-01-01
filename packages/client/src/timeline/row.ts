@@ -56,6 +56,7 @@ export interface Work {
         /** Which one of the item's calls it is. */
         readonly index?: number;
         readonly result: ToolResult | undefined;
+        readonly sgr?: ToolResult["sgr"];
         readonly callLink?: ToolResult["callLink"];
         /** The item that has the result. */
         readonly answer?: Thread.ItemHead | undefined;

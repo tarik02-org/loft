@@ -23,7 +23,7 @@ const FIRST = "when is it high at the pier";
 
 const begin = Effect.fnUntraced(function* (model: Chosen) {
   const threads = yield* Threads;
-  const made = yield* threads.start({
+  const made = yield* threads.start("user", {
     place: { parentId: null, environmentIds: [] },
     model,
     effort: null,

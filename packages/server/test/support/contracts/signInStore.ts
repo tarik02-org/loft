@@ -5,8 +5,7 @@ import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
-import { SignInStore } from "../../../src/credentials/SignInStore.ts";
-import type { AddedSignIn } from "../../../src/credentials/SignInStore.ts";
+import type { AddedSignIn, SignInQueries } from "../../../src/credentials/startedSignIns.ts";
 
 export class SignInGround extends Context.Service<
   SignInGround,
@@ -17,6 +16,7 @@ export class SignInGround extends Context.Service<
 >()("@loft/server/test/SignInGround") {}
 
 let made = 0;
+
 /** One that no other test has. */
 export const signInTo = (mcpServer: McpServerName | null, more: Partial<AddedSignIn> = {}): AddedSignIn => {
   made += 1;
@@ -31,11 +31,14 @@ export const signInTo = (mcpServer: McpServerName | null, more: Partial<AddedSig
 };
 
 /** What a store of started sign-ins promises, wherever it keeps them. */
-export const signInStoreContract = <E>(where: Layer.Layer<SignInStore | SignInGround, E>) => {
+export const signInStoreContract = <E, R>(
+  where: Layer.Layer<SignInGround | R, E>,
+  signIns: Effect.Effect<SignInQueries, never, R>,
+) => {
   layer(where)("a store of started sign-ins", (it) => {
     it.effect("gives one to who holds it, once, and only as what it was started for", () =>
       Effect.gen(function* () {
-        const [store, ground] = [yield* SignInStore, yield* SignInGround];
+        const [store, ground] = [yield* signIns, yield* SignInGround];
         const name = yield* ground.server;
         const [server, service] = [signInTo(name), signInTo(null)];
         yield* store.add(server);
@@ -61,7 +64,7 @@ export const signInStoreContract = <E>(where: Layer.Layer<SignInStore | SignInGr
 
     it.effect("tells anybody but its holder that it was begun, and by what", () =>
       Effect.gen(function* () {
-        const store = yield* SignInStore;
+        const store = yield* signIns;
         const [shell, browser] = [signInTo(null, { isFromShell: true }), signInTo(null)];
         yield* store.add(shell);
         yield* store.add(browser);
@@ -79,7 +82,7 @@ export const signInStoreContract = <E>(where: Layer.Layer<SignInStore | SignInGr
 
     it.effect("has one for an hour", () =>
       Effect.gen(function* () {
-        const store = yield* SignInStore;
+        const store = yield* signIns;
         const one = signInTo(null);
         yield* store.add(one);
         yield* TestClock.adjust("59 minutes");

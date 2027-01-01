@@ -6,7 +6,7 @@
  * beginnings would read the rest of a long text.
  */
 const SHAPES: ReadonlyArray<readonly [what: string, shape: RegExp]> = [
-  ["a private key", /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/],
+  ["a private key", /-----BEGIN ((?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?)-----[\s\S]*?(?:-----END \1-----|$)/],
   ["an age key", /\bAGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]{50,}/i],
   ["a token of GitHub", /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})/],
   ["a token of GitLab", /\bgl(?:pat|dt|rt|cbt|ptt|ft|soat|oas|agent|imt)-[A-Za-z0-9_-]{20,}/],

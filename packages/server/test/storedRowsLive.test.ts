@@ -17,8 +17,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { StorageStore } from "../src/blobs/StorageStore.ts";
 import { makeStorageStore, StorageStoreLive } from "../src/blobs/StorageStoreLive.ts";
 import { StoredFileId } from "../src/files/StoredFiles.ts";
-import { StoredFileStore } from "../src/files/StoredFileStore.ts";
-import { StoredFileStoreLive } from "../src/files/StoredFileStoreLive.ts";
+import { makeStoredFileQueries } from "../src/files/StoredFilesLive.ts";
 import { UploadStoreLive } from "../src/files/UploadStoreLive.ts";
 import { atOnce } from "./support/atOnce.ts";
 import {
@@ -81,8 +80,8 @@ const Ground = Layer.effect(
             WITH environment AS (
               INSERT INTO environments (name, target) VALUES (${name}, '{"_tag":"Made","templateId":"t"}') RETURNING id
             )
-            INSERT INTO machines (environment_id, spec, kept, archive, since, last_active_at, created_at)
-            SELECT id, '{}', true, ${archive === null ? null : JSON.stringify(archive)}::text::jsonb, ${time}, ${time}, ${time} FROM environment
+            INSERT INTO machines (environment_id, spec, from_template, kept, archive, since, last_active_at, created_at)
+            SELECT id, '{}', '{}', true, ${archive === null ? null : JSON.stringify(archive)}::text::jsonb, ${time}, ${time}, ${time} FROM environment
             RETURNING environment_id::text AS id
           `.pipe(
             asEnvironments,
@@ -104,19 +103,19 @@ const Ground = Layer.effect(
     };
   }),
 );
-const Stored = Layer.mergeAll(StorageStoreLive, StoredFileStoreLive, UploadStoreLive, Ground).pipe(
+const Stored = Layer.mergeAll(StorageStoreLive, UploadStoreLive, Ground).pipe(
   Layer.provideMerge(Layer.merge(MigratedDatabase, NodeCrypto.layer)),
 );
 
-storedRowsContract(Stored);
+storedRowsContract(Stored, makeStoredFileQueries());
 
 layer(Stored)("the tables of files and storages", (it) => {
   it.effect("settle one of two equal files that are whole at the same moment", () =>
     Effect.gen(function* () {
-      const files = yield* StoredFileStore;
+      const files = yield* makeStoredFileQueries();
       const storage = yield* storageHere;
       const print = crypto.randomUUID();
-      const [one, two] = [yield* begunIn(storage), yield* begunIn(storage)];
+      const [one, two] = [yield* begunIn(files, storage), yield* begunIn(files, storage)];
       const settled = yield* Effect.all([files.settle(one, print), files.settle(two, print)], { concurrency: 2 });
       expect(settled.filter(Boolean)).toHaveLength(1);
     }),
@@ -124,9 +123,9 @@ layer(Stored)("the tables of files and storages", (it) => {
 
   it.effect("keep a file as it is for who takes its copy away, so that nobody notes another one meanwhile", () =>
     Effect.gen(function* () {
-      const [files, sql] = [yield* StoredFileStore, yield* SqlClient.SqlClient];
+      const [files, sql] = [yield* makeStoredFileQueries(), yield* SqlClient.SqlClient];
       const [from, to] = [yield* storageHere, yield* storageHere];
-      const id = yield* wholeIn(from);
+      const id = yield* wholeIn(files, from);
       yield* files.mark(id, { from, to });
       // Whoever takes it away has not written anything by then: it waits for the storage.
       const [held, isMarked] = yield* atOnce(files.held(id), files.mark(id, { from, to }), "stored_files").pipe(
@@ -138,23 +137,28 @@ layer(Stored)("the tables of files and storages", (it) => {
 
   it.effect("end a run that was held too long ago", () =>
     Effect.gen(function* () {
-      const [store, sql] = [yield* StorageStore, yield* SqlClient.SqlClient];
+      const [store, files, sql] = [yield* StorageStore, yield* makeStoredFileQueries(), yield* SqlClient.SqlClient];
       const [from, to] = [yield* storageHere, yield* storageHere];
       const run = yield* runningTo(from, to);
-      const id = yield* wholeIn(from);
-      yield* (yield* StoredFileStore).mark(id, { from, to });
+      const id = yield* wholeIn(files, from);
+      yield* files.mark(id, { from, to });
       yield* sql`UPDATE storages SET held_until = ${databaseNow} - interval '1 second' WHERE id = ${uuid(from)}`;
       expect(yield* store.renew(run)).toBe(false);
-      expect(yield* (yield* StoredFileStore).moveTo(id, run, false)).toBe("NoMore");
+      expect(yield* files.moveTo(id, run, false)).toBe("NoMore");
     }).pipe(Effect.scoped),
   );
 
   it.effect("know the conversation of a file that was sent in it, or that a call showed there", () =>
     Effect.gen(function* () {
       const time = yield* now;
-      const [store, ground, sql] = [yield* StorageStore, yield* StoredGround, yield* SqlClient.SqlClient];
+      const [store, files, ground, sql] = [
+        yield* StorageStore,
+        yield* makeStoredFileQueries(),
+        yield* StoredGround,
+        yield* SqlClient.SqlClient,
+      ];
       const storage = yield* storageHere;
-      const [sent, seen] = [yield* wholeIn(storage), yield* wholeIn(storage)];
+      const [sent, seen] = [yield* wholeIn(files, storage), yield* wholeIn(files, storage)];
       const [sentId, seenId] = [yield* ground.attachment("sent.txt", sent), yield* ground.attachment("seen.png", seen)];
       const { id, projectId } = yield* threadCalled("Tides");
       yield* sql`UPDATE attachments SET project_id = ${projectId} WHERE id = ${uuid(sentId)}`;

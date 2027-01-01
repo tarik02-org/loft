@@ -45,7 +45,7 @@ function Value({ value }: { readonly value: Said }) {
 
 /** What a file says of itself, above its text. */
 export const FrontmatterTable = ({ entries }: FrontmatterTableProps) => (
-  <div data-find="" className="mb-6 overflow-x-auto overflow-y-hidden rounded-lg border text-sm">
+  <div data-find="" className="mb-6 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-lg border text-sm">
     <table className="w-full border-collapse">
       <tbody>
         {entries.map(({ key, line, value }) => (

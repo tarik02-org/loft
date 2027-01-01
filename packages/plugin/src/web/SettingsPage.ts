@@ -38,7 +38,7 @@ export interface SettingsPage {
   readonly body: ComponentType;
 }
 
-/** The groups that pages of the settings stand in, beside the connections. */
+/** The groups that pages of the settings stand in. */
 export type SettingsGroup = "app" | "agents" | "access" | "loft";
 
 /**

@@ -102,13 +102,8 @@ it.live("tells of a project that nobody has touched for a month only what it has
         count: 3,
         lastAt: NOW - 35 * DAY,
         leadsTo: first,
-        namesake: null,
       });
       expect(olderIn(over)).toMatchObject({ count: 1, leadsTo: null });
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`UPDATE projects SET name = 'Tides' WHERE id = ${old}::uuid`;
-      // It is called as all of them, and the first that is open comes before one that was closed.
-      expect((yield* seen).olderIn(old)?.namesake).toBe(first);
       const all = yield* Effect.flatMap(ThreadStore, (store) => store.ofProject(old));
       expect(all.toSorted()).toEqual([closed, first, second].toSorted());
     }),

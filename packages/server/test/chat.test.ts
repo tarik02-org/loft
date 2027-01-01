@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask as askStore } from "@loft/database/Store";
 import { CallId } from "@loft/domain/CallId";
 import { stays, waitForSome, waitUntil } from "@loft/domain/testing/waiting";
 import type { ThreadId } from "@loft/domain/Thread";
@@ -21,6 +22,8 @@ import { Equipment } from "../src/equipment/Equipment.ts";
 import { History } from "../src/history/History.ts";
 import { MarkStore } from "../src/history/MarkStore.ts";
 import { MarkStoreLive } from "../src/history/MarkStoreLive.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Ceilings } from "../src/threads/Ceilings.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -32,7 +35,7 @@ import { askedBy, environment, say, start, thread, zone } from "./support/loft/a
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { call, resultOf, utf8 } from "./support/plain.ts";
-import { linkTo } from "./support/threads.ts";
+import { itemsOf, lastPosition, linkTo } from "./support/threads.ts";
 
 // The main ways through the chat with all of Loft: that a mention gets its answer, and what Loft itself holds, which are
 // rights of whoever asks, what a link brings in, and whose turn a note is. All else is in `plugins/chat/test`.
@@ -63,7 +66,7 @@ const below = (channel: ChatThread.ChatThread, messageId: string) =>
     .pipe(Effect.andThen(Effect.sync(() => ChatThread.make("quay", `${channel.id}/${messageId}`))));
 const threadsNamed = (words: string) =>
   Effect.map(
-    Effect.flatMap(Threads, ({ list }) => list),
+    Effect.flatMap(ThreadStore, ({ list }) => askStore(list)),
     (all) => all.filter(({ title }) => title.includes(words)),
   );
 
@@ -79,7 +82,7 @@ const mention = Effect.fnUntraced(function* (text: string, name?: string) {
 });
 
 const notesIn = (id: ThreadId) =>
-  Effect.flatMap(Threads, ({ itemsAfter }) =>
+  Effect.flatMap(History, ({ itemsAfter }) =>
     Effect.map(itemsAfter(id, 0), (items) =>
       items.flatMap(({ content }) => (content._tag === "User" && content.note !== undefined ? [content.note] : [])),
     ),
@@ -103,7 +106,7 @@ const tells = Effect.fnUntraced(function* (id: ThreadId, message: string) {
 const handOn = (place: string, title: string) => `! chat__hand_on ${JSON.stringify({ place, title })}`;
 
 const heardIn = (id: ThreadId) =>
-  Effect.flatMap(Threads, ({ itemsAfter }) =>
+  Effect.flatMap(History, ({ itemsAfter }) =>
     Effect.map(itemsAfter(id, 0), (items) =>
       items.flatMap(({ content }) => (content._tag === "User" ? [content] : [])),
     ),
@@ -148,6 +151,35 @@ layer(
         const said = (yield* heardIn(own.id)).map(({ text }) => text);
         expect(first?.text).toBe("A quiet night");
         expect(said).toContain("Was the crane at rest?");
+      }),
+    ),
+  );
+
+  it.effect("forwards a one-word direct message but cannot move it against project policy", () =>
+    onServer(
+      Effect.gen(function* () {
+        yield* link;
+        yield* quay.says(direct, "Так");
+        yield* answered(direct, "Так");
+        const { threadId, name } = yield* tiedAt(direct);
+        const { projectId } = yield* rested(threadId);
+        const message = (yield* heardIn(threadId)).find(({ text }) => text === "Так")?.via?.message;
+        yield* projectSays(projectId, ofTool("chat/hand_on", "never"));
+        const move = call("chat__hand_on", { place: name, message, title: "Harbour chart" });
+        const refused = resultOf(yield* say(threadId, move));
+        yield* projectSays(projectId);
+        expect(refused?.text).toContain("do not allow this (chat.hand-on");
+
+        const other = yield* thread();
+        // The demo call itself must not be a second match.
+        const tell = call("tell_thread", { thread: linkTo(other.id), message: "Look", forward: ["Так"], wait: false });
+        const result = resultOf(yield* say(threadId, tell.replace("Так", String.raw`\u0422ак`)));
+        expect(result?.isError).toBe(false);
+        const sent = yield* heardIn(other.id).pipe(
+          Effect.map((all) => all.find(({ from }) => from === "agent")),
+          waitForSome("the forwarded message"),
+        );
+        expect(sent.citations).toMatchObject([{ words: "Так", who: "person" }]);
       }),
     ),
   );
@@ -199,7 +231,7 @@ layer(
         yield* quay.says(place, "And the wind");
         yield* answered(place, "And the wind");
         const threads = yield* threadsNamed("Mind the tide");
-        const items = yield* (yield* Threads).itemsAfter((yield* begunBy("Mind the tide")).id, 0);
+        const items = yield* itemsOf((yield* begunBy("Mind the tide")).id);
         const seen = {
           threads: threads.length,
           said: items.flatMap(({ content }) =>
@@ -375,10 +407,10 @@ layer(
 
         /** What comes of it as Anna has the agent call a tool: what is asked is declined. */
         const has = Effect.fnUntraced(function* (tool: string, input: Record<string, unknown>) {
-          const before = (yield* (yield* Threads).itemsAfter(threadId, 0)).at(-1)?.position ?? 0;
+          const before = yield* lastPosition(threadId);
           yield* quay.says(place, call(tool, input), { by: ANNA });
           const asked = yield* Effect.gen(function* () {
-            const items = yield* (yield* Threads).itemsAfter(threadId, before);
+            const items = yield* itemsOf(threadId, before);
             const open = (yield* (yield* Requests).ofThread(threadId)).filter(({ answer }) => answer === null);
             return open.length > 0 || resultOf(items) !== undefined ? open : undefined;
           }).pipe(waitForSome(`what comes of ${tool}`));
@@ -386,7 +418,7 @@ layer(
             Effect.flatMap(Requests, ({ answer }) => answer(id, { _tag: "Declined" })),
           );
           yield* rested(threadId);
-          const result = resultOf(yield* (yield* Threads).itemsAfter(threadId, before));
+          const result = resultOf(yield* itemsOf(threadId, before));
           return {
             asked: asked.flatMap(({ ask }) => (ask._tag === "Approval" ? [ask.action.kind] : [])),
             isError: result?.isError,
@@ -448,9 +480,9 @@ layer(
         const begunBefore = (yield* threadsNamed("A painted dock")).length;
         yield* open === undefined ? Effect.void : requests.answer(open.id, { _tag: "Approved" });
         const own = yield* begunBy("A painted dock");
-        const items = yield* (yield* Threads)
-          .itemsAfter(own.id, 0)
-          .pipe(waitUntil("its first message", (all) => all.some(({ content }) => content._tag === "User")));
+        const items = yield* itemsOf(own.id).pipe(
+          waitUntil("its first message", (all) => all.some(({ content }) => content._tag === "User")),
+        );
         const first = items.find(({ content }) => content._tag === "User")?.content;
         const seen = {
           begunBefore,
@@ -499,9 +531,7 @@ layer(
           });
 
           yield* goesOn("another", BOIL);
-          const refused = yield* Effect.map((yield* Threads).itemsAfter(threadId, 0), resultOf).pipe(
-            waitForSome("what became of the kettle"),
-          );
+          const refused = yield* Effect.map(itemsOf(threadId), resultOf).pipe(waitForSome("what became of the kettle"));
           const message = { place: "loud", message: "The crane is stuck", title: "The crane" };
           yield* goesOn("on", `! chat__hand_on ${JSON.stringify(message)}`);
           const [open] = yield* askedBy(threadId);
@@ -571,9 +601,9 @@ layer(
         yield* unread(1);
         yield* quay.says(place, says("Gulls"), { by: ANNA });
         yield* unread(2);
-        yield* (yield* Threads)
-          .pending(threadId)
-          .pipe(waitUntil("only that of the owner to wait for its turn", (all) => all.length === 1));
+        yield* pending(yield* ThreadInbox, threadId).pipe(
+          waitUntil("only that of the owner to wait for its turn", (all) => all.length === 1),
+        );
         yield* open === undefined ? Effect.void : (yield* Requests).answer(open.id, { _tag: "Approved" });
         yield* answered(place, "Boats");
         yield* isDone;

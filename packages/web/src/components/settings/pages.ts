@@ -1,6 +1,6 @@
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
-import { isPluginPageId, isSettingsPageName, pluginPageId } from "@loft/domain/SettingsPlace";
-import type { SettingsPageId, SettingsPageName } from "@loft/domain/SettingsPlace";
+import { isPluginPageId, pluginPageId } from "@loft/domain/SettingsPlace";
+import type { SettingsPageId } from "@loft/domain/SettingsPlace";
 import { PlaceOptions } from "@loft/plugin/client/PlaceOptions";
 import { Pages } from "@loft/plugin/web/Pages";
 import type { SettingsGroup, SettingsPage, SettingsTopic } from "@loft/plugin/web/SettingsPage";
@@ -51,7 +51,7 @@ export interface PagePart {
   /** What links call it. It may be the name of its page. */
   readonly name: SettingsPageId;
   readonly plugin?: PluginId;
-  readonly page: SettingsPage & Pick<OwnPage, "formerly" | "isByPlace" | "isUsedInZones">;
+  readonly page: SettingsPage & Pick<OwnPage, "isByPlace" | "isUsedInZones">;
 }
 
 export interface Page {
@@ -95,8 +95,6 @@ export const isSameEverywhere = (page: Page, row: string | undefined): boolean =
       part.page.isByPlace !== true && (row === partKey(part.name) || part.page.parts?.some(({ id }) => id === row)),
   );
 
-/** Has a page for each kind of what is connected. */
-const CONNECTIONS: Group<OwnPages> = { title: "Connections", pages: [] };
 /** Has one for each plugin with something of its own to set, below that of all of them. */
 const PLUGINS: Group<OwnPages> = {
   title: "Plugins",
@@ -124,7 +122,6 @@ const GROUPS: ReadonlyArray<Group<OwnPages> & { readonly of?: SettingsGroup }> =
       alone(skillsPage),
     ],
   },
-  CONNECTIONS,
   { title: "Access", of: "access", pages: [zonesPage, permissionsPage, keychainPage].map(alone) },
   PLUGINS,
   {
@@ -141,7 +138,7 @@ export const pageOf = ({ name, title, icon, own }: OwnPages, ofPlugins: Readonly
   parts: [...own.map((page) => ({ name: page.name, page })), ...ofPlugins],
 });
 
-/** A page of the app, made as those of the settings are. `movedTo.ts` has its address. */
+/** A page of the app, made as those of the settings are. */
 export const environments = (contributed: ReadonlyArray<Contributed>): Page =>
   pageOf({
     name: "environments",
@@ -225,12 +222,20 @@ export interface SettingsPages {
   readonly groups: ReadonlyArray<Group>;
   /** Those of the list. */
   readonly pages: ReadonlyArray<Page>;
-  /** Those of what is connected. */
-  readonly connections: ReadonlyArray<Page>;
-  /** Those that one of the list leads to. */
-  readonly under: ReadonlyArray<Page>;
   /** Those of plugins with nothing to set now, which the list has not. All plugins leads to them. */
   readonly bare: ReadonlyArray<Page>;
+}
+
+/** All connection pages (kinds and their individual service pages) for search and command entries. */
+export function connectionPages(contributed: ReadonlyArray<Contributed>): ReadonlyArray<Page> {
+  return KINDS.flatMap((kind) => {
+    const services = servicesFor(kind.for, contributed);
+    if (services.length === 0) {
+      return [];
+    }
+    const page = pageOfKind(kind, services);
+    return services.length === 1 ? [page] : [page].concat(services.map((one) => pageOfService(one, page)));
+  });
 }
 
 /** The pages of the settings, with what plugins have there. `infos` are all plugins there are. */
@@ -249,10 +254,6 @@ export function settingsPages(
   const options = [...new Set(choices.map(({ thing }) => thing.section)), ...choices.map(({ thing }) => thing.part)];
   const known = (page: OwnPage): OwnPage =>
     page === generalPage ? { ...page, parts: [...(page.parts ?? []), ...options] } : page;
-  const connections = KINDS.flatMap((kind) => {
-    const services = servicesFor(kind.for, contributed);
-    return services.length === 0 ? [] : [pageOfKind(kind, services)];
-  });
   const ofPlugins = infos
     .map((info) => {
       const own = added.filter(({ plugin, page }) => plugin === info.id && page.about === "plugin");
@@ -266,34 +267,24 @@ export function settingsPages(
     })
     .toSorted(({ page: one }, { page: other }) => one.title.localeCompare(other.title));
   const listed = ofPlugins.flatMap(({ page, isListed }) => (isListed ? [page] : []));
-  const groups = GROUPS.map((group): Group => {
-    const { title, of, pages } = group;
-    return group === CONNECTIONS
-      ? { title, pages: connections }
-      : {
-          title,
-          pages: [
-            ...pages.map((one) =>
-              pageOf(
-                { ...one, own: one.own.map(known) },
-                added.filter(({ page }) => page.about === one.about),
-              ),
-            ),
-            ...(group === PLUGINS ? listed : []),
-            ...added
-              .filter(({ page }) => page.about === of)
-              .map((part): Page => ({ name: part.name, title: part.page.title, icon: part.page.icon, parts: [part] })),
-          ],
-        };
-  });
+  const groups = GROUPS.map(({ title, of, pages }): Group => ({
+    title,
+    pages: [
+      ...pages.map((one) =>
+        pageOf(
+          { ...one, own: one.own.map(known) },
+          added.filter(({ page }) => page.about === one.about),
+        ),
+      ),
+      ...(title === PLUGINS.title ? listed : []),
+      ...added
+        .filter(({ page }) => page.about === of)
+        .map((part): Page => ({ name: part.name, title: part.page.title, icon: part.page.icon, parts: [part] })),
+    ],
+  }));
   return {
     groups,
     pages: groups.flatMap(({ pages }) => pages),
-    connections,
-    under: connections.flatMap((page) => {
-      const { services = [] } = page;
-      return services.length > 1 ? services.map((one) => pageOfService(one, page)) : [];
-    }),
     bare: ofPlugins.flatMap(({ page, isListed }) =>
       isListed ? [] : [{ ...page, under: { name: "plugins", title: "All plugins" } }],
     ),
@@ -307,29 +298,9 @@ export const ofPhone = ({ groups: all, ...others }: SettingsPages): SettingsPage
   return { ...others, groups, pages: groups.flatMap(({ pages }) => pages) };
 };
 
-/** All of them, each behind the one that leads to it: as one looks through them. */
-export const allPages = ({ pages, under: behind }: SettingsPages): ReadonlyArray<Page> =>
-  pages.flatMap((page) => [page, ...behind.filter(({ under }) => under?.name === page.name)]);
-
-/** What links call the connections as such. */
-export const ALL_CONNECTIONS = "connections";
-
-/** Names of pages that are no more, with the one that has what was on them, or the first of several. */
-const GONE: Readonly<Record<string, SettingsPageName>> = {
-  access: "zones",
-  policies: "permissions",
-  server: "files",
-  chat: "chats",
-  issues: "coding",
-};
-/** Those on which a row may be meant that is on another page by now. */
-const FORMER = new Set([...Object.keys(GONE), ALL_CONNECTIONS, "plugins"]);
-
 interface ShownPage {
   readonly page: Page;
   readonly row: string | undefined;
-  /** Whether the row may be on another page, as links to it are from before the pages were as they are. */
-  readonly isFormer: boolean;
   /** Whether none is called so: it is that of the plugin of this name itself, or only the first one there is. */
   readonly isInstead?: true;
 }
@@ -343,67 +314,37 @@ export const TO_COME: ShownPage = {
     parts: [{ name: "plugins", page: { title: "", icon: PuzzleIcon, body: SettingsOutline } }],
   },
   row: undefined,
-  isFormer: false,
 };
 
-/** Where a name stands within a page: that of a part of it, or of a page that was one. */
-const partCalled = (name: string, pages: ReadonlyArray<Page>) =>
-  pages
-    .flatMap((page) =>
-      page.parts.flatMap((one) => {
-        const row =
-          one.name === name ? partKey(name) : isSettingsPageName(name) ? one.page.formerly?.[name] : undefined;
-        return row === undefined ? [] : [{ page, row }];
-      }),
-    )
-    .at(0);
-
-/** What a link means, also one to what is a part of a page by now, or a page that was one. */
+/** A link to a page or one of its parts, such as the providers on Models. */
 export function pageFor(known: SettingsPages, name: string, row: string | undefined): ShownPage {
-  const all = allPages(known);
+  const all = known.pages;
   const ofPlugin = (id: string) => [...known.pages, ...known.bare].find((page) => page.name === `plugin.${id}`);
   const own = name === "plugins" && row !== undefined ? ofPlugin(row) : undefined;
   if (own !== undefined) {
-    return { page: own, row: undefined, isFormer: false };
+    return { page: own, row: undefined };
   }
-  const called = (wanted: string) =>
-    all.find((page) => page.name === wanted) ??
-    known.connections.find(({ services }) => services?.some((service) => service.name === wanted)) ??
-    // A plugin may have a page for each of its services, and none that is called as itself.
-    all.find(({ services }) => services?.some(({ plugin }) => plugin === wanted));
-  const bare = known.bare.find((page) => page.name === name);
-  // It is there no more, or nobody knows yet which there are.
-  const whole =
-    bare ??
-    called(isPluginPageId(name) ? name : (GONE[name] ?? name)) ??
-    (isPluginPageId(name) ? called("plugins") : undefined);
-  // A plugin may have several services, whose things were all on one page.
-  const isFormer = row !== undefined && (FORMER.has(name) || (whole !== undefined && whole.name !== name));
-  // What was a part of the page that the link names may be a page now.
-  const [, part] = /^page:(.+)$/.exec(row ?? "") ?? [];
-  const partPage = part === undefined || !isFormer ? undefined : called(part);
-  if (partPage !== undefined) {
-    return { page: partPage, row: undefined, isFormer: false };
-  }
-  const partWithin = part === undefined || !isFormer ? undefined : partCalled(part, all);
-  if (partWithin !== undefined) {
-    return { ...partWithin, isFormer: false };
-  }
+  const whole = [...all, ...known.bare].find((page) => page.name === name);
   if (whole !== undefined) {
-    return { page: whole, row, isFormer };
+    return { page: whole, row };
   }
-  const within = partCalled(name, all);
+  const within = all.find((page) => page.parts.some((part) => part.name === name));
   if (within !== undefined) {
-    return { page: within.page, row: row ?? within.row, isFormer: false };
+    return { page: within, row: row ?? partKey(name) };
+  }
+  if (isPluginPageId(name)) {
+    const plugins = all.find((page) => page.name === "plugins");
+    if (plugins !== undefined) {
+      return { page: plugins, row };
+    }
   }
   const itself = ofPlugin(name);
   if (itself !== undefined) {
-    return { page: itself, row, isFormer: false, isInstead: true };
+    return { page: itself, row, isInstead: true };
   }
-  const isConnection = name === ALL_CONNECTIONS || KINDS.some((kind) => kind.name === name);
-  const first = (isConnection ? known.connections[0] : undefined) ?? all[0];
+  const first = all[0];
   if (first === undefined) {
     throw new Error("The settings have no page");
   }
-  return { page: first, row, isFormer: isFormer || (isConnection && row !== undefined), isInstead: true };
+  return { page: first, row, isInstead: true };
 }

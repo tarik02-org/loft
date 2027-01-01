@@ -136,7 +136,6 @@ export const makeModelsHere = Effect.gen(function* () {
 
   const around = Layer.mergeAll(
     WithoutDatabase,
-    profileStoreTest(profileRows),
     Layer.mock(Changes, { server: "here", tell: () => Effect.void }),
     Layer.mock(Providers, {
       variables: [],
@@ -158,6 +157,7 @@ export const makeModelsHere = Effect.gen(function* () {
     }),
     Layer.mock(ThreadStore, {
       get: (id) => (id === THREAD ? threadNow : Effect.undefined),
+      meta: (id) => (id === THREAD ? threadNow : Effect.undefined),
       takePositions: () => Effect.succeed(0),
       choiceOf: () => Effect.sync(() => ({ choice: thread.choice, insteadOf: thread.insteadOf })),
       choose: (_id, choice) =>
@@ -192,7 +192,7 @@ export const makeModelsHere = Effect.gen(function* () {
     Layer.mock(GivenCredentials, { give: () => Effect.succeed([]) }),
   );
   const context = yield* Layer.build(
-    Layer.effect(Profiles, makeProfiles()).pipe(
+    Layer.effect(Profiles, makeProfiles(profileStoreTest(profileRows))).pipe(
       Layer.provideMerge(Layer.effect(Engines, makeEngines())),
       Layer.provideMerge(around),
     ),

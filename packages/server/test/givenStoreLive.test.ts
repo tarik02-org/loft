@@ -9,7 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { GivenStoreLive } from "../src/credentials/GivenStoreLive.ts";
+import { makeGivenQueries } from "../src/credentials/GivenCredentialsLive.ts";
 import { GivenGround, givenStoreContract } from "./support/contracts/givenStore.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 
@@ -43,4 +43,4 @@ const Ground = Layer.effect(
   })),
 );
 
-givenStoreContract(Layer.provideMerge(Layer.merge(GivenStoreLive, Ground), MigratedDatabase));
+givenStoreContract(Layer.provideMerge(Ground, MigratedDatabase), makeGivenQueries());

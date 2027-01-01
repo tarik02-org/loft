@@ -392,10 +392,9 @@ export const repoTools = Tools.addMade(
           output: RunRead,
           run: Effect.fnUntraced(function* ({ repository, account, run: id, untilOver: waits = false }) {
             // Which account it is each time anew: it may be gone from here by then.
-            const look = asking({ repository, account }, (repos, at) => repos.run(at, id));
+            const look = asking({ repository, account }, (repos, at) => repos.run(at, id)).pipe(Effect.retry(FRESH));
             const run = yield* waits
               ? look.pipe(
-                  Effect.retry(FRESH),
                   Effect.retry({
                     ...PATIENCE,
                     while: ({ reason }) => reason === "Unavailable" || reason === "Busy",

@@ -1,0 +1,15 @@
+diff --git a/dist/connection.js b/dist/connection.js
+--- a/dist/connection.js
++++ b/dist/connection.js
+@@ -270,7 +270,10 @@ export class Connection {
+             session.transport?.write(data);
+     }
+     async #start() {
+-        const token = randomBytes(16).toString("hex");
++        // Loft gives the daemon a stream of its own (sandbox, Link, http) or starts it directly.
++        // Only SSH has a shell banner to skip. Keep its unpredictable delimiter.
++        const { command, transport } = this.#options;
++        const token = transport || (Array.isArray(command) && command.length === 1) ? "0" : randomBytes(16).toString("hex");
+         const session = new Session(++this.#sessions, token);
+         let ready = false;
+         let fail = () => { };

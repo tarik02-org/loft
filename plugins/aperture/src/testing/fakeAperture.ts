@@ -66,6 +66,9 @@ export const startAperture = Effect.fnUntraced(function* () {
     if (/^targets\/\d+\/favicon$/.test(route)) {
       return new Response(now.icon.body, { headers: { "content-type": now.icon.type } });
     }
+    if (/^targets\/\d+\/auto-close$/.test(route) && request.method === "PUT") {
+      return new Response(null, { status: 204 });
+    }
     switch (route) {
       case "targets":
         return Response.json(session.tabs.map((tab) => ({ id: `T${tab.tab}`, watched: false, ...tab })));

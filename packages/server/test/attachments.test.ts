@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import { ModelId } from "@loft/domain/Model";
 import type * as Attachment from "@loft/domain/Attachment";
 import * as Effect from "effect/Effect";
@@ -10,10 +11,12 @@ import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
 import { Attachments } from "../src/files/Attachments.ts";
 import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { bytesOf, isSame, MB } from "./support/kits/bytesHere.ts";
 import { makePng } from "./support/kits/png.ts";
 import { attach, attached, environment, say, settled, thread, zone } from "./support/loft/acting.ts";
+import { lastPosition } from "./support/threads.ts";
 import { toldBy } from "./support/toldBy.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { PIXEL, call, resultOf, texts, utf8 } from "./support/plain.ts";
@@ -25,7 +28,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const env = yield* environment((yield* zone).id);
       const files = [yield* attach("pixel.png", PIXEL, "image/png"), yield* attach("notes.txt", utf8("line one"))];
       const { id } = yield* thread([env]);
-      const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(id);
       const message = { source: "user", text: "look", attachmentIds: files.map((file) => file.id) } as const;
       // Who lists the files of the project hears of them.
       expect((yield* toldBy((yield* Threads).enqueue(id, message))).heard).toContain("files");
@@ -97,16 +100,16 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* threads.enqueue(owner.id, { source: "user", text: "", attachmentIds: [file.id] });
       const { id } = yield* thread();
       const read = resultOf(yield* say(id, call("read", { path: "/attachments/secret.txt" })));
-      const before = (yield* threads.list).length;
+      const before = (yield* ask((yield* ThreadStore).list)).length;
       const sent = yield* Effect.flip(
-        threads.start({
+        threads.start("user", {
           place: { parentId: null, environmentIds: [] },
           model: ModelId.make("demo/echo"),
           effort: null,
           message: { text: "take it", attachmentIds: [file.id] },
         }),
       );
-      const count = (yield* threads.list).length - before;
+      const count = (yield* ask((yield* ThreadStore).list)).length - before;
       expect(read).toMatchObject({ isError: true });
       expect(read?.text).not.toContain("for one only");
       expect(sent).toMatchObject({ _tag: "NotFound", entity: "Attachment" });
@@ -167,6 +170,25 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         undefined,
         ["pier.png"],
       ]);
+    }),
+  );
+
+  it.effect("copies a large archive into the workspace and reports the limit for a larger one", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const env = yield* environment((yield* zone).id);
+      const { id, projectId } = yield* thread([env]);
+      const from = { at: env.name, path: `${env.cwd}/archive.zip` };
+      const to = { at: "workspace", path: "/workspace/archive.zip" };
+
+      yield* fs.writeFile(from.path, new Uint8Array(31 * MB));
+      const copied = resultOf(yield* say(id, call("copy", { from, to })));
+      expect(copied).toMatchObject({ isError: false });
+      expect((yield* (yield* WorkspaceFiles).stat(projectId, to.path)).size).toBe(31 * MB);
+
+      yield* fs.truncate(from.path, 100 * MB + 1);
+      const refused = resultOf(yield* say(id, call("copy", { from, to })));
+      expect(refused).toMatchObject({ isError: true, text: expect.stringContaining("up to 100 MB") });
     }),
   );
 

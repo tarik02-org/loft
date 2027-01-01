@@ -22,7 +22,7 @@ const problemOf = (address: string, error: Failed): ApertureProblem => {
     case "Unauthorized":
       return new ApertureProblem({
         reason: "SignIn",
-        detail: `${address} does not take the token. Give it another one in Settings.`,
+        detail: `${address} does not take the token. Give it another one in Connections → Aperture.`,
       });
     case "Forbidden":
       return new ApertureProblem({

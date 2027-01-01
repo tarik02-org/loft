@@ -39,7 +39,7 @@ import { alone, pageOf } from "#/components/settings/pages.ts";
 import { ALL_SETTINGS } from "#/components/frame/SettingsLink.tsx";
 import { Holding } from "#/components/phone/Holding.tsx";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
-import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
+import { useNewProject } from "#/components/projects/useNewProject.ts";
 import { PLACE } from "#/components/settings/SettingsFields.tsx";
 import { PART as APPROVER } from "#/components/permissions/ApproverInstructions.tsx";
 import { PART as UNANSWERED } from "#/components/permissions/UnansweredRow.tsx";
@@ -134,8 +134,8 @@ const environments = [
 ];
 const permissions = [PLACE.level, UNANSWERED, APPROVER];
 
-/** A link from before there were pages, or one to the source of a setting. */
-function sectionOf(row: string, branch: Branch, fromSettings: boolean) {
+/** Where the source of a setting is shown. */
+function sectionOf(row: string, branch: Branch) {
   if (environments.some(({ id }) => id === row)) {
     return "environments";
   }
@@ -151,24 +151,23 @@ function sectionOf(row: string, branch: Branch, fromSettings: boolean) {
   if (row === PARTS.events.id || row === PARTS.threads.id) {
     return "events";
   }
-  return fromSettings || row.startsWith("part:") || row.startsWith("plugin ") ? "agents" : "events";
+  return "agents";
 }
 
 interface ProjectModalProps {
   readonly project: Project.Project;
   readonly section: string | undefined;
   readonly row: string | undefined;
-  readonly fromSettings: boolean;
   readonly onClose: () => void;
 }
-export function ProjectModal({ project, section, row, fromSettings, onClose }: ProjectModalProps) {
+export function ProjectModal({ project, section, row, onClose }: ProjectModalProps) {
   const branch = useBranch(project.id, useNow());
   const openSource = useOpenSource();
   const isPhone = useIsPhone();
   if (branch === undefined) {
     return null;
   }
-  const name = section ?? (row === undefined ? ALL_SETTINGS : sectionOf(row, branch, fromSettings));
+  const name = section ?? (row === undefined ? ALL_SETTINGS : sectionOf(row, branch));
   const page = pages.find((one) => one.name === name) ?? pages[0];
   return (
     <Here value={branch}>
@@ -211,7 +210,7 @@ function PageMenu({ branch, isPhone }: { readonly branch: Branch; readonly isPho
 function Inside({ branch }: { readonly branch: Branch }) {
   const { project, children, done } = branch;
   const now = useNow();
-  const ask = useAsk();
+  const newProject = useNewProject();
   const [showsDone, setShowsDone] = useView(`done ${project.id}`, Schema.Boolean, false);
   const shown = useContext(ShownThing);
   const open = showsDone || everyBranch(done).some((one) => one.project.id === shown.id);
@@ -223,7 +222,7 @@ function Inside({ branch }: { readonly branch: Branch }) {
           size="xs"
           variant="outline"
           onClick={() => {
-            ask({ kind: "new", parentId: project.id });
+            newProject(project.id);
           }}
         >
           <FolderPlusIcon />

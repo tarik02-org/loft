@@ -8,6 +8,7 @@ import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
 import type * as Scope from "effect/Scope";
 
+import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { endingOf, isLeft, LONGEST_SHOWN, TIME_TO_STOP } from "./heldCall.ts";
 import type { HeldCall, HeldExit } from "./heldCall.ts";
@@ -35,6 +36,7 @@ interface Around {
 
 /** Runs the tool of a call, and notes in the call what it prints, what it waits for and what of it is silent. */
 export const makeRunHeld = Effect.gen(function* () {
+  const { hide } = yield* KnownSecrets;
   const stopping = yield* Stopping;
   return Effect.fnUntraced(function* (
     one: HeldCall,
@@ -76,9 +78,9 @@ export const makeRunHeld = Effect.gen(function* () {
             }
           }),
       );
-    const silences =
-      (silence: Tool.Silence) =>
-      <A, E, R>(quiet: Effect.Effect<A, E, R>) =>
+    const silences = (raw: Tool.Silence) => {
+      const silence = { ...raw, command: hide(raw.command), printed: hide(raw.printed) };
+      return <A, E, R>(quiet: Effect.Effect<A, E, R>) =>
         Effect.acquireUseRelease(
           Effect.sync(() => {
             one.silences.set(silence.callId, silence);
@@ -91,6 +93,7 @@ export const makeRunHeld = Effect.gen(function* () {
               changed();
             }),
         );
+    };
     const engineWaits = yield* Tool.CallNeedsEnd;
     // The engine knows of it only for as long as its agent waits for it.
     const needsEnd = Effect.gen(function* () {
@@ -118,7 +121,8 @@ export const makeRunHeld = Effect.gen(function* () {
           one.callLink = target;
           changed();
         },
-        output: (more, unfinished = () => "") => {
+        output: (more, unfinished = () => "", colors) => {
+          one.colors = colors;
           one.unfinished = unfinished;
           one.output = Excerpt.clipEnd(`${one.output}${more}`, LONGEST_SHOWN);
           one.printedInAll += more.length;

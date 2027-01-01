@@ -44,6 +44,7 @@ import { press, useRunOf } from "#/components/plugins/pressed.ts";
 import { usePressOnThread } from "#/components/plugins/usePressOnThread.ts";
 import { projectLink, threadLink } from "#/components/links/appLinks.ts";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
+import { useNewProject } from "#/components/projects/useNewProject.ts";
 import { useDelete } from "#/components/projects/useDelete.ts";
 import { composers } from "@loft/client/message/composers";
 import { addedAt } from "@loft/plugin/host/contributed";
@@ -155,6 +156,7 @@ function useMenuWays(): MenuWays<Icon> {
   const navigate = useNavigate();
   const openProject = useOpenProjectSettings();
   const ask = useAsk();
+  const newProject = useNewProject();
   const entriesOfThread = useEntriesOfThread();
   const setUpOfThread = useSetUpOfThread();
   const entriesOfProject = useEntriesOfProject();
@@ -179,9 +181,7 @@ function useMenuWays(): MenuWays<Icon> {
         search: { settings: undefined, draft: true },
       });
     },
-    newInside: (id) => {
-      ask({ kind: "new", parentId: id });
-    },
+    newInside: newProject,
     openSettings: (id) => {
       unheard(openProject(id));
     },

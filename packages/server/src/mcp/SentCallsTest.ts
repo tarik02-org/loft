@@ -44,8 +44,6 @@ export const SentCallsTest = Layer.sync(SentCalls, () => {
     asked: (call, waiting) =>
       change(is(call), (row) => ({ ...row, state: { isLost: false, round: row.state.round + 1, waiting } })),
     answered: (call, output) => change(is(call), (row) => ({ ...row, output })),
-    hide: (script, hidden) =>
-      change(isOfScript(script), (row) => (row.output === undefined ? row : { ...row, output: hidden(row.output) })),
     outputs: (script) =>
       Effect.sync(
         () =>

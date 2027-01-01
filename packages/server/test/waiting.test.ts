@@ -16,7 +16,7 @@ import { askedBy, environment, leftCall, quiet, say, start, thread, zone } from 
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, untilMade } from "./support/plain.ts";
-import { linkTo } from "./support/threads.ts";
+import { childrenOf, linkTo } from "./support/threads.ts";
 
 const ofSea: Array<PluginWait> = [];
 const sea = ServerPlugin.make({
@@ -84,9 +84,7 @@ layer(LoftTest({ plugins: [sea, kettlePlugin] }), { excludeTestServices: true, t
     Effect.gen(function* () {
       const { id } = yield* thread();
       yield* start(id, call("delegate", { title: "Make tea", task: BOIL }));
-      const [child] = yield* (yield* Threads)
-        .children(id)
-        .pipe(waitUntil("the subagent", (children) => children.length === 1));
+      const [child] = yield* childrenOf(id).pipe(waitUntil("the subagent", (children) => children.length === 1));
       const helper = yield* Effect.fromNullishOr(child);
       yield* askedBy(helper.id);
       yield* start(helper.id, "at five");
@@ -102,7 +100,7 @@ layer(LoftTest({ plugins: [sea, kettlePlugin] }), { excludeTestServices: true, t
     Effect.gen(function* () {
       const { id, began, go, task } = yield* withCommand;
       yield* say(id, call("delegate", { title: "Look at the tests", task }));
-      const [child] = yield* (yield* Threads).children(id);
+      const [child] = yield* childrenOf(id);
       yield* linesIn(began, 1);
       expect(yield* waitsOf(id)).toMatchObject([{ _tag: "Subagent", threadId: child?.id, name: "Look at the tests" }]);
       yield* make(go);

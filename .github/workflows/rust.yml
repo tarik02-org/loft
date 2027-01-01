@@ -5,6 +5,7 @@ on:
     paths: &paths
       - crates/**
       - .github/workflows/rust.yml
+      - .github/actions/setup-sandbox/**
   push:
     branches: [master]
     paths: *paths
@@ -69,10 +70,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/setup-tests
+      # The Linux tests also run Loft against the programs built below.
+      - uses: ./.github/actions/setup
         if: runner.os == 'Linux'
         with:
-          part: rust
+          tools: node npm:pnpm sops
+
+      - uses: ./.github/actions/setup-sandbox
+        if: runner.os == 'Linux'
 
       - uses: ./.github/actions/setup
         if: runner.os != 'Linux'
@@ -103,7 +108,7 @@ jobs:
 
       - name: Test them with Loft
         if: runner.os == 'Linux'
-        run: pnpm exec vp test run packages/server/test/keysInMachines.test.ts plugins/microsandbox/src/server/programClient.test.ts
+        run: pnpm exec vp test run packages/server/test/keysInMachines.test.ts packages/server/src/environments/LocalSandbox.test.ts plugins/microsandbox/src/server/programClient.test.ts
         working-directory: .
         env:
           LOFT_TEST_PROGRAM: ${{ github.workspace }}/crates/target/debug/loft

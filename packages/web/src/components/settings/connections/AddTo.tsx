@@ -40,16 +40,17 @@ interface AddToProps {
   readonly services: ReadonlyArray<Service>;
   /** Whether the page itself has the choices while nothing is connected. */
   readonly hasChoices?: boolean;
+  readonly label?: string;
 }
 
 /** Connects one more of what a page is of. */
-export function AddTo({ services, hasChoices = false }: AddToProps) {
+export function AddTo({ services, hasChoices = false, label = "Add…" }: AddToProps) {
   const [chosen, setChosen] = useState<Chosen>();
   const isBack = useIsBack();
   const words = (
     <>
       <PlusIcon />
-      Add…
+      {label}
     </>
   );
   return (

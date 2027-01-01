@@ -37,7 +37,7 @@ import { migrations } from "./migrations.ts";
 import { makeOnHosts } from "./onHosts.ts";
 import { makeOnServer } from "./onServer.ts";
 import type { OnServerOptions } from "./onServer.ts";
-import { ClaudeOptions, FORMER_OPTIONS } from "./options.ts";
+import { ClaudeOptions } from "./options.ts";
 import { installedProgram, platformHere } from "./processes.ts";
 import { makeProgram } from "./program.ts";
 
@@ -87,7 +87,6 @@ export const makeClaudeEngine = Effect.fn("makeClaudeEngine")(function* ({
       return isThere() ? [PROTOCOL] : [];
     },
     options: ClaudeOptions,
-    formerOptions: FORMER_OPTIONS,
     effortsOf: (model, efforts) => (alwaysThinks(model) ? efforts.filter((level) => level !== "off") : efforts),
     lifetimesOf,
     models: Effect.succeed([]),

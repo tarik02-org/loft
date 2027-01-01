@@ -70,6 +70,7 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
       const of = yield* folders();
       yield* bringProvider(of);
       const { id: zoneId } = yield* zone;
+      yield* template(of, [zoneId]);
       const box = yield* template(of, [zoneId]);
       const parent = yield* projects.make({
         parentId: null,
@@ -120,7 +121,7 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
           name: "Billing",
           settings: { instructions: "Use spaces." },
         });
-        const started = yield* (yield* Threads).start({
+        const started = yield* (yield* Threads).start("user", {
           place: { parentId: billing.id, environmentIds: [] },
           model,
           effort: null,

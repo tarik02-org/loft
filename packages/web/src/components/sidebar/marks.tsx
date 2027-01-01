@@ -11,14 +11,6 @@ import { isFailedWorking, standOf, standWords, whileUnsure } from "@loft/client/
 import type { Stand } from "@loft/client/projects/standing";
 import type { Mark } from "@loft/client/projects/threadList";
 
-export const NeedsYou = ({ className }: { readonly className: string }) => (
-  <CircleQuestionMarkIcon
-    role="img"
-    aria-label={MARK_WORDS.needsYou}
-    className={cn("shrink-0 text-warning", className)}
-  />
-);
-
 const NOTHING: ReadonlyArray<WaitsFor> = [];
 
 interface AwaitsProps {

@@ -39,7 +39,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
             turnOnClaude(api.url),
           ).pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(variables)));
           const threads = yield* Threads;
-          const { id } = yield* threads.start({
+          const { id } = yield* threads.start("user", {
             place: { parentId: null, environmentIds: [] },
             ...CLAUDE,
             effort: null,

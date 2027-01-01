@@ -129,7 +129,7 @@ export function LookDetails({ content }: { readonly content: Call }) {
     }
   }
   return (
-    <div className={cn(MONO, "max-h-80 space-y-1.5 overflow-auto overscroll-contain wrap-anywhere")}>
+    <div className={cn(MONO, "max-h-80 space-y-1.5 overflow-auto overscroll-y-contain wrap-anywhere")}>
       {details() ?? raw}
     </div>
   );

@@ -8,10 +8,11 @@ interface DiffStatProps extends Lines {
   readonly className?: string;
   /** Without columns, for one that stands alone. */
   readonly inline?: boolean;
+  readonly omitZero?: boolean;
 }
 
 /** How many lines came, and how many went. */
-export const DiffStat = ({ added, removed, className, inline = false }: DiffStatProps) => (
+export const DiffStat = ({ added, removed, className, inline = false, omitZero = false }: DiffStatProps) => (
   <span
     role="group"
     aria-label={`${added} additions, ${removed} deletions`}
@@ -22,11 +23,20 @@ export const DiffStat = ({ added, removed, className, inline = false }: DiffStat
       className,
     )}
   >
-    <span aria-hidden className="font-mono text-success-foreground">
-      +{countOf(added)}
-    </span>
-    <span aria-hidden className="font-mono text-destructive-foreground">
-      -{countOf(removed)}
-    </span>
+    {omitZero && added === 0 && removed === 0 && (
+      <span aria-hidden className="font-mono text-faint-foreground">
+        0
+      </span>
+    )}
+    {(!omitZero || added > 0) && (
+      <span aria-hidden className="font-mono text-success-foreground">
+        +{countOf(added)}
+      </span>
+    )}
+    {(!omitZero || removed > 0) && (
+      <span aria-hidden className="font-mono text-destructive-foreground">
+        -{countOf(removed)}
+      </span>
+    )}
   </span>
 );

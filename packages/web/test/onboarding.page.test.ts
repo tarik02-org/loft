@@ -2,11 +2,14 @@ import { queries } from "@loft/client/queries/lists";
 import { authQuery, queryClient } from "@loft/client/connection/client";
 import { openApp } from "./app.ts";
 
+import { ServiceId } from "@loft/domain/Connection";
 import { EnvironmentId } from "@loft/domain/Environment";
 import type { Environment } from "@loft/domain/Environment";
 import type { PluginInfo } from "@loft/domain/Plugin";
 import { PluginId } from "@loft/domain/Plugin";
 import { ALL_ZONES } from "@loft/domain/Zones";
+import { CodingRpcs } from "@loft/plugin-coding/CodingRpcs";
+import { ForgeKind } from "@loft/plugin-coding/contract/Forge";
 import { flushSync } from "react-dom";
 import { expect, it } from "vite-plus/test";
 
@@ -44,6 +47,24 @@ let infos: Array<PluginInfo> = [
 ];
 
 const app = await openApp(["Other thread"], (server) => {
+  server.answerFor("coding", CodingRpcs, {
+    hosts: () => [
+      [
+        {
+          kind: ForgeKind.make("github"),
+          name: "GitHub",
+          logo: "",
+          address: "https://github.com",
+          pages: [],
+          repositories: "^/(?<repository>[^/]+/[^/]+)(?=/|$)",
+          service: ServiceId.make("github"),
+          can: ["code" as const, "repos" as const],
+        },
+      ],
+    ],
+    accounts: () => ({ accounts: [], sites: [] }),
+    links: () => [],
+  });
   server.answer("threads.list", () => []);
   server.answer("providers.models", () => []);
   server.answer("providers.list", () => []);
@@ -99,19 +120,29 @@ it("auto-opens Step 0 plugin picker on a fresh Loft, toggles plugins with depend
 
   await app.press("Next");
   await app.until(
-    "spotlight popover on Settings -> Coding",
+    "spotlight popover on Connections -> Coding",
     () =>
       document.querySelector("[data-onboarding-popover]")?.textContent.includes("Connect your coding accounts") ===
       true,
   );
-  await app.until("Settings -> Coding open", () => document.querySelector('[data-page="coding"]') !== null);
+  expect(window.location.pathname).toBe("/connections");
+  expect(new URLSearchParams(window.location.search).get("section")).toBe("coding");
+  await app.until(
+    "Coding choices",
+    () =>
+      document.querySelector('[data-anchor="connections"] [data-part-body] > section [aria-label="Connect GitHub"]') !==
+      null,
+  );
 
   await app.press("Next");
   await app.until(
     "spotlight popover on Home composer",
     () => document.querySelector("[data-onboarding-popover]")?.textContent.includes("Start your first thread") === true,
   );
-  expect(document.querySelector('[data-onboarding-target="composer"]')).not.toBeNull();
+  await app.until(
+    "Home composer mounted",
+    () => document.querySelector('[data-onboarding-target="composer"]') !== null,
+  );
 
   app.key("Escape");
   await app.until("spotlight tour closed", () => document.querySelector("[data-onboarding-tour]") === null);

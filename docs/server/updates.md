@@ -31,9 +31,14 @@ The container stays the same, so its tag no longer says which version runs. **Se
 
 ## Restart the server
 
-In **Settings → Updates**, choose **Restart server** and confirm. Loft starts the same version again without a download. Threads reconnect as they do after an update. With the built-in database, Loft is away for a few seconds.
+In **Settings → Updates**, choose **Restart server** and confirm. Loft starts the same version again without a download. Agents can finish their current step and threads reconnect as they do after an update. With the built-in database, Loft is away for a few seconds.
 
-If the button is missing, start Loft with the launcher from a current image or single file. Self-updates don't replace the launcher.
+If Kubernetes, Docker (`--restart always`) or systemd (`Restart=always`) starts Loft again when it exits, you can set `LOFT_HARD_RESTART=true` on the launcher. Then you have two choices:
+
+- **Restart** (soft restart) does the same as **Restart server**.
+- **Hard restart** stops all of Loft's server processes, even one still finishing work after an update. The launcher gives them ten seconds, forces any that remain to stop and exits with code 1. This can interrupt an agent mid-step. Loft stays offline until your service manager starts it again.
+
+If a button is missing, start Loft with the launcher from a current image or single file. Self-updates don't replace the launcher.
 
 ## Loft on your own computer
 

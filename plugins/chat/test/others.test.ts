@@ -100,6 +100,35 @@ it.effect("hands on what the person writes about one of them, as their own word 
   }),
 );
 
+it.effect("starts a thread in another project for one numbered direct message, not the whole chat", () =>
+  Effect.gen(function* () {
+    const { quay, chat, direct, inbox, project } = yield* desk;
+    const event = yield* quay.says(direct, "Check the tide");
+    yield* chat.heardBy("Check the tide");
+    const message = yield* numberOf(chat, inbox, "Check the tide");
+    const { asked, said: told } = yield* chat.handsOn(inbox, {
+      place: "direct",
+      message,
+      project: mentionHref({ kind: "project", id: project }),
+      title: "High tide",
+    });
+    expect(told).toContain("High tide");
+    expect(asked).toHaveLength(1);
+
+    yield* chat.answers(inbox, '<reply to="nobody"/>');
+    const own = yield* chat.heardBy("Check the tide");
+    expect(yield* chat.projectOf(own)).toBe(project);
+    expect(yield* chat.toldTo(own)).toMatchObject([{ text: "Check the tide", before: [] }]);
+    yield* chat.answers(own, reply("direct", "At noon"));
+    const below = yield* quay.startThread(direct, idOf(event));
+    yield* said(chat, quay, below, 1);
+    yield* quay.says(below, "And tomorrow?");
+    expect(yield* chat.heardBy("And tomorrow?")).toBe(own);
+    yield* quay.says(direct, "Something else");
+    expect(yield* chat.heardBy("Something else")).toBe(inbox);
+  }),
+);
+
 it.effect("hands on an earlier message by its number, as after it has asked which one is meant", () =>
   Effect.gen(function* () {
     const { quay, chat, direct, inbox, sends, invoice } = yield* desk;

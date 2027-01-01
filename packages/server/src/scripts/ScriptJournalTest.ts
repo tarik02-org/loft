@@ -42,7 +42,6 @@ export const scriptJournalTest = (threads: ReadonlySet<ThreadId>) =>
       });
 
     return ScriptJournal.of({
-      all: Effect.sync(() => [...scripts.values()]),
       find,
       open: (id, start) =>
         Effect.suspend(() => {
@@ -74,18 +73,6 @@ export const scriptJournalTest = (threads: ReadonlySet<ThreadId>) =>
               const place = after + index + 1;
               calls?.set(answer.n, { ...call, answer: { ...answer, value: stored(answer.value), place } });
             }
-          }
-        }),
-      hide: (id, hidden) =>
-        Effect.sync(() => {
-          const calls = scripts.get(keyOf(id))?.calls;
-          for (const { answer, ...call } of calls?.values() ?? []) {
-            const input = hidden(call.input);
-            calls?.set(call.n, {
-              ...call,
-              input,
-              ...(answer === undefined ? {} : { answer: { ...answer, value: hidden(answer.value) } }),
-            });
           }
         }),
       forget: (id) => Effect.sync(() => void scripts.delete(keyOf(id))),

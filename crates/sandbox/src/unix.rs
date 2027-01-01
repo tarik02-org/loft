@@ -7,7 +7,7 @@ use std::process::{Child, Command, Stdio};
 
 use loft_resident::problem::{Problem, Result};
 
-use crate::{Access, Folder, HAS_OWN_NETWORK, Inside, Sandbox, own};
+use crate::{Access, Folder, HAS_OWN_NETWORK, Inside, Run, Sandbox, own};
 
 /// Starts the program with these arguments and this as its standard input. What it says of its troubles is in the log.
 pub fn start(
@@ -43,6 +43,16 @@ pub fn left_out(_log: &Path) -> Vec<String> {
 /// Who starts it takes a `tmp` for it and throws that away.
 pub fn traceless(sandbox: &Sandbox<'_>, begins_in: &Path, terminal: &str) -> Result<Command> {
     own::traceless(sandbox, begins_in, terminal)
+}
+
+/// Builds a sandboxed command to run directly, inheriting stdio and returning the wrapped command's exit status.
+pub fn direct(spec: &Run<'_>) -> Result<Command> {
+    own::direct(spec)
+}
+
+/// Maps a spawn failure of the underlying OS sandbox binary into a clear problem.
+pub fn not_started(error: std::io::Error) -> Problem {
+    own::not_started(error)
 }
 
 /// All that is named but `tmp`, and what the program itself needs among it. The wider ones are first, so that the later one

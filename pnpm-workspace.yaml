@@ -18,6 +18,7 @@ catalog:
   # the key service that `sops` asks
   "@grpc/grpc-js": ^1.14.7
   age-encryption: ^0.4.0
+  ansi-regex: ^6.6.0
   "@msgpack/msgpack": ^3.1.3
   "@noble/ciphers": ^2.5.0
   # uploads that go on where they broke off, on both sides
@@ -169,7 +170,6 @@ catalog:
   ssh-config: ^5.3.3
   spdx-license-list: ^6.12.0
   ssh2: ^2.0.0
-  strip-ansi: ^8.0.0
   tailwindcss: ^4.3.5
   # which part of a name on the internet somebody can have: `tides.ua`, `example.co.uk`, `one.github.io`
   tldts: ^7.6.10
@@ -223,4 +223,6 @@ permissions:
 # just-bash does that itself.
 patchedDependencies:
   "@dnd-kit/core@6.3.1": patches/@dnd-kit__core@6.3.1.patch
+  # pi-env's --token is a sync line, not authentication. Only a shell's startup output needs a random delimiter.
+  "@earendil-works/pi-env@1.11.0": patches/@earendil-works__pi-env@1.11.0.patch
   just-bash@3.6.5: patches/just-bash@3.6.5.patch

@@ -4,10 +4,11 @@ import { waitUntil } from "@loft/domain/testing/waiting";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Redacted from "effect/Redacted";
+import { KnownSecrets } from "../src/secrets/KnownSecrets.ts";
 import * as Schema from "effect/Schema";
 
 import { cameTo, makeScriptsHere } from "./support/kits/scriptsHere.ts";
-import { START } from "./support/contracts/scriptJournal.ts";
 import { databaseMissed, loseDatabase } from "./support/loft/losable.ts";
 
 // Scripts of one thread with their journal. How one is run up to where it was is in `runScript.test.ts`, and what engines
@@ -159,20 +160,6 @@ it.live("stops no other call while the database is away, and gives the script it
   }).pipe(Effect.ensuring(Effect.sync(() => loseDatabase(false)))),
 );
 
-it.live("ends a script from before commands answered with their code, and calls nothing of it", () =>
-  Effect.gen(function* () {
-    const { server, journal, threadId, done, begunBy } = yield* makeScriptsHere;
-    const id = { threadId, callId: CallId.make("call") };
-    yield* journal.open(id, { ...START, tools: ["bash", "work"] });
-    yield* journal.made(id, [{ n: 1, name: "bash", input: { output: "one" } }]);
-    yield* journal.answered(id, [{ n: 1, at: START.startedAt, value: "(no output)", isError: false }], 0);
-    const { run } = yield* server();
-    const { isError, text } = yield* cameTo(yield* run(`await tools.bash({ output: "one" }); ${work("two")};`));
-    expect([isError, text]).toEqual([true, expect.stringContaining("Loft was updated while this")]);
-    expect([done, [...begunBy]]).toEqual([[], []]);
-  }),
-);
-
 it.live("shows its calls while it runs and once it has ended, with what a person reads of a failure", () =>
   Effect.gen(function* () {
     const { server, begun, letGo, journal, threadId } = yield* makeScriptsHere;
@@ -275,33 +262,58 @@ it.live("hands an agent that went on each result once, also over a restart, and 
   }),
 );
 
-it.live(
-  "hides a secret that a script hands over in all that is kept and said of it, and goes on with the real one",
-  () =>
-    Effect.gen(function* () {
-      const save = Tool.make({
-        name: "save_credential",
-        description: "Keeps a secret",
-        input: Schema.Struct({ secret: Schema.String }),
-        run: ({ secret }) => Effect.succeed(`kept ${secret.length}`),
-      });
-      const { server, journal, threadId, hidden } = yield* makeScriptsHere;
-      const { run, callsOf } = yield* server({ tools: [save] });
-      const came = yield* cameTo(
-        yield* run(`
+it.live("hides a secret in all that is shown of a script, but keeps the real one for replay", () =>
+  Effect.gen(function* () {
+    const save = Tool.make({
+      name: "save_credential",
+      description: "Keeps a secret",
+      input: Schema.Struct({ secret: Schema.String }),
+      run: ({ secret }) => Effect.succeed(`kept ${secret.length}`),
+    });
+    const { server, journal, threadId } = yield* makeScriptsHere;
+    const { run, callsOf, ended } = yield* server({ tools: [save] });
+    const came = yield* cameTo(
+      yield* run(`
         const { output: secret } = await tools.bash({ output: "tide-and-time" });
         const kept = await tools.save_credential({ secret });
         console.log(secret);
         return [kept, secret === "tide-and-time", (await tools.bash({ output: "again " + secret })).output];
       `),
-      );
-      const record = yield* journal.find({ threadId, callId: CallId.make("call") });
-      const all = JSON.stringify([came, record, callsOf()]);
-      expect(came.text).toContain("kept 13");
-      expect(came.text).toContain("true");
-      expect(record?.answers).toHaveLength(3);
-      expect(all).not.toContain("tide-and-time");
-      // What else is kept of its answers is gone through too.
-      expect(hidden.length).toBeGreaterThan(0);
-    }),
+    );
+    const record = yield* journal.find({ threadId, callId: CallId.make("call") });
+    const all = JSON.stringify([came, callsOf(), yield* ended()]);
+    expect(came.text).toContain("kept 13");
+    expect(came.text).toContain("true");
+    expect(record?.answers).toHaveLength(3);
+    expect(all).not.toContain("tide-and-time");
+    expect(JSON.stringify(record?.answers)).toContain("tide-and-time");
+  }),
+);
+
+it.live("masks known and evident secrets in errors, logs, live output, background messages and call summaries", () =>
+  Effect.gen(function* () {
+    const known = yield* KnownSecrets;
+    const token = `ghp_${"x".repeat(36)}`;
+    const secret = "not-a-token-shape";
+    known.know("test/boundary", [Redacted.make(secret)]);
+    const { server, handed } = yield* makeScriptsHere;
+    const { run, printed, ended } = yield* server({ isLeft: true });
+    const result = yield* cameTo(
+      yield* run(`
+      const { output } = await tools.bash({output: "${token} ${secret}"});
+      console.log("log", output);
+      emit("background " + output);
+      emit("quiet " + output, {wake:false});
+      throw Error("failure " + output);
+    `),
+    );
+    const summary = yield* ended();
+    known.know("test/boundary", []);
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("failure ***");
+    expect(handed).toMatchObject([{ text: expect.stringContaining("background ***") }]);
+    const shown = JSON.stringify([result, printed, handed, summary]);
+    expect(shown).not.toContain(token);
+    expect(shown).not.toContain(secret);
+  }),
 );

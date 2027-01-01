@@ -97,7 +97,7 @@ export function useOnboardingSteps(): ReadonlyArray<TourStep> {
       label: "Coding",
       title: "Connect your coding accounts",
       body: "Connect an account so agents can work with your repositories or issues.",
-      selector: '[data-page="coding"] [data-part-body] > section',
+      selector: '[data-anchor="connections"] [data-part-body] > section',
       optional: true,
     });
   }
@@ -107,7 +107,7 @@ export function useOnboardingSteps(): ReadonlyArray<TourStep> {
       label: "Chats",
       title: "Connect your chats",
       body: "Connect a chat to talk to agents away from Loft. Choose who they may answer.",
-      selector: '[data-page="chats"] [data-part-body] > section',
+      selector: '[data-anchor="connections"] [data-part-body] > section',
       optional: true,
     });
   }

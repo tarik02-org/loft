@@ -135,21 +135,28 @@ export const makeHanding = Effect.fn("makeHanding")(function* ({ connections, de
   const goingWith = (handed: Handed): Effect.Effect<Going, ChatError> =>
     handed._tag === "Place" ? goingWithPlace(handed) : goingWithMessage(handed);
 
-  /**
-   * Makes sure that it may go where its agent wants it. What the owner has written in their own chat is as if they had answered
-   * what stands there, so it goes only to a thread that has sent something there.
-   */
-  const mayGo = Effect.fnUntraced(function* (handed: Handed, destination: Destination) {
+  /** A direct message starts a thread of its own by number, or answers one that wrote there. */
+  const mayGo = Effect.fnUntraced(function* (
+    handed: Handed,
+    destination: Destination,
+    { message }: Pick<HandingCall, "message">,
+  ) {
     if (handed._tag === "Place" || !handed.isDirect) {
       return;
     }
+    if (destination._tag === "New") {
+      if (message === undefined) {
+        return yield* refused(
+          "Give the number of the person's direct message as `message` to start a new thread below it.",
+        );
+      }
+      return;
+    }
+
     const { connectionId, channel } = handed.tie;
-    if (
-      destination._tag === "New" ||
-      !(yield* ask(store.replies.hasSentTo(connectionId, channel, destination.threadId)))
-    ) {
+    if (!(yield* ask(store.replies.hasSentTo(connectionId, channel, destination.threadId)))) {
       return yield* refused(
-        "A message of the person's own chat only goes on, with `thread`, to a conversation that has sent something there. For other work begin a thread, and leave the chat here.",
+        "A direct message can only go to a conversation that has sent something there. To start a new thread, give `message` and `title` instead of `thread`.",
       );
     }
     if ((yield* threads.get(destination.threadId)).closedAt !== null) {
@@ -171,7 +178,7 @@ export const makeHanding = Effect.fn("makeHanding")(function* ({ connections, de
     if (destination._tag === "There" && destination.threadId === fromId) {
       return yield* refused("It goes to this conversation already.");
     }
-    yield* mayGo(handed, destination);
+    yield* mayGo(handed, destination, call);
     const { event, before, claim, settle, ...going } = yield* goingWith(handed);
     const { message } = event;
     const decided = yield* deciding.decide(connection, event, owner);

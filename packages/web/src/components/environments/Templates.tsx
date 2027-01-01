@@ -1,13 +1,13 @@
 import { State } from "@loft/ui/notes";
 import { useFormDrafts } from "@loft/plugin/kit/FormDraft";
 import { Things } from "@loft/ui/Things";
+import { Link } from "@tanstack/react-router";
 import { LayoutTemplateIcon } from "lucide-react";
 
 import { useEnvironmentProviders, useTemplates, useZones } from "@loft/client/queries/lists";
 import { useRemoveTemplate } from "@loft/client/queries/machines";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { thingsOf } from "#/components/frame/page.ts";
-import { SettingsLink } from "#/components/frame/SettingsLink.tsx";
+import { partKey, thingsOf } from "#/components/frame/page.ts";
 import { useServerKinds } from "#/components/environments/EnvironmentServers.tsx";
 import { TemplateDialog } from "#/components/environments/TemplateDialog.tsx";
 import { describeSpec } from "@loft/client/equipment/machines";
@@ -34,9 +34,13 @@ function Templates() {
         environmentProviders.length === 0 && kinds.length > 0 ? (
           <>
             No templates yet. First add a{" "}
-            <SettingsLink section="environment-providers" className="text-foreground underline underline-offset-4">
+            <Link
+              to="/environments"
+              search={{ settings: undefined, row: partKey("environment-providers") }}
+              className="text-foreground underline underline-offset-4"
+            >
               sandbox provider
-            </SettingsLink>
+            </Link>
             .
           </>
         ) : (

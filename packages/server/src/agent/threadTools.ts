@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import type * as Thread from "@loft/domain/Thread";
 import { WORKSPACE } from "@loft/domain/WorkspaceFile";
 import type * as Tool from "@loft/engine/Tool";
 
@@ -7,6 +6,7 @@ import { fileTools } from "../environments/fileTools.ts";
 import type { Images } from "../environments/fileTools.ts";
 import { makeEventTools } from "../events/eventTools.ts";
 import { keepingIn } from "../files/keeping.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { makeFinishTool } from "./finishTool.ts";
 import { makeGenerateImage } from "./generateImage.ts";
 import type { makeFolderTool } from "../folders/folderTool.ts";
@@ -49,7 +49,7 @@ type Made<Make extends (...options: never) => Effect.Effect<unknown, unknown, un
 
 /** What a thread has besides, and its tools are made with. */
 interface ToolParts {
-  readonly thread: Thread.Thread;
+  readonly thread: ThreadMeta;
   readonly scripts: Pick<Scripts, "tool">;
   readonly credentials: Pick<Made<typeof makeThreadCredentials>, "commitsFor" | "give" | "lend" | "tools">;
   readonly equipment: Pick<Made<typeof makeThreadEquipment>, "tool">;

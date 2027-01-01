@@ -58,19 +58,24 @@ beforeEach(async () => {
   asked = 0;
   window.history.pushState(null, "", "/");
   app.server.tell("changes.watch", [["turnedOff"]]);
-  await app.until("no settings", () => document.querySelector("[role=dialog]") === null);
+  await app.until(
+    "no settings or connections",
+    () => document.querySelector("[role=dialog], [data-anchor=connections]") === null,
+  );
 });
 
 const rowOf = (name: string) =>
-  document.querySelector(`[role=dialog] [aria-label="More for ${name}"]`)?.closest("[data-setting]")?.textContent ?? "";
-const needsYou = () => document.querySelector("[role=dialog] [aria-label='Needs you']") !== null;
+  document.querySelector(`[data-anchor=connections] [aria-label="More for ${name}"]`)?.closest("[data-setting]")
+    ?.textContent ?? "";
+const needsYou = () => document.querySelector("nav [aria-label='Needs you']") !== null;
 const ONE = "Bot one on aperture.example";
 const TWO = "Bot two on aperture.example";
 
 it("turns one off and on in its menu, and leaves the others as they are", async () => {
-  window.history.pushState(null, "", "/?settings=browsers");
+  window.history.pushState(null, "", "/connections?section=browsers");
   await app.until("what is wrong with it", () => rowOf(ONE).includes("Sign in again"));
   await app.until("the page to need the person", needsYou);
+  expect(asked).toBe(0);
 
   await app.press(`More for ${ONE}`);
   await app.press("Turn off");
@@ -90,12 +95,12 @@ it("turns one off and on in its menu, and leaves the others as they are", async 
 it("asks an MCP server that is off for nothing", async () => {
   off = [{ page: "mcp", row: DOCS }];
   app.server.tell("changes.watch", [["turnedOff"]]);
-  window.history.pushState(null, "", "/?settings=mcp");
+  window.history.pushState(null, "", "/connections?section=mcp");
   await app.until("it to be off", () => rowOf(DOCS).includes("Turned off"));
   // The page may have been drawn before it knew that.
   asked = 0;
   await app.press(DOCS);
-  await app.until("its dialog", () => document.querySelectorAll("[role=dialog]").length === 2);
+  await app.until("its dialog", () => document.querySelectorAll("[role=dialog]").length === 1);
   expect([...document.querySelectorAll("[role=dialog]")].at(-1)?.textContent).toContain("Turned off");
   expect(asked).toBe(0);
 

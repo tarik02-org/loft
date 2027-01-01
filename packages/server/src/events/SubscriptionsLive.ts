@@ -90,7 +90,7 @@ export const makeSubscriptions = Effect.fn("makeSubscriptions")(function* () {
     list: ask(store.recent),
     sources: Effect.fn("Subscriptions.sources")(function* (id) {
       const ofServers = yield* Effect.forEach(
-        yield* usableFor(yield* threads.get(id)),
+        yield* usableFor(yield* threads.meta(id)),
         ({ name: server }): Effect.Effect<EventSource> =>
           servers.connect(server).pipe(
             Effect.flatMap((connection) => connection.events.types),
@@ -113,7 +113,7 @@ export const makeSubscriptions = Effect.fn("makeSubscriptions")(function* () {
       return [OWN, ...ofServers];
     }),
     named: Effect.fn("Subscriptions.named")(function* (id, name) {
-      const server = (yield* usableFor(yield* threads.get(id))).find((usable) => usable.name === name)?.name;
+      const server = (yield* usableFor(yield* threads.meta(id))).find((usable) => usable.name === name)?.name;
       return server ?? (name.toLowerCase() === LOFT.toLowerCase() ? LOFT : undefined);
     }),
     ended: own.ended,

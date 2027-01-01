@@ -254,14 +254,19 @@ export function useViewStore(owner: ProjectId | null): {
 }
 
 /** Does something with the views of a project, also where nobody has it open. */
-export const withViews = (projectId: ProjectId, use: (store: ViewStore) => void): void => {
+export const withViews = (
+  projectId: ProjectId,
+  use: (store: ViewStore) => void,
+  when: "ready" | "whole" = "ready",
+): void => {
   const store = storeOf(projectId);
   const opening: { close?: () => void; isUsed?: true } = {};
-  opening.close = store.open(() => {
+  const run = () => {
     use(store);
     opening.isUsed = true;
     opening.close?.();
-  });
+  };
+  opening.close = when === "whole" ? store.open(() => undefined, run) : store.open(run);
   // Where somebody has it open already it was ready before that could be closed.
   if (opening.isUsed) {
     opening.close();

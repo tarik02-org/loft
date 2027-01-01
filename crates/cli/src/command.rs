@@ -13,6 +13,7 @@ use crate::link::control::Answer;
 use crate::login;
 use crate::look::{HELP, Look};
 use crate::program::{Program, VERSION};
+use crate::sandbox;
 use crate::ssh;
 use crate::update;
 
@@ -43,6 +44,14 @@ enum What {
     /// Loft Link: let your agents work on this computer, in the folders you choose
     #[command(subcommand, arg_required_else_help = true, disable_help_subcommand = true)]
     Link(link::command::What),
+    /// Run a command inside the OS sandbox, for Loft on this computer
+    #[command(
+        hide = true,
+        subcommand,
+        arg_required_else_help = true,
+        disable_help_subcommand = true
+    )]
+    Sandbox(sandbox::What),
     /// Update this program from your Loft
     Update(update::Update),
     /// Print the completion script for a shell
@@ -83,6 +92,7 @@ pub fn command() -> Result<()> {
         What::Status(Status { json }) => run_to_end(status(json)),
         What::Ssh(asks) => run_to_end(ssh::command::done_as_asked(asks)),
         What::Link(what) => link::command::done_as_asked(what),
+        What::Sandbox(what) => sandbox::done_as_asked(what),
         What::Update(asks) => run_to_end(update::update(asks)),
         What::Licenses => for_people(include_str!("../THIRD_PARTY_NOTICES.json")).and_then(|text| print(&text)),
         What::Completions { shell } => {
@@ -133,7 +143,9 @@ fn shown() -> clap::Command {
             .subcommands(known.get_subcommands().filter(|one| !one.is_hide_set()))
     };
     let having = ["link", "ssh"];
-    let others = all.get_subcommands().filter(|one| !having.contains(&one.get_name()));
+    let others = all
+        .get_subcommands()
+        .filter(|one| !one.is_hide_set() && !having.contains(&one.get_name()));
     clap::Command::new("loft")
         .version(VERSION)
         .subcommands(others)
@@ -193,6 +205,9 @@ mod tests {
             "loft ssh setup --remove",
             "loft ssh setup --config ~/.ssh/config.d/50-loft",
             "loft ssh setup --remove --config ~/.ssh/config.d/50-loft",
+            "loft sandbox check",
+            "loft sandbox run --read-only --write /tmp/work --read /home/kim --deny /home/kim/.ssh -- true",
+            "loft sandbox run --home-secrets --cwd /tmp/work -- bash -c echo",
         ] {
             assert!(is_taken(words), "{words}");
         }
@@ -212,6 +227,8 @@ mod tests {
             "loft update a.com",
             "loft logout a.com",
             "loft ssh nimbus --remove",
+            "loft sandbox",
+            "loft sandbox run",
         ] {
             assert!(!is_taken(words), "{words}");
         }
@@ -228,5 +245,6 @@ mod tests {
         assert!(link.find_subcommand("door").is_none());
         let ssh = shown.find_subcommand("ssh").unwrap();
         assert!(ssh.find_subcommand("setup").is_some() && ssh.find_subcommand("serve").is_none());
+        assert!(shown.find_subcommand("sandbox").is_none());
     }
 }

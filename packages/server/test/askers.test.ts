@@ -18,9 +18,9 @@ const listening = (since: number) =>
 const asking = Effect.gen(function* () {
   const here = yield* makeThreadsHere;
   const server = yield* here.server;
-  const { threads, takes } = server;
+  const { threads, takes, pending } = server;
   const asker = yield* here.thread();
-  const reports = Effect.map(threads.pending(asker), (all) =>
+  const reports = Effect.map(pending(asker), (all) =>
     all.flatMap(({ message }) => (message._tag === "Report" ? [message] : [])),
   );
   const asked = (id: ThreadId) =>
@@ -138,7 +138,7 @@ it.effect("answers at once from a thread of a person that has listened to someth
 
 it.effect("answers another agent once for all that it asked, and not at all where it does not wait", () =>
   Effect.gen(function* () {
-    const { here, threads, tell, takes, says, rests, asker, reports } = yield* asking;
+    const { here, inbox, tell, takes, says, rests, asker, reports } = yield* asking;
     const other = yield* here.thread();
     const hears = Effect.fnUntraced(function* (...asks: ReadonlyArray<boolean>) {
       yield* Effect.forEach(asks, (isAwaited) => tell(asker, other, "Is the lamp lit?", { isAwaited }));
@@ -150,7 +150,7 @@ it.effect("answers another agent once for all that it asked, and not at all wher
     expect(yield* reports).toEqual([]);
     yield* hears(true, true);
     expect(yield* reports).toHaveLength(1);
-    expect(yield* threads.questions(other)).toEqual([]);
+    expect(yield* inbox.questions(other)).toEqual([]);
   }),
 );
 
@@ -204,7 +204,7 @@ it.effect("tells who waits that the thread was stopped, failed, or was deleted",
 
 it.effect("gives a script the answers that it waits for, of which its agent is not told", () =>
   Effect.gen(function* () {
-    const { here, threads, tell, takes, says, finishes, rests, asker, reports, delegate } = yield* asking;
+    const { here, threads, inbox, tell, takes, says, finishes, rests, asker, reports, delegate } = yield* asking;
     yield* here.runs(asker, SCRIPT);
     const child = yield* delegate("by the script", SCRIPT);
     // What its agent had asked before is the script's from now on too.
@@ -222,7 +222,7 @@ it.effect("gives a script the answers that it waits for, of which its agent is n
     // Also before the script has looked.
     expect(yield* reports).toEqual([]);
     expect(yield* answers).toMatchObject([{ text: "The tide is in" }, { text: "It is" }]);
-    yield* threads.letGoOf(asker, SCRIPT, false);
+    yield* inbox.letGoOf(asker, SCRIPT, false);
     expect(yield* reports).toEqual([]);
   }),
 );
@@ -231,15 +231,15 @@ it.effect(
   "tells an agent what its script did not wait for, and only with the next message if a person stopped it",
   () =>
     Effect.gen(function* () {
-      const { here, threads, finishes, rests, asker, reports, delegate } = yield* asking;
+      const { here, inbox, pending, finishes, rests, asker, reports, delegate } = yield* asking;
       yield* here.runs(asker, SCRIPT);
       const [early, late] = [yield* delegate("early", SCRIPT), yield* delegate("late", SCRIPT)];
       yield* finishes(early.id, "early");
       yield* rests(early.id);
       expect(yield* reports).toEqual([]);
-      yield* threads.letGoOf(asker, SCRIPT, true);
+      yield* inbox.letGoOf(asker, SCRIPT, true);
       yield* here.runs(asker, SCRIPT, false);
-      expect((yield* threads.pending(asker)).map(({ isHeld }) => isHeld)).toEqual([true]);
+      expect((yield* pending(asker)).map(({ isHeld }) => isHeld)).toEqual([true]);
       yield* finishes(late.id, "late");
       yield* rests(late.id);
       expect((yield* reports).map(({ text }) => text)).toEqual(["early", "late"]);

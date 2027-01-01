@@ -116,28 +116,29 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
         Effect.map((keys) => new Set(keys.map(({ key }) => key))),
       ),
 
-    add: Effect.fn("LinkStore.add")(function* (threadId, { accountId, repository, kind, number }, by) {
+    add: Effect.fn("LinkStore.add")(function* (threadId, ref, by) {
+      const { accountId, repository, kind, number } = ref;
       const time = yield* now;
-      yield* sql`
-        INSERT INTO plugin_coding.links AS link (
+      // Neither unique index alone catches both races while the old server still needs its literal key.
+      const added = yield* sql`
+        INSERT INTO plugin_coding.links (
           thread_id, account_id, address, repository, kind, number, by, is_own, created_at, stirred_at
         )
-        -- By the name that the thread knows it by already, which may be in other letters.
-        SELECT ${threadId}, id, address, coalesce((
-          SELECT had.repository FROM plugin_coding.links had
-          WHERE had.thread_id = ${threadId} AND had.address = accounts.address AND had.kind = ${kind}
-            AND had.number = ${number} AND lower(had.repository) = lower(${repository})
-          ORDER BY had.created_at LIMIT 1
-        ), ${repository}), ${kind}, ${number}, ${by === "watch" ? "agent" : by}, ${by !== "watch"},
-          ${time}, ${time}
+        SELECT ${threadId}, id, address, ${repository}, ${kind}, ${number}, ${by === "watch" ? "agent" : by},
+          ${by !== "watch"}, ${time}, ${time}
         FROM plugin_coding.accounts WHERE id = ${uuid(accountId)}
-        ON CONFLICT (thread_id, address, repository, kind, number) DO UPDATE SET
-          hidden = link.hidden AND ${by} = 'branch',
-          is_own = excluded.is_own OR (link.is_own AND NOT link.hidden),
-          -- One that was taken away and is wanted again is made anew.
-          account_id = CASE WHEN link.hidden AND ${by} <> 'branch' THEN excluded.account_id ELSE link.account_id END
+        ON CONFLICT DO NOTHING RETURNING 1
       `;
-    }),
+      if (added.length === 0) {
+        yield* sql`
+          UPDATE plugin_coding.links SET
+            hidden = hidden AND ${by} = 'branch',
+            is_own = ${by !== "watch"}::boolean OR (is_own AND NOT hidden),
+            account_id = CASE WHEN hidden AND ${by} <> 'branch' THEN ${uuid(accountId)} ELSE account_id END
+          WHERE ${isMeant({ threadId, ref })}
+        `;
+      }
+    }, sql.withTransaction),
     see: Effect.fn("LinkStore.see")(function* (id, { glance, seen, mark, isOver, at, endedAt = at }) {
       const next = { glance: sql`${encodeGlance(glance)}::text::jsonb`, seen: sql`${encodeSeen(seen)}::text::jsonb` };
       yield* sql`
@@ -202,7 +203,7 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
     watch: Effect.fn("LinkStore.watch")(function* (id, isWatched, note) {
       yield* sql`
         UPDATE plugin_coding.links SET watched = ${isWatched}::boolean AND ${isOpen}, note = ${note ?? null},
-          watched_at = CASE WHEN watched THEN watched_at ELSE ${yield* now} END
+          watched_at = ${yield* now}
         WHERE id = ${uuid(id)}
       `;
     }),

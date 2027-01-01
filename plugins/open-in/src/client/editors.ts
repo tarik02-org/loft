@@ -74,3 +74,21 @@ export const addressIn = (
     ...at,
     host: way === undefined ? hostOf(environment) : way._tag === "Named" ? way.host : undefined,
   });
+
+/** The command to connect to an environment over SSH, or none when it is this computer. */
+export const sshCommandOf = (
+  environment: string,
+  way: Way | undefined,
+  options?: { readonly isWindows?: boolean },
+): string | undefined => {
+  if (way === undefined) {
+    return options?.isWindows === true
+      ? `& "$HOME\\.loft\\bin\\loft.exe" ssh ${environment}`
+      : `loft ssh ${environment}`;
+  }
+  if (way._tag === "Named") {
+    const host = way.host.trim();
+    return host === "" ? undefined : `ssh ${host}`;
+  }
+  return undefined;
+};

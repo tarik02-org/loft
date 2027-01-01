@@ -204,7 +204,8 @@ it.live("signs in through the browser that started it, once, without the session
     expect((yield* all()).connections).toEqual([]);
 
     const { response, location, ...search } = yield* comeBack(path, { cookie: browser });
-    expect(search).toEqual({ settings: "octo", signedIn: "done", connection: `loft/${host}-octocat` });
+    expect(location.pathname).toBe("/connections");
+    expect(search).toEqual({ section: "octo", signedIn: "done", connection: `loft/${host}-octocat` });
     expect(location.origin).toBe(`http://${server.host}`);
     expect(location.href).not.toContain("code");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");

@@ -71,6 +71,8 @@ Press the button with the sliders above a thread, and change the view while you 
 
 You also find it in the menu of a step: **Always show Git commands**, for example.
 
+Commands can print in color. To see plain text instead, turn off **Settings → Appearance → Colored command output**. The agent always reads plain text.
+
 **It holds for all threads.** **Settings → Thread view** has the same, with a picture of a thread. There you also choose how answers and questions look, and the picture shows it:
 
 - **Answers** come **by word**, **by paragraph** or **whole**. By paragraph, points of a list and rows of a table come one at a time, and long code in parts.
@@ -83,7 +85,7 @@ Open a search in a repository to see matches by file and line. File lists, commi
 
 An answer from another thread or a subagent takes one line. Press it to open that thread and see the full answer, including its files and quotations.
 
-**The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. It doesn't know what a command has changed. For that, open **Changes**.
+**The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. Press a folder to fold its files, or the total to fold the whole list. **Show all** reveals the files beyond the first six. It doesn't know what a command has changed. For that, open **Changes**.
 
 ## Long threads
 

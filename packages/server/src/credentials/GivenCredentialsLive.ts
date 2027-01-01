@@ -1,33 +1,88 @@
 import { askedAnew } from "@loft/database/Moment";
-import { atomically } from "@loft/database/statements";
-import { credentialNameOf, plainNameOf } from "@loft/domain/Credential";
-import type { CredentialRef } from "@loft/domain/Credential";
+import { atomically, query } from "@loft/database/statements";
+import { millisOf, rows, uuid } from "@loft/database/Store";
+import { now } from "@loft/database/time";
+import { credentialNameOf, CredentialRef, OWN_STORE, plainNameOf } from "@loft/domain/Credential";
+import { CredentialGrant } from "@loft/domain/CredentialGrant";
 import { NotFound, Rejected } from "@loft/domain/error";
-import { credentialChain } from "@loft/domain/Permission";
-import { heardIn } from "@loft/domain/Policy";
 import { sentRefOf } from "@loft/domain/MessageCredential";
 import type { MessageCredential, SentCredential } from "@loft/domain/MessageCredential";
-import type { Thread, ThreadId } from "@loft/domain/Thread";
+import { credentialChain } from "@loft/domain/Permission";
+import { heardIn } from "@loft/domain/Policy";
+import { ThreadId } from "@loft/domain/Thread";
+import type { Thread } from "@loft/domain/Thread";
 import { NO_ZONE } from "@loft/domain/Zones";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { workFrom } from "../history/workLine.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Credentials } from "./Credentials.ts";
 import type { KeptCredential } from "./Credentials.ts";
 import { GivenCredentials } from "./GivenCredentials.ts";
-import { GivenStore } from "./GivenStore.ts";
-import { GivenStoreLive } from "./GivenStoreLive.ts";
 import { valueOf } from "./newValue.ts";
 import { makeOfProject } from "./offered.ts";
 
-export const makeGivenCredentials = Effect.fn("makeGivenCredentials")(function* () {
+const asGrants = rows(CredentialGrant);
+const asRefs = rows(Schema.Struct({ ref: CredentialRef }));
+const asThreads = rows(Schema.Struct({ id: ThreadId }));
+
+/** The table `thread_credentials`: which thread was given which credential. It decides nothing. */
+export const makeGivenQueries = Effect.fn("makeGivenQueries")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  return {
+    /** Once, however often it is given. */
+    add: (threadId: ThreadId, ref: CredentialRef) =>
+      Effect.flatMap(now, (time) =>
+        Effect.asVoid(
+          query(sql`
+            INSERT INTO thread_credentials (thread_id, name, given_at)
+            VALUES (${uuid(threadId)}, ${credentialNameOf(ref)}, ${time}) ON CONFLICT DO NOTHING
+          `),
+        ),
+      ),
+    /** What a thread was given, and all that it was begun from. */
+    here: (threadId: ThreadId) =>
+      sql`
+        WITH RECURSIVE ${workFrom(sql, threadId)}
+        SELECT DISTINCT ${`${OWN_STORE}/`} || g.name AS ref FROM thread_credentials g JOIN work w ON w.id = g.thread_id
+      `.pipe(
+        // Each is a right. If one cannot be read, whoever asks does not go on with the others.
+        asRefs,
+        query,
+        Effect.map((given) => new Set(given.map(({ ref }) => ref))),
+      ),
+    /** The thread, and all that it was begun from. */
+    line: (threadId: ThreadId) =>
+      sql`WITH RECURSIVE ${workFrom(sql, threadId)} SELECT id::text FROM work`.pipe(
+        asThreads,
+        query,
+        Effect.map((line) => new Set(line.map(({ id }) => id))),
+      ),
+    /** The last one first. */
+    all: sql`
+      SELECT thread_id::text AS "threadId", ${`${OWN_STORE}/`} || name AS ref,
+        ${millisOf(sql, "given_at")} AS "givenAt"
+      FROM thread_credentials ORDER BY given_at DESC, name
+    `.pipe(asGrants, query),
+    remove: (threadId: ThreadId, ref: CredentialRef) =>
+      Effect.asVoid(
+        query(
+          sql`DELETE FROM thread_credentials WHERE thread_id = ${uuid(threadId)} AND name = ${credentialNameOf(ref)}`,
+        ),
+      ),
+  };
+});
+export type GivenQueries = Effect.Success<ReturnType<typeof makeGivenQueries>>;
+
+export const makeGivenCredentials = Effect.fn("makeGivenCredentials")(function* (store: GivenQueries) {
   const sql = yield* SqlClient.SqlClient;
   const credentials = yield* Credentials;
   const projects = yield* Projects;
   const ofProject = yield* makeOfProject();
-  const store = yield* GivenStore;
   const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.provideService(atomically(effect), SqlClient.SqlClient, sql);
 
@@ -113,13 +168,10 @@ export const makeGivenCredentials = Effect.fn("makeGivenCredentials")(function* 
         yield* credentials.remove(ref);
       }
     }, transaction),
-    keep: Effect.fn("GivenCredentials.keep")(function* (ref, { description, zones }) {
-      yield* credentials.write({ ref, description, zones }, undefined);
-      yield* credentials.keepFor(ref, {});
-    }, transaction),
   });
 });
 
-export const GivenCredentialsLive = Layer.effect(GivenCredentials, makeGivenCredentials()).pipe(
-  Layer.provide(GivenStoreLive),
+export const GivenCredentialsLive = Layer.effect(
+  GivenCredentials,
+  Effect.flatMap(makeGivenQueries(), makeGivenCredentials),
 );

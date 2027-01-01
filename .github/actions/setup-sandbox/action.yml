@@ -1,0 +1,25 @@
+name: Set up the Linux sandbox
+description: Bubblewrap and SSH for tests of Loft Link
+
+inputs:
+  extra:
+    description: Other packages to install with them
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # The machine knows the packages of some days ago, and mostly that will do. The manual pages of each would take longer.
+    - name: Install a sandbox and an SSH server
+      shell: bash
+      env:
+        EXTRA: ${{ inputs.extra }}
+      run: |
+        sudo rm --force /var/lib/man-db/auto-update
+        install() { sudo apt-get install -qq --no-install-recommends bubblewrap openssh-server $EXTRA; }
+        install || { sudo apt-get update -qq && install; }
+
+    # Ubuntu keeps namespaces from programs that it does not know, and the sandbox is made of them.
+    - name: Allow the sandbox
+      shell: bash
+      run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0

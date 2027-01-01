@@ -18,12 +18,14 @@ import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as SqlClient from "effect/sql/SqlClient";
+import { oversizedRowError } from "@loft/database/testing/DatabaseTest";
 import { afterEach, describe, expect, layer } from "@effect/vitest";
 import { databaseNow, now } from "@loft/database/time";
 
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { History } from "../src/history/History.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
@@ -51,6 +53,7 @@ const pluginOf = (id: keyof typeof stores, options: Pick<SimpleOptions, "keeps" 
   });
 /** So many times its sessions are not opened. */
 let failures = 0;
+let failureCause: Error = new Error("not now");
 const steady = makeSimpleEngine({ id: "shaky", store: new Map() });
 const shaky = ServerPlugin.make({
   id: "shaky",
@@ -65,7 +68,7 @@ const shaky = ServerPlugin.make({
             return steady.open(options);
           }
           failures -= 1;
-          return Effect.fail(new EngineFailed({ operation: "open", cause: new Error("not now") }));
+          return Effect.fail(new EngineFailed({ operation: "open", cause: failureCause }));
         }),
     }),
   ),
@@ -82,6 +85,8 @@ const plugins = [
 
 afterEach(() => {
   loseDatabase(false);
+  failures = 0;
+  failureCause = new Error("not now");
 });
 
 const PI = { engine: EngineId.make("pi"), model: ModelId.make("demo/echo") };
@@ -91,7 +96,7 @@ const KEEPING = { engine: EngineId.make("keeping"), model: ModelId.make("simple/
 
 /** An idle thread on an engine that has answered `hello`. */
 const threadOn = Effect.fnUntraced(function* (on: typeof PI) {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [] },
     ...on,
     effort: null,
@@ -408,7 +413,7 @@ layer(
           // It says half of its answer, and no more until it is stopped.
           const goesOn = yield* api.halt;
           const first = "The tide comes in";
-          const { id } = yield* threads.start({
+          const { id } = yield* threads.start("user", {
             place: { parentId: null, environmentIds: [] },
             engine: PI.engine,
             model: CLAUDE.model,
@@ -424,13 +429,17 @@ layer(
             );
           yield* heard(first).pipe(waitUntil("the agent to answer", (is) => is));
           yield* start(id, "mind the crane");
-          yield* threads.pending(id).pipe(waitUntil("the engine to have the message", (all) => all.length === 0));
+          yield* pending(yield* ThreadInbox, id).pipe(
+            waitUntil("the engine to have the message", (all) => all.length === 0),
+          );
           yield* runner.stop(id);
           yield* goesOn;
           yield* rested(id);
           const seen = {
             isRead: yield* heard("mind the crane"),
-            waits: (yield* threads.pending(id)).map(({ message }) => (message._tag === "User" ? message.text : "")),
+            waits: (yield* pending(yield* ThreadInbox, id)).map(({ message }) =>
+              message._tag === "User" ? message.text : "",
+            ),
             held: (yield* threads.get(id)).held,
           };
           yield* runner.goOn(id);
@@ -580,7 +589,7 @@ layer(
     onServer(
       Effect.gen(function* () {
         failures = 2;
-        const { id } = yield* (yield* Threads).start({
+        const { id } = yield* (yield* Threads).start("user", {
           place: { parentId: null, environmentIds: [] },
           ...SHAKY,
           effort: null,
@@ -593,6 +602,20 @@ layer(
         const stopped = tagsOf(yield* itemsOf(id));
         const items = yield* say(id, "and now");
         expect(stopped).toEqual([]);
+        expect(items.at(-1)?.content._tag).toBe("Assistant");
+      }),
+    ),
+  );
+
+  it.effect("gives up instead of staying running when opening a session hits a database protocol error", () =>
+    onServer(
+      Effect.gen(function* () {
+        failures = 4;
+        failureCause = yield* oversizedRowError;
+        const id = yield* threadOn(SHAKY);
+        expect((yield* (yield* Threads).get(id)).state).toBe("failed");
+        expect(tagsOf(yield* itemsOf(id))).toEqual(["Failure"]);
+        const items = yield* say(id, "again");
         expect(items.at(-1)?.content._tag).toBe("Assistant");
       }),
     ),

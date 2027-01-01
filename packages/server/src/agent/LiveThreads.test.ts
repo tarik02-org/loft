@@ -7,9 +7,11 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 
+import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 import { GoingCallsLive } from "./GoingCallsLive.ts";
@@ -162,5 +164,23 @@ it.effect("shows the link of the running call, not that of the last call of the 
     call.callLink = { plugin: PluginId.make("notes"), kind: "note", id: "3" };
     yield* live.show(ID);
     expect(tools().map((one) => one.callLink)).toEqual([call.callLink, undefined]);
+  }),
+);
+
+it.effect("shows the command's colors live without revealing a known secret split by them", () =>
+  Effect.gen(function* () {
+    const secrets = yield* KnownSecrets;
+    secrets.know("test", [Redacted.make("tide-word")]);
+    const { live, going, tools } = yield* make;
+    const name = "bash";
+    const callId = CallId.make("one");
+    const call = makeHeldCall({ callId, name, input: {}, isLeavable: true, since: 0, calls: () => [] });
+    call.output = "tide-word";
+    call.printedInAll = call.output.length;
+    call.colors = () => ({ sgr: [[5, "31"]] });
+    going.runs(ID, call);
+    yield* live.told(ID, { partial: null, tools: [{ name, callId, output: "", calls: [] }] });
+    secrets.know("test", []);
+    expect(tools()).toMatchObject([{ output: "*********", sgr: [[5, "31"]] }]);
   }),
 );

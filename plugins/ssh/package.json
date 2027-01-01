@@ -6,12 +6,10 @@
   "sideEffects": false,
   "exports": {
     "./Host": "./src/Host.ts",
-    "./HostFile": "./src/HostFile.ts",
     "./SshRpcs": "./src/SshRpcs.ts",
     "./server/plugin": "./src/server/plugin.ts",
     "./testing/NodeSshHosts": "./src/testing/NodeSshHosts.ts",
     "./testing/sshdHere": "./src/testing/sshdHere.ts",
-    "./topics": "./src/topics.ts",
     "./web/plugin": "./src/web/plugin.tsx"
   },
   "dependencies": {

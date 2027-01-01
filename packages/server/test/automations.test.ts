@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import { ModelId } from "@loft/domain/Model";
 import { stays, waitForSome } from "@loft/domain/testing/waiting";
 import type { Automation, SaveAutomation, Trigger } from "@loft/plugin-automation/Automation";
@@ -9,6 +10,8 @@ import { expect, layer } from "@effect/vitest";
 
 import { History } from "../src/history/History.ts";
 import { LAST } from "../src/history/paging.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { environment, start, thread, zone } from "./support/loft/acting.ts";
@@ -16,7 +19,7 @@ import { LoftThatStops, onServer } from "./support/loft/loftTest.ts";
 import { make as makeFile, texts, untilMade } from "./support/plain.ts";
 import { automate, automating, WITH_AUTOMATIONS } from "./support/kits/automationKit.ts";
 import { atOnce } from "./support/atOnce.ts";
-import { projectIn } from "./support/threads.ts";
+import { itemsOf, projectIn } from "./support/threads.ts";
 
 const options = { plugins: WITH_AUTOMATIONS };
 
@@ -53,7 +56,7 @@ const answered = Effect.fnUntraced(function* (id: Thread.ThreadId | null | undef
   const known = yield* Effect.fromNullishOr(id);
   return yield* waitForSome("the answers in the thread it runs in")(
     Effect.gen(function* () {
-      const items = yield* threads.itemsAfter(known, 0);
+      const items = yield* itemsOf(known);
       const answers = items.filter(({ content }) => content._tag === "Assistant");
       return (yield* threads.get(known)).state === "idle" && answers.length >= count ? items : undefined;
     }),
@@ -120,7 +123,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
           yield* waitForSome("it to be missed")(
             Effect.map(automations.list, (all) => all.find((one) => one.id === made.id && one.paused?.missed === 1)),
           );
-          const before = yield* (yield* Threads).itemsAfter(id, 0);
+          const before = yield* itemsOf(id);
           expect((yield* get(projectId)).settled).toBe(true);
           yield* update(projectId, { settled: false });
           const items = yield* answered(id, 2);
@@ -145,13 +148,12 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         );
         const file = `${env.cwd}/go`;
         yield* start(id, `$ ${untilMade(file)}`);
-        const threads = yield* Threads;
         yield* waitForSome("what was missed")(
           Effect.gen(function* () {
-            const waiting = (yield* threads.pending(id)).map(({ message }) =>
+            const waiting = (yield* pending(yield* ThreadInbox, id)).map(({ message }) =>
               message._tag === "User" ? message.text : "",
             );
-            return [...waiting, ...texts(yield* threads.itemsAfter(id, 0))].some(isMissed) ? true : undefined;
+            return [...waiting, ...texts(yield* itemsOf(id))].some(isMissed) ? true : undefined;
           }),
         );
         yield* makeFile(file);
@@ -201,11 +203,10 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
     onServer(
       Effect.gen(function* () {
         const automation = yield* make();
-        const threads = yield* Threads;
-        const before = (yield* threads.list).length;
+        const before = (yield* ask((yield* ThreadStore).list)).length;
         const press = (yield* automating).runNow(automation.id, globalThis.crypto.randomUUID());
         const both = yield* atOnce(press, press, "plugin_automation");
-        const begun = (yield* threads.list).length - before;
+        const begun = (yield* ask((yield* ThreadStore).list)).length - before;
         expect(both[0].state).toBe("Started");
         expect(both[1]).toEqual(both[0]);
         expect(begun).toBe(1);

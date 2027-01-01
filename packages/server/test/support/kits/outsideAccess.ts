@@ -16,6 +16,7 @@ import { Ceilings } from "../../../src/threads/Ceilings.ts";
 import { ThreadEvents } from "../../../src/threads/ThreadEvents.ts";
 import { Threads } from "../../../src/threads/Threads.ts";
 import { settled } from "../loft/acting.ts";
+import { lastPosition } from "../threads.ts";
 
 export interface Access extends Party {
   readonly isLimited: boolean;
@@ -60,7 +61,7 @@ export const write = Effect.fnUntraced(function* ({ isLimited, ...who }: Access,
 });
 /** The same, and answers with what the agent did then. */
 export const tellAs = Effect.fnUntraced(function* (who: Access, id: Thread.ThreadId, text: string) {
-  const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  const position = yield* lastPosition(id);
   yield* write(who, id, text);
   return yield* settled(id, position);
 });

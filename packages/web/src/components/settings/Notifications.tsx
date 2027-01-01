@@ -306,7 +306,7 @@ function Channels() {
                     aria-label={`Set up ${title}`}
                     onClick={() => {
                       const [place] = placesOf(of, contributed);
-                      openSettings(place?.section ?? pluginPageId(of));
+                      openSettings(place?.section ?? pluginPageId(of), place?.row);
                     }}
                   >
                     Set up…

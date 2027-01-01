@@ -20,6 +20,8 @@ The thread sets a reply apart in a box. Where there is room for a few words only
 
 **The person's own chat has one thread**, which knows nothing of what others send there. So as the person writes, that thread gets an item, `OTHERS`, with what is new. It wakes nobody. If the message is about one of those, `chat__hand_on` gives it to that thread as the person's own word, without asking them. A reply to what a thread or a notification has sent goes there by itself (`openings`).
 
+For a new task, `chat__hand_on` takes the number of one direct message as `message`, a `title` and optionally a `project`. Only that message and replies below it go to the new thread. The rest of the chat stays where it is. Starting a new thread even in the current project goes through the usual permission check, unlike answering a thread that wrote there.
+
 **Whom a reply calls** is decided in `calling.ts`, each time that something is sent:
 
 - `<mention id="502"/>` calls whoever has written in the place that the reply goes to, by the ID that the service gives. `marks` knows that, as it has the writer of each message that an agent was told of there. Whose turn it is makes no difference.

@@ -1,4 +1,5 @@
 import { isOutage, OUTAGE, throughOutages } from "@loft/database/statements";
+import { ask } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -12,7 +13,8 @@ import * as Semaphore from "effect/Semaphore";
 
 import { Changes } from "../changes/Changes.ts";
 import { History } from "../history/History.ts";
-import { beginsTurn } from "../history/ThreadInbox.ts";
+import { beginsTurn, pending, ThreadInbox } from "../history/ThreadInbox.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -37,6 +39,8 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   const withFreshSession = yield* makeWithFreshSession;
   const measuring = yield* Measuring;
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
+  const threadStore = yield* ThreadStore;
   const events = yield* ThreadEvents;
   const history = yield* History;
   const leftStops = yield* makeLeftStops;
@@ -56,9 +60,10 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
 
   /** Hands over what waits, and sees it through. Whoever stored a message has written already that its thread works. */
   const attempt = Effect.fnUntraced(function* (id: Thread.ThreadId, isShown: boolean) {
-    let stops = 0;
+    const stops = yield* sessions.stops(id);
+    let before = 0;
     /** Since before the session was asked for: a person's stop holds what waits, though it was read here before. */
-    const isStopped = () => sessions.stops(id) !== stops;
+    const isStopped = () => stops() !== before;
     yield* withFreshSession(
       id,
       Effect.fnUntraced(function* (session) {
@@ -67,7 +72,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
           yield* session.stop;
           // It writes down that the turn was stopped.
           yield* session.recovery;
-          if (!(yield* threads.pending(id)).some(beginsTurn)) {
+          if (!(yield* pending(inbox, id)).some(beginsTurn)) {
             return false;
           }
         }
@@ -79,11 +84,11 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       Effect.andThen(
         unlessStopping,
         Effect.sync(() => {
-          stops = sessions.stops(id);
+          before = stops();
         }),
       ),
     );
-  });
+  }, Effect.scoped);
 
   /** Whether the session of a run that failed is as good as before, with all that goes on there. */
   const staysOpen = Effect.fnUntraced(function* (
@@ -100,7 +105,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
 
   const runHere = Effect.fn("AgentRunner.run")(
     function* (id: Thread.ThreadId) {
-      const work = yield* threads.workOf(id);
+      const work = yield* ask(threadStore.workOf(id));
       let { isShown } = work;
       let isDone = !work.isUnfinished;
       if (!isDone && work.standsIn) {

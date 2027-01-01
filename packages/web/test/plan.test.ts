@@ -50,7 +50,7 @@ it("knows what stands at an address", () => {
     "thread",
     "settings",
   ]);
-  for (const path of ["/environments", "/projects", "/projects/tides/about", "/settings/models"]) {
+  for (const path of ["/environments", "/projects", "/tabs/coding/mine", "/settings/models"]) {
     expect(kindOf(path, true)).toBe("page");
   }
 });

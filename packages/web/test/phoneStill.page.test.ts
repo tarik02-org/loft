@@ -61,7 +61,7 @@ const goToThreads = async () => {
   await app.until("the threads", () => document.querySelector("[role=dialog]") === null && heading() === "Threads");
 };
 const PAGES = [
-  ["/projects/project%20of%20tides/about", "Work"],
+  ["/projects/project%20of%20tides?projectSettings=project%20of%20tides&projectPage=events", "Work"],
   ["/tabs/coding/mine", "Pull requests"],
 ] as const;
 it.each(PAGES)("has nothing on %s that moves what is around it", async (address, head) => {

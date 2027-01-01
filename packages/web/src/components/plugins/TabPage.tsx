@@ -21,6 +21,7 @@ import type * as Schema from "effect/Schema";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 
+import { projectWork } from "#/components/frame/SettingsLink.tsx";
 import { composers } from "@loft/client/message/composers";
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
 import { Bar } from "#/components/phone/Bar.tsx";
@@ -109,7 +110,7 @@ export function TabPage(address: TabPageProps) {
     } else if (target.kind === "thread") {
       void navigate({ to: "/threads/$threadId", params: { threadId: ThreadId.make(target.id) } });
     } else if (target.kind === "project") {
-      void navigate({ to: "/projects/$projectId/about", params: { projectId: ProjectId.make(target.id) }, search: {} });
+      void navigate(projectWork(ProjectId.make(target.id)));
     }
   };
   const { page, bar, Label } = tab;

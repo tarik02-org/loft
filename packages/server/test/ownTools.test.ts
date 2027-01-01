@@ -7,12 +7,12 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { expect, layer } from "@effect/vitest";
 
 import { Contexts } from "../src/context/Contexts.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { DeveloperMode } from "../src/updates/DeveloperMode.ts";
 import { provide } from "./support/kits/modelKit.ts";
 import { quiet, say, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { childrenOf, startedBy } from "./support/threads.ts";
 
 const decodeOffered = Schema.decodeEffect(Schema.fromJsonString(Schema.Array(Schema.Struct({ name: Schema.String }))));
 
@@ -63,7 +63,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const found = resultOf(yield* say(id, call("codemode", { code })));
       yield* say(id, call("delegate", { title: "Part", task: "hello" }));
       yield* quiet(id, 1);
-      const [subagent] = yield* (yield* Threads).children(id);
+      const [subagent] = yield* childrenOf(id);
       const names = [
         ...(yield* offeredTo(id)),
         // This one is only for those that another agent gave work.
@@ -130,14 +130,13 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
   it.effect("gives an agent the tools for what it is there for, and tells it of no other", () =>
     Effect.gen(function* () {
-      const threads = yield* Threads;
       const { id } = yield* thread();
       yield* say(id, call("delegate", { title: "Part", task: "hello" }));
       yield* quiet(id, 1);
       yield* say(id, call("start_thread", { title: "Beside", task: "hello" }));
       yield* quiet(id, 2);
-      const [subagent] = yield* threads.children(id);
-      const [beside] = yield* threads.startedBy(id);
+      const [subagent] = yield* childrenOf(id);
+      const [beside] = yield* startedBy(id);
       const all = yield* offeredTo(id);
       expect(all).not.toContain("finish");
       const lacking = Effect.fnUntraced(function* (other: typeof subagent) {

@@ -3,6 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 
 import { EngineSessions } from "../engines/EngineSessions.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { HandoverStopped } from "./AgentSessions.ts";
 
@@ -13,7 +14,7 @@ export const makePlanning = Effect.gen(function* () {
   /** Threads whose conversation is just handed over, with a way to stop that. */
   const handing = new Map<Thread.ThreadId, Deferred.Deferred<never, HandoverStopped>>();
   return {
-    plan: Effect.fnUntraced(function* (thread: Thread.Thread) {
+    plan: Effect.fnUntraced(function* (thread: ThreadMeta) {
       const { id } = thread;
       const stopped = yield* Deferred.make<never, HandoverStopped>();
       const showing = (handover: Thread.Live["handover"]) =>

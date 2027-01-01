@@ -17,12 +17,12 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { Attachments } from "../files/Attachments.ts";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { History } from "../history/History.ts";
-import { ItemKinds } from "../history/ItemKinds.ts";
 import { SessionStore } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { boundaryOf } from "../history/render/message.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Engines } from "./Engines.ts";
 import { Handovers } from "./Handovers.ts";
@@ -62,7 +62,7 @@ export const makeHandovers = Effect.fn("makeHandovers")(function* () {
   const engines = yield* Engines;
   const history = yield* History;
   const projects = yield* Projects;
-  const { readingOf } = yield* ItemKinds;
+  const { readingOf } = (yield* PluginRegistry).kinds;
   const random = yield* SecureRandom.SecureRandom;
   const ways = new Map<string, HandoverStrategy<Conversation>>([
     [RETURN, byReturn],

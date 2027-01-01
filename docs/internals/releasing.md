@@ -57,7 +57,7 @@ There is none yet, and no workflow for it: only nightlies are published. What it
 
 `pnpm binaries` makes the single files from it, all on Linux: Node.js for the other system comes from nodejs.org. They unpack themselves at the first start, since threads and WebAssembly have to be files. The one for Macs is signed without a certificate, as Macs with Apple silicon start nothing without a signature.
 
-**Settings → Licenses** shows the terms of everything in the bundle, and of plugins that were added. The bundle and the single files also have them as Markdown. Node.js, the programs in Rust and the desktop app are included, each with a list of its own. How a new one gets there: [Add a dependency](development.md#add-a-dependency).
+**Settings → Licenses** shows the terms of everything in the bundle, and of plugins that were added. The bundle and the single files also have them as Markdown. Node.js, the programs in Rust and the desktop app are included, each with a list of its own. If the local Node.js installation omits its license file, the build links to the license for that version instead. How a new one gets there: [Add a dependency](development.md#add-a-dependency).
 
 ## The launcher
 

@@ -2,8 +2,8 @@ import { describeMachine } from "@loft/client/equipment/machines";
 import type { ManyTo } from "@loft/client/equipment/manySandboxes";
 import { BY_PROJECT, inOrder, SANDBOX_GROUPS, SANDBOX_ORDERS, wordsOf } from "@loft/client/equipment/sandboxes";
 import type { Sandbox } from "@loft/client/equipment/sandboxes";
-import { useSeveral } from "@loft/client/finding/several";
-import type { Several } from "@loft/client/finding/several";
+import { useSeveral } from "@loft/plugin/client/several";
+import { choiceOf, stepsChoosing } from "@loft/plugin/kit/ListSelection";
 import { useShownZone } from "@loft/client/finding/shownZone";
 import { useEnvironmentProviders } from "@loft/client/queries/lists";
 import { useCreateMachine, useSleepTimes } from "@loft/client/queries/machines";
@@ -18,14 +18,12 @@ import { Empty } from "@loft/ui/notes";
 import { Select, SelectSeveral } from "@loft/ui/select";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { ShownThing } from "@loft/ui/ShownThing";
-import { STEPS } from "@loft/ui/stepAlong";
 import { Things } from "@loft/ui/Things";
 import { useNow } from "@loft/ui/useNow";
 import * as SearchWords from "@loft/utils/SearchWords";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowDownUpIcon, BoxesIcon } from "lucide-react";
 import { Fragment, useContext, useState } from "react";
-import type { KeyboardEvent } from "react";
 
 import { MadeDialog } from "#/components/environments/MadeDialog.tsx";
 import { ManyBar } from "#/components/environments/ManyBar.tsx";
@@ -78,38 +76,6 @@ function useStaying() {
   };
 }
 
-const rowAt = (element: EventTarget | null) => {
-  const id = element instanceof Element ? element.closest("[data-setting]")?.getAttribute("data-setting") : undefined;
-  return id === null || id === undefined ? undefined : EnvironmentId.make(id);
-};
-
-/** `STEPS` of a list where several can be chosen: with Shift that chooses too. A row has Space itself. */
-const stepsChoosing = (several: Several<EnvironmentId>) => ({
-  onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-    const from = rowAt(event.target);
-    if (from === undefined || event.nativeEvent.isComposing) {
-      STEPS.onKeyDown(event);
-      return;
-    }
-    const { key, shiftKey, ctrlKey, metaKey } = event;
-    if (key === "a" && (ctrlKey || metaKey)) {
-      event.preventDefault();
-      several.all();
-    } else if (key === "Escape" && several.ids.size > 0) {
-      event.preventDefault();
-      event.stopPropagation();
-      several.none();
-    } else {
-      STEPS.onKeyDown(event);
-      const to = rowAt(document.activeElement);
-      if (shiftKey && key.startsWith("Arrow") && to !== undefined && to !== from) {
-        several.add(from);
-        several.reachTo(to);
-      }
-    }
-  },
-});
-
 /** What Loft made from templates, also what is kept: those first that work or need the person. */
 function List() {
   const sandboxes = useShownSandboxes();
@@ -157,7 +123,7 @@ function List() {
   return (
     <VitalsContext value={vitals}>
       <section aria-label="Sandboxes" className="flex flex-1 flex-col">
-        <div {...stepsChoosing(several)} className="text-sm">
+        <div {...stepsChoosing(several, (raw) => EnvironmentId.make(raw))} className="text-sm">
           <ListSearch
             what="sandboxes"
             words={words}
@@ -215,19 +181,7 @@ function List() {
                 {isFirst && <GroupHead group={group} sandboxes={found.filter((other) => other.group === group)} />}
                 <SandboxRow
                   sandbox={one}
-                  choice={{
-                    isChosen: several.ids.has(environment.id),
-                    isChoosing: several.ids.size > 0,
-                    onTurn: () => {
-                      several.turn(environment.id);
-                    },
-                    onReach: () => {
-                      several.reachTo(environment.id);
-                    },
-                    onHold: () => {
-                      several.add(environment.id);
-                    },
-                  }}
+                  choice={choiceOf(several, environment.id)}
                   namesServer={namesServer}
                   onOpen={() => {
                     setOpenId(environment.id);

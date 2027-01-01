@@ -26,7 +26,7 @@ export function Onboarding({ children }: { readonly children: ReactNode }) {
   const fresh = useIsFreshLoft();
   const steps = useOnboardingSteps();
   const path = useLocation({ select: (location) => location.pathname });
-  const { settings, projectSettings } = useSearch({ from: "__root__" });
+  const { settings, projectSettings, section } = useSearch({ strict: false });
   const navigate = useNavigate();
   const openSettings = useOpenSettings();
   const showPicker =
@@ -38,8 +38,13 @@ export function Onboarding({ children }: { readonly children: ReactNode }) {
       projectSettings === undefined);
   const index = steps.findIndex((step) => step.id === active);
   const step = steps[index];
-  const inSettings = active !== "environments" && active !== "composer";
-  const here = inSettings ? settings === active : path === (active === "environments" ? "/environments" : "/");
+  const inConnections = active === "coding" || active === "chats";
+  const inSettings = !inConnections && active !== "environments" && active !== "composer";
+  const here = inSettings
+    ? settings === active
+    : inConnections
+      ? path === "/connections" && section === active
+      : path === (active === "environments" ? "/environments" : "/");
   const [seen, setSeen] = useState<Progress>();
   const phone = useIsPhone();
   if (active !== undefined && active !== "plugins") {

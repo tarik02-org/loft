@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type { NotFound } from "@loft/domain/error";
 import type * as Thread from "@loft/domain/Thread";
 import * as Cause from "effect/Cause";
@@ -5,10 +6,11 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Queue from "effect/Queue";
+import * as Semaphore from "effect/Semaphore";
 
 import { Changes } from "../changes/Changes.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Stopping } from "../site/Stopping.ts";
-import { Threads } from "../threads/Threads.ts";
 import { AgentSessions } from "./AgentSessions.ts";
 import { LeftCalls } from "./LeftCalls.ts";
 import type { ThreadRuns } from "./threadRuns.ts";
@@ -20,7 +22,7 @@ const LOOK_AGAIN = Duration.seconds(5);
 export const makeLeftWork = Effect.fn("makeLeftWork")(function* (
   runs: Pick<ThreadRuns, "wake" | "isRunning" | "isWorking">,
 ) {
-  const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const sessions = yield* AgentSessions;
   const leftCalls = yield* LeftCalls;
   const { server } = yield* Changes;
@@ -61,9 +63,17 @@ export const makeLeftWork = Effect.fn("makeLeftWork")(function* (
 
   /** By their epochs: one that cannot go on is not begun again and again. */
   const tried = new Map<Thread.ThreadId, string>();
+  const scanning = yield* Semaphore.make(1);
+
   /** With what another server gave away, or left without a word. */
   const goOnForOthers = Effect.gen(function* () {
-    const left = isStopping() ? [] : yield* threads.leftBehind(server);
+    const left = isStopping() ? [] : yield* ask(threadStore.leftBehind(server));
+    const remaining = new Set(left.map(({ id }) => id));
+    for (const id of tried.keys()) {
+      if (!remaining.has(id)) {
+        tried.delete(id);
+      }
+    }
     if (left.length === 0) {
       return;
     }
@@ -78,12 +88,12 @@ export const makeLeftWork = Effect.fn("makeLeftWork")(function* (
       work: found.flatMap(({ id, hasWork }) => (hasWork ? [id] : [])),
       calls: found.flatMap(({ id, hasCalls }) => (hasCalls ? [id] : [])),
     });
-  });
+  }).pipe(Semaphore.withPermits(scanning, 1));
 
   return {
     /** With all that is unfinished, whoever left it. */
     goOn: Effect.gen(function* () {
-      const unfinished = yield* threads.unfinished;
+      const unfinished = yield* ask(threadStore.unfinished);
       yield* goOnWith({
         work: unfinished.filter((id) => !runs.isWorking(id)),
         calls: yield* leftCalls.unknown,

@@ -4,7 +4,7 @@ A thread can have browsers in its tabs. They run on a server, and you and the ag
 
 ## Set them up
 
-Browsers come from [Aperture](https://github.com/tarik02/aperture), a server that you run beside Loft. Add its address and a token in **Settings → Aperture**. The token needs the scope `sessions:write`.
+Browsers come from [Aperture](https://github.com/tarik02/aperture), a server that you run beside Loft. Add its address and a token in **Connections → Aperture**. The token needs the scope `sessions:write`.
 
 Then **+ → Browser** opens one, or an agent does when it needs it.
 
@@ -34,7 +34,7 @@ You can also give a port a real address, such as `https://app.example.com`. It i
 
 Pages normally see the address of the Aperture server. Under **Connects through** you can choose another way: one of your environments, an SSH host or a proxy. This is how you reach an internal site of a company network, or use your address at home.
 
-Set it beside the address of a browser, or for all new ones in **Settings → Aperture**. If that way is down, the page doesn't load, and nothing goes out another way.
+Set it beside the address of a browser, or for all new ones in **Connections → Aperture**. If that way is down, the page doesn't load, and nothing goes out another way.
 
 ## Show a page to others
 

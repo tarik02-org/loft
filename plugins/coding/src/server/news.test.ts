@@ -70,6 +70,19 @@ it("tells of a check that failed at once, and names it", () => {
   ]);
 });
 
+it("does not announce skipped jobs as passing before the tests arrive", () => {
+  const skipped = { checks: [check("release", "skipped"), check("publish", "skipped")] };
+  const passed = { checks: [...skipped.checks, check("test", "success")] };
+
+  expect(told({}, skipped, skipped, passed, passed)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    expect.objectContaining({ happened: ["checks passing"] }),
+  ]);
+});
+
 it("tells that checks passed only when no other came after them", () => {
   const [, first, second, later] = told(
     { checks: PENDING },

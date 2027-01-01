@@ -69,7 +69,7 @@ export const answerRequest = Effect.fn("answerRequest")(function* (
   if (answer._tag === "Said") {
     const { said } = answer;
     return yield* Effect.gen(function* () {
-      const thread = yield* threads.get((yield* requests.get(id)).threadId);
+      const thread = yield* threads.meta((yield* requests.get(id)).threadId);
       const attachments = yield* files.claim(attachmentIds, thread.projectId);
       const names = yield* given.give(thread, credentials);
       return yield* requests.answer(id, {
@@ -92,7 +92,7 @@ export const answerRequest = Effect.fn("answerRequest")(function* (
   if (ask._tag !== "Credential" || answer._tag !== "Given" || answer.ref !== sentRefOf(credential) || more.length > 0) {
     return yield* invalid("This is not the credential that was asked for");
   }
-  const thread = yield* threads.get(threadId);
+  const thread = yield* threads.meta(threadId);
   return yield* Effect.gen(function* () {
     const [one] = yield* given.give(thread, [credential]);
     if (one === undefined || !servesFor(ask.kind, one.kind)) {

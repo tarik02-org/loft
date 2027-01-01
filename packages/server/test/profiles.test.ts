@@ -11,14 +11,14 @@ import { engineNamed, makeModelsHere, providing } from "./support/kits/modelsHer
 const [ROWING, SAILING] = [EngineId.make("rowing"), EngineId.make("sailing")];
 const Options = Schema.Struct({ pace: Schema.optionalKey(Schema.Int) });
 
-it.effect("takes only options that the engine has, and keeps what that reads and offers no more", () =>
+it.effect("takes only options that the engine has", () =>
   Effect.gen(function* () {
     const { engines, profiles } = yield* makeModelsHere;
-    yield* engines.register(engineNamed("rowing", [], { name: "Rowing", options: Options, formerOptions: ["crew"] }));
+    yield* engines.register(engineNamed("rowing", [], { name: "Rowing", options: Options }));
     const wrong = yield* Effect.flip(profiles.create(profileOf({ options: { pace: "fast" } })));
     const unknown = yield* Effect.flip(profiles.create(profileOf({ options: { nonsense: 1 } })));
-    const { id, ...made } = yield* profiles.create(profileOf({ options: { crew: 8 } }));
-    const { options } = yield* profiles.update(id, { ...made, options: { ...made.options, pace: 30 } });
+    const { id, ...made } = yield* profiles.create(profileOf({ options: {} }));
+    const { options } = yield* profiles.update(id, { ...made, options: { pace: 30 } });
     const later = yield* Effect.flip(profiles.update(id, { ...made, options: { nonsense: 1 } }));
     expect([wrong, unknown, later]).toMatchObject([
       { reason: "Invalid" },
@@ -26,7 +26,7 @@ it.effect("takes only options that the engine has, and keeps what that reads and
       { reason: "Invalid" },
     ]);
     expect(unknown.message).toContain("Rowing doesn't accept these options");
-    expect(options).toEqual({ crew: 8, pace: 30 });
+    expect(options).toEqual({ pace: 30 });
     // One of an engine that is turned off is kept as it is.
     const off = yield* profiles.create(profileOf({ engine: SAILING, options: { nonsense: 1 } }));
     expect(off.options).toEqual({ nonsense: 1 });

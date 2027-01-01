@@ -11,7 +11,7 @@ What the web half can add: pages, tabs, menus, commands, and the looks of its th
 | `Blocks`                                                            | something drawn beside a thread, in Project settings or over the app     |
 | `Items`, `Calls`                                                    | how the plugin's items and tool calls look                               |
 | `Mentions`, `Suggestions`                                           | things people can mention with `@`                                       |
-| `Connections`                                                       | an account or server, under **Connections** in Settings                  |
+| `Connections`                                                       | an account or server on the **Connections** page                         |
 | `Listed`, `Abouts`, `Hints`, `Looks`, `FolderChanges`, `FolderWays` | smaller places, explained in their files                                 |
 | `CardFacts`, `ModelLimits`, `ModelTasks`, `PlaceOptions`            | words and settings, from `client/`                                       |
 
@@ -44,6 +44,8 @@ Three services work both in an effect, `yield* Tabs`, and in a component, `useTa
 | `Tabs`    | `open` for what a person pressed, `offer` for what an agent did, `toggle`, `close`, `replace`. Only inside a project |
 | `GoTo`    | leads to a thread, a new one about something, a project, a page of the settings, or a tab as a page                  |
 | `Message` | puts a quote, a mention or a picture into the message being written                                                  |
+
+`GoTo.newThread(mention, needs)` starts a draft. `GoTo.sendToThread(mention, needs)` lets the person choose an open thread and adds the mention to its draft. Neither sends a message. `needs` can be a credential or the zones that can use what is mentioned.
 
 What the app knows is asked for piece by piece, from `@loft/plugin/client/known`: `useThreads`, `useProjects`, `useZones`, `useEnvironments` and others. The list of threads has only recent ones. If you hold an ID, use `useThread(id)`.
 

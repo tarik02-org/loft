@@ -53,11 +53,14 @@ beforeEach(async () => {
   ofWork = {};
   window.history.pushState(null, "", "/");
   app.server.tell("changes.watch", [["zones", "settings"]]);
-  await app.until("no settings", () => document.querySelector("[role=dialog]") === null);
+  await app.until(
+    "no settings or connections",
+    () => document.querySelector("[role=dialog], [data-anchor=connections]") === null,
+  );
 });
 
 const field = (name: string) =>
-  document.querySelector<HTMLElement>(`[role=dialog] [role=combobox][aria-label="${name}"]`);
+  document.querySelector<HTMLElement>(`[data-anchor=connections] [role=combobox][aria-label="${name}"]`);
 const input = () => document.querySelector<HTMLInputElement>("input[name=other]");
 const choose = async (name: string, choice: string) => {
   await app.press(name);
@@ -70,7 +73,7 @@ const choose = async (name: string, choice: string) => {
 };
 
 it("has what is said of browsers on the page of Aperture, and takes a size of one's own", async () => {
-  window.history.pushState(null, "", "/?settings=browsers");
+  window.history.pushState(null, "", "/connections?section=browsers");
   await app.sees("Loft bot on aperture.example");
   await app.until("the size", () => field("Page size")?.textContent === "1440 × 900");
 
@@ -96,7 +99,7 @@ it("has what is said of browsers on the page of Aperture, and takes a size of on
 it("says at the setting which Aperture does not allow it", async () => {
   everywhere = { pluginOptions: { "aperture/sleeps-after": 240 } };
   app.server.tell("changes.watch", [["settings"]]);
-  window.history.pushState(null, "", "/?settings=browsers");
+  window.history.pushState(null, "", "/connections?section=browsers");
   await app.sees(TOLD);
   await choose("Sleeps after", "Aperture's default");
   await app.misses(TOLD);
@@ -104,7 +107,7 @@ it("says at the setting which Aperture does not allow it", async () => {
 });
 
 it("shows for a zone only what that says, and nothing of it on General", async () => {
-  window.history.pushState(null, "", `/?settings=browsers&place=${WORK}`);
+  window.history.pushState(null, "", `/connections?section=browsers&place=${WORK}`);
   await app.sees("From Everywhere");
   await app.misses("Loft bot on aperture.example");
   await choose("Page size", "1920 × 1080");

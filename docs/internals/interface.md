@@ -52,7 +52,11 @@ They are hidden by `content-visibility`, so the browser leaves out most of the w
 - **A row whose plugin hasn't started yet** has an outline in its place, so nothing shifts as it comes.
 - **A count is only of the zone that is shown.** `WaitingIn` in `RowLink.tsx` says which, and the plugin's `Count` leaves out the rest.
 - **On a phone** the first two pages of tabs that are always shown are in the bar. All other pages are above the settings.
-- A page that was in the settings before is found by `movedTo.ts`, so old links work, and the search of the settings still has it.
+- The settings search includes pages of the app. Results link directly to those pages.
+
+## Rows of projects and threads
+
+`components/rows/RowContent.tsx` draws the contents of a row in the sidebar, on a phone and in the preview in Appearance. The link, folding, menus and gestures stay with each list. `rows/desktop` and `rows/mobile` are separate preferences. `model.ts` keeps the first occurrence of a field, puts missing fields in Hidden and allows up to six spacers. Plugin marks from `thread.row` get their width before the text around them.
 
 ## What is kept
 
@@ -72,7 +76,7 @@ const [draft, setDraft] = useDraft(`comment ${id}`, Schema.String); // until it 
 
 A setting says how Loft behaves. What one works with or looks at, such as projects, environments, memory and usage, has a page of the app instead. What is set once stays here, so the keychain, zones and permissions do.
 
-**Project settings** use the same `SettingsWindow`, with the pages of `ProjectModal.tsx`. `projectSettings` names the project over the current page; `projectPage` and `row` choose what to show. Links to `/projects/:id/about` also open that window, over the project's own tabs.
+**Project settings** use the same `SettingsWindow`, with the pages of `ProjectModal.tsx`. `projectSettings` names the project over the current page; `projectPage` and `row` choose what to show. An empty project opens at **Work** over its own tabs.
 
 Every page is made of `SettingsSection`, `SettingsRow` and `Things`, those of plugins too. **The search draws all pages and hides what doesn't match**, so what can be found is what can be read:
 
@@ -99,8 +103,8 @@ What grows with what a person has, such as repositories, projects, people, label
 - **`Select`** is for one, **`SelectSeveral`** for any number. Both get the search by themselves once they have more than ten choices, which is what is in sight without scrolling. On a phone that list comes from below, and its keyboard only once the search is touched.
 - **`PickerField`** is for a list that is more than its choices: folders to go into, or names that are asked for as one types.
 - **`OneOf`**, **`Chips`** and `Segments` show all there is, so they are only for what never grows.
-- **`ListSearch`** of `@loft/plugin/kit` is above a page that is a long list, as Pull requests, Issues and Sandboxes are: words, one filter for all else, and `/` to get there. What one can filter by is a list of `Facet`s.
-- **`useSeveral`** of `@loft/client/finding/several` is for choosing several rows of such a list, by their IDs. It lets go of what the list no longer shows.
+- **`ListSearch`** of `@loft/plugin/kit` is above a page that is a long list, as Pull requests, Issues, Sandboxes, Projects and Contacts are: words, one filter for all else, and `/` to get there. What one can filter by is a list of `Facet`s.
+- **`useSeveral`** of `@loft/plugin/client/several` (and **`ListSelection`** of `@loft/plugin/kit`) is for choosing several rows of such a list, by their IDs. It lets go of what the list no longer shows.
 
 ## Themes
 

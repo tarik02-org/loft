@@ -70,7 +70,7 @@ export function ComposerStrip({
       <div
         ref={row}
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden bars-none *:min-w-0 *:shrink data-compact:gap-0 data-compact:*:shrink-0 data-yields:[&_[data-yields]]:hidden data-compact:[&_[data-more]]:hidden data-scrolls:pe-4 data-scrolls:mask-r-from-[calc(100%-1rem)] data-compact:[&_button>.lucide-chevron-down]:hidden data-compact:[&_button>span.truncate]:hidden",
+          "flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden bars-none *:min-w-0 *:shrink data-compact:gap-0 data-compact:*:shrink-0 data-yields:[&_[data-yields]]:hidden data-compact:[&_[data-more]]:hidden data-scrolls:overscroll-x-contain data-scrolls:pe-4 data-scrolls:mask-r-from-[calc(100%-1rem)] data-compact:[&_button>.lucide-chevron-down]:hidden data-compact:[&_button>span.truncate]:hidden",
           isWithin && "gap-2 *:shrink-0",
         )}
       >

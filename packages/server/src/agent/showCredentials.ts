@@ -35,7 +35,7 @@ export const makeShowCredentials = Effect.fnUntraced(function* ({
     if (places.length === 0) {
       return [];
     }
-    const { title } = yield* Effect.orDie(threads.get(threadId));
+    const { title } = yield* Effect.orDie(threads.meta(threadId));
     return [
       `It is only in Loft, and not in ${Listed.and(places.map(({ name }) => name))}. Say there that it is here, with this link: ${renderMention({ kind: "thread", id: threadId, label: title })}`,
     ];

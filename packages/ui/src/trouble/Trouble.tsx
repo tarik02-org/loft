@@ -61,7 +61,7 @@ export function Trouble({ kind, says = KINDS[kind].says, actions, details, isPag
       role="alert"
       className={cn(
         // What is unfolded takes of the room below, so that the rest stays where it is for as long as there is some.
-        "@container grid w-full flex-1 grid-rows-[1fr_auto_1fr] justify-items-center overflow-y-auto overscroll-contain p-6",
+        "@container grid w-full flex-1 grid-rows-[1fr_auto_1fr] justify-items-center overflow-y-auto overscroll-y-contain p-6",
         isPage ? "h-svh bg-background text-foreground" : "h-full min-h-0",
       )}
     >

@@ -23,7 +23,6 @@ export const credentialRpcs = CredentialRpcs.toLayer(
       "credentials.takeBack": ({ threadId, ref }) => given.takeBack(threadId, ref),
       "credentials.tryMove": ({ ref, to }) => keychain.tryMove(ref, to),
       "credentials.move": ({ ref, to, description }) => keychain.move(ref, to, description),
-      "credentials.keep": ({ ref, ...kept }) => given.keep(ref, kept),
     });
   }),
 );

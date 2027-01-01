@@ -12,7 +12,7 @@ use ring::signature::{Ed25519KeyPair, KeyPair};
 use crate::files::{replace, write_private};
 use crate::problem::{Problem, Result};
 
-pub struct Key(Ed25519KeyPair);
+struct Key(Ed25519KeyPair);
 
 impl Key {
     pub fn from_seed(seed: &[u8]) -> Result<Self> {

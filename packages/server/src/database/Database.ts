@@ -4,8 +4,11 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { compareMigrations, NotAlone, runMigrations } from "@loft/database/migrating";
+import { rows } from "@loft/database/Store";
+import { postgresOptions } from "@loft/database/statements";
 import { unwatched } from "@loft/database/unwatched";
 import { isOwnBuild } from "@loft/domain/Update";
 
@@ -17,6 +20,7 @@ import { COPIES, copyBefore } from "./copyBefore.ts";
 import { dropOldCopies } from "./oldCopies.ts";
 import { clearLog, keepLogSmall, START_PARAMS } from "./pgliteLog.ts";
 import { keepRoom } from "./pgliteRoom.ts";
+import { resealLegacy } from "./resealLegacy.ts";
 import { sameKey } from "./sameKey.ts";
 import { sameTables } from "./sameTables.ts";
 import Tables from "./migrations/0001_Tables.ts";
@@ -46,6 +50,10 @@ import Tags from "./migrations/0024_Tags.ts";
 import ViewOfThreads from "./migrations/0025_ViewOfThreads.ts";
 import ModelSpeed from "./migrations/0026_ModelSpeed.ts";
 import MakingRoom from "./migrations/0027_MakingRoom.ts";
+import SealedCalls from "./migrations/0028_SealedCalls.ts";
+import OldAppearance from "./migrations/0029_OldAppearance.ts";
+import MachineFromTemplate from "./migrations/0030_MachineFromTemplate.ts";
+import QueryIndexes from "./migrations/0031_QueryIndexes.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -75,13 +83,17 @@ export const migrations = {
   "0025_ViewOfThreads": ViewOfThreads,
   "0026_ModelSpeed": ModelSpeed,
   "0027_MakingRoom": MakingRoom,
+  "0028_SealedCalls": SealedCalls,
+  "0029_OldAppearance": OldAppearance,
+  "0030_MachineFromTemplate": MachineFromTemplate,
+  "0031_QueryIndexes": QueryIndexes,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */
 const TABLE = "effect_sql_migrations";
 
 /** Those that do not only add. No server of a version before one of them can work beside one that has it. */
-const TAKING_AWAY: ReadonlyArray<string> = [];
+const TAKING_AWAY: ReadonlyArray<string> = ["0029_OldAppearance", "0030_MachineFromTemplate"];
 
 /** How many servers listen to a channel of this database. */
 const listeningTo = Effect.fnUntraced(function* (channel: string) {
@@ -121,9 +133,29 @@ const fits = Effect.flatMap(loftVersion, (version) =>
   isOwnBuild(version) ? sameTables(TABLE, migrations) : Effect.void,
 );
 
+const asSetting = rows(Schema.Struct({ value: Schema.String }));
+
 /** With all tables, and sealed with this server's key. */
 const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>
-  Layer.provideMerge(Layer.effectDiscard(Effect.andThen(fits, Effect.andThen(migrate, sameKey))), client);
+  Layer.provideMerge(
+    Layer.effectDiscard(
+      Effect.flatMap(SqlClient.SqlClient, (sql) =>
+        Effect.andThen(
+          fits,
+          sql.withTransaction(
+            Effect.gen(function* () {
+              const [lockTimeout] = yield* asSetting(sql`SELECT current_setting('lock_timeout') AS value`);
+              yield* migrate;
+              yield* sql`SELECT set_config('lock_timeout', ${lockTimeout?.value ?? "0"}, true)`;
+              yield* sameKey;
+              yield* resealLegacy;
+            }),
+          ),
+        ),
+      ),
+    ),
+    client,
+  );
 
 /** PostgreSQL at `LOFT_DATABASE_URL`; without it, a PGlite database in the data directory. */
 export const DatabaseLive = Layer.unwrap(
@@ -151,7 +183,7 @@ export const DatabaseLive = Layer.unwrap(
             PgliteClient.layer({ dataDir: `${dataDir}/pglite`, startParams: START_PARAMS }),
           ),
         ),
-      onSome: (value) => migrated(PgClient.layer({ url: value })),
+      onSome: (value) => migrated(PgClient.layer(postgresOptions(value))),
     });
   }),
 );

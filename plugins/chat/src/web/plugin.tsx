@@ -29,6 +29,7 @@ import type { MentionedProps, UnansweredProps, WhereProps } from "./ReplyLook.ts
 import { SentLook } from "./SentLook.tsx";
 
 const ChatsPage = later(() => import("./ChatsPage.tsx").then((file) => file.ChatsPage));
+const BotStudio = later(() => import("./BotStudio.tsx").then((file) => file.BotStudio));
 
 const replies = Looks.addMade(
   Effect.map(Client, (shared) => {
@@ -81,6 +82,8 @@ export const chatWebPlugin = WebPlugin.drawn(chatClient, {
             Known: (props: ConnectionsKnownProps) => inChat(<ChatsKnown {...props} service={by} look={look} />),
             Add: ({ onClose }: { readonly onClose: () => void }) => <look.Add onClose={onClose} />,
             body: () => inChat(<ChatsPage service={by} look={look} />),
+            Item: ({ itemKey }: { readonly itemKey: string }) =>
+              inChat(<BotStudio service={by} look={look} itemKey={itemKey} />),
           });
         const asksOf = (all: ReadonlyArray<Added<ChatServiceLook>>) => {
           const services = new Map(all.map(({ by, thing }) => [by, thing]));

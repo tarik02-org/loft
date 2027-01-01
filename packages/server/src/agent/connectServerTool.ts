@@ -27,7 +27,7 @@ import { describe } from "../mcp/offer.ts";
 import { problemOf } from "../mcp/problem.ts";
 import { seenOf } from "../mcp/seen.ts";
 import type { ThreadServer } from "../mcp/ThreadServerStore.ts";
-import { ToolSets } from "../mcp/ToolSets.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { environmentMeant } from "../projects/environmentMeant.ts";
 import { Projects } from "../projects/Projects.ts";
 import { asServer } from "./ownServers.ts";
@@ -109,7 +109,7 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
   const keeper = yield* makeMcpKeeper();
   const { named } = yield* Places;
   const projects = yield* Projects;
-  const toolSets = yield* ToolSets;
+  const toolSets = (yield* PluginRegistry).toolSets;
   const digest = yield* Digest.Digest;
 
   const checkName = Effect.fnUntraced(function* (name: string, isForProject: boolean) {
@@ -271,7 +271,7 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
         kind: "server.add",
         target: project.name,
         detail,
-        about: `${about}. ${environment === undefined ? "What agents call it with goes there. " : `It is in ${environment.name}. `}All threads of the project can use it, and it is in Settings, under MCP.`,
+        about: `${about}. ${environment === undefined ? "What agents call it with goes there. " : `It is in ${environment.name}. `}All threads of the project can use it, and it is in Connections, under MCP.`,
         isAlwaysAsked: true,
       };
       const connecting: Intended =
