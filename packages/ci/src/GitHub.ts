@@ -109,6 +109,7 @@ export class GitHub extends Context.Service<
      * other workflows than the commit by now, all stays as it was. It may be asked again.
      */
     readonly renewPrerelease: (renewal: Renewal) => Effect.Effect<boolean, GitHubError>;
+    readonly deletePrereleaseDrafts: (tag: string, title: string) => Effect.Effect<void, GitHubError>;
     /** Deletes the release of a tag, and the tag, as far as they are there. */
     readonly deleteRelease: (tag: string) => Effect.Effect<void, GitHubError>;
     /** Writes the one comment of a pull request that begins with this mark, anew if it is there. */
@@ -279,18 +280,28 @@ export const make = Effect.fn("GitHub.make")(function* () {
     Repos.listReleases.items({ ...here, per_page: 100 }).pipe(Stream.runCollect),
   );
   const nightlies = Effect.map(releases, (all) => publishedNightlies(all).map(({ tag_name }) => tag_name));
+
+  // A cancelled upload leaves a draft that GitHub does not return by tag.
+  const deletePrereleaseDrafts = Effect.fnUntraced(function* (tag: string, title?: string) {
+    for (const release of yield* releases) {
+      if (
+        release.draft &&
+        release.prerelease &&
+        release.tag_name === tag &&
+        (title === undefined || release.name === title)
+      ) {
+        yield* ask(`delete the unfinished draft of ${tag}`, Repos.deleteRelease({ ...here, release_id: release.id }));
+      }
+    }
+  });
+
   const draftNightly = Effect.fnUntraced(function* (
     tag: string,
     commit: string,
     notes: string,
     files: ReadonlyArray<ReleaseFile>,
   ) {
-    // A previous attempt may have stopped halfway through the uploads.
-    for (const release of yield* releases) {
-      if (release.draft && release.tag_name === tag && release.prerelease) {
-        yield* ask(`delete the unfinished draft of ${tag}`, Repos.deleteRelease({ ...here, release_id: release.id }));
-      }
-    }
+    yield* deletePrereleaseDrafts(tag);
     return yield* draftRelease(
       { tag_name: tag, target_commitish: commit, name: `Nightly ${tag}`, body: notes, prerelease: true },
       files,
@@ -449,6 +460,7 @@ export const make = Effect.fn("GitHub.make")(function* () {
     draftNightly,
     publishNightly,
     renewPrerelease,
+    deletePrereleaseDrafts,
     deleteRelease,
     renewComment,
     deleteComment,
