@@ -39,7 +39,7 @@ export const makeTakingFolders = Effect.fn("makeTakingFolders")(function* (threa
           yield* folders.wanted(projectId, { environmentId, path }).pipe(
             Effect.timeoutOption(PATIENCE),
             Effect.catchTag("EnvironmentUnavailable", () => Effect.succeedNone),
-            Effect.mapError(({ message }) => Tool.failed(message)),
+            Effect.catchTag(["NotFound", "FolderProblem"], ({ message }) => Tool.failed(message)),
           ),
         );
         if (found !== undefined && !found.isThere && !isMade) {
@@ -81,7 +81,7 @@ export const makeTakingFolders = Effect.fn("makeTakingFolders")(function* (threa
         const instead = isPersons ? `The person chose another folder than \`${path}\`. ` : "";
         return { isMain: folder.isMain, text: `${instead}${describeFolder(folder, name)}` };
       }).pipe(
-        Effect.catch(({ message }) =>
+        Effect.catchTag(["NotFound", "FolderProblem", "EnvironmentUnavailable"], ({ message }) =>
           Effect.succeed({
             isMain: false,
             text: `${path} was not added to the folders of this project: ${message.replace(/\.?$/, ".")} Name another one with \`folder\`.`,
@@ -100,7 +100,7 @@ export const makeTakingFolders = Effect.fn("makeTakingFolders")(function* (threa
     /** The agent need not wait for one that sleeps. */
     take: Effect.fnUntraced(function* (environment: Environment, asked: FolderAsk, taken: Taken) {
       const waits = yield* Tool.CallWaits;
-      yield* waits(machines.use(environment)).pipe(Effect.mapError(Tool.toFailure));
+      yield* waits(machines.use(environment)).pipe(Effect.catchTag("EnvironmentUnavailable", Tool.toFailure));
       return yield* take(environment, asked, taken);
     }, Effect.scoped),
   };

@@ -30,13 +30,13 @@ interface Fetched {
   readonly page: string | null;
 }
 
-const unavailable = (detail: string) => new Rejected({ reason: "Unavailable", detail });
+const unavailable = (detail: string) => new Rejected({ reason: { _tag: "Unavailable" }, detail });
 
 const bytesOf = (response: HttpClientResponse.HttpClientResponse, whose: string) =>
   HttpClientResponse.matchStatus(response, {
     200: ({ stream }) =>
       stream.pipe(
-        Stream.mapError(({ message }) => unavailable(message)),
+        Stream.catchTag("HttpClientError", ({ message }) => Stream.fail(unavailable(message))),
         Stream.limitBytes(LARGEST, () => Stream.fail(unavailable("The file is too large"))),
         Stream.mkUint8Array,
       ),

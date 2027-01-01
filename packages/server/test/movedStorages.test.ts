@@ -402,7 +402,7 @@ it.effect("changes how a bucket is reached only if what is in it is found there"
     const other = yield* here.bucket();
     const storages = yield* here.run(Storages);
     const refused = yield* Effect.flip(storages.change(id, { ...other.place, name: "renamed" }));
-    expect(refused).toMatchObject({ reason: "Unavailable", detail: "What is in this storage is not there" });
+    expect(refused).toMatchObject({ reason: { _tag: "Unavailable" }, detail: "What is in this storage is not there" });
     const { credential } = yield* here.bucket();
     yield* storages.change(id, { ...place, name: "renamed", credential });
     expect(yield* here.storage(id)).toMatchObject({ name: "renamed", place: { ...place, credential } });
@@ -429,7 +429,7 @@ it.effect("says that the plugin of a storage is not there, and goes on with a mo
       [id, folder],
       [folder, id],
     ] as const) {
-      expect(yield* Effect.flip(here.run(move(from, to)))).toMatchObject({ reason: "Unavailable" });
+      expect(yield* Effect.flip(here.run(move(from, to)))).toMatchObject({ reason: { _tag: "Unavailable" } });
     }
 
     // As a server finds it that starts, whose plugins are not there yet.

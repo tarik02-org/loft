@@ -57,7 +57,7 @@ export const makeApiTokens = Effect.gen(function* () {
         UPDATE limited_tokens SET limits = ${json}::text::jsonb WHERE id = ${uuid(id)} RETURNING 1
       `);
       if (changed.length === 0) {
-        return yield* new Rejected({ reason: "Invalid", detail: "This access was removed" });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "This access was removed" });
       }
       return undefined;
     }),

@@ -199,7 +199,7 @@ layer(LoftTest({ plugins: [onClock(codingPlugin), onClock(githubPlugin), codingA
       expect(seen.problem).toMatch(
         /^127\.0\.0\.1:\d+ takes no more requests from ann for now\. Loft waits until \d\d:\d\d UTC/,
       );
-      expect(seen.asked).toMatchObject({ reason: "Busy", message: seen.problem });
+      expect(seen.asked).toMatchObject({ reason: { _tag: "Busy" }, message: seen.problem });
       expect(seen.elsewhere.problem).toBeNull();
       expect(seen.after.looks).toBeGreaterThanOrEqual(1);
       expect(seen.link).toMatchObject({ problem: null, glance: { title: "Fix login" } });

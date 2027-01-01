@@ -43,7 +43,7 @@ beforeAll(async () => {
     });
     loft.answer("environments.hostKey", () => {
       throw new Refused(
-        new EnvironmentUnavailable({ environment: "harbour", reason: "Unreachable", detail: UNREACHABLE }),
+        new EnvironmentUnavailable({ environment: "harbour", reason: { _tag: "Unreachable" }, detail: UNREACHABLE }),
       );
     });
   });

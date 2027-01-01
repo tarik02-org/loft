@@ -48,7 +48,10 @@ export const makeMeantRepository = Effect.gen(function* () {
     const seen = choices.filter(({ accountId }) => accountId !== null);
     const [choice, ...others] = seen;
     if (choice === undefined) {
-      return yield* new ForgeProblem({ reason: "Missing", detail: choices.map(({ problem }) => problem).join(" ") });
+      return yield* new ForgeProblem({
+        reason: { _tag: "Missing" },
+        detail: choices.map(({ problem }) => problem).join(" "),
+      });
     }
     if (others.length === 0) {
       return yield* refOf(choice);

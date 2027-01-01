@@ -298,8 +298,8 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         Effect.catchTags({
           EngineMissing: (missing) => throughOutages(sayMissing(id, missing, lease)),
         }),
-        Effect.catchIf(
-          (error) => error._tag !== "LeaseLost",
+        Effect.catchTag(
+          ["EngineFailed", "SessionLost", "SessionReplaced", "EngineGone", "NotFound", "RunBroke"],
           (error) => {
             return Effect.logError("A run broke", { error }).pipe(
               Effect.andThen(lease.check),

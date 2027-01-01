@@ -108,11 +108,10 @@ const mustBeOpen = ({ name, bucket, prefix, closed }: Reached, key: string) =>
 
 /** What is known of an object before the person is asked. A key may be for writing alone, and then nobody can say. */
 const seenAt = (place: Reached, key: string): Effect.Effect<ObjectFacts | "missing" | "unknown", S3Refusal> =>
-  Effect.catchIf(
-    statOf(place, key),
-    ({ reason }) => reason === "Missing" || reason === "Forbidden",
-    ({ reason }) => Effect.succeed(reason === "Missing" ? ("missing" as const) : ("unknown" as const)),
-  );
+  Effect.catchReasons(statOf(place, key), "S3Refusal", {
+    Missing: () => Effect.succeed<"missing">("missing"),
+    Forbidden: () => Effect.succeed<"unknown">("unknown"),
+  });
 
 const LOST = "It can't be brought back.";
 const versionsSaid = (kept: boolean | undefined): string =>
@@ -354,7 +353,8 @@ export const tools = Tools.addMade(
               { at, path },
               {
                 size: facts.size,
-                read: (offset, length) => Stream.mapError(readFrom(offset, length), Tool.toFailure),
+                read: (offset, length) =>
+                  Stream.catchTag(readFrom(offset, length), "S3Refusal", (error) => Stream.fail(Tool.toFailure(error))),
               },
               callId,
             );

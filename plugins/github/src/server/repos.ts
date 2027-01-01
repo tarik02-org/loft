@@ -22,7 +22,7 @@ import { stateOf } from "./pull.ts";
 
 // Repositories as a whole: making them, their releases and their workflows.
 
-const refused = (detail: string) => new ForgeProblem({ reason: "Refused", detail });
+const refused = (detail: string) => new ForgeProblem({ reason: { _tag: "Refused" }, detail });
 
 /** The client says nothing of what a fork is answered with. */
 const Made = Schema.Struct({
@@ -69,7 +69,8 @@ const fork = Effect.fn("GitHub.fork")(function* (at: RepositoryAt, { owner, name
     Effect.map(madeOf),
     Effect.catchTag(
       "SchemaError",
-      () => new ForgeProblem({ reason: "Unavailable", detail: "GitHub did not say what became of the fork." }),
+      () =>
+        new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: "GitHub did not say what became of the fork." }),
     ),
   );
 });
@@ -135,7 +136,7 @@ const start = Effect.fn("GitHub.start")(function* (at: RepositoryAt, { workflow,
       "SchemaError",
       () =>
         new ForgeProblem({
-          reason: "Unavailable",
+          reason: { _tag: "Unavailable" },
           detail: "The workflow runs, but this server does not say which run it is. Do not start it again.",
         }),
     ),

@@ -1,4 +1,5 @@
 import type { AppReport } from "@loft/domain/Diagnostics";
+import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
@@ -34,7 +35,11 @@ const send = (report: AppReport, client: typeof loft) =>
         }),
       TimeoutError: () => Effect.void,
     }),
-    Effect.ignoreCause,
+    // Even defects sending a report must not feed back into telemetry or stop the reporting loop.
+    Effect.catchCauseIf(
+      (cause) => !Cause.hasInterrupts(cause),
+      () => Effect.void,
+    ),
   );
 
 const rounds = Effect.gen(function* () {

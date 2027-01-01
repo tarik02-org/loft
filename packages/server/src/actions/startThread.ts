@@ -36,8 +36,8 @@ export const startThread = Effect.fn("startThread")(function* (
   const wanted = "projectId" in thread.place ? [] : (thread.place.folders ?? []);
   const seen = yield* Effect.forEach(wanted, folders.look, { concurrency: "unbounded" }).pipe(
     Effect.catchTags({
-      FolderProblem: ({ detail }) => new Rejected({ reason: "Invalid", detail }),
-      EnvironmentUnavailable: ({ message }) => new Rejected({ reason: "Invalid", detail: message }),
+      FolderProblem: ({ detail }) => new Rejected({ reason: { _tag: "Invalid" }, detail }),
+      EnvironmentUnavailable: ({ message }) => new Rejected({ reason: { _tag: "Invalid" }, detail: message }),
     }),
   );
   const called = yield* skills.read(withLineComments(thread.message.text, thread.message.lineComments));

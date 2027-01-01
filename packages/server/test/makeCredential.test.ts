@@ -187,8 +187,8 @@ layer(
       expect((yield* keychain.list).stores).toEqual([OWN_STORE, VAULT]);
       expect(ref).toBe("vault/signs");
       expect(yield* keychain.publicKey(ref)).toMatch(/^ssh-ed25519 /);
-      expect(again).toMatchObject({ reason: "NameTaken" });
-      expect(age).toMatchObject({ reason: "Invalid" });
+      expect(again).toMatchObject({ reason: { _tag: "NameTaken" } });
+      expect(age).toMatchObject({ reason: { _tag: "Invalid" } });
       expect(kept).toHaveLength(1);
     }),
   );

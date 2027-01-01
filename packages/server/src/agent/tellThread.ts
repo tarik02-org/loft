@@ -189,7 +189,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       }
       const choice = changes
         ? yield* starting.pick(asked, {
-            settings: yield* projects.settingsOf(target).pipe(Effect.mapError(refusedBy)),
+            settings: yield* projects.settingsOf(target).pipe(Effect.catchTag("NotFound", refusedBy)),
             levels: ceilings.levels(asker),
             usual: Effect.succeed(target),
             preferred: target.engine,
@@ -252,7 +252,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
           choice === undefined || already
             ? action
             : orDieAway(atomically(Effect.andThen(threads.update(target.id, choice.work), action)));
-        return changed.pipe(Effect.mapError(refusedBy));
+        return changed.pipe(Effect.catchTag(["NotFound", "Rejected"], refusedBy));
       };
       if (message === undefined) {
         yield* deliver(threads.goOn(target.id, key, child ? { threadId, script } : undefined));
@@ -264,7 +264,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       }
       const resume =
         interrupt && !child && (yield* pending(inbox, target.id)).some((one) => one.isHeld && !one.isThrottled);
-      const before = interrupt ? yield* threads.meta(target.id).pipe(Effect.mapError(refusedBy)) : now;
+      const before = interrupt ? yield* threads.meta(target.id).pipe(Effect.catchTag("NotFound", refusedBy)) : now;
       const read = resume
         ? "The current turn was stopped for the switch."
         : wakes

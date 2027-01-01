@@ -52,7 +52,7 @@ const failedText = (
   if (error._tag === "McpRefused") {
     return `${server.name} refused the call: ${error.detail}`;
   }
-  const mayBeDone = error._tag === "McpUnreachable" && error.reason !== "Blocked" && !isReadOnly;
+  const mayBeDone = error._tag === "McpUnreachable" && error.reason._tag !== "Blocked" && !isReadOnly;
   return `The call to ${server.name} failed. ${problemOf(server, error).text}${mayBeDone ? " It may have been done all the same: look before you try again." : ""}`;
 };
 
@@ -239,7 +239,7 @@ export const makeServerCalls = Effect.fn("makeServerCalls")(function* ({
     },
     Effect.scoped,
     (effect) => Semaphore.withPermits(atOnce, 1)(effect),
-    Effect.retry({ times: 1, while: (error) => error._tag === "McpUnreachable" && error.reason === "Ended" }),
+    Effect.retry({ times: 1, while: (error) => error._tag === "McpUnreachable" && error.reason._tag === "Ended" }),
   );
 
   /** Has the person sign in. Only they can say what else to sign in with, or whether to do without. */

@@ -137,8 +137,9 @@ const problemOf = ({ why, cause }: NotAnswered): string => {
 };
 
 const ask = (request: HttpClientRequest.HttpClientRequest, protocol: Protocol | null, asked: Asked) =>
-  Effect.mapError(
+  Effect.catchTag(
     askOnce(signedIn(request, protocol, asked), PATIENCE),
+    "NotAnswered",
     (error) => new ProviderProblem({ detail: problemOf(error) }),
   );
 

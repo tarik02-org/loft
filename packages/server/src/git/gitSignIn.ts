@@ -50,7 +50,8 @@ export const makeGitSignIn = Effect.gen(function* () {
 
   const readCredential = Effect.fnUntraced(function* (ref: CredentialRef, { url, by }: Omit<Remote, "ref">) {
     const value = yield* places.current(ref).pipe(
-      Effect.mapError(
+      Effect.catchTag(
+        ["NotFound", "StoreUnavailable", "NoToken", "PlaceClosed"],
         (error) =>
           new CredentialUnfit({
             ref,

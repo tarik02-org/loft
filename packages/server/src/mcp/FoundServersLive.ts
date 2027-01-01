@@ -85,7 +85,7 @@ interface Standing {
 }
 
 const nameOf = (entry: string): string => Slug.of(entry, MCP_SERVER_NAME.maxLength) || "server";
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 const isOf =
   ({ environment, folder, file, read }: Standing) =>

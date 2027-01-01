@@ -332,7 +332,7 @@ export function makeConversations(names: ReadonlyArray<string>) {
         throw new Refused(
           new EnvironmentUnavailable({
             environment: environment.name,
-            reason: "UnknownHostKey",
+            reason: { _tag: "UnknownHostKey" },
             detail: "not trusted",
           }),
         );

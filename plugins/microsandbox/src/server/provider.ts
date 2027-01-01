@@ -81,8 +81,9 @@ export const providerBy = (
         }),
       ),
       Effect.raceFirst(inputLost),
+      Effect.catchTag(["MachineProblem", "RpcClientError"], failed),
       Effect.onExit((exit) => {
-        const why = Exit.isFailure(exit) ? Cause.map(exit.cause, failed) : Cause.fail(CUT_OFF);
+        const why = Exit.isFailure(exit) ? exit.cause : Cause.fail(CUT_OFF);
         return Effect.all([Deferred.failCause(started, why), Deferred.failCause(ended, why)]);
       }),
       Effect.forkScoped,
@@ -117,7 +118,7 @@ export const providerBy = (
       output: reading(client, stream, items).pipe(
         Stream.filter((item) => item._tag === "Bytes"),
         Stream.map(({ bytes }) => bytes),
-        Stream.mapError(lost),
+        Stream.catchTag(["MachineProblem", "RpcClientError"], (cause) => Stream.fail(lost(cause))),
       ),
       input: Sink.forEach(write).pipe(
         Sink.mapEffect(() => end),
@@ -144,7 +145,7 @@ export const providerBy = (
     <A>(ask: (machine: { readonly id: MachineId }) => Effect.Effect<A, MachineProblem | RpcClientError>) =>
     (ref: string) =>
       ask({ id: MachineId.make(ref) }).pipe(
-        Effect.mapError(failed),
+        Effect.catchTag(["MachineProblem", "RpcClientError"], failed),
         Effect.tap(() => changed),
       );
   return {
@@ -154,7 +155,7 @@ export const providerBy = (
       const idleSeconds = Math.ceil(Duration.toSeconds(abandonedAfter));
       const size = { cpus, memoryMb, diskMb: diskGb * 1024 };
       return client.create({ id: MachineId.make(label), image, access, ...size, idleSeconds }).pipe(
-        Effect.mapError((error) =>
+        Effect.catchTag(["MachineProblem", "RpcClientError"], (error) =>
           error._tag === "MachineProblem" && error.reason === "Denied"
             ? notGiven(image, access !== null)
             : failed(error),
@@ -167,7 +168,7 @@ export const providerBy = (
       ? {
           can: RESIZES,
           resize: (ref, { cpus = null, memoryMb = null, diskGb }, may) =>
-            Effect.mapError(
+            Effect.catchTag(
               client.resize({
                 id: MachineId.make(ref),
                 cpus,
@@ -176,6 +177,7 @@ export const providerBy = (
                 onlyAsks: may === "ask",
                 mayRestart: may === "restart",
               }),
+              ["MachineProblem", "RpcClientError"],
               failed,
             ),
         }
@@ -184,7 +186,7 @@ export const providerBy = (
     cool: by(client.sleep),
     destroy: by(client.destroy),
     list: client.list().pipe(
-      Effect.mapError(failed),
+      Effect.catchTag(["MachineProblem", "RpcClientError"], failed),
       Effect.map(({ machines }) =>
         machines.map(({ id, state, takes }) => ({
           ref: id,
@@ -194,7 +196,7 @@ export const providerBy = (
         })),
       ),
     ),
-    measure: Effect.mapError(client.vitals(), unavailableBy),
+    measure: Effect.catchTag(client.vitals(), "RpcClientError", unavailableBy),
     open: (ref, argv, on) => run(MachineId.make(ref), argv, on),
     connect: (ref, port) => connect(MachineId.make(ref), port),
     reach: (ref, to) => reach(MachineId.make(ref), to),

@@ -24,10 +24,11 @@ export const makeWaysOut = Effect.gen(function* () {
       })),
     ),
     connect: Effect.fn("WaysOut.connect")(function* (row: string, to: HostPort) {
-      const { client } = yield* Effect.mapError(
+      const { client } = yield* Effect.catchTag(
         connections.to(HostId.make(row)),
+        ["HostProblem", "HostUntrusted"],
         // Whoever tells of it has said the name already.
-        ({ message }) => new HostClosed({ detail: message.replace(/^\S+: /, "it can't be reached: ") }),
+        ({ message }) => Effect.fail(new HostClosed({ detail: message.replace(/^\S+: /, "it can't be reached: ") })),
       );
       return yield* reachFrom(client, to);
     }),

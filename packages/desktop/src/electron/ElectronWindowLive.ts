@@ -94,6 +94,7 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
   /** Maps active WebContents IDs to their host BaseWindow so another view can reuse the same OS window. */
   const hosts = new Map<number, WindowHost>();
   let isQuitting = false;
+  let isAskingOnQuit = false;
   const onQuitting = () => {
     isQuitting = true;
   };
@@ -266,9 +267,11 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
           whileActive(() => {
             answerMenu(chosen);
           }),
-        close: whileActive(() => {
-          going.add(window);
-          window.close();
+        close: Effect.sync(() => {
+          if (!isDetached && !window.isDestroyed()) {
+            going.add(window);
+            window.close();
+          }
         }),
       };
 
@@ -289,9 +292,15 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         // Honor the page's beforeunload prompt before closing a BaseWindow whose view is still active.
         if (!going.has(window) && beforeLeaving !== undefined && !webContents.isDestroyed()) {
           event.preventDefault();
-          if (onStay === undefined) {
+          // Quit asks all the windows to close at once. Nested dialogs can destroy a view even after Stay.
+          if (onStay === undefined && !isAskingOnQuit) {
+            const onQuit = isQuitting;
+            isAskingOnQuit = onQuit;
             run(
               Effect.map(handle.askLeave, (may) => {
+                if (onQuit) {
+                  isAskingOnQuit = false;
+                }
                 if (may && !isDetached && !window.isDestroyed()) {
                   going.add(window);
                   // Cancelling close for beforeunload also cancelled Electron's quit, not just this window.

@@ -98,6 +98,7 @@ export const makeDeciding = Effect.fn("makeDeciding")(function* () {
         );
       }
     }).pipe(
+      // BOUNDARY: Even a store defect while populating rule suggestions must not prevent processing the incoming message.
       Effect.catchCause((cause) =>
         Effect.logWarning("Who wrote to a chat is not among those that rules can be about", { error: cause }),
       ),

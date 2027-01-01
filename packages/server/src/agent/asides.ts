@@ -32,7 +32,7 @@ export const makeAsides = (asidesOf: (tool: string, input: unknown) => Effect.Ef
           later.delete(outer);
           return said;
         };
-        const output = yield* Effect.mapError(one.run(input, call), (failure) =>
+        const output = yield* Effect.catchTag(one.run(input, call), "ToolFailure", (failure) =>
           call.inScript ? failure : failedWith(failure, ofScript()),
         );
         const asides = yield* asidesOf(one.name, input);

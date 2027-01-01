@@ -46,7 +46,8 @@ export const makeRows = <Row extends { readonly id: string }>({ cache, queryKey,
   /** Once nothing of the list is on its way. What was may have been given up for another that is. */
   const arrived: Effect.Effect<void> = Effect.suspend(() =>
     isOnItsWay()
-      ? Effect.andThen(Effect.ignore(Effect.tryPromise(() => Promise.resolve(list()?.promise))), arrived)
+      ? // BOUNDARY: React Query keeps the error; here we only wait for the list to stop changing.
+        Effect.andThen(Effect.ignore(Effect.tryPromise(() => Promise.resolve(list()?.promise))), arrived)
       : Effect.void,
   );
   /** Nobody has it, or it is read as a whole once somebody looks: rows put into it would make it look right. */
@@ -63,6 +64,7 @@ export const makeRows = <Row extends { readonly id: string }>({ cache, queryKey,
         return;
       }
       const before = list()?.state.dataUpdateCount;
+      // BOUNDARY: If the changed rows cannot be read, invalidate the whole list instead.
       const rows = yield* Effect.option(Effect.tryPromise(() => some([...ids])));
       if (Option.isNone(rows)) {
         yield* Effect.promise(() => cache.invalidateQueries({ queryKey, exact: true }));

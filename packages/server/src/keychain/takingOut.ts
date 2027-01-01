@@ -31,8 +31,8 @@ interface Asker {
 
 const isProof = Schema.is(Proof);
 const unavailable = ({ message }: { readonly message: string }) =>
-  Effect.fail(new Rejected({ reason: "Unavailable", detail: message }));
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+  Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: message }));
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 /**
  * The one way by which a value leaves the keychain for the person: once they have shown that it is them, one at a time,

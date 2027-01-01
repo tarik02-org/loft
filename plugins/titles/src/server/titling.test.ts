@@ -166,7 +166,7 @@ it.effect("says why there is no other one", () =>
   Effect.gen(function* () {
     const failed = yield* titling({ thread: { title: "Mine" }, answer: FAILS });
     expect(yield* Effect.flip(failed.regenerate)).toMatchObject({
-      reason: "Unavailable",
+      reason: { _tag: "Unavailable" },
       detail: "Cheap didn't respond: it is tired",
     });
     expect(yield* failed.title).toBe("Mine");

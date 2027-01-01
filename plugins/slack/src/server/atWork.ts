@@ -32,6 +32,18 @@ export const atWorkIn = (api: SlackWebApi["Service"], thread: ChatThread): WorkS
   };
 };
 
+const edit = (_reason: ChatError["reason"], error: ChatError) =>
+  error.retry === "uncertain"
+    ? Effect.fail(error)
+    : Effect.andThen(
+        Effect.logDebug("Slack does not stream an answer", { error }),
+        new ChatError({
+          platform: PLUGIN,
+          op: error.op,
+          reason: new Unsupported({ capability: "nativeStream", cause: error }),
+        }),
+      );
+
 /** Has answers grow by edits where Slack does not take its own way to stream, for whatever reason. */
 export const editingInstead = (adapter: ChatAdapter): ChatAdapter => {
   const { nativeStream } = adapter;
@@ -44,18 +56,18 @@ export const editingInstead = (adapter: ChatAdapter): ChatAdapter => {
           start: (thread, options) =>
             nativeStream.start(thread, options).pipe(
               // One that may have begun is there, and one that is too long is only cut.
-              Effect.catchIf(
-                ({ retry, reason }) => retry !== "uncertain" && !["Unsupported", "TooLarge"].includes(reason._tag),
-                (error) =>
-                  Effect.andThen(
-                    Effect.logDebug("Slack does not stream an answer", { error }),
-                    new ChatError({
-                      platform: PLUGIN,
-                      op: error.op,
-                      reason: new Unsupported({ capability: "nativeStream", cause: error }),
-                    }),
-                  ),
-              ),
+              Effect.catchReasons("ChatError", {
+                RateLimited: edit,
+                Transport: edit,
+                PlatformUnavailable: edit,
+                NoAdapter: edit,
+                Unauthenticated: edit,
+                Forbidden: edit,
+                NotFound: edit,
+                InvalidRequest: edit,
+                InvalidResponse: edit,
+                Unknown: edit,
+              }),
             ),
         },
       };

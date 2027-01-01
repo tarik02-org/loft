@@ -97,13 +97,21 @@ export const ruleTools = Tools.addMade(
             // The person has just said it. What a policy says of the tool itself counts all the same.
             of: Effect.fnUntraced(function* ({ to, text }) {
               const { threadId } = yield* Caller;
-              const { called } = yield* Effect.mapError(writingBack.find(threadId, to), toFailure);
+              const { called } = yield* Effect.catchTag(
+                writingBack.find(threadId, to),
+                ["NotFound", "Rejected"],
+                toFailure,
+              );
               return [{ target: called, detail: text, category: "read" as const }];
             }),
           },
           run: Effect.fnUntraced(function* ({ to, text }) {
             const { threadId } = yield* Caller;
-            const called = yield* Effect.mapError(writingBack.writeBack(threadId, to, text), toFailure);
+            const called = yield* Effect.catchTag(
+              writingBack.writeBack(threadId, to, text),
+              ["NotFound", "Rejected"],
+              toFailure,
+            );
             return `It is written to ${called}. If they answer, the person is told, and nobody answers them.`;
           }),
         }),

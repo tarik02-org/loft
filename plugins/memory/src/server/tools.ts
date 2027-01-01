@@ -73,7 +73,11 @@ export const tools = Tools.addMade(
             if ((yield* memories.madeBy(call)) !== undefined) {
               return [];
             }
-            const steps = yield* Effect.mapError(memories.foresee(yield* batchOf(given, reach), reach), Tool.toFailure);
+            const steps = yield* Effect.catchTag(
+              memories.foresee(yield* batchOf(given, reach), reach),
+              ["MemoryGone", "Rejected"],
+              Tool.toFailure,
+            );
             return actionsOf(steps, reach, asking.isForOutside);
           }),
         },
@@ -81,7 +85,11 @@ export const tools = Tools.addMade(
           const { call, reach } = yield* here(asked);
           const made =
             (yield* memories.madeBy(call)) ??
-            (yield* Effect.mapError(memories.apply(yield* batchOf(given, reach), { ...call, reach }), Tool.toFailure));
+            (yield* Effect.catchTag(
+              memories.apply(yield* batchOf(given, reach), { ...call, reach }),
+              ["MemoryGone", "Rejected"],
+              Tool.toFailure,
+            ));
           return summed(made.steps, reach);
         }),
       });

@@ -54,7 +54,7 @@ import {
   trackerHost,
 } from "../src/testing/fakeForge.ts";
 
-const refused = () => new ForgeProblem({ reason: "Refused", detail: "Its host has nothing of the kind" });
+const refused = () => new ForgeProblem({ reason: { _tag: "Refused" }, detail: "Its host has nothing of the kind" });
 
 /** Loft for this plugin, with hosts that are only in memory, and accounts there. */
 export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
@@ -75,7 +75,7 @@ export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
         const account = accounts.find((one) => one.id === id);
         const its = account === undefined ? undefined : (yield* forges.adapters).get(account.kind);
         return yield* account === undefined || its === undefined
-          ? new ForgeProblem({ reason: "Missing", detail: "The account was removed" })
+          ? new ForgeProblem({ reason: { _tag: "Missing" }, detail: "The account was removed" })
           : use(its, { address: account.address, token: Redacted.make(FORGE_TOKEN), username: null });
       });
       return Layer.mock(Accounts, {

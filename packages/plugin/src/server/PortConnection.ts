@@ -48,10 +48,14 @@ export const connectionOver = Effect.fnUntraced(function* (socket: Socket.Socket
   const pull = yield* Socket.readerBytes(socket);
   const connection: PortConnection = {
     output: Stream.fromPull(
-      Effect.succeed(Effect.mapError(pull, (error) => (isEnd(error) ? Cause.Done() : lost(error)))),
+      Effect.succeed(
+        Effect.catchTag(pull, "SocketError", (error) => Effect.fail(isEnd(error) ? Cause.Done() : lost(error))),
+      ),
     ),
     input: Sink.unwrap(
-      Effect.map(socket.writer, ({ writeAll }) => Sink.forEachArray((all) => Effect.mapError(writeAll(all), lost))),
+      Effect.map(socket.writer, ({ writeAll }) =>
+        Sink.forEachArray((all) => Effect.catchTag(writeAll(all), "SocketError", (error) => Effect.fail(lost(error)))),
+      ),
     ),
   };
   return connection;

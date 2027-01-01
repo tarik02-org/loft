@@ -92,7 +92,7 @@ beforeAll(async () => {
       pull: ({ number }) => pulls.get(number) ?? pullOf(number),
       updateBranch: ({ ref, ...how }) => {
         if (how.commit !== pulls.get(ref.number)?.commit) {
-          throw new Refused(new ForgeProblem({ reason: "Changed", detail: "There are new commits" }));
+          throw new Refused(new ForgeProblem({ reason: { _tag: "Changed" }, detail: "There are new commits" }));
         }
         told.push(["updateBranch", how]);
         change(ref.number, { commit: "c0ffee2", isBehind: false, merging: "possible" });

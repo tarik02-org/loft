@@ -190,7 +190,7 @@ export const makeChatHost = Effect.fnUntraced(function* (...given: ReadonlyArray
   /** The first answer counts. */
   const answer = Effect.fnUntraced(function* (id: RequestId, ending: Ending) {
     if ((yield* requestOf(id)).answer !== null) {
-      return yield* new Rejected({ reason: "Invalid", detail: "It was answered already." });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "It was answered already." });
     }
     return yield* SubscriptionRef.update(requests, (all) =>
       all.map((one) => (one.id === id ? Object.assign({}, one, { answer: ending }) : one)),
@@ -298,7 +298,7 @@ export const makeChatHost = Effect.fnUntraced(function* (...given: ReadonlyArray
   const put = Effect.fnUntraced(function* (id: ThreadId, coming: Coming) {
     const talk = yield* talkOf(id);
     if (refusal !== undefined) {
-      return yield* new Rejected({ reason: "Invalid", detail: refusal });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: refusal });
     }
     talk.coming = [...talk.coming, coming];
     return yield* sql.afterCommit(

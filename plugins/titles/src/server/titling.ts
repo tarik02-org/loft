@@ -61,16 +61,17 @@ export const makeTitling = Effect.gen(function* () {
       const thread = yield* threads.get(id);
       const said = yield* threads.said(id, LAST);
       if (said === undefined) {
-        return yield* new Rejected({ reason: "Invalid", detail: "This thread has no messages yet" });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "This thread has no messages yet" });
       }
       const model = yield* modelFor(id);
       if (model === undefined) {
-        return yield* new Rejected({ reason: "Unavailable", detail: "No small model is available" });
+        return yield* new Rejected({ reason: { _tag: "Unavailable" }, detail: "No small model is available" });
       }
       const found = yield* find(thread, said).pipe(
         Effect.catchTag(
           "ModelFailed",
-          ({ detail }) => new Rejected({ reason: "Unavailable", detail: `${model.name} didn't respond: ${detail}` }),
+          ({ detail }) =>
+            new Rejected({ reason: { _tag: "Unavailable" }, detail: `${model.name} didn't respond: ${detail}` }),
         ),
       );
       return { was: thread.title, is: yield* threads.retitle(id, { was: thread.title, is: found }) };

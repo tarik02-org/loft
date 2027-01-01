@@ -11,7 +11,7 @@ import type { Found } from "./folders.ts";
 import type { SkillOffers } from "./skillOffers.ts";
 import { SkillStore } from "./SkillStore.ts";
 
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 const changed = (name: string) => invalid(`${name} was changed in the meantime. Check again.`);
 
 /** Empty for one that is in no group. */

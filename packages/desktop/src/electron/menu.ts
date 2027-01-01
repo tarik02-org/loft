@@ -7,7 +7,8 @@ import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from 
 const isMac = process.platform === "darwin";
 
 interface MenuEntries {
-  readonly openPage: () => void;
+  readonly newWindow: () => void;
+  readonly openPage: (contents: number | undefined) => void;
   readonly openLicenses: () => void;
   readonly reload: (contents: WebContents, isAnew: boolean) => void;
 }
@@ -24,7 +25,7 @@ const contentsOf = (window: Electron.BaseWindow | undefined): WebContents | unde
 };
 
 /** The page has each key first, and the menu those that it leaves alone. */
-export function makeMenu({ openPage, openLicenses, reload }: MenuEntries): Electron.Menu {
+export function makeMenu({ newWindow, openPage, openLicenses, reload }: MenuEntries): Electron.Menu {
   const reloadIn = (window: Electron.BaseWindow | undefined, isAnew: boolean) => {
     const contents = contentsOf(window);
     if (contents !== undefined) {
@@ -36,7 +37,8 @@ export function makeMenu({ openPage, openLicenses, reload }: MenuEntries): Elect
     {
       label: "&File",
       submenu: [
-        { label: "Open another server…", click: openPage },
+        { label: "New window", accelerator: "CommandOrControl+Alt+Shift+N", click: newWindow },
+        { label: "Open another server…", click: (_item, window) => openPage(contentsOf(window)?.id) },
         { type: "separator" },
         // Without Shift it closes a tab, and must not take the window along after the last one.
         { role: "close", label: "Close window", accelerator: "Shift+CommandOrControl+W" },

@@ -241,7 +241,7 @@ export const makeServiceSignIn = Effect.fn("makeServiceSignIn")(function* ({
           return { end: "done" as const, settings, threadId, ref, mcpServer };
         }).pipe(
           // The browser is in the middle of a redirect, so whatever went wrong, it has to be led back to the app.
-          Effect.catch((error) =>
+          Effect.catchTag(["NotFound", "Rejected", "SignInFailed"], (error) =>
             Effect.as(Effect.logWarning("Signing in to a service failed", { service: id, error }), {
               end: error._tag === "SignInFailed" ? error.end : ("failed" as const),
               settings,

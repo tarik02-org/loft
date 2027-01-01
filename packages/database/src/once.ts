@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
 /**
@@ -16,12 +17,15 @@ export const once = <A, E, R, E2, R2>(
         if (before !== undefined) {
           return before;
         }
-        // The first one may just be at it: the table lets one of them in, and the other finds what that has made.
-        return yield* Effect.catchCause(make, (cause) =>
-          Effect.filterOrElse(
-            find(newId),
-            (made) => made !== undefined,
-            () => Effect.failCause(cause),
-          ),
+        // A concurrent insert can surface as a store defect or a typed failure; replay only if the same ID now exists.
+        return yield* Effect.catchCauseIf(
+          make,
+          (cause) => !Cause.hasInterrupts(cause),
+          (cause) =>
+            Effect.filterOrElse(
+              find(newId),
+              (made) => made !== undefined,
+              () => Effect.failCause(cause),
+            ),
         );
       });

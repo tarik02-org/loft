@@ -46,11 +46,16 @@ export const makeWorkplaces = Effect.fn("makeWorkplaces")(function* () {
       (made) => Effect.promise(() => made.close()),
     );
     const ask = <A>(use: () => Promise<A>) =>
-      Effect.mapError(Effect.tryPromise({ try: use, catch: unconnected(environment) }), unavailableBy);
+      Effect.catchTag(
+        Effect.tryPromise({ try: use, catch: unconnected(environment) }),
+        "EnvironmentUnavailable",
+        unavailableBy,
+      );
     const { home, os } = yield* ask(() => connection.info());
     const run: Workplace["run"] = (argv, timeout = Duration.minutes(1)) =>
-      Effect.mapError(
+      Effect.catchTag(
         programs.print({ connection, home, os }, environment, argv, { cwd: "~", timeout, maxSize: 10_000 }),
+        ["EnvironmentUnavailable", "FileFailed"],
         unavailableBy,
       );
     const workplace: Workplace = {

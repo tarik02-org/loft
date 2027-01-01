@@ -108,7 +108,7 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
           script: scriptOf(call),
         })
         .pipe(
-          Effect.mapError(Tool.toFailure),
+          Effect.catchTag(["NotFound", "Rejected"], Tool.toFailure),
           Effect.flatMap((thread) => startedAs(thread, handed)),
         );
     }),

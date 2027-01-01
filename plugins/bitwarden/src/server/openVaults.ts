@@ -67,7 +67,7 @@ export const makeOpenVaults = Effect.fn("makeOpenVaults")(function* (table: Vaul
           password: Redacted.value(password),
         })
         .pipe(
-          Effect.mapError((error) =>
+          Effect.catchTag("VaultProblem", (error) =>
             /decrypt|master password/i.test(error.detail) ? problem("This isn't the master password") : error,
           ),
         );
@@ -107,8 +107,10 @@ export const makeOpenVaults = Effect.fn("makeOpenVaults")(function* (table: Vaul
       }: Pick<AddVault, "address" | "clientId" | "clientSecret" | "password">,
     ) {
       const at = yield* placeOf(id);
-      yield* Effect.mapError(fs.makeDirectory(at.folder, { recursive: true, mode: 0o700 }), ({ message }) =>
-        problem(message),
+      yield* Effect.catchTag(
+        fs.makeDirectory(at.folder, { recursive: true, mode: 0o700 }),
+        "PlatformError",
+        ({ message }) => problem(message),
       );
       yield* command(at, ["config", "server", address.replace(/\/+$/, "")]);
       yield* command(at, ["login", "--apikey"], { BW_CLIENTID: clientId, BW_CLIENTSECRET: clientSecret });

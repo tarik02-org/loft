@@ -238,7 +238,7 @@ export const makeBot = Effect.fn("makeBot")(function* ({ teamId, appId, name, ur
           ...(cursor === "" ? {} : { cursor }),
         })
         .pipe(
-          Effect.flatMap((answer) => Effect.orDie(decodeChannels(answer))),
+          Effect.flatMap((answer) => Effect.catchTag(decodeChannels(answer), "SchemaError", unreadableChannel)),
           Effect.map(({ channels, response_metadata: { next_cursor: next = "" } = {} }) => [
             channels.map(({ id, name: called }) => ({
               thread: SlackChat.thread({ team: teamId, channel: id }),

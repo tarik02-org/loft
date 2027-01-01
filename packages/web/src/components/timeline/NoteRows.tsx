@@ -129,7 +129,7 @@ export function Note({ row: { id, at, label, text, item, choice, expanded } }: {
       );
     return (
       <LogRow
-        wrapLabel
+        wrapLabel={content._tag !== "Outcome" || (content.name !== "bash" && content.name !== "codemode")}
         icon={icon}
         label={content._tag === "Handover" ? <HandedOver item={content} choice={words} /> : (words ?? label)}
         trailing={<RowTimestamp at={at} />}

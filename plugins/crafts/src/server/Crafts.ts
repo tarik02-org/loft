@@ -105,7 +105,11 @@ export const makeCrafts = Effect.fn("makeCrafts")(function* () {
 
   return Crafts.of({
     now: Effect.fn("Crafts.now")((id, file) =>
-      Effect.mapError(read(id, file, new Map()), ({ message }) => new NoPage({ message })),
+      Effect.catchTag(
+        read(id, file, new Map()),
+        ["NoSuchPage", "TooLarge", "EnvironmentUnavailable", "FileUnreadable"],
+        ({ message }) => new NoPage({ message }),
+      ),
     ),
     keep: Effect.fn("Crafts.keep")((projectId, file, title, page) =>
       orDieAway(asked(store.keep({ projectId, file, title, page }))),

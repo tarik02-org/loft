@@ -124,7 +124,7 @@ const broken = (cause: RunnerFailure) =>
   new RpcClientError({ reason: new RpcClientDefect({ message: "The connection to the sandbox server ended", cause }) });
 
 export const refusal = (cause: RunnerFailure) => {
-  const problem = new RunnerRejected({ reason: "Unavailable", detail: "The server isn't responding" });
+  const problem = new RunnerRejected({ reason: { _tag: "Unavailable" }, detail: "The server isn't responding" });
   problem.cause = cause;
   return Effect.fail(problem);
 };
@@ -141,7 +141,7 @@ const readRunner = <A>(operation: string, call: Stream.Stream<A, RunnerFailure |
 const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Service"], holder: Registration["Service"]) {
   const enabled = Effect.suspend(() =>
     holder.current === undefined
-      ? Effect.fail(new Rejected({ reason: "TurnedOff", detail: "Loft Microsandbox is turned off" }))
+      ? Effect.fail(new Rejected({ reason: { _tag: "TurnedOff" }, detail: "Loft Microsandbox is turned off" }))
       : Effect.succeed(holder.current.servers),
   );
 

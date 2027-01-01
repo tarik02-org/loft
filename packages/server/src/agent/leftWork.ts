@@ -106,6 +106,7 @@ export const makeLeftWork = Effect.fn("makeLeftWork")(function* (
     /** Looks for what others left for as long as it goes on: after a word at once, or now and then. */
     watch: Queue.take(news).pipe(
       Effect.timeoutOption(LOOK_AGAIN),
+      // BOUNDARY: A failed recovery pass must not stop the watcher for calls left by other servers.
       Effect.andThen(Effect.ignoreCause(goOnForOthers, { log: "Debug" })),
       Effect.forever,
     ),

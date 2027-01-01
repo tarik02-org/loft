@@ -158,7 +158,7 @@ export const makeKeyForwarding = Effect.fn("makeKeyForwarding")(function* () {
     write: (environment, path, text) => prepare(environment, (env, context) => env.writeFile(path, text, context)),
     offer: Effect.fn("KeyForwarding.offer")(function* (environment, { socket, serve: serveAt }) {
       const { target } = environment;
-      const serve = (path: string) => Effect.mapError(serveAt(path), unreachable(environment));
+      const serve = (path: string) => Effect.catchTag(serveAt(path), "AgentNotServed", unreachable(environment));
       if (target._tag === "Computer") {
         return yield* unavailable(environment, "Unreachable", "commands there cannot be given keys yet");
       }

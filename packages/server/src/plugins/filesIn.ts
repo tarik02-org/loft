@@ -6,7 +6,7 @@ import * as Zip from "effect/encoding/Zip";
 /** What a plugin may take once it is unpacked, in bytes. */
 const LARGEST = 50_000_000;
 
-export const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+export const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 /** What is in the file of a plugin, by its names. */
 export const filesIn = (file: Uint8Array) =>

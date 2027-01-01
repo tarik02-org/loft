@@ -16,7 +16,11 @@ export const makeMadeMachine = Effect.gen(function* () {
     if (closed !== undefined || record === undefined || record.ref === null) {
       return yield* closed ?? unavailable(environment, "Unreachable", "it has no name yet");
     }
-    const provider = yield* Effect.mapError(providers.get(record.spec.provider), unreachable(environment));
+    const provider = yield* Effect.catchTag(
+      providers.get(record.spec.provider),
+      "ProviderError",
+      unreachable(environment),
+    );
     return { provider, ref: record.ref, since: record.since };
   });
 });

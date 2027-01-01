@@ -89,17 +89,17 @@ export const tools = Tools.addMade(
                 ...(instead === undefined ? {} : { instead }),
                 ...(wouldHelp === undefined ? {} : { wouldHelp }),
               };
-              return toldOf(yield* Effect.mapError(problems.amend(by, report, change), Tool.toFailure));
+              return toldOf(yield* Effect.catchTag(problems.amend(by, report, change), "NotReported", Tool.toFailure));
             }
             if (!title?.trim() || !wanted?.trim() || !happened?.trim() || severity === undefined) {
               return yield* Tool.failed("Say `title`, `wanted`, `happened` and `severity`.");
             }
-            const { model, engine } = yield* Effect.orDie(threads.get(threadId));
+            const { model, engine } = yield* Effect.catchTag(threads.get(threadId), "NotFound", Tool.toFailure);
             const about = tool === undefined || tool.trim() === "" ? null : plainName(tool);
             const owner = about === null ? undefined : yield* versions.ofTool(about);
             const quoted = yield* threads.quoted(call, errorIn(happened) ?? happened);
             const place = quoted?.reference;
-            const reported = yield* Effect.mapError(
+            const reported = yield* Effect.catchTag(
               problems.report(by, {
                 title,
                 wanted,
@@ -129,6 +129,7 @@ export const tools = Tools.addMade(
                 harness: engine,
                 loft: versions.loft,
               }),
+              "NotReported",
               Tool.toFailure,
             );
             return toldOf(reported);

@@ -21,7 +21,7 @@ beforeAll(async () => {
   app = await openApp(["billing", "garden", "notes"], (server) => {
     server.answer("zones.list", () => zones);
     server.answer("threads.start", () => {
-      throw new Refused(new Rejected({ reason: "Invalid", detail: "Not in this test" }));
+      throw new Refused(new Rejected({ reason: { _tag: "Invalid" }, detail: "Not in this test" }));
     });
   });
   app.enter("billing", WORK);

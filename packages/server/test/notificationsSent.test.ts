@@ -403,7 +403,7 @@ it.effect("go to no address in the network of the server, or that is none of a p
       { p256dh: "short" },
       { auth: "short" },
     ]) {
-      expect(yield* Effect.flip(here.add(server, "other", more))).toMatchObject({ reason: "Invalid" });
+      expect(yield* Effect.flip(here.add(server, "other", more))).toMatchObject({ reason: { _tag: "Invalid" } });
     }
     expect(yield* here.add(server, "other", { endpoint: "https://push.example/1" })).toBe(true);
     expect((yield* server.devices(undefined)).map(({ userAgent }) => userAgent).toSorted()).toEqual(["other", "phone"]);

@@ -61,7 +61,7 @@ export const makeStart = Effect.fnUntraced(function* ({ ready }: Pick<HarnessHom
   const environments = yield* Environments;
   return Effect.fnUntraced(
     function* (place: HarnessPlace) {
-      const { folder, program } = yield* Effect.mapError(ready(place), away);
+      const { folder, program } = yield* Effect.catchTag(ready(place), ["EnvironmentUnavailable", "SetupFailed"], away);
       return yield* startAcp(place, {
         argv: [program, "acp", "--disable-telemetry"],
         cwd: `${folder}/work`,
@@ -84,11 +84,12 @@ export const makeOpenRun = Effect.fnUntraced(function* ({
   const openRun: OpenRun = Effect.fnUntraced(
     function* ({ harness, session, there, instructions, listed, fitting, call, on }) {
       const place = yield* placed(harness);
-      const { folder, program } = yield* Effect.mapError(ready(place), away);
+      const { folder, program } = yield* Effect.catchTag(ready(place), ["EnvironmentUnavailable", "SetupFailed"], away);
       const directory = directoryOf(folder, session);
       if (instructions !== undefined) {
-        const { exitCode, troubles } = yield* Effect.mapError(
+        const { exitCode, troubles } = yield* Effect.catchTag(
           printed(place, configure(folder, session), {}, `${instructions}\n\n${ELSEWHERE}\n`),
+          "EnvironmentUnavailable",
           away,
         );
         if (exitCode !== 0) {
@@ -104,7 +105,7 @@ export const makeOpenRun = Effect.fnUntraced(function* ({
         call,
         // Else its model would be told only that there are tools, and to read of them in a file.
         meta: { "antigravity/alwaysLoad": true },
-      }).pipe(Effect.mapError(away));
+      }).pipe(Effect.catchTag("EnvironmentUnavailable", away));
 
       const before: Array<Update> = [];
       let isTakenUp = there === undefined;

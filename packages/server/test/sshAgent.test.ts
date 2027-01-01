@@ -45,7 +45,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })((it) =>
       expect(result.text.match(/Good "file" signature with \S+ key/g)).toEqual(
         ["RSA", "ECDSA", "ECDSA", "ECDSA", "ED25519"].map((name) => `Good "file" signature with ${name} key`),
       );
-      expect(locked).toMatchObject({ reason: "Invalid" });
+      expect(locked).toMatchObject({ reason: { _tag: "Invalid" } });
       expect(locked.message).toContain("passphrase");
     }),
   );

@@ -113,7 +113,7 @@ const socketFailure = (cause: Cause.Done | RunnerFailure | PortLost) =>
 const lost = (cause: RunnerFailure | Cause.Done | EnvironmentUnavailable | HostClosed | PortClosed) =>
   Effect.fail(new PortLost({ cause }));
 
-const broken = (environment: Named, cause: RunnerFailure | PortLost | Cause.Done) =>
+const broken = (environment: Named, cause: RunnerFailure | PortLost | Cause.Done | HostClosed | PortClosed) =>
   unavailable(environment, "Unreachable", "the connection to Loft Link was lost", cause);
 
 const ask = <A>(
@@ -329,11 +329,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
     const session = yield* random.uuidV4();
     const pull = yield* Stream.toPull(Stream.rechunk(call(session), 1));
     yield* pull.pipe(
-      Effect.catchIf(
-        (cause): cause is RunnerFailure | PortLost | Cause.Done =>
-          Cause.isDone(cause) || cause._tag === "PortLost" || runnerFailures.some((tag) => tag === cause._tag),
-        (cause) => Effect.fail(broken(environment, cause)),
-      ),
+      Effect.catchTag([...runnerFailures, "PortLost", "Done"], (cause) => Effect.fail(broken(environment, cause))),
     );
 
     const send = (frames: readonly [Uint8Array, ...Uint8Array[]] | null) =>

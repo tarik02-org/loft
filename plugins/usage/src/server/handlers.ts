@@ -43,10 +43,13 @@ export const makeAnswers = Effect.gen(function* () {
     askLimits: ({ occasion }) => asking.ask(occasion),
     accountName: Effect.fnUntraced(function* ({ key }) {
       if ((yield* Asker).standing !== null) {
-        return yield* new Rejected({ reason: "Invalid", detail: "Only a person can see this, signed in to Loft." });
+        return yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: "Only a person can see this, signed in to Loft.",
+        });
       }
       const name = yield* store.accountOf(key);
-      return name ?? (yield* new Rejected({ reason: "Invalid", detail: "The account is no longer there." }));
+      return name ?? (yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The account is no longer there." }));
     }),
   });
 });

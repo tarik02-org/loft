@@ -136,7 +136,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         }),
       );
       const failure = yield* Effect.flip(connections.status(box));
-      expect(failure).toMatchObject({ reason: "Asleep", detail: "it is asleep" });
+      expect(failure).toMatchObject({ reason: { _tag: "Asleep" }, detail: "it is asleep" });
     }),
   );
 });

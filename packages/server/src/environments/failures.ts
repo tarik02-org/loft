@@ -4,7 +4,7 @@ import type { Environment } from "@loft/domain/Environment";
 import * as ErrorText from "@loft/utils/ErrorText";
 
 type Named = Pick<Environment, "name">;
-type Reason = EnvironmentUnavailable["reason"];
+type Reason = EnvironmentUnavailable["reason"]["_tag"];
 
 /** With what it came of, for the log. That is no field of it, so no app is sent it. */
 export const unavailable = (
@@ -13,8 +13,8 @@ export const unavailable = (
   detail: string,
   cause?: unknown,
 ): EnvironmentUnavailable => {
-  const failure = new EnvironmentUnavailable({ environment: name, reason, detail });
-  return cause === undefined ? failure : Object.assign(failure, { cause });
+  const failure = new EnvironmentUnavailable({ environment: name, reason: { _tag: reason }, detail });
+  return cause === undefined ? failure : Object.defineProperty(failure, "cause", { value: cause, enumerable: false });
 };
 
 /** For what goes wrong with a sentence of its own, and says all that there is to know. */
@@ -71,14 +71,10 @@ const reasonOf = ({ target }: Pick<Environment, "target">, error: unknown): Reas
 /** What Pi's library says of what was asked over a connection that Loft closed itself, as it puts a sandbox to sleep. */
 const CLOSED = "Connection closed";
 export const wasClosed = (error: EnvironmentUnavailable): boolean =>
-  "cause" in error &&
-  error.cause instanceof RemoteError &&
-  !isConnectionLost(error.cause) &&
-  error.cause.message === CLOSED;
+  error.cause instanceof RemoteError && !isConnectionLost(error.cause) && error.cause.message === CLOSED;
 
 /** Whether the connection went while something was asked over it: nobody knows then whether that was done. */
-export const wasCut = (error: EnvironmentUnavailable): boolean =>
-  wasClosed(error) || ("cause" in error && isConnectionLost(error.cause));
+export const wasCut = (error: EnvironmentUnavailable): boolean => wasClosed(error) || isConnectionLost(error.cause);
 
 /** For what Pi's library fails with. */
 export const unconnected =

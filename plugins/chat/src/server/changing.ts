@@ -28,6 +28,7 @@ const accepted = <E>(change: Effect.Effect<void, E>) =>
     Effect.tapCause((cause) =>
       Effect.logWarning("A message was changed, and Loft did not take that", { error: cause }),
     ),
+    // BOUNDARY: The chat service must retry any edit whose transaction did not finish, including a store defect.
     Effect.catchCause(() => Effect.fail(new NotAccepted({}))),
   );
 

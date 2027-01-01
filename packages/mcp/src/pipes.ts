@@ -83,7 +83,10 @@ export class PipeTransport implements Transport {
    * the SDK would not say of a connection that it knows to be closed.
    */
   end(detail: string): void {
-    this.#over(new McpUnreachable({ reason: "Closed", detail }), new McpUnreachable({ reason: "Ended", detail }));
+    this.#over(
+      new McpUnreachable({ reason: { _tag: "Closed" }, detail }),
+      new McpUnreachable({ reason: { _tag: "Ended" }, detail }),
+    );
   }
 
   #over(why: McpError, later = why): void {

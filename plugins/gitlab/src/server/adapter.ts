@@ -110,7 +110,7 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
           Effect.map(namedOf),
           Effect.flatMap(([named]) =>
             named === undefined
-              ? Effect.fail(new ForgeProblem({ reason: "Missing", detail: "GitLab has nobody with this ID" }))
+              ? Effect.fail(new ForgeProblem({ reason: { _tag: "Missing" }, detail: "GitLab has nobody with this ID" }))
               : Effect.succeed(named),
           ),
         ),
@@ -250,7 +250,7 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
           ? asking(at)(updatePull(at, change))
           : Effect.fail(
               new ForgeProblem({
-                reason: "Refused",
+                reason: { _tag: "Refused" },
                 detail:
                   "GitLab has no stacks to set: it makes them itself, of merge requests into each other's branches.",
               }),

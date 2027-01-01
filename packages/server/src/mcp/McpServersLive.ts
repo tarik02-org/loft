@@ -85,7 +85,7 @@ export const makeMcpServers = Effect.fn("makeMcpServers")(function* () {
     connect: Effect.fn("McpServers.connect")(function* (name) {
       const server = yield* registry.get(name);
       return (yield* isOff(name))
-        ? yield* new McpUnreachable({ reason: "Off", detail: "it is turned off" })
+        ? yield* new McpUnreachable({ reason: { _tag: "Off" }, detail: "it is turned off" })
         : yield* RcMap.get(connections, server);
     }),
     renew: Effect.fn("McpServers.renew")(function* (name) {

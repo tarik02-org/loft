@@ -81,7 +81,9 @@ export const makeComputerLinks = Effect.fn("makeComputerLinks")(function* () {
     traceless: open.traceless,
     transport: (environment, options) => (token, events, signal) =>
       run(
-        Effect.mapError(open.open(environment, token, events, options), (error) => new MachineClosed(error)),
+        Effect.catchTag(open.open(environment, token, events, options), "EnvironmentUnavailable", (error) =>
+          Effect.fail(new MachineClosed(error)),
+        ),
         { signal },
       ),
   });

@@ -36,7 +36,7 @@ layer(LoftTest({ eventQuiet: 0 }), { excludeTestServices: true, timeout: "1 minu
       const before = yield* itemsOf(off.id);
       const refused = yield* Effect.flip(tellAs(who, off.id, "And now?"));
       const told = resultOf(yield* say(other.id, call("tell_thread", { thread: linkTo(off.id), message: "And now?" })));
-      expect(refused).toMatchObject({ _tag: "Rejected", reason: "TurnedOff" });
+      expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "TurnedOff" } });
       expect(told).toMatchObject({ isError: true, text: expect.stringContaining("Models of demo are turned off") });
       expect(yield* itemsOf(off.id)).toEqual(before);
     }),
@@ -54,7 +54,7 @@ layer(LoftTest({ eventQuiet: 0 }), { excludeTestServices: true, timeout: "1 minu
       yield* Effect.gen(function* () {
         const refused = yield* Effect.flip(start(inside.id, "And now?"));
         expect(refused).toMatchObject({
-          reason: "TurnedOff",
+          reason: { _tag: "TurnedOff" },
           detail: expect.stringContaining(`n't available in the zone ${name}`),
         });
         expect(yield* allowed(inside)).toEqual([]);
@@ -79,7 +79,7 @@ layer(LoftTest({ eventQuiet: 0 }), { excludeTestServices: true, timeout: "1 minu
         expect(resultOf(items)?.text).toContain("ebb");
         expect(items.at(-1)?.content._tag).toBe("Assistant");
         const refused = yield* Effect.flip(start(id, "And now?"));
-        expect(refused).toMatchObject({ _tag: "Rejected", reason: "TurnedOff" });
+        expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "TurnedOff" } });
       }).pipe(Effect.ensuring(set({ page: PROVIDERS, row: "demo" }, false)));
       yield* say(id, "And now?");
     }),

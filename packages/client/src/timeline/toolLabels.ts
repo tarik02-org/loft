@@ -6,7 +6,7 @@ import * as Plural from "@loft/utils/Plural";
 import { programOf } from "#/timeline/commandProgram.ts";
 import { usedTogether } from "#/timeline/pluginCalls.ts";
 import type { Work } from "#/timeline/row.ts";
-import { argument, serverCall, textInJson } from "#/timeline/toolCalls.ts";
+import { argument, serverCall, textIn, textInJson } from "#/timeline/toolCalls.ts";
 import { lookOf } from "#/timeline/toolLooks.ts";
 import type { Action, WorkIcon } from "#/timeline/toolLooks.ts";
 import { calledServer } from "#/connection/serverTitles.ts";
@@ -80,6 +80,19 @@ interface Labelled {
 export const callLabel = ({ call, status, made = 0, thread }: Labelled): string =>
   lookOf(call.name).label({ call, status, made, thread }) ?? call.name;
 
+/** Only the collapsed rows, not what a person is asked to approve. */
+export function rowCallLabel(one: Labelled): string {
+  const { call } = one;
+  if (call.name === "bash" && !textIn(call, "description")?.trim()) {
+    const command = textIn(call, "command")?.trim();
+    if (command !== undefined && (command.length > 100 || /[\r\n]/.test(command))) {
+      const program = programOf(command, textIn(call, "shell"));
+      return program !== undefined && /^[\w.+-]{1,40}$/.test(program) ? `${program} …` : "Shell script";
+    }
+  }
+  return callLabel(one);
+}
+
 /** The same as done, for what is said of a call elsewhere, also of one that a script made. */
 export const calledLabel = (call: Thread.ToolCall | Thread.ScriptCall, thread?: string): string =>
   "input" in call ? scriptCallLabel(call) : callLabel({ call, status: "done", thread });
@@ -100,13 +113,13 @@ export function workLabel({ content, status }: Work, thread?: string): string {
   }
   if (wasNotRun(content)) {
     // The words of one that was stopped say what it was about, and nobody has stopped this one.
-    const about = callLabel({ call: content.call, status: "stopped", thread }).replace(/^Stopped · ?/, "");
+    const about = rowCallLabel({ call: content.call, status: "stopped", thread }).replace(/^Stopped · ?/, "");
     return `Not run · ${about}`;
   }
   // Of all others, the words for a failure say that it was not done.
   return isRefused(content) && lookOf(content.call.name).action === "command"
-    ? `Refused · ${callLabel({ call: content.call, status: "done" })}`
-    : callLabel({ call: content.call, status, made: callCount(content), thread });
+    ? `Refused · ${rowCallLabel({ call: content.call, status: "done" })}`
+    : rowCallLabel({ call: content.call, status, made: callCount(content), thread });
 }
 
 const PROGRAM = { running: "Running", done: "Ran", failed: "Failed", stopped: "Stopped" } as const;

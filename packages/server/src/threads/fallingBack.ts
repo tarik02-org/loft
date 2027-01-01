@@ -279,7 +279,7 @@ export const makeFallingBack = Effect.gen(function* () {
         (pending.phase === "waiting" && decision === "stop")
       )
     ) {
-      return yield* new Rejected({ reason: "Invalid", detail: "This choice is no longer pending." });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "This choice is no longer pending." });
     }
     yield* ask(store.setPendingFailover(id, { ...pending, phase: decision === "wait" ? "waiting" : decision }));
   }, transaction);

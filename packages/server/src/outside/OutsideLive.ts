@@ -47,7 +47,7 @@ import { projectRefusal } from "./projectRefusal.ts";
 const LONGEST_TEXT = 100_000;
 const mustBeShort = (text: string) =>
   text.length > LONGEST_TEXT
-    ? new Rejected({ reason: "Invalid", detail: `A text can have ${LONGEST_TEXT} characters at most.` })
+    ? new Rejected({ reason: { _tag: "Invalid" }, detail: `A text can have ${LONGEST_TEXT} characters at most.` })
     : Effect.void;
 
 /** What a program outside is told of a project, which is not how it is set up. A field that is added is not told. */
@@ -106,11 +106,11 @@ const turnTold = (
 /** For a token without limits: it has the same tools, and what it writes is no word of the person either. */
 const EVERYTHING: Limits = [{ level: "full", reach: { _tag: "Everywhere" } }];
 
-const onlyReads = new Rejected({ reason: "Invalid", detail: "This access only reads there." });
+const onlyReads = new Rejected({ reason: { _tag: "Invalid" }, detail: "This access only reads there." });
 
 const tooOften = (what: string) =>
   new Rejected({
-    reason: "Unavailable",
+    reason: { _tag: "Unavailable" },
     detail: `${what} within an hour, which is as many as its settings allow. Try again later.`,
   });
 

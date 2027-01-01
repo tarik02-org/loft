@@ -41,7 +41,7 @@ export const sumUpCopy = Effect.fn("sumUpCopy")(
     /** Those of the session up to a whole step. */
     lines: ReadonlyArray<SessionStoreEntry>,
   ) {
-    const reached = yield* Effect.mapError(place.reach(settings.model.id), ({ reason }) => failed(reason));
+    const reached = yield* Effect.catchTag(place.reach(settings.model.id), "Unreached", ({ reason }) => failed(reason));
     const clock = yield* Clock.Clock;
     const own = yield* readClaudeOptions(settings.options);
     const id = yield* Effect.flatMap(SecureRandom.SecureRandom, (random) => random.uuidV4());

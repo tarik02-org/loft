@@ -90,7 +90,7 @@ export const makeDreamHost = Effect.gen(function* () {
             begin: (work) =>
               Effect.suspend(() => {
                 if (refusal !== undefined) {
-                  return Effect.fail(new Rejected({ reason: "TurnedOff", detail: refusal }));
+                  return Effect.fail(new Rejected({ reason: { _tag: "TurnedOff" }, detail: refusal }));
                 }
                 const { place, title } = work;
                 const above = "parentId" in place && place.parentId !== null ? projects.get(place.parentId) : undefined;

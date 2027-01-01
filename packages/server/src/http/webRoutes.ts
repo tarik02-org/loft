@@ -74,16 +74,11 @@ const policyOf = Effect.fnUntraced(function* (page: string) {
   ].join("; ");
 });
 
+type FileError = Effect.Error<Effect.Success<ReturnType<typeof HttpStaticServer.make>>>;
+
 /** The other one, where the first has no such file. */
-const orElse = <A, E extends { readonly reason: { readonly _tag: string } }, R, Other>(
-  first: Effect.Effect<A, E, R>,
-  other: Effect.Effect<A, Other, R>,
-) =>
-  Effect.catchIf(
-    first,
-    ({ reason }) => reason._tag === "RouteNotFound",
-    () => other,
-  );
+const orElse = <A, R, Other>(first: Effect.Effect<A, FileError, R>, other: Effect.Effect<A, Other, R>) =>
+  Effect.catchReason(first, "HttpServerError", "RouteNotFound", () => other);
 
 /** Of files and pages alike. */
 const GUARDED = {
@@ -232,7 +227,7 @@ export const webRoutes = Layer.unwrap(
         vary: isByAccept ? "Accept, Accept-Encoding" : "Accept-Encoding",
         "content-security-policy": DOCS_POLICY,
       });
-    }).pipe(Effect.catch(HttpServerRespondable.toResponse));
+    }).pipe(Effect.catchTag("HttpServerError", HttpServerRespondable.toResponse));
     const docsRoutes = HttpRouter.addAll([
       HttpRouter.route("GET", "/docs", docs),
       HttpRouter.route("GET", "/docs/*", docs),
@@ -255,7 +250,7 @@ export const webRoutes = Layer.unwrap(
         const { own, kept, page: html, encodedPages, policy } = yield* shown;
         const from = (files: typeof own) => smallest(files, url, headers["accept-encoding"]);
         // Where the kept ones cannot be read, there are none.
-        const ofOthers = Effect.catch(from(kept), () => partOfPlugins(url));
+        const ofOthers = Effect.catchTag(from(kept), "HttpServerError", () => partOfPlugins(url));
         const asksForPage = headers["accept"]?.includes("text/html") === true;
         // Whether a browser has the page is not for its file to say.
         const whole = Effect.provideService(
@@ -288,7 +283,7 @@ export const webRoutes = Layer.unwrap(
           ...GUARDED,
           ...(isPage && apps.name() !== undefined ? { [APP_BUILD]: "agent" } : {}),
         });
-      }).pipe(Effect.catch(HttpServerRespondable.toResponse)),
+      }).pipe(Effect.catchTag("HttpServerError", HttpServerRespondable.toResponse)),
     );
     return Layer.merge(docsRoutes, appRoute);
   }),

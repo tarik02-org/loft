@@ -149,7 +149,10 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     const { tag, names } = yield* repositories.newest(repository);
     return names.some(isNamedBy(repository.file, tag))
       ? tag
-      : yield* new Rejected({ reason: "Invalid", detail: `The release ${tag} has no file ${repository.file}` });
+      : yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: `The release ${tag} has no file ${repository.file}`,
+        });
   });
 
   const known = Effect.map(asked(store.list), (all) =>
@@ -204,14 +207,17 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     ),
     save: Effect.fn("Harnesses.save")(function* ({ name, kind, environmentId, folder: said, program, repository }) {
       if (!running.has(kind)) {
-        return yield* new Rejected({ reason: "Invalid", detail: "The plugin for this harness is turned off" });
+        return yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: "The plugin for this harness is turned off",
+        });
       }
       const problem = whyNoHost(yield* catalog.environment(environmentId));
       if (problem !== undefined) {
-        return yield* new Rejected({ reason: "Invalid", detail: problem });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
       }
       const isOther = (one: { readonly name: string }) => one.name === name;
-      const taken = new Rejected({ reason: "NameTaken", detail: `A provider called ${name} already exists` });
+      const taken = new Rejected({ reason: { _tag: "NameTaken" }, detail: `A provider called ${name} already exists` });
       // One of a variable is in no table.
       if ((yield* providers.list).some(isOther)) {
         return yield* taken;

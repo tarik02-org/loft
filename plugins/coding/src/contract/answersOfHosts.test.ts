@@ -19,7 +19,7 @@ const pictureWith = (status: number) => {
   });
   return pictureFrom({ http, name: "Git", range: undefined, places: [HttpClientRequest.get(PLACE)] }).pipe(
     Effect.flatMap(({ text }) => text),
-    Effect.catchTag("ForgeProblem", ({ reason }) => Effect.succeed(reason)),
+    Effect.catchTag("ForgeProblem", ({ reason }) => Effect.succeed(reason._tag)),
   );
 };
 
@@ -42,7 +42,7 @@ const sentWith = (status: number, body: unknown) => {
   const picture = { name: "map.png", type: "image/png", bytes: new Uint8Array(2048) } as const;
   return sendPicture({ http, name: "Git", request, picture }).pipe(
     Effect.map((response) => response.status),
-    Effect.catchTag("ForgeProblem", ({ reason, detail }) => Effect.succeed(`${reason}: ${detail}`)),
+    Effect.catchTag("ForgeProblem", ({ reason, detail }) => Effect.succeed(`${reason._tag}: ${detail}`)),
   );
 };
 

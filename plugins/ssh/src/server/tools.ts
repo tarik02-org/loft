@@ -308,7 +308,10 @@ export const tools = Tools.addMade(
             { at, path: target },
             {
               size: source.size,
-              read: (offset, length) => Stream.mapError(source.read(offset, length), Tool.toFailure),
+              read: (offset, length) =>
+                Stream.catchTag(source.read(offset, length), "HostProblem", (error) =>
+                  Stream.fail(Tool.toFailure(error)),
+                ),
             },
             callId,
           );
