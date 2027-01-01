@@ -41,6 +41,7 @@ const UNTOLD = [
   "thread-outline",
   "thread-versions",
   "tokens",
+  "unreachable",
 ];
 
 const words = Object.values(KEYS).map(([word]) => word);
