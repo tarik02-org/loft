@@ -1,5 +1,4 @@
 import { aboutLevel } from "@loft/client/settings/levelWords";
-import { choosable } from "@loft/domain/Level";
 import type { LevelId } from "@loft/domain/LevelId";
 import { LevelIcon } from "@loft/ui/LevelIcon";
 import {
@@ -40,7 +39,7 @@ export function LevelPicker({
   onLeave,
   onChange,
 }: LevelPickerProps) {
-  const { made, chosen, asAbove, from, others } = useLevelNow({ own, above, turn });
+  const { visible, chosen, asAbove, from, others } = useLevelNow({ own, above, turn });
   return (
     <Menu defaultOpen={isOpenAtFirst}>
       <MenuTrigger
@@ -57,13 +56,14 @@ export function LevelPicker({
         )}
       </MenuTrigger>
       <MenuPopup align="end" side="top" className="w-80">
+        {visible.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">All levels are hidden.</p>}
         <MenuRadioGroup
           value={chosen.id}
           onValueChange={(id: LevelId) => {
             onChange(id);
           }}
         >
-          {choosable(made).map((level) => (
+          {visible.map((level) => (
             <MenuRadioItem disabled={above?.source.enforced} key={level.id} value={level.id} closeOnClick>
               <span className="flex gap-2">
                 <LevelIcon level={level.id} className="mt-1" />

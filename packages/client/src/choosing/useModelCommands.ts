@@ -1,4 +1,3 @@
-import { choosable } from "@loft/domain/Level";
 import { eachModel } from "@loft/domain/whoRuns";
 
 import type { LevelChoice } from "#/choosing/levelNow.ts";
@@ -71,7 +70,7 @@ export function useModelCommands({
       "level.choose":
         !isOff && level !== undefined
           ? (called) => {
-              const one = meant(choosable(levelNow.made), called?.text ?? "", ({ name: levelName }) => [levelName]);
+              const one = meant(levelNow.visible, called?.text ?? "", ({ name: levelName }) => [levelName]);
               if (one !== undefined && !level.above?.source.enforced) {
                 level.onChange(one.id);
               } else {

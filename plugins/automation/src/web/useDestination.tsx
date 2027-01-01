@@ -1,4 +1,4 @@
-import { choosable, levelNamed } from "@loft/domain/Level";
+import { levelNamed } from "@loft/domain/Level";
 import { LevelId } from "@loft/domain/LevelId";
 import { Effort } from "@loft/domain/Model";
 import { Chosen } from "@loft/domain/Profile";
@@ -8,10 +8,17 @@ import { ThreadId } from "@loft/domain/Thread";
 import type { Thread } from "@loft/domain/Thread";
 import type { NotDone } from "@loft/plugin/client/NotDone";
 import { notDone } from "@loft/plugin/client/NotDone";
-import { useBringOfProject, useEnvironments, useLevels, useProjects, useThreads } from "@loft/plugin/client/known";
+import {
+  useBringOfProject,
+  useEnvironments,
+  useLevels,
+  useProjects,
+  useThreads,
+  useVisibleLevels,
+} from "@loft/plugin/client/known";
 import type { WorkWith, WorkFieldsProps } from "@loft/plugin/kit/WorkFields";
 import { Labeled, OneOf } from "@loft/ui/fields";
-import { LevelIcon } from "@loft/ui/LevelIcon";
+import { LevelIcon, LevelName } from "@loft/ui/LevelIcon";
 import { Select } from "@loft/ui/select";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -54,9 +61,11 @@ export function useDestination({ before, destination, projectId, threadId }: Des
   useBringOfProject(projectId);
   const threads = useThreads();
   const made = useLevels();
+  const visible = useVisibleLevels();
   const [level, setLevel] = useState(
     destination === undefined || destination._tag === "Thread" ? before?.level : destination.level,
   );
+  const chosen = level === undefined ? undefined : levelNamed(made, level);
   const environments = useEnvironments();
   const project = useProjects().find(({ id }) => id === projectId);
   const [place, setPlace] = useState<Place>(
@@ -136,10 +145,11 @@ export function useDestination({ before, destination, projectId, threadId }: Des
             {fields}
             <Labeled label="Permission level">
               <Select<LevelId | typeof AS_THERE>
-                value={level === undefined ? AS_THERE : levelNamed(made, level).id}
+                value={chosen?.id ?? AS_THERE}
+                says={chosen === undefined ? undefined : <LevelName level={chosen} />}
                 options={[
                   [AS_THERE, "Default of the project"],
-                  ...choosable(made).map(({ id, name }) => [id, name, <LevelIcon key={id} level={id} />] as const),
+                  ...visible.map(({ id, name }) => [id, name, <LevelIcon key={id} level={id} />] as const),
                 ]}
                 onChange={(next) => {
                   setLevel(next === AS_THERE ? undefined : next);
