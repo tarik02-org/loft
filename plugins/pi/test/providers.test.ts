@@ -9,6 +9,7 @@ import { KEY, serveModelApis } from "@loft/engine/testing/modelApis";
 import { Models as OfferedModels } from "@loft/plugin/server/Models";
 import type { ProvidedModel } from "@loft/plugin/server/Models";
 import * as JsonText from "@loft/utils/JsonText";
+import { waitFor } from "@loft/domain/testing/waiting";
 import { ThreadId } from "@loft/domain/Thread";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -16,7 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-import { Models, OnHeaders } from "../src/server/models/Models.ts";
+import { Models } from "../src/server/models/Models.ts";
 import { ModelsLive } from "../src/server/models/ModelsLive.ts";
 import { makePiEngine } from "../src/server/plugin.ts";
 import { storagesTest } from "../src/server/storage/StoragesTest.ts";
@@ -62,11 +63,12 @@ const begun = Effect.fnUntraced(function* (facts: Partial<ModelFacts> = {}) {
     protocol: Protocol,
     more: Partial<SessionSettings> = {},
     guard: Sink["inTransaction"]["guard"] = Effect.void,
+    retry: Pick<Sink, "waitToRetry"> = {},
   ) {
     const kept = makeKept();
     const { window, longestInput, longestAnswer, price } = { ...NOTHING_KNOWN, ...facts };
     const { say, session, submit } = yield* begin(engine, kept, {
-      sink: { ...kept.sink, inTransaction: { ...kept.sink.inTransaction, guard } },
+      sink: { ...kept.sink, ...retry, inTransaction: { ...kept.sink.inTransaction, guard } },
       settings: {
         model: { id: ModelId.make(`pier/m-${protocol}`), window, longestInput, longestAnswer, price },
         effort: null,
@@ -480,7 +482,13 @@ const TIMEOUT = {
 it.live("asks again before Pi records a gateway timeout, even after Continue", () =>
   Effect.gen(function* () {
     const { apis, talk } = yield* begun();
-    const { kept, last, say } = yield* talk("openai-responses", { managesRetries: true, options: { retries: 5 } });
+    const skipped: Array<number> = [];
+    const { kept, last, say } = yield* talk(
+      "openai-responses",
+      { managesRetries: true, options: { retries: 5 } },
+      Effect.void,
+      { waitToRetry: (delay) => Effect.sync(() => void skipped.push(delay)) },
+    );
     apis.failing.push(TIMEOUT, TIMEOUT, TIMEOUT);
     yield* say("hello");
     expect(apis.asked).toHaveLength(3);
@@ -489,6 +497,8 @@ it.live("asks again before Pi records a gateway timeout, even after Continue", (
     apis.failing.push(TIMEOUT, TIMEOUT);
     yield* say("continue");
     expect(apis.asked).toHaveLength(6);
+    expect(skipped).toEqual([1000, 2000, 1000, 2000]);
+    expect(kept.works.map(({ outcome }) => outcome)).toEqual(["error", "error", "error", "error", "error", "stop"]);
     expect(kept.items()).toMatchObject([{ error: expect.stringContaining("auth_unavailable") }, { error: null }]);
   }),
 );
@@ -512,21 +522,28 @@ it.live("recognizes an interrupted HTTP 200 response as transient", () =>
     apis.failing.push({ status: 200, body: "data: [DONE]\n\n", headers: { "content-type": "text/event-stream" } });
     yield* say("hello");
     expect(last()).toMatchObject({ failureKind: "transient", isUnable: true });
+    expect(apis.asked).toHaveLength(1);
   }),
 );
 
 it.live("stops a managed retry without reporting the refused attempt", () =>
   Effect.gen(function* () {
-    const received = yield* Deferred.make<void>();
-    const { apis, talk } = yield* begun().pipe(
-      Effect.provideService(OnHeaders, () => Deferred.doneUnsafe(received, Effect.void)),
-    );
-    const { session, submit, kept } = yield* talk("openai-responses", { managesRetries: true });
+    const waiting = yield* Deferred.make<void>();
+    const cancelled = yield* Deferred.make<void>();
+    const { apis, talk } = yield* begun();
+    const { session, submit, kept } = yield* talk("openai-responses", { managesRetries: true }, Effect.void, {
+      waitToRetry: () =>
+        Effect.andThen(Deferred.succeed(waiting, undefined), Effect.never).pipe(
+          Effect.onInterrupt(() => Deferred.succeed(cancelled, undefined)),
+        ),
+    });
     apis.failing.push(TIMEOUT);
     yield* submit("hello");
-    yield* Deferred.await(received);
-    yield* session.stop;
+    yield* Deferred.await(waiting).pipe(waitFor("the backoff"));
+
+    yield* session.stop.pipe(waitFor("the stop"));
     yield* session.settled;
+    expect(Deferred.isDoneUnsafe(cancelled)).toBe(true);
     expect(apis.asked).toHaveLength(1);
     expect(kept.events.filter((event) => event._tag === "Ended")).toMatchObject([{ state: "stopped" }]);
   }),

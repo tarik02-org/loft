@@ -210,6 +210,8 @@ export interface Sink {
   };
   /** All that is not told as an item yet. The next one takes its place, so an answer may also begin again. */
   readonly live: (live: EngineLive) => Effect.Effect<void>;
+  /** Shows a pending retry and waits up to this many milliseconds, unless the person asks to try now. */
+  readonly waitToRetry?: (delay: number) => Effect.Effect<void>;
   readonly measured: (work: Work) => Effect.Effect<void>;
 }
 

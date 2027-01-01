@@ -92,6 +92,9 @@ export const usedBy = (
   };
 };
 
+export const canRetry = (message: AssistantMessage, kind: Thread.FailureKind | undefined) =>
+  kind === undefined ? isRetryableAssistantError(message) : kind === "transient";
+
 export interface Counting {
   readonly pricing: Pricing;
   /** What summaries took since this was asked last. */
@@ -116,7 +119,7 @@ function eventOf(
   switch (message?.role) {
     case "assistant": {
       const content = assistantItem(message, failing);
-      const retry = content.failureKind === undefined && isRetryableAssistantError(message);
+      const retry = canRetry(message, content.failureKind);
       return {
         _tag: "Item",
         nativeId,

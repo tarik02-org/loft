@@ -38,7 +38,7 @@ export const openSession = Effect.fn("PiSession.open")(function* ({
   // Then what is interrupted runs again in the next session, and was not stopped by anybody.
   let isOver = false;
   const steps = yield* makeSteps();
-  const binding = yield* makeModelBinding(steps, native);
+  const binding = yield* makeModelBinding(steps, native, sink.waitToRetry);
   const history = yield* makeInitialHistory;
   const translate = makeTranslation(binding.counting);
   const storage = yield* storages.open({

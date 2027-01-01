@@ -1,8 +1,10 @@
 import type * as Thread from "@loft/domain/Thread";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Random from "effect/Random";
 
 import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
@@ -51,6 +53,7 @@ export const makeLiveThreads = Effect.fn("makeLiveThreads")(function* () {
   const { forAgent } = yield* KnownSecrets;
   /** What threads' agents last told of, without the calls that they went on without. */
   const lives = new Map<Thread.ThreadId, ToldLive>();
+  const waits = new Map<Thread.ThreadId, { retry: NonNullable<Thread.Live["retry"]>; skip: Deferred.Deferred<void> }>();
   const atWork = new Set<Thread.ThreadId>();
   /** Those that are summed up because Loft asks for it, by why. */
   const summed = { message: makeRunCounts(), asked: makeRunCounts() };
@@ -89,6 +92,7 @@ export const makeLiveThreads = Effect.fn("makeLiveThreads")(function* () {
         scope,
       );
     }
+    const retry = waits.get(id)?.retry;
     const starting = startingSince.get(id);
     const since = summingSince.get(id);
     yield* events.publish({
@@ -96,6 +100,7 @@ export const makeLiveThreads = Effect.fn("makeLiveThreads")(function* () {
       threadId: id,
       live: {
         ...live,
+        ...(retry === undefined ? {} : { retry }),
         tools: [...others, ...left],
         ...(since === undefined ? {} : { summingUpSince: since }),
         ...(starting === undefined || now - starting < A_MOMENT ? {} : { startingSince: starting }),
@@ -109,6 +114,27 @@ export const makeLiveThreads = Effect.fn("makeLiveThreads")(function* () {
       lives.set(id, live);
       return show(id);
     },
+    waitToRetry: Effect.fnUntraced(function* (id, delay) {
+      const skip = yield* Deferred.make<void>();
+      const retry = { id: String(yield* Random.nextInt), until: (yield* Clock.currentTimeMillis) + delay };
+      waits.set(id, { retry, skip });
+      yield* Effect.andThen(show(id), Deferred.await(skip).pipe(Effect.timeoutOption(delay))).pipe(
+        Effect.ensuring(
+          Effect.suspend(() => {
+            if (waits.get(id)?.skip !== skip) {
+              return Effect.void;
+            }
+            waits.delete(id);
+            return show(id);
+          }),
+        ),
+      );
+    }),
+    retryNow: (id, wait) =>
+      Effect.suspend(() => {
+        const current = waits.get(id);
+        return current?.retry.id === wait ? Effect.asVoid(Deferred.succeed(current.skip, undefined)) : Effect.void;
+      }),
     works: (id, isAtWork) =>
       Effect.suspend(() => {
         if (isAtWork) {

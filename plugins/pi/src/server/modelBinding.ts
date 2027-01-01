@@ -6,7 +6,6 @@ import type {
   SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
 import { lazyStream } from "@earendil-works/pi-ai/api/lazy";
-import type { Provider } from "@earendil-works/pi-ai/models";
 import { createModels } from "@earendil-works/pi-ai/models";
 import type { Conversation, Harness } from "@earendil-works/pi-durable";
 import { imageLimits } from "@earendil-works/pi-durable/tools";
@@ -21,7 +20,7 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 
-import { usedBy, rateFor } from "./events.ts";
+import { canRetry, usedBy, rateFor } from "./events.ts";
 import type { Counting, Rate } from "./events.ts";
 import { failureOf } from "./limits.ts";
 import type { Answered } from "./limits.ts";
@@ -67,6 +66,7 @@ export const makeModelBinding = Effect.fnUntraced(function* (
   steps: Pick<Steps, "asking">,
   /** The name of the session, for the log. */
   session: string,
+  waitToRetry: (delay: number) => Effect.Effect<void> = Effect.sleep,
 ) {
   const source = yield* Models;
   const clock = yield* Clock.Clock;
@@ -81,64 +81,63 @@ export const makeModelBinding = Effect.fnUntraced(function* (
   /** With what the last step was asked, and when. By its ID of the session a provider finds what it keeps. */
   let last: Step | undefined;
   const streamSimple = models.streamSimple.bind(models);
-  models.streamSimple = (of, context, asking) => {
-    // Pi asks for a summary with another text, which nobody is to keep.
-    if (asking?.cacheRetention !== "none") {
-      last = { asking, at: clock.currentTimeMillisUnsafe() };
-    }
-    return streamSimple(of, context, asking);
-  };
   /** Those whose price is known, by their IDs. */
   const priced = new Map<ModelId, Rate>();
   /** How the last request was answered. It is still the last one when Pi writes down that it failed. */
   let answered: Answered | undefined;
 
   // Pi records even unsuccessful attempts. Give it only the first stream that starts, or the final refusal.
-  const retrying = (provider: Provider): Provider => ({
-    ...provider,
-    streamSimple: (of, context, asking) => {
-      const signal = asking?.signal;
-      const ask = () => provider.streamSimple(of, context, asking);
-      const request = Effect.gen(function* () {
-        for (const delay of [1000, 2000]) {
-          const first = yield* Deferred.make<AssistantMessageEvent>();
-          const stream = lazyStream(
-            of,
-            () => Promise.resolve(ask()),
-            {
-              onEvent: (event) => {
-                if (!Deferred.isDoneUnsafe(first)) {
-                  Deferred.doneUnsafe(first, Effect.succeed(event));
-                }
-              },
+  models.streamSimple = (of, context, asking) => {
+    const ask = () => {
+      // Pi asks for a summary with another text, which nobody is to keep.
+      if (asking?.cacheRetention !== "none") {
+        last = { asking, at: clock.currentTimeMillisUnsafe() };
+      }
+      return streamSimple(of, context, asking);
+    };
+    if (!managesRetries) {
+      return ask();
+    }
+    const signal = asking?.signal;
+    const request = Effect.gen(function* () {
+      for (const delay of [1000, 2000]) {
+        const first = yield* Deferred.make<AssistantMessageEvent>();
+        const stream = lazyStream(
+          of,
+          () => Promise.resolve(ask()),
+          {
+            onEvent: (event) => {
+              if (!Deferred.isDoneUnsafe(first)) {
+                Deferred.doneUnsafe(first, Effect.succeed(event));
+              }
             },
-            signal,
-          );
-          const event = yield* Deferred.await(first);
-          if (
-            event.type !== "error" ||
-            event.reason !== "error" ||
-            event.error.content.length > 0 ||
-            !event.error.errorMessage
-          ) {
-            return stream;
-          }
-
-          const failure = failureOf(event.error.errorMessage, answered);
-          if (
-            failure.failureKind !== "transient" ||
-            (failure.retryAfter ?? 0) > 1000 ||
-            answered?.headers["x-should-retry"] === "false"
-          ) {
-            return stream;
-          }
-          yield* Effect.sleep(delay);
+          },
+          signal,
+        );
+        const event = yield* Deferred.await(first);
+        if (
+          event.type !== "error" ||
+          event.reason !== "error" ||
+          event.error.content.length > 0 ||
+          !event.error.errorMessage
+        ) {
+          return stream;
         }
-        return ask();
-      });
-      return lazyStream(of, () => runPromise(request, signal === undefined ? {} : { signal }), undefined, signal);
-    },
-  });
+
+        const failure = failureOf(event.error.errorMessage, answered);
+        if (
+          !canRetry(event.error, failure.failureKind) ||
+          (failure.retryAfter ?? 0) > 1000 ||
+          answered?.headers["x-should-retry"] === "false"
+        ) {
+          return stream;
+        }
+        yield* waitToRetry(delay);
+      }
+      return ask();
+    });
+    return lazyStream(of, () => runPromise(request, signal === undefined ? {} : { signal }), undefined, signal);
+  };
 
   /** What summaries took that nobody was told of yet. If the server stops before it is, that is not counted. */
   let summed: Record<string, Usage> = {};
@@ -296,7 +295,7 @@ export const makeModelBinding = Effect.fnUntraced(function* (
         models.deleteProvider(provider);
       } else {
         aside.setProvider(found.provider);
-        models.setProvider(steps.asking(managesRetries ? retrying(found.provider) : found.provider));
+        models.setProvider(steps.asking(found.provider));
       }
       const rate = rateFor(chosen.price, settings.speed);
       if (rate === undefined) {

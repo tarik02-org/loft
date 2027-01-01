@@ -124,6 +124,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
       let lastCall: KeptCall | undefined;
       const sink: Sink = {
         ...own,
+        waitToRetry: (delay) => liveThreads.waitToRetry(id, delay),
         measured: (work) => {
           if (work._tag !== "ModelCall" || work.keptUntil === undefined) {
             return own.measured(work);

@@ -958,6 +958,7 @@ export const RunningTool = Schema.Struct({
 /** The part of the answer that is not in the transcript yet. */
 export const Live = Schema.Struct({
   partial: Schema.NullOr(AssistantItem),
+  retry: Schema.optionalKey(Schema.Struct({ id: Schema.String, until: Schema.Finite })),
   tools: Schema.Array(RunningTool),
   /** While the conversation is handed over: to which engine, and in which way. */
   handover: Schema.optionalKey(

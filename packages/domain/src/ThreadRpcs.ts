@@ -108,6 +108,7 @@ export class ThreadRpcs extends RpcGroup.make(
   Rpc.make("goOn", { payload: { ...made, ...one }, error: Schema.Union([NotFound, Rejected]) }),
   /** Wakes the agent at once for the events and messages that wait, as they came more often than the settings allow. */
   Rpc.make("wakeNow", { payload: one, error: NotFound }),
+  Rpc.make("retryNow", { payload: { ...one, id: Schema.String }, error: NotFound }),
   /** Has the agent do so by itself, once, when the limit is reset that its last run ended at; or not any more. */
   Rpc.make("resumeAtReset", {
     payload: { ...one, isOn: Schema.Boolean },

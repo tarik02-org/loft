@@ -303,6 +303,7 @@ export const SENT_AGAIN = {
   "threads.waits": "read",
   "threads.window": "read",
   "threads.wakeNow": "same",
+  "threads.retryNow": "same",
   "turnedOff.list": "read",
   "turnedOff.set": "same",
   "updates.check": "same",
