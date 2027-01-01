@@ -16,6 +16,7 @@ import { makeSteady } from "@loft/utils/steady";
 import * as Effect from "effect/Effect";
 import { useState } from "react";
 
+import { editing } from "#/settings/editing.ts";
 import { queryClient } from "#/connection/client.ts";
 import { KEYS } from "#/connection/keys.ts";
 import type { Key } from "#/connection/keys.ts";
@@ -63,18 +64,8 @@ const saved = ({ of, shown, wanted }: EditedOf): Effect.Effect<Key | ChangedRows
 
 /** What a place says, each change of which is kept at once: as it is shown while it is saved, and why it was not. */
 export function useSettingsOf(of: Holder, says: Settings.GlobalSettings, layers: ReadonlyArray<Settings.Layer>) {
-  const inherited = resolve(layers);
-
-  const masks = layers.flatMap(({ source, settings }) => {
-    if (!source.enforced) {
-      return [];
-    }
-    const { limits: _limits, restrictions: _restrictions, repositories: _repositories, ...locked } = settings;
-    return [changeOf(locked, {})];
-  });
-  const editable = (values: Settings.GlobalSettings) => masks.reduce<Settings.GlobalSettings>(changedBy, values);
-  const kept = editable(says);
-
+  const place = editing(says, layers);
+  const { kept, editable } = place;
   const save = useChange(saved, {
     reads: (key) => [key],
     scope: of.kind === "project" || of.kind === "preset" ? `${of.kind} ${of.id}` : "settings",
@@ -82,9 +73,9 @@ export function useSettingsOf(of: Holder, says: Settings.GlobalSettings, layers:
   const isOfThis = save.variables?.of.kind === of.kind && save.variables.of.id === of.id;
   const shown = save.isPending && isOfThis ? editable(save.variables.wanted) : kept;
   return {
+    ...place,
     shown,
-    kept,
-    inherited,
+    local: shown === kept ? says : changedBy(says, changeOf(kept, shown)),
     change: (wanted: Settings.GlobalSettings) => {
       save.mutate({ of, shown, wanted: editable(wanted) }, { failed: SHOWN_HERE });
     },

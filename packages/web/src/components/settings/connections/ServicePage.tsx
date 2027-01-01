@@ -15,21 +15,12 @@ import { OnlyEverywhere, usePlaceSettings } from "#/components/settings/place.ts
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 
 /** What the place says that the settings are shown for. */
-function ChoicesHere({ options }: Pick<PlaceChoicesProps, "options">) {
-  const { settings, inherited, change, problem } = usePlaceSettings();
-  const zoneId = useContext(ZoneHereContext);
+function ChoicesHere({ options }: PlaceChoicesProps) {
+  const { problem } = usePlaceSettings();
   return (
     <OpenSource value={useOpenSource()}>
       <Problem error={problem} />
-      <PlaceChoices
-        options={options}
-        own={settings.pluginOptions ?? {}}
-        inherited={inherited.pluginOptions}
-        zoneId={zoneId}
-        onChange={(pluginOptions) => {
-          change({ ...settings, pluginOptions });
-        }}
-      />
+      <PlaceChoices options={options} />
     </OpenSource>
   );
 }

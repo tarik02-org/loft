@@ -163,16 +163,17 @@ export function SettingsSection({
 
 export const { sourceName } = SettingsModel;
 
-/** On an enforced source in Changed: this place has a saved value behind the lock. */
-export const OVER_LOCAL = Symbol("overrides a local choice");
+/** A locked control shows the enforced choice, not what would return after detaching. */
+export const shownValue = <A,>(local: A | undefined, above: SettingsModel.Said<A> | undefined) =>
+  above?.source.enforced ? above.value : (local ?? above?.value);
 
 /** Of a row whose value may be from another place: where it is from, or how it is reset if this place says it. */
 export const fromOrReset = (
   said: unknown,
   from: SettingsRowProps["from"],
   onReset: () => void,
-): Pick<SettingsRowProps, "from" | "onReset"> =>
-  said === undefined || (typeof from !== "string" && from?.enforced) ? { from } : { onReset };
+): Pick<SettingsRowProps, "from" | "onReset" | "isChanged"> =>
+  said === undefined ? { from } : typeof from !== "string" && from?.enforced ? { from, isChanged: true } : { onReset };
 
 interface SettingsRowProps extends Omit<SettingsPart, "id" | "description"> {
   /** That of its part, or the key of the thing; `null` for what nobody looks for, such as a line of a history. */
@@ -226,7 +227,7 @@ export function SettingsRow({
   const searched = useContext(SearchedContext);
   const onlyChanged = useContext(ChangedContext);
 
-  if (onlyChanged && !(isChanged ?? (onReset !== undefined || (origin !== undefined && OVER_LOCAL in origin)))) {
+  if (onlyChanged && !(isChanged ?? onReset !== undefined)) {
     return null;
   }
 

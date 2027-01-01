@@ -31,10 +31,8 @@ import { RulesOfProject } from "#/components/permissions/RulesOfProject.tsx";
 import { ProjectCredentials } from "#/components/projects/ProjectCredentials.tsx";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
 import { NotificationChoices } from "#/components/settings/Notifications.tsx";
-import { usePlaceSettings } from "#/components/settings/place.tsx";
+import { usePlaceSettings, useChoicesOnly, isLocal } from "#/components/settings/place.tsx";
 import { SettingsFields } from "#/components/settings/SettingsFields.tsx";
-import { ChangedContext } from "@loft/ui/settingsSearch";
-import { useContext } from "react";
 import type { ReactNode } from "react";
 import { SettingsLink } from "#/components/frame/SettingsLink.tsx";
 
@@ -73,9 +71,10 @@ export function ProjectSettings({
 }) {
   const zones = useZones();
   const projects = useProjects();
-  const { settings: value, kept, inherited, change, changed, problem } = usePlaceSettings();
+  const { settings: value, inherited, change, problem } = usePlaceSettings();
   const ask = useAsk();
-  const onlyChanged = useContext(ChangedContext);
+  const choicesOnly = useChoicesOnly();
+  const extra = (content: ReactNode) => (choicesOnly ? null : content);
   const update = useUpdateProject(project.id);
   const enter = useEnterZone(project.id);
   const equip = useEquip(project);
@@ -83,7 +82,6 @@ export function ProjectSettings({
   const zone = zones.find(({ id }) => id === project.zoneId);
   const known = byId(projects);
   const parents = lineTo(known, project.parentId);
-  const editing = { value, kept, inherited, onChange: change, onSave: changed };
   const say = (next: Saying<Settings.Settings>) => {
     change(withSaid(value, next));
   };
@@ -173,9 +171,9 @@ export function ProjectSettings({
             />
           }
         />
-        <TemplateSetting {...editing} zoneId={project.zoneId} />
+        <TemplateSetting zoneId={project.zoneId} />
       </SettingsSection>
-      {!onlyChanged && <ProjectFolders {...PARTS.folders} project={project} />}
+      {extra(<ProjectFolders {...PARTS.folders} project={project} />)}
       <Repositories
         own={value.repositories ?? []}
         inherited={repositoriesIn(inherited)}
@@ -183,14 +181,14 @@ export function ProjectSettings({
           say({ repositories });
         }}
       />
-      {!onlyChanged && <ProjectCredentials {...PARTS.credentials} project={project} zone={zone} parents={parents} />}
+      {extra(<ProjectCredentials {...PARTS.credentials} project={project} zone={zone} parents={parents} />)}
     </>
   );
   const permissions = (
     <>
       {/* Below the level, which is the last of those. */}
-      {!onlyChanged && <RulesOfProject project={project} zone={zone} parents={parents} template={usualTemplate} />}
-      <ApproverSettings {...editing} />
+      {extra(<RulesOfProject project={project} zone={zone} parents={parents} template={usualTemplate} />)}
+      <ApproverSettings />
     </>
   );
   return (
@@ -199,29 +197,22 @@ export function ProjectSettings({
       <Problem error={update.error} />
       <Problem error={enter.error} />
       <Problem error={equip.error} />
-      {!onlyChanged && section === "general" && general}
-      {!onlyChanged && children}
+      {extra(
+        <>
+          {section === "general" && general}
+          {children}
+        </>,
+      )}
       {section === "environments" && environments}
-      <SettingsFields
-        {...editing}
-        section={section}
-        zoneId={zone?.id}
-        projectIds={[...parents, project].map(({ id }) => id)}
-      />
+      <SettingsFields section={section} projectIds={[...parents, project].map(({ id }) => id)} />
       {section === "general" && <NotificationChoices />}
       {section === "permissions" && permissions}
     </>
   );
 }
 
-interface TemplateSettingProps {
-  readonly value: Settings.Settings;
-  readonly inherited: Settings.Resolved;
-  readonly zoneId?: ZoneId;
-  readonly onChange: (wanted: Settings.Settings) => void;
-}
-
-export function TemplateSetting({ value, inherited, zoneId, onChange }: TemplateSettingProps) {
+export function TemplateSetting({ zoneId }: { readonly zoneId?: ZoneId }) {
+  const { settings: value, local, inherited, change: onChange } = usePlaceSettings();
   const templates = useTemplates();
   const chosen = value.template ?? inherited.template?.value;
   if (templates.length === 0 && chosen === undefined) {
@@ -234,7 +225,7 @@ export function TemplateSetting({ value, inherited, zoneId, onChange }: Template
   return (
     <SettingsRow
       {...PARTS.template}
-      {...fromOrReset(value.template, inherited.template?.source, () => say(undefined))}
+      {...fromOrReset(local.template, inherited.template?.source, () => say(undefined))}
       control={
         <Select<NonNullable<Settings.Settings["template"]> | "">
           aria-label={PARTS.template.title}
@@ -274,7 +265,7 @@ export function Repositories({ own, inherited, onChange }: RepositoriesProps) {
       {...PARTS.repositories}
       empty="No repositories yet."
       things={all}
-      isChanged={({ source }) => source === undefined}
+      isChanged={isLocal}
       keyOf={({ remote }) => remote}
       nameOf={({ remote }) => repositoryOf(remote) ?? remote}
       detail={({ remote }) => remote}

@@ -8,13 +8,7 @@ import { useContext, useMemo } from "react";
 
 import { PageParts } from "#/components/frame/PageParts.tsx";
 import { AddTo, Connecting, PageConnections } from "#/components/connections/AddTo.tsx";
-import {
-  PlaceContext,
-  PresetPlace,
-  ProjectPlace,
-  StoredSettings,
-  useChosenPlace,
-} from "#/components/settings/place.tsx";
+import { EditingPlace, useChosenPlace } from "#/components/settings/place.tsx";
 import { hasPlaces, isByPlace } from "#/components/settings/pages.ts";
 import type { Page } from "#/components/settings/pages.ts";
 
@@ -63,8 +57,6 @@ export function SettingsPages({ pages, place, words, onGo, isProject = false }: 
   const onlyChanged = useContext(ChangedContext);
   const isSearching = onlyChanged || words.length > 0;
   const zone = useChosenPlace(place);
-  const preset = useContext(PresetPlace);
-  const project = useContext(ProjectPlace);
   const called = onlyChanged ? undefined : zone?.name;
   const zones = useZones();
   const searched = useMemo(
@@ -72,52 +64,50 @@ export function SettingsPages({ pages, place, words, onGo, isProject = false }: 
     [isSearching, words],
   );
   return (
-    <StoredSettings value={preset?.settings ?? project?.settings ?? zone?.settings ?? {}}>
-      <PlaceContext value={place}>
-        {pages.map((page) => {
-          const body = (
-            <SearchedContext
-              value={
-                onlyChanged ? { words, around: page.title, isWhole: SearchWords.areIn(page.title, words) } : searched
-              }
-            >
-              {isSearching && (
-                <FoundHead
-                  page={page}
-                  of={isByPlace(page) ? called : undefined}
-                  onGo={() => {
-                    onGo(page.name);
-                  }}
-                />
-              )}
-              <PageParts page={page} onGo={isProject ? onGo : undefined} />
-            </SearchedContext>
-          );
-          return (
-            <div
-              // The page that somebody was on stays as it is while they search.
-              // That of another place is another one, or its fields would go on with what was written for the first.
-              key={hasPlaces(page, zones.length) ? `${page.name} ${place ?? ""}` : page.name}
-              data-page={page.name}
-              className={cn(
-                "group/page flex scroll-mt-5 flex-col",
-                isSearching
-                  ? // One letter finds most of all there is, and the browser need not lay out what is out of sight.
-                    "gap-4 [contain-intrinsic-size:auto_30rem] [content-visibility:auto] not-has-[[data-found]]:hidden"
-                  : "grow gap-8",
-              )}
-            >
-              {page.services === undefined ? (
-                body
-              ) : (
-                <Connecting services={page.services} inspect={page.under === undefined ? "all" : undefined}>
-                  {(selection) => <PageConnections value={selection}>{body}</PageConnections>}
-                </Connecting>
-              )}
-            </div>
-          );
-        })}
-      </PlaceContext>
-    </StoredSettings>
+    <EditingPlace value={place}>
+      {pages.map((page) => {
+        const body = (
+          <SearchedContext
+            value={
+              onlyChanged ? { words, around: page.title, isWhole: SearchWords.areIn(page.title, words) } : searched
+            }
+          >
+            {isSearching && (
+              <FoundHead
+                page={page}
+                of={isByPlace(page) ? called : undefined}
+                onGo={() => {
+                  onGo(page.name);
+                }}
+              />
+            )}
+            <PageParts page={page} onGo={isProject ? onGo : undefined} />
+          </SearchedContext>
+        );
+        return (
+          <div
+            // The page that somebody was on stays as it is while they search.
+            // That of another place is another one, or its fields would go on with what was written for the first.
+            key={hasPlaces(page, zones.length) ? `${page.name} ${place ?? ""}` : page.name}
+            data-page={page.name}
+            className={cn(
+              "group/page flex scroll-mt-5 flex-col",
+              isSearching
+                ? // One letter finds most of all there is, and the browser need not lay out what is out of sight.
+                  "gap-4 [contain-intrinsic-size:auto_30rem] [content-visibility:auto] not-has-[[data-found]]:hidden"
+                : "grow gap-8",
+            )}
+          >
+            {page.services === undefined ? (
+              body
+            ) : (
+              <Connecting services={page.services} inspect={page.under === undefined ? "all" : undefined}>
+                {(selection) => <PageConnections value={selection}>{body}</PageConnections>}
+              </Connecting>
+            )}
+          </div>
+        );
+      })}
+    </EditingPlace>
   );
 }

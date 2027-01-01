@@ -1,12 +1,11 @@
 import { readBy } from "@loft/utils/answering";
 import type { EngineId } from "@loft/domain/Engine";
 import type { Model } from "@loft/domain/Model";
-import type { ModelSettings } from "@loft/domain/ModelSettings";
 import { ANY_MODEL, isMeant, modelNamed, whichInWords } from "@loft/domain/Restriction";
 import type { Runner, Which } from "@loft/domain/Restriction";
 import type * as Settings from "@loft/domain/Settings";
 import { byName } from "@loft/domain/Settings";
-import { changedModel, changeOfModel, withSaid } from "@loft/domain/SettingsChange";
+import { withSaid } from "@loft/domain/SettingsChange";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { routesFor } from "@loft/domain/whoRuns";
 import { Button } from "@loft/ui/button";
@@ -18,7 +17,7 @@ import { cn } from "@loft/ui/utils";
 import { PlusIcon, SlidersHorizontalIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
-import { useStoredSettings } from "#/components/settings/place.tsx";
+import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { HowDialog } from "#/components/settings/agents/HowDialog.tsx";
 import { hasChoice } from "#/components/settings/agents/Restrictions.tsx";
 import { WhichMark } from "#/components/settings/agents/WhichMark.tsx";
@@ -34,69 +33,32 @@ const ANY_PROVIDER = "";
 type Engines = NonNullable<Settings.Settings["engines"]>;
 type Work = NonNullable<Settings.Settings["modelSettings"]>;
 
-/** A preset can decide one field without replacing what another says of the same family. */
-function workByModel(layers: Settings.Resolved["modelSettings"]) {
-  const sources = new Map<Which, Settings.Said<ModelSettings>[]>();
-  const closer = new Map<Which, ModelSettings>();
-  const enforced = new Map<Which, ModelSettings>();
-
-  for (const { source, value } of layers.toReversed()) {
-    for (const [which, settings] of Object.entries(value)) {
-      const taken = closer.get(which);
-      const visible = taken === undefined ? settings : changedModel(settings, changeOfModel(taken, {}));
-      if (Object.keys(visible).length === 0) {
-        continue;
-      }
-
-      const entries = sources.get(which) ?? [];
-      entries.push({ source, value: visible });
-      sources.set(which, entries);
-      closer.set(which, changedModel(taken, visible));
-      if (source.enforced) {
-        enforced.set(which, changedModel(enforced.get(which), visible));
-      }
-    }
-  }
-
-  return { sources, enforced };
-}
-
 interface AgentsProps {
   readonly part: SettingsPart;
   readonly models: ReadonlyArray<Model>;
   readonly providers: ReadonlyArray<string>;
-  readonly own: Engines;
-  readonly inherited: Settings.Resolved["engines"];
-  /** How they work, by the same words. */
-  readonly ownWork: Work;
-  readonly inheritedWork: Settings.Resolved["modelSettings"];
-  /** What holds in this place, with what it says itself. */
-  readonly settings: Settings.Resolved;
-  readonly onChange: (own: Engines) => void;
-  readonly onWork: (own: Work) => void;
 }
 
 /** Which agent runs which models where nobody chooses. */
-export function Agents({
-  part,
-  models,
-  providers,
-  own,
-  inherited,
-  ownWork,
-  inheritedWork,
-  settings,
-  onChange,
-  onWork,
-}: AgentsProps) {
+export function Agents({ part, models, providers }: AgentsProps) {
+  const {
+    local,
+    modelSources: aboveWork,
+    locked,
+    settings: value,
+    there: settings,
+    inherited,
+    change,
+  } = usePlaceSettings();
+  const { engines: own = {}, modelSettings: ownWork = {} } = value;
+  const onChange = (engines: Engines) => change(withSaid(value, { engines }));
+  const onWork = (modelSettings: Work) => change(withSaid(value, { modelSettings }));
   const engines = useEngines();
   const nameOf = useEngineNames();
   const [isAdding, setIsAdding] = useState(false);
   const [changing, setChanging] = useState<Which>();
-  const stored = useStoredSettings();
 
-  const above = byName(inherited);
-  const { sources: aboveWork, enforced } = workByModel(inheritedWork);
+  const above = byName(inherited.engines);
   const listed = [...above.keys(), ...Object.keys(own), ...aboveWork.keys(), ...Object.keys(ownWork)];
   if (models.length === 0 && listed.length === 0) {
     return null;
@@ -165,12 +127,7 @@ export function Agents({
             title={title}
             mark={<WhichMark which={which} models={models} />}
             description={runner && noteOn(which, runner)}
-            isChanged={
-              said !== undefined ||
-              ownWork[which] !== undefined ||
-              stored.engines?.[which] !== undefined ||
-              stored.modelSettings?.[which] !== undefined
-            }
+            isChanged={local.engines?.[which] !== undefined || local.modelSettings?.[which] !== undefined}
             {...fromOrReset(said, from?.source, () => {
               onChange(withSaid(own, { [which]: undefined }));
             })}
@@ -272,7 +229,7 @@ export function Agents({
             models={models}
             engine={engineOf(changing)}
             value={ownWork[changing] ?? {}}
-            enforced={enforced.get(changing)}
+            enforced={locked.modelSettings?.[changing]}
             onSave={(next) => {
               onWork(withSaid(ownWork, { [changing]: next }));
             }}

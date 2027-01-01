@@ -328,7 +328,7 @@ function Channels() {
 }
 
 export function NotificationChoices() {
-  const { settings, inherited, change, problem } = usePlaceSettings();
+  const { settings, local, inherited, change, problem } = usePlaceSettings();
   const openSource = useOpenSource("notifications");
   const said = settings.notifications ?? {};
 
@@ -341,7 +341,7 @@ export function NotificationChoices() {
       <SettingsRow
         key={choice}
         {...PARTS[choice]}
-        {...fromOrReset(said[choice], above?.source, () => say(undefined))}
+        {...fromOrReset(local.notifications?.[choice], above?.source, () => say(undefined))}
         control={
           <Switch
             aria-label={PARTS[choice].title}

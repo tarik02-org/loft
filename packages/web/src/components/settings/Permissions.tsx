@@ -26,7 +26,7 @@ import { Button } from "@loft/ui/button";
 import { useFirstRows } from "@loft/ui/firstRows";
 import { Empty, Problem, State } from "@loft/ui/notes";
 import { OpenSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
-import { ChangedContext, useIsSearched } from "@loft/ui/settingsSearch";
+import { useIsSearched } from "@loft/ui/settingsSearch";
 import { useNow } from "@loft/ui/useNow";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { StampIcon } from "lucide-react";
@@ -46,7 +46,7 @@ import { usePlaceNames } from "#/components/permissions/usePlaceNames.ts";
 import {
   OnlyEverywhere,
   PlaceContext,
-  PresetPlace,
+  useChoicesOnly,
   SameInAllZones,
   useChosenPlace,
   usePlaceSettings,
@@ -86,9 +86,7 @@ const PARTS = settingsParts({
 function Permissions() {
   const openSource = useOpenSource("permissions");
   const zone = useChosenPlace(useContext(PlaceContext));
-  const preset = useContext(PresetPlace);
-  const changed = useContext(ChangedContext);
-  if (preset !== undefined || changed) {
+  if (useChoicesOnly()) {
     return <Usual hasLevel />;
   }
   return (
@@ -114,7 +112,7 @@ const USUAL = { ...PARTS.level, title: "Default level", description: "For thread
 
 /** What holds in a place. Everywhere, the usual level is chosen in the list of them. */
 function Usual({ hasLevel }: { readonly hasLevel: boolean }) {
-  const { settings, kept, inherited, change, changed, problem } = usePlaceSettings();
+  const { settings, local, inherited, change, problem } = usePlaceSettings();
   return (
     <>
       <Problem error={problem} />
@@ -122,7 +120,7 @@ function Usual({ hasLevel }: { readonly hasLevel: boolean }) {
         {hasLevel && (
           <LevelRow
             part={USUAL}
-            said={settings.level}
+            said={local.level}
             above={inherited.level}
             onSay={(level) => {
               change(withSaid(settings, { level }));
@@ -130,14 +128,14 @@ function Usual({ hasLevel }: { readonly hasLevel: boolean }) {
           />
         )}
         <UnansweredRow
-          said={settings.unanswered}
+          said={local.unanswered}
           above={inherited.unanswered}
           onSay={(unanswered) => {
             change(withSaid(settings, { unanswered }));
           }}
         />
       </SettingsSection>
-      <ApproverSettings value={settings} kept={kept} inherited={inherited} onChange={change} onSave={changed} />
+      <ApproverSettings />
     </>
   );
 }

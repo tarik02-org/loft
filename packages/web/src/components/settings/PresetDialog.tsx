@@ -44,7 +44,6 @@ export function PresetDialog({ preset, onClose }: PresetDialogProps) {
               priority: Number(text(form, "priority")),
               mode,
               holds,
-              settings: preset?.settings ?? {},
             },
           })
           .then((saved) => {

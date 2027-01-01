@@ -1,8 +1,6 @@
 import { readBy } from "@loft/utils/answering";
 import { withSaid } from "@loft/domain/SettingsChange";
-import type * as Settings from "@loft/domain/Settings";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
-import type { ZoneId } from "@loft/domain/Zone";
 import { ask } from "@loft/plugin/host/ask";
 import type { PlaceOption } from "@loft/plugin/client/PlaceOptions";
 import { DialogPresence, FormDialog } from "@loft/ui/dialogs";
@@ -15,19 +13,10 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import type * as Schema from "effect/Schema";
 import { useState } from "react";
 
-type Options = NonNullable<Settings.Settings["pluginOptions"]>;
+import { usePlaceSettings } from "#/components/settings/place.tsx";
 
 export interface PlaceChoicesProps {
   readonly options: ReadonlyArray<PlaceOption>;
-  readonly own: Options;
-  readonly inherited: Settings.Resolved["pluginOptions"];
-  /** The zone that the place is, or is in; none if it is for all. */
-  readonly zoneId?: ZoneId | undefined;
-  readonly onChange: (own: Options) => void;
-}
-
-interface PlaceChoiceProps extends Omit<PlaceChoicesProps, "options"> {
-  readonly option: PlaceOption;
 }
 
 /** No choice is called so: each is written as JSON. */
@@ -80,7 +69,8 @@ function Problems({ name, value, problems }: ProblemsProps) {
 
 const NO_MORE: ReadonlyArray<PlaceOption["choices"][0]> = [];
 
-function PlaceChoice({ option, own, inherited, zoneId, onChange }: PlaceChoiceProps) {
+function PlaceChoice({ option }: { readonly option: PlaceOption }) {
+  const { local, settings, inherited, zoneId, change } = usePlaceSettings();
   const { name, part, choices: always, more, other, problems } = option;
   const { data: found = NO_MORE, isPending } = useQuery({
     queryKey: ["choices of an option", name, zoneId],
@@ -89,18 +79,18 @@ function PlaceChoice({ option, own, inherited, zoneId, onChange }: PlaceChoicePr
   });
   const choices = [...always, ...found];
   const [isWriting, setIsWriting] = useState(false);
-  const said = own[name];
-  const above = inherited.get(name);
+  const said = settings.pluginOptions?.[name];
+  const above = inherited.pluginOptions.get(name);
   const value = said ?? above?.value ?? always[0].value;
   const onSay = (next: Schema.Json | undefined) => {
-    onChange(withSaid(own, { [name]: next }));
+    change(withSaid(settings, { pluginOptions: withSaid(settings.pluginOptions ?? {}, { [name]: next }) }));
   };
   const shown = JsonText.of(value);
   const offered = choices.map((one) => [JsonText.of(one.value), one.name] as const);
   return (
     <SettingsRow
       {...part}
-      {...fromOrReset(said, above?.source, () => {
+      {...fromOrReset(local.pluginOptions?.[name], above?.source, () => {
         onSay(undefined);
       })}
       control={
@@ -153,11 +143,11 @@ export const partsOfChoices = (options: ReadonlyArray<PlaceOption>): ReadonlyArr
   bySection(options).flatMap(([section, within]) => [section].concat(within.map(({ part }) => part)));
 
 /** What plugins let one choose in a place, each section with all that is in it. */
-export const PlaceChoices = ({ options, ...place }: PlaceChoicesProps) =>
+export const PlaceChoices = ({ options }: PlaceChoicesProps) =>
   bySection(options).map(([section, within]) => (
     <SettingsSection key={section.id} {...section}>
       {within.map((option) => (
-        <PlaceChoice key={option.name} option={option} {...place} />
+        <PlaceChoice key={option.name} option={option} />
       ))}
     </SettingsSection>
   ));

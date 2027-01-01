@@ -119,7 +119,7 @@ const switchedPlugins = (
 
 function Plugins() {
   const { infos = [] } = usePlugins();
-  const { settings, inherited, change, problem, kind } = usePlaceSettings();
+  const { settings, local, inherited, change, problem, kind } = usePlaceSettings();
   const openSource = useOpenSource("plugins");
   const things = switchedPlugins(infos, settings, inherited).map(({ id, name, description }) => ({
     name: id,
@@ -135,7 +135,7 @@ function Plugins() {
         <Switches
           part={PARTS.plugins}
           things={things}
-          own={settings.plugins ?? {}}
+          own={local.plugins ?? {}}
           inherited={inherited.plugins}
           usual
           onChange={(plugins) => change(withSaid(settings, { plugins }))}

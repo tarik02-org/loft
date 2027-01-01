@@ -11,38 +11,27 @@ import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { PLACE, SettingsFields } from "#/components/settings/SettingsFields.tsx";
 
-function PresetTemplate({
-  settings,
-  inherited,
-  change,
-}: Pick<ReturnType<typeof usePlaceSettings>, "settings" | "inherited" | "change">) {
+function PresetTemplate() {
+  const { settings } = usePlaceSettings();
   const templates = useTemplates();
   return templates.length === 0 && settings.template === undefined ? null : (
     <SettingsSection {...PROJECT.work}>
-      <TemplateSetting value={settings} inherited={inherited} onChange={change} />
+      <TemplateSetting />
     </SettingsSection>
   );
 }
 
 /** What holds everywhere unless a zone or a project says something else, or what a zone says. */
 function General() {
-  const { kind, zoneId, settings, kept, inherited, change, changed, problem } = usePlaceSettings();
+  const { kind, settings, change, problem } = usePlaceSettings();
   const openSource = useOpenSource();
   return (
     <OpenSource value={openSource}>
       <Problem error={problem} />
-      <SettingsFields
-        value={settings}
-        kept={kept}
-        inherited={inherited}
-        zoneId={zoneId}
-        hasRules={false}
-        onChange={change}
-        onSave={changed}
-      />
+      <SettingsFields />
       {kind === "preset" && (
         <>
-          <PresetTemplate settings={settings} inherited={inherited} change={change} />
+          <PresetTemplate />
           <Repositories
             own={settings.repositories ?? []}
             inherited={[]}
