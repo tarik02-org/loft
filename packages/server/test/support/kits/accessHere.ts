@@ -148,6 +148,7 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
     }),
     Layer.mock(Threads, {
       get: threadHere,
+      meta: threadHere,
       workFrom: Effect.fnUntraced(function* (id) {
         const all = [yield* threadHere(id)];
         for (let next = (yield* whereIs(id)).begunFrom; next !== undefined; next = (yield* whereIs(next)).begunFrom) {

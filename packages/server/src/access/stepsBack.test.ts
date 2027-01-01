@@ -130,6 +130,7 @@ const back = ({ threads, origins = {}, declined = {}, allowed = {}, ofOthers = [
     }),
     Layer.mock(Threads, {
       get: (id) => (all.has(id) ? Effect.succeed(threadOf(id)) : Effect.fail(new NotFound({ entity: "Thread", id }))),
+      meta: (id) => (all.has(id) ? Effect.succeed(threadOf(id)) : Effect.fail(new NotFound({ entity: "Thread", id }))),
       workFrom: () => Effect.succeed(line),
     }),
     Layer.mock(Ceilings, {

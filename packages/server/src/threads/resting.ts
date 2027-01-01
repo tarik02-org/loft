@@ -25,7 +25,7 @@ export const makeResting = Effect.gen(function* () {
   const marks = yield* MarkStore;
   const history = yield* History;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, turn } = yield* makeOneThread;
+  const { meta, turn } = yield* makeOneThread;
   const { checkThread } = yield* makeModelChoice;
   const { post } = yield* makePosting;
   const projects = yield* Projects;
@@ -50,7 +50,7 @@ export const makeResting = Effect.gen(function* () {
   const goOn = Effect.fnUntraced(function* (id: Thread.ThreadId, newId?: string) {
     // First, so that of two who ask at once the second one finds it at work.
     yield* turn(id);
-    const thread = yield* get(id);
+    const thread = yield* meta(id);
     const key = newId === undefined ? undefined : `goOn:${newId}`;
     // It was done, and only its answer was lost: what came since is not meant.
     if (key !== undefined && (yield* ask(inbox.has(id, key)))) {
@@ -152,7 +152,7 @@ export const makeResting = Effect.gen(function* () {
       return undefined;
     }, transaction),
     lift: Effect.fn("Threads.lift")(function* (id, asker, isLifted) {
-      yield* get(id);
+      yield* meta(id);
       if (!(yield* lift(id, asker, isLifted))) {
         return yield* new Rejected({ reason: "Invalid", detail: "They have no hand in what it does now." });
       }

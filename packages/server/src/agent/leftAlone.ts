@@ -49,7 +49,7 @@ export const makeLeftAlone = Effect.gen(function* () {
     isAtRest,
     /** The same, and the person does not write in it. */
     isLeftAlone: Effect.fnUntraced(function* (id: Thread.ThreadId) {
-      return (yield* isAtRest(id)) && !(yield* isWrittenIn(yield* threads.get(id)));
+      return (yield* isAtRest(id)) && !(yield* isWrittenIn(yield* threads.meta(id)));
     }),
   };
 });

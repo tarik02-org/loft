@@ -337,7 +337,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
 
   /** Where a call was made, if the thread still shows it: one that was taken back leads nowhere. */
   const placeOf = Effect.fnUntraced(function* ({ threadId, callId }: Call) {
-    const thread = yield* Effect.catchTag(threads.get(threadId), "NotFound", () => Effect.undefined);
+    const thread = yield* Effect.catchTag(threads.meta(threadId), "NotFound", () => Effect.undefined);
     const position = thread === undefined ? undefined : yield* history.callAt(threadId, callId);
     // One of a script is within that of the script.
     const at =
@@ -428,7 +428,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     const heard: Array<Placed> = [];
     const pointedAt = new Map([...handedOn.slice(-MOST_BROUGHT), ...named].map((one) => [keyOf(one), one]));
     for (const place of pointedAt.values()) {
-      const thread = yield* Effect.catchTag(threads.get(place.threadId), "NotFound", () => Effect.undefined);
+      const thread = yield* Effect.catchTag(threads.meta(place.threadId), "NotFound", () => Effect.undefined);
       const there = thread === undefined ? [] : yield* history.itemsAround(place.threadId, place.position, REACH);
       const item = there.find(({ position }) => position === place.position);
       // What was taken back since is nobody's word any more.

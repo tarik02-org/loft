@@ -82,7 +82,7 @@ export const makeSubscribing = Effect.fn("makeSubscribing")(function* ({ news, s
 
   const subscribe: Subscriptions["Service"]["subscribe"] = Effect.fn("Subscriptions.subscribe")(
     function* (threadId, wanted, callId, newId, through) {
-      const thread = yield* threads.get(threadId);
+      const thread = yield* threads.meta(threadId);
       const add = Effect.gen(function* () {
         const ceiling = joined([
           callId === undefined ? null : yield* ask(marks.of({ threadId, callId })),

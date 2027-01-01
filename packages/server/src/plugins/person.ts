@@ -68,9 +68,9 @@ export const makePluginPerson = Effect.fn("makePluginPerson")(function* (
   /** The one that a person talks to: that of a subagent is the thread that has begun it. */
   const rootOf = Effect.fnUntraced(
     function* (id: ThreadId) {
-      let thread = yield* threads.get(id);
+      let thread = yield* threads.meta(id);
       while (thread.parent !== null) {
-        thread = yield* threads.get(thread.parent.threadId);
+        thread = yield* threads.meta(thread.parent.threadId);
       }
       return thread.id;
     },
@@ -93,7 +93,7 @@ export const makePluginPerson = Effect.fn("makePluginPerson")(function* (
       }),
       say: (id, message) => asked(Effect.as(threads.enqueue(id, { source: "user", ...own(message) }), id)),
       stop: Effect.fn("Person.stop")(function* (id, { key, name }) {
-        const { state } = yield* threads.get(id);
+        const { state } = yield* threads.meta(id);
         const mine = { plugin, key, name };
         yield* ask(inbox.takeBack(id, placeParty(id, mine).id));
         const at = placesIn(id, yield* threads.markOfTurn(id));

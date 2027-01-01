@@ -118,7 +118,7 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
         return id;
       }),
       put: Effect.fn("Work.put")(function* (call, { bytes, ...file }) {
-        const { projectId } = yield* threads.get(call.threadId);
+        const { projectId } = yield* threads.meta(call.threadId);
         const { id } = yield* attachments
           .add({ ...file, content: Stream.make(bytes) }, projectId, call)
           .pipe(Effect.mapError(notStored(file.name)));

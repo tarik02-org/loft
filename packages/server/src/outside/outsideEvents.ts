@@ -78,21 +78,30 @@ export const makeEndedTurnQueries = Effect.fn("makeEndedTurnQueries")(function* 
     after: ({ projectIds, threadId, onlyFailed }: TurnsOf, { at, key }: Place, most: number, lag: number) =>
       Effect.flatMap(now, (time) =>
         asEnded(sql`
-          SELECT e.at::text, e.key, e.thread_id::text AS "threadId", e.branch_id::text AS "branchId", e.first, e.next, e.has_failed AS "hasFailed" FROM (
-            SELECT ${micros("u.ended_at")} AS at, u.branch_id || '/' || u.ordinal AS key, b.thread_id, u.branch_id,
-              u.first_position::float8 AS first, u.state = 'failed' AS has_failed,
-              (
-                SELECT min(n.first_position) FROM turns n
-                WHERE n.branch_id = u.branch_id AND n.first_position > u.first_position
-              )::float8 AS next
-            FROM turns u JOIN branches b ON b.id = u.branch_id JOIN threads t ON t.id = b.thread_id
-            WHERE t.project_id = ANY(${uuids(projectIds)}::text[]::uuid[])
-              AND ${threadId === undefined ? sql`t.parent_id IS NULL` : sql`t.id = ${uuid(threadId)}`}
-              AND u.ended_at >= to_timestamp(${at}::bigint / 1000000)
-              AND u.ended_at < ${time} - make_interval(secs => ${lag / 1000}::float8)
-              AND ${onlyFailed ? sql`u.state = 'failed'` : sql`true`}
-          ) e
-          WHERE (e.at, e.key) > (${at}::bigint, ${key}::text) ORDER BY e.at, e.key LIMIT ${most}
+          WITH page AS (
+            SELECT e.at, e.key, e.thread_id, e.branch_id, e.first_position, e.has_failed FROM (
+              SELECT ${micros("u.ended_at")} AS at, u.branch_id || '/' || u.ordinal AS key, b.thread_id, u.branch_id,
+                u.first_position, u.state = 'failed' AS has_failed
+              FROM turns u JOIN branches b ON b.id = u.branch_id JOIN threads t ON t.id = b.thread_id
+              WHERE t.project_id = ANY(${uuids(projectIds)}::text[]::uuid[])
+                AND ${threadId === undefined ? sql`t.parent_id IS NULL` : sql`t.id = ${uuid(threadId)}`}
+                AND u.ended_at IS NOT NULL
+                AND u.ended_at >= to_timestamp(${at}::bigint / 1000000)
+                AND u.ended_at < ${time} - make_interval(secs => ${lag / 1000}::float8)
+                AND ${onlyFailed ? sql`u.state = 'failed'` : sql`true`}
+            ) e
+            WHERE (e.at, e.key) > (${at}::bigint, ${key}::text)
+            ORDER BY e.at, e.key LIMIT ${most}
+          )
+          SELECT p.at::text, p.key, p.thread_id::text AS "threadId", p.branch_id::text AS "branchId",
+            p.first_position::float8 AS first,
+            (
+              SELECT min(n.first_position) FROM turns n
+              WHERE n.branch_id = p.branch_id AND n.first_position > p.first_position
+            )::float8 AS next,
+            p.has_failed AS "hasFailed"
+          FROM page p
+          ORDER BY p.at, p.key
         `),
       ),
   };

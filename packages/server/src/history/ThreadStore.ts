@@ -13,6 +13,9 @@ import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 
 import { StoredSpeed } from "./StoredSpeed.ts";
+import type { ThreadMeta } from "./shownThread.ts";
+
+export type { ThreadMeta } from "./shownThread.ts";
 
 /** What works in a thread, and how. */
 export const ThreadChoice = Schema.Struct({
@@ -129,6 +132,8 @@ export class ThreadStore extends Context.Service<
      */
     readonly around: (id: ThreadId) => Stored<ReadonlyArray<ThreadId>>;
     readonly get: (id: ThreadId) => Stored<Thread | undefined>;
+    /** Single-row metadata on `threads`, without the five subquery-derived fields of `get`. */
+    readonly meta: (id: ThreadId) => Stored<ThreadMeta | undefined>;
     /** Subagents. */
     readonly children: (id: ThreadId) => Stored<ReadonlyArray<Thread>>;
     /** The subagent that a call started. */

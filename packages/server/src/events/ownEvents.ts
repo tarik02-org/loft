@@ -7,7 +7,7 @@ import type { Ask } from "@loft/domain/Request";
 import { LOFT } from "@loft/domain/Subscription";
 import type { EventSource, NewSubscription } from "@loft/domain/Subscription";
 import { ThreadId } from "@loft/domain/Thread";
-import type { Thread } from "@loft/domain/Thread";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import type { McpEvent } from "@loft/mcp/McpEvents";
 import * as Iso from "@loft/utils/Iso";
 import * as Clock from "effect/Clock";
@@ -105,7 +105,7 @@ interface Happened {
   readonly name: string;
   /** The same if it is told twice. */
   readonly id: string;
-  readonly thread: Thread;
+  readonly thread: ThreadMeta;
   /** Asked only if somebody is to hear of it. */
   readonly data: Effect.Effect<Record<string, string>>;
   /** The same where a program outside had it subscribe, if that is not to know all of it. */
@@ -138,7 +138,7 @@ export const makeOwnSubjects = Effect.fn("makeOwnSubjects")(function* () {
     if (link !== undefined) {
       const id = linkedIn("thread", link);
       const thread =
-        id === undefined ? undefined : Option.getOrUndefined(yield* Effect.option(threads.get(ThreadId.make(id))));
+        id === undefined ? undefined : Option.getOrUndefined(yield* Effect.option(threads.meta(ThreadId.make(id))));
       return thread === undefined || (yield* readable(thread.projectId)) === undefined
         ? yield* Effect.fail("There is no such thread, or it is in a zone that this one cannot reach")
         : { threadId: thread.id };
@@ -235,7 +235,7 @@ export const makeOwnEvents = Effect.fn("makeOwnEvents")(function* (options: {
   });
 
   return {
-    ended: Effect.fn("OwnEvents.ended")(function* (thread: Thread, hasFailed: boolean) {
+    ended: Effect.fn("OwnEvents.ended")(function* (thread: ThreadMeta, hasFailed: boolean) {
       const names = hasFailed ? [ENDED, FAILED] : [ENDED];
       if ((yield* Effect.forEach(names, wanted)).every((all) => all.length === 0)) {
         return;
@@ -253,7 +253,7 @@ export const makeOwnEvents = Effect.fn("makeOwnEvents")(function* (options: {
       }
       // One that its agent does not wait for holds up nobody.
       for (const { id, threadId, ask: asked, createdAt } of (yield* requests.open).filter(isAwaited)) {
-        const thread = Option.getOrUndefined(yield* Effect.option(threads.get(threadId)));
+        const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(threadId)));
         if (thread !== undefined) {
           const data = Effect.succeed({ asks: wordsOf(asked) });
           const dataForOutside = { asks: wordsForOutside(asked) };

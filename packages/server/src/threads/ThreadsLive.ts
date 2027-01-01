@@ -28,7 +28,7 @@ import { makeUpdate } from "./updating.ts";
 export const makeThreads = Effect.fn("makeThreads")(function* () {
   const store = yield* ThreadStore;
   const marks = yield* MarkStore;
-  const { get } = yield* makeOneThread;
+  const { get, meta } = yield* makeOneThread;
   const sentMark = yield* makeSentMark;
   const { queueIfFull: _within, ...queueing } = yield* makeQueueing;
   /** As an agent is told of its places and is given its tools. What it then does is decided by `MarkStore.of`. */
@@ -36,11 +36,12 @@ export const makeThreads = Effect.fn("makeThreads")(function* () {
 
   return Threads.of({
     get,
+    meta,
     workFrom: Effect.fn("Threads.workFrom")(function* (id) {
-      let last = yield* get(id);
+      let last = yield* meta(id);
       const all = [last];
       for (let next = last.parent ?? last.startedBy; next !== null; next = last.parent ?? last.startedBy) {
-        last = yield* get(next.threadId);
+        last = yield* meta(next.threadId);
         all.push(last);
       }
       return all;

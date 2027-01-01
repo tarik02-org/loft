@@ -147,7 +147,7 @@ export const makeWaker = Effect.fn("makeWaker")(function* (quiet: Duration.Input
     if (standing.is === "working") {
       return { _tag: (yield* gather(threadId)) ? "Told" : "Nothing" };
     }
-    const thread = yield* threads.get(threadId);
+    const thread = yield* threads.meta(threadId);
     const settings = yield* projects.settingsOf(thread);
     if (hindranceOf(settings, yield* engines.models, thread) !== undefined) {
       // What was said there must not go to its model now. All of it waits until it may again.

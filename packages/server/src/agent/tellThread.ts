@@ -264,7 +264,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       }
       const resume =
         interrupt && !child && (yield* pending(inbox, target.id)).some((one) => one.isHeld && !one.isThrottled);
-      const before = interrupt ? yield* threads.get(target.id).pipe(Effect.mapError(refusedBy)) : now;
+      const before = interrupt ? yield* threads.meta(target.id).pipe(Effect.mapError(refusedBy)) : now;
       const read = resume
         ? "The current turn was stopped for the switch."
         : wakes
