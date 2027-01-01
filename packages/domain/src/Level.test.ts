@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { isWithin, levelNamed } from "./Level.ts";
+import { isWithin, levelNamed, problemWithLevel } from "./Level.ts";
 import type { Level } from "./Level.ts";
 import type { LevelId } from "./LevelId.ts";
 import type { Line } from "./Permission.ts";
@@ -28,4 +28,17 @@ it("knows which go no further than one of them", () => {
   expect(isWithin(made({ thing: writes, word: "allow" }), work)).toBe(false);
   expect(isWithin(made({ thing: writes, word: "never" }), work)).toBe(true);
   expect(isWithin(work, made({ thing: writes, word: "never" }))).toBe(false);
+});
+
+it("does not offer an Allow that loses to a final or more exact rule", () => {
+  const one = { _tag: "Tool", tool: "issues/create" } as const;
+  const all = { _tag: "Set", set: "issues" } as const;
+  const steps = [[one], [all]];
+  const blocked = made({ thing: all, word: "never" });
+  const specific = made({ thing: one, word: "ask" });
+
+  expect(problemWithLevel(blocked, [one], "allow", steps)).toBeDefined();
+  expect(problemWithLevel(specific, [all], "allow", steps)).toBeDefined();
+  expect(problemWithLevel(specific, [all], "never", steps)).toBeUndefined();
+  expect(problemWithLevel(made({ thing: all, word: "ask" }), [one], "allow", steps)).toBeUndefined();
 });

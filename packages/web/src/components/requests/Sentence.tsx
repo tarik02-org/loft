@@ -1,16 +1,18 @@
+import { calledServer } from "@loft/client/connection/serverTitles";
 import { HOW_LONG } from "@loft/client/requests/longer";
-import type { PlaceInSentence } from "@loft/client/requests/longer";
-import type { Chosen } from "@loft/client/answering/useLonger";
+import { BUILT_IN } from "@loft/domain/Level";
+import { Select } from "@loft/ui/select";
+import { Input } from "@loft/ui/input";
+import { Note } from "@loft/ui/notes";
+import type { LongerState } from "@loft/client/answering/useLonger";
 import { thingsInSentence } from "@loft/domain/accessWords";
 import { showHidden } from "@loft/domain/hiddenText";
-import type { Thing } from "@loft/domain/Permission";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@loft/ui/menu";
 import { Sheet, SHEET_ROW } from "@loft/ui/Sheet";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { useContext, useState } from "react";
 
 import { ThumbContext } from "#/components/requests/ThumbContext.ts";
-import { calledServer } from "@loft/client/connection/serverTitles";
 
 interface PressedProps<Id extends string> {
   readonly label: string;
@@ -117,51 +119,109 @@ function Pressed<Id extends string>({ label, value, options, onChange }: Pressed
   );
 }
 
-interface SentenceProps {
-  readonly verb: "Allow" | "Never";
-  readonly steps: ReadonlyArray<ReadonlyArray<Thing>>;
-  /** None where it can only be for this turn. */
-  readonly places: ReadonlyArray<PlaceInSentence>;
-  readonly value: Chosen;
-  readonly onChange: (value: Chosen) => void;
+const ADD_LEVEL = ["level", "Add to permission level…"] as const;
+
+type SentenceProps = LongerState["sentence"];
+
+function ChooseLevel({ levels, verb, value, onChange, issue }: SentenceProps) {
+  const { level } = value;
+  const options = levels.map(
+    ({ id, name }) => [id, BUILT_IN.some((one) => one.id === id) ? `Copy ${name}` : showHidden(name)] as const,
+  );
+
+  return (
+    <div className="mt-2 grid gap-2">
+      <Select
+        aria-label="Permission level"
+        value={level?.source.id ?? null}
+        says={level === undefined ? "Choose a level" : undefined}
+        options={options}
+        onChange={(id) => {
+          const source = levels.find((one) => one.id === id);
+          if (source !== undefined) {
+            onChange({
+              ...value,
+              level: BUILT_IN.some((one) => one.id === id) ? { source, copy: "" } : { source },
+            });
+          }
+        }}
+      />
+      {level?.copy !== undefined && (
+        <Input
+          aria-label="Name of copy"
+          placeholder="Name of copy"
+          maxLength={40}
+          value={level.copy}
+          onChange={(event) => {
+            onChange({ ...value, level: { ...level, copy: event.currentTarget.value } });
+          }}
+        />
+      )}
+      {issue !== undefined ? (
+        <p className="text-error-foreground">{issue}</p>
+      ) : (
+        level !== undefined && (
+          <Note tone="warning">
+            This permanent rule applies to every thread that uses{" "}
+            {level.copy === undefined ? showHidden(level.source.name) : "the new level"}.
+            {level.copy !== undefined && " This thread won’t switch to the copy."}
+            {verb === "Allow" && " Other rules may still take precedence."}
+          </Note>
+        )
+      )}
+    </div>
+  );
 }
 
 /** What is said for longer, where and for how long, in one sentence. */
-export function Sentence({ verb, steps, places, value, onChange }: SentenceProps) {
+export function Sentence(props: SentenceProps) {
+  const { verb, steps, places, value, onChange } = props;
   const { step, place, howLong } = value;
   const isOnlyTurn = places.length === 0;
+  const isLevel = !isOnlyTurn && place === "level";
   return (
-    <p className="text-sm leading-7 wrap-anywhere max-md:text-base max-md:leading-9">
-      {verb}{" "}
-      <Pressed
-        label="What"
-        value={String(step)}
-        options={steps.map((things, index) => [String(index), thingsInSentence(things, calledServer)])}
-        onChange={(next) => {
-          onChange({ ...value, step: Number(next) });
-        }}
-      />{" "}
-      {/* A turn is somewhere already. */}
-      {howLong !== "turn" && (
-        <>
+    <>
+      <p className="text-sm leading-7 wrap-anywhere max-md:text-base max-md:leading-9">
+        {verb}{" "}
+        <Pressed
+          label="What"
+          value={String(step)}
+          options={steps.map((things, index) => [String(index), thingsInSentence(things, calledServer)])}
+          onChange={(next) => {
+            onChange({ ...value, step: Number(next) });
+          }}
+        />{" "}
+        {/* A turn is somewhere already. */}
+        {!isOnlyTurn && howLong !== "turn" && (
+          <>
+            <Pressed
+              label="Where"
+              value={place}
+              options={[...places.map(({ id, words }) => [id, words] as const), ADD_LEVEL]}
+              onChange={(next) => {
+                onChange({ step, howLong, place: next });
+              }}
+            />{" "}
+          </>
+        )}
+        {!isLevel && (
           <Pressed
-            label="Where"
-            value={place}
-            options={places.map(({ id, words }) => [id, words])}
+            label="How long"
+            value={howLong}
+            options={
+              isOnlyTurn
+                ? HOW_LONG.filter(([id]) => id === "turn")
+                : howLong === "turn"
+                  ? [...HOW_LONG, ADD_LEVEL]
+                  : HOW_LONG
+            }
             onChange={(next) => {
-              onChange({ ...value, place: next });
+              onChange(next === "level" ? { step, place: next, howLong: "good" } : { ...value, howLong: next });
             }}
-          />{" "}
-        </>
-      )}
-      <Pressed
-        label="How long"
-        value={howLong}
-        options={isOnlyTurn ? HOW_LONG.filter(([id]) => id === "turn") : HOW_LONG}
-        onChange={(next) => {
-          onChange({ ...value, howLong: next });
-        }}
-      />
-    </p>
+          />
+        )}
+      </p>
+      {isLevel && <ChooseLevel {...props} />}
+    </>
   );
 }

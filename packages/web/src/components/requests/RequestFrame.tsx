@@ -117,8 +117,11 @@ export function RequestFrame({
   const { isInSight } = useConversation();
   const { labelOf } = useShortcuts();
   const last: Offer = { label: "Decline…", press: decline };
-  const all = [...offers, last];
-  const [first] = offers;
+  const buttonsShown = longer?.isBlocked
+    ? offers.map((offer, index) => (index === 0 ? { ...offer, isDisabled: true } : offer))
+    : offers;
+  const all = [...buttonsShown, last];
+  const [first] = buttonsShown;
   const idOf = ({ id: own, label }: Offer) => own ?? label;
   const isOpen = isAsked && !draft.declining && !isPending;
   const isByThumb = useContext(ThumbContext);
@@ -176,7 +179,7 @@ export function RequestFrame({
           return;
         }
         if (draft.declining) {
-          sendDeclined(longer?.take(), letGo);
+          sendDeclined(longer, letGo);
         } else {
           onSend();
         }
@@ -258,7 +261,7 @@ export function RequestFrame({
               <ThumbFoot
                 isDeclining={draft.declining}
                 isPending={isPending}
-                offers={offers}
+                offers={buttonsShown}
                 beside={beside}
                 behind={behind}
                 longer={longer}
@@ -270,7 +273,7 @@ export function RequestFrame({
               <div className="flex flex-wrap items-center gap-2">
                 {draft.declining ? (
                   <>
-                    <Button type="submit" size="sm" variant="destructive" disabled={isPending}>
+                    <Button type="submit" size="sm" variant="destructive" disabled={isPending || longer?.isBlocked}>
                       Decline
                     </Button>
                     {longer !== undefined && (

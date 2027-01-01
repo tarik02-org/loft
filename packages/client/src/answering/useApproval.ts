@@ -9,9 +9,9 @@ import { asksInWords } from "#/settings/levelWords.ts";
 export function useApproval(
   request: Request,
   { action, signUp, folders, letter, asked }: AskOf<"Approval">,
-  answering: Pick<Answering, "draft" | "change" | "send">,
+  answering: Pick<Answering, "draft" | "change" | "sendLeave">,
 ) {
-  const { draft, send } = answering;
+  const { draft, sendLeave } = answering;
   const longer = useLonger(request, answering);
   const keptAs = signUp === undefined ? undefined : (draft.keptAs ?? signUp.keptAs);
   const chosen = folders === undefined ? undefined : (draft.folders ?? folders.folders.map(({ path }) => path));
@@ -25,14 +25,15 @@ export function useApproval(
     /** What the person makes of a letter, while they are at that. */
     written,
     allow: () => {
-      const said = longer?.take();
-      send({
-        _tag: "Approved",
-        ...(said === undefined ? {} : { longer: said }),
-        ...(keptAs === undefined ? {} : { keptAs }),
-        ...(chosen === undefined ? {} : { folders: chosen }),
-        ...(written === null || written === action.detail ? {} : { letter: written }),
-      });
+      sendLeave(
+        {
+          _tag: "Approved",
+          ...(keptAs === undefined ? {} : { keptAs }),
+          ...(chosen === undefined ? {} : { folders: chosen }),
+          ...(written === null || written === action.detail ? {} : { letter: written }),
+        },
+        longer,
+      );
     },
     /** Who has it asked. */
     why: asked === undefined ? undefined : (asked.unsure ?? asksInWords(asked.by, asked.lines, longer === undefined)),
@@ -43,14 +44,13 @@ export function useApproval(
 export function useInstall(
   request: Request,
   { asked }: AskOf<"Install">,
-  answering: Pick<Answering, "draft" | "change" | "send">,
+  answering: Pick<Answering, "draft" | "change" | "sendLeave">,
 ) {
   const longer = useLonger(request, answering);
   return {
     longer,
     allow: () => {
-      const said = longer?.take();
-      answering.send({ _tag: "Approved", ...(said === undefined ? {} : { longer: said }) });
+      answering.sendLeave({ _tag: "Approved" }, longer);
     },
     why: asksInWords(asked.by, asked.lines, longer === undefined),
   };

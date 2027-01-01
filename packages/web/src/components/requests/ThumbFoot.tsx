@@ -15,7 +15,7 @@ interface ThumbFootProps {
   readonly offers: ReadonlyArray<Offer>;
   readonly beside?: ReactNode;
   readonly behind?: ReactNode;
-  readonly longer?: Pick<LongerState, "isOpen" | "press"> | undefined;
+  readonly longer?: Pick<LongerState, "isOpen" | "press" | "isBlocked"> | undefined;
   readonly onSend: () => void;
   readonly onDecline: () => void;
   /** Declines nothing after all. */
@@ -57,7 +57,7 @@ export function ThumbFoot({
         <Button className={cn(WIDE, "col-start-1")} variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button type="submit" className={WIDE} variant="destructive" disabled={isPending}>
+        <Button type="submit" className={WIDE} variant="destructive" disabled={isPending || longer?.isBlocked}>
           Decline
         </Button>
       </div>

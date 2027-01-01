@@ -25,6 +25,7 @@ beforeAll(async () => {
     "allowed by keys",
     "allowed for longer",
     "never at all",
+    "new level",
     "always asked",
     "declined",
     "allowed by itself",
@@ -152,6 +153,38 @@ it("allows by a number and Enter, but not while the message field has the focus"
   expect(app.key("Enter")).toBe(true);
   await app.sees("by you");
   expect(answersTo("allowed by keys").map(({ answer }) => answer)).toEqual([{ _tag: "Approved" }]);
+});
+
+const selectLevel = async (label: string) => {
+  const copy = () => allHere("[role=option]").find((item) => item.textContent === label);
+  await app.until(label, () => copy() !== undefined);
+  flushSync(() => {
+    copy()?.click();
+  });
+};
+
+it("declines and puts Never on a copy of Standard, not in the answer", async () => {
+  await asks("new level", { _tag: "Approval", action, asked: askedBy });
+  await app.press("Decline…");
+  await app.fill("What to do instead", "Only tell me");
+  await app.press("For longer…");
+  await say("Where: in new level", "Add to permission level…");
+  expect(allHere('[aria-label^="How long:"]')).toHaveLength(0);
+
+  await app.press("Permission level");
+  await selectLevel("Copy Standard");
+  expect((await app.button("Decline")).matches(":disabled")).toBe(true);
+  await app.fill("Name of copy", "Careful");
+  await app.press("Decline");
+  await app.sees("Not allowed");
+
+  const [sent] = answersTo("new level");
+  expect(sent?.answer).toEqual({ _tag: "Declined", note: "Only tell me" });
+  expect(sent?.level).toMatchObject({
+    source: { id: "work" },
+    copy: "Careful",
+    things: [{ _tag: "Tool", tool: "harbor/publish" }],
+  });
 });
 
 it("allows for longer by a sentence, and offers next what was chosen last", async () => {

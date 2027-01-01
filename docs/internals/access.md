@@ -20,6 +20,8 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 **What goes no further than something else** says so with `like`: growing a sandbox as far as its template lets agents is like making a new one from it. Where that is allowed, for this level and for everybody who has a hand in the turn, it is allowed as what a thing says of itself. So every rule about the thing itself still counts before it.
 
+**A rule saved with an answer** needs a signed-in session and one of the steps on the open request. `answerWithLevel` locks the request, checks the chosen level against what the person saw under a row lock, and saves both or neither. The answer itself is for this once, not a rule made by hand.
+
 **An open question is looked at again** when something changes, such as the level. What is allowed by then continues, and what is forbidden is refused.
 
 **Some things always ask**, whatever the level. Sending in the person's name, and installing a build of Loft or a plugin, need a rule that names exactly that. Adding an MCP server to a whole project asks every time, and no rule changes that.

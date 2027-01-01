@@ -2,8 +2,8 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { BUILT_IN_IDS, LevelId } from "./LevelId.ts";
-import { BASICS, isAsStrict, isHard, Line, saying, wordOf } from "./Permission.ts";
-import type { Own, Said, Saying, Thing } from "./Permission.ts";
+import { BASICS, isAsStrict, isHard, Line, Thing, saying, wordOf } from "./Permission.ts";
+import type { Own, Said, Saying } from "./Permission.ts";
 import type { ThreadId } from "./Thread.ts";
 
 // A level is a policy that is chosen for a thread.
@@ -113,3 +113,35 @@ export const isWithin = (one: Level, other: Level): boolean => {
       one.lines.every((line) => line.word !== "allow" || ownWord(other, line.thing) === "allow"))
   );
 };
+
+/** The level as it was shown, not instructions for replacing it. */
+export const LevelChoice = Schema.Struct({
+  source: Level,
+  copy: Schema.optionalKey(SaveLevel.fields.name),
+  things: Schema.Array(Thing),
+});
+export type LevelChoice = typeof LevelChoice.Type;
+
+export function problemWithLevel(
+  source: Level,
+  things: ReadonlyArray<Thing>,
+  word: "allow" | "never",
+  steps: ReadonlyArray<ReadonlyArray<Thing>>,
+): string | undefined {
+  for (const thing of things) {
+    const existing = ownWord(source, thing);
+    if (existing !== undefined) {
+      return existing === word ? "This rule is already there." : "Change the existing rule in Settings → Permissions.";
+    }
+  }
+
+  // For a single thing the choices run from the most exact to the least exact.
+  const [first, ...rest] = steps.flat();
+  if (first !== undefined && steps.every((step) => step.length === 1)) {
+    const lines = [...source.lines, ...things.map((thing) => ({ thing, word }))];
+    if (wordOf([first, ...rest], [[sayingOf({ ...source, lines })]])?.word !== word) {
+      return "Another rule on this level takes precedence.";
+    }
+  }
+  return undefined;
+}
