@@ -1,9 +1,12 @@
+import { makeRuntime, RuntimeContext } from "@loft/plugin/host/runtime";
 import { DARK } from "@loft/ui/wornMarks";
 import { Tips } from "@loft/ui/Tip";
 import { followTitleBar } from "@loft/ui/titleBar";
 import { Trouble } from "@loft/ui/Trouble";
+import { unheard } from "@loft/utils/answering";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { StrictMode } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -34,13 +37,23 @@ const queryClient = new QueryClient();
 
 const container = document.querySelector("#root");
 if (container !== null) {
+  const runtime = makeRuntime(Layer.empty);
   const root = createRoot(container);
+  window.addEventListener("pagehide", ({ persisted }) => {
+    if (!persisted) {
+      root.unmount();
+      unheard(runtime.dispose());
+    }
+  });
+
   const show = (page: ReactNode) => {
     root.render(
       <StrictMode>
-        <QueryClientProvider client={queryClient}>
-          <Tips>{page}</Tips>
-        </QueryClientProvider>
+        <RuntimeContext value={runtime}>
+          <QueryClientProvider client={queryClient}>
+            <Tips>{page}</Tips>
+          </QueryClientProvider>
+        </RuntimeContext>
       </StrictMode>,
     );
   };
@@ -57,6 +70,6 @@ if (container !== null) {
         root.render(<Trouble kind="broken" isPage actions={[{ name: "Try again", onAct: reload }]} />);
       }),
     ),
-    Effect.runFork,
+    runtime.runFork,
   );
 }

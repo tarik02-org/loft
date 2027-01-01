@@ -27,7 +27,7 @@ const fromRegistry = [
 const TESTS = "{packages,plugins}/*/{src,test}/**/*.test.{ts,tsx}";
 /** Their modules keep what the app is at. */
 const WITH_STATE = ["client", "ui", "web"].map((name) => TESTS.replace("{packages,plugins}/*", `packages/${name}`));
-const WITH_PAGE = "packages/web/test/**/*.page.test.{ts,tsx}";
+const WITH_PAGE = "packages/{desktop,web}/test/**/*.page.test.{ts,tsx}";
 /** They add the Claude plugin as a person does. */
 const WITH_CLAUDE = "packages/server/test/{claudeApart,claudeServer,killedScripts,quietRestart,twoProcesses}.test.ts";
 
