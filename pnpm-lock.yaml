@@ -362,7 +362,7 @@ catalogs:
       version: 1.1.0
     '@tanstack/react-query':
       specifier: ^5.108.4
-      version: 5.108.9
+      version: 5.109.0
     '@tanstack/react-router':
       specifier: ^1.170.46
       version: 1.172.1
@@ -389,7 +389,7 @@ catalogs:
       version: 3.35.3
     '@tus/server':
       specifier: ^2.4.0
-      version: 2.4.9
+      version: 2.4.14
     '@types/culori':
       specifier: ^4.0.1
       version: 4.0.1
@@ -422,13 +422,13 @@ catalogs:
       version: 6.4.0
     '@wterm/dom':
       specifier: ^0.6.1
-      version: 0.6.1
+      version: 0.6.2
     '@wterm/ghostty':
       specifier: ^0.6.1
-      version: 0.6.1
+      version: 0.6.2
     '@zumer/snapdom':
       specifier: ^3.11.1
-      version: 3.11.1
+      version: 3.12.0
     age-encryption:
       specifier: ^0.4.0
       version: 0.4.0
@@ -491,7 +491,7 @@ catalogs:
       version: 3.6.5
     lru-cache:
       specifier: ^11.6.6
-      version: 11.6.6
+      version: 11.6.8
     lucide-react:
       specifier: ^1.24.0
       version: 1.96.0
@@ -515,7 +515,7 @@ catalogs:
       version: 4.0.0
     openpgp:
       specifier: ^6.3.3
-      version: 6.3.3
+      version: 6.4.0
     otpauth:
       specifier: ^9.6.0
       version: 9.6.0
@@ -707,7 +707,7 @@ importers:
         version: 1.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       binary-extensions:
         specifier: 'catalog:'
         version: 3.2.0
@@ -787,7 +787,7 @@ importers:
         version: 4.3.5
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -1017,7 +1017,7 @@ importers:
         version: 1.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -1069,7 +1069,7 @@ importers:
         version: 4.3.5
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
         version: 6.4.0(oxc-transform-react@0.164.0)
@@ -1274,10 +1274,10 @@ importers:
         version: 14.2.1
       '@tus/server':
         specifier: 'catalog:'
-        version: 2.4.9(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
+        version: 2.4.14(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
       '@wterm/ghostty':
         specifier: 'catalog:'
-        version: 0.6.1
+        version: 0.6.2
       age-encryption:
         specifier: 'catalog:'
         version: 0.4.0
@@ -1292,7 +1292,7 @@ importers:
         version: 3.6.5(patch_hash=5d918ce3c4bb4e873d83f16a77df429919c796648b1bc0201913219a656dd2c8)(supports-color@7.2.0)
       openpgp:
         specifier: 'catalog:'
-        version: 6.3.3
+        version: 6.4.0
       otpauth:
         specifier: 'catalog:'
         version: 9.6.0
@@ -1380,7 +1380,7 @@ importers:
         version: 1.5.0(@pierre/theme@2.1.0)(@shikijs/themes@4.8.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(shiki@4.8.2)
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       '@tiptap/core':
         specifier: 'catalog:'
         version: 3.35.3(@tiptap/pm@3.35.3)
@@ -1622,7 +1622,7 @@ importers:
         version: 1.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.172.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1649,10 +1649,10 @@ importers:
         version: 10.3.1(react@19.3.1)
       '@wterm/dom':
         specifier: 'catalog:'
-        version: 0.6.1
+        version: 0.6.2
       '@wterm/ghostty':
         specifier: 'catalog:'
-        version: 0.6.1
+        version: 0.6.2
       dockview-react:
         specifier: 'catalog:'
         version: 8.11.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1795,7 +1795,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -1932,7 +1932,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       cronstrue:
         specifier: 'catalog:'
         version: 3.71.0
@@ -1981,7 +1981,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2027,7 +2027,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2147,7 +2147,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       diff:
         specifier: 'catalog:'
         version: 9.0.0
@@ -2227,7 +2227,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2270,7 +2270,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2316,7 +2316,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2371,7 +2371,7 @@ importers:
         version: 4.2.2
       lru-cache:
         specifier: 'catalog:'
-        version: 11.6.6
+        version: 11.6.8
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'
@@ -2455,7 +2455,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2501,7 +2501,7 @@ importers:
         version: 3.1.3
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2544,7 +2544,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2587,7 +2587,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2763,7 +2763,7 @@ importers:
         version: 4.0.2
       '@zumer/snapdom':
         specifier: 'catalog:'
-        version: 3.11.1
+        version: 3.12.0
       dom-accessibility-api:
         specifier: 'catalog:'
         version: 0.7.1
@@ -2827,7 +2827,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2873,7 +2873,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2922,7 +2922,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2974,7 +2974,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -3026,10 +3026,10 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       '@tus/server':
         specifier: 'catalog:'
-        version: 2.4.9(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
+        version: 2.4.14(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -3069,7 +3069,7 @@ importers:
         version: link:../../packages/plugin
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -3106,7 +3106,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       '@telegraf/entity':
         specifier: 'catalog:'
         version: 0.7.0
@@ -3198,7 +3198,7 @@ importers:
         version: link:../../packages/utils
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+        version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -4640,8 +4640,8 @@ packages:
     resolution: {integrity: sha512-p3/D+XIgHS3x3JVD6zD14z13INQsBoPAzIMkB8byrp1uLKxg5PIy2dLthC2foq6ZXTWHv3gRI6TTfVewJQA9Gw==}
     engines: {node: '>=20'}
 
-  '@tanstack/query-core@5.108.9':
-    resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
+  '@tanstack/query-core@5.109.0':
+    resolution: {integrity: sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==}
 
   '@tanstack/react-hotkeys@0.27.5':
     resolution: {integrity: sha512-ncJbgmkRTnVy3LKWOkSc7//zupmcoJfpd5yjtcWfgG7NnDxfH5WgiB3jwxq56vGl0BzIwY/DA1fAsL8V5924fA==}
@@ -4657,8 +4657,8 @@ packages:
       react: '>=18.0.0'
       react-dom: '>=18.0.0'
 
-  '@tanstack/react-query@5.108.9':
-    resolution: {integrity: sha512-YXyY8FDAJhBCoHvvHjbNCHsjIOgUMNMMmzrV+SMGzkMrLtxFOgPP7C0bvtEOQhYFmNqWVQa07xf93IbaX8aiww==}
+  '@tanstack/react-query@5.109.0':
+    resolution: {integrity: sha512-qjyRLMe2kAm2yfoKdj+epKcQ/OcFggVDvDAr1MHxrOnoRKTx9oHqdynnVXjuIG8NsP861td1QvwD4OTesUSdwg==}
     peerDependencies:
       '@types/react': ^18 || ^19
       react: ^18 || ^19
@@ -4922,12 +4922,12 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@tus/server@2.4.9':
-    resolution: {integrity: sha512-TK2qdsPbmW9nlkafD93innasdRkElo8Djh4i/O56YxYpGKM9j1AXKGwmoZLvAT78Sc2iaAhebQLey288gEP0CA==}
+  '@tus/server@2.4.14':
+    resolution: {integrity: sha512-JjjHwZLBSVCq2gNiOfFSF9ab7SEsWDDSrh3jbJIbPaNShPQ7N3zzIXG2OHp9mPUkfYJosCTChRQHCcUEQ2zvKg==}
     engines: {node: '>=20.19.0'}
 
-  '@tus/utils@0.7.5':
-    resolution: {integrity: sha512-VuZ74IdNebeuRD0MPigIheY8Y9rDebIENYfRcmpO+RyOYpFBywAD+936eOwjed5C/7Hpf/1d/BkM4hvjNmw6wQ==}
+  '@tus/utils@0.7.8':
+    resolution: {integrity: sha512-AtgWbNuLkKwAhNkZs8cV4RraTNZ7xbGVSi//hIhbkUjcIZSyIF4oOxrZZ6+vsiq9CvOoJ25qLWU2ZrkmKQJGzQ==}
     engines: {node: '>=20.19.0'}
 
   '@types/aria-query@5.0.4':
@@ -5199,14 +5199,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@wterm/core@0.6.1':
-    resolution: {integrity: sha512-eMA3w6mmkl1s37CdQ66Hw8Q86wbBtsOsnh+gfSD5nPkUZxegXL/5ewRZIjyyyE3BPnBsxCbPZfTVZSxEd7HxDw==}
+  '@wterm/core@0.6.2':
+    resolution: {integrity: sha512-+HqfHJNTs48nrFx2DSz9SS/tYpH9ck8srMUWRseVYUJxJHtsXZObBaDSQ7/sqeDNA4mxXd7LlHCQdvc7mxG/OA==}
 
-  '@wterm/dom@0.6.1':
-    resolution: {integrity: sha512-NjBEilwXt+UxdFmSRpbxTvtDZu7nhMiUWS03pOlB0c/TutPVzsos/eDEYpizmsgJ7pqR9DLDkduvLjPZL1lijA==}
+  '@wterm/dom@0.6.2':
+    resolution: {integrity: sha512-GzPWTnhhnSs8ACih3AWpGZCWYTyUj6Uhx2mneMZjlqfvCJHHxPOWduW2eSnLNePkr8zL9L8PrSjKDv/tatl/FQ==}
 
-  '@wterm/ghostty@0.6.1':
-    resolution: {integrity: sha512-cVettxrATTlL4yf/1d9dSoWYI1pLnCw8NjVW9jpDLEzCMFkOiOxNHvHTNr2jYVR8PkgibS0SPjRkh533cNvkKQ==}
+  '@wterm/ghostty@0.6.2':
+    resolution: {integrity: sha512-LBXU0UApYhO1s/MdYlSlfdVGpCPigIeDoG20SOsMrW+3RiGNTMPeOByhyaX4e6tuQVJympSYAc8r7j852B9oFA==}
 
   '@xmldom/xmldom@0.8.15':
     resolution: {integrity: sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA==}
@@ -5242,8 +5242,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@zumer/snapdom@3.11.1':
-    resolution: {integrity: sha512-/IcJZ8kaY7cxIz9rUZJY8owekn5I9RE/Dmq7qKMUfG9sNovKIwkNPLb+mGIJE40LXwJnEPCibOExya6HJMAPWQ==}
+  '@zumer/snapdom@3.12.0':
+    resolution: {integrity: sha512-8thwBG026Qa83wzpPEiJJTAaTWpKyXerH7OtvrdKC/w+uY7JhTsVcf4gqxys9+v1710/+xYMmDZY+Jig2s3BBg==}
 
   abbrev@4.0.0:
     resolution: {integrity: sha512-a1wflyaL0tHtJSmLSOVybYhy22vRih4eduhhrkcjgrWGnRfrZtovJ2FRjxuTtkkj47O/baf0R86QU5OuYpz8fA==}
@@ -6301,8 +6301,8 @@ packages:
     resolution: {integrity: sha512-tqNXrS78oMOE73NMxK4EMLQsQowWf8jKooH9g7xPavRT706R6bkQJ6DY2Te7QukaZsulxa30wQ7bk0pm4XiHmA==}
     engines: {node: '>=8'}
 
-  lru-cache@11.6.6:
-    resolution: {integrity: sha512-Heyr7jU6mBSH7OHibrSrq9YqnGbWmIoYpJgGwhht+5bKBRHK1yPNf/OFk+1MnWTewID1IoALBqctcte5zvu/Kw==}
+  lru-cache@11.6.8:
+    resolution: {integrity: sha512-i5hM0ZXY5JtjWdztpdosleuUR+K6aeGoSVFH/Z7lDjIqUnnBtE/2HtDUvlunLvWM1o/iGRUmjzV6mN1iDgtCyA==}
     engines: {node: 20 || >=22}
 
   lru-cache@6.0.0:
@@ -6681,8 +6681,8 @@ packages:
       zod:
         optional: true
 
-  openpgp@6.3.3:
-    resolution: {integrity: sha512-W0foQI+Zb7/TCy7Z50gqZejYe3oJkiZJ9OSV4ImuRT8MmoKOJhtAMvRm6w9STlyYluLiuezG7+0Qdqbcmmx7ig==}
+  openpgp@6.4.0:
+    resolution: {integrity: sha512-QbokX1qx+g1ix+pxksSNIXnSQFkADeAA2LsbZ9xvfRn6N3Zryud/GU3G4TUCkaKSzV3sMXgyao+s5qfur3AoNw==}
     engines: {node: '>= 18.0.0', typescript: '>= 5.0.0'}
     peerDependencies:
       '@openpgp/web-stream-tools': ~0.3.0
@@ -9155,7 +9155,7 @@ snapshots:
 
   '@tanstack/hotkeys@1.1.0': {}
 
-  '@tanstack/query-core@5.108.9': {}
+  '@tanstack/query-core@5.109.0': {}
 
   '@tanstack/react-hotkeys@0.27.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -9169,9 +9169,9 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1)':
+  '@tanstack/react-query@5.109.0(@types/react@19.3.4)(react@19.3.1)':
     dependencies:
-      '@tanstack/query-core': 5.108.9
+      '@tanstack/query-core': 5.109.0
       react: 19.3.1
     optionalDependencies:
       '@types/react': 19.3.4
@@ -9438,9 +9438,9 @@ snapshots:
   '@tsrs/win32-x64@7.1.0':
     optional: true
 
-  '@tus/server@2.4.9(@opentelemetry/api@1.9.1)(supports-color@7.2.0)':
+  '@tus/server@2.4.14(@opentelemetry/api@1.9.1)(supports-color@7.2.0)':
     dependencies:
-      '@tus/utils': 0.7.5
+      '@tus/utils': 0.7.8
       debug: 4.4.3(supports-color@7.2.0)
       lodash.throttle: 4.1.1
       srvx: 0.11.22
@@ -9452,7 +9452,7 @@ snapshots:
       - '@opentelemetry/api'
       - supports-color
 
-  '@tus/utils@0.7.5': {}
+  '@tus/utils@0.7.8': {}
 
   '@types/aria-query@5.0.4': {}
 
@@ -9678,15 +9678,15 @@ snapshots:
   '@voidzero-dev/vite-plus-win32-x64-msvc@1.12.0':
     optional: true
 
-  '@wterm/core@0.6.1': {}
+  '@wterm/core@0.6.2': {}
 
-  '@wterm/dom@0.6.1':
+  '@wterm/dom@0.6.2':
     dependencies:
-      '@wterm/core': 0.6.1
+      '@wterm/core': 0.6.2
 
-  '@wterm/ghostty@0.6.1':
+  '@wterm/ghostty@0.6.2':
     dependencies:
-      '@wterm/core': 0.6.1
+      '@wterm/core': 0.6.2
 
   '@xmldom/xmldom@0.8.15': {}
 
@@ -9708,7 +9708,7 @@ snapshots:
   '@yuku-toolchain/win32-x64@0.30.2':
     optional: true
 
-  '@zumer/snapdom@3.11.1': {}
+  '@zumer/snapdom@3.12.0': {}
 
   abbrev@4.0.0: {}
 
@@ -10903,7 +10903,7 @@ snapshots:
 
   lowercase-keys@2.0.0: {}
 
-  lru-cache@11.6.6: {}
+  lru-cache@11.6.8: {}
 
   lru-cache@6.0.0:
     dependencies:
@@ -11464,7 +11464,7 @@ snapshots:
       ws: 8.23.4
       zod: 4.6.7
 
-  openpgp@6.3.3:
+  openpgp@6.4.0:
     dependencies:
       eckey-utils: 0.7.14
 
