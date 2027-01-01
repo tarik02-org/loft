@@ -35,7 +35,16 @@ import {
 } from "../client/ruleWords.ts";
 import type { Rules } from "../ChatRpcs.ts";
 import type { PersonKind, ShownConnection } from "../contract/Chat.ts";
-import { BUNDLE_MINUTES, EVERYWHERE, EVERYWHERE_IN_GROUPS, Says, settle, USUAL, USUAL_BUNDLE } from "../rules.ts";
+import {
+  keyOf,
+  BUNDLE_MINUTES,
+  EVERYWHERE,
+  EVERYWHERE_IN_GROUPS,
+  Says,
+  settle,
+  USUAL,
+  USUAL_BUNDLE,
+} from "../rules.ts";
 import type { About, Fields, Rule, Writing } from "../rules.ts";
 
 const isLevel = Schema.is(LevelId);
@@ -67,17 +76,8 @@ const CHOSEN = "thread";
 /** Of "Hears", with how often below it. */
 const IN_BUNDLES = "bundled";
 
-export const keyOf = (about: About): string =>
-  about._tag === "Kind"
-    ? about.kind
-    : about._tag === "Place"
-      ? `place ${about.place}`
-      : about._tag === "Person"
-        ? `person ${about.userId}`
-        : about._tag;
-
 /** What a rule says there, with what holds without one. */
-const saidOf = (rules: ReadonlyArray<Rule>, about: About, hasGroups: boolean): Says => ({
+export const saidOf = (rules: ReadonlyArray<Rule>, about: About, hasGroups: boolean): Says => ({
   ...(about._tag === "Everywhere"
     ? hasGroups
       ? ELSEWHERE_IN_GROUPS
@@ -340,21 +340,81 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
 }
 
 interface OutcomeProps extends Pick<OneRuleProps, "rules" | "names" | "hasGroups">, Pick<Rules, "known"> {
+  readonly selected: About;
   readonly abouts: ReadonlyArray<About>;
   readonly nameOf: (about: About) => string | undefined;
   readonly owner: ShownConnection["owner"];
 }
 
 /** What holds in the end for somebody somewhere, and which rule says so. */
-export function Outcome({ abouts, known, rules, nameOf, names, hasGroups, owner }: OutcomeProps) {
+export function Outcome({ selected, abouts, known, rules, nameOf, names, hasGroups, owner }: OutcomeProps) {
   const people = abouts.filter(({ _tag }) => _tag === "Kind" || _tag === "Person");
   const places = abouts.filter(({ _tag }) => _tag === "Direct" || _tag === "Place");
   const [who, setWho] = useState("member");
   const [where, setWhere] = useState("Direct");
-  const person = people.find((about) => keyOf(about) === who) ?? people[0];
-  const place = places.find((about) => keyOf(about) === where) ?? places[0];
-  const kind = known.find((one) => person !== undefined && Equal.equals(one.about, person))?.kind ?? "member";
-  const writing = writingOf(person, kind, place, hasGroups, owner);
+  const person =
+    selected._tag === "Person" || selected._tag === "Kind"
+      ? selected
+      : (people.find((about) => keyOf(about) === who) ?? people[0]);
+  const place =
+    selected._tag === "Place" || selected._tag === "Direct"
+      ? selected
+      : (places.find((about) => keyOf(about) === where) ?? places[0]);
+  const kind =
+    person?._tag === "Person" && person.userId !== owner?.userId
+      ? known.find((one) => Equal.equals(one.about, person))?.kind
+      : "member";
+  const options = (all: ReadonlyArray<About>) => all.map((about) => [keyOf(about), aboutName(about, nameOf)] as const);
+  return (
+    <section className="grid grid-cols-1 gap-2.5 border-t border-border/60 pt-3 text-sm">
+      <h3 className="font-medium">Effective result</h3>
+      <div className="flex flex-wrap items-center gap-2 wrap-anywhere">
+        <span className="text-muted-foreground">A message from</span>
+        {selected._tag === "Kind" || selected._tag === "Person" ? (
+          aboutName(selected, nameOf)
+        ) : (
+          <Select
+            aria-label="Who writes"
+            options={options(people)}
+            value={person ? keyOf(person) : who}
+            onChange={setWho}
+          />
+        )}
+        <span className="text-muted-foreground">in</span>
+        {selected._tag === "Direct" || selected._tag === "Place" ? (
+          aboutName(selected, nameOf)
+        ) : (
+          <Select
+            aria-label="Where"
+            options={options(places)}
+            value={place ? keyOf(place) : where}
+            onChange={setWhere}
+          />
+        )}
+      </div>
+      {kind === null || kind === undefined ? (
+        <p>Loft doesn’t know which group of people this person belongs to.</p>
+      ) : (
+        <Result
+          writing={writingOf(person, kind, place, hasGroups, owner)}
+          {...{ owner, rules, names, nameOf, place }}
+        />
+      )}
+    </section>
+  );
+}
+
+function Result({
+  writing,
+  owner,
+  rules,
+  names,
+  nameOf,
+  place,
+}: Pick<OutcomeProps, "owner" | "rules" | "names" | "nameOf"> & {
+  readonly writing: Writing;
+  readonly place: About | undefined;
+}) {
   const own = settle(rules, {
     place: writing.place,
     person: { userId: owner?.userId ?? "", kind: "member", isOwner: true },
@@ -362,21 +422,13 @@ export function Outcome({ abouts, known, rules, nameOf, names, hasGroups, owner 
   // Only the owner is asked for leave, also for what others want: so that is by the rules for them.
   const settled = writing.person.isOwner ? own : { ...settle(rules, writing), approvals: own.approvals };
   const fields: ReadonlyArray<keyof Fields> = ["may", "hears", "goesTo", "project", "approvals", "always"];
-  const options = (all: ReadonlyArray<About>) => all.map((about) => [keyOf(about), aboutName(about, nameOf)] as const);
   return (
-    <section className="grid grid-cols-1 gap-2.5 border-t border-border/60 pt-3 text-sm">
-      <h3 className="font-medium">Effective result</h3>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground">A message from</span>
-        <Select
-          aria-label="Who writes"
-          options={options(people)}
-          value={person ? keyOf(person) : who}
-          onChange={setWho}
-        />
-        <span className="text-muted-foreground">in</span>
-        <Select aria-label="Where" options={options(places)} value={place ? keyOf(place) : where} onChange={setWhere} />
-      </div>
+    <>
+      {!writing.person.isOwner && (
+        <p className="text-xs text-muted-foreground">
+          Where both set a level, the stricter rule applies to each action.
+        </p>
+      )}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
         {fields.map((field) => (
           // It is said to the person alone, and its line stays free for everybody else.
@@ -386,18 +438,24 @@ export function Outcome({ abouts, known, rules, nameOf, names, hasGroups, owner 
             className={cn("contents", field === "always" && !writing.person.isOwner && "*:invisible")}
           >
             <dt className="text-muted-foreground">{FIELD_NAMES[field]}</dt>
-            <dd className="min-w-0 truncate">
+            <dd className="min-w-0 wrap-anywhere">
               {settledInWords(settled, field, names)}{" "}
-              <span className="text-xs text-muted-foreground">{aboutName(settled[field].from, nameOf)}</span>
+              <span className="text-xs text-muted-foreground">
+                {aboutName(settled[field].from, nameOf)}
+                {field === "may" &&
+                  settled.may.and !== undefined &&
+                  place !== undefined &&
+                  ` · ${aboutName(place, nameOf)}`}
+              </span>
             </dd>
           </div>
         ))}
       </dl>
-    </section>
+    </>
   );
 }
 
-const writingOf = (
+export const writingOf = (
   person: About | undefined,
   kind: PersonKind,
   place: About | undefined,

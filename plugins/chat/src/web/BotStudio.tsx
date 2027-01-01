@@ -9,21 +9,21 @@ import { ListFilter } from "@loft/ui/settingsLayout";
 import { SettingsOutline } from "@loft/ui/SettingsOutline";
 import { cn } from "@loft/ui/utils";
 import * as SearchWords from "@loft/utils/SearchWords";
-import { EllipsisIcon, LinkIcon, UserRoundXIcon } from "lucide-react";
+import { ArrowLeftIcon, ChevronRightIcon, PlusIcon, EllipsisIcon, LinkIcon, UserRoundXIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
 import { useRules, useUnlinkAccount } from "../client/chat.ts";
 import type { Names } from "../client/ruleWords.ts";
-import { aboutName } from "../client/ruleWords.ts";
+import { aboutName, saysInWords, settledInWords } from "../client/ruleWords.ts";
 import type { ShownConnection } from "../contract/Chat.ts";
 import type { ChatAction } from "../contract/ChatServices.ts";
-import type { About } from "../rules.ts";
+import { settle, keyOf, type About } from "../rules.ts";
 import { LINK, useConnectionsOf, useDetailOf } from "./ChatsKnown.tsx";
 import type { OfServiceProps } from "./ChatsKnown.tsx";
 import { LinkAccount } from "./LinkAccount.tsx";
 import { NewGroups } from "./NewGroups.tsx";
-import { ALWAYS_THERE, EVERY, keyOf, Outcome, RuleCard } from "./ruleEditor.tsx";
+import { ALWAYS_THERE, EVERY, saidOf, Outcome, RuleCard, writingOf } from "./ruleEditor.tsx";
 
 export function BotStudio({ service, look, itemKey }: OfServiceProps & { readonly itemKey: string }) {
   const { connections, error } = useConnectionsOf(service);
@@ -160,6 +160,15 @@ function RulesForBot({
   const [tab, setTab] = useState(0);
   const panel = useId();
   const [query, setQuery] = useState("");
+  const [mode, setMode] = useState<"rules" | "add" | "all">("rules");
+  const [page, setPage] = useState(0);
+  const [editing, setEditing] = useState<About>();
+  const showRules = () => {
+    setEditing(undefined);
+    setMode("rules");
+    setQuery("");
+    setPage(0);
+  };
   const projects = useProjects();
   const threads = useThreads();
   const names: Names = {
@@ -167,45 +176,97 @@ function RulesForBot({
     project: (project) => projects.find((one) => one.id === project)?.name ?? "Deleted project",
     thread: (thread) => threads.find((one) => one.id === thread)?.title ?? "gone",
   };
-  useBringThreads((data?.threads ?? []).map(({ threadId }) => threadId));
-  const isAsked = useBringThreads(
-    (data?.rules ?? []).flatMap(({ says: { goesTo, writesFirst } }) =>
-      [goesTo, writesFirst].map((one) =>
-        typeof one === "object" && one?._tag === "Thread" ? one.threadId : undefined,
-      ),
-    ),
-  );
+  useBringThreads(editing === undefined && tab !== 2 ? [] : (data?.threads ?? []).map(({ threadId }) => threadId));
   const { rules = [], known = [] } = data ?? {};
-  const named = new Map(known.map(({ about, name: title }) => [keyOf(about), title]));
-  const nameOf = (about: About) => named.get(keyOf(about));
+  const named = new Map(known.map((one) => [keyOf(one.about), one]));
+  const nameOf = (about: About) => named.get(keyOf(about))?.name;
   const titleOf = (about: About) => aboutName(about, nameOf);
-  // The server sends the most recently changed rule first. Keep each card where it was while editing.
-  const ruled = rules.map(({ about }) => about);
-  const [first, setFirst] = useState<ReadonlySet<string>>();
-  if (first === undefined && data !== undefined) {
-    setFirst(new Set(ruled.map(keyOf)));
-  }
-  const ordered = [
-    ...ALWAYS_THERE,
-    ...ruled.filter((about) => first?.has(keyOf(about))).toSorted((a, b) => keyOf(a).localeCompare(keyOf(b))),
-    ...known.map(({ about }) => about),
-    ...ruled,
-  ];
-  // Pending groups have a single way to answer, and no messages to preview yet.
   const pending = new Set(newGroups.map(({ place }) => place));
-  const abouts = [...new Map(ordered.map((about) => [keyOf(about), about])).values()].filter(
-    (about) => about._tag !== "Place" || !pending.has(about.place),
+  const available = (about: About) => about._tag !== "Place" || !pending.has(about.place);
+  const stored = new Map(
+    rules.filter(({ says }) => Object.keys(says).length > 0).map((rule) => [keyOf(rule.about), rule]),
   );
-  const places = abouts.filter(({ _tag }) => _tag === "Direct" || _tag === "Place");
-  const people = abouts.filter(({ _tag }) => _tag === "Kind" || _tag === "Person");
-  const all = tab === 0 ? places : tab === 1 ? people : [EVERY];
+  const directory = known.map(({ about }) => about).filter(available);
+  const abouts = [
+    ...new Map(
+      [...ALWAYS_THERE, ...directory, ...rules.map(({ about }) => about).filter(available)].map((about) => [
+        keyOf(about),
+        about,
+      ]),
+    ).values(),
+  ];
+  const defaults = abouts.filter(({ _tag }) => (tab === 0 ? _tag === "Direct" : _tag === "Kind"));
+  const subject = tab === 0 ? "Place" : "Person";
+  const entries = directory.filter(({ _tag }) => _tag === subject);
+  const exceptions = abouts.filter((about) => about._tag === subject && stored.has(keyOf(about)));
+  const candidates = entries.filter((about) => !stored.has(keyOf(about)));
   const words = SearchWords.of(query);
-  const shown = all.filter((about) => SearchWords.areIn(titleOf(about), words));
+  const items = (mode === "rules" ? exceptions : mode === "add" ? candidates : entries).filter((about) =>
+    SearchWords.areIn(`${titleOf(about)} ${keyOf(about)}`, words),
+  );
+  const size = 20;
+  const pages = Math.ceil(items.length / size);
+  const current = Math.max(0, Math.min(page, pages - 1));
+  const selected = tab === 2 ? EVERY : editing !== undefined && available(editing) ? editing : undefined;
+  const browse = tab === 0 ? "All known chats" : "All known people";
+  const visible = items.slice(current * size, (current + 1) * size);
+  const shown = new Set([...defaults, ...visible].map(keyOf));
+  const isAsked = useBringThreads(
+    rules
+      .filter(({ about }) => selected !== undefined || shown.has(keyOf(about)))
+      .flatMap(({ says: { goesTo, writesFirst } }) =>
+        [goesTo, writesFirst].map((one) =>
+          typeof one === "object" && one?._tag === "Thread" ? one.threadId : undefined,
+        ),
+      ),
+  );
+  const rows = (list: ReadonlyArray<About>) => (
+    <div className="divide-y divide-border/60 rounded-xl border border-border/60 bg-card empty:hidden">
+      {list.map((about) => {
+        const key = keyOf(about);
+        const says =
+          about._tag === "Kind" || about._tag === "Direct"
+            ? saidOf(rules, about, hasGroups)
+            : (stored.get(key)?.says ?? {});
+        const kind = about._tag === "Person" && about.userId !== owner?.userId ? named.get(key)?.kind : "member";
+        const person = about._tag === "Kind" || about._tag === "Person";
+        const result =
+          kind === null || kind === undefined
+            ? undefined
+            : settle(rules, writingOf(person ? about : undefined, kind, person ? undefined : about, hasGroups, owner));
+        const access =
+          result === undefined
+            ? "Unknown level"
+            : `${person ? "Direct chats" : "Members"}: ${settledInWords(result, "may", names)}${keyOf(result.may.from) === key ? "" : ` · ${titleOf(result.may.from)}`}`;
+        const summary = isAsked ? undefined : saysInWords(says, names);
+        return (
+          <button
+            type="button"
+            key={key}
+            className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-muted"
+            onClick={() => {
+              setEditing(about);
+            }}
+          >
+            <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+              <span className="font-medium wrap-anywhere">{titleOf(about)}</span>
+              <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">{access}</span>
+              {summary &&
+                (says.may === undefined || Object.keys(says).length > 1 || result?.may.value !== says.may) && (
+                  <span className="basis-full truncate text-xs text-muted-foreground">Rule: {summary}</span>
+                )}
+            </span>
+            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <>
       <div role="tablist" aria-label={`${name} settings`} className="flex gap-1 overflow-x-auto border-b border-border">
         {TABS.map((label, index) => {
-          const count = index === 0 ? places.length : index === 1 ? people.length : undefined;
           return (
             <button
               key={label}
@@ -234,18 +295,10 @@ function RulesForBot({
               }}
               onClick={() => {
                 setTab(index);
-                setQuery("");
+                showRules();
               }}
             >
               {label}
-              {count !== undefined && data !== undefined && (
-                <span
-                  aria-hidden
-                  className="rounded-sm bg-muted px-1.5 text-xs font-normal text-muted-foreground tabular-nums @max-md:hidden"
-                >
-                  {count}
-                </span>
-              )}
             </button>
           );
         })}
@@ -253,46 +306,124 @@ function RulesForBot({
       <div role="tabpanel" id={panel} aria-labelledby={`${panel}-${tab}`} className="grid min-w-0 grid-cols-1 gap-4">
         {tab === 2 && setup}
         <Failed error={error} />
-        {data === undefined || isAsked ? (
+        {data === undefined || (selected !== undefined && isAsked) ? (
           error === null && <SettingsOutline />
-        ) : (
+        ) : selected !== undefined ? (
           <>
             {tab !== 2 && (
-              <ListFilter label={tab === 0 ? "Find a chat" : "Find a person"} value={query} onChange={setQuery} />
+              <Button className="justify-self-start" variant="ghost" size="sm" onClick={showRules}>
+                <ArrowLeftIcon />
+                Back to rules
+              </Button>
             )}
-            {tab === 1 && (
-              <p className="text-sm text-muted-foreground">
-                For other people, the stricter permission level of the person and the chat applies.
-              </p>
+            <RuleCard
+              key={keyOf(selected)}
+              title={titleOf(selected)}
+              about={selected}
+              connectionId={id}
+              hasGroups={hasGroups}
+              zoneId={zoneId}
+              rules={rules}
+              names={names}
+              used={data.threads}
+            />
+            <Outcome
+              key={`preview ${keyOf(selected)}`}
+              selected={selected}
+              abouts={abouts}
+              known={known}
+              rules={rules}
+              nameOf={nameOf}
+              names={names}
+              hasGroups={hasGroups}
+              owner={owner}
+            />
+          </>
+        ) : (
+          <>
+            {mode === "rules" ? (
+              <>
+                <div className="grid gap-2 text-sm">
+                  <h3 className="font-medium">Default rules</h3>
+                  {rows(defaults)}
+                </div>
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <h3 className="font-medium">Exceptions ({exceptions.length})</h3>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={candidates.length === 0}
+                    onClick={() => {
+                      showRules();
+                      setMode("add");
+                    }}
+                  >
+                    <PlusIcon />
+                    Add rule
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <Button variant="ghost" size="sm" onClick={showRules}>
+                  <ArrowLeftIcon />
+                  Back to rules
+                </Button>
+                <h3 className="font-medium">{mode === "add" ? "Add rule" : browse}</h3>
+              </div>
             )}
-            {shown.length === 0 && <Empty>No results</Empty>}
-            {shown.map((about) => (
-              <RuleCard
-                key={keyOf(about)}
-                title={titleOf(about)}
-                about={about}
-                connectionId={id}
-                hasGroups={hasGroups}
-                zoneId={zoneId}
-                rules={rules}
-                names={names}
-                used={data.threads}
+            {(mode !== "rules" || exceptions.length > size || query.length > 0) && (
+              <ListFilter
+                label={tab === 0 ? "Find a chat" : "Find a person"}
+                value={query}
+                onChange={(value) => {
+                  setQuery(value);
+                  setPage(0);
+                }}
               />
-            ))}
+            )}
+            {items.length === 0 && (mode !== "rules" || query.length > 0) && <Empty>No results</Empty>}
+            {rows(visible)}
+            {pages > 1 && (
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={current === 0}
+                  onClick={() => {
+                    setPage(current - 1);
+                  }}
+                >
+                  Previous
+                </Button>
+                {current + 1} of {pages}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={current + 1 === pages}
+                  onClick={() => {
+                    setPage(current + 1);
+                  }}
+                >
+                  Next
+                </Button>
+              </div>
+            )}
+            {mode === "rules" && (
+              <Button
+                variant="outline"
+                className="justify-between"
+                onClick={() => {
+                  showRules();
+                  setMode("all");
+                }}
+              >
+                {browse} ({entries.length})<ChevronRightIcon />
+              </Button>
+            )}
           </>
         )}
       </div>
-      {data !== undefined && !isAsked && (
-        <Outcome
-          abouts={abouts}
-          known={known}
-          rules={rules}
-          nameOf={nameOf}
-          names={names}
-          hasGroups={hasGroups}
-          owner={owner}
-        />
-      )}
     </>
   );
 }

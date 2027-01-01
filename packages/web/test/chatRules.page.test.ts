@@ -20,6 +20,11 @@ import { beforeAll, expect, it } from "vite-plus/test";
 const BOT = ConnectionId.make("telegram:7");
 const place = (name: string) => ({ _tag: "Place", place: `telegram:-${name}` }) as const;
 const known = [
+  ...Array.from({ length: 1248 }, (_, index) => ({
+    about: { _tag: "Person", userId: `user-${index}` } as const,
+    name: `Visitor ${index}`,
+    kind: "guest" as const,
+  })),
   { about: place("Family"), name: "Family", kind: null },
   { about: place("Testers"), name: "Testers", kind: null },
   { about: { _tag: "Person", userId: "8" } as const, name: "Anna Kovalenko", kind: "stranger" as const },
@@ -71,7 +76,10 @@ beforeAll(async () => {
 
 const card = (name: string) => oneHere(`section[aria-label="${name}"]`);
 const change = async (name: string, label: string) => {
-  const button = () => [...(card(name)?.querySelectorAll("button") ?? [])].find((one) => one.textContent === label);
+  const button = () =>
+    [...(card(name)?.querySelectorAll<HTMLButtonElement>("button[aria-pressed]") ?? [])].find(
+      (one) => one.textContent === label,
+    );
   await app.until(label, () => button() !== undefined);
   button()?.click();
   await app.until(label, () => button()?.getAttribute("aria-pressed") === "true");
@@ -92,13 +100,14 @@ const find = async (name: string, words: string) => {
 it("answers a pending group and edits just that chat inline", async () => {
   expect(app.asksSomething()).toBe(false);
   expect(oneHere("nav[aria-label=Pages] a[href*=connections]")?.textContent).toContain("Needs your attention");
-  await app.until("the rules", () => card("Family") !== null);
+  await app.sees("Family");
+  expect(card("Family")).toBeNull();
   expect(card("Testers")).toBeNull();
   await app.touch("Everyone here");
-  await app.until("the group", () => card("Testers") !== null);
+  await app.touch("Testers");
   expect(testers()?.listensTo).toBe("everybody");
   expect(oneHere("nav[aria-label=Pages] a[href*=connections]")?.textContent).toBe("Connections");
-  await find("Find a chat", "test");
+
   await app.until("the match", () => card("Family") === null);
   expect(card("Testers")?.querySelector('[aria-label="Hands reports to"]')).not.toBeNull();
   await change("Testers", "Only me");
@@ -115,7 +124,7 @@ it("distinguishes direct chat defaults from the general rule", async () => {
   await app.press("Defaults & setup");
   await change("Everywhere", "Nothing");
   await app.press("Chats & channels");
-  await find("Find a chat", "direct");
+  await app.touch("Direct chats");
   await change("Direct chats", "Mentions");
   await app.until("the override", () => reads() === "Mentions Direct chats");
   await change("Direct chats", "Default");
@@ -129,13 +138,13 @@ it("says that a rule for a person splits no chat that has one thread", async () 
   rules = [
     {
       about: place("Testers"),
-      says: { listensTo: "everybody", goesTo: { _tag: "Thread", threadId: ThreadId.make("Weather") } },
+      says: { listensTo: "everybody", may: "ask", goesTo: { _tag: "Thread", threadId: ThreadId.make("Weather") } },
     },
     { about: { _tag: "Person", userId: "8" }, says: { goesTo: "newThread" } },
   ];
   app.server.tell("changes.watch", [[PluginTopic.make("chat/connections")]]);
   await app.press("People & access");
-  await find("Find a person", "anna");
+  await app.touch("Anna Kovalenko");
   await app.until("their rule", () => card("Anna Kovalenko") !== null && card("Guests") === null);
   await app.until("what it means", () => document.body.textContent.includes("Doesn’t apply in chats"));
   const choose = async (field: string, name: string) => {
@@ -144,7 +153,7 @@ it("says that a rule for a person splits no chat that has one thread", async () 
     await app.until(name, () => option() !== undefined);
     option()?.click();
   };
-  await choose("Who writes", "Anna Kovalenko");
+  await app.until("outside", () => allHere("dd").some((one) => one.textContent === "Nothing People from outside"));
   await choose("Permission level", "Read only");
   await app.until("the permission of the person", () =>
     allHere("dd").some((one) => one.textContent === "Read only Anna Kovalenko"),
@@ -153,6 +162,7 @@ it("says that a rule for a person splits no chat that has one thread", async () 
   const chosenThread = await app
     .until("the thread of the chat", () => goesToNow()?.startsWith("Thread") === true)
     .then(goesToNow);
+  expect(allHere("dd")[0]?.textContent).toBe("Read only, and no more than Ask first Anna Kovalenko · Testers");
   await choose("Where", "Family");
   await app.until("the one of the group", () => goesToNow() !== chosenThread);
   expect([chosenThread, goesToNow()]).toEqual(["Thread “Weather” Testers", "One thread for this chat Everywhere"]);
@@ -168,7 +178,7 @@ it("chooses a thread by its name, those of the chat first, with the project besi
   ];
   app.server.tell("changes.watch", [[PluginTopic.make("chat/connections")]]);
   await app.press("Chats & channels");
-  await find("Find a chat", "test");
+  await app.touch("Testers");
   await app.until("the thread", () => oneHere('[aria-label="Thread: Weather"]') !== null);
   oneHere('[aria-label="Thread: Weather"]')?.click();
   await app.until("the threads", () => groups().length === 2);
@@ -181,4 +191,28 @@ it("chooses a thread by its name, those of the chat first, with the project besi
   oneHere('[aria-label="Threads and projects"] [role=option]')?.click();
   await app.until("it to be saved", () => JSON.stringify(rules).includes("Tide tables"));
   await app.until("it to be shown", () => oneHere('[aria-label="Thread: Tide tables"]') !== null);
+});
+
+it("pages the directory and opens just one editor, even beyond the first thousand people", async () => {
+  await app.press("People & access");
+  expect(app.buttonsSaying("Visitor ")).toHaveLength(0);
+  await app.touch("All known people");
+  expect(app.buttonsSaying("Visitor ")).toHaveLength(20);
+  await app.press("Next");
+  expect(app.buttonsSaying("Visitor 0")).toHaveLength(0);
+  await find("Find a person", "visitor 1247");
+  await app.touch("Visitor 1247");
+  expect(allHere('[aria-label="Permission level"]')).toHaveLength(1);
+  expect(allHere("dd")[0]?.textContent).toBe("Nothing Guests");
+  await app.press("Chats & channels");
+  await app.press("People & access");
+  await app.press("Add rule");
+  await find("Find a person", "visitor 1247");
+  await app.touch("Visitor 1247");
+  await change("Visitor 1247", "Mentions");
+  await app.press("Back to rules");
+  await app.touch("Visitor 1247");
+  await change("Visitor 1247", "Default");
+  await app.press("Back to rules");
+  await app.until("the last override gone", () => app.buttonsSaying("Visitor ").length === 0);
 });

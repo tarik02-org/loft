@@ -70,7 +70,7 @@ export const handlers = Answered.toLayer(
           place: channel,
           threadId,
         }));
-        return { rules, known: yield* knownIn(connectionId), threads: Arr.dedupeWith(threads, Equal.equals) };
+        return { rules, known: yield* knownIn(connectionId, "all"), threads: Arr.dedupeWith(threads, Equal.equals) };
       }),
       saveRule: Effect.fnUntraced(function* ({ connectionId, ...rule }) {
         const { standing } = yield* Asker;
