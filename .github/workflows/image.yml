@@ -27,6 +27,10 @@ jobs:
           - { kind: amd64, machine: ubuntu-26.04 }
     env:
       LOFT_VERSION: ${{ inputs.version }}
+      IMAGE_LABELS: |
+        org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+        org.opencontainers.image.revision=${{ github.sha }}
+        org.opencontainers.image.version=${{ inputs.version }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,6 +58,7 @@ jobs:
           file: Containerfile
           load: true
           tags: loft
+          labels: ${{ env.IMAGE_LABELS }}
           build-args: LOFT_VERSION=${{ env.LOFT_VERSION }}
 
       - name: Start the image
@@ -73,10 +78,7 @@ jobs:
           context: .
           file: Containerfile
           outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.LOFT_VERSION }}
+          labels: ${{ env.IMAGE_LABELS }}
           build-args: LOFT_VERSION=${{ env.LOFT_VERSION }}
 
       - name: Hand on its digest

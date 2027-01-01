@@ -119,6 +119,7 @@
     "./server/HarnessCalls": "./src/server/HarnessCalls.ts",
     "./server/HarnessHome": "./src/server/HarnessHome.ts",
     "./server/HarnessMaker": "./src/server/HarnessMaker.ts",
+    "./server/HarnessSessions": "./src/server/HarnessSessions.ts",
     "./server/HarnessTools": "./src/server/HarnessTools.ts",
     "./server/Harnesses": "./src/server/Harnesses.ts",
     "./server/Hooks": "./src/server/Hooks.ts",

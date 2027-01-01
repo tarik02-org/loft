@@ -1,3 +1,5 @@
+import { sh } from "@loft/plugin/server/HarnessHome";
+
 // What runs on the host beside OpenCode itself, in the shell that every host has. All files are in folders that only Loft
 // has: `.loft-server` for the account, and one in `work` for each session, by its ID.
 
@@ -58,54 +60,37 @@ const serverIn = (folder: string): string => `${folder}/.loft-server`;
 /** In seconds. An answer that somebody waits for is finished by then, and a call waits so long for Loft to come back. */
 const AWAY = 30 * 60;
 
-export const startServer = (folder: string, program: string, isDead: boolean): ReadonlyArray<string> => [
-  "sh",
-  "-c",
-  START,
-  "sh",
-  serverIn(folder),
-  program,
-  `${AWAY}`,
-  KEEPER,
-  isDead ? "yes" : "",
-];
+export const startServer = (folder: string, program: string, isDead: boolean): ReadonlyArray<string> =>
+  sh(START, serverIn(folder), program, `${AWAY}`, KEEPER, isDead ? "yes" : "");
 
 /** Says that Loft is about, until it is ended. */
-export const beAbout = (folder: string): ReadonlyArray<string> => [
-  "sh",
-  "-c",
-  // By another name first: read while it is empty, it would say that Loft was never here, and the server would end.
-  String.raw`while [ -e "$1/alive" ]; do date +%s > "$1/alive.new" && mv "$1/alive.new" "$1/alive"; sleep 20; done`,
-  "sh",
-  serverIn(folder),
-];
+export const beAbout = (folder: string): ReadonlyArray<string> =>
+  sh(
+    // By another name first: read while it is empty, it would say that Loft was never here, and the server would end.
+    String.raw`while [ -e "$1/alive" ]; do date +%s > "$1/alive.new" && mv "$1/alive.new" "$1/alive"; sleep 20; done`,
+    serverIn(folder),
+  );
 
 /** Ends the server, and waits until it is gone. */
-export const endServer = (folder: string): ReadonlyArray<string> => [
-  "sh",
-  "-c",
-  String.raw`rm -f "$1/alive"; for _ in $(seq 1 100); do [ -e "$1/port" ] || exit 0; sleep 0.1; done`,
-  "sh",
-  serverIn(folder),
-];
+export const endServer = (folder: string): ReadonlyArray<string> =>
+  sh(
+    String.raw`rm -f "$1/alive"; for _ in $(seq 1 100); do [ -e "$1/port" ] || exit 0; sleep 0.1; done`,
+    serverIn(folder),
+  );
 
 /** Writes the two files that say how a session works. The instructions come as its input. */
-export const configure = (directory: string, config: string): ReadonlyArray<string> => [
-  "sh",
-  "-c",
-  String.raw`umask 077
+export const configure = (directory: string, config: string): ReadonlyArray<string> =>
+  sh(
+    String.raw`umask 077
 mkdir -p "$1" && cat > "$1/instructions.new" && printf '%s' "$2" > "$1/opencode.new" || exit 1
 mv "$1/instructions.new" "$1/instructions.md" && mv "$1/opencode.new" "$1/opencode.json"`,
-  "sh",
-  directory,
-  config,
-];
+    directory,
+    config,
+  );
 
 /** Takes away what Loft has put there for a session, by the names of it. */
-export const tidy = (directory: string): ReadonlyArray<string> => [
-  "sh",
-  "-c",
-  String.raw`rm -f "$1/instructions.md" "$1/opencode.json" "$1/in" "$1/out"; rmdir "$1" 2>/dev/null; exit 0`,
-  "sh",
-  directory,
-];
+export const tidy = (directory: string): ReadonlyArray<string> =>
+  sh(
+    String.raw`rm -f "$1/instructions.md" "$1/opencode.json" "$1/in" "$1/out"; rmdir "$1" 2>/dev/null; exit 0`,
+    directory,
+  );

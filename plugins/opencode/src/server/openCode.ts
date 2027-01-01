@@ -1,7 +1,7 @@
 import { HarnessKindId } from "@loft/domain/Harness";
 import type { HarnessModel } from "@loft/domain/Harness";
 import { Effort } from "@loft/domain/Model";
-import { isOlder } from "@loft/plugin/server/HarnessHome";
+import { checkVersion } from "@loft/plugin/server/HarnessHome";
 import type { HarnessHome, HarnessRelease } from "@loft/plugin/server/HarnessHome";
 import type { HarnessProgram } from "@loft/plugin/server/Harnesses";
 import * as Effect from "effect/Effect";
@@ -60,13 +60,9 @@ export const makeProgram = ({
       return { state: where.state };
     }
     const { folder, program } = where.found;
-    const { text, troubles, exitCode } = yield* printed(place, [program, "--version"], variablesOf(folder));
-    const version = /\d+(?:\.\d+)+/.exec(text)?.[0];
-    if (version === undefined) {
-      return { state: { _tag: "Failed", detail: troubles === "" ? `It ended with ${exitCode}.` : troubles } };
-    }
-    if (isOlder(version, VERSION)) {
-      return { state: { _tag: "TooOld", version, least: VERSION } };
+    const version = checkVersion(yield* printed(place, [program, "--version"], variablesOf(folder)), VERSION);
+    if (typeof version !== "string") {
+      return { state: version };
     }
     return yield* Effect.gen(function* () {
       const { api } = yield* servers.of(place);
