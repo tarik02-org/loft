@@ -19,7 +19,7 @@ import { requestStoreTest } from "../../../src/access/RequestStoreTest.ts";
 import { SaidByHand } from "../../../src/access/SaidByHand.ts";
 import { Connections } from "../../../src/credentials/Connections.ts";
 import { Credentials } from "../../../src/credentials/Credentials.ts";
-import { SignInStoreTest } from "../../../src/credentials/SignInStoreTest.ts";
+import { makeSignInStoreTest } from "../../../src/credentials/SignInStoreTest.ts";
 import { Instances } from "../../../src/equipment/Instances.ts";
 import { TurnedOff } from "../../../src/equipment/TurnedOff.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
@@ -31,7 +31,7 @@ import { makeMcpServers } from "../../../src/mcp/McpServersLive.ts";
 import { McpSignIns, settingsUrl } from "../../../src/mcp/McpSignIns.ts";
 import { makeMcpSignIns } from "../../../src/mcp/McpSignInsLive.ts";
 import { McpToolsLive } from "../../../src/mcp/McpToolsLive.ts";
-import { ToolSetsLive } from "../../../src/mcp/ToolSetsLive.ts";
+import { PluginRegistryLive } from "../../../src/registry/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Site } from "../../../src/site/Site.ts";
 import { makeSite } from "../../../src/site/SiteLive.ts";
@@ -49,10 +49,10 @@ const site = makeSite({ origin: undefined, port: 0 });
  * who let people in, are real ones of the test. What is stored outlives each start.
  */
 export const makeMcpSettingsHere = Effect.gen(function* () {
+  const signInStore = makeSignInStoreTest();
   const stored = yield* Layer.build(
     Layer.mergeAll(
       McpRegistryTest,
-      SignInStoreTest,
       requestStoreTest(new Map([[threadId, {}]])),
       credentialsHere(),
       Layer.mock(ThreadStore, { openWithParent: () => Effect.void }),
@@ -65,7 +65,7 @@ export const makeMcpSettingsHere = Effect.gen(function* () {
       NodeCrypto.layer,
       nobodyOutside,
       nowhere,
-      ToolSetsLive,
+      PluginRegistryLive,
     ),
   );
 
@@ -73,7 +73,7 @@ export const makeMcpSettingsHere = Effect.gen(function* () {
     const scope = yield* Scope.fork(yield* Effect.scope);
     const live = McpToolsLive.pipe(
       Layer.provideMerge(Layer.effect(McpServers, makeMcpServers())),
-      Layer.provideMerge(Layer.effect(McpSignIns, makeMcpSignIns())),
+      Layer.provideMerge(Layer.effect(McpSignIns, makeMcpSignIns(signInStore))),
       Layer.provideMerge(Layer.effect(Requests, makeRequests())),
       Layer.provideMerge(Layer.succeedContext(stored)),
     );

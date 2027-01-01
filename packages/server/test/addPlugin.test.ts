@@ -4,13 +4,13 @@ import { expect, layer } from "@effect/vitest";
 
 import { Requests } from "../src/access/Requests.ts";
 import { WorkspaceFiles } from "../src/files/WorkspaceFiles.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { say, settled, start, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { asked } from "./support/kits/memoryKit.ts";
 import { codeOf, pluginFile } from "./support/kits/pluginFiles.ts";
 import { everywhereSays, ofTool } from "./support/policies.ts";
+import { lastPosition } from "./support/threads.ts";
 
 const adding = (version: string) => call("add_plugin", { path: `tides-${version}.loft`, what: "The next high water" });
 
@@ -18,7 +18,6 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a plugin 
   it.effect("runs once the person agrees, and then without a question where a line allows it", () =>
     Effect.gen(function* () {
       const files = yield* WorkspaceFiles;
-      const threads = yield* Threads;
       const { id, projectId } = yield* thread();
       const make = Effect.fnUntraced(function* (version: string, code?: string) {
         const file = yield* pluginFile({ version, ...(code === undefined ? {} : { code }) });
@@ -27,7 +26,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a plugin 
       const toldOf = (version: string) => Effect.map(say(id, adding(version)), (items) => resultOf(items));
 
       yield* make("1.0.0");
-      const position = (yield* threads.itemsAfter(id, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(id);
       yield* start(id, adding("1.0.0"));
       const request = yield* asked({ id });
       expect(request.ask).toMatchObject({

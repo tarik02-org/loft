@@ -35,10 +35,9 @@ export const makeTerminalOutput = Effect.fn("makeTerminalOutput")(function* (hol
       yield* PubSub.publish(changes, id);
     }, orDieAway),
     /** What it printed, as an agent may read it. */
-    text: Effect.fnUntraced(function* (id: Terminal.TerminalId) {
+    text: Effect.fnUntraced(function* (id: Terminal.TerminalId, plain = TerminalText.make(withoutLogins)) {
       const chunks = yield* asked(store.output(id, 0));
-      const plain = TerminalText.make();
-      return withoutLogins(chunks.map(({ bytes }) => plain.push(bytes)).join("") + plain.end());
+      return chunks.map(({ bytes }) => plain.push(bytes)).join("") + plain.end();
     }, orDieAway),
     watch: (id: Terminal.TerminalId): Stream.Stream<TerminalEvent, NotFound> =>
       Stream.unwrap(

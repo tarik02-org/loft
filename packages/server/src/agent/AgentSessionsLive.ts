@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
@@ -12,6 +13,7 @@ import * as Schedule from "effect/Schedule";
 import { engineOf } from "../engines/engineOf.ts";
 import { Engines } from "../engines/Engines.ts";
 import { History } from "../history/History.ts";
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import type { Projects } from "../projects/Projects.ts";
 import { Harnesses } from "../providers/Harnesses.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -29,6 +31,7 @@ import { makeThreadBenches } from "./threadBench.ts";
 
 export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const engines = yield* Engines;
   const history = yield* History;
   const going = yield* GoingCalls;
@@ -92,7 +95,7 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
           return;
         }
         const { engine, harness, branchId, projectId, settled } = open.value;
-        const thread = yield* threads.get(id);
+        const thread = yield* threads.meta(id);
         const wanted = yield* Effect.provideContext(engineOf(thread, engine.id), services);
         const running = wanted === undefined ? undefined : yield* engines.find(wanted);
         if (
@@ -115,7 +118,7 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
     const stopHandingOver = stopOf(id);
     if (stopHandingOver !== undefined) {
       // No engine has the message yet. One that comes after this is not meant.
-      yield* threads.hold(id);
+      yield* ask(inbox.hold(id));
       yield* stopHandingOver;
       return true;
     }

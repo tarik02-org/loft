@@ -23,12 +23,20 @@ function whole(text: string, { start, end }: SearchWords.TextRange): SearchWords
 const readings = ({ text, isMarkdown }: Pick<ItemText, "text" | "isMarkdown">): ReadonlyArray<ShownText | undefined> =>
   isMarkdown ? [shownText(text), undefined] : [undefined];
 
+/** Spaces and what Markdown writes before the first word: headings, quotes, lists, emphasis, code. */
+const BEFORE = /^(?:[\s#>*_+~`-]|(?:\d+[.)](?=\s)))*$/;
+
+export interface FoundRange extends SearchWords.TextRange {
+  /** Whether nothing visible precedes this match in the text. */
+  readonly atStart: boolean;
+}
+
 /** Texts are read as they are compared once, however many quotes are looked for in them. */
 export function makeSearched(given: Pick<ItemText, "text" | "isMarkdown">) {
   const { text } = given;
   const source = comparable(text);
   let read: ReadonlyArray<{ readonly shown: ShownText | undefined; readonly folded: typeof source }> | undefined;
-  return (quote: string, options: { readonly wholeWords: boolean }): ReadonlyArray<SearchWords.TextRange> => {
+  return (quote: string, options: { readonly wholeWords: boolean }): ReadonlyArray<FoundRange> => {
     // Parsing takes long, so it is done only where the quote may be.
     if (!source.text.includes(SearchWords.longestWord(comparable(quote).text))) {
       return [];
@@ -40,12 +48,14 @@ export function makeSearched(given: Pick<ItemText, "text" | "isMarkdown">) {
     for (const { shown, folded } of read) {
       const found = quotedIn(folded, quote, options);
       if (found.length > 0) {
-        return found.map(({ start, end }) =>
-          whole(
+        return found.map(({ start, end }) => {
+          const range = whole(
             text,
             shown === undefined ? { start, end } : { start: shown.starts[start] ?? 0, end: shown.ends[end - 1] ?? 0 },
-          ),
-        );
+          );
+          const prefix = shown === undefined ? text.slice(0, range.start) : shown.text.slice(0, start);
+          return { start: range.start, end: range.end, atStart: BEFORE.test(prefix) };
+        });
       }
     }
     return [];

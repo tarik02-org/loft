@@ -15,18 +15,16 @@ import type { Subscription } from "@loft/domain/Subscription";
 import { onlyIn } from "@loft/domain/Zones";
 import { facetOf, fits, groupsOf, stillThere } from "@loft/plugin/client/facets";
 import type { Facet } from "@loft/plugin/client/facets";
-import { useSeveral } from "@loft/plugin/client/several";
 import { useView } from "@loft/plugin/client/view";
 import { addedAt } from "@loft/plugin/host/contributed";
 import type { Contributed } from "@loft/plugin/host/contributed";
 import { ListSearch } from "@loft/plugin/kit/ListSearch";
-import { choiceOf, SelectionBar, stepsChoosing } from "@loft/plugin/kit/ListSelection";
+import { SelectionBar, stepsChoosing } from "@loft/plugin/kit/ListSelection";
 import { Pages } from "@loft/plugin/web/Pages";
 import { AppPage } from "@loft/ui/AppPage";
 import { Button, buttonVariants } from "@loft/ui/button";
 import { Choice } from "@loft/ui/Choice";
 import { MenuButton } from "@loft/ui/ContextMenu";
-import { Fold } from "@loft/ui/Fold";
 import { Empty } from "@loft/ui/notes";
 import { SettingsSection } from "@loft/ui/settingsLayout";
 import { findingOf, useSearchedSection, writtenIn } from "@loft/ui/settingsSearch";
@@ -47,7 +45,7 @@ import {
   RotateCcwIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useContext, useMemo } from "react";
+import { useMemo } from "react";
 
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
@@ -55,9 +53,8 @@ import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
 import { PARTS } from "#/components/projects/parts.ts";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
-import { ProjectRows, visibleBranchesIn } from "#/components/projects/ProjectRows.tsx";
-import type { TreeFold } from "#/components/projects/ProjectRows.tsx";
-import { DoneButton, ProjectTree } from "#/components/projects/ProjectTree.tsx";
+import { useNewProject } from "#/components/projects/useNewProject.ts";
+import { FoundRows, useProjectRows } from "#/components/projects/ProjectRows.tsx";
 import { RecentlyDeleted } from "#/components/projects/RecentlyDeleted.tsx";
 import { useDelete } from "#/components/projects/useDelete.ts";
 import type { Page } from "#/components/settings/pages.ts";
@@ -74,42 +71,72 @@ const ProjectFilter = Schema.Struct({
 });
 const ALL_PROJECTS: typeof ProjectFilter.Type = { words: "", chosen: [] };
 
-const ProjectFolds = Schema.Struct({
-  /** Branch IDs whose open state differs from the default (`level < 2`). */
-  toggled: Schema.Array(ProjectId),
-  /** Branch IDs whose nested `done` list is unfolded. */
-  doneOpen: Schema.Array(ProjectId),
-  settled: Schema.Boolean,
-});
-const DEFAULT_FOLDS: typeof ProjectFolds.Type = { toggled: [], doneOpen: [], settled: false };
-
 const ATTENTION_MARKS: ReadonlySet<Mark> = new Set(["needsYou", "failed", "failedRunning", "hasFailed", "asks"]);
 const WORKING_MARKS: ReadonlySet<Mark> = new Set(["running", "failedRunning", "awaits"]);
 
-const toggleIn = (list: ReadonlyArray<ProjectId>, id: ProjectId): ReadonlyArray<ProjectId> =>
-  list.includes(id) ? list.filter((one) => one !== id) : [...list, id];
-
-/** All projects as a compact filterable list with tree hierarchy, bulk actions, and folded settled projects. */
-function Projects({ after }: { readonly after?: React.ReactNode }) {
+function useProjectList() {
   const now = useNow();
-  const ask = useAsk();
-  const removeProjects = useDelete();
-  const { settle } = useListDoings();
-  const shown = useContext(ShownThing);
-  const [filter, setFilter] = useView("projects/filter", ProjectFilter, ALL_PROJECTS);
-  const [folds, setFolds] = useView("projects/folds", ProjectFolds, DEFAULT_FOLDS);
   const shownZone = useShownZone();
-  const zones = useZones();
-  const allProjects = useProjects();
   const { open, done } = useOfWork((known) => {
     const inSight = known.projects.filter(({ zoneId }) => isShownIn(shownZone, onlyIn(zoneId)));
     const trees = treesOf({ ...known, projects: inSight }, now);
     return { open: projectsOnly(trees.open), done: projectsOnly(trees.done) };
   });
+
+  return { now, shownZone, open, done, all: everyBranch([...open, ...done]) };
+}
+
+function Projects({ after }: { readonly after?: React.ReactNode }) {
+  const list = useProjectList();
+  const { inside } = useSearchedSection({ id: null, title: "Projects" });
+  if (inside === undefined) {
+    return <ProjectList list={list} after={after} />;
+  }
+
+  const { now, all } = list;
+  const { found: byItself = [], shown: others = [] } = Object.groupBy(all, (branch) =>
+    findingOf(inside, writtenIn({ title: branch.project.name, says: saidInBranch(branch) })),
+  );
+  const listed = [...byItself, ...others];
+  const more = listed.length - MOST_FOUND;
+
+  return (
+    <SettingsSection id={null} title="Projects">
+      <FoundRows branches={listed.slice(0, MOST_FOUND)} now={now} />
+      {more > 0 && (
+        <div data-found={Math.max(0, byItself.length - MOST_FOUND)} className="p-1.5 text-center">
+          <Link
+            to="/projects"
+            search={{ settings: undefined }}
+            className={buttonVariants({ size: "xs", variant: "ghost-muted" })}
+          >
+            {more} more on their page
+          </Link>
+        </div>
+      )}
+    </SettingsSection>
+  );
+}
+
+/** All projects as a compact filterable list with tree hierarchy, bulk actions, and folded settled projects. */
+function ProjectList({
+  list,
+  after,
+}: {
+  readonly list: ReturnType<typeof useProjectList>;
+  readonly after?: React.ReactNode;
+}) {
+  const { now, shownZone, open, done, all } = list;
+  const ask = useAsk();
+  const newProject = useNewProject();
+  const removeProjects = useDelete();
+  const { settle } = useListDoings();
+  const [filter, setFilter] = useView("projects/filter", ProjectFilter, ALL_PROJECTS);
+  const zones = useZones();
+  const allProjects = useProjects();
   const words = SearchWords.of(filter.words);
   // Old threads that are called so are in the list from then on, and their projects are found by them.
   const { isAsked } = useOlderCalled(filter.words, useSettledDown(filter.words), now);
-  const all = everyBranch([...open, ...done]);
 
   const facets: ReadonlyArray<Facet<Branch>> = [
     {
@@ -140,63 +167,12 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
 
   const chosen = stillThere(facets, filter.chosen).filter((value) => facets.some(({ id }) => id === facetOf(value)));
   const isNarrowed = words.length > 0 || chosen.length > 0;
-  const found = branchesWith(all, words).filter((branch) => fits(facets, branch, chosen));
+  const found = isNarrowed ? branchesWith(all, words).filter((branch) => fits(facets, branch, chosen)) : undefined;
   const groups = groupsOf(facets, all, chosen);
-
-  // Whoever came to see one sees it.
-  const isWanted = everyBranch(done).some(({ project }) => project.id === shown.id);
-  const showsSettled = folds.settled || isWanted;
-  const toggledSet = new Set(folds.toggled);
-  const doneOpenSet = new Set(folds.doneOpen);
-  const fold: TreeFold = {
-    isOpen: ({ project }, level) => (toggledSet.has(project.id) ? level >= 2 : level < 2),
-    onToggle: (id) => {
-      setFolds({ ...folds, toggled: toggleIn(folds.toggled, id) });
-    },
-    isDoneOpen: ({ project }) => doneOpenSet.has(project.id),
-    onToggleDone: (id) => {
-      setFolds({ ...folds, doneOpen: toggleIn(folds.doneOpen, id) });
-    },
-  };
-
-  const visibleBranches = isNarrowed
-    ? found
-    : [...visibleBranchesIn(open, fold, shown.id), ...(showsSettled ? visibleBranchesIn(done, fold, shown.id) : [])];
-  const several = useSeveral(visibleBranches.map(({ project }) => project.id));
-
-  const { inside } = useSearchedSection({ id: null, title: "Projects" });
-  if (inside !== undefined) {
-    const { found: byItself = [], shown: others = [] } = Object.groupBy(all, (branch) =>
-      findingOf(inside, writtenIn({ title: branch.project.name, says: saidInBranch(branch) })),
-    );
-    const listed = [...byItself, ...others];
-    const more = listed.length - MOST_FOUND;
-    return (
-      <SettingsSection id={null} title="Projects">
-        <ProjectTree isFlat branches={listed.slice(0, MOST_FOUND)} now={now} />
-        {more > 0 && (
-          <div data-found={Math.max(0, byItself.length - MOST_FOUND)} className="p-1.5 text-center">
-            <Link
-              to="/projects"
-              search={{ settings: undefined }}
-              className={buttonVariants({ size: "xs", variant: "ghost-muted" })}
-            >
-              {more} more on their page
-            </Link>
-          </div>
-        )}
-      </SettingsSection>
-    );
-  }
+  const { visibleBranches, several, rows } = useProjectRows(now, open, done, found);
 
   const add = (
-    <Button
-      size="sm"
-      variant="outline"
-      onClick={() => {
-        ask({ kind: "new", parentId: null });
-      }}
-    >
+    <Button size="sm" variant="outline" onClick={() => newProject()}>
       <PlusIcon />
       New project
     </Button>
@@ -223,7 +199,6 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
   const outermostProjects = outermost.map(({ project }) => project);
   const openOutermost = outermost.filter(({ isSettled }) => !isSettled);
   const toReopen = chosenBranches.filter(({ isSettled }) => isSettled);
-  const rowChoice = (id: ProjectId) => choiceOf(several, id);
 
   return (
     <section aria-label="Projects" className="flex flex-1 flex-col">
@@ -231,41 +206,16 @@ function Projects({ after }: { readonly after?: React.ReactNode }) {
         <ListSearch
           what="projects"
           words={filter.words}
-          onWords={(next) => {
-            setFilter({ ...filter, words: next });
-          }}
+          onWords={(next) => setFilter({ ...filter, words: next })}
           groups={groups}
           chosen={chosen}
-          onChoose={(next) => {
-            setFilter({ ...filter, chosen: next });
-          }}
+          onChoose={(next) => setFilter({ ...filter, chosen: next })}
           end={<div className="ms-auto flex items-center gap-2 sm:h-7.5">{add}</div>}
         />
-        {isNarrowed ? (
-          found.length === 0 ? (
-            !isAsked && <p className="px-2 py-2 text-muted-foreground max-md:text-base">No results</p>
-          ) : (
-            <ProjectRows isFlat fold={fold} branches={found} now={now} choiceOf={rowChoice} />
-          )
+        {found?.length === 0 && !isAsked ? (
+          <p className="px-2 py-2 text-muted-foreground max-md:text-base">No results</p>
         ) : (
-          <>
-            {open.length > 0 && <ProjectRows branches={open} now={now} fold={fold} choiceOf={rowChoice} />}
-            {done.length > 0 && (
-              <div className={open.length > 0 ? "pt-2" : undefined}>
-                <DoneButton
-                  open={showsSettled}
-                  onToggle={() => {
-                    setFolds({ ...folds, settled: !folds.settled });
-                  }}
-                >
-                  {done.length} settled
-                </DoneButton>
-                <Fold open={showsSettled}>
-                  <ProjectRows branches={done} now={now} fold={fold} choiceOf={rowChoice} />
-                </Fold>
-              </div>
-            )}
-          </>
+          rows
         )}
       </div>
       {after !== undefined && <div className="pt-4">{after}</div>}

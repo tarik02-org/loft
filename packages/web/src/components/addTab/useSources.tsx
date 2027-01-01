@@ -26,6 +26,7 @@ import { ICON } from "#/components/addTab/looks.ts";
 import { NEW_WAYS, OF_TEMPLATE, useOfferedTemplates, WAYS } from "#/components/environments/newWays.ts";
 import { usePlaces } from "@loft/client/files/usePlaces";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
+import { useNewProject } from "#/components/projects/useNewProject.ts";
 import type { Arrangement } from "#/dock/Arrangement.ts";
 import {
   showContext,
@@ -202,6 +203,7 @@ export function useSources(opening: Opening) {
   const isPhone = useIsPhone();
   const keysOf = useKeysOf();
   const ask = useAsk();
+  const newProject = useNewProject();
   const templates = useOfferedTemplates(project.zoneId);
   const making = useCreateMachine();
   // It makes a component: another one would lose what the person has typed.
@@ -236,7 +238,7 @@ export function useSources(opening: Opening) {
       icon: <FolderPlusIcon className={ICON} />,
       choices: [],
       run: Effect.sync(() => {
-        ask({ kind: "new", parentId: project.id });
+        newProject(project.id);
       }),
     },
     ...oneOrAll(

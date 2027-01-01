@@ -98,6 +98,7 @@ export const CONTRACT = {
   ui: [
     "anchor",
     "AnchoredScroll",
+    "ansi",
     "appearance",
     "badge",
     "button",

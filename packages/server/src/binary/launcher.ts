@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/process-env-in-effect -- it makes the environment of the server, which it then loads */
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";

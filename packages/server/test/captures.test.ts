@@ -26,7 +26,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         text: `Take ${renderMention({ kind: "environment", id: machine.id, label: "it" })}`,
         attachmentIds: [file.id],
       };
-      const { id, projectId, title } = yield* threads.start({
+      const { id, projectId, title } = yield* threads.start("user", {
         place: { parentId: null, environmentIds: [] },
         model: ModelId.make("demo/echo"),
         effort: null,

@@ -39,10 +39,10 @@ import { makeWaker } from "../../../src/events/WakerLive.ts";
 import { Attachments } from "../../../src/files/Attachments.ts";
 import { History } from "../../../src/history/History.ts";
 import { joined } from "../../../src/history/Mark.ts";
+import { ThreadInbox, pending } from "../../../src/history/ThreadInbox.ts";
 import { ThreadServerStoreTest } from "../../../src/mcp/ThreadServerStoreTest.ts";
 import type { Mark } from "../../../src/history/Mark.ts";
 import { MarkStore } from "../../../src/history/MarkStore.ts";
-import type { ThreadInbox } from "../../../src/history/ThreadInbox.ts";
 import { ThreadInboxTest } from "../../../src/history/ThreadInboxTest.ts";
 import { scriptName, ThreadRows, ThreadRowsTest } from "../../../src/history/ThreadRowsTest.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
@@ -89,6 +89,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
   const putAways = Effect.runSync(PubSub.unbounded<void>());
   const news = Effect.runSync(PubSub.unbounded<ReadonlyArray<News>>());
   const store = Context.get(stores, ThreadStore);
+  const inbox = Context.get(stores, ThreadInbox);
 
   const itemsOf = (id: Thread.ThreadId) => items.get(id) ?? [];
   const write = (id: Thread.ThreadId, content: Thread.ItemContent) =>
@@ -105,8 +106,12 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
     Layer.mock(Attachments, { claim: () => Effect.succeed([]) }),
     Layer.mock(Changes, { threads: Stream.never, topics: Stream.fromPubSub(news), server: "here" }),
     Layer.mock(Access, {
-      refusalOf: (_call, { target }) =>
-        Effect.sync(() => (forbidden.has(ProjectId.make(target)) ? "This is not allowed." : undefined)),
+      evaluate: (_call, subject) =>
+        Effect.sync(() =>
+          subject._tag === "Action" && forbidden.has(ProjectId.make(subject.action.target))
+            ? { word: "never", refusal: "This is not allowed." }
+            : { word: "allow", refusal: undefined },
+        ),
     }),
     Layer.mock(Ceilings, { of: () => Effect.undefined }),
     Layer.mock(Engines, { models: Effect.succeed([]), list: Effect.succeed([]) }),
@@ -183,7 +188,11 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       settledThread: () => Effect.void,
       followTitle: () => Effect.void,
       comeBack: (id) =>
-        Effect.map(Effect.orDie(store.get(id)), (thread) => void (thread && settled.delete(thread.projectId))),
+        Effect.map(Effect.orDie(store.get(id)), (thread) => {
+          if (thread) {
+            settled.delete(thread.projectId);
+          }
+        }),
       touch: (id) => Effect.sync(() => void settled.delete(id)),
       reopen: (id) => Effect.sync(() => void settled.delete(id)),
     }),
@@ -237,6 +246,9 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
     );
     return {
       threads,
+      inbox,
+      store,
+      pending: (id: Thread.ThreadId) => pending(inbox, id),
       events,
       resumes,
       subagents,
@@ -260,12 +272,15 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       /** Its agent gets all that waits for it, as with the next step of its turn. Answers with what that was. */
       takes: Effect.fnUntraced(function* (id: Thread.ThreadId) {
         const taken: Array<string> = [];
-        for (const { id: messageId, message } of yield* threads.pending(id)) {
-          for (const one of [message, ...(yield* threads.toldWith(messageId)).map((other) => other.message)]) {
+        for (const { id: messageId, message } of yield* pending(inbox, id)) {
+          for (const one of [
+            message,
+            ...(yield* Effect.orDie(inbox.toldWith(messageId))).map((other) => other.message),
+          ]) {
             yield* write(id, one);
             taken.push(wordOf(one));
           }
-          yield* threads.delivered(messageId);
+          yield* Effect.orDie(inbox.setDelivered(messageId));
         }
         turns.set(id, "running");
         return taken;
@@ -348,8 +363,13 @@ export const makeThreadsHere = Effect.gen(function* () {
     happenings: Context.get(memory, HappeningStore),
     /** Has a script of its agent run, or not any more. */
     runs: (id: Thread.ThreadId, script: CallId, isSo = true) =>
-      Effect.sync(
-        () => void (isSo ? rows.scripts.add(scriptName(id, script)) : rows.scripts.delete(scriptName(id, script))),
-      ),
+      Effect.sync(() => {
+        const name = scriptName(id, script);
+        if (isSo) {
+          rows.scripts.add(name);
+        } else {
+          rows.scripts.delete(name);
+        }
+      }),
   };
 });

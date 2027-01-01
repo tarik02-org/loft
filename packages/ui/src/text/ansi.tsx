@@ -1,3 +1,6 @@
+import type { ToolFacts } from "@loft/domain/ToolFacts";
+import type { CSSProperties } from "react";
+
 export interface Ink {
   fg?: string | undefined;
   bg?: string | undefined;
@@ -99,5 +102,53 @@ export function ansiReader() {
     }
     add(line.slice(at));
     return { text, runs };
+  };
+}
+
+// Keep the hue, but reserve opposite ends of the lightness range for text and its background.
+function styleOf({ fg, bg, bold, dim, italic, underline }: Ink): CSSProperties {
+  const color = fg ?? "var(--foreground)";
+  return {
+    color:
+      fg || dim
+        ? `light-dark(oklch(from ${color} ${dim ? "0.46" : "min(l,0.44)"} c h), oklch(from ${color} ${dim ? "0.73" : "max(l,0.77)"} c h))`
+        : undefined,
+    backgroundColor: bg
+      ? `light-dark(oklch(from ${bg} max(l,0.91) min(c,0.07) h), oklch(from ${bg} min(l,0.29) min(c,0.07) h))`
+      : undefined,
+    fontWeight: bold ? "bold" : undefined,
+    fontStyle: italic ? "italic" : undefined,
+    textDecoration: underline ? "underline" : undefined,
+  };
+}
+
+export function AnsiRuns({ runs }: { readonly runs: ReadonlyArray<Run> }) {
+  return runs.map(({ at, text, style }) => (
+    <span key={at} style={styleOf(style)}>
+      {text}
+    </span>
+  ));
+}
+
+/** Read pieces in order, so a change of style inside a file name does not break its link. */
+export function coloredPieces(sgr: NonNullable<ToolFacts["sgr"]>) {
+  let style: Ink = {};
+  let index = 0;
+  return (text: string, start: number) => {
+    const runs: Run[] = [];
+    let at = start;
+    const end = start + text.length;
+    while (at < end) {
+      const next = sgr[index];
+      if (next && next[0] <= at) {
+        style = changed(style, next[1]);
+        index++;
+      } else {
+        const to = Math.min(end, next?.[0] ?? end);
+        runs.push({ at, text: text.slice(at - start, to - start), style });
+        at = to;
+      }
+    }
+    return <AnsiRuns key={start} runs={runs} />;
   };
 }

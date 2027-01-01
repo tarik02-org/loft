@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import type { ProjectId } from "@loft/domain/Project";
 import type { Resolved } from "@loft/domain/Settings";
@@ -5,6 +6,7 @@ import type { Thread, ThreadId } from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as Effect from "effect/Effect";
 
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Profiles } from "../profiles/Profiles.ts";
 import { LOOK_HERE, makeStarting, OPTIONS } from "../starting/starting.ts";
 import { StartOptions, worksWith } from "../starting/StartOptions.ts";
@@ -27,9 +29,10 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
   const readable = yield* makeReadable(projectId);
   const starting = yield* makeStarting;
   const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const { choiceBy, choiceForChild } = yield* makeModelChoice;
 
-  const self = Effect.orDie(threads.get(threadId));
+  const self = Effect.orDie(threads.meta(threadId));
   const levelsOf = (callId: CallId) => ceilings.levels({ threadId, callId });
 
   /** What a thread there works with where its agent says nothing. */
@@ -81,7 +84,7 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
             own: { ...worksWith(offers, { ...own, profile: own.profile?.name }), level: levels[0].name },
             usual: { ...usual, subagent: worksWith(offers, yield* usualChild(settings), true) },
             room: {
-              subagents: roomBeside(yield* threads.children(threadId)),
+              subagents: roomBeside(yield* ask(threadStore.children(threadId))),
               ...(roleOf(own).canStart ? { threadsAndProjects: Math.max(0, most - atWork) } : {}),
             },
           };

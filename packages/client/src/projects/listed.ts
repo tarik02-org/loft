@@ -2,7 +2,7 @@ import type * as Thread from "@loft/domain/Thread";
 
 import { firstToSay, standOf } from "#/projects/standing.ts";
 import type { Stand } from "#/projects/standing.ts";
-import { isBack, leadOf, markOfThread } from "#/projects/threadList.ts";
+import { isBack, leadOf, withHelpers } from "#/projects/threadList.ts";
 import type { Branch, Whereabouts } from "#/projects/threadList.ts";
 
 // What a row of the list says, and where it leads. Each is one place to work in: a project, or a thread that is alone in
@@ -15,25 +15,13 @@ export const aloneIn = ({ isProject, threads, settled }: Branch): Thread.Thread 
 export const nameOf = (branch: Branch): string =>
   (branch.project.isNamed ? undefined : aloneIn(branch)?.title) ?? branch.project.name;
 
-/** Those of its subagents, and of theirs. */
-function helpersIn(branch: Pick<Branch, "subagents">, id: Thread.ThreadId): ReadonlyArray<Thread.Thread> {
-  const own = branch.subagents.filter(({ parent }) => parent?.threadId === id);
-  return [...own, ...own.flatMap((one) => helpersIn(branch, one.id))];
-}
-
 /** How a thread stands, with its subagents. The one that is open is being looked at. */
-export function standOfThread(branch: Branch, thread: Thread.Thread, at: Whereabouts): Stand | undefined {
-  const { waiting, awaited, listening, repeating, isSettled } = branch;
-  const helpers = helpersIn(branch, thread.id);
-  const isAsked = helpers.some(({ id }) => waiting.includes(id));
-  return standOf({
-    mark: isAsked ? "needsYou" : markOfThread(branch, thread, thread.id === at.threadId),
-    awaited: awaited[thread.id] ?? [],
-    listening: listening[thread.id],
-    repeats: !isSettled && repeating.includes(thread.id),
-    worksBelow: helpers.some(({ state }) => state === "running"),
+export const standOfThread = (branch: Branch, thread: Thread.Thread, at: Whereabouts): Stand | undefined =>
+  standOf({
+    ...withHelpers(branch, thread, thread.id === at.threadId),
+    listening: branch.listening[thread.id],
+    repeats: !branch.isSettled && branch.facts[thread.id]?.repeats === true,
   });
-}
 
 /** The most pressing of all threads in one. */
 export const standIn = (branch: Branch, at: Whereabouts, now: number): Stand | undefined =>

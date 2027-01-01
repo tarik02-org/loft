@@ -98,7 +98,7 @@ it.effect("tells it what was kept in the turn that a person begins", () =>
     yield* isLeft(here, here.one);
     yield* here.server.threads.enqueue(here.one, { source: "user", text: "Go on" });
     yield* here.putAwayChanges;
-    yield* here.server.threads.pending(here.one).pipe(waitUntil("both", (all) => all.length === 2));
+    yield* here.server.pending(here.one).pipe(waitUntil("both", (all) => all.length === 2));
     expect(yield* here.server.takes(here.one)).toEqual(["Go on", "Wake"]);
   }),
 );

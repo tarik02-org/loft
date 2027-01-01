@@ -8,7 +8,9 @@ import type { ProviderId } from "@loft/domain/Template";
 
 import type { LeftCheckout } from "../environments/LeftCheckout.ts";
 import type { MachineRecord } from "../environments/MachineStore.ts";
+import { idle } from "../environments/MakingRoom.ts";
 import type { MakingRoom } from "../environments/MakingRoom.ts";
+import { phase } from "./machinePhase.ts";
 import { hasWork } from "./leftCheckouts.ts";
 
 /** What else is written there meanwhile, by machines that are awake or by others. */
@@ -55,17 +57,7 @@ export const wouldLoseWork = (checkouts: ReadonlyArray<LeftCheckout> | null, fol
 const isUnsafe = ({ record: { checkouts, spec }, isUnseen }: Sleeping): boolean =>
   isUnseen || wouldLoseWork(checkouts, spec.folders);
 
-/** At rest, and nobody wants anything of it. */
-export const isAsleep = ({ state, wanted, leaving, problem, renewing, awaySince, queued }: MachineRecord): boolean =>
-  state === "cold" &&
-  wanted === "cold" &&
-  leaving === null &&
-  problem === null &&
-  renewing === null &&
-  awaySince === null &&
-  (queued === null || queued.refused !== null);
-
-const isFree = ({ record, isSpared }: Sleeping): boolean => isAsleep(record) && !record.kept && !isSpared;
+const isFree = ({ record, isSpared }: Sleeping): boolean => phase(record).asleep && !record.kept && !isSpared;
 
 /** Those that may go, the first one first: the longest unused, and behind all others those with work that is only there. */
 export const inTurn = (all: ReadonlyArray<Sleeping>): ReadonlyArray<Sleeping> =>
@@ -97,13 +89,6 @@ interface Now {
   readonly sleeping: ReadonlyArray<Sleeping>;
 }
 
-export interface Next {
-  /** What is known from now on; nothing if that is what was known before. */
-  readonly room?: MakingRoom;
-  /** What is to be archived now. */
-  readonly archive?: EnvironmentId;
-}
-
 /** One could not be archived, and is left out from now on. */
 export const withFailure = (room: MakingRoom, id: EnvironmentId, failure: string): MakingRoom => ({
   ...room,
@@ -112,93 +97,85 @@ export const withFailure = (room: MakingRoom, id: EnvironmentId, failure: string
   failure,
 });
 
-/**
- * What to do next to have room: one machine after another goes into the archive, from when less is free than the lower mark
- * until as much is as the upper one says. It is nothing for as long as one is on its way, or until it is known what the last
- * one has brought.
- */
-export function nextForRoom({ provider, now, free, toWake = free, marks, room, records, sleeping }: Now): Next {
-  const isOpen = room !== undefined && room.until === null;
-  if (isOpen && room.going !== null) {
-    const { id, bytes } = room.going;
+/** Nothing returned means no change. Only a new choice returns a machine in `going`. */
+export function nextForRoom(input: Now): MakingRoom | undefined {
+  const { provider, now, free, toWake = free, marks, room, records, sleeping } = input;
+  const open = room?._tag === "Idle" ? undefined : room;
+  if (open?.going) {
+    const { id, bytes } = open.going;
     const record = records.find((one) => one.id === id);
-    if (record?.wanted === "archived" && (record.state !== "archived" || record.leaving !== null)) {
-      return {};
+    if (record?.wanted === "archived" && !phase(record).settled) {
+      return undefined;
     }
+
+    const ended = { ...open, going: null, endedAt: now };
     // Somebody may have come back to it, or deleted it.
-    const isArchived = record?.state === "archived";
-    const { tried } = room;
+    if (record?.state !== "archived") {
+      return ended;
+    }
+    const { tried } = open;
     return {
-      room: {
-        ...room,
-        going: null,
-        endedAt: now,
-        ...(isArchived
-          ? {
-              archived: room.archived + 1,
-              bytes: room.bytes + bytes,
-              tried: { ...tried, archived: tried.archived + 1, bytes: tried.bytes + bytes },
-              failures: 0,
-            }
-          : {}),
-      },
+      ...ended,
+      archived: open.archived + 1,
+      bytes: open.bytes + bytes,
+      tried: { ...tried, archived: tried.archived + 1, bytes: tried.bytes + bytes },
+      failures: 0,
     };
   }
-  if (isOpen && now - room.endedAt < KNOWN_LATE) {
-    return {};
+  if (open && now - open.endedAt < KNOWN_LATE) {
+    return undefined;
   }
-  if (isOpen && free >= marks.until) {
-    return { room: { ...room, until: now, stuck: null } };
+  if (free >= (open ? marks.until : marks.below)) {
+    return open && idle(open, now);
   }
-  if (!isOpen && free >= marks.below) {
-    return {};
-  }
+
   const afresh = { free, archived: 0, bytes: 0 };
-  const known: MakingRoom = isOpen
-    ? room
-    : {
-        provider,
-        since: now,
-        until: null,
-        archived: 0,
-        bytes: 0,
-        stuck: null,
-        going: null,
-        endedAt: 0,
-        tried: afresh,
-        failed: [],
-        failures: 0,
-        failure: null,
-        toldAt: null,
-      };
-  const again = known.stuck?.again ?? null;
+  const known: MakingRoom = open ?? {
+    _tag: "Archiving",
+    provider,
+    since: now,
+    until: null,
+    archived: 0,
+    bytes: 0,
+    stuck: null,
+    going: null,
+    endedAt: 0,
+    tried: afresh,
+    failed: [],
+    failures: 0,
+    failure: null,
+    toldAt: null,
+  };
+  const { stuck } = known;
+  const again = stuck?.again ?? null;
   if (again !== null && again > now) {
-    return {};
+    return undefined;
   }
-  const { failures }: Pick<MakingRoom, "failures"> = again === null ? known : { failures: 0 };
-  // One that turned out to have work is left out for that, and not as it failed.
+
+  // One that turned out to have work is left out for that, not as a failure.
+  const failures = again === null ? known.failures : 0;
   const failed =
     again === null ? known.failed.filter((id) => !sleeping.some((one) => one.record.id === id && isUnsafe(one))) : [];
   const tried = again === null ? known.tried : afresh;
-  const stop = (why: Stuck["why"], detail: string | null, wait: number | null, unsaved = 0): Next => {
-    const { stuck } = known;
-    return isOpen && stuck?.why === why && stuck.detail === detail && wait === null
-      ? {}
-      : {
-          room: {
-            ...known,
-            tried: afresh,
-            failed,
-            failures,
-            stuck: {
-              why,
-              detail,
-              at: stuck?.why === why ? stuck.at : now,
-              again: wait === null ? null : now + wait,
-              ...(unsaved === 0 ? {} : { unsaved }),
-            },
-          },
-        };
+  const stop = (why: Stuck["why"], detail: string | null, wait: number | null, unsaved = 0): MakingRoom | undefined => {
+    if (stuck?.why === why && stuck.detail === detail && wait === null) {
+      return undefined;
+    }
+    return {
+      ...known,
+      _tag: "Stuck",
+      going: null,
+      tried: afresh,
+      failed,
+      failures,
+      stuck: {
+        why,
+        detail,
+        at: stuck?.why === why ? stuck.at : now,
+        again: wait === null ? null : now + wait,
+        ...(unsaved === 0 ? {} : { unsaved }),
+      },
+    };
   };
   if (failures >= FAILURES) {
     return stop("failed", known.failure, AFTER_FAILURES);
@@ -207,14 +184,14 @@ export function nextForRoom({ provider, now, free, toWake = free, marks, room, r
     return stop("vain", null, AFTER_VAIN);
   }
   // Two would need the room for both. What failed is tried again for ever, and `roomKeeper.ts` has those sleep on that sleep.
-  if (records.some((one) => one.wanted === "archived" && one.state !== "archived" && one.problem === null)) {
-    return isOpen ? {} : { room: known };
+  if (records.some((one) => phase(one).archiving)) {
+    return open ? undefined : known;
   }
   const all = inTurn(sleeping).filter(({ record }) => !failed.includes(record.id));
   const next = all.find(({ bytes }) => fits(bytes, toWake));
   if (next === undefined) {
     if (free >= marks.below) {
-      return { room: { ...known, until: now, stuck: null } };
+      return idle(known, now);
     }
     if (failed.length > 0) {
       return stop("failed", known.failure, AFTER_FAILURES);
@@ -234,14 +211,12 @@ export function nextForRoom({ provider, now, free, toWake = free, marks, room, r
   }
   const { record, bytes } = next;
   return {
-    archive: record.id,
-    room: {
-      ...known,
-      failed,
-      failures,
-      tried: tried.archived === 0 || tried.archived >= FEW ? afresh : tried,
-      stuck: null,
-      going: { id: record.id, bytes },
-    },
+    ...known,
+    _tag: "Archiving",
+    failed,
+    failures,
+    tried: tried.archived === 0 || tried.archived >= FEW ? afresh : tried,
+    stuck: null,
+    going: { id: record.id, bytes },
   };
 }

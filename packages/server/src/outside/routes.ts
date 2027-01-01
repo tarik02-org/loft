@@ -1,7 +1,6 @@
 import { makeServing } from "@loft/mcp/serve";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -10,7 +9,6 @@ import { Caller } from "../auth/Auth.ts";
 import type { Outsider } from "../auth/Auth.ts";
 import { MCP_PATH } from "../auth/ProgramSignIns.ts";
 import { loftVersion } from "../site/version.ts";
-import { EndedTurnStoreLive } from "./EndedTurnStoreLive.ts";
 import { makeOutsideEvents } from "./outsideEvents.ts";
 import { makeOutsideTools } from "./outsideTools.ts";
 
@@ -44,4 +42,4 @@ export const outsideRoutes = HttpRouter.use((router) =>
       yield* router.add(method, MCP_PATH, answer);
     }
   }),
-).pipe(Layer.provide(EndedTurnStoreLive));
+);

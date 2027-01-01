@@ -74,10 +74,14 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
             : { model, effort };
         return yield* asked(
           Effect.map(
-            threads.startAutomatic(
-              { place, ...choice, ...(level === undefined ? {} : { level }), message, isQuiet },
+            threads.start("automation", {
+              place,
+              ...choice,
+              ...(level === undefined ? {} : { level }),
+              message,
+              isQuiet,
               title,
-            ),
+            }),
             ({ id }) => id,
           ),
         );
@@ -93,7 +97,7 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
         const choice = yield* usualModel(projectId);
         return yield* asked(
           Effect.flatMap(
-            threads.startReport({ projectId, title, ...choice, most, message: reported }),
+            threads.start("report", { place: { projectId }, title, ...choice, most, message: reported }),
             (thread): Effect.Effect<ThreadId, TooOften> =>
               thread === "tooOften" ? Effect.fail(new TooOften({})) : Effect.succeed(thread.id),
           ),
@@ -114,7 +118,7 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
         return id;
       }),
       put: Effect.fn("Work.put")(function* (call, { bytes, ...file }) {
-        const { projectId } = yield* threads.get(call.threadId);
+        const { projectId } = yield* threads.meta(call.threadId);
         const { id } = yield* attachments
           .add({ ...file, content: Stream.make(bytes) }, projectId, call)
           .pipe(Effect.mapError(notStored(file.name)));

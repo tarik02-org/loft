@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask as askStore } from "@loft/database/Store";
 import { ASK_TOOL } from "@loft/domain/OwnTool";
 import { ModelId } from "@loft/domain/Model";
 import { makeSimpleEngine } from "@loft/engine/testing/SimpleEngine";
@@ -10,6 +11,7 @@ import { expect, layer } from "@effect/vitest";
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Engines } from "../src/engines/Engines.ts";
+import { pending as waitingForAgent, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Waiting } from "../src/threads/Waiting.ts";
@@ -28,7 +30,7 @@ import {
 import { profile, provide, startWith } from "./support/kits/modelKit.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, resultOf, untilMade } from "./support/plain.ts";
-import { itemsOf, linkTo, projectIn } from "./support/threads.ts";
+import { childrenOf, itemsOf, linkTo, projectIn } from "./support/threads.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
 
 const tell = (id: Thread.ThreadId, message: string, more: { readonly wait?: boolean; readonly wake?: boolean } = {}) =>
@@ -69,7 +71,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* threads.update(other.id, { settled: true });
       const result = resultOf(yield* say(asker.id, tell(other.id, "High tide at noon", { wake: false })));
       expect(result).toMatchObject({ isError: false, text: expect.stringContaining("without waking") });
-      expect(yield* threads.questions(other.id)).toEqual([]);
+      expect(yield* askStore((yield* ThreadInbox).questions(other.id))).toEqual([]);
       expect(yield* (yield* Waiting).of(other.id)).toEqual([]);
       expect(yield* threads.get(other.id)).toMatchObject({ state: "idle", closedAt: expect.anything() });
       expect(yield* itemsOf(other.id)).toHaveLength(2);
@@ -80,7 +82,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         { text: "Plan the crossing" },
       ]);
       expect(reportsIn(yield* itemsOf(asker.id))).toEqual([]);
-      expect(yield* threads.wokeAt(other.id, 0, 1)).toEqual([]);
+      expect(yield* askStore((yield* ThreadInbox).wokeAt(other.id, 0, 1))).toEqual([]);
     }),
   );
 
@@ -94,7 +96,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       for (const result of [wait, resume]) {
         expect(result).toMatchObject({ isError: true, text: expect.stringContaining("wake: false") });
       }
-      expect(yield* (yield* Threads).pending(other.id)).toEqual([]);
+      expect(yield* waitingForAgent(yield* ThreadInbox, other.id)).toEqual([]);
       expect(yield* itemsOf(other.id)).toHaveLength(2);
     }),
   );
@@ -104,12 +106,11 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const parent = yield* thread();
       yield* start(parent.id, "& Check the pier");
       yield* quiet(parent.id, 1);
-      const threads = yield* Threads;
-      const child = yield* Effect.fromNullishOr((yield* threads.children(parent.id))[0]);
+      const child = yield* Effect.fromNullishOr((yield* childrenOf(parent.id))[0]);
       const result = resultOf(yield* say(parent.id, tell(child.id, "Mind the tide", { wake: false })));
       expect(result?.isError).toBe(false);
       expect(yield* (yield* Waiting).of(parent.id)).toEqual([]);
-      expect(yield* threads.pending(child.id)).toMatchObject([
+      expect(yield* waitingForAgent(yield* ThreadInbox, child.id)).toMatchObject([
         { message: { text: "Mind the tide", by: { isAwaited: false } } },
       ]);
     }),
@@ -394,7 +395,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const [parent, asked] = [yield* thread([env]), yield* thread()];
       yield* start(parent.id, `& $ echo > ${env.cwd}/began; ${untilMade(`${env.cwd}/go`)}`);
       yield* linesIn(`${env.cwd}/began`, 1);
-      const [child] = yield* threads.children(parent.id);
+      const [child] = yield* childrenOf(parent.id);
       const id = child?.id ?? parent.id;
       // The other thread has answered, and nobody has woken the subagent for that yet.
       const answer = {

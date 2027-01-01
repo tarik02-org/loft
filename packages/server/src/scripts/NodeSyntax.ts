@@ -5,7 +5,8 @@ import { Script } from "node:vm";
 
 /** Throws where the syntax is wrong. */
 export const parse = (code: string): void => {
-  void new Script(code);
+  // oxlint-disable-next-line no-new -- only the syntax error matters; the script must not run
+  new Script(code);
 };
 
 /** Blanks take the place of types, so that lines stay right. */

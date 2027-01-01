@@ -17,6 +17,8 @@ import type { Given } from "../credentials/given.ts";
 import type { CommandEnd } from "../scripts/commandAnswer.ts";
 import type { Size } from "./terminalScreen.ts";
 
+import type { ThreadMeta } from "../history/ThreadStore.ts";
+
 export type TerminalEvent =
   | { readonly _tag: "Output"; readonly bytes: Uint8Array }
   /** All that it printed before is told. Once, and before it says that it ended. */
@@ -24,7 +26,7 @@ export type TerminalEvent =
   | Terminal.TerminalEnded;
 
 export interface RunCommand {
-  readonly thread: Thread.Thread;
+  readonly thread: ThreadMeta;
   readonly callId: CallId;
   readonly environment: Environment.Environment;
   /** The home folder without it. */

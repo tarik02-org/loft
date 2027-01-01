@@ -38,22 +38,16 @@ export const useReadThreads = () =>
   useChange(
     (threadIds: ReadonlyArray<Thread.ThreadId>) =>
       changeEach(threadIds, (threadId) => loft["threads.update"]({ threadId, unread: false })),
-    { reads: (read) => read.map(({ id }) => threadRow(id)) },
+    { reads: (read) => (read.length === 0 ? [] : [{ topic: "threads", ids: read.map(({ id }) => id) }]) },
   );
 
-/** Says of any that a person is done with it, or that it stays open. */
-export const useSettleThread = () =>
-  useChange(
-    (change: { readonly threadId: Thread.ThreadId; readonly settled: boolean }) => loft["threads.update"](change),
-    { reads: ({ id }) => [threadRow(id)] },
-  );
+const usePatchThread = <Patch extends Thread.UpdateThread>() =>
+  useChange((change: Patch & { readonly threadId: Thread.ThreadId }) => loft["threads.update"](change), {
+    reads: ({ id }) => [threadRow(id)],
+  });
 
-/** Names any. */
-export const useRenameThread = () =>
-  useChange(
-    (change: { readonly threadId: Thread.ThreadId; readonly title: string }) => loft["threads.update"](change),
-    { reads: ({ id }) => [threadRow(id)] },
-  );
+export const useSettleThread = usePatchThread<{ readonly settled: boolean }>;
+export const useRenameThread = usePatchThread<{ readonly title: string }>;
 
 interface NamedMessage extends Named {
   readonly message: Thread.SendMessage;

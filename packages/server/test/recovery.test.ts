@@ -16,6 +16,7 @@ import { makeRecovery } from "../src/agent/recovery.ts";
 import { EngineSessions } from "../src/engines/EngineSessions.ts";
 import { History } from "../src/history/History.ts";
 import type { OpenTurn } from "../src/history/History.ts";
+import { ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Threads } from "../src/threads/Threads.ts";
 
 type Item = OpenTurn["items"][number];
@@ -108,12 +109,15 @@ const begun = Effect.fnUntraced(function* (
               }
               return true;
             }),
-          pending: () =>
-            Effect.succeed(
-              pending.map(
+        }),
+        Layer.mock(ThreadInbox, {
+          waiting: () =>
+            Effect.succeed({
+              broken: [],
+              fitting: pending.map(
                 (message, index) => ({ id: `m${index}`, message, isHeld: false, isThrottled: false }) as never,
               ),
-            ),
+            }),
         }),
       ),
     ),

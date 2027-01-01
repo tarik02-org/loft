@@ -286,6 +286,7 @@ function SettingsOverPage() {
 const decodeHomeSearch = Schema.decodeUnknownSync(
   Schema.Struct({
     project: Schema.optional(ProjectId),
+    newProject: Schema.optional(Schema.Boolean),
     /** The draft of the thread, by its ID, also before there is anything in it. */
     draft: Schema.optional(Schema.String),
   }),
@@ -313,12 +314,13 @@ const home = createRoute({
   },
   component: function HomeRoute() {
     const navigate = home.useNavigate();
-    const { project, draft } = home.useSearch();
+    const { project, draft, newProject } = home.useSearch();
     return draft === undefined ? null : (
       <Home
         key={draft}
         id={draft}
         parentId={project}
+        isNewProject={newProject === true}
         onStarted={(started) => {
           // Where it was begun there is nothing any more.
           void navigate({ to: "/threads/$threadId", params: { threadId: started.id }, replace: !isPhoneNow() });

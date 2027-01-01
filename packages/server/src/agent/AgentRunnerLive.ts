@@ -1,4 +1,5 @@
 import { passingOver, throughOutages } from "@loft/database/statements";
+import { ask } from "@loft/database/Store";
 import { outermost } from "@loft/domain/CallId";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type * as Thread from "@loft/domain/Thread";
@@ -14,6 +15,7 @@ import { Requests } from "../access/Requests.ts";
 import { Changes } from "../changes/Changes.ts";
 import { Engines } from "../engines/Engines.ts";
 import { History } from "../history/History.ts";
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { Machines } from "../machines/Machines.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -44,6 +46,7 @@ const inUse = (detail: string) => () => Effect.fail(new Rejected({ reason: "InUs
 
 export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const requests = yield* Requests;
   const history = yield* History;
   const changes = yield* Changes;
@@ -218,13 +221,13 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
     giveUp: (id) => orders.ask(id, { _tag: "GiveUp" }, endings.giveUp(id)),
     endStrays: (id) => orders.ask(id, { _tag: "EndStrays" }, endStrays(id)),
     endCall: Effect.fn("AgentRunner.endCall")(function* (id, callId) {
-      const { state, parent, startedBy } = yield* threads.get(id);
+      const { state, parent, startedBy } = yield* threads.meta(id);
       // One that rests is not woken for it, unless somebody waits for what it has to say in the end.
       const isAwaited =
         state === "running" ||
         parent !== null ||
         startedBy?.isAwaited === true ||
-        (yield* threads.questions(id)).length > 0;
+        (yield* ask(inbox.questions(id))).length > 0;
       yield* orders.ask(
         id,
         { _tag: "EndCall", callId, isAwaited },
@@ -236,13 +239,13 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
       );
     }),
     goOn: Effect.fn("AgentRunner.goOn")(function* (id, newId) {
-      if ((yield* threads.get(id)).state !== "running") {
+      if ((yield* threads.meta(id)).state !== "running") {
         yield* threads.goOn(id, newId);
       }
       yield* runs.wake(id);
     }, Effect.uninterruptible),
     compact: Effect.fn("AgentRunner.compactAnywhere")(function* (id, keep) {
-      yield* threads.get(id);
+      yield* threads.meta(id);
       yield* orders.ask(id, { _tag: "Compact", ...(keep === undefined ? {} : { keep }) }, Effect.void);
       // The one that has it still is at work there, and puts it in place after its next step.
       return (yield* sessions.isElsewhere(id)) || (yield* compact(id, keep));

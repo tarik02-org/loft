@@ -12,6 +12,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { askedFor, environment, outcomeIn, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { lastPosition } from "./support/threads.ts";
 
 // The whole way of an agent that sees a terminal and types into it, with programs as people have them. What becomes of
 // what is typed is in `drivenTerminals.test.ts`, and who may type in `levelsAsked.test.ts`.
@@ -143,7 +144,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent 
       const { id, begin, types, typesUntil, sees } = yield* workplace;
       yield* begin("while read -r word; do echo heard $word; done");
       yield* update(id, { level: "ask" });
-      const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(id);
       const request = yield* askedFor(id, type([{ text: "pears", key: "Enter" }]));
       expect(request.ask).toMatchObject({
         action: { kind: "command.type", detail: "while read -r word; do echo heard $word; done" },

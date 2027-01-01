@@ -28,6 +28,7 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { ofCredential, projectSays } from "./support/policies.ts";
 import { tablesWith } from "./support/tablesWith.ts";
+import { lastPosition } from "./support/threads.ts";
 import { use } from "./support/tools.ts";
 
 const VALUE = "shown-9f/Zx+81kQwErTy";
@@ -165,7 +166,7 @@ layer(
       const ref = yield* kept([zoneId]);
       const threads = yield* Threads;
       const place = { plugin: PluginId.make("chat"), key: "launches", name: "#launches in Slack" };
-      const before = (yield* threads.itemsAfter(id, 0)).at(-1)?.position ?? 0;
+      const before = yield* lastPosition(id);
       const text = call("show_credentials", { credentials: [{ name: ref }] });
       yield* threads.enqueue(id, { source: "user", text, place, via: { name: "Slack" } });
       yield* (yield* AgentRunner).wake(id);
@@ -212,7 +213,7 @@ layer(
     Effect.gen(function* () {
       const { id, projectId } = yield* inZone;
       const threads = yield* Threads;
-      const { id: other } = yield* threads.start({
+      const { id: other } = yield* threads.start("user", {
         place: { projectId },
         model: ModelId.make("demo/echo"),
         effort: null,

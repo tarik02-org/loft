@@ -13,6 +13,7 @@ import { Projects } from "../src/projects/Projects.ts";
 import { say, settled, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { lastPosition } from "./support/threads.ts";
 import {
   apply,
   forgetAll,
@@ -101,7 +102,7 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
       const fragment = reference ?? (yield* Effect.die(new Error("no place")));
       const before = yield* read(fragment);
       const fork = yield* (yield* Threads).fork(at.id);
-      const last = (yield* (yield* Threads).itemsAfter(at.id, 0)).at(-1)?.position ?? 0;
+      const last = yield* lastPosition(at.id);
       yield* editMessage(at.id, { position, message: { text: "use the first one", attachmentIds: [] } });
       yield* settled(at.id, last);
       const other = yield* read(fragment);
@@ -216,6 +217,33 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
         expect(isError).toBe(true);
         expect(text).toContain("There is no such thread");
       }
+    }).pipe(tidied),
+  );
+
+  it.effect("reads a whole message by loft:message/<thread>/<position> and sub-paths, within its zone only", () =>
+    Effect.gen(function* () {
+      const inside = yield* place;
+      const { parentId } = yield* (yield* Projects).get(inside.projectId);
+      const reader = yield* thread([], parentId);
+      const stranger = yield* place;
+      yield* say(inside.id, "never deploy on Fridays, says the client Acme");
+      const position = yield* positionOf(inside.id, "never deploy on Fridays, says the client Acme");
+      const byPosition = `loft:message/${inside.id}/${position}`;
+      const bySubpath = `${byPosition}/text`;
+      const wrapped = `[@quote](${byPosition})`;
+      const answers = {
+        plain: yield* textOf(reader, "read_mention", { link: byPosition }),
+        subpath: yield* textOf(reader, "read_mention", { link: bySubpath }),
+        wrapped: yield* textOf(reader, "read_mention", { link: wrapped }),
+        refused: yield* use(stranger, "read_mention", { link: byPosition }),
+      };
+
+      for (const text of [answers.plain, answers.subpath, answers.wrapped]) {
+        expect(text).toContain("never deploy on Fridays, says the client Acme");
+        expect(text).toContain(`At position ${position}`);
+      }
+      expect(answers.refused.isError).toBe(true);
+      expect(answers.refused.text).not.toContain("Acme");
     }).pipe(tidied),
   );
 });

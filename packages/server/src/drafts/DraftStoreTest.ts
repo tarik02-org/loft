@@ -2,17 +2,15 @@ import type { DraftId } from "@loft/domain/Draft";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 
-import { DraftStore } from "./DraftStore.ts";
-import type { StoredDraft } from "./DraftStore.ts";
+import type { DraftQueries, StoredDraft } from "./DraftsLive.ts";
 
 interface Row extends StoredDraft {
   readonly removedAt: number | undefined;
 }
 
-/** `DraftStore` in memory. Of a transaction that fails, what it was given stays, and nobody waits for another one. */
-export const DraftStoreTest = Layer.sync(DraftStore, () => {
+/** `DraftQueries` in memory. Of a transaction that fails, what it was given stays, and nobody waits for another one. */
+export const makeDraftStoreTest = (): DraftQueries => {
   const rows = new Map<DraftId, Row>();
   const shown = ({ id, kind, value, others, removedAt }: Row) => ({
     id,
@@ -26,7 +24,7 @@ export const DraftStoreTest = Layer.sync(DraftStore, () => {
     }
   };
 
-  return DraftStore.of({
+  return {
     all: Effect.sync(() => [...rows.values()].filter(({ removedAt }) => removedAt === undefined).map(shown)),
     locked: (ids) => Effect.sync(() => [...rows.values()].filter(({ id }) => ids.includes(id)).map(shown)),
     put: (draft) => Effect.sync(() => void rows.set(draft.id, { ...draft, removedAt: undefined })),
@@ -45,5 +43,5 @@ export const DraftStoreTest = Layer.sync(DraftStore, () => {
       Effect.map(Clock.currentTimeMillis, (now) => {
         forget(({ removedAt }) => removedAt !== undefined && removedAt < now - Duration.toMillis(after));
       }),
-  });
-});
+  };
+};

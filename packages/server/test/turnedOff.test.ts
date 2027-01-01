@@ -11,9 +11,10 @@ import { linkedComputer } from "./support/fakes/linkedComputer.ts";
 import { askedBy, environment, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { lastPosition } from "./support/threads.ts";
 
 const lastOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  return yield* lastPosition(id);
 });
 /** Its agent is to ask before it does anything on a whole computer. */
 const careful = Effect.fnUntraced(function* (...given: Parameters<typeof thread>) {

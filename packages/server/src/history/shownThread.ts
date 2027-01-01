@@ -4,15 +4,17 @@ import { ThreadSettings } from "@loft/domain/Settings";
 import { Thread } from "@loft/domain/Thread";
 import type { InsteadOf } from "@loft/domain/Thread";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { KeptInstead } from "./ThreadStore.ts";
 
-/** As it is shown, but for what is left out there if there is none. */
-export const ThreadRow = Schema.Struct({
-  ...Thread.fields,
+/** A thread's own columns, without the five subquery-derived fields (`forkedFrom`, `held`, `leftCalls`, `endedCalls`, `equipment`). */
+export type ThreadMeta = Omit<Thread, "forkedFrom" | "held" | "leftCalls" | "endedCalls" | "equipment">;
+
+export const ThreadMetaRow = Schema.Struct({
+  ...Struct.omit(Thread.fields, ["forkedFrom", "held", "leftCalls", "endedCalls", "equipment"]),
   context: Schema.NullOr(Schema.Int),
   cache: Schema.NullOr(Schema.Int),
-  held: Schema.Int,
   resumesAt: Schema.NullOr(Schema.Finite),
   wakesAt: Schema.NullOr(Schema.Finite),
   wakesCount: Schema.Int,
@@ -25,10 +27,17 @@ export const ThreadRow = Schema.Struct({
   isKeptOpen: Schema.Boolean,
   isQuiet: Schema.Boolean,
   profile: Schema.NullOr(Schema.Struct({ id: Schema.NullOr(ProfileId), name: Schema.String })),
+  insteadOf: Schema.NullOr(KeptInstead),
+});
+
+/** As it is shown, but for what is left out there if there is none. */
+export const ThreadRow = Schema.Struct({
+  ...ThreadMetaRow.fields,
+  forkedFrom: Thread.fields.forkedFrom,
+  held: Schema.Int,
   leftCalls: Schema.NullOr(Thread.fields.leftCalls.schema),
   endedCalls: Schema.NullOr(Thread.fields.endedCalls.schema),
   equipment: Schema.NullOr(Thread.fields.equipment.schema),
-  insteadOf: Schema.NullOr(KeptInstead),
 });
 
 const shownInstead = ({ choice: { model, engine, setup }, why, until }: KeptInstead): InsteadOf => ({
@@ -38,12 +47,12 @@ const shownInstead = ({ choice: { model, engine, setup }, why, until }: KeptInst
   why,
   until,
 });
-export const shownOf = ({
+
+export const metaOf = ({
   profile,
   speed = "normal",
   context,
   cache,
-  held,
   resumesAt,
   wakesAt,
   wakesCount,
@@ -55,18 +64,14 @@ export const shownOf = ({
   reopenedAt,
   isKeptOpen,
   isQuiet,
-  leftCalls,
-  endedCalls,
-  equipment,
   insteadOf,
   ...thread
-}: typeof ThreadRow.Type): Thread => ({
+}: typeof ThreadMetaRow.Type): ThreadMeta => ({
   ...thread,
   ...(profile === null ? {} : { profile }),
   ...(speed === "normal" ? {} : { speed }),
   ...(context === null ? {} : { context }),
   ...(cache === null ? {} : { cache }),
-  ...(held === 0 ? {} : { held }),
   ...(resumesAt === null ? {} : { resumesAt }),
   ...(wakesAt === null ? {} : { wakesAt, wakesCount }),
   ...(queuedAt === null ? {} : { queuedAt }),
@@ -76,8 +81,21 @@ export const shownOf = ({
   ...(reopenedAt === null ? {} : { reopenedAt }),
   ...(isKeptOpen ? { isKeptOpen } : {}),
   ...(isQuiet ? { isQuiet } : {}),
+  ...(insteadOf === null ? {} : { insteadOf: shownInstead(insteadOf) }),
+});
+
+export const shownOf = ({
+  forkedFrom,
+  held,
+  leftCalls,
+  endedCalls,
+  equipment,
+  ...row
+}: typeof ThreadRow.Type): Thread => ({
+  ...metaOf(row),
+  forkedFrom,
+  ...(held === 0 ? {} : { held }),
   ...(leftCalls === null ? {} : { leftCalls }),
   ...(endedCalls === null ? {} : { endedCalls }),
   ...(equipment === null ? {} : { equipment }),
-  ...(insteadOf === null ? {} : { insteadOf: shownInstead(insteadOf) }),
 });

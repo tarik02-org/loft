@@ -46,6 +46,7 @@
     "./Trouble": "./src/trouble/Trouble.tsx",
     "./missingPart": "./src/trouble/missingPart.ts",
     "./troubleDetails": "./src/trouble/troubleDetails.ts",
+    "./ansi": "./src/text/ansi.tsx",
     "./anchor": "./src/scroll/anchor.ts",
     "./Fold": "./src/motion/Fold.tsx",
     "./FoldChevron": "./src/motion/FoldChevron.tsx",

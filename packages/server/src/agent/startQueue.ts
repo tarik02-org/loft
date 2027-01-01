@@ -10,7 +10,7 @@ import * as Stream from "effect/Stream";
 
 import { Access } from "../access/Access.ts";
 import { Changes } from "../changes/Changes.ts";
-import type { QueuedThread } from "../history/ThreadStore.ts";
+import type { QueuedThread, ThreadMeta } from "../history/ThreadStore.ts";
 import { makeReadable } from "../threads/readable.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -52,7 +52,7 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
 
   /** Whoever asked hears of it first: a server that stops in between finds the thread still waiting. */
   const drop = Effect.fnUntraced(function* (
-    thread: Thread.Thread,
+    thread: ThreadMeta,
     report: Pick<Thread.ReportItem, "state" | "text">,
     why?: string,
   ) {
@@ -62,7 +62,7 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
 
   /** Why one may not begin any more, by what is said now. */
   const refusalOf = Effect.fnUntraced(function* ({ projectId, askedBy, callId, by }: QueuedThread) {
-    const asker = askedBy === null ? undefined : Option.getOrUndefined(yield* Effect.option(threads.get(askedBy)));
+    const asker = askedBy === null ? undefined : Option.getOrUndefined(yield* Effect.option(threads.meta(askedBy)));
     if (asker === undefined) {
       return DELETED;
     }
@@ -72,8 +72,11 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
     if (place === undefined) {
       return OUT_OF_REACH;
     }
-    const refused = yield* access.refusalOf(call, { kind: by, target: place.name, detail: "" });
-    return refused === undefined ? undefined : forbidden(refused);
+    const { refusal } = yield* access.evaluate(call, {
+      _tag: "Action",
+      action: { kind: by, target: place.name, detail: "" },
+    });
+    return refusal === undefined ? undefined : forbidden(refusal);
   });
 
   /** Whether there was a place for it. */
@@ -97,7 +100,7 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
     if (begun === true) {
       yield* wake(id);
     } else if (begun !== false) {
-      const thread = Option.getOrUndefined(yield* Effect.option(threads.get(id)));
+      const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
       yield* thread === undefined
         ? Effect.void
         : drop(thread, { state: "failed", text: `It did not begin. ${begun.toAgent}` }, begun.toPerson);
@@ -155,7 +158,7 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
   return {
     /** Answers whether it waited for its turn: then it never begins by itself, and there is no more to stop. */
     stop: Effect.fnUntraced(function* (id: Thread.ThreadId) {
-      const thread = Option.getOrUndefined(yield* Effect.option(threads.get(id)));
+      const thread = Option.getOrUndefined(yield* Effect.option(threads.meta(id)));
       return (
         thread?.queuedAt !== undefined &&
         (yield* drop(thread, { state: "stopped", text: "It was stopped before it began." }))

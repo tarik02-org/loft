@@ -19,9 +19,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { Engines } from "../engines/Engines.ts";
 import { makeContextSize } from "../history/contextSize.ts";
 import { History } from "../history/History.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Stopping } from "../site/Stopping.ts";
-import { RestHooks } from "../threads/RestHooks.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
 import { AgentSessions } from "./AgentSessions.ts";
@@ -51,7 +51,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
   const sql = yield* SqlClient.SqlClient;
   const engines = yield* Engines;
   const events = yield* ThreadEvents;
-  const hooks = yield* RestHooks;
+  const hooks = (yield* PluginRegistry).restHooks;
   const projects = yield* Projects;
   const sessions = yield* AgentSessions;
   const threads = yield* Threads;
@@ -112,7 +112,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
     const timeLeft = Effect.map(Clock.currentTimeMillis, (now) => keptUntil - now);
     const isAsItWas = Effect.map(endOf(id), (now) => now === end);
     const doing = Effect.gen(function* () {
-      const now = yield* threads.get(id);
+      const now = yield* threads.meta(id);
       if (isStopping()) {
         return "this server stops";
       }
@@ -165,7 +165,7 @@ export const makeResting = Effect.fn("makeResting")(function* (options: {
         return;
       }
       // What its model said last is kept from then on, and the agent comes to its end a moment later. The next look has it.
-      if (left !== undefined && (yield* threads.get(id)).state !== "idle") {
+      if (left !== undefined && (yield* threads.meta(id)).state !== "idle") {
         return;
       }
       const last = yield* lastOf(id, left);

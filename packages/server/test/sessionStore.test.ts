@@ -9,8 +9,7 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, it } from "@effect/vitest";
 
-import { ContextStore } from "../src/context/ContextStore.ts";
-import { ContextStoreLive } from "../src/context/ContextStoreLive.ts";
+import { makeContextQueries } from "../src/context/ContextsLive.ts";
 import { LOFT } from "../src/context/part.ts";
 import { makeBranchStore } from "../src/history/BranchStoreLive.ts";
 import { SessionStore } from "../src/history/SessionStore.ts";
@@ -23,10 +22,7 @@ import { forFile } from "./support/forFile.ts";
 // Without a server, which would forget these sessions.
 const database = await forFile(
   Layer.build(
-    Layer.provideMerge(
-      Layer.merge(SessionStoreLive, ContextStoreLive),
-      Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, MigratedDatabase),
-    ),
+    Layer.provideMerge(SessionStoreLive, Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, MigratedDatabase)),
   ),
 );
 
@@ -66,7 +62,7 @@ it.live(
       const seen = yield* Effect.provideContext(
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
-          const store = yield* ContextStore;
+          const store = yield* makeContextQueries();
           const id = yield* (yield* SessionStore).addAside(ENGINE);
           yield* store.tell(id, { told: [part("loft/a"), part("loft/b")], leftOut: [], gone: [] });
           const whole = (yield* store.shown(id, 0)).map((one) => one.id);

@@ -22,7 +22,7 @@ export const makeCompaction = Effect.fn("makeCompaction")(function* ({ prepare }
   const liveThreads = yield* LiveThreads;
 
   return Effect.fn("AgentRunner.compact")(function* (id: Thread.ThreadId, keep?: string) {
-    yield* threads.get(id);
+    yield* threads.meta(id);
     const stops = yield* sessions.stops(id);
     const before = stops();
     /** Then there is nothing to say of it: they know. */
@@ -61,7 +61,7 @@ export const makeCompaction = Effect.fn("makeCompaction")(function* ({ prepare }
     return (
       isStopped() ||
       since.some(({ content }) => content._tag === "Compaction") ||
-      (yield* threads.get(id)).state === "running"
+      (yield* threads.meta(id)).state === "running"
     );
   }, Effect.scoped);
 });

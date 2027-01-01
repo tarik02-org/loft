@@ -18,7 +18,7 @@ import type { EnvironmentInMemory, MachineInMemory } from "../environments/Machi
 import type { MachineWait } from "../environments/MachineStore.ts";
 import type { MakingRoom } from "../environments/MakingRoom.ts";
 import type { AttachmentCall, Held, StoredAttachment } from "../files/AttachmentStore.ts";
-import type { FileRow } from "../files/StoredFileStore.ts";
+import type { FileRow } from "../files/StoredFilesLive.ts";
 import type { StoredFileId } from "../files/StoredFiles.ts";
 import type { UploadRow } from "../files/UploadStore.ts";
 import { RUN_HELD, StorageStore } from "./StorageStore.ts";

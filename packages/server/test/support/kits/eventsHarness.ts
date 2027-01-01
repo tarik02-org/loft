@@ -17,6 +17,7 @@ import { makeServers } from "../fakes/McpServersTest.ts";
 import { makeEventTracker } from "../fakes/mcpTracker.ts";
 import { configure } from "../saidSettings.ts";
 import { EVERYTHING, projectSays } from "../policies.ts";
+import { itemsOf } from "../threads.ts";
 
 /** What a thread was woken with, a list for each message. */
 const wakesIn = (items: ReadonlyArray<Thread.Item>) =>
@@ -81,7 +82,7 @@ export const makeEvents = Effect.gen(function* () {
     const threads = yield* Threads;
     return yield* waitForSome("the thread to be woken, and at rest again")(
       Effect.gen(function* () {
-        const items = yield* threads.itemsAfter(id, 0);
+        const items = yield* itemsOf(id);
         const { state } = yield* threads.get(id);
         const isDone = state === "idle" && items.at(-1)?.content._tag === "Assistant";
         return isDone && isEnough(wakesIn(items)) ? wakesIn(items) : undefined;

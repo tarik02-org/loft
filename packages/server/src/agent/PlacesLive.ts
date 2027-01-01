@@ -5,6 +5,7 @@ import * as Tool from "@loft/engine/Tool";
 import type { Environment, EnvironmentUnavailable } from "@loft/domain/Environment";
 import type * as Thread from "@loft/domain/Thread";
 import { HOME, MAX_FILE_SIZE, WORKSPACE } from "@loft/domain/WorkspaceFile";
+import * as TerminalText from "@loft/utils/TerminalText";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -143,7 +144,7 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
       gives: yield* machines.gives(environment),
       begun,
       run: Effect.fnUntraced(function* (command, { callId, output, resumes }) {
-        const thread = yield* Effect.orDie(threads.get(threadId));
+        const thread = yield* Effect.orDie(threads.meta(threadId));
         const alreadyBegun = yield* begun(callId);
         // One that goes on is where it was, whatever became of the folder since.
         const cwd = command.cwd !== undefined ? meant(command.cwd) : alreadyBegun ? undefined : yield* start;
@@ -305,15 +306,16 @@ export const makePlaces = Effect.fn("makePlaces")(function* () {
           shell.run({ projectId, command, cwd: folder, timeout, env: given.env }),
           ({ message }) => Tool.failed(maskText(hidden, message)),
         );
-        const printed = maskText(hidden, ended.output);
-        output(printed);
-        return { output: printed, exitCode: ended.exitCode };
+        const plain = TerminalText.make(undefined, "pipe");
+        const printed = plain.push(new TextEncoder().encode(maskText(hidden, ended.output))) + plain.end();
+        output(printed, undefined, plain.colors);
+        return { output: printed, exitCode: ended.exitCode, ...plain.colors() };
       }),
     };
   };
 
   const named: Places["Service"]["named"] = Effect.fnUntraced(function* (threadId, at, isEnvironment = false) {
-    const thread = yield* Effect.orDie(threads.get(threadId));
+    const thread = yield* Effect.orDie(threads.meta(threadId));
     const equipped = yield* Effect.orDie(projects.equipped(thread.projectId, threadId));
     const { environments: attached } = equipped;
     if (!isEnvironment && (at === WORKSPACE || (at === undefined && attached.length === 0))) {

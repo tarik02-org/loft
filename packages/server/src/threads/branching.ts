@@ -28,7 +28,7 @@ export const makeBranching = Effect.gen(function* () {
   const projects = yield* Projects;
   const engines = yield* Engines;
   const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, turn } = yield* makeOneThread;
+  const { get, meta, turn } = yield* makeOneThread;
   const { checkThread } = yield* makeModelChoice;
   const { post } = yield* makePosting;
   const { giveUpStrays } = yield* makeMissed;
@@ -39,7 +39,10 @@ export const makeBranching = Effect.gen(function* () {
   });
 
   /** A fork ends with what was chosen, and with the results of the calls that are open there. */
-  const forkPlace = Effect.fnUntraced(function* (thread: Thread.Thread, position: number | undefined) {
+  const forkPlace = Effect.fnUntraced(function* (
+    thread: Pick<Thread.Thread, "id" | "state">,
+    position: number | undefined,
+  ) {
     const spoken = yield* history.spokenAt(thread.id, position ?? Number.MAX_SAFE_INTEGER);
     if (position !== undefined) {
       yield* itemAt(thread.id, position);
@@ -62,7 +65,7 @@ export const makeBranching = Effect.gen(function* () {
   });
 
   const mustRest = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-    if ((yield* Effect.orDie(get(id))).state === "running") {
+    if ((yield* Effect.orDie(meta(id))).state === "running") {
       return yield* new Rejected({ reason: "InUse", detail: "The agent is still at work. Stop it first." });
     }
     return undefined;
@@ -77,7 +80,7 @@ export const makeBranching = Effect.gen(function* () {
     fork: Effect.fn("Threads.fork")(function* (id, position, newId) {
       // Another version may be chosen meanwhile, which goes on from somewhere else.
       yield* turn(id);
-      const from = yield* get(id);
+      const from = yield* meta(id);
       const at = yield* forkPlace(from, position);
       const title = forkedTitle(from.title, new Set(yield* ask(store.titles(from.projectId))));
       const created = yield* ask(store.addBeside(id, title, newId));
@@ -91,7 +94,7 @@ export const makeBranching = Effect.gen(function* () {
       return yield* Effect.orDie(get(created));
     }, transaction),
     edit: Effect.fn("Threads.edit")(function* (id, { position, message }, key) {
-      yield* get(id);
+      yield* meta(id);
       return yield* transaction(
         Effect.gen(function* () {
           yield* turn(id);
@@ -102,7 +105,7 @@ export const makeBranching = Effect.gen(function* () {
           if (content._tag !== "User" || writerOf(content) !== "person") {
             return yield* new NotFound({ entity: "Message", id: String(position) });
           }
-          const thread = yield* get(id);
+          const thread = yield* meta(id);
           yield* checkThread(thread);
           const engine = yield* engineOf(thread).pipe(
             Effect.provideService(Engines, engines),
@@ -135,7 +138,7 @@ export const makeBranching = Effect.gen(function* () {
       );
     }),
     choose: Effect.fn("Threads.choose")(function* (id, branchId) {
-      yield* get(id);
+      yield* meta(id);
       return yield* transaction(
         Effect.gen(function* () {
           yield* turn(id);
@@ -150,7 +153,7 @@ export const makeBranching = Effect.gen(function* () {
       );
     }),
     goOnFromWhole: Effect.fn("Threads.goOnFromWhole")(function* (id) {
-      yield* get(id);
+      yield* meta(id);
       yield* turn(id);
       const { position = 0, lastResult } = (yield* history.spokenAt(id, Number.MAX_SAFE_INTEGER)) ?? {};
       const since = yield* history.itemsAfter(id, Math.max(position, lastResult ?? 0));
@@ -165,7 +168,7 @@ export const makeBranching = Effect.gen(function* () {
       yield* tell(id);
     }, transaction),
     versions: Effect.fn("Threads.versions")(function* (id) {
-      yield* get(id);
+      yield* meta(id);
       return yield* history.versions(id);
     }),
   } satisfies Pick<Threads["Service"], "fork" | "edit" | "choose" | "goOnFromWhole" | "versions">;

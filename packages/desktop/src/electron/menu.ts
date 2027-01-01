@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import { EDITS } from "@loft/domain/Shell";
 import type { ShellChosen, ShellEdit, ShellMenu } from "@loft/domain/Shell";
 import { BrowserWindow, clipboard, Menu, WebContentsView } from "electron";
-import type { BaseWindow, ContextMenuParams, MenuItemConstructorOptions, WebContents } from "electron";
+import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from "electron";
 
 const isMac = process.platform === "darwin";
 
@@ -12,7 +12,7 @@ interface MenuEntries {
   readonly reload: (contents: WebContents, isAnew: boolean) => void;
 }
 
-const contentsOf = (window: BaseWindow | undefined): WebContents | undefined => {
+const contentsOf = (window: Electron.BaseWindow | undefined): WebContents | undefined => {
   if (window === undefined || window.isDestroyed()) {
     return undefined;
   }
@@ -23,8 +23,8 @@ const contentsOf = (window: BaseWindow | undefined): WebContents | undefined => 
 };
 
 /** The page has each key first, and the menu those that it leaves alone. */
-export function makeMenu({ openPage, openLicenses, reload }: MenuEntries): Menu {
-  const reloadIn = (window: BaseWindow | undefined, isAnew: boolean) => {
+export function makeMenu({ openPage, openLicenses, reload }: MenuEntries): Electron.Menu {
+  const reloadIn = (window: Electron.BaseWindow | undefined, isAnew: boolean) => {
     const contents = contentsOf(window);
     if (contents !== undefined) {
       reload(contents, isAnew);
@@ -111,7 +111,7 @@ export function makeMenu({ openPage, openLicenses, reload }: MenuEntries): Menu 
  * Opens the menu with Alt alone, where the system shows none for a window without a frame. A Mac has it at the top of
  * the screen.
  */
-export function openMenuWithAlt(window: BaseWindow, webContents: WebContents): void {
+export function openMenuWithAlt(window: Electron.BaseWindow, webContents: WebContents): void {
   if (isMac) {
     return;
   }

@@ -47,7 +47,7 @@ export const makeResumes = Effect.fn("makeResumes")(function* () {
       return undefined;
     }
     return yield* threads.goOn(id).pipe(
-      Effect.andThen(threads.get(id)),
+      Effect.andThen(threads.meta(id)),
       // Who snoozed it until then wants to see it work.
       Effect.flatMap(({ projectId }) => projects.reopen(projectId)),
       Effect.as(id),
@@ -73,7 +73,7 @@ export const makeResumes = Effect.fn("makeResumes")(function* () {
     set: Effect.fn("Resumes.set")(
       function* (id) {
         yield* ask(store.takePositions(id, 0));
-        const { parent, state } = yield* threads.get(id);
+        const { parent, state } = yield* threads.meta(id);
         if (parent !== null) {
           return yield* new Rejected({
             reason: "Invalid",

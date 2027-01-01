@@ -77,10 +77,8 @@ export const whileUnsure = (stand: Stand | undefined): Stand | undefined =>
 /** What the sign says to whoever points at it. */
 export function standWords(stand: Stand, now: number): string {
   const { state, mark, awaited = [], listening, isBack = false } = stand;
-  if (isFailedWorking(stand)) {
-    return state === "needsYou"
-      ? "Needs you: the last turn failed, subagent still working"
-      : "The last turn failed, subagent still working";
+  if (state === "needsYou" && isFailedWorking(stand)) {
+    return "Needs you: the last turn failed, subagent still working";
   }
   switch (state) {
     case "needsYou":

@@ -11,6 +11,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { EnvironmentProviders } from "./EnvironmentProviders.ts";
+import { sandboxPrograms } from "./paths.ts";
 import { MachineClosed } from "./failures.ts";
 import { runInside } from "./inside.ts";
 import type { Inside } from "./inside.ts";
@@ -54,8 +55,7 @@ export const makeDaemons = Effect.fn("makeDaemons")(function* () {
     const { bytes, hash } = yield* daemonFor(described.text);
     // Images may leave it unsaid, and then programs do not know where to keep things.
     const home = said.text === "" ? "/root" : said.text;
-    // Not in `~/.cache`, which people and agents clear to have room.
-    const folder = `${home}/.local/share/loft`;
+    const folder = sandboxPrograms(home);
     const file = `${folder}/pi-env-${hash}`;
     // `env` has a shell run what is no program, so an empty file ends well and prints nothing.
     const tried = yield* ask(["env", `HOME=${home}`, file, "paths"]);

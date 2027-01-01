@@ -13,7 +13,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Instances } from "../equipment/Instances.ts";
-import { ToolSets } from "./ToolSets.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { instanceOf } from "./instance.ts";
 import { moreAccess, nameTaken, ownName, problemOf, TURNED_OFF } from "./problem.ts";
 import { McpRegistry, McpSeen } from "./McpRegistry.ts";
@@ -44,7 +44,7 @@ export const makeMcpTools = Effect.fn("makeMcpTools")(function* () {
   const registry = yield* McpRegistry;
   const servers = yield* McpServers;
   const catalog = yield* Catalog;
-  const toolSets = yield* ToolSets;
+  const toolSets = (yield* PluginRegistry).toolSets;
 
   const all = new Map<string, Known>();
   const learn = (server: McpServer, more: Known) => {

@@ -237,7 +237,7 @@ export const makePluginPasswords = Effect.fn("makePluginPasswords")(function* ()
       if (place === undefined && storeOf(ref) !== OWN_STORE) {
         return yield* Tool.failed(`Loft may only read ${ref}. The person can allow more in Connections → Passwords.`);
       }
-      if (yield* access.isDenied(call, { ref, use })) {
+      if ((yield* access.evaluate(call, { _tag: "Key", ref, use })).word === "never") {
         return yield* Tool.failed(`The person's settings do not allow ${ref} to be used on pages. Go on without it.`);
       }
       const write = Effect.fnUntraced(function* (username: string, password: Redacted.Redacted) {

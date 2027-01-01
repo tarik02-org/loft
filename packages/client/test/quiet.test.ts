@@ -142,6 +142,17 @@ it("keeps its line for a turn that nothing in sight has woken, or that failed, a
   expect(rowsOf([asked(told(3, "a")), failed])).toEqual(["watch them", "I do", "plugin a: 1", "error"]);
 });
 
+it("opens a cached quiet turn with the current folds when its wake-up leaves the loaded history", () => {
+  const turn = looked(4);
+  const draw = makeTimeline();
+  const news = draw(inputOf([asked(told(3, "a")), turn])).at(-1);
+  expect(news).toMatchObject({ kind: "news", holds: ["3", "fold:4:end", "c4"] });
+
+  const open = inputOf([turn], "fold:4:end");
+  expect(draw(open)).toEqual(timelineRows(open));
+  expect(draw(inputOf([turn])).map(({ id }) => id)).toEqual(["fold:4:end"]);
+});
+
 it("stands apart where nobody knows what an item is about", () => {
   showNewsOf([]);
   expect(newsOf(PULL.make({ pull: "a", comments: 1 }))).toBeUndefined();

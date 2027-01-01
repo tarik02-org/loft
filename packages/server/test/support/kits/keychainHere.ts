@@ -19,7 +19,7 @@ import { SiteHere } from "./siteHere.ts";
 export const makeKeychainHere = Effect.gen(function* () {
   const access = yield* makeAccessHere();
   const context = yield* Layer.build(
-    Layer.effect(GivenCredentials, makeGivenCredentials()).pipe(
+    Layer.effect(GivenCredentials, makeGivenCredentials(access.given)).pipe(
       Layer.provideMerge(credentialsHere({ zones: access.zones })),
       Layer.provideMerge(
         Layer.mergeAll(

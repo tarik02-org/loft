@@ -20,7 +20,7 @@ import { useSandboxFilter, WITH_UPDATE } from "#/components/environments/sandbox
 import { useShownSandboxes } from "#/components/environments/useSandboxes.ts";
 import { toSettings, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { ReleaseNotes } from "#/components/settings/ReleaseNotes.tsx";
-import { DoneButton } from "#/components/projects/ProjectTree.tsx";
+import { DoneButton } from "#/components/projects/ProjectRows.tsx";
 import { noteStarted } from "#/connection/mayReload.ts";
 
 /** Of the buttons that take the place of each other, and of how far it is: else the words beside them would break anew. */

@@ -1,6 +1,7 @@
+import { ansiReader } from "@loft/ui/ansi";
+import type { Run } from "@loft/ui/ansi";
+
 import { GITLAB_AFTERWARDS } from "../contract/jobLog.ts";
-import { ansiReader } from "./ansi.ts";
-import type { Run } from "./ansi.ts";
 
 export interface LogRow {
   readonly at: number;

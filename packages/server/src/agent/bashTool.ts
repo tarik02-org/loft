@@ -14,6 +14,15 @@ import { endKept } from "./endKept.ts";
 import type { Place } from "./Places.ts";
 import type { makeThreadCredentials } from "./threadCredentials.ts";
 
+/** The notice before a long answer has no style of its own. */
+function colorsOf({ sgr }: Pick<CommandEnd, "sgr">, whole: string, kept: string) {
+  if (!sgr || whole === kept) {
+    return {};
+  }
+  const prefix = kept.indexOf("\n") + 1;
+  return { sgr: sgr.map(([at, code]) => [Math.max(prefix, at - whole.length + kept.length), code] as const) };
+}
+
 /** How many commands of a thread may run at the same time. */
 const COMMANDS_AT_ONCE = 16;
 
@@ -88,7 +97,7 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
       silent: Schema.optionalKey(
         Schema.Boolean.annotate({
           description:
-            "Whether it is meant to print nothing for long, such as a server or a watcher: you are not told of that then",
+            "If true, you are not told when it prints nothing for long. A silent background server lets an idle sandbox sleep even behind a portal. Without `silent`, it keeps the sandbox awake up to the command limit",
         }),
       ),
       credentials: Schema.optionalKey(
@@ -155,11 +164,14 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
         ),
         Effect.catchTag("ToolFailure", (failure) =>
           Effect.flatMap(endKept(failure.message, call, keep), (message) =>
-            Effect.fail(new Tool.ToolFailure({ message, ...factsOf(failure) })),
+            Effect.fail(
+              new Tool.ToolFailure({ message, ...factsOf(failure), ...colorsOf(failure, failure.message, message) }),
+            ),
           ),
         ),
       );
-      return yield* commandAnswer({ ...end, output: yield* endKept(end.output, call, keep) }, call);
+      const output = yield* endKept(end.output, call, keep);
+      return yield* commandAnswer({ ...end, output, ...colorsOf(end, end.output, output) }, call);
     }),
   });
 });

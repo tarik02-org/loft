@@ -134,10 +134,12 @@ it.live("hides whole secrets before cutting a direct answer or failure, but lets
 it.live("keeps what's behind a direct answer outside it after hiding a token", () =>
   Effect.gen(function* () {
     const body = `found ghp_${"x".repeat(36)}`;
+    const range = { start: 0, end: body.length };
     const direct = limited(
-      toolOf(() => Effect.succeed({ text: `${body}\nExit code 0`, answer: { start: 0, end: body.length } })),
+      toolOf(() => Effect.succeed({ text: `${body}\nExit code 0`, answer: range, sgr: [[6, "31"]] })),
     );
     const output = Tool.outputOf(yield* direct.run({}, call));
     expect(answerIn(output.text, output)).toBe("found ***");
+    expect(output.sgr).toBeUndefined();
   }),
 );

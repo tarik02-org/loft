@@ -27,6 +27,7 @@ import { lettingOut } from "./support/lettingOut.ts";
 import { askedFor, quiet, say, thread } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart, stopServer } from "./support/loft/loftTest.ts";
 import { call, resultOf, texts } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 
 /** The way of plugins into threads. */
 const door = lettingOut([], ThreadsOfPlugins);
@@ -51,15 +52,15 @@ const asked = Effect.fnUntraced(function* (id: ThreadId) {
 const answered = (id: ThreadId) =>
   Effect.gen(function* () {
     const threads = yield* Threads;
-    const last = (yield* threads.itemsAfter(id, 0)).at(-1)?.content;
+    const last = (yield* itemsOf(id)).at(-1)?.content;
     const { state } = yield* threads.get(id);
     return state === "idle" && last?._tag === "Assistant" && last.toolCalls.length === 0 ? last.text : undefined;
   }).pipe(waitUntil(`an answer in thread ${id}`, (text) => text !== undefined));
 /** Waits until what came has woken the agent, and it has answered. */
 const woken = Effect.fnUntraced(function* (id: ThreadId) {
-  yield* (yield* Threads)
-    .itemsAfter(id, 0)
-    .pipe(waitUntil(`thread ${id} to be woken`, (items) => items.some(({ content }) => content._tag === "Wake")));
+  yield* itemsOf(id).pipe(
+    waitUntil(`thread ${id} to be woken`, (items) => items.some(({ content }) => content._tag === "Wake")),
+  );
   yield* answered(id);
 });
 const NOTES = PluginId.make("notes");
@@ -72,9 +73,7 @@ const add = (
 const note = (id: ThreadId, text: string, options?: Parameters<typeof add>[3]) =>
   add(id, text, NOTE.make({ text }), options);
 const kinds = Effect.fnUntraced(function* (id: ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).map(({ content }) =>
-    content._tag === "Plugin" ? content.text : content._tag,
-  );
+  return (yield* itemsOf(id)).map(({ content }) => (content._tag === "Plugin" ? content.text : content._tag));
 });
 /** All that the agent was ever given, as its messages. */
 const known = Effect.fnUntraced(function* (id: ThreadId) {
@@ -224,7 +223,7 @@ layer(LoftThatStops({ plugins: INSTALLED }), { excludeTestServices: true, timeou
       const { id, early } = yield* onServer(
         Effect.gen(function* () {
           const threads = yield* Threads;
-          const { id: created } = yield* threads.start({
+          const { id: created } = yield* threads.start("user", {
             place: { parentId: null, environmentIds: [] },
             engine: EngineId.make("simple"),
             model: ModelId.make("simple/echo"),
@@ -283,7 +282,7 @@ layer(LoftThatStops({ plugins: INSTALLED }), { excludeTestServices: true, timeou
         yield* plugins.turn(simple, true);
         yield* note(id, "twelve");
         const again = yield* known(id);
-        const handovers = (yield* threads.itemsAfter(id, 0)).flatMap(({ content }) =>
+        const handovers = (yield* itemsOf(id)).flatMap(({ content }) =>
           content._tag === "Handover" ? [content.because] : [],
         );
         const seen = { other, again, handovers, agents: [before.agents, after.agents] };
@@ -314,9 +313,7 @@ layer(LoftThatStops({ plugins: INSTALLED }), { excludeTestServices: true, timeou
         const before = yield* plugins.data(NOTES);
         yield* plugins.erase(NOTES);
         const after = yield* plugins.data(NOTES);
-        const items = (yield* (yield* Threads).itemsAfter(id, 0)).flatMap(({ content }) =>
-          content._tag === "Plugin" ? [content] : [],
-        );
+        const items = (yield* itemsOf(id)).flatMap(({ content }) => (content._tag === "Plugin" ? [content] : []));
         const views = yield* sql<{ key: string }>`SELECT key FROM views WHERE key IN ('notes/wide', 'other')`;
         // On again, it begins anew.
         yield* plugins.turn(NOTES, true);

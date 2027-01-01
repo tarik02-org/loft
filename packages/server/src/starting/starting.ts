@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import { imageModelsFor } from "@loft/domain/imageModels";
 import { choosable, isWithin } from "@loft/domain/Level";
 import type { Level } from "@loft/domain/Level";
@@ -14,10 +15,10 @@ import * as Schema from "effect/Schema";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Engines } from "../engines/Engines.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { ImageModels } from "../images/ImageModels.ts";
 import { Profiles } from "../profiles/Profiles.ts";
 import { Projects } from "../projects/Projects.ts";
-import { Threads } from "../threads/Threads.ts";
 import { optionsText } from "./optionsText.ts";
 import { choicesIn, imageMaker, modelsIn, placeOf } from "./StartOptions.ts";
 import type { StartOptions } from "./StartOptions.ts";
@@ -84,7 +85,7 @@ export const makeStarting = Effect.gen(function* () {
   const images = yield* ImageModels;
   const profiles = yield* Profiles;
   const projects = yield* Projects;
-  const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
 
   const offersIn = Effect.fnUntraced(function* (
     settings: Resolved,
@@ -133,7 +134,7 @@ export const makeStarting = Effect.gen(function* () {
         );
       }
       const now = yield* Clock.currentTimeMillis;
-      const atLimit = (yield* threads.list).flatMap(({ insteadOf }) =>
+      const atLimit = (yield* ask(threadStore.list)).flatMap(({ insteadOf }) =>
         insteadOf === undefined || insteadOf.until <= now ? [] : [insteadOf],
       );
       return modelsIn(offers, models, atLimit, imageModels);

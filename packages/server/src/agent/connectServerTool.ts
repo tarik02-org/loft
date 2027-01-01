@@ -27,7 +27,7 @@ import { describe } from "../mcp/offer.ts";
 import { problemOf } from "../mcp/problem.ts";
 import { seenOf } from "../mcp/seen.ts";
 import type { ThreadServer } from "../mcp/ThreadServerStore.ts";
-import { ToolSets } from "../mcp/ToolSets.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { environmentMeant } from "../projects/environmentMeant.ts";
 import { Projects } from "../projects/Projects.ts";
 import { asServer } from "./ownServers.ts";
@@ -109,7 +109,7 @@ export const makeConnectServerTool = Effect.fn("makeConnectServerTool")(function
   const keeper = yield* makeMcpKeeper();
   const { named } = yield* Places;
   const projects = yield* Projects;
-  const toolSets = yield* ToolSets;
+  const toolSets = (yield* PluginRegistry).toolSets;
   const digest = yield* Digest.Digest;
 
   const checkName = Effect.fnUntraced(function* (name: string, isForProject: boolean) {

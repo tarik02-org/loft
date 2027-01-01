@@ -22,6 +22,7 @@ import { startOutside } from "./support/kits/mcpServer.ts";
 import { environment, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
+import { itemsOf } from "./support/threads.ts";
 import { makeVirtualClock } from "./support/virtualClock.ts";
 
 const time = makeVirtualClock({ round: "10 seconds", patience: "30 seconds" });
@@ -91,13 +92,13 @@ const watching = Effect.fnUntraced(function* (host: Host) {
   };
 });
 const newsIn = Effect.fnUntraced(function* (id: ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).filter(({ content }) => content._tag === "Plugin").length;
+  return (yield* itemsOf(id)).filter(({ content }) => content._tag === "Plugin").length;
 });
 
 /** The agent was woken by news and works in real time, so it may be done before those minutes are, or after them. */
 const answeredNews = Effect.fnUntraced(function* (id: ThreadId) {
   const threads = yield* Threads;
-  yield* Effect.all({ now: threads.get(id), items: threads.itemsAfter(id, 0) }).pipe(
+  yield* Effect.all({ now: threads.get(id), items: itemsOf(id) }).pipe(
     waitUntil(`an answer to the news in thread ${id}`, ({ now, items }) => {
       const tags = items.map(({ content }) => content._tag);
       return now.state !== "running" && tags.includes("Plugin") && tags.at(-1) === "Assistant";

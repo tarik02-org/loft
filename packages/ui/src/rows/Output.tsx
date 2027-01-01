@@ -1,3 +1,4 @@
+import type { ToolFacts } from "@loft/domain/ToolFacts";
 import type { ToolCall } from "@loft/domain/Thread";
 import { useLayoutEffect, useRef } from "react";
 
@@ -8,11 +9,13 @@ const FOLLOW_SLACK = 8;
 /** Output that stays at its end while more comes, until it is scrolled up. */
 export function Output({
   text,
+  sgr,
   of: {
     arguments: { at, cwd },
   },
 }: {
   readonly text: string;
+  readonly sgr?: ToolFacts["sgr"];
   readonly of: ToolCall;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -35,6 +38,7 @@ export function Output({
     >
       <PrintedText
         text={text}
+        sgr={sgr}
         {...(typeof at === "string" ? { at } : {})}
         {...(typeof cwd === "string" ? { from: cwd } : {})}
       />

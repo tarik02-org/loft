@@ -39,12 +39,12 @@ import { alone, pageOf } from "#/components/settings/pages.ts";
 import { ALL_SETTINGS } from "#/components/frame/SettingsLink.tsx";
 import { Holding } from "#/components/phone/Holding.tsx";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
-import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
+import { useNewProject } from "#/components/projects/useNewProject.ts";
 import { PLACE } from "#/components/settings/SettingsFields.tsx";
 import { PART as APPROVER } from "#/components/permissions/ApproverInstructions.tsx";
 import { PART as UNANSWERED } from "#/components/permissions/UnansweredRow.tsx";
 import { PARTS as PROJECT, ProjectSettings } from "#/components/projects/ProjectSettings.tsx";
-import { DoneButton, MarkState, ProjectTree } from "#/components/projects/ProjectTree.tsx";
+import { DoneButton, InsideRows, markState } from "#/components/projects/ProjectRows.tsx";
 import { EndingWords } from "#/components/sidebar/EndingWords.tsx";
 import { Events } from "#/components/projects/ProjectsPage.tsx";
 import { useProjectMenu, useThreadMenu } from "#/components/projects/menus.ts";
@@ -210,50 +210,27 @@ function PageMenu({ branch, isPhone }: { readonly branch: Branch; readonly isPho
 function Inside({ branch }: { readonly branch: Branch }) {
   const { project, children, done } = branch;
   const now = useNow();
-  const ask = useAsk();
-  const [showsDone, setShowsDone] = useView(`done ${project.id}`, Schema.Boolean, false);
-  const shown = useContext(ShownThing);
-  const open = showsDone || everyBranch(done).some((one) => one.project.id === shown.id);
+  const newProject = useNewProject();
+
   return (
     <SettingsSection
       {...PARTS.children}
       action={
-        <Button
-          size="xs"
-          variant="outline"
-          onClick={() => {
-            ask({ kind: "new", parentId: project.id });
-          }}
-        >
+        <Button size="xs" variant="outline" onClick={() => newProject(project.id)}>
           <FolderPlusIcon />
           New project inside
         </Button>
       }
     >
-      {children.length + done.length === 0 && <Empty>No projects inside.</Empty>}
-      {children.length > 0 && (
-        <div>
-          <ProjectTree branches={children} now={now} />
-        </div>
-      )}
-      {done.length > 0 && (
-        <div>
-          <DoneButton
-            open={open}
-            onToggle={() => {
-              setShowsDone(!showsDone);
-            }}
-          >
-            {done.length} done
-          </DoneButton>
-          <Fold open={open} className="border-t border-border/50 max-md:border-0">
-            <ProjectTree branches={done} now={now} />
-          </Fold>
-        </div>
+      {children.length + done.length === 0 ? (
+        <Empty>No projects inside.</Empty>
+      ) : (
+        <InsideRows branch={branch} now={now} />
       )}
     </SettingsSection>
   );
 }
+
 function Work() {
   const branch = useHere();
   const { project } = branch;
@@ -367,7 +344,7 @@ function ThreadLine({ branch, thread, now }: ThreadLineProps) {
             {Elapsed.since(updatedAt, now)}
           </>
         }
-        state={<MarkState mark={markOfThread(branch, thread)} awaited={branch.awaited[id] ?? []} />}
+        state={markState(markOfThread(branch, thread), branch.awaited[id] ?? [])}
         onOpen={() => {
           void navigate({ to: "/threads/$threadId", params: { threadId: id } });
         }}

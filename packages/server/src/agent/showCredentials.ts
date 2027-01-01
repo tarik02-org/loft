@@ -5,7 +5,6 @@ import type * as Thread from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as Listed from "@loft/utils/Listed";
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { Access } from "../access/Access.ts";
@@ -35,7 +34,7 @@ export const makeShowCredentials = Effect.fnUntraced(function* ({
     if (places.length === 0) {
       return [];
     }
-    const { title } = yield* Effect.orDie(threads.get(threadId));
+    const { title } = yield* Effect.orDie(threads.meta(threadId));
     return [
       `It is only in Loft, and not in ${Listed.and(places.map(({ name }) => name))}. Say there that it is here, with this link: ${renderMention({ kind: "thread", id: threadId, label: title })}`,
     ];
@@ -69,7 +68,8 @@ export const makeShowCredentials = Effect.fnUntraced(function* ({
         const found = meantBy(offered, name);
         // One that a policy denies here is not told apart from one that is not there.
         const isDenied =
-          found !== undefined && Result.isFailure(yield* Effect.result(access.checkKey(threadId, found.ref)));
+          found !== undefined &&
+          (yield* access.evaluate({ threadId, callId }, { _tag: "KeyPolicy", ref: found.ref })).word === "never";
         if (found === undefined || isDenied) {
           return yield* Tool.failed(
             `There is no credential "${name}" here. \`list_credentials\` names those there are.`,

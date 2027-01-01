@@ -10,13 +10,12 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { Credentials } from "../credentials/Credentials.ts";
 import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { isTellable, secretOf } from "../credentials/value.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { BlobProblem } from "@loft/plugin/server/StorageKinds";
 import { Blobs } from "./Blobs.ts";
 import type { BlobStore } from "@loft/plugin/server/StorageKinds";
 import { folderStore } from "./folder.ts";
-import { StorageKinds } from "./StorageKinds.ts";
-import { StorageKindsLive } from "./StorageKindsLive.ts";
 import { StorageStore } from "./StorageStore.ts";
 import type { StorageRow } from "./StorageStore.ts";
 import { StorageStoreLive } from "./StorageStoreLive.ts";
@@ -29,7 +28,7 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const { path: dataDir } = yield* DataDirectory;
   const random = yield* SecureRandom.SecureRandom;
-  const kinds = yield* StorageKinds;
+  const kinds = (yield* PluginRegistry).storageKinds;
   const credentials = yield* Credentials;
   const uses = yield* CredentialUses;
 
@@ -117,7 +116,4 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
   });
 });
 
-export const BlobsLive = Layer.effect(Blobs, makeBlobs()).pipe(
-  Layer.provideMerge(StorageKindsLive),
-  Layer.provideMerge(StorageStoreLive),
-);
+export const BlobsLive = Layer.effect(Blobs, makeBlobs()).pipe(Layer.provideMerge(StorageStoreLive));

@@ -25,6 +25,7 @@ import { databaseNow, now } from "@loft/database/time";
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { History } from "../src/history/History.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
@@ -35,7 +36,7 @@ import { askedFor, environment, quiet, say, start } from "./support/loft/acting.
 import { LoftThatStops, onServer, restart, runOutside } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { databaseMissed, loseDatabase } from "./support/loft/losable.ts";
-import { call } from "./support/plain.ts";
+import { call, reportsIn } from "./support/plain.ts";
 import { saveSettings } from "./support/saidSettings.ts";
 import { itemsOf } from "./support/threads.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
@@ -95,7 +96,7 @@ const KEEPING = { engine: EngineId.make("keeping"), model: ModelId.make("simple/
 
 /** An idle thread on an engine that has answered `hello`. */
 const threadOn = Effect.fnUntraced(function* (on: typeof PI) {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [] },
     ...on,
     effort: null,
@@ -412,7 +413,7 @@ layer(
           // It says half of its answer, and no more until it is stopped.
           const goesOn = yield* api.halt;
           const first = "The tide comes in";
-          const { id } = yield* threads.start({
+          const { id } = yield* threads.start("user", {
             place: { parentId: null, environmentIds: [] },
             engine: PI.engine,
             model: CLAUDE.model,
@@ -428,13 +429,17 @@ layer(
             );
           yield* heard(first).pipe(waitUntil("the agent to answer", (is) => is));
           yield* start(id, "mind the crane");
-          yield* threads.pending(id).pipe(waitUntil("the engine to have the message", (all) => all.length === 0));
+          yield* pending(yield* ThreadInbox, id).pipe(
+            waitUntil("the engine to have the message", (all) => all.length === 0),
+          );
           yield* runner.stop(id);
           yield* goesOn;
           yield* rested(id);
           const seen = {
             isRead: yield* heard("mind the crane"),
-            waits: (yield* threads.pending(id)).map(({ message }) => (message._tag === "User" ? message.text : "")),
+            waits: (yield* pending(yield* ThreadInbox, id)).map(({ message }) =>
+              message._tag === "User" ? message.text : "",
+            ),
             held: (yield* threads.get(id)).held,
           };
           yield* runner.goOn(id);
@@ -580,11 +585,43 @@ layer(
     ),
   );
 
+  it.effect.each(["before", "after"])("returns the answer of a subagent that failed %s taking its task", (when) =>
+    onServer(
+      Effect.gen(function* () {
+        const parentId = yield* threadOn(PI);
+        if (when === "before") {
+          failures = 4;
+          failureCause = yield* oversizedRowError;
+          const task = { title: "Review", task: "Inspect the pier", model: SHAKY.model, agent: SHAKY.engine };
+          yield* start(parentId, call("delegate", task));
+        } else {
+          yield* start(parentId, "& refuse?");
+        }
+
+        const failure = yield* Effect.fromNullishOr(reportsIn(yield* quiet(parentId, 1))[0]);
+        expect(failure.state).toBe("failed");
+        const { threadId } = failure;
+        yield* say(parentId, call("tell_thread", { thread: threadId, continue: true }));
+        const reports = reportsIn(yield* quiet(parentId, 2));
+        const words = (yield* itemsOf(threadId)).map(({ content }) => content);
+        const finish = words.findLast((one) => one._tag === "Assistant");
+        expect(finish).toMatchObject({ toolCalls: [{ name: "finish" }] });
+        expect(reports).toMatchObject([failure, { threadId, state: "done", text: finish?.text }]);
+        expect(reports[1]).not.toHaveProperty("isThread");
+        if (when === "before") {
+          const echo = words.find((one) => one._tag === "Assistant");
+          expect(echo?.text).toContain("Inspect the pier");
+          expect(echo?.text).toContain("the agent that gave you the task asks you to go on");
+        }
+      }),
+    ),
+  );
+
   it.effect("stops an agent whose session is just to be opened again", () =>
     onServer(
       Effect.gen(function* () {
         failures = 2;
-        const { id } = yield* (yield* Threads).start({
+        const { id } = yield* (yield* Threads).start("user", {
           place: { parentId: null, environmentIds: [] },
           ...SHAKY,
           effort: null,

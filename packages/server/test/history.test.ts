@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 
@@ -18,23 +19,25 @@ import { History } from "../src/history/History.ts";
 import { HistoryLive, makeHistory } from "../src/history/HistoryLive.ts";
 import { ItemStore } from "../src/history/ItemStore.ts";
 import { ItemStoreLive } from "../src/history/ItemStoreLive.ts";
+import { storeItems } from "../src/history/store.ts";
 import { SessionStoreLive } from "../src/history/SessionStoreLive.ts";
 import { TellingStoreLive } from "../src/history/TellingStoreLive.ts";
 import { ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
-import { SpendingsLive } from "../src/history/Spendings.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { TurnStore } from "../src/history/TurnStore.ts";
 import { TurnStoreLive } from "../src/history/TurnStoreLive.ts";
 import type { PageSize } from "../src/history/paging.ts";
 import { BranchStoreLive } from "../src/history/BranchStoreLive.ts";
+import { PluginRegistryLive } from "../src/registry/PluginRegistry.ts";
 import { atOnce } from "./support/atOnce.ts";
 import { forFile } from "./support/forFile.ts";
+import { itemsOf } from "./support/threads.ts";
 
 const runtime = await forFile(
   Layer.build(
     Layer.provideMerge(
-      Layer.mergeAll(HistoryLive, ItemStoreLive, ThreadStoreLive).pipe(Layer.provide(SpendingsLive)),
+      Layer.mergeAll(HistoryLive, ItemStoreLive, ThreadStoreLive).pipe(Layer.provide(PluginRegistryLive)),
       Layer.provideMerge(Layer.effectDiscard(migrate), DatabaseTest),
     ),
   ),
@@ -102,7 +105,7 @@ const talk = Effect.fnUntraced(function* (id: Thread.ThreadId, text: string) {
 });
 const said = (id: Thread.ThreadId) =>
   Effect.gen(function* () {
-    const items = yield* (yield* History).itemsAfter(id, 0);
+    const items = yield* itemsOf(id);
     return items.map(({ content }) => ("text" in content ? content.text : content._tag));
   });
 const turnsOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
@@ -111,7 +114,7 @@ const turnsOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
 });
 const lastPosition = (id: Thread.ThreadId) =>
   Effect.gen(function* () {
-    return (yield* (yield* History).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+    return (yield* itemsOf(id)).at(-1)?.position ?? 0;
   });
 
 it.live("keeps long parts apart, gives them back whole, and equal ones are there once", () =>
@@ -843,7 +846,7 @@ const readsWhile = (meanwhile: Effect.Effect<void>) => {
         BranchStoreLive,
         SessionStoreLive,
         TellingStoreLive,
-        SpendingsLive,
+        PluginRegistryLive,
       ),
     ),
   );
@@ -978,6 +981,63 @@ it.effect("has beside what the person sent what they had read of the agent by th
       // In a service it may be one of several, as not all goes there.
       yield* history.record(by, [yield* sent(id, { _tag: "User", text: "three", via: { name: "Quay" } }), done]);
       expect((yield* history.exchanges(id, { most: 1 }))[0]?.after).toHaveLength(3);
+    }),
+  ),
+);
+
+it.live("batches item and part inserts without re-sending payloads per row", () =>
+  run(
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const history = yield* History;
+      const items = yield* ItemStore;
+      const id = yield* begin;
+      const branchId = yield* history.branch(id);
+      const longA = "a".repeat(4500);
+      const longB = "b".repeat(4500);
+      const batch = [
+        { branchId, position: 1, content: { _tag: "User" as const, text: longA }, at: "2026-01-01T00:00:00Z" },
+        { branchId, position: 2, content: answer(longB, { thinking: longA }) },
+        { branchId, position: 3, content: { _tag: "User" as const, text: longB } },
+        { branchId, position: 4, content: answer(`${longA}1`, { thinking: `${longB}2` }) },
+        { branchId, position: 5, content: { _tag: "User" as const, text: "short" } },
+      ];
+      const emptyStatements: Array<string> = [];
+      yield* storeItems([]).pipe(
+        Effect.provideService(Statement.CurrentTransformer, (statement) =>
+          Effect.sync(() => {
+            emptyStatements.push(statement.compile()[0]);
+            return statement;
+          }),
+        ),
+      );
+      expect(emptyStatements).toEqual([]);
+
+      const compiled: Array<readonly [string, ReadonlyArray<unknown>]> = [];
+      yield* storeItems(batch).pipe(
+        Effect.provideService(Statement.CurrentTransformer, (statement) =>
+          Effect.sync(() => {
+            compiled.push(statement.compile());
+            return statement;
+          }),
+        ),
+      );
+      // 1 contents upsert + 1 items bulk insert + 1 item_parts bulk insert (instead of 1 + 5 + 6 = 12).
+      expect(compiled).toHaveLength(3);
+      const [partsSql = "", partsParams = []] = compiled[2] ?? [];
+      expect(partsSql).toContain("INSERT INTO item_parts");
+      expect(partsSql).not.toContain("sha256(");
+      const partByteParams = partsParams.filter((param): param is Uint8Array => param instanceof Uint8Array);
+      expect(partByteParams).toHaveLength(6);
+      expect(partByteParams.every((bytes) => bytes.byteLength === 32)).toBe(true);
+
+      const stored = yield* items.read({ writtenOn: branchId }, {});
+      expect(stored.map(({ position, content }) => ({ position, content }))).toEqual(
+        batch.map(({ position, content }) => ({ position, content })),
+      );
+      expect(stored[0]?.createdAt).toBe(Date.parse("2026-01-01T00:00:00Z"));
+      const mismatched = yield* sql`SELECT 1 FROM contents WHERE hash <> sha256(bytes)`;
+      expect(mismatched).toEqual([]);
     }),
   ),
 );

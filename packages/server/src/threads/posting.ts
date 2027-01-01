@@ -78,7 +78,7 @@ export const makePosting = Effect.gen(function* () {
   const sentMark = yield* makeSentMark;
   /** That of what a thread hears of others whom its agent had asked. */
   const answered = Effect.fnUntraced(function* (id: Thread.ThreadId, from: Thread.ThreadId) {
-    const { levelChosenAt } = yield* Effect.flatMap(ask(store.get(id)), mustBeThere());
+    const { levelChosenAt } = yield* Effect.flatMap(ask(store.meta(id)), mustBeThere());
     return answeredIn(restored(yield* ask(marks.of({ threadId: from }))), levelChosenAt);
   });
   /** Whose word from outside comes with a message, and what level. */

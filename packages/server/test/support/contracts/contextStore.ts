@@ -5,7 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 
-import { ContextStore } from "../../../src/context/ContextStore.ts";
+import type { ContextQueries } from "../../../src/context/ContextsLive.ts";
 import type { SaidAt } from "../../../src/context/ContextStoreTest.ts";
 import { LOFT } from "../../../src/context/part.ts";
 import type { Part } from "../../../src/context/part.ts";
@@ -30,7 +30,7 @@ export class ContextGround extends Context.Service<
 const partOf = (id: string, text = `Text of ${id}`): Part => ({ id, source: LOFT, title: `Title ${id}`, text });
 const knows = (id: string, known: number) => ({ ...partOf(id, ""), known });
 const broken = (id: string) => ({ id, source: LOFT, title: `Title ${id}`, problem: "failed" }) as const;
-const news = (more: Partial<Parameters<ContextStore["Service"]["tell"]>[1]>) => ({
+const news = (more: Partial<Parameters<ContextQueries["tell"]>[1]>) => ({
   told: [],
   leftOut: [],
   gone: [],
@@ -39,11 +39,14 @@ const news = (more: Partial<Parameters<ContextStore["Service"]["tell"]>[1]>) => 
 const textOf = (bytes: Uint8Array | null | undefined) => bytes && new TextDecoder().decode(bytes);
 
 /** What a store of contexts promises, wherever it keeps them. */
-export const contextStoreContract = <E>(where: Layer.Layer<ContextStore | ContextGround, E>) => {
+export const contextStoreContract = <E, R>(
+  where: Layer.Layer<ContextGround | R, E>,
+  contexts: Effect.Effect<ContextQueries, never, R>,
+) => {
   layer(where)("a store of what sessions were told", (it) => {
     /** A thread with a session, and what that is told as a list of `id: text`. */
     const begin = Effect.gen(function* () {
-      const [store, ground] = [yield* ContextStore, yield* ContextGround];
+      const [store, ground] = [yield* contexts, yield* ContextGround];
       const thread = yield* ground.thread;
       const sessionId = yield* ground.session(thread.id);
       const known = Effect.map(store.toldFrom(sessionId, 0), (all) =>

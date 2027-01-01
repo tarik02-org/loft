@@ -215,7 +215,7 @@ it.effect("knows a folder on a Windows computer however an agent writes it", () 
     expect(yield* here.listed(project)).toEqual(expect.arrayContaining([tides, `${piers} main`]));
     pc.remove(tides);
     expect(yield* agent.says("remove", "D:/my/tides/")).toContain("no folder of this project any more");
-    expect(yield* agent.says("remove", "D:\\my\\piers")).toContain("no folder of this project any more");
+    expect(yield* agent.says("remove", "d:\\my\\piers")).toContain("no folder of this project any more");
     expect(yield* here.listed(project)).toEqual([]);
   }),
 );

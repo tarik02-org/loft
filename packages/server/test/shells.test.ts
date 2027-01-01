@@ -1,18 +1,21 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Connection, localDaemon } from "@earendil-works/pi-env";
+import { Connection, localDaemon, RemoteExecutionEnv } from "@earendil-works/pi-env";
 import { expect, layer } from "@effect/vitest";
 import { EnvironmentId } from "@loft/domain/Environment";
 import type { Environment } from "@loft/domain/Environment";
 import * as Terminal from "@loft/domain/Terminal";
 import { NO_ZONE } from "@loft/domain/Zones";
 import { printedText } from "@loft/plugin/server/EnvironmentProvider";
+import * as ByteSource from "@loft/utils/ByteSource";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 import { EnvironmentConnections } from "../src/environments/EnvironmentConnections.ts";
+import { EnvironmentFiles } from "../src/environments/EnvironmentFiles.ts";
+import { EnvironmentFilesLive } from "../src/environments/EnvironmentFilesLive.ts";
 import { EnvironmentPrograms } from "../src/environments/EnvironmentPrograms.ts";
 import { EnvironmentProgramsLive } from "../src/environments/EnvironmentProgramsLive.ts";
 import { EnvironmentShells } from "../src/environments/EnvironmentShells.ts";
@@ -61,10 +64,14 @@ const computer = (os: "linux" | "windows", programs: Programs) =>
         ),
         (made) => Effect.promise(() => made.close()),
       );
-      return Layer.mergeAll(EnvironmentTerminalsLive, EnvironmentProgramsLive).pipe(
+      return Layer.provideMerge(
+        EnvironmentFilesLive,
+        Layer.mergeAll(EnvironmentTerminalsLive, EnvironmentProgramsLive),
+      ).pipe(
         Layer.provideMerge(EnvironmentShellsLive),
         Layer.provide(
           Layer.mock(EnvironmentConnections, {
+            files: () => Effect.succeed(new RemoteExecutionEnv({ connection, id: PC.id, cwd: folder })),
             renewed: () => Effect.undefined,
             opened: () => Effect.succeed({ connection, home: folder, os }),
           }),
@@ -175,6 +182,50 @@ layer(Services, { excludeTestServices: true })("a command on Windows", (it) => {
   const where = { script: `echo '${POWERSHELL}'; echo /mnt/System32/cmd.exe; echo 'INFO: not all' >&2; exit 1` };
   // What stands in for `cmd` says what it was to run.
   const cmd = { script: 'printf "%s\\n" "$LOFT_LINE" > "$SAID"' };
+
+  it.effect("writes a large file on Windows without sh", () =>
+    Effect.gen(function* () {
+      const files = yield* EnvironmentFiles;
+      const size = 3 * 1024 * 1024;
+      yield* files.writeFile(PC, "large", ByteSource.fromBytes(new Uint8Array(size)));
+      expect((yield* files.openFile(PC, "large", size)).size).toBe(size);
+    }).pipe(Effect.scoped, Effect.provide(computer("windows", () => ({})))),
+  );
+
+  it.effect("keeps the original if Windows cannot protect the replacement before the first byte", () =>
+    Effect.gen(function* () {
+      const files = yield* EnvironmentFiles;
+      const before = ByteSource.fromBytes(new Uint8Array(1));
+      const large = ByteSource.fromBytes(new Uint8Array(3 * 1024 * 1024));
+      yield* files.writeFile(PC, "work/private", before);
+      yield* files.writeFile(PC, "work/other file", before);
+
+      const refused = yield* Effect.flip(files.writeFile(PC, "work/private", large));
+      expect(refused.message).toContain("permissions");
+      yield* files.writeFile(PC, "work/other file", large);
+      const { entries } = yield* files.folder(PC, "work", 10);
+      expect(Object.fromEntries(entries.map(({ name, size }) => [name, size]))).toEqual({
+        "other file": large.size,
+        private: 1,
+      });
+    }).pipe(
+      Effect.provide(
+        computer("windows", (folder) => ({
+          "bin/powershell.exe": {
+            script: `[ "$LOFT_TARGET" = '${folder}/work/other file' ] && [ -f "$LOFT_BESIDE" ] && [ ! -s "$LOFT_BESIDE" ]`,
+          },
+        })),
+      ),
+    ),
+  );
+
+  it.effect("lists files to copy from Windows without Unix find", () =>
+    Effect.gen(function* () {
+      const files = yield* EnvironmentFiles;
+      const found = yield* files.filesAt(PC, "bin", 10);
+      expect(found.files).toEqual([{ path: "test.exe", size: expect.any(Number), isExecutable: false }]);
+    }).pipe(Effect.provide(computer("windows", () => ({ "bin/test.exe": cmd })))),
+  );
 
   it.effect("runs whole in the Bash that comes with Git, also where only `git` is in PATH", () =>
     Effect.gen(function* () {

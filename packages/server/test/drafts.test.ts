@@ -12,11 +12,14 @@ import * as Stream from "effect/Stream";
 
 import { Drafts } from "../src/drafts/Drafts.ts";
 import { makeDrafts } from "../src/drafts/DraftsLive.ts";
-import { DraftStoreTest } from "../src/drafts/DraftStoreTest.ts";
+import { makeDraftStoreTest } from "../src/drafts/DraftStoreTest.ts";
 import { newDraft } from "./support/contracts/draftStore.ts";
 
 const THREAD = DraftKind.make("thread");
-const Here = Layer.effect(Drafts, makeDrafts()).pipe(Layer.provide([DraftStoreTest, WithoutDatabase]));
+const Here = Layer.effect(
+  Drafts,
+  Effect.suspend(() => makeDrafts(makeDraftStoreTest())),
+).pipe(Layer.provide(WithoutDatabase));
 const at = (id: DraftId, value: string | null) => ({ id, kind: THREAD, isOthers: false, value });
 
 const save = Effect.fnUntraced(function* (

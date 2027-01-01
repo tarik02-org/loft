@@ -9,6 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
 import { givenOf } from "../src/credentials/given.ts";
+import { makeBroughtProgram } from "../src/environments/BroughtProgramLive.ts";
 import { Machines } from "../src/machines/Machines.ts";
 import { forFile } from "./support/forFile.ts";
 import { hastened } from "./support/hastened.ts";
@@ -72,6 +73,18 @@ const looked = (publicKey: string) =>
 layer(Layer.provideMerge(TerminalsHere, withPrograms(folder)), { excludeTestServices: true, timeout: "1 minute" })(
   "a command in a sandbox",
   (it) => {
+    it.effect("keeps the program for SSH when the sandbox cache is cleared", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { box, home } = yield* boxHere();
+        const brought = yield* makeBroughtProgram();
+        const program = yield* brought.in(box, Effect.void);
+
+        yield* fs.remove(`${home}/.cache`, { recursive: true, force: true });
+        expect(yield* fs.exists(program)).toBe(true);
+      }),
+    );
+
     it.effect.skipIf(!hasSsh)("signs with its key, which stays here, and leaves no socket behind", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -325,7 +338,7 @@ layer(Layer.provideMerge(TerminalsPlace, withPrograms(folder)), { excludeTestSer
         const { run } = yield* agentHere();
         const key = yield* newKeyHere("broken");
         const command = [
-          `ssh-add -L; pkill -f "$HOME/.cache/loft/[l]oft-.* ssh serve"`,
+          `ssh-add -L; pkill -f "$HOME/.local/share/loft/[l]oft-.* ssh serve"`,
           `while ssh-add -l > /dev/null 2>&1; do sleep 0.1; done`,
           `until ssh-add -l > /dev/null 2>&1; do sleep 0.1; done; ssh-add -L`,
         ].join("\n");

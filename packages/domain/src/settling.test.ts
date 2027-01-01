@@ -156,9 +156,9 @@ const beside = (
 ) =>
   settlingOfThreads(
     [thread("one", more), thread("busy", { goesOn: true }), ...others],
-    { days: 7, hoursAfterDone: 1, outcomes },
+    { days: 7, hoursAfterDone: 1 },
     NOW,
-  ).get(threadId("one"));
+  )(outcomes).get(threadId("one"));
 const mergedIn = (id: ThreadId): Outcome => ({ ...done(NOW - 2 * HOUR), threadId: id });
 const MERGED = mergedIn(threadId("one"));
 
@@ -185,11 +185,7 @@ it.each<[string, Partial<GoingThread>, ReadonlyArray<GoingThread>?, ReadonlyArra
 
 it("keeps the last open thread of a project, which goes with that", () => {
   const all = (...threads: ReadonlyArray<GoingThread>) => [
-    ...settlingOfThreads(
-      threads,
-      { days: 7, hoursAfterDone: 1, outcomes: threads.map(({ id }) => mergedIn(id)) },
-      NOW,
-    ).keys(),
+    ...settlingOfThreads(threads, { days: 7, hoursAfterDone: 1 }, NOW)(threads.map(({ id }) => mergedIn(id))).keys(),
   ];
   expect(all(thread("only"))).toEqual([]);
   expect(all(thread("first", { updatedAt: NOW }), thread("second"))).toEqual(["second"]);
@@ -206,7 +202,7 @@ it("keeps the one open that settles last, and never has two change places as tim
   ];
   const outcomes = [of("early", done(NOW - 2.5 * HOUR)), of("late", done(NOW - HOUR))];
   const settledAt = (now: number, some = all) =>
-    [...settlingOfThreads(some, { days: 7, hoursAfterDone: 1, outcomes }, now)].flatMap(([id, { _tag }]) =>
+    [...settlingOfThreads(some, { days: 7, hoursAfterDone: 1 }, now)(outcomes)].flatMap(([id, { _tag }]) =>
       _tag === "Settled" ? [id] : [],
     );
   const two = all.slice(0, 2);

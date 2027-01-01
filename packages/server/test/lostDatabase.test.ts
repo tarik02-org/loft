@@ -11,6 +11,7 @@ import { environment, say, start, thread, zone } from "./support/loft/acting.ts"
 import { LoftTest, runOutside } from "./support/loft/loftTest.ts";
 import { databaseMissed, loseDatabase } from "./support/loft/losable.ts";
 import { call, linesIn, make, resultOf, texts, untilMade } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 
 afterEach(() => {
   loseDatabase(false);
@@ -29,7 +30,7 @@ const whileLost = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<A,
 const ended = Effect.fnUntraced(function* (id: Parameters<typeof say>[0]) {
   const threads = yield* Threads;
   const { state } = yield* threads.get(id).pipe(waitUntil(`thread ${id} at rest`, (one) => one.state !== "running"));
-  return { state, items: yield* threads.itemsAfter(id, 0) };
+  return { state, items: yield* itemsOf(id) };
 });
 
 const rename = (from: string, to: string) =>
@@ -66,10 +67,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* (yield* Threads).enqueue(id, { source: "user", text: "hello from before" });
       // Nobody wakes it a second time.
       yield* whileLost(Effect.flatMap(AgentRunner, ({ wake }) => wake(id)));
-      const threads = yield* Threads;
-      yield* threads
-        .itemsAfter(id, 0)
-        .pipe(waitUntil("the answer", (all) => texts(all).some((text) => text.includes("said: **hello from before"))));
+      yield* itemsOf(id).pipe(
+        waitUntil("the answer", (all) => texts(all).some((text) => text.includes("said: **hello from before"))),
+      );
       const { state, items } = yield* ended(id);
       expect(state).toBe("idle");
       expect(texts(items).filter((text) => text === "hello from before")).toHaveLength(1);
@@ -137,7 +137,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const threads = yield* Threads;
       const now = Effect.gen(function* () {
         const { state } = yield* threads.get(id);
-        const contents = (yield* threads.itemsAfter(id, 0)).map(({ content }) => content);
+        const contents = (yield* itemsOf(id)).map(({ content }) => content);
         return {
           state,
           answers: contents.flatMap((content) => (content._tag === "Assistant" ? [content.text] : [])),

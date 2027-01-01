@@ -14,6 +14,7 @@ import * as Redacted from "effect/Redacted";
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Credentials } from "../src/credentials/Credentials.ts";
+import { History } from "../src/history/History.ts";
 import { McpRegistry } from "../src/mcp/McpRegistry.ts";
 import { Terminals } from "../src/terminals/Terminals.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -21,6 +22,7 @@ import { askedFor, environment, quiet, say, settled, start, thread, zone } from 
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { ofTools, projectSays } from "./support/policies.ts";
+import { childrenOf, lastPosition } from "./support/threads.ts";
 
 // The whole way of an agent that develops an MCP server: it connects it, calls it, changes it and connects it again.
 
@@ -46,7 +48,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent 
       connect: (given: Record<string, unknown>) => does("connect_mcp", { name: "tides", ...given }),
       /** Has it do something that the person is asked about, and answers. */
       asked: Effect.fnUntraced(function* (name: string, given: Record<string, unknown>, answer: Answer = YES) {
-        const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+        const position = yield* lastPosition(id);
         const request = yield* askedFor(id, call(name, given));
         yield* (yield* Requests).answer(request.id, answer);
         return { ask: request.ask, result: resultOf(yield* settled(id, position)) };
@@ -201,7 +203,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent 
         expect(yield* (yield* McpRegistry).get(McpServerName.make(name))).toMatchObject({
           at: { _tag: "Command", environmentId: env.id, command: SERVER },
         });
-        const other = yield* (yield* Threads).start({
+        const other = yield* (yield* Threads).start("user", {
           place: { projectId: created.projectId },
           model: ModelId.make("demo/echo"),
           effort: null,
@@ -225,9 +227,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent 
       yield* quiet(id, 1);
       yield* start(id, call("delegate", { title: "Without", task }));
       yield* quiet(id, 2);
-      const threads = yield* Threads;
-      const results = yield* Effect.forEach(yield* threads.children(id), (child) =>
-        Effect.map(threads.itemsAfter(child.id, 0), (items) => [child.title, resultOf(items)?.text] as const),
+      const history = yield* History;
+      const results = yield* Effect.forEach(yield* childrenOf(id), (child) =>
+        Effect.map(history.itemsAfter(child.id, 0), (items) => [child.title, resultOf(items)?.text] as const),
       );
       expect(Object.fromEntries(results)).toEqual({
         With: expect.stringContaining('"TIDE":"high"'),

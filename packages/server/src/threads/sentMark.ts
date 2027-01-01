@@ -18,7 +18,7 @@ export const makeSentMark = Effect.gen(function* () {
   const projects = yield* Projects;
 
   const threadAt = Effect.fnUntraced(function* (id: ThreadId) {
-    const thread = yield* Effect.flatMap(ask(store.get(id)), mustBeThere());
+    const thread = yield* Effect.flatMap(ask(store.meta(id)), mustBeThere());
     return { thread, level: levelIn(yield* Effect.orDie(projects.settingsOf(thread))) };
   });
 

@@ -10,6 +10,7 @@ import type { Subscriptions } from "../events/Subscriptions.ts";
 import type { Attachments } from "../files/Attachments.ts";
 import type { History } from "../history/History.ts";
 import type { Machines } from "../machines/Machines.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import type { Terminals } from "../terminals/Terminals.ts";
 import type { Threads } from "../threads/Threads.ts";
 import { equipByHand } from "../actions/equipByHand.ts";
@@ -18,19 +19,17 @@ import { deleteProject, removeForGood } from "../actions/deleteProject.ts";
 import { once } from "@loft/database/once";
 import { updateProject } from "../actions/updateProject.ts";
 import type { Requests } from "../access/Requests.ts";
-import { Belongings } from "./Belongings.ts";
-import { ProjectOutcomes } from "./ProjectOutcomes.ts";
 import { Projects } from "./Projects.ts";
 
 export const projectRpcs = ProjectRpcs.toLayer(
   Effect.gen(function* () {
     const store = yield* Projects;
-    const belongings = yield* Belongings;
-    const outcomes = yield* ProjectOutcomes;
+    const belongings = (yield* PluginRegistry).belongings;
+    const outcomes = (yield* PluginRegistry).outcomes;
     const services = yield* Effect.context<
       | AgentRunner
       | Attachments
-      | Belongings
+      | PluginRegistry
       | Catalog
       | EngineSessions
       | Equipment

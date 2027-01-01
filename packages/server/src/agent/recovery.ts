@@ -14,7 +14,7 @@ import { History } from "../history/History.ts";
 import type { OpenTurn } from "../history/History.ts";
 import { boundaryOf, renderMessage } from "../history/render/message.ts";
 import { Threads } from "../threads/Threads.ts";
-import { beginsTurn } from "../history/ThreadInbox.ts";
+import { beginsTurn, pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { cutsIn, isEmpty } from "./LeftCalls.ts";
 import type { Bench } from "./LeftCalls.ts";
 
@@ -153,6 +153,7 @@ export const makeRecovery = Effect.fnUntraced(function* ({
   heard,
 }: RecoveryOptions) {
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const history = yield* History;
   const engineSessions = yield* EngineSessions;
   /** Until those calls have ended, and the agent can be told anything. */
@@ -193,7 +194,7 @@ export const makeRecovery = Effect.fnUntraced(function* ({
     recovery,
     /** Loft waits for those calls, and not the engine: so a message is heard before the engine has it. */
     hurry: Effect.gen(function* () {
-      for (const waiting of isRecovering ? yield* threads.pending(threadId) : []) {
+      for (const waiting of isRecovering ? yield* pending(inbox, threadId) : []) {
         // Others may still not go with this turn, or say nothing to the agent.
         if (cutsIn(waiting.message) || (beginsTurn(waiting) && !isEmpty(waiting.message))) {
           yield* heard(waiting);

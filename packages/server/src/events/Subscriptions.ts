@@ -9,6 +9,7 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import type { Mark, Party } from "../history/Mark.ts";
+import type { ThreadMeta } from "../history/ThreadStore.ts";
 import type { SubscriptionChange } from "./SubscriptionStore.ts";
 
 /**
@@ -28,7 +29,7 @@ export class Subscriptions extends Context.Service<
      */
     readonly named: (id: Thread.ThreadId, name: string) => Effect.Effect<SourceName | undefined, NotFound>;
     /** That the agent of a thread is done with its turn. The same one twice is told once. */
-    readonly ended: (thread: Thread.Thread, hasFailed: boolean) => Effect.Effect<void>;
+    readonly ended: (thread: ThreadMeta, hasFailed: boolean) => Effect.Effect<void>;
     /**
      * Returns once the server took it, or could not be asked for now: then it is tried until it can. `callId` is the
      * agent's call, and the same one gets the same subscription.

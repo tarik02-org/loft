@@ -68,6 +68,23 @@ const homeOf = Effect.fnUntraced(function* (of: Folders, id: string) {
 });
 
 layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a command of an agent", (it) => {
+  it.effect("keeps colors beside a failed command's plain answer and masks across them", () =>
+    Effect.gen(function* () {
+      const here = yield* localHere;
+      const { run } = yield* agentHere();
+      const secret = Redacted.make("tide-word-1234");
+      const given = { ...NOTHING_GIVEN, env: { TOKEN: secret }, hidden: [secret] };
+      const command = `printf '%s\\033[31m%s\\033[0m %s %s' "\${TOKEN:0:5}" "\${TOKEN:5}" "$TERM" "$COLORTERM"; exit 1`;
+      expect(yield* run(here, command, { given })).toMatchObject({
+        text: "************** xterm-256color truecolor\n\nExit code 1",
+        sgr: [
+          [5, "31"],
+          [14, "0"],
+        ],
+      });
+    }),
+  );
+
   it.effect("answers with what it printed and how it ended, whatever it printed of that", () =>
     Effect.gen(function* () {
       const here = yield* localHere;
@@ -138,7 +155,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a comm
       const here = yield* localHere;
       const { thread, run } = yield* agentHere();
       const { clock, passNext } = makeLeapingClock();
-      const command = `echo $$ > ${here.cwd}/pid; echo begun; exec sleep 600`;
+      const command = `echo $$ > ${here.cwd}/pid; printf '  \\033[31mbegun\\033[0m\\n'; exec sleep 600`;
       const running = yield* Effect.forkChild(
         Effect.provideService(run(here, command, { timeout: 60 }), Clock.Clock, clock),
       );
@@ -153,6 +170,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a comm
       ).pipe(waitUntil("its time to be over", (exit) => exit !== undefined));
       const result = yield* Fiber.join(running);
       expect(result).toMatchObject({ isError: true, text: "begun\n\nKilled after 60 seconds" });
+      expect(result.sgr?.[0]).toEqual([0, "31"]);
       expect(result).not.toHaveProperty("exitCode");
       // All of the text is shown then, and so what became of it.
       expect(result).not.toHaveProperty("answer");

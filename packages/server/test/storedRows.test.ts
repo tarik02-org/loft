@@ -21,7 +21,6 @@ const { attachments, environments, machines } = rows;
 storedRowsContract(
   Layer.mergeAll(
     storageStoreTest(rows),
-    storedFileStoreTest(rows),
     uploadStoreTest(rows),
     Layer.succeed(StoredGround, {
       attachment: (name, fileId) =>
@@ -51,4 +50,5 @@ storedRowsContract(
       passes: (time) => TestClock.adjust(time),
     }),
   ),
+  Effect.succeed(storedFileStoreTest(rows)),
 );

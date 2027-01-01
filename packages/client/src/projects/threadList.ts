@@ -3,15 +3,7 @@ import { byId, groupsAmong, lineTo } from "@loft/domain/projectTree";
 import type * as Settings from "@loft/domain/Settings";
 import { isAwaited } from "@loft/domain/Request";
 import type { Outcome } from "@loft/domain/ProjectOutcome";
-import {
-  SETTLE_AFTER_DAYS,
-  countingOf,
-  doneByThreads,
-  hoursAfterDone,
-  isUnused,
-  settlingOf,
-  settlingOfThreads,
-} from "@loft/domain/settling";
+import { countingOf, prepareSettlement } from "@loft/domain/settling";
 import type { GoingThread, SettledBy, Settling } from "@loft/domain/settling";
 import type * as Request from "@loft/domain/Request";
 import type { Subscription } from "@loft/domain/Subscription";
@@ -23,20 +15,15 @@ import type * as Zone from "@loft/domain/Zone";
 import * as SearchWords from "@loft/utils/SearchWords";
 
 import { needsPerson } from "#/timeline/awaited.ts";
-import { settingsFor } from "#/settings/settingsFor.ts";
 
-const closedIn = (threads: ReadonlyArray<Thread.Thread>): ReadonlySet<Thread.ThreadId> =>
-  new Set(threads.flatMap(({ id, closedAt }) => (closedAt === null ? [] : [id])));
-/** What still wakes each of these: what one hears of that a person has settled rests until it is open again, and holds up nothing. */
-function wakingOf(
-  threads: ReadonlyArray<Thread.Thread>,
-  waits: ReadonlyArray<ThreadWaits>,
-): ReadonlyArray<ThreadWaits> {
-  const closed = closedIn(threads);
-  return waits.map(({ threadId, waits: all }) => ({
-    threadId,
-    waits: waitsWhile(all, { isPutAway: closed.has(threadId) }),
-  }));
+interface Facts {
+  readonly asks: boolean;
+  readonly goesOn: boolean;
+  readonly repeats: boolean;
+  /** First in card order, starting with the thread itself. */
+  readonly needs: Thread.ThreadId | undefined;
+  readonly running: number;
+  readonly below: number;
 }
 
 type Awaited = Readonly<Partial<Record<Thread.ThreadId, ReadonlyArray<WaitsFor>>>>;
@@ -59,46 +46,79 @@ export interface Entry {
   readonly updatedAt: number;
   /** Those of its threads that wait for the person: for an answer, or for what they type into a command. */
   readonly waiting: ReadonlyArray<Thread.ThreadId>;
-  /** Those that ask something, though their agents go on without an answer. */
-  readonly asking: ReadonlyArray<Thread.ThreadId>;
+  readonly facts: Readonly<Partial<Record<Thread.ThreadId, Facts>>>;
   /** Those that events may wake, and whether all of them can be heard of now. */
   readonly listening: Readonly<Partial<Record<Thread.ThreadId, "hears" | "cannot">>>;
   /** What those wait for whose agents rest and go on by themselves with their work. */
   readonly awaited: Awaited;
-  /** Those that something wakes again and again. */
-  readonly repeating: ReadonlyArray<Thread.ThreadId>;
-  /** Those that work, wait for anything, or that nobody has looked at since they did. */
-  readonly going: ReadonlyArray<Thread.ThreadId>;
-  /** What plugins know of its work. */
-  readonly outcomes: ReadonlyArray<Outcome>;
-  /** What they know of the work of single threads. */
-  readonly ofThreads: ReadonlyArray<Outcome>;
 }
 
-/** What the marks of threads go by. */
-type Standing = Pick<Entry, "subagents" | "waiting" | "asking" | "awaited">;
+type Standing = Pick<Entry, "facts" | "awaited">;
 
-/** How these do, with all subagents among them. `requests` are the open ones. */
-export function standingOf(
-  threads: ReadonlyArray<Thread.Thread>,
-  requests: ReadonlyArray<Pick<Request.Request, "threadId" | "ask">>,
-  waits: ReadonlyArray<ThreadWaits>,
-): Standing {
-  const waited = new Set(requests.filter(isAwaited).map(({ threadId }) => threadId));
-  const asked = new Set(requests.map(({ threadId }) => threadId).filter((id) => !waited.has(id)));
-  const resting = new Set(threads.flatMap(({ id, state }) => (state === "running" ? [] : [id])));
-  return {
-    subagents: threads.filter(({ parent }) => parent !== null),
-    waiting: threads.filter((thread) => waited.has(thread.id) || needsPerson(thread)).map(({ id }) => id),
-    asking: threads.map(({ id }) => id).filter((id) => asked.has(id)),
-    awaited: Object.fromEntries(
-      wakingOf(threads, waits).flatMap(({ threadId, waits: all }) => {
-        const work = resting.has(threadId) ? all.filter((one) => kindOfWait(one) === "work") : [];
-        return work.length === 0 ? [] : [[threadId, work] as const];
-      }),
+function indexAmong<R extends Known["requests"][number]>(
+  allRequests: ReadonlyArray<R>,
+  allWaits: Known["waits"],
+  subscriptions: Known["subscriptions"] = [],
+) {
+  const asked = Map.groupBy(allRequests, ({ threadId }) => threadId);
+  const waking = new Map(allWaits.map(({ threadId, waits }) => [threadId, waits]));
+  const cannot = new Set(
+    subscriptions.flatMap(({ threadId, state, problem }) =>
+      state._tag === "Active" && problem !== null ? [threadId] : [],
     ),
+  );
+
+  return (threads: Known["threads"]) => {
+    const subagents = threads.filter(({ parent }) => parent !== null);
+    const children = Map.groupBy(subagents, ({ parent }) => parent?.threadId);
+    const facts: Partial<Record<Thread.ThreadId, Facts>> = {};
+    const awaited: Partial<Record<Thread.ThreadId, ReadonlyArray<WaitsFor>>> = {};
+    const listening: Partial<Record<Thread.ThreadId, "hears" | "cannot">> = {};
+
+    const visit = (thread: Thread.Thread): Facts => {
+      const { id, closedAt, state } = thread;
+      const known = facts[id];
+      if (known !== undefined) {
+        return known;
+      }
+      const waits = waitsWhile(waking.get(id) ?? [], { isPutAway: closedAt !== null });
+      const kinds = Object.groupBy(waits, kindOfWait);
+      if (state !== "running" && kinds.work) {
+        awaited[id] = kinds.work;
+      }
+      if (closedAt === null && cannot.has(id)) {
+        listening[id] = "cannot";
+      } else if (kinds.listens) {
+        listening[id] = "hears";
+      }
+
+      const requests = asked.get(id);
+      const asks = requests !== undefined && !requests.some(isAwaited);
+      let needs = (requests !== undefined && !asks) || needsPerson(thread) ? id : undefined;
+      let running = 0;
+      let below = 0;
+      for (const child of children.get(id) ?? []) {
+        const family = visit(child);
+        needs ??= family.needs;
+        running += family.running + Number(child.state === "running");
+        below += family.below + 1;
+      }
+      const goesOn = state === "running" || thread.unread || waits.length > 0 || listening[id] !== undefined;
+      const result = { asks, needs, running, below, goesOn, repeats: kinds.repeats !== undefined };
+      facts[id] = result;
+      return result;
+    };
+    const waiting = threads.flatMap((thread) => (visit(thread).needs === thread.id ? [thread.id] : []));
+    return { facts, awaited, waiting, listening, subagents, children, asked };
   };
 }
+
+/** How these do, with all subagents among them. `requests` are the open ones. */
+export const standingOf = <R extends Known["requests"][number]>(
+  threads: Known["threads"],
+  requests: ReadonlyArray<R>,
+  waits: Known["waits"],
+) => indexAmong(requests, waits)(threads);
 
 interface Known {
   readonly projects: ReadonlyArray<Project.Project>;
@@ -145,26 +165,10 @@ const lastFirst = (threads: ReadonlyArray<Thread.Thread>): ReadonlyArray<Thread.
 
 /** All projects, the last one a person wrote in first. */
 function entriesOf(
-  { projects, threads, older, requests, subscriptions, waits, outcomes }: Known,
+  { projects, threads, older, requests, subscriptions, waits }: Known,
   now: number,
 ): ReadonlyArray<Entry> {
-  const waking = wakingOf(threads, waits);
-  const closed = closedIn(threads);
-  const listening = new Map<Thread.ThreadId, "hears" | "cannot">(
-    waking.flatMap(({ threadId, waits: all }) =>
-      all.some((one) => kindOfWait(one) === "listens") ? [[threadId, "hears"] as const] : [],
-    ),
-  );
-  for (const { threadId, state, problem } of subscriptions) {
-    if (state._tag === "Active" && problem !== null && !closed.has(threadId)) {
-      listening.set(threadId, "cannot");
-    }
-  }
-  const repeating = new Set(
-    waking.flatMap(({ threadId, waits: all }) => (all.some((one) => kindOfWait(one) === "repeats") ? [threadId] : [])),
-  );
-  const waited = new Set(waking.flatMap(({ threadId, waits: all }) => (all.length > 0 ? [threadId] : [])));
-  const outcomesOf = Map.groupBy(outcomes, ({ projectId }) => projectId);
+  const standing = indexAmong(requests, waits, subscriptions);
   const known = byId(projects);
   const olderIn = new Map(older.map((one) => [one.projectId, one]));
   const ofProjects = Map.groupBy(threads, ({ projectId }) => projectId);
@@ -173,11 +177,15 @@ function entriesOf(
     .map((project): Entry => {
       const all = ofProjects.get(project.id) ?? [];
       const own = all.filter(({ parent }) => parent === null);
-      const said = outcomesOf.get(project.id) ?? [];
+      const { facts, awaited, waiting, listening, subagents } = standing(all);
       const more = olderIn.get(project.id);
       const times = [...all.map(({ updatedAt }) => updatedAt), ...(more === undefined ? [] : [more.lastAt])];
       return {
-        ...standingOf(all, requests, waits),
+        facts,
+        awaited,
+        waiting,
+        listening,
+        subagents,
         project,
         isProject: groups.has(project),
         threads: own.filter(({ closedAt }) => closedAt === null),
@@ -185,18 +193,6 @@ function entriesOf(
         older: more,
         within: lineTo(known, project.parentId).map(({ name }) => name),
         updatedAt: times.length === 0 ? project.touchedAt : Math.max(...times),
-        listening: Object.fromEntries(
-          all.flatMap(({ id }) => {
-            const state = listening.get(id);
-            return state === undefined ? [] : [[id, state] as const];
-          }),
-        ),
-        repeating: all.flatMap(({ id }) => (repeating.has(id) ? [id] : [])),
-        going: all.flatMap(({ id, state, unread }) =>
-          state === "running" || unread || waited.has(id) || listening.has(id) ? [id] : [],
-        ),
-        outcomes: said.filter(({ threadId }) => threadId === undefined),
-        ofThreads: said.filter(({ threadId }) => threadId !== undefined),
       };
     })
     .toSorted((one, other) => placeOf(other.project, now) - placeOf(one.project, now));
@@ -266,40 +262,28 @@ export const awaitedOf = ({ threads, settled, awaited }: Entry): ReadonlyArray<W
 
 const markOf = (entry: Entry, now: number): Mark | undefined => {
   const all = membersOf(entry);
-  return entry.waiting.length > 0
-    ? "needsYou"
-    : all.some((thread) => thread.state === "failed" && isNews(entry.awaited, thread))
-      ? "failed"
-      : isBack(entry.project, now) || all.some((thread) => isNews(entry.awaited, thread))
-        ? "unread"
-        : [...entry.threads, ...entry.settled].some(({ id, state }) => state === "failed" && worksBelow(entry, id))
-          ? "failedRunning"
-          : all.some(({ state }) => state === "running")
-            ? "running"
-            : awaitedOf(entry).length > 0
-              ? "awaits"
-              : entry.asking.length > 0
-                ? "asks"
-                : entry.threads.some(({ state }) => state === "failed")
-                  ? "hasFailed"
-                  : undefined;
+  return pressing([
+    entry.waiting.length ? "needsYou" : undefined,
+    all.some((one) => one.state === "failed" && isNews(entry.awaited, one)) ? "failed" : undefined,
+    isBack(entry.project, now) || all.some((one) => isNews(entry.awaited, one)) ? "unread" : undefined,
+    all.some(({ parent, id, state }) => !parent && state === "failed" && entry.facts[id]?.running)
+      ? "failedRunning"
+      : undefined,
+    all.some(({ state }) => state === "running") ? "running" : undefined,
+    all.some(({ parent, id }) => !parent && entry.awaited[id]) ? "awaits" : undefined,
+    all.some(({ id }) => entry.facts[id]?.asks) ? "asks" : undefined,
+    entry.threads.some(({ state }) => state === "failed") ? "hasFailed" : undefined,
+  ]);
 };
-
-/** Whether an agent works that one below it has started, or one of theirs. */
-const worksBelow = ({ subagents }: Pick<Entry, "subagents">, id: Thread.ThreadId): boolean =>
-  subagents.some(
-    ({ id: below, parent, state }) =>
-      parent?.threadId === id && (state === "running" || worksBelow({ subagents }, below)),
-  );
 
 /** The same of a single thread. One that is open is being looked at. */
 export function markOfThread(
-  { subagents, waiting, asking, awaited }: Standing,
+  { facts, awaited }: Standing,
   thread: Pick<Thread.Thread, "id" | "state" | "unread" | "parent">,
   isOpen = false,
 ): Mark | undefined {
   const { id, state, parent } = thread;
-  if (waiting.includes(id)) {
+  if (facts[id]?.needs === id) {
     return "needsYou";
   }
   if (state === "running") {
@@ -310,16 +294,17 @@ export function markOfThread(
     return state === "failed" ? "failed" : "unread";
   }
   // As its project does, which has nothing but this mark for all of them.
-  if (parent === null && worksBelow({ subagents }, id)) {
+  if (parent === null && facts[id]?.running) {
     return state === "failed" ? "failedRunning" : "running";
   }
-  return awaited[id] !== undefined
-    ? "awaits"
-    : asking.includes(id)
-      ? "asks"
-      : state === "failed"
-        ? "hasFailed"
-        : undefined;
+  return awaited[id] !== undefined ? "awaits" : facts[id]?.asks ? "asks" : state === "failed" ? "hasFailed" : undefined;
+}
+
+/** What a row or a card says, including a subagent that needs a person. */
+export function withHelpers(standing: Standing, thread: Thread.Thread, isOpen = false) {
+  const facts = standing.facts[thread.id];
+  const mark: Mark | undefined = facts?.needs === undefined ? markOfThread(standing, thread, isOpen) : "needsYou";
+  return { mark, worksBelow: Boolean(facts?.running), awaited: standing.awaited[thread.id] ?? [] };
 }
 
 /** The most pressing one. */
@@ -354,6 +339,8 @@ export interface End {
 
 /** A project with what is inside of it. It may be settled and in sight, as a thread is begun in it. */
 export interface Branch extends Entry, End {
+  /** What plugins know of its work. */
+  readonly outcomes: ReadonlyArray<Outcome>;
   readonly children: ReadonlyArray<Branch>;
   /** Those inside that a person is done with. */
   readonly done: ReadonlyArray<Branch>;
@@ -365,7 +352,7 @@ export interface Branch extends Entry, End {
 }
 
 /** Whether it is out of the way for now. A failure does not wait, nor does an agent that needs an answer. */
-const isSnoozed = ({ project, mark }: Branch, now: number): boolean =>
+const isSnoozed = ({ project, mark }: Pick<Branch, "project" | "mark">, now: number): boolean =>
   project.snoozedUntil !== null && project.snoozedUntil > now && mark !== "needsYou" && mark !== "failed";
 
 /** What keeps one in the list whose work is done, the most pressing first. */
@@ -379,12 +366,12 @@ const HELD_BY: Readonly<Record<Mark, string>> = {
   asks: "has a question",
   hasFailed: "last turn failed",
 };
-const heldBy = ({ threads, listening, repeating }: Entry, own: Mark | undefined): string | undefined =>
+const heldBy = ({ threads, listening, facts }: Entry, own: Mark | undefined): string | undefined =>
   own !== undefined
     ? HELD_BY[own]
     : Object.keys(listening).length > 0
       ? HELD_BY.awaits
-      : repeating.length > 0
+      : Object.values(facts).some((one) => one?.repeats)
         ? "something is planned"
         : threads.some(({ isKeptOpen }) => isKeptOpen)
           ? "a thread is kept open"
@@ -395,69 +382,24 @@ const threadHeldBy = (entry: Entry, thread: Thread.Thread): string | undefined =
     ? HELD_BY[mark]
     : entry.listening[thread.id] !== undefined
       ? HELD_BY.awaits
-      : entry.repeating.includes(thread.id)
+      : entry.facts[thread.id]?.repeats
         ? "something is planned"
         : undefined;
 };
 
 /** Its threads, as far as they say whether a person is done with them. */
-const goingIn = (entry: Entry): ReadonlyArray<GoingThread> => {
-  const [going, asking] = [new Set(entry.going), new Set([...entry.waiting, ...entry.asking])];
-  return membersOf(entry).map(({ id, parent, closedAt, reopenedAt, isKeptOpen, updatedAt, state }) => ({
+const goingIn = (entry: Entry): ReadonlyArray<GoingThread> =>
+  membersOf(entry).map(({ id, parent, closedAt, reopenedAt, isKeptOpen, updatedAt, state }) => ({
     id,
     parentId: parent?.threadId ?? null,
     closedAt,
     reopenedAt: reopenedAt ?? null,
     isKeptOpen: isKeptOpen === true,
     updatedAt,
-    goesOn: going.has(id),
-    asks: asking.has(id),
+    goesOn: entry.facts[id]?.goesOn === true,
+    asks: entry.facts[id]?.needs === id || entry.facts[id]?.asks === true,
     hasFailed: state === "failed" && parent === null,
   }));
-};
-/** How long the settings of a place have what is done wait. */
-const waitsIn = (said: Settings.Resolved) => ({
-  days: said.settleAfterDays?.value ?? SETTLE_AFTER_DAYS,
-  hoursAfterDone: hoursAfterDone(said),
-});
-
-/**
- * Whether a person is done with it by itself, or its work is: they said so, its work is done, or nothing has happened for
- * so many days. One that works, waits for events, for a command, for a limit or to be looked at, that something wakes
- * again and again, or that is pinned does not settle by itself, and one that needs an answer not even when it was said.
- * What an agent asks and goes on without holds up only what its work has come to.
- */
-function settlingIn(
-  entry: Entry,
-  own: Mark | undefined,
-  said: Settings.Resolved,
-  /** How many are directly inside of it, wherever they are shown. */
-  inside: number,
-  now: number,
-): Settling | undefined {
-  const { project, threads, asking, repeating, outcomes } = entry;
-  const mark = markOf({ ...entry, asking: [] }, now);
-  const needsYou = own === "needsYou";
-  return settlingOf(
-    project,
-    {
-      lastWord: Math.max(project.touchedAt, entry.updatedAt),
-      needsPerson: needsYou,
-      goesOn:
-        needsYou ||
-        (mark !== undefined && mark !== "hasFailed") ||
-        Object.keys(entry.listening).length > 0 ||
-        repeating.length > 0 ||
-        threads.some(({ isKeptOpen }) => isKeptOpen),
-      isLeftOpen: asking.length > 0 || threads.some(({ state }) => state === "failed"),
-      isUnused: isUnused(project, { threads: countIn(entry), inside }),
-      ...waitsIn(said),
-      // One that is old and not at hand may be open.
-      outcomes: leadOf(entry) === undefined ? [...outcomes, ...doneByThreads(project.id, goingIn(entry))] : outcomes,
-    },
-    now,
-  );
-}
 
 /** What becomes of one that is still in the list, and what Loft itself knows that is in the way. */
 function endingOf(settling: Settling | undefined, held: () => string | undefined): Ending | undefined {
@@ -557,41 +499,58 @@ const apartIn = (one: Branch, known: Pick<Configured, "begun">, now: number): "s
   // Snoozed before settled: it is to come back, however old it gets.
   isSnoozed(one, now) ? "snoozed" : isAway(one, known) || one.project.pin === null ? undefined : "pinned";
 
-/** Those that are settled if these are all that plugins say, wherever their rows still are. */
-function settledBy(known: Configured, outcomes: Configured["outcomes"], now: number): ReadonlySet<Project.ProjectId> {
-  const alone = { ...known, outcomes, places: undefined };
-  const settled = new Set<Project.ProjectId>();
-  // It is asked of each, also of those inside of one that is apart.
-  grown(alone, now, (one) => {
-    const place = apartIn(one, known, now);
-    if (one.isSettled && place !== "snoozed") {
-      settled.add(one.project.id);
-    }
-    return place !== undefined;
-  });
-  return settled;
-}
-
 /** All projects, each under what it is inside of but those that `apart` takes. */
-function grown(given: Configured, now: number, apart: (one: Branch) => boolean): Trees {
-  const known = { ...given, outcomes: countingOf(given.outcomes, (alone) => settledBy(given, alone, now)) };
-  const all = byId(known.projects);
-  const inside = Map.groupBy(entriesOf(known, now), ({ project: { parentId } }) =>
-    parentId === null || all.has(parentId) ? parentId : null,
-  );
-  const branch = (entry: Entry): Branch => {
-    const { open, done } = grow(entry.project.id);
-    const { id, snoozedUntil } = entry.project;
+function grown(known: Configured, now: number, apart: (one: Branch) => boolean): Trees {
+  const all = new Set(known.projects.map(({ id }) => id));
+  const prepare = prepareSettlement(known, now);
+  const entries = entriesOf(known, now);
+
+  const plans = entries.map((entry) => {
+    const { project } = entry;
     const own = markOf(entry, now);
-    const said = settingsFor(known, entry.project);
-    const ofThreads = settlingOfThreads(goingIn(entry), { ...waitsIn(said), outcomes: entry.ofThreads }, now);
-    const settling = settlingIn(
-      { ...entry, threads: entry.threads.filter((one) => reasonOf(ofThreads.get(one.id)) === undefined) },
-      own,
-      said,
-      inside.get(id)?.length ?? 0,
-      now,
-    );
+    const decide = prepare(project, {
+      threads: goingIn(entry),
+      count: countIn(entry),
+      lastWord: entry.updatedAt,
+      hasLead: leadOf(entry) !== undefined,
+      needsPerson: own === "needsYou",
+      goesOn: (own !== undefined && own !== "asks" && own !== "hasFailed") || heldBy(entry, undefined) !== undefined,
+    });
+    return { entry, own, decide };
+  });
+  const inside = Map.groupBy(plans, ({ entry }) => {
+    const { parentId } = entry.project;
+    return parentId !== null && all.has(parentId) ? parentId : null;
+  });
+  type Plan = (typeof plans)[number];
+
+  const counted = countingOf(known.outcomes, (alone) => {
+    const said = Map.groupBy(alone, ({ projectId }) => projectId);
+    const settled = new Set<Project.ProjectId>();
+    const visit = ({ entry, own, decide }: Plan): { blocks: boolean; mark: Mark | undefined } => {
+      const { project } = entry;
+      const children = (inside.get(project.id) ?? []).map(visit);
+      const done =
+        decide(said.get(project.id) ?? []).settling?._tag === "Settled" && !children.some((one) => one.blocks);
+      const mark = pressing([done ? markOf(inPeace(entry), now) : own, ...children.map((one) => one.mark)]);
+      const snoozed = isSnoozed({ project, mark }, now);
+      if (done && !snoozed) {
+        settled.add(project.id);
+      }
+      const blocks = !done && !snoozed && project.pin === null;
+      return { blocks, mark: blocks ? mark : undefined };
+    };
+    for (const root of inside.get(null) ?? []) {
+      visit(root);
+    }
+    return settled;
+  });
+
+  const said = Map.groupBy(counted, ({ projectId }) => projectId);
+  const branch = ({ entry, own, decide }: Plan): Branch => {
+    const { id, snoozedUntil } = entry.project;
+    const { open, done } = grow(id);
+    const { settling, ofThreads, outcomes } = decide(said.get(id) ?? []);
     const goesOn = open.filter((one) => !one.isSettled);
     // With something inside that goes on, it is not done, whatever was said of it.
     const end = endAt(
@@ -606,25 +565,20 @@ function grown(given: Configured, now: number, apart: (one: Branch) => boolean):
       known.places,
       id,
     );
-    const ends = Object.fromEntries(
-      [...entry.threads, ...entry.settled].flatMap((thread) => {
-        const of = ofThreads.get(thread.id);
-        const held = () => threadHeldBy(entry, thread);
-        return of === undefined && known.places?.[thread.id] === undefined
-          ? []
-          : [
-              [
-                thread.id,
-                endAt(reasonOf(of), () => (end.isSettled ? undefined : endingOf(of, held)), known.places, thread.id),
-              ] as const,
-            ];
-      }),
-    );
+    const ends: Partial<Record<Thread.ThreadId, End>> = {};
+    for (const thread of [...entry.threads, ...entry.settled]) {
+      const of = ofThreads.get(thread.id);
+      if (of !== undefined || known.places?.[thread.id] !== undefined) {
+        const ending = () => (end.isSettled ? undefined : endingOf(of, () => threadHeldBy(entry, thread)));
+        ends[thread.id] = endAt(reasonOf(of), ending, known.places, thread.id);
+      }
+    }
     const isDone = (thread: Thread.Thread) => ends[thread.id]?.isSettled === true;
     const shown = end.isSettled ? inPeace(entry) : entry;
     const mine = end.isSettled ? markOf(shown, now) : own;
     return {
       ...shown,
+      outcomes,
       threads: lowLast(
         entry.threads.filter((one) => !isDone(one)),
         (one) => ends[one.id]?.isLow === true,
@@ -759,9 +713,8 @@ export interface Helper extends Helpers, Placed {
   readonly thread: Thread.Thread;
 }
 
-export function helpersOf(standing: Standing, { id }: Pick<Thread.Thread, "id">): Helpers {
-  const all = standing.subagents
-    .filter(({ parent }) => parent?.threadId === id)
+export function helpersOf(standing: ReturnType<typeof standingOf>, { id }: Pick<Thread.Thread, "id">): Helpers {
+  const all = (standing.children.get(id) ?? [])
     .map((thread): Helper => {
       const { busy, atRest } = helpersOf(standing, thread);
       const press = pressing([markOfThread(standing, thread), ...busy.map((helper) => helper.press)]);

@@ -61,7 +61,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { Approving } from "../access/Approving.ts";
 import { Requests } from "../access/Requests.ts";
-import { StorageKinds } from "../blobs/StorageKinds.ts";
 import { StorageStore } from "../blobs/StorageStore.ts";
 import { Changes } from "../changes/Changes.ts";
 import { Connections } from "../credentials/Connections.ts";
@@ -72,18 +71,11 @@ import { SideModels } from "../asking/SideModels.ts";
 import { makePluginPrepared } from "../engines/preparedHandovers.ts";
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { isProgram, ProgramFiles } from "../environments/ProgramFiles.ts";
-import { ItemKinds } from "../history/ItemKinds.ts";
 import { ImageModels } from "../images/ImageModels.ts";
-import { Spendings } from "../history/Spendings.ts";
-import { ToolSets } from "../mcp/ToolSets.ts";
-import { AddedChannels } from "../notifications/AddedChannels.ts";
-import { AddedWants } from "../notifications/AddedWants.ts";
+import { turnOnChannel } from "../notifications/channels.ts";
+import { NotificationStore } from "../notifications/NotificationStore.ts";
 import { Projections as ProjectionsHere } from "../projections/Projections.ts";
-import { Belongings as BelongingsHere } from "../projects/Belongings.ts";
-import { ProjectOutcomes } from "../projects/ProjectOutcomes.ts";
-import { Splits } from "../projects/Splits.ts";
 import { Providers } from "../providers/Providers.ts";
-import { RepeatingTools } from "../references/RepeatingTools.ts";
 import { servePluginRpcs } from "../rpc/serveRpcs.ts";
 import type { ServedPlugin } from "../rpc/serveRpcs.ts";
 import { OwnTls } from "../secrets/OwnTls.ts";
@@ -92,17 +84,22 @@ import { isNewer } from "../site/isNewer.ts";
 import { loftVersion } from "../site/version.ts";
 import { Harnesses as HarnessesHere } from "../providers/Harnesses.ts";
 import { Skills as SkillsHere } from "../skills/Skills.ts";
-import { RestHooks } from "../threads/RestHooks.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { AllUpdates } from "../updates/AllUpdates.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { calledAs } from "./Plugins.ts";
 import type { ContextOfPlugin, PluginOffer } from "./Plugins.ts";
 import { makePluginEnvironments } from "./environments.ts";
 import type { Hooks as HooksHere } from "./hooks.ts";
 import { makePluginPeople } from "./people.ts";
-import { putWhileOpen } from "./putWhileOpen.ts";
+import { putWhileOpen, set as scopedSet } from "../registry/ScopedRegistry.ts";
 
 type By = Self["Service"];
+
+const underOwnPrefix = <A, E, R>(id: PluginId, what: string, name: string, add: Effect.Effect<A, E, R>) =>
+  name === id || name.startsWith(`${id}-`)
+    ? add
+    : Effect.die(new Error(`The name ${name} of ${what} does not begin with ${id}`));
 
 /** By their names rules find them, and agents call them. */
 const mustBeNamedWell = ({ plugin, set, areNamedPlainly, tools }: PluginOffer): Effect.Effect<void> => {
@@ -145,35 +142,26 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
   const engines = yield* EnginesHere;
   const handovers = yield* HandoversHere;
   const environmentProviders = yield* EnvironmentProviders;
-  const kinds = yield* ItemKinds;
   const projections = yield* ProjectionsHere;
   const providers = yield* Providers;
   const harnesses = yield* HarnessesHere;
-  const belongings = yield* BelongingsHere;
   const imageModels = yield* ImageModels;
-  const toolSets = yield* ToolSets;
-  const repeating = yield* RepeatingTools;
   const skills = yield* SkillsHere;
   const { home, publicHome, besides } = yield* Site;
   const { offered } = yield* OwnTls;
   const files = yield* ProgramFiles;
   const requests = yield* Requests;
-  const restHooks = yield* RestHooks;
   const approving = yield* Approving;
-  const channels = yield* AddedChannels;
-  const wants = yield* AddedWants;
   const loft = yield* Effect.orDie(loftVersion);
   const updates = yield* AllUpdates;
   const threadWaits = yield* Waiting;
-  const outcomes = yield* ProjectOutcomes;
-  const spendings = yield* Spendings;
-  const splits = yield* Splits;
-  const storageKinds = yield* StorageKinds;
+  const registry = yield* PluginRegistry;
+  const notifications = yield* NotificationStore;
   const storages = yield* StorageStore;
   const sql = yield* SqlClient.SqlClient;
   const prepared = yield* makePluginPrepared();
 
-  const offers = new Set<PluginOffer>();
+  const offers = scopedSet<PluginOffer>();
   const contexts = new Map<string, ContextOfPlugin>();
   const answering = new Map<PluginId, ServedPlugin>();
   /** By the link up to the ID. */
@@ -205,14 +193,15 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
   });
 
   /** For what an agent asks of a plugin: it is told if the plugin is turned off meanwhile. */
-  const forAgent = ({ id, name }: By) => {
+  const whileRunning = <E>(id: PluginId, stopped: Readonly<Record<"refused" | "cut", Effect.Effect<never, E>>>) => {
     const { during } = underway.of(id);
-    const stopped = {
+    return <A, R>(what: string, effect: Effect.Effect<A, E, R>) => during(what, effect, stopped);
+  };
+  const forAgent = ({ id, name }: By) =>
+    whileRunning(id, {
       refused: Tool.failed(`${name} is being turned off, and begins nothing new. Go on without it.`),
       cut: Tool.failed(`${name} was turned off before this was done. Nobody knows how far it came.`),
-    };
-    return <A, R>(what: string, effect: Effect.Effect<A, Tool.ToolFailure, R>) => during(what, effect, stopped);
-  };
+    });
 
   const openings = Context.make(Tools, {
     add: (tools, by) => {
@@ -235,16 +224,13 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
       return Effect.andThen(
         Effect.all([
           mustBeNamedWell(offer),
-          toolSets.take(set, { id, name }),
+          registry.toolSets.take(set, { id, name }),
           Effect.forEach(offer.tools, (tool) => takeName(calledAs(offer, tool), id)),
-          repeating.register(offer.tools.flatMap((tool) => (tool.isRepeating === true ? [calledAs(offer, tool)] : []))),
+          Effect.forEach(offer.tools, (tool) =>
+            tool.isRepeating === true ? registry.repeating.register(calledAs(offer, tool)) : Effect.void,
+          ),
         ]),
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            offers.add(offer);
-          }),
-          () => Effect.sync(() => offers.delete(offer)),
-        ),
+        offers.register(offer),
       );
     },
   })
@@ -263,11 +249,7 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
         },
       }),
       Context.add(Skills, {
-        add: (skill, { id }) =>
-          // By that people know whose it is, and no two plugins have the same.
-          `${skill.name}-`.startsWith(`${id}-`)
-            ? skills.bring(id, skill)
-            : Effect.die(new Error(`The name ${skill.name} of a skill does not begin with ${id}`)),
+        add: (skill, { id }) => underOwnPrefix(id, "a skill", skill.name, skills.bring(id, skill)),
       }),
       Context.add(Mentions, {
         add: (mentions, by) => {
@@ -279,10 +261,11 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
         },
       }),
       Context.add(Items, {
-        add: (items, { id }) => underOwnName(id, { what: "a kind of items", name: items.kind }, kinds.register(items)),
+        add: (items, { id }) =>
+          underOwnName(id, { what: "a kind of items", name: items.kind }, registry.kinds.register(items)),
       }),
       Context.add(Projections, { add: (projection, { id }) => projections.register(id, projection) }),
-      Context.add(ProjectSplits, { add: (follow) => splits.register(follow) }),
+      Context.add(ProjectSplits, { add: registry.splits.register }),
       Context.add(SignIns, { add: describe }),
       Context.add(People, { ...people.service, add: (source, { id }) => people.register(id, source) }),
       Context.add(WhoIs, { add: (whoIs, { id }) => approving.registerWhoIs(id, whoIs) }),
@@ -313,12 +296,15 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
           });
         }),
         add: (place, { id }) =>
-          `${place.name}-`.startsWith(`${id}-`)
-            ? Effect.andThen(
-                credentialPlaces.register({ ...place, plugin: id }),
-                Effect.acquireRelease(changes.tell("credentials"), () => changes.tell("credentials")),
-              )
-            : Effect.die(new Error(`The name ${place.name} of a place for passwords does not begin with ${id}`)),
+          underOwnPrefix(
+            id,
+            "a place for passwords",
+            place.name,
+            Effect.andThen(
+              credentialPlaces.register({ ...place, plugin: id }),
+              Effect.acquireRelease(changes.tell("credentials"), () => changes.tell("credentials")),
+            ),
+          ),
       }),
       Context.add(Models, {
         ...(yield* SideModels),
@@ -340,20 +326,19 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
     .pipe(
       Context.add(Generators, {
         add: (generator, by) => {
-          const { during } = underway.of(by.id);
-          const stopped = {
+          const counted = whileRunning(by.id, {
             refused: new NotMade({ detail: `${by.name} is being turned off` }),
             cut: new NotMade({
               detail: `${by.name} was turned off before an answer came. The provider may count the image all the same`,
             }),
-          };
+          });
           return imageModels.register({
             ...generator,
-            make: (wanted) => during("images", generator.make(wanted), stopped),
+            make: (wanted) => counted("images", generator.make(wanted)),
           });
         },
       }),
-      Context.add(Belongings, { add: (own) => belongings.register(own) }),
+      Context.add(Belongings, { add: registry.belongings.register }),
       Context.add(Hooks, {
         add: (hook, { id }) => hooks.take(id, hook, underway.of(id).counted),
         addressOf: (hook, key) => {
@@ -385,9 +370,11 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
       Context.add(RequestsOfPlugins, {
         add: (answer, { id }) => Effect.flatMap(whileOpen(answer), (open) => putWhileOpen(requested, id, open.answer)),
       }),
-      Context.add(Rests, { add: (run, { id }) => restHooks.resting.register({ plugin: id, run }) }),
-      Context.add(AboutThreads, { add: ({ of }, { id }) => restHooks.about.register({ plugin: id, run: of }) }),
-      Context.add(Returns, { add: (run, { id }) => restHooks.returning.register({ plugin: id, run }) }),
+      Context.add(Rests, { add: (run, { id }) => registry.restHooks.resting.register({ plugin: id, run }) }),
+      Context.add(AboutThreads, {
+        add: ({ of }, { id }) => registry.restHooks.about.register({ plugin: id, run: of }),
+      }),
+      Context.add(Returns, { add: (run, { id }) => registry.restHooks.returning.register({ plugin: id, run }) }),
       Context.add(Approvers, { add: (approver, { id }) => approving.register(id, approver) }),
       Context.add(Updatables, {
         add: (kind, { id }) =>
@@ -395,24 +382,27 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
         changed: changes.tell("updates"),
       }),
       Context.add(Origins, { add: (origins, { id }) => approving.registerOrigins(id, origins) }),
-      Context.add(NotificationChannels, { add: channels.add, turnOn: channels.turnOn }),
+      Context.add(NotificationChannels, { add: registry.channels.add, turnOn: turnOnChannel(notifications) }),
       Context.add(Waits, { add: (waits, { id }) => threadWaits.register(id, waits) }),
-      Context.add(Wants, { add: wants.add, changed: wants.changed }),
+      Context.add(Wants, {
+        add: registry.wants.add,
+        changed: (id) => Effect.andThen(askStore(notifications.putOff(id, 0)), changes.tell("waits")),
+      }),
       Context.add(Versions, {
         loft,
         ofTool: (called) =>
           Effect.sync(() => {
             const id = known.get(called);
-            const name = [...offers].find(({ plugin }) => plugin === id)?.name;
+            const name = offers.all().find(({ plugin }) => plugin === id)?.name;
             const version = id === undefined ? undefined : versionOf(id);
             return id === undefined || name === undefined
               ? undefined
               : { id, name, ...(version === undefined ? {} : { version }) };
           }),
       }),
-      Context.add(Outcomes, { add: (all, { id }) => outcomes.register(id, all) }),
+      Context.add(Outcomes, { add: (all, { id }) => registry.outcomes.register(id, all) }),
       Context.add(Spending, {
-        add: spendings.register,
+        add: registry.spendings.register,
         ofThreads: sql`(
         SELECT b.thread_id, o.project_id, t.ended_at AS at, t.usage AS used
         FROM turns t JOIN branches b ON b.id = t.branch_id JOIN threads o ON o.id = b.thread_id
@@ -431,7 +421,7 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
             Effect.andThen(
               // Said once it is there, and again once it is gone.
               Effect.acquireRelease(Effect.void, () => changes.tell("storages")),
-              Effect.andThen(storageKinds.register(kind), changes.tell("storages")),
+              Effect.andThen(registry.storageKinds.register(kind), changes.tell("storages")),
             ),
           ),
       }),
@@ -445,5 +435,5 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
         },
       }),
     );
-  return { openings, offers, contexts, mentioned, answering, programs, hosts, requested };
+  return { openings, offers: offers.all, contexts, mentioned, answering, programs, hosts, requested };
 });
