@@ -10,7 +10,7 @@ import { Link } from "../Link.ts";
 import type { Glance, LinkId } from "../Link.ts";
 import { PullState } from "../contract/Forge.ts";
 import type { AccountId, ItemRef } from "../contract/Forge.ts";
-import { Seen } from "./news.ts";
+import { Seen, WatchEvents } from "./news.ts";
 import type { Subject } from "./Spoken.ts";
 
 export const StoredLink = Schema.Struct({
@@ -18,6 +18,7 @@ export const StoredLink = Schema.Struct({
   /** Of its host. */
   address: Schema.String,
   note: Schema.NullOr(Schema.String),
+  on: Schema.NullOr(WatchEvents),
   seen: Schema.NullOr(Seen),
   /** When its host was asked last; none until then. */
   lookedAt: Schema.NullOr(Schema.Finite),
@@ -177,6 +178,6 @@ export class LinkStore extends Context.Service<
     /** It is known all the same, so that a branch does not bring it back. */
     readonly hide: (id: LinkId) => Stored<void>;
     /** One that is over is not waited for. */
-    readonly watch: (id: LinkId, isWatched: boolean, note: string | undefined) => Stored<void>;
+    readonly watch: (id: LinkId, isWatched: boolean, note: string | undefined, on?: WatchEvents) => Stored<void>;
   }
 >()("@loft/plugin-coding/server/LinkStore") {}

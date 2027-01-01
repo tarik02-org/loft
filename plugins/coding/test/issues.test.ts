@@ -204,6 +204,22 @@ it.effect("wakes a thread by what others do to an issue, but not by what it did 
   }),
 );
 
+it.effect("can wait for an issue to close without waking on its comments", () =>
+  Effect.gen(function* () {
+    issues.set(12, anIssue(12));
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working(undefined, trackerHost);
+    yield* coding.use(thread, "issues__watch", { issue: "ABC-12", note: "Continue", on: ["closed"] });
+    const now = anIssue(12, { entries: [{ _tag: "Said", comment: comment("c", "Soon") }] });
+    issues.set(12, now);
+    expect(yield* coding.itemsOf(thread).pipe(passing("3 minutes"))).toEqual([]);
+    issues.set(12, { ...now, state: "closed" });
+    expect(yield* coding.itemsOf(thread).pipe(passing("3 minutes"))).toMatchObject([
+      { wakes: true, item: { data: { note: "Continue", news: { happened: ["closed"] } } } },
+    ]);
+  }),
+);
+
 it.effect("creates issues, which the thread is about then, and searches in the words of the host", () =>
   Effect.gen(function* () {
     const coding = yield* makeCoding();

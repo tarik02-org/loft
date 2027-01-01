@@ -64,7 +64,7 @@ Mark a file as **Seen** and it is folded. That is GitHub's own mark, so you find
 
 GitHub doesn't let you approve your own pull request, and GitLab has no request for changes from outside, and updates a branch only by a rebase. Reactions and files marked as seen are for GitHub.
 
-**Wake the thread on updates**, in the menu of the pull request in Glance, lets the agent continue by itself: when checks fail or pass, on comments and reviews, and on conflicts. Agents can also turn this on themselves. While the thread or its project is settled, Loft doesn't ask. Once it's back, the agent hears how things are now.
+**Wake the thread on updates**, in the menu of the pull request in Glance, lets the agent continue by itself: when checks fail or pass, on comments and reviews, and on conflicts. Agents can also choose which updates wake them. For example, ask an agent to wait until the pull request is merged or closed. It sees the other updates the next time it runs. While the thread or its project is settled, Loft doesn't ask. Once it's back, the agent hears how things are now.
 
 **Pull requests** in the sidebar, and in the bar on your phone, has all open ones you're involved in, on all accounts: those waiting for your review first, then your own, then others. If you show only one [zone](projects.md#zones), you see those of its accounts. A thread that works on one is beside it.
 

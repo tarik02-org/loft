@@ -171,6 +171,7 @@ export const LinkStoreTest = Layer.effect(
           endedAt: null,
           address,
           note: null,
+          on: null,
           isWatched: false,
           glance: null,
           seen: null,
@@ -263,13 +264,14 @@ export const LinkStoreTest = Layer.effect(
             () => ({ isHidden: true, isWatched: false }),
           );
         }),
-      watch: Effect.fnUntraced(function* (id, isWatched, note) {
+      watch: Effect.fnUntraced(function* (id, isWatched, note, on) {
         const now = yield* Clock.currentTimeMillis;
         change(
           (row) => row.id === id,
           (row) => ({
             isWatched: isWatched && isOpen(row),
             note: note ?? null,
+            on: on ?? null,
             watchedAt: now,
           }),
         );
