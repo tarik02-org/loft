@@ -476,6 +476,26 @@ it.effect("looks again at what a thread is about once its agent has worked, but 
   }),
 );
 
+it.effect("checks a pull for a script without a viewer or a watch, then refuses to merge a different commit", () =>
+  Effect.gen(function* () {
+    pulls.set(31, aPull(31));
+    const coding = yield* makeCoding();
+    const { thread, account } = yield* coding.working(undefined, markingHost);
+    const ref = { accountId: account.id, repository: "acme/app", kind: "pull" as const, number: 31 };
+    const waiting = yield* Effect.forkScoped(coding.links.waitForPull(thread.id, ref));
+    yield* coding.linksOf(thread, "a pending pull", (links) => links.length > 0);
+    change(31, { checks: [checkOf("test", "success")] });
+    expect(yield* later(coding, thread)).toEqual([]);
+    const ready = yield* Fiber.join(waiting);
+    expect(ready).toEqual({ state: "open", checked: "passing", commit: "one" });
+
+    change(31, { commit: "two" });
+    const answer = yield* coding.use(thread, "pulls__merge", { pull: "acme/app#31", commit: ready.commit });
+    expect(answer).toMatchObject({ isError: true, text: expect.stringContaining("commit changed") });
+    expect(merged).toEqual([]);
+  }),
+);
+
 it.effect("merges only as the repository allows, and wakes who waits for it, but not who did it", () =>
   Effect.gen(function* () {
     pulls.set(31, aPull(31, { methods: ["merge", "squash"] }));
@@ -496,6 +516,21 @@ it.effect("merges only as the repository allows, and wakes who waits for it, but
       { wakes: true, item: { data: { note: "Go on after it", news: { happened: ["merged"] } } } },
     ]);
     expect(yield* later(coding, thread)).toEqual([]);
+  }),
+);
+
+it.effect("refuses to pass checks to a waiting script after its account is turned off", () =>
+  Effect.gen(function* () {
+    pulls.set(32, aPull(32));
+    const coding = yield* makeCoding();
+    const { thread, account } = yield* coding.working();
+    const ref = { accountId: account.id, repository: "acme/app", kind: "pull" as const, number: 32 };
+    const waiting = yield* Effect.forkScoped(Effect.result(coding.links.waitForPull(thread.id, ref)));
+    yield* coding.linksOf(thread, "a pending pull", (links) => links.length > 0);
+    yield* coding.equip(thread.projectId);
+    change(32, { checks: [checkOf("test", "failure")], commit: "private" });
+    yield* coding.links.look(ref);
+    expect(yield* Fiber.join(waiting)).toMatchObject({ _tag: "Failure", failure: { reason: "Refused" } });
   }),
 );
 
@@ -1050,23 +1085,70 @@ it.effect(
     }),
 );
 
+const withSignals = Effect.fnUntraced(function* () {
+  if (adapter.code === undefined) {
+    return yield* Effect.die("No pull requests");
+  }
+  const signals = new Map<number, Effect.Effect<void>>();
+  const coding = yield* makeCoding(undefined, undefined, {
+    ...adapter,
+    code: {
+      ...adapter.code,
+      listen: ({ number }, _signIn, changed) =>
+        Effect.gen(function* () {
+          signals.set(number, changed);
+          return yield* Effect.never;
+        }).pipe(Effect.ensuring(Effect.sync(() => signals.delete(number)))),
+    },
+  } satisfies ForgeAdapter);
+  return { coding, signals };
+});
+
+it.effect("resumes a script on a host signal and drops the listener on completion or cancellation", () =>
+  Effect.gen(function* () {
+    const { coding, signals } = yield* withSignals();
+    const { thread, account } = yield* coding.working();
+    const ref = { accountId: account.id, repository: "acme/app", kind: "pull" as const, number: 91 };
+    pulls.set(91, aPull(91));
+    const waiting = yield* Effect.forkScoped(coding.links.waitForPull(thread.id, ref));
+    const stopping = yield* Effect.forkScoped(coding.links.waitForPull(thread.id, { ...ref }));
+    yield* TestClock.adjust("1 second");
+    yield* Fiber.interrupt(stopping);
+    const signal = yield* Effect.fromNullishOr(signals.get(91));
+    change(91, { checks: [checkOf("test", "success")] });
+    yield* signal;
+    yield* TestClock.adjust("1 second");
+    expect(waiting.pollUnsafe()).toBeUndefined();
+    change(91, { checks: [checkOf("test", "success"), checkOf("deploy", "failure")] });
+    yield* signal;
+    yield* TestClock.adjust("1 second");
+    expect(yield* Fiber.join(waiting)).toMatchObject({ checked: "failing" });
+    yield* TestClock.adjust("1 second");
+    expect(signals.size).toBe(0);
+    expect(yield* coding.itemsOf(thread)).toEqual([]);
+  }),
+);
+
+it.effect("ends a pending wait when Settings stops refreshes for its account", () =>
+  Effect.gen(function* () {
+    const { coding, signals } = yield* withSignals();
+    const { thread, account } = yield* coding.working();
+    const ref = { accountId: account.id, repository: "acme/app", kind: "pull" as const, number: 91 };
+    pulls.set(91, aPull(91));
+    const waiting = yield* Effect.forkScoped(Effect.result(coding.links.waitForPull(thread.id, ref)));
+    yield* TestClock.adjust("1 second");
+    expect(signals.has(91)).toBe(true);
+    coding.turnOff(account.id);
+    yield* TestClock.adjust("10 seconds");
+    expect(signals.size).toBe(0);
+    expect(waiting.pollUnsafe()).toBeDefined();
+    expect(yield* Fiber.join(waiting)).toMatchObject({ _tag: "Failure", failure: { reason: "Refused" } });
+  }),
+);
+
 it.effect("looks again without advancing the polling clock and stops listening with the watch", () =>
   Effect.gen(function* () {
-    if (adapter.code === undefined) {
-      return yield* Effect.die("No pull requests");
-    }
-    const signals = new Map<number, Effect.Effect<void>>();
-    const coding = yield* makeCoding(undefined, undefined, {
-      ...adapter,
-      code: {
-        ...adapter.code,
-        listen: ({ number }, _signIn, changed) =>
-          Effect.gen(function* () {
-            signals.set(number, changed);
-            return yield* Effect.never;
-          }).pipe(Effect.ensuring(Effect.sync(() => signals.delete(number)))),
-      },
-    } satisfies ForgeAdapter);
+    const { coding, signals } = yield* withSignals();
     const { thread } = yield* coding.working();
     const pull = "acme/app#91";
     pulls.set(91, aPull(91));

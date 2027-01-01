@@ -1,6 +1,7 @@
 import { throughOutages } from "@loft/database/statements";
 import { makeAtomically } from "@loft/database/Store";
 import { CallId } from "@loft/domain/CallId";
+import { SCRIPT_TOOL } from "@loft/domain/OwnTool";
 import type * as Thread from "@loft/domain/Thread";
 import { factsOf } from "@loft/domain/ToolFacts";
 import type { ToolFacts } from "@loft/domain/ToolFacts";
@@ -108,8 +109,10 @@ export const makeLeftCallWrites = Effect.gen(function* () {
               ...(ending?._tag === "Later" ? { stopped: true as const } : {}),
               left: "goesOn",
             });
-            // What a script had printed until it was stopped has it too.
-            const handed = (yield* threads.untoldOf(threadId, callId)).filter((said) => !text.includes(said));
+            // A quiet end sends no outcome now. Leave pending emits for the waker instead.
+            const handed = isQuiet
+              ? []
+              : (yield* threads.untoldOf(threadId, callId)).filter((said) => !text.includes(said));
             const outcome: Omit<Thread.OutcomeItem, "_tag"> = {
               callId,
               call: nameOfLeft(n),
@@ -128,6 +131,9 @@ export const makeLeftCallWrites = Effect.gen(function* () {
               outcome: { _tag: "Outcome", ...outcome },
               endedBy: ending?._tag === "ByAgent" ? ending.callId : null,
             });
+            if (isFirst && isQuiet && name === SCRIPT_TOOL && (yield* isShown(callId))) {
+              yield* history.note(threadId, { _tag: "Outcome", ...outcome });
+            }
             const isAwaited = !isQuiet && (ending === undefined || ending._tag === "Now");
             return isFirst && isAwaited && (yield* isShown(callId))
               ? yield* threads.enqueue(threadId, { source: "call", outcome, key: outcomeKey(callId) })

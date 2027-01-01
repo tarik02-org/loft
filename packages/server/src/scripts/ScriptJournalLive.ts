@@ -104,15 +104,16 @@ export const makeScriptJournal = Effect.fn("makeScriptJournal")(function* () {
     }),
     made: Effect.fn("ScriptJournal.made")(function* (id, calls) {
       const inputs = yield* Effect.forEach(calls, ({ n, input }) => seal(input, scriptPlace(id, n, "input")));
-      yield* sql`
+      const added = yield* sql`
         INSERT INTO script_calls (thread_id, call_id, n, name, input, sealed_input)
         SELECT ${id.threadId}::uuid, ${id.callId}, n, name, 'null', decode(payload, 'base64') FROM unnest(
           ${calls.map(({ n }) => n)}::int[],
           ${calls.map(({ name }) => name)}::text[],
           ${inputs}::text[]
         ) AS c(n,name,payload)
-        ON CONFLICT DO NOTHING
-      `;
+        ON CONFLICT DO NOTHING RETURNING n
+      `.pipe(rows(Schema.Struct({ n: Schema.Int })));
+      return new Set(added.map(({ n }) => n));
     }),
     answered: Effect.fn("ScriptJournal.answered")(function* (id, answers, after) {
       const payloads = yield* Effect.forEach(answers, ({ n, value }) => seal(value, scriptPlace(id, n, "answer")));

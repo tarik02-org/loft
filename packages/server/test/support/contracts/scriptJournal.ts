@@ -66,9 +66,9 @@ export const scriptJournalContract = <E>(where: Layer.Layer<ScriptJournal | Scri
         const { journal, id } = yield* script;
         yield* journal.open(id, START);
         yield* journal.made(id, [madeCall(2), madeCall(1)]);
-        yield* journal.made(id, [madeCall(3)]);
+        expect(yield* journal.made(id, [madeCall(3)])).toEqual(new Set([3]));
         // Written again, as nobody heard that it was.
-        yield* journal.made(id, [madeCall(3, { command: "another" })]);
+        expect(yield* journal.made(id, [madeCall(3, { command: "another" })])).toEqual(new Set());
         yield* journal.answered(id, [answerOf(3), answerOf(1, null)], 0);
         yield* journal.answered(id, [answerOf(2, { why: "It broke" }, true)], 2);
         expect(yield* journal.find(id)).toEqual({

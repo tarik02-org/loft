@@ -10,9 +10,9 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 
-import { isAside, stoppedBy } from "./scriptCalls.ts";
+import { isAside, isOutput, stoppedBy } from "./scriptCalls.ts";
 import type { ScriptRecord } from "./ScriptJournal.ts";
-import { EMIT, STOP } from "./ScriptVm.ts";
+import { STOP } from "./ScriptVm.ts";
 import type { CallAnswer, Heard, MadeCall, ScriptEnd, ScriptStart, ScriptVm } from "./ScriptVm.ts";
 
 /** How long a script may compute without waiting for a call. */
@@ -159,7 +159,7 @@ export const runScript = Effect.fn("runScript")(function* ({
         const one = yield* Queue.take(heard);
         if (one._tag === "Ended") {
           // What it handed out with its last words counts all the same.
-          yield* keepMade(news.filter(({ n, name }) => name === EMIT && !made.has(n)));
+          yield* keepMade(news.filter((call) => isOutput(call) && !made.has(call.n)));
           return ended(one.end, news.filter((call) => !isAside(call)).length);
         }
         if (one._tag === "Rests") {

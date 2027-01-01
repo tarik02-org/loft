@@ -86,6 +86,7 @@ export const tool = <Input, Encoded, Output extends Schema.Json>({
   ...options
 }: {
   readonly name: string;
+  readonly knownAs?: string;
   readonly category: PluginTool.PluginTool["category"];
   readonly mayBeUsual?: true;
   readonly description: string;
