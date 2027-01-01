@@ -86,7 +86,7 @@ const changedIn = (some: Parts, others: Parts) =>
 
 /** The line of several steps that each of them is behind, or that is over them. */
 export type Lines = ReadonlyMap<string, string>;
-const linesIn = (rows: Rows): Lines =>
+export const linesIn = (rows: Rows): Lines =>
   new Map(
     rows.flatMap((row) =>
       row.kind === "work-toggle" || (row.kind === "turn-fold" && row.compact && RowId.isGroup(row.opens))
@@ -268,16 +268,9 @@ export function wayToSee(
   const about = input.turns.filter(
     (turn) => isOfLines || keys.includes("line") || idsAbout([turn], keys, before).size > 0,
   );
-  for (const turn of byDistance(about, inSight)) {
-    for (const scene of scenes) {
-      const way = wayBy(tryAs(scene, turn, open, before, mayFold));
-      if (way !== undefined) {
-        return way;
-      }
-    }
-  }
 
   // A line across quiet turns cannot be seen in any single turn.
+  let across: { turns: Set<number>; ids: Set<string>; seen: Seen } | undefined;
   if (isOfLines && before.line === "hidden") {
     const rows = (look: ThreadLook) => timelineRows({ ...input, look, expanded: open });
     const seen = { before: rows(looks.before), after: rows(looks.after), now: undefined, rest: undefined };
@@ -287,8 +280,12 @@ export function wayToSee(
         row.kind === "work" && row.compact && ids.has(row.id) ? [row.compact.first] : [],
       ),
     );
-    const turn = byDistance(input.turns, inSight).find((one) => turns.has(one.first));
-    if (turn) {
+    across = { turns, ids, seen };
+  }
+
+  for (const turn of byDistance(about, inSight)) {
+    if (across?.turns.has(turn.first)) {
+      const { ids, seen } = across;
       return {
         before: open,
         after: open,
@@ -297,6 +294,12 @@ export function wayToSee(
         now: undefined,
         ids,
       };
+    }
+    for (const scene of scenes) {
+      const way = wayBy(tryAs(scene, turn, open, before, mayFold));
+      if (way !== undefined) {
+        return way;
+      }
     }
   }
 

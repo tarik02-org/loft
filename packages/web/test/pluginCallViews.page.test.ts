@@ -16,6 +16,7 @@ let app: Awaited<ReturnType<typeof openApp>>;
 
 beforeAll(async () => {
   app = await openApp(["pulls", "issues", "memory", "fallbacks"], (server) => {
+    server.answer("settings.get", () => ({ view: { line: "above" } }));
     server.answer("plugins.watch", () => [[coding, { ...coding, id: MEMORY, name: "Memory" }]]);
     server.answerFor("coding", CodingRpcs, {
       accounts: () => ({ accounts: [], sites: [] }),
@@ -33,8 +34,8 @@ beforeAll(async () => {
 }, 60_000);
 
 const expandTurn = async () => {
-  await app.sees("step");
-  flushSync(() => app.buttonsSaying("step").at(-1)?.click());
+  await app.sees("Worked for");
+  flushSync(() => app.buttonsSaying("Worked for").at(-1)?.click());
 };
 
 it("renders pulls__read_diff with the diff viewer, pulls__list as compact rows, and pulls__read with Markdown", async () => {

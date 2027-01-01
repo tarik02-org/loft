@@ -260,6 +260,9 @@ const quietAfter = (call: Thread.ToolCall) => rowsOf(wokenBySilence(call, nothin
 it("leaves nothing where it muted the call or looked at it, and a line where it did more", () => {
   expect([quietAfter(leftCall("mute")), quietAfter(leftCall("look"))]).toEqual([BEFORE, BEFORE]);
   const withLine = [...BEFORE, "work"];
+  expect(
+    rowsWith({ line: "hidden", "shows.commands": false }, wokenBySilence(bash("own"), nothing(8))).slice(BEFORE.length),
+  ).not.toContain("note");
   expect([quietAfter(leftCall("stop")), quietAfter(bash("own"))]).toEqual([withLine, withLine]);
   expect(rowsOf(wokenBySilence(leftCall("stop"), nothing(8)), "own")).toEqual([...BEFORE, "note", "work"]);
 });
@@ -269,31 +272,30 @@ it("shows a silence of which the agent had something to tell", () => {
   expect(rows).toEqual(expect.arrayContaining(["note", "It waits for a password"]));
 });
 
+const review = (position: number) =>
+  itemAt(position, {
+    _tag: "Report",
+    threadId: Thread.ThreadId.make("review"),
+    title: "Review #297 against master",
+    state: "done",
+    text: "All clear",
+  });
+const commands = (ids: string[], end: Thread.Item) => {
+  const calls = ids.map((id) => bash(id));
+  const results = ids.map((id, i) => resultAt(3 + i, id));
+  return turnOf([userAt(1), itemAt(2, says("", calls)), ...results, end]);
+};
+
 it("joins calls over an empty wake, but leaves the report and the next step apart", () => {
   const calls = ["a", "b", "c", "d", "e"];
-  const commands = calls.map((id) => bash(id));
-  const first = turnOf([
-    userAt(1),
-    itemAt(2, says("", commands)),
-    ...calls.map((id, i) => resultAt(3 + i, id)),
-    nothing(8),
-  ]);
+  const first = commands(calls, nothing(8));
   const stop = turnOf([
     woken(9),
     itemAt(10, says("", [leftCall("stop")])),
     resultAt(11, "own", { name: "left_call" }),
     nothing(12),
   ]);
-  const report = turnOf([
-    itemAt(13, {
-      _tag: "Report",
-      threadId: Thread.ThreadId.make("review"),
-      title: "Review #297 against master",
-      state: "done",
-      text: "All clear",
-    }),
-    nothing(14),
-  ]);
+  const report = turnOf([review(13), nothing(14)]);
   const turns = [first, stop, report, looked(15)];
 
   const draw = makeTimeline();
@@ -311,18 +313,10 @@ it("joins calls over an empty wake, but leaves the report and the next step apar
 });
 
 it("keeps a report outside the work folded under an answer", () => {
-  const turn = turnOf([
-    itemAt(1, {
-      _tag: "Report",
-      threadId: Thread.ThreadId.make("review"),
-      title: "Review",
-      state: "done",
-      text: "All clear",
-    }),
-    itemAt(2, says("", [bash("a")])),
-    resultAt(3, "a"),
-    itemAt(4, says("Ready.")),
-  ]);
+  const answer = itemAt(4, says("Ready."));
+  const turn = turnOf([review(1), itemAt(2, says("", [bash("a")])), resultAt(3, "a"), answer]);
+  const direct = turnOf([review(1), answer]);
+  expect(rowsWith({ line: "below" }, [direct])).toEqual(["Worked for 3s", "report", "Ready."]);
   const visible = (folds: boolean) => rowsWith({ line: "hidden", folds }, [turn]);
   expect(visible(true)).toEqual(["Worked for 3s", "report", "Ready."]);
   expect(visible(false)).toEqual(["Worked for 3s", "report", "work", "Ready."]);
@@ -349,7 +343,22 @@ it("does not put a failed or hidden call behind the compact line", () => {
 });
 
 it("previews the steps switch even when neither turn has two steps on its own", () => {
-  const input = inputOf([looked(1), looked(5)]);
-  const way = wayToSee(input, { ...input.look.view, isTogether: false }, new Set(), [5]);
-  expect(way?.outOf.get("c5")).toBe("group:c1:toggle");
+  const older = commands(["a", "b"], itemAt(5, says("Ready.")));
+  const input = inputOf([older, looked(6), looked(10)]);
+  const way = wayToSee(input, { ...input.look.view, isTogether: false }, new Set(), [10]);
+  expect(way?.outOf.get("c10")).toBe("group:c6:toggle");
+});
+
+it("keeps open output when another step arrives", () => {
+  const turns = [looked(1), looked(5)];
+  expect(rowsOf(turns, "c1")).toEqual(["2 steps", "work", "work"]);
+});
+
+it("keeps agent mail between the steps it separates", () => {
+  const mail = userAt(5, "Use the eastern channel.", {
+    from: "agent",
+    by: { threadId: Thread.ThreadId.make("tides"), title: "Tide tables", isAwaited: false },
+  });
+  const turns = [looked(1), turnOf([mail, nothing(6)]), looked(7)];
+  expect(rowsOf(turns)).toEqual(["work", "Use the eastern channel.", "Worked for 1s", "work"]);
 });

@@ -613,6 +613,11 @@ function bodyRows(
     !parts.some((part) => part.beside) &&
     parts.some((part) => !part.pinned || part.entry._tag === "Report");
 
+  const [wake, next] = parts;
+  if (compact && wake && isSilent(wake.entry) && next && off.has(next)) {
+    off.add(wake);
+  }
+
   const folded = compact
     ? NOTHING_HIDDEN
     : foldedIn(parts, live ? rested : parts.length, live ? rested : lastWord + 1, said);
@@ -633,7 +638,8 @@ function bodyRows(
   } else {
     const changed = changedRow(turn, hasFiles);
     const nothing = changed === undefined && (holds.length === 0 || (!isWhole && holds.length === off.size));
-    if (!compact && nothing && !parts.some((part) => part.isWork) && !turn.isStopped && !turn.saidNothing) {
+    const worked = parts.some((part) => part.isWork || part.entry._tag === "Report");
+    if (!compact && nothing && !worked && !turn.isStopped && !turn.saidNothing) {
       return rows;
     }
 
@@ -969,14 +975,11 @@ export function compactRows(rows: ReadonlyArray<Row>, expanded: Expanded): Reado
 
     if (works.length === 1) {
       // A silence that woke the agent belongs with the details of the step it led to.
-      if (expanded.has(first.id) || first.isOpen) {
-        result.push(...run);
-      } else {
-        result.push(first);
-      }
+      result.push(...(expanded.has(first.id) || first.isOpen ? run : [first]));
     } else {
       const opens = RowId.group(first.id);
-      const open = expanded.has(opens);
+      const opened = [opens, ...works.map((work) => work.id)].filter((id) => expanded.has(id));
+      const open = opened.length > 0;
       const stopped = works.filter(isStop).length;
       const label = `${works.length} steps${stopped === 0 ? "" : ` · ${stopped} stopped`}`;
       result.push({
@@ -990,7 +993,7 @@ export function compactRows(rows: ReadonlyArray<Row>, expanded: Expanded): Reado
         expanded: open,
         holds: run.map((row) => row.id),
         opens,
-        toggles: [opens],
+        toggles: open ? opened : [opens],
         rest: undefined,
       });
       if (open) {
