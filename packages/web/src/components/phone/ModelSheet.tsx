@@ -18,7 +18,7 @@ import type { ReactNode } from "react";
 
 import { LevelPicker } from "#/components/levels/LevelPicker.tsx";
 import type { ModelListProps } from "#/components/models/catalog.tsx";
-import { LAST, ModelRail, modelRows, optionRows } from "#/components/models/catalog.tsx";
+import { LAST, ModelRail, useModelRows, optionRows } from "#/components/models/catalog.tsx";
 import { OPTION, OptionRow, OptionValue } from "#/components/phone/OptionRow.tsx";
 
 function lastUsed(models: ReadonlyArray<Model>, last: ReadonlyArray<string>) {
@@ -37,7 +37,7 @@ export function ModelSheet({ footer, level, opened, limitOf, onClose, picked }: 
 
   const isLast = !searching && group === LAST;
   const models = isLast ? lastUsed(picking.models, last) : picking.inGroup;
-  const rows = modelRows({ picking, current, limitOf, models, isPhone: true });
+  const rows = useModelRows({ picking, current, limitOf, models, isPhone: true });
   const words = SearchWords.of(query);
   const missing = searching
     ? forbiddenBy(settings, all, offered).filter(({ model }) => SearchWords.areIn(`${model.name} ${model.id}`, words))
@@ -99,7 +99,6 @@ export function ModelSheet({ footer, level, opened, limitOf, onClose, picked }: 
               <Row
                 key={rowOf(row.item)}
                 {...row}
-                name={row.item.name}
                 about={row._tag === "Profile" ? row.about : about(row.route, row.provider, row.isChosen)}
                 onPick={() => {
                   row.pick();
@@ -220,7 +219,7 @@ function Options({ picking, isAtAgent, picked }: OptionsProps) {
 
 interface RowProps {
   readonly mark: ReactNode;
-  readonly name: string;
+  readonly name: ReactNode;
   readonly speed?: ReactNode;
   readonly about: string;
   /** How much of its limit is used, where that is nearly all. */
