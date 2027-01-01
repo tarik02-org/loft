@@ -1,5 +1,6 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
 import type { NonEmptyReadonlyArray } from "effect/Array";
+import { type DatabaseAway, orDieAway } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
 import { ProviderId } from "@loft/domain/Template";
 import { Vitals } from "@loft/domain/Vitals";
@@ -53,6 +54,10 @@ const Snapshot = Schema.Struct({
   servers: Schema.Array(Mirrored),
 });
 
+class SnapshotUnavailable extends Schema.TaggedError<SnapshotUnavailable>()("SnapshotUnavailable", {
+  reason: Schema.Literals(["DatabaseAway", "TimeoutError"]),
+}) {}
+
 export const Routes = Entity.fromRpcGroup(
   "LoftMicrosandbox",
   MachineRpcs.omit("taken", "vitals")
@@ -63,7 +68,7 @@ export const Routes = Entity.fromRpcGroup(
       Rpc.make("calledBy", { payload: Invitation, success: Schema.UndefinedOr(ProviderId) }),
       Rpc.make("updating", { payload: provider, success: Schema.Boolean }),
       Rpc.make("install", { payload: provider, error: UpdateFailed }),
-      Rpc.make("watch", { success: Snapshot, stream: true }),
+      Rpc.make("watch", { success: Snapshot, error: SnapshotUnavailable, stream: true }),
       Rpc.make("hear", {
         payload: { ...session, origin: Schema.String, pin: Schema.NullOr(Schema.String) },
         success: Schema.Uint8Array,
@@ -73,7 +78,12 @@ export const Routes = Entity.fromRpcGroup(
     ),
 );
 
+export type LocalServers = Omit<Servers["Service"], "list"> & {
+  readonly list: Effect.Effect<ReadonlyArray<Server>, DatabaseAway>;
+};
+
 interface Local {
+  readonly snapshot: LocalServers["list"];
   readonly servers: Servers["Service"];
   readonly changes: PubSub.PubSub<void>;
   readonly runner: string;
@@ -189,10 +199,17 @@ const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Servic
             return Stream.empty;
           }
 
-          const { runner, servers, changes, here, stopped } = holder.current;
+          const { runner, snapshot, changes, here, stopped } = holder.current;
+          const readSnapshot = snapshot.pipe(
+            Effect.timeout("15 seconds"),
+            Effect.catchTag(["DatabaseAway", "TimeoutError"], ({ _tag }) =>
+              Effect.fail(new SnapshotUnavailable({ reason: _tag })),
+            ),
+          );
+
           return Stream.fromPubSub(changes).pipe(
             Stream.mapEffect(() =>
-              Effect.map(servers.list, (all) => ({
+              Effect.map(readSnapshot, (all) => ({
                 runner,
                 servers: all.map(
                   (server) => new Mirrored({ server, resizes: here.get(server.providerId)?.resizes === true }),
@@ -301,12 +318,13 @@ const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Servic
 });
 
 export const routeServers = Effect.fn("routeServers")(function* (
-  servers: Servers["Service"],
+  local: LocalServers,
   here: Local["here"],
   changes: Local["changes"],
   mirror: (server: Server, client: MachineClient, resizes: boolean) => Effect.Effect<void>,
   forget: (id: ProviderId) => Effect.Effect<void>,
 ) {
+  const servers = Servers.of({ ...local, list: orDieAway(local.list) });
   const cluster = yield* Effect.serviceOption(Sharding.Sharding);
   const host = yield* ProgramHost;
   if (Option.isNone(cluster) || host === undefined) {
@@ -325,7 +343,7 @@ export const routeServers = Effect.fn("routeServers")(function* (
 
   yield* Effect.acquireRelease(
     Effect.sync(() => {
-      holder.current = { servers, here, runner, changes, stopped };
+      holder.current = { servers, snapshot: local.list, here, runner, changes, stopped };
     }),
     () =>
       Effect.sync(() => {
@@ -378,9 +396,11 @@ export const routeServers = Effect.fn("routeServers")(function* (
     }
   });
 
+  let unavailable = false;
   yield* remoteStream("microsandbox.watch", route.watch(undefined, { streamBufferSize: 1 })).pipe(
     Stream.runForEach(
       Effect.fnUntraced(function* (snapshot) {
+        unavailable = false;
         const keep = new Set(snapshot.servers.map(({ server }) => server.providerId));
         for (const id of mirrored.keys()) {
           if (!keep.has(id)) {
@@ -404,6 +424,13 @@ export const routeServers = Effect.fn("routeServers")(function* (
         }
       }),
     ),
+    Effect.catchTag("SnapshotUnavailable", ({ reason }) => {
+      if (unavailable) {
+        return Effect.void;
+      }
+      unavailable = true;
+      return Effect.logWarning("Cannot refresh sandbox servers", { reason });
+    }),
     Effect.catchTag(runnerFailures, () => Effect.void),
     // A shard move interrupts the old stream. The next one starts with the entire list.
     Effect.catchCauseIf(Cause.hasInterruptsOnly, () => Effect.void),

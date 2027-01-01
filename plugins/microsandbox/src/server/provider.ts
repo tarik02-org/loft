@@ -61,7 +61,8 @@ export const providerBy = (
     const stream = newStream();
     const started = yield* Deferred.make<void, ProviderError>();
     const ended = yield* Deferred.make<number, ProviderError>();
-    const { write, end } = yield* makeWriting(client, stream);
+    const { write, end, lost: inputLost, remember } = yield* makeWriting(client, stream);
+
     yield* reading(client, stream, client.run({ id, stream, argv }, AS_IT_COMES)).pipe(
       Stream.runForEach((item) =>
         Effect.suspend(() => {
@@ -79,19 +80,18 @@ export const providerBy = (
           }
         }),
       ),
-      Effect.mapError(failed),
+      Effect.raceFirst(inputLost),
       Effect.onExit((exit) => {
-        const why = Exit.isFailure(exit) ? exit.cause : Cause.fail(CUT_OFF);
+        const why = Exit.isFailure(exit) ? Cause.map(exit.cause, failed) : Cause.fail(CUT_OFF);
         return Effect.all([Deferred.failCause(started, why), Deferred.failCause(ended, why)]);
       }),
-      Effect.ignore,
       Effect.forkScoped,
     );
     yield* Deferred.await(started);
     const program: Program = {
-      // What it does not read any more is its own affair, and a connection that is gone is told by its end.
-      write: (bytes) => Effect.ignore(write(bytes)),
-      closeInput: Effect.ignore(end),
+      // A broken route is reported by exited, including failures from writes already in flight.
+      write: (bytes) => Effect.catchTag(write(bytes), ["MachineProblem", "RpcClientError"], remember),
+      closeInput: Effect.catchTag(end, ["MachineProblem", "RpcClientError"], remember),
       exited: Deferred.await(ended),
     };
     return program;

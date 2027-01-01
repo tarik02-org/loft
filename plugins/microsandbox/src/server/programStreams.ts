@@ -65,19 +65,31 @@ export const reading = <A extends Printed | Received, E, R>(
 export const makeWriting = Effect.fnUntraced(function* (client: Pick<MachineClient, "send" | "end">, stream: StreamId) {
   const room = yield* Semaphore.make(WINDOW);
   const scope = yield* Effect.scope;
-  let failed: Effect.Effect<void, MachineProblem | RpcClientError> = Effect.void;
+  const lost = yield* Deferred.make<never, MachineProblem | RpcClientError>();
+  let first: MachineProblem | RpcClientError | undefined;
+  const writable = Effect.suspend(() => (first === undefined ? Effect.void : Effect.fail(first)));
+
+  const remember = Effect.fnUntraced(function* (problem: MachineProblem | RpcClientError) {
+    first ??= problem;
+
+    // A program can stop reading stdin and still have output and an exit status to deliver.
+    if (problem._tag === "RpcClientError" || problem.reason === "Unavailable") {
+      yield* Deferred.fail(lost, problem);
+    }
+  });
 
   const send = (bytes: Uint8Array, permits: number) =>
-    client.send({ stream, bytes }).pipe(
-      Effect.catchTag(["MachineProblem", "RpcClientError"], (problem) =>
-        Effect.sync(() => {
-          failed = Effect.fail(problem);
-        }),
-      ),
-      Effect.ensuring(Semaphore.release(room, permits)),
-    );
+    client
+      .send({ stream, bytes })
+      .pipe(
+        Effect.catchTag(["MachineProblem", "RpcClientError"], remember),
+        Effect.ensuring(Semaphore.release(room, permits)),
+      );
 
   return {
+    lost: Deferred.await(lost),
+    remember,
+
     write: Effect.fnUntraced(function* (bytes: Uint8Array) {
       for (let at = 0; at < bytes.length; at += PIECE) {
         const piece = bytes.subarray(at, at + PIECE);
@@ -86,7 +98,7 @@ export const makeWriting = Effect.fnUntraced(function* (client: Pick<MachineClie
         const permits = Math.max(piece.length, 4096);
         yield* Effect.uninterruptibleMask((restore) =>
           restore(Semaphore.take(room, permits)).pipe(
-            Effect.andThen(() => Effect.onError(failed, () => Semaphore.release(room, permits))),
+            Effect.andThen(() => Effect.onError(writable, () => Semaphore.release(room, permits))),
             Effect.andThen(() =>
               Effect.forkIn(Effect.interruptible(send(piece, permits)), scope, { startImmediately: true }),
             ),
@@ -96,6 +108,6 @@ export const makeWriting = Effect.fnUntraced(function* (client: Pick<MachineClie
     }),
 
     /** After all that was written has arrived. */
-    end: Semaphore.withPermits(room, WINDOW)(Effect.suspend(() => Effect.andThen(failed, client.end({ stream })))),
+    end: Semaphore.withPermits(room, WINDOW)(Effect.andThen(writable, () => client.end({ stream }))),
   };
 });

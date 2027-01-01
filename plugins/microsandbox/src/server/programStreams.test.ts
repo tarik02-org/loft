@@ -1,12 +1,15 @@
 import { expect, it } from "@effect/vitest";
+import { ProviderId } from "@loft/domain/Template";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { RpcClientDefect, RpcClientError } from "effect/rpc/RpcClientError";
 
-import { StreamId, WINDOW } from "../ProgramRpcs.ts";
+import { MachineProblem, StreamId, WINDOW } from "../ProgramRpcs.ts";
 import { makeWriting, reading } from "./programStreams.ts";
+import type { MachineClient } from "./programClient.ts";
+import { providerBy } from "./provider.ts";
 
 const stream = StreamId.make("one");
 const failure = new RpcClientError({ reason: new RpcClientDefect({ message: "Lost connection", cause: undefined }) });
@@ -58,3 +61,51 @@ it.effect("does not give credit for a frame still waiting for its reader", () =>
     expect(credits).toEqual([]);
   }),
 );
+
+for (const operation of ["send", "end", "refused"]) {
+  it.effect(`settles a running command when stdin fails: ${operation}`, () =>
+    Effect.gen(function* () {
+      const stopped = yield* Deferred.make<void>();
+      const exit = yield* Deferred.make<number>();
+      const output = Stream.concat(
+        Stream.make({ _tag: "Started" as const }),
+        Stream.fromEffect(Effect.map(Deferred.await(exit), (code) => ({ _tag: "Ended" as const, code }))),
+      ).pipe(Stream.ensuring(Deferred.succeed(stopped, undefined)));
+
+      const refused = new MachineProblem({ reason: "Refused", detail: "stdin closed" });
+      const client: MachineClient = {
+        run: () => output,
+        send: () => Effect.fail(operation === "refused" ? refused : failure),
+        end: () => Effect.fail(failure),
+        create: () => Effect.never,
+        wake: () => Effect.never,
+        sleep: () => Effect.never,
+        resize: () => Effect.never,
+        destroy: () => Effect.never,
+        list: () => Effect.never,
+        vitals: () => Effect.never,
+        taken: () => Effect.never,
+        connect: () => Stream.never,
+        reach: () => Stream.never,
+      };
+
+      const named = { id: ProviderId.make("one"), name: "sandbox", most: {} };
+      const provider = providerBy(named, { client, resizes: false }, Effect.void);
+      const program = yield* provider.open("one", ["cat"], { stdout: () => {}, stderr: () => {} });
+
+      if (operation === "end") {
+        yield* program.closeInput;
+      } else {
+        yield* program.write(new Uint8Array([1]));
+      }
+
+      if (operation === "refused") {
+        yield* Deferred.succeed(exit, 42);
+        expect(yield* program.exited).toBe(42);
+      } else {
+        expect(yield* Effect.flip(program.exited)).toMatchObject({ reason: "Unavailable" });
+      }
+      yield* Deferred.await(stopped);
+    }),
+  );
+}

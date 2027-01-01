@@ -1,4 +1,4 @@
-import { ask } from "@loft/database/Store";
+import { ask, asked } from "@loft/database/Store";
 import { WELL } from "@loft/domain/ConnectionStatus";
 import type { ConnectionFact, ConnectionState } from "@loft/domain/ConnectionStatus";
 import { areInOrder } from "@loft/domain/Room";
@@ -42,7 +42,7 @@ import { makeProgramClient } from "./programClient.ts";
 import type { ProgramClient } from "./programClient.ts";
 import { providerAway, providerBy } from "./provider.ts";
 import { Runtimes } from "./Runtimes.ts";
-import { routeServers } from "./routeServers.ts";
+import { type LocalServers, routeServers } from "./routeServers.ts";
 import { Servers } from "./Servers.ts";
 
 /** As the program is called, in its address and in what it signs. */
@@ -318,9 +318,9 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         yield* client.limits(togetherOf(row));
       }
       const newKey = Effect.gen(function* () {
-        const asked = Hex.encode(yield* random.randomBytes(32));
-        const next = yield* client.nextKey({ server: origin, challenge: asked });
-        if (!(yield* renew({ origin, pin }, asked, key, next))) {
+        const nextChallenge = Hex.encode(yield* random.randomBytes(32));
+        const next = yield* client.nextKey({ server: origin, challenge: nextChallenge });
+        if (!(yield* renew({ origin, pin }, nextChallenge, key, next))) {
           return yield* new MachineProblem({ reason: "Refused", detail: "Its keys do not fit" });
         }
         ({ key } = next);
@@ -432,8 +432,9 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       ...standingOf(id, problem),
     };
   };
-  const local = Servers.of({
-    list: Effect.map(known, (all) => all.map(serverOf)),
+
+  const local: LocalServers = {
+    list: Effect.map(asked(store.all), (all) => all.map(serverOf)),
     statuses: Effect.flatMap(
       known,
       Effect.forEach(
@@ -580,7 +581,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       return yield* called === undefined ? Effect.void : Effect.asVoid(Deferred.succeed(called.removed, undefined));
     }),
     hear,
-  });
+  };
 
   return yield* routeServers(
     local,
