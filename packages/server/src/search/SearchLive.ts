@@ -54,16 +54,16 @@ interface ShownKey {
   readonly branchId: BranchId;
 }
 
+const withinReach = (seeker: Seeker | SeekerOutside | undefined) => {
+  const family = seeker !== undefined && "threadId" in seeker ? seeker.family?.projects : undefined;
+  const within = seeker?.limits?.within;
+  return family === undefined ? within : within === undefined ? [...family] : within.filter((id) => family.has(id));
+};
+
 export const makeSearch = Effect.fn("makeSearch")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const history = yield* History;
   const { isShown, line } = makeLines(sql);
-
-  const withinReach = (seeker: Seeker | SeekerOutside | undefined) => {
-    const family = seeker !== undefined && "threadId" in seeker ? seeker.family?.projects : undefined;
-    const within = seeker?.limits?.within;
-    return family === undefined ? within : within === undefined ? [...family] : within.filter((id) => family.has(id));
-  };
 
   const reachable = (seeker: Seeker | SeekerOutside | undefined) => {
     const within = withinReach(seeker);

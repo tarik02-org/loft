@@ -217,7 +217,9 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
               doubt: `Its agent can do more with this work than the one asking. The receiving thread is on “${lowering.from}”, the sender on “${lowering.to.join("” and “")}”.`,
             });
           }
-          return actions.map((action) => ({ ...action, approvalScope: `${placement}:${target.id}:${fingerprint}` }));
+          return actions.map((action) =>
+            Object.assign({}, action, { approvalScope: `${placement}:${target.id}:${fingerprint}` }),
+          );
         }),
         target.id,
       );

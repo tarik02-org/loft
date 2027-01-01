@@ -194,19 +194,19 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a credent
     Effect.gen(function* () {
       const { own, inside, beside, zoneId } = yield* family;
       const { id: otherZone } = yield* zone;
-      const [ofOwn, ofBeside, ofInside] = [yield* keep(own.id), yield* keep(beside.id), yield* keep(inside.id)];
+      const [ownKey, ofBeside, ofInside] = [yield* keep(own.id), yield* keep(beside.id), yield* keep(inside.id)];
       const ofZone = credentialRefOf(newName());
       yield* (yield* Credentials).create({ ref: ofZone, description: "", zones: onlyIn(zoneId) }, LOGIN);
       const told = yield* previewMove(inside.id, beside.id);
       expect(told.credentials).toEqual({
         comes: [{ ref: ofBeside, projectId: beside.id }],
-        goes: [{ ref: ofOwn, projectId: own.id }],
+        goes: [{ ref: ownKey, projectId: own.id }],
       });
       const projects = yield* Projects;
       yield* projects.move(inside.id, beside.id);
       const listedNow = yield* listed(inside.thread);
-      expect([ofOwn, ofBeside, ofInside].map((ref) => listedNow.includes(ref))).toEqual([false, true, true]);
-      expect((yield* show(inside.thread, ofOwn)).isError).toBe(true);
+      expect([ownKey, ofBeside, ofInside].map((ref) => listedNow.includes(ref))).toEqual([false, true, true]);
+      expect((yield* show(inside.thread, ownKey)).isError).toBe(true);
 
       const top = yield* projectIn(otherZone, { name: "elsewhere" });
       const away = yield* previewMove(inside.id, top.id);

@@ -15,7 +15,8 @@ import { References } from "../references/References.ts";
 import { linksToWords } from "../search/markdownText.ts";
 import { Forwards } from "../threads/Forwards.ts";
 import type { HandedOn } from "../threads/Forwards.ts";
-import { makeFamilyRead, makeReadable } from "../threads/readable.ts";
+import { makeReadable } from "../threads/readable.ts";
+import { makeFamilyRead } from "./familyAccess.ts";
 import type { Asker } from "../threads/readable.ts";
 import { baseName } from "./copyTools.ts";
 import { Places } from "./Places.ts";
@@ -125,10 +126,10 @@ export const makeHandingOn = Effect.fn("makeHandingOn")(function* ({
   });
   const allPlacesOf = Effect.fnUntraced(function* (forward: ReadonlyArray<string>, call: Asker) {
     const checks: Checks = [];
-    const places = yield* Effect.forEach(forward, (one) => toldPlacesOf(one, call, checks));
+    const found = yield* Effect.forEach(forward, (one) => toldPlacesOf(one, call, checks));
     // While someone decided about a later link, an earlier one could have moved.
     yield* Effect.all(checks.slice(0, -1), { discard: true });
-    return places.flat();
+    return found.flat();
   });
 
   const opened = Effect.fnUntraced(function* ({ at, path }: { readonly at: string; readonly path: string }) {

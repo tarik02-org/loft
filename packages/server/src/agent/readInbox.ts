@@ -7,9 +7,9 @@ import * as Schema from "effect/Schema";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { Attachments } from "../files/Attachments.ts";
 import { Threads } from "../threads/Threads.ts";
-import { History } from "./History.ts";
-import { ThreadInbox } from "./ThreadInbox.ts";
-import { boundaryOf, renderMessage } from "./render/message.ts";
+import { History } from "../history/History.ts";
+import { ThreadInbox } from "../history/ThreadInbox.ts";
+import { boundaryOf, renderMessage } from "../history/render/message.ts";
 
 const isId = Schema.is(Schema.String.check(Schema.isUUID()));
 

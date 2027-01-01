@@ -11,12 +11,13 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Access, ownLook } from "../access/Access.ts";
-import { makeReadInbox } from "../history/readInbox.ts";
+import { makeReadInbox } from "./readInbox.ts";
 import { History } from "../history/History.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Search } from "../search/Search.ts";
-import { makeFamilyRead, makeFamilySearch, makeReadable, SearchScope } from "../threads/readable.ts";
+import { makeReadable } from "../threads/readable.ts";
+import { makeFamilyRead, makeFamilySearch, SearchScope } from "./familyAccess.ts";
 import { aroundText, itemsRead, SPEAKERS } from "./readAround.ts";
 
 /** Items on each side of the one that is read around. */

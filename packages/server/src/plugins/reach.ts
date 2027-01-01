@@ -45,7 +45,7 @@ export const makePluginReach = Effect.fn("makePluginReach")(function* () {
           ]),
         ),
         standsBehind: (standing) => Effect.flatMap(markOf(standing), (made) => ceilings.hadMade(call, made)),
-        hasProject: (id) => family.has(id) && (ceiling === undefined || id === projectId || reached.has(id)),
+        hasProject: (id) => ceiling === undefined || id === projectId || reached.has(id),
         hasZone: (id) => ceiling === undefined || ceiling.reachesZone(id),
         threads: Effect.fnUntraced(function* (ids) {
           const found = yield* Effect.forEach(new Set(ids), (id) =>

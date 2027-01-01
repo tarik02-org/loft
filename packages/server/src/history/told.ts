@@ -167,7 +167,16 @@ export function mentionsWithin(content: ItemContent, reach: Reach): ItemContent 
       return { ...content, text: textWithin(content.text, reach), ...quotedWithin(content.citations, reach.thread) };
     case "Compaction":
       return { ...content, summary: textWithin(content.summary, reach) };
-    default:
+    case "Choice":
+    case "Environment":
+    case "Failure":
+    case "Handover":
+    case "Instructions":
+    case "Outcome":
+    case "Plugin":
+    case "Restart":
+    case "ToolResult":
+    case "Wake":
       return content;
   }
 }

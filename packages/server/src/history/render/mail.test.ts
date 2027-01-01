@@ -24,9 +24,8 @@ it("keeps the agent's name and the exact way back outside the cut, also with tas
     expect(shown).not.toContain("after the cut");
     const [who] = takeApart(shown).blocks;
     expect(who?.inside).toContain(`read_thread({ inbox: "${inbox}" })`);
-    if (message._tag === "Report" || (message._tag === "User" && message.by !== undefined)) {
-      expect(who?.attributes.get("thread")).toContain(threadId);
-    }
+    const named = message._tag === "Report" || (message._tag === "User" && message.by !== undefined);
+    expect(who?.attributes.get("thread")?.includes(threadId) ?? false).toBe(named);
   }
   expect(renderMessage({ _tag: "User", text }, options)).toBe(text);
 });
