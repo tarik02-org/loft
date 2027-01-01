@@ -6,12 +6,12 @@ import { ENVIRONMENTS } from "@loft/domain/TurnedOff";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Clock from "effect/Clock";
-import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
 import * as Stream from "effect/Stream";
 
+import { sameTarget } from "../environments/EnvironmentConnections.ts";
 import { Catalog } from "../catalog/Catalog.ts";
 import type { Given } from "../credentials/given.ts";
 import { EnvironmentTerminals, TerminalGone } from "../environments/EnvironmentTerminals.ts";
@@ -68,7 +68,47 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     environmentId === null ? Effect.succeed(OWN_SERVER) : Effect.orDie(catalog.environment(environmentId));
   const endOf = (id: Terminal.TerminalId) => orDieAway(asked(store.endOf(id)));
   /** Its environment does not have it any more. What hides its secrets goes last, when nobody follows it any more. */
-  const lose = (id: Terminal.TerminalId) => Effect.andThen(output.end(id, "lost", null), givens.forget(id));
+  const lose = Effect.fnUntraced(function* (id: Terminal.TerminalId) {
+    const row = yield* find(id);
+    if (row === undefined) {
+      return;
+    }
+    if (row.operation !== null) {
+      yield* output.endOperation(id, "lost", null);
+      return;
+    }
+    yield* output.end(id, "lost", null);
+    yield* givens.forget(id);
+  });
+
+  // The other follower may have committed its claim but not yet heard back or become visible to ptyList.
+  const reconcile = Effect.fnUntraced(function* (
+    id: Terminal.TerminalId,
+    environment: Environment.Environment,
+    deadline: number | null,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+    const remaining = Math.max(0, Math.min(5000, deadline === null ? 5000 : deadline - now));
+    const look = Effect.gen(function* () {
+      const current = yield* find(id);
+      if (current?.state !== "running") {
+        return yield* new TerminalGone();
+      }
+      return current.keptId ?? (yield* terminals.find(environment, id));
+    });
+    const retry = Effect.gen(function* () {
+      for (;;) {
+        const found = yield* look;
+        if (found !== undefined) {
+          return found;
+        }
+        yield* Effect.sleep("250 millis");
+      }
+    });
+    return yield* retry.pipe(
+      Effect.timeoutOrElse({ duration: Duration.millis(remaining), orElse: () => new TerminalGone() }),
+    );
+  });
 
   /** The terminal in its environment: the one started before, or a new one if it never was. */
   const reach = Effect.fnUntraced(function* (
@@ -78,16 +118,17 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     onOutput: (bytes: Uint8Array, offset: number) => void,
     begun: Begun,
   ) {
-    const keptId = row.keptId ?? (yield* terminals.find(environment, row.id));
-    if (keptId === undefined && begun.isOnlySought) {
-      return yield* new TerminalGone();
-    }
-    if (keptId === undefined && row.operation !== null) {
-      const { deadline } = row.operation;
-      if (
-        (deadline !== null && (yield* Clock.currentTimeMillis) >= deadline) ||
-        !(yield* orDieAway(asked(store.claimLaunch(row.id))))
-      ) {
+    let keptId = row.keptId ?? (yield* terminals.find(environment, row.id));
+    if (keptId === undefined) {
+      if (row.operation !== null) {
+        const { deadline } = row.operation;
+        if (deadline !== null && (yield* Clock.currentTimeMillis) >= deadline) {
+          return yield* new TerminalGone();
+        }
+        if (!(yield* orDieAway(asked(store.claimLaunch(row.id, holds.server))))) {
+          keptId = yield* reconcile(row.id, environment, deadline);
+        }
+      } else if (begun.isOnlySought) {
         return yield* new TerminalGone();
       }
     }
@@ -119,7 +160,17 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
             from: yield* endOf(row.id),
             onOutput,
           });
-    yield* orDieAway(asked(store.change(row.id, { keptId: remote.keptId })));
+    if (row.operation === null) {
+      yield* orDieAway(asked(store.change(row.id, { keptId: remote.keptId })));
+    } else if (!(yield* orDieAway(asked(store.updateOperation(row.id, holds.server, { keptId: remote.keptId }))))) {
+      if ((yield* find(row.id))?.state !== "running") {
+        yield* Effect.ignore(terminals.kill(environment, remote.keptId), {
+          log: "Warn",
+          message: "Could not close a late terminal",
+        });
+      }
+      return undefined;
+    }
     return remote;
   });
 
@@ -134,12 +185,15 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     if (row === undefined) {
       return;
     }
+    if (row.operation !== null && row.state !== "running") {
+      return;
+    }
     if (row.isLog) {
       // Whoever wrote there is gone with its server.
       return yield* output.end(id, "exited", null);
     }
     const environment = yield* environmentOf(row);
-    if (row.operation !== null && !Equal.equals(row.operation.target, environment.target)) {
+    if (row.operation !== null && !sameTarget(row.operation.target, environment.target)) {
       return yield* new TerminalGone();
     }
     const given = yield* givens.of(row);
@@ -152,7 +206,21 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
       },
       hide: recording.hide,
     });
-    const remote = yield* reach(row, environment, env, recording.take, begun);
+    const remote = yield* reach(row, environment, env, recording.take, begun).pipe(
+      Effect.onInterrupt(() =>
+        Effect.gen(function* () {
+          if (row.operation !== null && row.keptId === null && (yield* find(id))?.state !== "running") {
+            const late = yield* terminals.find(environment, id);
+            if (late !== undefined) {
+              yield* terminals.kill(environment, late);
+            }
+          }
+        }).pipe(Effect.ignore({ log: "Warn", message: "Could not close an interrupted late terminal" })),
+      ),
+    );
+    if (remote === undefined) {
+      return;
+    }
     // A command stopped during suspend could not be reached until now. Still collect its masked output and clear keys.
     if (environment.target._tag === "Made" && row.state !== "running") {
       yield* terminals.kill(environment, remote.keptId);
@@ -177,8 +245,12 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
       Effect.forkChild,
     );
     yield* Effect.timeoutOption(Fiber.await(clearing), CLEARED_WITHIN);
-    yield* givens.forget(id);
-    yield* output.end(id, "exited", exitCode);
+    if (row.operation === null) {
+      yield* givens.forget(id);
+      yield* output.end(id, "exited", exitCode);
+    } else if (!(yield* output.endOperation(id, "exited", exitCode))) {
+      return;
+    }
     yield* sessions.forget(id);
     yield* Effect.ignore(terminals.kill(environment, remote.keptId), {
       log: "Debug",
@@ -272,9 +344,8 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
    * server would take it up, and have nothing by then to hide its secrets with.
    */
   const abandon = Effect.fnUntraced(function* (id: Terminal.TerminalId) {
-    yield* output.end(id, "lost", null);
+    yield* lose(id);
     yield* leave(id);
-    yield* givens.forget(id);
   });
 
   const kill = Effect.fnUntraced(function* (id: Terminal.TerminalId) {
@@ -283,6 +354,22 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
       return;
     }
     const environment = yield* environmentOf(row);
+    if (row.operation !== null) {
+      if (!sameTarget(row.operation.target, environment.target) || row.keptId === null) {
+        yield* output.endOperation(id, "lost", null, true);
+        if (sameTarget(row.operation.target, environment.target)) {
+          const found = yield* terminals.find(environment, id);
+          if (found !== undefined) {
+            yield* terminals.kill(environment, found);
+          }
+        }
+        return false;
+      }
+      yield* sessions.end(id);
+      yield* terminals.kill(environment, row.keptId);
+      yield* output.endOperation(id, "exited", null, true);
+      return true;
+    }
     if (row.keptId !== null) {
       yield* sessions.end(id);
       return yield* terminals.kill(environment, row.keptId);

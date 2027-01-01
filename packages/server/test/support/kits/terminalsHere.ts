@@ -78,15 +78,15 @@ const makePlace = Effect.gen(function* () {
   const asked: Array<KeyWish> = [];
   let leave = always;
   let isNextCut = false;
-  let stop: { when: "before" | "after"; reached: Deferred.Deferred<void> } | undefined;
+  let stop: { when: "before" | "after"; reached: Deferred.Deferred<void>; resume: Deferred.Deferred<void> } | undefined;
   const barrier = (when: "before" | "after") =>
     Effect.suspend(() => {
       if (stop?.when !== when) {
         return Effect.void;
       }
-      const { reached } = stop;
+      const { reached, resume } = stop;
       stop = undefined;
-      return Effect.andThen(Deferred.succeed(reached, undefined), Effect.never);
+      return Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(resume));
     });
   /** What a server hears of the others. */
   const ChangesHere = Layer.sync(Changes, () => {
@@ -115,8 +115,9 @@ const makePlace = Effect.gen(function* () {
     asked,
     stopAtStart: (when: "before" | "after") =>
       Effect.map(Deferred.make<void>(), (reached) => {
-        stop = { when, reached };
-        return Deferred.await(reached);
+        const resume = Deferred.makeUnsafe<void>();
+        stop = { when, reached, resume };
+        return { reached: Deferred.await(reached), resume: Deferred.succeed(resume, undefined) };
       }),
     /** The connection goes as the next command begins. */
     cutNextStart: Effect.sync(() => {

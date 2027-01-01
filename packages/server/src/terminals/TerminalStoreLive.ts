@@ -51,6 +51,10 @@ export const makeTerminalStore = Effect.fn("makeTerminalStore")(function* () {
     WHERE terminal_followers.server = excluded.server OR terminal_followers.until <= ${databaseNow}
   `;
 
+  const heldBy = (server: string) => sql`EXISTS (
+    SELECT 1 FROM terminal_followers WHERE terminal_id = terminals.id AND server = ${server} AND until > ${databaseNow} FOR UPDATE
+  )`;
+
   return TerminalStore.of({
     all: Effect.all({
       terminals: terminals(sql`true`),
@@ -126,13 +130,25 @@ export const makeTerminalStore = Effect.fn("makeTerminalStore")(function* () {
       `;
       return added.length > 0;
     }),
-    claimLaunch: Effect.fn("TerminalStore.claimLaunch")(function* (id) {
+    claimLaunch: Effect.fn("TerminalStore.claimLaunch")(function* (id, server) {
       const claimed = yield* sql`
         UPDATE terminals SET launch_claimed = true
-        WHERE id = ${id} AND operation IS NOT NULL AND state = 'running' AND kept_id IS NULL AND NOT launch_claimed
+        WHERE id = ${id} AND operation IS NOT NULL AND state = 'running' AND kept_id IS NULL AND NOT launch_claimed AND ${heldBy(server)}
         RETURNING id
       `;
       return claimed.length === 1;
+    }),
+    updateOperation: Effect.fn("TerminalStore.updateOperation")(function* (id, server, change) {
+      const set =
+        "keptId" in change
+          ? sql`kept_id = ${change.keptId}`
+          : sql`state = ${change.state}, exit_code = ${change.exitCode}, sealed = NULL`;
+      const updated = yield* sql`
+        UPDATE terminals SET ${set}
+        WHERE id = ${id} AND operation IS NOT NULL AND state = 'running' AND ${server === null ? sql`true` : heldBy(server)}
+        RETURNING id
+      `;
+      return updated.length === 1;
     }),
     change: Effect.fn("TerminalStore.change")(function* (id, change) {
       const set = Rec.toEntries(COLUMNS).flatMap(([name, column]) =>

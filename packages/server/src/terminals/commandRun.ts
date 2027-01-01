@@ -11,12 +11,12 @@ import * as TerminalText from "@loft/utils/TerminalText";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
-import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
+import { sameTarget } from "../environments/EnvironmentConnections.ts";
 import { quoted } from "../environments/linkScript.ts";
 import { wordsFor } from "../environments/shellStart.ts";
 import { Machines } from "../machines/Machines.ts";
@@ -87,7 +87,7 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
     if (
       terminal.operation?.detail !== options.operation ||
       (terminal.operation !== null &&
-        (terminal.environmentId !== environment.id || !Equal.equals(terminal.operation.target, environment.target)))
+        (terminal.environmentId !== environment.id || !sameTarget(terminal.operation.target, environment.target)))
     ) {
       return yield* new ToolFailure({ message: "This call already has a different command or environment." });
     }
@@ -187,9 +187,9 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
     });
     /** Answers whether it was ended. In an environment that does not answer it may run on. */
     const stop = following.kill(id).pipe(
-      Effect.as(true),
+      Effect.map((stopped) => stopped !== false),
       Effect.catchTag("EnvironmentUnavailable", () => Effect.succeed(false)),
-      Effect.tap(() => output.end(id, "exited", null)),
+      Effect.tap(() => (terminal.operation === null ? output.end(id, "exited", null) : Effect.void)),
     );
 
     const inTime = Effect.gen(function* () {
@@ -209,7 +209,9 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
               cutOff(
                 isEnded
                   ? `Killed after ${options.timeoutSeconds ?? 0} seconds`
-                  : `Not over after ${options.timeoutSeconds ?? 0} seconds, and ${environment.name} does not answer: it may still run there`,
+                  : terminal.operation !== null
+                    ? `Timed out after ${options.timeoutSeconds ?? 0} seconds. The command may have run or still be running.`
+                    : `Not over after ${options.timeoutSeconds ?? 0} seconds, and ${environment.name} does not answer: it may still run there`,
               ),
             ),
         }),
@@ -241,7 +243,9 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       return yield* failure(
         end?.state === "exited"
           ? "The command was killed"
-          : `${environment.name} lost the command, as after a reboot; it may have partially run`,
+          : terminal.operation === null
+            ? `${environment.name} lost the command, as after a reboot; it may have partially run`
+            : `${environment.name} lost the command; it may have partially run or still be running`,
       );
     }
     return { output: text, exitCode: end.exitCode, ...plain.colors() };

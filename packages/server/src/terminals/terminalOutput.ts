@@ -34,6 +34,18 @@ export const makeTerminalOutput = Effect.fn("makeTerminalOutput")(function* (hol
       yield* asked(store.change(id, { state, exitCode }));
       yield* PubSub.publish(changes, id);
     }, orDieAway),
+    endOperation: Effect.fnUntraced(function* (
+      id: Terminal.TerminalId,
+      state: "lost" | "exited",
+      exitCode: number | null,
+      explicit = false,
+    ) {
+      const ended = yield* asked(store.updateOperation(id, explicit ? null : holds.server, { state, exitCode }));
+      if (ended) {
+        yield* PubSub.publish(changes, id);
+      }
+      return ended;
+    }, orDieAway),
     /** What it printed, as an agent may read it. */
     text: Effect.fnUntraced(function* (id: Terminal.TerminalId, plain = TerminalText.make(withoutLogins)) {
       const chunks = yield* asked(store.output(id, 0));

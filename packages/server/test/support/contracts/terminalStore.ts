@@ -96,13 +96,19 @@ export const terminalStoreContract = <E>(where: Layer.Layer<TerminalStore | Term
         const { id } = yield* shellHere("a", {
           operation: { detail: "build", target: { _tag: "Local" }, deadline: null },
         });
-        const attempts = yield* Effect.all([store.claimLaunch(id), store.claimLaunch(id)], {
+        const attempts = yield* Effect.all([store.claimLaunch(id, "a"), store.claimLaunch(id, "a")], {
           concurrency: "unbounded",
         });
         expect(attempts.filter(Boolean)).toHaveLength(1);
         yield* store.letGo(id, "a");
         expect(yield* store.hold(id, "b")).toBe(true);
-        expect(yield* store.claimLaunch(id)).toBe(false);
+        expect(yield* store.claimLaunch(id, "b")).toBe(false);
+        expect(yield* store.updateOperation(id, "a", { keptId: "late" })).toBe(false);
+        expect(yield* store.updateOperation(id, "a", { state: "lost", exitCode: null })).toBe(false);
+        expect(yield* store.updateOperation(id, "b", { keptId: "ok" })).toBe(true);
+        expect(yield* store.updateOperation(id, null, { state: "lost", exitCode: null })).toBe(true);
+        expect(yield* store.updateOperation(id, "b", { state: "exited", exitCode: 0 })).toBe(false);
+        expect(yield* store.updateOperation(id, "b", { keptId: "late" })).toBe(false);
       }),
     );
 

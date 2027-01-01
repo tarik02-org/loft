@@ -18,6 +18,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 
+import { sameTarget } from "../environments/EnvironmentConnections.ts";
 import type { AccessCall } from "../access/Access.ts";
 import { Access } from "../access/Access.ts";
 import { hiddenIn, NOTHING_GIVEN } from "../credentials/given.ts";
@@ -185,7 +186,7 @@ export const makePluginCommands = Effect.fn("makePluginCommands")(function* (
           const current = yield* named(id.threadId, place.name, true);
           if (
             current.programs?.environment.id !== environment.id ||
-            !Equal.equals(current.programs.environment.target, environment.target) ||
+            !sameTarget(current.programs.environment.target, environment.target) ||
             !Equal.equals(current.gives, place.gives) ||
             stages.some(({ cwd }) => current.programs?.folder(cwd) !== target.folder(cwd))
           ) {

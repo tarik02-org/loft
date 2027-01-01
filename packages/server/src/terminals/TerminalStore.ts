@@ -79,7 +79,13 @@ export class TerminalStore extends Context.Service<
     /** Held by this server. Answers whether it was added: a call of an agent has one, however often it runs. */
     readonly add: (terminal: AddTerminal, server: string) => Stored<boolean>;
     /** At most one winner, before sending a plugin terminal start. Never cleared, including on loss of the reply. */
-    readonly claimLaunch: (id: Terminal.TerminalId) => Stored<boolean>;
+    readonly claimLaunch: (id: Terminal.TerminalId, server: string) => Stored<boolean>;
+    /** A follower may acknowledge or finish only while it holds this operation. An explicit stop needs no hold. */
+    readonly updateOperation: (
+      id: Terminal.TerminalId,
+      server: string | null,
+      change: { readonly keptId: string } | { readonly state: "lost" | "exited"; readonly exitCode: number | null },
+    ) => Stored<boolean>;
     readonly change: (id: Terminal.TerminalId, change: TerminalChange) => Stored<void>;
     readonly remove: (id: Terminal.TerminalId) => Stored<void>;
     /** What those were given that do not run any more. */
