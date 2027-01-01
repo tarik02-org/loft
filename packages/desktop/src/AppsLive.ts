@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { Server } from "./address.ts";
@@ -112,6 +113,18 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     yield* kept.change((before) => withServer(before, server, now));
   });
 
+  const close = Effect.fn("Apps.close")(function* (server: Server | undefined, except?: OpenWindow) {
+    for (const app of yield* apps.all) {
+      if ((server === undefined || app.server === server) && app.window !== except) {
+        if (!(yield* app.window.askLeave)) {
+          return false;
+        }
+        yield* app.window.close;
+      }
+    }
+    return true;
+  });
+
   const restart = Effect.fn("Apps.restart")(function* (server: Server, from: OpenWindow, next?: Link) {
     if ((yield* apps.all).some(({ window }) => window !== from) || (yield* page.hasOthers(from))) {
       const agreed = yield* from.confirm({
@@ -124,20 +137,12 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         return;
       }
     }
+    // Electron schedules a relaunch even if somebody then cancels Quit.
+    if (!(yield* close(undefined, from)) || !(yield* from.askLeave)) {
+      return;
+    }
     yield* choose(server);
     yield* servers.restart(next);
-  });
-
-  const close = Effect.fn("Apps.close")(function* (server: Server, except?: OpenWindow) {
-    for (const app of yield* apps.all) {
-      if (app.server === server && app.window !== except) {
-        if (!(yield* app.window.askLeave)) {
-          return false;
-        }
-        yield* app.window.close;
-      }
-    }
-    return true;
   });
 
   const change = Effect.fn("Apps.change")(function* (server: Server, reuse?: OpenWindow, path = "/") {
@@ -177,9 +182,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
 
   const openLast = Effect.gen(function* () {
     const all = yield* apps.all;
-    const app = all.findLast(({ isOfApp }) => isOfApp)?.window;
-    const picker = yield* page.last;
-    const window = app !== undefined && app.contents > (picker?.contents ?? 0) ? app : picker;
+    const window = all.findLast(({ isOfApp }) => isOfApp)?.window ?? (yield* page.last);
     if (window !== undefined) {
       yield* window.bringUp;
       return;
@@ -306,11 +309,13 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         if (here && !(yield* from.window.askLeave)) {
           return;
         }
-        if ((yield* Effect.isSuccess(local.remove)) && own !== null) {
+        const removed = yield* Effect.result(local.remove);
+        if (Result.isSuccess(removed) && own !== null) {
           yield* Effect.ignore(servers.forget(own));
         }
         if (here) {
-          yield* page.open({ reuse: from.window });
+          const failed = Result.isFailure(removed) ? { server: from.server, problem: removed.failure } : null;
+          yield* page.open({ reuse: from.window, failed });
         }
         yield* tellDesktop;
         return;

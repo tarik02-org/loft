@@ -127,19 +127,13 @@ const answerPage = Effect.fnUntraced(function* () {
   yield* ipc.answer(PinServers, (pinned, sender) =>
     Effect.andThen(
       shownTo(sender),
-      Effect.as(
-        kept.change((now) => withPinnedServers(now, pinned)),
-        null,
-      ),
+      Effect.as(kept.change((now) => withPinnedServers(now, pinned)).pipe(Effect.tap(apps.tellDesktop)), null),
     ),
   );
   yield* ipc.answer(SetAskOnLaunch, (ask, sender) =>
     Effect.andThen(
       shownTo(sender),
-      Effect.as(
-        kept.change((now) => withAskOnLaunch(now, ask)),
-        null,
-      ),
+      Effect.as(kept.change((now) => withAskOnLaunch(now, ask)).pipe(Effect.tap(apps.tellDesktop)), null),
     ),
   );
   yield* ipc.answer(

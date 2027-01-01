@@ -400,8 +400,12 @@ it.live("goes on without a window while notifications are wanted, and comes back
       expect([isOnlyHidden(), electron.tray()]).toEqual([false, undefined]);
       yield* tellAll(electron, []);
       expect(isOnlyHidden()).toBe(true);
+      electron.putAway.add(electron.windows[0]?.window.contents ?? 0);
+      yield* electron.newWindow;
       yield* electron.tray() ?? Effect.void;
       expect(electron.noted.at(-1)).toBe("up");
+      expect(electron.putAway.size).toBe(0);
+      yield* electron.windows[1]?.window.close ?? Effect.void;
       yield* tellAll(electron, null);
       expect([isOnlyHidden(), electron.tray()]).toEqual([false, undefined]);
     }),
@@ -663,6 +667,10 @@ it.live("does not silently restart other windows for a new unencrypted server", 
       electron.answers.set(`${NAS}/api/health`, Response.json({ status: "ready" }));
       yield* electron.newWindow;
       electron.setConfirm(false);
+      yield* electron.say("connect", connecting(NAS, true), from(electron, "loft-shell://pages/"));
+      expect(electron.noted.some((what) => what.startsWith("restart"))).toBe(false);
+      electron.setConfirm(true);
+      electron.setMayLeave(false);
       yield* electron.say("connect", connecting(NAS, true), from(electron, "loft-shell://pages/"));
       expect(electron.noted.some((what) => what.startsWith("restart"))).toBe(false);
       expect(addresses(electron)).toEqual([HOME, "loft-shell://pages/"]);

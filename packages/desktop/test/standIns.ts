@@ -130,7 +130,10 @@ export const makeElectron = ({
         tell: ({ name, encode }, message) => note(`${name} ${JSON.stringify(encode(message))}`),
         maximize: note("maximize"),
         isPutAway: Effect.sync(() => putAway.has(window.contents)),
-        bringUp: note("up"),
+        bringUp: Effect.andThen(
+          Effect.sync(() => putAway.delete(window.contents)),
+          note("up"),
+        ),
         chooseFolder: Effect.succeed("/home/kim/work"),
         confirm: (question) =>
           Effect.andThen(

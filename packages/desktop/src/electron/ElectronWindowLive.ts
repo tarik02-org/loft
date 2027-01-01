@@ -267,9 +267,11 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
           whileActive(() => {
             answerMenu(chosen);
           }),
-        close: whileActive(() => {
-          going.add(window);
-          window.close();
+        close: Effect.sync(() => {
+          if (!isDetached && !window.isDestroyed()) {
+            going.add(window);
+            window.close();
+          }
         }),
       };
 

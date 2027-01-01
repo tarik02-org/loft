@@ -252,6 +252,11 @@ it.live("reuses the native host and fits only the current child from launcher to
       yield* apps.openOtherServer(windows[0]?.children.values().next().value?.webContents.id);
       check(OWN, `${PAGES_ORIGIN}/`, picker);
       expect((yield* kept.now).place).toMatchObject(resized);
+
+      yield* pick(HOME);
+      yield* page.open();
+      yield* apps.close(HOME);
+      expect(windows.map((host) => host.isClosed)).toEqual([true, false]);
     }).pipe(Effect.provide(electron.layer));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

@@ -279,6 +279,14 @@ it.live(
                 .servers.map((s: { origin: string }) => s.origin),
             ).toEqual([HERE, HOME]);
 
+            yield* electron.newWindow;
+            yield* electron.say("ask-on-launch", "true", from(electron));
+            expect(desktopNotes().at(-1).askOnLaunch).toBe(true);
+            yield* electron.say("pin-servers", JSON.stringify([]), from(electron));
+            expect(desktopNotes().at(-1).servers[0].isPinned).toBe(false);
+            yield* electron.say("ask-on-launch", "false", from(electron));
+            yield* electron.windows[1]?.window.close ?? Effect.void;
+
             // Refusing "Leave now?" keeps the current server open on switch/picker requests.
             electron.setMayLeave(false);
             yield* electron.say(TELL, '{"_tag":"OtherServer"}', remote);
@@ -302,7 +310,7 @@ it.live(
             // Still on HOME in the same single window, and local is now removed.
             expect(shown(electron)).toEqual([HOME]);
             expect(desktopNotes().at(-1).local.state).toBe("none");
-            expect(electron.osWindowsOpened()).toBe(1);
+            expect(electron.osWindowsOpened()).toBe(2);
           }),
         );
 
@@ -332,6 +340,15 @@ it.live(
               from(electron, `${HOME}/`),
             );
             expect(shown(electron)).toEqual([`${OVER_TLS}/`]);
+            const remove = electron.local.answers.get("remove");
+            electron.local.answers.set("remove", () => [{ type: "problem", words: "Service busy" }]);
+            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', from(electron, `${OVER_TLS}/`));
+            expect((yield* look(electron)).failed).toMatchObject({ problem: { detail: "Service busy" } });
+            if (remove !== undefined) {
+              electron.local.answers.set("remove", remove);
+            }
+            yield* electron.say("local/open", "null", from(electron));
+
             // Removing local while signed into it transitions seamlessly to the picker in the same window.
             yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', from(electron, `${OVER_TLS}/`));
             expect(shown(electron)).toEqual([PAGE]);
