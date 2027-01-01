@@ -6,6 +6,9 @@ import type { MachineSpec, Template, TemplateId } from "@loft/domain/Template";
 import type * as Thread from "@loft/domain/Thread";
 import type * as Project from "@loft/domain/Project";
 import { isIn } from "@loft/domain/Zones";
+import * as JsonText from "@loft/utils/JsonText";
+import * as Exit from "effect/Exit";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -13,6 +16,7 @@ import { Access } from "../access/Access.ts";
 import { Machines } from "../machines/Machines.ts";
 import { MachineTemplates } from "../machines/MachineTemplates.ts";
 import { Projects } from "../projects/Projects.ts";
+import { LeaveCall } from "./LeftCalls.ts";
 import { gigabytes } from "./changeEnvironmentTool.ts";
 import type { Equipped } from "../projects/Projects.ts";
 
@@ -101,7 +105,7 @@ export const makeCreateTool = Effect.fn("makeCreateTool")(function* (
     name: "create_environment",
     rareFor: "another environment",
     description:
-      "Make a new environment from a template, for this conversation, where none that you have will do. The person may have to agree, and it may take minutes.",
+      "Make a new environment from a template, for this conversation, where none that you have will do. The person may have to agree, and it may take minutes. At the sandbox limit the call continues in the background. Do not retry it.",
     input: Schema.Struct({
       template: Schema.optionalKey(
         Schema.NonEmptyString.annotate({
@@ -115,40 +119,57 @@ export const makeCreateTool = Effect.fn("makeCreateTool")(function* (
     output: Schema.Struct({ environment: Schema.String.annotate({ description: "Its name, for `at`" }) }),
     resumable: true,
     leavable: true,
-    run: Effect.fnUntraced(function* ({ template: asked, reason }, { callId }) {
-      const templates = yield* Effect.provideContext(offered(projectId), services);
-      const { settings } = yield* Effect.orDie(projects.equipped(projectId));
-      const template =
-        asked === undefined
-          ? defaultTemplate(templates, settings.template?.value)
-          : templates.find(({ name }) => name === asked);
-      if (template === undefined) {
-        return yield* Tool.failed(
-          `${asked === undefined ? "No template is usual here, so name one." : `There is no template "${asked}" for this conversation.`} ${templates.length === 0 ? "There are none at all: the person adds them in Settings, under Templates." : `There are: ${templates.map((one) => one.name).join(", ")}`}`,
+    run: Effect.fnUntraced(function* ({ template: asked, reason }, { callId, resumes }) {
+      const by = { threadId, callId };
+      const leave = yield* LeaveCall;
+      let queued = false;
+
+      return yield* Effect.gen(function* () {
+        const request = resumes() ? yield* machines.resumeCreation(by) : undefined;
+        queued = request !== undefined;
+        const templates = yield* Effect.provideContext(offered(projectId), services);
+        const { settings } = yield* Effect.orDie(projects.equipped(projectId));
+        const template =
+          request !== undefined
+            ? templates.find((one) => one.id === request.templateId)
+            : asked === undefined
+              ? defaultTemplate(templates, settings.template?.value)
+              : templates.find(({ name }) => name === asked);
+        if (template === undefined) {
+          return yield* Tool.failed(
+            `${asked === undefined ? "No template is usual here, so name one." : `There is no template "${asked}" for this conversation.`} ${templates.length === 0 ? "There are none at all: the person adds them in Settings, under Templates." : `There are: ${templates.map((one) => one.name).join(", ")}`}`,
+          );
+        }
+
+        yield* access.check(by, { kind: KIND, target: template.name, detail: `${reason}\n\n${described(template)}` });
+
+        const input = { templateId: template.id, projectId };
+        const environment = yield* Effect.mapError(
+          leave === undefined
+            ? machines.create(input, by)
+            : machines.waitToCreate(by, input, (write) => {
+                queued = true;
+                return leave(write);
+              }),
+          Tool.toFailure,
         );
-      }
-      yield* access.check(
-        { threadId, callId },
-        { kind: KIND, target: template.name, detail: `${reason}\n\n${described(template)}` },
+        yield* Effect.scoped(machines.use(environment)).pipe(
+          Effect.mapError(({ detail }) => Tool.failed(`The environment was not made: ${detail}`)),
+        );
+
+        const value = { environment: environment.name };
+        return {
+          value,
+          text: `${queued ? JsonText.of(value) : environment.name + " is ready."} Name it in \`at\`, and work in ${foldersOf(template)}: only that is kept for long.`,
+        };
+      }).pipe(
+        Effect.onExit((exit) => {
+          if (Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause) && resumes()) {
+            return Effect.void;
+          }
+          return queued || Exit.isFailure(exit) ? machines.endCreation(by, Exit.isFailure(exit)) : Effect.void;
+        }),
       );
-      const environment = yield* Effect.mapError(
-        machines.create({ templateId: template.id, projectId }, { threadId, callId }),
-        Tool.toFailure,
-      );
-      yield* Effect.scoped(machines.use(environment)).pipe(
-        // Nobody can do anything with it, and the agent will ask for another one.
-        Effect.tapError(() =>
-          Effect.ignore(machines.remove(environment.id), {
-            log: "Warn",
-            message: "An environment that failed is still there",
-          }),
-        ),
-        Effect.mapError(({ detail }) => Tool.failed(`The environment was not made: ${detail}`)),
-      );
-      return {
-        value: { environment: environment.name },
-        text: `${environment.name} is ready. Name it in \`at\`, and work in ${foldersOf(template)}: only that is kept for long.`,
-      };
     }),
   });
 });
