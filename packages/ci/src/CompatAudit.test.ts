@@ -74,6 +74,26 @@ it("ignores files that do not import @loft/utils/Compat and warns on dynamic met
   expect(result.warnings[0]?.line).toBe(3);
 });
 
+it("ignores type-only bindings and reads wrapped literals in TSX", () => {
+  const file = "compat.tsx";
+  const source = [
+    'import type { compat as TypeOnly } from "@loft/utils/Compat";',
+    'import type * as Types from "@loft/utils/Compat";',
+    'import { type compat as SpecifierOnly, compat } from "@loft/utils/Compat";',
+    "TypeOnly({}); Types.compat({}); SpecifierOnly({});",
+    "const view = <div>🧪{compat(({",
+    "  since: (`2026-12-30` as const),",
+    '  kind: "router",',
+    '  "description": "Legacy route",',
+    "} satisfies object), 1)}</div>;",
+  ].join("\r\n");
+
+  expect(extractCompatEntries(file, source)).toEqual({
+    shims: [{ file, line: 5, since: "2026-12-30", kind: "router", description: "Legacy route" }],
+    warnings: [],
+  });
+});
+
 it("extracts UNUSED_SINCE entries, distinguishes empty vs missing/unparseable initializers, and computes ages", () => {
   const source = [
     "const UNUSED_SINCE: Readonly<Record<string, string>> = {",
