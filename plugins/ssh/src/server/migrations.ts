@@ -96,7 +96,18 @@ const Jumps = Effect.gen(function* () {
   `;
 });
 
-export const migrations = { "0001_Tables": Tables, "0002_Uploads": Uploads, "0003_Jumps": Jumps };
+// Old versions still clear hosts.jump_id on deletion. Keep the column until a version that leaves it alone ships.
+const DropJumpForeignKey = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE plugin_ssh.hosts DROP CONSTRAINT hosts_jump_id_fkey`;
+});
+
+export const migrations = {
+  "0001_Tables": Tables,
+  "0002_Uploads": Uploads,
+  "0003_Jumps": Jumps,
+  "0004_DropJumpForeignKey": DropJumpForeignKey,
+};
 
 export const topics = {
   hosts: { hosts: [], host_zones: [], jumps: [] },
