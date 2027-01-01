@@ -7,7 +7,7 @@ import { expect, it } from "vite-plus/test";
 // Whoever leaves what they have typed and not saved is asked, whichever way they go.
 
 const app = await openApp(["Tides", "Charts"], (server) => {
-  server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("secrets.list", () => ({ secrets: [] }));
   server.answer("settings.change", ({ instructions }) => (typeof instructions === "string" ? { instructions } : {}));
 });
 const TIDES = "project of Tides";

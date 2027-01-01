@@ -43,8 +43,6 @@ if (window.location.origin === server) {
       };
     },
     ...(process.argv.includes(LOCAL_ARGUMENT) ? { signsInHere: true } : {}),
-    asksBeforeLeaving: true,
-    hasLicenses: true,
     swipesHistory: !process.argv.includes(NO_SWIPE_ARGUMENT),
     heedRefusals: (heed) => {
       const hear = (_event: IpcRendererEvent, why: string) => {

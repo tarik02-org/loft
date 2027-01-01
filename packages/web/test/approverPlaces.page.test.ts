@@ -9,7 +9,7 @@ const zones = editableZones();
 const personal = () => zones.get("personal");
 
 const app = await openApp(["Tides"], (server) => {
-  server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("secrets.list", () => ({ secrets: [] }));
   server.answer("handover.ways", () => []);
   server.answer("requests.byHand", () => []);
   server.answer("policies.list", () => []);

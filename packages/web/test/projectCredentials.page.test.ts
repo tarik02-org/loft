@@ -27,7 +27,7 @@ beforeAll(async () => {
       isOfThread: true,
     } as const;
     server.answer("credentials.list", () => ({ stores: [OWN_STORE], credentials: [credential] }));
-    server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+    server.answer("secrets.list", () => ({ secrets: [] }));
     server.answer("secrets.card", () => [
       { ref: TRIAL, state: "here", hasValue: true, hasCode: false, isOfThread: true },
     ]);

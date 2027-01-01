@@ -26,7 +26,7 @@ const app = await openApp(["tides"], (server) => {
     return settings;
   });
   server.answer("providers.imageModels", () => []);
-  server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("secrets.list", () => ({ secrets: [] }));
   server.answer("policies.list", () => []);
   server.answer("providers.models", () => [
     {
