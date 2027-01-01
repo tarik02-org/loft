@@ -182,6 +182,7 @@ export const CONTRACT = {
     "adapters/NodePortSocket",
     "ByteSource",
     "ChildProcessUtils",
+    "Compat",
     "Elapsed",
     "ErrorText",
     "Excerpt",

@@ -152,6 +152,8 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
         INSERT INTO credentials (name, kind, description, sealed, created_at)
         VALUES ('oauth-future', 'oauth', '', ${futureSealed}, ${time})
       `;
+      // Simulate a pre-upgrade database that has not yet recorded core:reseal-legacy.
+      yield* sql`DELETE FROM applied_upgrades WHERE id = 'core:reseal-legacy'`;
     });
 
     yield* starting(dataDir, { during: seedLegacy });
@@ -159,6 +161,9 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
     const verifyMigrated = Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const secrets = yield* Secrets;
+      const applied = yield* sql<{ id: string; kind: string }>`
+        SELECT id, kind FROM applied_upgrades WHERE id = 'core:reseal-legacy'
+      `;
       const [wk] = yield* sql<{
         sealed: Uint8Array;
       }>`SELECT sealed FROM workspace_keys WHERE project_id = ${projectId}::uuid`;
@@ -183,6 +188,7 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
         renewals.set(name, parsed._tag === "OAuth" ? parsed.renewal : null);
       }
       return {
+        applied,
         keyText: Redacted.value(openedBound),
         oldAadFails,
         futureKept,
@@ -192,9 +198,38 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
     });
 
     const first = yield* Effect.provide(verifyMigrated, databaseAt(dataDir));
-    const second = yield* Effect.provide(verifyMigrated, databaseAt(dataDir));
+
+    // Insert a sentinel legacy workspace key after the upgrade completed to prove a second boot skips resealLegacy.
+    const sentinelProject = ProjectId.make("00000000-0000-4000-8000-000000000022");
+    yield* Effect.provide(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const secrets = yield* Secrets;
+        const time = yield* now;
+        const [zone] = yield* sql<{ id: string }>`SELECT id::text FROM zones LIMIT 1`;
+        yield* sql`INSERT INTO projects (id, zone_id, name, created_at, touched_at) VALUES (${sentinelProject}::uuid, ${zone?.id ?? ""}::uuid, 'Sentinel', ${time}, ${time})`;
+        const sentinelKey = yield* secrets.seal(Redacted.make("sentinel"), "");
+        yield* sql`INSERT INTO workspace_keys (project_id, sealed) VALUES (${sentinelProject}::uuid, ${sentinelKey})`;
+      }),
+      databaseAt(dataDir),
+    );
+
+    const { second, sentinelStillLegacy } = yield* Effect.provide(
+      Effect.gen(function* () {
+        const verified = yield* verifyMigrated;
+        const sql = yield* SqlClient.SqlClient;
+        const secrets = yield* Secrets;
+        const [row] = yield* sql<{ sealed: Uint8Array }>`
+          SELECT sealed FROM workspace_keys WHERE project_id = ${sentinelProject}::uuid
+        `;
+        const isStillLegacy = yield* Effect.isSuccess(secrets.open(row?.sealed ?? new Uint8Array(), ""));
+        return { second: verified, sentinelStillLegacy: isStillLegacy };
+      }),
+      databaseAt(dataDir),
+    );
 
     const expected = {
+      applied: [{ id: "core:reseal-legacy", kind: "upgrade" }],
       keyText: "project-key-material",
       oldAadFails: true,
       futureKept: futureOAuth,
@@ -208,6 +243,7 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
     };
     expect(first).toEqual(expected);
     expect(second).toEqual(expected);
+    expect(sentinelStillLegacy).toBe(true);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

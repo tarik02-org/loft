@@ -28,6 +28,7 @@ const SILENT = [
   // Read with the files that they are about, as somebody looks.
   "answered_mcp_servers",
   "api_tokens",
+  "applied_upgrades",
   "branches",
   "called_skill_files",
   "called_skills",

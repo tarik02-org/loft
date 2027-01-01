@@ -1,7 +1,9 @@
+import type * as Effect from "effect/Effect";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import type * as Signature from "effect/crypto/Signature";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 
 import { makerFor } from "../Plugin.ts";
 import type { AnyTag, Plugin, PluginOptions } from "../Plugin.ts";
@@ -124,9 +126,22 @@ export type ServerServices =
   | Signature.Signature
   | SqlClient.SqlClient;
 
+export type PluginUpgradeKind = "upgrade" | "cleanup";
+
+/**
+ * One-shot startup task owned by a plugin, tracked in `applied_upgrades` as `plugin:<id>:<name>`.
+ * `upgrade` runs once on startup; `cleanup` runs once only when no other server uses the database.
+ */
+export interface PluginUpgrade {
+  readonly name: string;
+  readonly kind: PluginUpgradeKind;
+  readonly run: Effect.Effect<void, SqlError.SqlError, ServerServices>;
+}
+
 /** The half of a plugin that runs in the server. */
 export interface ServerPlugin<in Provides = never> extends Plugin<Provides> {
   readonly tables?: Tables;
+  readonly upgrades?: ReadonlyArray<PluginUpgrade>;
 }
 
 const half = makerFor<ServerServices>();
@@ -138,10 +153,13 @@ export const make = <
   const Gives extends ReadonlyArray<AnyTag> = readonly [],
 >({
   tables,
+  upgrades,
   ...options
 }: PluginOptions<ServerServices, Provides, Needs, Uses, Gives> & {
   readonly tables?: Tables;
+  readonly upgrades?: ReadonlyArray<PluginUpgrade>;
 }): ServerPlugin<Provides> => ({
   ...half<Provides, Needs, Uses, Gives>(options),
   ...(tables === undefined ? {} : { tables }),
+  ...(upgrades === undefined ? {} : { upgrades }),
 });

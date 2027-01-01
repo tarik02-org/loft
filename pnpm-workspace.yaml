@@ -74,6 +74,8 @@ catalog:
   rolldown-license-plugin: ^3.0.15
   # exact: another version may find other errors
   tsrs: 7.1.0
+  # exact: already locked via vite-plus; used by @loft/ci AST audits
+  typescript: 5.9.3
   # exact until @effect/tsgo supports the Oxlint of a later release
   vite-plus: 1.12.0
   # exact: the Vite core vite-plus bundles, so plugins that import `vite` share its instance

@@ -1,7 +1,9 @@
+import * as PgClient from "@effect/sql-pg/PgClient";
 import { Change, ChangedRows, PluginTopic, Topic } from "@loft/domain/Change";
 import type { News as Told } from "@loft/domain/Change";
 import { ThreadId } from "@loft/domain/Thread";
 import { schemaOf } from "@loft/plugin/server/Tables";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -85,6 +87,12 @@ const decodeSignal = Schema.decodeUnknownOption(SignalText);
 
 export const makeChanges = Effect.fn("makeChanges")(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const postgres = yield* Effect.serviceOption(PgClient.PgClient);
+  const listenReady = yield* Deferred.make<void>();
+  let isOwnListening = false;
+  if (Option.isNone(postgres)) {
+    yield* Deferred.succeed(listenReady, undefined);
+  }
   const server = yield* (yield* SecureRandom.SecureRandom).uuidV4();
   const signals = yield* PubSub.unbounded<Signal>();
   const board = makeBoard<News>();
@@ -119,7 +127,19 @@ export const makeChanges = Effect.fn("makeChanges")(function* () {
 
   yield* watchTables;
   yield* Effect.gen(function* () {
-    const { next } = yield* listenTo(CHANNEL);
+    const { next } = yield* listenTo(CHANNEL).pipe(Effect.tapError(() => Deferred.succeed(listenReady, undefined)));
+    if (Option.isSome(postgres)) {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          isOwnListening = true;
+        }),
+        () =>
+          Effect.sync(() => {
+            isOwnListening = false;
+          }),
+      );
+      yield* Deferred.succeed(listenReady, undefined);
+    }
     yield* board.tell({ _tag: "Anything" });
     const askForOne = Effect.andThen(sql`SELECT pg_notify(${CHANNEL}, '')`, Effect.timeout(next, ANSWER));
     return yield* next.pipe(
@@ -136,6 +156,10 @@ export const makeChanges = Effect.fn("makeChanges")(function* () {
 
   return Changes.of({
     server,
+    ownListeners: Effect.andThen(
+      Effect.timeoutOption(Deferred.await(listenReady), Duration.seconds(5)),
+      Effect.sync(() => (isOwnListening ? 1 : 0)),
+    ),
     signal: Effect.fn("Changes.signal")(function* (signal) {
       const text = yield* Effect.orDie(encodeSignal({ ...signal, from: server }));
       // Whoever waits for it looks again after a while anyway.

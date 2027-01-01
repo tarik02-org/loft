@@ -54,6 +54,8 @@ export class Changes extends Context.Service<
     readonly turns: Stream.Stream<void>;
     /** Names this process among those on the database, for as long as it runs. */
     readonly server: string;
+    /** How many separate database listeners on the changes channel this server currently holds. */
+    readonly ownListeners: Effect.Effect<number>;
     /** Tells the other servers, once the transaction is over. */
     readonly signal: (signal: OwnSignal) => Effect.Effect<void>;
     /** What others said, from now on until the scope closes. `next` waits for the next one. */
