@@ -40,6 +40,7 @@ const NOT_KEPT = "Loft could not keep what the host said of it";
 const keyOf = (ref: ItemRef) => itemKey(ref.accountId, ref);
 
 interface RoundsOptions {
+  readonly allowedFor: (link: WatchedLink) => Effect.Effect<boolean>;
   readonly finding: Pick<Finding, "find" | "findIssuesOfPulls">;
   /** Looks how something is, by what `marksOf` has for it. */
   readonly look: (ref: ItemRef, mark?: string) => Effect.Effect<void>;
@@ -59,7 +60,8 @@ const waitedForBeside = (due: ReadonlyMap<string, ItemRef>, waited: ReadonlyArra
 };
 
 /** Looks at links when it is time, and for new ones when an agent has worked. For as long as the scope is there. */
-export const makeRounds = Effect.fn("makeRounds")(function* ({ finding, look, marksOf, leave }: RoundsOptions) {
+export const makeRounds = Effect.fn("makeRounds")(function* (options: RoundsOptions) {
+  const { finding, look, marksOf, leave, allowedFor } = options;
   const accounts = yield* Accounts;
   const store = yield* LinkStore;
   const forges = yield* Forges;
@@ -107,14 +109,13 @@ export const makeRounds = Effect.fn("makeRounds")(function* ({ finding, look, ma
         return [id, adapter?.forge.address === address ? adapter.code?.listen : undefined];
       }),
     );
-    const wanted = new Map(
-      waited.flatMap(({ ref }) => {
-        const hear = byAccount.get(ref.accountId);
-        return ref.kind === "pull" && hear !== undefined && !quiet.has(ref.accountId)
-          ? [[keyOf(ref), { ref, hear }] as const]
-          : [];
-      }),
-    );
+    const possible = waited.flatMap((link) => {
+      const { ref } = link;
+      const hear = byAccount.get(ref.accountId);
+      return ref.kind === "pull" && hear !== undefined && !quiet.has(ref.accountId) ? [{ link, hear }] : [];
+    });
+    const allowed = yield* Effect.filter(possible, ({ link }) => allowedFor(link));
+    const wanted = new Map(allowed.map(({ link: { ref }, hear }) => [keyOf(ref), { ref, hear }]));
 
     const stopped = Array.from(listening, ([key]) => key).filter((key) => !wanted.has(key));
     yield* Effect.forEach(stopped, (key) => FiberMap.remove(listening, key), {

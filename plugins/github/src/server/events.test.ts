@@ -23,6 +23,7 @@ const signedIn = Effect.succeed({ address: "https://github.com", token: Redacted
 
 it.effect("reads at connection, on an event and after a gap, and closes and deletes the subscription on stop", () =>
   Effect.gen(function* () {
+    let token = "key";
     const requests: Array<string> = [];
     const resumes: Array<string | undefined> = [];
     const streams: Array<Queue.Queue<string, Cause.Done>> = [];
@@ -33,7 +34,8 @@ it.effect("reads at connection, on an event and after a gap, and closes and dele
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         requests.push(`${request.method} ${request.url}`);
-        if (request.headers["authorization"] !== "Bearer key") {
+        if (request.headers["authorization"] !== `Bearer ${token}`) {
+          requests.push("expired token");
           return HttpServerResponse.empty({ status: 401 });
         }
         if (request.method === "POST") {
@@ -77,7 +79,7 @@ it.effect("reads at connection, on an event and after a gap, and closes and dele
     const fiber = yield* code
       .listen(
         ref,
-        signedIn,
+        Effect.map(signedIn, (host) => ({ ...host, token: Redacted.make(token) })),
         Effect.sync(() => {
           looks += 1;
         }),
@@ -120,6 +122,7 @@ it.effect("reads at connection, on an event and after a gap, and closes and dele
     yield* reconnected(6);
     expect(resumes).toEqual([undefined, "43", "43"]);
 
+    token = "rotated";
     yield* Fiber.interrupt(fiber);
     yield* Effect.sync(() => closed).pipe(waitUntil("all streams closed", (n) => n === 3));
     expect(requests).toEqual([
@@ -165,5 +168,21 @@ it.effect("renews a reused subscription before expiry, and replaces one that Git
       "DELETE api.github.com/event-subscriptions/3",
     ]);
     expect(asked.filter(({ route }) => route === post)).toHaveLength(3);
+  }),
+);
+
+it.effect("honors Retry-After and pauses after repeated authentication failures", () =>
+  Effect.gen(function* () {
+    const replies = [reply(503, {}, { "retry-after": "60" }), reply(401)];
+    const { asked, http } = answering({
+      answers: { "POST api.github.com/event-subscriptions": () => replies.shift() ?? reply(401) },
+      missing: {},
+    });
+    const { code } = yield* makeAdapter().pipe(Effect.provideService(HttpClient.HttpClient, http));
+    yield* code.listen(ref, signedIn, Effect.void).pipe(Effect.forkScoped);
+    yield* TestClock.adjust("55 seconds");
+    expect(asked).toHaveLength(1);
+    yield* TestClock.adjust("5 minutes");
+    expect(asked).toHaveLength(3);
   }),
 );

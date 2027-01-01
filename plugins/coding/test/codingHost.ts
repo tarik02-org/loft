@@ -120,6 +120,7 @@ export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
       ),
       Layer.provideMerge(host.layer),
     ),
+    revoke: (project: ProjectId) => usable.delete(project),
     /** An account that threads of these projects have. */
     account: (
       projects: ReadonlyArray<ProjectId>,

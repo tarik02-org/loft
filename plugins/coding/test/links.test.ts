@@ -1010,5 +1010,12 @@ it.effect("looks again without advancing the polling clock and stops listening w
     yield* coding.use(thread, "pulls__stop_watching", { pull });
     yield* TestClock.adjust("1 second");
     expect(signals.size).toBe(0);
+
+    yield* coding.use(thread, "pulls__watch", { pull, note: "Again" });
+    yield* TestClock.adjust("1 second");
+    expect(signals.size).toBe(1);
+    coding.revoke(thread.projectId);
+    yield* TestClock.adjust("11 seconds");
+    expect(signals.size).toBe(0);
   }),
 );

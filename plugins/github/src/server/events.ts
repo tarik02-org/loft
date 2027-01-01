@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Sse from "effect/encoding/Sse";
+import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -55,19 +56,25 @@ export const makeListener = (client: HttpClient.HttpClient): Listen => {
     const until = () => Math.max(without.get(accountId) ?? 0, without.get(repo) ?? 0);
     const credentials = signIn.pipe(Effect.filterOrFail(({ address }) => address === "https://github.com"));
 
-    const send = Effect.fnUntraced(function* (request: HttpClientRequest.HttpClientRequest, { token }: Host) {
-      const response = yield* http
-        .execute(HttpClientRequest.bearerToken(request, token))
-        .pipe(Effect.timeout("15 seconds"));
-
+    const send = Effect.fnUntraced(function* (request: HttpClientRequest.HttpClientRequest, host: Host) {
+      const attempt = ({ token }: Host) =>
+        http.execute(HttpClientRequest.bearerToken(request, token)).pipe(Effect.timeout("15 seconds"));
+      const response = yield* HttpClientResponse.matchStatus(yield* attempt(host), {
+        401: () => Effect.flatMap(credentials, attempt),
+        orElse: (answer) => Effect.succeed(answer),
+      });
+      const now = yield* Clock.currentTimeMillis;
+      const after = Headers.parseRetryAfter(response.headers["retry-after"] ?? "");
       const key = HttpClientResponse.matchStatus(response, {
         403: () => accountId,
-        401: () => undefined,
+        401: () => accountId,
         "4xx": () => repo,
         orElse: () => undefined,
       });
       if (key !== undefined) {
-        without.set(key, (yield* Clock.currentTimeMillis) + WITHOUT);
+        without.set(key, now + WITHOUT);
+      } else if (after._tag === "Success") {
+        without.set(repo, now + Duration.toMillis(Headers.retryAfterDelay(after.success, now)));
       }
       return yield* HttpClientResponse.filterStatusOk(response);
     });
@@ -85,9 +92,15 @@ export const makeListener = (client: HttpClient.HttpClient): Listen => {
           Effect.scoped,
         );
         const remove = HttpClientRequest.delete(UrlPath.make`${UrlPath.raw(SUBSCRIPTIONS)}/${sub.id}`);
-        const release = http
-          .execute(HttpClientRequest.bearerToken(remove, host.token))
-          .pipe(Effect.scoped, Effect.interruptible, Effect.timeout("5 seconds"), Effect.ignore);
+        const release = credentials.pipe(
+          Effect.orElseSucceed(() => host),
+          Effect.flatMap(({ token }) => http.execute(HttpClientRequest.bearerToken(remove, token))),
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+          Effect.scoped,
+          Effect.interruptible,
+          Effect.timeout("5 seconds"),
+          Effect.catch(() => Effect.logDebug("GitHub subscription left to expire")),
+        );
         return { ...sub, release };
       }),
     );
@@ -154,9 +167,11 @@ export const makeListener = (client: HttpClient.HttpClient): Listen => {
       yield* Effect.timeoutOption(follow, Math.max(0, left - 60_000));
     }).pipe(Effect.scoped);
 
+    let retry = 10_000;
     return yield* Effect.gen(function* () {
-      yield* Effect.ignore(session);
-      yield* Effect.sleep(Math.max(10_000, until() - (yield* Clock.currentTimeMillis)));
+      const result = yield* Effect.result(session);
+      yield* Effect.sleep(Math.max(retry, until() - (yield* Clock.currentTimeMillis)));
+      retry = result._tag === "Success" ? 10_000 : Math.min(retry * 2, 300_000);
     }).pipe(Effect.forever);
   });
 };

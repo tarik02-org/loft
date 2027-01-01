@@ -50,6 +50,9 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
     return (yield* accounts.usableIn(projectId)).some(({ id }) => id === accountId);
   });
 
+  const allowedFor = ({ threadId, ref }: Pick<StoredLink, "threadId" | "ref">) =>
+    Effect.catchTag(isForThread(threadId, ref), "NotFound", () => Effect.succeed(false));
+
   /** Whether what happens there may wake the thread: not while the account is Off for it, or was sent away. */
   const isReachable = Effect.fnUntraced(
     function* ({ threadId, ref: { accountId } }: StoredLink) {
@@ -159,11 +162,7 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
     const linked = yield* ask(store.withAccount(ref));
     const away = yield* threads.putAway(linked.flatMap((row) => (row.isWatched ? [row.threadId] : [])));
     const isResting = (row: StoredLink) => row.isWatched && away.has(row.threadId);
-    const allowed = new Set(
-      (yield* Effect.filter(linked, (row) =>
-        Effect.catchTag(isForThread(row.threadId, row.ref), "NotFound", () => Effect.succeed(false)),
-      )).map(({ id }) => id),
-    );
+    const allowed = new Set((yield* Effect.filter(linked, allowedFor)).map(({ id }) => id));
     if (allowed.size < linked.length) {
       yield* ask(store.fail(ref, NOT_FOR_THREAD, yield* Clock.currentTimeMillis));
     }
@@ -199,6 +198,7 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
       }
     },
     pullOf,
+    allowedFor,
     marksOf,
     inTurn,
     /**
