@@ -87,7 +87,13 @@ const changedIn = (some: Parts, others: Parts) =>
 /** The line of several steps that each of them is behind, or that is over them. */
 export type Lines = ReadonlyMap<string, string>;
 const linesIn = (rows: Rows): Lines =>
-  new Map(rows.flatMap((row) => (row.kind === "work-toggle" ? row.holds.map((step) => [step, row.id] as const) : [])));
+  new Map(
+    rows.flatMap((row) =>
+      row.kind === "work-toggle" || (row.kind === "turn-fold" && row.compact && RowId.isGroup(row.opens))
+        ? row.holds.map((step) => [step, row.id] as const)
+        : [],
+    ),
+  );
 
 /** Whether any of these is there in another way. */
 const isAnyOf = (ids: ReadonlySet<string>, some: Rows, others: Rows): boolean => {
@@ -225,6 +231,7 @@ export function wayToSee(
   const isOfLines = keys.includes("isTogether");
   // Those that somebody has opened would look the same with it and without it.
   const open = isOfLines ? new Set([...names].filter((name) => !RowId.isGroup(name))) : names;
+
   const wayBy = (tried: Tried): Way | undefined => {
     const first = seenIn(tried);
     if (areAlike(first.before, first.after)) {
@@ -269,6 +276,30 @@ export function wayToSee(
       }
     }
   }
+
+  // A line across quiet turns cannot be seen in any single turn.
+  if (isOfLines && before.line === "hidden") {
+    const rows = (look: ThreadLook) => timelineRows({ ...input, look, expanded: open });
+    const seen = { before: rows(looks.before), after: rows(looks.after), now: undefined, rest: undefined };
+    const ids = new Set(idsOfLines(seen));
+    const turns = new Set(
+      (before.isTogether ? seen.after : seen.before).flatMap((row) =>
+        row.kind === "work" && row.compact && ids.has(row.id) ? [row.compact.first] : [],
+      ),
+    );
+    const turn = byDistance(input.turns, inSight).find((one) => turns.has(one.first));
+    if (turn) {
+      return {
+        before: open,
+        after: open,
+        ...movesIn(seen.before, seen.after, ids),
+        turn: turn.first,
+        now: undefined,
+        ids,
+      };
+    }
+  }
+
   return undefined;
 }
 

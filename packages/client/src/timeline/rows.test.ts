@@ -168,15 +168,9 @@ it("builds the active-agent-only compact label directly and falls back to Work w
   });
 });
 
-it("falls back to Work when only a thought is folded without an answer and line is hidden", () => {
-  const thoughtOnly = turnOf([userAt(1, "think"), itemAt(2, says("", [], "Checking logs"))], { endedAt: 10_000 });
-  const rows = timelineRows(inputOf([thoughtOnly]));
-  expect(rows.find((row) => row.kind === "turn-fold")).toMatchObject({
-    place: "above",
-    label: "Work",
-    activeAgents: 0,
-    holds: ["2:thought"],
-  });
+it("shows a thought by itself instead of folding it behind Work", () => {
+  const thoughtOnly = turnOf([userAt(1, "think"), itemAt(2, says("", [], "Checking logs"))]);
+  expect(timelineRows(inputOf([thoughtOnly])).map(({ id }) => id)).toEqual(["1", "2:thought"]);
 });
 
 it("hides the turn-fold completely when line is hidden and there are no folded steps, active agents, or stop", () => {
@@ -192,7 +186,7 @@ it("hides the turn-fold completely when line is hidden and there are no folded s
     outcome(4, "c1", "done"),
   ]);
   const rows = timelineRows(inputOf([immediateCalls]));
-  expect(rows.find((row) => row.kind === "turn-fold")?.place).toBe("hidden");
+  expect(rows.some((row) => row.kind === "turn-fold" && row.place !== "hidden")).toBe(false);
   expect(drawnRows(rows).map(({ kind }) => kind)).toEqual(["user", "work"]);
 });
 
