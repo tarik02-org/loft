@@ -240,6 +240,7 @@ export const makePluginsHere = Effect.gen(function* () {
     Layer.succeed(DataDirectory, { path: dataDir }),
     Layer.mock(Changes, {
       server: "here",
+      ownListeners: Effect.succeed(0),
       signal: (signal) => Effect.asVoid(PubSub.publish(signals, signal)),
       signals: Effect.map(PubSub.subscribe(signals), (heard) => ({ next: PubSub.take(heard) })),
       watch: () => Effect.void,

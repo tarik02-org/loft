@@ -51,6 +51,7 @@ export const dataOf = Effect.fn("dataOf")(function* (id: PluginId) {
 export const erase = Effect.fn("erase")(function* (id: PluginId) {
   const sql = yield* SqlClient.SqlClient;
   yield* query(sql`DELETE FROM turned_off WHERE page = ${id}`);
+  yield* query(sql`DELETE FROM applied_upgrades WHERE starts_with(id, ${`plugin:${id}:`})`);
   yield* query(sql`DROP SCHEMA IF EXISTS ${sql(schemaOf(id))} CASCADE`);
   yield* (yield* Projections).forgetPlugin(id);
   yield* forgetPrepared(id);

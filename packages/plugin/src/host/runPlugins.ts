@@ -45,7 +45,7 @@ export const runPlugins = Effect.fn("runPlugins")(function* <Host, Half extends 
   /** What the host has for a plugin. It is asked anew each time that the plugin starts. */
   readonly hostOf: (plugin: Half) => Context.Context<Host>;
   /** What has to be there before the layer of a plugin is built. The plugin breaks if this does. */
-  readonly prepare?: (plugin: Half) => Effect.Effect<void, never, Scope.Scope>;
+  readonly prepare?: (plugin: Half) => Effect.Effect<void, never, Host | Scope.Scope>;
   /** Looks at what a plugin has added once it has started. It breaks if this does. */
   readonly check?: (plugin: Plugin) => Effect.Effect<void>;
   /** Waits until a plugin that is to stop can. */
