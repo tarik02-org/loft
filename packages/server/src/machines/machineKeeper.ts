@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
+import { Stopping } from "../site/Stopping.ts";
 import { Changes } from "../changes/Changes.ts";
 import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { isAwake, MachineRecords } from "../environments/MachineRecords.ts";
@@ -36,6 +37,7 @@ const isAbandoned = ({ projectId, kept, wanted }: MachineRecord) => projectId ==
  * with what their providers have.
  */
 export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds: MachineHolds, limits: MachineLimits) {
+  const stopping = yield* Stopping;
   const store = yield* MachineStore;
   const records = yield* MachineRecords;
   const providers = yield* EnvironmentProviders;
@@ -104,8 +106,11 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     // A provider may come later than this server starts. Until then nothing is wrong with its machines, and while one is
     // away, time stands still for what it made: nothing is to be deleted as soon as it is back.
     const known = new Map(all.map((provider) => [provider.id, provider]));
-    const present = all.flatMap(({ id, away }) => (away === undefined ? [id] : []));
-    yield* orDieAway(asked(store.notePresent(present)));
+    // A socket closed by Loft itself is not evidence of an outage on the next start.
+    if (!stopping.isStopping()) {
+      const present = all.flatMap(({ id, away, connecting }) => (away === undefined || connecting ? [id] : []));
+      yield* orDieAway(asked(store.notePresent(present)));
+    }
     const now = yield* Clock.currentTimeMillis;
     for (const record of yield* records.alive) {
       yield* rest(record, now, known.get(record.spec.provider));

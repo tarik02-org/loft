@@ -167,7 +167,12 @@ export const makeServers = Effect.fn("makeServers")(function* () {
 
   const known = ask(store.all);
 
-  yield* Effect.forEach(yield* known, (row) => show(providerAway(namedBy(row), whyAway(row))), { discard: true });
+  const started = yield* Clock.currentTimeMillis;
+  for (const row of yield* known) {
+    // One missed note during the restart need not mean the server was already down.
+    const connecting = row.problem === null && started - row.seenAt <= 2 * Duration.toMillis(NOTED);
+    yield* show({ ...providerAway(namedBy(row), whyAway(row)), connecting });
+  }
 
   /** What a program signs that was answered so. `next` is the key that it tells of by that. */
   const isSigned = (
