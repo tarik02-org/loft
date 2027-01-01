@@ -10,6 +10,7 @@ import * as Sharding from "effect/cluster/Sharding";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
@@ -104,7 +105,8 @@ const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Servic
 
   yield* cluster.registerEntity(
     Routes,
-    Effect.succeed(
+    Effect.as(
+      Effect.addFinalizer(() => holder.current?.servers.uninvite ?? Effect.void),
       Routes.of({
         servers: () => local().servers.list,
         statuses: () => local().servers.statuses,
@@ -207,7 +209,7 @@ const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Servic
         taken: ({ headers, payload }) => ask(headers, (client) => client.taken(payload)),
       }),
     ),
-    { concurrency: "unbounded", disableFatalDefects: true },
+    { concurrency: "unbounded", disableFatalDefects: true, maxIdleTime: Duration.infinity },
   );
 });
 

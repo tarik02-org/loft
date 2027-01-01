@@ -6,7 +6,10 @@ import * as RunnerAddress from "effect/cluster/RunnerAddress";
 import * as RunnerHealth from "effect/cluster/RunnerHealth";
 import * as Runners from "effect/cluster/Runners";
 import * as ShardingConfig from "effect/cluster/ShardingConfig";
-import * as SocketRunner from "effect/cluster/SocketRunner";
+import { PersistenceError } from "effect/cluster/ClusterError";
+import * as RunnerServer from "effect/cluster/RunnerServer";
+import * as Sharding from "effect/cluster/Sharding";
+import * as RpcServer from "effect/rpc/RpcServer";
 import * as SqlMessageStorage from "effect/cluster/SqlMessageStorage";
 import * as SqlRunnerStorage from "effect/cluster/SqlRunnerStorage";
 import * as Config from "effect/Config";
@@ -55,36 +58,58 @@ const clientProtocol = (credentials: Credentials) =>
     }),
   );
 
-export const transport = Layer.unwrap(
-  Effect.gen(function* () {
-    const host = yield* Config.NonEmptyString("LOFT_CLUSTER_HOST");
-    const port = yield* clusterPort;
-    const address = Option.some(new RunnerAddress.RunnerAddress({ host, port }));
-
-    const fs = yield* FileSystem.FileSystem;
-    const credentials = {
-      ca: yield* fs.readFileString(yield* Config.NonEmptyString("LOFT_CLUSTER_CA")),
-      cert: yield* fs.readFileString(yield* Config.NonEmptyString("LOFT_CLUSTER_CERT")),
-      key: yield* fs.readFileString(yield* Config.NonEmptyString("LOFT_CLUSTER_KEY")),
-    };
-    const server = Layer.effect(SocketServer.SocketServer)(makeServer({ host, port }, credentials));
-    const health = RunnerHealth.layerPing.pipe(Layer.provide(Runners.layerRpc));
-    const config = ShardingConfig.layer({
-      runnerAddress: address,
-      runnerListenAddress: address,
-      shardsPerGroup: 300,
-      shardLockExpiration: "12 seconds",
-      entityTerminationTimeout: "5 seconds",
-      shardLockRefreshInterval: "3 seconds",
-      runnerHealthCheckInterval: "3 seconds",
-    });
-
-    return SocketRunner.layer.pipe(
-      Layer.provide([server, health]),
-      Layer.provide(clientProtocol(credentials)),
-      Layer.provide(SqlMessageStorage.layer.pipe(Layer.provide(NodeCrypto.layerDigest))),
-      Layer.provide(SqlRunnerStorage.layer),
-      Layer.provide([config, RpcSerialization.layerSchemaBinary()]),
-    );
-  }),
+// A lost reply is not proof that a command or a write never ran. Sharding retries
+// RunnerUnavailable, so surface uncertain delivery through its terminal error channel.
+const sharding = Sharding.layer.pipe(
+  Layer.updateService(Runners.Runners, (runners) => ({
+    ...runners,
+    send(options) {
+      const { entityType } = options.message.envelope.address;
+      const send = runners.send(options);
+      if (entityType !== "LoftComputerLinks" && entityType !== "LoftMicrosandbox") {
+        return send;
+      }
+      return Effect.catchTag(send, "RunnerUnavailable", (cause) => Effect.fail(new PersistenceError({ cause })));
+    },
+  })),
 );
+
+export const transportWith = (listen: typeof makeServer) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const host = yield* Config.NonEmptyString("LOFT_CLUSTER_HOST");
+      const port = yield* clusterPort;
+      const address = Option.some(new RunnerAddress.RunnerAddress({ host, port }));
+
+      const fs = yield* FileSystem.FileSystem;
+      const credentials = {
+        ca: yield* fs.readFileString(yield* Config.NonEmptyString("LOFT_CLUSTER_CA")),
+        cert: yield* fs.readFileString(yield* Config.NonEmptyString("LOFT_CLUSTER_CERT")),
+        key: yield* fs.readFileString(yield* Config.NonEmptyString("LOFT_CLUSTER_KEY")),
+      };
+      const server = Layer.effect(SocketServer.SocketServer)(listen({ host, port }, credentials));
+      const health = RunnerHealth.layerPing.pipe(Layer.provide(Runners.layerRpc));
+      const config = ShardingConfig.layer({
+        runnerAddress: address,
+        runnerListenAddress: address,
+        shardsPerGroup: 300,
+        shardLockExpiration: "12 seconds",
+        entityTerminationTimeout: "5 seconds",
+        shardLockRefreshInterval: "3 seconds",
+        runnerHealthCheckInterval: "3 seconds",
+      });
+
+      return RunnerServer.layer.pipe(
+        Layer.provideMerge(sharding),
+        Layer.provideMerge(Runners.layerRpc),
+        Layer.provide(RpcServer.layerProtocolSocketServer),
+        Layer.provide([server, health]),
+        Layer.provide(clientProtocol(credentials)),
+        Layer.provide(SqlMessageStorage.layer.pipe(Layer.provide(NodeCrypto.layerDigest))),
+        Layer.provide(SqlRunnerStorage.layer),
+        Layer.provide([config, RpcSerialization.layerSchemaBinary()]),
+      );
+    }),
+  );
+
+export const transport = transportWith(makeServer);

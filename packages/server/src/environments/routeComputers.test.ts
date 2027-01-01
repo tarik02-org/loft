@@ -12,12 +12,41 @@ import * as Stream from "effect/Stream";
 
 import { joiningRunner } from "../../test/support/joiningRunner.ts";
 import { ComputerLinks } from "./ComputerLinks.ts";
+import { makeComputerInvitation } from "./computerInvitation.ts";
 import { routeComputers } from "./routeComputers.ts";
 
 const computer = { id: EnvironmentId.make("harbour"), name: "harbour" };
 
 layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, SecureRandom.layerWebCrypto), { excludeTestServices: true })(
   (it) => {
+    it.effect("does not revive a cancelled computer invitation when its shard returns", () =>
+      Effect.gen(function* () {
+        const { before, after } = yield* joiningRunner("computers");
+        const start = Effect.fnUntraced(function* (startRunner: typeof before) {
+          const services = yield* startRunner;
+          const invitation = yield* makeComputerInvitation(Effect.void);
+          const local = yield* ComputerLinks.pipe(
+            Effect.provide(
+              Layer.mock(ComputerLinks, {
+                invite: invitation.make,
+                transport: () => () => Promise.reject(new Error("unrouted daemon")),
+                uninvite: invitation.end,
+                invitation: invitation.now,
+              }),
+            ),
+          );
+          return yield* routeComputers(local, { open: () => Effect.die("unused") }).pipe(
+            Effect.provideContext(services),
+          );
+        });
+        const links = yield* start(before);
+        yield* links.invite;
+        expect((yield* links.invitation)._tag).toBe("Waiting");
+        yield* Effect.scoped(Effect.flatMap(start(after), (other) => other.uninvite));
+        yield* before;
+        expect((yield* links.invitation)._tag).toBe("None");
+      }),
+    );
     it.effect("routes daemon bytes and lets a port answer after input ends on a different runner", () =>
       Effect.gen(function* () {
         const { before, after } = yield* joiningRunner("computers");
@@ -27,6 +56,7 @@ layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, SecureRandom.layerWebCryp
           const local = yield* ComputerLinks.pipe(
             Effect.provide(
               Layer.mock(ComputerLinks, {
+                uninvite: Effect.void,
                 present: Effect.succeed([EnvironmentId.make(name)]),
                 transport: () => () => Promise.reject(new Error("unrouted daemon")),
                 connect: () =>

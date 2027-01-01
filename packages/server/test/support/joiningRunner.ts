@@ -15,7 +15,7 @@ import { tlsFiles } from "./clusterTls.ts";
 import { freePort } from "./localServer.ts";
 
 /** Start the runner that will keep this shard last, so the first runner must give it up. */
-export const joiningRunner = Effect.fnUntraced(function* (entity: string) {
+export const joiningRunner = Effect.fnUntraced(function* (entity: string, joining: typeof transport = transport) {
   const files = yield* tlsFiles;
   const host = "127.0.0.1";
   const first = new RunnerAddress.RunnerAddress({ host, port: yield* freePort });
@@ -23,15 +23,26 @@ export const joiningRunner = Effect.fnUntraced(function* (entity: string) {
   const ring = HashRing.addMany(HashRing.make<RunnerAddress.RunnerAddress>(), [first, second]);
   const shards = 300;
   const owner = HashRing.getShards(ring, shards)?.[Math.abs(Hash.string(entity) % shards)];
-  const start = Effect.fnUntraced(function* ({ port }: RunnerAddress.RunnerAddress) {
+  const start = Effect.fnUntraced(function* (
+    { port }: RunnerAddress.RunnerAddress,
+    layer: typeof transport = transport,
+  ) {
     const provider = ConfigProvider.fromUnknown({ ...files, LOFT_CLUSTER_HOST: host, LOFT_CLUSTER_PORT: String(port) });
-    const services = yield* Layer.build(Layer.fresh(transport)).pipe(
+    const services = yield* Layer.build(Layer.fresh(layer)).pipe(
       Effect.provideService(ConfigProvider.ConfigProvider, provider),
     );
-    const runner = Context.get(services, Sharding.Sharding);
-    const shard = runner.getShardId(EntityId.make(entity), "default");
-    yield* Effect.sync(() => runner.hasShardId(shard)).pipe(waitUntil(`runner ${port} to own ${entity}`, Boolean));
     return services;
   });
-  return { before: start(owner === first ? second : first), after: start(owner === first ? first : second) };
+  const owns = (port: number) => (services: Effect.Success<ReturnType<typeof start>>) => {
+    const runner = Context.get(services, Sharding.Sharding);
+    const shard = runner.getShardId(EntityId.make(entity), "default");
+    return Effect.sync(() => runner.hasShardId(shard)).pipe(waitUntil(`runner ${port} to own ${entity}`, Boolean));
+  };
+  const initial = owner === first ? second : first;
+  const next = owner === first ? first : second;
+  const before = yield* Effect.cached(start(initial));
+  return {
+    before: before.pipe(Effect.tap(owns(initial.port))),
+    after: start(next, joining).pipe(Effect.tap(owns(next.port))),
+  };
 });

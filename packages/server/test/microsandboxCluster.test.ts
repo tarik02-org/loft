@@ -13,22 +13,35 @@ import * as Layer from "effect/Layer";
 
 import { EnvironmentProviders } from "../src/environments/EnvironmentProviders.ts";
 import { joiningRunner } from "./support/joiningRunner.ts";
-import { added, MicrosandboxHere } from "./support/kits/microsandboxHere.ts";
+import { added, MicrosandboxHere, programHere, wordOf } from "./support/kits/microsandboxHere.ts";
 import { endMachines } from "./support/kits/machinery.ts";
 
 endMachines();
 
 layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true })((it) => {
+  const start = Effect.fnUntraced(function* (startRunner: Effect.Success<ReturnType<typeof joiningRunner>>["before"]) {
+    const services = yield* startRunner;
+    return yield* Layer.build(Layer.fresh(MicrosandboxHere)).pipe(
+      Effect.provideContext(services),
+      Effect.provideService(ProgramHost, { scope: yield* Effect.scope, registrations: Context.empty() }),
+    );
+  });
+  it.effect("refuses an old sandbox invitation after the shard returns", () =>
+    Effect.gen(function* () {
+      const { before, after } = yield* joiningRunner("servers");
+      const first = yield* start(before);
+      const invitation = yield* wordOf.pipe(Effect.provideContext(first));
+      yield* Effect.scoped(Effect.flatMap(start(after), (other) => Context.get(other, Servers).uninvite));
+      yield* before;
+      const program = yield* programHere.pipe(Effect.provideContext(first));
+      const reply = yield* program.stay({ invitation }).pipe(Effect.provideContext(first));
+      expect(yield* reply.word).toBe("refuse");
+    }),
+  );
+
   it.effect("runs programs from both runners on a sandbox server that called only one", () =>
     Effect.gen(function* () {
       const { before, after } = yield* joiningRunner("servers");
-      const start = Effect.fnUntraced(function* (startRunner: typeof before) {
-        const services = yield* startRunner;
-        return yield* Layer.build(Layer.fresh(MicrosandboxHere)).pipe(
-          Effect.provideContext(services),
-          Effect.provideService(ProgramHost, { scope: yield* Effect.scope, registrations: Context.empty() }),
-        );
-      });
       const first = yield* start(before);
       expect(yield* Context.get(first, Servers).list).toEqual([]);
       const second = yield* start(after);

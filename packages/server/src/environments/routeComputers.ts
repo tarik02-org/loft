@@ -10,6 +10,7 @@ import * as Cause from "effect/Cause";
 import * as Entity from "effect/cluster/Entity";
 import * as Sharding from "effect/cluster/Sharding";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -145,8 +146,9 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
     );
   });
 
-  const owner = Links.toLayer(
-    {
+  const handlers = Effect.as(
+    Effect.addFinalizer(() => local.uninvite),
+    Links.of({
       list: () => local.list,
       waiting: () => local.waiting,
       allowed: ({ payload }) => local.allowed(payload.key, payload.id),
@@ -246,9 +248,13 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
             forward(payload.session, connection),
           ),
         ),
-    },
-    { concurrency: "unbounded", disableFatalDefects: true },
+    }),
   );
+  const owner = Links.toLayer(handlers, {
+    concurrency: "unbounded",
+    disableFatalDefects: true,
+    maxIdleTime: Duration.infinity,
+  });
   yield* Layer.build(owner).pipe(provide);
   const client = (yield* Links.client.pipe(provide))("computers");
   const run = Effect.runPromiseWith(yield* Effect.context());
