@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { joined, restored, saidTo, withComing, withoutPlaces } from "./Mark.ts";
 import type { Mark, Said } from "./Mark.ts";
-import { TurnStore } from "./TurnStore.ts";
+import { TurnCapture, TurnStore } from "./TurnStore.ts";
 import type { TurnNow } from "./TurnStore.ts";
 
 /** The last turn that a branch shows, with whose word from outside stands behind it, and behind the next one. */
@@ -52,6 +52,7 @@ interface Place {
  */
 export const makeTurnCursors = Effect.map(Effect.all([TurnStore, PluginRegistry]), ([turns, { spendings }]) =>
   Effect.fnUntraced(function* ({ threadId, projectId, branchId, sessionId }: Place) {
+    const capture = yield* TurnCapture;
     const last = yield* turns.last(branchId);
     let cursor: Cursor =
       last === undefined
@@ -62,7 +63,9 @@ export const makeTurnCursors = Effect.map(Effect.all([TurnStore, PluginRegistry]
             left: NOTHING,
             _tag: last.branchId !== branchId ? "Inherited" : last.state === "running" ? "Running" : "Ended",
           };
-    const change = (changes: Partial<Pick<Cursor, "_tag" | "state" | "ceiling" | "leaves" | "usage" | "context">>) => {
+    const change = (
+      changes: Partial<Pick<Cursor, "_tag" | "state" | "ceiling" | "leaves" | "usage" | "context" | "patch">>,
+    ) => {
       const { left } = cursor;
       const isEnding = cursor._tag === "Running" && changes._tag === "Ended";
       cursor = {
@@ -79,13 +82,27 @@ export const makeTurnCursors = Effect.map(Effect.all([TurnStore, PluginRegistry]
     };
     const save = Effect.suspend(() => {
       const { ordinal, state, ceiling, leaves, usage, context, left } = cursor;
-      const now = { branchId, ordinal, state, ceiling, leaves, usage, context };
+      const now = {
+        branchId,
+        ordinal,
+        state,
+        ceiling,
+        leaves,
+        usage,
+        context,
+        ...(cursor.patch === undefined ? {} : { patch: cursor.patch }),
+      };
       cursor = { ...cursor, left: NOTHING };
       switch (left._tag) {
         case "Nothing":
           return Effect.void;
         case "All":
-          return turns.add({ ...now, first: left.first, sessionId });
+          return turns.add({
+            ...now,
+            first: left.first,
+            sessionId,
+            ...(capture.start === undefined ? {} : { trees: capture.start }),
+          });
         case "Changes":
           return turns.change(now, left.hasEnded);
       }
@@ -155,8 +172,13 @@ export const makeTurnCursors = Effect.map(Effect.all([TurnStore, PluginRegistry]
       }),
 
       isRunning: () => cursor._tag === "Running",
-      end: (state: Exclude<Thread.TurnState, "running">) => {
-        change({ _tag: "Ended", state });
+      end: (state: Exclude<Thread.TurnState, "running">, at: number) => {
+        const { end } = capture;
+        change({
+          _tag: "Ended",
+          state,
+          ...(end?.branchId === branchId && end.ordinal === cursor.ordinal ? { patch: { files: end.files, at } } : {}),
+        });
       },
       save,
     };

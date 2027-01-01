@@ -84,7 +84,7 @@ const picturesOf = (message: Thread.MessageItem): ReadonlyArray<Attachment> =>
 const hasFiles = (message: Thread.MessageItem) => "attachments" in message && (message.attachments ?? []).length > 0;
 
 /** What a session has to do to be prepared, and what else to be handed messages. */
-type Preparable = Pick<AgentSession, "choose" | "configure" | "equip" | "recovery"> & {
+type Preparable = Pick<AgentSession, "setHasEnvironments" | "choose" | "configure" | "equip" | "recovery"> & {
   readonly context: Pick<AgentSession["context"], "instructed">;
 };
 export interface Addressed
@@ -116,6 +116,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
     const { model, effort, projectId } = thread;
     const { news, ...told } = yield* session.equip;
     const equipped = yield* projects.equipped(projectId, id);
+    session.setHasEnvironments(equipped.environments.length > 0);
     const parts = instructionParts(equipped, {
       ...roleOf(thread),
       ...told,

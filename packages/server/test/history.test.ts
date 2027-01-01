@@ -25,7 +25,7 @@ import { TellingStoreLive } from "../src/history/TellingStoreLive.ts";
 import { ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
-import { TurnStore } from "../src/history/TurnStore.ts";
+import { TurnCapture, TurnStore } from "../src/history/TurnStore.ts";
 import { TurnStoreLive } from "../src/history/TurnStoreLive.ts";
 import type { PageSize } from "../src/history/paging.ts";
 import { BranchStoreLive } from "../src/history/BranchStoreLive.ts";
@@ -116,6 +116,42 @@ const lastPosition = (id: Thread.ThreadId) =>
   Effect.gen(function* () {
     return (yield* itemsOf(id)).at(-1)?.position ?? 0;
   });
+
+it.live("keeps each turn's patch with its history, without needing its environment", () =>
+  run(
+    Effect.gen(function* () {
+      const id = yield* begin;
+      const session = yield* sessionOf(id);
+      const history = yield* History;
+      const start = [{ folder: "checkout", tree: "before" }];
+      const files = [{ path: "work.txt", added: 1, removed: 0, text: "+hello\n", isTooLong: false }];
+      const taken = yield* sent(id, { _tag: "User", text: "edit" });
+      yield* history.record(session, [taken]).pipe(Effect.provideService(TurnCapture, { start }));
+      const steering = yield* sent(id, { _tag: "User", text: "and test" });
+      yield* history
+        .record(session, [steering])
+        .pipe(Effect.provideService(TurnCapture, { start: [{ folder: "checkout", tree: "later" }] }));
+      const current = yield* history.turnTrees(id);
+      expect(current?.trees).toEqual(start);
+      if (current === undefined) {
+        return;
+      }
+      yield* history
+        .record(session, [item("worked", answer("ok")), done])
+        .pipe(Effect.provideService(TurnCapture, { end: { ...current, files } }));
+      yield* talk(id, "another");
+      const [first, second] = yield* turnsOf(id);
+      expect(first?.files).toEqual(files);
+      expect(second?.files).toBeUndefined();
+
+      const fork = yield* begin;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`DELETE FROM branches WHERE thread_id = ${fork}`;
+      yield* history.begin(fork, { branchId: yield* history.branch(id), at: 2 });
+      expect((yield* turnsOf(fork))[0]?.files).toBeUndefined();
+    }),
+  ),
+);
 
 it.live("keeps long parts apart, gives them back whole, and equal ones are there once", () =>
   Effect.gen(function* () {

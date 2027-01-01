@@ -149,7 +149,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
               ...(isUnable === undefined ? {} : { isUnable }),
             });
           }
-          turn.end(state);
+          turn.end(state, next() - 1);
           break;
         }
       }

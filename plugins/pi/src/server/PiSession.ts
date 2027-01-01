@@ -6,7 +6,7 @@ import type { EngineSession, NewMessage, OpenOptions, SessionSettings } from "@l
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { liveOf, makeTranslation } from "./events.ts";
+import { boundaryOf, liveOf, makeTranslation } from "./events.ts";
 import { makeInitialHistory } from "./initialHistory.ts";
 import { makeModelBinding } from "./modelBinding.ts";
 import { fromPi, toPi } from "./pi.ts";
@@ -47,6 +47,8 @@ export const openSession = Effect.fn("PiSession.open")(function* ({
     onBroken: () => {
       isOver = true;
     },
+    aroundCommit: (batches, commit) =>
+      history.isCopying() ? commit : (sink.inTransaction.aroundTurn?.(boundaryOf(batches), commit) ?? commit),
     onCommit: (batches) => {
       if (history.isCopying()) {
         return Effect.void;

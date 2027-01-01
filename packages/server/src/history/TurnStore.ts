@@ -2,13 +2,14 @@ import { UsageByModel } from "@loft/domain/Engine";
 import type { EngineSessionId } from "@loft/domain/Engine";
 import type { Stored } from "@loft/database/Store";
 import { LevelId } from "@loft/domain/LevelId";
-import { Asker, BranchId, Holder, MessagePlace, Turn, TurnState } from "@loft/domain/Thread";
+import { Asker, BranchId, Holder, MessagePlace, Turn, TurnFile, TurnState } from "@loft/domain/Thread";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import { MarkColumn } from "./Mark.ts";
 
 const {
+  files: _files,
   items: _items,
   askedBy: _askedBy,
   levels: _levels,
@@ -18,6 +19,16 @@ const {
   ...own
 } = Turn.fields;
 const key = { branchId: BranchId, ordinal: Turn.fields.ordinal };
+
+const Trees = Schema.Array(Schema.Struct({ folder: Schema.String, tree: Schema.String }));
+export const StartedTurn = Schema.Struct({ ...key, trees: Trees });
+export type StartedTurn = typeof StartedTurn.Type;
+
+/** Taken before the engine's transaction, applied only if it actually starts or ends a turn. */
+export const TurnCapture = Context.Reference<{
+  readonly start?: typeof Trees.Type;
+  readonly end?: TurnKey & { readonly files: ReadonlyArray<TurnFile> };
+}>("@loft/server/history/TurnCapture", { defaultValue: () => ({}) });
 
 const marks = {
   /** Whose word from outside stands behind what is done in it. */
@@ -32,6 +43,7 @@ export type StoredTurn = typeof StoredTurn.Type;
 /** As a branch shows it, without its items. */
 export const ShownTurn = Schema.Struct({
   ...own,
+  files: Schema.NullOr(Schema.Array(TurnFile)),
   isShared,
   /** Those in `ceiling`. */
   askedBy: Schema.NullOr(Schema.Array(Asker)),
@@ -63,6 +75,8 @@ export type TurnSoFar = typeof TurnSoFar.Type;
 
 /** All of a turn that changes while it goes on. */
 export interface TurnNow extends Pick<LastTurn, "state" | "ceiling" | "leaves"> {
+  readonly trees?: typeof Trees.Type;
+  readonly patch?: { readonly files: ReadonlyArray<TurnFile>; readonly at: number };
   readonly usage: UsageByModel;
   /** Without one it keeps the one that it has. */
   readonly context: number | undefined;
@@ -74,6 +88,7 @@ export type TurnKey = Pick<StoredTurn, "branchId" | "ordinal">;
 export class TurnStore extends Context.Service<
   TurnStore,
   {
+    readonly started: (id: ThreadId) => Stored<StartedTurn | undefined>;
     readonly all: Stored<ReadonlyArray<StoredTurn>>;
     /** The last that a branch shows, which may be one of a branch it left. */
     readonly last: (branchId: BranchId) => Stored<TurnSoFar | undefined>;

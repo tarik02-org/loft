@@ -195,6 +195,11 @@ export interface Sink {
   readonly record: (events: ReadonlyArray<EngineEvent>) => Effect.Effect<void, LeaseLost>;
   /** For an engine whose own records are in Loft's database: both are parts of its transactions. */
   readonly inTransaction: {
+    /** Work at a possible turn boundary, outside the transaction that confirms it. */
+    readonly aroundTurn?: <A, E, R>(
+      boundary: { readonly starts: boolean; readonly ends: boolean },
+      commit: Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E, R>;
     /** First in each: it refuses who does not run the thread any more. */
     readonly guard: Effect.Effect<void, LeaseLost>;
     readonly record: (events: ReadonlyArray<EngineEvent>) => Effect.Effect<void>;
