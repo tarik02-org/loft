@@ -53,13 +53,27 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
   it.effect("can resume a second thread held by the same rate limit", () =>
     onServer(
       Effect.gen(function* () {
-        const { apis, profile: saved, resetsAt } = yield* limited;
+        const { id: first, apis, profile: saved, resetsAt } = yield* limited;
         const { id } = yield* startWith({ profile: saved.id });
         expect(apis.asked).toHaveLength(1);
         const resumes = yield* Resumes;
         yield* resumes.set(id);
-        expect(yield* resumesAt(id)).toBeGreaterThan(resetsAt);
-        yield* resumes.cancel(id);
+        yield* resumes.set(first);
+        const { ids } = yield* dueAt(resetsAt + 5 * MINUTE);
+        const health = yield* ProviderHealth;
+        yield* health.reset(yield* Effect.fromNullishOr(yield* health.blocked(saved.model)));
+        // Move only the breaker deadline into the past; the runner uses the real clock.
+        const cold = yield* health.reserve(saved.model, first);
+        if (cold._tag === "Reserved") {
+          yield* cold.failed("rate_limit", { resetsAt: MINUTE }).pipe(Effect.provide(TestClock.layer()));
+        }
+        const [runner, threads] = [yield* AgentRunner, yield* Threads];
+        expect(ids).toHaveLength(2);
+        yield* Effect.forEach(ids, (one) => runner.wake(one));
+        for (const one of ids) {
+          yield* settled(one, 0);
+          expect((yield* threads.get(one)).state).toBe("idle");
+        }
       }),
     ),
   );

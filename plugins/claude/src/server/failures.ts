@@ -100,7 +100,7 @@ export const failureOf = (
   if (reason === TOO_LONG) {
     return { failureKind: "context_length" };
   }
-  if (reason === "aborted_streaming" || reason === "aborted_tools") {
+  if ((reason === "aborted_streaming" && trouble === undefined) || reason === "aborted_tools") {
     return { failureKind: "cancelled" };
   }
   if (reason === "malformed_tool_use_exhausted" || reason === "tool_deferred_unavailable") {

@@ -196,7 +196,7 @@ export const makeFallingBack = Effect.gen(function* () {
           : failure.limit.resetsAt + AFTER_RESET;
       yield* ask(store.standIn(id, next, now.insteadOf ?? { choice: now.choice, why, until }));
     }
-    if (handoff && (yield* history.lastTurn(id)) !== undefined) {
+    if ((blocked || handoff) && (yield* history.lastTurn(id)) !== undefined) {
       yield* ask(store.setHandover(id, { way: AUTOMATIC }));
     }
     if (!blocked) {

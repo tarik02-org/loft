@@ -89,11 +89,10 @@ export const limitOf = (error: string, answered: Answered | undefined): Thread.L
   return resetsAt === undefined ? undefined : { resetsAt: Math.round(resetsAt) };
 };
 
-/** No response at all means the provider was unreachable, unless the error itself says otherwise. */
 export const failureOf = (error: string, answered: Answered | undefined) => {
   const failure = providerFailure(error, answered?.status);
   if (answered === undefined) {
-    return failure.failureKind === undefined ? ({ failureKind: "transient", isUnable: true } as const) : failure;
+    return failure;
   }
   if (failure.failureKind === "overloaded" || failure.failureKind === "transient") {
     const { headers, at } = answered;

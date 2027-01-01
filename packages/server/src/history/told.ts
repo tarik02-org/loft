@@ -254,8 +254,8 @@ export function contentWithin(content: ItemContent, reach: Reach): ItemContent {
       return { _tag, engine, because, how, way };
     }
     case "Failure": {
-      const { _tag, text, limit } = content;
-      return { _tag, text, ...(limit === undefined ? {} : { limit }) };
+      const { _tag, text, limit, isFailover } = content;
+      return { _tag, text, ...(limit === undefined ? {} : { limit }), ...(isFailover ? { isFailover } : {}) };
     }
     case "Plugin": {
       const { _tag, kind, version } = content;

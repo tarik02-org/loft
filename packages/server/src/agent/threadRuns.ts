@@ -114,7 +114,22 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   ) {
     const stops = yield* sessions.stops(id);
     const before = stops();
-    const reservation = yield* health.reserve(model, id);
+    let reservation = yield* health.reserve(model, id);
+    // Several threads can be scheduled to resume at exactly the same reset.
+    while (
+      reservation._tag === "Blocked" &&
+      reservation.issue.state === "half_open" &&
+      reservation.issue.resetsAt !== undefined
+    ) {
+      yield* Effect.sleep("1 second");
+      if (stops() !== before) {
+        return "idle" as const;
+      }
+      if ((yield* health.blocked(model))?.state !== "half_open") {
+        reservation = yield* health.reserve(model, id);
+      }
+    }
+
     let retried = false;
     for (;;) {
       if (reservation._tag === "Reserved") {
