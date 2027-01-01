@@ -16,6 +16,7 @@ import { expect, layer } from "@effect/vitest";
 
 import { openPipes } from "../src/agent/commandPipes.ts";
 import { unavailable } from "../src/environments/failures.ts";
+import { Terminals } from "../src/terminals/Terminals.ts";
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { call, linesIn, programEnd, resultOf } from "./support/plain.ts";
@@ -320,6 +321,22 @@ layer(LoftTest({ plugins: [probe] }), { excludeTestServices: true, timeout: "1 m
       expect(error.message).not.toContain(secret);
       expect(JSON.stringify(error.cause)).not.toContain(secret);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps separate terminals for ordinary calls and codemode subcalls", () =>
+    Effect.gen(function* () {
+      const env = yield* environment((yield* zone).id);
+      const created = yield* thread([env]);
+      const job = { durable: true, command: "echo once >> count; echo done", cwd: env.cwd };
+      expect(yield* ask(created.id, tool, job)).toContain("done");
+      expect(yield* ask(created.id, tool, job)).toContain("done");
+      const code = `const job=${JSON.stringify(job)};return await Promise.all([tools.probe__print(job),tools.probe__print(job)])`;
+      expect(yield* ask(created.id, "codemode", { code })).toContain("done");
+      const calls = (yield* (yield* Terminals).commands(created)).map((row) => row.callId);
+      expect(new Set(calls).size).toBe(4);
+      expect(calls.filter((id) => id?.includes("/c"))).toHaveLength(2);
+      expect(yield* (yield* FileSystem.FileSystem).readFileString(`${env.cwd}/count`)).toBe("once\n".repeat(4));
+    }),
   );
 
   it.effect("leaves nothing behind on Read only", () =>

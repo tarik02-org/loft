@@ -8,6 +8,7 @@ import { NO_ZONE } from "@loft/domain/Zones";
 import * as Tool from "@loft/engine/Tool";
 import type { InsteadOfLogin } from "@loft/plugin/server/Tools";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -50,13 +51,14 @@ const slowlySized = (remote: RemoteTerminal): RemoteTerminal => ({
   resize: (cols, rows) => remote.resize(cols, rows).pipe(Effect.delay("500 millis"), Effect.forkDetach, Effect.asVoid),
 });
 /** `isCut` is asked at each start, once the command runs, whether the connection goes before that is known here. */
-const environmentTerminals = (isCut: () => boolean) =>
+const environmentTerminals = (isCut: () => boolean, barrier: (when: "before" | "after") => Effect.Effect<void>) =>
   Layer.effect(
     EnvironmentTerminals,
     Effect.map(makeEnvironmentTerminals(), (real) => ({
       ...real,
       start: (environment, options) =>
-        real.start(environment, options).pipe(
+        Effect.andThen(barrier("before"), real.start(environment, options)).pipe(
+          Effect.tap(() => barrier("after")),
           Effect.filterOrFail(
             () => !isCut(),
             () =>
@@ -76,6 +78,16 @@ const makePlace = Effect.gen(function* () {
   const asked: Array<KeyWish> = [];
   let leave = always;
   let isNextCut = false;
+  let stop: { when: "before" | "after"; reached: Deferred.Deferred<void> } | undefined;
+  const barrier = (when: "before" | "after") =>
+    Effect.suspend(() => {
+      if (stop?.when !== when) {
+        return Effect.void;
+      }
+      const { reached } = stop;
+      stop = undefined;
+      return Effect.andThen(Deferred.succeed(reached, undefined), Effect.never);
+    });
   /** What a server hears of the others. */
   const ChangesHere = Layer.sync(Changes, () => {
     const server = crypto.randomUUID();
@@ -101,6 +113,11 @@ const makePlace = Effect.gen(function* () {
     rows,
     begins,
     asked,
+    stopAtStart: (when: "before" | "after") =>
+      Effect.map(Deferred.make<void>(), (reached) => {
+        stop = { when, reached };
+        return Deferred.await(reached);
+      }),
     /** The connection goes as the next command begins. */
     cutNextStart: Effect.sync(() => {
       isNextCut = true;
@@ -120,7 +137,7 @@ const makePlace = Effect.gen(function* () {
             const isCut = isNextCut;
             isNextCut = false;
             return isCut;
-          }),
+          }, barrier),
           Layer.provide(KeyForwardingLive, BroughtProgramLive),
           KnownHostsLive,
           StoppingLive,

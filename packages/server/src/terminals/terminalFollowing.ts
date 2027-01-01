@@ -5,6 +5,8 @@ import type * as Terminal from "@loft/domain/Terminal";
 import { ENVIRONMENTS } from "@loft/domain/TurnedOff";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
+import * as Clock from "effect/Clock";
+import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
@@ -80,11 +82,21 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     if (keptId === undefined && begun.isOnlySought) {
       return yield* new TerminalGone();
     }
+    if (keptId === undefined && row.operation !== null) {
+      const { deadline } = row.operation;
+      if (
+        (deadline !== null && (yield* Clock.currentTimeMillis) >= deadline) ||
+        !(yield* orDieAway(asked(store.claimLaunch(row.id))))
+      ) {
+        return yield* new TerminalGone();
+      }
+    }
     const remote =
       keptId === undefined
         ? yield* terminals
             .start(environment, {
               tag: row.id,
+              once: row.operation !== null,
               cwd: row.cwd,
               command: row.command,
               shell: row.shell,
@@ -127,6 +139,9 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
       return yield* output.end(id, "exited", null);
     }
     const environment = yield* environmentOf(row);
+    if (row.operation !== null && !Equal.equals(row.operation.target, environment.target)) {
+      return yield* new TerminalGone();
+    }
     const given = yield* givens.of(row);
     /** Whoever ran the command sees only that `ssh` was refused. */
     const refused = new Set<string>();

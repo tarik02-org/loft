@@ -75,6 +75,7 @@ export const terminalStoreContract = <E>(where: Layer.Layer<TerminalStore | Term
           environmentId,
           sealed: Uint8Array.of(1, 0, 255),
           keptId: null,
+          operation: null,
           exitCode: null,
           isLog: false,
         };
@@ -86,6 +87,22 @@ export const terminalStoreContract = <E>(where: Layer.Layer<TerminalStore | Term
         expect((yield* store.ofThread(threadId)).map((one) => one.id)).toEqual([id]);
         // A person may have many.
         expect((yield* shellHere("a", { projectId })).isAdded).toBe(true);
+      }),
+    );
+
+    it.effect("grants a single irrevocable launch claim across competing followers", () =>
+      Effect.gen(function* () {
+        const store = yield* TerminalStore;
+        const { id } = yield* shellHere("a", {
+          operation: { detail: "build", target: { _tag: "Local" }, deadline: null },
+        });
+        const attempts = yield* Effect.all([store.claimLaunch(id), store.claimLaunch(id)], {
+          concurrency: "unbounded",
+        });
+        expect(attempts.filter(Boolean)).toHaveLength(1);
+        yield* store.letGo(id, "a");
+        expect(yield* store.hold(id, "b")).toBe(true);
+        expect(yield* store.claimLaunch(id)).toBe(false);
       }),
     );
 

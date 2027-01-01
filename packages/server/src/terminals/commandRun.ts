@@ -11,6 +11,7 @@ import * as TerminalText from "@loft/utils/TerminalText";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
+import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Stream from "effect/Stream";
@@ -57,7 +58,18 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       projectId: thread.projectId,
       threadId: thread.id,
       callId,
-      title: options.operation ?? command,
+      title: command,
+      operation:
+        options.operation === undefined
+          ? null
+          : {
+              detail: options.operation,
+              target: environment.target,
+              deadline:
+                options.timeoutSeconds === undefined
+                  ? null
+                  : (yield* Clock.currentTimeMillis) + options.timeoutSeconds * 1000,
+            },
       // Kept as it runs: it may be started only after a restart.
       command: run,
       // Bash starts what stands before it.
@@ -73,8 +85,9 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       .ofCall(thread.id, callId)
       .pipe(asked, orDieAway, Effect.flatMap(Effect.fromNullishOr), Effect.orDie);
     if (
-      options.operation !== undefined &&
-      (terminal.title !== options.operation || terminal.environmentId !== environment.id)
+      terminal.operation?.detail !== options.operation ||
+      (terminal.operation !== null &&
+        (terminal.environmentId !== environment.id || !Equal.equals(terminal.operation.target, environment.target)))
     ) {
       return yield* new ToolFailure({ message: "This call already has a different command or environment." });
     }
@@ -179,20 +192,30 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       Effect.tap(() => output.end(id, "exited", null)),
     );
 
-    const inTime = ended.pipe(
-      Effect.timeoutOrElse({
-        duration: options.timeoutSeconds === undefined ? Duration.infinity : Duration.seconds(options.timeoutSeconds),
-        orElse: () =>
-          Effect.flatMap(stop, (isEnded) =>
-            cutOff(
-              isEnded
-                ? `Killed after ${options.timeoutSeconds ?? 0} seconds`
-                : `Not over after ${options.timeoutSeconds ?? 0} seconds, and ${environment.name} does not answer: it may still run there`,
+    const inTime = Effect.gen(function* () {
+      if (terminal.state !== "running" || options.timeoutSeconds === undefined) {
+        return yield* ended;
+      }
+      const deadline = terminal.operation?.deadline ?? null;
+      const duration =
+        deadline === null
+          ? Duration.seconds(options.timeoutSeconds)
+          : Duration.millis(Math.max(0, deadline - (yield* Clock.currentTimeMillis)));
+      return yield* ended.pipe(
+        Effect.timeoutOrElse({
+          duration,
+          orElse: () =>
+            Effect.flatMap(stop, (isEnded) =>
+              cutOff(
+                isEnded
+                  ? `Killed after ${options.timeoutSeconds ?? 0} seconds`
+                  : `Not over after ${options.timeoutSeconds ?? 0} seconds, and ${environment.name} does not answer: it may still run there`,
+              ),
             ),
-          ),
-      }),
-    );
-    // How long the environment takes to wake is not the command's time.
+        }),
+      );
+    });
+    // Bash starts its timer after wake. A kept plugin operation has an absolute deadline.
     const begin = Effect.gen(function* () {
       if (terminal.state !== "running") {
         return;

@@ -1,7 +1,7 @@
 import type { CallId } from "@loft/domain/CallId";
 import type { Stored } from "@loft/database/Store";
 import * as Terminal from "@loft/domain/Terminal";
-import { EnvironmentId } from "@loft/domain/Environment";
+import { EnvironmentId, Target } from "@loft/domain/Environment";
 import { ProjectId } from "@loft/domain/Project";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
@@ -25,6 +25,10 @@ export const StoredTerminal = Schema.Struct({
   readsInput: Schema.Boolean,
   /** What its environment knows it by, once it was started there. */
   keptId: Schema.NullOr(Schema.String),
+  /** A repeatable plugin call may follow this operation but must never send a second start. */
+  operation: Schema.NullOr(
+    Schema.Struct({ detail: Schema.String, target: Target, deadline: Schema.NullOr(Schema.Finite) }),
+  ),
   /** What it was given of credentials, while it runs. */
   sealed: Schema.NullOr(Schema.Uint8Array),
   /** Nothing runs in it: Loft writes there itself. */
@@ -32,7 +36,9 @@ export const StoredTerminal = Schema.Struct({
 });
 export type StoredTerminal = typeof StoredTerminal.Type;
 
-export type AddTerminal = Omit<StoredTerminal, "state" | "exitCode" | "keptId">;
+export type AddTerminal = Omit<StoredTerminal, "state" | "exitCode" | "keptId" | "operation"> & {
+  readonly operation?: StoredTerminal["operation"];
+};
 /** What is left out stays. */
 export type TerminalChange = Partial<
   Pick<StoredTerminal, "state" | "exitCode" | "keptId" | "cwd" | "shell" | "sealed">
@@ -72,6 +78,8 @@ export class TerminalStore extends Context.Service<
     readonly ofCall: (id: ThreadId, callId: CallId) => Stored<StoredTerminal | undefined>;
     /** Held by this server. Answers whether it was added: a call of an agent has one, however often it runs. */
     readonly add: (terminal: AddTerminal, server: string) => Stored<boolean>;
+    /** At most one winner, before sending a plugin terminal start. Never cleared, including on loss of the reply. */
+    readonly claimLaunch: (id: Terminal.TerminalId) => Stored<boolean>;
     readonly change: (id: Terminal.TerminalId, change: TerminalChange) => Stored<void>;
     readonly remove: (id: Terminal.TerminalId) => Stored<void>;
     /** What those were given that do not run any more. */
