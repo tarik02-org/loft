@@ -490,10 +490,21 @@ impl<L: Library> Machines<L> {
             // Of one from before, only microsandbox knows how large it is, and lets it have at least that.
             size.most.unwrap_or(self.library.server()).with(cpus, memory)
         });
-        let memory = self.library.resize(name, change, most).await?;
-        if is_started && is_running {
-            self.configure_guest(name).await;
-        }
+        let memory = match self.library.resize(name, change, most).await {
+            Ok(memory) => {
+                if is_started && is_running {
+                    self.configure_guest(name).await;
+                }
+                memory
+            }
+            Err(error) => {
+                // A failed restart resize can roll back and boot the previous config while still returning Err.
+                if is_started && is_running && matches!(self.library.status(name).await, Ok(Some(Status::Running))) {
+                    self.configure_guest(name).await;
+                }
+                return Err(error);
+            }
+        };
         size.memory = Some(memory);
         size.cpus = change.cpus.or(size.cpus);
         if most.is_some() {
@@ -542,10 +553,12 @@ impl<L: Library> Machines<L> {
         if let Some((change, may_restart)) = size.due {
             let is_started = may_restart && size.cost(change, self.library.grows_disk_live()) == Cost::Restart;
             // It is awake all the same, and gets it the next time.
-            match self.change(&name, size, change, is_started, true).await {
-                Ok(()) if is_started => needs_guest_config = false,
-                Ok(()) => {}
-                Err(problem) => eprintln!("Couldn't change the size of {name}: {}", problem.detail),
+            if let Err(problem) = self.change(&name, size, change, is_started, true).await {
+                eprintln!("Couldn't change the size of {name}: {}", problem.detail);
+            }
+            // `change` already configured a running guest after a restart attempt, and a stopped one must not be booted.
+            if is_started {
+                needs_guest_config = false;
             }
         }
         if needs_guest_config {
