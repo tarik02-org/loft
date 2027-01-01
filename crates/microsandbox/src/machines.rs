@@ -30,6 +30,9 @@ pub enum May {
 const PREFIX: &str = "loft-";
 /// Without the file that says it, so that no machine is forgotten for good.
 const IDLE: Duration = Duration::from_secs(24 * 60 * 60);
+/// Linux guest sysctl for virtual-only RW reservations (WASM, V8, `oxc_allocator`) in sandboxes without swap.
+const OVERCOMMIT_MEMORY: &str = "/proc/sys/vm/overcommit_memory";
+const OVERCOMMIT_ALWAYS: &[u8] = b"1\n";
 
 pub fn name_of(id: &MachineId) -> String {
     format!("{PREFIX}{}", id.as_str())
@@ -416,7 +419,9 @@ impl<L: Library> Machines<L> {
             due: None,
         };
         self.keep_size(&name, &size)?;
-        self.library.create(&name, new, most).await
+        self.library.create(&name, new, most).await?;
+        self.configure_guest(&name).await;
+        Ok(())
     }
 
     /// Answers what that costs. If it is more than it may, nothing is changed.
@@ -465,19 +470,30 @@ impl<L: Library> Machines<L> {
         if status == Some(Status::Paused) {
             self.library.resume(&name).await?;
         }
-        let is_started = cost == Cost::Restart || status == Some(Status::Down);
-        self.change(&name, size, change, is_started).await?;
+        let is_running = status != Some(Status::Down);
+        let is_started = cost == Cost::Restart || !is_running;
+        self.change(&name, size, change, is_started, is_running).await?;
         Ok(cost)
     }
 
     /// Of one that is there. `is_started`: it is started anew for it, now or when it is next.
-    async fn change(&self, name: &str, mut size: Size, change: Change, is_started: bool) -> Result<()> {
+    async fn change(
+        &self,
+        name: &str,
+        mut size: Size,
+        change: Change,
+        is_started: bool,
+        is_running: bool,
+    ) -> Result<()> {
         let most = is_started.then(|| {
             let (cpus, memory) = (change.cpus.unwrap_or(1), change.memory.or(size.memory).unwrap_or(1));
             // Of one from before, only microsandbox knows how large it is, and lets it have at least that.
             size.most.unwrap_or(self.library.server()).with(cpus, memory)
         });
         let memory = self.library.resize(name, change, most).await?;
+        if is_started && is_running {
+            self.configure_guest(name).await;
+        }
         size.memory = Some(memory);
         size.cpus = change.cpus.or(size.cpus);
         if most.is_some() {
@@ -522,12 +538,18 @@ impl<L: Library> Machines<L> {
         }
         removed(std::fs::remove_file(file))?;
         let size = self.size_of(&name);
+        let mut needs_guest_config = status != Some(Status::Running);
         if let Some((change, may_restart)) = size.due {
             let is_started = may_restart && size.cost(change, self.library.grows_disk_live()) == Cost::Restart;
             // It is awake all the same, and gets it the next time.
-            if let Err(problem) = self.change(&name, size, change, is_started).await {
-                eprintln!("Couldn't change the size of {name}: {}", problem.detail);
+            match self.change(&name, size, change, is_started, true).await {
+                Ok(()) if is_started => needs_guest_config = false,
+                Ok(()) => {}
+                Err(problem) => eprintln!("Couldn't change the size of {name}: {}", problem.detail),
             }
+        }
+        if needs_guest_config {
+            self.configure_guest(&name).await;
         }
         Ok(())
     }
@@ -610,5 +632,15 @@ impl<L: Library> Machines<L> {
         let kept = std::fs::read_to_string(self.idle.join(name)).ok();
         kept.and_then(|text| text.parse().ok())
             .map_or(IDLE, Duration::from_secs)
+    }
+
+    async fn configure_guest(&self, name: &str) {
+        if let Err(problem) = self
+            .library
+            .write_file(name, OVERCOMMIT_MEMORY, OVERCOMMIT_ALWAYS)
+            .await
+        {
+            eprintln!("Couldn't enable vm.overcommit_memory in {name}: {}", problem.detail);
+        }
     }
 }
