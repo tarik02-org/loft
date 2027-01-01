@@ -105,6 +105,7 @@ export const millisOf = (sql: SqlClient.SqlClient, time: string | Statement.Frag
 export const asked = <A, E, R>(
   effect: Effect.Effect<A, E | SqlError.SqlError, R>,
 ): Effect.Effect<A, Exclude<E, SqlError.SqlError> | DatabaseAway, R> =>
+  // BOUNDARY: A caller’s E may have the same tag. Only a driver error can mean a database outage.
   Effect.catchIf<A, E | SqlError.SqlError, R, SqlError.SqlError, never, DatabaseAway, never>(
     effect,
     SqlError.isSqlError,
@@ -133,6 +134,7 @@ export const makeAtomically = Effect.map(
 export const orDieAway = <A, E, R>(
   effect: Effect.Effect<A, E | DatabaseAway, R>,
 ): Effect.Effect<A, Exclude<E, DatabaseAway>, R> =>
+  // BOUNDARY: Only a validated DatabaseAway is a defect here, not a caller’s E with the same tag.
   Effect.catchIf<A, E | DatabaseAway, R, DatabaseAway, never, never, never>(effect, isDatabaseAway, Effect.die);
 
 /** The two in one, for a single question of such a service. */

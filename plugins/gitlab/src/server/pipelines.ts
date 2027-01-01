@@ -42,6 +42,6 @@ export const jobsOf = (project: string, pipeline: number) => {
   const all = upTo(Pipelines.getProjectPipelineJobs.items({ id: project, pipeline_id: pipeline, per_page: 100 }));
   return all.pipe(
     answered("GitLab"),
-    Effect.catchIf(isNotSeen, () => Effect.succeed([])),
+    Effect.catchTag("ForgeProblem", (error) => (isNotSeen(error) ? Effect.succeed([]) : Effect.fail(error))),
   );
 };

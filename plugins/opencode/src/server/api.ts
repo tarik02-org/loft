@@ -251,7 +251,7 @@ export const makeApi = (http: HttpClient.HttpClient, port: number, password: str
         Schema.Struct({ data: Schema.Struct({ description: Schema.optionalKey(Schema.NullOr(Schema.String)) }) }),
       ).pipe(
         Effect.map(({ data }) => data.description ?? undefined),
-        Effect.catchIf(isGone, () => Effect.undefined),
+        Effect.catchTag("ApiFailed", (error) => (isGone(error) ? Effect.undefined : Effect.fail(error))),
       ),
     /** Whether it has the list of tools of a server of MCP. It knows the agent of a folder before that. */
     hasToolsOf: (directory: string, server: string) =>

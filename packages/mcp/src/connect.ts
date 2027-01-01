@@ -387,9 +387,6 @@ const startOnce = Effect.fn("connectProgram.startOnce")(function* (
   return yield* openConnection(options, session, transport);
 });
 
-const hasEnded = (error: McpError) =>
-  error._tag === "McpUnreachable" && (error.reason === "Closed" || error.reason === "Ended");
-
 /** Connects to a program, which is ended with the scope. */
 export const connectProgram = Effect.fn("connectProgram")(function* (options: McpProgramOptions) {
   const outer = yield* Effect.scope;
@@ -402,7 +399,9 @@ export const connectProgram = Effect.fn("connectProgram")(function* (options: Mc
   });
   return yield* once("auto").pipe(
     // Some of before 2026 end at the first word that they do not know, and that is the one by which newer ones are told.
-    Effect.catchIf(hasEnded, () => once("legacy")),
+    Effect.catchTag("McpUnreachable", (error) =>
+      error.reason === "Closed" || error.reason === "Ended" ? once("legacy") : Effect.fail(error),
+    ),
     Effect.catchTag("McpUnreachable", (error) =>
       Effect.fail(error.reason === "Ended" ? new McpUnreachable({ reason: "Closed", detail: error.detail }) : error),
     ),

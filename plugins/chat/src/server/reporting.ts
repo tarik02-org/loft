@@ -151,10 +151,7 @@ export const makeReporting = Effect.fn("makeReporting")(function* ({ connections
     const found = yield* Effect.forEach(messages, ({ place, messageId }) =>
       messageOf(connection, { place, channel: tie.channel }, messageId).pipe(
         Effect.map((message): ReadonlyArray<ChatMessage> => [{ ...message, thread: threadAt(place) }]),
-        Effect.catchIf(
-          ({ reason }) => reason._tag === "NotFound",
-          () => Effect.succeed([]),
-        ),
+        Effect.catchReason("ChatError", "NotFound", () => Effect.succeed([])),
       ),
     );
     const [first, ...others] = found

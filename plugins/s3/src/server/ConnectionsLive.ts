@@ -235,11 +235,7 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
         yield* askAt(way)(Api.listObjectsV2({ Bucket: said.bucket, Prefix: said.prefix, MaxKeys: 1 })).pipe(
           Effect.asVoid,
           // A key may be for writing alone.
-          Effect.catchIf(
-            ({ reason }) => reason === "Forbidden",
-            () => Effect.void,
-          ),
-          Effect.catchTag("S3Refusal", toProblem),
+          Effect.catchTag("S3Refusal", (error) => (error.reason === "Forbidden" ? Effect.void : toProblem(error))),
         );
       }
       return yield* Effect.gen(function* () {

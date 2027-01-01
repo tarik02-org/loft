@@ -60,14 +60,16 @@ export const makeMoving = Effect.fn("makeMoving")(function* () {
       move.pipe(
         Effect.retry({ ...AGAIN, while: ({ reason }) => reason === "Unavailable" }),
         Effect.tap(tell),
-        Effect.catchIf(
-          ({ reason }) => reason !== "Unavailable",
-          (error) =>
-            Effect.gen(function* () {
-              yield* Effect.logWarning("Something was not moved to another storage", { what: left, error });
-              unmoved.set(left.id, left);
-              return true;
-            }),
+        Effect.catchTag("BlobProblem", (error) =>
+          Effect.gen(function* () {
+            if (error.reason === "Unavailable") {
+              return yield* error;
+            }
+
+            yield* Effect.logWarning("Something was not moved to another storage", { what: left, error });
+            unmoved.set(left.id, left);
+            return true;
+          }),
         ),
       );
 

@@ -73,7 +73,7 @@ export function useSendWritten<Left>({
         onFailed(() => {
           change((since) => withWritten(written, since));
         }),
-        // Whoever is still here reads why above the field. All others would not know of it.
+        // BOUNDARY: onSend promises only a message, not a tag. While the field is here it shows the failure.
         Effect.catchIf(isThere, () => Effect.void),
         orTell("Couldn't send your message"),
       ),

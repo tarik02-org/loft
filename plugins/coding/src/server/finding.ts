@@ -145,7 +145,7 @@ export const makeFinding = Effect.fn("makeFinding")(function* ({ onFound }: Find
       .askIssues(accountId, (issues, host) => issues.read({ ...host, repository: project, number }), threadId)
       .pipe(
         Effect.as(ref),
-        Effect.catchIf(isNotSeen, () => Effect.undefined),
+        Effect.catchTag("ForgeProblem", (error) => (isNotSeen(error) ? Effect.undefined : Effect.fail(error))),
       );
   });
 

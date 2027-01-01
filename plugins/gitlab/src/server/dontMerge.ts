@@ -20,15 +20,15 @@ export const dontMerge = (
 ) =>
   asking(cancelled(repository, number)).pipe(
     Effect.asVoid,
-    Effect.catchIf(
-      ({ reason }) => reason === "Missing",
-      () =>
-        http
-          .execute(
-            HttpClientRequest.post(
-              UrlPath.make`${UrlPath.raw(address)}/api/v4/projects/${repository}/merge_requests/${number}/cancel_merge_when_pipeline_succeeds`,
-            ).pipe(HttpClientRequest.bearerToken(token)),
-          )
-          .pipe(Effect.flatMap(accepted("GitLab")), Effect.asVoid, answered("GitLab")),
+    Effect.catchTag("ForgeProblem", (error) =>
+      error.reason !== "Missing"
+        ? Effect.fail(error)
+        : http
+            .execute(
+              HttpClientRequest.post(
+                UrlPath.make`${UrlPath.raw(address)}/api/v4/projects/${repository}/merge_requests/${number}/cancel_merge_when_pipeline_succeeds`,
+              ).pipe(HttpClientRequest.bearerToken(token)),
+            )
+            .pipe(Effect.flatMap(accepted("GitLab")), Effect.asVoid, answered("GitLab")),
     ),
   );

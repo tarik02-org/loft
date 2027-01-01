@@ -74,16 +74,11 @@ const policyOf = Effect.fnUntraced(function* (page: string) {
   ].join("; ");
 });
 
+type FileError = Effect.Error<Effect.Success<ReturnType<typeof HttpStaticServer.make>>>;
+
 /** The other one, where the first has no such file. */
-const orElse = <A, E extends { readonly reason: { readonly _tag: string } }, R, Other>(
-  first: Effect.Effect<A, E, R>,
-  other: Effect.Effect<A, Other, R>,
-) =>
-  Effect.catchIf(
-    first,
-    ({ reason }) => reason._tag === "RouteNotFound",
-    () => other,
-  );
+const orElse = <A, R, Other>(first: Effect.Effect<A, FileError, R>, other: Effect.Effect<A, Other, R>) =>
+  Effect.catchReason(first, "HttpServerError", "RouteNotFound", () => other);
 
 /** Of files and pages alike. */
 const GUARDED = {

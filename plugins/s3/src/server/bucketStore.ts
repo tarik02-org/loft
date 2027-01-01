@@ -63,9 +63,8 @@ const bucketStore = (
     remove: (name) =>
       signedIn(Api.deleteObject(object(name))).pipe(
         Effect.asVoid,
-        Effect.catchIf(
-          ({ reason }) => reason === "Missing",
-          () => Effect.void,
+        Effect.catchTag("BlobProblem", (problem) =>
+          problem.reason === "Missing" ? Effect.void : Effect.fail(problem),
         ),
       ),
   };

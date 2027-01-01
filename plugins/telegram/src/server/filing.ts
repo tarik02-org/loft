@@ -79,11 +79,7 @@ export const sendFiles = Effect.fnUntraced(function* (
   const areDocuments = sendAs("document");
   const answer = yield* files.every(isPhoto)
     ? // Such as one that is far too long for its width.
-      Effect.catchIf(
-        sendAs("photo"),
-        ({ reason }) => reason._tag === "InvalidRequest",
-        () => areDocuments,
-      )
+      Effect.catchReason(sendAs("photo"), "ChatError", "InvalidRequest", () => areDocuments)
     : areDocuments;
   return yield* Option.match(decode(answer), {
     onNone: () =>

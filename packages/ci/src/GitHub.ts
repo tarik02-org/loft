@@ -237,9 +237,10 @@ export const make = Effect.fn("GitHub.make")(function* () {
     );
     return upload(address, file).pipe(
       Effect.asVoid,
-      Effect.catchIf(
-        (error) => isBrokenOff(error) && tries > 1,
-        () => Effect.andThen(Effect.delay(withoutPart, "10 seconds"), uploadTo(release, address, file, tries - 1)),
+      Effect.catchTag("GitHubError", (error) =>
+        isBrokenOff(error) && tries > 1
+          ? Effect.andThen(Effect.delay(withoutPart, "10 seconds"), uploadTo(release, address, file, tries - 1))
+          : Effect.fail(error),
       ),
     );
   };

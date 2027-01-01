@@ -183,10 +183,10 @@ const NOT_KNOWN = /^no tab \d+$/;
 /** Runs code there, in the `tab` that it says. */
 export const runCode = (routes: SessionRoutes, input: JsonObject) => {
   const running = callTool(routes, "execute", input);
-  return Effect.catchIf(
-    running,
-    ({ message }) => NOT_KNOWN.test(message),
-    () => Effect.andThen(callTool(routes, "tabs", { action: "list" }), running),
+  return Effect.catchTag(running, "ToolFailure", (error) =>
+    NOT_KNOWN.test(error.message)
+      ? Effect.andThen(callTool(routes, "tabs", { action: "list" }), running)
+      : Effect.fail(error),
   );
 };
 

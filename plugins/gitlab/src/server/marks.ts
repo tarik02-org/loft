@@ -147,13 +147,13 @@ export const makeMarks = (http: HttpClient.HttpClient) => {
     return yield* Effect.forEach(Arr.chunksOf(items, AT_ONCE), (some) => ask(host, some)).pipe(
       Effect.map((all) => all.flat()),
       answered("GitLab"),
-      Effect.catchIf(
-        ({ reason }) => reason === "Refused" || reason === "Forbidden" || reason === "Missing",
-        () =>
-          Effect.sync(() => {
-            without.set(key, now + WITHOUT);
-            return items.map(() => null);
-          }),
+      Effect.catchTag("ForgeProblem", (error) =>
+        error.reason === "Refused" || error.reason === "Forbidden" || error.reason === "Missing"
+          ? Effect.sync(() => {
+              without.set(key, now + WITHOUT);
+              return items.map(() => null);
+            })
+          : Effect.fail(error),
       ),
     );
   });

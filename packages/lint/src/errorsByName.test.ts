@@ -6,6 +6,12 @@ const WHY = "// BOUNDARY: The SDK rejects with untagged errors; preserve the rea
 
 holds("errors-by-name", errorsByName, {
   taken: [
+    [STORE, 'query.pipe(Effect.catchReason("SqlError", "UniqueViolation", duplicate))'],
+    [STORE, 'Stream.catchReasons(source, "ClientError", { Offline: wait })'],
+    [STORE, 'Effect.catchReason(request, "HttpServerError", "RouteNotFound", next)'],
+    [STORE, "// BOUNDARY: The caller may fail with an untagged value.\nEffect.catchIf(read, isSqlError, report)"],
+    [STORE, "other.catchIf(isMissing, fallback)"],
+    [STORE, "Effect.catchCauseIf(Cause.hasDies, report)"],
     [STORE, 'read.pipe(Effect.catchTag("SealBroken", () => new Unreadable()));'],
     [STORE, WHY + "read.pipe(Effect.mapError(({ message }) => new Unreadable({ message })));"],
     [STORE, WHY + "Effect.mapError(read, Tool.toFailure);"],
@@ -20,6 +26,15 @@ holds("errors-by-name", errorsByName, {
     ["packages/server/test/support/kits/machinery.ts", "Effect.mapError(read, () => new Gone());"],
   ],
   refused: [
+    [STORE, 'query.pipe(Effect.catchIf(({ reason }) => reason._tag === "UniqueViolation", duplicate))'],
+    [STORE, 'Effect.catchIf(read, error => error._tag === "Missing", fallback)'],
+    [STORE, 'import * as S from "effect/Stream"; source.pipe(S.catchIf(isMissing, empty))'],
+    [STORE, 'import { catchIf as when } from "effect/Effect"; when(check, handle)'],
+    [STORE, "const f = Effect.catchIf; f(isMissing, empty)"],
+    [STORE, 'export { catchIf as when } from "effect/Stream"'],
+    [STORE, WHY + "Effect.catchIf(() => true, recover)"],
+    [STORE, 'Effect.catchReason(query, "SqlError", "UniqueViolation", duplicate, ignore)'],
+    [STORE, 'read.pipe(Stream.catchReasons("ClientError", { Offline: wait }, ignore))'],
     [STORE, 'Stream.catchTag(read, "NotFound", missing, () => Stream.empty)'],
     [STORE, "const cases = { NotFound: missing }; read.pipe(Effect.catchTags(cases, fallback))"],
     [STORE, 'export { mapError as remap } from "effect/Effect"'],

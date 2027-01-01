@@ -18,6 +18,8 @@ import { HostStore } from "./HostStore.ts";
 // Files to hosts by the protocol of https://tus.io, as those to Loft itself: `packages/server/src/files/tus.ts`. What has
 // come lies on the host already, beside the place that it goes to.
 
+class BrokenOff extends Schema.TaggedError<BrokenOff>()("BrokenOff", {}) {}
+
 /** A connection can hang without closing. */
 const STALLED = Duration.minutes(2);
 /** What nobody goes on with is taken away from the host. */
@@ -97,8 +99,8 @@ export const makeTus = Effect.fn("makeTus")(function* () {
             return yield* Effect.fail(ERRORS.INVALID_OFFSET);
           }
           let to = from;
-          const bytes = Stream.fromAsyncIterable(content, () => "BrokenOff" as const).pipe(
-            Stream.timeoutOrElse({ duration: STALLED, orElse: () => Stream.fail("BrokenOff" as const) }),
+          const bytes = Stream.fromAsyncIterable(content, () => new BrokenOff()).pipe(
+            Stream.timeoutOrElse({ duration: STALLED, orElse: () => Stream.fail(new BrokenOff()) }),
           );
           yield* files
             .write(hostId, part, from, bytes, (now) => {
@@ -106,10 +108,7 @@ export const makeTus = Effect.fn("makeTus")(function* () {
             })
             .pipe(
               // The next request goes on from there.
-              Effect.catchIf(
-                (error) => error === "BrokenOff",
-                () => Effect.void,
-              ),
+              Effect.catchTag("BrokenOff", () => Effect.void),
               Effect.ensuring(Effect.suspend(() => (to < size ? ask(store.written(id, to)) : Effect.void))),
             );
           if (to === size) {

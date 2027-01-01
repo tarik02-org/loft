@@ -1,7 +1,6 @@
 import type { EntityScope } from "@loft/domain/EntityScope";
 import { orAway } from "@loft/plugin/client/ask";
 import type { McpServerName } from "@loft/domain/McpServer";
-import { Rejected } from "@loft/domain/error";
 import type * as Skill from "@loft/domain/Skill";
 import { SkillOffer } from "@loft/domain/Skill";
 import { ask } from "@loft/plugin/host/ask";
@@ -89,7 +88,7 @@ export interface FoundThere {
 /** The same, with where it was. */
 export const foundAt = (place: Skill.SkillPlace) =>
   Effect.map(lookForSkills(place), (found): FoundThere => ({ found, place }));
-const isRejected = Schema.is(Rejected);
+
 /**
  * What a source has now, for who chooses of it: looked at anew each time that somebody comes to do that, and not again
  * while they are at it. Of one that has more than can be shown it is what is in `within`, where the ones here are from.
@@ -99,10 +98,10 @@ export const useSkillsThere = (source: Skill.SkillPlace, within: string) =>
     queryKey: [...KEYS.skillsThere, source, within],
     queryFn: () =>
       ask(
-        Effect.catchIf(
-          foundAt(source),
-          (error) => within !== "" && isRejected(error) && error.reason === "Invalid",
-          (error) => (source._tag === "Repository" ? foundAt({ ...source, folder: within }) : Effect.fail(error)),
+        Effect.catchTag(foundAt(source), "Rejected", (error) =>
+          within !== "" && error.reason === "Invalid" && source._tag === "Repository"
+            ? foundAt({ ...source, folder: within })
+            : Effect.fail(error),
         ),
       ),
     staleTime: Infinity,

@@ -187,10 +187,8 @@ export const makeWorkspaceFiles = Effect.fn("makeWorkspaceFiles")(function* () {
       },
       (effect, id) => changing(id)(effect),
       (effect, _id, _path, { force }) =>
-        Effect.catchIf(
-          effect,
-          ({ code }) => force && code === "ENOENT",
-          () => Effect.void,
+        Effect.catchTag(effect, "FileProblem", (error) =>
+          force && error.code === "ENOENT" ? Effect.void : Effect.fail(error),
         ),
     ),
     move: Effect.fn("WorkspaceFiles.move")(

@@ -84,12 +84,15 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
         const store = yield* storeOf(storage);
         yield* check(store);
         if (known !== undefined) {
-          yield* store.get(known).pipe(
-            Effect.catchIf(
-              ({ reason }) => reason === "Missing",
-              () => new BlobProblem({ reason: "Missing", detail: "What is in this storage is not there" }),
-            ),
-          );
+          yield* store
+            .get(known)
+            .pipe(
+              Effect.catchTag("BlobProblem", (error) =>
+                error.reason === "Missing"
+                  ? new BlobProblem({ reason: "Missing", detail: "What is in this storage is not there" })
+                  : Effect.fail(error),
+              ),
+            );
         }
       },
       Effect.catchTag("BlobProblem", ({ detail }) => new Rejected({ reason: "Unavailable", detail })),
@@ -108,9 +111,8 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
         .get(name)
         .pipe(
           Effect.as(true),
-          Effect.catchIf(
-            ({ reason }) => reason === "Missing",
-            () => Effect.succeed(false),
+          Effect.catchTag("BlobProblem", (error) =>
+            error.reason === "Missing" ? Effect.succeed(false) : Effect.fail(error),
           ),
           Effect.ensuring(Effect.ignore(at(one).remove(name))),
         );

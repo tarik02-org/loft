@@ -225,10 +225,8 @@ export const makeWriting = Effect.fn("makeWriting")(function* (
     const ids =
       source.id !== connection.id || connection.forward === undefined
         ? []
-        : yield* Effect.catchIf(
-            connection.forward(message, there),
-            ({ retry }) => retry === "denied",
-            () => Effect.succeed([]),
+        : yield* Effect.catchTag(connection.forward(message, there), "ChatError", (error) =>
+            error.retry === "denied" ? Effect.succeed([]) : Effect.fail(error),
           );
     if (ids.length > 0) {
       return yield* isThere(ids);

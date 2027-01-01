@@ -231,12 +231,12 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
     }),
     push: Effect.fn("Syncing.push")(function* (synced: Synced, pushed: Pushed) {
       yield* asAccount(synced, (at) => pushing(at, pushed)).pipe(
-        Effect.catchIf(
-          ({ detail }) => lacksFiles(detail),
-          () =>
-            refused(
-              `This clone was made without all files, and lacks some that ${synced.repository} needs for these commits. Clone it in full with \`repos__clone\`, bring your commits over with \`git format-patch\` and \`git am\`, and push from there.`,
-            ),
+        Effect.catchTag("ForgeProblem", (error) =>
+          !lacksFiles(error.detail)
+            ? Effect.fail(error)
+            : refused(
+                `This clone was made without all files, and lacks some that ${synced.repository} needs for these commits. Clone it in full with \`repos__clone\`, bring your commits over with \`git format-patch\` and \`git am\`, and push from there.`,
+              ),
         ),
       );
     }),

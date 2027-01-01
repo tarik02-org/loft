@@ -14,9 +14,6 @@ import type { AskTelegram, Telegram } from "./telegram.ts";
 
 const notFound = (op: string, detail: string) =>
   new ChatError({ platform: PLUGIN, op, reason: new NotFound({ detail }) });
-/** The message that is answered was deleted. */
-const isTargetGone = ({ reason }: ChatError) =>
-  reason._tag === "NotFound" && reason.detail === "reply_target_not_found";
 
 /** Telegram refuses the whole message if a button of it leads to a name that only this machine knows, as `localhost`. */
 const isPublic = (url: string) => URL.canParse(url) && /[.:]/.test(new URL(url).hostname);
@@ -63,11 +60,12 @@ export const makeAdapter = ({ shape, telegram, accountId, messages, isKept }: Ad
     const quote = yield* Quote;
     const { id, timestamp } = yield* send(target).pipe(
       // Telegram refuses all of it if the words are not in the message as they stand, also for a word in bold.
-      Effect.catchIf(
-        (error) => quote !== undefined && error.reason._tag === "InvalidRequest",
-        () => Effect.provideService(send(target), Quote, undefined),
+      Effect.catchReason("ChatError", "InvalidRequest", (_, error) =>
+        quote !== undefined ? Effect.provideService(send(target), Quote, undefined) : Effect.fail(error),
       ),
-      Effect.catchIf(isTargetGone, () => send(undefined)),
+      Effect.catchReason("ChatError", "NotFound", (reason, error) =>
+        reason.detail === "reply_target_not_found" ? send(undefined) : Effect.fail(error),
+      ),
     );
     // Without it nobody would know what a reply to it is about.
     yield* messages.keep({

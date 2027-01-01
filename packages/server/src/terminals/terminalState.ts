@@ -68,10 +68,9 @@ export const makeTerminalState = Effect.fn("makeTerminalState")(function* (
     isAtWork: Effect.fn("Terminals.isAtWork")(function* (id: TerminalId) {
       const found = yield* running(id).pipe(
         // What does not live through the sleep of its environment is not worth waking that for.
-        Effect.catchIf(
+        Effect.catchTag("EnvironmentUnavailable", (error) =>
           // On a server that is only turned off, it goes on.
-          ({ reason }) => reason !== "TurnedOff" && isAtRest(reason),
-          () => Effect.undefined,
+          error.reason !== "TurnedOff" && isAtRest(error.reason) ? Effect.undefined : Effect.fail(error),
         ),
       );
       if (found === undefined) {

@@ -254,10 +254,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
             takingAway: tables.takingAway ?? [],
             isAlone: alone,
           }).pipe(
-            Effect.catchIf(
-              (error) => error._tag !== "NotAlone",
-              (error) => Effect.die(error),
-            ),
+            Effect.catchTag(["SqlError", "MigrationError"], (error) => Effect.die(error)),
             Effect.provideService(SqlClient.SqlClient, sql),
           );
           yield* changes.watch(id, tables.topics ?? {});

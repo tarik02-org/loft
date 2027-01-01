@@ -80,9 +80,8 @@ export const makeOpeningTabs = Effect.fn("makeOpeningTabs")(function* ({ look, c
       return { id: chosen.id, tab };
     }).pipe(
       // The person asked for a tab, and not for this browser, which Aperture has lost.
-      Effect.catchIf(
-        ({ reason }) => browserId === null && reason === "Missing",
-        () => inNew,
+      Effect.catchTag("ApertureProblem", (problem) =>
+        browserId === null && problem.reason === "Missing" ? inNew : Effect.fail(problem),
       ),
     );
   });

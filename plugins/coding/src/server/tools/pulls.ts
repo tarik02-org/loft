@@ -356,9 +356,10 @@ export const pullTools = Tools.addMade(
             ).pipe(
               Effect.as(written),
               // The answer stands there by now, and must not be written again.
-              Effect.catchIf(
-                () => text !== undefined,
-                ({ detail }) => Effect.succeed({ ...written, refused: [`isResolved: ${detail}`] }),
+              Effect.catchTag("ForgeProblem", (error) =>
+                text !== undefined
+                  ? Effect.succeed({ ...written, refused: [`isResolved: ${error.detail}`] })
+                  : Effect.fail(error),
               ),
             );
           }),
@@ -421,9 +422,10 @@ export const pullTools = Tools.addMade(
             const names = yield* using(meant.item(pull, "pull", account), (ref) =>
               links.rerun(ref, check, { threadId }),
             ).pipe(
-              Effect.catchIf(
-                ({ reason }) => reason === "Early",
-                ({ detail }) => refused(`${detail} End your turn with \`pulls__watch\`: it wakes you then.`),
+              Effect.catchTag("ForgeProblem", (error) =>
+                error.reason !== "Early"
+                  ? Effect.fail(error)
+                  : refused(`${error.detail} End your turn with \`pulls__watch\`: it wakes you then.`),
               ),
             );
             return `Runs again: ${names.join(", ")}`;

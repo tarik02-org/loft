@@ -4,7 +4,7 @@ import type { ESTree } from "vite-plus/lint/plugins";
 import { reasons } from "./reasons.ts";
 import { fileOf, isForTests } from "./imports.ts";
 
-const BROAD = /^(Effect|Stream)\.(mapError(Eager)?|mapErrorCause|catch(Eager)?|catchCause|ignoreCause)$/;
+const BROAD = /^(Effect|Stream)\.(mapError(Eager)?|mapErrorCause|catch(Eager|If)?|catchCause|ignoreCause)$/;
 const LOSS = /^(Effect|Stream)\.(ignore|option|orDie)$/;
 const key = (node: ESTree.Node): string | undefined =>
   node.type === "Identifier"
@@ -35,7 +35,7 @@ export const errorsByName = defineRule({
     }
     const source = context.sourceCode;
     if (
-      !/\b(mapError(Eager)?|mapErrorCause|catch(Eager|Tags?|If|CauseIf|Cause)?|ignoreCause|option|ignore|orDie|fail)\b/.test(
+      !/\b(mapError(Eager)?|mapErrorCause|catch(Eager|Tags?|Reasons?|If|CauseIf|Cause)?|ignoreCause|option|ignore|orDie|fail)\b/.test(
         source.text,
       )
     ) {
@@ -136,6 +136,10 @@ export const errorsByName = defineRule({
       const def = given?.type === "Identifier" ? bindings.get(given.range[0])?.defs[0]?.node : undefined;
       const first = def?.type === "VariableDeclarator" ? def.init : given;
       const n = call.arguments.length;
+      if (/^(Effect|Stream)\.catchReasons?$/.test(name)) {
+        const arity = name.endsWith("Reasons") ? 3 : 4;
+        return n > arity || (n === arity && first?.type === "Literal");
+      }
       if (/^(Effect|Stream)\.catchTag$/.test(name)) {
         return n === 4 || (n === 3 && (first?.type === "Literal" || first?.type === "ArrayExpression"));
       }
@@ -160,24 +164,6 @@ export const errorsByName = defineRule({
         return;
       }
       const call = parent?.type === "CallExpression" && parent.callee === node ? parent : undefined;
-      if (BROAD.test(name) || (call && hasFallback(name, call))) {
-        const handler = call?.arguments.at(-1);
-        if (/\.mapError(Eager)?$/.test(name) && handler && discards(handler)) {
-          context.report({ node, message: "This loses the error. Catch the one you mean with catchTag." });
-        } else if (!boundaries.has(node.loc.start.line)) {
-          context.report({
-            node,
-            message: `${name} takes every failure, including future ones. Catch by tag, or say why the whole channel is meant with // BOUNDARY: on the line above.`,
-          });
-        }
-        return;
-      }
-      if (call && /^(Effect|Stream)\.fail$/.test(name)) {
-        const reason = call.arguments[0];
-        if ((reason?.type === "NewExpression" || reason?.type === "CallExpression") && key(reason.callee) === "Error") {
-          context.report({ node, message: "Give failures a tagged error, not a plain Error." });
-        }
-      }
       if (call && /^(Effect|Stream)\.catch(Cause)?If$/.test(name)) {
         const predicate = call.arguments.at(-2);
         if (
@@ -189,6 +175,27 @@ export const errorsByName = defineRule({
             node,
             message: "An unconditional predicate catches every failure. Name the ones you mean.",
           });
+          return;
+        }
+      }
+      if (BROAD.test(name) || (call && hasFallback(name, call))) {
+        const handler = call?.arguments.at(-1);
+        if (/\.mapError(Eager)?$/.test(name) && handler && discards(handler)) {
+          context.report({ node, message: "This loses the error. Catch the one you mean with catchTag." });
+        } else if (!boundaries.has(node.loc.start.line)) {
+          context.report({
+            node,
+            message: name.endsWith(".catchIf")
+              ? "Use catchReason for a nested reason or catchTag for an error. If neither can name it, explain why with // BOUNDARY: on the line above."
+              : `${name} takes unnamed failures, including future ones. Catch by tag, or say why the whole channel is meant with // BOUNDARY: on the line above.`,
+          });
+        }
+        return;
+      }
+      if (call && /^(Effect|Stream)\.fail$/.test(name)) {
+        const reason = call.arguments[0];
+        if ((reason?.type === "NewExpression" || reason?.type === "CallExpression") && key(reason.callee) === "Error") {
+          context.report({ node, message: "Give failures a tagged error, not a plain Error." });
         }
       }
       if (!LOSS.test(name)) {

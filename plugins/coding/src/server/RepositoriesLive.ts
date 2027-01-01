@@ -61,7 +61,11 @@ export const makeRepositories = Effect.fn("makeRepositories")(function* () {
   const askAccess = Effect.fn("Repositories.askAccess")(function* ({ accountId, repository }: RepositoryRef) {
     const access = yield* accounts
       .ask(accountId, (adapter, host) => adapter.access({ ...host, repository }))
-      .pipe(Effect.catchIf(isNotSeen, () => Effect.succeed("none" as const)));
+      .pipe(
+        Effect.catchTag("ForgeProblem", (error) =>
+          isNotSeen(error) ? Effect.succeed("none" as const) : Effect.fail(error),
+        ),
+      );
     yield* query(sql`
       INSERT INTO plugin_coding.repositories (account_id, repository, access, asked_at)
       -- The account may be gone by now.
@@ -137,9 +141,13 @@ export const makeRepositories = Effect.fn("makeRepositories")(function* () {
   const using: Repositories["Service"]["using"] = (find, use) =>
     Effect.flatMap(find, (ref) =>
       use(ref).pipe(
-        Effect.catchIf(
-          isAboutAccess,
+        Effect.catchTag(
+          "ForgeProblem",
           Effect.fnUntraced(function* (problem) {
+            if (!isAboutAccess(problem)) {
+              return yield* problem;
+            }
+
             // It may be the repository, or only what is in it. An account that is not let in was noted already.
             const access = yield* Effect.orElseSucceed(askAccess(ref), (): Access => "unknown");
             yield* Effect.logDebug("A host refused", { repository: ref.repository, access, error: problem });

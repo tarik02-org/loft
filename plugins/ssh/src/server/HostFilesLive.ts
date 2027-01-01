@@ -41,7 +41,10 @@ const entryOf = (name: string, stats: Stats): Folder["entries"][number] => ({
 });
 
 /** Nothing where there is none. */
-const statOf = (sftp: Sftp, path: string) => Effect.catchIf(sftp.stat(path), isMissing, () => Effect.undefined);
+const statOf = (sftp: Sftp, path: string) =>
+  Effect.catchTag(sftp.stat(path), "SftpRefusal", (error) =>
+    isMissing(error) ? Effect.undefined : Effect.fail(error),
+  );
 
 const readText = (bytes: Uint8Array): string | undefined => {
   try {
@@ -80,6 +83,7 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
   /** Asks for something about a path, and says what is wrong with that in words for a person. */
   const about = <A, E>(id: HostId, path: string, ask: (sftp: Sftp) => Effect.Effect<A, SftpRefusal | E>) =>
     Effect.flatMap(sftpTo(id), ({ sftp, user }) =>
+      // BOUNDARY: The caller’s stream can fail with any E, even another error tagged SftpRefusal.
       Effect.catchIf(ask(sftp), isRefusal, (refusal) => Effect.fail(refused(user, path)(refusal))),
     ).pipe(Effect.scoped);
 
@@ -195,7 +199,11 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
     remove: Effect.fn("HostFiles.remove")((id, path) =>
       path === "/"
         ? Effect.fail(new HostProblem({ detail: "All of the host is not deleted" }))
-        : about(id, path, (sftp) => Effect.catchIf(removeAll(sftp, path), isMissing, () => Effect.void)),
+        : about(id, path, (sftp) =>
+            Effect.catchTag(removeAll(sftp, path), "SftpRefusal", (error) =>
+              isMissing(error) ? Effect.void : Effect.fail(error),
+            ),
+          ),
     ),
     isThere: Effect.fn("HostFiles.isThere")((id, path) =>
       about(id, path, (sftp) => Effect.map(statOf(sftp, path), (stats) => stats !== undefined)),

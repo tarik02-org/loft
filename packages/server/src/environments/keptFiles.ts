@@ -100,9 +100,8 @@ export function openKept(files: KeptFiles): ExecutionEnv {
       answer(
         files.stat(absolute(path)).pipe(
           Effect.as(true),
-          Effect.catchIf(
-            ({ code }) => CODES[code] === "not_found",
-            () => Effect.succeed(false),
+          Effect.catchTag("FileProblem", (error) =>
+            CODES[error.code] === "not_found" ? Effect.succeed(false) : Effect.fail(error),
           ),
         ),
         context,

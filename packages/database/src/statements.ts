@@ -65,6 +65,7 @@ export const transaction = Effect.fnUntraced(function* <A, E, R>(effect: Effect.
  * a part of that, which alone can start again.
  */
 export const atomically = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  // BOUNDARY: The transaction can also fail with the caller’s E. Only a genuine SQL error is a defect.
   Effect.catchIf(transaction(effect), SqlError.isSqlError, Effect.die);
 
 /**
@@ -131,6 +132,7 @@ export const passingOver =
 export const rejectable = <A, E, R>(
   effect: Effect.Effect<A, E | SqlError.SqlError, R>,
 ): Effect.Effect<A, Exclude<E, SqlError.SqlError> | Rejected, R> =>
+  // BOUNDARY: The caller’s E may share this tag. Only the driver’s own errors carry SQL constraint reasons.
   Effect.catchIf<A, E | SqlError.SqlError, R, SqlError.SqlError, never, Rejected, never>(
     effect,
     SqlError.isSqlError,

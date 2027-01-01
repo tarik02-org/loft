@@ -62,9 +62,8 @@ export const makeUploads = ({ http, read }: Asking): Uploads => {
       );
       const response = yield* sendPicture({ http, name: "GitHub", request, picture }).pipe(
         // It says so of who may not write, too.
-        Effect.catchIf(
-          ({ reason }) => reason === "Missing",
-          () => Effect.fail(mustWrite(at.repository)),
+        Effect.catchTag("ForgeProblem", (error) =>
+          error.reason === "Missing" ? Effect.fail(mustWrite(at.repository)) : Effect.fail(error),
         ),
       );
       return (yield* readAsset(response).pipe(answered("GitHub"))).url;

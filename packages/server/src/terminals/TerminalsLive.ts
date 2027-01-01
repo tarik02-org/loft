@@ -243,9 +243,8 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
       if (terminal.state === "running") {
         yield* following.kill(id).pipe(
           // Not worth waking an environment for: a shell that lives through its sleep is one that nobody uses.
-          Effect.catchIf(
-            ({ reason }) => terminal.callId === null && isAtRest(reason),
-            () => Effect.void,
+          Effect.catchTag("EnvironmentUnavailable", (error) =>
+            terminal.callId === null && isAtRest(error.reason) ? Effect.void : Effect.fail(error),
           ),
         );
       }

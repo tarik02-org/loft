@@ -25,7 +25,7 @@ export const makeLeftovers = Effect.gen(function* () {
   const deleteSession = (serverId: ServerId, sessionId: string) =>
     servers
       .ask(serverId, () => Sessions.delete({ params: { id: sessionId } }))
-      .pipe(Effect.catchIf(isMissing, () => Effect.void));
+      .pipe(Effect.catchTag("ApertureProblem", (problem) => (isMissing(problem) ? Effect.void : Effect.fail(problem))));
   const forget = (id: BrowserId) => ask(store.forget(id));
 
   /** Deletes the sessions of projects that are gone, and those that were made while the server stopped. */

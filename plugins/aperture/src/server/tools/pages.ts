@@ -199,12 +199,13 @@ export const makePageTools = Effect.gen(function* () {
         const [last] = wanted === undefined ? yield* usable({ projectId, threadId }) : [yield* chosen(wanted)];
         const isLast = last !== undefined && !isNew && !(yield* isElsewhere(last, aperture));
         const found = isLast
-          ? yield* browsers.reach(last, { threadId, resume: true }).pipe(
-              Effect.catchIf(
-                (problem) => wanted === undefined && isMissing(problem),
-                () => Effect.undefined,
-              ),
-            )
+          ? yield* browsers
+              .reach(last, { threadId, resume: true })
+              .pipe(
+                Effect.catchTag("ApertureProblem", (problem) =>
+                  wanted === undefined && isMissing(problem) ? Effect.undefined : Effect.fail(problem),
+                ),
+              )
           : undefined;
         const isGone = isLast && found === undefined;
         const browser =
