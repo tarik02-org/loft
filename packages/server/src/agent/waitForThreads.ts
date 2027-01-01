@@ -15,6 +15,7 @@ import { Attachments } from "../files/Attachments.ts";
 import { History } from "../history/History.ts";
 import { quotingSetOff } from "../history/render/citations.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
+import { Projects } from "../projects/Projects.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
 import { lastAnswer } from "../threads/lastWord.ts";
 import { makeReadable } from "../threads/readable.ts";
@@ -63,6 +64,7 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
   const readable = yield* makeReadable(projectId);
   const threads = yield* Threads;
   const authorize = yield* makeFamilyRead;
+  const projects = yield* Projects;
   const threadStore = yield* ThreadStore;
   const history = yield* History;
   const files = yield* Attachments;
@@ -183,31 +185,24 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
         Effect.flatMap((done) => Effect.orDie(Effect.fromOption(done))),
       );
 
-      // A script may have waited for other threads or approvals since it first heard of an answer.
-      const all = yield* Effect.forEach(
-        targets,
-        Effect.fnUntraced(function* ({ id }: Thread.Thread) {
-          const thread = yield* inReach(id, asker);
-          const link = mentionHref({ kind: "thread", id });
-          if (unbound.has(id)) {
-            yield* authorize(asker, thread);
-          }
-          const latest = yield* inReach(id, asker);
-          const found = yield* answerFor(script, latest, "take");
-          if (found !== undefined && found !== "open" && found.state !== "waiting") {
-            return { thread: link, title: found.title, state: found.state, text: yield* textOf(found) };
-          }
-          if (
-            found !== undefined ||
-            !unbound.has(id) ||
-            latest.projectId !== thread.projectId ||
-            (yield* isAtWork(latest))
-          ) {
-            return yield* Tool.failed("The thread changed while you waited. Ask again.");
-          }
-          return { thread: link, title: latest.title, ...(yield* lastWord(latest, asker)) };
-        }),
-      );
+      // Ask outside the transaction. Recheck and take all answers together, or leave every one in the inbox.
+      const recheck: Array<Effect.Effect<void, Tool.ToolFailure>> = [];
+      for (const id of unbound) {
+        yield* authorize(asker, yield* inReach(id, asker), recheck);
+      }
+      const take = Effect.fnUntraced(function* ({ id }: Thread.Thread) {
+        const link = mentionHref({ kind: "thread", id });
+        const latest = yield* inReach(id, asker);
+        const found = yield* answerFor(script, latest, "take");
+        if (found !== undefined && found !== "open" && found.state !== "waiting") {
+          return { thread: link, title: found.title, state: found.state, text: yield* textOf(found) };
+        }
+        if (found !== undefined || !unbound.has(id) || (yield* isAtWork(latest))) {
+          return yield* Tool.failed("The thread changed while you waited. Ask again.");
+        }
+        return { thread: link, title: latest.title, ...(yield* lastWord(latest, asker)) };
+      });
+      const all = yield* projects.withTree(Effect.andThen(Effect.all(recheck), Effect.forEach(targets, take)));
       return { value: all };
     }),
   });

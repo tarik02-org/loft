@@ -5,6 +5,7 @@ import { expect, layer } from "@effect/vitest";
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Threads } from "../src/threads/Threads.ts";
+import { reaching, tellAs } from "./support/kits/outsideAccess.ts";
 import { askedFor, environment, quiet, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, resultOf, untilMade } from "./support/plain.ts";
@@ -40,6 +41,29 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
           expect(seen.reports).toEqual([]);
         }),
       ),
+  );
+
+  it.effect("leaves a bound answer for the agent if a later read in the batch fails", () =>
+    onServer(
+      Effect.gen(function* () {
+        const asker = yield* thread();
+        const other = yield* thread([], asker.projectId);
+        yield* tellAs(yield* reaching([other]), other.id, "The pier is closed");
+        yield* start(
+          asker.id,
+          script(`
+          const task = await tools.delegate({title: "weather", task: "Clear skies"});
+          return await tools.wait_for_threads({threads: [task, "${linkTo(other.id)}"]});
+        `),
+        );
+        const result = resultOf(yield* quiet(asker.id, 0));
+        expect(result?.text).toContain("limits of the turn");
+        yield* say(asker.id, "and now");
+        expect(reportsIn(yield* itemsOf(asker.id))).toMatchObject([
+          { title: "weather", text: expect.stringContaining("Clear skies") },
+        ]);
+      }),
+    ),
   );
 
   it.effect("asks before returning the last words of an unrelated thread, even with a made-up start result", () =>
