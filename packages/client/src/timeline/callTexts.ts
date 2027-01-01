@@ -47,7 +47,7 @@ export const givenTo = ({ call }: Call): ReadonlyArray<readonly [variable: strin
 const Edits = Schema.Array(Schema.Struct({ oldText: Schema.String, newText: Schema.String }));
 const decodeEdits = Schema.decodeUnknownOption(Edits);
 
-interface Change {
+export interface Change {
   readonly before: string;
   readonly after: string;
 }

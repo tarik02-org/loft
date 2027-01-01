@@ -593,17 +593,19 @@ function bodyRows(
   if (live) {
     rows.unshift({ kind: "working", id: RowId.working(turn.first), since: turn.at, groupId: id, ...header, place });
   } else {
-    const nothing = holds.length === 0 || (!isWhole && holds.length === off.size);
+    const changes = hasFiles ? changedFiles(turn.entries, turn.files) : undefined;
+    const files = changes === undefined ? [] : [...changes.saved, ...changes.edited.map(({ file }) => file)];
+    const nothing = files.length === 0 && (holds.length === 0 || (!isWhole && holds.length === off.size));
     if (nothing && !parts.some((part) => part.isWork) && !turn.isStopped && !turn.saidNothing) {
       return rows;
     }
 
-    const files = hasFiles ? changedFiles(turn.entries) : [];
     if (files.length > 0) {
       const answer = rows.findLastIndex(({ kind }) => kind === "assistant");
       rows.splice(answer === -1 ? rows.length : answer + 1, 0, {
         kind: "changed",
         id: RowId.changed(turn.first),
+        first: turn.first,
         files,
       });
     }

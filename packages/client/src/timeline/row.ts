@@ -321,7 +321,12 @@ export type Row =
   | ({ readonly kind: "answered" } & Answered)
   | { readonly kind: "files"; readonly id: string; readonly along: Along }
   /** What a turn has edited, file by file. */
-  | { readonly kind: "changed"; readonly id: string; readonly files: ReadonlyArray<ChangedFile> }
+  | {
+      readonly kind: "changed";
+      readonly id: string;
+      readonly first: number;
+      readonly files: ReadonlyArray<ChangedFile>;
+    }
   | { readonly kind: "cards"; readonly id: string; readonly cards: ReadonlyArray<CredentialCard> }
   | {
       readonly kind: "note";

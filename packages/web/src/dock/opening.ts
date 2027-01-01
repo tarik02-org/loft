@@ -14,9 +14,9 @@ import type { At, Press } from "@loft/client/tabs/placement";
 import type { NewTab } from "#/dock/placing.ts";
 import { pressNow } from "#/dock/press.ts";
 import { decodeDraftTab, decodePluginTab, decodeTerminalTab, decodeThreadTab } from "@loft/client/tabs/tabParams";
-import type { ContextTab, DraftTab, TerminalTab, ThreadTab } from "@loft/client/tabs/tabParams";
+import type { TurnDiffTab, ContextTab, DraftTab, TerminalTab, ThreadTab } from "@loft/client/tabs/tabParams";
 import type { ClosedTab } from "#/dock/closedTabs.ts";
-import { wantedFolder, wantedHeading, wantedLine } from "#/dock/wanted.ts";
+import { wantedTurnFile, wantedFolder, wantedHeading, wantedLine } from "#/dock/wanted.ts";
 
 /** Whether it is a tab itself, which dockview gives the focus. */
 export const isDockTab = (target: EventTarget | null): target is HTMLElement =>
@@ -188,6 +188,14 @@ export const fileInSight = ({ api: { activePanel, panels } }: Arrangement): IDoc
   activePanel?.api.component === "file"
     ? activePanel
     : panels.find((panel) => panel.api.component === "file" && panel.api.isVisible);
+
+export function showTurnDiff(dock: Arrangement, params: typeof TurnDiffTab.Type, path?: string) {
+  const id = `turnDiff:${params.threadId}:${params.first}:${params.startedAt}`;
+  if (path !== undefined) {
+    wantedTurnFile.want(id, { path });
+  }
+  openTab(dock, { id, component: "turnDiff", params });
+}
 
 const contextTab = (threadId: ThreadId): NewTab => ({
   id: `context:${threadId}`,

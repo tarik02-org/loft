@@ -1,9 +1,10 @@
 import { editLinesOf } from "@loft/domain/Thread";
-import type { ToolCall } from "@loft/domain/Thread";
+import * as PosixPath from "@loft/utils/PosixPath";
+import type { ToolCall, TurnFile } from "@loft/domain/Thread";
 
 import type { Call } from "#/timeline/callTexts.ts";
 import type { Entry } from "#/timeline/entry.ts";
-import type { ChangedFile } from "#/timeline/row.ts";
+import type { Work, ChangedFile } from "#/timeline/row.ts";
 import { textIn } from "#/timeline/toolCalls.ts";
 
 type Counted = Pick<ChangedFile, "added" | "removed">;
@@ -22,27 +23,48 @@ function countIn(content: Call): Counted {
   return counted;
 }
 
-/**
- * The files that calls among these have edited, each once and where it came first, with the lines that came and went by
- * these calls. What a command does to a file nobody knows.
- */
-export function changedFiles(entries: ReadonlyArray<Entry>): ReadonlyArray<ChangedFile> {
-  const files = new Map<string, ChangedFile>();
+/** One file may be named relative to the main folder, or by its absolute path. */
+export function changedFiles(entries: ReadonlyArray<Entry>, saved: ReadonlyArray<TurnFile> = []) {
+  const primary = saved.find((file) => file.environment !== undefined)?.environment;
+  const folders = new Map(saved.flatMap(({ folder, at }) => (folder === undefined ? [] : [[at, folder] as const])));
+  const keyOf = (path: string, at: string | undefined) => {
+    const folder = folders.get(at);
+    const full = folder === undefined ? path.replace(/^(?:\.\/)+/, "") : PosixPath.resolve(folder, "", path);
+    return JSON.stringify([at, full]);
+  };
+  const recorded = new Set(saved.map(({ path, at }) => keyOf(path, at)));
+  const files = new Map<
+    string,
+    { file: ChangedFile; calls: Array<{ readonly item: Work["item"]; readonly content: Call }> }
+  >();
   for (const entry of entries) {
     if (entry._tag !== "Work" || entry.work.status !== "done" || entry.work.content._tag !== "Call") {
       continue;
     }
-    const { content } = entry.work;
+    const { content, item } = entry.work;
     const { name, arguments: given } = content.call;
     const path = name === "edit" || name === "write" ? textIn(content.call, "path") : undefined;
     if (path === undefined) {
       continue;
     }
-    const at = typeof given["at"] === "string" ? given["at"] : undefined;
-    const key = `${at ?? ""} ${path}`;
-    const before = files.get(key) ?? { path, ...(at === undefined ? {} : { at }), added: 0, removed: 0 };
+    const at = typeof given["at"] === "string" && given["at"] !== primary ? given["at"] : undefined;
+    const key = keyOf(path, at);
+    if (recorded.has(key)) {
+      continue;
+    }
+    const before = files.get(key);
     const { added, removed } = countIn(content);
-    files.set(key, { ...before, added: before.added + added, removed: before.removed + removed });
+    const calls = before?.calls ?? [];
+    calls.push({ item, content });
+    files.set(key, {
+      file: {
+        path: before?.file.path ?? path,
+        ...(at === undefined ? {} : { at }),
+        added: (before?.file.added ?? 0) + added,
+        removed: (before?.file.removed ?? 0) + removed,
+      },
+      calls,
+    });
   }
-  return [...files.values()];
+  return { saved, edited: [...files.values()] };
 }

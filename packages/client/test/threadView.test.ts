@@ -225,3 +225,33 @@ it("folds earlier words behind the line without hiding the answer or losing the 
   expect(seen(view, { running: true })).toContain("Done.");
   expect(seen(view, { running: true, open: [RowId.whole(1)] })).toContain("First the log.");
 });
+
+it("prefers the snapshot over calls by relative or absolute name, and keeps edits elsewhere", () => {
+  const turn = turnOf(
+    [
+      userAt(1),
+      itemAt(
+        2,
+        says("", [
+          call("relative", "write", { path: "./src/a.ts", content: "partial" }),
+          call("absolute", "write", { at: "boat", path: "/work/src/a.ts", content: "partial" }),
+          call("other", "edit", { at: "pier", path: "src/a.ts", oldText: "old", newText: "new" }),
+          call("failed", "write", { path: "never.ts", content: "never" }),
+        ]),
+      ),
+      resultAt(3, "relative"),
+      resultAt(4, "absolute"),
+      resultAt(5, "other"),
+      resultAt(6, "failed", { isError: true }),
+      itemAt(7, says("Done.")),
+    ],
+    {
+      files: [
+        { path: "src/a.ts", folder: "/work", environment: "boat", added: 6, removed: 2, text: "", isTooLong: true },
+        { path: "from-bash.ts", added: 4, removed: 0, text: "", isTooLong: true },
+      ],
+    },
+  );
+  expect(seen({}, { turn })).toEqual(["Done.", "src/a.ts +6 -2, from-bash.ts +4 -0, src/a.ts +1 -1"]);
+  expect(seen(NO_FILES, { turn })).toEqual(["Done."]);
+});
