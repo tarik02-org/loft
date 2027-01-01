@@ -54,6 +54,7 @@ beforeAll(async () => {
       "on another host",
     ],
     (server) => {
+      server.answer("settings.get", () => ({ hiddenLevels: ["ask"], levelOrder: ["work", development.id, "read"] }));
       server.answer("levels.list", () => [
         development,
         ...[1, 2, 3].map((n) => ({
@@ -163,6 +164,14 @@ it("allows something once", async () => {
 const say = async (said: string, instead: string, search?: string) => {
   await app.press(said);
   if (search !== undefined) {
+    await app.until("levels", () =>
+      allHere("[role=menuitemradio]").some((one) => one.textContent === "Copy Standard…"),
+    );
+    const choices = allHere("[role=menuitemradio]").map((item) => item.textContent);
+    expect(choices).not.toContain("Copy Ask first…");
+    const first = choices.indexOf("Copy Standard…");
+    expect(choices.slice(first, first + 3)).toEqual(["Copy Standard…", "Development access", "Copy Read only…"]);
+
     await app.fill("Search places and levels", search);
     await app.misses("Copy Standard…");
   }
@@ -215,6 +224,16 @@ it("declines and puts Never on a copy of Standard, not in the answer", async () 
   expect((await app.button("Decline")).matches(":disabled")).toBe(true);
   const field = await app.fill("Name of copy", "Careful");
   expect(app.key("Enter", { on: field })).toBe(true);
+
+  for (const name of ["Hide original from pickers", "Make copy the default"]) {
+    const toggle = allHere("[role=switch]").find((item) => item.closest("label")?.textContent === name);
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
+    flushSync(() => {
+      toggle?.closest("label")?.querySelector("input")?.click();
+    });
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+  }
+
   await app.press("Decline");
   await app.sees("Not allowed");
 
@@ -223,6 +242,8 @@ it("declines and puts Never on a copy of Standard, not in the answer", async () 
   expect(sent?.level).toMatchObject({
     source: { id: "work" },
     copy: "Careful",
+    hideOriginal: "work",
+    makeDefault: true,
     things: [{ _tag: "Tool", tool: "harbor/publish" }],
   });
 });
