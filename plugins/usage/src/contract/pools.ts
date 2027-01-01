@@ -5,11 +5,11 @@ import * as Option from "effect/Option";
 export const FIVE_HOURS = Duration.toMillis("5 hours");
 export const WEEK = Duration.toMillis("7 days");
 
-/** Nobody has used a window yet that ends in 1970, or never. */
-export const resetAt = (at: string | null | undefined): number | null => {
-  const until = Option.match(DateTime.make(at ?? ""), { onNone: () => 0, onSome: DateTime.toEpochMillis });
-  return until > 0 ? until : null;
-};
+/** Parses an ISO timestamp into epoch milliseconds, or `null` if missing or invalid. */
+export const resetAt = (at: string | null | undefined): number | null =>
+  at === null || at === undefined
+    ? null
+    : Option.match(DateTime.make(at), { onNone: () => null, onSome: DateTime.toEpochMillis });
 
 /** What a model is called: by its provider, by people, and by who made it. */
 interface Named {

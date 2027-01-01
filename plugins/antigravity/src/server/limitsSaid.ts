@@ -32,6 +32,12 @@ const decodeBucket = Schema.decodeUnknownOption(Bucket);
 /** That of a whole group: `gemini-5h`, `3p-weekly`. Others, such as `gemini-argon-wtu-weekly`, are for a part of one. */
 const OF_GROUP = /^[^-]+-(?:5h|weekly)$/;
 
+/** Nobody has used a window yet that ends in 1970, or never. */
+const untilOf = (at: string | null | undefined): number | null => {
+  const until = resetAt(at);
+  return until !== null && until > 0 ? until : null;
+};
+
 /** `Claude and GPT models` are those that have one of these names in theirs. */
 const modelsOf = (pool: string, models: ReadonlyArray<HarnessModel>): ReadonlyArray<string> | null => {
   const those = new Set(pool.split(/,? and |, /).flatMap((one) => modelsOfPool(one, models) ?? []));
@@ -56,7 +62,7 @@ export const limitsSaid = (
             models: modelsOf(pool, models),
             window: WINDOWS[window],
             used: left === null ? null : 1 - left,
-            until: resetAt(at),
+            until: untilOf(at),
             isReached: left !== null && left <= 0,
           }));
       }),
