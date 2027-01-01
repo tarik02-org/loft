@@ -3,10 +3,10 @@ import { usePresets, useProjects, useSettings, useZones } from "@loft/client/que
 import { useSettingsOf } from "@loft/client/queries/settings";
 import type { Holder } from "@loft/client/queries/settings";
 import { byId, lineTo } from "@loft/domain/projectTree";
-import type { Settings } from "@loft/domain/Settings";
-import { layersOf, resolve } from "@loft/domain/Settings";
+import type { Preset } from "@loft/domain/Preset";
+import { layersOf } from "@loft/domain/Settings";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
-import { SearchedContext, useIsSearched } from "@loft/ui/settingsSearch";
+import { ChangedContext, useIsSearched } from "@loft/ui/settingsSearch";
 import { useNavigate } from "@tanstack/react-router";
 import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
@@ -23,15 +23,14 @@ export function useChosenPlace(id: string | undefined) {
   return zone && { kind: "zone" as const, ...zone };
 }
 
-export const PresetPlace = createContext<
-  | {
-      readonly value: Settings;
-      readonly onChange: (wanted: Settings) => void;
-    }
-  | undefined
->(undefined);
+export const PresetPlace = createContext<Preset | undefined>(undefined);
 
-const NOTHING_ABOVE = resolve([]);
+export const presetPlace = (id: string) => `preset:${id}`;
+
+export function useChosenPreset(place: string | undefined) {
+  return usePresets().find(({ id }) => presetPlace(id) === place);
+}
+
 const EVERYWHERE: Holder = { kind: "global", id: null };
 
 /** What the place says that the settings are shown for, and what it gets where it says nothing. */
@@ -43,32 +42,28 @@ export function usePlaceSettings() {
   const projects = useProjects();
   const chosen = useContext(PlaceContext);
   const zone = useChosenPlace(project?.zoneId ?? chosen);
-  const place = project === undefined ? zone : { kind: "project" as const, ...project };
+  const place =
+    preset !== undefined
+      ? { kind: "preset" as const, ...preset }
+      : project === undefined
+        ? zone
+        : { kind: "project" as const, ...project };
 
   // Include this place for its attachments but leave out its own values.
-  const layers = layersOf(
-    place === undefined ? {} : global,
-    zone !== undefined && project === undefined ? { ...zone, settings: {} } : zone,
-    project === undefined ? [] : [...lineTo(byId(projects), project.parentId), { ...project, settings: {} }],
-    presets,
-  );
+  const layers =
+    preset !== undefined
+      ? []
+      : layersOf(
+          place === undefined ? {} : global,
+          zone !== undefined && project === undefined ? { ...zone, settings: {} } : zone,
+          project === undefined ? [] : [...lineTo(byId(projects), project.parentId), { ...project, settings: {} }],
+          presets,
+        );
   const { shown, kept, inherited, change, changed, problem } = useSettingsOf(
     place ?? EVERYWHERE,
     place?.settings ?? global,
     layers,
   );
-  if (preset !== undefined) {
-    return {
-      kind: "preset" as const,
-      settings: preset.value,
-      kept: preset.value,
-      inherited: NOTHING_ABOVE,
-      zoneId: undefined,
-      change: preset.onChange,
-      changed: (wanted: Settings) => Promise.resolve(preset.onChange(wanted)),
-      problem: null,
-    };
-  }
   return {
     kind: place?.kind ?? EVERYWHERE.kind,
     zoneId: zone?.id,
@@ -115,8 +110,13 @@ interface OnlyEverywhereProps {
 /** Of a page that is about a place: what is the same in all of them. A search finds it in each. */
 export function OnlyEverywhere({ andZones = false, children }: OnlyEverywhereProps) {
   const place = useChosenPlace(useContext(PlaceContext));
-  const isSearched = useContext(SearchedContext) !== undefined;
+  const isSearched = useIsSearched();
+  const preset = useContext(PresetPlace);
+  const changed = useContext(ChangedContext);
   const project = useContext(ProjectPlace);
+  if (preset !== undefined || changed) {
+    return null;
+  }
   const isWhole = project === undefined && (place === undefined || isSearched);
   return !isWhole && !andZones ? null : (
     <div data-only-everywhere={isWhole ? "" : undefined} className="contents">

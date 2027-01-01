@@ -33,6 +33,8 @@ import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
 import { NotificationChoices } from "#/components/settings/Notifications.tsx";
 import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { SettingsFields } from "#/components/settings/SettingsFields.tsx";
+import { ChangedContext } from "@loft/ui/settingsSearch";
+import { useContext } from "react";
 import type { ReactNode } from "react";
 import { SettingsLink } from "#/components/frame/SettingsLink.tsx";
 
@@ -73,6 +75,7 @@ export function ProjectSettings({
   const projects = useProjects();
   const { settings: value, kept, inherited, change, changed, problem } = usePlaceSettings();
   const ask = useAsk();
+  const onlyChanged = useContext(ChangedContext);
   const update = useUpdateProject(project.id);
   const enter = useEnterZone(project.id);
   const equip = useEquip(project);
@@ -172,7 +175,7 @@ export function ProjectSettings({
         />
         <TemplateSetting {...editing} zoneId={project.zoneId} />
       </SettingsSection>
-      <ProjectFolders {...PARTS.folders} project={project} />
+      {!onlyChanged && <ProjectFolders {...PARTS.folders} project={project} />}
       <Repositories
         own={value.repositories ?? []}
         inherited={repositoriesIn(inherited)}
@@ -180,13 +183,13 @@ export function ProjectSettings({
           say({ repositories });
         }}
       />
-      <ProjectCredentials {...PARTS.credentials} project={project} zone={zone} parents={parents} />
+      {!onlyChanged && <ProjectCredentials {...PARTS.credentials} project={project} zone={zone} parents={parents} />}
     </>
   );
   const permissions = (
     <>
       {/* Below the level, which is the last of those. */}
-      <RulesOfProject project={project} zone={zone} parents={parents} template={usualTemplate} />
+      {!onlyChanged && <RulesOfProject project={project} zone={zone} parents={parents} template={usualTemplate} />}
       <ApproverSettings {...editing} />
     </>
   );
@@ -196,8 +199,8 @@ export function ProjectSettings({
       <Problem error={update.error} />
       <Problem error={enter.error} />
       <Problem error={equip.error} />
-      {section === "general" && general}
-      {children}
+      {!onlyChanged && section === "general" && general}
+      {!onlyChanged && children}
       {section === "environments" && environments}
       <SettingsFields
         {...editing}
@@ -271,6 +274,7 @@ export function Repositories({ own, inherited, onChange }: RepositoriesProps) {
       {...PARTS.repositories}
       empty="No repositories yet."
       things={all}
+      isChanged={({ source }) => source === undefined}
       keyOf={({ remote }) => remote}
       nameOf={({ remote }) => repositoryOf(remote) ?? remote}
       detail={({ remote }) => remote}

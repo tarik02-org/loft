@@ -63,7 +63,16 @@ const app = await openApp(["Tides"], (server) => {
     return made;
   });
   server.answer("presets.update", ({ presetId, ...wanted }) => {
-    const changed = { id: presetId, ...wanted };
+    const changed = { id: presetId, ...wanted, settings: presets.find(({ id }) => id === presetId)?.settings ?? {} };
+    presets = presets.map((one) => (one.id === presetId ? changed : one));
+    return changed;
+  });
+  server.answer("presets.configure", ({ presetId, settings }) => {
+    const before = presets.find(({ id }) => id === presetId);
+    if (before === undefined) {
+      throw new Error("Missing preset");
+    }
+    const changed = { ...before, settings: changedBy(before.settings, settings) };
     presets = presets.map((one) => (one.id === presetId ? changed : one));
     return changed;
   });
@@ -89,9 +98,16 @@ const flip = async (name: string) => {
   });
 };
 
+const follow = async (label: string) => {
+  const link = () => [...document.querySelectorAll<HTMLElement>("nav a")].find((one) => one.textContent === label);
+  await app.until(label, () => link() !== undefined);
+  flushSync(() => link()?.click());
+};
+
 it("attaches one enforced preset to a zone and a project and only saves the settings chosen", async () => {
-  window.history.pushState(null, "", "/?settings=presets");
-  await app.press("Add to Presets");
+  window.history.pushState(null, "", "/?settings=general");
+  await app.press("Settings of: Everywhere");
+  await app.press("New preset…");
   await app.fill("Name", "Quiet hours");
   await app.fill("Description", "No interruptions");
   await app.fill("Priority", "1");
@@ -108,30 +124,39 @@ it("attaches one enforced preset to a zone and a project and only saves the sett
   await pick("Tides");
   await app.button("Without Tides");
 
+  expect(app.server.asked("presets.create")).toEqual([]);
+  await app.press("Save");
+  await app.button("Settings of: Quiet hours");
+  expect([...document.querySelectorAll("nav[aria-label=Settings] a")].map((one) => one.textContent)).toEqual([
+    "General",
+    "Glance",
+    "Thread view",
+    "Panels",
+    "Notifications",
+    "Models",
+    "Permissions",
+    "All plugins",
+  ]);
   await flip("Muted");
-  await app.press("Where it works");
   await app.press("Add to Repositories");
   await app.fill("Address", "https://github.com/acme/tides");
   await app.press("Add");
   await app.sees("acme/tides");
-  await app.press("Thread view");
-  await app.press("Calm");
-  await app.press("Agents");
+
   await app.until("the equipment", () => document.querySelector('[aria-label="For agents: Workshop"]') !== null);
   expect(document.querySelector('[aria-label="More for Workshop"]')).toBeNull();
   await app.fill("Instructions", "Leave a note.");
   app.leaveField();
-  await app.press("Notifications");
+  await follow("Thread view");
+  await app.press("Calm");
+  await follow("Notifications");
   await flip("Thread title");
-  await app.press("Plugins");
+  await follow("All plugins");
   await flip("Coding for agents");
-  await app.press("Permissions");
+  await follow("Permissions");
   await app.press("Approver");
   await pick("Off");
-  expect(app.server.asked("presets.create")).toEqual([]);
-
-  await app.press("Save");
-  await app.button("Quiet hours");
+  await app.until("the approver was saved", () => presets.some((one) => one.settings.approver === "nobody"));
   expect(presets.find(({ name }) => name === "Quiet hours")).toMatchObject({
     description: "No interruptions",
     priority: 1,
@@ -160,22 +185,22 @@ it("reorders a preset by priority, resets one field without losing others, and d
   await app.button("Shipping");
   expect(first()).toBe("test");
   await app.press("Shipping");
-  await app.fill("Priority", "4");
   await app.press("Reset Muted");
+  await app.press("Edit…");
+  await app.fill("Priority", "4");
   await app.press("Save");
-  await app.until("Shipping first", () => first() === original.id);
+  await app.until("Shipping first", () => presets.find((one) => one.id === original.id)?.priority === 4);
   expect(presets.find(({ id }) => id === original.id)).toEqual({
     ...original,
     priority: 4,
     settings: { pluginOptions: { "offline/option": "keep" }, plugins: { coding: false } },
   });
 
-  await app.press("More for Shipping");
   await app.press("Delete…");
   await app.button("Delete");
   expect(presets).toContainEqual(expect.objectContaining({ id: original.id }));
   await app.press("Delete");
-  await app.misses("Shipping");
+  await app.button("Add to Presets");
   expect(presets.some(({ id }) => id === original.id)).toBe(false);
 });
 

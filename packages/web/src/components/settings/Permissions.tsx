@@ -26,7 +26,7 @@ import { Button } from "@loft/ui/button";
 import { useFirstRows } from "@loft/ui/firstRows";
 import { Empty, Problem, State } from "@loft/ui/notes";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
-import { useIsSearched } from "@loft/ui/settingsSearch";
+import { ChangedContext, useIsSearched } from "@loft/ui/settingsSearch";
 import { useNow } from "@loft/ui/useNow";
 import * as Elapsed from "@loft/utils/Elapsed";
 import { StampIcon } from "lucide-react";
@@ -46,6 +46,7 @@ import { usePlaceNames } from "#/components/permissions/usePlaceNames.ts";
 import {
   OnlyEverywhere,
   PlaceContext,
+  PresetPlace,
   SameInAllZones,
   useChosenPlace,
   usePlaceSettings,
@@ -83,6 +84,11 @@ const PARTS = settingsParts({
 /** What agents may do: by the level of a thread, by policies, and because a person once said so. */
 function Permissions() {
   const zone = useChosenPlace(useContext(PlaceContext));
+  const preset = useContext(PresetPlace);
+  const changed = useContext(ChangedContext);
+  if (preset !== undefined || changed) {
+    return <Usual hasLevel />;
+  }
   return (
     <>
       <Usual hasLevel={zone !== undefined} />

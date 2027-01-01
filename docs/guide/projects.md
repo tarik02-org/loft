@@ -35,10 +35,14 @@ The settings count for the project and all projects inside it. Its name, folders
 
 Settings come from the widest place to the narrowest: everywhere, the zone, each parent, the project, the thread. The narrowest one wins. **Instructions** for agents add up instead. Each value says where it comes from.
 
-To share settings, choose **Settings → Presets → Add**. Give the preset a name and choose zones, projects or **Everywhere**. It also applies to the projects inside those you choose. Only the settings you change are included.
+To share settings, open **Settings → General**. Choose **Everywhere** or the zone name at the top, then **New preset…**. Name the preset and choose zones, projects or **Everywhere**. It also applies to the projects inside those you choose.
+
+Choose a preset at the top to edit it on the usual settings pages. Changes are saved as you go. **Edit…** changes the name, mode, priority and where it applies. **Reset** leaves a setting out of the preset.
+
+Choose **Changed** to see just what you set in a preset, zone or project. You can search those settings too.
 
 - **Default** fills in what the chosen zone or project leaves out.
-- **Enforced** locks the settings in the preset, even in projects inside that place. Choose the name beside the lock to open Presets. Remove the place or switch to **Default** to get your own settings back.
+- **Enforced** locks the settings in the preset, even in projects inside that place. Choose the name beside the lock to open that preset. Remove the place or switch to **Default** to get your own settings back.
 
 Higher priority wins between defaults at the same place, and between enforced presets wherever they apply. Choose different numbers if the order matters.
 

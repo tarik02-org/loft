@@ -1,6 +1,6 @@
 import { useZones } from "@loft/client/queries/lists";
 import type { SettingsPageId } from "@loft/domain/SettingsPlace";
-import { SearchedContext } from "@loft/ui/settingsSearch";
+import { ChangedContext, SearchedContext } from "@loft/ui/settingsSearch";
 import { cn } from "@loft/ui/utils";
 import { ChevronRightIcon } from "lucide-react";
 import { useContext, useMemo } from "react";
@@ -53,8 +53,10 @@ interface SettingsPagesProps {
 
 /** Pages as they are, or what was found on each. */
 export function SettingsPages({ pages, place, words, onGo, isProject = false }: SettingsPagesProps) {
-  const isSearching = words.length > 0;
-  const called = useChosenPlace(place)?.name;
+  const onlyChanged = useContext(ChangedContext);
+  const isSearching = onlyChanged || words.length > 0;
+  const zone = useChosenPlace(place);
+  const called = onlyChanged ? undefined : zone?.name;
   const zones = useZones();
   const searched = useMemo(
     () => (isSearching ? { words, around: "", isWhole: false } : undefined),

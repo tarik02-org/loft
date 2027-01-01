@@ -34,7 +34,9 @@ Every value comes with the place it is from, so the app can say it and lead ther
 
 Enforcement is on read. Named choices such as plugin switches are locked individually. Where instructions for agents or for the approver are enforced, only the enforced texts count, in priority order. Repositories, restrictions and limits still add up: a preset cannot lift another restriction. The app leaves hidden local overrides out of both sides of a settings change, so detaching a preset reveals them again.
 
-`GlobalSettings` stores the defaults and two settings of the server itself, `files` and `updates`. `layersOf` leaves those two out. `PlaceSettings` and `SettingsChange` refuse them in writes to zones and projects. Old rows are read with `Settings`, which drops them.
+On the web, `place=preset:<id>` selects the preset on the same settings pages as a zone. It has no layers above it. `presets.configure` applies a sparse `SettingsChange` under a row lock. `presets.update` changes only the details and attachments, so an open form cannot overwrite a setting changed in the meantime.
+
+`GlobalSettings` stores the defaults and two settings of the server itself, `files` and `updates`. `layersOf` leaves those two out. `PlaceSettings` and `SettingsChange` refuse them in writes to zones, projects and presets. Old rows are read with `Settings`, which drops them.
 
 **A new setting** is a field of `Settings` and its rule in `resolve`. The compiler then asks for the rest, except for the field in `SettingsFields.tsx` and the place that uses it.
 

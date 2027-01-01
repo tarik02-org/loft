@@ -10,7 +10,6 @@ import { Field, FieldGroup, OneOf, text } from "@loft/ui/fields";
 import { SelectSeveral } from "@loft/ui/select";
 import { Tip } from "@loft/ui/Tip";
 import * as Plural from "@loft/utils/Plural";
-import { useNavigate } from "@tanstack/react-router";
 import { LayersIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
@@ -34,22 +33,25 @@ export function PresetDialog({ preset, onClose }: PresetDialogProps) {
     <FormDialog
       title={preset === undefined ? "New preset" : "Edit preset"}
       onClose={onClose}
-      onSubmit={async (form) => {
+      onSubmit={(form) => {
         const description = text(form, "description");
-        const saved = await save.mutateAsync({
-          presetId: preset?.id,
-          wanted: {
-            name: text(form, "name"),
-            ...(description === "" ? {} : { description }),
-            priority: Number(text(form, "priority")),
-            mode,
-            holds,
-            settings: preset?.settings ?? {},
-          },
-        });
-        if (preset === undefined) {
-          openSettings("general", undefined, presetPlace(saved.id));
-        }
+        return save
+          .mutateAsync({
+            presetId: preset?.id,
+            wanted: {
+              name: text(form, "name"),
+              ...(description === "" ? {} : { description }),
+              priority: Number(text(form, "priority")),
+              mode,
+              holds,
+              settings: preset?.settings ?? {},
+            },
+          })
+          .then((saved) => {
+            if (preset === undefined) {
+              openSettings("general", undefined, presetPlace(saved.id));
+            }
+          });
       }}
     >
       <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2">
@@ -142,7 +144,6 @@ export function PresetBar({ preset }: { readonly preset: Preset }) {
   const [dialog, setDialog] = useState<"edit" | "delete">();
   const close = () => setDialog(undefined);
   const remove = useRemovePreset();
-  const navigate = useNavigate();
   const nameOf = usePlaceNames(preset.holds);
   const where = preset.holds.length === 0 ? "Nowhere" : preset.holds.map(nameOf).join(", ");
 
@@ -178,15 +179,7 @@ export function PresetBar({ preset }: { readonly preset: Preset }) {
             title={`Delete ${preset.name}?`}
             description={DELETE_WARNING}
             action="Delete"
-            onConfirm={async () => {
-              await remove.mutateAsync(preset.id);
-              await navigate({
-                to: ".",
-                search: (search) =>
-                  search.place === presetPlace(preset.id) ? { ...search, place: undefined, row: undefined } : search,
-                replace: true,
-              });
-            }}
+            onConfirm={() => remove.mutateAsync(preset.id)}
             onClose={close}
           />
         ) : undefined}

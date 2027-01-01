@@ -270,3 +270,37 @@ it("has one choice for when a project settles whose work is done, never too, and
   await app.until("that to be kept", () => zoneOf(HOME).settings.settleWhenDone === false);
   expect(zoneOf(HOME).settings).toEqual({ settleWhenDone: false });
 });
+
+const found = () => [...document.querySelectorAll("[role=option]")].map((one) => one.textContent);
+
+it("follows a lock into the preset, and filters to its explicit choices, not those of the zone", async () => {
+  presets = [
+    {
+      id: PresetId.make("quiet"),
+      name: "Safety",
+      priority: 1,
+      mode: "enforced",
+      settings: { isQuiet: false, notifications: { names: false } },
+      holds: [{ _tag: "Zone", zoneId: WORK }],
+    },
+  ];
+  app.server.tell("changes.watch", [["presets"]]);
+  window.history.pushState(null, "", `/?settings=general&place=${WORK}`);
+  await app.press("From preset “Safety”Enforced");
+  await isShownFor("Safety");
+  expect(address().get("place")).toBe("preset:quiet");
+  await app.press("Changed");
+  await app.until("two changed pages", () => found().length === 2);
+  expect(found()).toEqual(["General1", "Notifications1"]);
+  expect(find("button", "Reset Muted")).toBeDefined();
+  expect(waitField()).toBeNull();
+  await app.fill("Search settings", "Thread title");
+  await app.until("one matching change", () => found().length === 1);
+  expect(found()).toEqual(["Notifications1"]);
+  await app.press("Clear search");
+  await choose("Work");
+  await app.sees("No settings changed here.");
+  expect(found()).toEqual([]);
+  await app.press("Changed");
+  await app.sees("From preset “Safety”");
+});

@@ -129,6 +129,7 @@ interface SettingsNavProps {
   readonly className?: string;
   /** On top, on a phone. */
   readonly header: ReactNode;
+  readonly inPreset: boolean;
 }
 
 /** The pages of the settings under a search over all of them. */
@@ -147,6 +148,7 @@ export function SettingsNav({
   isUncovered,
   className,
   header,
+  inPreset,
 }: SettingsNavProps) {
   const listId = useId();
   const signOut = useSignOut();
@@ -234,7 +236,7 @@ export function SettingsNav({
           data-coming={arePluginsHere ? undefined : ""}
           className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain p-2 pt-3 max-md:pb-32"
         >
-          {isPhone && projectId === undefined && <PagesOfPhone />}
+          {isPhone && projectId === undefined && !inPreset && <PagesOfPhone />}
           {groups.map(({ title: heading, pages }) => (
             <div
               key={heading ?? pages[0]?.name}
@@ -259,7 +261,7 @@ export function SettingsNav({
               )}
             </div>
           ))}
-          {projectId === undefined && (
+          {projectId === undefined && !inPreset && (
             <button
               type="button"
               disabled={signOut.isPending}

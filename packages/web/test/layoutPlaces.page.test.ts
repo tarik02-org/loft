@@ -135,3 +135,23 @@ it("can choose Normal and the usual blocks over defaults attached to Everywhere"
   await app.until("explicit layout", () => everywhere.glance?.hidden.length === 0);
   expect(everywhere).toEqual({ view: { look: "normal" }, glance: { order: [], hidden: [] } });
 });
+
+const found = () =>
+  [...document.querySelectorAll("nav[aria-label=Settings] [role=option]")].map((one) => one.textContent);
+
+it("lists just the project’s own view and an explicit off switch, then drops the page on reset", async () => {
+  inProject("view");
+  await app.press("Calm");
+  await app.button("Reset View");
+  inProject("plugins");
+  await flip("Coding for agents", true);
+  await app.button("Reset Coding for agents");
+  await app.press("Changed");
+  await app.until("the two project changes", () => found().length === 2);
+  expect(found()).toEqual(["Plugins1", "Thread view1"]);
+  await app.press("Reset Coding for agents");
+  await app.until("just the view", () => found().length === 1);
+  await app.press("Reset View");
+  await app.button("Show all settings");
+  expect(found()).toEqual([]);
+});

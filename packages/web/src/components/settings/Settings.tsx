@@ -6,9 +6,11 @@ import { Button } from "@loft/ui/button";
 import { DialogBackdrop } from "@loft/ui/dialog";
 import { UnsavedAsked, useDialogPresence } from "@loft/ui/dialogs";
 import { UnsavedContext, useUnsavedWithin } from "@loft/ui/unsaved";
+import { ChangedContext } from "@loft/ui/settingsSearch";
+import { Navigate } from "@tanstack/react-router";
 import { ShownThing } from "@loft/ui/ShownThing";
 import { cn } from "@loft/ui/utils";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 
@@ -19,10 +21,20 @@ import { elsewhere } from "#/components/settings/elsewhere.ts";
 import { ZoneHereContext } from "@loft/plugin/host/zoneHere";
 import { KEEPS_SCROLL } from "@loft/ui/pages";
 import { bringKeyboard } from "@loft/ui/standIn";
-import { bringsKeyboard } from "@loft/ui/useIsPhone";
-import { hasPlaces, isSameEverywhere, ofPhone, pageFor, TO_COME, settingsPages } from "#/components/settings/pages.ts";
+import { bringsKeyboard, useIsPhone } from "@loft/ui/useIsPhone";
+import {
+  forPreset,
+  hasPlaces,
+  isByPlace,
+  isSameEverywhere,
+  ofPhone,
+  pageFor,
+  TO_COME,
+  settingsPages,
+} from "#/components/settings/pages.ts";
 import {
   ALL_SETTINGS,
+  toSettings,
   EVERYWHERE,
   LeavingContext,
   useOpenProjectSettings,
@@ -30,7 +42,8 @@ import {
 } from "#/components/frame/SettingsLink.tsx";
 import { PAGE, ROOM, SCROLLED, WINDOW } from "#/components/settings/frame.ts";
 import { ListHead, NARROW, PageHead } from "#/components/settings/SettingsHead.tsx";
-import { useChosenPlace } from "#/components/settings/place.tsx";
+import { PresetBar } from "#/components/settings/PresetDialog.tsx";
+import { PresetPlace, useChosenPlace, useChosenPreset, presetPlace } from "#/components/settings/place.tsx";
 import { SettingsNav } from "#/components/settings/SettingsNav.tsx";
 import { SettingsPages } from "#/components/settings/SettingsPages.tsx";
 import { useSettingsSearch } from "#/components/settings/useSettingsSearch.ts";
@@ -41,7 +54,7 @@ interface SettingsModalProps {
   readonly section: string;
   /** The key of a thing on that page that somebody came to see, or of a part of it. */
   readonly row?: string | undefined;
-  /** The zone whose settings they are, by its ID; none for those that hold everywhere. */
+  /** A zone ID or a preset key, and neither for Everywhere. */
   readonly place?: string | undefined;
   readonly onClose: () => void;
 }
@@ -67,26 +80,37 @@ function ZoneHere({ page, place, children }: ZoneHereProps) {
 export function SettingsModal({ section, row, place, onClose }: SettingsModalProps) {
   const { contributed, infos } = usePlugins();
   const arePluginsHere = useArePluginsHere();
+  const preset = useChosenPreset(place);
+  const isPreset = preset !== undefined;
   const pages = useMemo(() => {
     const all = settingsPages(contributed, infos ?? []);
+    if (isPreset) {
+      return forPreset(all);
+    }
     return bringsKeyboard() ? ofPhone(all) : all;
-  }, [contributed, infos]);
+  }, [contributed, infos, isPreset]);
   const found = pageFor(pages, section, row);
   const isToCome = found.isInstead === true && !arePluginsHere;
   const { page, row: shownRow } = isToCome ? TO_COME : found;
   // One that was removed is none any more, and what is the same everywhere is shown there.
-  const chosen = useChosenPlace(place)?.id;
+  const zone = useChosenPlace(place);
+  if (place?.startsWith("preset:") && preset === undefined) {
+    return <Navigate to="." search={(now) => ({ ...now, ...toSettings("presets", undefined, EVERYWHERE) })} replace />;
+  }
+  const chosen = preset === undefined ? zone?.id : presetPlace(preset.id);
   return (
-    <SettingsWindow
-      section={section}
-      row={shownRow}
-      place={chosen}
-      onClose={onClose}
-      groups={pages.groups}
-      page={page}
-      searchedPages={[...pages.pages, ...elsewhere(contributed)]}
-      current={isToCome ? section : (page.under?.name ?? page.name)}
-    />
+    <PresetPlace value={preset}>
+      <SettingsWindow
+        section={section}
+        row={shownRow}
+        place={chosen}
+        onClose={onClose}
+        groups={pages.groups}
+        page={page}
+        searchedPages={isPreset ? pages.pages : [...pages.pages, ...elsewhere(contributed)]}
+        current={isToCome ? section : (page.under?.name ?? page.name)}
+      />
+    </PresetPlace>
   );
 }
 
@@ -119,10 +143,22 @@ export function SettingsWindow({
   const popup = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const [visit, setVisit] = useState(0);
+  const preset = useContext(PresetPlace);
+  const isPhone = useIsPhone();
+  const [changed, setChanged] = useState(false);
+  const canFilter = project !== undefined || shownPlace !== undefined;
+  const onlyChanged = canFilter && changed;
+  const included = !onlyChanged
+    ? searchedPages
+    : project !== undefined
+      ? searchedPages.filter(({ name }) => name !== "events")
+      : groups.flatMap((group) => group.pages.filter(isByPlace));
   const looking = useSettingsSearch({
-    pages: searchedPages,
+    onlyChanged,
+    pages: included,
     shown: page.name,
     onGo: (name, wanted) => {
+      setChanged(false);
       setVisit((count) => count + 1);
       const isEverywhere =
         wanted !== undefined &&
@@ -138,6 +174,7 @@ export function SettingsWindow({
   const { scroller, query, words, isSearching, search, leave: endSearch } = looking;
   const leave = useCallback(() => {
     endSearch();
+    setChanged(false);
     setVisit((count) => count + 1);
   }, [endSearch]);
   const cameFor = isSearching ? undefined : shownRow;
@@ -151,6 +188,13 @@ export function SettingsWindow({
     } else {
       own.leave({ go });
     }
+  };
+  const onChanged = canFilter ? () => leavePage(() => setChanged(!onlyChanged)) : undefined;
+  const controls = {
+    place: shownPlace,
+    onlyChanged,
+    onChanged,
+    hasPicker: project === undefined && (isSearching || isByPlace(page)),
   };
   const [, keepSearch] = useKeptSearch();
   const after = useRef<() => void>(undefined);
@@ -234,7 +278,13 @@ export function SettingsWindow({
                     onEnter={looking.goToBest}
                     className={cn(!isList && !isSearching && NARROW.list)}
                     isUncovered={() => popup.current?.hasAttribute("data-nested-dialog-open") === false}
-                    header={<ListHead project={project} />}
+                    header={
+                      <ListHead
+                        project={project}
+                        controls={isPhone && (isList || isSearching) ? controls : undefined}
+                      />
+                    }
+                    inPreset={preset !== undefined}
                   />
                   <ZoneHere page={page} place={isSearching ? undefined : shownPlace}>
                     <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", isList && !isSearching && NARROW.list)}>
@@ -242,7 +292,7 @@ export function SettingsWindow({
                         project={project}
                         actions={actions}
                         page={page}
-                        place={shownPlace}
+                        controls={!isPhone || (!isList && !isSearching) ? controls : undefined}
                         isSearching={isSearching}
                       />
                       <div
@@ -253,23 +303,36 @@ export function SettingsWindow({
                         className={SCROLLED}
                       >
                         <div className={PAGE}>
-                          <ShownThing value={came}>
-                            <SettingsPages
-                              pages={isSearching ? searchedPages : [page]}
-                              place={shownPlace}
-                              words={words}
-                              onGo={looking.go}
-                              isProject={project !== undefined}
-                            />
-                          </ShownThing>
+                          {preset !== undefined && !isSearching && <PresetBar preset={preset} />}
+                          <ChangedContext value={onlyChanged}>
+                            <ShownThing value={came}>
+                              <SettingsPages
+                                pages={isSearching ? included : [page]}
+                                place={shownPlace}
+                                words={words}
+                                onGo={looking.open}
+                                isProject={project !== undefined}
+                              />
+                            </ShownThing>
+                          </ChangedContext>
                           {looking.missed !== undefined && (
                             <div role="status" className="flex flex-col items-center gap-3 py-16 text-sm">
                               <p className="text-center text-pretty wrap-anywhere text-muted-foreground">
-                                No settings match “{looking.missed}”.
+                                {onlyChanged
+                                  ? looking.missed === ""
+                                    ? "No settings changed here."
+                                    : `No changed settings match “${looking.missed}”.`
+                                  : `No settings match “${looking.missed}”.`}
                               </p>
-                              <Button size="sm" variant="outline" onClick={searchThreads}>
-                                Search threads instead
-                              </Button>
+                              {onlyChanged ? (
+                                <Button size="sm" variant="outline" onClick={onChanged}>
+                                  Show all settings
+                                </Button>
+                              ) : (
+                                <Button size="sm" variant="outline" onClick={searchThreads}>
+                                  Search threads instead
+                                </Button>
+                              )}
                             </div>
                           )}
                         </div>
