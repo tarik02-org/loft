@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { expect, it } from "@effect/vitest";
 
-import { readOptions } from "./Engine.ts";
+import { providerFailure, readOptions } from "./Engine.ts";
 
 const read = readOptions(
   Schema.Struct({
@@ -20,3 +20,23 @@ it.live("goes by all options that fit, whatever has become of the others", () =>
     expect(yield* read({})).toEqual({});
   }),
 );
+
+it.each<readonly [string, string | undefined]>([
+  ["HTTP 502 Bad Gateway", "transient"],
+  ["503: unavailable", "transient"],
+  ["API Error: 504 Gateway timeout", "transient"],
+  ["stream disconnected before completion", "transient"],
+  ['503: {"error":{"code":"auth_unavailable"}}', "auth"],
+  ["401 Unauthorized", "auth"],
+  ["403 Forbidden", "auth"],
+  ["429 Too many requests", "rate_limit"],
+  ["529 overloaded", "overloaded"],
+  ["402 Payment required", "quota"],
+  ["400: invalid request (expected 503)", "prompt"],
+  ["400: context_length_exceeded", "context_length"],
+  ["stop_thread", "cancelled"],
+  ["tool error: HTTP 429", "tool"],
+  ["unknown error", undefined],
+])("classifies a failure without a separate status: %s", (error, failureKind) => {
+  expect(providerFailure(error).failureKind).toBe(failureKind);
+});

@@ -1,4 +1,4 @@
-import { defineExtension, GenerationTask, Harness, hook } from "@earendil-works/pi-durable";
+import { Harness } from "@earendil-works/pi-durable";
 import { fitImages } from "@earendil-works/pi-durable/images/fit";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { EngineFailed, SessionLost } from "@loft/engine/Engine";
@@ -64,10 +64,6 @@ export const openSession = Effect.fn("PiSession.open")(function* ({
     processor,
     isOver: () => isOver,
   });
-  registry.install(
-    defineExtension({ name: "answers", hooks: [hook(GenerationTask, { afterResponse: binding.heard })] }),
-  );
-
   const clock = yield* Clock.Clock;
   const measuring = Effect.runForkWith(yield* Effect.context());
   const telemetry = makeTelemetry({

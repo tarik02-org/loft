@@ -64,7 +64,15 @@ A profile is a model with its settings, under a name: "Careful", "Cheap and quic
 
 Say what the profile is for. Agents read that when they choose one for a subagent.
 
-**Fallback** names what comes next when a provider is down, has reached its limit, or runs out of credit. The thread then continues there by itself, and returns once the first provider is back. A thread without a profile tries the other providers you named in the defaults for its model. If nothing comes next, the turn fails and you decide.
+## If a provider can’t answer
+
+In **Settings → Models → Automatic failover**, choose backup profiles in order. Set the order everywhere, in a zone, or in a project's settings under **Agents**. Open **Backup profiles** to search by profile, model, provider or harness. Select a profile to add it, then use the arrows to change the order. Reset a setting to use what the place above says.
+
+Loft tries a broken connection once more unless the provider asks it to wait longer than a second. For a limit, an overload, an empty account or a refused key, it goes straight to the next available profile. The thread stays on that profile. A backup can see the conversation, so choose only providers you trust with it. A different harness needs **Allow a different harness** and gets the usual [handoff](#harnesses).
+
+A turn can switch twice by default. Set the maximum to **0** for no switches. Without a backup list, the profile's **Fallback** or the other providers you named for the model still apply. A provider standing in for the same model is temporary.
+
+**Provider health** shows why Loft skips a provider or model. After a pause, one turn tries it first. If sign-in failed, fix the key or sign in again, then press **Reset**. Reset also ends a pause early; it doesn't move threads back or send messages.
 
 ## Small jobs
 

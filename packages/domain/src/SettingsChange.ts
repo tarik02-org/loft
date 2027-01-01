@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { CommitSettings } from "./CommitSettings.ts";
 import { FileSettings } from "./FileSettings.ts";
 import { MachineSettings } from "./Retention.ts";
-import { Settings, onlyGlobal, type GlobalSettings } from "./Settings.ts";
+import { Failover, Settings, onlyGlobal, type GlobalSettings } from "./Settings.ts";
 import { UpdateSettings } from "./Update.ts";
 
 // What a person has changed of settings, and nothing of what they only saw: others may have changed that meanwhile.
@@ -25,6 +25,13 @@ const saidOfNames = <K extends Schema.Record.Key, V extends Schema.Constraint>({
  * line here, or this does not compile.
  */
 const named = {
+  failover: Schema.optionalKey(
+    Schema.Struct({
+      profiles: said(Failover.fields.profiles),
+      allowHarnessSwitch: said(Failover.fields.allowHarnessSwitch),
+      maxFailoversPerTurn: said(Failover.fields.maxFailoversPerTurn),
+    } satisfies Record<keyof Failover, unknown>),
+  ),
   handoverOptions: saidOfNames(fields.handoverOptions),
   providers: saidOfNames(fields.providers),
   engines: saidOfNames(fields.engines),

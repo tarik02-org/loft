@@ -244,7 +244,7 @@ export const openSession = Effect.fn("AntigravitySession.open")(function* ({
       case "StopLate":
         if (state.isStopping && state.isAtWork && step.prompt === state.prompt) {
           yield* turn.flush;
-          yield* sink.record([{ _tag: "Ended", state: "stopped", ...turn.paid() }]);
+          yield* sink.record([{ _tag: "Ended", state: "stopped", failureKind: "cancelled", ...turn.paid() }]);
           yield* throughOutages(rows.done(state.taken));
           // Its process goes with it.
           yield* lifecycle.closeRun;
@@ -292,7 +292,7 @@ export const openSession = Effect.fn("AntigravitySession.open")(function* ({
   const engineSession: EngineSession = {
     held: new Set([...unsure.messages.filter((one) => has.has(one)), ...held]),
     configure: Effect.fnUntraced(function* (given: SessionSettings) {
-      const wanted = Struct.omit(given, ["hasNext"]);
+      const wanted = Struct.omit(given, ["managesRetries"]);
       if (state.settings !== undefined && Equal.equals(state.settings, wanted)) {
         return "now";
       }

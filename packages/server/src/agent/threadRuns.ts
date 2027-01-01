@@ -1,5 +1,6 @@
 import { isOutage, OUTAGE, throughOutages } from "@loft/database/statements";
 import { ask } from "@loft/database/Store";
+import type { ModelId } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -15,6 +16,7 @@ import { Changes } from "../changes/Changes.ts";
 import { History } from "../history/History.ts";
 import { beginsTurn, pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
+import { ProviderHealth } from "../providers/ProviderHealth.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -36,6 +38,7 @@ const activeThreads = Metric.gauge("loft.runs.active", {
 /** Runs of threads' agents, each from the message that woke it until nothing waits any more. */
 export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }: Pick<Delivery, "deliver">) {
   const sessions = yield* AgentSessions;
+  const health = yield* ProviderHealth;
   const withFreshSession = yield* makeWithFreshSession;
   const measuring = yield* Measuring;
   const threads = yield* Threads;
@@ -103,30 +106,102 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     return error._tag !== "EngineFailed" && isOutage(error) && (yield* sessions.held(id)) !== undefined;
   }, Effect.scoped);
 
+  const tryModel = Effect.fnUntraced(function* (
+    id: Thread.ThreadId,
+    model: ModelId,
+    isShown: boolean,
+    trace: ReadonlyArray<string>,
+  ) {
+    const stops = yield* sessions.stops(id);
+    const before = stops();
+    let reservation = yield* health.reserve(model, id);
+    // Several threads can be scheduled to resume at exactly the same reset.
+    while (
+      reservation._tag === "Blocked" &&
+      reservation.issue.state === "half_open" &&
+      reservation.issue.resetsAt !== undefined
+    ) {
+      yield* Effect.sleep("1 second");
+      if (stops() !== before) {
+        return "idle" as const;
+      }
+      if ((yield* health.blocked(model))?.state !== "half_open") {
+        reservation = yield* health.reserve(model, id);
+      }
+    }
+
+    let retried = false;
+    for (;;) {
+      if (reservation._tag === "Reserved") {
+        const state = yield* Effect.andThen(attempt(id, isShown && !retried), history.lastTurn(id)).pipe(
+          working.during(id),
+          Effect.catchTag("HandoverStopped", () => Effect.as(sessions.drop(id), "stopped" as const)),
+        );
+        if (state === "done") {
+          yield* reservation.healthy;
+        }
+        if (state !== "failed" || stops() !== before) {
+          return "idle" as const;
+        }
+      } else if (working.has(id)) {
+        return "idle" as const;
+      }
+
+      const next = yield* Effect.orDie(
+        threads.fallBack(id, () => working.has(id) || stops() !== before, {
+          model,
+          reservation,
+          trace,
+          retried,
+        }),
+      );
+      if (next === "end") {
+        if (reservation._tag === "Blocked" && !working.has(id)) {
+          yield* ask(inbox.hold(id));
+        }
+        return "failed" as const;
+      }
+      if (next !== "retry") {
+        return next;
+      }
+      retried = true;
+      yield* Effect.sleep("1 second");
+      if (stops() !== before) {
+        return "idle" as const;
+      }
+    }
+  }, Effect.scoped);
+
   const runHere = Effect.fn("AgentRunner.run")(
     function* (id: Thread.ThreadId) {
       const work = yield* ask(threadStore.workOf(id));
-      let { isShown } = work;
-      let isDone = !work.isUnfinished;
-      if (!isDone && work.standsIn) {
-        yield* Effect.orDie(threads.goBack(id));
+      if (!work.isUnfinished || work.model === undefined) {
+        return;
       }
-      while (!isDone) {
-        // Again also where another model goes on, as whoever asked the first one has got as little from it.
+      let model = work.model;
+      if (work.standsIn) {
+        yield* Effect.orDie(threads.goBack(id));
+        model = (yield* Effect.orDie(threads.meta(id))).model;
+      }
+      let { isShown } = work;
+      const trace: Array<string> = [];
+      for (;;) {
         if (!work.hasAnswered) {
           yield* events.publish({ _tag: "Begun", threadId: id });
         }
-        const isFailed = yield* Effect.gen(function* () {
-          yield* attempt(id, isShown);
-          return (yield* history.lastTurn(id)) === "failed";
-        }).pipe(
-          working.during(id),
-          Effect.catchTag("HandoverStopped", () => Effect.as(sessions.drop(id), false)),
-        );
-        yield* isFailed ? Effect.logWarning("A run ended without an answer") : Effect.logInfo("A run ended");
+        const result = yield* tryModel(id, model, isShown, trace);
         isShown = false;
-        const goesOn = isFailed && (yield* Effect.orDie(threads.fallBack(id, () => working.has(id))));
-        isDone = !goesOn && (yield* end(id, isFailed ? "failed" : "idle"));
+        if (typeof result !== "string") {
+          model = result.model;
+          trace.push(result.reason);
+          continue;
+        }
+        yield* result === "failed" ? Effect.logWarning("A run ended without an answer") : Effect.logInfo("A run ended");
+        if (yield* end(id, result)) {
+          return;
+        }
+        trace.length = 0;
+        model = (yield* Effect.orDie(threads.meta(id))).model;
       }
     },
     // Whatever broke, nobody waits here to hear of it, and the thread must not look as if it still worked.

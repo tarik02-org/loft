@@ -18,7 +18,7 @@ import { TemplateId } from "./TemplateId.ts";
 import { levelIn } from "./Instance.ts";
 import * as JsonText from "@loft/utils/JsonText";
 import type { Instance } from "./Instance.ts";
-import { byName, ImageMaker, repositoriesIn, Source, Unanswered } from "./Settings.ts";
+import { byName, Failover, ImageMaker, repositoriesIn, Source, Unanswered } from "./Settings.ts";
 import type { Resolved, Said, Settings } from "./Settings.ts";
 import { ZoneId } from "./Zone.ts";
 
@@ -39,6 +39,9 @@ export const Fact = Schema.Union([
   said("subagentModel", alone, Chosen),
   said("smallModel", alone, Chosen),
   said("imageModel", alone, ImageMaker),
+  said("failover", Schema.Literal("profiles"), Failover.fields.profiles.schema),
+  said("failover", Schema.Literal("allowHarnessSwitch"), Failover.fields.allowHarnessSwitch.schema),
+  said("failover", Schema.Literal("maxFailoversPerTurn"), Failover.fields.maxFailoversPerTurn.schema),
   said("handover", alone, Schema.String),
   said("handoverOptions", Schema.String, Schema.Json),
   said("providers", Schema.String, Schema.Boolean),
@@ -109,8 +112,13 @@ export const MovePreview = Schema.Struct({
 });
 export type MovePreview = typeof MovePreview.Type;
 
+const field = <const Setting extends string, const Name extends string, Value>(
+  setting: Setting,
+  name: Name,
+  value: Said<Value> | undefined,
+) => (value === undefined ? [] : [{ setting, name, ...value }]);
 const one = <const Setting extends string, Value>(setting: Setting, value: Said<Value> | undefined) =>
-  value === undefined ? [] : [{ setting, name: "" as const, ...value }];
+  field(setting, "", value);
 const each = <const Setting extends string, Value>(setting: Setting, values: ReadonlyArray<Said<Value>>) =>
   values.flatMap((single) => one(setting, single));
 const named = <const Setting extends string, Value>(setting: Setting, values: ReadonlyMap<string, Said<Value>>) =>
@@ -139,6 +147,11 @@ export function factsOf(
     subagentModel: one("subagentModel", settings.subagentModel),
     smallModel: one("smallModel", settings.smallModel),
     imageModel: one("imageModel", settings.imageModel),
+    failover: [
+      ...field("failover", "profiles", settings.failoverFrom.profiles),
+      ...field("failover", "allowHarnessSwitch", settings.failoverFrom.allowHarnessSwitch),
+      ...field("failover", "maxFailoversPerTurn", settings.failoverFrom.maxFailoversPerTurn),
+    ],
     handover: one("handover", settings.handover),
     handoverOptions: named("handoverOptions", settings.handoverOptions),
     providers: named("providers", settings.providers),

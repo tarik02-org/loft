@@ -8,17 +8,21 @@ import { endSignInToHarness, signInToHarness } from "../actions/signInToHarness.
 import { Engines } from "../engines/Engines.ts";
 import { ImageModels } from "../images/ImageModels.ts";
 import { Harnesses } from "./Harnesses.ts";
+import { ProviderHealth } from "./ProviderHealth.ts";
 import { Providers } from "./Providers.ts";
 
 export const providerRpcs = ProviderRpcs.toLayer(
   Effect.gen(function* () {
     const store = yield* Providers;
+    const health = yield* ProviderHealth;
     const engines = yield* Engines;
     const harnesses = yield* Harnesses;
     const images = yield* ImageModels;
     const services = yield* Effect.context<Effect.Services<ReturnType<typeof removeProvider>>>();
     return ProviderRpcs.of({
       "providers.list": () => store.list,
+      "providers.health": () => health.list,
+      "providers.resetHealth": (key) => health.reset(key),
       "providers.presets": () => store.presets,
       "providers.save": ({ name, ...provider }) => store.save(name, provider),
       "providers.check": ({ name }) => store.check(name),

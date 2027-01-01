@@ -41,6 +41,7 @@ export const WorkOfThread = Schema.Struct({
   isShown: Schema.Boolean,
   /** Whether something else runs it for a while. */
   standsIn: Schema.Boolean,
+  model: Schema.optionalKey(ModelId),
   /** Whether a turn of its own is done. */
   hasAnswered: Schema.Boolean,
 });

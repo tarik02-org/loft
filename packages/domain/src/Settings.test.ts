@@ -99,3 +99,32 @@ it("keeps instance settings out of the cascade and attributes each override to i
   expect(values.plugins.get("coding")).toMatchObject({ value: false, source: { id: "work" } });
   expect(values.plugins.get("notes")).toMatchObject({ value: true, source: { id: "page" } });
 });
+
+it("inherits each failover choice separately and replaces the whole order, even with no backups", () => {
+  expect(resolve([]).failover).toEqual({ profiles: [], allowHarnessSwitch: false, maxFailoversPerTurn: 2 });
+
+  const first = ProfileId.make("one");
+  const second = ProfileId.make("two");
+  const global = { failover: { profiles: [first], allowHarnessSwitch: true } };
+  const zone = place("Work", { failover: { maxFailoversPerTurn: 1 } });
+  const site = place("Site", { failover: { profiles: [second, first] } });
+  const layers = layersOf(global, zone, [site]);
+  expect(resolve(layers).failover).toEqual({
+    profiles: [second, first],
+    allowHarnessSwitch: true,
+    maxFailoversPerTurn: 1,
+  });
+
+  const docs = place("Docs", { failover: { profiles: [], allowHarnessSwitch: false } });
+  expect(resolve(layersOf(global, zone, [site, docs])).failover).toEqual({
+    profiles: [],
+    allowHarnessSwitch: false,
+    maxFailoversPerTurn: 1,
+  });
+});
+
+it("accepts only whole, nonnegative failover limits", () => {
+  expect(isSettings({ failover: { maxFailoversPerTurn: 0 } })).toBe(true);
+  expect(isSettings({ failover: { maxFailoversPerTurn: -1 } })).toBe(false);
+  expect(isSettings({ failover: { maxFailoversPerTurn: 0.5 } })).toBe(false);
+});

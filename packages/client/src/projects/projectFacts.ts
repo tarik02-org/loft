@@ -152,6 +152,18 @@ export function describeFact(
         value: options.length === 0 ? "Default" : options.map(([key, one]) => `${key}: ${plain(one)}`).join(", "),
       };
     }
+    case "failover":
+      switch (fact.name) {
+        case "profiles":
+          return {
+            title: "Backup profiles",
+            value: fact.value.map((id) => nameIn(profiles, id)).join(", then ") || "None",
+          };
+        case "allowHarnessSwitch":
+          return { title: "Allow a different harness", value: onOrOff(fact.value) };
+        case "maxFailoversPerTurn":
+          return { title: "Maximum switches per turn", value: String(fact.value) };
+      }
     case "handover":
       return { title: TITLES.handover, value: wayName(ways, fact.value) };
     case "unanswered":

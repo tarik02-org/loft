@@ -188,6 +188,7 @@ export const ThreadStoreTest = Layer.unwrap(
                 isUnfinished: isUnfinished(row),
                 isShown: row.state === "running" && row.resumesAt === null && row.wakesAt === null,
                 standsIn: row.insteadOf !== null,
+                model: row.model,
                 hasAnswered: answered.has(id),
               };
         }),
