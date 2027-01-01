@@ -37,9 +37,11 @@ The server enforces this for people, automations, subagents and plugins alike: `
 
 ## When a provider can't
 
-The harness reports a `failureKind` on an assistant item or `Ended`. `threadRuns.ts` reserves the model before opening the session. `fallingBack.ts` continues once on a transient failure, then skips that model. It switches immediately for rate limits, overload, quota and authentication. Stops, tool errors, rejected requests and context limits never switch. The server handles retries for Pi in a thread, not for separate questions.
+The harness reports a `failureKind` on an assistant item or `Ended`. `threadRuns.ts` reserves the model before opening the session. `fallingBack.ts` continues once on a transient failure, then skips that model. It skips the retry for rate limits, overload, quota and authentication. Stops, tool errors, rejected requests and context limits never switch. The server handles retries for Pi in a thread, not for separate questions.
 
-`ProviderHealth` lives in one server process. A failure pauses the model for the time the provider said, otherwise for 5, 15, then 30 minutes. Only the first thread after that probes. Its first answer lets others in, even if a tool then takes a while. A refused key blocks the provider until reset. A restart clears this memory, not the thread's choice.
+`ProviderHealth` lives in one server process. A failure pauses the model for the time the provider said, otherwise for 5, 15, then 30 minutes. Only the first thread after that probes. Its first answer lets others in, even if a tool then takes a while. A refused key blocks the provider until reset. A restart clears this memory, except for issues restored from pending failovers.
+
+With a positive delay, `threads.pending_failover` holds the target, deadline, reset time and attempts. The thread stays running without reserving a model. The runner wakes on thread changes or the deadline, including after a restart. Both the person's choice and the final handoff check the pending ID under the thread lock. Waiting for reset replaces the switch deadline with the original provider's cooldown; resetting in Settings brings it forward. A failed session needs a restart message, whereas a blocked model never took the original message.
 
 A nonempty backup list replaces the profile's next choices and the model's other named providers. Each field comes from the nearest place that sets it. Only offered, permitted profiles count. Another harness needs explicit permission and takes the thread by the ordinary handoff. Switching to a profile writes the choice itself; a temporary provider route still keeps `threads.instead_of`. A turn that runs out of choices fails with its attempts. Messages that reached no provider stay in the inbox.
 

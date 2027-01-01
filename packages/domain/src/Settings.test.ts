@@ -101,11 +101,16 @@ it("keeps instance settings out of the cascade and attributes each override to i
 });
 
 it("inherits each failover choice separately and replaces the whole order, even with no backups", () => {
-  expect(resolve([]).failover).toEqual({ profiles: [], allowHarnessSwitch: false, maxFailoversPerTurn: 2 });
+  expect(resolve([]).failover).toEqual({
+    profiles: [],
+    allowHarnessSwitch: false,
+    maxFailoversPerTurn: 2,
+    delaySeconds: 0,
+  });
 
   const first = ProfileId.make("one");
   const second = ProfileId.make("two");
-  const global = { failover: { profiles: [first], allowHarnessSwitch: true } };
+  const global = { failover: { profiles: [first], allowHarnessSwitch: true, delaySeconds: 30 } };
   const zone = place("Work", { failover: { maxFailoversPerTurn: 1 } });
   const site = place("Site", { failover: { profiles: [second, first] } });
   const layers = layersOf(global, zone, [site]);
@@ -113,13 +118,15 @@ it("inherits each failover choice separately and replaces the whole order, even 
     profiles: [second, first],
     allowHarnessSwitch: true,
     maxFailoversPerTurn: 1,
+    delaySeconds: 30,
   });
 
-  const docs = place("Docs", { failover: { profiles: [], allowHarnessSwitch: false } });
+  const docs = place("Docs", { failover: { profiles: [], allowHarnessSwitch: false, delaySeconds: 0 } });
   expect(resolve(layersOf(global, zone, [site, docs])).failover).toEqual({
     profiles: [],
     allowHarnessSwitch: false,
     maxFailoversPerTurn: 1,
+    delaySeconds: 0,
   });
 });
 
@@ -127,4 +134,11 @@ it("accepts only whole, nonnegative failover limits", () => {
   expect(isSettings({ failover: { maxFailoversPerTurn: 0 } })).toBe(true);
   expect(isSettings({ failover: { maxFailoversPerTurn: -1 } })).toBe(false);
   expect(isSettings({ failover: { maxFailoversPerTurn: 0.5 } })).toBe(false);
+});
+
+const accepts = (delaySeconds: number) => isSettings({ failover: { delaySeconds } });
+
+it("accepts a failover delay of up to an hour in whole seconds", () => {
+  expect([0, 15, 3600].every(accepts)).toBe(true);
+  expect([-1, 0.5, 3601].some(accepts)).toBe(false);
 });

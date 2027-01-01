@@ -21,7 +21,7 @@ const app = await openApp(["Harbour"], (server) => {
   server.answer("providers.resetHealth", (key) => {
     issues = issues.filter((issue) => issue.provider !== key.provider || issue.model !== key.model);
   });
-  server.answer("settings.get", () => ({ failover: { allowHarnessSwitch: true } }));
+  server.answer("settings.get", () => ({ failover: { allowHarnessSwitch: true, delaySeconds: 30 } }));
   server.answer("zones.list", () => [work, { ...work, id: ZoneId.make("home"), name: "Home", isUsual: false }]);
   server.answer("zones.update", ({ settings }) => {
     work = { ...work, settings: changedBy(work.settings, settings ?? {}) };
@@ -46,4 +46,23 @@ it("can turn a handoff off for a zone and then inherit it again", async () => {
   expect(oneHere('[role=switch][aria-label="Allow a different harness"]')?.getAttribute("aria-checked")).toBe("false");
   await app.press("Reset Allow a different harness");
   await app.until("the zone to inherit again", () => work.settings.failover === undefined);
+});
+
+const delay = () => document.querySelector<HTMLInputElement>('input[aria-label^="Delay before switching"]');
+
+it("lets a zone switch immediately and reset to the inherited delay", async () => {
+  window.history.pushState(null, "", "/?settings=models&place=work");
+  await app.until("the inherited delay", () => delay()?.value === "30");
+
+  const field = await app.fill("Delay before switching, seconds: 0 means switch immediately.", "0");
+  field.blur();
+  await app.until("the zone to switch immediately", () => work.settings.failover?.delaySeconds === 0);
+
+  expect(delay()?.value).toBe("0");
+
+  await app.press("Reset Delay before switching, seconds");
+  await app.until(
+    "the delay to be inherited again",
+    () => work.settings.failover === undefined && delay()?.value === "30",
+  );
 });

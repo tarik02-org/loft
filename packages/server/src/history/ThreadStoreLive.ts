@@ -2,9 +2,10 @@ import { inserted } from "@loft/database/statements";
 import { makeFitting, millisOf, rows, uuid, uuids } from "@loft/database/Store";
 import { databaseNow, now, timeOf } from "@loft/database/time";
 import { UsageByModel } from "@loft/domain/Engine";
+import { partsOf } from "@loft/domain/Model";
 import { ProjectId } from "@loft/domain/Project";
 import { ThreadSettings } from "@loft/domain/Settings";
-import { ThreadId, OlderInProject } from "@loft/domain/Thread";
+import { ThreadId, OlderInProject, PendingFailover } from "@loft/domain/Thread";
 import { addUsed } from "@loft/domain/Usage";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -49,8 +50,9 @@ const asTimes = rows(Schema.Struct({ at: Schema.NullOr(Schema.Finite) }));
 const encodeSettings = Schema.encodeEffect(Schema.fromJsonString(ThreadSettings));
 const encodeOptions = Schema.encodeEffect(Schema.fromJsonString(Schema.Json));
 const encodeUsed = Schema.encodeEffect(Schema.fromJsonString(UsageByModel));
+const encodePending = Schema.encodeEffect(Schema.fromJsonString(PendingFailover));
 
-const asWork = rows(WorkOfThread);
+const asWork = rows(Schema.Struct({ ...WorkOfThread.fields, pendingFailover: Schema.NullOr(PendingFailover) }));
 const asCounts = rows(Schema.Struct({ atWork: Schema.Int, queued: Schema.Int }));
 const asLeft = rows(Schema.Struct({ id: ThreadId, epoch: Schema.String, isUnfinished: Schema.Boolean }));
 
@@ -65,7 +67,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
   const metaColumns = sql`
     o.id::text, o.project_id::text AS "projectId", o.title, o.model, o.engine, o.effort, o.speed, o.context, o.cache,
     CASE WHEN o.setup IS NOT NULL THEN json_build_object('id', o.profile_id, 'name', o.setup->'profile') END AS profile,
-    o.instead_of AS "insteadOf", o.state, o.unread, o.is_quiet AS "isQuiet",
+    o.instead_of AS "insteadOf", o.pending_failover AS "pendingFailover", o.state, o.unread, o.is_quiet AS "isQuiet",
     CASE WHEN o.parent_id IS NOT NULL
       THEN json_build_object('threadId', o.parent_id, 'callId', o.parent_call_id) END AS parent,
     CASE WHEN o.started_by IS NOT NULL THEN json_build_object(
@@ -286,13 +288,17 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const [found] = yield* sql`
         SELECT ${isUnfinished} AS "isUnfinished",
           o.state = 'running' AND o.resume_at IS NULL AND o.wakes_at IS NULL AS "isShown",
-          o.instead_of IS NOT NULL AS "standsIn", o.model,
+          o.instead_of IS NOT NULL AS "standsIn", o.model, o.pending_failover AS "pendingFailover",
           EXISTS (
             SELECT 1 FROM turns t JOIN branches b ON b.id = t.branch_id WHERE b.thread_id = o.id AND t.state = 'done'
           ) AS "hasAnswered"
         FROM threads o WHERE o.id = ${uuid(id)}
       `.pipe(asWork);
-      return found ?? { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true };
+      if (found === undefined) {
+        return { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true };
+      }
+      const { pendingFailover, ...work } = found;
+      return pendingFailover === null ? work : { ...work, pendingFailover };
     }),
     leftBehind: (server) =>
       Effect.flatMap(now, (time) =>
@@ -423,6 +429,24 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       return { choice, insteadOf };
     }),
     choose: (id, choice) => choose(id, choice, null),
+    setPendingFailover: Effect.fn("ThreadStore.setPendingFailover")(function* (id, pending) {
+      const json = pending === null ? null : yield* Effect.orDie(encodePending(pending));
+      yield* sql`UPDATE threads SET pending_failover = ${json}::text::jsonb WHERE id = ${uuid(id)}`;
+    }),
+    resetFailovers: Effect.fn("ThreadStore.resetFailovers")(function* ({ provider, model }, at) {
+      if (model !== null && partsOf(model).provider !== provider) {
+        return;
+      }
+
+      const matches =
+        model === null
+          ? sql`starts_with(pending_failover->>'model', ${`${provider}/`})`
+          : sql`pending_failover->>'model' = ${model}`;
+      yield* sql`
+        UPDATE threads SET pending_failover = jsonb_set(pending_failover, '{until}', to_jsonb(${at}::bigint))
+        WHERE pending_failover IS NOT NULL AND ${matches}
+      `;
+    }),
     standIn: choose,
     followProfile: Effect.fn("ThreadStore.followProfile")(function* (
       id,

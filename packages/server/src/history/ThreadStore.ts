@@ -6,8 +6,9 @@ import type { HandoverChoice } from "@loft/domain/Handover";
 import { ProfileId, Setup } from "@loft/domain/Profile";
 import { ProjectId } from "@loft/domain/Project";
 import type { LevelId } from "@loft/domain/LevelId";
+import type { HealthKey } from "@loft/domain/ProviderHealth";
 import type { Lasting } from "@loft/domain/Settings";
-import { ThreadId } from "@loft/domain/Thread";
+import { PendingFailover, ThreadId } from "@loft/domain/Thread";
 import type { OlderInProject, Thread, ThreadState } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
@@ -42,6 +43,7 @@ export const WorkOfThread = Schema.Struct({
   /** Whether something else runs it for a while. */
   standsIn: Schema.Boolean,
   model: Schema.optionalKey(ModelId),
+  pendingFailover: Schema.optionalKey(PendingFailover),
   /** Whether a turn of its own is done. */
   hasAnswered: Schema.Boolean,
 });
@@ -207,6 +209,9 @@ export class ThreadStore extends Context.Service<
     readonly choiceOf: (
       id: ThreadId,
     ) => Stored<{ readonly choice: ThreadChoice; readonly insteadOf: KeptInstead | null } | undefined>;
+    readonly setPendingFailover: (id: ThreadId, pending: PendingFailover | null) => Stored<void>;
+    /** Lets the original model be tried again without changing when the countdown ends. */
+    readonly resetFailovers: (key: HealthKey, now: number) => Stored<void>;
     /** Has something else run it for a while. */
     readonly standIn: (id: ThreadId, choice: ThreadChoice, insteadOf: KeptInstead) => Stored<void>;
     /** Another model does not wait for the limit of the one before, and what was chosen for a handover is over. */

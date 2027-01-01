@@ -2,7 +2,7 @@ import { partsOf } from "@loft/domain/Model";
 import type { ModelId } from "@loft/domain/Model";
 import { isProviderFailure } from "@loft/domain/ProviderHealth";
 import type { HealthKey, ProviderIssue } from "@loft/domain/ProviderHealth";
-import type { FailureKind, ThreadId } from "@loft/domain/Thread";
+import type { FailureKind, PendingFailover, ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -31,6 +31,7 @@ export interface Health {
   readonly answered: (id: ThreadId) => Effect.Effect<void>;
   readonly reserve: (model: ModelId, id: ThreadId) => Effect.Effect<Reservation, never, Scope.Scope>;
   readonly list: Effect.Effect<ReadonlyArray<ProviderIssue>>;
+  readonly restore: (pending: PendingFailover) => Effect.Effect<void>;
   readonly reset: (key: HealthKey) => Effect.Effect<void>;
 }
 
@@ -65,6 +66,24 @@ const make = (): Health => {
     }
     return issues;
   });
+
+  // A pending decision outlives the process. A refused sign-in must still be visible to reset.
+  const restore = ({ model, reason, until }: PendingFailover) =>
+    Effect.map(Clock.currentTimeMillis, (now) => {
+      const { provider } = partsOf(model);
+      if (!isProviderFailure(reason) || auth.has(provider) || (until !== null && until <= now)) {
+        return;
+      }
+      if (reason === "auth") {
+        auth.set(provider, { provider, model: null, reason, failures: 1, state: "auth_broken", until: null });
+      } else if (!models.has(model)) {
+        models.set(model, {
+          active: 0,
+          probing: undefined,
+          issue: { provider, model, reason, failures: 1, state: "cooling", until },
+        });
+      }
+    });
 
   const reset = ({ provider, model }: HealthKey) =>
     Effect.sync(() => {
@@ -175,7 +194,7 @@ const make = (): Health => {
       (attempt) => (attempt._tag === "Reserved" ? attempt.release : Effect.void),
     );
 
-  return { blocked, reserve, list, reset, answered };
+  return { blocked, reserve, list, reset, answered, restore };
 };
 
 export class ProviderHealth extends Context.Service<ProviderHealth, Health>()("@loft/server/providers/ProviderHealth") {

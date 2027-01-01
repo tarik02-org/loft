@@ -7,6 +7,7 @@ import { removeProvider } from "../actions/removeProvider.ts";
 import { endSignInToHarness, signInToHarness } from "../actions/signInToHarness.ts";
 import { Engines } from "../engines/Engines.ts";
 import { ImageModels } from "../images/ImageModels.ts";
+import { Threads } from "../threads/Threads.ts";
 import { Harnesses } from "./Harnesses.ts";
 import { ProviderHealth } from "./ProviderHealth.ts";
 import { Providers } from "./Providers.ts";
@@ -15,6 +16,7 @@ export const providerRpcs = ProviderRpcs.toLayer(
   Effect.gen(function* () {
     const store = yield* Providers;
     const health = yield* ProviderHealth;
+    const threads = yield* Threads;
     const engines = yield* Engines;
     const harnesses = yield* Harnesses;
     const images = yield* ImageModels;
@@ -22,7 +24,7 @@ export const providerRpcs = ProviderRpcs.toLayer(
     return ProviderRpcs.of({
       "providers.list": () => store.list,
       "providers.health": () => health.list,
-      "providers.resetHealth": (key) => health.reset(key),
+      "providers.resetHealth": (key) => threads.resetHealth(key),
       "providers.presets": () => store.presets,
       "providers.save": ({ name, ...provider }) => store.save(name, provider),
       "providers.check": ({ name }) => store.check(name),

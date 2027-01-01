@@ -269,6 +269,7 @@ export const SENT_AGAIN = {
   "threads.choose": "same",
   "threads.compact": "same",
   "threads.content": "read",
+  "threads.decideFailover": "gone",
   "threads.edit": "once",
   "threads.endCall": "gone",
   "threads.events": "stream",
