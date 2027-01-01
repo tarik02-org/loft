@@ -107,6 +107,15 @@ export const PROJECT_KEY = "[A-Z][A-Z0-9_]+";
 export const AccountId = Schema.String.pipe(Schema.brand("AccountId"));
 export type AccountId = typeof AccountId.Type;
 
+/** How watched pull requests are refreshed on an account. */
+export const PullUpdates = Schema.Struct({
+  watching: Schema.Int,
+  streams: Schema.Int,
+  retryAt: Schema.optionalKey(Schema.Finite),
+  canRetry: Schema.Boolean,
+});
+export type PullUpdates = typeof PullUpdates.Type;
+
 export const Person = Schema.Struct({
   login: Schema.String,
   name: Schema.NullOr(Schema.String),

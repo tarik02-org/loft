@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import type * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
+import type { ForgeAdapter } from "../src/contract/Adapters.ts";
 import { LinkStore } from "../src/server/LinkStore.ts";
 import { LinkStoreTest } from "../src/server/LinkStoreTest.ts";
 import {
@@ -19,6 +20,7 @@ import {
   FORGE_TOKEN,
   STRANGER,
   aPull,
+  adapter,
   asked as askedOfHost,
   askedAtOnce,
   comment,
@@ -1046,4 +1048,48 @@ it.effect(
       expect((yield* coding.links.ofThread(thread.id)).map(({ glance }) => glance?.state)).toEqual(["merged"]);
       expect(yield* happened).toEqual([["merged"]]);
     }),
+);
+
+it.effect("looks again without advancing the polling clock and stops listening with the watch", () =>
+  Effect.gen(function* () {
+    if (adapter.code === undefined) {
+      return yield* Effect.die("No pull requests");
+    }
+    const signals = new Map<number, Effect.Effect<void>>();
+    const coding = yield* makeCoding(undefined, undefined, {
+      ...adapter,
+      code: {
+        ...adapter.code,
+        listen: ({ number }, _signIn, changed) =>
+          Effect.gen(function* () {
+            signals.set(number, changed);
+            return yield* Effect.never;
+          }).pipe(Effect.ensuring(Effect.sync(() => signals.delete(number)))),
+      },
+    } satisfies ForgeAdapter);
+    const { thread } = yield* coding.working();
+    const pull = "acme/app#91";
+    pulls.set(91, aPull(91));
+    yield* coding.use(thread, "pulls__watch", { pull, note: "Fix it" });
+    yield* TestClock.adjust("1 second");
+
+    const signal = yield* Effect.fromNullishOr(signals.get(91));
+    change(91, { checks: [checkOf("test", "failure")] });
+    yield* signal;
+    yield* TestClock.adjust("1 second");
+    expect(yield* coding.itemsOf(thread)).toMatchObject([
+      { wakes: true, item: { data: { note: "Fix it", news: { happened: ["checks failing"] } } } },
+    ]);
+
+    yield* coding.use(thread, "pulls__stop_watching", { pull });
+    yield* TestClock.adjust("1 second");
+    expect(signals.size).toBe(0);
+
+    yield* coding.use(thread, "pulls__watch", { pull, note: "Again" });
+    yield* TestClock.adjust("1 second");
+    expect(signals.size).toBe(1);
+    coding.revoke(thread.projectId);
+    yield* TestClock.adjust("11 seconds");
+    expect(signals.size).toBe(0);
+  }),
 );

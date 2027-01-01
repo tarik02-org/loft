@@ -69,6 +69,8 @@ export class Accounts extends Context.Service<
     readonly look: (id: AccountId) => Effect.Effect<void>;
     /** Remembers whether the host let us in, and leaves one alone that was asked too much, for as long as it says. */
     readonly ask: Ask<ForgeAdapter>;
+    /** For a stream: signing in is not itself an answer from the host. */
+    readonly signIn: (id: AccountId) => Effect.Effect<Host, ForgeProblem>;
     // The same for what only some hosts have. Others refuse it.
     readonly askIssues: Ask<Issues>;
     readonly askCode: Ask<PullRequests>;

@@ -1,10 +1,11 @@
 import { Exhausted } from "@loft/plugin-coding/contract/Adapters";
-import { ForgeProblem, checkedOf, mergedWith } from "@loft/plugin-coding/contract/Forge";
+import { AccountId, ForgeProblem, checkedOf, mergedWith } from "@loft/plugin-coding/contract/Forge";
 import { commitOn, itemOn } from "@loft/plugin-coding/pages";
 import { pictureOnHost, videoOnHost } from "@loft/plugin-coding/contract/pictures";
 import { answering, reply } from "@loft/plugin-coding/testing/answering";
 import type { Reply } from "@loft/plugin-coding/testing/answering";
 import * as Clock from "effect/Clock";
+import * as TestClock from "effect/testing/TestClock";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
@@ -1884,5 +1885,50 @@ it.live("finds the workflows of a fork that wait for a person, and lets one run"
     expect(asked[0]?.query).toMatchObject({ head_sha: "abc", status: "action_required" });
     yield* adapter.forkRuns.approve(APP, 5);
     expect(asked.at(-1)?.route).toBe(`POST ${REPO}/actions/runs/5/approve`);
+  }),
+);
+
+it.effect("keeps conditional reads after a waitlist refusal and tries again only after the account cooldown", () =>
+  Effect.gen(function* () {
+    const subscription = "POST api.github.com/event-subscriptions";
+    const { asked, http } = answering({
+      answers: {
+        ...answers,
+        [subscription]: reply(403, { message: "Event subscriptions are not enabled for this account" }),
+        [`GET ${REPO}/pulls/12`]: reply(200, pull, { etag: "first" }),
+      },
+      missing: {},
+    });
+    const tags: Array<string | undefined> = [];
+    const { code } = yield* makeAdapter().pipe(
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.tap(http, ({ request }) =>
+          Effect.sync(() => {
+            if (request.url.endsWith("/pulls/12")) {
+              tags.push(request.headers["if-none-match"]);
+            }
+          }),
+        ),
+      ),
+    );
+    const watch = (number: number) =>
+      code
+        .listen(
+          { accountId: AccountId.make("one"), repository: APP.repository, number, kind: "pull" },
+          Effect.succeed(HOST),
+          Effect.die("No events expected"),
+          Effect.void,
+        )
+        .pipe(Effect.forkScoped);
+    yield* code.pull({ ...APP, number: 12 }, { isLook: true });
+    yield* watch(12);
+    yield* watch(13);
+    yield* TestClock.adjust("1 minute");
+    yield* code.pull({ ...APP, number: 12 }, { isLook: true });
+    expect(tags).toEqual([undefined, "first"]);
+    expect(asked.filter(({ route }) => route === subscription)).toHaveLength(1);
+    yield* TestClock.adjust("1 hour");
+    expect(asked.filter(({ route }) => route === subscription)).toHaveLength(2);
   }),
 );
