@@ -107,7 +107,7 @@ it("goes from the list to one skill and back, with all that is ticked in either"
   expect(title()).toBe("tides/skills");
   app.server.refuse(
     "skills.choose",
-    new Rejected({ reason: "Invalid", detail: "notes was changed meanwhile. Look again." }),
+    new Rejected({ reason: { _tag: "Invalid" }, detail: "notes was changed meanwhile. Look again." }),
     () => true,
   );
   await press("Update 1");

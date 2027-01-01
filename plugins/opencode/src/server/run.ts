@@ -116,14 +116,14 @@ export const makeOpenRun = Effect.fnUntraced(function* ({
     const server = yield* servers.of(place);
     const directory = directoryOf(server.folder, session);
 
-    yield* printed(place, ["mkdir", "-p", directory]).pipe(Effect.mapError(away));
+    yield* printed(place, ["mkdir", "-p", directory]).pipe(Effect.catchTag("EnvironmentUnavailable", away));
     const { hasListed, change, current, answerLate } = yield* makeHarnessTools({
       program: NAME,
       environment: place.environment,
       directory,
       tools: listed,
       call,
-    }).pipe(Effect.provideService(Environments, environments), Effect.mapError(away));
+    }).pipe(Effect.provideService(Environments, environments), Effect.catchTag("EnvironmentUnavailable", away));
 
     const textOf = (settings: SessionSettings) =>
       `${configOf(directory, settings, { description: "", times })}\n${told(settings)}`;
@@ -135,8 +135,9 @@ export const makeOpenRun = Effect.fnUntraced(function* ({
     const equipped = Effect.fnUntraced(function* (settings: SessionSettings) {
       const description = `Loft ${Hash.string(textOf(settings))}`;
       const config = configOf(directory, settings, { description, times });
-      const { exitCode, troubles } = yield* Effect.mapError(
+      const { exitCode, troubles } = yield* Effect.catchTag(
         printed(place, configure(directory, config), {}, told(settings)),
+        "EnvironmentUnavailable",
         away,
       );
       if (exitCode !== 0) {

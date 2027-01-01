@@ -11,7 +11,8 @@ type AgeValue = Extract<CredentialValue, { readonly _tag: "Age" }>;
 /** This key does not open it, or it is damaged. */
 export class NotOpened extends Schema.TaggedError<NotOpened>()("NotOpened", { message: Schema.String }) {}
 
-const refused = (why: string) => new Rejected({ reason: "Invalid", detail: `This key can't be used: ${why}` });
+const refused = (why: string) =>
+  new Rejected({ reason: { _tag: "Invalid" }, detail: `This key can't be used: ${why}` });
 
 const valueFrom = Effect.fnUntraced(function* (identity: string) {
   const recipient = yield* Effect.tryPromise({

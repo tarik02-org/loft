@@ -49,7 +49,7 @@ export const makeBranching = Effect.gen(function* () {
     }
     const last = position ?? (yield* history.itemsAround(thread.id, Number.MAX_SAFE_INTEGER, 1)).at(-1)?.position;
     if (last === undefined) {
-      return yield* new Rejected({ reason: "Invalid", detail: "Nothing was said here yet." });
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "Nothing was said here yet." });
     }
     const isOpen = spoken !== undefined && spoken.results < spoken.calls && thread.state === "running";
     if (!isOpen) {
@@ -59,14 +59,14 @@ export const makeBranching = Effect.gen(function* () {
       return spoken.before;
     }
     return yield* new Rejected({
-      reason: "InUse",
+      reason: { _tag: "InUse" },
       detail: "The agent still works on what it began there. Wait for it, or fork from something before.",
     });
   });
 
   const mustRest = Effect.fnUntraced(function* (id: Thread.ThreadId) {
     if ((yield* Effect.orDie(meta(id))).state === "running") {
-      return yield* new Rejected({ reason: "InUse", detail: "The agent is still at work. Stop it first." });
+      return yield* new Rejected({ reason: { _tag: "InUse" }, detail: "The agent is still at work. Stop it first." });
     }
     return undefined;
   });
@@ -114,7 +114,7 @@ export const makeBranching = Effect.gen(function* () {
           if (engine === undefined || (yield* engines.find(engine)) === undefined) {
             // The new version would be empty until somebody found out why.
             return yield* new Rejected({
-              reason: "TurnedOff",
+              reason: { _tag: "TurnedOff" },
               detail: `Nothing that runs agents offers ${thread.model} now. Choose another model.`,
             });
           }

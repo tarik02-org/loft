@@ -30,14 +30,17 @@ export const client = Effect.runSync(
   }).pipe(Effect.provide(FetchHttpClient.layer)),
 );
 
-const isLost = (error: unknown): error is HttpClientError.HttpClientError =>
-  HttpClientError.isHttpClientError(error) && error.reason._tag === "TransportError";
-
 /** As `orAway`, for what needs the cookie. */
-export const orUnread = <A, E>(effect: Effect.Effect<A, E>) =>
+export const orUnread = <A, E>(effect: Effect.Effect<A, E | HttpClientError.HttpClientError>) =>
   effect.pipe(
     Effect.tapError((error) => (Schema.isSchemaError(error) ? Effect.sync(tellUnread) : Effect.void)),
-    Effect.catchIf(isLost, (cause) => Effect.fail(new ServerAway({ cause }))),
+    Effect.catchTag("HttpClientError", (cause) =>
+      Effect.fail(
+        HttpClientError.isHttpClientError(cause) && cause.reason._tag === "TransportError"
+          ? new ServerAway({ cause })
+          : cause,
+      ),
+    ),
   );
 export const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(orUnread(effect));
 

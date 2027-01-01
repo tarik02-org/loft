@@ -601,7 +601,7 @@ it.effect("refuses to pass checks to a waiting script after its account is turne
     yield* coding.equip(thread.projectId);
     change(32, { checks: [checkOf("test", "failure")], commit: "private" });
     yield* coding.links.look(ref);
-    expect(yield* Fiber.join(waiting)).toMatchObject({ _tag: "Failure", failure: { reason: "Refused" } });
+    expect(yield* Fiber.join(waiting)).toMatchObject({ _tag: "Failure", failure: { reason: { _tag: "Refused" } } });
   }),
 );
 
@@ -1126,7 +1126,7 @@ it.effect("merges a draft only once it is told to make it ready, and none that h
   Effect.gen(function* () {
     const { coding, ref } = yield* watching(82, { state: "draft", commit: "two" });
     const moved = yield* Effect.flip(coding.links.merge(ref, { commit: "one", isReady: true }));
-    expect(moved.reason).toBe("Changed");
+    expect(moved.reason._tag).toBe("Changed");
     expect([pulls.get(82)?.state, merged]).toEqual(["draft", []]);
     expect(yield* coding.links.merge(ref, { commit: "two", isReady: true })).toBe("merged");
     expect(merged).toEqual([{ number: 82, method: "squash" }]);
@@ -1140,7 +1140,7 @@ it.effect(
       const { coding, thread, ref, happened } = yield* watching(83, { commit: "two" });
       const updated = (commit: string) =>
         coding.links.act(ref, (code, at) => code.updateBranch(at, { way: "merge", commit }));
-      expect((yield* Effect.flip(updated("one"))).reason).toBe("Changed");
+      expect((yield* Effect.flip(updated("one"))).reason._tag).toBe("Changed");
       expect(pulls.get(83)?.commit).toBe("two");
       yield* updated("two");
       expect(pulls.get(83)?.commit).toBe("two+main");
@@ -1213,7 +1213,7 @@ it.effect("ends a pending wait when Settings stops refreshes for its account", (
     yield* TestClock.adjust("10 seconds");
     expect(signals.size).toBe(0);
     expect(waiting.pollUnsafe()).toBeDefined();
-    expect(yield* Fiber.join(waiting)).toMatchObject({ _tag: "Failure", failure: { reason: "Refused" } });
+    expect(yield* Fiber.join(waiting)).toMatchObject({ _tag: "Failure", failure: { reason: { _tag: "Refused" } } });
   }),
 );
 

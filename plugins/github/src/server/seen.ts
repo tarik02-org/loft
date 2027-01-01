@@ -53,7 +53,7 @@ export const markSeen = Effect.fn("GitHub.markSeen")(function* (
 ) {
   const pullRequestId = yield* readId(askedOf(at));
   if (pullRequestId === null) {
-    return yield* new ForgeProblem({ reason: "Missing", detail: "GitHub has no such pull request" });
+    return yield* new ForgeProblem({ reason: { _tag: "Missing" }, detail: "GitHub has no such pull request" });
   }
   yield* (isSeen ? mark : unmark)({ pullRequestId, path });
   return undefined;

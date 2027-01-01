@@ -113,11 +113,11 @@ export const makeGivenCredentials = Effect.fn("makeGivenCredentials")(function* 
     }
     return yield* credential.projectId === undefined
       ? new Rejected({
-          reason: "OutsideZone",
+          reason: { _tag: "OutsideZone" },
           detail: `${credentialNameOf(ref)} isn't available in this thread's zone. You can change its zones in the keychain.`,
         })
       : new Rejected({
-          reason: "OutsideZone",
+          reason: { _tag: "OutsideZone" },
           detail: `${plainNameOf(ref)} belongs to another project, and this thread isn't in that. You can move it in the keychain.`,
         });
   });
@@ -126,7 +126,7 @@ export const makeGivenCredentials = Effect.fn("makeGivenCredentials")(function* 
     const said = heardIn(credentialChain(ref), yield* projects.saidIn(projectId));
     return said?.word === "never"
       ? yield* new Rejected({
-          reason: "TurnedOff",
+          reason: { _tag: "TurnedOff" },
           detail: `The policy “${said.by.name}” doesn't let agents use ${credentialNameOf(ref)} here. You can change it in Settings, under Permissions.`,
         })
       : undefined;

@@ -50,18 +50,22 @@ describe("what ssh says of a host's key", () => {
     ],
   ])("%s", (_who, said, reason) => {
     expect(reasonOfSsh(said)).toBe(reason);
-    expect(unconnected(far)(notStarted(said))).toMatchObject({ reason, detail: said, environment: "box" });
+    expect(unconnected(far)(notStarted(said))).toMatchObject({
+      reason: { _tag: reason },
+      detail: said,
+      environment: "box",
+    });
   });
 
   it("is known by its error where there is one", () => {
-    expect(unconnected(far)(new HostKeyChangedError("in other words")).reason).toBe("ChangedHostKey");
-    expect(unconnected(far)(new HostKeyUnknownError("in other words")).reason).toBe("UnknownHostKey");
+    expect(unconnected(far)(new HostKeyChangedError("in other words")).reason._tag).toBe("ChangedHostKey");
+    expect(unconnected(far)(new HostKeyUnknownError("in other words")).reason._tag).toBe("UnknownHostKey");
   });
 
   it("is not read out of what something else says", () => {
     const said = "The host key of far.example.com is not trusted yet";
-    expect(unconnected(here)(notStarted(said)).reason).toBe("Unreachable");
-    expect(unconnected(far)(new RemoteError({ code: "EIO", message: said })).reason).toBe("Unreachable");
+    expect(unconnected(here)(notStarted(said)).reason._tag).toBe("Unreachable");
+    expect(unconnected(far)(new RemoteError({ code: "EIO", message: said })).reason._tag).toBe("Unreachable");
   });
 });
 
@@ -74,6 +78,7 @@ const encodeUnavailable = Schema.encodeSync(EnvironmentUnavailable);
 it("has what it came of for the log, and not for the app", () => {
   const failure = unconnected(far)(notStarted("ssh is not there"));
   expect(ErrorText.causesOf(failure).map(({ name }) => name)).toEqual(["EnvironmentUnavailable", "RemoteError"]);
+  expect(JSON.stringify(failure)).not.toContain('"cause"');
   expect(encodeUnavailable(failure)).toEqual({
     _tag: "EnvironmentUnavailable",
     environment: "box",

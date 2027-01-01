@@ -151,7 +151,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         const late = yield* Effect.flip(answer(open, chose("SQLite")));
         const result = resultOf(items);
         expect(end).toEqual({ _tag: "Withdrawn", by: "agent" });
-        expect(late).toMatchObject({ _tag: "Rejected", reason: "Answered" });
+        expect(late).toMatchObject({ _tag: "Rejected", reason: { _tag: "Answered" } });
         expect(result?.text).toContain("is stopped");
       }),
     ),

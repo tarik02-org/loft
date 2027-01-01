@@ -36,7 +36,7 @@ export const valueOf = (ref: CredentialRef, value: NewValue): Effect.Effect<Cred
     case "Ssh": {
       const key = importKey(value.privateKey, ref);
       return key instanceof Error
-        ? Effect.fail(new Rejected({ reason: "Invalid", detail: `This key can't be used: ${key.message}` }))
+        ? Effect.fail(new Rejected({ reason: { _tag: "Invalid" }, detail: `This key can't be used: ${key.message}` }))
         : Effect.succeed(key);
     }
     case "Gpg":

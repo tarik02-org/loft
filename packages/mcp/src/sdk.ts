@@ -31,14 +31,14 @@ const ofSdk = (error: SdkError): McpError => {
   const detail = describe(error);
   switch (error.code) {
     case SdkErrorCode.RequestTimeout:
-      return new McpUnreachable({ reason: "Timeout", detail });
+      return new McpUnreachable({ reason: { _tag: "Timeout" }, detail });
     case SdkErrorCode.NotConnected:
     case SdkErrorCode.AlreadyConnected:
     case SdkErrorCode.NotInitialized:
     case SdkErrorCode.ConnectionClosed:
     case SdkErrorCode.SendFailed:
     case SdkErrorCode.EraNegotiationFailed:
-      return new McpUnreachable({ reason: "Closed", detail });
+      return new McpUnreachable({ reason: { _tag: "Closed" }, detail });
     case SdkErrorCode.CapabilityNotSupported:
     case SdkErrorCode.MethodNotSupportedByProtocolVersion:
       return new McpUnsupported({ detail });
@@ -49,7 +49,7 @@ const ofSdk = (error: SdkError): McpError => {
     case SdkErrorCode.ClientHttpNotImplemented:
     case SdkErrorCode.ClientHttpFailedToOpenStream:
     case SdkErrorCode.ClientHttpFailedToTerminateSession:
-      return new McpUnreachable({ reason: "Http", detail });
+      return new McpUnreachable({ reason: { _tag: "Http" }, detail });
     case SdkErrorCode.InvalidResult:
     case SdkErrorCode.UnsupportedResultType:
     case SdkErrorCode.InputRequiredRoundsExceeded:
@@ -76,7 +76,7 @@ const carriedIn = (error: unknown): McpError | undefined => {
 /** What `fetch` throws for a connection that failed says why only in its cause. */
 const networkFailure = (error: Error): McpError =>
   new McpUnreachable({
-    reason: "Network",
+    reason: { _tag: "Network" },
     detail: error.cause instanceof Error ? describe(error.cause) : describe(error),
   });
 
@@ -94,7 +94,7 @@ export const mcpErrorOf = (error: unknown): McpError => {
   if (error instanceof SdkHttpError) {
     return error.status === 401 || error.status === 403
       ? ofSdk(error)
-      : new McpUnreachable({ reason: "Http", detail: `HTTP ${error.status}` });
+      : new McpUnreachable({ reason: { _tag: "Http" }, detail: `HTTP ${error.status}` });
   }
   if (error instanceof SdkError) {
     return error.code === SdkErrorCode.EraNegotiationFailed && error.cause instanceof Error
@@ -106,7 +106,7 @@ export const mcpErrorOf = (error: unknown): McpError => {
   }
   // The SDK has a code for this too, but throws a plain error when a request finds the connection closed.
   if (error instanceof Error && error.message === "Not connected") {
-    return new McpUnreachable({ reason: "Closed", detail: "the connection is closed" });
+    return new McpUnreachable({ reason: { _tag: "Closed" }, detail: "the connection is closed" });
   }
   return new McpProtocolBroken({ reason: "Invalid", detail: describe(error) });
 };
@@ -134,7 +134,11 @@ const aborted = (signal: AbortSignal) =>
 export const toSdk =
   <R>(services: Context.Context<R>) =>
   <A>(effect: Effect.Effect<A, McpError, R>, signal?: AbortSignal | null): Promise<A> => {
-    const carrying = Effect.mapError(effect, (error) => new Carried({ error }));
+    const carrying = Effect.catchTag(
+      effect,
+      ["McpUnreachable", "McpSignInNeeded", "McpProtocolBroken", "McpRefused", "McpUnsupported", "McpStoreFailed"],
+      (error) => Effect.fail(new Carried({ error })),
+    );
     return Effect.runPromiseWith(services)(
       signal instanceof AbortSignal ? Effect.raceFirst(carrying, aborted(signal)) : carrying,
     );

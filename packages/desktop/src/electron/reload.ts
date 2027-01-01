@@ -5,6 +5,7 @@ import { explainedBy } from "../explanation.ts";
 
 /** Loads an address. If it does not come, `did-fail-load` tells why. */
 export const load = (contents: WebContents, address: string) =>
+  // BOUNDARY: The window handles failed navigation through did-fail-load.
   Effect.ignore(Effect.tryPromise(() => contents.loadURL(address)));
 
 /** Loads the page of a window again, also one that has died, or that an explanation is there for. */

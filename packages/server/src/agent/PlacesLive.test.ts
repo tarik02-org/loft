@@ -90,7 +90,11 @@ const look = ({ begin, isAway = false }: World) =>
             gives: () => Effect.succeed([]),
             use: () =>
               isAway
-                ? new EnvironmentUnavailable({ environment: "nimbus", reason: "Unreachable", detail: "nobody answers" })
+                ? new EnvironmentUnavailable({
+                    environment: "nimbus",
+                    reason: { _tag: "Unreachable" },
+                    detail: "nobody answers",
+                  })
                 : Effect.void,
           }),
           Layer.mock(EnvironmentFiles, {

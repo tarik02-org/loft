@@ -54,8 +54,8 @@ it.live("has none on its own machine, and runs nothing in one from before, unles
     yield* loft["environments.remove"]({ environmentId });
 
     expect(before).toEqual([]);
-    expect(refused).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
-    expect(looked).toMatchObject({ _tag: "EnvironmentUnavailable", reason: "TurnedOff" });
+    expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
+    expect(looked).toMatchObject({ _tag: "EnvironmentUnavailable", reason: { _tag: "TurnedOff" } });
     expect(hasRun).toBe(false);
     expect(listed).toMatchObject([{ name: "old", isTurnedOff: true }]);
     expect(yield* loft["environments.list"]()).toEqual([]);
@@ -96,7 +96,7 @@ it.live("has one on its own machine where it is deployed so, which can be change
     expect(made).not.toHaveProperty("isTurnedOff");
     expect(others).toEqual([]);
     for (const error of [second, moved, kept]) {
-      expect(error).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+      expect(error).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
     }
     expect(looked.home).not.toBe("");
     expect(after).toEqual([{ ...LOCAL, id: environmentId, name: "here", folder: "/tmp" }]);

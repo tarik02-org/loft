@@ -1,6 +1,5 @@
 import { LocalServerAnswer } from "@loft/domain/LocalServer";
 import * as ErrorText from "@loft/utils/ErrorText";
-import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -28,8 +27,8 @@ export const makeServerProgram = Effect.fn("makeServerProgram")(function* () {
     ask: (args) =>
       spawner.spawn(ChildProcess.make(program, ["service", ...args])).pipe(
         decode,
-        Stream.catchCause((cause) =>
-          Stream.succeed<LocalServerAnswer>({ type: "problem", words: ErrorText.of(Cause.squash(cause)) }),
+        Stream.catchTag(["PlatformError", "SchemaError"], (error) =>
+          Stream.succeed<LocalServerAnswer>({ type: "problem", words: ErrorText.of(error) }),
         ),
       ),
   });

@@ -44,10 +44,10 @@ export const makeAccesses = Effect.fn("makeAccesses")(function* () {
     claimName: Effect.fn("accesses.claimName")(function* (said: string) {
       const name = said.trim().replaceAll(/\s+/g, " ");
       if (name === "") {
-        return yield* new Rejected({ reason: "Invalid", detail: "Enter a name" });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "Enter a name" });
       }
       if (withoutHidden(name) !== name) {
-        return yield* new Rejected({ reason: "Invalid", detail: "The name contains hidden characters" });
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The name contains hidden characters" });
       }
       // Of two that ask at once the second one finds it taken.
       yield* sql`SELECT pg_advisory_xact_lock(hashtext('loft: names of accesses'))`;
@@ -55,7 +55,7 @@ export const makeAccesses = Effect.fn("makeAccesses")(function* () {
         (yield* sql`SELECT 1 FROM ${all} WHERE lower(regexp_replace(btrim(name), '\\s+', ' ', 'g')) = lower(${name})`)
           .length > 0
       ) {
-        return yield* new Rejected({ reason: "NameTaken", detail: "This name is taken" });
+        return yield* new Rejected({ reason: { _tag: "NameTaken" }, detail: "This name is taken" });
       }
       return name;
     }),

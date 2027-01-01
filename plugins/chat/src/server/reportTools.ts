@@ -73,8 +73,16 @@ export const reportTools = Tools.addMade(
             action: REPORT,
             of: Effect.fnUntraced(function* ({ messages, summary, title }) {
               const { threadId } = yield* Caller;
-              const { projectId } = yield* Effect.mapError(reporting.find(threadId, messages), toFailure);
-              const isAlways = yield* Effect.mapError(work.asksForReports(projectId), toFailure);
+              const { projectId } = yield* Effect.catchTag(
+                reporting.find(threadId, messages),
+                ["NotFound", "Rejected"],
+                toFailure,
+              );
+              const isAlways = yield* Effect.catchTag(
+                work.asksForReports(projectId),
+                ["NotFound", "Rejected"],
+                toFailure,
+              );
               const name = (yield* projects.list).find(({ id }) => id === projectId)?.name;
               return name === undefined
                 ? yield* Tool.failed("The project for reports is gone.")
@@ -90,7 +98,11 @@ export const reportTools = Tools.addMade(
           },
           run: Effect.fnUntraced(function* ({ messages, summary, title }) {
             const { threadId } = yield* Caller;
-            const sent = yield* Effect.mapError(reporting.report({ threadId, messages, summary, title }), toFailure);
+            const sent = yield* Effect.catchTag(
+              reporting.report({ threadId, messages, summary, title }),
+              ["ChatError", "NotFound", "Rejected"],
+              toFailure,
+            );
             switch (sent._tag) {
               case "There":
                 return "It is handed on. Say so to the people there in a sentence, and promise nothing. You are told what becomes of it.";
@@ -128,7 +140,7 @@ export const reportTools = Tools.addMade(
             if (at === undefined) {
               return yield* NOBODY;
             }
-            yield* Effect.mapError(reporting.answer(at, text, callId), toFailure);
+            yield* Effect.catchTag(reporting.answer(at, text, callId), ["NotFound", "Rejected"], toFailure);
             return "The agent of that chat tells them.";
           }),
         }),

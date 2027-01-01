@@ -192,7 +192,7 @@ export const keepFiles = Effect.fn("keepFiles")(function* (root: string) {
         ),
       );
     }).pipe(
-      // A full disk, or a folder that cannot be written: it is an update that such pages miss, and nothing else.
+      // BOUNDARY: Report any failure of the copy fiber without blocking startup on assets for older pages.
       Effect.catchCause((cause) =>
         Effect.logWarning(
           "Pages that are open now may lack parts after an update: their files could not be kept",

@@ -112,7 +112,7 @@ export const makeOpenComputers = Effect.fn("makeOpenComputers")(function* (
   // Whichever server was asked for it, the database tells all of them.
   yield* (yield* Changes).topics.pipe(
     Stream.filter((news) => news.some((one) => (typeof one === "string" ? one : one.topic) === "computers")),
-    // The next one is heard too, whatever became of this. After a while without the database, all topics are told.
+    // BOUNDARY: A failed refresh must not stop the listener from revoking access on later changes.
     Stream.runForEach(() => Effect.ignoreCause(Effect.andThen(dismiss, offerAll), { log: true })),
     Effect.forkIn(own),
   );

@@ -239,7 +239,9 @@ it("leaves a terminal at work and a file that is not saved, and says so once", a
   app.server.answer("terminals.shells", () => shells);
   app.server.answer("terminals.atWork", ({ terminalId }) => {
     if (terminalId === "Nobody knows") {
-      throw new Refused(new EnvironmentUnavailable({ environment: "box", reason: "Unreachable", detail: "no route" }));
+      throw new Refused(
+        new EnvironmentUnavailable({ environment: "box", reason: { _tag: "Unreachable" }, detail: "no route" }),
+      );
     }
     return terminalId === "At work";
   });

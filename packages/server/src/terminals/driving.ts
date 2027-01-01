@@ -76,6 +76,7 @@ const open = Effect.fnUntraced(function* <E>(screens: Screens, { output, write, 
       }),
     ),
     Effect.tapCause((cause) => Effect.andThen(Deferred.failCause(isCaughtUp, cause), Deferred.failCause(over, cause))),
+    // BOUNDARY: Both waiters already receive the full cause above; this reader has no other caller.
     Effect.ignoreCause,
     Effect.forkScoped,
   );

@@ -146,8 +146,9 @@ export const makeHandingOn = Effect.fn("makeHandingOn")(function* ({
   return {
     /** What would go along, for the person who is asked about it. It fails where that could not be. */
     look: Effect.fnUntraced(function* ({ forward = [], files = [] }: Given, call: Asker) {
-      const handed = yield* Effect.mapError(
+      const handed = yield* Effect.catchTag(
         forwards.look(yield* allPlacesOf(forward, call), yield* readable.told(call)),
+        "NotFound",
         Tool.toFailure,
       );
       const own = yield* Effect.forEach(files, nameOf);
@@ -158,8 +159,9 @@ export const makeHandingOn = Effect.fn("makeHandingOn")(function* ({
       if (forward.length + files.length === 0) {
         return undefined;
       }
-      const handed = yield* Effect.mapError(
+      const handed = yield* Effect.catchTag(
         forwards.gather(yield* allPlacesOf(forward, call), yield* readable.told(call)),
+        ["NotFound", "Rejected"],
         Tool.toFailure,
       );
       const own = yield* Effect.forEach(files, copied);
@@ -167,11 +169,12 @@ export const makeHandingOn = Effect.fn("makeHandingOn")(function* ({
     }),
     /** Has the files stay in the agent's own project, where they are shown and handed on later. */
     keep: (handed: HandedOn | undefined) =>
-      Effect.mapError(
+      Effect.catchTag(
         attachments.claim(
           (handed?.attachments ?? []).map(({ id }) => id),
           projectId,
         ),
+        "NotFound",
         Tool.toFailure,
       ),
     /**

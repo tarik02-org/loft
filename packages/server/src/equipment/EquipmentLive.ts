@@ -86,14 +86,14 @@ export const makeEquipment = Effect.fn("makeEquipment")(function* () {
       }
       if (!instance.canRename || !isInstanceRef(wanted)) {
         return yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: instance.canRename
             ? "A name has letters, digits, dots, dashes and underscores, and begins with a letter or a digit"
             : `${ref} gets no other name here`,
         });
       }
       if (all.some((one) => one.ref === wanted)) {
-        return yield* new Rejected({ reason: "NameTaken", detail: `${wanted} already exists` });
+        return yield* new Rejected({ reason: { _tag: "NameTaken" }, detail: `${wanted} already exists` });
       }
       yield* Effect.andThen(instances.rename(instance, name.trim()), names.rename(ref, wanted)).pipe(
         atomically,

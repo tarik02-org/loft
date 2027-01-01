@@ -166,7 +166,7 @@ export function ReviewPanel({ pull, onDone }: ReviewPanelProps) {
       )}
       {send.error !== null && (
         <p role="alert" className="text-error-foreground">
-          {isForgeProblem(send.error) && send.error.reason === "Changed"
+          {isForgeProblem(send.error) && send.error.reason._tag === "Changed"
             ? "There are new commits, which you see now. Nothing was sent: look at them, and send it again."
             : send.error.message}
         </p>

@@ -20,7 +20,7 @@ export const makeServerPlaces = Effect.fn("makeServerPlaces")(function* (
 
   const of = Effect.fnUntraced(function* ({ at }: Pick<McpServer, "at">) {
     const id = environmentOf(at);
-    return id === undefined ? undefined : yield* Effect.mapError(catalog.environment(id), Tool.toFailure);
+    return id === undefined ? undefined : yield* Effect.catchTag(catalog.environment(id), "NotFound", Tool.toFailure);
   });
 
   return {
@@ -38,7 +38,7 @@ export const makeServerPlaces = Effect.fn("makeServerPlaces")(function* (
       const environment = yield* of(server);
       if (environment !== undefined) {
         const waits = yield* Tool.CallWaits;
-        yield* Effect.mapError(waits(machines.use(environment)), Tool.toFailure);
+        yield* Effect.catchTag(waits(machines.use(environment)), "EnvironmentUnavailable", Tool.toFailure);
       }
     }),
     /** Where commands of the thread begin there. */

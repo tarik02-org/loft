@@ -22,7 +22,7 @@ const UNLESS = {
 /** Fails while GitHub takes no more of this. Asked all the same, it would refuse, and the account rest with all else. */
 export const unlessSpent = (quota: Quota, { token }: Pick<RepositoryAt, "token">, what: keyof typeof UNLESS) =>
   Effect.flatMap(quota.isSpent(what, token), (isSpent) =>
-    isSpent ? Effect.fail(new ForgeProblem({ reason: "Unavailable", detail: UNLESS[what] })) : Effect.void,
+    isSpent ? Effect.fail(new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: UNLESS[what] })) : Effect.void,
   );
 
 /** GitHub takes 30 searches in a minute, and counts them by themselves. */
@@ -158,7 +158,10 @@ export const findAll = Effect.fn("GitHub.findAll")(function* (quota: Quota, host
     });
     // It has a time for each search, and answers with what it has found by then.
     return found.incomplete_results
-      ? yield* new ForgeProblem({ reason: "Unavailable", detail: "GitHub did not get through all of this search." })
+      ? yield* new ForgeProblem({
+          reason: { _tag: "Unavailable" },
+          detail: "GitHub did not get through all of this search.",
+        })
       : found;
   });
   const { total_count: total, items } = yield* pageOf(1);

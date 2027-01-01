@@ -9,7 +9,7 @@ import { CredentialUses } from "./CredentialUses.ts";
 import type { Use } from "./CredentialUses.ts";
 import { isTellable, secretOf } from "./value.ts";
 
-const unavailable = (detail: string) => new Rejected({ reason: "Unavailable", detail });
+const unavailable = (detail: string) => new Rejected({ reason: { _tag: "Unavailable" }, detail });
 
 /** Puts the token of a credential to requests, for what the server asks by itself. */
 export const makeTokenHeader = Effect.fn("makeTokenHeader")(function* (use: Use) {

@@ -96,7 +96,7 @@ it("leaves an edit that the server refuses in its field, and says why", async ()
   await editSecond("edit-refused", "");
   app.server.refuse(
     "threads.edit",
-    new Rejected({ reason: "Unavailable", detail: "The model is gone" }),
+    new Rejected({ reason: { _tag: "Unavailable" }, detail: "The model is gone" }),
     of("edit-refused"),
   );
   app.send();

@@ -11,7 +11,7 @@ import { problemOfMemory } from "./problems.ts";
 /** Whether two states say the same: the count of changes is no part of that, nor is a pin, which is no change. */
 export const saysTheSame = Schema.toEquivalence(MemoryState.mapFields(Struct.omit(["version", "isPinned"])));
 
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 /** The memories a change is about, which are there already. */
 export const idsIn = (change: MemoryChange): ReadonlyArray<MemoryId> => {

@@ -25,9 +25,12 @@ const refused = (status: number) => Effect.flip(pictureOf(SESSION, 1)).pipe(answ
 
 it.effect("tells a tab that is gone from one that nobody may see, and from a browser that is not well", () =>
   Effect.gen(function* () {
-    expect(yield* refused(404)).toMatchObject({ reason: "Missing", detail: "The browser answered 404: No such tab" });
-    expect(yield* refused(403)).toMatchObject({ reason: "Forbidden" });
-    expect(yield* refused(502)).toMatchObject({ reason: "Unavailable" });
+    expect(yield* refused(404)).toMatchObject({
+      reason: { _tag: "Missing" },
+      detail: "The browser answered 404: No such tab",
+    });
+    expect(yield* refused(403)).toMatchObject({ reason: { _tag: "Forbidden" } });
+    expect(yield* refused(502)).toMatchObject({ reason: { _tag: "Unavailable" } });
   }),
 );
 
@@ -42,7 +45,7 @@ it.effect("fails when the browser refuses to keep a tab open", () =>
   Effect.gen(function* () {
     yield* keepOpen(SESSION, 1).pipe(answering(204));
     expect(yield* Effect.flip(keepOpen(SESSION, 1)).pipe(answering(502))).toMatchObject({
-      reason: "Unavailable",
+      reason: { _tag: "Unavailable" },
       detail: "The browser answered 502: No such tab",
     });
   }),

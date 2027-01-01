@@ -254,7 +254,7 @@ it("asks before deleting several projects at once, and restores all of them with
 });
 
 it("has the way back for those that were deleted where one of several was refused", async () => {
-  const refusal = new Rejected({ reason: "InUse", detail: "Its agents are still at work" });
+  const refusal = new Rejected({ reason: { _tag: "InUse" }, detail: "Its agents are still at work" });
   app.server.refuse("projects.remove", refusal, ({ projectId }) => projectId === "project of lights");
   const before = app.server.asked("projects.restore").length;
   await app.touch("Select");

@@ -124,7 +124,7 @@ export const makeHostServers = Effect.fn("makeHostServers")(function* ({ ready, 
       }
       const { api, folder } = yield* start(place).pipe(
         alone(place),
-        Effect.mapError((error) => (error._tag === "Unreached" ? error : new Unreached({ reason: error.message }))),
+        Effect.catchTag(["EnvironmentUnavailable", "SetupFailed"], ({ message }) => new Unreached({ reason: message })),
       );
       let isLost = false;
       // First here, and so last of all: nothing says any more that Loft is about.

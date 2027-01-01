@@ -8,7 +8,7 @@ import type { AccountHere } from "../contract/Accounts.ts";
 import { Forges } from "./Forges.ts";
 import { abilitiesOf } from "./abilities.ts";
 
-export const refused = (detail: string) => new ForgeProblem({ reason: "Refused", detail });
+export const refused = (detail: string) => new ForgeProblem({ reason: { _tag: "Refused" }, detail });
 
 /** What an agent is told that has no host with what it needs. */
 const NONE: Readonly<Record<Ability, string>> = {

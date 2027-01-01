@@ -2,6 +2,7 @@ import { addressOf } from "@loft/domain/Connection";
 import { CredentialRef } from "@loft/domain/Credential";
 import { ProjectId } from "@loft/domain/Project";
 import * as Plural from "@loft/utils/Plural";
+import { taggedReason } from "@loft/utils/Reason";
 import * as Schema from "effect/Schema";
 
 /** What the keychain knows Aperture as. */
@@ -178,17 +179,17 @@ export type Shot = typeof Shot.Type;
 
 /** What Aperture answered instead. */
 export class ApertureProblem extends Schema.TaggedError<ApertureProblem>()("ApertureProblem", {
-  reason: Schema.Literals([
+  reason: Schema.Union([
     /** The token is not good any more, or was never. */
-    "SignIn",
+    taggedReason("SignIn"),
     /** It may not do that. */
-    "Forbidden",
-    "Missing",
+    taggedReason("Forbidden"),
+    taggedReason("Missing"),
     /** Somebody suspended the session, and it stays so until somebody resumes it. */
-    "Suspended",
+    taggedReason("Suspended"),
     /** What was asked for cannot be done. */
-    "Refused",
-    "Unavailable",
+    taggedReason("Refused"),
+    taggedReason("Unavailable"),
   ]),
   detail: Schema.String,
 }) {

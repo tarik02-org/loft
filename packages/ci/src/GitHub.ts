@@ -148,7 +148,13 @@ export const make = Effect.fn("GitHub.make")(function* () {
   const ask = <A, E extends Error & { readonly _tag: string }>(
     request: string,
     asked: Effect.Effect<A, E, Credentials | HttpClient.HttpClient>,
-  ) => asked.pipe(Retry.none, Effect.provideContext(services), Effect.mapError(failing(request)));
+  ) =>
+    asked.pipe(
+      Retry.none,
+      Effect.provideContext(services),
+      // BOUNDARY: Each generated GitHub endpoint has its own error union; keep its status and cause for retry decisions.
+      Effect.mapError(failing(request)),
+    );
 
   const image = { org: repository.owner, package_type: "container", package_name: repository.name };
 
@@ -169,7 +175,9 @@ export const make = Effect.fn("GitHub.make")(function* () {
     if (found === undefined) {
       return yield* new PackageNotFound({ package: `ghcr.io/${Repository.imageName(repository)}` });
     }
-    return yield* Effect.mapError(decodeVersions(found.flat()), failing(request));
+    return yield* Effect.catchTag(decodeVersions(found.flat()), "SchemaError", (cause) =>
+      Effect.fail(failing(request)(cause)),
+    );
   });
 
   const deletePackageVersion = (id: number) =>
@@ -196,14 +204,15 @@ export const make = Effect.fn("GitHub.make")(function* () {
       HttpClientRequest.setHeader("user-agent", "loft-ci"),
       HttpClientRequest.bodyUint8Array(bytes, "application/octet-stream"),
       HttpClient.filterStatusOk(http).execute,
-      Effect.mapError(
-        (cause) =>
+      Effect.catchTag("HttpClientError", (cause) =>
+        Effect.fail(
           new GitHubError({
             request: `take the file ${name}`,
             status: cause.response?.status,
             description: cause.message,
             cause,
           }),
+        ),
       ),
     );
   /** Tries again where the line broke. GitHub may have kept a part of the file, and then takes no other by that name. */
@@ -228,9 +237,10 @@ export const make = Effect.fn("GitHub.make")(function* () {
     );
     return upload(address, file).pipe(
       Effect.asVoid,
-      Effect.catchIf(
-        (error) => isBrokenOff(error) && tries > 1,
-        () => Effect.andThen(Effect.delay(withoutPart, "10 seconds"), uploadTo(release, address, file, tries - 1)),
+      Effect.catchTag("GitHubError", (error) =>
+        isBrokenOff(error) && tries > 1
+          ? Effect.andThen(Effect.delay(withoutPart, "10 seconds"), uploadTo(release, address, file, tries - 1))
+          : Effect.fail(error),
       ),
     );
   };

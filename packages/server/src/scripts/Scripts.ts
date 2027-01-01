@@ -240,6 +240,7 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
           return yield* Effect.try({
             try: () => ({ value: findApi(tools(), Array.isArray(input) ? input : [input]), isError: false }),
             catch: ErrorText.of,
+            // BOUNDARY: findApi throws untyped JS errors. Its text is the script call’s error result.
           }).pipe(Effect.catch((value) => Effect.succeed({ value, isError: true })));
         }
         const called = findTool(name);

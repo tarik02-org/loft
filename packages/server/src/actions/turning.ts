@@ -13,7 +13,7 @@ import { keyOfSent } from "./sendMessage.ts";
 import { withServerSkills } from "./serverSkills.ts";
 import { readBefore } from "./readBefore.ts";
 
-const isAtWork = (error: NotFound | Rejected) => error._tag === "Rejected" && error.reason === "InUse";
+const isAtWork = (error: NotFound | Rejected) => error._tag === "Rejected" && error.reason._tag === "InUse";
 
 /** Has a thread show another branch, once its agent rests, and stops the subagents that work on what is not shown. */
 const turn = Effect.fnUntraced(function* (

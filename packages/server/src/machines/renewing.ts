@@ -26,7 +26,11 @@ export const makeRenewing = Effect.fn("makeRenewing")(function* ({ stir }: Machi
   const records = yield* MachineRecords;
   const providers = yield* EnvironmentProviders;
   const providerOf = ({ provider }: MachineSpec) =>
-    Effect.mapError(providers.get(provider), ({ detail }) => new Rejected({ reason: "Unavailable", detail }));
+    Effect.catchTag(
+      providers.get(provider),
+      "ProviderError",
+      ({ detail }) => new Rejected({ reason: { _tag: "Unavailable" }, detail }),
+    );
 
   return Effect.fn("Machines.renewing")(function* (
     record: MachineRecord,
@@ -70,7 +74,10 @@ export const makeRenewing = Effect.fn("makeRenewing")(function* ({ stir }: Machi
           { spec: latest, fromTemplate, queued: null, ...(isMade ? {} : AFRESH) };
     });
     if (!isDone) {
-      return yield* new Rejected({ reason: "InUse", detail: `${name} is changing right now. Try again soon` });
+      return yield* new Rejected({
+        reason: { _tag: "InUse" },
+        detail: `${name} is changing right now. Try again soon`,
+      });
     }
     yield* stir;
     return cost;

@@ -30,6 +30,7 @@ export const unwatched = <A, E, R>(
         const sql = yield* SqlClient.SqlClient;
         const done = yield* sql.withTransaction(migration).pipe(
           Effect.as(true),
+          // BOUNDARY: A migration can fail with any E. Only a SQL conflict must retry the whole transaction.
           Effect.catchIf(
             (error) => !(SqlError.isSqlError(error) && isConflict(error)),
             () => Effect.succeed(false),
@@ -63,12 +64,9 @@ const watchAgain = Effect.fnUntraced(function* (triggers: Effect.Success<ReturnT
   yield* Effect.forEach(
     triggers,
     ({ made }) =>
-      sql.withTransaction(sql.unsafe(made)).pipe(
-        Effect.catchIf(
-          (error) => !isConflict(error),
-          () => Effect.void,
-        ),
-      ),
+      sql
+        .withTransaction(sql.unsafe(made))
+        .pipe(Effect.catchTag("SqlError", (error) => (isConflict(error) ? Effect.fail(error) : Effect.void))),
     { discard: true },
   );
 });

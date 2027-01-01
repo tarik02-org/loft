@@ -25,6 +25,7 @@ type Closed = Extract<ProgramWord, { readonly type: "closed" }>;
 type PortWord = Extract<ProgramWord, { readonly type: "opened" | "ended" | "taken" }>;
 
 interface Refused {
+  readonly _tag: "Refused";
   readonly reason: Closed["reason"];
 }
 
@@ -84,7 +85,7 @@ export const makeLinkPorts = ({ say, send }: Speaker) => {
       return;
     }
     const lost = new PortLost({ cause: why });
-    yield* Deferred.fail(one.opened, { reason });
+    yield* Deferred.fail(one.opened, { _tag: "Refused", reason } satisfies Refused);
     yield* Queue.fail(one.came, lost);
     yield* Deferred.fail(one.lost, lost);
   });
@@ -122,7 +123,7 @@ export const makeLinkPorts = ({ say, send }: Speaker) => {
           }
         }),
     );
-    yield* Effect.mapError(Deferred.await(one.opened), refused);
+    yield* Effect.catchTag(Deferred.await(one.opened), "Refused", (error) => Effect.fail(refused(error)));
 
     const write = Effect.fnUntraced(function* (piece: Uint8Array) {
       yield* Effect.raceFirst(one.room.take(piece.length), Deferred.await(one.lost));

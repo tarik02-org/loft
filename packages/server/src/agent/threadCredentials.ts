@@ -148,7 +148,9 @@ export const makeThreadCredentials = Effect.fn("makeThreadCredentials")(function
           if (!isKey(kind)) {
             const value = yield* take(credential, callId, detail, use);
             const now =
-              credential.hasCode === true ? yield* Effect.mapError(places.codeNow(ref), Tool.toFailure) : undefined;
+              credential.hasCode === true
+                ? yield* Effect.catchTag(places.codeNow(ref), ["StoreUnavailable", "PlaceClosed"], Tool.toFailure)
+                : undefined;
             return { name: variable, ref, value, code: now?.code };
           }
           // What it is for is known only as the command runs, and is asked then.

@@ -2,6 +2,7 @@ import { ServiceId, addressOf } from "@loft/domain/Connection";
 import { CredentialRef } from "@loft/domain/Credential";
 import { PLUGIN_ID } from "@loft/domain/limits";
 import * as JsonText from "@loft/utils/JsonText";
+import { taggedReason } from "@loft/utils/Reason";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Schema from "effect/Schema";
 
@@ -263,22 +264,22 @@ export type AsSeen = typeof AsSeen.Type;
 
 /** What a host answered instead. */
 export class ForgeProblem extends Schema.TaggedError<ForgeProblem>()("ForgeProblem", {
-  reason: Schema.Literals([
+  reason: Schema.Union([
     /** The token is not good any more, or was never. */
-    "SignIn",
+    taggedReason("SignIn"),
     /** It may not do that. */
-    "Forbidden",
+    taggedReason("Forbidden"),
     /** Hosts say so too of what one may not see. */
-    "Missing",
+    taggedReason("Missing"),
     /** Too much was asked, and it has to wait. */
-    "Busy",
+    taggedReason("Busy"),
     /** What was asked for cannot be done. */
-    "Refused",
+    taggedReason("Refused"),
     /** It cannot be done yet, as something goes on. */
-    "Early",
+    taggedReason("Early"),
     /** It is another one by now than whoever wanted to change it has seen. */
-    "Changed",
-    "Unavailable",
+    taggedReason("Changed"),
+    taggedReason("Unavailable"),
   ]),
   detail: Schema.String,
   /** How many milliseconds a host that is `Busy` wants to be left alone, if it says so. */
@@ -293,10 +294,11 @@ export const isForgeProblem = Schema.is(ForgeProblem);
 
 /** What hosts answer to one who may not see something, or not do it. */
 export const isAboutAccess = ({ reason }: ForgeProblem): boolean =>
-  reason === "SignIn" || reason === "Forbidden" || reason === "Missing";
+  reason._tag === "SignIn" || reason._tag === "Forbidden" || reason._tag === "Missing";
 
 /** That it is not for this account to see. A token that is not good any more says nothing of that. */
-export const isNotSeen = ({ reason }: ForgeProblem): boolean => reason === "Forbidden" || reason === "Missing";
+export const isNotSeen = ({ reason }: ForgeProblem): boolean =>
+  reason._tag === "Forbidden" || reason._tag === "Missing";
 
 /** `ann on github.com`: the same person may have an account on several hosts, and a host several accounts. */
 export const accountName = ({ person, address }: Pick<Account, "person" | "address">): string =>

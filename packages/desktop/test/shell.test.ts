@@ -53,8 +53,10 @@ const running = (
     kept,
     args,
     pins = {},
+    isMac = false,
     prepare,
   }: {
+    readonly isMac?: boolean;
     readonly kept?: Parameters<typeof writeKept>[0];
     readonly args?: Array<string>;
     /** With which keys servers answer TLS as it starts, and say that they are Loft. */
@@ -70,7 +72,7 @@ const running = (
     if (kept !== undefined) {
       yield* fs.writeFileString(`${folder}/shell.json`, writeKept(kept));
     }
-    const electron = makeElectron({ folder, ...(args === undefined ? {} : { args }) });
+    const electron = makeElectron({ folder, isMac, ...(args === undefined ? {} : { args }) });
     for (const [origin, pin] of Object.entries(pins)) {
       electron.pins.set(origin, pin);
       electron.answers.set(`${origin}/api/health`, Response.json({ status: "ready" }));
@@ -158,18 +160,9 @@ it.live("goes where links lead, and only offers a server that nobody has connect
       )(Effect.sync(() => electron.noted));
       expect(addresses(electron)).toEqual([`${HOME}/projects/one`]);
       const other = AppEvent.LinkOpened({ url: "loft://other.example/" });
-      electron.setMayLeave(false);
       yield* electron.tellApp(other);
-      yield* electron.tellApp(link);
-      yield* waitUntil("the original app still receives links", (noted: ReadonlyArray<string>) =>
-        noted.includes(`${GO} "/projects/one"`),
-      )(Effect.sync(() => electron.noted));
-
-      electron.setMayLeave(true);
-      yield* electron.tellApp(other);
-      yield* shown(electron, ([page]) => page === "loft-shell://pages/");
-      expect(addresses(electron)).toEqual(["loft-shell://pages/"]);
-      expect(electron.osWindowsOpened()).toBe(1);
+      yield* shown(electron, ([, page]) => page === "loft-shell://pages/");
+      expect(addresses(electron)).toEqual([`${HOME}/projects/one`, "loft-shell://pages/"]);
       const look = yield* electron.say("look", "null", from(electron, "loft-shell://pages/"));
       expect(JSON.parse(look)).toMatchObject({ offered: "other.example" });
     }),
@@ -407,8 +400,12 @@ it.live("goes on without a window while notifications are wanted, and comes back
       expect([isOnlyHidden(), electron.tray()]).toEqual([false, undefined]);
       yield* tellAll(electron, []);
       expect(isOnlyHidden()).toBe(true);
+      electron.putAway.add(electron.windows[0]?.window.contents ?? 0);
+      yield* electron.newWindow;
       yield* electron.tray() ?? Effect.void;
       expect(electron.noted.at(-1)).toBe("up");
+      expect(electron.putAway.size).toBe(0);
+      yield* electron.windows[1]?.window.close ?? Effect.void;
       yield* tellAll(electron, null);
       expect([isOnlyHidden(), electron.tray()]).toEqual([false, undefined]);
     }),
@@ -502,9 +499,9 @@ it.live("goes where a notification leads that is pressed, and nowhere that no li
     Effect.gen(function* () {
       yield* tellAll(electron, []);
       yield* tellAll(electron, [noticeOf("one"), noticeOf("bad", { path: "@evil.example/" })]);
-      yield* electron.notifications.get("bad")?.hear(NotificationEvent.Pressed()) ?? Effect.void;
+      yield* electron.notifications.get(`${HOME}/bad`)?.hear(NotificationEvent.Pressed()) ?? Effect.void;
       expect(addresses(electron)).toEqual([HOME]);
-      yield* electron.notifications.get("one")?.hear(NotificationEvent.Pressed()) ?? Effect.void;
+      yield* electron.notifications.get(`${HOME}/one`)?.hear(NotificationEvent.Pressed()) ?? Effect.void;
       expect(addresses(electron)).toEqual([`${HOME}${THREAD}`]);
     }),
   ),
@@ -516,13 +513,14 @@ it.live("tells the app where the system shows no notification", () =>
       const one = noticeOf("trial");
       yield* electron.say(TELL, JSON.stringify({ _tag: "Notify", one }), from(electron, `${HOME}/`));
       yield* (
-        electron.notifications.get("trial")?.hear(NotificationEvent.Refused({ why: "Not allowed" })) ?? Effect.void
+        electron.notifications.get(`${HOME}/trial`)?.hear(NotificationEvent.Refused({ why: "Not allowed" })) ??
+        Effect.void
       );
       expect(electron.noted).toContain(`${REFUSED} "Not allowed"`);
       // Nobody but the app has any shown.
       const stranger = from(electron, "https://evil.example/");
       yield* electron.say(TELL, JSON.stringify({ _tag: "Notify", one: noticeOf("spam") }), stranger);
-      expect(electron.notifications.has("spam")).toBe(false);
+      expect(electron.notifications.has(`${HOME}/spam`)).toBe(false);
     }),
   ),
 );
@@ -567,6 +565,104 @@ it.live("leaves the menus of texts to an app that draws them, and does what was 
       // The page that comes next has to ask again.
       yield* electron.happen(WindowEvent.Began());
       expect(isDrawing()).toBe(false);
+    }),
+  ),
+);
+
+it.live("keeps pickers independent and switches only the window that asked", () =>
+  running({ kept: KNOWN }, (electron) =>
+    Effect.gen(function* () {
+      const first = from(electron, HOME);
+      const page = "loft-shell://pages/";
+      electron.setMayLeave(false);
+      yield* electron.newWindow;
+      const second = from(electron, page);
+      yield* electron.newWindow;
+      const third = from(electron, page);
+      yield* electron.say("forget", JSON.stringify(HOME), second);
+      expect(electron.noted).not.toContain(`forgot ${partitionOf(HOME)}`);
+      expect(addresses(electron)).toEqual([HOME, page, page]);
+
+      const work = Server.make("https://work.example.com");
+      for (const server of [HOME, work]) {
+        electron.answers.set(`${server}/api/health`, Response.json({ status: "ready" }));
+      }
+      yield* electron.say("connect", connecting(work), second);
+      yield* electron.say("connect", connecting(HOME), third);
+      expect(addresses(electron)).toEqual([HOME, `${work}/`, `${HOME}/`]);
+      expect(electron.windows.map(({ options }) => options.partition)).toEqual([
+        partitionOf(HOME),
+        partitionOf(work),
+        partitionOf(HOME),
+      ]);
+      expect(yield* electron.say("look", "null", second)).toBe("refused");
+
+      yield* electron.otherServer(first.contents);
+      expect(addresses(electron)[0]).toBe(HOME);
+      electron.setMayLeave(true);
+      yield* electron.say(TELL, JSON.stringify({ _tag: "SwitchServer", server: work }), first);
+      expect(addresses(electron)).toEqual([`${work}/`, `${work}/`, `${HOME}/`]);
+      yield* electron.otherServer(electron.windows[0]?.window.contents ?? 0);
+      expect(addresses(electron)).toEqual([page, `${work}/`, `${HOME}/`]);
+      yield* electron.windows[1]?.window.close ?? Effect.void;
+      expect(addresses(electron)).toEqual([page, `${HOME}/`]);
+      expect(electron.osWindowsOpened()).toBe(3);
+    }),
+  ),
+);
+
+it.live("reopens on Mac activation after the last window closed", () =>
+  running({ kept: KNOWN, isMac: true }, (electron) =>
+    Effect.gen(function* () {
+      yield* electron.newWindow;
+      expect(addresses(electron)).toHaveLength(2);
+      yield* electron.windows[1]?.window.close ?? Effect.void;
+      yield* electron.windows[0]?.window.close ?? Effect.void;
+      yield* electron.tellApp(AppEvent.Activated());
+      yield* shown(electron, ([address]) => address === HOME);
+      expect(electron.osWindowsOpened()).toBe(3);
+    }),
+  ),
+);
+
+it.live("keeps notifications with the same tag separate across servers", () =>
+  running({ kept: KNOWN }, (electron) =>
+    Effect.gen(function* () {
+      const first = from(electron, HOME);
+      const work = Server.make("https://work.example.com");
+      electron.answers.set(`${work}/api/health`, Response.json({ status: "ready" }));
+      yield* electron.newWindow;
+      yield* electron.say("connect", connecting(work), from(electron, "loft-shell://pages/"));
+      const second = from(electron, work);
+      for (const all of [[], [noticeOf("one")]]) {
+        for (const sender of [first, second]) {
+          yield* electron.say(TELL, JSON.stringify({ _tag: "Told", all }), sender);
+        }
+      }
+      expect(electron.notifications.size).toBe(2);
+      yield* electron.say(TELL, '{"_tag":"Unread","count":2}', first);
+      yield* electron.say(TELL, '{"_tag":"Unread","count":3}', second);
+      expect(electron.noted.at(-1)).toBe("unread 5");
+      yield* electron.windows[0]?.window.close ?? Effect.void;
+      expect(electron.notifications.size).toBe(1);
+      expect(electron.noted.at(-1)).toBe("unread 3");
+      expect(electron.windows[0]?.options.isOnlyHidden?.()).toBe(true);
+    }),
+  ),
+);
+
+it.live("does not silently restart other windows for a new unencrypted server", () =>
+  running({ kept: KNOWN }, (electron) =>
+    Effect.gen(function* () {
+      electron.answers.set(`${NAS}/api/health`, Response.json({ status: "ready" }));
+      yield* electron.newWindow;
+      for (const agree of [false, true]) {
+        electron.setConfirm(agree);
+        electron.setMayLeave(!agree);
+        yield* electron.say("connect", connecting(NAS, true), from(electron, "loft-shell://pages/"));
+        expect(electron.noted.some((what) => what.startsWith("restart"))).toBe(false);
+      }
+      expect(addresses(electron)).toEqual([HOME, "loft-shell://pages/"]);
     }),
   ),
 );

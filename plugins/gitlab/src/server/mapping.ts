@@ -215,7 +215,10 @@ export const idsWith = Effect.fnUntraced(function* (before: ReadonlyArray<User>,
     add.filter((name) => !before.some(({ username }) => same(username, name))),
     Effect.fnUntraced(function* (name) {
       const [found] = yield* Users.getUsers({ username: name });
-      return found?.id ?? (yield* new ForgeProblem({ reason: "Refused", detail: `GitLab has nobody called ${name}.` }));
+      return (
+        found?.id ??
+        (yield* new ForgeProblem({ reason: { _tag: "Refused" }, detail: `GitLab has nobody called ${name}.` }))
+      );
     }),
     { concurrency: 4 },
   );
@@ -236,7 +239,7 @@ export const mustHave = (wanted: AddedAndRemoved | undefined, now: ReadonlyArray
     ? Effect.void
     : Effect.fail(
         new ForgeProblem({
-          reason: "Refused",
+          reason: { _tag: "Refused" },
           detail: `GitLab changed all but this: it did not take ${left.join(", ")} as ${as}. Without a paid plan it has only one.`,
         }),
       );

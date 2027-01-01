@@ -230,7 +230,8 @@ export const serveAgent = Effect.fn("serveAgent")(function* (path: string, offer
   // `ssh` takes it with these slashes, and the system only with those of Windows.
   const at = path.startsWith(PIPES) ? path.replaceAll("/", "\\") : path;
   const server = yield* NodeSocketServer.make({ path: at }).pipe(
-    Effect.mapError(
+    Effect.catchTag(
+      "SocketServerError",
       ({ reason: { cause } }) =>
         new AgentNotServed({ message: cause instanceof Error ? cause.message : "It is taken" }),
     ),

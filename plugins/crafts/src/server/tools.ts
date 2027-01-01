@@ -39,7 +39,11 @@ export const tools = Tools.addMade(
             }
             const { threadId, projectId } = yield* Caller;
             const file = yield* files.named({ at, path }, callId);
-            const { page, missing, outside } = yield* Effect.mapError(crafts.now(projectId, file), Tool.toFailure);
+            const { page, missing, outside } = yield* Effect.catchTag(
+              crafts.now(projectId, file),
+              "NoPage",
+              Tool.toFailure,
+            );
             const version = yield* crafts.keep(projectId, file, title, page);
             yield* threads.add(threadId, [{ key: `${path}:${version}`, item: SHOWN.make({ file, title, version }) }], {
               wakes: false,

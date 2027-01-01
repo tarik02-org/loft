@@ -35,9 +35,10 @@ const encode = Schema.encodeEffect(Brought);
 
 type Unwritten = Effect.Error<ReturnType<FileSystem.FileSystem["makeDirectory"]>>;
 export const unwritten = <A, R>(effect: Effect.Effect<A, Unwritten, R>) =>
-  Effect.mapError(
+  Effect.catchTag(
     effect,
-    ({ message }) => new Rejected({ reason: "Unavailable", detail: `Couldn't save the build: ${message}` }),
+    "PlatformError",
+    ({ message }) => new Rejected({ reason: { _tag: "Unavailable" }, detail: `Couldn't save the build: ${message}` }),
   );
 
 /** What a folder is called for: `own-build.c0ffee1`. */

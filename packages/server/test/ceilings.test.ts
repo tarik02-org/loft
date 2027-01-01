@@ -150,7 +150,7 @@ layer(LoftTest({ plugins: WITH_AUTOMATIONS }), { excludeTestServices: true, time
         ask: { _tag: "Approval", action: { kind: "credential.use" } },
         programs: [who.name],
       });
-      expect(refused).toMatchObject({ _tag: "Rejected", reason: "Invalid" });
+      expect(refused).toMatchObject({ _tag: "Rejected", reason: { _tag: "Invalid" } });
       expect(declined?.text).not.toContain(APART);
       expect(first.result?.text).toContain(APART);
       expect(own?.text).toContain(APART);

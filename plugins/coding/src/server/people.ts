@@ -94,7 +94,7 @@ export const makePeopleSource = Effect.fn("makePeopleSource")(function* (forge: 
       ? yield* new PeopleProblem({ detail: "The account was removed" })
       : yield* placeOf(people, account).pipe(
           Effect.flatMap((place) => use(place, account)),
-          Effect.mapError(({ detail }) => new PeopleProblem({ detail })),
+          Effect.catchTag("ForgeProblem", ({ detail }) => new PeopleProblem({ detail })),
         );
   });
 
@@ -123,10 +123,7 @@ export const makePeopleSource = Effect.fn("makePeopleSource")(function* (forge: 
               .ask(account.id, (_adapter, host) => people.lookUp(host, who.id))
               .pipe(
                 Effect.map((named) => knownAt(account, place, named)),
-                Effect.catchIf(
-                  ({ reason }) => reason === "Missing",
-                  () => Effect.undefined,
-                ),
+                Effect.catchReason("ForgeProblem", "Missing", () => Effect.undefined),
               )
           : Effect.undefined,
       ),

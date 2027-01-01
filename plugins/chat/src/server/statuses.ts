@@ -159,7 +159,7 @@ export const makeStatuses = Effect.fn("makeStatuses")(function* (
         .post(threadAt(tie.place), { markdown: ENDS[how], ...(how === "refused" ? { actions: [link] } : {}) })
         .pipe(
           Effect.tap(({ id }) => noteLine(store, connection, tie.place, { messageId: id, words: ENDS[how] })),
-          Effect.catch((error) =>
+          Effect.catchTag("ChatError", (error) =>
             Effect.logWarning("A chat did not take a message", { table: "ties", row: tie.id, error }),
           ),
         );

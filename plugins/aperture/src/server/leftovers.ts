@@ -8,7 +8,6 @@ import * as Schedule from "effect/Schedule";
 import type { BrowserId, ServerId } from "../Browser.ts";
 import { BrowserStore } from "./BrowserStore.ts";
 import { Servers } from "./Servers.ts";
-import { isMissing } from "./sessionStates.ts";
 
 /** How often sessions are deleted whose project is gone. */
 const SWEEP = Duration.seconds(5);
@@ -25,7 +24,7 @@ export const makeLeftovers = Effect.gen(function* () {
   const deleteSession = (serverId: ServerId, sessionId: string) =>
     servers
       .ask(serverId, () => Sessions.delete({ params: { id: sessionId } }))
-      .pipe(Effect.catchIf(isMissing, () => Effect.void));
+      .pipe(Effect.catchReason("ApertureProblem", "Missing", () => Effect.void));
   const forget = (id: BrowserId) => ask(store.forget(id));
 
   /** Deletes the sessions of projects that are gone, and those that were made while the server stopped. */

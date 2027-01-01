@@ -27,7 +27,7 @@ const handlersWith = (refusals: Refusals) =>
           yield* Effect.catchTag(
             management.limits(key, false, NOTHING_BEFORE),
             "NotManaged",
-            ({ detail }) => new Rejected({ reason: "Invalid", detail: `${detail}.` }),
+            ({ detail }) => new Rejected({ reason: { _tag: "Invalid" }, detail: `${detail}.` }),
           );
           yield* store.save(key);
           refusals.delete(key.provider);

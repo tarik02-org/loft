@@ -1,5 +1,4 @@
 import * as ErrorText from "@loft/utils/ErrorText";
-import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -28,8 +27,8 @@ export const makeLinkProgram = Effect.fn("makeLinkProgram")(function* () {
     ask: (args) =>
       spawner.spawn(ChildProcess.make(program, ["link", ...args, "--json"])).pipe(
         decode,
-        Stream.catchCause((cause) =>
-          Stream.succeed<LinkAnswer>({ type: "problem", words: ErrorText.of(Cause.squash(cause)) }),
+        Stream.catchTag(["PlatformError", "SchemaError"], (error) =>
+          Stream.succeed<LinkAnswer>({ type: "problem", words: ErrorText.of(error) }),
         ),
       ),
   });

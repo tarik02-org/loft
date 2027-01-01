@@ -138,7 +138,7 @@ it.live("opens a new browser for a tab if Aperture has lost the last one", () =>
     const refused = yield* Effect.flip(tabs.open({ ...wanted, key: "that one", browserId: lost.id }));
     const seen = {
       lost: lost.id,
-      refused: refused.reason,
+      refused: refused.reason._tag,
       id: (yield* tabs.open({ ...wanted, browserId: null })).id,
     };
     expect(seen.refused).toBe("Missing");

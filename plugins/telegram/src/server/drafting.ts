@@ -50,9 +50,8 @@ export const draftsOnly = Layer.effect(
 export const draft = (adapter: ChatAdapter, thread: ChatThread, markdown: string, as: Draft) =>
   adapter.post(thread, { markdown }).pipe(
     Effect.asVoid,
-    Effect.catchIf(
-      ({ reason }) => reason.detail === "missing_message_id",
-      () => Effect.void,
+    Effect.catchTag("ChatError", (error) =>
+      error.reason.detail === "missing_message_id" ? Effect.void : Effect.fail(error),
     ),
     Effect.provideService(Current, as),
   );

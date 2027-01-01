@@ -31,7 +31,7 @@ export const makeUsualModel = Effect.gen(function* () {
     );
     if (last === undefined) {
       return yield* new Rejected({
-        reason: "Invalid",
+        reason: { _tag: "Invalid" },
         detail: "No default model is set. Choose one for new threads in Settings.",
       });
     }

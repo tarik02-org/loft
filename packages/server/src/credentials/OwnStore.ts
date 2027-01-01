@@ -279,7 +279,7 @@ export const makeOwnStore = Effect.fn("makeOwnStore")(function* () {
         // Whoever renews it now would keep the new token under the old name, where nobody finds it.
         if ((yield* store.claim(ref)) === undefined) {
           return yield* new Rejected({
-            reason: "Unavailable",
+            reason: { _tag: "Unavailable" },
             detail: "It is being renewed now. Try again in a minute",
           });
         }

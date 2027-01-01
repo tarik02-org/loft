@@ -21,9 +21,9 @@ it.effect("takes only options that the engine has", () =>
     const { options } = yield* profiles.update(id, { ...made, options: { pace: 30 } });
     const later = yield* Effect.flip(profiles.update(id, { ...made, options: { nonsense: 1 } }));
     expect([wrong, unknown, later]).toMatchObject([
-      { reason: "Invalid" },
-      { reason: "Invalid" },
-      { reason: "Invalid" },
+      { reason: { _tag: "Invalid" } },
+      { reason: { _tag: "Invalid" } },
+      { reason: { _tag: "Invalid" } },
     ]);
     expect(unknown.message).toContain("Rowing doesn't accept these options");
     expect(options).toEqual({ pace: 30 });

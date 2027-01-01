@@ -115,7 +115,7 @@ export const sshWebPlugin = WebPlugin.drawn(sshClient, {
             },
             onClose: ({ shell }) => {
               if (shell !== undefined) {
-                Effect.runFork(Effect.ignore(client.closeShell({ tab: shell })));
+                Effect.runFork(Effect.catchTag(client.closeShell({ tab: shell }), "ServerAway", () => Effect.void));
               }
             },
             Label: ({ params, children }) =>

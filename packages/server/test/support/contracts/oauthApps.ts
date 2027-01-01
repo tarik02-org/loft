@@ -46,7 +46,9 @@ export const oauthAppsContract = <E>(where: Layer.Layer<OAuthApps, E>) => {
         const apps = yield* OAuthApps;
         const [app, newId] = [appAt(), crypto.randomUUID()];
         expect(yield* apps.create(app, newId)).toBe(newId);
-        expect(yield* Effect.flip(apps.create({ ...app, name: "Another" }))).toMatchObject({ reason: "NameTaken" });
+        expect(yield* Effect.flip(apps.create({ ...app, name: "Another" }))).toMatchObject({
+          reason: { _tag: "NameTaken" },
+        });
         const elsewhere = { ...app, address: ServiceAddress.make("https://other.example") };
         expect(yield* apps.create(elsewhere)).not.toBe(newId);
       }),

@@ -4,7 +4,7 @@ import * as TelegramBotApi from "@effect/chat-telegram/TelegramBotApi";
 import * as TelegramChat from "@effect/chat-telegram/TelegramChat";
 import * as Chat from "effect/chat/Chat";
 import { Registry } from "effect/chat/ChatAdapter";
-import { ChatError, Unauthenticated } from "effect/chat/ChatError";
+import { ChatError, InvalidResponse, Unauthenticated } from "effect/chat/ChatError";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -51,8 +51,9 @@ export const makeTelegram = Effect.fnUntraced(function* (ref: CredentialRef) {
   const around = yield* Effect.context<Effect.Services<ReturnType<typeof telegramWith>>>();
   let known: { readonly token: string; readonly telegram: Telegram } | undefined;
   const current = Effect.gen(function* () {
-    const { token } = yield* Effect.mapError(
+    const { token } = yield* Effect.catchTag(
       read(ref),
+      "CredentialMissing",
       ({ message }) =>
         new ChatError({
           platform: PLUGIN,
@@ -80,10 +81,15 @@ const Me = Schema.Struct({
 const decodeMe = Schema.decodeUnknownEffect(Me);
 const decodeWebhook = Schema.decodeUnknownEffect(Schema.Struct({ url: Schema.String }));
 
+export const unreadable = (op: string) =>
+  new ChatError({ platform: PLUGIN, op, reason: new InvalidResponse({ detail: "unreadable_response" }) });
+
 /** Who the bot is, by the word of Telegram. */
 export const whoIsBot = ({ api }: Telegram) =>
   Effect.map(
-    Effect.flatMap(api.call("getMe"), (answer) => Effect.orDie(decodeMe(answer))),
+    Effect.flatMap(api.call("getMe"), (answer) =>
+      Effect.catchTag(decodeMe(answer), "SchemaError", () => unreadable("getMe")),
+    ),
     ({ id, username, first_name: name, can_read_all_group_messages: hearsMentions = false }) => ({
       accountId: String(id),
       username,
@@ -96,6 +102,8 @@ export type BotAccount = Effect.Success<ReturnType<typeof whoIsBot>>;
 /** Where Telegram sends what the bot hears, if somebody has said so. Nobody can ask for it then. */
 export const webhookOf = ({ api }: Telegram) =>
   Effect.map(
-    Effect.flatMap(api.call("getWebhookInfo"), (answer) => Effect.orDie(decodeWebhook(answer))),
+    Effect.flatMap(api.call("getWebhookInfo"), (answer) =>
+      Effect.catchTag(decodeWebhook(answer), "SchemaError", () => unreadable("getWebhookInfo")),
+    ),
     ({ url }) => (url === "" ? undefined : URL.canParse(url) ? new URL(url).host : url),
   );

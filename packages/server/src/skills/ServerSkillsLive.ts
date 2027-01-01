@@ -75,7 +75,9 @@ export const makeServerSkills = Effect.fn("makeServerSkills")(function* () {
           const callable = callableOf(skills);
           return { skills: callable, leftOut: skills.length + leftOut.length - callable.length, problem: null };
         }),
-        Effect.catch((error) => Effect.succeed({ skills: [], leftOut: 0, problem: problemIn(server, error) })),
+        Effect.catchTag("SkillServerFailed", (error) =>
+          Effect.succeed({ skills: [], leftOut: 0, problem: problemIn(server, error) }),
+        ),
         Effect.timeoutOrElse({
           duration: PATIENCE,
           orElse: () => Effect.succeed({ skills: [], leftOut: 0, problem: SLOW }),
@@ -113,14 +115,14 @@ export const makeServerSkills = Effect.fn("makeServerSkills")(function* () {
   ): Effect.fn.Return<ReadSkill, Rejected> {
     const refused = (why: string) =>
       new Rejected({
-        reason: "Unavailable",
+        reason: { _tag: "Unavailable" },
         detail: `The skill ${name} of the MCP server ${server} could not be read. ${why}`,
       });
     const known = yield* serverCalled(server).pipe(
       Effect.catchTag("NotFound", () => refused("This server no longer exists.")),
     );
     const found = yield* readServerSkill(server, name).pipe(
-      Effect.mapError((error) => refused(problemIn(known, error).text)),
+      Effect.catchTag("SkillServerFailed", (error) => refused(problemIn(known, error).text)),
       Effect.timeoutOrElse({ duration: PATIENCE, orElse: () => Effect.fail(refused(SLOW.text)) }),
       provided,
     );
@@ -164,7 +166,7 @@ export const makeServerSkills = Effect.fn("makeServerSkills")(function* () {
           ["off", "outside"].includes(standingIn(view, instanceOf(server)).standing)
         ) {
           return yield* new Rejected({
-            reason: "TurnedOff",
+            reason: { _tag: "TurnedOff" },
             detail: `The skill ${skill.name} is of the MCP server ${skill.server}, which is turned off here.`,
           });
         }

@@ -51,8 +51,9 @@ export const makePluginCredentials = Effect.fn("makePluginCredentials")(function
       }),
       agent: Effect.fn("Keychain.agent")(function* (ref: CredentialRef) {
         yield* mustBeShared(ref);
-        const { identityAgent, identityFile } = yield* Effect.mapError(
+        const { identityAgent, identityFile } = yield* Effect.catchTag(
           identities.agentOf(ref),
+          "NotSigning",
           ({ detail }) => new CredentialMissing({ ref, detail }),
         );
         yield* uses.record(ref, { by: "plugin", at: plugin });

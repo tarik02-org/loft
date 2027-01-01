@@ -34,7 +34,7 @@ import { makeWatching } from "./watching.ts";
 const LOOK_AGAIN = Duration.seconds(10);
 /** What a project that is gone uses. */
 const none = () => Effect.succeed([]);
-const invalid = (detail: string) => new Rejected({ reason: "Invalid", detail });
+const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 export const makeSubscriptions = Effect.fn("makeSubscriptions")(function* () {
   const store = yield* SubscriptionStore;

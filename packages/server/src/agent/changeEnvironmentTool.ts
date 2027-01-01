@@ -142,10 +142,11 @@ export const makeChangeTool = Effect.fn("makeChangeTool")(function* (
         );
       }
       const change = (may: "ask" | RenewCost) =>
-        Effect.mapError(
+        Effect.catchTag(
           isTemplate
             ? machines.renew(id, { may })
             : machines.resize(id, { size, may: may === "anew" ? "restart" : may }),
+          ["NotFound", "Rejected"],
           Tool.toFailure,
         );
       const cost: RenewCost = yield* change("ask");
@@ -177,7 +178,9 @@ export const makeChangeTool = Effect.fn("makeChangeTool")(function* (
         return yield* Tool.failed(`It would cost more by now (${costs(paid, stays)}), so nothing was changed.`);
       }
       yield* Effect.scoped(machines.use(environment)).pipe(
-        Effect.mapError(({ detail }) => Tool.failed(`${name} was changed, but isn't there now: ${detail}`)),
+        Effect.catchTag("EnvironmentUnavailable", ({ detail }) =>
+          Tool.failed(`${name} was changed, but isn't there now: ${detail}`),
+        ),
       );
       return {
         value: { environment: name, programs: cost === "live" ? ("kept" as const) : ("stopped" as const) },

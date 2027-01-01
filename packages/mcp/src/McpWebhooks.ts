@@ -178,11 +178,24 @@ export const makeWebhooks = (options: {
         return yield* accept(webhook, yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest));
       },
       (handled) =>
-        Effect.catch(handled, (error) =>
-          Effect.as(
-            Effect.logWarning("A delivery of events was not taken", { error }),
-            HttpServerResponse.empty({ status: 503 }),
-          ),
+        Effect.catchTag(
+          handled,
+          [
+            "RequestParseError",
+            "RouteNotFound",
+            "InternalError",
+            "McpUnreachable",
+            "McpSignInNeeded",
+            "McpProtocolBroken",
+            "McpRefused",
+            "McpUnsupported",
+            "McpStoreFailed",
+          ],
+          (error) =>
+            Effect.as(
+              Effect.logWarning("A delivery of events was not taken", { error }),
+              HttpServerResponse.empty({ status: 503 }),
+            ),
         ),
     ),
   };

@@ -20,7 +20,9 @@ import { Spoken } from "./Spoken.ts";
 /** In characters. */
 const SHOWN_LOG = 20_000;
 
-const hasNone = Effect.fail(new ForgeProblem({ reason: "Refused", detail: "Its host has nothing of the kind." }));
+const hasNone = Effect.fail(
+  new ForgeProblem({ reason: { _tag: "Refused" }, detail: "Its host has nothing of the kind." }),
+);
 
 /** What the app is answered. */
 export const handlers = CodingRpcs.toLayer(

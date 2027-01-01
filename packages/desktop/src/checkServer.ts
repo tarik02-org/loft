@@ -19,7 +19,9 @@ export const checkServer = Effect.fn("checkServer")(
   function* (origin: string): Effect.fn.Return<void, ServerProblem, HttpClient.HttpClient> {
     const { response, text } = yield* HttpClient.get(`${origin}/api/health`).pipe(
       Effect.flatMap((answer) => Effect.map(answer.text, (body) => ({ response: answer, text: body }))),
-      Effect.mapError(({ reason }) => connectionProblem(String("cause" in reason ? reason.cause : reason.message))),
+      Effect.catchTag("HttpClientError", ({ reason }) =>
+        Effect.fail(connectionProblem(String("cause" in reason ? reason.cause : reason.message))),
+      ),
     );
     const health = decodeHealth(text);
     if (Option.isSome(health)) {

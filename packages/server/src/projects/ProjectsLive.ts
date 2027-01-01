@@ -62,7 +62,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
     return strange === undefined
       ? undefined
       : yield* new Rejected({
-          reason: "InUse",
+          reason: { _tag: "InUse" },
           detail: `${strange} was made for another project, and goes with that. Keep it for good to use it elsewhere`,
         });
   });
@@ -121,7 +121,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
     }
     yield* get(parentId);
     const problem = whyNotInside(yield* ask(store.branches), id, parentId);
-    return problem === undefined ? undefined : yield* new Rejected({ reason: "Invalid", detail: problem });
+    return problem === undefined ? undefined : yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
   });
 
   const insert = Effect.fnUntraced(function* (
@@ -234,7 +234,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
       const { parentId, zoneId: from } = yield* get(id);
       if (parentId !== null) {
         return yield* new Rejected({
-          reason: "Invalid",
+          reason: { _tag: "Invalid" },
           detail: "It has the zone of its parent project. Move it to the top level first",
         });
       }
@@ -252,7 +252,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
     lift: (id) => alone(store.lift(id)),
     setAside: Effect.fn("Projects.setAside")(function* (ids) {
       if (!(yield* store.setAside(ids)) && (yield* store.some(ids)).length > 0) {
-        return yield* new Rejected({ reason: "InUse", detail: "Another project is inside" });
+        return yield* new Rejected({ reason: { _tag: "InUse" }, detail: "Another project is inside" });
       }
       // Once it is restored, no agent begins again by itself.
       yield* threads.cancelResumesIn(ids);

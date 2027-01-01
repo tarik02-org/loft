@@ -135,10 +135,12 @@ export const makeDaemons = Effect.fn("makeDaemons")(function* () {
         run(
           open(token, events).pipe(
             // An error of its own reaches whoever waits as it is, and another one only as a defect of ours.
-            Effect.mapError((error) =>
-              error._tag === "EnvironmentUnavailable"
-                ? new MachineClosed(error)
-                : new RemoteError({ code: "spawn_error", message: error.message, lost: true }),
+            Effect.catchTag(["EnvironmentUnavailable", "ProviderError"], (error) =>
+              Effect.fail(
+                error._tag === "EnvironmentUnavailable"
+                  ? new MachineClosed(error)
+                  : new RemoteError({ code: "spawn_error", message: error.message, lost: true }),
+              ),
             ),
           ),
           { signal },

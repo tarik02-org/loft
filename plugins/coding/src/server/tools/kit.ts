@@ -111,11 +111,16 @@ export const tool = <Input, Encoded, Output extends Schema.Json>({
 }): PluginTool.PluginTool =>
   PluginTool.make<Input, Encoded, Output>({
     ...options,
-    ...(shows === undefined ? {} : { shows: (input, asking) => Effect.mapError(shows(input, asking), Tool.toFailure) }),
+    ...(shows === undefined
+      ? {}
+      : { shows: (input, asking) => Effect.catchTag(shows(input, asking), "ForgeProblem", Tool.toFailure) }),
     ...(asks === undefined
       ? {}
       : {
-          asks: { ...asks, of: (input, asking) => Effect.mapError(asks.of(input, asking), Tool.toFailure) },
+          asks: {
+            ...asks,
+            of: (input, asking) => Effect.catchTag(asks.of(input, asking), "ForgeProblem", Tool.toFailure),
+          },
         }),
     // SAFETY: an `Output` is JSON, so it is something, which the type of an answer asks of one that is not known yet.
     run: (input, call) =>

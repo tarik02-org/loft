@@ -90,7 +90,7 @@ it("is a command for the thread that is open", async () => {
 
 it("says why there is no other one", async () => {
   found = () => {
-    throw new Refused(new Rejected({ reason: "Unavailable", detail: "No small model is available" }));
+    throw new Refused(new Rejected({ reason: { _tag: "Unavailable" }, detail: "No small model is available" }));
   };
   await openMenu("harbour");
   await app.press("Regenerate title");

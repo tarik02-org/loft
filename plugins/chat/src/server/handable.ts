@@ -26,7 +26,7 @@ const MOST_LOOKED_AT = 200;
 /** As an agent quotes it: lines and spaces may differ. */
 const plain = (text: string): string => text.replaceAll(/\s+/g, " ").trim().toLowerCase();
 
-export const refused = (detail: string) => new Rejected({ reason: "Invalid", detail });
+export const refused = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
 interface Handing {
   readonly tie: Tie;
