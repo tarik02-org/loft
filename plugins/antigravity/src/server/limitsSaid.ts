@@ -1,8 +1,6 @@
 import type { HarnessModel } from "@loft/domain/Harness";
 import type { UsageLimit } from "@loft/plugin-usage/contract/Limits";
-import { modelsOfPool } from "@loft/plugin-usage/contract/pools";
-import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
+import { FIVE_HOURS, modelsOfPool, resetAt, WEEK } from "@loft/plugin-usage/contract/pools";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -22,7 +20,7 @@ const Said = Schema.fromJsonString(
 );
 const decodeSaid = Schema.decodeUnknownOption(Said);
 
-const WINDOWS = { "5h": Duration.toMillis("5 hours"), weekly: Duration.toMillis("7 days") };
+const WINDOWS = { "5h": FIVE_HOURS, weekly: WEEK };
 const Bucket = Schema.Struct({
   id: Schema.String,
   window: Schema.Literals(["5h", "weekly"]),
@@ -33,12 +31,6 @@ const Bucket = Schema.Struct({
 const decodeBucket = Schema.decodeUnknownOption(Bucket);
 /** That of a whole group: `gemini-5h`, `3p-weekly`. Others, such as `gemini-argon-wtu-weekly`, are for a part of one. */
 const OF_GROUP = /^[^-]+-(?:5h|weekly)$/;
-
-/** Nobody has used a window yet that ends in 1970, or never. */
-const untilOf = (at: string | null | undefined): number | null => {
-  const until = Option.match(DateTime.make(at ?? ""), { onNone: () => 0, onSome: DateTime.toEpochMillis });
-  return until > 0 ? until : null;
-};
 
 /** `Claude and GPT models` are those that have one of these names in theirs. */
 const modelsOf = (pool: string, models: ReadonlyArray<HarnessModel>): ReadonlyArray<string> | null => {
@@ -64,7 +56,7 @@ export const limitsSaid = (
             models: modelsOf(pool, models),
             window: WINDOWS[window],
             used: left === null ? null : 1 - left,
-            until: untilOf(at),
+            until: resetAt(at),
             isReached: left !== null && left <= 0,
           }));
       }),
