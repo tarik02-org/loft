@@ -126,7 +126,7 @@ export const makeElectron = ({
           loaded.push(explainedBy(at) ?? at);
         }),
         tell: ({ name, encode }, message) => note(`${name} ${JSON.stringify(encode(message))}`),
-        maximize: Effect.void,
+        maximize: note("maximize"),
         isPutAway: Effect.sync(() => putAway.has(window.contents)),
         bringUp: note("up"),
         chooseFolder: Effect.succeed("/home/kim/work"),

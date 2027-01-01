@@ -40,7 +40,11 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
   // Closed one by one, they tell their places. If the system ends the shell, as when somebody logs out, they do not.
   yield* Effect.addFinalizer(() =>
     Effect.flatMap(apps.all, (open) =>
-      Effect.forEach(open, ({ window }) => Effect.flatMap(window.place, remember), { discard: true }),
+      Effect.forEach(
+        open.filter(({ isOfApp }) => isOfApp),
+        ({ window }) => Effect.flatMap(window.place, remember),
+        { discard: true },
+      ),
     ),
   );
 
@@ -71,8 +75,8 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
     const address = destinationOf(asked, server) === "app" ? `${origin}${asked.slice(server.length)}` : asked;
     const { place, local } = yield* kept.now;
     const { width, height, ...corner } = boundsFor(place, yield* windows.screens);
-    const isFirst = (yield* apps.all).length === 0;
     const isOfApp = isApp(address);
+    const isFirst = isOfApp && !(yield* apps.all).some((app) => app.isOfApp);
     /** Which one it is, once it is there. */
     let contents: number | undefined;
     let openWindow: OpenWindow | undefined;
@@ -113,7 +117,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
           },
           Failed: ({ address: at, said }) => fail(own, server, connectionProblem(said), at),
           Died: () => Effect.void,
-          Closing: ({ place: last }) => remember(last),
+          Closing: ({ place: last }) => (isOfApp ? remember(last) : Effect.void),
           Closed: () => forget(own.contents),
         }),
     });

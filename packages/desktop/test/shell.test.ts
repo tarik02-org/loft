@@ -418,6 +418,29 @@ it.live("goes on without a window while notifications are wanted, and comes back
 );
 
 const PICTURE = `${HOME}/api/attachments/picture`;
+it.live("restores the main app placement through the picker with a picture still open", () => {
+  const place = { x: 90, y: 120, width: 1100, height: 825, isMaximized: true };
+  return running({ kept: { ...KNOWN, place } }, (electron) =>
+    Effect.gen(function* () {
+      const app = from(electron, `${HOME}/`);
+      yield* electron.happen(WindowEvent.Asked({ address: PICTURE }));
+      yield* electron.say(TELL, '{"_tag":"OtherServer"}', app);
+      expect(addresses(electron)).toEqual(["loft-shell://pages/", PICTURE]);
+      const [picker] = electron.windows;
+      electron.answers.set(`${HOME}/api/health`, Response.json({ status: "ready" }));
+      const page = { ...from(electron, "loft-shell://pages/"), contents: picker?.window.contents ?? 0 };
+      expect(yield* electron.say("connect", connecting(HOME), page)).toBe("null");
+      expect(electron.windows[0]?.options).toMatchObject({
+        x: place.x,
+        y: place.y,
+        width: place.width,
+        height: place.height,
+      });
+      expect(electron.noted.filter((what) => what === "maximize")).toHaveLength(2);
+    }),
+  );
+});
+
 it.live("leaves the app alone where a picture that has a window of its own is gone", () =>
   running({ kept: KNOWN }, (electron) =>
     Effect.gen(function* () {
