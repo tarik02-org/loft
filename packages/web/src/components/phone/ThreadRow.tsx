@@ -19,7 +19,7 @@ import { useThreadMenu } from "#/components/projects/menus.ts";
 import { detailsOf } from "#/components/rows/Equipment.tsx";
 import { RowContent } from "#/components/rows/RowContent.tsx";
 import { useRowLayout } from "#/components/rows/layout.ts";
-import { Marker } from "#/components/sidebar/marks.tsx";
+import { Sign } from "#/components/sidebar/marks.tsx";
 
 interface PhoneRowProps {
   /** What it is known by as it goes to another place of its list. */
@@ -104,7 +104,7 @@ export function ShortRow({
       layout={layout}
       title={title}
       speaksFor={thread?.id}
-      isPressing={thread !== undefined}
+      isPressing={thread?.unread === true}
       status={mark}
       time={time}
       outcome={below}
@@ -132,12 +132,14 @@ export function WaitingRow({ waiting, now }: { readonly waiting: Waiting; readon
       <ShortRow
         thread={thread}
         title={thread.title}
-        mark={<Marker mark="needsYou" />}
+        mark={<Sign stand={{ state: "needsYou", unread: thread.unread, result: thread.result }} />}
         time={Elapsed.since(sinceWhen(waiting), now)}
         below={
           <span className="min-w-0 truncate text-warning-foreground">
             {request === undefined
-              ? "A command is waiting for your input"
+              ? thread.result === "blocked"
+                ? "Blocked"
+                : "A command is waiting for your input"
               : (askedFirst(request.ask) ?? asked(request.ask, actions))}
           </span>
         }

@@ -10,7 +10,7 @@ Every thread is in a project, and most projects have only that one. To a person,
 
 A row is a project that is stored, and not a group drawn around threads, because tabs, files, terminals and environments go by that project. A click on a row therefore never leads to another set of tabs than the row before it promised.
 
-`client/src/projects/listed.ts` has what a row says and where it leads, for the sidebar, the phone and the keys. `standing.ts` turns all that is known of a thread into one of four states. The threads inside are drawn by `ProjectThreads.tsx`: behind the button before the first tab, and under the title on a phone.
+`client/src/projects/listed.ts` has what a row says and where it leads, for the sidebar, the phone and the keys. `standing.ts` chooses the most urgent sign and collects unread titles separately. `threads.result` is cleared when work begins. A successful turn with work outstanding is not completion. An agent given a task must use `finish`; an ordinary answer needs no such call. The threads inside are drawn by `ProjectThreads.tsx`: behind the button before the first tab, and under the title on a phone.
 
 ## What is passed down
 

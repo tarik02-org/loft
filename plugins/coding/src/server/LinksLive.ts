@@ -106,8 +106,8 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
       const linked = yield* link(threadId, ref, "watch");
       return yield* waits.wait(linked, reconsider);
     }),
-    watch: Effect.fn("Links.watch")(function* (id: LinkId, isWatched, note, on) {
-      yield* ask(store.watch(id, isWatched, note, on));
+    watch: Effect.fn("Links.watch")(function* (id: LinkId, isWatched, note, on, passive) {
+      yield* ask(store.watch(id, isWatched, note, on, passive));
       if (isWatched) {
         yield* stir({ id });
       }

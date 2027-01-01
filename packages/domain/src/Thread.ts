@@ -109,6 +109,7 @@ export const Thread = Schema.Struct({
   insteadOf: Schema.optionalKey(InsteadOf),
   pendingFailover: Schema.optionalKey(PendingFailover),
   state: ThreadState,
+  result: Schema.optionalKey(Schema.Literals(["done", "blocked", "stopped"])),
   /**
    * The calls that its agent went on without and that still run, with their tools: each wakes it once it has ended. Left
    * out if there are none.

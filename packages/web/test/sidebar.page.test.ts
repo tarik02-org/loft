@@ -134,7 +134,7 @@ it("shows a destructive spinner when a thread fails while its subagent is still 
     parent: { threadId: ThreadId.make("tides"), callId: CallId.make("c") },
     state: "running",
   });
-  const unseenLabel = "Needs you: the last turn failed, subagent still working";
+  const unseenLabel = "The last turn failed, subagent still working";
   await app.until("red spinner for unseen failure", () =>
     Boolean(rowOf("tides")?.querySelector(`[role=status][aria-label="${unseenLabel}"] .text-destructive`)),
   );

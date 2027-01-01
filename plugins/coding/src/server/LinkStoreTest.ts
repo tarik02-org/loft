@@ -74,9 +74,9 @@ export const LinkStoreTest = Layer.effect(
         }),
       watched: (wanted, scripts = []) =>
         Effect.sync(() =>
-          shown(rows.values()).flatMap(({ id, threadId, ref, isWatched }) =>
+          shown(rows.values()).flatMap(({ id, threadId, ref, isWatched, passive }) =>
             (isWatched || scripts.includes(id)) && (wanted === undefined || wanted.includes(threadId))
-              ? [{ id, threadId, ref, since: rows.get(id)?.watchedAt ?? 0 }]
+              ? [{ id, threadId, ref, passive, since: rows.get(id)?.watchedAt ?? 0 }]
               : [],
           ),
         ),
@@ -172,6 +172,7 @@ export const LinkStoreTest = Layer.effect(
           endedAt: null,
           address,
           note: null,
+          passive: false,
           on: null,
           isWatched: false,
           glance: null,
@@ -269,13 +270,14 @@ export const LinkStoreTest = Layer.effect(
             }),
           );
         }),
-      watch: Effect.fnUntraced(function* (id, isWatched, note, on) {
+      watch: Effect.fnUntraced(function* (id, isWatched, note, on, passive = false) {
         const now = yield* Clock.currentTimeMillis;
         change(
           (row) => row.id === id,
           (row) => ({
             isWatched: isWatched && isOpen(row),
             note: note ?? null,
+            passive,
             on: on ?? null,
             watchedAt: now,
           }),

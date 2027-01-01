@@ -33,6 +33,7 @@ const rowOf = ({ seen, row, ...glance }: Is, number = 1): StoredLink => {
     ref: { accountId: AccountId.make("account"), repository: "acme/app", kind: "pull", number },
     by: "agent",
     isWatched: false,
+    passive: false,
     glance: now,
     problem: null,
     address: "https://forge.example",
