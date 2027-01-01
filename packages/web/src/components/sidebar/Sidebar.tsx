@@ -7,11 +7,13 @@ import { namingNow, NOT_ASKED } from "@loft/client/finding/renaming";
 import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
 import { sidebarOrder, sidebarTree } from "@loft/client/projects/sidebarTree";
 import { useHasNewer, useIsDeveloperMode } from "@loft/client/queries/updates";
+import { needsPerson } from "@loft/client/timeline/awaited";
 import { useShownZone } from "@loft/client/finding/shownZone";
 import { homesIn } from "@loft/client/projects/homes";
 import { pinsOf } from "@loft/client/projects/pins";
-import { useProjects } from "@loft/client/queries/lists";
+import { useOfThreads, useProjects, useRequests } from "@loft/client/queries/lists";
 import { useOfWork } from "@loft/client/queries/together";
+import { isAwaited } from "@loft/domain/Request";
 import { usePreference } from "@loft/plugin/client/view";
 import { ContextMenu } from "@loft/ui/ContextMenu";
 import type { MenuEntry } from "@loft/ui/ContextMenu";
@@ -36,7 +38,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Ref } from "react";
 
 import { ALL_SETTINGS, SettingsLink } from "#/components/frame/SettingsLink.tsx";
-import { useSteps } from "#/components/frame/steps.ts";
+import { numberOf, useSteps } from "#/components/frame/steps.ts";
 import { DragArea, DropPlace, PinnedEntry, PinnedPlace, Section, usePins } from "#/components/sidebar/SidebarDrag.tsx";
 import { DraftRow, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
 import { AppRows } from "#/components/sidebar/AppRows.tsx";
@@ -45,7 +47,7 @@ import { BranchRows, DraftAt, OtherRows } from "#/components/sidebar/BranchRows.
 import type { Navigation } from "#/components/sidebar/BranchRows.tsx";
 import { DesktopRow, FoldButton } from "#/components/sidebar/rows.tsx";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
-import { SectionHead, useAskedAway } from "#/components/sidebar/Section.tsx";
+import { SectionHead } from "#/components/sidebar/Section.tsx";
 import { ZoneSwitch } from "#/components/zones/ZoneSwitch.tsx";
 
 /** The sidebar, the button that hides it and brings it back, and the arrows. */
@@ -53,7 +55,7 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
   const router = useRouter();
   const here = useRouterState({ select: ({ location }) => location });
   const contextual = here.pathname === "/connections" || here.pathname === "/connections/";
-  const previous = useRef<string>("/");
+  const previous = useRef<number>(undefined);
   const back = useRef<HTMLButtonElement>(null);
   const [folded, fold] = useState(false);
   const [hidden, hide] = usePreference("sidebar/is-hidden", Schema.Boolean, false);
@@ -74,7 +76,7 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
   useCommands({ "sidebar.toggle": toggle });
   useLayoutEffect(() => {
     if (!contextual && here.search.settings === undefined && here.search.projectSettings === undefined) {
-      previous.current = here.href;
+      previous.current = numberOf(here.state);
     }
   }, [here, contextual]);
   useLayoutEffect(() => {
@@ -114,7 +116,12 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
             <SectionHead
               ref={back}
               onBack={() => {
-                router.history.push(previous.current);
+                const at = numberOf(here.state);
+                if (previous.current !== undefined && previous.current < at) {
+                  router.history.go(previous.current - at);
+                } else {
+                  router.history.push("/");
+                }
               }}
               onSearch={() => {
                 offerOf("search.open", false)?.run();
@@ -203,8 +210,12 @@ interface CornerProps {
  * clear of it.
  */
 function Corner({ ref, isHidden, onToggle }: CornerProps) {
+  const requests = useRequests();
+  const { threadId } = useParams({ strict: false });
   const { labelOf } = useShortcuts();
-  const isAsked = useAskedAway();
+  // Whoever looks at the thread sees the question itself.
+  const isTyped = useOfThreads((threads) => threads.some((thread) => thread.id !== threadId && needsPerson(thread)));
+  const isAsked = isTyped || requests.some((request) => request.threadId !== threadId && isAwaited(request));
   const { back, forward } = useSteps();
   useCommands({ "page.back": back, "page.forward": forward });
   const label = isHidden ? "Show the sidebar" : "Hide the sidebar";

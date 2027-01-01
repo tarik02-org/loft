@@ -213,8 +213,17 @@ export function SettingsWindow({
   );
   const contextual = project === undefined && !isPhone;
   const isUncovered = () => popup.current?.hasAttribute("data-nested-dialog-open") === false;
+  const close = (go: () => void) => {
+    // A field is saved when it is left, and one that disappears with the dialog never is.
+    flushSync(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    });
+    leavePage(go);
+  };
   const runAfter = (id: "search.open" | "commands.open") => () => {
-    leavePage(() => {
+    close(() => {
       after.current = () => offerOf(id, false)?.run();
       onClose();
     });
@@ -245,13 +254,7 @@ export function SettingsWindow({
           search("");
           return;
         }
-        // A field is saved when it is left, and one that disappears with the dialog never is.
-        flushSync(() => {
-          if (document.activeElement instanceof HTMLElement) {
-            document.activeElement.blur();
-          }
-        });
-        leavePage(onClose);
+        close(onClose);
       }}
       onOpenChangeComplete={(isShown) => {
         if (!isShown) {
@@ -310,7 +313,7 @@ export function SettingsWindow({
                       contextual ? (
                         <SectionHead
                           onBack={() => {
-                            leavePage(onClose);
+                            close(onClose);
                           }}
                           onSearch={searchLoft}
                         />

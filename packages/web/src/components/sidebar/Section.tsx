@@ -1,22 +1,13 @@
 import { useShortcuts, withKeys } from "@loft/client/commands/context";
-import { useOfThreads, useRequests } from "@loft/client/queries/lists";
-import { needsPerson } from "@loft/client/timeline/awaited";
-import { isAwaited } from "@loft/domain/Request";
+import { isNews, standingOf } from "@loft/client/projects/threadList";
+import { useOfWork } from "@loft/client/queries/together";
 import { Button } from "@loft/ui/button";
 import { ButtonDot } from "@loft/ui/ButtonDot";
-import { useParams } from "@tanstack/react-router";
 import { ArrowLeftIcon, SearchIcon } from "lucide-react";
 import { createContext } from "react";
 import type { Ref } from "react";
 
 export const SectionSlot = createContext<HTMLDivElement | null>(null);
-
-export function useAskedAway() {
-  const requests = useRequests();
-  const { threadId } = useParams({ strict: false });
-  const typed = useOfThreads((threads) => threads.some((thread) => thread.id !== threadId && needsPerson(thread)));
-  return typed || requests.some((request) => request.threadId !== threadId && isAwaited(request));
-}
 
 interface HeadProps {
   readonly ref?: Ref<HTMLButtonElement>;
@@ -26,7 +17,13 @@ interface HeadProps {
 
 export function SectionHead({ ref, onBack, onSearch }: HeadProps) {
   const { labelOf } = useShortcuts();
-  const asked = useAskedAway();
+  const activity = useOfWork(({ threads, requests, waits }) => {
+    const { awaited, waiting } = standingOf(threads, requests, waits);
+    if (waiting.length > 0) {
+      return "asks";
+    }
+    return threads.some((thread) => isNews(awaited, thread)) ? "new" : undefined;
+  });
   return (
     <div className="flex h-(--strip-height) shrink-0 items-center justify-between gap-1 ps-[calc(var(--title-bar-start,0px)+var(--corner-start)+--spacing(20))] pe-2">
       <Button
@@ -34,11 +31,17 @@ export function SectionHead({ ref, onBack, onSearch }: HeadProps) {
         size="sm"
         variant="ghost"
         className="relative"
-        aria-label={asked ? "Back to Loft. An agent needs you" : "Back to Loft"}
+        aria-label={
+          activity === "asks"
+            ? "Back to Loft. An agent needs you"
+            : activity === "new"
+              ? "Back to Loft. New activity"
+              : "Back to Loft"
+        }
         onClick={onBack}
       >
         <ArrowLeftIcon /> Loft
-        {asked && <ButtonDot tone="asks" />}
+        {activity !== undefined && <ButtonDot tone={activity} />}
       </Button>
       <Button
         size="icon-sm"
