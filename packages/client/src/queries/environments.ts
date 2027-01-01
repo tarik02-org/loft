@@ -1,8 +1,9 @@
-import { untrustedIn } from "@loft/domain/Environment";
+import { EnvironmentUnavailable, untrustedIn } from "@loft/domain/Environment";
 import type * as Environment from "@loft/domain/Environment";
 import { ask } from "@loft/plugin/host/ask";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
@@ -65,15 +66,29 @@ export function useTrustHostKey({ id, name }: Pick<Environment.Environment, "id"
   });
 }
 
+const isUnavailable = Schema.is(EnvironmentUnavailable);
+const statusQuery = (id: Environment.EnvironmentId, enabled: boolean) => ({
+  ...toldBy([...KEYS.environmentStatus, id]),
+  queryFn: () => ask(environmentStatus(id)),
+  enabled,
+  refetchOnMount: "always" as const,
+  retry: false,
+  gcTime: 0,
+});
+
+/** Observe only the last status requested elsewhere. Opening the sidebar must not connect to any host. */
+export const useUnreachableHosts = (environments: ReadonlyArray<Environment.Environment>) =>
+  useQueries({
+    queries: environments
+      .filter(({ target, isTurnedOff }) => target._tag === "Ssh" && isTurnedOff !== true)
+      .map(({ id }) => statusQuery(id, false)),
+    combine: (all) =>
+      all.flatMap(({ error }) => (isUnavailable(error) && error.reason === "Unreachable" ? [error.environment] : [])),
+  });
+
 /** Which of these cannot be reached now, as nobody has trusted their host keys: by their names. */
 export const useUntrusted = (environments: ReadonlyArray<Pick<Environment.Environment, "id">>): ReadonlyArray<string> =>
   useQueries({
-    queries: environments.map(({ id }) => ({
-      ...toldBy([...KEYS.environmentStatus, id]),
-      queryFn: () => ask(environmentStatus(id)),
-      // Asked anew for whoever comes to look, as nobody tells when a host is gone.
-      gcTime: 0,
-      retry: false,
-    })),
+    queries: environments.map(({ id }) => statusQuery(id, true)),
     combine: (all) => all.flatMap(({ error }) => untrustedIn(error) ?? []),
   });

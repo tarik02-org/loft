@@ -186,10 +186,14 @@ const EVERY = ["In trouble", "node-4d", "Awake", "node-2b", "Asleep", "python-3c
 it("leaves one row on the page of environments, which leads to all of them", async () => {
   goTo("/environments");
   await app.sees("5 sandboxes");
+  expect(document.querySelector("nav[aria-label=Pages] button")?.textContent).toBe("Show more. Not working");
   expect(text()).not.toContain("node-1a");
   await app.press("5 sandboxes");
   await shows(...EVERY);
   expect(window.location.pathname).toBe("/sandboxes");
+  expect(document.querySelector("nav[aria-label=Pages] a[href*=sandboxes]")?.textContent).toBe(
+    "Sandboxes. Not working",
+  );
 });
 
 it("says of each whose it is and what is wrong with it", () => {
@@ -308,6 +312,7 @@ it("makes another one, and has only those of the zone that is shown", async () =
   work()?.click();
   await shows("Archived", "node-5e");
   expect(window.location.pathname).toBe("/sandboxes");
+  expect(document.querySelector("nav[aria-label=Pages] a[href*=sandboxes]")?.textContent).toBe("Sandboxes");
   goTo("/environments");
   await app.sees("1 sandbox");
   // The page that it leads to would have none.

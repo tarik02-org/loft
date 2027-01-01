@@ -24,8 +24,11 @@ export function together<One extends Mine>(all: ReadonlyArray<MineOf<One>>): Rea
   return [...byKey.values()].toSorted((one, other) => other.updatedAt - one.updatedAt);
 }
 
-/** How many wait for the person's review; nothing while one of the accounts may have others by now. */
+/** How many wait for review or merge; nothing while one of the accounts may have others by now. */
 export const waitingAmong = (all: ReadonlyArray<MineOf<MyPull>>): number | undefined =>
   all.length > 0 && all.every(({ isCurrent }) => isCurrent)
-    ? together(all).filter(({ why }) => why === "asked").length
+    ? together(all).filter(
+        ({ why, state, checked, merging }) =>
+          why === "asked" || (why === "own" && state === "open" && checked === "passing" && merging === "possible"),
+      ).length
     : undefined;

@@ -6,7 +6,7 @@ import { useMine } from "../client/coding.ts";
 import { waitingAmong } from "../client/mine.ts";
 import { useOnAccounts } from "./useOnAccounts.ts";
 
-/** How many pull requests wait for the person's review, in the row that leads to them. */
+/** How many pull requests wait for review or merge, in the row that leads to them. */
 export function WaitingPulls({ children }: ComponentProps<WaitingCount>) {
   const isAway = useIsAway();
   const { data } = useMine();

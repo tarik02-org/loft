@@ -14,7 +14,8 @@ import { useHasNewer } from "@loft/client/queries/updates";
 import { NAV } from "#/components/settings/frame.ts";
 import type { Group, Page } from "#/components/settings/pages.ts";
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
-import { RowLink, WaitingIn } from "#/components/frame/RowLink.tsx";
+import { Indicators } from "#/components/frame/PageIndicators.tsx";
+import { RowLink } from "#/components/frame/RowLink.tsx";
 import { useRowMenu } from "#/components/frame/rowMenu.ts";
 import { SettingsLink } from "#/components/frame/SettingsLink.tsx";
 import { Bar, SETTINGS } from "#/components/phone/Bar.tsx";
@@ -81,17 +82,7 @@ function PagesOfPhone() {
             <RowLink row={row} className={cn(ROW, "text-sidebar-foreground")}>
               <row.icon className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">{row.title}</span>
-              <WaitingIn rows={[row]}>
-                {(count) =>
-                  count !== undefined &&
-                  count > 0 && (
-                    <span className="shrink-0 text-sm font-semibold text-warning-foreground tabular-nums">
-                      {count}
-                      <span className="sr-only"> waiting for you</span>
-                    </span>
-                  )
-                }
-              </WaitingIn>
+              <Indicators rows={[row]} />
             </RowLink>
           )}
         </Holding>

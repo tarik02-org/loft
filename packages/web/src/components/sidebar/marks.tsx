@@ -37,7 +37,7 @@ export function Sign({ stand }: { readonly stand: Stand | undefined }) {
   const shown = useIsUnsure() ? whileUnsure(stand) : stand;
   const label = shown === undefined ? "" : standWords(shown, now);
   return (
-    <span className="flex size-3 shrink-0 items-center justify-center">
+    <span className="flex size-4 shrink-0 items-center justify-center">
       {shown === undefined ? null : shown.state === "working" ? (
         <Spinner size="xs" className="text-primary" aria-label={MARK_WORDS.running} />
       ) : isFailedWorking(shown) ? (

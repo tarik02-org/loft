@@ -38,6 +38,12 @@ import { ProblemStore } from "./ProblemStore.ts";
 import { checkedText, checkedUpdate, invalid } from "./triage.ts";
 import type { KeptProblem } from "./ProblemStore.ts";
 
+const blockedBy = (reports: KeptProblem["reports"]) => [
+  ...new Set(
+    reports.flatMap(({ severity, threadId }) => (severity === "blocked" && threadId !== null ? [threadId] : [])),
+  ),
+];
+
 const DAY = 86_400_000;
 /** New reports of a thread within a day, so that one that goes in circles does not fill the page. */
 export const MOST_A_DAY = 10;
@@ -171,10 +177,7 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
   const waitingFor = Effect.fnUntraced(function* ({ zoneId, reports }: Pick<KeptProblem, "zoneId" | "reports">) {
     const time = yield* Clock.currentTimeMillis;
     const there = new Map((yield* projects.list).map((project) => [project.id, project]));
-    const blocked = reports.flatMap(({ severity, threadId }) =>
-      severity === "blocked" && threadId !== null ? [threadId] : [],
-    );
-    const all = yield* Effect.forEach(new Set(blocked), (id) =>
+    const all = yield* Effect.forEach(blockedBy(reports), (id) =>
       Effect.gen(function* () {
         let thread = yield* threads.get(id);
         while (thread.parent !== null) {
@@ -249,6 +252,7 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
         ...line,
         tool: reports.find(({ tool }) => tool !== null)?.tool ?? null,
         count: reports.length,
+        blocked: blockedBy(reports),
       })),
     ).pipe(quietly),
     ofZone: (id) => quietly(ask(store.all(id))),

@@ -30,6 +30,7 @@ export const memoryWebPlugin = WebPlugin.drawn(memoryClient, {
         Pages.add({
           at: "app",
           title: "Memory",
+          approvalsFor: "memory.change",
           icon: NotebookPenIcon,
           words: "remember notes facts pin",
           parts: Object.values(PARTS),

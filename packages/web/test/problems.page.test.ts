@@ -1,3 +1,4 @@
+import { PluginTopic } from "@loft/domain/Change";
 import { ModelId } from "@loft/domain/Model";
 import { PluginId } from "@loft/domain/Plugin";
 import { ThreadId } from "@loft/domain/Thread";
@@ -26,16 +27,16 @@ const line = (name: string, more: Partial<ProblemLine> = {}): ProblemLine => ({
   workThreadId: null,
   firstAt: 1,
   lastAt: 1,
-  severity: "blocked",
+  severity: "slowed",
+  blocked: [],
   tool: null,
   links: [],
   count: 1,
   ...more,
 });
 let lines = [
-  line("browser"),
-  line("memory", { lastAt: 2, count: 3 }),
-  line("network", { zoneId: WORK.id, count: 2 }),
+  line("older"),
+  line("memory", { lastAt: 2, count: 3, severity: "blocked", blocked: [ThreadId.make("harbor")] }),
   line("linter", { state: "done" }),
   line("sandbox", { answer: "nimbus is back", isByAgent: true }),
 ];
@@ -147,7 +148,19 @@ const inDialog = (which: string, name: string) =>
   [...(dialog()?.querySelectorAll<HTMLElement>(which) ?? [])].find(({ textContent }) => textContent === name);
 
 it("is behind “Show more”, which says what waits there, and only of the zone that is shown", async () => {
+  app.enter("harbor", HOME.id);
   await app.open("harbor");
+  await app.until(
+    "only the blocked problem on first use",
+    () => says("Show more")?.includes("1 waiting for you") === true,
+  );
+
+  lines = [
+    ...lines,
+    line("browser", { severity: "blocked", firstAt: 3, lastAt: 3 }),
+    line("network", { zoneId: WORK.id, count: 2, firstAt: 4, lastAt: 4 }),
+  ];
+  app.server.tell("changes.watch", [[PluginTopic.make("problems/problems")]]);
   await app.until("all", () => says("Show more")?.includes("3 waiting for you") === true);
   expect(inSidebar("Problems")).toBeUndefined();
   await showZone("work");
@@ -161,7 +174,10 @@ it("has one less waiting once the person has answered", async () => {
   window.history.pushState(null, "", "/pages/problems");
   await app.until("the page", () => document.querySelector("main h1")?.textContent === "Problems");
   expect(window.location.pathname).toBe("/pages/problems");
-  await app.until("its row", () => says("Problems")?.includes("3 waiting for you") === true);
+  await app.until(
+    "only the blocked problem after opening",
+    () => says("Problems")?.includes("1 waiting for you") === true,
+  );
   await app.press("No memory");
   await app.until("the report", () => words().includes("Run the linter"));
   expect(words()).toContain("2 blocked threads will continue with it.");
@@ -169,7 +185,7 @@ it("has one less waiting once the person has answered", async () => {
   expect(words()).toContain("<b>It said no</b>");
   inDialog("[role=radio]", "Done")?.click();
   inDialog("button", "Save answer")?.click();
-  await app.until("one less", () => says("Problems")?.includes("2 waiting for you") === true);
+  await app.until("none left", () => says("Problems") === "Problems");
   expect(answered).toEqual([{ problemId: "memory", state: "done", answer: "" }]);
 });
 
