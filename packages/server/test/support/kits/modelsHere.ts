@@ -1,7 +1,7 @@
 import { ZoneId } from "@loft/domain/Zone";
 import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
 import { EngineId } from "@loft/domain/Engine";
-import { NOTHING_KNOWN } from "@loft/domain/Model";
+import { NOTHING_KNOWN, partsOf } from "@loft/domain/Model";
 import type { ModelFacts } from "@loft/domain/Model";
 import type { Profile } from "@loft/domain/Profile";
 import { ProjectId } from "@loft/domain/Project";
@@ -144,7 +144,11 @@ export const makeModelsHere = Effect.gen(function* () {
       offered: Effect.sync(() => offers.providers),
       zones: Effect.succeed(new Map()),
     }),
-    Layer.mock(Harnesses, { offered: Effect.sync(() => offers.signedIn) }),
+    Layer.mock(Harnesses, {
+      offered: Effect.sync(() => offers.signedIn),
+      behind: (model) =>
+        Effect.succeed(offers.signedIn.find(({ provider }) => provider === partsOf(model).provider)?.provider ?? null),
+    }),
     Layer.mock(TurnedOff, { list: Effect.sync(() => offers.off.map((row) => ({ page: PROVIDERS, row }))) }),
     Layer.mock(Projects, {
       equipped: (id) =>

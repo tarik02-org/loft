@@ -17,7 +17,8 @@ import { installedPlugins } from "./support/installed.ts";
 import { ProviderHealth } from "../src/providers/ProviderHealth.ts";
 import { Providers } from "../src/providers/Providers.ts";
 import { Threads } from "../src/threads/Threads.ts";
-import { say, thread } from "./support/loft/acting.ts";
+import { call, reportsIn } from "./support/plain.ts";
+import { quiet, start, say, thread } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { CLAUDE, turnOnClaude } from "./support/kits/claude.ts";
 import { PI, profile, provide, startWith } from "./support/kits/modelKit.ts";
@@ -46,10 +47,10 @@ const later = (id: Thread.ThreadId) =>
 /** Two providers of the same model, and a project in which the second comes after the first. */
 const twoProviders = Effect.fnUntraced(function* (own: OwnModel = {}) {
   const [first, second] = [yield* provide({ [OPUS]: own }), yield* provide({ [OPUS]: own })];
-  const { projectId } = yield* thread();
+  const { id: parent, projectId } = yield* thread();
   const engines = { Claude: { engine: PI, providers: [first.name, second.name] as const } };
   yield* configure(projectId, { settings: { engines } });
-  return { first, second, projectId };
+  return { first, second, projectId, parent };
 });
 
 // That an agent goes on so with all that it has done. What comes next, and when it goes back, is in `fallingBack.test.ts`.
@@ -96,7 +97,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
   it.effect("stops at the cap and says which profiles failed and why", () =>
     onServer(
       Effect.gen(function* () {
-        const { first, second, projectId } = yield* twoProviders();
+        const { first, second, projectId, parent } = yield* twoProviders();
         const third = yield* provide({ [OPUS]: {} });
         const a = yield* profile({ model: first.model(OPUS) });
         const b = yield* profile({ model: second.model(OPUS) });
@@ -104,10 +105,10 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
         yield* configure(projectId, { settings: { failover: { profiles: [b.id, c.id], maxFailoversPerTurn: 1 } } });
         first.apis.closing = { after: 0, ...limit(Date.now() + HOUR) };
         second.apis.closing = { after: 0, status: 401, body: '{"error":{"message":"Unauthorized"}}' };
-        const { id, items } = yield* startWith({ profile: a.id }, "ship", { projectId });
-        expect(yield* get(id)).toMatchObject({ state: "failed", profile: { id: b.id } });
-        expect(items.at(-1)?.content).toMatchObject({
-          _tag: "Failure",
+        yield* start(parent, call("delegate", { title: "ship", task: "ship", profile: a.name }));
+        const [report] = reportsIn(yield* quiet(parent, 1));
+        expect(report).toMatchObject({
+          state: "failed",
           text: expect.stringContaining(`${a.name}: rate limit → ${b.name}: auth`),
         });
         expect(third.apis.asked).toHaveLength(0);

@@ -53,7 +53,7 @@ const begun = Effect.gen(function* () {
       here.thread.last = last;
       return Effect.gen(function* () {
         const { model } = here.thread.choice;
-        const reservation = yield* here.health.reserve(model);
+        const reservation = yield* here.health.reserve(model, THREAD);
         const result = yield* fallBack(THREAD, () => isAtWork, { model, reservation, trace: [], retried: false });
         return typeof result !== "string";
       });
@@ -176,7 +176,7 @@ it.effect("skips a cooling backup and a forbidden profile without spending switc
       providers: { three: false },
       failover: { profiles: [cooling.id, forbidden.id, backup.id], maxFailoversPerTurn: 1 },
     };
-    const reservation = yield* health.reserve(SECOND);
+    const reservation = yield* health.reserve(SECOND, THREAD);
     if (reservation._tag === "Reserved") {
       yield* reservation.failed("quota");
     }
@@ -191,5 +191,15 @@ it.effect("does not retry a transient failure before the provider allows it", ()
     expect(yield* failed({ ...unable(), failureKind: "transient", retryAfter: MINUTE })).toBe(true);
     expect(yield* health.blocked(FIRST)).toMatchObject({ until: MINUTE });
     expect((yield* threadNow).model).toBe(SECOND);
+  }),
+);
+
+it.effect("requires handoff permission even when another signed-in program uses the same engine", () =>
+  Effect.gen(function* () {
+    const { failed, profiles, offers, says } = yield* begun;
+    offers.signedIn = [{ ...providing("signed", { opus: {} }), engine: ROWING }];
+    const backup = yield* profiles.create(profileOf({ model: ModelId.make("signed/opus") }));
+    says.settings = { failover: { profiles: [backup.id] } };
+    expect(yield* failed(unable())).toBe(false);
   }),
 );

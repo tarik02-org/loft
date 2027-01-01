@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { modelIdOf } from "@loft/domain/Model";
+import { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -9,12 +10,14 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { ProviderHealth } from "./ProviderHealth.ts";
 
+const THREAD = ThreadId.make("one");
+const ANOTHER = ThreadId.make("two");
 const MODEL = modelIdOf("north", "a/b");
 const OTHER = modelIdOf("north", "other");
 
 const take = Effect.fnUntraced(function* (model = MODEL) {
   const health = yield* ProviderHealth;
-  const attempt = yield* health.reserve(model);
+  const attempt = yield* health.reserve(model, THREAD);
   if (attempt._tag === "Blocked") {
     return yield* Effect.die("Expected a reservation");
   }
@@ -35,13 +38,15 @@ it.effect("lets only one thread probe after the provider's deadline and forgets 
       until: 1_500,
       failures: 1,
     });
-    expect(yield* health.reserve(MODEL)).toEqual({ _tag: "Blocked", issue });
+    expect(yield* health.reserve(MODEL, THREAD)).toEqual({ _tag: "Blocked", issue });
     expect(yield* health.blocked(OTHER)).toBeUndefined();
 
     yield* TestClock.setTime(1_500);
     expect(yield* health.list).toEqual([{ ...issue, state: "half_open" }]);
     expect(yield* health.blocked(MODEL)).toBeUndefined();
-    const attempts = yield* Effect.all([health.reserve(MODEL), health.reserve(MODEL)], { concurrency: 2 });
+    const attempts = yield* Effect.all([health.reserve(MODEL, THREAD), health.reserve(MODEL, ANOTHER)], {
+      concurrency: 2,
+    });
     expect(yield* health.blocked(MODEL)).toMatchObject({ state: "half_open" });
     const probes = attempts.filter((a) => a._tag === "Reserved");
     expect(probes).toHaveLength(1);
@@ -147,5 +152,21 @@ it.effect("a provider sign-in reset does not erase another model's rate limit", 
     yield* health.reset({ provider: "north", model: null });
     expect(yield* health.blocked(MODEL)).toEqual(issue);
     expect(yield* health.blocked(OTHER)).toBeUndefined();
+  }).pipe(Effect.provide(ProviderHealth.layer)),
+);
+
+it.effect("accepts steering for the probe, then lets other threads in as soon as the model answers", () =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    yield* (yield* take()).failed("overloaded");
+    yield* TestClock.adjust("5 minutes");
+    const probe = yield* take();
+    const steering = yield* take();
+    yield* steering.release;
+    expect(yield* health.reserve(MODEL, ANOTHER)).toMatchObject({ _tag: "Blocked" });
+    yield* health.answered(THREAD);
+    expect(yield* health.list).toEqual([]);
+    expect(yield* health.reserve(MODEL, ANOTHER)).toMatchObject({ _tag: "Reserved" });
+    expect(yield* probe.failed("transient")).toMatchObject({ failures: 1 });
   }).pipe(Effect.provide(ProviderHealth.layer)),
 );

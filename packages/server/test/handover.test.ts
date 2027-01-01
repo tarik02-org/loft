@@ -165,7 +165,7 @@ layer(
   it.effect("hands the conversation to another harness on failover only if allowed", () =>
     onServer(
       Effect.gen(function* () {
-        const backup = yield* profile(SIMPLE);
+        const backup = yield* profile({ ...SIMPLE, handover: "handover/summary" });
         for (const allowHarnessSwitch of [false, true]) {
           const { projectId } = yield* begin(SIMPLE);
           yield* configure(projectId, { settings: { failover: { profiles: [backup.id], allowHarnessSwitch } } });
@@ -173,7 +173,7 @@ layer(
           apis.closing = { after: 0, status: 401, body: '{"error":{"message":"Unauthorized"}}' };
           const { id } = yield* startWith(model("claude-opus-5-6"), "ship", { projectId });
           expect((yield* (yield* Threads).get(id)).state).toBe(allowHarnessSwitch ? "idle" : "failed");
-          expect(yield* handovers(id)).toHaveLength(allowHarnessSwitch ? 1 : 0);
+          expect((yield* handovers(id)).map(({ how }) => how)).toEqual(allowHarnessSwitch ? ["Record"] : []);
         }
       }),
     ),

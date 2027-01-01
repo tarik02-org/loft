@@ -1,4 +1,5 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
+import { AUTOMATIC } from "@loft/domain/Handover";
 import type { Model } from "@loft/domain/Model";
 import type { Chosen, ProfileId } from "@loft/domain/Profile";
 import { isProviderFailure } from "@loft/domain/ProviderHealth";
@@ -17,6 +18,7 @@ import { ThreadStore } from "../history/ThreadStore.ts";
 import type { KeptInstead, ThreadChoice } from "../history/ThreadStore.ts";
 import { Profiles } from "../profiles/Profiles.ts";
 import { Projects } from "../projects/Projects.ts";
+import { Harnesses } from "../providers/Harnesses.ts";
 import { ProviderHealth } from "../providers/ProviderHealth.ts";
 import { makeOneThread } from "./oneThread.ts";
 import { makePosting } from "./posting.ts";
@@ -51,6 +53,7 @@ export const makeFallingBack = Effect.gen(function* () {
   const profiles = yield* Profiles;
   const projects = yield* Projects;
   const health = yield* ProviderHealth;
+  const harnesses = yield* Harnesses;
   const transaction = flow(yield* makeAtomically, orDieAway);
   const { meta, turn } = yield* makeOneThread;
   const { post } = yield* makePosting;
@@ -106,16 +109,19 @@ export const makeFallingBack = Effect.gen(function* () {
               .pipe(Effect.catchTag("NotFound", () => Effect.undefined)),
           );
     const start = backups.length === 0 ? order.findIndex((one) => one !== undefined && isSame(one, choice)) + 1 : 0;
+    const harness = yield* harnesses.behind(choice.model);
     for (const one of order.slice(start)) {
       if (
         one !== undefined &&
         !isSame(one, choice) &&
-        (allowHarnessSwitch || one.engine === running) &&
         models.some(({ id, engine }) => id === one.model && engine === one.engine) &&
         hindranceOf(settings, models, one) === undefined &&
         (yield* health.blocked(one.model)) === undefined
       ) {
-        return one;
+        const handoff = one.engine !== running || (yield* harnesses.behind(one.model)) !== harness;
+        if (allowHarnessSwitch || !handoff) {
+          return { next: one, handoff };
+        }
       }
     }
     return undefined;
@@ -146,10 +152,12 @@ export const makeFallingBack = Effect.gen(function* () {
       : (failure?.failureKind ?? (failure?.isUnable ? "overloaded" : undefined));
     const label = now.choice.setup?.profile ?? model;
     const reason = `${label}: ${kind?.replaceAll("_", " ") ?? "failed"}${retried ? " (retried)" : ""}`;
+    const resetsAt = blocked ? reservation.issue.resetsAt : failure?.limit?.resetsAt;
     const exhausted = history.note(id, {
+      isFailover: true,
       _tag: "Failure",
       text: `Couldn't continue. ${[...trace, reason].join(" → ")}. Check Settings → Models.`,
-      ...(failure?.limit === undefined ? {} : { limit: failure.limit }),
+      ...(resetsAt === undefined ? {} : { limit: { resetsAt } }),
     });
     if (!isProviderFailure(kind)) {
       if (trace.length > 0 && kind !== "cancelled") {
@@ -166,17 +174,18 @@ export const makeFallingBack = Effect.gen(function* () {
       ? reservation.issue
       : yield* reservation.failed(kind, { retryAfter: failure?.retryAfter, resetsAt: failure?.limit?.resetsAt });
     const { settings } = yield* projects.equipped(thread.projectId);
-    const next =
+    const found =
       trace.length >= settings.failover.maxFailoversPerTurn
         ? undefined
         : yield* nextFor(now, { settings, models: yield* engines.models });
-    if (next === undefined) {
+    if (found === undefined) {
       if (blocked || retried || trace.length > 0 || settings.failover.profiles.length > 0) {
         yield* exhausted;
       }
       return "end" as const;
     }
 
+    const { next, handoff } = found;
     if (next.profileId !== null) {
       yield* ask(store.choose(id, next));
     } else {
@@ -186,6 +195,9 @@ export const makeFallingBack = Effect.gen(function* () {
           ? (issue?.until ?? (yield* Clock.currentTimeMillis) + A_WHILE)
           : failure.limit.resetsAt + AFTER_RESET;
       yield* ask(store.standIn(id, next, now.insteadOf ?? { choice: now.choice, why, until }));
+    }
+    if (handoff && (yield* history.lastTurn(id)) !== undefined) {
+      yield* ask(store.setHandover(id, { way: AUTOMATIC }));
     }
     if (!blocked) {
       yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], insteadOf: model } }));

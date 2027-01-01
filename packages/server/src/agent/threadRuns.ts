@@ -114,7 +114,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   ) {
     const stops = yield* sessions.stops(id);
     const before = stops();
-    const reservation = yield* health.reserve(model);
+    const reservation = yield* health.reserve(model, id);
     let retried = false;
     for (;;) {
       if (reservation._tag === "Reserved") {

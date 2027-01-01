@@ -476,3 +476,13 @@ it.live("recognizes CLIProxyAPI without an available sign-in behind a 503", () =
     expect(last()).toMatchObject({ failureKind: "auth", isUnable: true });
   }),
 );
+
+it.live("recognizes an interrupted HTTP 200 response as transient", () =>
+  Effect.gen(function* () {
+    const { apis, talk } = yield* begun();
+    const { last, say } = yield* talk("openai-responses", { managesRetries: true });
+    apis.failing.push({ status: 200, body: "data: [DONE]\n\n", headers: { "content-type": "text/event-stream" } });
+    yield* say("hello");
+    expect(last()).toMatchObject({ failureKind: "transient", isUnable: true });
+  }),
+);

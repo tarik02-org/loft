@@ -50,6 +50,20 @@ const resumesAt = (id: Thread.ThreadId) =>
   Effect.flatMap(Threads, ({ get }) => Effect.map(get(id), (found) => found.resumesAt));
 
 layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("can resume a second thread held by the same rate limit", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { apis, profile: saved, resetsAt } = yield* limited;
+        const { id } = yield* startWith({ profile: saved.id });
+        expect(apis.asked).toHaveLength(1);
+        const resumes = yield* Resumes;
+        yield* resumes.set(id);
+        expect(yield* resumesAt(id)).toBeGreaterThan(resetsAt);
+        yield* resumes.cancel(id);
+      }),
+    ),
+  );
+
   it.effect("goes on once, a little after the reset, and not again when that ends at a limit too", () =>
     onServer(
       Effect.gen(function* () {

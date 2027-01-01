@@ -2,7 +2,7 @@ import { partsOf } from "@loft/domain/Model";
 import type { ModelId } from "@loft/domain/Model";
 import { isProviderFailure } from "@loft/domain/ProviderHealth";
 import type { HealthKey, ProviderIssue } from "@loft/domain/ProviderHealth";
-import type { FailureKind } from "@loft/domain/Thread";
+import type { FailureKind, ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -15,8 +15,10 @@ interface Timing {
   readonly resetsAt?: number | undefined;
 }
 
+type Issue = ProviderIssue & { readonly resetsAt?: number };
+
 export type Reservation =
-  | { readonly _tag: "Blocked"; readonly issue: ProviderIssue }
+  | { readonly _tag: "Blocked"; readonly issue: Issue }
   | {
       readonly _tag: "Reserved";
       readonly healthy: Effect.Effect<void>;
@@ -26,15 +28,16 @@ export type Reservation =
 
 export interface Health {
   readonly blocked: (model: ModelId) => Effect.Effect<ProviderIssue | undefined>;
-  readonly reserve: (model: ModelId) => Effect.Effect<Reservation, never, Scope.Scope>;
+  readonly answered: (id: ThreadId) => Effect.Effect<void>;
+  readonly reserve: (model: ModelId, id: ThreadId) => Effect.Effect<Reservation, never, Scope.Scope>;
   readonly list: Effect.Effect<ReadonlyArray<ProviderIssue>>;
   readonly reset: (key: HealthKey) => Effect.Effect<void>;
 }
 
 interface Circuit {
   active: number;
-  probing: boolean;
-  issue: ProviderIssue | undefined;
+  probing: ThreadId | undefined;
+  issue: Issue | undefined;
 }
 
 const deadline = (now: number, failures: number, { retryAfter, resetsAt }: Timing) => {
@@ -46,7 +49,7 @@ const deadline = (now: number, failures: number, { retryAfter, resetsAt }: Timin
   return now + Duration.toMillis(Duration.minutes(minutes));
 };
 
-const at = (issue: ProviderIssue, now: number): ProviderIssue =>
+const at = (issue: Issue, now: number): Issue =>
   issue.until !== null && issue.until <= now ? { ...issue, state: "half_open" } : issue;
 
 const make = (): Health => {
@@ -79,22 +82,32 @@ const make = (): Health => {
       return broken;
     }
     const issue = at(circuit.issue, now);
-    return issue.state === "half_open" && !circuit.probing ? undefined : issue;
+    return issue.state === "half_open" && circuit.probing === undefined ? undefined : issue;
   };
 
   const blocked = (model: ModelId) => Effect.map(Clock.currentTimeMillis, (now) => blocking(model, now));
 
+  const answered = (id: ThreadId) =>
+    Effect.sync(() => {
+      for (const circuit of models.values()) {
+        if (circuit.probing === id) {
+          circuit.probing = undefined;
+          circuit.issue = undefined;
+        }
+      }
+    });
+
   // Check and reserve in one synchronous step. A probe starts a new generation: an older answer cannot undo it.
-  const begin = (model: ModelId, now: number): Reservation => {
+  const begin = (model: ModelId, now: number, thread: ThreadId): Reservation => {
+    const previous = models.get(model);
     const issue = blocking(model, now);
-    if (issue !== undefined) {
+    if (issue !== undefined && (issue.state !== "half_open" || previous?.probing !== thread)) {
       return { _tag: "Blocked", issue };
     }
-    const previous = models.get(model);
     const circuit: Circuit =
-      previous !== undefined && previous.issue === undefined
+      previous !== undefined && (previous.issue === undefined || previous.probing === thread)
         ? previous
-        : { active: 0, probing: previous !== undefined, issue: previous?.issue };
+        : { active: 0, probing: previous === undefined ? undefined : thread, issue: previous?.issue };
     models.set(model, circuit);
     circuit.active++;
     let done = false;
@@ -105,13 +118,15 @@ const make = (): Health => {
       }
       done = true;
       circuit.active--;
-      circuit.probing = false;
+      if (circuit.active === 0) {
+        circuit.probing = undefined;
+      }
       return true;
     };
 
     const close = (success: boolean) =>
       Effect.sync(() => {
-        const probe = circuit.probing;
+        const probe = circuit.probing !== undefined;
         if (finish() && circuit.active === 0 && (circuit.issue === undefined || (success && probe))) {
           models.delete(model);
         }
@@ -139,13 +154,14 @@ const make = (): Health => {
             if (id === model || other.issue === undefined) {
               models.delete(id);
             } else {
-              models.set(id, { active: 0, probing: false, issue: other.issue });
+              models.set(id, { active: 0, probing: undefined, issue: other.issue });
             }
           }
           return broken;
         }
         const until = Math.max(circuit.issue?.until ?? 0, deadline(time, failures, timing));
-        circuit.issue = { provider, model, reason, failures, state: "cooling", until };
+        const limit = reason === "rate_limit" && timing.resetsAt !== undefined ? { resetsAt: timing.resetsAt } : {};
+        circuit.issue = { provider, model, reason, failures, state: "cooling", until, ...limit };
         return circuit.issue;
       });
     };
@@ -153,13 +169,13 @@ const make = (): Health => {
     return { _tag: "Reserved", healthy: close(true), failed, release };
   };
 
-  const reserve = (model: ModelId) =>
+  const reserve = (model: ModelId, id: ThreadId) =>
     Effect.acquireRelease(
-      Effect.map(Clock.currentTimeMillis, (now) => begin(model, now)),
+      Effect.map(Clock.currentTimeMillis, (now) => begin(model, now, id)),
       (attempt) => (attempt._tag === "Reserved" ? attempt.release : Effect.void),
     );
 
-  return { blocked, reserve, list, reset };
+  return { blocked, reserve, list, reset, answered };
 };
 
 export class ProviderHealth extends Context.Service<ProviderHealth, Health>()("@loft/server/providers/ProviderHealth") {

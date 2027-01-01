@@ -2,6 +2,7 @@ import { CallId } from "@loft/domain/CallId";
 import { modelIdOf, callCost } from "@loft/domain/Model";
 import type { ModelId, Price, Speed } from "@loft/domain/Model";
 import type { AssistantMessage, Message, ToolResultMessage } from "@earendil-works/pi-ai";
+import { isRetryableAssistantError } from "@earendil-works/pi-ai/utils/retry";
 import { CompactionEntry } from "@earendil-works/pi-durable";
 import type { EntryRecord, LiveState, StorageWrite } from "@earendil-works/pi-durable";
 import { hasNothingLeft, nothingLeft } from "@loft/domain/providerWords";
@@ -111,8 +112,16 @@ function eventOf(
     return { _tag: "Taken", messageId, nativeId };
   }
   switch (message?.role) {
-    case "assistant":
-      return { _tag: "Item", nativeId, content: assistantItem(message, failing), used: usedBy(message, pricing) };
+    case "assistant": {
+      const content = assistantItem(message, failing);
+      const retry = content.failureKind === undefined && isRetryableAssistantError(message);
+      return {
+        _tag: "Item",
+        nativeId,
+        content: retry ? { ...content, failureKind: "transient", isUnable: true } : content,
+        used: usedBy(message, pricing),
+      };
+    }
     case "toolResult":
       return { _tag: "Item", nativeId, content: resultItem(message) };
     case "user": {
