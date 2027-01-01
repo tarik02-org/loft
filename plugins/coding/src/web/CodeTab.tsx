@@ -73,7 +73,7 @@ export function CodeTab({ pull: latest, shown, versions, ...pane }: CodeTabProps
 
   return (
     <>
-      <VersionPicker pull={current.pull} previous={previous} selected={selected} choose={choose} />
+      <VersionPicker pull={current.pull} previous={previous} news={current.news} selected={selected} choose={choose} />
       {selected === undefined ? (
         <AllChanges {...current} shown={shown} {...pane} />
       ) : (
@@ -82,7 +82,6 @@ export function CodeTab({ pull: latest, shown, versions, ...pane }: CodeTabProps
           pull={latest}
           selection={selected}
           comparison={comparison}
-          news={current.news}
           {...pane}
         />
       )}
@@ -97,13 +96,11 @@ function Compared({
   pull,
   selection,
   comparison,
-  news,
   ...pane
 }: Pane & {
   readonly pull: Pull;
   readonly selection: NonNullable<Versions["selected"]>;
   readonly comparison: Versions["comparison"];
-  readonly news: ReactNode;
 }) {
   const { before, after } = selection.range;
   const at = { ...pull.ref, pull: pull.ref.number, commit: after };
@@ -116,7 +113,6 @@ function Compared({
       error={comparison.error}
       of={of}
       at={at}
-      news={news}
       {...pane}
     />
   );
@@ -169,7 +165,6 @@ function AllChanges({
       of={useChangesOf(pull)}
       at={{ ...pull.ref, commit: pull.commit }}
       notes={notes}
-      {...(news === undefined ? {} : { news })}
       {...(seenFiles === undefined
         ? {}
         : {
