@@ -1,7 +1,10 @@
+import * as UrlPath from "@loft/utils/UrlPath";
 import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -45,8 +48,10 @@ const bitwarden: Program = {
 
 export class InvalidPin extends Schema.TaggedError<InvalidPin>()("InvalidPin", { message: Schema.String }) {}
 
+const versionOf = (source: string) => /const VERSION = "(\d+\.\d+\.\d+)"/.exec(source)?.[1];
+
 export const updated = Effect.fn("Dependencies.updated")(function* (program: Program, source: string) {
-  const version = /const VERSION = "(\d+\.\d+\.\d+)"/.exec(source)?.[1];
+  const version = versionOf(source);
   const entries = [...source.matchAll(program.entry)];
   if (!version || entries.length === 0 || entries.length !== source.match(/"[a-f0-9]{64}"/g)?.length) {
     return yield* new InvalidPin({ message: `Check the version and hashes in ${program.file}` });
@@ -66,6 +71,69 @@ export const updated = Effect.fn("Dependencies.updated")(function* (program: Pro
   }
 
   return { version, source: result };
+});
+
+const antigravity = "plugins/antigravity/src/server/builds.ts";
+const ciTools = "mise.ci.toml";
+const googleArchives = "https://storage.googleapis.com/antigravity-public/antigravity-cli";
+const Manifest = Schema.Struct({ version: Schema.String, url: Schema.String, sha512: Schema.String });
+
+const googleManifest = Effect.fnUntraced(function* (platform: string) {
+  const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+  const name = platform.replace("-", "_").replace("x64", "amd64");
+  const response = yield* http.get(
+    UrlPath.make`https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/${name}.json`,
+  );
+  return yield* HttpClientResponse.schemaBodyJson(Manifest)(response);
+});
+
+export const antigravityPins = Effect.fn("Dependencies.antigravityPins")(function* <E, R>(
+  source: string,
+  mise: string,
+  manifestFor: (platform: string) => Effect.Effect<typeof Manifest.Type, E, R>,
+) {
+  const version = versionOf(source);
+  const release = /\$\{VERSION\}-\d+/;
+  const pin = /^"http:antigravity" = .*$/m;
+  const entries = [
+    ...source.matchAll(/"((?:linux|darwin)-(?:x64|arm64))": \[\s*"([^"]+)",\s*"([a-f0-9]{128})",?\s*\]/g),
+  ];
+  if (!version || !release.test(source) || !pin.test(mise) || entries.length !== 4) {
+    return yield* new InvalidPin({ message: `Check the version and hashes in ${antigravity} and ${ciTools}` });
+  }
+
+  let next = source;
+  let buildId: string | undefined;
+  const linux = [];
+  for (const [entry, platform = "", archive = "", hash = ""] of entries) {
+    const manifest = yield* manifestFor(platform);
+    const prefix = `${googleArchives}/${version}-`;
+    const suffix = `/${archive}`;
+    const id = manifest.url.slice(prefix.length, -suffix.length);
+    if (
+      manifest.version !== version ||
+      manifest.url !== `${prefix}${id}${suffix}` ||
+      !/^\d+$/.test(id) ||
+      (buildId !== undefined && id !== buildId) ||
+      !/^[a-f0-9]{128}$/.test(manifest.sha512)
+    ) {
+      return yield* new InvalidPin({ message: `No matching Google manifest for Antigravity ${version} (${platform})` });
+    }
+
+    buildId = id;
+    next = next.replace(entry, entry.replace(hash, manifest.sha512));
+    if (platform.startsWith("linux-")) {
+      linux.push(`${platform} = { url = "${manifest.url}", checksum = "sha512:${manifest.sha512}" }`);
+    }
+  }
+
+  return {
+    source: next.replace(release, `\${VERSION}-${buildId}`),
+    mise: mise.replace(
+      pin,
+      `"http:antigravity" = { version = "${version}", platforms = { ${linux.toSorted((a, b) => b.localeCompare(a)).join(", ")} } }`,
+    ),
+  };
 });
 
 const Pin = Schema.Struct({ name: Schema.String, req: Schema.String });
@@ -120,8 +188,26 @@ export const refresh = Effect.fn("Dependencies.refresh")(function* (files: Reado
   for (const program of [opencode, bitwarden]) {
     if (files.includes(program.file)) {
       const next = yield* updated(program, yield* fs.readFileString(program.file));
+      if (program === opencode) {
+        const mise = yield* fs.readFileString(ciTools);
+        const pin = /^"github:anomalyco\/opencode" = "[^"]+"$/m;
+        if (!pin.test(mise)) {
+          return yield* new InvalidPin({ message: `No OpenCode pin in ${ciTools}` });
+        }
+        yield* fs.writeFileString(ciTools, mise.replace(pin, `"github:anomalyco/opencode" = "${next.version}"`));
+      }
       yield* fs.writeFileString(program.file, next.source);
     }
+  }
+
+  if (files.includes(antigravity)) {
+    const next = yield* antigravityPins(
+      yield* fs.readFileString(antigravity),
+      yield* fs.readFileString(ciTools),
+      googleManifest,
+    );
+    yield* fs.writeFileString(antigravity, next.source);
+    yield* fs.writeFileString(ciTools, next.mise);
   }
 
   const changed = files.includes(microsandbox.file) || files.includes("crates/microsandbox/Cargo.toml");

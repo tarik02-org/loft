@@ -5,24 +5,24 @@ import * as UrlPath from "@loft/utils/UrlPath";
 /**
  * The version that all here was tried with. Its API has no promise for another one: see `docs/internals/harnesses.md`.
  */
-export const VERSION = "2.6.7";
+export const VERSION = "2.7.0";
 const REPOSITORY = "anomalyco/opencode";
 const RELEASES = UrlPath.make`https://github.com/${UrlPath.segments(REPOSITORY)}/releases/download`;
 const INSIDE = "opencode";
 
 /** For each platform, the file of the release and its checksum, as GitHub says it. */
 const BUILDS: Readonly<Record<string, readonly [file: string, sha256: string]>> = {
-  "darwin-arm64": ["opencode-darwin-arm64.zip", "d9e33dc8611784f98bfdf290a43fa3cd08c6c3da81e241bea583fe09c728ce51"],
-  "darwin-x64": ["opencode-darwin-x64.zip", "b13e35a091aa5660a878ec47f572665c954259de610bdcbbe8377f2a6ee9350c"],
-  "linux-arm64": ["opencode-linux-arm64.tar.gz", "0dfa90d9c80b232d017b6d14432306e47ed491eb9e99efdf2a8c2b4e261ee184"],
+  "darwin-arm64": ["opencode-darwin-arm64.zip", "241b846a3008c6b5ca091f50d9cedcfcebd21b298d51e9b83c451bb2821a055c"],
+  "darwin-x64": ["opencode-darwin-x64.zip", "d6de7ff9c2d230d1db7b0ef7be6b94c586c6bf88c719b9b2c35be849b8781061"],
+  "linux-arm64": ["opencode-linux-arm64.tar.gz", "15ed34ebf68256a86b808ccbd99d32e9ab654186487c06d8199acb662edb498a"],
   "linux-arm64-musl": [
     "opencode-linux-arm64-musl.tar.gz",
-    "5395ecbc685f6ead39d783c8fbb9cbdd0fbbd09b6435283e1ca7cb15f96074cc",
+    "f20b75477ccf5240b260adece64540e8b597f7999ee1ff7c0eee8fa029814202",
   ],
-  "linux-x64": ["opencode-linux-x64.tar.gz", "528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217"],
+  "linux-x64": ["opencode-linux-x64.tar.gz", "da3079ad0a80fa2c4c751ac5a14e1d6f7877f2529cbc417a039fe563e7171c60"],
   "linux-x64-musl": [
     "opencode-linux-x64-musl.tar.gz",
-    "18c3cc58bf2b81da9722d435e7af45609d194b3a504dc2cbf5806785176451a6",
+    "36e0e3b5ab6675c37cbbb5311b46c295526e64d3bff998725e2dffe44f352383",
   ],
 };
 
