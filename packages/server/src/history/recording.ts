@@ -96,6 +96,10 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
           for (const beside of after) {
             yield* inbox.place(beside.id, write(beside.message));
           }
+          if (taken.instructions !== null) {
+            write(taken.instructions);
+            yield* inbox.setInstructions(event.messageId, null);
+          }
           const all = [taken, ...besides];
           const said = all.map((one) => ({ ceiling: one.ceiling, isNewWord: isNewWord(one.message) }));
           const isElsewhere = hasBegun && !isAnswer && !all.every(staysInPlace);

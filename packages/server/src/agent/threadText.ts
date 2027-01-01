@@ -135,6 +135,7 @@ export const linesOf = (
     case "Choice":
     case "Environment":
     case "Handover":
+    case "Instructions":
       return [];
   }
 };
