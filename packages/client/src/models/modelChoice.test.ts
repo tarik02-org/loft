@@ -9,7 +9,7 @@ import { onlyIn } from "@loft/domain/Zones";
 import { layersOf, resolve } from "@loft/domain/Settings";
 import { expect, it } from "vite-plus/test";
 
-import { choiceOf, firstOffered, offeredBy } from "#/models/modelChoice.ts";
+import { choiceOf, firstOffered, modelFor, offeredBy } from "#/models/modelChoice.ts";
 
 const PI = EngineId.make("pi");
 const model = (id: string): Model => ({
@@ -114,4 +114,26 @@ it("takes another provider of the same model where the settings name that one", 
   expect(firstOffered(all, [choice])).toEqual({ model: "ant/claude-opus-5.6", engine: PI, effort: null });
   // What a person has chosen beside it stays.
   expect(firstOffered(all, [{ ...choice, engine: PI }])).toEqual({ ...choice, engine: PI });
+});
+
+it("looks up routes once per catalog and falls back to the first harness", () => {
+  let reads = 0;
+  const models = Array.from({ length: 1000 }, (_, index) => {
+    const one = model(`provider/${index}`);
+    return {
+      ...one,
+      get id() {
+        reads++;
+        return one.id;
+      },
+    };
+  });
+  const other = { ...model("provider/999"), engine: EngineId.make("other") };
+  const catalog = [...models, other];
+  for (let index = 0; index < 100; index++) {
+    expect(modelFor(catalog, other.id, other.engine)).toBe(other);
+  }
+  expect(reads).toBeLessThanOrEqual(models.length);
+  expect(modelFor(catalog, other.id, undefined)).toBe(models.at(-1));
+  expect(modelFor([other], other.id, PI)).toBe(other);
 });

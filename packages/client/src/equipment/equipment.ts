@@ -59,12 +59,43 @@ export interface Written extends Project.NewPlace {
   readonly equipment: ReadonlyArray<EquipmentWord>;
 }
 
+const pages = new WeakMap<ReadonlyArray<Instance>, ReadonlyMap<SettingsPageId, ReadonlyMap<string, Instance>>>();
+const references = new WeakMap<ReadonlyArray<Instance>, ReadonlyMap<InstanceRef, ReadonlyArray<Instance>>>();
+
+const withRef = (equipment: ReadonlyArray<Instance>, ref: InstanceRef) => {
+  let known = references.get(equipment);
+  if (known === undefined) {
+    known = Map.groupBy(equipment, (one) => one.ref);
+    references.set(equipment, known);
+  }
+  return known.get(ref) ?? [];
+};
+
 /** What a row on a page of the settings stands for. */
-export const equipmentAt = (
+export function equipmentAt(
   equipment: ReadonlyArray<Instance>,
   page: SettingsPageId,
   row: string,
-): Instance | undefined => equipment.find(({ place }) => place.page === page && place.row === row);
+): Instance | undefined {
+  let known = pages.get(equipment);
+  if (known === undefined) {
+    const index = new Map<SettingsPageId, Map<string, Instance>>();
+    for (const instance of equipment) {
+      const place = instance.place;
+      if (place.row === null) {
+        continue;
+      }
+      const rows = index.get(place.page) ?? new Map<string, Instance>();
+      if (!rows.has(place.row)) {
+        rows.set(place.row, instance);
+        index.set(place.page, rows);
+      }
+    }
+    pages.set(equipment, index);
+    known = index;
+  }
+  return known.get(page)?.get(row);
+}
 
 /** How everything is for the threads there. What is of other zones is left out. */
 export function placed(known: Places, at: Written, settings: Settings.Resolved): ReadonlyArray<Placed> {
@@ -102,7 +133,7 @@ export const saidFor = <Word extends Pick<EquipmentWord, "ref">>(
   projects: ReadonlyArray<Project.ProjectId> = [],
 ): ReadonlyArray<Word> =>
   words.filter(({ ref }) => {
-    const instance = known.equipment.find((one) => one.ref === ref);
+    const instance = withRef(known.equipment, ref)[0];
     return instance !== undefined && availableIn(instance, zoneId, projects);
   });
 
@@ -113,7 +144,7 @@ export const environmentsAtFirst = (
   settings: Settings.Resolved,
 ): ReadonlyArray<Environment.EnvironmentId> =>
   known.environments.flatMap(({ id, name, zones }) => {
-    const instance = known.equipment.find(({ ref }) => ref === `${ENV}/${name}`);
+    const instance = withRef(known.equipment, refOf(ENV, name))[0];
     return instance !== undefined &&
       !instance.isTemporary &&
       isIn(zones, zoneId) &&
@@ -197,7 +228,7 @@ export const whereItIs = (all: Configured, instance: Instance): string => {
 
 /** The same for a row of the settings; nothing if it is no instance now. */
 export const whereOf = (all: Configured & Pick<Places, "equipment">, ref: InstanceRef): ReadonlyArray<string> =>
-  all.equipment.filter((instance) => instance.ref === ref).map((instance) => whereItIs(all, instance));
+  withRef(all.equipment, ref).map((instance) => whereItIs(all, instance));
 
 /** Those with words of `query` in their names or in what they are for. */
 export const matching = <One extends { readonly instance: Instance }>(all: ReadonlyArray<One>, query: string) => {

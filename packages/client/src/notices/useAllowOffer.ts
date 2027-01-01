@@ -5,19 +5,18 @@ import type * as Thread from "@loft/domain/Thread";
 
 import type { Notice } from "#/notices/notice.ts";
 import { usePluginActions } from "#/plugins/plugins.ts";
-import { useProjects, useRequests } from "#/queries/lists.ts";
+import { useProjectById, useRequestsOf } from "#/queries/lists.ts";
 import { useAllowOffer as useOffered, useAnswerAllowOffer } from "#/queries/requests.ts";
 
 /** Offers once to always allow in what it is inside of what people allow by hand again and again. */
 export function useAllowOffer({ id }: Thread.Thread, { parentId }: Project.Project): Notice | undefined {
-  const projects = useProjects();
-  const requests = useRequests();
+  const requests = useRequestsOf(id);
   const actions = usePluginActions();
   const offer = useOffered(id, parentId !== null);
   const answer = useAnswerAllowOffer();
-  const parent = projects.find((one) => one.id === offer?.projectId);
+  const parent = useProjectById(offer?.projectId);
   // It is about what was answered, and not about what is still asked.
-  if (offer === undefined || parent === undefined || requests.some(({ threadId }) => threadId === id)) {
+  if (offer === undefined || parent === undefined || requests.length > 0) {
     return undefined;
   }
   const [thing] = offer.chain;

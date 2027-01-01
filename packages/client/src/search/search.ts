@@ -6,6 +6,7 @@ import type * as Zone from "@loft/domain/Zone";
 import { byId, insideOf } from "@loft/domain/projectTree";
 import * as SearchWords from "@loft/utils/SearchWords";
 
+import { threadIndex } from "#/projects/indexes.ts";
 import { fullName } from "#/projects/threadList.ts";
 
 import type { Entry } from "#/projects/threadList.ts";
@@ -123,7 +124,7 @@ export const resultsOf = (
   { threads: all }: Pick<Found, "threads">,
 ): ReadonlyArray<Result> =>
   all.flatMap((found) => {
-    const thread = threads.find(({ id }) => id === found.threadId);
+    const thread = threadIndex(threads).byId.get(found.threadId);
     return thread === undefined
       ? []
       : [{ thread, found, hit: undefined }, ...found.hits.map((hit) => ({ thread, found, hit }))];

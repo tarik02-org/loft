@@ -4,6 +4,7 @@ import { ModelId } from "@loft/domain/Model";
 import type { Request } from "@loft/domain/Request";
 import type * as Thread from "@loft/domain/Thread";
 
+import { indexOfTurn } from "#/timeline/turnIndex.ts";
 import type { TimelineInput } from "#/timeline/row.ts";
 
 type ReportHead = Thread.ItemHead & { readonly content: Thread.ReportItem };
@@ -87,7 +88,7 @@ export function surroundings({
     if (lastModel !== undefined) {
       previous.set(turn, lastModel);
     }
-    for (const item of items) {
+    for (const item of indexOfTurn(turn).events) {
       note(item);
       if (item.content._tag === "Choice") {
         lastModel = item.content;
@@ -104,9 +105,7 @@ export function surroundings({
     if (children.length + requests.length + outcomes.size + going.length + ended.length === 0) {
       return { outcomes: [], left: [], ended, children, reports: [], waiting: [], requests, ...elsewhere };
     }
-    const callIds = turn.items.flatMap(({ content }) =>
-      content._tag === "Assistant" ? content.toolCalls.map(({ callId }) => callId) : [],
-    );
+    const callIds = indexOfTurn(turn).ids;
     const own = callIds.flatMap((callId) => childrenBy.get(callId) ?? []);
     const reported = own.flatMap(({ id }) => reports.get(id) ?? []);
     const asked = [...callIds, ...own.map(({ id }) => id)].flatMap((id) => requestsBy.get(id) ?? []);
