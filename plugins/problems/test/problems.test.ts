@@ -149,6 +149,9 @@ it.effect("tells an answer to the threads that are blocked and go on, and to no 
     yield* host.move(moved, elsewhere);
 
     const { id } = yield* host.latest;
+    const [listed] = yield* host.problems.list;
+    expect(listed?.blocked).toContain(parent.id);
+    expect(listed?.blocked).not.toContain(subagent.id);
     expect((yield* host.problems.get(id)).waiting).toBe(2);
     const answered = { state: "done", answer: "It has 8 GB now" } as const;
     expect(yield* host.problems.answer(id, answered)).toBe(2);

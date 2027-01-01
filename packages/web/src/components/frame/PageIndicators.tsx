@@ -38,12 +38,12 @@ export function EnvironmentMark() {
   const zone = useShownZone();
   const environments = useEnvironments();
   const computers = useComputers();
-  const unreachable = useUnreachableHosts(environments);
+  const unreachable = useUnreachableHosts();
   const down = new Set(
     computers.filter((one) => one.state !== "Connected" || one.trouble !== null).map((one) => one.environmentId),
   );
-  for (const { id, name } of environments) {
-    if (unreachable.includes(name)) {
+  for (const { id, target, isTurnedOff } of environments) {
+    if (target._tag === "Ssh" && isTurnedOff !== true && unreachable.includes(id)) {
       down.add(id);
     }
   }

@@ -5,7 +5,7 @@ import { evidentSecret } from "@loft/domain/evidentSecret";
 import { withoutHidden } from "@loft/domain/hiddenText";
 import { inLine } from "@loft/domain/setOff";
 import { AT_HAND } from "@loft/domain/Thread";
-import type { ThreadId } from "@loft/domain/Thread";
+import type { Thread, ThreadId } from "@loft/domain/Thread";
 import type { ZoneId } from "@loft/domain/Zone";
 import { Projects } from "@loft/plugin/server/Projects";
 import { Threads } from "@loft/plugin/server/Threads";
@@ -173,27 +173,51 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
     return threadId === undefined || threadId === null ? Effect.void : wants.changed(threadId);
   };
 
-  /** The threads that a report has blocked and that go on with an answer: for a subagent, the one that it works for. */
+  /** Finished subagents are no longer in the app. Resolve their parents in batches, one per level. */
+  const rootsOf = Effect.fnUntraced(function* (ids: ReadonlyArray<ThreadId>) {
+    const known = new Map<ThreadId, Thread>();
+    let missing = new Set(ids);
+    while (missing.size > 0) {
+      const level = yield* threads.some([...missing]);
+      missing = new Set();
+      for (const thread of level) {
+        known.set(thread.id, thread);
+        if (thread.parent !== null && !known.has(thread.parent.threadId)) {
+          missing.add(thread.parent.threadId);
+        }
+      }
+    }
+
+    return (reporters: ReadonlyArray<ThreadId>) => {
+      const roots = new Set<Thread>();
+      for (const id of reporters) {
+        let thread = known.get(id);
+        while (thread?.parent) {
+          thread = known.get(thread.parent.threadId);
+        }
+        if (thread !== undefined) {
+          roots.add(thread);
+        }
+      }
+      return [...roots];
+    };
+  });
+
+  /** The threads that a report has blocked and that go on with an answer. */
   const waitingFor = Effect.fnUntraced(function* ({ zoneId, reports }: Pick<KeptProblem, "zoneId" | "reports">) {
     const time = yield* Clock.currentTimeMillis;
     const there = new Map((yield* projects.list).map((project) => [project.id, project]));
-    const all = yield* Effect.forEach(blockedBy(reports), (id) =>
-      Effect.gen(function* () {
-        let thread = yield* threads.get(id);
-        while (thread.parent !== null) {
-          thread = yield* threads.get(thread.parent.threadId);
-        }
-        const project = there.get(thread.projectId);
-        const goesOn =
-          thread.closedAt === null &&
-          time - thread.updatedAt < AT_HAND &&
-          // One that has gone to another zone hears no more of this one.
-          project?.zoneId === zoneId &&
-          project.settled !== true;
-        return goesOn ? [thread.id] : [];
-      }).pipe(Effect.catchTag("NotFound", () => Effect.succeed([]))),
-    );
-    return [...new Set(all.flat())];
+    const ids = blockedBy(reports);
+    const roots = yield* rootsOf(ids);
+    return roots(ids).flatMap((thread) => {
+      const project = there.get(thread.projectId);
+      const goesOn =
+        thread.closedAt === null &&
+        time - thread.updatedAt < AT_HAND &&
+        project?.zoneId === zoneId &&
+        project.settled !== true;
+      return goesOn ? [thread.id] : [];
+    });
   });
 
   /** Tells them what was said of it, but for the one that has said so. */
@@ -247,14 +271,17 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
       return told;
     }, quietly),
 
-    list: Effect.map(ask(store.all()), (all) =>
-      all.map(({ reports, wanted: _wanted, comments: _comments, ...line }) => ({
-        ...line,
-        tool: reports.find(({ tool }) => tool !== null)?.tool ?? null,
-        count: reports.length,
-        blocked: blockedBy(reports),
-      })),
-    ).pipe(quietly),
+    list: Effect.gen(function* () {
+      const all = yield* ask(store.all());
+      const roots = yield* rootsOf(all.filter(isWaiting).flatMap(({ reports }) => blockedBy(reports)));
+      return all.map(({ reports, wanted: _wanted, comments: _comments, ...line }) =>
+        Object.assign(line, {
+          tool: reports.find(({ tool }) => tool !== null)?.tool ?? null,
+          count: reports.length,
+          blocked: isWaiting(line) ? roots(blockedBy(reports)).map((thread) => thread.id) : [],
+        }),
+      );
+    }).pipe(quietly),
     ofZone: (id) => quietly(ask(store.all(id))),
     get: Effect.fn("Problems.get")(function* (id) {
       const { wanted: _wanted, reports, ...problem } = yield* found(id);

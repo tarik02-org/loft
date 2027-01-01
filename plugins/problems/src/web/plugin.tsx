@@ -37,10 +37,7 @@ function Waiting({ children }: SettingsCountProps) {
       }
 
       return line.blocked.some((id) => {
-        let thread = threads.get(id);
-        while (thread?.parent) {
-          thread = threads.get(thread.parent.threadId);
-        }
+        const thread = threads.get(id);
         if (thread === undefined || thread.closedAt !== null || now - thread.updatedAt >= AT_HAND) {
           return false;
         }

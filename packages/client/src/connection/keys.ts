@@ -91,6 +91,7 @@ const UNTOLD = {
   find: ["find"],
   eventSources: ["event-sources"],
   knownFolders: ["known-folders"],
+  unreachable: ["unreachable"],
   lookedInFolder: ["looked-in-folder"],
   repositoryRefs: ["repository-refs"],
   skillsThere: ["skills-there"],
