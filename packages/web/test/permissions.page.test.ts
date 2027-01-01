@@ -226,6 +226,27 @@ it("does not pretend nobody has a tag when tagged accounts fail to load", async 
   );
 });
 
+it("can show a level again even with every choice hidden", async () => {
+  settings = { level: "work", hiddenLevels: ["work", "ask", "read", "full", "colleague"] };
+  window.history.pushState(null, "", "/?settings=permissions");
+  app.server.tell("changes.watch", [["settings"]]);
+  await app.until("hidden choices", () => sections().includes("Hidden"));
+  await press("More for Standard");
+  await press("Show in pickers");
+  await app.until("shown again", () => !settings.hiddenLevels?.includes("work"));
+  expect(settings.level).toBe("work");
+  expect(usual()).toEqual(["work"]);
+});
+
+it("saves the order from the row menu without changing the default", async () => {
+  window.history.pushState(null, "", "/?settings=permissions");
+  await app.until("no levels hidden", () => usual().join() === "work" && !sections().includes("Hidden"));
+  await press("More for Standard");
+  await press("Move up");
+  await app.until("saved order", () => settings.levelOrder !== undefined);
+  expect(settings).toEqual({ levelOrder: ["read", "ask", "work", "colleague", "full"] });
+});
+
 it("marks the enforced default and disables the alternative editor in the level dialog", async () => {
   settings = { level: "ask" };
   setPresets(app.server, [preset({ level: "read" })], "settings");
@@ -246,17 +267,4 @@ it("marks the enforced default and disables the alternative editor in the level 
   );
   expect(field("fieldset[disabled] [role=switch]")).not.toBeNull();
   expect(settings.level).toBe("ask");
-});
-
-it("can show a level again even with every choice hidden", async () => {
-  setPresets(app.server, []);
-  settings = { level: "work", hiddenLevels: ["work", "ask", "read", "full", "colleague"] };
-  window.history.pushState(null, "", "/?settings=permissions");
-  app.server.tell("changes.watch", [["settings"]]);
-  await app.until("hidden choices", () => sections().includes("Hidden"));
-  await press("More for Standard");
-  await press("Show in pickers");
-  await app.until("shown again", () => !settings.hiddenLevels?.includes("work"));
-  expect(settings.level).toBe("work");
-  expect(usual()).toEqual(["work"]);
 });
