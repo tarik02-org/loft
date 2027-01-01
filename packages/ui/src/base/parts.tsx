@@ -7,7 +7,7 @@ import { Button } from "#/base/button.tsx";
 import { copyText } from "#/base/copying.ts";
 import { Tip } from "#/base/Tip.tsx";
 import { copyPicture } from "#/page/pictures.ts";
-import { useToday } from "#/page/useNow.ts";
+import { useNowSecond, useToday } from "#/page/useNow.ts";
 import { cn } from "#/base/utils.ts";
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -160,15 +160,7 @@ export function ElapsedTime({
   readonly since: number;
   readonly format: (milliseconds: number) => string;
 }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, []);
+  const now = useNowSecond();
   return <span className="tabular-nums">{format(Math.max(0, now - since))}</span>;
 }
 

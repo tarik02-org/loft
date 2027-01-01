@@ -1,4 +1,5 @@
 import { accountLimitReached, serviceRefused, signInRefused } from "@loft/plugin/server/HarnessSessions";
+import { providerFailure } from "@loft/engine/Engine";
 
 /** It tells what went wrong as a word of the agent, and says that the turn has ended well. */
 const TROUBLE = /^\n⚠ (?<said>.*)$/s;
@@ -12,13 +13,19 @@ export const troubleIn = (text: string): string | undefined => TROUBLE.exec(text
 /** Why a turn failed, for a person. `now` is when that was. */
 export const failureOf = (trouble: string, host: string, now: number) => {
   const { status = "", message = trouble } = SERVICE.exec(trouble)?.groups ?? {};
-  const code = Number(status);
+  const code = status === "" ? undefined : Number(status);
+  const failure = providerFailure(message, code);
   const seconds = RETRY.exec(trouble)?.groups?.["seconds"];
-  if (code === 401 || code === 403) {
-    return signInRefused("Google", "Antigravity", host);
+  if (failure.failureKind === "auth") {
+    return { ...signInRefused("Google", "Antigravity", host), ...failure };
   }
-  if (code === 429) {
-    return accountLimitReached(message, seconds === undefined ? undefined : now + Number(seconds) * 1000);
+  if (failure.failureKind === "rate_limit") {
+    const retryAfter = Number(seconds) * 1000;
+    return {
+      ...accountLimitReached(message, Number.isFinite(retryAfter) ? now + retryAfter : undefined),
+      ...failure,
+      ...(Number.isFinite(retryAfter) ? { retryAfter } : {}),
+    };
   }
-  return serviceRefused(message, "Antigravity did not answer", code >= 500);
+  return { ...serviceRefused(message, "Antigravity did not answer", false), ...failure };
 };

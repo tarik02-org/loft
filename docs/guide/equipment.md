@@ -38,7 +38,7 @@ A skill is a folder of instructions for one kind of task, sometimes with scripts
 
 In **Settings → Skills** you can write one, upload one, or import them from a Git repository or an MCP server. You see all files before you import them, because agents do what a skill says.
 
-Once a day, Loft checks for newer versions. Nothing changes until you've looked at the difference and accepted it.
+Once a day, Loft checks for newer versions. By default, nothing changes until you've looked at the difference and accepted it. You can opt into [automatic updates](../server/updates.md#wait-before-automatic-updates) for imported skills.
 
 ## S3 buckets
 

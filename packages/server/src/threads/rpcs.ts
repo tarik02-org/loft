@@ -66,6 +66,8 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
       | ThreadStore
       | WorkspaceFiles
     >();
+    const stop = (id: ThreadId) => Effect.andThen(resumes.cancel(id), runner.stop(id));
+
     return ThreadRpcs.of({
       "threads.list": () => Effect.flatMap(monthAgo, (since) => ask(store.atHand(since))),
       "threads.older": () => Effect.flatMap(monthAgo, (since) => ask(store.older(since))),
@@ -108,9 +110,11 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
           Effect.provideContext(makeProject(threadId, newId), services),
         ),
       "threads.previewProject": ({ threadId }) => Effect.provideContext(previewProject(threadId), services),
+      "threads.decideFailover": ({ id, pendingId, decision }) =>
+        Effect.andThen(threads.decideFailover(id, pendingId, decision), decision === "stop" ? stop(id) : Effect.void),
       "threads.stop": ({ threadId }) =>
         // Its subagents may work while it waits for a limit, and a person who stops them does not want it to go on.
-        threads.meta(threadId).pipe(Effect.andThen(resumes.cancel(threadId)), Effect.andThen(runner.stop(threadId))),
+        Effect.andThen(threads.meta(threadId), stop(threadId)),
       "threads.card": Effect.fnUntraced(function* ({ threadId }) {
         const usage = yield* usages.thread(threadId);
         const { turns } = yield* history.turns(yield* history.branch(threadId), { size: LAST_TURNS });

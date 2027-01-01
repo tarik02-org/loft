@@ -95,6 +95,10 @@ export function lastWordOf(items: ReadonlyArray<Thread.Item>, failed: boolean): 
     .map(({ content }) => content)
     .findLast((content) => !Thread.isNote(content) && content._tag !== "Plugin");
   if (failed) {
+    const end = items.at(-1)?.content;
+    if (end?._tag === "Failure" && end.isFailover) {
+      return { state: "failed", text: end.text };
+    }
     const error = last?._tag === "Assistant" ? last.error : null;
     return { state: "failed", text: error ?? "It failed before it could answer." };
   }

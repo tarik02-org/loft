@@ -350,6 +350,7 @@ export function makeConversations(names: ReadonlyArray<string>) {
     "presets.list": () => [],
     "levels.list": () => [],
     "providers.list": () => [],
+    "providers.health": () => [],
     "harnesses.list": () => [],
     "providers.marks": () => [],
     "mcp.list": () => [],

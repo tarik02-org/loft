@@ -33,7 +33,7 @@ import { Usages } from "../src/usage/Usages.ts";
 import { attach } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, utf8 } from "./support/plain.ts";
-import { profile, provide } from "./support/kits/modelKit.ts";
+import { profile, provide, startWith } from "./support/kits/modelKit.ts";
 import { configure } from "./support/saidSettings.ts";
 import { childrenOf, itemsOf, lastPosition } from "./support/threads.ts";
 
@@ -162,6 +162,23 @@ layer(
   ),
   { excludeTestServices: true, timeout: "1 minute" },
 )((it) => {
+  it.effect("hands the conversation to another harness on failover only if allowed", () =>
+    onServer(
+      Effect.gen(function* () {
+        const backup = yield* profile({ ...SIMPLE, handover: "handover/summary" });
+        for (const allowHarnessSwitch of [false, true]) {
+          const { projectId } = yield* begin(SIMPLE);
+          yield* configure(projectId, { settings: { failover: { profiles: [backup.id], allowHarnessSwitch } } });
+          const { apis, model } = yield* provide({ "claude-opus-5-6": {} });
+          apis.closing = { after: 0, status: 401, body: '{"error":{"message":"Unauthorized"}}' };
+          const { id } = yield* startWith(model("claude-opus-5-6"), "ship", { projectId });
+          expect((yield* (yield* Threads).get(id)).state).toBe(allowHarnessSwitch ? "idle" : "failed");
+          expect((yield* handovers(id)).map(({ how }) => how)).toEqual(allowHarnessSwitch ? ["Record"] : []);
+        }
+      }),
+    ),
+  );
+
   it.effect("goes back to the old session of an engine, and tells it only what it missed", () =>
     onServer(
       Effect.gen(function* () {

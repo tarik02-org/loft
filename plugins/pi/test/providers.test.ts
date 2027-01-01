@@ -151,7 +151,11 @@ it.live("tries again as often as is set, and says then what the provider said", 
     apis.failing.push(BUSY);
     yield* never.say("hello");
     expect(apis.asked).toHaveLength(1);
-    expect(never.last()).toMatchObject({ error: expect.stringContaining("Busy"), isUnable: true });
+    expect(never.last()).toMatchObject({
+      error: expect.stringContaining("Busy"),
+      isUnable: true,
+      failureKind: "transient",
+    });
     const once = yield* talk("anthropic-messages", { options: { retries: 1 } });
     apis.failing.push(BUSY);
     yield* once.say("hello");
@@ -169,6 +173,7 @@ it.live("says of an account with nothing left what that means, which some call a
     yield* say("hello");
     expect(apis.asked).toHaveLength(1);
     expect(last()).toMatchObject({
+      failureKind: "quota",
       error: expect.stringMatching(/has no usage left.*: You're out of extra usage\.$/),
       isUnable: true,
     });
@@ -251,6 +256,9 @@ it.live.each<readonly [string, Protocol, (resets: number) => ReturnType<typeof r
     apis.failing.push(refusal(resets));
     yield* say("hello");
     expect(last()?.error).toEqual(expect.any(String));
+    if (isLimit) {
+      expect(last()).toMatchObject({ failureKind: "rate_limit", retryAfter: expect.closeTo(HOURS * 1000, -6) });
+    }
     expect(last()?.limit).toEqual(isLimit ? { resetsAt: expect.closeTo(resets * 1000, -6) } : undefined);
   }),
 );
@@ -439,5 +447,42 @@ it.live("runs a message queued while an earlier turn failed with a stream discon
       { _tag: "Ended", state: "done" },
     ]);
     expect(kept.items().at(-1)).toMatchObject({ _tag: "Assistant", text: "answered queued" });
+  }),
+);
+
+it.live.each<readonly [number, string]>([
+  [503, "transient"],
+  [429, "rate_limit"],
+  [529, "overloaded"],
+])("leaves retries to Loft: %i %s", ([status, failureKind]) =>
+  Effect.gen(function* () {
+    const { apis, talk } = yield* begun();
+    const { last, say } = yield* talk("anthropic-messages", { managesRetries: true, options: { retries: 1 } });
+    apis.failing.push({ status, body: JsonText.of({ error: { message: "Busy" } }) });
+    yield* say("hello");
+    expect(apis.asked).toHaveLength(1);
+    expect(last()).toMatchObject({ failureKind, isUnable: true });
+  }),
+);
+
+it.live("recognizes CLIProxyAPI without an available sign-in behind a 503", () =>
+  Effect.gen(function* () {
+    const { apis, talk } = yield* begun();
+    const { last, say } = yield* talk("openai-responses", { managesRetries: true });
+    const error = { code: "auth_unavailable", message: "No auth available" };
+    apis.failing.push({ status: 503, body: JsonText.of({ error }) });
+    yield* say("hello");
+    expect(apis.asked).toHaveLength(1);
+    expect(last()).toMatchObject({ failureKind: "auth", isUnable: true });
+  }),
+);
+
+it.live("recognizes an interrupted HTTP 200 response as transient", () =>
+  Effect.gen(function* () {
+    const { apis, talk } = yield* begun();
+    const { last, say } = yield* talk("openai-responses", { managesRetries: true });
+    apis.failing.push({ status: 200, body: "data: [DONE]\n\n", headers: { "content-type": "text/event-stream" } });
+    yield* say("hello");
+    expect(last()).toMatchObject({ failureKind: "transient", isUnable: true });
   }),
 );

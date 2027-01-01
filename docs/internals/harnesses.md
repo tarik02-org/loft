@@ -12,7 +12,7 @@ What a harness must keep to:
 2. **`Taken` is told where the message went into the thread**, after the results of the tools that ran.
 3. **Each item has a `nativeId`** that is never used twice. If something is told twice, Loft writes it once.
 4. **`record` comes first.** A tool is called only after its call is stored, so nothing happens that Loft doesn't know of.
-5. **`Ended` is told once for each turn**, after its last item, with the reason if it failed. `limit` says when a provider's limit resets, and `isUnable` that another provider might do better.
+5. **`Ended` is told once for each turn**, after its last item, with the reason if it failed. `failureKind` says [what failed](models.md#when-a-provider-cant), `limit.resetsAt` when a limit resets, and `retryAfter` how long to wait, in milliseconds.
 6. **A call that runs again has the same ID**, and only `resumable` ones run again.
 7. **Closing the session is no stop.** Nothing is told about it, and the calls can continue later.
 8. **`configure` holds**: model, effort, speed, when to compact, the most steps. It may answer `later` if it needs a new session.

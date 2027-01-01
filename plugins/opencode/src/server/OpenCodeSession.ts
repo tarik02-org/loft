@@ -232,7 +232,7 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
       case "StopLate":
         if (state.isStopping && state.isAtWork) {
           yield* calls.clear;
-          yield* sync.record([{ _tag: "Ended", state: "stopped" }]);
+          yield* sync.record([{ _tag: "Ended", state: "stopped", failureKind: "cancelled" }]);
           // What it still does is not this session's any more.
           yield* breakWith("stop", new Error("OpenCode does not stop"));
         }
@@ -287,7 +287,7 @@ export const openSession = Effect.fn("OpenCodeSession.open")(function* ({
   const engineSession: EngineSession = {
     held: new Set([...unsure.messages.filter((one) => has.has(one)), ...held]),
     configure: Effect.fnUntraced(function* (given: SessionSettings) {
-      const wanted = Struct.omit(given, ["hasNext"]);
+      const wanted = Struct.omit(given, ["managesRetries"]);
       if (state.settings !== undefined && Equal.equals(state.settings, wanted)) {
         return "now";
       }

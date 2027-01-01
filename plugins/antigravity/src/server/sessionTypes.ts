@@ -197,7 +197,13 @@ export const outputIn = ({ rawOutput }: CallUpdate): string =>
 
 export const cancel = (run: Run) => run.tell("session/cancel", { sessionId: run.there });
 export const failed = (reason: string): Ending => ({ _tag: "Ended", state: "failed", reason });
-export const failedBy = ({ reason }: Unreached): Ending => ({ _tag: "Ended", state: "failed", reason, isUnable: true });
+export const failedBy = ({ reason }: Unreached): Ending => ({
+  _tag: "Ended",
+  state: "failed",
+  reason,
+  failureKind: "transient",
+  isUnable: true,
+});
 
 export const isStarting = (state: SessionState): boolean =>
   state.waiting.length > 0 && !state.isAtWork && (state.program._tag !== "Running" || state.equipped !== "yes");
@@ -240,7 +246,7 @@ export const endedAs = (
   });
 
   if (state.isStopping && reason === "cancelled") {
-    return { _tag: "Ended", state: "stopped" };
+    return { _tag: "Ended", state: "stopped", failureKind: "cancelled" };
   }
   if (state.trouble !== undefined) {
     return { _tag: "Ended", state: "failed", ...failureOf(state.trouble, host, now) };

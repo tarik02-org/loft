@@ -1,15 +1,15 @@
 import type { TokenId } from "@loft/domain/Auth";
 import type { CallId } from "@loft/domain/CallId";
 import type { BranchId } from "@loft/domain/Thread";
-import type { Effort, Model } from "@loft/domain/Model";
+import type { Effort, ModelId } from "@loft/domain/Model";
 import type { EngineId } from "@loft/domain/Engine";
 import type { LevelId } from "@loft/domain/LevelId";
 import type * as Attachment from "@loft/domain/Attachment";
 import type { Along } from "@loft/domain/Citation";
 import type { EnvironmentId } from "@loft/domain/Environment";
 import type { NotFound, Rejected } from "@loft/domain/error";
+import type { HealthKey } from "@loft/domain/ProviderHealth";
 import type { Chosen, Setup } from "@loft/domain/Profile";
-import type { Resolved } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
 import type { ToolFacts } from "@loft/domain/ToolFacts";
 import type { Forwarded, Known } from "@loft/domain/Who";
@@ -22,8 +22,14 @@ import type { SeenFolder } from "../folders/Folders.ts";
 import type { Mark, Party } from "../history/Mark.ts";
 import type { MarkedPlace } from "../history/MarkStore.ts";
 import type { QueuedThread, ThreadMeta } from "../history/ThreadStore.ts";
+import type { Reservation } from "../providers/ProviderHealth.ts";
 import type { BegunWork } from "./begunWork.ts";
 import type { HandedOn } from "./Forwards.ts";
+
+export interface NextAttempt {
+  readonly model: ModelId;
+  readonly trace: ReadonlyArray<string>;
+}
 
 /** What somebody wrote, now or before. */
 interface Written {
@@ -204,16 +210,28 @@ export class Threads extends Context.Service<
       (...args: Start): Started;
       (...args: LimitedStart): LimitedResult;
     };
-    /** Whether something else goes on where what runs it now cannot, by the settings of its project. */
-    readonly hasNext: (
-      thread: ThreadMeta,
-      known: { readonly settings: Resolved; readonly models: ReadonlyArray<Model> },
-    ) => Effect.Effect<boolean>;
-    /**
-     * Has what comes next run it, if its last run ended as the provider cannot now, and wakes nobody: whoever asks goes on.
-     * Answers whether there is one. The one that it has now is tried again once the provider can, before a turn.
-     */
-    readonly fallBack: (id: Thread.ThreadId, isAtWork: () => boolean) => Effect.Effect<boolean, NotFound>;
+    /** Only the last run continues the turn. A blocked model hasn't taken the message yet. */
+    readonly fallBack: (
+      id: Thread.ThreadId,
+      status: () => "working" | "stopped" | "ready",
+      attempt: {
+        readonly model: ModelId;
+        readonly reservation: Reservation;
+        readonly retried: boolean;
+        readonly trace: ReadonlyArray<string>;
+      },
+    ) => Effect.Effect<"gone" | "end" | "retry" | "pending" | NextAttempt, NotFound>;
+    readonly decideFailover: (
+      id: Thread.ThreadId,
+      pendingId: string,
+      decision: "switch" | "wait" | "stop",
+    ) => Effect.Effect<void, NotFound | Rejected>;
+    readonly finishFailover: (
+      id: Thread.ThreadId,
+      pendingId: string,
+    ) => Effect.Effect<"gone" | "pending" | "failed" | "idle" | NextAttempt, NotFound>;
+    readonly cancelFailover: (id: Thread.ThreadId) => Effect.Effect<boolean>;
+    readonly resetHealth: (key: HealthKey) => Effect.Effect<void>;
     /** Has what the thread was given run it again, if it is time for that and no turn goes on. */
     readonly goBack: (id: Thread.ThreadId) => Effect.Effect<void, NotFound>;
     /** Calls it something better, unless it is called something else than it was by then. */

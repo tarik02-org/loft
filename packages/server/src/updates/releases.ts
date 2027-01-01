@@ -3,9 +3,10 @@ import { notesOf } from "@loft/domain/Updatable";
 import type { ReleaseNotes } from "@loft/domain/Updatable";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { Rejected } from "@loft/domain/error";
-import { GitHubRelease, publishedNightlies, type UpdateSource } from "@loft/domain/Update";
+import { GitHubRelease, publishedNightlies, releaseInfo, ReleaseInfo, type UpdateSource } from "@loft/domain/Update";
 import * as SshSignature from "@loft/utils/SshSignature";
 import * as UrlPath from "@loft/utils/UrlPath";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
@@ -22,13 +23,16 @@ const SIGNATURE = `${ABOUT}.sig`;
 const PATIENCE = "1 minute";
 
 const Release = Schema.Struct({
+  published_at: Schema.optionalKey(GitHubRelease.fields.published_at),
+  security: GitHubRelease.fields.security,
   body: Schema.optionalKey(Schema.NullOr(Schema.String)),
   html_url: Schema.optionalKey(Schema.String),
   assets: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String, browser_download_url: Schema.String })),
 });
-const Nightlies = Schema.Array(Schema.Struct({ ...GitHubRelease.fields, ...Release.fields }));
+const Nightlies = Schema.Array(Schema.Struct({ ...Release.fields, ...GitHubRelease.fields }));
 /** As `archive` of `packages/ci` writes it. */
 const Released = Schema.Struct({
+  ...ReleaseInfo.fields,
   version: Schema.String,
   built: Schema.DateTimeUtcFromString,
   file: Schema.String.check(Schema.makeFilter(UrlPath.canHold)),
@@ -37,7 +41,8 @@ const Released = Schema.Struct({
 const decodeReleased = Schema.decodeEffect(Schema.fromJsonString(Released));
 
 /** The newest bundle somewhere, and how it is asked for. */
-export interface Found extends Omit<typeof Released.Type, "file"> {
+export interface Found extends Omit<typeof Released.Type, "file" | keyof ReleaseInfo> {
+  readonly release: ReleaseInfo | undefined;
   readonly notes: ReleaseNotes | undefined;
   readonly request: HttpClientRequest.HttpClientRequest;
 }
@@ -143,9 +148,20 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
           return yield* unavailable("The newest version isn't signed by Loft, so it wasn't installed");
         }
       }
-      const { file, ...released } = yield* Effect.mapError(decodeReleased(new TextDecoder().decode(said)), saidElse);
+      const { file, publishedAt, security, ...released } = yield* Effect.mapError(
+        decodeReleased(new TextDecoder().decode(said)),
+        saidElse,
+      );
       const request = yield* requestOf(file);
-      const found = { ...released, request: sign(request), notes: notesOf(release?.body, release?.html_url) };
+      const found: Found = {
+        ...released,
+        request: sign(request),
+        notes: notesOf(release?.body, release?.html_url),
+        release:
+          release === undefined
+            ? releaseInfo(publishedAt ?? DateTime.formatIso(released.built), security)
+            : releaseInfo(release.published_at ?? publishedAt, release.security ?? security),
+      };
       const { etag } = answer.headers;
       last = etag === undefined ? undefined : { asked, etag, found };
       return found;

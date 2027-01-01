@@ -4,6 +4,7 @@ import { SharedCredentialRef } from "./Credential.ts";
 import { NOTICES_FILE } from "./Licenses.ts";
 import { PluginId } from "./Plugin.ts";
 import { PluginSigner } from "./PluginSigner.ts";
+import { ReleaseInfo } from "./Update.ts";
 
 /** `1.4.0`, and `2.0.0-beta.1` for one that is not out yet. */
 export const PluginVersion = Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/));
@@ -33,6 +34,8 @@ export const PluginManifest = Schema.Struct({
   app: Schema.optionalKey(Schema.Struct({ web: Schema.optionalKey(Schema.Array(PluginPart)) })),
   /** Where its releases are, which is asked only of one that comes along with Loft: else who adds it says so. */
   releases: Schema.optionalKey(RepositoryName),
+  /** Of this version. The repository may supply it when the file is found. */
+  release: Schema.optionalKey(ReleaseInfo),
 });
 export type PluginManifest = typeof PluginManifest.Type;
 

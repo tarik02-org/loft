@@ -85,6 +85,10 @@ export class ThreadRpcs extends RpcGroup.make(
   }),
   /** What that would mean, and why it cannot be. Nothing is done. */
   Rpc.make("previewProject", { payload: one, success: SplitPreview, error: NotFound }),
+  Rpc.make("decideFailover", {
+    payload: { id: ThreadId, pendingId: Schema.String, decision: Schema.Literals(["switch", "wait", "stop"]) },
+    error: Schema.Union([NotFound, Rejected]),
+  }),
   Rpc.make("stop", { payload: one, error: Schema.Union([NotFound, Rejected]) }),
   /** What a card shows of one that somebody only looks at. */
   Rpc.make("card", { payload: one, success: ThreadCard, error: NotFound }),

@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
-import { useModels, useSettings } from "@loft/client/queries/lists";
+import { useModels, useProfiles, useSettings } from "@loft/client/queries/lists";
+import { offeredBy } from "@loft/client/models/modelChoice";
 import { withOwn } from "@loft/client/settings/settingsFor";
 import { modelNamed, restrictionInWords } from "@loft/domain/Restriction";
 import type * as Settings from "@loft/domain/Settings";
@@ -14,6 +15,7 @@ import { useProviderNames } from "#/components/settings/providers/providerNames.
 import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
+import { BACKUPS, Failover } from "#/components/settings/agents/Failover.tsx";
 import { Agents } from "#/components/settings/agents/Agents.tsx";
 import { Restrictions, limitKey, restrictionKey } from "#/components/settings/agents/Restrictions.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
@@ -44,20 +46,31 @@ interface ModelRulesProps {
   readonly onSave?: ((value: Settings.Settings) => Promise<unknown>) | undefined;
 }
 
-/** Which agent runs which models in a place, how, and what may not be; nothing while there is no model. */
+/** Which harness runs which models in a place, and what to try next. */
 export function ModelRules({ value, inherited, onChange, onSave }: ModelRulesProps) {
   const models = useModels();
   const names = useProviderNames();
+  const settings = withOwn(inherited, value);
+  const { profiles } = offeredBy({ models, profiles: useProfiles() }, settings);
   const openSource = useOpenSource(agentsPage.name);
   return (
     <OpenSource value={openSource}>
+      <Failover
+        profiles={profiles}
+        own={value.failover}
+        inherited={inherited}
+        onChange={(failover) => {
+          onChange(withSaid(value, { failover }));
+        }}
+        onSave={(failover) => (onSave ?? onChange)(withSaid(value, { failover }))}
+      />
       <Agents
         part={PARTS.agents}
         models={models}
         providers={names}
         own={value.engines ?? {}}
         inherited={inherited.engines}
-        settings={withOwn(inherited, value)}
+        settings={settings}
         ownWork={value.modelSettings ?? {}}
         inheritedWork={inherited.modelSettings}
         onChange={(engines) => {
@@ -97,13 +110,14 @@ function PlaceRules() {
   );
 }
 
-/** Only what is shown: without any model that is nothing. */
+/** Only what is shown. */
 function useListed(): ReadonlyArray<SettingsThing> {
   const { restrictions = [], limits = [], ...said } = useSettings();
   const models = useModels();
   const engine = useEngineNames();
   const names = { engine, model: modelNamed(models) };
   return [
+    ...Object.values(BACKUPS),
     ...(models.length > 0 || said.engines !== undefined || said.modelSettings !== undefined ? [PARTS.agents] : []),
     ...(models.length > 0 || restrictions.length + limits.length > 0 ? [PARTS.restrictions] : []),
   ]

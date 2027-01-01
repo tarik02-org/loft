@@ -19,7 +19,7 @@ export const PiOptions = Schema.Struct({
   retries: Schema.optionalKey(
     Schema.Int.check(between(0, 20)).annotate({
       title: "Retries",
-      description: "How often a model is asked again when it fails for a reason that may pass. Usually 3 times.",
+      description: "Retries for questions outside a turn. In a thread, Loft retries a connection failure once.",
     }),
   ),
   timeoutSeconds: Schema.optionalKey(

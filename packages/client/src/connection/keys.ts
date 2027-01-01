@@ -101,6 +101,7 @@ const UNTOLD = {
   pluginData: ["plugin-data"],
   serverKey: ["server-key"],
   fileLinks: ["file-links"],
+  providerHealth: ["provider-health"],
   mcpStatus: ["mcp-status"],
   mcpFound: ["mcp-found"],
   projectCommands: ["project-commands"],

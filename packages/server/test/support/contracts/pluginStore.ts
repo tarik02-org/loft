@@ -128,7 +128,13 @@ export const pluginStoreContract = <E>(where: Layer.Layer<PluginStore | PluginGr
         }
         yield* put(id, "0.9.0");
         // Found once more, it is the last, with what is said of it now.
-        const again = { ...one, changes: "More wind", page: "https://example.com/page", signedBy: "mira" };
+        const again = {
+          ...one,
+          manifest: { ...one.manifest, release: { publishedAt: "2026-03-07T18:00:00Z" } },
+          changes: "More wind",
+          page: "https://example.com/page",
+          signedBy: "mira",
+        };
         yield* store.keepFound(again, fileOf("another"));
         expect(yield* ours).toEqual([two, three, again]);
         expect(yield* store.foundFile(two.hash)).toEqual({

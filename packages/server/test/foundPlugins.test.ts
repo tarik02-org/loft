@@ -3,6 +3,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { FILES, readPluginSource } from "@loft/domain/PluginBuild";
 import { PluginId } from "@loft/domain/Plugin";
+import { PLUGINS, updatableId } from "@loft/domain/Updatable";
+import type { UpdateSettings } from "@loft/domain/Update";
 import { CredentialRef } from "@loft/domain/Credential";
 import { CONTRACT_VERSION } from "@loft/plugin/contract";
 import * as Effect from "effect/Effect";
@@ -13,6 +15,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, it as plain, layer } from "@effect/vitest";
 
+import { Catalog } from "../src/catalog/Catalog.ts";
 import { Credentials } from "../src/credentials/Credentials.ts";
 import { CredentialUses } from "../src/credentials/CredentialUses.ts";
 import { makePluginBuilds } from "../src/plugins/builds.ts";
@@ -52,6 +55,7 @@ const REF = CredentialRef.make("loft/github");
 const Outside = Layer.mergeAll(
   Layer.succeed(HttpClient.HttpClient, http),
   WithoutDatabase,
+  Layer.mock(Catalog, { settings: Effect.succeed({}) }),
   Layer.mock(CredentialUses, { record: () => Effect.void }),
   Layer.mock(Credentials, {
     current: () => Effect.succeed({ _tag: "Secret", value: Redacted.make("a-token") }),
@@ -169,6 +173,78 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("newer versions of plug
         { news: [SAILS], newer: ["2.0.0", "What 2.0.0 brings"], versions: ["1.2.0", "1.0.0"] },
       ]);
     }),
+  );
+
+  it.effect("offers the selected GitHub release while it is too new, then takes it on the next check", () =>
+    Effect.gen(function* () {
+      const store = yield* PluginStore;
+      const { sign } = yield* makePublisher;
+      const { find, take, said, lookAround, updateItself } = yield* finding;
+      const api = "https://api.github.com/repos/mira/fleet";
+      const publish = Effect.fnUntraced(function* (version: string) {
+        const asset = `${api}/assets/${version}`;
+        const common = { html_url: api, tag_name: version, body: null, draft: false, prerelease: false };
+        world.there.set(`${api}/releases?per_page=100`, [
+          { ...common, security: true, assets: [{ name: "other-1.0.0.loft", url: asset }] },
+          { ...common, published_at: "1970-01-01T00:00:00Z", assets: [{ name: `sails-${version}.loft`, url: asset }] },
+        ]);
+        world.there.set(asset, yield* Effect.flatMap(fileOf(version), sign));
+      });
+
+      yield* TestClock.setTime(0);
+      yield* publish("1.0.0");
+      const first = yield* find({ _tag: "Repository", repository: "mira/fleet", credential: null });
+      yield* take(first.hash, { isPerson: true, publisher: "Mira" });
+      yield* updateItself(SAILS, true);
+      yield* publish("1.1.0");
+      yield* TestClock.adjust("2 days");
+      yield* lookAround;
+      expect((yield* said).get(SAILS)?.newer).toMatchObject({
+        version: "1.1.0",
+        release: { publishedAt: "1970-01-01T00:00:00Z" },
+      });
+      expect((yield* store.buildsOf(SAILS))[0]?.version).toBe("1.0.0");
+
+      yield* TestClock.adjust("1 day");
+      yield* lookAround;
+      expect((yield* store.buildsOf(SAILS))[0]?.version).toBe("1.1.0");
+    }).pipe(Effect.provide([Outside, PluginStoreTest]), Effect.scoped),
+  );
+
+  it.effect("keeps a pinned plugin even for a security release, but still lets a person install it", () =>
+    Effect.gen(function* () {
+      const store = yield* PluginStore;
+      const { sign } = yield* makePublisher;
+      const updates: UpdateSettings = { exceptions: { [updatableId(PLUGINS, SAILS)]: "manual" } };
+      const { find, take, said, lookNow, updateItself } = yield* finding.pipe(
+        Effect.provide(Layer.mock(Catalog, { settings: Effect.succeed({ updates }) })),
+      );
+      const url = "https://example.com/pinned.loft";
+      world.there.set(url, yield* Effect.flatMap(fileOf("1.0.0"), sign));
+      const first = yield* find({ _tag: "Address", url });
+      yield* take(first.hash, { isPerson: true, publisher: "Mira" });
+      yield* updateItself(SAILS, true);
+      const release = { publishedAt: "1970-01-01T00:00:00Z", security: true };
+      world.there.set(url, yield* Effect.flatMap(pluginFile({ id: SAILS, version: "1.1.0", release }), sign));
+      yield* lookNow;
+      expect((yield* store.buildsOf(SAILS))[0]?.version).toBe("1.0.0");
+      const next = yield* Effect.fromNullishOr((yield* said).get(SAILS)?.newer);
+      expect(next.release).toEqual(release);
+      yield* take(next.build, { isPerson: true });
+      expect((yield* store.buildsOf(SAILS))[0]?.version).toBe("1.1.0");
+    }).pipe(Effect.provide([Outside, PluginStoreTest]), Effect.scoped),
+  );
+
+  it.effect("offers a bundled replacement for a broken pinned plugin rather than taking it", () =>
+    Effect.gen(function* () {
+      const updates: UpdateSettings = { exceptions: { [updatableId(PLUGINS, SAILS)]: "manual" } };
+      const { add, bring, said } = yield* finding.pipe(
+        Effect.provide(Layer.mock(Catalog, { settings: Effect.succeed({ updates }) })),
+      );
+      yield* add(yield* fileOf("1.0.0"));
+      yield* bring(yield* fileOf("1.1.0"));
+      expect((yield* said).get(SAILS)?.newer?.version).toBe("1.1.0");
+    }).pipe(Effect.provide([Outside, PluginStoreTest]), Effect.scoped),
   );
 
   it.effect("looks at once for one of which there is no version that this Loft runs", () =>
