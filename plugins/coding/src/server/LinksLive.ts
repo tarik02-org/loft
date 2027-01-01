@@ -28,6 +28,7 @@ const REVIEWED: Partial<Record<Review["verdict"], Reviewed>> = {
 const shownAs = ({
   address: _address,
   note: _note,
+  on: _on,
   seen: _seen,
   lookedAt: _lookedAt,
   mark: _mark,
@@ -94,8 +95,8 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
       return shownAs(linked);
     }),
     remove: (id) => Effect.andThen(ask(store.hide(id)), reconsider),
-    watch: Effect.fn("Links.watch")(function* (id: LinkId, isWatched, note) {
-      yield* ask(store.watch(id, isWatched, note));
+    watch: Effect.fn("Links.watch")(function* (id: LinkId, isWatched, note, on) {
+      yield* ask(store.watch(id, isWatched, note, on));
       if (isWatched) {
         yield* stir({ id });
       }

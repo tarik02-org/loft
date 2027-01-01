@@ -48,6 +48,7 @@ export const FROZEN: Readonly<Record<string, string>> = {
   "coding/0002_Marks": "e7e5657cc9af",
   "coding/0003_Ends": "68858dd7cebb",
   "coding/0004_LinkIdentity": "8b366b909239",
+  "coding/0005_WatchEvents": "197d9242c425",
   "contacts/0001_Tables": "945cb2ba1039",
   "cpa/0001_Tables": "b29aa00a8793",
   "crafts/0001_Tables": "d3c9a4294b8e",
