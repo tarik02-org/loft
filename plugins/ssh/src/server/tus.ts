@@ -110,7 +110,7 @@ export const makeTus = Effect.fn("makeTus")(function* () {
                 (error) => error === "BrokenOff",
                 () => Effect.void,
               ),
-              Effect.ensuring(Effect.suspend(() => ask(store.written(id, to)))),
+              Effect.ensuring(Effect.suspend(() => (to < size ? ask(store.written(id, to)) : Effect.void))),
             );
           if (to === size) {
             yield* files.replace(hostId, part, path);

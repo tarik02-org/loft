@@ -4,7 +4,7 @@ import type { ESTree } from "vite-plus/lint/plugins";
 import { reasons } from "./reasons.ts";
 import { fileOf, isForTests } from "./imports.ts";
 
-const BROAD = /^(Effect|Stream)\.(mapError|mapErrorCause|catch|catchCause|ignoreCause)$/;
+const BROAD = /^(Effect|Stream)\.(mapError(Eager)?|mapErrorCause|catch(Eager)?|catchCause|ignoreCause)$/;
 const LOSS = /^(Effect|Stream)\.(ignore|option|orDie)$/;
 const key = (node: ESTree.Node): string | undefined =>
   node.type === "Identifier"
@@ -28,6 +28,16 @@ const inputOf = (node: ESTree.Node): ESTree.Node | undefined => {
   return key(parent.callee) === "pipe" ? parent.arguments[index - 1] : undefined;
 };
 
+/** The last argument of these overloads catches every tag the cases did not name. */
+const hasFallback = (name: string, call: ESTree.CallExpression): boolean => {
+  const [first] = call.arguments;
+  const n = call.arguments.length;
+  if (name === "Effect.catchTag") {
+    return n === 4 || (n === 3 && (first?.type === "Literal" || first?.type === "ArrayExpression"));
+  }
+  return name === "Effect.catchTags" && (n === 3 || (n === 2 && first?.type === "ObjectExpression"));
+};
+
 export const errorsByName = defineRule({
   create(context) {
     if (isForTests(fileOf(context))) {
@@ -35,7 +45,7 @@ export const errorsByName = defineRule({
     }
     const source = context.sourceCode;
     if (
-      !/\b(mapError|mapErrorCause|catch|catchIf|catchCauseIf|catchCause|ignoreCause|option|ignore|orDie|fail)\b/.test(
+      !/\b(mapError(Eager)?|mapErrorCause|catch(Eager|Tags?|If|CauseIf|Cause)?|ignoreCause|option|ignore|orDie|fail)\b/.test(
         source.text,
       )
     ) {
@@ -97,7 +107,7 @@ export const errorsByName = defineRule({
       }
       for (const prop of value.id.properties) {
         if (prop.type === "Property" && prop.value.range[0] === def.name.range[0]) {
-          return `${root}.${key(prop.key)}`;
+          return root === "effect" ? key(prop.key) : `${root}.${key(prop.key)}`;
         }
       }
       return undefined;
@@ -132,7 +142,12 @@ export const errorsByName = defineRule({
 
     const check = (node: ESTree.Node) => {
       const parent = node.parent;
-      if (parent?.type === "VariableDeclarator" && parent.init === node && parent.id.type === "Identifier") {
+      if (
+        parent?.type === "VariableDeclarator" &&
+        parent.init === node &&
+        parent.id.type === "Identifier" &&
+        parent.parent.parent?.type !== "ExportNamedDeclaration"
+      ) {
         return;
       }
       if (node.type === "Identifier" && !bindings.has(node.range[0])) {
@@ -143,9 +158,9 @@ export const errorsByName = defineRule({
         return;
       }
       const call = parent?.type === "CallExpression" && parent.callee === node ? parent : undefined;
-      if (BROAD.test(name)) {
+      if (BROAD.test(name) || (call && hasFallback(name, call))) {
         const handler = call?.arguments.at(-1);
-        if (name.endsWith(".mapError") && handler && discards(handler)) {
+        if (/\.mapError(Eager)?$/.test(name) && handler && discards(handler)) {
           context.report({ node, message: "This loses the error. Catch the one you mean with catchTag." });
         } else if (!boundaries.has(node.loc.start.line)) {
           context.report({

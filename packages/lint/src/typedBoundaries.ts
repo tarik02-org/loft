@@ -36,40 +36,65 @@ export const typedBoundaries = defineRule({
     const source = context.sourceCode;
     const { safety, boundary } = reasons(context);
 
-    const untyped = new Set<number>();
-    if (/\b(?:unknown|any)\b/.test(source.text)) {
-      for (const scope of source.scopeManager.scopes) {
-        for (const variable of scope.variables) {
-          const declared = variable.identifiers.some((id) => isUntyped(id.typeAnnotation?.typeAnnotation));
-          const asserted = variable.defs.some(
-            ({ node }) =>
-              node.type === "VariableDeclarator" &&
-              node.id.type === "Identifier" &&
-              node.init !== null &&
-              isAssertion(node.init) &&
-              node.init.typeAnnotation.type === "TSUnknownKeyword",
-          );
-          if (declared || asserted) {
-            for (const reference of variable.references) {
-              untyped.add(reference.identifier.range[0]);
-            }
-          }
-        }
-      }
+    if (!/\bas\b|<|_tag|cause/.test(source.text)) {
+      return {};
     }
+    const bindings = new Map(
+      source.scopeManager.scopes.flatMap((scope) =>
+        scope.references.map((ref) => [ref.identifier.range[0], ref.resolved] as const),
+      ),
+    );
+    const untyped = (input: ESTree.Node, seen = new Set<ESTree.Node>()): boolean => {
+      if (seen.has(input)) {
+        return false;
+      }
+      seen.add(input);
+      if (isAssertion(input)) {
+        return input.typeAnnotation.type === "TSUnknownKeyword";
+      }
+      if (input.type === "CallExpression") {
+        return calls(input, "JSON", "parse");
+      }
+      if (input.type !== "Identifier") {
+        return false;
+      }
+      const variable = bindings.get(input.range[0]);
+      const def = variable?.defs[0];
+      if (!def) {
+        return false;
+      }
+      const node = def.node;
+      if (
+        variable.identifiers.some((id) => isUntyped(id.typeAnnotation?.typeAnnotation)) ||
+        node.type === "CatchClause"
+      ) {
+        return true;
+      }
+      if (node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.init) {
+        return untyped(node.init, seen);
+      }
+      if (def.type !== "Parameter") {
+        return false;
+      }
+      const prop = node.parent;
+      if (prop?.type !== "Property" || !named(prop.key, prop.computed, "catch")) {
+        return false;
+      }
+      const call = prop.parent.parent;
+      return (
+        call?.type === "CallExpression" &&
+        call.callee.type === "MemberExpression" &&
+        (named(call.callee.property, call.callee.computed, "tryPromise") ||
+          named(call.callee.property, call.callee.computed, "try"))
+      );
+    };
 
     const check = (node: Assertion) => {
       const { expression, typeAnnotation } = node;
       if (typeAnnotation.type === "TSUnknownKeyword" || safety.has(node.loc.start.line)) {
         return;
       }
-      if (
-        typeAnnotation.type === "TSAnyKeyword" ||
-        typeAnnotation.type === "TSNeverKeyword" ||
-        (isAssertion(expression) && expression.typeAnnotation.type === "TSUnknownKeyword") ||
-        (expression.type === "Identifier" && untyped.has(expression.range[0])) ||
-        (expression.type === "CallExpression" && calls(expression, "JSON", "parse"))
-      ) {
+      if (typeAnnotation.type === "TSAnyKeyword" || typeAnnotation.type === "TSNeverKeyword" || untyped(expression)) {
         context.report({
           node,
           message:

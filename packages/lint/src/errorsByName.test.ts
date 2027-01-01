@@ -20,6 +20,15 @@ holds("errors-by-name", errorsByName, {
     ["packages/server/test/support/kits/machinery.ts", "Effect.mapError(read, () => new Gone());"],
   ],
   refused: [
+    [STORE, "export const remap = Effect.mapError;"],
+    [STORE, 'import * as fx from "effect"; const { Effect: E } = fx; E.mapError(read, () => new Gone());'],
+    [STORE, 'Effect.catchTag(read, "NotFound", missing, () => Effect.void);'],
+    [STORE, 'read.pipe(Effect.catchTag("NotFound", missing, () => Effect.void))'],
+    [STORE, "Effect.catchTags(read, {Missing: gone}, fallback)"],
+    [STORE, "read.pipe(Effect.catchTags({Missing: gone}, fallback))"],
+    [STORE, "Effect.catchEager(read, recover)"],
+    [STORE, "Effect.mapErrorEager(read, convert)"],
+
     [STORE, "read.pipe(Effect.mapError(() => new Unreadable()));"],
     [STORE, WHY + "Effect.mapError(read, () => new Unreadable());"],
     [STORE, "file.pipe(Stream.mapError(() => stopped));"],

@@ -34,8 +34,8 @@ const bucketStore = (
           return new BlobProblem({ reason: "Missing", detail: "The file isn't in the bucket" });
         }
         // The raw response may repeat the access key, even in the cause kept for the log.
-        const cause = { _tag: withoutKey(error._tag, key), message: withoutKey(error.message, key) };
-        return unavailable(`The bucket ${bucket} can't be used: ${cause.message || cause._tag}`, cause);
+        const cause = { name: withoutKey(error._tag, key), message: withoutKey(error.message, key) };
+        return unavailable(`The bucket ${bucket} can't be used: ${cause.message || cause.name}`, cause);
       }),
     );
   });
