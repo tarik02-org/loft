@@ -338,8 +338,8 @@ export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* (files: St
           Effect.catchIf(
             ({ reason }) => reason === "Missing",
             (problem) =>
-              Effect.flatMap(ask(files.get(id)), (now) =>
-                now === undefined || now.storage === row.storage ? Effect.fail(problem) : from(now.storage),
+              Effect.flatMap(ask(files.get(id)), (current) =>
+                current === undefined || current.storage === row.storage ? Effect.fail(problem) : from(current.storage),
               ),
           ),
         );

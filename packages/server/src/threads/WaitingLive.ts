@@ -22,8 +22,6 @@ import { isThreadThere } from "../history/thatAreThere.ts";
 import { reportKey } from "../history/ThreadInbox.ts";
 import { Waiting } from "./Waiting.ts";
 
-const since = Schema.Finite;
-
 const Row = Schema.Struct({
   id: ThreadId,
   isWorking: Schema.Boolean,
@@ -32,17 +30,24 @@ const Row = Schema.Struct({
   wakesAt: Schema.NullOr(Schema.Finite),
   queuedAt: Schema.NullOr(Schema.Finite),
   calls: Schema.Array(
-    Schema.Struct({ since, callId: CallId, tool: Schema.String, input: Schema.fromJsonString(Schema.Unknown) }),
+    Schema.Struct({
+      since: Schema.Finite,
+      callId: CallId,
+      tool: Schema.String,
+      input: Schema.fromJsonString(Schema.Unknown),
+    }),
   ),
-  owed: Schema.Array(Schema.Struct({ since, threadId: ThreadId, name: Schema.String, isSubagent: Schema.Boolean })),
+  owed: Schema.Array(
+    Schema.Struct({ since: Schema.Finite, threadId: ThreadId, name: Schema.String, isSubagent: Schema.Boolean }),
+  ),
   events: Schema.Array(
     Schema.Struct({
-      since,
+      since: Schema.Finite,
       id: SubscriptionId,
       ...Struct.pick(NewSubscription.fields, ["server", "event", "arguments"]),
     }),
   ),
-  sandbox: Schema.NullOr(Schema.Struct({ since, name: Schema.NullOr(Schema.String) })),
+  sandbox: Schema.NullOr(Schema.Struct({ since: Schema.Finite, name: Schema.NullOr(Schema.String) })),
   messages: Schema.Struct({ count: Schema.Int, since: Schema.NullOr(Schema.Finite) }),
 });
 type Row = typeof Row.Type;
@@ -208,7 +213,7 @@ export const makeWaitingQueries = Effect.fn("makeWaitingQueries")(function* () {
 });
 export type WaitingQueries = Effect.Success<ReturnType<typeof makeWaitingQueries>>;
 
-export const makeWaiting = Effect.fn("makeWaiting")(function* (store: WaitingQueries) {
+export const makeWaiting = (store: WaitingQueries) => {
   const ofPlugins = new Set<{ readonly plugin: PluginId; readonly waits: WaitingFor }>();
 
   const known = Effect.fnUntraced(function* (ids?: ReadonlyArray<ThreadId>) {
@@ -279,6 +284,6 @@ export const makeWaiting = Effect.fn("makeWaiting")(function* (store: WaitingQue
         ),
       ),
   });
-});
+};
 
-export const WaitingLive = Layer.effect(Waiting, Effect.flatMap(makeWaitingQueries(), makeWaiting));
+export const WaitingLive = Layer.effect(Waiting, Effect.map(makeWaitingQueries(), makeWaiting));

@@ -147,4 +147,6 @@ export const makeStartedSignInsWith = Effect.fn("makeStartedSignIns")(function* 
   };
 });
 
-export const makeStartedSignIns = () => Effect.flatMap(makeSignInQueries(), makeStartedSignInsWith);
+export const makeStartedSignIns = Effect.fn("makeStartedSignIns")(function* () {
+  return yield* makeStartedSignInsWith(yield* makeSignInQueries());
+});

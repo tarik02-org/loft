@@ -309,4 +309,6 @@ export const makeOutsideEventsWith = Effect.fn("makeOutsideEvents")(function* (t
   });
 });
 
-export const makeOutsideEvents = () => Effect.flatMap(makeEndedTurnQueries(), makeOutsideEventsWith);
+export const makeOutsideEvents = Effect.fn("makeOutsideEvents")(function* () {
+  return yield* makeOutsideEventsWith(yield* makeEndedTurnQueries());
+});

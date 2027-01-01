@@ -116,9 +116,9 @@ export const makeDrafts = Effect.fn("makeDrafts")(function* (store: DraftQueries
         const news: Array<DraftValue> = [];
         const otherwise: Array<DraftValue> = [];
         for (const [id, one] of said) {
-          const now = there.get(id) ?? NOTHING;
-          const next = settled(now, one.said, isLast);
-          const changes = changesOf(one.named, now, next);
+          const current = there.get(id) ?? NOTHING;
+          const next = settled(current, one.said, isLast);
+          const changes = changesOf(one.named, current, next);
           if (changes.length > 0) {
             yield* next.value === null
               ? store.remove(id)
@@ -126,8 +126,8 @@ export const makeDrafts = Effect.fn("makeDrafts")(function* (store: DraftQueries
           }
           news.push(...changes);
           const sent = {
-            value: one.said.value === undefined ? now.value : one.said.value.value,
-            others: one.said.others === undefined ? now.others : one.said.others.value,
+            value: one.said.value === undefined ? current.value : one.said.value.value,
+            others: one.said.others === undefined ? current.others : one.said.others.value,
           };
           otherwise.push(...changesOf(one.named, sent, next));
         }

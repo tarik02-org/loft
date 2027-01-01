@@ -25,7 +25,7 @@ it.effect("finds the answer that comes from another thread just as it looks", ()
         ];
         return found;
       });
-    const waiting = yield* makeWaiting({ known, goingOn: known });
+    const waiting = makeWaiting({ known, goingOn: known });
     expect(yield* waiting.of(asker)).toEqual([COME]);
   }),
 );
