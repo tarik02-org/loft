@@ -65,7 +65,7 @@ import { useThreadView } from "@loft/client/thread/openThread";
 import { commandsIn, leftIn } from "@loft/client/thread/running";
 import { WaitsLine } from "#/components/waits/WaitsLine.tsx";
 import { useIsAway, useIsUnsure } from "@loft/client/connection/connection";
-import { failureIn } from "@loft/client/timeline/failure";
+import { betweenTurns, failureIn } from "@loft/client/timeline/failure";
 import { useConversation } from "#/dock/panel.ts";
 import { wantedThread } from "#/dock/wanted.ts";
 import { VersionDialog } from "#/components/timeline/VersionDialog.tsx";
@@ -120,6 +120,17 @@ function Page({ thread, project, words }: PageProps) {
   // Whether it still works, only the server knows.
   const state = isKept && isRunning ? "idle" : said;
   const turns = useThreadView(open, (view) => view.turns);
+
+  // Between turns, reserve a banner's error but leave one already in history where it was.
+  const [inHistory, setInHistory] = useState<string>();
+  const failure = failureIn(turns)?.row;
+  const saidBelow =
+    state === "failed" || (betweenTurns(thread, state, turns.at(-1)) && failure !== inHistory) ? failure : undefined;
+  const visible = saidBelow === undefined ? failure : undefined;
+  if (visible !== inHistory) {
+    setInHistory(visible);
+  }
+
   const isRead = useThreadView(open, ({ branchId }) => branchId !== undefined);
   const isAway = useIsAway();
   const isMissed = useThreadView(open, (view) => view.isMissed === true) && isAway;
@@ -338,7 +349,7 @@ function Page({ thread, project, words }: PageProps) {
                     expanded={find.open.names}
                     look={look}
                     goal={find.goal}
-                    saidBelow={state === "failed" ? failureIn(turns)?.row : undefined}
+                    saidBelow={saidBelow}
                     bar={find.bar === undefined ? null : <FindBar {...find.bar} />}
                     outline={<Outline thread={open} root={rows} />}
                     root={rows}

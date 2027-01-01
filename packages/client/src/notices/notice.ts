@@ -66,10 +66,11 @@ interface Now {
   readonly state: ThreadState;
   /** It was not the model that failed: the agent was not run, or Loft broke. */
   readonly isOurs: boolean;
+  readonly isResuming?: boolean;
 }
 
 /** Which of them are shown, in their order: the last one is next to the message field. */
-export function shownOf<Drawn>(told: Told<Drawn>, { state, isOurs }: Now): ReadonlyArray<Drawn> {
+export function shownOf<Drawn>(told: Told<Drawn>, { state, isOurs, isResuming }: Now): ReadonlyArray<Drawn> {
   // A turn that goes on comes to its end.
   const rested = <Of>(one: Of | undefined) => (state === "running" ? undefined : one);
   // That says why the agent does not go on. What a model answered is something else.
@@ -79,11 +80,11 @@ export function shownOf<Drawn>(told: Told<Drawn>, { state, isOurs }: Now): Reado
     ...told.hosts,
     told.gone,
     rested(told.off),
-    state === "failed" && !isSaid ? told.failed : undefined,
+    (state === "failed" || isResuming) && !isSaid ? told.failed : undefined,
     ...told.troubles,
     told.turn,
     told.heldBack,
-    rested(told.held),
+    isResuming ? told.held : rested(told.held),
     rested(told.untaken),
     told.instructions,
     told.offer,

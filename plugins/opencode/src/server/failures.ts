@@ -6,10 +6,12 @@ import type { Trouble } from "./api.ts";
 
 const AUTH = "provider.auth";
 const LIMIT = "provider.rate-limit";
+const FREE = "provider.free-limit";
 
 const KINDS = new Map<string, Thread.FailureKind>([
   [AUTH, "auth"],
   [LIMIT, "rate_limit"],
+  [FREE, "rate_limit"],
   ["provider.transport", "transient"],
   ["provider.context-overflow", "context_length"],
   ["aborted", "cancelled"],
@@ -27,6 +29,10 @@ export const failureOf = (trouble: Trouble | undefined, host: string, now: numbe
   const details = retryAfter === undefined ? failure : { ...failure, retryAfter };
   if (failure.failureKind === "auth") {
     return { ...signInRefused("The service", "OpenCode", host), ...details };
+  }
+  // Console deliberately varies the free tier's Retry-After. It is not a reset time.
+  if (type === FREE) {
+    return { reason: message, ...details };
   }
   if (failure.failureKind === "rate_limit") {
     return { ...accountLimitReached(message, retryAfter === undefined ? undefined : now + retryAfter), ...details };

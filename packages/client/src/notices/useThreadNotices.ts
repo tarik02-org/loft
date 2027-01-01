@@ -17,7 +17,7 @@ import { useTurn } from "#/notices/useTurn.ts";
 import { instructionsRevision, usePendingInstructions } from "#/queries/context.ts";
 import { useWholeItem } from "#/thread/longParts.ts";
 import type { ThreadRun } from "#/thread/useThreadRun.ts";
-import { failureIn, reasonIn } from "#/timeline/failure.ts";
+import { betweenTurns, failureIn, reasonIn } from "#/timeline/failure.ts";
 
 export interface ThreadNoticesOptions {
   readonly thread: Thread.Thread;
@@ -65,11 +65,22 @@ export function useThreadNotices({
   if (state === "running" && !hasWorked) {
     setHasWorked(true);
   }
-  const failure = state === "failed" ? failureIn(turns) : undefined;
+
+  // Continue can end at a cooling model, without a new turn ever starting.
+  const last = turns.at(-1);
+  const [previous, setPrevious] = useState<{ first: number; held: number }>();
+  const isResuming = previous !== undefined && last?.first === previous.first && betweenTurns(thread, state, last);
+  const held = isResuming ? previous.held : (thread.held ?? 0);
+  const first = state === "failed" || isResuming ? last?.first : undefined;
+  if (first !== previous?.first || (first !== undefined && previous?.held !== held)) {
+    setPrevious(first === undefined ? undefined : { first, held });
+  }
+
+  const failure = state === "failed" || isResuming ? failureIn(turns) : undefined;
   const whole = useWholeItem(thread.id, failure?.item);
   const reason = (whole === undefined ? undefined : reasonIn(whole)) ?? failure?.text;
   const isOurs = failure?.item.content._tag === "Failure";
-  const limit = useLimit({ thread, project, goOn, now });
+  const limit = useLimit({ thread, project, goOn, now, isResuming });
   const heldBack = useHeldBack({ thread, project, now, openLimit });
   const turn = useTurn({ thread, project, openStartedAtOnce });
   const gone = useGone(thread, isOurs);
@@ -124,12 +135,13 @@ export function useThreadNotices({
   const troubles: ReadonlyArray<Trouble> = [...limit.troubles, ...heldBack.troubles, ...turn.troubles];
   return {
     isOurs,
+    isResuming,
     gone,
     off,
     failed: failure?.limit === undefined ? failed : limit.notice(failed, failure.limit),
     turn: turn.notice,
     heldBack: heldBack.notice,
-    held: heldNotice(thread.held ?? 0, hasWorked ? "status" : undefined),
+    held: heldNotice(held, hasWorked ? "status" : undefined),
     instructions,
     // One at a time.
     offer: toKeep ?? toAllow,

@@ -67,9 +67,16 @@ function ActButton({ act: { label, name, look, isOff, problem, run } }: { readon
       </Button>
       {look === "least" && (
         <MenuButton
-          entries={[{ label, onSelect: run }]}
+          entries={[{ label, disabled: isOff, onSelect: run }]}
           render={
-            <Button size="icon-xs" variant="ghost-muted" className={WITHOUT_ROOM} aria-label="More" title="More" />
+            <Button
+              disabled={isOff}
+              size="icon-xs"
+              variant="ghost-muted"
+              className={WITHOUT_ROOM}
+              aria-label="More"
+              title="More"
+            />
           }
         >
           <EllipsisIcon />
