@@ -62,6 +62,52 @@ it.effect("does not give credit for a frame still waiting for its reader", () =>
   }),
 );
 
+const ports = {
+  create: () => Effect.never,
+  wake: () => Effect.never,
+  sleep: () => Effect.never,
+  resize: () => Effect.never,
+  destroy: () => Effect.never,
+  list: () => Effect.never,
+  vitals: () => Effect.never,
+  taken: () => Effect.never,
+  connect: () => Stream.never,
+  reach: () => Stream.never,
+};
+
+it.effect("closes a refused port and an empty handshake while the caller remains open", () =>
+  Effect.gen(function* () {
+    let active = 0;
+    const opening = (result: Stream.Stream<never, MachineProblem>) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          yield* Effect.acquireRelease(
+            Effect.sync(() => active++),
+            () => Effect.sync(() => active--),
+          );
+          return result;
+        }),
+      );
+    const client: MachineClient = {
+      ...ports,
+      run: () => Stream.never,
+      send: () => Effect.never,
+      end: () => Effect.never,
+      connect: () => opening(Stream.fail(new MachineProblem({ reason: "Refused", detail: "closed" }))),
+      reach: () => opening(Stream.empty),
+    };
+    const named = { id: ProviderId.make("one"), name: "sandbox", most: {} };
+    const provider = providerBy(named, { client, resizes: false }, Effect.void);
+    const connect = yield* Effect.fromNullishOr(provider.connect);
+    const reach = yield* Effect.fromNullishOr(provider.reach);
+
+    expect((yield* Effect.flip(connect("one", 80)))._tag).toBe("PortClosed");
+    expect(active).toBe(0);
+    expect((yield* Effect.flip(reach("one", { host: "localhost", port: 80 })))._tag).toBe("ProviderError");
+    expect(active).toBe(0);
+  }),
+);
+
 for (const operation of ["send", "end", "refused"]) {
   it.effect(`settles a running command when stdin fails: ${operation}`, () =>
     Effect.gen(function* () {
@@ -77,16 +123,7 @@ for (const operation of ["send", "end", "refused"]) {
         run: () => output,
         send: () => Effect.fail(operation === "refused" ? refused : failure),
         end: () => Effect.fail(failure),
-        create: () => Effect.never,
-        wake: () => Effect.never,
-        sleep: () => Effect.never,
-        resize: () => Effect.never,
-        destroy: () => Effect.never,
-        list: () => Effect.never,
-        vitals: () => Effect.never,
-        taken: () => Effect.never,
-        connect: () => Stream.never,
-        reach: () => Stream.never,
+        ...ports,
       };
 
       const named = { id: ProviderId.make("one"), name: "sandbox", most: {} };
