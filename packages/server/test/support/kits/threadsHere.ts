@@ -168,6 +168,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
         }),
     }),
     Layer.mock(Projects, {
+      withTree: (effect) => effect,
       get: (id) => Effect.sync(() => projectOf(id, { name: id })),
       equipped: (id) =>
         Effect.sync(() => ({

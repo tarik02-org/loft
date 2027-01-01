@@ -2,7 +2,6 @@ import type { Held } from "@loft/domain/Level";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
-import type { Thread } from "@loft/domain/Thread";
 import type { Known } from "@loft/domain/Who";
 import type { Mark } from "../history/Mark.ts";
 import type { MarkedPlace } from "../history/MarkStore.ts";
@@ -34,11 +33,6 @@ export class Ceilings extends Context.Service<
     readonly under: (mark: Mark | null) => Effect.Effect<Ceiling | undefined>;
     /** The levels that hold a call: that of its thread first, then those of all others who have a hand in it. */
     readonly levels: (place: MarkedPlace) => Effect.Effect<readonly [Held, ...ReadonlyArray<Held>]>;
-    /**
-     * The levels that would hold what a call writes to another thread, where that goes further by itself. None while
-     * others have a hand in the call: whatever it writes has their limits.
-     */
-    readonly lowers: (place: MarkedPlace, to: Thread) => Effect.Effect<Lowering | undefined>;
     /** Whether all who stand behind a call stand behind what was begun with a mark too, so that it is theirs to end. */
     readonly hadMade: (place: MarkedPlace, made: Mark | null) => Effect.Effect<boolean>;
     /**

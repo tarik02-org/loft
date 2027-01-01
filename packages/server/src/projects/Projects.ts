@@ -54,6 +54,8 @@ export interface Settlement {
 export class Projects extends Context.Service<
   Projects,
   {
+    /** Run a transaction without the project family or zone changing under it. */
+    readonly withTree: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
     /** Project or thread settlements, once the transaction has committed. */
     readonly nextSettlement: Effect.Effect<Settlement>;
     readonly settledThread: (thread: Pick<Thread.Thread, "id" | "projectId">) => Effect.Effect<void>;

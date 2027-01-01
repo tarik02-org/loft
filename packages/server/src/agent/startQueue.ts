@@ -1,4 +1,5 @@
 import { passingOver, throughOutages } from "@loft/database/statements";
+import { inFamily } from "@loft/domain/projectTree";
 import type { Change } from "@loft/domain/Change";
 import type * as Thread from "@loft/domain/Thread";
 import { keepLooking } from "@loft/utils/keepLooking";
@@ -11,6 +12,7 @@ import * as Stream from "effect/Stream";
 import { Access } from "../access/Access.ts";
 import { Changes } from "../changes/Changes.ts";
 import type { QueuedThread } from "../history/ThreadStore.ts";
+import { Projects } from "../projects/Projects.ts";
 import { makeReadable } from "../threads/readable.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -45,6 +47,7 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
   wake: (id: Thread.ThreadId) => Effect.Effect<void>,
 ) {
   const access = yield* Access;
+  const projects = yield* Projects;
   const events = yield* ThreadEvents;
   const subagents = yield* Subagents;
   const threads = yield* Threads;
@@ -58,9 +61,27 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
     }
     const call = { threadId: asker.id, callId };
     const from = by === "project.start" ? asker.projectId : projectId;
-    const place = yield* (yield* makeReadable(asker.projectId)).project(from, call, "act");
+    const readable = yield* makeReadable(asker.projectId);
+    const place = yield* readable.project(from, call, "act");
     if (place === undefined) {
       return OUT_OF_REACH;
+    }
+    const own = yield* readable.project(asker.projectId, call);
+    if (own === undefined) {
+      return OUT_OF_REACH;
+    }
+    const destination = by === "project.start" ? yield* readable.project(projectId, call) : place;
+    if (destination === undefined) {
+      return OUT_OF_REACH;
+    }
+    if (!inFamily(own, destination)) {
+      const send = yield* access.evaluate(call, {
+        _tag: "Action",
+        action: { kind: "thread.send", target: destination.id, detail: "" },
+      });
+      if (send.word !== "allow") {
+        return forbidden(send.refusal ?? "Sending work to this project needs permission again.");
+      }
     }
     const { refusal } = yield* access.evaluate(call, {
       _tag: "Action",
@@ -77,16 +98,19 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
     if (places !== undefined && places.atWork >= places.most) {
       return false;
     }
-    const refusal = yield* refusalOf(one);
-    const begun =
-      refusal === undefined && askedBy !== null
-        ? yield* threads.beginQueued(id, askedBy).pipe(
-            Effect.catchTags({
-              NotFound: () => Effect.succeed(false),
-              Rejected: ({ detail }) => Effect.succeed({ toAgent: detail, toPerson: `Not started: ${detail}` }),
-            }),
-          )
-        : (refusal ?? DELETED);
+    const begun = yield* projects.withTree(
+      Effect.gen(function* () {
+        const refusal = yield* refusalOf(one);
+        return refusal === undefined && askedBy !== null
+          ? yield* threads.beginQueued(id, askedBy).pipe(
+              Effect.catchTags({
+                NotFound: () => Effect.succeed(false),
+                Rejected: ({ detail }) => Effect.succeed({ toAgent: detail, toPerson: `Not started: ${detail}` }),
+              }),
+            )
+          : (refusal ?? DELETED);
+      }),
+    );
     if (begun === true) {
       yield* wake(id);
     } else if (begun !== false) {

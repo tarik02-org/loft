@@ -14,11 +14,10 @@ import * as Effect from "effect/Effect";
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
-import { History } from "../src/history/History.ts";
 import { Ceilings } from "../src/threads/Ceilings.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
-import { askedBy, say, settled, start, thread, unasked } from "./support/loft/acting.ts";
+import { askedBy, quiet, say, settled, start, thread, unasked } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { reaching, tellAs, write } from "./support/kits/outsideAccess.ts";
@@ -74,13 +73,10 @@ const answer = Effect.fnUntraced(function* (request: Request | undefined, _tag: 
   const { id } = yield* Effect.fromNullishOr(request);
   yield* (yield* Requests).answer(id, { _tag });
 });
-const lastTurn = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  const history = yield* History;
-  return (yield* history.turns(yield* history.branch(id), { size: { turns: 1, items: 10 } })).turns.at(-1);
-});
 /** Two threads: the first on Standard, and the other on Full access as the person has chosen it by hand. */
 const harbour = Effect.gen(function* () {
-  const [from, to] = [yield* thread(), yield* thread()];
+  const from = yield* thread();
+  const to = yield* thread([], from.projectId);
   yield* choose(to.id, "full", "person");
   return { from, to };
 });
@@ -92,61 +88,46 @@ const tells = Effect.fnUntraced(function* (from: Thread.ThreadId, ...of: Paramet
 });
 
 layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true, timeout: "1 minute" })((it) => {
-  it.effect("sends nothing that would lower a level chosen by hand, and says what there is instead", () =>
+  it.effect("keeps delegation limits on new tasks to a subagent", () =>
     Effect.gen(function* () {
-      const { from, to } = yield* harbour;
-      const before = yield* lastOf(to.id);
-      const told = yield* tells(from.id, to.id, RISKY);
-      expect(told).toMatchObject({
-        isError: true,
-        text: expect.stringMatching(/Full access.*Standard.*force: true.*keep_level: true/s),
-      });
-      expect(yield* lastOf(to.id)).toBe(before);
-      expect(yield* levelsOver(to.id)).toEqual(["Full access"]);
-      expect(yield* (yield* Requests).ofThread(from.id)).toEqual([]);
-      expect(yield* tells(from.id, to.id, "hi", { force: true, keep_level: true })).toMatchObject({ isError: true });
+      const parent = yield* thread();
+      yield* say(parent.id, call("delegate", { title: "Pier", task: "hello" }));
+      yield* quiet(parent.id, 1);
+      const child = yield* Effect.fromNullishOr((yield* childrenOf(parent.id))[0]);
+      yield* choose(child.id, "full", "person");
+      const position = yield* lastOf(child.id);
+      yield* start(parent.id, telling(child.id, "Check again"));
+      const [request] = yield* askedBy(parent.id);
+      expect(request?.ask).toMatchObject({ action: { kind: "thread.escalate" } });
+      yield* answer(request, "Approved");
+      yield* settled(child.id, position);
+      expect(yield* levelsOver(child.id)).toEqual(["Full access", "Standard"]);
     }),
   );
 
-  it.effect("goes no further than whoever wrote with force, until the person chooses again", () =>
+  it.effect("asks before sending between two root projects even without a wake", () =>
     Effect.gen(function* () {
-      const { from, to } = yield* harbour;
-      const position = yield* lastOf(to.id);
-      expect(yield* tells(from.id, to.id, RISKY, { force: true })).toMatchObject({ isError: false });
-      const [request] = yield* askedBy(to.id);
-      expect(request?.ask).toMatchObject({ asked: { because: [{ threadId: from.id, level: "Standard" }] } });
-      const [holder] = (yield* lastTurn(to.id))?.heldBy ?? [];
-      expect(holder).toMatchObject({ threadId: from.id, level: "work", isLifted: false });
-      yield* choose(to.id, "full", "person");
-      expect(resultOf(yield* settled(to.id, position))).toMatchObject({ isError: false });
-      expect((yield* lastTurn(to.id))?.heldBy).toBeUndefined();
-      // Without a choice of theirs, whoever wrote counts again.
-      yield* choose(to.id, "full");
-      expect(yield* levelsOver(to.id)).toEqual(["Full access", "Standard"]);
-    }),
-  );
-
-  it.effect("keeps the sender's limit and the earlier choice when a preset enforces the level", () =>
-    Effect.gen(function* () {
-      const threads = yield* Threads;
       const from = yield* thread();
       const to = yield* thread();
-      yield* choose(from.id, "ask");
-      const before = yield* threads.update(to.id, { level: "colleague" }, "person");
-      const preset = yield* enforceFull(to.projectId);
+      yield* start(from.id, telling(to.id, "hello", { wake: false }));
+      const [request] = yield* askedBy(from.id);
+      expect(request?.ask).toMatchObject({ action: { kind: "thread.send" } });
+      yield* answer(request, "Declined");
+    }),
+  );
 
+  it.effect("does not reuse approval to send after the other thread gains more rights", () =>
+    Effect.gen(function* () {
+      const from = yield* thread();
+      const to = yield* thread();
       const position = yield* lastOf(to.id);
-      yield* start(from.id, telling(to.id, "hello", { force: true }));
-      yield* answer((yield* askedBy(from.id))[0], "Approved");
-      yield* settled(to.id, position);
-      expect(yield* levelsOver(to.id)).toEqual(["Full access", "Ask first"]);
-
-      yield* choose(to.id, "read", "person");
-      expect(yield* levelsOver(to.id)).toEqual(["Full access", "Ask first"]);
-
-      yield* choose(to.id, null, "person");
-      yield* (yield* Catalog).removePreset(preset.id);
-      expect(yield* threads.get(to.id)).toMatchObject({ level: "colleague", levelChosenAt: before.levelChosenAt });
+      yield* start(from.id, telling(to.id, RISKY));
+      const [request] = yield* askedBy(from.id);
+      expect(request?.ask).toMatchObject({ action: { kind: "thread.send" } });
+      yield* choose(to.id, "full", "person");
+      yield* answer(request, "Approved");
+      yield* (yield* Threads).get(from.id).pipe(waitUntil("whoever asked to rest", ({ state }) => state !== "running"));
+      expect(yield* lastOf(to.id)).toBe(position);
     }),
   );
 
@@ -178,37 +159,22 @@ layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true,
     }),
   );
 
-  it.effect("goes on with what it has asked once that level is taken off the turn", () =>
-    Effect.gen(function* () {
-      const { from, to } = yield* harbour;
-      const position = yield* lastOf(to.id);
-      yield* tells(from.id, to.id, RISKY, { force: true });
-      yield* askedBy(to.id);
-      const [holder] = (yield* lastTurn(to.id))?.heldBy ?? [];
-      const { id } = yield* Effect.fromNullishOr(holder);
-      yield* (yield* Threads).lift(to.id, id, true);
-      expect((yield* lastTurn(to.id))?.heldBy).toMatchObject([{ id, isLifted: true }]);
-      expect(resultOf(yield* settled(to.id, position))).toMatchObject({ isError: false });
-    }),
-  );
-
   it.effect("keeps the level of the other thread only once the person has allowed that very message", () =>
     Effect.gen(function* () {
       const { from, to } = yield* harbour;
       const position = yield* lastOf(to.id);
       const requests = yield* Requests;
-      yield* start(from.id, telling(to.id, RISKY, { keep_level: true }));
+      yield* start(from.id, telling(to.id, RISKY));
       const [refused] = yield* askedBy(from.id);
       expect(refused?.ask).toMatchObject({
-        action: { kind: "thread.tell" },
+        action: { kind: "thread.escalate" },
         doubt: expect.stringMatching(/Full access.*Standard/),
-        asked: { steps: [] },
       });
       yield* answer(refused, "Declined");
       yield* (yield* Threads).get(from.id).pipe(waitUntil("whoever asked to rest", ({ state }) => state !== "running"));
       expect(yield* lastOf(to.id)).toBe(position);
 
-      yield* start(from.id, telling(to.id, RISKY, { keep_level: true }));
+      yield* start(from.id, telling(to.id, RISKY));
       yield* answer((yield* askedBy(from.id))[0], "Approved");
       expect(resultOf(yield* settled(to.id, position))).toMatchObject({ isError: false });
       expect(yield* levelsOver(to.id)).toEqual(["Full access"]);
@@ -222,9 +188,12 @@ layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true,
       const position = yield* lastOf(to.id);
       seen.length = 0;
       next = { _tag: "Allow", by: 0, reason: "you asked for it" };
-      expect(yield* tells(from.id, to.id, RISKY, { keep_level: true })).toMatchObject({ isError: false });
+      expect(yield* tells(from.id, to.id, RISKY)).toMatchObject({ isError: false });
       next = { _tag: "Ask" };
-      expect(seen[0]).toMatchObject({ action: { kind: "thread.tell" }, doubt: expect.stringContaining("Full access") });
+      expect(seen[0]).toMatchObject({
+        action: { kind: "thread.escalate" },
+        doubt: expect.stringContaining("Full access"),
+      });
       expect(resultOf(yield* settled(to.id, position))).toMatchObject({ isError: false });
     }),
   );
@@ -233,18 +202,17 @@ layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true,
     Effect.gen(function* () {
       const { from, to } = yield* harbour;
       const who = yield* reaching([from, to], "full");
-      for (const more of [{}, { force: true }, { keep_level: true }]) {
-        const position = yield* lastOf(to.id);
-        yield* write(who, from.id, telling(to.id, RISKY, more));
-        const request = yield* askedAfter(to.id, position);
-        expect(request.programs).toEqual([who.name]);
-        expect(yield* levelsOver(to.id)).toEqual(["Full access", "Standard"]);
-        yield* answer(request, "Declined");
-        yield* settled(to.id, position);
-        // The person's own word is free of it.
-        expect(resultOf(yield* say(to.id, "hello"))).toBeUndefined();
-        yield* say(from.id, "hello");
-      }
+
+      const position = yield* lastOf(to.id);
+      yield* write(who, from.id, telling(to.id, RISKY));
+      yield* answer((yield* askedBy(from.id))[0], "Approved");
+      const request = yield* askedAfter(to.id, position);
+      expect(request.programs).toEqual([who.name]);
+      expect(yield* levelsOver(to.id)).toEqual(["Full access", "Standard"]);
+      yield* answer(request, "Declined");
+      yield* settled(to.id, position);
+      // The person's own word is free of it.
+      expect(resultOf(yield* say(to.id, "hello"))).toBeUndefined();
     }),
   );
 
@@ -254,7 +222,7 @@ layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true,
       yield* tellAs(yield* reaching([from, to], "full"), from.id, "hello");
       const position = yield* lastOf(to.id);
       const by = { threadId: from.id, callId: CallId.make("allowed before"), isAwaited: false };
-      yield* (yield* Threads).tell(to.id, { by, text: "hello", keepsLevel: true });
+      yield* (yield* Threads).tell(to.id, { by, text: "hello" });
       yield* (yield* AgentRunner).wake(to.id);
       yield* (yield* ThreadEvents).publish({ _tag: "Wakes" });
       yield* settled(to.id, position);
@@ -268,13 +236,14 @@ layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true,
       const position = yield* lastOf(to.id);
       yield* (yield* Threads).enqueue(from.id, {
         source: "report",
-        text: telling(to.id, RISKY, { keep_level: true }),
+        text: telling(to.id, RISKY),
         via: { name: "#quay" },
         before: [],
         at: 1,
       });
       yield* (yield* AgentRunner).wake(from.id);
       yield* (yield* ThreadEvents).publish({ _tag: "Wakes" });
+      yield* answer((yield* askedBy(from.id))[0], "Approved");
       const request = yield* askedAfter(to.id, position);
       expect(request.programs).toBeUndefined();
       expect(yield* levelsOver(to.id)).toEqual(["Full access", "Standard"]);
@@ -314,46 +283,20 @@ layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true,
     }),
   );
 
-  it.effect("limits a thread that an agent has started until the person chooses for it", () =>
+  it.effect("asks for a higher level even when the person did not choose it by hand", () =>
     Effect.gen(function* () {
-      const from = yield* thread();
-      yield* say(from.id, call("start_thread", { title: "Pier", task: "hello", wait: false }));
-      const [begun] = yield* startedBy(from.id);
-      const { id } = yield* Effect.fromNullishOr(begun);
-      yield* settled(id, 0);
-      yield* choose(id, "full");
-      const position = yield* lastOf(id);
-      yield* tells(from.id, id, RISKY);
-      yield* askedAfter(id, position);
-      yield* choose(id, "full", "person");
-      expect(resultOf(yield* settled(id, position))).toMatchObject({ isError: false });
+      const { from, to } = yield* harbour;
+      yield* choose(to.id, "full");
+      for (const old of [{ force: true }, { keep_level: true }]) {
+        expect(yield* tells(from.id, to.id, RISKY, old)).toMatchObject({
+          isError: true,
+          text: expect.stringContaining("Unknown argument"),
+        });
+      }
+      yield* start(from.id, telling(to.id, RISKY));
+      const [request] = yield* askedBy(from.id);
+      expect(request?.ask).toMatchObject({ action: { kind: "thread.escalate" } });
+      yield* answer(request, "Declined");
     }),
-  );
-
-  it.effect(
-    "begins things with its own level once that is the person's, and hears of others without being lowered",
-    () =>
-      Effect.gen(function* () {
-        const threads = yield* Threads;
-        const from = yield* thread();
-        const to = yield* thread();
-        yield* choose(to.id, "full");
-        const other = yield* thread();
-        yield* choose(other.id, "full");
-        // Whoever wrote to it limits what it writes to others as well.
-        yield* tells(from.id, to.id, telling(other.id, "hello"));
-        yield* settled(other.id, 2);
-        expect(yield* levelsOver(other.id)).toEqual(["Full access", "Standard"]);
-        yield* choose(to.id, "full", "person");
-        yield* say(other.id, "hello");
-        yield* tells(from.id, to.id, "hello", { force: true });
-        yield* settled(to.id, 0);
-        yield* choose(to.id, "full", "person");
-        const at = yield* lastOf(other.id);
-        yield* threads.enqueue(to.id, { source: "automation", text: telling(other.id, "hello"), ceiling: null });
-        yield* (yield* AgentRunner).wake(to.id);
-        yield* settled(other.id, at);
-        expect(yield* levelsOver(other.id)).toEqual(["Full access"]);
-      }),
   );
 });

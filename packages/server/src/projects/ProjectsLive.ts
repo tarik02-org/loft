@@ -163,6 +163,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
   const { configured, equipped, saidIn } = yield* makeEquipped();
 
   return Projects.of({
+    withTree: alone,
     nextSettlement: Queue.take(settlements),
     settledThread: ({ id, projectId }) => notify({ projectIds: [projectId], threadId: id }),
     list: ask(store.list),
