@@ -107,9 +107,9 @@ it.effect("shows only populated server groups before a drag", () =>
             pinnedServers,
             lastUsed: [],
             askOnLaunch: true,
-            failed: null,
+            failed: { server: home, problem: { reason: "local", detail: "Removal failed" }, isRemoval: true },
             offered: null,
-            local: null,
+            local: home,
             hasLocal: true,
             localState: "none",
             isBringing: false,
@@ -121,6 +121,7 @@ it.effect("shows only populated server groups before a drag", () =>
     };
 
     expect(groups([])).toEqual(["Recent"]);
+    expect(place.textContent).toContain("Removal failed");
     expect(groups([home])).toEqual(["Pinned", "Recent"]);
     expect(groups(servers)).toEqual(["Pinned"]);
   }),

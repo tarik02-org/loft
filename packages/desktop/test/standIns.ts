@@ -28,9 +28,11 @@ export const makeElectron = ({
   folder,
   args = [],
   windowsLayer,
+  isMac = false,
 }: {
   readonly folder: string;
   readonly args?: Array<string>;
+  readonly isMac?: boolean;
   readonly windowsLayer?: Layer.Layer<ElectronWindow>;
 }) => {
   const noted: Array<string> = [];
@@ -60,7 +62,7 @@ export const makeElectron = ({
   const nexts = new Map<string, (pin: string) => Effect.Effect<void>>();
 
   const app = ElectronApp.of({
-    isMac: false,
+    isMac,
     isWindows: false,
     dataFolder: Effect.succeed(folder),
     homeFolder: Effect.succeed("/home/kim"),
@@ -128,7 +130,10 @@ export const makeElectron = ({
         tell: ({ name, encode }, message) => note(`${name} ${JSON.stringify(encode(message))}`),
         maximize: note("maximize"),
         isPutAway: Effect.sync(() => putAway.has(window.contents)),
-        bringUp: note("up"),
+        bringUp: Effect.andThen(
+          Effect.sync(() => putAway.delete(window.contents)),
+          note("up"),
+        ),
         chooseFolder: Effect.succeed("/home/kim/work"),
         confirm: (question) =>
           Effect.andThen(
@@ -224,6 +229,7 @@ export const makeElectron = ({
       }),
   });
 
+  let menu: Parameters<(typeof ElectronMenu.Service)["show"]>[0] | undefined;
   const layer = OwnLive.pipe(
     Layer.provide([Layer.succeed(LinkProgram, program), Layer.succeed(ServerProgram, serverProgram)]),
     Layer.provideMerge(
@@ -232,7 +238,15 @@ export const makeElectron = ({
         Layer.succeed(ElectronIpc, ipc),
         Layer.succeed(ElectronNotifications, system),
         Layer.succeed(ElectronTray, tray),
-        Layer.succeed(ElectronMenu, ElectronMenu.of({ show: () => Effect.void })),
+        Layer.succeed(
+          ElectronMenu,
+          ElectronMenu.of({
+            show: (entries) =>
+              Effect.sync(() => {
+                menu = entries;
+              }),
+          }),
+        ),
         Layer.succeed(
           ElectronShell,
           ElectronShell.of({
@@ -280,6 +294,8 @@ export const makeElectron = ({
 
   return {
     layer,
+    newWindow: Effect.suspend(() => menu?.newWindow ?? Effect.void),
+    otherServer: (contents: number) => Effect.suspend(() => menu?.otherServer(contents) ?? Effect.void),
     link,
     local,
     noted,

@@ -31,7 +31,7 @@ const inApp = (use: (electron: Electron) => Effect.Effect<void, never, Apps | Li
     const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
     const electron = makeElectron({ folder });
     yield* Effect.gen(function* () {
-      yield* (yield* Apps).change(HOME, THREAD.slice(HOME.length));
+      yield* (yield* Apps).change(HOME, undefined, THREAD.slice(HOME.length));
       yield* use(electron);
     }).pipe(Effect.provide(electron.layer));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));

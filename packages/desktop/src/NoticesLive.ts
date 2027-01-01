@@ -2,7 +2,6 @@ import { noticeChanges } from "@loft/domain/noticeChanges";
 import type { ShellNotification } from "@loft/domain/Shell";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
 
 import type { Server } from "./address.ts";
 import { ElectronApp } from "./electron/ElectronApp.ts";
@@ -11,21 +10,23 @@ import { ElectronTray } from "./electron/ElectronTray.ts";
 import { Notices } from "./Notices.ts";
 import type { Heeding } from "./Notices.ts";
 
-interface Known {
-  readonly server: Server;
-  /** What the app had last: the IDs by the tags. */
-  readonly ids: ReadonlyMap<string, string>;
-}
+const key = (server: Server, tag: string) => `${server}/${tag}`;
 
 export const makeNotices = Effect.fn("makeNotices")(function* () {
   const app = yield* ElectronApp;
   const system = yield* ElectronNotifications;
   const tray = yield* ElectronTray;
-  const known = yield* Ref.make<Known | undefined>(undefined);
+  const counts = new Map<Server, number>();
+  const known = new Map<Server, ReadonlyMap<string, string>>();
 
-  const show = ({ tag, title, body, path }: ShellNotification, { onPressed, onRefused }: Heeding, isSilent = false) =>
+  const show = (
+    server: Server,
+    { tag, title, body, path }: ShellNotification,
+    { onPressed, onRefused }: Heeding,
+    isSilent = false,
+  ) =>
     system.show({
-      tag,
+      tag: key(server, tag),
       title,
       body,
       isSilent,
@@ -34,33 +35,46 @@ export const makeNotices = Effect.fn("makeNotices")(function* () {
         Refused: ({ why }) => onRefused(why),
       }),
     });
-  const end = Effect.gen(function* () {
-    const before = yield* Ref.getAndSet(known, undefined);
-    yield* Effect.forEach(before?.ids.keys() ?? [], system.close, { discard: true });
-    yield* tray.hide;
-  });
+
+  const close = (server: Server, tags: Iterable<string>) =>
+    Effect.forEach(tags, (tag) => system.close(key(server, tag)), { discard: true });
 
   return Notices.of({
     tell: Effect.fn("Notices.tell")(function* (server, all, heeding) {
-      if ((yield* Ref.get(known))?.server !== server) {
-        yield* end;
-      }
-      const before = yield* Ref.get(known);
-      const { ids, gone, fresh } = noticeChanges(before?.ids ?? new Map(), all);
-      yield* Ref.set(known, { server, ids });
+      const before = known.get(server);
+      const { ids, gone, fresh } = noticeChanges(before ?? new Map(), all);
+      known.set(server, ids);
       if (before === undefined) {
-        // A Mac has it in the dock, also without a window.
-        yield* app.isMac ? Effect.void : tray.show({ onOpen: heeding.onOpen, onQuit: app.quit });
+        if (!app.isMac && known.size === 1) {
+          yield* tray.show({ onOpen: heeding.onOpen, onQuit: app.quit });
+        }
         return;
       }
-      yield* Effect.forEach(gone, system.close, { discard: true });
+      yield* close(server, gone);
       for (const { one, isSilent } of fresh) {
-        yield* show(one, heeding, isSilent);
+        yield* show(server, one, heeding, isSilent);
       }
     }),
     show,
-    end,
-    areWanted: () => Ref.getUnsafe(known) !== undefined,
+    unread: Effect.fnUntraced(function* (server, count) {
+      if (count === 0) {
+        counts.delete(server);
+      } else {
+        counts.set(server, count);
+      }
+      yield* app.showUnread([...counts.values()].reduce((total, value) => total + value, 0));
+    }),
+    end: Effect.fnUntraced(function* (server) {
+      const before = known.get(server);
+      if (before !== undefined) {
+        known.delete(server);
+        yield* close(server, before.keys());
+        if (known.size === 0) {
+          yield* tray.hide;
+        }
+      }
+    }),
+    areWanted: (server) => known.has(server),
   });
 });
 

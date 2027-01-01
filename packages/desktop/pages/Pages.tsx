@@ -31,7 +31,7 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
   const [offered, setOffered] = useState(first.offered);
   const [failed, setFailed] = useState(first.failed);
   const [asked, setAsked] = useState<Server>();
-  const [isChoosing, setIsChoosing] = useState(first.failed === null);
+  const [isChoosing, setIsChoosing] = useState(first.failed === null || first.failed.isRemoval === true);
   const [isAddingServer, setIsAddingServer] = useState(false);
   /** What was asked of the shell and did not work. */
   const [trouble, setTrouble] = useState<string>();
