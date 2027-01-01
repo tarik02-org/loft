@@ -1,4 +1,5 @@
 import { factsOf, saidInBranch } from "@loft/client/projects/branchFacts";
+import { leadOfRow, nameOf } from "@loft/client/projects/listed";
 import { stateOf } from "@loft/client/projects/markWords";
 import { awaitedIn, awaitedOf } from "@loft/client/projects/threadList";
 import type { Branch, Mark } from "@loft/client/projects/threadList";
@@ -21,9 +22,10 @@ import { ShownMark, ShownThing } from "@loft/ui/ShownThing";
 import { STEP } from "@loft/ui/stepAlong";
 import { cn } from "@loft/ui/utils";
 import { unheard } from "@loft/utils/answering";
+import { useNavigate } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { EllipsisIcon, FolderKanbanIcon } from "lucide-react";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
 import type { ReactNode } from "react";
 
 import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
@@ -79,6 +81,7 @@ const hasInside = ({ children, done }: Branch) => children.length + done.length 
 function useRows(now: number, roots: Group, settled?: DoneFold, pageFolds?: (id: ProjectId, level: number) => Folds) {
   const shown = useContext(ShownThing).id;
   const zones = useZones();
+  const navigate = useNavigate();
   const openProject = useOpenProjectSettings();
   const isFlat = settled === undefined;
   const visible: Branch[] = [];
@@ -116,7 +119,16 @@ function useRows(now: number, roots: Group, settled?: DoneFold, pageFolds?: (id:
         const facts = factsOf(branch, { zones, kept: kept.get(project.id) ?? [], now, isApart: isFlat });
         const awaited = mark !== "awaits" ? [] : own ? awaitedOf(branch) : awaitedIn([branch]);
 
-        const onOpen = () => unheard(openProject(project.id));
+        const onOpen = () => {
+          if (!branch.isProject && !project.isNamed) {
+            const lead = leadOfRow(branch, {});
+            if (lead !== undefined) {
+              void navigate({ to: "/threads/$threadId", params: { threadId: lead } });
+              return;
+            }
+          }
+          unheard(openProject(project.id));
+        };
         const state = markState(mark, awaited);
 
         return (
@@ -180,15 +192,27 @@ function useRows(now: number, roots: Group, settled?: DoneFold, pageFolds?: (id:
   return { visible, content };
 }
 
-export function useProjectRows(now: number, open: Branches, done: Branches, found: Branches | undefined) {
+const PROJECTS_PAGE = 50;
+
+export function useProjectRows(
+  now: number,
+  open: Branches,
+  done: Branches,
+  found: Branches | undefined,
+  filterKey = "",
+) {
   const [folds, setFolds] = useView("projects/folds", ProjectFolds, DEFAULT_FOLDS);
+  const [page, setPage] = useState({ key: filterKey, most: PROJECTS_PAGE });
+  const most = page.key === filterKey ? page.most : PROJECTS_PAGE;
   const toggled = new Set(folds.toggled);
   const doneOpen = new Set(folds.doneOpen);
   const settled = {
     doneOpen: folds.settled,
     onToggleDone: () => setFolds({ ...folds, settled: !folds.settled }),
   };
-  const roots = { children: found ?? open, done };
+  const shownFound = found === undefined ? undefined : found.slice(0, most);
+  const remaining = found === undefined ? 0 : Math.max(0, found.length - most);
+  const roots = { children: shownFound ?? open, done };
 
   const { visible, content } = useRows(now, roots, found === undefined ? settled : undefined, (id, level) => ({
     open: toggled.has(id) !== openByDefault(level),
@@ -198,7 +222,29 @@ export function useProjectRows(now: number, open: Branches, done: Branches, foun
   }));
   const several = useSeveral(visible.map(({ project }) => project.id));
 
-  return { visibleBranches: visible, several, rows: <Choosing value={several}>{content}</Choosing> };
+  return {
+    visibleBranches: visible,
+    several,
+    rows: (
+      <Choosing value={several}>
+        {content}
+        {remaining > 0 && (
+          <div className="pt-2">
+            <Button
+              variant="ghost-muted"
+              size="sm"
+              className="w-full"
+              onClick={() => {
+                setPage({ key: filterKey, most: most + PROJECTS_PAGE });
+              }}
+            >
+              Load more ({remaining} remaining)
+            </Button>
+          </div>
+        )}
+      </Choosing>
+    ),
+  };
 }
 
 export function InsideRows({ branch, now }: { readonly branch: Branch; readonly now: number }) {
@@ -269,7 +315,7 @@ function ProjectRow(row: RowProps) {
           <MenuButton
             entries={entries()}
             render={
-              <Button size="icon-xs" variant="ghost-muted" className="me-1" aria-label={`More for ${project.name}`} />
+              <Button size="icon-xs" variant="ghost-muted" className="me-1" aria-label={`More for ${nameOf(branch)}`} />
             }
           >
             <EllipsisIcon />
@@ -279,7 +325,7 @@ function ProjectRow(row: RowProps) {
         <div className={cn("min-w-0 flex-1", gap && "ps-5 sm:ps-4")}>
           <SettingsRow
             id={project.id}
-            title={project.name}
+            title={nameOf(branch)}
             description={facts.join(" · ")}
             says={saidInBranch(branch)}
             state={state}
@@ -292,7 +338,8 @@ function ProjectRow(row: RowProps) {
 }
 
 function selectable({ branch, facts, state, onOpen, open, onToggle }: RowProps, choice: RowChoice) {
-  const { project, isSettled } = branch;
+  const { isSettled } = branch;
+  const title = nameOf(branch);
   const { isChoosing, isChosen } = choice;
   const meta = facts.slice(0, -1).join(" · ");
 
@@ -337,7 +384,7 @@ function selectable({ branch, facts, state, onOpen, open, onToggle }: RowProps, 
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 leading-6 max-md:text-base md:leading-5">
             <span className={cn("min-w-0 flex-1 truncate", !isSettled ? "font-medium" : "text-muted-foreground")}>
-              {project.name}
+              {title}
             </span>
             {state !== undefined && (
               <span className="flex max-md:order-last max-md:basis-full max-md:[&>span]:whitespace-normal">
@@ -353,7 +400,7 @@ function selectable({ branch, facts, state, onOpen, open, onToggle }: RowProps, 
           )}
         </span>
       </button>
-      <RowCheckbox name={project.name} choice={choice} />
+      <RowCheckbox name={title} choice={choice} />
     </div>
   );
 }

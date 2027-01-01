@@ -253,3 +253,67 @@ it.live("says nothing of a project that was deleted, as long as it can be restor
     }),
   ),
 );
+
+it.live(
+  "leaves idle threads of explicitly settled projects in older, while keeping urgent, pinned, snoozed, and parent ones at hand",
+  () =>
+    inDatabase(
+      Effect.gen(function* () {
+        const settled = yield* project(1, (sql) => sql`settled = true`);
+        const idle = yield* thread(settled, 1);
+
+        const urgent = yield* project(1, (sql) => sql`settled = true`);
+        const unread = yield* thread(urgent, 1, (sql) => sql`unread = true`);
+        const running = yield* thread(urgent, 1, (sql) => sql`state = 'running'`);
+
+        const pinned = yield* project(1, (sql) => sql`settled = true, pin = 1`);
+        const pinnedThread = yield* thread(pinned, 1);
+
+        const snoozed = yield* project(1, (sql) => sql`settled = true, snoozed_until = ${timeOf(NOW + DAY)}`);
+        const snoozedThread = yield* thread(snoozed, 1);
+
+        const parent = yield* project(1, (sql) => sql`settled = true`);
+        const parentThread = yield* thread(parent, 1);
+        yield* project(1, (sql) => sql`parent_id = ${parent}::uuid`);
+
+        const singleThreadParent = yield* project(1);
+        yield* thread(singleThreadParent, 1);
+        const humanSettledChild = yield* project(
+          1,
+          (sql) => sql`parent_id = ${singleThreadParent}::uuid, settled = true`,
+        );
+        const humanChildThread = yield* thread(humanSettledChild, 1);
+
+        const containerParent = yield* project(1);
+        const containerSettledChild = yield* project(
+          1,
+          (sql) => sql`parent_id = ${containerParent}::uuid, settled = true`,
+        );
+        const containerChildThread = yield* thread(containerSettledChild, 1);
+
+        const { has, olderIn } = yield* seen;
+        expect(has(idle)).toBe(false);
+        expect(has(containerChildThread)).toBe(false);
+        expect(olderIn(settled)).toEqual({
+          projectId: settled,
+          count: 1,
+          lastAt: NOW - DAY,
+          leadsTo: idle,
+        });
+        expect(olderIn(containerSettledChild)).toEqual({
+          projectId: containerSettledChild,
+          count: 1,
+          lastAt: NOW - DAY,
+          leadsTo: containerChildThread,
+        });
+        expect([unread, running, pinnedThread, snoozedThread, parentThread, humanChildThread].map(has)).toEqual([
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+        ]);
+      }),
+    ),
+);

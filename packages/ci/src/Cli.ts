@@ -9,6 +9,7 @@ import * as Desktop from "./Desktop.ts";
 import * as GitHub from "./GitHub.ts";
 import * as Nightly from "./Nightly.ts";
 import * as Preview from "./Preview.ts";
+import * as PullRequestTitle from "./PullRequestTitle.ts";
 import * as Registry from "./Registry.ts";
 import * as Release from "./Release.ts";
 import * as Server from "./Server.ts";
@@ -58,6 +59,10 @@ const pruneNightlies = Command.make(
   },
   ({ keep, dryRun }) => Nightly.prune(keep, dryRun),
 ).pipe(Command.withDescription("Delete older nightly releases, tags and images"), Command.provide(images));
+
+const checkPrTitle = Command.make("check-pr-title", { title: Argument.String("title") }, ({ title }) =>
+  PullRequestTitle.check(title),
+).pipe(Command.withDescription("Check the title of a pull request"));
 
 const releaseTitle = Command.make("release-title", {}, () => Release.title).pipe(
   Command.withDescription("Name the pull request of the next release"),
@@ -168,6 +173,7 @@ export const command = Command.make("ci").pipe(
   Command.withSubcommands([
     tryServer,
     refreshDependencies,
+    checkPrTitle,
     releaseTitle,
     followContract,
     followLink,
