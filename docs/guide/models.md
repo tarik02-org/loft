@@ -1,6 +1,6 @@
 # Models
 
-Loft works with models from many providers. You add a **provider**, choose a **model** in each thread, and can save your favorite combinations as **profiles**. All of this is in **Settings → Models**.
+Loft works with models from many providers. You add a **provider**, choose a **model** in each thread, and can save your favorite combinations as **profiles**. Manage providers in **Settings → Models** and profiles in **Settings → Profiles**.
 
 ## Add a provider
 
@@ -64,11 +64,18 @@ A profile is a model with its settings, under a name: "Careful", "Cheap and quic
 
 Say what the profile is for. Agents read that when they choose one for a subagent.
 
+Use **Add target** to add another model or the model and settings of another profile. Use the arrows to change the order. With two or more targets, choose how new threads start:
+
+- **Failover** starts with the first available target.
+- **Load balance** gives each available target a turn. A thread keeps its model between messages so the provider can reuse its cache.
+
+If a provider fails, Loft tries another target of that profile first. For example, give “Careful” two powerful models and “Cheap and quick” two small ones. Neither uses the backups for the whole project unless both its models are unavailable.
+
 ## If a provider can’t answer
 
 In **Settings → Models → Automatic failover**, choose backup profiles in order. Set the order everywhere, in a zone, or in a project's settings under **Agents**. Open **Backup profiles** to search by profile, model, provider or harness. Select a profile to add it, then use the arrows to change the order. Reset a setting to use what the place above says.
 
-Loft tries a broken connection once more unless the provider asks it to wait longer than a second. For a limit, an overload, an empty account or a refused key, it tries the next available profile. The thread stays on that profile. A backup can see the conversation, so choose only providers you trust with it. A different harness needs **Allow a different harness** and gets the usual [handoff](#harnesses).
+Loft tries a broken connection once more unless the provider asks it to wait longer than a second. For a limit, an overload, an empty account or a refused key, it tries the next available target. The thread stays on that target. A backup can see the conversation, so choose only providers you trust with it. A different harness needs **Allow a different harness** and gets the usual [handoff](#harnesses).
 
 **Delay before switching** is in seconds, from 0 (switch immediately) to 3600. With a delay, the thread shows why the provider failed, when it can try again and which backup will take over. When the countdown ends, Loft switches even if the page is closed. Before then you can:
 
@@ -76,7 +83,7 @@ Loft tries a broken connection once more unless the provider asks it to wait lon
 - **Wait for reset** to retry the original model when its cooldown ends. For a refused key, fix the sign-in and reset the provider in Settings → Models.
 - **Stop** to end the turn without switching. You can also stop while waiting for a reset.
 
-A turn can switch twice by default. Set the maximum to **0** for no switches. Without a backup list, the profile's **Fallback** or the other providers you named for the model still apply. A provider standing in for the same model is temporary.
+A turn can switch twice by default. Set the maximum to **0** for no switches. For a model without a profile or a backup list, Loft tries other providers you named for that model. A provider standing in for the same model is temporary.
 
 **Provider health** shows why Loft skips a provider or model. After a pause, one turn tries it first. If sign-in failed, fix the key or sign in again, then press **Reset**. Reset also ends a pause early; it doesn't move threads back or send messages.
 

@@ -2,9 +2,8 @@ import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
 import { AUTOMATIC } from "@loft/domain/Handover";
 import type { Model } from "@loft/domain/Model";
-import type { Chosen, ProfileId } from "@loft/domain/Profile";
+import type { Profile, ProfileId } from "@loft/domain/Profile";
 import { isProviderFailure } from "@loft/domain/ProviderHealth";
-import type { Resolved } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
 import { failoverAt, MESSAGE_KINDS } from "@loft/domain/Thread";
 import { hindranceOf, namedRoutes } from "@loft/domain/whoRuns";
@@ -20,8 +19,9 @@ import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import type { KeptInstead, ThreadChoice, ThreadMeta } from "../history/ThreadStore.ts";
 import { Profiles } from "../profiles/Profiles.ts";
+import { makeEligibility, poolOf } from "../profiles/targets.ts";
+import type { Known } from "../profiles/targets.ts";
 import { Projects } from "../projects/Projects.ts";
-import { Harnesses } from "../providers/Harnesses.ts";
 import { ProviderHealth } from "../providers/ProviderHealth.ts";
 import { makeOneThread } from "./oneThread.ts";
 import { makePosting } from "./posting.ts";
@@ -33,12 +33,6 @@ const AFTER_RESET = Duration.toMillis("1 minute");
 const A_WHILE = Duration.toMillis("15 minutes");
 /** What a run may have ended with, or what came after it. All else are notes. */
 const TELLING = [...MESSAGE_KINDS, "Assistant", "Failure"] as ReadonlyArray<Thread.ItemContent["_tag"]>;
-
-interface Known {
-  /** Of the thread's project. */
-  readonly settings: Resolved;
-  readonly models: ReadonlyArray<Model>;
-}
 
 const withRoute = (choice: ThreadChoice, { id, engine }: Pick<Model, "id" | "engine">): ThreadChoice => ({
   ...choice,
@@ -57,41 +51,49 @@ export const makeFallingBack = Effect.gen(function* () {
   const profiles = yield* Profiles;
   const projects = yield* Projects;
   const health = yield* ProviderHealth;
-  const harnesses = yield* Harnesses;
+  const eligibility = yield* makeEligibility;
   const transaction = flow(yield* makeAtomically, orDieAway);
   const { meta, turn } = yield* makeOneThread;
   const { post } = yield* makePosting;
 
   /** What runs one after the other cannot, that first which the thread was given. What is gone is left out. */
-  const orderFrom = Effect.fnUntraced(function* (first: ThreadChoice, { settings, models }: Known) {
-    const all = yield* profiles.list;
+  const orderFrom = Effect.fnUntraced(function* (first: ThreadChoice, known: Known, all: ReadonlyArray<Profile>) {
+    const { settings, models } = known;
     const through = (choice: ThreadChoice): ReadonlyArray<ThreadChoice> => [
       choice,
       ...namedRoutes(settings, models, choice.model).map((route) => withRoute(choice, route)),
     ];
     if (first.profileId === null) {
-      return through(first);
+      return settings.failover.profiles.length === 0 ? through(first) : [];
     }
+
+    const own = all.find(({ id }) => id === first.profileId);
+    if (own?.targets !== undefined) {
+      const pool = poolOf(own, all, known);
+      if (own.strategy === "balance") {
+        const start = pool.findIndex((one) => isSame(one, first)) + 1;
+        return [...pool.slice(start), ...pool.slice(0, start)];
+      }
+      return pool;
+    }
+
     const order = [first];
     const seen = new Set<ProfileId>([first.profileId]);
-    let next: Chosen | undefined = all.find(({ id }) => id === first.profileId)?.next;
+    let next = own?.next;
     while (next !== undefined) {
-      const chosen: Chosen = next;
-      next = undefined;
-      const choice = yield* profiles
-        .choose(chosen, { settings, effort: null })
-        .pipe(Effect.catchTag("NotFound", () => Effect.undefined));
-      if (choice === undefined) {
-        continue;
-      }
-      const { profileId } = choice;
-      if (profileId === null) {
+      if (typeof next === "string") {
+        const choice = yield* profiles.choose(next, { settings, effort: null }).pipe(Effect.orDie);
         order.push(...through(choice));
-      } else if (!seen.has(profileId)) {
-        order.push(choice);
-        seen.add(profileId);
-        next = all.find(({ id }) => id === profileId)?.next;
+        break;
       }
+      const { profile } = next;
+      const target = all.find(({ id }) => id === profile);
+      if (target === undefined || seen.has(profile)) {
+        break;
+      }
+      order.push(...poolOf(target, all, known));
+      seen.add(profile);
+      next = target.next;
     }
     return order;
   });
@@ -101,31 +103,25 @@ export const makeFallingBack = Effect.gen(function* () {
     { choice, insteadOf }: { readonly choice: ThreadChoice; readonly insteadOf: KeptInstead | null },
     known: Known,
   ) {
-    const { settings, models } = known;
-    const { profiles: backups, allowHarnessSwitch } = settings.failover;
+    const { settings } = known;
     const running = choice.engine ?? (yield* engines.offering(settings, choice.model));
-    const order =
-      backups.length === 0
-        ? yield* orderFrom(insteadOf?.choice ?? choice, known)
-        : yield* Effect.forEach(backups, (profile) =>
-            profiles
-              .choose({ profile }, { settings, effort: null })
-              .pipe(Effect.catchTag("NotFound", () => Effect.undefined)),
-          );
-    const start = backups.length === 0 ? order.findIndex((one) => one !== undefined && isSame(one, choice)) + 1 : 0;
-    const harness = yield* harnesses.behind(choice.model);
-    for (const one of order.slice(start)) {
-      if (
-        one !== undefined &&
-        !isSame(one, choice) &&
-        models.some(({ id, engine }) => id === one.model && engine === one.engine) &&
-        hindranceOf(settings, models, one) === undefined &&
-        (yield* health.blocked(one.model)) === undefined
-      ) {
-        const handoff = one.engine !== running || (yield* harnesses.behind(one.model)) !== harness;
-        if (allowHarnessSwitch || !handoff) {
-          return { next: one, handoff };
-        }
+    const eligible = yield* eligibility({ model: choice.model, engine: running ?? null }, known);
+    const all = yield* profiles.list;
+    const own = insteadOf?.choice ?? choice;
+    const order = yield* orderFrom(own, known, all);
+    const start = insteadOf === null ? 0 : order.findIndex((one) => isSame(one, choice)) + 1;
+    const backups = settings.failover.profiles.flatMap((id) => {
+      const profile = all.find((one) => one.id === id);
+      return profile === undefined || id === own.profileId ? [] : poolOf(profile, all, known);
+    });
+
+    for (const next of [...order.slice(start), ...backups]) {
+      if (isSame(next, choice)) {
+        continue;
+      }
+      const allowed = yield* eligible(next);
+      if (allowed !== undefined) {
+        return { next, ...allowed };
       }
     }
     return undefined;
@@ -231,7 +227,7 @@ export const makeFallingBack = Effect.gen(function* () {
           model,
           target: next.model,
           profileId: next.profileId,
-          name: next.setup?.profile ?? next.model,
+          name: next.profileId === now.choice.profileId ? next.model : (next.setup?.profile ?? next.model),
           reason: kind,
           until: issue?.until ?? null,
           deadline: (yield* Clock.currentTimeMillis) + delaySeconds * 1000,
