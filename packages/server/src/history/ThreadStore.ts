@@ -165,9 +165,14 @@ export class ThreadStore extends Context.Service<
     readonly unfinished: Stored<ReadonlyArray<ThreadId>>;
     readonly workOf: (id: ThreadId) => Stored<WorkOfThread>;
     /** Those with work or calls left that no other server has. `epoch` is another one each time that one took it. */
-    readonly leftBehind: (
-      server: string,
-    ) => Stored<ReadonlyArray<{ readonly id: ThreadId; readonly epoch: string; readonly isUnfinished: boolean }>>;
+    readonly leftBehind: (server: string) => Stored<
+      ReadonlyArray<{
+        readonly id: ThreadId;
+        readonly epoch: string;
+        readonly newest: string;
+        readonly isUnfinished: boolean;
+      }>
+    >;
     /**
      * How these are: at work; at rest, so that something may wake them; or stopped by a person, with messages that wait for
      * the next one of theirs.

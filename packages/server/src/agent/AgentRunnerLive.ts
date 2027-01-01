@@ -13,6 +13,7 @@ import * as Stream from "effect/Stream";
 
 import { Requests } from "../access/Requests.ts";
 import { Changes } from "../changes/Changes.ts";
+import { routeWake } from "../cluster/threads.ts";
 import { Engines } from "../engines/Engines.ts";
 import { History } from "../history/History.ts";
 import { ThreadInbox } from "../history/ThreadInbox.ts";
@@ -28,6 +29,7 @@ import { makeDelivery } from "./delivery.ts";
 import { serveEnded } from "./ending.ts";
 import { makeEndings, untilOver } from "./endings.ts";
 import { GoingCalls } from "./GoingCalls.ts";
+import { LiveThreads } from "./LiveThreads.ts";
 import { LeftCalls } from "./LeftCalls.ts";
 import { makeLeftWork } from "./leftWork.ts";
 import { onSettle } from "./onSettle.ts";
@@ -51,6 +53,7 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
   const history = yield* History;
   const changes = yield* Changes;
   const engines = yield* Engines;
+  const live = yield* LiveThreads;
   const leftCalls = yield* LeftCalls;
   const sessions = yield* AgentSessions;
   const subagents = yield* Subagents;
@@ -59,7 +62,8 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
   const machines = yield* Machines;
   const scope = yield* Effect.scope;
   const delivery = yield* makeDelivery();
-  const runs = yield* makeThreadRuns(delivery);
+  const local = yield* makeThreadRuns(delivery);
+  const runs = { ...local, wake: yield* routeWake(local.wake) };
   const compact = yield* makeCompaction(delivery);
   const going = yield* GoingCalls;
   const { signals } = changes;
@@ -172,6 +176,8 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
   yield* others.next.pipe(
     Effect.flatMap((said) => {
       switch (said.kind) {
+        case "retry":
+          return live.retryNow(said.id, said.wait);
         case "wake":
           return runs.wakeAsked(said.id);
         case "ordered":
@@ -204,7 +210,7 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
 
   return AgentRunner.of({
     wake: runs.wake,
-    pause: Effect.andThen(sessions.pause, stopping.free),
+    pause: Effect.andThen(runs.pause, stopping.free),
     giveCalls: sessions.giveCalls,
     whileClosed: (ids, change) =>
       Effect.andThen(

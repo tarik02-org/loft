@@ -9,7 +9,7 @@ import { fileOf, isForTests, onImports, targetOf } from "./imports.ts";
 type Layers = ReadonlyArray<ReadonlyArray<string>>;
 
 const SERVER: Layers = [
-  ["registry", "site"],
+  ["cluster", "registry", "site"],
   ["catalog", "changes", "history", "secrets", "themes"],
   ["auth", "database", "drafts", "projections", "projects", "scripts", "search", "telemetry", "views"],
   ["credentials", "equipment", "references", "rpc"],

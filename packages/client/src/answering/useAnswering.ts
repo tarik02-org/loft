@@ -2,11 +2,11 @@ import { useStart } from "@loft/plugin/client/start";
 import * as Effect from "effect/Effect";
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { SentCredential } from "@loft/domain/MessageCredential";
-import type { Answer, Request } from "@loft/domain/Request";
+import type { Answer, LeaveAnswer, Request } from "@loft/domain/Request";
 import { useDraft } from "@loft/plugin/client/view";
 import { useState } from "react";
 
-import type { Longer } from "@loft/domain/ByHand";
+import type { LongerState } from "#/answering/useLonger.ts";
 import { useIsUnsure } from "#/connection/connection.ts";
 import { useAnswer } from "#/queries/requests.ts";
 import type { GivenAnswer } from "#/queries/requests.ts";
@@ -49,11 +49,25 @@ export function useAnswering({ id }: Request) {
       ),
     );
   };
+
+  const sendLeave = (given: LeaveAnswer, longer: LongerState | undefined, onSent?: () => void) => {
+    if (longer?.isBlocked) {
+      return;
+    }
+    const said = longer?.take();
+    send(
+      said === undefined ? given : { ...given, longer: said },
+      longer?.level === undefined ? {} : { level: longer.level },
+      onSent,
+    );
+  };
+
   return {
     name,
     draft,
     change,
     send,
+    sendLeave,
     /** With what the agent gets. Its value is in what goes to the server, and must not be in the draft. */
     give: (credential: SentCredential, ref: CredentialRef) =>
       isUnsure
@@ -69,13 +83,9 @@ export function useAnswering({ id }: Request) {
     goBack: () => {
       change({ declining: false, longer: null });
     },
-    sendDeclined: (never: Longer | undefined, onSent?: () => void) => {
+    sendDeclined: (longer: LongerState | undefined, onSent?: () => void) => {
       const note = draft.note.trim();
-      send(
-        { _tag: "Declined", ...(note === "" ? {} : { note }), ...(never === undefined ? {} : { longer: never }) },
-        {},
-        onSent,
-      );
+      sendLeave({ _tag: "Declined", ...(note === "" ? {} : { note }) }, longer, onSent);
     },
     isPending: answer.isPending,
     /** Whether it may be answered already, for all that is known here. Nothing is sent then. */

@@ -1,14 +1,15 @@
 import { Button } from "@loft/ui/button";
 import { Chips, FieldGroup, OneOf } from "@loft/ui/fields";
 import { LevelIcon } from "@loft/ui/LevelIcon";
-import { choosable } from "@loft/domain/Level";
+import { levelNamed } from "@loft/domain/Level";
+import { visibleLevels } from "@loft/domain/LevelList";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Fragment } from "react";
 
 import { withOneMore } from "@loft/client/programs/accessLimits";
 import type { GrantDraft, LimitsDraft } from "@loft/client/programs/accessLimits";
 import { ProjectChips } from "#/components/projects/ProjectChips.tsx";
-import { useLevels, useZones } from "@loft/client/queries/lists";
+import { useLevels, useSettings, useZones } from "@loft/client/queries/lists";
 
 interface LimitsFieldsProps {
   readonly value: LimitsDraft;
@@ -87,7 +88,11 @@ function GrantFields({
   onChange,
 }: GrantFieldsProps & { readonly isAlone: boolean; readonly isExplained: boolean }) {
   const zones = useZones();
-  const levels = useLevels();
+  const made = useLevels();
+  const levels = visibleLevels(made, useSettings());
+  const chosen = levelNamed(made, value.level);
+  const isHidden = !levels.some(({ id }) => id === chosen.id);
+
   const places = [
     { id: "Projects", name: "Some projects" },
     ...(zones.length > 1 || value.place === "Zones" ? [{ id: "Zones", name: "Zones" } as const] : []),
@@ -124,10 +129,10 @@ function GrantFields({
         />
       )}
       <OneOf
-        label="Permission level"
+        label={isHidden ? `Permission level: ${chosen.name}` : "Permission level"}
         {...(isExplained ? { hint: WHAT_AGENTS_DO } : {})}
-        options={choosable(levels).map(({ id, name }) => ({ id, name, mark: <LevelIcon level={id} /> }))}
-        value={value.level}
+        options={levels.map(({ id, name }) => ({ id, name, mark: <LevelIcon level={id} /> }))}
+        value={chosen.id}
         onChange={(level) => {
           onChange({ ...value, level });
         }}

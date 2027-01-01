@@ -12,12 +12,12 @@ import { readRows } from "#/queries/rows.ts";
 /** A list, or some rows of a long one. */
 type Read = Key | ChangedRows;
 
-interface ChangeOptions<Output> {
+interface ChangeOptions<Input, Output> {
   /**
    * What has to be right as the change ends, as it is shown then, or gone to; and what the server never tells of, such as
    * passkeys, or a secret that was replaced. Of all else it tells a moment later. What nobody looks at is not asked for.
    */
-  readonly reads: ReadonlyArray<Read> | ((output: Output) => ReadonlyArray<Read>);
+  readonly reads: ReadonlyArray<Read> | ((output: Output, input: Input) => ReadonlyArray<Read>);
   /** Changes of the same one go one after another. */
   readonly scope?: string;
 }
@@ -25,7 +25,7 @@ interface ChangeOptions<Output> {
 /** A change to the server. It ends once the lists that it names are read again, those that somebody looks at. */
 export function useChange<Input, Output>(
   change: (input: Input) => Answering<Output>,
-  { reads, scope }: ChangeOptions<Output>,
+  { reads, scope }: ChangeOptions<Input, Output>,
 ) {
   const cache = useQueryClient();
   return useSteadyMutation({
@@ -34,9 +34,9 @@ export function useChange<Input, Output>(
       return answered(Effect.isEffect(changing) ? orAway(changing) : changing);
     },
     ...(scope === undefined ? {} : { scope: { id: scope } }),
-    onSuccess: (output) =>
+    onSuccess: (output, input) =>
       Promise.all(
-        (typeof reads === "function" ? reads(output) : reads).map((read) =>
+        (typeof reads === "function" ? reads(output, input) : reads).map((read) =>
           "topic" in read ? readRows(read) : cache.invalidateQueries({ queryKey: read }),
         ),
       ),

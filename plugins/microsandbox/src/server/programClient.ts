@@ -1,3 +1,5 @@
+import type { RpcClientError } from "effect/rpc/RpcClientError";
+import type * as Stream from "effect/Stream";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -5,6 +7,7 @@ import * as Schedule from "effect/Schedule";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as Socket from "effect/socket/Socket";
 
+import type { MachineProblem } from "../ProgramRpcs.ts";
 import { ProgramRpcs } from "../ProgramRpcs.ts";
 import { layerMessagePack } from "./messagePack.ts";
 
@@ -27,4 +30,33 @@ export const makeProgramClient = Effect.fnUntraced(function* (socket: Socket.Soc
     closed: Deferred.await(closed),
   };
 });
+
 export type ProgramClient = Effect.Success<ReturnType<typeof makeProgramClient>>["client"];
+
+/** Only what a provider can do after the server has signed in. */
+export const MachineRpcs = ProgramRpcs.omit(
+  "hello",
+  "welcome",
+  "refuse",
+  "nextKey",
+  "keyTaken",
+  "another",
+  "update",
+  "leave",
+  "limits",
+);
+
+type Request = "create" | "wake" | "sleep" | "resize" | "destroy" | "list" | "vitals" | "send" | "end" | "taken";
+
+type Reading = "run" | "connect" | "reach";
+
+export type MachineClient = {
+  readonly [Call in Request]: (
+    payload: Parameters<ProgramClient[Call]>[0],
+  ) => Effect.Effect<Effect.Success<ReturnType<ProgramClient[Call]>>, RpcClientError | MachineProblem>;
+} & {
+  readonly [Call in Reading]: (
+    payload: Parameters<ProgramClient[Call]>[0],
+    options: { readonly streamBufferSize: number },
+  ) => Stream.Stream<Stream.Success<ReturnType<ProgramClient[Call]>>, RpcClientError | MachineProblem>;
+};

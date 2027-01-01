@@ -1,5 +1,6 @@
 import { agent, allHere, calls, openApp, saidNext, user } from "./app.ts";
 
+import { MadeLevelId } from "@loft/domain/LevelId";
 import { RequestId } from "@loft/domain/Request";
 import type { Action } from "@loft/domain/Access";
 import { CallId } from "@loft/domain/CallId";
@@ -14,34 +15,57 @@ import { Refused } from "./standInServer.ts";
 
 // What a person does in a conversation, in the whole app.
 
+const development = {
+  id: MadeLevelId.make("12345678-4321-4987-8234-123456789012"),
+  name: "Development access",
+  lines: [],
+  replacedBy: null,
+};
+
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
-  app = await openApp([
-    "sent",
-    "broken off",
-    "without a connection",
-    "refused",
-    "allowed",
-    "allowed by keys",
-    "allowed for longer",
-    "never at all",
-    "always asked",
-    "declined",
-    "allowed by itself",
-    "allowed for another",
-    "allowed by what is set",
-    "asked elsewhere",
-    "not that",
-    "taken back",
-    "left open",
-    "asked",
-    "left to it",
-    "secret",
-    "waited for",
-    "cut off",
-    "on a host",
-    "on another host",
-  ]);
+  app = await openApp(
+    [
+      "sent",
+      "broken off",
+      "without a connection",
+      "refused",
+      "allowed",
+      "allowed by keys",
+      "allowed for longer",
+      "never at all",
+      "new level",
+      "existing level",
+      "always asked",
+      "declined",
+      "allowed by itself",
+      "allowed for another",
+      "allowed by what is set",
+      "asked elsewhere",
+      "not that",
+      "taken back",
+      "left open",
+      "asked",
+      "left to it",
+      "secret",
+      "waited for",
+      "cut off",
+      "on a host",
+      "on another host",
+    ],
+    (server) => {
+      server.answer("settings.get", () => ({ hiddenLevels: ["ask"], levelOrder: ["work", development.id, "read"] }));
+      server.answer("levels.list", () => [
+        development,
+        ...[1, 2, 3].map((n) => ({
+          lines: [],
+          replacedBy: null,
+          id: MadeLevelId.make(`12345678-4321-4987-8234-12345678902${n}`),
+          name: `Level ${n}`,
+        })),
+      ]);
+    },
+  );
 });
 beforeEach(() => {
   app.server.answer("threads.send", app.take);
@@ -118,6 +142,13 @@ const action: Action = { kind: "tool.call", target: "harbor/publish", detail: "V
 const askedBy: Extract<Ask, { readonly _tag: "Approval" }>["asked"] = {
   by: [{ kind: "policy", name: "Careful" }],
   lines: [{ _tag: "Tools", category: "write" }],
+  chains: [
+    [
+      { _tag: "Tool", tool: "harbor/publish" },
+      { _tag: "Set", set: "harbor", category: "write" },
+      { _tag: "Tools", category: "write" },
+    ],
+  ],
   steps: [[{ _tag: "Tool", tool: "harbor/publish" }], [{ _tag: "Set", set: "harbor", category: "write" }]],
 };
 
@@ -130,8 +161,20 @@ it("allows something once", async () => {
 });
 
 /** Chooses something else in the sentence of a card. */
-const say = async (said: string, instead: string) => {
+const say = async (said: string, instead: string, search?: string) => {
   await app.press(said);
+  if (search !== undefined) {
+    await app.until("levels", () =>
+      allHere("[role=menuitemradio]").some((one) => one.textContent === "Copy Standard…"),
+    );
+    const choices = allHere("[role=menuitemradio]").map((item) => item.textContent);
+    expect(choices).not.toContain("Copy Ask first…");
+    const first = choices.indexOf("Copy Standard…");
+    expect(choices.slice(first, first + 3)).toEqual(["Copy Standard…", "Development access", "Copy Read only…"]);
+
+    await app.fill("Search places and levels", search);
+    await app.misses("Copy Standard…");
+  }
   const item = () =>
     [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find((one) => one.textContent === instead);
   await app.until(instead, () => item() !== undefined);
@@ -142,6 +185,7 @@ const say = async (said: string, instead: string) => {
 
 it("allows by a number and Enter, but not while the message field has the focus", async () => {
   await asks("allowed by keys", { _tag: "Approval", action, asked: askedBy });
+  const reads = app.server.asked("settings.get").length;
   await app.sees("“Careful” asks before tools that write");
   app.focusMessage();
   expect(app.key("1")).toBe(false);
@@ -152,6 +196,63 @@ it("allows by a number and Enter, but not while the message field has the focus"
   expect(app.key("Enter")).toBe(true);
   await app.sees("by you");
   expect(answersTo("allowed by keys").map(({ answer }) => answer)).toEqual([{ _tag: "Approved" }]);
+  expect(app.server.asked("settings.get")).toHaveLength(reads);
+});
+
+it("allows on a level straight from the list of places", async () => {
+  await asks("existing level", { _tag: "Approval", action, asked: askedBy });
+  await app.press("For longer…");
+  await say("Where: in existing level", "Development access", "dev access");
+  await app.button("Where: on Development access");
+  expect(allHere('[aria-label^="How long:"], [aria-label="Name of copy"]')).toHaveLength(0);
+  expect(answersTo("existing level")).toHaveLength(0);
+  app.server.answer("settings.get", () => ({ hiddenLevels: [development.id, "ask"], level: "read" }));
+  app.server.tell("changes.watch", [["settings"]]);
+  await app.button("Model: Echo, permission level Read only");
+  expect((await app.button("Allow")).matches(":disabled")).toBe(false);
+  await app.press("Allow");
+  await app.sees("by you");
+  expect(answersTo("existing level")[0]?.level).toEqual({
+    source: development,
+    things: [{ _tag: "Tool", tool: "harbor/publish" }],
+  });
+});
+
+it("declines and puts Never on a copy of Standard, not in the answer", async () => {
+  await asks("new level", { _tag: "Approval", action, asked: askedBy });
+  await app.press("Decline…");
+  await app.fill("What to do instead", "Only tell me");
+  await app.press("For longer…");
+  await say("Where: in new level", "Copy Standard…");
+  expect(allHere('[aria-label^="How long:"]')).toHaveLength(0);
+
+  await app.button("Where: on a copy of Standard");
+  expect((await app.button("Decline")).matches(":disabled")).toBe(true);
+  const field = await app.fill("Name of copy", "Careful");
+  expect(app.key("Enter", { on: field })).toBe(true);
+
+  for (const name of ["Hide original from pickers", "Make copy the default"]) {
+    const toggle = allHere("[role=switch]").find((item) => item.closest("label")?.textContent === name);
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
+    flushSync(() => {
+      toggle?.closest("label")?.querySelector("input")?.click();
+    });
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+  }
+
+  expect(document.body.textContent).toContain("Threads using the global default switch to the copy.");
+  await app.press("Decline");
+  await app.sees("Not allowed");
+
+  const [sent] = answersTo("new level");
+  expect(sent?.answer).toEqual({ _tag: "Declined", note: "Only tell me" });
+  expect(sent?.level).toMatchObject({
+    source: { id: "work" },
+    copy: "Careful",
+    hideOriginal: "work",
+    makeDefault: true,
+    things: [{ _tag: "Tool", tool: "harbor/publish" }],
+  });
 });
 
 it("allows for longer by a sentence, and offers next what was chosen last", async () => {

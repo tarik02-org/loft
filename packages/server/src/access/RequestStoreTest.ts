@@ -44,7 +44,7 @@ const plain = (ask: Request.Ask): Request.Ask => {
   if (ask._tag !== "Approval" || ask.asked === undefined) {
     return ask;
   }
-  const { unsure: _unsure, risk: _risk, isAnother: _isAnother, goesBy: _goesBy, ...asked } = ask.asked;
+  const { unsure: _unsure, risk: _risk, isAnother: _isAnother, goesBy: _goesBy, chains: _chains, ...asked } = ask.asked;
   return { ...ask, asked };
 };
 const isSameAsk = (stored: Request.Ask, ask: Request.Ask) => Equal.equals(plain(stored), plain(askOf(ask)));

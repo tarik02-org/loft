@@ -10,7 +10,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Signature from "effect/crypto/Signature";
-import type * as Socket from "effect/socket/Socket";
+import * as Socket from "effect/socket/Socket";
 
 import { OwnTls } from "../secrets/OwnTls.ts";
 import { Secrets } from "../secrets/Secrets.ts";
@@ -22,7 +22,8 @@ import type { ComputerDoor, Decided } from "./computerDoor.ts";
 import { makeComputerHearing, plainProblem } from "./computerHearing.ts";
 import { makeLinkPorts } from "./linkPorts.ts";
 import { makeLinkVitals } from "./linkVitals.ts";
-import { framed, Hello, PROTOCOL, ServerWord, signedBytes } from "./linkWords.ts";
+import { linkMailbox, writeToLink } from "./linkMailbox.ts";
+import { FILE, framed, Hello, PROTOCOL, ServerWord, signedBytes } from "./linkWords.ts";
 import { newLink } from "./openComputers.ts";
 import type { OpenComputers } from "./openComputers.ts";
 
@@ -35,16 +36,24 @@ const decodeHello = Schema.decodeUnknownOption(Schema.fromJsonString(Hello));
 const encodeWord = Schema.encodeSync(Schema.fromJsonString(ServerWord));
 
 /** What Loft says goes out one after another, whoever says it. */
-const makeSpeaking = Effect.fnUntraced(function* ({ write }: Socket.Writer) {
-  const toSay = yield* Queue.unbounded<string | Uint8Array>();
+export const makeSpeaking = Effect.fnUntraced(function* ({ write }: Socket.Writer) {
+  const { queue, offer, overflow } = yield* linkMailbox<string | Uint8Array, Socket.SocketError>(
+    new Socket.SocketError({ reason: new Socket.SocketWriteError({ cause: "Loft Link writer overflow" }) }),
+  );
+  const drain = Queue.take(queue).pipe(
+    Effect.flatMap((frame) => writeToLink(write(frame))),
+    Effect.forever,
+  );
+
   return {
     say: (word: ServerWord): void => {
-      Queue.offerUnsafe(toSay, encodeWord(word));
+      offer(encodeWord(word));
     },
     send: (channel: number, bytes: Uint8Array): void => {
-      Queue.offerUnsafe(toSay, framed(channel, bytes));
+      offer(framed(channel, bytes));
     },
-    speaking: Queue.take(toSay).pipe(Effect.flatMap(write), Effect.forever),
+    sendFile: (bytes: Uint8Array) => Effect.asVoid(Queue.offer(queue, framed(FILE, bytes))),
+    speaking: Effect.raceFirst(overflow, drain),
   };
 });
 
@@ -74,7 +83,7 @@ export const makeComputerCalls = Effect.fn("makeComputerCalls")(function* (
     // Before anything is said: it may change while the computer is let in.
     const met = pin ?? (yield* ownTls.now)?.pin;
     const { pull } = yield* socket.reader;
-    const { say, send, speaking } = yield* makeSpeaking(yield* socket.writer);
+    const { say, send, sendFile, speaking } = yield* makeSpeaking(yield* socket.writer);
 
     const talking = Effect.gen(function* () {
       const challenge = Base64Url.encode(yield* random.randomBytes(32));
@@ -118,6 +127,7 @@ export const makeComputerCalls = Effect.fn("makeComputerCalls")(function* (
       });
       const { hear, letIn } = makeComputerHearing(known, link, {
         door,
+        sendFile,
         store,
         tell,
         renew: (next) => Effect.flatMap(renew(next), (isDone) => (isDone ? tellTaken : Effect.void)),

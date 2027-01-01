@@ -1,6 +1,7 @@
 import { oneHere, openApp, user } from "./app.ts";
 import { preset, setPresets } from "./settingsServer.ts";
 
+import { MadeLevelId } from "@loft/domain/LevelId";
 import { Rejected } from "@loft/domain/error";
 import { offerOf } from "@loft/client/commands/offers";
 import { refOf, SKILL } from "@loft/domain/Equipment";
@@ -45,6 +46,15 @@ const canSumUp = () => app.until("what can be done", () => offerOf("thread.compa
 
 beforeAll(async () => {
   app = await openApp(["tides", "harbour"], (server) => {
+    server.answer("settings.get", () => ({ hiddenLevels: ["ask"] }));
+    server.answer("levels.list", () => [
+      {
+        id: MadeLevelId.make("12345678-4321-4987-8234-123456789021"),
+        name: "Ask first 2",
+        lines: [],
+        replacedBy: null,
+      },
+    ]);
     server.answer("usage.thread", () => ({
       context: 90_000,
       window: 200_000,
@@ -160,6 +170,17 @@ it("forks the thread, and sends the message there", async () => {
   expect(app.server.asked("threads.fork")).toMatchObject([{ threadId: "tides" }]);
   expect(sent().slice(before)).toEqual([[ThreadId.make("fork-of-tides"), "And at the other harbour?"]]);
   await app.comesTo("Fork of tides");
+});
+
+it("does not switch to a copy when the exact level is hidden", async () => {
+  const before = app.server.asked("threads.update").length;
+  await say("/level Ask first");
+  await app.until(
+    "the menu or a change",
+    () => oneHere("[role=menu]") !== null || app.server.asked("threads.update").length !== before,
+  );
+  expect(app.server.asked("threads.update")).toHaveLength(before);
+  app.key("Escape");
 });
 
 it("shows the enforced level instead of changing it by name", async () => {

@@ -6,6 +6,7 @@ import { AttachmentId } from "./Attachment.ts";
 import { ByHand, ByHandId } from "./ByHand.ts";
 import { CredentialRef } from "./Credential.ts";
 import { NotFound, Rejected } from "./error.ts";
+import { LevelChoice } from "./Level.ts";
 import { SentCredential } from "./MessageCredential.ts";
 import { GiveTag, MayAsk, MayAskId, SaveMayAsk, Tagged, TakeTag } from "./MayAsk.ts";
 import { Thing } from "./Permission.ts";
@@ -24,11 +25,12 @@ export class RequestRpcs extends RpcGroup.make(
     payload: {
       requestId: RequestId,
       answer: Answer,
+      level: Schema.optionalKey(LevelChoice),
       attachmentIds: Schema.optionalKey(Schema.Array(AttachmentId)),
       /** What the thread gets with it, which the answer only names. */
       credentials: Schema.optionalKey(Schema.Array(SentCredential)),
     },
-    error: Schema.Union([NotFound, Rejected]),
+    error: Schema.Union([NotFound, Rejected, SessionNeeded]),
   }),
   /** The person is there, where they see it: its agent does not go on without them for now. */
   Rpc.make("hold", { payload: { requestId: RequestId } }),

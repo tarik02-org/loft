@@ -7,6 +7,7 @@ import { Changes } from "../changes/Changes.ts";
 import { ComputerLinks } from "./ComputerLinks.ts";
 import { ComputerStore } from "./ComputerStore.ts";
 import { makeComputerCalls } from "./computerCalls.ts";
+import { routeComputers } from "./routeComputers.ts";
 import { makeComputerDoor } from "./computerDoor.ts";
 import { makeComputerUpdates } from "./computerUpdates.ts";
 import { makeComputerInvitation } from "./computerInvitation.ts";
@@ -24,7 +25,7 @@ export const makeComputerLinks = Effect.fn("makeComputerLinks")(function* () {
   const updates = yield* makeComputerUpdates();
   const open = yield* makeOpenComputers(tell, updates);
 
-  return ComputerLinks.of({
+  const local = ComputerLinks.of({
     serve: yield* makeComputerCalls(door, open, tell),
     check: open.check,
     list: Effect.gen(function* () {
@@ -86,6 +87,7 @@ export const makeComputerLinks = Effect.fn("makeComputerLinks")(function* () {
         { signal },
       ),
   });
+  return yield* routeComputers(local, open);
 });
 
 export const ComputerLinksLive = Layer.effect(ComputerLinks, makeComputerLinks());

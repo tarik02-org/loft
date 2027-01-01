@@ -13,6 +13,7 @@ import type { Folders } from "../folders/Folders.ts";
 import { LiveThreads } from "../agent/LiveThreads.ts";
 import { AgentRunner } from "../agent/AgentRunner.ts";
 import { Caller, partyOf } from "../auth/Auth.ts";
+import { Changes } from "../changes/Changes.ts";
 import { Waker } from "../events/Waker.ts";
 import { History } from "../history/History.ts";
 import type { Attachments } from "../files/Attachments.ts";
@@ -49,6 +50,7 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
     const projects = yield* Projects;
     const resumes = yield* Resumes;
     const events = yield* ThreadEvents;
+    const changes = yield* Changes;
     const live = yield* LiveThreads;
     const runner = yield* AgentRunner;
     const history = yield* History;
@@ -131,7 +133,14 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
         ),
       "threads.endCall": ({ threadId, callId }) => runner.endCall(threadId, callId),
       "threads.goOn": ({ threadId, newId }) => runner.goOn(threadId, newId),
-      "threads.retryNow": ({ threadId, id }) => Effect.andThen(threads.meta(threadId), live.retryNow(threadId, id)),
+      "threads.retryNow": ({ threadId, id }) =>
+        Effect.gen(function* () {
+          yield* threads.meta(threadId);
+          yield* live.retryNow(threadId, id);
+          if (/^-?\d{1,20}$/.test(id)) {
+            yield* changes.signal({ kind: "retry", id: threadId, wait: id });
+          }
+        }),
       "threads.wakeNow": ({ threadId }) => waker.wakeNow(threadId),
       "threads.resumeAtReset": ({ threadId, isOn }) =>
         isOn ? resumes.set(threadId) : Effect.andThen(threads.meta(threadId), resumes.cancel(threadId)),

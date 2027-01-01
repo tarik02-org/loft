@@ -14,17 +14,18 @@ import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Notifications } from "../src/notifications/Notifications.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { startPushService } from "./support/fakes/pushService.ts";
-import { LoftTest } from "./support/loft/loftTest.ts";
+import { LoftTest, startAnother } from "./support/loft/loftTest.ts";
 
 const asSessions = rows(Schema.Struct({ id: SessionId }));
 
 // What is told, when and how often is in `notificationsSent.test.ts`, without a server. That an agent's answer is noted by
 // the database, heard of by the server and sent from there is only seen with all of them.
-layer(LoftTest({ notifications: { grace: "50 millis", privateHosts: ["127.0.0.1"] } }), {
+const options = { notifications: { grace: "50 millis", privateHosts: ["127.0.0.1"] } } as const;
+layer(LoftTest(options), {
   excludeTestServices: true,
   timeout: "1 minute",
 })("notifications", (it) => {
-  it.effect("reach a phone once an agent has answered", () =>
+  it.effect("reach a phone once when another server runs the agent", () =>
     Effect.gen(function* () {
       const time = yield* now;
       const [sql, notifications, service] = [yield* SqlClient.SqlClient, yield* Notifications, yield* startPushService];
@@ -40,13 +41,19 @@ layer(LoftTest({ notifications: { grace: "50 millis", privateHosts: ["127.0.0.1"
         sessionId,
         isNew: true,
       });
-      const { id } = yield* (yield* Threads).start("user", {
-        place: { parentId: null, environmentIds: [] },
-        model: ModelId.make("demo/echo"),
-        effort: null,
-        message: { text: "How is the tide?", attachmentIds: [] },
-      });
-      yield* (yield* AgentRunner).wake(id);
+      const other = yield* startAnother(options);
+      const id = yield* other.run(
+        Effect.gen(function* () {
+          const thread = yield* (yield* Threads).start("user", {
+            place: { parentId: null, environmentIds: [] },
+            model: ModelId.make("demo/echo"),
+            effort: null,
+            message: { text: "How is the tide?", attachmentIds: [] },
+          });
+          yield* (yield* AgentRunner).wake(thread.id);
+          return thread.id;
+        }),
+      );
       const received = yield* Effect.sync(() => service.received).pipe(
         waitUntil("a notification", (all) => all.length > 0),
       );

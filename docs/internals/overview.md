@@ -93,3 +93,38 @@ If the connection breaks before "accepted", the app sends the message again, and
 - [Database](database.md) before you add a table or a store
 - [The web app](web-app.md) and [How the app behaves](interface.md) before you change a page
 - [How plugins work](../plugins/how-it-works.md), as most features are plugins
+
+## Thread ownership
+
+In [cluster mode](../server/configuration.md#several-servers) every node runs the server. Effect Cluster uses PostgreSQL shard locks and mutually authenticated TLS. `cluster/threads.ts` routes a wake by thread ID **after** the inbox write. The entity that receives it asks the local runner to work. A session can outlive a shard assignment: if another server holds the thread lease, it gets the wake instead. Stop goes through `thread_orders`. A missed hint can delay work, but the inbox, orders, waits and unfinished calls remain in PostgreSQL. The five-second scan checks idle leases on this node too. A new inbox sequence number enables another attempt even in the same epoch.
+
+A shard is not permission to write. A lease identifies the holder and epoch. Guarded writes lock that row in their transaction and check its expiry against database time. A paused process cannot renew an expired lease. After a takeover the old epoch cannot commit a guarded write. This cannot recall a tool call or a provider request already sent. Do not retry an uncertain external action without checking what happened.
+
+`ThreadEventsLive` reads committed history locally and follows database changes. Live text and tool output travel separately through an entity stream. The latest frame is kept in memory, not replayed as work. A shard move or disconnect can lose partial output. [Provider failures](models.md) and probe reservations live in PostgreSQL.
+
+Loft Link and Microsandbox connections enter through either HTTP server. Each service has a separate entity that pairs programs and owns the active links. Threads on other nodes use RPC streams for commands, port data and program output. Moving those shards cancels open pairing invitations and can interrupt connections; the programs reconnect. Contacts uses a singleton for periodic lookups. The chat receivers, automation and notification senders keep their existing database claims.
+
+### Choosing how servers coordinate
+
+Use Effect Cluster to find the running code. Use PostgreSQL to decide which changes can commit. A feature can need both.
+
+| If you need…                                     | Use…                                                               | Example                                                                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| One background loop for all of Loft              | An Effect Cluster singleton                                        | Periodic contact lookups                                                                                      |
+| A long-lived owner for each independent resource | An entity keyed by the resource that must move together            | Loft Link keeps pairing and active links together because a computer's identity isn't known when it connects. |
+| Access to a live resource on another server      | Entity RPC, with a stream for ongoing output                       | A command on a connected Microsandbox server                                                                  |
+| Several workers sharing independent jobs         | PostgreSQL row claims, e.g. `FOR UPDATE SKIP LOCKED`               | Push notifications and due automations                                                                        |
+| Changes that must succeed or fail together       | One database transaction                                           | Reset a provider and clear the corresponding waits.                                                           |
+| Protection against a previous owner resuming     | Check the lease holder, epoch and expiry in the write transaction. | Settle a question and store the subagent's answer.                                                            |
+
+A plugin tool that only needs the calling thread's services can run on that thread's server. It doesn't need its own entity. Keep a database claim when it protects a durable outcome, even if a singleton decides when to look for work.
+
+For an external action, use a stable operation ID and the recipient's idempotency support where available. Otherwise record the claim before sending and reconcile an uncertain result rather than blindly repeating it. For example, `launch_claimed` guards a kept command's launch, not its stdin. A lost acknowledgement does not tell us whether the process received the bytes.
+
+### When a runner goes away
+
+Only the inbox and other Loft records are durable. Effect Cluster stores shard ownership in PostgreSQL, but not a second copy of the requests. Its socket reconnects independently of calls. `cluster/transport.ts` lets Sharding try up to three remote sends, 750 ms apart, if the destination rejected the request before dispatch. After a lost reply only listed reads and a thread wake can be sent again. Never repeat a command, a frame or a partially delivered stream. Watches start fresh subscriptions from a snapshot.
+
+A program request normally has 15 seconds, including routing and backoff. The same limit applies to a stream’s first frame, not to an idle terminal. Long operations such as creating a sandbox set their own deadline. A route failure is logged with the operation and reason, never the payload. If the local interface cannot express unavailability, the request fails rather than reporting a false success. Callers with an error channel get their domain error.
+
+Relays apply backpressure where a producer can wait. A synchronous Loft Link callback cannot wait: when 256 frames are pending it fails the channel rather than dropping bytes or growing the queue. A file sender waits for space. These limits are per channel, not a byte quota for a whole server.
