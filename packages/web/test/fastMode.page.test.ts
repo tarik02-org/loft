@@ -17,6 +17,7 @@ let profile: Profile = {
   options: {},
 };
 const app = await openApp(["tides"], (server) => {
+  server.answer("settings.get", () => ({ model: MODEL.id, speed: "ultrafast" }));
   server.answer("providers.models", () => [
     {
       ...MODEL,
@@ -51,8 +52,9 @@ it("shows the rate before choosing Fast and starts the thread with it", async ()
   await app.open("tides");
   await app.pressNew();
   await app.until("the model of a new thread", () => picker()?.getAttribute("aria-label")?.includes("Echo") === true);
+  expect(picker()?.getAttribute("aria-label")).toContain("Ultrafast");
   picker()?.click();
-  await pressInFront("SpeedNormal");
+  await pressInFront("SpeedUltrafast");
   await app.until("the choices", () => option("Fast") !== undefined);
   expect(option("Fast")?.textContent).toContain("$5 / $20");
   option("Fast")?.click();
