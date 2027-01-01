@@ -29,7 +29,7 @@ import { Ceilings } from "../src/threads/Ceilings.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { ANNA, chats, chatStore, isWaitedForAt, makeQuay, ME, QUAY, WITH_CHAT } from "./support/kits/chatKit.ts";
 import { programsOver } from "./support/kits/outsideAccess.ts";
-import { ofTool, projectSays } from "./support/policies.ts";
+import { ofOwn, ofTool, projectSays } from "./support/policies.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { askedBy, environment, say, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
@@ -99,7 +99,8 @@ const tiedAt = (place: ChatThread.ChatThread) =>
   );
 /** The agent of a thread that is in no chat tells that of another one something. */
 const tells = Effect.fnUntraced(function* (id: ThreadId, message: string) {
-  const other = yield* thread([], (yield* rested(id)).projectId);
+  const other = yield* thread();
+  yield* projectSays(other.projectId, ofOwn("thread.send", "allow", (yield* rested(id)).projectId));
   yield* say(other.id, call("tell_thread", { thread: linkTo(id), message, wait: false }));
 });
 
@@ -170,7 +171,8 @@ layer(
         yield* projectSays(projectId);
         expect(refused?.text).toContain("do not allow this (chat.hand-on");
 
-        const other = yield* thread([], projectId);
+        const other = yield* thread();
+        yield* projectSays(projectId, ofOwn("thread.send", "allow", other.projectId));
         // The demo call itself must not be a second match.
         const tell = call("tell_thread", { thread: linkTo(other.id), message: "Look", forward: ["Так"], wait: false });
         const result = resultOf(yield* say(threadId, tell.replace("Так", String.raw`\u0422ак`)));
@@ -179,6 +181,7 @@ layer(
           Effect.map((all) => all.find(({ from }) => from === "agent")),
           waitForSome("the forwarded message"),
         );
+        yield* projectSays(projectId);
         expect(sent.citations).toMatchObject([{ words: "Так", who: "person" }]);
       }),
     ),

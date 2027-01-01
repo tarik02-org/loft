@@ -51,14 +51,17 @@ export const makeSendingWork = Effect.gen(function* () {
       }
       const intended = yield* actions;
       const words = yield* Effect.forEach(intended, (action) => access.evaluate(asker, { _tag: "Action", action }));
-      return { intended, words, behind: yield* ceilings.behind(asker) };
+      const scope = intended.map(({ authority: _authority, ...action }) => action);
+      return { intended, scope, words, behind: yield* ceilings.behind(asker) };
     });
     const before = yield* inspect;
     yield* access.checkAll(asker, before.intended);
     const verify = Effect.gen(function* () {
       const now = yield* inspect;
       if (
-        !Equal.equals(before.intended, now.intended) ||
+        !Equal.equals(before.scope, now.scope) ||
+        // Remembering an approval changes authority. No old leave is needed if every check now allows this same work.
+        (!Equal.equals(before.intended, now.intended) && !now.words.every(({ word }) => word === "allow")) ||
         !Equal.equals(before.behind, now.behind) ||
         now.words.some(
           ({ word, refusal }, index) =>
@@ -85,5 +88,5 @@ export const makeSendingWork = Effect.gen(function* () {
     };
   });
 
-  return { across, allow };
+  return { across, allow, escalation: access.escalation };
 });

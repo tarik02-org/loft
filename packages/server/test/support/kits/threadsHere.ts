@@ -110,6 +110,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
     Layer.mock(Attachments, { claim: () => Effect.succeed([]) }),
     Layer.mock(Changes, { threads: Stream.never, topics: Stream.fromPubSub(news), server: "here" }),
     Layer.mock(Access, {
+      escalation: () => Effect.succeed({ lowering: undefined, fingerprint: "" }),
       evaluate: (_call, subject) =>
         Effect.sync(() =>
           subject._tag === "Action" && forbidden.has(ProjectId.make(subject.action.target))

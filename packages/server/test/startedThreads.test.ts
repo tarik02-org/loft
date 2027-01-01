@@ -5,9 +5,10 @@ import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
+import { Requests } from "../src/access/Requests.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
-import { environment, quiet, say, thread, zone } from "./support/loft/acting.ts";
+import { askedBy, environment, quiet, say, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, programEnd, reportsIn, resultOf } from "./support/plain.ts";
 import { itemsOf, linkTo, startedBy } from "./support/threads.ts";
@@ -28,6 +29,21 @@ const harbour = Effect.fnUntraced(function* () {
 });
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("asks before starting in a sibling project that can run commands without asking", () =>
+    Effect.gen(function* () {
+      const { asker } = yield* harbour();
+      const { parentId } = yield* (yield* Projects).get(asker.projectId);
+      const other = yield* thread([], parentId);
+      yield* projectSays(asker.projectId, ofOwn("commands", "ask", "dock"));
+      const project = mentionHref({ kind: "project", id: other.projectId });
+      yield* start(asker.id, call("start_thread", { title: "Dock", task: "test", project }));
+      const request = yield* Effect.fromNullishOr((yield* askedBy(asker.id))[0]);
+      expect(request.ask).toMatchObject({ action: { kind: "thread.escalate" } });
+      yield* (yield* Requests).answer(request.id, { _tag: "Declined" });
+      expect(yield* startedBy(asker.id)).toEqual([]);
+    }),
+  );
+
   it.effect("starts a thread in another project, which says who began it, and hears of its outcome once", () =>
     Effect.gen(function* () {
       const { there, asker } = yield* harbour();

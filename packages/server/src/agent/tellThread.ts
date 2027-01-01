@@ -218,7 +218,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
             });
           }
           return actions.map((action) =>
-            Object.assign({}, action, { approvalScope: `${placement}:${target.id}:${fingerprint}` }),
+            Object.assign({}, action, { approvalScope: `${placement}:${target.id}`, authority: fingerprint }),
           );
         }),
         target.id,

@@ -1,4 +1,5 @@
 // @module-tag database
+import { mentionHref } from "@loft/domain/Mention";
 import { stays, waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -47,6 +48,28 @@ const begunIn = (log: string) =>
   );
 
 layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })("what agents start", (it) => {
+  it.effect("refuses work that would gain permissions in another project while queued", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { asker, project, named, cwd, log } = yield* dispatcher;
+        const parent = yield* Effect.fromNullishOr((yield* (yield* Projects).get(asker.projectId)).parentId);
+        yield* project("one", untilMade(`${cwd}/go`));
+        yield* linesIn(log, 1);
+        yield* say(
+          asker.id,
+          call("start_thread", { project: mentionHref({ kind: "project", id: parent }), title: "two", task: "test" }),
+        );
+        const two = yield* named("two");
+        expect(two.queuedAt).toBeDefined();
+        yield* projectSays(asker.projectId, ofOwn("commands", "ask", "dock"));
+        yield* make(`${cwd}/go`);
+        expect(reportsIn(yield* quiet(asker.id, 2))).toContainEqual(
+          expect.objectContaining({ threadId: two.id, state: "failed" }),
+        );
+      }),
+    ),
+  );
+
   it.effect("waits for its turn, over a restart too, begins once, and is told of as any other", () =>
     Effect.gen(function* () {
       const seen = yield* onServer(

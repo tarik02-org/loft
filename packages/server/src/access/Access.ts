@@ -2,6 +2,7 @@ import type { Action } from "@loft/domain/Access";
 import type { CallId } from "@loft/domain/CallId";
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { KeyAsk, KeyUse } from "@loft/domain/KeyUse";
+import type { LevelId } from "@loft/domain/LevelId";
 import type { OfTool, Word } from "@loft/domain/Permission";
 import type { FolderAsk, Installed, Letter, PictureSent, SignUpAsk } from "@loft/domain/Request";
 import type * as Thread from "@loft/domain/Thread";
@@ -11,6 +12,11 @@ import type * as Effect from "effect/Effect";
 
 import type { Lowering } from "../threads/Ceilings.ts";
 import type { KeyLeave } from "../credentials/KeyLeaves.ts";
+
+export interface StartingIn {
+  readonly projectId: Thread.Thread["projectId"];
+  readonly level: LevelId | undefined;
+}
 
 /** Identifies the call that is being decided for. */
 export interface AccessCall {
@@ -40,6 +46,7 @@ export interface Leave {
 export interface Intended extends Action {
   /** Which placement and permissions a yes is for, also if the call resumes. */
   readonly approvalScope?: string | undefined;
+  readonly authority?: string;
   /** What it is by itself, where nobody says anything of it, instead of what is usual for its kind. */
   readonly usual?: "allow" | "ask" | undefined;
   /** What it goes no further than: where that is allowed, so is this, unless somebody says something else of this itself. */
@@ -140,7 +147,7 @@ export class Access extends Context.Service<
     readonly checkAll: (call: AccessCall, actions: ReadonlyArray<Intended>) => Effect.Effect<Leave, Tool.ToolFailure>;
     readonly escalation: (
       call: AccessCall,
-      target: Pick<Thread.Thread, "id">,
+      target: Pick<Thread.Thread, "id"> | StartingIn,
     ) => Effect.Effect<{ readonly lowering: Lowering | undefined; readonly fingerprint: string }>;
     /** Evaluates an action, a key use, or a credential policy without asking anybody. */
     readonly evaluate: (call: AccessCall, subject: Subject) => Effect.Effect<Evaluated>;

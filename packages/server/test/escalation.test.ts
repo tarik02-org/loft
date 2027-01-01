@@ -19,6 +19,8 @@ it.effect("compares both directions of incomparable levels and what the recipien
     yield* here.say({ _tag: "Project", projectId: b }, ofOwn("commands", "ask", "dock"));
     expect((yield* ask(to, from)).lowering).toBeDefined();
     expect((yield* ask(from, to)).lowering).toBeUndefined();
+    yield* here.say({ _tag: "Project", projectId: b }, ofOwn("bring", "ask", "template/node"));
+    expect((yield* ask(to, from)).lowering).toBeDefined();
     yield* here.say({ _tag: "Project", projectId: b }, ofTool("t/a", "allow", "dock"));
     expect((yield* ask(from, to)).lowering).toBeDefined();
     yield* here.say({ _tag: "Project", projectId: b });

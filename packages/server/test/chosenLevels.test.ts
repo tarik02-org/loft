@@ -21,6 +21,7 @@ import { askedBy, quiet, say, settled, start, thread, unasked } from "./support/
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { reaching, tellAs, write } from "./support/kits/outsideAccess.ts";
+import { approved } from "./support/longer.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { childrenOf, itemsOf, linkTo, startedBy } from "./support/threads.ts";
 
@@ -88,6 +89,17 @@ const tells = Effect.fnUntraced(function* (from: Thread.ThreadId, ...of: Paramet
 });
 
 layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("delivers the message whose escalation permission is remembered", () =>
+    Effect.gen(function* () {
+      const { from, to } = yield* harbour;
+      const position = yield* lastOf(from.id);
+      yield* start(from.id, telling(to.id, "remember"));
+      const request = yield* Effect.fromNullishOr((yield* askedBy(from.id))[0]);
+      yield* (yield* Requests).answer(request.id, yield* approved(request));
+      expect(resultOf(yield* settled(from.id, position))?.isError).toBe(false);
+    }),
+  );
+
   it.effect("keeps delegation limits on new tasks to a subagent", () =>
     Effect.gen(function* () {
       const parent = yield* thread();

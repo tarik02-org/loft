@@ -1,6 +1,7 @@
 import { Category } from "@loft/domain/Category";
+import { TEMPLATE } from "@loft/domain/Equipment";
 import type { Held } from "@loft/domain/Level";
-import { credentialChain, isAsStrict, toolChain } from "@loft/domain/Permission";
+import { chainOf, credentialChain, isAsStrict, toolChain } from "@loft/domain/Permission";
 import type { Chain, Said, Saying, Thing } from "@loft/domain/Permission";
 import * as JsonText from "@loft/utils/JsonText";
 import * as Arr from "effect/Array";
@@ -21,6 +22,9 @@ export interface Authority {
 const chains = (thing: Thing): ReadonlyArray<Chain> => {
   switch (thing._tag) {
     case "Own":
+      if (thing.what === "bring" && thing.target?.startsWith(`${TEMPLATE}/`)) {
+        return [chainOf({ kind: "environment.create", target: thing.target.slice(TEMPLATE.length + 1) })];
+      }
       return [[thing, { _tag: "Own", what: thing.what }]];
     case "Equipment":
       return [[thing, { _tag: "Own", what: "bring" }]];

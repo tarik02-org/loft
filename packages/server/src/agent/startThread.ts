@@ -99,7 +99,19 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
           const now = yield* reached;
           const { actions, placement } = yield* sending.across(projectId, now, detail);
           actions.unshift({ kind: "thread.start", target: now.name, detail });
-          return actions.map((action) => Object.assign({}, action, { approvalScope: placement }));
+          const { lowering, fingerprint } = yield* sending.escalation(asker, { projectId: now.id, level: work.level });
+          if (lowering !== undefined) {
+            actions.push({
+              kind: "thread.escalate",
+              target: now.id,
+              called: now.name,
+              detail,
+              doubt: "This project lets the new agent do more than the one asking.",
+            });
+          }
+          return actions.map((action) =>
+            Object.assign({}, action, { approvalScope: placement, authority: fingerprint }),
+          );
         }),
       );
       const handed = yield* handing.take({ forward, files }, asker);

@@ -6,7 +6,7 @@ import { CredentialRef } from "@loft/domain/Credential";
 import { ENV, refOf } from "@loft/domain/Equipment";
 import { canBeRemembered, isVague, keyTarget, placeOf } from "@loft/domain/KeyUse";
 import type { KeyUse } from "@loft/domain/KeyUse";
-import { sayingOf } from "@loft/domain/Level";
+import { levelNamed, sayingOf } from "@loft/domain/Level";
 import {
   addedUp,
   askingForSandboxes,
@@ -22,7 +22,7 @@ import type { Chain, Said, Saying, Thing } from "@loft/domain/Permission";
 import { heardIn } from "@loft/domain/Policy";
 import { answererOf } from "@loft/domain/Request";
 import type { Answer, Ask, Repeated, Risk } from "@loft/domain/Request";
-import { unansweredIn } from "@loft/domain/Settings";
+import { levelIn, unansweredIn } from "@loft/domain/Settings";
 import type { ThreadId } from "@loft/domain/Thread";
 import { asSaid, saidWhereSetUp } from "@loft/domain/ToolWords";
 import { inLine } from "@loft/domain/setOff";
@@ -48,7 +48,7 @@ import { Projects } from "../projects/Projects.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { Threads } from "../threads/Threads.ts";
 import { Access } from "./Access.ts";
-import type { AccessCall, Evaluated, Intended, KeyWanted, Leave, Subject } from "./Access.ts";
+import type { AccessCall, Evaluated, Intended, KeyWanted, Leave, StartingIn, Subject } from "./Access.ts";
 import { Approving } from "./Approving.ts";
 import { Requests } from "./Requests.ts";
 import type { Before } from "./Requests.ts";
@@ -258,8 +258,11 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     });
   };
 
-  const placesOf = Effect.fnUntraced(function* (id: ThreadId) {
+  const placesOf = Effect.fnUntraced(function* (id: ThreadId, start?: StartingIn) {
     const projectIds = new Set((yield* threads.workFrom(id)).map(({ projectId }) => projectId));
+    if (start !== undefined) {
+      projectIds.add(start.projectId);
+    }
     return yield* Effect.forEach(projectIds, (projectId) =>
       Effect.gen(function* () {
         const { own, parents } = yield* projects.equipped(projectId);
@@ -272,14 +275,20 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     );
   }, Effect.orDie);
 
-  const listen = Effect.fnUntraced(function* (call: MarkedPlace, recipient = false) {
-    const places = yield* placesOf(call.threadId);
+  const listen = Effect.fnUntraced(function* (call: MarkedPlace, recipient = false, start?: StartingIn) {
+    const places = yield* placesOf(call.threadId, start);
     const toolWords = yield* catalog.toolWords;
     const held = yield* ceilings.levels(call);
     // Incoming work can outlive every temporary restriction of the recipient.
-    const levels = recipient ? ([held[0]] as const) : held;
+    let levels: typeof held = recipient ? [held[0]] : held;
+    if (start !== undefined) {
+      const { settings } = yield* Effect.orDie(projects.equipped(start.projectId));
+      const level = settings.level?.source.enforced ? levelIn(settings) : (start.level ?? levelIn(settings));
+      levels = [levelNamed(yield* catalog.levels, level), ...held];
+    }
     const isPersonsAlone = recipient || (yield* ceilings.of(call)) === undefined;
     const hand = yield* byHand.here(call, places);
+    const turn = start === undefined ? hand.forTurn : [];
 
     const hear = (chain: Chain, usual: ReadonlyArray<Saying> = [], like?: Chain): Known => {
       const atLevel = (level: (typeof levels)[number], of: Chain, withUsual: ReadonlyArray<Saying>) => {
@@ -292,9 +301,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
             const kept = hand.keptAt(place);
             // What the person allowed was for the agent as they alone have it work. What never happens does so for nobody.
             const counts = isPersonsAlone ? kept : kept.map((one) => one.map(withHardLines));
-            return (
-              heardIn(of, sayings, { usual: withUsual, nearer: [[sayingOf(level)], ...counts, hand.forTurn] }) ?? []
-            );
+            return heardIn(of, sayings, { usual: withUsual, nearer: [[sayingOf(level)], ...counts, turn] }) ?? [];
           }),
         );
       };
@@ -347,7 +354,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
 
     const authority = Effect.gen(function* () {
       const policies = places.flatMap((place) => [...place.sayings.flat(), ...hand.keptAt(place).flat()]);
-      const rules = [...policies, ...levels.map(sayingOf), ...hand.forTurn];
+      const rules = [...policies, ...levels.map(sayingOf), ...turn];
       return {
         rules,
         levels,
@@ -583,7 +590,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
             ? {}
             : {
                 approvalScope: yield* fingerprintOf(
-                  actions.map(({ kind, target, approvalScope }) => [kind, target, approvalScope]),
+                  actions.map(({ kind, target, approvalScope, authority }) => [kind, target, approvalScope, authority]),
                 ),
               }),
           _tag: "Approval",
@@ -722,7 +729,9 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
   return Access.of({
     escalation: Effect.fn("Access.escalation")(function* (call, target) {
       const sender = yield* (yield* listen(call)).authority;
-      const recipient = yield* (yield* listen({ threadId: target.id }, true)).authority;
+      const recipient = yield* (
+        "id" in target ? yield* listen({ threadId: target.id }, true) : yield* listen(call, false, target)
+      ).authority;
       const scope = [sender, recipient].map(({ rules, levels, places, given: keys, isPersonsAlone }) => ({
         rules,
         levels,
@@ -732,7 +741,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       }));
       return {
         lowering: escalationOf(sender, recipient),
-        fingerprint: yield* fingerprintOf([call.threadId, target.id, scope]),
+        fingerprint: yield* fingerprintOf([call.threadId, "id" in target ? target.id : target.projectId, scope]),
       };
     }, askedAnew),
     check: (call, action) => checkAll(call, [action]),

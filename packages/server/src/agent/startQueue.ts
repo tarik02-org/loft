@@ -54,7 +54,7 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
   const { topics } = yield* Changes;
 
   /** Why one may not begin any more, by what is said now. */
-  const refusalOf = Effect.fnUntraced(function* ({ projectId, askedBy, callId, by }: QueuedThread) {
+  const refusalOf = Effect.fnUntraced(function* ({ id, projectId, askedBy, callId, by }: QueuedThread) {
     const asker = askedBy === null ? undefined : Option.getOrUndefined(yield* Effect.option(threads.meta(askedBy)));
     if (asker === undefined) {
       return DELETED;
@@ -81,6 +81,15 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
       });
       if (send.word !== "allow") {
         return forbidden(send.refusal ?? "Sending work to this project needs permission again.");
+      }
+    }
+    if (by === "thread.start" && (yield* access.escalation(call, { id })).lowering !== undefined) {
+      const permission = yield* access.evaluate(call, {
+        _tag: "Action",
+        action: { kind: "thread.escalate", target: destination.id, detail: "" },
+      });
+      if (permission.word !== "allow") {
+        return forbidden(permission.refusal ?? "Starting work with more permissions needs approval again.");
       }
     }
     const { refusal } = yield* access.evaluate(call, {
