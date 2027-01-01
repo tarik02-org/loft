@@ -28,7 +28,7 @@ import { Connections } from "../credentials/Connections.ts";
 import { Credentials } from "../credentials/Credentials.ts";
 import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { Machines } from "../machines/Machines.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { McpInside } from "./McpInside.ts";
 import { McpRegistry } from "./McpRegistry.ts";
 import type { McpSeen } from "./McpRegistry.ts";

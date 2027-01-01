@@ -10,7 +10,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { Credentials } from "../credentials/Credentials.ts";
 import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { isTellable, secretOf } from "../credentials/value.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { BlobProblem } from "@loft/plugin/server/StorageKinds";
 import { Blobs } from "./Blobs.ts";

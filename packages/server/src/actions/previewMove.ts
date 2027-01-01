@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import { Catalog } from "../catalog/Catalog.ts";
 import { Credentials } from "../credentials/Credentials.ts";
 import { Equipment } from "../equipment/Equipment.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 
 /** What a project would have elsewhere, beside what it has now. Whether it can be there is found by trying. */

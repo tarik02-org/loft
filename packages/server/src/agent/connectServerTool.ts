@@ -27,7 +27,7 @@ import { describe } from "../mcp/offer.ts";
 import { problemOf } from "../mcp/problem.ts";
 import { seenOf } from "../mcp/seen.ts";
 import type { ThreadServer } from "../mcp/ThreadServerStore.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { environmentMeant } from "../projects/environmentMeant.ts";
 import { Projects } from "../projects/Projects.ts";
 import { asServer } from "./ownServers.ts";

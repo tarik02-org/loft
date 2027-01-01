@@ -7,7 +7,7 @@ import * as Iso from "@loft/utils/Iso";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { ReadingOf } from "../../plugins/PluginRegistry.ts";
+import type { ReadingOf } from "../../registry/PluginRegistry.ts";
 import { escaped } from "./outside.ts";
 import { NOTES, OUTSIDE, QUIETLY } from "./wake.ts";
 

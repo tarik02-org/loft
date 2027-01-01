@@ -27,7 +27,7 @@ import { TurnStore } from "../src/history/TurnStore.ts";
 import { TurnStoreLive } from "../src/history/TurnStoreLive.ts";
 import type { PageSize } from "../src/history/paging.ts";
 import { BranchStoreLive } from "../src/history/BranchStoreLive.ts";
-import { PluginRegistryLive } from "../src/plugins/PluginRegistry.ts";
+import { PluginRegistryLive } from "../src/registry/PluginRegistry.ts";
 import { atOnce } from "./support/atOnce.ts";
 import { forFile } from "./support/forFile.ts";
 import { itemsOf } from "./support/threads.ts";

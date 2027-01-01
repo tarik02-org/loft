@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 
 import { Requests } from "../access/Requests.ts";
 import { History } from "../history/History.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { PutAway } from "../threads/PutAway.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { LAST_TURN, openCallsIn } from "./openCalls.ts";

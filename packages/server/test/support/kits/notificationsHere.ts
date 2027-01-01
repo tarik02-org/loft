@@ -31,7 +31,7 @@ import { NotificationStore } from "../../../src/notifications/NotificationStore.
 import { noteIn, notificationStoreTest } from "../../../src/notifications/NotificationStoreTest.ts";
 import type { NotificationTables } from "../../../src/notifications/NotificationStoreTest.ts";
 import type { Standing } from "../../../src/notifications/telling.ts";
-import { PluginRegistry, makePluginRegistry } from "../../../src/plugins/PluginRegistry.ts";
+import { PluginRegistry, makePluginRegistry } from "../../../src/registry/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Secrets } from "../../../src/secrets/Secrets.ts";
 import { Site } from "../../../src/site/Site.ts";

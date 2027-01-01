@@ -67,7 +67,7 @@ import { KeyForwarding } from "../../../src/environments/KeyForwarding.ts";
 import { Machines } from "../../../src/machines/Machines.ts";
 import { MachineTemplates } from "../../../src/machines/MachineTemplates.ts";
 import { NotificationStoreLive } from "../../../src/notifications/NotificationStoreLive.ts";
-import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
+import { PluginRegistryLive } from "../../../src/registry/PluginRegistry.ts";
 import { Plugins } from "../../../src/plugins/Plugins.ts";
 import { makePlugins } from "../../../src/plugins/PluginsLive.ts";
 import { PluginStore } from "../../../src/plugins/PluginStore.ts";

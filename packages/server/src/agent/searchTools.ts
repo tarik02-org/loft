@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 import { Access } from "../access/Access.ts";
 import { History } from "../history/History.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Search } from "../search/Search.ts";
 import { Projects } from "../projects/Projects.ts";
 import { aroundText, itemsRead, SPEAKERS } from "./readAround.ts";

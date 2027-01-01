@@ -10,7 +10,7 @@ import type { Subscriptions } from "../events/Subscriptions.ts";
 import type { Attachments } from "../files/Attachments.ts";
 import type { History } from "../history/History.ts";
 import type { Machines } from "../machines/Machines.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import type { Terminals } from "../terminals/Terminals.ts";
 import type { Threads } from "../threads/Threads.ts";
 import { equipByHand } from "../actions/equipByHand.ts";

@@ -5,7 +5,7 @@ import { addUsed } from "@loft/domain/Usage";
 import type { Used } from "@loft/engine/Engine";
 import * as Effect from "effect/Effect";
 
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { joined, restored, saidTo, withComing, withoutPlaces } from "./Mark.ts";
 import type { Mark, Said } from "./Mark.ts";
 import { TurnStore } from "./TurnStore.ts";

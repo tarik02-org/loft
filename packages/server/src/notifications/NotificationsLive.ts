@@ -22,7 +22,7 @@ import { keepLooking } from "@loft/utils/keepLooking";
 import { History } from "../history/History.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { Notifications } from "./Notifications.ts";

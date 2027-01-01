@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import { AgentRunner } from "../agent/AgentRunner.ts";
 import { Attachments } from "../files/Attachments.ts";
 import { WorkspaceFiles } from "../files/WorkspaceFiles.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { makeSplitRows } from "../projects/splitRows.ts";
 import { Threads } from "../threads/Threads.ts";

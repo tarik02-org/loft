@@ -32,7 +32,7 @@ import type { CredentialValue } from "../src/credentials/value.ts";
 import { makeKeychain } from "../src/keychain/keychain.ts";
 import { ThreadServerStore } from "../src/mcp/ThreadServerStore.ts";
 import { makePluginCredentials } from "../src/plugins/credentials.ts";
-import { PluginRegistry } from "../src/plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../src/registry/PluginRegistry.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { askedFor, environment, quiet, say, settled, thread, zone } from "./support/loft/acting.ts";

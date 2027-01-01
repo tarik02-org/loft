@@ -15,7 +15,7 @@ import type { PluginNews } from "../history/History.ts";
 import { boundaryOf, partsOfMessage } from "../history/render/message.ts";
 import type { RenderOptions } from "../history/render/message.ts";
 import { newsOf } from "../history/render/news.ts";
-import type { ReadingOf } from "../plugins/PluginRegistry.ts";
+import type { ReadingOf } from "../registry/PluginRegistry.ts";
 
 // What a conversation is made of for the agent, one by one, with sizes. Of answers and results the heads of items are
 // enough, as these say how long the rest is. Messages have to be whole.

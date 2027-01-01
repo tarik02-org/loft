@@ -11,7 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Site } from "../site/Site.ts";
 import { NotificationStore } from "./NotificationStore.ts";
 import type { ChannelSending } from "./NotificationStore.ts";

@@ -16,7 +16,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import { Access } from "../src/access/Access.ts";
-import { PluginRegistryLive } from "../src/plugins/PluginRegistry.ts";
+import { PluginRegistryLive } from "../src/registry/PluginRegistry.ts";
 import { Ceilings } from "../src/threads/Ceilings.ts";
 import { Requests } from "../src/access/Requests.ts";
 import { makeThreadServers } from "../src/agent/threadServers.ts";

@@ -11,7 +11,7 @@ import type { Choice } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { renderNews } from "../history/render/news.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Engines } from "./Engines.ts";
 import { EngineSessions } from "./EngineSessions.ts";
 import { makeSessionPlanning } from "./sessionPlanning.ts";

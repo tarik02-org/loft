@@ -86,13 +86,13 @@ import { Harnesses as HarnessesHere } from "../providers/Harnesses.ts";
 import { Skills as SkillsHere } from "../skills/Skills.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { AllUpdates } from "../updates/AllUpdates.ts";
-import { PluginRegistry } from "./PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { calledAs } from "./Plugins.ts";
 import type { ContextOfPlugin, PluginOffer } from "./Plugins.ts";
 import { makePluginEnvironments } from "./environments.ts";
 import type { Hooks as HooksHere } from "./hooks.ts";
 import { makePluginPeople } from "./people.ts";
-import { putWhileOpen, set as scopedSet } from "./ScopedRegistry.ts";
+import { putWhileOpen, set as scopedSet } from "../registry/ScopedRegistry.ts";
 
 type By = Self["Service"];
 

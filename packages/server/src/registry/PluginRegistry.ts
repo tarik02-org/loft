@@ -149,7 +149,7 @@ export const makePluginRegistry = Effect.gen(function* () {
 });
 
 export class PluginRegistry extends Context.Service<PluginRegistry, Effect.Success<typeof makePluginRegistry>>()(
-  "@loft/server/plugins/PluginRegistry",
+  "@loft/server/registry/PluginRegistry",
 ) {}
 
 export const PluginRegistryLive = Layer.effect(PluginRegistry, makePluginRegistry);

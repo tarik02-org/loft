@@ -13,7 +13,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import type { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
-import type { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import type { PluginRegistry } from "../registry/PluginRegistry.ts";
 import type { Projects } from "../projects/Projects.ts";
 import { needsPerson } from "./needsPerson.ts";
 import type { OldThreadStore } from "./OldThreadStore.ts";

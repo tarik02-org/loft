@@ -31,7 +31,7 @@ import { Engines } from "../src/engines/Engines.ts";
 import { SessionStore } from "../src/history/SessionStore.ts";
 import type { Session } from "../src/history/SessionStore.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
-import { PluginRegistry, makePluginRegistry } from "../src/plugins/PluginRegistry.ts";
+import { PluginRegistry, makePluginRegistry } from "../src/registry/PluginRegistry.ts";
 import { Profiles } from "../src/profiles/Profiles.ts";
 import { Projects } from "../src/projects/Projects.ts";
 

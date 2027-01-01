@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { Machines } from "../src/machines/Machines.ts";
-import { PluginRegistry } from "../src/plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../src/registry/PluginRegistry.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { thread, zone } from "./support/loft/acting.ts";
 import { add } from "./support/kits/checkouts.ts";

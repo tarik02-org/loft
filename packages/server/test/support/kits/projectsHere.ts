@@ -35,7 +35,7 @@ import { Folders } from "../../../src/folders/Folders.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
 import { Machines } from "../../../src/machines/Machines.ts";
 import { makePluginEquipment } from "../../../src/plugins/equipment.ts";
-import { PluginRegistryLive } from "../../../src/plugins/PluginRegistry.ts";
+import { PluginRegistryLive } from "../../../src/registry/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { makeProjects } from "../../../src/projects/ProjectsLive.ts";
 import { ProjectStore } from "../../../src/projects/ProjectStore.ts";

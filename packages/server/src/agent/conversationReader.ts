@@ -4,7 +4,7 @@ import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 
 import { History } from "../history/History.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { References } from "../references/References.ts";
 import { AROUND, saidText, wholeText } from "./mentionTexts.ts";
 import { makeThreadStanding } from "./threadStanding.ts";

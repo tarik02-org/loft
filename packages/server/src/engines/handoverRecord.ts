@@ -14,7 +14,7 @@ import { renderMessage } from "../history/render/message.ts";
 import type { RenderOptions } from "../history/render/message.ts";
 import { quoting } from "../history/render/citations.ts";
 import { renderNews } from "../history/render/news.ts";
-import type { ReadingOf } from "../plugins/PluginRegistry.ts";
+import type { ReadingOf } from "../registry/PluginRegistry.ts";
 import { lastState } from "./lastState.ts";
 
 /** In characters, where nobody says how much there is room for. */

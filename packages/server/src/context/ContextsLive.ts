@@ -20,7 +20,7 @@ import { boundaryOf } from "../history/render/message.ts";
 import { SessionStore } from "../history/SessionStore.ts";
 import type { Session } from "../history/SessionStore.ts";
 import { SessionStoreLive } from "../history/SessionStoreLive.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Contexts } from "./Contexts.ts";
 import { ContextStore } from "./ContextStore.ts";
 import { ContextStoreLive } from "./ContextStoreLive.ts";

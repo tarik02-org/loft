@@ -19,7 +19,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { Engines } from "../engines/Engines.ts";
 import { makeContextSize } from "../history/contextSize.ts";
 import { History } from "../history/History.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";

@@ -17,7 +17,7 @@ import { gramsOfText } from "../src/history/grams.ts";
 import { HistoryLive } from "../src/history/HistoryLive.ts";
 import { recordOf } from "../src/engines/handoverRecord.ts";
 import { searchableIn } from "../src/history/searchable.ts";
-import { PluginRegistryLive } from "../src/plugins/PluginRegistry.ts";
+import { PluginRegistryLive } from "../src/registry/PluginRegistry.ts";
 import { textsOf } from "../src/references/texts.ts";
 import { Search } from "../src/search/Search.ts";
 import { SearchLive } from "../src/search/SearchLive.ts";

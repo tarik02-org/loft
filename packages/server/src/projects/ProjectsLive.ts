@@ -21,7 +21,7 @@ import { Catalog } from "../catalog/Catalog.ts";
 import { changeSettings } from "../catalog/changeSettings.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "./Projects.ts";
 import type { BeginningWithZones, Brought, Settlement } from "./Projects.ts";
 import { ProjectStore } from "./ProjectStore.ts";

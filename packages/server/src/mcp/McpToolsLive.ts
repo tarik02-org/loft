@@ -13,7 +13,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Instances } from "../equipment/Instances.ts";
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { instanceOf } from "./instance.ts";
 import { moreAccess, nameTaken, ownName, problemOf, TURNED_OFF } from "./problem.ts";
 import { McpRegistry, McpSeen } from "./McpRegistry.ts";

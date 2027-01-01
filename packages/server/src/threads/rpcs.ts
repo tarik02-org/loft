@@ -18,7 +18,7 @@ import type { Attachments } from "../files/Attachments.ts";
 import type { WorkspaceFiles } from "../files/WorkspaceFiles.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { SignedIn } from "../http/SignedIn.ts";
-import type { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import type { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { OLDER } from "../history/paging.ts";
 import { once } from "@loft/database/once";

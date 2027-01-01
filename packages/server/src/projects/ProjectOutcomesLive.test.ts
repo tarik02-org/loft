@@ -4,7 +4,7 @@ import type { Outcome } from "@loft/domain/ProjectOutcome";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
-import { PluginRegistry, PluginRegistryLive } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry, PluginRegistryLive } from "../registry/PluginRegistry.ts";
 
 const projectId = ProjectId.make("project");
 const done: Outcome = { _tag: "Done", projectId, at: 1, because: "#1 merged" };

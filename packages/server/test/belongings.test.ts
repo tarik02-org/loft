@@ -11,7 +11,7 @@ import { expect, layer } from "@effect/vitest";
 
 import { previewMove } from "../src/actions/previewMove.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
-import { PluginRegistry } from "../src/plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../src/registry/PluginRegistry.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { zone } from "./support/loft/acting.ts";

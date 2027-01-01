@@ -6,7 +6,7 @@ import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 
 import { renderNews } from "../src/history/render/news.ts";
-import { makeItemKinds } from "../src/plugins/PluginRegistry.ts";
+import { makeItemKinds } from "../src/registry/PluginRegistry.ts";
 import { NOTE } from "./support/kits/pluginsForTests.ts";
 
 const put = (...items: ReadonlyArray<PluginItem>) => items.map((content, at) => ({ createdAt: at * 1000, content }));

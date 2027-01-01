@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
-import { PluginRegistry } from "../plugins/PluginRegistry.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { workingWith } from "../threads/workingWith.ts";
 import type { Engines } from "../engines/Engines.ts";
 import { Projects } from "../projects/Projects.ts";
