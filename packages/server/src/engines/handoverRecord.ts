@@ -319,25 +319,55 @@ export function fitRecordInBytes(
   return recorded;
 }
 
-/** Shortens a handover text from the middle so its opening, recent tail and closing tag stay within `maxBytes`. */
+const isQuotedLine = (line: string) => line === ">" || line.startsWith("> ");
+
+/**
+ * Shortens a handover text from the middle at whole-line boundaries within `maxBytes` UTF-8 bytes. Never starts the
+ * retained suffix inside a `> ` quoted block without its preceding heading, preserving quotation boundaries.
+ */
 export function shrinkHandoverInBytes(text: string, maxBytes: number, keptAt: string): string {
   if (utf8Bytes(text) <= maxBytes) {
     return text;
   }
-  const bridge = `\n\n[… earlier middle omitted inline. ${keptAt} …]\n\n`;
-  const bridgeBytes = utf8Bytes(bridge);
-  let budget = Math.max(256, maxBytes - bridgeBytes);
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    const headLen = Math.floor(budget * 0.35);
-    const tailLen = Math.max(128, budget - headLen);
-    const candidate = `${Excerpt.clip(text, headLen)}${bridge}${Excerpt.clipEnd(text, tailLen)}`;
-    const bytes = utf8Bytes(candidate);
-    if (bytes <= maxBytes) {
-      return candidate;
+  const bridge = `[… earlier middle omitted inline. ${keptAt} …]`;
+  const bridgeBytes = utf8Bytes(`\n\n${bridge}\n\n`);
+  const available = Math.max(0, maxBytes - bridgeBytes);
+  const headBudget = Math.floor(available * 0.35);
+  const tailBudget = Math.max(0, available - headBudget);
+  const lines = text.split("\n");
+
+  // Keep whole lines from the end so closing tags and recent sections stay intact.
+  let tailStart = lines.length;
+  let tailUsed = 0;
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index] ?? "";
+    const cost = utf8Bytes(line) + (tailStart < lines.length ? 1 : 0);
+    if (tailUsed + cost > tailBudget && tailStart < lines.length) {
+      break;
     }
-    budget = Math.max(128, Math.floor(budget * ((maxBytes - bridgeBytes) / Math.max(1, bytes - bridgeBytes)) * 0.9));
+    tailStart = index;
+    tailUsed += cost;
   }
-  const headLen = Math.floor(budget * 0.35);
-  const tailLen = Math.max(128, budget - headLen);
-  return `${Excerpt.clip(text, headLen)}${bridge}${Excerpt.clipEnd(text, tailLen)}`;
+  // Never start the retained suffix on an orphaned `> ` quoted line whose heading was omitted.
+  while (tailStart < lines.length && isQuotedLine(lines[tailStart] ?? "")) {
+    tailStart += 1;
+  }
+  const tail = lines.slice(tailStart);
+  const tailBytes = utf8Bytes(tail.join("\n"));
+
+  // Use remaining byte budget for whole lines from the beginning (opening tag, intro, first section).
+  const remainingHead = Math.max(0, available - tailBytes);
+  const head: Array<string> = [];
+  let headUsed = 0;
+  for (let index = 0; index < tailStart; index += 1) {
+    const line = lines[index] ?? "";
+    const cost = utf8Bytes(line) + (head.length > 0 ? 1 : 0);
+    if (headUsed + cost > remainingHead) {
+      break;
+    }
+    head.push(line);
+    headUsed += cost;
+  }
+
+  return [...head, "", bridge, "", ...tail].join("\n");
 }

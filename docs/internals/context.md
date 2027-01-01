@@ -119,7 +119,7 @@ Everything that was said is in it, if it fits. Only what calls got and answered 
 
 It ends with how to read the rest, with `read_thread` and `search_threads`. So the first request is always there, however long the thread is.
 
-If the handover text exceeds 24 KB of UTF-8 bytes, Loft writes the full handover record to `/workspace/handoff/<threadId>.md` (or `<threadId>-missed.md` on Return) and keeps a compact inline record within 24 KB with the recent tail and a pointer to that file, so harnesses never truncate the tail or the waking message from the end.
+If the handover text exceeds 24 KB of UTF-8 bytes, Loft writes the full handover record to `/workspace/handoff/<threadId>-<position>.md` (or `<threadId>-<sessionId>-<position>-missed.md` on Return) and keeps a compact inline record within 24 KB with the recent tail and a pointer to that file, so harnesses never truncate the tail or the waking message from the end.
 
 ## Compacting
 

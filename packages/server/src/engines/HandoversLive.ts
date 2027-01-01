@@ -6,6 +6,7 @@ import { callCost, roomOf } from "@loft/domain/Model";
 import type { Model } from "@loft/domain/Model";
 import type * as Project from "@loft/domain/Project";
 import type * as Thread from "@loft/domain/Thread";
+import { tokensIn } from "@loft/domain/ThreadContext";
 import { HOME } from "@loft/domain/WorkspaceFile";
 import type { Conversation, HandoverStrategy, Takes } from "@loft/plugin/server/Handover";
 import { ModelFailed } from "@loft/plugin/server/Models";
@@ -199,11 +200,18 @@ export const makeHandovers = Effect.fn("makeHandovers")(function* () {
     ways: Effect.sync(() => [...ways].map(([id, { name }]) => ({ id, name }))),
     preview: Effect.fn("Handovers.preview")(function* (thread, need) {
       const models = yield* engines.models;
-      const { request, target } = yield* requestOf(thread, need, models);
+      const { request, target, room, reading } = yield* requestOf(thread, need, models);
       const whole = request.recordOf(request.items);
       if (whole === undefined || (whole.isWhole && whole.text.length <= SHORT)) {
         return null;
       }
+      const compactPreview =
+        utf8Bytes(whole.text) > INLINE_RECORD_BYTES
+          ? fitRecordInBytes(request.items, reading, {
+              characters: recordRoom(room),
+              maxBytes: INLINE_RECORD_BYTES,
+            })
+          : undefined;
       const said = yield* saidFor(thread);
       const chosen = yield* choose(said, request);
       const all = yield* Effect.forEach([...ways.keys()], (id) => able(id, request, said.optionsOf(id)));
@@ -211,13 +219,21 @@ export const makeHandovers = Effect.fn("makeHandovers")(function* () {
         if (one === undefined) {
           return [];
         }
-        const { reads, asks = [], details } = one.takes;
+        const takes =
+          one.id === RECORD && compactPreview !== undefined
+            ? {
+                ...one.takes,
+                reads: tokensIn(compactPreview.text),
+                details: { isWhole: false },
+              }
+            : one.takes;
+        const { reads, asks = [], details } = takes;
         return [
           {
             id: one.id,
             name: one.strategy.name,
             tokens: asks.reduce((sum, { input, output }) => sum + input + output, reads),
-            cost: costOf(one.takes, target, models),
+            cost: costOf(takes, target, models),
             options: one.options,
             ...(details === undefined ? {} : { details }),
           },
@@ -299,46 +315,65 @@ export const makeHandovers = Effect.fn("makeHandovers")(function* () {
       );
       const upTo = request.items.at(-1)?.position ?? 0;
       const compactRecord = Effect.fnUntraced(function* (text: string, fileName: string) {
-        const source = recordedByText.get(text);
-        const fullText =
+        const direct = recordedByText.get(text);
+        const embedded =
+          direct !== undefined
+            ? undefined
+            : [...recordedByText.entries()].find(([recordedText]) => text.includes(recordedText));
+        const source = direct ?? embedded?.[1];
+        const readingOfSource =
           source === undefined
+            ? undefined
+            : {
+                readingOf: reading.readingOf,
+                paths: reading.paths,
+                boundary: reading.boundary,
+                first: source.withFirst ? reading.first : undefined,
+              };
+        const fullText =
+          direct === undefined || readingOfSource === undefined
             ? text
-            : (recordOf(
-                source.items,
-                {
-                  readingOf: reading.readingOf,
-                  paths: reading.paths,
-                  boundary: reading.boundary,
-                  first: source.withFirst ? reading.first : undefined,
-                },
-                { characters: Infinity, ...(source.about === undefined ? {} : { about: source.about }) },
-              )?.text ?? text);
+            : (recordOf(direct.items, readingOfSource, {
+                characters: Infinity,
+                ...(direct.about === undefined ? {} : { about: direct.about }),
+              })?.text ?? text);
         const keptAt = yield* saveFullRecord(thread.projectId, fileName, fullText);
-        if (source === undefined) {
+        if (source === undefined || readingOfSource === undefined) {
+          return shrinkHandoverInBytes(text, INLINE_RECORD_BYTES, keptAt);
+        }
+        if (embedded !== undefined) {
+          const [recordedText] = embedded;
+          const wrapperBytes = utf8Bytes(text) - utf8Bytes(recordedText);
+          const nestedBudget = INLINE_RECORD_BYTES - wrapperBytes;
+          if (nestedBudget >= 1024) {
+            const nested = fitRecordInBytes(source.items, readingOfSource, {
+              characters: recordRoom(room),
+              maxBytes: nestedBudget,
+              keptAt,
+              ...(source.about === undefined ? {} : { about: source.about }),
+            });
+            if (nested !== undefined) {
+              const wrapped = text.replace(recordedText, () => nested.text);
+              if (utf8Bytes(wrapped) <= INLINE_RECORD_BYTES) {
+                return wrapped;
+              }
+            }
+          }
           return shrinkHandoverInBytes(text, INLINE_RECORD_BYTES, keptAt);
         }
         return (
-          fitRecordInBytes(
-            source.items,
-            {
-              readingOf: reading.readingOf,
-              paths: reading.paths,
-              boundary: reading.boundary,
-              first: source.withFirst ? reading.first : undefined,
-            },
-            {
-              characters: recordRoom(room),
-              maxBytes: INLINE_RECORD_BYTES,
-              keptAt,
-              ...(source.about === undefined ? {} : { about: source.about }),
-            },
-          )?.text ?? shrinkHandoverInBytes(text, INLINE_RECORD_BYTES, keptAt)
+          fitRecordInBytes(source.items, readingOfSource, {
+            characters: recordRoom(room),
+            maxBytes: INLINE_RECORD_BYTES,
+            keptAt,
+            ...(source.about === undefined ? {} : { about: source.about }),
+          })?.text ?? shrinkHandoverInBytes(text, INLINE_RECORD_BYTES, keptAt)
         );
       });
 
       const { beginning } = made;
       if (beginning._tag === "Text" && utf8Bytes(beginning.text) > INLINE_RECORD_BYTES) {
-        const inlineText = yield* compactRecord(beginning.text, `${plainName(thread.id)}.md`);
+        const inlineText = yield* compactRecord(beginning.text, `${plainName(thread.id)}-${upTo}.md`);
         return {
           ...made,
           beginning: {
@@ -354,7 +389,10 @@ export const makeHandovers = Effect.fn("makeHandovers")(function* () {
         beginning.missed !== undefined &&
         utf8Bytes(beginning.missed) > INLINE_RECORD_BYTES
       ) {
-        const inlineMissed = yield* compactRecord(beginning.missed, `${plainName(thread.id)}-missed.md`);
+        const inlineMissed = yield* compactRecord(
+          beginning.missed,
+          `${plainName(thread.id)}-${plainName(beginning.sessionId)}-${upTo}-missed.md`,
+        );
         return { ...made, beginning: { ...beginning, missed: inlineMissed }, upTo };
       }
       return { ...made, upTo };

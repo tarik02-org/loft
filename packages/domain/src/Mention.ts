@@ -105,18 +105,26 @@ export const withoutSign = (label: string): string => label.replace(/^[@$/]/, ""
 export const renderMention = (mention: Mention): string =>
   `[${signOf(mention)}${escaped(mention.label)}](${mentionHref(mention)})`;
 
+const WHOLE_LINK = new RegExp(`^${LINK.source}$`);
+
 /**
- * Parses a link passed to a tool: any `loft:` href, a Markdown mention link, or a whole-message link such as
- * `loft:message/<thread>/<position>` (with or without a sub-path).
+ * Parses a link passed to a tool: any `loft:` href, a Markdown mention link that is the whole input, or a whole-message
+ * link such as `loft:message/<thread>/<position>` (with or without a sub-path).
  */
 export function parseMentionLink(input: string): MentionTarget | undefined {
   const trimmed = input.trim();
-  const parsed = parseMentionHref(trimmed) ?? mentionsIn(input)[0];
+  const parsed = parseMentionHref(trimmed);
   if (parsed !== undefined) {
     return parsed;
   }
-  const href = new RegExp(LINK.source).exec(input)?.groups?.["href"] ?? trimmed;
-  const place = OF_MESSAGE.exec(href)?.groups?.["place"];
+  const href = WHOLE_LINK.exec(trimmed)?.groups?.["href"];
+  if (href !== undefined) {
+    const fromLink = parseMentionHref(href);
+    if (fromLink !== undefined) {
+      return fromLink;
+    }
+  }
+  const place = OF_MESSAGE.exec(href ?? trimmed)?.groups?.["place"];
   const id = place === undefined ? undefined : decodedId(place);
   return id !== undefined && parseMessagePlace(id) !== undefined ? { kind: "message", id } : undefined;
 }

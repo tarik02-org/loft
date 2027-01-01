@@ -149,6 +149,8 @@ it("parses whole-message links and sub-paths for tools without treating them as 
   expect(parseMentionLink("loft:message/ab-1/42/text/0-12")).toEqual({ kind: "message", id: "ab-1/42/text/0-12" });
   expect(parseMentionLink("loft:message/ab-1")).toBeUndefined();
   expect(parseMentionLink("loft:message/ab-1/notanumber")).toBeUndefined();
+  expect(parseMentionLink("Please review [@this](loft:message/ab-1/42) before merging…")).toBeUndefined();
+  expect(parseMentionLink("Please review [@this](loft:message/ab-1/42/text/0-5) before merging…")).toBeUndefined();
   expect(parseMessagePlace("ab-1/42")).toEqual({ threadId: "ab-1", position: 42 });
   expect(parseMessagePlace("ab-1/42/text")).toEqual({ threadId: "ab-1", position: 42, path: "/text" });
   expect(parseMessagePlace("ab-1/42/text/0-12")).toBeUndefined();

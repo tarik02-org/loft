@@ -618,22 +618,47 @@ layer(
         }
         const tail = "останній-запис-маяка-42";
         yield* ask(id, tail);
+        const firstUpTo = yield* lastPosition(id);
         yield* change(id, OTHER);
+        const shown = yield* preview(id);
+        const firstFile = `/workspace/handoff/${id}-${firstUpTo}.md`;
+        // Preview predicts the abridged record without writing any workspace file.
+        expect(shown?.options.find((option) => option.id === "record")).toMatchObject({
+          details: { isWhole: false },
+        });
+        expect(yield* Effect.isFailure((yield* WorkspaceFiles).read(projectId, firstFile))).toBe(true);
+
         const waking = "перевір-рівень-води-зараз";
         const answer = yield* ask(id, waking);
         const inline = (yield* beginning(id)) ?? "";
-        const filePath = `/workspace/handoff/${id}.md`;
-        const saved = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, filePath));
+        const saved = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, firstFile));
 
         expect(new TextEncoder().encode(inline).length).toBeLessThanOrEqual(24 * 1024);
         expect(inline).toMatch(/^<record>.*<\/record>$/s);
-        expect(inline).toContain(filePath);
+        expect(inline).toContain(firstFile);
         expect(inline).toContain(tail);
         expect(answer).toContain(waking);
         expect(saved).toContain("Початок розмови про припливи в гавані");
         expect(saved).toContain("крок-1:");
         expect(saved).toContain("крок-4:");
         expect(saved).toContain(tail);
+
+        // A later handover writes to its own position-scoped path instead of overwriting the earlier file.
+        const secondTail = "другий-хвіст-гавані-99";
+        yield* ask(id, secondTail);
+        const secondUpTo = yield* lastPosition(id);
+        yield* change(id, {
+          model: ModelId.make("demo/echo"),
+          engine: EngineId.make("pi"),
+          handover: { way: "record" },
+        });
+        yield* ask(id, "пішли далі");
+        const secondFile = `/workspace/handoff/${id}-${secondUpTo}.md`;
+        expect(secondFile).not.toBe(firstFile);
+        const savedFirstStill = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, firstFile));
+        const savedSecond = new TextDecoder().decode(yield* (yield* WorkspaceFiles).read(projectId, secondFile));
+        expect(savedFirstStill).not.toContain(secondTail);
+        expect(savedSecond).toContain(secondTail);
       }),
     ),
   );
