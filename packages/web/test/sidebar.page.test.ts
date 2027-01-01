@@ -169,22 +169,13 @@ it("uses the sidebar for Connections and returns to the project from Overview", 
   await app.open("charts");
   const from = window.location.pathname;
   const original: unknown = window.history.state;
+  app.know("tides", { state: "failed", unread: true });
   await app.touch("Connections");
   await app.until("the categories", () => document.querySelector('nav[aria-label="Connection categories"]') !== null);
   expect(document.querySelector('[data-app-sidebar] nav[aria-label="Connection categories"]')).not.toBeNull();
   await app.touch("Overview");
   await app.until("Overview", () => window.location.search.includes("overview"));
-  await app.touch("Back to Loft");
+  await app.touch("Back to Loft. New activity");
   await app.until("charts", () => window.location.pathname === from);
   expect(window.history.state).toEqual(original);
-});
-
-it("returns from Settings with the same Loft button", async () => {
-  await app.open("charts");
-  app.know("tides", { state: "failed", unread: true });
-  await app.touch("Settings");
-  await app.button("Close settings");
-  expect(document.querySelector('nav[aria-label="Settings"] [aria-label="Back to Loft. New activity"]')).not.toBeNull();
-  await app.touch("Back to Loft");
-  await app.until("no settings", () => !window.location.search.includes("settings="));
 });

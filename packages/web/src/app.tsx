@@ -124,7 +124,7 @@ if (new URLSearchParams(window.location.search).has("settings")) {
 const ProjectsPage = later(() => import("#/components/projects/ProjectsPage.tsx").then((part) => part.ProjectsPage));
 const ProjectModal = dialogLater(
   () => import("#/components/projects/ProjectModal.tsx").then((part) => part.ProjectModal),
-  <SettingsToCome project />,
+  <SettingsToCome />,
 );
 const TabPage = later(() => import("#/components/plugins/TabPage.tsx").then((part) => part.TabPage));
 const SandboxesPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.SandboxesPage));

@@ -10,7 +10,7 @@ The **Back** and **Forward** arrows follow the history of this window. In the de
 
 At the top are the pages of Loft. **Projects**, **Pull requests**, **Issues**, **Environments** and **Connections** are always there, and **Sandboxes**, **Contacts**, **Memory**, **Usage** and **Problems** are behind **Show more**. A number says how many things wait for you, such as a contact suggestion or a memory change to approve. A yellow dot asks for your attention, and a red one means something isn't working. **Show more** shows the signs of the pages folded away.
 
-On a wide screen, **Connections** and **Settings** use the sidebar for their own pages. Choose **← Loft** to return, or press `Mod+K` to search across Loft.
+On a wide screen, **Connections** uses the sidebar for its own pages. Choose **← Loft** to return, or press `Mod+K` to search across Loft.
 
 The ring beside **Usage** fills as you use your quotas. It takes the fullest limit of each provider and shows their average. Point at it to see each one. The ring turns yellow when any limit reaches 80% and red when you reach one.
 
