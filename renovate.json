@@ -34,10 +34,21 @@
       "groupName": "npm packages"
     },
     {
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@aperture-browser/**"],
+      "groupName": "aperture",
+      "minimumGroupSize": 2,
+      "separateMajorMinor": false,
+      "rangeStrategy": "pin",
+      "schedule": [],
+      "minimumReleaseAge": null,
+      "prBodyNotes": ["Check that both exact pins match the Aperture server."]
+    },
+    {
       "matchManagers": ["cargo"],
       "groupName": "rust crates",
       "prBodyNotes": [
-        "Apply the notices from `dependencies.patch` on this branch and check `cargo deny --locked check` in `crates/`."
+        "Review the notices in `dependencies.patch`, apply them on this branch and check `cargo deny --locked check` in `crates/`."
       ]
     },
     {
@@ -60,7 +71,6 @@
       "matchPackageNames": [
         "effect",
         "@effect/**",
-        "@aperture-browser/**",
         "@distilled.cloud/s3",
         "@earendil-works/**",
         "quickjs-wasi",
@@ -78,7 +88,7 @@
       "groupName": "reviewed pins and patches",
       "dependencyDashboardApproval": true,
       "prBodyNotes": [
-        "Check the pins in `pnpm-workspace.yaml`: keep Effect and chat, Pi and QuickJS, Aperture and its server, and Vite Plus and its core compatible. Review the S3 release candidate before changing it. Test desktop packaging and existing databases for Electron and database updates.",
+        "Check the pins in `pnpm-workspace.yaml`: keep Effect and chat, Pi and QuickJS, and Vite Plus and its core compatible. Review the S3 release candidate before changing it. Test desktop packaging and existing databases for Electron and database updates.",
         "Reapply or remove the versioned patches for @dnd-kit/core, @earendil-works/pi-env and just-bash. Check `patchedDependencies` and the lockfile."
       ]
     },
@@ -92,7 +102,7 @@
       "groupName": "plugin programs",
       "dependencyDashboardApproval": true,
       "prBodyNotes": [
-        "Apply `dependencies.patch` for OpenCode and Bitwarden. Match OpenCode and Antigravity to mise.ci.toml, including Google's build ID and SHA-512 hashes for Antigravity.",
+        "Review `dependencies.patch` for OpenCode, Antigravity and Bitwarden before applying it. Check the versions and checksums in `mise.ci.toml`.",
         "For Claude Agent, check the Code version and copy the platform integrities from the program lockfile into builds.ts. Test session resume with the real programs (docs/internals/harnesses.md)."
       ]
     },
