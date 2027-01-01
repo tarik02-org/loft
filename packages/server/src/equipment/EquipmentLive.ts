@@ -13,7 +13,7 @@ import type { Whose } from "../projects/Projects.ts";
 import { ProjectStore } from "../projects/ProjectStore.ts";
 import { ProjectStoreLive } from "../projects/ProjectStoreLive.ts";
 import { Equipment } from "./Equipment.ts";
-import type { Placed } from "@loft/domain/Instance";
+import type { PlacedEquipment } from "./Equipment.ts";
 import { isIn } from "@loft/domain/Zones";
 import { Instances } from "./Instances.ts";
 import { InstanceNames } from "../catalog/InstanceNames.ts";
@@ -44,9 +44,9 @@ export const makeEquipment = Effect.fn("makeEquipment")(function* () {
 
   const of = Effect.fn("Equipment.of")(function* (id: ProjectId, whose?: Whose) {
     const { view } = yield* projects.equipped(id, whose);
-    return (yield* instances.list).flatMap((instance): ReadonlyArray<Placed> => {
+    return (yield* instances.provided).flatMap(({ instance, plugin }): ReadonlyArray<PlacedEquipment> => {
       const { standing, level } = standingIn(view, instance);
-      return standing === "outside" ? [] : [{ instance, standing, level }];
+      return standing === "outside" ? [] : [{ instance, plugin, standing, level }];
     });
   });
 

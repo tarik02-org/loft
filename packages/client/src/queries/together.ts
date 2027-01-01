@@ -78,6 +78,18 @@ export const useWorkLists = () => ({
   places: useStore(shownPlaces, ({ places }) => places),
 });
 
+const WORK_QUERIES = [
+  queries.settings,
+  queries.zones,
+  queries.projects,
+  queries.threads,
+  queries.older,
+  queries.requests,
+  queries.subscriptions,
+  queries.waits,
+  queries.outcomes,
+] as const;
+
 /**
  * What is made of the same lists. As long as a part of it says the same, it is the same thing, so of many rows only those
  * are drawn anew that have changed. That is seen of plain data alone, and not of maps, sets and classes.
@@ -85,17 +97,7 @@ export const useWorkLists = () => ({
 export const useOfWork = <Made>(make: (lists: ReturnType<typeof useWorkLists>) => Made): Made => {
   const places = useStore(shownPlaces, (shown) => shown.places);
   return useSuspenseQueries({
-    queries: [
-      queries.settings,
-      queries.zones,
-      queries.projects,
-      queries.threads,
-      queries.older,
-      queries.requests,
-      queries.subscriptions,
-      queries.waits,
-      queries.outcomes,
-    ],
+    queries: WORK_QUERIES,
     combine: ([settings, zones, projects, threads, older, requests, subscriptions, waits, outcomes]) =>
       make({
         settings: settings.data,

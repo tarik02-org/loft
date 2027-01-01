@@ -22,13 +22,15 @@ Places are asked from wide to narrow: everywhere, the zone, each parent, the pro
 | Equipment                         | see [Equipment](equipment.md)                              |
 | Limits and restrictions of models | those of all places count                                  |
 | Everything else                   | the narrowest one that says something wins, value by value |
-| The view of threads               | the same, and a look such as Calm says all values at once  |
+| The view, panels and Glance       | each is inherited as a whole                               |
 | Memories                          | those of all parents are seen                              |
 | Credentials                       | those of all parents and of the zone can be asked for      |
 
 **Not passed down:** threads, files, tabs, terminals, sandboxes, folders, and what was added by hand. A thread that an agent starts elsewhere is different: it has what the agent's thread has ([one work](access.md#one-work)), but for environments. Two projects in one working tree would get in each other's way, and two in one sandbox would share its memory.
 
 Every value comes with the place it is from, so the app can say it and lead there.
+
+`GlobalSettings` stores the defaults and two settings of the server itself, `files` and `updates`. `layersOf` leaves those two out. `PlaceSettings` and `SettingsChange` refuse them in writes to zones and projects. Old rows are read with `Settings`, which drops them.
 
 **A new setting** is a field of `Settings` and its rule in `resolve`. The compiler then asks for the rest, except for the field in `SettingsFields.tsx` and the place that uses it.
 
@@ -52,7 +54,7 @@ Projects can be up to 20 levels deep. Each may add instructions, and agents read
 
 ## A thread becomes a project
 
-**Give it its own files** puts a thread into a new project inside the one it's in (`actions/makeProject.ts`). Its ID stays, and so does all that goes by it: history, link, place in a chat, subscriptions, messages that wait, what the person allowed for it. Because the new project is inside, all that is passed down holds as before, and so do policies and what the person allowed for the old project. What isn't passed down needs a decision for each kind:
+**Make a project** puts a thread into a new project inside the one it's in (`actions/makeProject.ts`). Its ID stays, and so does all that goes by it: history, link, place in a chat, subscriptions, messages that wait, what the person allowed for it. Because the new project is inside, all that is passed down holds as before, and so do policies and what the person allowed for the old project. What isn't passed down needs a decision for each kind:
 
 | What                                                                                                                | Becomes of it                                            |
 | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -68,7 +70,7 @@ Projects can be up to 20 levels deep. Each may add instructions, and agents read
 - **Environments** go only to threads of the same project. So before the thread leaves, it gets those that it had from the thread that began it, and those that it began get what they had from it, each as a word of its own.
 - **A sandbox still belongs to the old project**, and goes when that is deleted for good. The dialog says so.
 - **Others who write in the thread** reached all of the old project through it, and reach only the new one from then on. The person reaches as much as before.
-- **It's refused while an agent works**, the thread's own or a subagent's. Sessions have tools that are bound to the project, so they are closed first, also on another server. Calls that go on beside the agent are cut off and taken up again in the new project, the same way as after a restart. Meanwhile, this server holds the threads' leases, so nobody takes them up too early.
+- **Agents at work pause as for a [restart](harnesses.md)**, subagents too. The server holds their leases, closes sessions and benches with tools bound to the old project, then copies the files. New messages wait. Unfinished turns and calls go on in the new project, or in the old one if the change fails. A call that must end here, a thread still at work on another server or a new subagent that wasn't paused prevents the change.
 - **There's no way back**, as two sets of files would have to become one.
 
 `previewMove` has no part in it: nothing that it compares can differ.

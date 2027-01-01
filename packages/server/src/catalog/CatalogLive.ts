@@ -46,11 +46,11 @@ const EnvironmentRow = Schema.Struct({
   isOff: Schema.Boolean,
 });
 const asEnvironments = rows(EnvironmentRow);
-const asSettings = rows(Schema.Struct({ settings: Settings.Settings }));
+const asSettings = rows(Schema.Struct({ settings: Settings.GlobalSettings }));
 const asIds = rows(Schema.Struct({ id: Schema.String }));
 const asCredentialUsers = rows(Schema.Struct({ ...CredentialUser.fields, id: Environment.Environment.fields.id }));
 const asNames = rows(Schema.Struct({ name: Schema.String }));
-const encodeSettings = Schema.encodeEffect(Schema.fromJsonString(Settings.Settings));
+const encodeSettings = Schema.encodeEffect(Schema.fromJsonString(Settings.PlaceSettings));
 const asToolWords = rows(Schema.Struct({ words: ToolWords }));
 const encodeToolWords = Schema.encodeEffect(Schema.fromJsonString(ToolWords));
 const encodeLines = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Line)));

@@ -287,8 +287,8 @@ export function settingsPages(
   };
 }
 
-const FOR_KEYBOARDS = new Set<SettingsPageId>([panelsPage.name, shortcutsPage.name]);
-/** Without those that do nothing on a phone: it has no keys, and shows one tab at a time. */
+const FOR_KEYBOARDS = new Set<SettingsPageId>([shortcutsPage.name]);
+/** Without those that do nothing on a phone: it has no keys. */
 export const ofPhone = ({ groups: all, ...others }: SettingsPages): SettingsPages => {
   const groups = all.map((group) => ({ ...group, pages: group.pages.filter(({ name }) => !FOR_KEYBOARDS.has(name)) }));
   return { ...others, groups, pages: groups.flatMap(({ pages }) => pages) };

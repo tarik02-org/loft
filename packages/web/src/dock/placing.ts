@@ -1,6 +1,5 @@
 import type { DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 
-import { panelsNow } from "@loft/client/queries/settings";
 import { hide, noteGroup, ruling } from "#/dock/fitting.ts";
 import { areaIn, arrangementOf, asideWith, groupOf, kindOf, kindOfPanel } from "#/dock/grid.ts";
 import { withOrWithout, without } from "#/dock/state.ts";
@@ -81,7 +80,7 @@ export function put(
     if (at !== undefined) {
       const waits =
         instead === undefined
-          ? isMarked && at.group !== undefined && dock.state.areas[at.group] !== kindOfPanel(panel).area
+          ? isMarked && at.group !== undefined && dock.state.areas[at.group] !== kindOfPanel(dock, panel).area
           : dock.state.waiting.has(instead);
       dock.set({
         waiting: withOrWithout(dock.state.waiting, tab.id, waits),
@@ -89,7 +88,7 @@ export function put(
       });
     }
     if (at !== undefined && at.group === undefined) {
-      noteGroup(dock, panel.group.id, at, area ?? kindOfPanel(panel).area);
+      noteGroup(dock, panel.group.id, at, area ?? kindOfPanel(dock, panel).area);
       if (area !== undefined) {
         dock.set({ areas: { ...dock.state.areas, [panel.group.id]: area } });
       }
@@ -117,7 +116,7 @@ export function place(dock: Arranging, tab: NewTab, asked: Pick<Wanted, "press" 
   const panel = put(
     dock,
     tab,
-    placeOf(arrangementOf(dock), { id: tab.id, kind: kindOf(tab.component, tab.params), ...asked }),
+    placeOf(arrangementOf(dock), { id: tab.id, kind: kindOf(dock, tab.component, tab.params), ...asked }),
   );
   // Who opens something behind sees that it has come.
   const aside = asideWith(dock, panel.group);
@@ -164,11 +163,12 @@ export function placeAside(dock: Arranging, tab: NewTab, aside: Aside): IDockvie
 }
 
 /** Whether a kind of the app's own opens at the side, if nobody says otherwise. */
-export const opensAtSide = (component: keyof typeof KINDS): boolean => kindOf(component, undefined).area === "side";
+export const opensAtSide = (dock: Arranging, component: keyof typeof KINDS): boolean =>
+  kindOf(dock, component, undefined).area === "side";
 
 /** Has a tab for what an agent opens or uses, as far as the person wants to see it. */
 export function offer(dock: Arranging, tab: NewTab): void {
-  const how = comesUp(kindOf(tab.component, tab.params), panelsNow());
+  const how = comesUp(kindOf(dock, tab.component, tab.params), dock.panels());
   if (how !== "off") {
     place(dock, tab, { press: how === "front" ? "show" : "offer", from: undefined });
   }

@@ -34,6 +34,11 @@ import {
 } from "lucide-react";
 import { createContext, useContext } from "react";
 
+import { ProjectPlace } from "#/components/settings/place.tsx";
+import { viewPage } from "#/components/settings/ThreadView.tsx";
+import { panelsPage } from "#/components/settings/Panels.tsx";
+import { pluginsPage } from "#/components/settings/Plugins.tsx";
+import { glancePage } from "#/components/settings/appearance/Appearance.tsx";
 import { SettingsWindow } from "#/components/settings/Settings.tsx";
 import { alone, pageOf } from "#/components/settings/pages.ts";
 import { ALL_SETTINGS } from "#/components/frame/SettingsLink.tsx";
@@ -41,7 +46,8 @@ import { Holding } from "#/components/phone/Holding.tsx";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import { useNewProject } from "#/components/projects/useNewProject.ts";
 import { PLACE } from "#/components/settings/SettingsFields.tsx";
-import { PART as APPROVER } from "#/components/permissions/ApproverInstructions.tsx";
+import { PART as INSTRUCTIONS } from "#/components/permissions/ApproverInstructions.tsx";
+import { PART as APPROVER } from "#/components/permissions/ApproverSettings.tsx";
 import { PART as UNANSWERED } from "#/components/permissions/UnansweredRow.tsx";
 import { PARTS as PROJECT, ProjectSettings } from "#/components/projects/ProjectSettings.tsx";
 import { DoneButton, InsideRows, markState } from "#/components/projects/ProjectRows.tsx";
@@ -102,6 +108,7 @@ const pages = [
       body: () => <ProjectSettings project={useHere().project} section="permissions" />,
     }),
   ),
+  ...[pluginsPage, viewPage, panelsPage, glancePage].map((page) => pageOf(alone(page))),
   pageOf(alone({ name: "events", title: "Work", icon: MessagesSquareIcon, body: Work })),
 ] as const;
 
@@ -132,7 +139,7 @@ const environments = [
   PLACE.longestRunHours,
   PLACE.atOnce,
 ];
-const permissions = [PLACE.level, UNANSWERED, APPROVER];
+const permissions = [PLACE.level, UNANSWERED, APPROVER, INSTRUCTIONS];
 
 /** Where the source of a setting is shown. */
 function sectionOf(row: string, branch: Branch) {
@@ -170,21 +177,23 @@ export function ProjectModal({ project, section, row, onClose }: ProjectModalPro
   const name = section ?? (row === undefined ? ALL_SETTINGS : sectionOf(row, branch));
   const page = pages.find((one) => one.name === name) ?? pages[0];
   return (
-    <Here value={branch}>
-      <OpenSource value={openSource}>
-        <SettingsWindow
-          project={project}
-          section={name}
-          current={page.name}
-          row={row}
-          onClose={onClose}
-          groups={[{ pages }]}
-          searchedPages={pages}
-          page={page}
-          actions={<PageMenu branch={branch} isPhone={isPhone} />}
-        />
-      </OpenSource>
-    </Here>
+    <ProjectPlace value={project}>
+      <Here value={branch}>
+        <OpenSource value={openSource}>
+          <SettingsWindow
+            project={project}
+            section={name}
+            current={page.name}
+            row={row}
+            onClose={onClose}
+            groups={[{ pages }]}
+            searchedPages={pages}
+            page={page}
+            actions={<PageMenu branch={branch} isPhone={isPhone} />}
+          />
+        </OpenSource>
+      </Here>
+    </ProjectPlace>
   );
 }
 

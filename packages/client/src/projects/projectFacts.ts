@@ -9,7 +9,7 @@ import type { Model } from "@loft/domain/Model";
 import { ANY_MODEL, modelNamed, restrictionInWords, whichInWords } from "@loft/domain/Restriction";
 import { limitInWords, settingsInWords } from "#/models/settingsWords.ts";
 import { repositoryOf } from "@loft/domain/Repository";
-import { NO_IMAGES } from "@loft/domain/Settings";
+import { NO_APPROVER, NO_IMAGES } from "@loft/domain/Settings";
 import type { Unanswered } from "@loft/domain/Settings";
 import type { MachineSettings } from "@loft/domain/Retention";
 import { chosenIn } from "@loft/domain/Profile";
@@ -33,7 +33,7 @@ interface Names {
   /** Those to hand a conversation over. */
   readonly ways: ReadonlyArray<Named>;
   readonly engine: (id: EngineId) => string;
-  readonly plugins: ReadonlyArray<Named>;
+  readonly plugins: ReadonlyArray<Named & { readonly approver?: string }>;
   /** What can be set of plugins. */
   readonly options: ReadonlyArray<
     Named & { readonly choices?: ReadonlyArray<{ readonly value: Schema.Json; readonly name: string }> }
@@ -68,6 +68,7 @@ const TITLES = {
   startedAtOnce: "Started work at once",
   isQuiet: "Muted",
   level: "Permission level",
+  approver: "Approver",
   approverInstructions: "Approver instructions",
   unanswered: "Without your answer",
   template: "Template",
@@ -171,6 +172,13 @@ export function describeFact(
       return { title: TITLES.unanswered, value: UNANSWERED[fact.value] };
     case "level":
       return { title: TITLES.level, value: levelNamed(levels, fact.value).name };
+    case "approver": {
+      const plugin = plugins.find(({ id }) => id === fact.value);
+      return {
+        title: TITLES.approver,
+        value: fact.value === NO_APPROVER ? "Off" : (plugin?.approver ?? plugin?.name ?? fact.value),
+      };
+    }
     case "template":
       return { title: TITLES.template, value: nameIn(templates, fact.value) };
     case "repositories":

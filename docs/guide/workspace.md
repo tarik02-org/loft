@@ -28,7 +28,7 @@ A row's mark tells you what's going on in it:
 | Colored dot         | an agent finished, and you haven't looked               |
 | Gray hourglass      | it waits for something and continues by itself          |
 
-A dot at the arrow of a folded row says that something below it needs you, or has finished.
+A dot at the arrow of a folded row says that something below it needs you, or has finished. Deeper nested rows start folded and expand when you unfold them or open something inside.
 
 Rest the pointer on a row for a card with more, where you can often answer right away.
 
@@ -36,7 +36,7 @@ Rows don't jump around while agents work: what moves one up is you writing in it
 
 **Drag a row onto another one** to put it inside. The row that lights up is the one it goes into, and a folded one unfolds if you hold it there. To take it out again, drop it between rows of the open list that it has nothing to do with: the whole list lights up. **Move into a project…** in its menu does the same, also on a phone.
 
-To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) it. `Mod+B` hides the sidebar, and `Mod+Alt+↑` and `Mod+Alt+↓` go through its rows.
+To get one out of the way, [snooze or settle](projects.md#snooze-and-settle) it. **Settled** lists stay collapsed until opened and load the most recent rows in pages, with **Load more** and **View all** (which opens **Projects** filtered to those settled rows). `Mod+B` hides the sidebar, and `Mod+Alt+↑` and `Mod+Alt+↓` go through its rows.
 
 ## The threads of a project
 
@@ -76,7 +76,7 @@ In a terminal, `Ctrl+Tab` and all keys with `Ctrl+Shift` or ⌘ change tabs. The
 
 **A closed tab comes back** where it was, with what it showed, also after a reload. A page of a browser is loaded again if it was closed too. A terminal you opened ends with its tab, so it doesn't come back.
 
-**Tidy up the panels**, in a tab's menu, puts everything back in its place. **Settings → Panels** says where each kind opens.
+**Tidy up the panels**, in a tab's menu, puts everything back in its place. Choose where each kind opens in **Settings → Panels** for all projects or a zone, or in **Project settings → Panels**.
 
 ## Files
 
@@ -107,6 +107,8 @@ Results contain all your words, in any order. The output of commands isn't searc
 `Mod+/` lists all keys. Change them in **Settings → Shortcuts**.
 
 ## Glance
+
+Choose the blocks and their order for all threads or a zone in **Settings → Appearance**, or for a project in **Project settings → Glance**.
 
 The card beside a thread shows its context, cost, environments, pull requests, ports, and whatever runs at the moment. `Mod+Shift+B` shows or hides it. Drag its blocks by the handle into your order, or choose **Arrange…** to leave some out. Drag a row, such as a repository, a browser or a thread, into any message to mention it.
 

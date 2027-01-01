@@ -1,7 +1,7 @@
 import type { Lines } from "@loft/domain/changes";
 import { cn } from "#/base/utils.ts";
 
-const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const countOf = (count: number): string => (count < 1000 ? String(count) : compact.format(count).toLowerCase());
 
 interface DiffStatProps extends Lines {

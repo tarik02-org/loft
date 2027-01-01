@@ -91,7 +91,7 @@ A person can turn each plugin off in **Settings → Plugins**. Then
 
 `isOffAtFirst: true` is for a plugin that needs something before it can work. `leaves` says, in a sentence, what remains outside Loft when its data is deleted.
 
-In a zone or project, agents can also go without the plugin while it runs. Then its tools, instructions and skills are left out there, and the app stays as it is.
+In a zone or project, agents can also go without the plugin while it runs. Then its tools, instructions, skills and equipment are left out there. The app keeps the equipment choices for when agents have the plugin again.
 
 **During an update, two servers run at once** on the same database, with the same plugins. So
 

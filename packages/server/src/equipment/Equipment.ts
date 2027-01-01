@@ -2,6 +2,7 @@ import type { EquipmentWord, InstanceRef, Level } from "@loft/domain/Equipment";
 import type { EnvironmentId } from "@loft/domain/Environment";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import type { Instance, Placed } from "@loft/domain/Instance";
+import type { PluginId } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
@@ -9,13 +10,17 @@ import type * as Effect from "effect/Effect";
 
 import type { Whose } from "../projects/Projects.ts";
 
+export interface PlacedEquipment extends Placed {
+  readonly plugin?: PluginId | undefined;
+}
+
 /** What threads can work with, and what of it each project and each thread has: `docs/internals/equipment.md`. */
 export class Equipment extends Context.Service<
   Equipment,
   {
     readonly list: Effect.Effect<ReadonlyArray<Instance>>;
     /** Without what is outside of its zones, which nobody there is to hear of. */
-    readonly of: (id: ProjectId, whose?: Whose) => Effect.Effect<ReadonlyArray<Placed>, NotFound>;
+    readonly of: (id: ProjectId, whose?: Whose) => Effect.Effect<ReadonlyArray<PlacedEquipment>, NotFound>;
     /** The environments that a new project inside this one begins with, as they are On there. */
     readonly atFirst: (parentId: ProjectId) => Effect.Effect<ReadonlyArray<EnvironmentId>, NotFound>;
     /** For all threads of the project, or for one with its subagents. */

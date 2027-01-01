@@ -2,7 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
 import { SessionId } from "@loft/domain/Auth";
 import type { News } from "@loft/domain/Change";
-import { resolve } from "@loft/domain/Settings";
+import { layerOfThread, layersOf, resolve } from "@loft/domain/Settings";
 import type { Settings } from "@loft/domain/Settings";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { threadOf } from "@loft/domain/testing/threads";
@@ -40,7 +40,7 @@ import { Waiting } from "../../../src/threads/Waiting.ts";
 import { startPushService } from "../fakes/pushService.ts";
 import { SecretsHere } from "./credentialsHere.ts";
 
-type Known = Omit<Standing, "parent" | "settings"> & { readonly isBroken?: boolean };
+type Known = Omit<Standing, "now" | "parent" | "settings"> & { readonly isBroken?: boolean };
 
 const saidAt = (position: number): Item => ({ position, createdAt: 0, content: { _tag: "User", text: "Go on" } });
 /** One that a person wrote to, with the message at this position. */
@@ -93,8 +93,10 @@ export const makeNotificationsHere = Effect.gen(function* () {
       isForPerson: (id) => of(id, ({ isForPerson }) => isForPerson),
     }),
     Layer.mock(Projects, {
-      settingsOf: () =>
-        Effect.sync(() => resolve([{ source: { kind: "global", id: null, name: "Everywhere" }, settings }])),
+      settingsOf: (thread) =>
+        Effect.map(Clock.currentTimeMillis, (now) =>
+          resolve([...layersOf(settings, undefined, []), ...layerOfThread(thread, now)]),
+        ),
     }),
     Layer.mock(Requests, { ofThread: (id) => of(id, ({ requests }) => requests) }),
     Layer.mock(Waiting, { of: (id) => of(id, ({ waits }) => waits) }),

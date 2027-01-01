@@ -33,6 +33,9 @@ export const bringThreads = (ids: ReadonlyArray<ThreadId>) => {
 export function useBringThreads(ids: ReadonlyArray<string | null | undefined>): boolean {
   // One text, so that nobody is drawn anew as other threads change.
   const missing = useOfThreads((threads) => {
+    if (ids.length === 0) {
+      return "";
+    }
     const there = new Set<string>(threads.map(({ id }) => id));
     const wanted = ids.filter((id) => id !== undefined && id !== null && id !== "" && !there.has(id));
     return [...new Set(wanted)].join(BETWEEN);
