@@ -1,4 +1,5 @@
 import type { ProjectId } from "@loft/domain/Project";
+import { inFamily } from "@loft/domain/projectTree";
 import type { ChangedFile } from "@loft/domain/Repository";
 import { ToolFailure } from "@loft/engine/Tool";
 import type { ToolCall } from "@loft/engine/Tool";
@@ -25,8 +26,9 @@ export const makeTellingChanges = Effect.fn("makeTellingChanges")(function* () {
   const mayRead = Effect.fnUntraced(function* (id: ProjectId, { callId }: Pick<ToolCall, "callId">) {
     const { threadId, projectId } = yield* Caller;
     const all = yield* projects.list;
-    const zoneOf = (of: ProjectId) => all.find((one) => one.id === of)?.zoneId;
-    const isNear = id === projectId || (zoneOf(id) !== undefined && zoneOf(id) === zoneOf(projectId));
+    const own = all.find((one) => one.id === projectId);
+    const other = all.find((one) => one.id === id);
+    const isNear = own !== undefined && other !== undefined && own.zoneId === other.zoneId && inFamily(own, other);
     return isNear && (yield* work.reachOf({ threadId, callId })).hasProject(id);
   });
 

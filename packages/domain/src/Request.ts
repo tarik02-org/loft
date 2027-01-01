@@ -247,6 +247,7 @@ export const InstallAsk = Schema.TaggedStruct("Install", {
 export const Ask = Schema.Union([
   /** Leave to do something. */
   Schema.TaggedStruct("Approval", {
+    approvalScope: Schema.optionalKey(Schema.String),
     action: Action,
     /** What it is about, in a line, where the action does not name it: the title of a pull request. */
     about: Schema.optionalKey(Schema.String),

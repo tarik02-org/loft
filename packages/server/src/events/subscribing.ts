@@ -1,4 +1,5 @@
 import { ask } from "@loft/database/Store";
+import type { CallId } from "@loft/domain/CallId";
 import { NotFound } from "@loft/domain/error";
 import type { McpServer } from "@loft/domain/McpServer";
 import { LOFT } from "@loft/domain/Subscription";
@@ -43,6 +44,7 @@ export const makeSubscribing = Effect.fn("makeSubscribing")(function* ({ news, s
     { id: threadId, projectId, parent }: Pick<Thread.Thread, "id" | "projectId" | "parent">,
     wanted: NewSubscription,
     ceiling: Mark | null,
+    callId: CallId | null,
   ) {
     if (parent !== null) {
       return yield* invalid("A subagent is done with its answer, so nothing wakes it. Subscribe its parent instead");
@@ -52,7 +54,7 @@ export const makeSubscribing = Effect.fn("makeSubscribing")(function* ({ news, s
         const names = OWN.events.map(({ name }) => name).join(", ");
         return yield* invalid(`${LOFT} has no event "${wanted.event}". There are: ${names}`);
       }
-      const about = yield* subjects.subject({ projectId, ceiling }, wanted.arguments);
+      const about = yield* subjects.subject({ projectId, ceiling, callId }, wanted.arguments);
       if ("threadId" in about && about.threadId === threadId) {
         return yield* invalid("A thread does not hear of itself");
       }
@@ -87,7 +89,7 @@ export const makeSubscribing = Effect.fn("makeSubscribing")(function* ({ news, s
           callId === undefined ? null : yield* ask(marks.of({ threadId, callId })),
           through === undefined ? null : [through],
         ]);
-        yield* check(thread, wanted, ceiling);
+        yield* check(thread, wanted, ceiling, callId ?? null);
         const id = yield* ask(store.add(threadId, wanted, { callId: callId ?? null, ceiling, newId }));
         yield* changed;
         return id;

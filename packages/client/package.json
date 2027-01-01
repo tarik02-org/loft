@@ -181,6 +181,7 @@
     "./projects/indexes": "./src/projects/indexes.ts",
     "./projects/listed": "./src/projects/listed.ts",
     "./projects/markWords": "./src/projects/markWords.ts",
+    "./projects/movingFamily": "./src/projects/movingFamily.ts",
     "./projects/narrowed": "./src/projects/narrowed.ts",
     "./projects/pins": "./src/projects/pins.ts",
     "./projects/places": "./src/projects/places.ts",

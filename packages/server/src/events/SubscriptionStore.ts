@@ -1,4 +1,4 @@
-import type { CallId } from "@loft/domain/CallId";
+import { CallId } from "@loft/domain/CallId";
 import type { RowBroken, Stored } from "@loft/database/Store";
 import type { McpServerName } from "@loft/domain/McpServer";
 import * as Subscription from "@loft/domain/Subscription";
@@ -17,6 +17,7 @@ export const Kept = Schema.Struct({
   id: Subscription.SubscriptionId,
   threadId: ThreadId,
   projectId: ProjectId,
+  callId: Schema.NullOr(CallId),
   server: Subscription.NewSubscription.fields.server,
   event: Schema.String,
   arguments: Subscription.NewSubscription.fields.arguments,
@@ -76,6 +77,8 @@ export class SubscriptionStore extends Context.Service<
     readonly kept: (which: Which) => Stored<ReadonlyArray<Kept>>;
     readonly get: (id: Subscription.SubscriptionId) => Stored<Kept | undefined>;
     /** The one whose events come to an address of ours with this key. */
+    /** Locks the subscriber's project until the transaction ends, if it is still there. */
+    readonly lockProject: (subscription: Pick<Kept, "threadId" | "projectId">) => Stored<boolean>;
     readonly ofHook: (key: string) => Stored<Kept | undefined>;
     /** Whether its server has taken or refused it, or could not be asked; nothing if it is gone. */
     readonly isSettled: (id: Subscription.SubscriptionId) => Stored<boolean | undefined>;

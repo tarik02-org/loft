@@ -83,6 +83,7 @@ export const LastAsked = Schema.Struct({
   /** Whether it is still to be answered. */
   isOpen: Schema.Boolean,
   report: Schema.NullOr(ReportItem),
+  ceiling: MarkColumn,
 });
 export type LastAsked = typeof LastAsked.Type;
 
@@ -100,6 +101,8 @@ export const outcomeKey = (callId: string): string => `outcome:${callId}`;
 export class ThreadInbox extends Context.Service<
   ThreadInbox,
   {
+    /** Only after the message was taken into history, not while a script holds it. */
+    readonly deliveredPosition: (id: ThreadId, messageId: string) => Stored<number | undefined>;
     readonly all: Stored<ReadonlyArray<StoredMessage>>;
     /** What its agent has not been told yet, and the IDs of those that nobody can read. */
     readonly waiting: (

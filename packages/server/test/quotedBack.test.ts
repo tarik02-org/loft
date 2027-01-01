@@ -24,7 +24,8 @@ import {
 } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, PIXEL, reportsIn, resultOf, texts, utf8 } from "./support/plain.ts";
-import { childrenOf, itemsOf, linkTo, startedBy } from "./support/threads.ts";
+import { ofOwn, zoneSays } from "./support/policies.ts";
+import { childrenOf, itemsOf, linkTo, projectIn, startedBy } from "./support/threads.ts";
 
 const WORDS = "Take the second database, and keep the first for a week";
 const lastPosition = (id: Thread.ThreadId) => Effect.map(itemsOf(id), (items) => items.at(-1)?.position ?? 0);
@@ -38,10 +39,13 @@ const calling = (tool: string, input: Record<string, unknown>) =>
   call(tool, input).replaceAll("](", String.raw`]\u0028`);
 /** Agents of one zone, each in a project of its own. The person has decided something in the first one. */
 const harbour = Effect.gen(function* () {
-  const env = yield* environment((yield* zone).id);
+  const { id: zoneId } = yield* zone;
+  const env = yield* environment(zoneId);
+  const home = yield* projectIn(zoneId, { name: "Harbour" });
+  yield* zoneSays(zoneId, ofOwn("thread.escalate", "allow"));
   const { update } = yield* Threads;
   const named = Effect.fnUntraced(function* (title: string) {
-    return yield* update((yield* thread([env])).id, { title });
+    return yield* update((yield* thread([env], home.id)).id, { title });
   });
   const [decided, asker, other] = yield* Effect.all([named("Decided"), named("Asker"), named("Other")], {
     concurrency: "unbounded",

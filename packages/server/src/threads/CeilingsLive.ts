@@ -1,6 +1,6 @@
 import { ask } from "@loft/database/Store";
 import { levelsOver } from "@loft/domain/grants";
-import { isWithin, levelNamed, PROGRAM } from "@loft/domain/Level";
+import { levelNamed, PROGRAM } from "@loft/domain/Level";
 import type { Held } from "@loft/domain/Level";
 import type { Project, ProjectId } from "@loft/domain/Project";
 import { byId, lineTo } from "@loft/domain/projectTree";
@@ -12,7 +12,7 @@ import * as Layer from "effect/Layer";
 import { AccessLimits } from "../auth/AccessLimits.ts";
 import { AccessLimitsLive } from "../auth/AccessLimitsLive.ts";
 import { Catalog } from "../catalog/Catalog.ts";
-import { countingIn, isOfOthers, levelsIn, limitingIn } from "../history/Mark.ts";
+import { countingIn, levelsIn, limitingIn } from "../history/Mark.ts";
 import type { Mark } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import { MarkStoreLive } from "../history/MarkStoreLive.ts";
@@ -69,19 +69,7 @@ export const makeCeilings = Effect.fn("makeCeilings")(function* () {
       const isReported = mark?.some(({ isReport }) => isReport === true) === true;
       return isReported || people.length < outsiders.length ? [] : people;
     }),
-    lowers: Effect.fn("Ceilings.lowers")(function* (place, to) {
-      const mark = yield* threads.markSent(place, to.id);
-      if (isOfOthers(mark)) {
-        return undefined;
-      }
-      const made = yield* catalog.levels;
-      const own = levelNamed(made, levelIn(yield* Effect.orDie(projects.settingsOf(to))));
-      const lesser = levelsIn(mark)
-        .map(({ level }) => levelNamed(made, level))
-        .filter((level) => !isWithin(own, level));
-      return lesser.length === 0 ? undefined : { from: own.name, to: Arr.dedupe(lesser.map(({ name }) => name)) };
-    }),
-    levels: Effect.fn("Ceilings.levels")(function* (place) {
+    levels: Effect.fn("Ceilings.levels")(function* (place, destination) {
       const thread = yield* Effect.orDie(threads.meta(place.threadId));
       const settings = yield* Effect.orDie(projects.settingsOf(thread));
       const mark = yield* ask(marks.of(place));
@@ -90,7 +78,7 @@ export const makeCeilings = Effect.fn("makeCeilings")(function* () {
       const limits = yield* limitsIn(outsiders.filter(({ person }) => person === undefined));
       const line = lineTo<ProjectId, Project>(
         byId(outsiders.length === 0 ? [] : yield* projects.list),
-        thread.projectId,
+        destination ?? thread.projectId,
       );
       const own = levelNamed(made, levelIn(settings));
       const others: Array<Held> = [

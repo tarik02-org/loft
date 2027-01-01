@@ -15,7 +15,7 @@ Choose **New project** on **Projects**, or **New project in it…** in a project
 
 **A project can be inside another one.** It then gets its parent's instructions, equipment and other settings, and sees what is remembered there. It doesn't get its files, threads or terminals.
 
-**To move one into another**, drag it onto that in the sidebar, or choose **Move into a project…** in its menu. A thread that is alone moves the same way, and keeps its own files. It goes with everything inside. If its instructions, equipment, rights or zone would change, Loft shows that first. Otherwise a dragged project moves at once, and you can undo it.
+**To move one into another**, drag it onto that in the sidebar, or choose **Move into a project…** in its menu. A thread that is alone moves the same way, and keeps its own files. It goes with everything inside. Before you confirm, Loft shows changes to instructions, equipment, rights and zone. It also shows which projects gain or lose access to one another’s threads by default. Other permissions still apply.
 
 **Make a project** in a thread's menu turns one of several threads into a project inside the current one. It gets its own row and a copy of the files. You can give it its own instructions, equipment and settings. The thread keeps its history, link and place in a chat. Its subagents, events and automations come along. If the agent or any subagent is working, it pauses after its current step and resumes in the new project. You can't undo this.
 

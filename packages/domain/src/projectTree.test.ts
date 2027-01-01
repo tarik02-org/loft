@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import { InstanceRef } from "./Equipment.ts";
 import { changedBy, factsOf, without } from "./ProjectMove.ts";
-import { byId, DEEPEST, insideOf, lineTo, meantOf, whyNotInside } from "./projectTree.ts";
+import { byId, DEEPEST, inFamily, insideOf, lineTo, meantOf, whyNotInside } from "./projectTree.ts";
 import { PolicyId } from "./Policy.ts";
 import { PresetId } from "./Preset.ts";
 import type { Preset } from "./Preset.ts";
@@ -189,4 +189,11 @@ it("shows a change to immediate failover before moving a project", () => {
   expect(without(after, before)).toEqual([
     { setting: "failover", name: "delaySeconds", value: 0, source: { kind: "project", id: "two", name: "two" } },
   ]);
+});
+
+it("uses only immediate relations, never a shared root or the previous parent", () => {
+  const family = (here: ReturnType<typeof one>) => tree.filter((other) => inFamily(here, other)).map(({ id }) => id);
+  expect(family(one("b", "a"))).toEqual(["a", "b", "c", "d"]);
+  expect(family(one("a"))).toEqual(["a", "b", "d"]);
+  expect(family(one("b", "e"))).toEqual(["b", "c", "e"]);
 });

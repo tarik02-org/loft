@@ -7,6 +7,8 @@ import type { MentionKind, PluginTarget } from "@loft/domain/Mention";
 import type { NotFound } from "@loft/domain/error";
 import { TerminalId } from "@loft/domain/Terminal";
 import * as Thread from "@loft/domain/Thread";
+import { inFamily } from "@loft/domain/projectTree";
+import { parseFragmentId } from "@loft/domain/Reference";
 import { ProjectId } from "@loft/domain/Project";
 import { vitalsText } from "@loft/domain/Vitals";
 import { isIn } from "@loft/domain/Zones";
@@ -24,6 +26,7 @@ import { Skills } from "../skills/Skills.ts";
 import { Terminals } from "../terminals/Terminals.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { makeReadable } from "../threads/readable.ts";
+import { makeFamilyRead } from "./familyAccess.ts";
 import type { Asker } from "../threads/readable.ts";
 import { Projects } from "../projects/Projects.ts";
 import { EnvironmentVitals } from "../vitals/EnvironmentVitals.ts";
@@ -51,6 +54,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
   ) => Effect.Effect<string | Tool.ToolOutput, Tool.ToolFailure>,
 ) {
   const ceilings = yield* Ceilings;
+  const authorize = yield* makeFamilyRead;
   const readable = yield* makeReadable(projectId);
   const threadStore = yield* ThreadStore;
   const terminals = yield* Terminals;
@@ -69,7 +73,9 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
       return isIn(zones, zoneId) ? undefined : yield* gone;
     }),
     project: Effect.fnUntraced(function* (id, call) {
-      return (yield* readable.project(id, call)) ?? (yield* gone);
+      const project = (yield* readable.project(id, call)) ?? (yield* gone);
+      yield* authorize(call, project);
+      return project;
     }),
     gone,
   };
@@ -77,14 +83,27 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
   const reader = yield* makeConversationReader;
   const viewOf = (call: Asker): View<Tool.ToolFailure> => ({
     thread: Effect.fnUntraced(function* (id) {
-      return (yield* readable.thread(id, call)) ?? (yield* gone);
+      const thread = (yield* readable.thread(id, call)) ?? (yield* gone);
+      yield* authorize(call, thread);
+      return thread;
     }),
     items: (items, of) => readable.items(items, of, call),
     isTold: (place) => readable.isTold(place, call),
     isToldAll: Effect.map(ceilings.of(call), (ceiling) => ceiling === undefined),
     way: Effect.fnUntraced(function* (way) {
       const ceiling = yield* ceilings.of(call);
-      return ceiling === undefined ? way : yield* ceiling.way(way);
+      const visible = ceiling === undefined ? way : yield* ceiling.way(way);
+      return yield* Effect.filter(
+        visible,
+        Effect.fnUntraced(function* (step) {
+          const place = parseFragmentId(step.id);
+          if (place === undefined) {
+            return false;
+          }
+          const thread = yield* readable.thread(place.threadId, call);
+          return thread !== undefined && (yield* Effect.isSuccess(authorize({ threadId }, thread)));
+        }),
+      );
     }),
     gone,
   });
@@ -122,9 +141,11 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
         const names = new Set([...usual, ...environments.map(({ name }) => name)]);
         const ceiling = yield* ceilings.of(call);
         const reached = ceiling === undefined ? undefined : new Set((yield* ceiling.projects).map((one) => one.id));
-        const isNamed = (one: { readonly id: ProjectId }) =>
-          reached === undefined || one.id === projectId || reached.has(one.id);
-        const isTold = ceiling === undefined || isNamed(own);
+        const here = yield* projects.get(projectId);
+        const isNamed = (one: typeof here) =>
+          (reached === undefined || one.id === projectId || reached.has(one.id)) &&
+          (one.id === of || inFamily(here, one));
+        const isTold = ceiling === undefined || reached?.has(of);
         const talks = (isTold ? yield* ask(threadStore.list) : []).filter(
           ({ projectId: at, parent }) => at === of && parent === null,
         );

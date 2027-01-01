@@ -1,6 +1,7 @@
 import { useHandoverWays } from "@loft/client/queries/handover";
 import { useLevels, useModels, useProfiles, useProjects, useTemplates, useZones } from "@loft/client/queries/lists";
 import { changesNothing, staysBehind, useMoving } from "@loft/client/finding/moving";
+import type { FamilyChange } from "@loft/client/projects/movingFamily";
 import { plainNameOf } from "@loft/domain/Credential";
 import type * as Project from "@loft/domain/Project";
 import { factKey } from "@loft/domain/ProjectMove";
@@ -78,10 +79,11 @@ export function MoveDialog({ projects: moved, target: wanted, onClose, onDone }:
           !isFetching &&
           previews.map(
             ({ data }, index) =>
-              data !== undefined && (
-                <section key={moved[index]?.id} aria-label={moved[index]?.name} className="grid content-start gap-4">
-                  {!isOne && <h2 className="font-semibold">{moved[index]?.name}</h2>}
-                  <Changes preview={data} />
+              data !== undefined &&
+              moved[index] !== undefined && (
+                <section key={moved[index].id} aria-label={moved[index].name} className="grid content-start gap-4">
+                  {!isOne && <h2 className="font-semibold">{moved[index].name}</h2>}
+                  <Changes preview={data} family={moving.family?.get(moved[index].id)} />
                 </section>
               ),
           )}
@@ -92,11 +94,12 @@ export function MoveDialog({ projects: moved, target: wanted, onClose, onDone }:
 
 const enforcesLevel = (fact: Fact) => fact.setting === "level" && fact.source.enforced === true;
 
-function Changes({ preview }: { readonly preview: MovePreview }) {
+function Changes({ preview, family }: { readonly preview: MovePreview; readonly family: FamilyChange | undefined }) {
   const zones = useZones();
   const { comes, goes, kept, credentials, zone } = preview;
   const nameOf = (zoneId: MovePreview["zone"]["from"]) => zones.find(({ id }) => id === zoneId)?.name ?? "";
-  if (changesNothing(preview)) {
+  const changed = family !== undefined && (family.gain.length > 0 || family.lose.length > 0);
+  if (!changed && changesNothing(preview)) {
     return <p className="text-muted-foreground">Nothing changes for this project.</p>;
   }
   return (
@@ -108,6 +111,17 @@ function Changes({ preview }: { readonly preview: MovePreview }) {
       )}
       {goes.some(enforcesLevel) && !comes.some(enforcesLevel) && (
         <Note tone="warning">Threads can use their own permission levels again.</Note>
+      )}
+      {changed && (
+        <section className="grid gap-1 wrap-anywhere">
+          <h3 className="font-medium">Thread visibility</h3>
+          <p className="text-xs text-muted-foreground">
+            Agents and subagents can find, read and message each other’s threads without asking by default. Other limits
+            still apply.
+          </p>
+          {family.gain.length > 0 && <p>Gain: {family.gain.join(", ")}</p>}
+          {family.lose.length > 0 && <p>Lose: {family.lose.join(", ")}</p>}
+        </section>
       )}
       <Facts title="Gains" facts={comes} kept={kept.comes} credentials={credentials.comes} />
       <Facts title="Loses" facts={goes} kept={kept.goes} credentials={credentials.goes} />

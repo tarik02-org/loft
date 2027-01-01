@@ -31,7 +31,8 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("says when a message is read: at once by one that rests, and soon by one in a command", () =>
     Effect.gen(function* () {
       const { env, cwd } = yield* machine;
-      const [asker, other] = [yield* thread([env]), yield* thread([env])];
+      const other = yield* thread([env]);
+      const asker = yield* thread([], other.projectId);
       const resting = yield* tell(asker.id, other.id);
       yield* rested(other.id);
       const command = `echo >> ${cwd}/began; ${untilMade(`${cwd}/go`)}`;
@@ -50,7 +51,8 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
   it.effect("says that the person has to answer first, and what they are asked", () =>
     Effect.gen(function* () {
-      const [asker, other] = [yield* thread(), yield* thread()];
+      const other = yield* thread();
+      const asker = yield* thread([], other.projectId);
       const question = { name: "Port", question: "Which port?", choices: [{ label: "North" }, { label: "South" }] };
       const { id } = yield* askedFor(other.id, call(ASK_TOOL, { questions: [question] }));
       const told = yield* tell(asker.id, other.id);
@@ -66,7 +68,8 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     Effect.gen(function* () {
       const { env, git, write, repository } = yield* machine;
       const [site, docs] = [yield* repository("site"), yield* repository("docs")];
-      const [asker, other] = [yield* thread([env]), yield* thread([env])];
+      const other = yield* thread([env]);
+      const asker = yield* thread([], other.projectId);
       yield* add(other.projectId, env, docs);
       yield* add(other.projectId, env, site);
       yield* git(site, "switch", "-qc", "tide");

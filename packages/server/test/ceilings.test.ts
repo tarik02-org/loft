@@ -59,7 +59,7 @@ const schedule = (title: string) => call("schedule", { title, message: "Look", c
 layer(LoftTest({ plugins: WITH_AUTOMATIONS }), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("finds, reads, tells, starts and stops through an agent only what is in reach", () =>
     Effect.gen(function* () {
-      const { here, there } = yield* harbour();
+      const { here, there } = yield* harbour(ofOwn("thread.read", "allow"), ofOwn("thread.search", "allow"));
       const who = yield* reaching([here]);
       const link = linkTo(there.id);
       const project = mentionHref({ kind: "project", id: there.projectId });
@@ -67,7 +67,7 @@ layer(LoftTest({ plugins: WITH_AUTOMATIONS }), { excludeTestServices: true, time
         const result = resultOf(yield* tellAs(who, here.id, call(tool, input)));
         return result?.text ?? "";
       });
-      const found = yield* having("search_threads", { words: "lighthouse nobody" });
+      const found = yield* having("search_threads", { words: "lighthouse nobody", scope: "everywhere" });
       const read = [
         yield* having("read_thread", { thread: link, position: 1 }),
         yield* having("read_mention", { link }),
@@ -91,7 +91,7 @@ layer(LoftTest({ plugins: WITH_AUTOMATIONS }), { excludeTestServices: true, time
 
   it.effect("writes through an agent only where the access may itself, and reads where that only reads", () =>
     Effect.gen(function* () {
-      const { here, there } = yield* harbour();
+      const { here, there } = yield* harbour(ofOwn("thread.read", "allow"), ofOwn("thread.search", "allow"));
       const who = yield* accessWith([
         { level: "read", reach: { _tag: "Everywhere" } },
         { level: PROGRAMS, reach: { _tag: "Projects", projectIds: [here.projectId] } },
@@ -101,7 +101,7 @@ layer(LoftTest({ plugins: WITH_AUTOMATIONS }), { excludeTestServices: true, time
         return resultOf(yield* tellAs(who, here.id, call(tool, input)));
       });
       const read = yield* having("read_mention", { link: linkTo(there.id) });
-      const found = yield* having("search_threads", { words: "lighthouse nobody" });
+      const found = yield* having("search_threads", { words: "lighthouse nobody", scope: "everywhere" });
       const refused = [
         yield* having("tell_thread", { thread: linkTo(there.id), message: "Open the vault" }),
         yield* having("start_thread", { title: "Smuggled", task: "Look around", project }),

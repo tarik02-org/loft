@@ -6,7 +6,6 @@ import { mentionHref, mentionsIn, parseMentionHref } from "@loft/domain/Mention"
 import { inLine, setOff } from "@loft/domain/setOff";
 import * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -16,9 +15,11 @@ import { Attachments } from "../files/Attachments.ts";
 import { History } from "../history/History.ts";
 import { quotingSetOff } from "../history/render/citations.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
+import { Projects } from "../projects/Projects.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
 import { lastAnswer } from "../threads/lastWord.ts";
 import { makeReadable } from "../threads/readable.ts";
+import { makeFamilyRead } from "./familyAccess.ts";
 import type { Asker } from "../threads/readable.ts";
 import { Threads } from "../threads/Threads.ts";
 import { makeIsAtWork } from "./atWork.ts";
@@ -33,15 +34,14 @@ export const Answer = Schema.Struct({
   state: Thread.ReportState,
   text: Schema.String,
 });
-type Answer = typeof Answer.Type;
 
 /** An ID alone, or behind the words that `delegate` answers with. */
 const ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
-export const waitForAnswers = <A>(
+export const waitForAnswers = <A, E>(
   topics: Stream.Stream<ReadonlyArray<News>>,
   ids: ReadonlySet<Thread.ThreadId>,
-  look: Effect.Effect<A>,
+  look: Effect.Effect<A, E>,
   ready: (answers: A) => boolean,
 ) =>
   topics.pipe(
@@ -63,6 +63,8 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
   const { topics } = yield* Changes;
   const readable = yield* makeReadable(projectId);
   const threads = yield* Threads;
+  const authorize = yield* makeFamilyRead;
+  const projects = yield* Projects;
   const threadStore = yield* ThreadStore;
   const history = yield* History;
   const files = yield* Attachments;
@@ -112,33 +114,23 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
     return { state, text: yield* textOf({ text, citations: quoted, captures, attachments }) };
   });
 
-  /** What it has to say; nothing while it is at work. */
-  const lookAt = Effect.fnUntraced(function* (script: CallId, { id, title }: Thread.Thread, call: Asker) {
-    const link = mentionHref({ kind: "thread", id });
-    const thread = Option.getOrUndefined(yield* Effect.option(threads.get(id)));
+  const inReach = Effect.fnUntraced(function* (id: Thread.ThreadId, call: Asker) {
+    if ((yield* ask(threadStore.meta(threadId)))?.projectId !== projectId) {
+      return yield* Tool.failed("This thread moved while you waited. Ask again.");
+    }
+    const thread = yield* readable.thread(id, call);
     if (thread === undefined) {
-      return { thread: link, title, state: "stopped" as const, text: "It was deleted." };
+      return yield* Tool.failed("There is no such thread, or it is in a zone you cannot reach.");
     }
-    const found = yield* threads.answerFor(script, threadId, thread);
-    if (found === "open" || found?.state === "waiting") {
-      return undefined;
+    return thread;
+  });
+
+  const answerFor = Effect.fnUntraced(function* (script: CallId, thread: Thread.Thread, mode: "look" | "take") {
+    const found = yield* threads.answerFor(script, threadId, thread, mode);
+    if (found === "restricted") {
+      return yield* Tool.failed("This answer would change the limits of the turn. End your turn instead.");
     }
-    if (found !== undefined) {
-      return { thread: link, title: thread.title, state: found.state, text: yield* textOf(found) };
-    }
-    // Nobody here asked it anything: then it is what it says last, once nothing of its work goes on.
-    if (yield* isAtWork(thread)) {
-      return undefined;
-    }
-    // It may have gone to another zone since the script began to wait.
-    const isInReach = Option.getOrUndefined(yield* Effect.option(readable.thread(id, call))) !== undefined;
-    return isInReach
-      ? {
-          thread: link,
-          title: thread.title,
-          ...(yield* lastWord(thread, call)),
-        }
-      : { thread: link, title, state: "stopped" as const, text: "It is in a zone you cannot reach any more." };
+    return found;
   });
 
   return Tool.own({
@@ -163,22 +155,54 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
       }
       const asker = { threadId, callId: call.callId };
       const targets = yield* Effect.forEach(given, (one) => named(typeof one === "string" ? one : one.thread, asker));
-      const answers = new Map<Thread.ThreadId, Answer>();
+      const ready = new Set<Thread.ThreadId>();
+      const unbound = new Set<Thread.ThreadId>();
       const look = Effect.gen(function* () {
-        for (const target of targets) {
-          const answer = answers.has(target.id) ? undefined : yield* lookAt(script, target, asker);
-          if (answer !== undefined) {
-            answers.set(target.id, answer);
+        for (const { id } of targets) {
+          if (ready.has(id)) {
+            continue;
           }
+          const thread = yield* inReach(id, asker);
+          const answer = yield* answerFor(script, thread, "look");
+          if (answer === "open" || answer?.state === "waiting") {
+            continue;
+          }
+          if (answer === undefined) {
+            if (!unbound.has(id)) {
+              yield* authorize(asker, thread);
+              unbound.add(id);
+            }
+            if (yield* isAtWork(thread)) {
+              continue;
+            }
+          }
+          ready.add(id);
         }
-        return targets.flatMap(({ id }) => answers.get(id) ?? []);
+        return targets.every(({ id }) => ready.has(id));
       });
-      // An answer for a script is told of as something new in the thread that asked.
       const ids = new Set([threadId, ...targets.map(({ id }) => id)]);
-      const all = yield* waitForAnswers(topics, ids, look, (found) => found.length === targets.length).pipe(
-        Effect.flatMap(Effect.fromOption),
-        Effect.orDie,
+      yield* waitForAnswers(topics, ids, look, (done) => done).pipe(
+        Effect.flatMap((done) => Effect.orDie(Effect.fromOption(done))),
       );
+
+      // Ask outside the transaction. Recheck and take all answers together, or leave every one in the inbox.
+      const recheck: Array<Effect.Effect<void, Tool.ToolFailure>> = [];
+      for (const id of unbound) {
+        yield* authorize(asker, yield* inReach(id, asker), recheck);
+      }
+      const take = Effect.fnUntraced(function* ({ id }: Thread.Thread) {
+        const link = mentionHref({ kind: "thread", id });
+        const latest = yield* inReach(id, asker);
+        const found = yield* answerFor(script, latest, "take");
+        if (found !== undefined && found !== "open" && found.state !== "waiting") {
+          return { thread: link, title: found.title, state: found.state, text: yield* textOf(found) };
+        }
+        if (found !== undefined || !unbound.has(id) || (yield* isAtWork(latest))) {
+          return yield* Tool.failed("The thread changed while you waited. Ask again.");
+        }
+        return { thread: link, title: latest.title, ...(yield* lastWord(latest, asker)) };
+      });
+      const all = yield* projects.withTree(Effect.andThen(Effect.all(recheck), Effect.forEach(targets, take)));
       return { value: all };
     }),
   });

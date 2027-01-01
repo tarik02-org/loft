@@ -2,7 +2,8 @@ import type { CompatKind } from "@loft/utils/Compat";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import ts from "typescript";
+import * as ts from "typescript/ast";
+import { API } from "typescript/sync";
 
 const COMPAT_MODULE = "@loft/utils/Compat";
 
@@ -85,7 +86,7 @@ const unwrapExpression = (expr: ts.Expression): ts.Expression => {
     ts.isParenthesizedExpression(current) ||
     ts.isAsExpression(current) ||
     ts.isSatisfiesExpression(current) ||
-    ts.isTypeAssertionExpression(current)
+    ts.isTypeAssertion(current)
   ) {
     current = current.expression;
   }
@@ -126,7 +127,7 @@ const compatBindingsIn = (sourceFile: ts.SourceFile): CompatBindings => {
     }
 
     const clause = stmt.importClause;
-    if (clause === undefined || clause.isTypeOnly || clause.namedBindings === undefined) {
+    if (clause === undefined || ts.isTypeOnlyImportDeclaration(clause) || clause.namedBindings === undefined) {
       continue;
     }
 
@@ -159,12 +160,13 @@ const isCompatCallee = (expr: ts.Expression, bindings: CompatBindings): boolean 
   return false;
 };
 
-/** Extracts all `compat(...)` shim annotations from a TypeScript source file via the TS AST. */
-export const extractCompatEntries = (
+const scanCompatSource = (
+  api: API,
   file: string,
   source: string,
 ): { readonly shims: ReadonlyArray<AuditedCompatShim>; readonly warnings: ReadonlyArray<CompatAuditWarning> } => {
-  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKindOf(file));
+  using parsed = api.createSourceFile(file, source, { scriptKind: scriptKindOf(file) });
+  const { sourceFile } = parsed;
   const bindings = compatBindingsIn(sourceFile);
   if (bindings.direct.size === 0 && bindings.namespaces.size === 0) {
     return { shims: [], warnings: [] };
@@ -219,11 +221,17 @@ export const extractCompatEntries = (
       }
     }
 
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);
   return { shims, warnings };
+};
+
+/** Extracts all `compat(...)` shim annotations from a TypeScript source file via the TS AST. */
+export const extractCompatEntries = (file: string, source: string) => {
+  using api = new API();
+  return scanCompatSource(api, file, source);
 };
 
 const declarationOf = (sourceFile: ts.SourceFile, name: string) => {
@@ -257,8 +265,7 @@ const setElements = (initializer: ts.Expression | undefined): ReadonlyArray<ts.E
   return ts.isArrayLiteralExpression(list) ? list.elements : undefined;
 };
 
-const existingWritersIn = (sourceFile: ts.SourceFile) => {
-  const file = sourceFile.fileName;
+const existingWritersIn = (file: string, sourceFile: ts.SourceFile) => {
   const entries: Array<typeof SchemaException.Type> = [];
   const warnings: Array<CompatAuditWarning> = [];
   const declaration = declarationOf(sourceFile, "EXISTING_WRITERS");
@@ -290,13 +297,16 @@ const existingWritersIn = (sourceFile: ts.SourceFile) => {
   return { entries, warnings };
 };
 
-export const extractUnusedSince = (source: string, file = ADDING_MIGRATIONS_PATH) =>
-  unusedSinceIn(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
+export const extractUnusedSince = (source: string, file = ADDING_MIGRATIONS_PATH) => {
+  using api = new API();
+  using parsed = api.createSourceFile(file, source, { scriptKind: ts.ScriptKind.TS });
+  return unusedSinceIn(file, parsed.sourceFile);
+};
 
 const unusedSinceIn = (
+  file: string,
   sourceFile: ts.SourceFile,
 ): { readonly entries: ReadonlyArray<AuditedUnusedSince>; readonly warnings: ReadonlyArray<CompatAuditWarning> } => {
-  const file = sourceFile.fileName;
   const declaration = declarationOf(sourceFile, "UNUSED_SINCE");
 
   if (declaration === undefined) {
@@ -380,20 +390,21 @@ export const auditCompat = Effect.fn("CompatAudit.auditCompat")(function* (root:
   const prefix = root.endsWith("/") ? root : `${root}/`;
   const files = (yield* fs.glob(SOURCE_GLOBS, { root: prefix })).toSorted();
 
+  const api = yield* Effect.acquireDisposable(Effect.sync(() => new API()));
   const scanned = yield* Effect.forEach(
     files,
     (file) =>
       Effect.map(fs.readFileString(`${prefix}${file}`), (source) =>
-        source.includes(COMPAT_MODULE) ? extractCompatEntries(file, source) : { shims: [], warnings: [] },
+        source.includes(COMPAT_MODULE) ? scanCompatSource(api, file, source) : { shims: [], warnings: [] },
       ),
     { concurrency: 32 },
   );
 
   // Let missing/unreadable file errors propagate instead of silently reporting zero entries.
   const addingMigrationsText = yield* fs.readFileString(`${prefix}${ADDING_MIGRATIONS_PATH}`);
-  const migrations = ts.createSourceFile(ADDING_MIGRATIONS_PATH, addingMigrationsText, ts.ScriptTarget.Latest, true);
-  const unused = unusedSinceIn(migrations);
-  const writers = existingWritersIn(migrations);
+  using migrations = api.createSourceFile(ADDING_MIGRATIONS_PATH, addingMigrationsText);
+  const unused = unusedSinceIn(ADDING_MIGRATIONS_PATH, migrations.sourceFile);
+  const writers = existingWritersIn(ADDING_MIGRATIONS_PATH, migrations.sourceFile);
   const shims = scanned.flatMap((entry) => entry.shims);
   const missingRetirement = shims
     .filter(({ removeWhen }) => removeWhen === undefined || removeWhen.trim() === "")
@@ -410,7 +421,7 @@ export const auditCompat = Effect.fn("CompatAudit.auditCompat")(function* (root:
       ...writers.warnings,
     ],
   } satisfies CompatAuditReport;
-});
+}, Effect.scoped);
 
 /** Lists migration exceptions and compat shims, with ages where a date is known. */
 export const formatAuditReport = (report: CompatAuditReport, todayMs: number): string => {

@@ -125,8 +125,7 @@ export const countingIn = (mark: Mark | null, chosenAt: number | undefined): Mar
     ? mark
     : orNone(mark.filter(({ level, at = 0 }) => level === undefined || at >= chosenAt));
 /** The same of what comes back to its agent, such as an answer: nobody could be asked first whether it may lower that. */
-export const answeredIn = (mark: Mark | null, chosenAt: number | undefined): Mark | null =>
-  chosenAt === undefined || isOfOthers(mark) ? mark : withoutLevels(mark);
+export const answeredIn = (mark: Mark | null): Mark | null => (isOfOthers(mark) ? mark : withoutLevels(mark));
 /** As it comes to another thread now. */
 export const comingAt = (mark: Mark | null, at: number): Mark | null =>
   mark?.map((party) => (party.level === undefined ? party : { ...party, at })) ?? null;
@@ -174,3 +173,18 @@ export const saidTo = (turn: Mark | null, { ceiling, isNewWord }: Said): Mark | 
  */
 export const withComing = (turn: Mark | null, coming: Mark | null): Mark | null =>
   joined([turn, isOfSame(turn, coming) ? coming : withoutPlaces(coming)]);
+
+/** A waiting message may steer only if it brings no new limit, including one the person had lifted. */
+export const canJoin = (turn: Mark | null, coming: Mark | null, chosenAt: number | undefined): boolean => {
+  if (coming === null || !isOfSame(turn, coming)) {
+    return coming === null;
+  }
+
+  const held = countingIn(turn, chosenAt) ?? [];
+  const together = countingIn(joined([turn, coming]), chosenAt) ?? [];
+  return together.every(
+    ({ place, id, level, isLifted, person }) =>
+      place !== undefined ||
+      held.some((p) => p.id === id && p.level === level && p.isLifted === isLifted && Equal.equals(p.person, person)),
+  );
+};

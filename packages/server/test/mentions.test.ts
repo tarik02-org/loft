@@ -16,6 +16,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { attach, environment, removeProject, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
+import { ofOwn, projectSays } from "./support/policies.ts";
 import { call, linesIn, PIXEL, resultOf } from "./support/plain.ts";
 import { projectIn } from "./support/threads.ts";
 
@@ -85,7 +86,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const shell = yield* terminals.open(other.projectId, env);
       yield* terminals.write(shell.id, { _tag: "Input", data: `echo from-the-shell; echo > ${env.cwd}/log\r` });
       yield* linesIn(`${env.cwd}/log`, 1);
-      const { id } = yield* thread([env]);
+      const { id } = yield* thread([], other.projectId);
       const conversation = resultOf(yield* say(id, read({ kind: "thread", id: other.id, label: "other" })));
       const output = resultOf(yield* say(id, read({ kind: "terminal", id: shell.id, label: "shell" })));
       expect(conversation).toMatchObject({ isError: false });
@@ -174,6 +175,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* say(worker.id, call("write", { at: "workspace", path: "/workspace/plan.md", content: "secret plan" }));
       const files: Mention = { kind: "files", id: worker.projectId, label: "files" };
       const beside = yield* thread([env]);
+      yield* projectSays(beside.projectId, ofOwn("thread.read", "allow"));
       const stranger = yield* thread([yield* environment((yield* zone).id)]);
       const seen = {
         files: resultOf(yield* say(beside.id, read(files))),
@@ -192,6 +194,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const { id, projectId } = yield* thread([env]);
       yield* say(id, call("write", { path: "plan.md", content: "a secret plan", at: "workspace" }));
       const beside = yield* thread([env]);
+      yield* projectSays(beside.projectId, ofOwn("thread.read", "allow"));
       const kept = fileId(projectId, { place: null, path: "/workspace/plan.md" });
       const inHome = fileId(projectId, {
         place: { _tag: "Environment", environmentId: env.id },

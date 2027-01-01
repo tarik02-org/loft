@@ -17,7 +17,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { attach, attached, environment, quiet, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, PIXEL, reportsIn, resultOf, utf8 } from "./support/plain.ts";
-import { itemsOf, linkTo } from "./support/threads.ts";
+import { itemsOf, linkTo, projectIn } from "./support/threads.ts";
 
 const messagesIn = (items: ReadonlyArray<Thread.Item>) =>
   items.flatMap(({ position, content }) => (content._tag === "User" ? [{ position, ...content }] : []));
@@ -50,10 +50,11 @@ const given = (items: ReadonlyArray<Thread.Item>) =>
 const step = (title: string, who: string) => expect.objectContaining({ _tag: "Thread", title, who });
 /** Makes threads of one zone, each with a project of its own and a title that tells it from the others. */
 const naming = Effect.gen(function* () {
-  const env = yield* environment((yield* zone).id);
+  const parent = yield* projectIn((yield* zone).id);
+  const env = yield* environment(parent.zoneId);
   const { update } = yield* Threads;
   return Effect.fnUntraced(function* (title: string) {
-    return yield* update((yield* thread([env])).id, { title });
+    return yield* update((yield* thread([env], parent.id)).id, { title });
   });
 });
 

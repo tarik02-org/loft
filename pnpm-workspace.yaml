@@ -5,6 +5,7 @@ packages:
 
 autoInstallPeers: false
 catalogMode: strict
+minimumReleaseAgeExclude: ["@aperture-browser/*"]
 
 catalog:
   "@fontsource-variable/inter": ^5.3.2
@@ -34,8 +35,8 @@ catalog:
   # the codes of authenticator apps
   otpauth: ^9.6.0
   # exact and in lockstep: they are of the version of the Aperture server they speak to
-  "@aperture-browser/control-api": 1.0.0-beta.20
-  "@aperture-browser/session-react": 1.0.0-beta.20
+  "@aperture-browser/control-api": 1.0.0-beta.25
+  "@aperture-browser/session-react": 1.0.0-beta.25
   # what a style sheet names, and what a page does: both are put into it
   "@csstools/css-tokenizer": ^4.0.3
   parse5: ^8.1.1
@@ -75,7 +76,7 @@ catalog:
   # exact: another version may find other errors
   tsrs: 7.1.0
   # exact: already locked via vite-plus; used by @loft/ci AST audits
-  typescript: 5.9.3
+  typescript: 7.1.2
   # exact until @effect/tsgo supports the Oxlint of a later release
   vite-plus: 1.12.0
   # exact: the Vite core vite-plus bundles, so plugins that import `vite` share its instance

@@ -158,11 +158,11 @@ layer(LoftThatStops({ plugins: INSTALLED }), { excludeTestServices: true, timeou
     onServer(
       Effect.gen(function* () {
         const plugins = yield* Plugins;
-        const { id } = yield* thread();
+        const { id, projectId } = yield* thread();
         yield* note(id, "zanzibar");
         yield* plugins.turn(NOTES, false);
         const all = yield* known(id);
-        const reader = yield* thread();
+        const reader = yield* thread([], projectId);
         const read = resultOf(yield* say(reader.id, call("read_thread", { thread: `loft:thread/${id}`, position: 3 })));
         yield* plugins.turn(NOTES, true);
         const found = yield* (yield* Search).find({ words: "zanzi", who: "plugin" });

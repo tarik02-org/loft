@@ -6,6 +6,8 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as GitHub from "./GitHub.ts";
+import * as Antigravity from "./dependencies/antigravity.ts";
+import { InvalidPin } from "./dependencies/InvalidPin.ts";
 
 interface Program {
   readonly file: string;
@@ -25,15 +27,6 @@ export const microsandbox: Program = {
   archive: (target) => `microsandbox-${target.replace("macos", "darwin")}.tar.gz`,
 };
 
-const opencode: Program = {
-  file: "plugins/opencode/src/server/builds.ts",
-  owner: "anomalyco",
-  repo: "opencode",
-  prefix: "v",
-  entry: /"(opencode-[^"]+)",\s+"([a-f0-9]{64})"/g,
-  archive: (name) => name,
-};
-
 const bitwarden: Program = {
   file: "plugins/bitwarden/src/server/Program.ts",
   owner: "bitwarden",
@@ -43,10 +36,10 @@ const bitwarden: Program = {
   archive: (name, version) => `bw-oss-${name}-${version}.zip`,
 };
 
-export class InvalidPin extends Schema.TaggedError<InvalidPin>()("InvalidPin", { message: Schema.String }) {}
+const versionOf = (source: string) => /const VERSION = "(\d+\.\d+\.\d+)"/.exec(source)?.[1];
 
 export const updated = Effect.fn("Dependencies.updated")(function* (program: Program, source: string) {
-  const version = /const VERSION = "(\d+\.\d+\.\d+)"/.exec(source)?.[1];
+  const version = versionOf(source);
   const entries = [...source.matchAll(program.entry)];
   if (!version || entries.length === 0 || entries.length !== source.match(/"[a-f0-9]{64}"/g)?.length) {
     return yield* new InvalidPin({ message: `Check the version and hashes in ${program.file}` });
@@ -66,6 +59,41 @@ export const updated = Effect.fn("Dependencies.updated")(function* (program: Pro
   }
 
   return { version, source: result };
+});
+
+const ciTools = "mise.ci.toml";
+const opencode = "plugins/opencode/src/server/builds.json";
+const OpenCodeJson = Schema.fromJsonString(
+  Schema.Struct({
+    version: Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+$/)),
+    builds: Schema.Record(Schema.String, Schema.Struct({ file: Schema.String, sha256: Schema.String })),
+  }),
+  { space: 2 },
+);
+const readOpenCode = Schema.decodeUnknownEffect(OpenCodeJson);
+const writeOpenCode = Schema.encodeEffect(OpenCodeJson);
+
+const refreshOpenCode = Effect.fn("Dependencies.refreshOpenCode")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const github = yield* GitHub.GitHub;
+  const { version, builds } = yield* readOpenCode(yield* fs.readFileString(opencode));
+  const digests = yield* github.releaseDigests("anomalyco", "opencode", `v${version}`);
+  const next: Record<string, { file: string; sha256: string }> = {};
+  for (const [platform, { file }] of Object.entries(builds)) {
+    const digest = digests.get(file);
+    if (!digest || !/^sha256:[a-f0-9]{64}$/.test(digest)) {
+      return yield* new InvalidPin({ message: `No SHA-256 for ${file} in OpenCode ${version}` });
+    }
+    next[platform] = { file, sha256: digest.slice(7) };
+  }
+
+  const mise = yield* fs.readFileString(ciTools);
+  const pin = /^"github:anomalyco\/opencode" = "[^"]+"$/m;
+  if (!pin.test(mise)) {
+    return yield* new InvalidPin({ message: `No OpenCode pin in ${ciTools}` });
+  }
+  yield* fs.writeFileString(opencode, `${yield* writeOpenCode({ version, builds: next })}\n`);
+  yield* fs.writeFileString(ciTools, mise.replace(pin, `"github:anomalyco/opencode" = "${version}"`));
 });
 
 const Pin = Schema.Struct({ name: Schema.String, req: Schema.String });
@@ -117,11 +145,22 @@ const refreshRuntime = Effect.fn("Dependencies.refreshRuntime")(function* () {
 export const refresh = Effect.fn("Dependencies.refresh")(function* (files: ReadonlyArray<string>) {
   const fs = yield* FileSystem.FileSystem;
 
-  for (const program of [opencode, bitwarden]) {
-    if (files.includes(program.file)) {
-      const next = yield* updated(program, yield* fs.readFileString(program.file));
-      yield* fs.writeFileString(program.file, next.source);
-    }
+  if (files.includes(opencode)) {
+    yield* refreshOpenCode();
+  }
+
+  if (files.includes(bitwarden.file)) {
+    const next = yield* updated(bitwarden, yield* fs.readFileString(bitwarden.file));
+    yield* fs.writeFileString(bitwarden.file, next.source);
+  }
+
+  if (files.includes(Antigravity.file)) {
+    const next = yield* Antigravity.updated(
+      yield* fs.readFileString(Antigravity.file),
+      yield* fs.readFileString(ciTools),
+    );
+    yield* fs.writeFileString(Antigravity.file, next.source);
+    yield* fs.writeFileString(ciTools, next.mise);
   }
 
   const changed = files.includes(microsandbox.file) || files.includes("crates/microsandbox/Cargo.toml");

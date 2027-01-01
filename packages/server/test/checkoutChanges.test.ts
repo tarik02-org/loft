@@ -205,7 +205,7 @@ layer(LoftTest({ plugins: [codingPlugin, app.plugin] }), { excludeTestServices: 
     }),
   );
 
-  it.effect("tells an agent what has changed in a project that a message speaks of, within its zone", () =>
+  it.effect("tells an agent what has changed in a project that a message speaks of, within its family", () =>
     Effect.gen(function* () {
       const { env, write, repository } = yield* machine;
       const site = yield* repository("site");
@@ -213,7 +213,9 @@ layer(LoftTest({ plugins: [codingPlugin, app.plugin] }), { excludeTestServices: 
       const worker = yield* thread([env]);
       yield* add(worker.projectId, env, site);
       const read = call("read_mention", { link: `[@changes](loft:coding/changes/${worker.projectId})` });
-      const beside = yield* thread([env]);
+      const beside = yield* thread([], worker.projectId);
+      const unrelated = yield* thread([env]);
+      expect(resultOf(yield* say(unrelated.id, read))).toMatchObject({ isError: true });
       const stranger = yield* thread([yield* environment((yield* zone).id)]);
       const told = resultOf(yield* say(beside.id, read));
       const refused = resultOf(yield* say(stranger.id, read));

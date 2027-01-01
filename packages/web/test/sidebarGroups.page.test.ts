@@ -11,7 +11,7 @@ import { ask } from "@loft/plugin/host/ask";
 import * as Effect from "effect/Effect";
 import { beforeAll, expect, it } from "vite-plus/test";
 
-// Projects that are dragged onto others in the sidebar go inside of them, and are asked about where that changes something.
+// Projects that are dragged onto others in the sidebar change which threads their agents can see.
 
 const [PERSONAL, HOME] = [ZoneId.make("personal"), ZoneId.make("home")];
 const ZONES: ReadonlyArray<Zone> = [
@@ -66,20 +66,22 @@ const undo = async (says: string) => {
   button()?.click();
 };
 
-it("goes inside at once where nothing changes, moves no row before that, and can be undone", async () => {
+it("asks before two top-level rows can see each other's threads", async () => {
   const atRest = shown();
   const letIn = await holdOver("charts", "tides");
   expect(shown()).toEqual(atRest);
   await letIn();
-  await app.until("it to be moved", () => moves().length === 1);
-  expect(moves()[0]).toMatchObject({ projectId: idOf("charts"), parentId: idOf("tides") });
+  await app.until("the move preview", () => dialog() !== undefined || moves().length !== 0);
+  expect(moves()).toHaveLength(0);
+  await app.until("the new parent", () => dialog()?.textContent.includes("Gain: tides") === true);
+  expect(dialog()?.textContent).not.toContain("Nothing changes");
+  await app.press("Move");
   await app.until("it under the other", () => isUnder("charts", "tides"));
-  expect(dialog()).toBeUndefined();
+  expect(moves()[0]).toMatchObject({ projectId: idOf("charts"), parentId: idOf("tides") });
   expect(lit()).toBeUndefined();
-  await undo("Moved “charts” into “tides”");
-  await app.until("it back", () => moves().length === 2);
-  expect(moves()[1]).toMatchObject({ projectId: idOf("charts"), parentId: null });
+  await undo("Moved “charts”");
   await app.until("the list as it was", () => shown().join() === atRest.join());
+  expect(moves()[1]).toMatchObject({ projectId: idOf("charts"), parentId: null });
 });
 
 it("asks first where something changes, with the target chosen", async () => {
@@ -130,6 +132,8 @@ it("asks before threads can use their own permission levels again", async () => 
   )();
   await app.until("the permission levels", () => dialog()?.textContent.includes("Permission level") === true);
   expect(moves()).toHaveLength(told);
+  expect(dialog()?.textContent).toContain("Gain: charts, tides");
+  expect(dialog()?.textContent).toContain("Lose: piers");
   expect(dialog()?.textContent).toContain("Read only (enforced)");
   expect(dialog()?.textContent).toContain("Threads can use their own permission levels again.");
   await app.press("Cancel");
@@ -205,12 +209,15 @@ it("is taken out by a drop beside what it is inside of", async () => {
   await app.until("the list to be lit", takesOut);
   expect(lit()).toBeUndefined();
   await drop(y);
+  await app.until("the old parent", () => dialog()?.textContent.includes("Lose: piers") === true);
+  expect(dialog()?.textContent).not.toContain("Gain:");
+  await app.press("Move");
   await app.until("it to be moved", () => moves().length === told + 1);
   expect(moves().at(-1)).toMatchObject({ projectId: idOf("buoys"), parentId: null });
-  await app.until("what was done", () => document.body.textContent.includes("Moved “buoys” out of “piers”"));
+  await app.until("no dialog", () => dialog() === undefined);
 });
 
-it("puts a pinned one into another by its middle, unpins it then, and gives both back", async () => {
+it("unpins only on confirmation and undoes both changes", async () => {
   const pins = [idOf("piers"), idOf("buoys")];
   const pinnedNow = () => app.server.asked("projects.pin").at(-1)?.projectIds;
   await ask(loft["projects.pin"]({ projectIds: pins }));
@@ -221,10 +228,13 @@ it("puts a pinned one into another by its middle, unpins it then, and gives both
   // The other one has not given way.
   expect(rowOf("buoys")?.closest("[style*=translate3d]") ?? null).toBeNull();
   await letIn();
+  await app.until("the pinned target", () => dialog()?.textContent.includes("Gain: buoys") === true);
+  expect(pinnedNow()).toEqual(pins);
+  await app.press("Move");
   await app.until("it to be moved and unpinned", () => pinnedNow()?.join() === pins[1]);
   expect(moves().slice(told)).toMatchObject([{ projectId: pins[0], parentId: pins[1] }]);
   await app.until("it under the other", () => shown().slice(0, 3).join() === "Pinned,buoys,piers");
-  await undo("Moved “piers” into “buoys”");
+  await undo("Moved “piers”");
   await app.until("both back", () => shown().slice(0, 3).join() === "Pinned,piers,buoys");
   expect(pinnedNow()).toEqual(pins);
 });

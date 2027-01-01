@@ -135,7 +135,8 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a limit t
     Effect.gen(function* () {
       const threads = yield* Threads;
       const env = yield* environment((yield* zone).id);
-      const [at, other] = [yield* thread([env]), yield* thread([env])];
+      const at = yield* thread([env]);
+      const other = yield* thread([env], at.projectId);
       const who = yield* reaching([at, other], "colleague");
       const first = yield* lastOf(at.id);
       yield* write(who, at.id, "$ echo one");

@@ -250,6 +250,7 @@ export const ThreadInboxTest = Layer.unwrap(
           return {
             id: last.id,
             isOpen: answer === undefined && (last.askedBy !== null || isTask(last)),
+            ceiling: answer?.ceiling ?? null,
             report: answer !== undefined && isReport(answer.message) ? answer.message : null,
           };
         }),
@@ -275,7 +276,7 @@ export const ThreadInboxTest = Layer.unwrap(
       letGoOf: (id, script, isStopped) =>
         set(
           (row) => row.threadId === id && row.script === script && isReport(row.message),
-          () => ({ script: null, isDelivered: false, isHeld: isStopped }),
+          ({ ceiling }) => ({ script: null, isDelivered: false, isHeld: isStopped, isThrottled: ceiling !== null }),
         ),
 
       add: Effect.fnUntraced(function* (id, message, key, { ceiling, script = null, isThrottled = false }) {

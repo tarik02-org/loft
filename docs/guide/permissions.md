@@ -12,7 +12,7 @@ Every thread has a level. Choose it beside the model, or with `/level`.
 | **Ask first**   | ask before almost everything, except reading files                                |
 | **Colleague**   | work on files and commands of an environment, and ask before using any other tool |
 | **Standard**    | work by themselves, and ask before anything risky                                 |
-| **Full access** | everything without asking                                                         |
+| **Full access** | allow ordinary actions, subject to the separate rules below                       |
 
 New threads start on **Standard**. There, an agent asks before it
 
@@ -117,14 +117,9 @@ The row in the thread says who asked, and leads to their message and to your wor
 
 ### When another agent writes
 
-A subagent, or a thread that an agent starts, gets no further than the thread it came from. And when the agent of another thread writes, the turn goes no further than that agent's own level. **In this turn** then names the other thread and leads to it, and so does a question that is only asked because of its level. The cross takes that off, as above. In a chat, a question names the other thread only in your direct chat with the bot, as others may read along elsewhere.
+A subagent or a thread an agent starts is limited by the work it came from. Sending a message to an existing agent is different: **the recipient keeps its own permissions**. For example, if you let Standard ask Full access to do something, Full access can act on it without the questions Standard would ask.
 
-**A level that you choose in the thread itself counts for more.** Choose one while an agent holds the turn, and it holds from then on, also for what is being asked right now. Go back to the usual level, and the other agent's level counts again.
-
-An agent with a lesser level can't quietly lower a thread that you have set by hand. Its message isn't sent at first, and it has two ways to go on:
-
-- Send it all the same. The turn then goes no further than the agent that wrote, and you see that under **In this turn**.
-- Ask for the thread to keep its level with this message. You are asked, or the [Approver](#be-asked-less) if you had already told that agent to pass it on.
+There are four separate rules for [other threads](agents.md#other-threads-and-projects): searching beyond the family, reading outside it, sending work outside it, and asking a more powerful agent. All four start at **Ask**, even on Full access. Allowing messages doesn't allow an increase in permissions. Neither a link nor a search result opens the whole conversation.
 
 Whatever you choose, people in chats and apps get no further than you've let them, and your policies hold.
 

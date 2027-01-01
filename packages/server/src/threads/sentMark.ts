@@ -5,13 +5,13 @@ import type { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { comingAt, countingIn, joined, levelParty, restored } from "../history/Mark.ts";
+import { comingAt, countingIn, isOfOthers, joined, levelParty, restored, withoutLevels } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import type { MarkedPlace } from "../history/MarkStore.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 
-/** What stands behind that which the agent of one thread writes to another: all that holds it, and its own level. */
+/** What stands behind that which the agent of one thread writes to another: the limits of others, and its own level for what it begins. */
 export const makeSentMark = Effect.gen(function* () {
   const store = yield* ThreadStore;
   const marks = yield* MarkStore;
@@ -22,12 +22,16 @@ export const makeSentMark = Effect.gen(function* () {
     return { thread, level: levelIn(yield* Effect.orDie(projects.settingsOf(thread))) };
   });
 
-  return Effect.fnUntraced(function* (sender: MarkedPlace, id: ThreadId, begins = false) {
+  return Effect.fnUntraced(function* (sender: MarkedPlace, id: ThreadId, begins = false, assigns = false) {
     const at = yield* Clock.currentTimeMillis;
     const [from, to] = [yield* threadAt(sender.threadId), yield* threadAt(id)];
     const sent = countingIn(yield* ask(marks.of(sender)), from.thread.levelChosenAt);
+    const child = to.thread.parent?.threadId === sender.threadId;
+    if (!begins && !(assigns && child) && !isOfOthers(sent)) {
+      return withoutLevels(sent);
+    }
     // Of a turn whose limit was taken off, only what it begins and its subagents are a part.
-    const isOfIt = begins || to.thread.parent?.threadId === sender.threadId;
+    const isOfIt = begins || child;
     const own = levelParty(from.level, to.level, { threadId: sender.threadId, at });
     return joined([comingAt(isOfIt ? sent : restored(sent), at), own]);
   });
