@@ -48,7 +48,8 @@ it("edits an inherited order in one searchable picker without changing the sourc
   await app.press("Edit backup profiles");
   await app.fill("Search profiles", "HARBOUR opus");
   await app.button("Add Reader");
-  expect(oneHere('button[aria-label="Remove Quick"]')).toBeNull();
+  await app.until("only matching backups", () => oneHere('button[aria-label="Remove Quick"]') === null);
+  await app.sees("Sign-in failed");
   expect(oneHere('[aria-label="Available profiles"]')?.textContent).toContain("Sign-in failed");
 
   const inOrder = (...names: string[]) =>
