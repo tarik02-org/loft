@@ -6,12 +6,18 @@ import { Tips } from "@loft/ui/Tip";
 import type { NamedFile } from "@loft/utils/fileNames";
 import { useContext, useState } from "react";
 import { flushSync } from "react-dom";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { ChangedFiles } from "../src/components/timeline/ChangedFiles.tsx";
 import { TimelineContext } from "../src/components/timeline/context.ts";
 
-function Card({ files }: { readonly files: ReadonlyArray<ChangedFile> }) {
+function Card({
+  files,
+  openChanges,
+}: {
+  readonly files: ReadonlyArray<ChangedFile>;
+  readonly openChanges?: () => void;
+}) {
   const actions = useContext(TimelineContext);
   const [names, setNames] = useState<ReadonlyArray<string>>([]);
   const open = {
@@ -22,7 +28,7 @@ function Card({ files }: { readonly files: ReadonlyArray<ChangedFile> }) {
   };
 
   return (
-    <TimelineContext value={{ ...actions, open }}>
+    <TimelineContext value={{ ...actions, open, openChanges }}>
       <Tips>
         <ChangedFiles row={{ kind: "changed", id: "1:changed", files }} />
       </Tips>
@@ -69,18 +75,82 @@ it("counts even the hidden files and keeps the full list when the card reopens",
   expect(place.textContent).not.toContain("last.ts");
 });
 
-it("shows the folder beside the name and opens the file in its environment", () => {
+it("makes the whole file row clickable and opens the file in its environment", () => {
   const opened: Array<NamedFile> = [];
   const { place } = draw(
     <FileNamesContext value={{ has: async () => true, open: (file) => opened.push(file) }}>
-      <Card files={[{ path: "src/access/index.ts", at: "studio", added: 4, removed: 0 }]} />
+      <Card files={[{ path: "src/access/index.ts", at: "studio", added: 1600, removed: 0 }]} />
     </FileNamesContext>,
   );
+
   expect(place.textContent).toContain("1 file changed");
+  expect(place.textContent).toContain("+1.6k");
   expect(place.textContent).not.toContain("-0");
   expect(place.textContent).toContain("src/access");
-  place.querySelector<HTMLElement>('[role="link"]')?.click();
+
+  const rowButton = place.querySelector<HTMLButtonElement>("li button");
+  expect(rowButton).not.toBeNull();
+  expect(rowButton?.hasAttribute("data-opens")).toBe(true);
+
+  rowButton?.click();
   expect(opened).toEqual([{ name: "src/access/index.ts", at: "studio" }]);
+
+  // Clicking the diff stat inside the row also opens the file.
+  rowButton?.querySelector<HTMLElement>('[role="group"]')?.click();
+  expect(opened).toHaveLength(2);
+});
+
+it("does not open a file row once its file is known to be missing", async () => {
+  const opened: Array<NamedFile> = [];
+  const { place } = draw(
+    <FileNamesContext value={{ has: async () => false, open: (file) => opened.push(file) }}>
+      <Card files={[{ path: "src/removed.ts", added: 1, removed: 3 }]} />
+    </FileNamesContext>,
+  );
+
+  const rowButton = place.querySelector<HTMLButtonElement>("li button");
+  expect(rowButton).not.toBeNull();
+
+  rowButton?.focus();
+
+  await vi.waitFor(() => {
+    expect(rowButton?.getAttribute("aria-disabled")).toBe("true");
+  });
+  expect(rowButton?.hasAttribute("data-opens")).toBe(false);
+
+  rowButton?.click();
+  expect(opened).toEqual([]);
+});
+
+it("opens the diff view from the header button without collapsing the card", () => {
+  let diffOpened = 0;
+  const { place } = draw(
+    <Card
+      files={[{ path: "src/app.ts", added: 10, removed: 2 }]}
+      openChanges={() => {
+        diffOpened += 1;
+      }}
+    />,
+  );
+
+  const toggle = place.querySelector<HTMLButtonElement>("button[aria-expanded]");
+  const diff = place.querySelector<HTMLButtonElement>('button[aria-label="Open diff"]');
+  expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+  expect(diff).not.toBeNull();
+  expect(diff?.hasAttribute("data-opens")).toBe(true);
+
+  flushSync(() => {
+    diff?.click();
+  });
+
+  expect(diffOpened).toBe(1);
+  expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+  expect(place.querySelectorAll("li")).toHaveLength(1);
+});
+
+it("omits the header diff button when no diff opener is available", () => {
+  const { place } = draw(<Card files={[{ path: "src/app.ts", added: 1, removed: 0 }]} />);
+  expect(place.querySelector('button[aria-label="Open diff"]')).toBeNull();
 });
 
 it("folds a shared folder without hiding its neighbors or repeating the path", () => {
