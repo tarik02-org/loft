@@ -1,7 +1,9 @@
+import { cn } from "@loft/ui/utils";
 import { Button } from "@loft/ui/button";
 import { Menu, MenuGroup, MenuItem, MenuPopup, MenuSearchInput, MenuSeparator, MenuTrigger } from "@loft/ui/menu";
 import { CheckIcon, ChevronDownIcon, GitCompareArrowsIcon, HistoryIcon, LayersIcon } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import { usePushes } from "../client/coding.ts";
 import type { Versions } from "../client/versions.ts";
@@ -16,10 +18,11 @@ type Numbered = Push & { readonly number: number };
 
 interface VersionPickerProps extends Pick<Versions, "selected" | "choose"> {
   readonly pull: Pull;
+  readonly news: ReactNode;
   readonly previous: string | undefined;
 }
 
-export function VersionPicker({ pull, previous, selected, choose }: VersionPickerProps) {
+export function VersionPicker({ pull, previous, news, selected, choose }: VersionPickerProps) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [comparing, setComparing] = useState(false);
@@ -45,7 +48,7 @@ export function VersionPicker({ pull, previous, selected, choose }: VersionPicke
   };
 
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-2 py-1 text-xs">
+    <div className="@container/versions flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-2 py-1 text-xs">
       <Menu
         open={open}
         onOpenChange={(next) => {
@@ -56,7 +59,7 @@ export function VersionPicker({ pull, previous, selected, choose }: VersionPicke
         }}
       >
         <MenuTrigger
-          render={<Button size="xs" variant="ghost" className="min-w-0 max-md:h-10 max-md:text-sm" />}
+          render={<Button size="xs" variant="ghost" className="min-w-0 shrink max-md:h-10 max-md:text-sm" />}
           aria-label={`Changes from ${label}`}
         >
           <GitCompareArrowsIcon />
@@ -138,7 +141,12 @@ export function VersionPicker({ pull, previous, selected, choose }: VersionPicke
           )}
         </MenuPopup>
       </Menu>
-      <code className="shrink-0 pe-1 text-muted-foreground">
+      {news !== undefined && (
+        <div role="status" className="ms-auto shrink-0">
+          {news}
+        </div>
+      )}
+      <code className={cn("shrink-0 pe-1 text-muted-foreground", news !== undefined && "@max-[30rem]/versions:hidden")}>
         {selected !== undefined && `${shortCommit(selected.range.before)} → `}
         {shortCommit(selected?.range.after ?? pull.commit)}
       </code>

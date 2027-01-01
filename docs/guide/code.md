@@ -64,7 +64,7 @@ Write a comment at a line of the code, and choose:
 
 **Review** then sends all of them together, with what you think of the whole: a comment, an approval, or a request for changes. After new commits, a comment stays at its lines. If these are gone, it goes into the text of the review. GitHub takes comments only near changes: at other lines, what you write is for the agent.
 
-Mark a file as **Seen** and it is folded. That is GitHub's own mark, so you find it there too. If the file changes later, it is open again and says **Changed since**. If there are new commits while you read, press **New commits · Show** at the bottom of the pane to see them.
+Mark a file as **Seen** and it is folded. That is GitHub's own mark, so you find it there too. If the file changes later, it is open again and says **Changed since**. If there are new commits while you read, press **Show new commits** beside the version picker to see them.
 
 GitHub doesn't let you approve your own pull request, and GitLab has no request for changes from outside, and updates a branch only by a rebase. Reactions and files marked as seen are for GitHub.
 
