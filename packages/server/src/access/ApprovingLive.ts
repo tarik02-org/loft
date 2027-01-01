@@ -1,5 +1,6 @@
 import type { Citation } from "@loft/domain/Citation";
 import type { PluginId } from "@loft/domain/Plugin";
+import type { ProjectId } from "@loft/domain/Project";
 import { isSameAction } from "@loft/domain/Request";
 import { NO_APPROVER } from "@loft/domain/Settings";
 import type { ThreadId } from "@loft/domain/Thread";
@@ -95,13 +96,15 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     whoIs,
   );
 
-  /** An agent must not get another approver by starting work in another project. */
-  const chosenFor = Effect.fnUntraced(function* (id: ThreadId) {
-    if (approvers.size === 0) {
+  /** An agent must not get another approver by starting work elsewhere or passing it on. */
+  const chosenFor = Effect.fnUntraced(function* (projectIds: ReadonlySet<ProjectId>) {
+    const places = yield* Effect.forEach(projectIds, (projectId) => projects.settingsIn(projectId)).pipe(
+      Effect.catchTag("NotFound", () => Effect.undefined),
+    );
+    if (places === undefined) {
       return undefined;
     }
-    const projectIds = new Set((yield* threads.workFrom(id)).map(({ projectId }) => projectId));
-    const places = yield* Effect.forEach(projectIds, (projectId) => projects.settingsIn(projectId));
+
     const [first] = approvers.keys();
     const found = [...approvers].find(
       ([plugin]) => plugin !== NO_APPROVER && places.every(({ approver }) => (approver?.value ?? first) === plugin),
@@ -112,7 +115,7 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     const [plugin, approver] = found;
     const standing = standingIn(places.map(({ approverInstructions }) => approverInstructions));
     return { plugin, approver, standing };
-  }, Effect.orDie);
+  });
 
   return Approving.of({
     register: (plugin, approver) => putIn(approvers, plugin, approver),
@@ -124,7 +127,17 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     goesBy,
     titleOf: (plugin) => approvers.get(plugin)?.title,
     decide: Effect.fn("Approving.decide")(function* (one) {
-      const found = yield* chosenFor(one.threadId);
+      if (approvers.size === 0) {
+        return undefined;
+      }
+
+      const said = yield* goesBy(one.threadId);
+      const back = yield* stepsBack(one.threadId, said.flatMap(placeOfCited));
+      if (back === undefined) {
+        return undefined;
+      }
+
+      const found = yield* chosenFor(back.projectIds);
       if (found === undefined) {
         return undefined;
       }
@@ -133,11 +146,7 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
         approver: { title, decide },
         standing,
       } = found;
-      const said = yield* goesBy(one.threadId);
-      const back = yield* stepsBack(one.threadId, said.flatMap(placeOfCited));
-      if (back === undefined) {
-        return undefined;
-      }
+
       const before = (yield* requests.declined(one.threadId)).findLast(({ action }) =>
         isSameAction(action, one.action),
       );
@@ -187,7 +196,12 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
       };
     }),
     decideForOthers: Effect.fn("Approving.decideForOthers")(function* (one) {
-      const found = yield* chosenFor(one.threadId);
+      if (approvers.size === 0) {
+        return undefined;
+      }
+
+      const line = yield* Effect.orDie(threads.workFrom(one.threadId));
+      const found = yield* chosenFor(new Set(line.map(({ projectId }) => projectId)));
       if (found === undefined || found.approver.decideForOthers === undefined) {
         return undefined;
       }

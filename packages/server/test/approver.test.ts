@@ -29,7 +29,7 @@ import { programsOver, reaching, tellAs } from "./support/kits/outsideAccess.ts"
 import { call, resultOf } from "./support/plain.ts";
 import { ofTool, projectSays } from "./support/policies.ts";
 import { configure } from "./support/saidSettings.ts";
-import { itemsOf, startedBy } from "./support/threads.ts";
+import { startedBy } from "./support/threads.ts";
 
 const ANNA = { service: "quay", place: "harbour", id: "7", name: "Anna Kovalenko" };
 let next: Effect.Effect<Approval> = Effect.succeed({ _tag: "Ask" });
@@ -92,13 +92,29 @@ const answers = (id: ThreadId) =>
   Effect.gen(function* () {
     return (yield* (yield* Requests).ofThread(id)).map(({ answer }) => answer);
   });
+
+const boilBy = Effect.fnUntraced(function* (threadId: ThreadId, words: string) {
+  const items = yield* say(threadId, words);
+  const { position } = yield* Effect.fromNullishOr(items.find(({ content }) => content._tag === "User"));
+  return call("codemode", {
+    code: [
+      `await tools.goes_by({ messages: ["loft:message/${threadId}/${position}"] });`,
+      `return await tools.boil({ for: "Tea" });`,
+    ].join("\n"),
+  });
+});
+
 /** What is asked, which is declined. */
-const asked = Effect.fnUntraced(function* (id: ThreadId) {
-  yield* start(id, BOIL);
+const decline = Effect.fnUntraced(function* (id: ThreadId) {
   const request = yield* Effect.fromNullishOr((yield* askedBy(id))[0]);
   yield* (yield* Requests).answer(request.id, { _tag: "Declined" });
   yield* quiet(id, 0);
   return request.ask._tag === "Approval" ? request.ask.asked : undefined;
+});
+
+const asked = Effect.fnUntraced(function* (id: ThreadId) {
+  yield* start(id, BOIL);
+  return yield* decline(id);
 });
 
 /** Has the agent do it once more, and no word of the person with that. */
@@ -210,15 +226,10 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
     it.effect("sees what the agent says that it goes by, and so does the person who is asked", () =>
       Effect.gen(function* () {
         const [plans, works] = [yield* thread(), yield* thread()];
-        yield* say(plans.id, "Boil it once the kettle is clean");
-        const asks = (yield* itemsOf(plans.id)).findLast(({ content }) => content._tag === "User");
+        const boil = yield* boilBy(plans.id, "Boil it once the kettle is clean");
         yield* say(plans.id, "But not on Sunday");
         yield* decides(Effect.succeed({ _tag: "Ask", reason: "it may be Sunday", risk: "great" }));
-        const code = [
-          `await tools.goes_by({ messages: ["loft:message/${plans.id}/${asks?.position}"] });`,
-          `return await tools.boil({ for: "Tea" });`,
-        ].join("\n");
-        yield* start(works.id, call("codemode", { code }));
+        yield* start(works.id, boil);
         const request = yield* Effect.fromNullishOr((yield* askedBy(works.id))[0]);
         const words = seen[0]?.steps.map(textOf);
         expect(words).toContain("Boil it once the kettle is clean");
@@ -412,6 +423,45 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
         yield* decides(Effect.succeed({ _tag: "Ask" }));
 
         yield* asked(child.id);
+        expect(seen).toEqual([]);
+      }),
+    );
+
+    it.effect("cannot be asked by passing work to an existing thread when it is off in the sender's project", () =>
+      Effect.gen(function* () {
+        const [sender, works] = [yield* thread(), yield* thread()];
+        yield* configure(sender.projectId, { settings: { approver: "nobody" } });
+        yield* configure(works.projectId, { settings: { approver: "judge" } });
+        yield* decides(Effect.succeed({ _tag: "Ask" }));
+
+        yield* say(sender.id, call("tell_thread", { thread: works.id, message: BOIL, wait: false }));
+        yield* decline(works.id);
+        expect(seen).toEqual([]);
+      }),
+    );
+
+    it.effect("cannot allow passed work by instructions that hold only in the receiving project", () =>
+      Effect.gen(function* () {
+        const [sender, works] = [yield* thread(), yield* thread()];
+        yield* configure(works.projectId, { settings: { approverInstructions: "Tea is always fine" } });
+        yield* decides(Effect.succeed({ _tag: "Allow", reason: "you have set that tea is fine", by: 0 }));
+
+        yield* say(sender.id, call("tell_thread", { thread: works.id, message: BOIL, wait: false }));
+        yield* decline(works.id);
+        expect(seen[0]?.steps[0]).toMatchObject({ _tag: "Standing", standing: "Tea is always fine" });
+      }),
+    );
+
+    it.effect("leaves cited words to the person when the approver is off where they were said", () =>
+      Effect.gen(function* () {
+        const [plans, works] = [yield* thread(), yield* thread()];
+        yield* configure(plans.projectId, { settings: { approver: "nobody" } });
+        const words = "Make tea";
+        const boil = yield* boilBy(plans.id, words);
+        yield* decides(Effect.succeed({ _tag: "Ask" }));
+
+        yield* start(works.id, boil);
+        expect(yield* decline(works.id)).toMatchObject({ goesBy: [{ words, who: "person" }] });
         expect(seen).toEqual([]);
       }),
     );
