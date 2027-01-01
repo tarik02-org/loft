@@ -1,18 +1,20 @@
 import { usePresets } from "@loft/client/queries/lists";
 import { useRemovePreset } from "@loft/client/queries/presets";
 import { saidIn } from "@loft/client/settings/saidIn";
-import { Badge } from "@loft/ui/badge";
 import { Things } from "@loft/ui/Things";
 import { LayersIcon } from "lucide-react";
 
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
+import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { usePlaceNames } from "#/components/permissions/usePlaceNames.ts";
-import { PresetDialog } from "#/components/settings/PresetDialog.tsx";
+import { presetPlace } from "#/components/settings/place.tsx";
+import { DELETE_WARNING, PresetBadge, PresetDialog } from "#/components/settings/PresetDialog.tsx";
 
 function Presets() {
   const presets = usePresets();
   const remove = useRemovePreset();
+  const openSettings = useOpenSettings();
   const nameOf = usePlaceNames(presets.flatMap(({ holds }) => holds));
 
   return (
@@ -30,14 +32,11 @@ function Presets() {
       }}
       wordsOf={({ mode }) => mode}
       saysOf={({ settings }) => saidIn(settings)}
-      state={({ mode, priority }) => (
-        <Badge variant="secondary">
-          {mode === "enforced" ? "Enforced" : "Default"} · Priority {priority}
-        </Badge>
-      )}
-      dialog={(preset, onClose) => <PresetDialog preset={preset} onClose={onClose} />}
+      state={(preset) => <PresetBadge {...preset} />}
+      dialog={(_, onClose) => <PresetDialog onClose={onClose} />}
+      onOpen={({ id }) => openSettings("general", undefined, presetPlace(id))}
       removes="Delete"
-      warning={() => "These settings stop applying wherever the preset is used. This can't be undone."}
+      warning={() => DELETE_WARNING}
       onRemove={({ id }) => remove.mutateAsync(id)}
     />
   );
