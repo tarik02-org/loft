@@ -94,7 +94,7 @@ interface Catalog {
   readonly models?: ReadonlyArray<Model>;
 }
 
-export function useModelRows({ picking, current, limitOf, isPhone = false, models = picking.inGroup }: Catalog) {
+export function useModelRows({ picking, current, limitOf, isPhone = false, models }: Catalog) {
   const engineName = useEngineNames();
   const { isChosen, modelOf, shownProfiles, pick, isFavorite, toggleFavorite, severalProviders, providersOf } = picking;
 
@@ -118,7 +118,7 @@ export function useModelRows({ picking, current, limitOf, isPhone = false, model
     };
   });
 
-  const rows = (picking.isProfiles ? [] : models).map((model) => {
+  const rows = (picking.isProfiles ? [] : (models ?? picking.inGroup)).map((model) => {
     const selected = isChosen(model);
     const route = selected && current !== undefined ? current : model;
     const shared = picking.showEngine(route);
