@@ -1,6 +1,7 @@
 // @module-tag database
 import { CallId } from "@loft/domain/CallId";
 import type { LevelId } from "@loft/domain/LevelId";
+import type { ProjectId } from "@loft/domain/Project";
 import type { Request } from "@loft/domain/Request";
 import type * as Thread from "@loft/domain/Thread";
 import { Approvers } from "@loft/plugin/server/Approvers";
@@ -12,11 +13,12 @@ import * as Effect from "effect/Effect";
 
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { Catalog } from "../src/catalog/Catalog.ts";
 import { History } from "../src/history/History.ts";
 import { Ceilings } from "../src/threads/Ceilings.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
-import { askedBy, say, settled, start, thread } from "./support/loft/acting.ts";
+import { askedBy, say, settled, start, thread, unasked } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { reaching, tellAs, write } from "./support/kits/outsideAccess.ts";
@@ -54,6 +56,17 @@ const askedAfter = Effect.fnUntraced(function* (id: Thread.ThreadId, position: n
 const choose = Effect.fnUntraced(function* (id: Thread.ThreadId, level: LevelId | null, by?: "person") {
   yield* (yield* Threads).update(id, { level }, by);
 });
+
+const enforceFull = Effect.fnUntraced(function* (projectId: ProjectId) {
+  return yield* (yield* Catalog).createPreset({
+    name: `Full access for ${projectId}`,
+    mode: "enforced",
+    priority: 1,
+    holds: [{ _tag: "Project", projectId }],
+    settings: { level: "full" },
+  });
+});
+
 const levelsOver = Effect.fnUntraced(function* (threadId: Thread.ThreadId) {
   return (yield* (yield* Ceilings).levels({ threadId })).map(({ name }) => name);
 });
@@ -110,6 +123,58 @@ layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true,
       // Without a choice of theirs, whoever wrote counts again.
       yield* choose(to.id, "full");
       expect(yield* levelsOver(to.id)).toEqual(["Full access", "Standard"]);
+    }),
+  );
+
+  it.effect("keeps the sender's limit and the earlier choice when a preset enforces the level", () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads;
+      const from = yield* thread();
+      const to = yield* thread();
+      yield* choose(from.id, "ask");
+      const before = yield* threads.update(to.id, { level: "colleague" }, "person");
+      const preset = yield* enforceFull(to.projectId);
+
+      const position = yield* lastOf(to.id);
+      yield* start(from.id, telling(to.id, "hello", { force: true }));
+      yield* answer((yield* askedBy(from.id))[0], "Approved");
+      yield* settled(to.id, position);
+      expect(yield* levelsOver(to.id)).toEqual(["Full access", "Ask first"]);
+
+      yield* choose(to.id, "read", "person");
+      expect(yield* levelsOver(to.id)).toEqual(["Full access", "Ask first"]);
+
+      yield* choose(to.id, null, "person");
+      yield* (yield* Catalog).removePreset(preset.id);
+      expect(yield* threads.get(to.id)).toMatchObject({ level: "colleague", levelChosenAt: before.levelChosenAt });
+    }),
+  );
+
+  it.effect("does not count a draft's level as a choice when a preset enforces the new thread's level", () =>
+    Effect.gen(function* () {
+      const { projectId, model } = yield* unasked();
+      yield* enforceFull(projectId);
+      const begun = yield* (yield* Threads).start("user", {
+        place: { projectId },
+        model,
+        effort: null,
+        level: "read",
+        message: { text: "hello", attachmentIds: [] },
+      });
+
+      expect(begun.levelChosenAt).toBeUndefined();
+      expect(begun.level).toBeUndefined();
+    }),
+  );
+
+  it.effect("does not leave a hidden level on a subagent when a preset enforces it", () =>
+    Effect.gen(function* () {
+      const from = yield* thread();
+      const preset = yield* enforceFull(from.projectId);
+      yield* say(from.id, call("delegate", { title: "Pier", task: "hello", level: "Read only" }));
+      yield* (yield* Catalog).removePreset(preset.id);
+
+      expect((yield* childrenOf(from.id)).map(({ level }) => level)).toEqual([undefined]);
     }),
   );
 

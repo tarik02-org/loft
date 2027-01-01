@@ -110,7 +110,11 @@ export const makeUpdate = Effect.gen(function* () {
       yield* change.settled ? projects.settledThread(before) : projects.comeBack(id);
     }
     if (change.level !== undefined) {
-      yield* ask(store.setLevel(id, change.level, by === "person"));
+      const { level } = yield* projects.settingsIn(before.projectId);
+      // Recording a choice that cannot take effect would lift the limits of earlier messages.
+      if (!level?.source.enforced) {
+        yield* ask(store.setLevel(id, change.level, by === "person"));
+      }
     }
     if (change.settings !== undefined || (change.isQuiet === false && before.settings?.settings.isQuiet)) {
       const settings = temporarySettings(before, change, yield* Clock.currentTimeMillis);
