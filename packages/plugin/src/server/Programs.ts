@@ -18,6 +18,8 @@ import * as Stream from "effect/Stream";
 import { Opening } from "../Opening.ts";
 import type { SetupFailed } from "./Setup.ts";
 
+export { makeRelaySessions, makeSequence } from "./relaySessions.ts";
+
 /** Somebody has called as a program. Anybody can: who it is, it has to show. */
 export interface ProgramCall {
   /** The address of this Loft that it called, for what it signs. */

@@ -102,7 +102,7 @@ A shard is not permission to write. A lease identifies the holder and epoch. Gua
 
 `ThreadEventsLive` reads committed history locally and follows database changes. Live text and tool output travel separately through an entity stream. The latest frame is kept in memory, not replayed as work. A shard move or disconnect can lose partial output. [Provider failures](models.md) and probe reservations live in PostgreSQL.
 
-Loft Link and Microsandbox connections enter through either HTTP server. Each service has a separate entity that pairs programs and owns the active links. Threads on other nodes use RPC streams for commands, port data and program output. Moving those shards cancels open pairing invitations and can interrupt connections; the programs reconnect. Contacts uses a singleton for periodic lookups. The chat receivers, automation and notification senders keep their existing database claims.
+Loft Link and Microsandbox connections enter through either HTTP server. Each service has a separate entity that pairs programs and owns the active links. Threads on other nodes use sequenced RPCs for commands, port data and program output. Moving those shards cancels open pairing invitations and can interrupt connections; the programs reconnect. Contacts uses a singleton for periodic lookups. The chat receivers, automation and notification senders keep their existing database claims.
 
 ### Choosing how servers coordinate
 
@@ -123,7 +123,13 @@ For an external action, use a stable operation ID and the recipient's idempotenc
 
 ### When a runner goes away
 
-Only the inbox and other Loft records are durable. Effect Cluster stores shard ownership in PostgreSQL, but not a second copy of the requests. Its socket reconnects independently of calls. `cluster/transport.ts` lets Sharding try up to three remote sends, 750 ms apart, if the destination rejected the request before dispatch. After a lost reply only listed reads and a thread wake can be sent again. Never repeat a command, a frame or a partially delivered stream. Watches start fresh subscriptions from a snapshot.
+Only the inbox and other Loft records are durable. Effect Cluster stores shard ownership in PostgreSQL, but not a second copy of the requests. Its socket reconnects independently of calls. `cluster/transport.ts` lets Sharding try up to three remote sends, 750 ms apart, if the destination rejected the request before dispatch. After a lost reply only listed reads, a thread wake and the session operations below can be sent again. Never repeat a launch or restart a partially delivered RPC stream. Watches start fresh subscriptions from a snapshot.
+
+For Loft Link and Microsandbox, losing a runner connection need not break a live session. Each direction has its own sequence of batches, with one request outstanding. The owner keeps the last result, including a failure. If a reply is lost, the same request joins the work in progress or gets that result again. Asking for the next batch acknowledges the last one. A gap, a stale sequence or a missing session fails the request.
+
+A quiet read returns an empty batch after five seconds without cancelling the underlying read. A heartbeat can keep a backpressured or half-closed session alive without consuming output. The owner checks for abandoned sessions every 30 seconds and closes those with no activity since the previous check.
+
+This works across a brief interruption **between runners**, not a change of owner or loss of the program itself. An acknowledgement means the relay accepted the bytes, not that the process acted on them. Neither the command nor an uncertain write to an external socket is replayed.
 
 A program request normally has 15 seconds, including routing and backoff. The same limit applies to a stream’s first frame, not to an idle terminal. Long operations such as creating a sandbox set their own deadline. A route failure is logged with the operation and reason, never the payload. If the local interface cannot express unavailability, the request fails rather than reporting a false success. Callers with an error channel get their domain error.
 

@@ -4,13 +4,13 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import { expect, layer } from "@effect/vitest";
 import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
+import { makeSequence } from "@loft/plugin/server/Programs";
 import * as Entity from "effect/cluster/Entity";
 import * as RunnerAddress from "effect/cluster/RunnerAddress";
 import * as Runners from "effect/cluster/Runners";
 import * as Sharding from "effect/cluster/Sharding";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -18,12 +18,12 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Socket from "effect/socket/Socket";
-import * as SocketServer from "effect/socket/SocketServer";
 
 import { tlsFiles } from "../../test/support/clusterTls.ts";
+import { makeDropConnection } from "../../test/support/dropConnection.ts";
 import { joiningRunner } from "../../test/support/joiningRunner.ts";
 import { freePort } from "../../test/support/localServer.ts";
-import { makeServer, transport, transportWith } from "./transport.ts";
+import { makeServer, transport } from "./transport.ts";
 
 layer(NodeServices.layer, { excludeTestServices: true })((it) => {
   it.effect("only accepts runners with a trusted client certificate", () =>
@@ -71,26 +71,15 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
   );
 });
 
-const dropReply = (method: "run" | "servers" | "connect", losses = 1) =>
+const dropReply = (method: "run" | "servers" | "connect" | "streamWrite", losses = 1) =>
   Effect.gen(function* () {
     let calls = 0;
-    let dropped = yield* Deferred.make<void>();
-    const loseReply = transportWith((address, credentials) =>
-      Effect.map(makeServer(address, credentials), (server) =>
-        SocketServer.SocketServer.of({
-          address: server.address,
-          run: (handle) =>
-            server.run((socket) => {
-              const connection = dropped;
-              return Effect.raceFirst(handle(socket), Deferred.await(connection));
-            }),
-        }),
-      ),
-    );
+    const { transport: loseReply, drop } = yield* makeDropConnection;
     const id = "servers";
     const { before, after } = yield* joiningRunner(id, loseReply);
     const owner = Entity.make("LoftMicrosandbox", [
       Rpc.make("run"),
+      Rpc.make("streamWrite", { error: Schema.String }),
       Rpc.make("servers"),
       Rpc.make("connect", { success: Schema.String, stream: true }),
     ]);
@@ -100,6 +89,7 @@ const dropReply = (method: "run" | "servers" | "connect", losses = 1) =>
       Effect.succeed(
         owner.of({
           run: () => expect.unreachable("wrong owner"),
+          streamWrite: () => expect.unreachable("wrong owner"),
           servers: () => expect.unreachable("wrong owner"),
           connect: () => expect.unreachable("wrong owner"),
         }),
@@ -107,13 +97,17 @@ const dropReply = (method: "run" | "servers" | "connect", losses = 1) =>
     );
     const second: Sharding.Sharding["Service"] = Context.get(yield* after, Sharding.Sharding);
 
+    let writes = 0;
+    const accept = yield* makeSequence<void, string>("lost");
+    const write = Effect.sync(() => {
+      writes++;
+    });
+
     const execute = () =>
       Effect.gen(function* () {
         calls++;
         if (calls <= losses) {
-          const connection = dropped;
-          dropped = yield* Deferred.make<void>();
-          yield* Deferred.succeed(connection, undefined);
+          yield* drop;
           return yield* Effect.never;
         }
       });
@@ -123,7 +117,17 @@ const dropReply = (method: "run" | "servers" | "connect", losses = 1) =>
         calls++;
         return Stream.concat(Stream.make("connected"), Stream.never);
       });
-    yield* second.registerEntity(owner, Effect.succeed(owner.of({ run: execute, servers: execute, connect })));
+    yield* second.registerEntity(
+      owner,
+      Effect.succeed(
+        owner.of({
+          run: execute,
+          streamWrite: () => Effect.andThen(accept(0, write), execute()),
+          servers: execute,
+          connect,
+        }),
+      ),
+    );
 
     const client = (yield* first.makeClient(owner))(id);
     const frames: string[] = [];
@@ -131,11 +135,11 @@ const dropReply = (method: "run" | "servers" | "connect", losses = 1) =>
       method === "connect"
         ? Stream.runForEach(client.connect(), (frame) => {
             frames.push(frame);
-            return Deferred.succeed(dropped, undefined);
+            return drop;
           })
         : client[method]();
     const result = yield* Effect.result(call);
-    return { result, calls, frames };
+    return { result, calls, frames, writes };
   });
 
 layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true })((it) => {
@@ -147,6 +151,15 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
         _tag: "Failure",
         failure: { _tag: "PersistenceError", cause: { _tag: "RunnerUnavailable" } },
       });
+    }),
+  );
+
+  it.effect("retries a sequenced write after losing its acknowledgement", () =>
+    Effect.gen(function* () {
+      const { result, calls, writes } = yield* dropReply("streamWrite");
+      expect(writes).toBe(1);
+      expect(result._tag).toBe("Success");
+      expect(calls).toBe(2);
     }),
   );
 

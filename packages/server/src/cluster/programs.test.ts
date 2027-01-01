@@ -1,6 +1,6 @@
 /* oxlint-disable effecttsgo/unstable-api-usage -- Exercise the runner boundary. */
 import { expect, it } from "@effect/vitest";
-import { remote, remoteStream, required } from "@loft/plugin/server/Programs";
+import { makeRelaySessions, makeSequence, remote, remoteStream, required } from "@loft/plugin/server/Programs";
 import * as Cause from "effect/Cause";
 import { PersistenceError } from "effect/cluster/ClusterError";
 import * as Deferred from "effect/Deferred";
@@ -66,3 +66,69 @@ it.effect("reports only infrastructure failure once, without the envelope", () =
     expect(logs[0]).not.toContain("sensitive");
   }).pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])));
 });
+
+it.effect("keeps one result across a cancelled caller and rejects missing or stale frames", () =>
+  Effect.gen(function* () {
+    const send = yield* makeSequence<number, string>("lost");
+    const started = yield* Deferred.make<void>();
+    const finish = yield* Deferred.make<void>();
+    let writes = 0;
+    const write = Effect.gen(function* () {
+      writes++;
+      yield* Deferred.succeed(started, undefined);
+      yield* Deferred.await(finish);
+      return writes;
+    });
+
+    const first = yield* Effect.forkChild(send(0, write));
+    yield* Deferred.await(started);
+    yield* Fiber.interrupt(first);
+    const retry = yield* Effect.forkChild(send(0, write));
+    yield* Deferred.succeed(finish, undefined);
+    expect(yield* Fiber.join(retry)).toBe(1);
+    expect(yield* send(0, write)).toBe(1);
+    expect(yield* Effect.flip(send(2, write))).toBe("lost");
+
+    expect(yield* Effect.flip(send(1, Effect.fail("refused")))).toBe("refused");
+    expect(yield* Effect.flip(send(1, write))).toBe("refused");
+    expect(yield* Effect.flip(send(0, write))).toBe("lost");
+    expect(writes).toBe(1);
+  }),
+);
+
+it.effect("keeps a slow output pull through empty polls and a lost reply, then expires an abandoned stream", () =>
+  Effect.gen(function* () {
+    const sessions = yield* makeRelaySessions<string, number, number, string>("lost");
+    const stopped = yield* Deferred.make<void>();
+    let opened = 0;
+    let pulls = 0;
+    const open = Effect.gen(function* () {
+      opened++;
+      yield* Effect.addFinalizer(() => Deferred.succeed(stopped, undefined));
+      const output = Stream.fromEffect(Effect.suspend(() => Effect.delay(Effect.succeed(++pulls), "7 seconds")));
+      return { output, send: () => Effect.void };
+    });
+
+    yield* sessions.start("id", open);
+    expect(yield* Effect.flip(sessions.start("id", open))).toBe("lost");
+    expect(opened).toBe(1);
+    const first = yield* Effect.forkChild(sessions.read("id", 0));
+    yield* TestClock.adjust(0);
+    yield* TestClock.adjust("8 seconds");
+    expect(yield* Fiber.join(first)).toEqual([]);
+    expect(yield* sessions.read("id", 0)).toEqual([]);
+    expect(yield* sessions.read("id", 1)).toEqual([1]);
+    expect(yield* sessions.read("id", 1)).toEqual([1]);
+    expect(pulls).toBe(1);
+    expect(yield* sessions.read("id", 2)).toBeNull();
+
+    for (let i = 0; i < 4; i++) {
+      yield* TestClock.adjust("20 seconds");
+      expect(yield* sessions.read("id", -1)).toEqual([]);
+    }
+    yield* TestClock.adjust("61 seconds");
+    expect(yield* Deferred.isDone(stopped)).toBe(true);
+    expect(yield* Effect.flip(sessions.write("id", 0, 7))).toBe("lost");
+    yield* sessions.close("id");
+  }),
+);
