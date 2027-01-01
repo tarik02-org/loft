@@ -81,6 +81,12 @@ it("does not replace a locked harness through Add", async () => {
   await app.press("Cancel");
 });
 
+const field = (name: string) =>
+  allHere("label")
+    .find((label) => label.textContent.startsWith(name))
+    ?.querySelector<HTMLElement>("[role=combobox]");
+const reset = () => allHere("[role=option]").find((one) => one.textContent === "Default");
+
 it("keeps local context in Changed and editable when the preset sets only reasoning", async () => {
   await app.press("Changed");
   await app.until(
@@ -97,15 +103,10 @@ it("keeps local context in Changed and editable when the preset sets only reason
   await app.press(how);
   await app.sees("How all Claude models work");
 
-  const field = (name: string) =>
-    allHere("label")
-      .find((label) => label.textContent.startsWith(name))
-      ?.querySelector<HTMLElement>("[role=combobox]");
   expect(field("Reasoning")?.textContent).toBe("High");
   expect(field("Reasoning")?.closest(":disabled")).toBeTruthy();
 
   flushSync(() => field("Context")?.click());
-  const reset = () => allHere("[role=option]").find((one) => one.textContent === "Default");
   await app.until("the default context", () => reset() !== undefined);
   flushSync(() => reset()?.click());
   await app.press("Save");

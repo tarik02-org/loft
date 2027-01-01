@@ -51,6 +51,7 @@ export function PresetDialog({ preset, onClose }: PresetDialogProps) {
             if (preset === undefined) {
               openSettings("general", undefined, presetPlace(saved.id));
             }
+            return saved;
           });
       }}
     >

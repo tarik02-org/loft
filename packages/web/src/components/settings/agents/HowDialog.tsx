@@ -70,8 +70,19 @@ interface HowDialogProps {
   readonly onClose: () => void;
 }
 
+const NOT_ENFORCED: ModelSettings = {};
+
 /** Asks how models work where nobody chooses. */
-export function HowDialog({ title, which, models, engine, value, enforced = {}, onSave, onClose }: HowDialogProps) {
+export function HowDialog({
+  title,
+  which,
+  models,
+  engine,
+  value,
+  enforced = NOT_ENFORCED,
+  onSave,
+  onClose,
+}: HowDialogProps) {
   const [edits, setEdits] = useState<ModelChange>({});
   const draft = changedModel(value, edits);
   const edit = (next: Saying<ModelSettings>) => setEdits(changeOfModel(value, withSaid(draft, next)));

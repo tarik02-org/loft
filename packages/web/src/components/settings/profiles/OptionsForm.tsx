@@ -19,10 +19,10 @@ const USUAL = ["", "Default"] as const;
 function Control({
   field,
   value,
-  enforced = {},
+  enforced,
   onChange,
 }: { readonly field: FormField } & Omit<OptionsFormProps, "fields">) {
-  const disabled = Object.hasOwn(enforced, field.name);
+  const disabled = enforced !== undefined && Object.hasOwn(enforced, field.name);
   const said = disabled ? enforced[field.name] : value[field.name];
   const written = said === undefined ? "" : typeof said === "string" ? said : JSON.stringify(said);
   const write = (next: string) => {
