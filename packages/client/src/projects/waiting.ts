@@ -1,7 +1,9 @@
+import type { Project } from "@loft/domain/Project";
 import { isAwaited } from "@loft/domain/Request";
 import type { Request } from "@loft/domain/Request";
 import type { Thread } from "@loft/domain/Thread";
 
+import { projectIn } from "#/projects/indexes.ts";
 import { needsPerson } from "#/timeline/awaited.ts";
 
 /** A thread whose agent does nothing until the person has answered. */
@@ -16,9 +18,11 @@ export const sinceWhen = ({ thread, request }: Waiting): number => request?.crea
 
 /** All of them, subagents too, the one first that has waited longest. */
 export const waitingIn = ({
+  projects,
   threads,
   requests,
 }: {
+  readonly projects: ReadonlyArray<Project>;
   readonly threads: ReadonlyArray<Thread>;
   /** The open ones. */
   readonly requests: ReadonlyArray<Request>;
@@ -26,8 +30,8 @@ export const waitingIn = ({
   threads
     .flatMap((thread): ReadonlyArray<Waiting> => {
       const request = requests.find((one) => one.threadId === thread.id && isAwaited(one));
-      return request === undefined && !needsPerson(thread) && !(thread.closedAt === null && thread.result === "blocked")
-        ? []
-        : [{ thread, request }];
+      const blocked =
+        thread.result === "blocked" && thread.closedAt === null && !projectIn(projects, thread.projectId)?.settled;
+      return request || needsPerson(thread) || blocked ? [{ thread, request }] : [];
     })
     .toSorted((one, other) => sinceWhen(one) - sinceWhen(other));

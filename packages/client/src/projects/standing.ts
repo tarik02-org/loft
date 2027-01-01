@@ -23,12 +23,17 @@ interface Known {
   readonly result?: Thread["result"];
   readonly unread?: boolean;
   readonly awaited?: ReadonlyArray<WaitsFor>;
+  /** Whether events may wake it, and all of them can be heard of now. */
   readonly listening?: "hears" | "cannot" | undefined;
+  /** Whether something wakes it again and again. */
   readonly repeats?: boolean;
+  /** Whether it has come back from being snoozed. */
   readonly isBack?: boolean;
+  /** Whether a subagent below it is still running. */
   readonly worksBelow?: boolean;
 }
 
+/** How something stands, with what says so. */
 export interface Stand extends Known {
   readonly state: State;
 }
@@ -68,11 +73,14 @@ export function firstToSay(stands: ReadonlyArray<Stand | undefined>): Stand | un
   return first && { ...first, unread: stands.some((one) => one?.unread), isBack: stands.some((one) => one?.isBack) };
 }
 
+/** Whether a person would want to look there now. */
 export const isPressing = (stand: Stand | undefined): boolean =>
   stand?.state === "needsYou" || stand?.unread === true || stand?.isBack === true;
 
+/** Whether a thread's own turn failed while a subagent below it is still running. */
 export const isFailedWorking = (stand: Stand | undefined): boolean => stand?.state === "failedWorking";
 
+/** What can still be said before the server confirms that agents are still at work. */
 export const whileUnsure = (stand: Stand | undefined): Stand | undefined =>
   stand?.state === "working"
     ? undefined
@@ -80,6 +88,7 @@ export const whileUnsure = (stand: Stand | undefined): Stand | undefined =>
       ? { ...stand, state: "failed", worksBelow: false }
       : stand;
 
+/** What the sign says to whoever points at it. */
 export function standWords(stand: Stand, now: number): string {
   const { state, awaited = [], listening, result } = stand;
   switch (state) {

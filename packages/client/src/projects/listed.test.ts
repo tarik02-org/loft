@@ -208,5 +208,8 @@ it("lists a blocker until settled, without hiding ongoing work", () => {
   const blocked = thread("map", "shop", { result: "blocked" });
   const settled = { ...blocked, closedAt: 1 };
   expect(standIn(shopWith(settled, thread("plan", "shop", { state: "running" })), {}, 1)?.state).toBe("working");
-  expect(waitingIn({ threads: [blocked, settled], requests: [] })).toEqual([{ thread: blocked, request: undefined }]);
+  expect(waitingIn({ projects: shop, threads: [blocked, settled], requests: [] })).toEqual([
+    { thread: blocked, request: undefined },
+  ]);
+  expect(waitingIn({ projects: [projectOf("shop", { settled: true })], threads: [blocked], requests: [] })).toEqual([]);
 });
