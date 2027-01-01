@@ -7,6 +7,7 @@ import { LevelId } from "./LevelId.ts";
 import { made } from "./newId.ts";
 import { NotFound, Rejected } from "./error.ts";
 import { Policy, PolicyId, SavePolicy } from "./Policy.ts";
+import { Preset, PresetId, SavePreset } from "./Preset.ts";
 import { GlobalSettings } from "./Settings.ts";
 import { GlobalSettingsChange } from "./SettingsChange.ts";
 import { SayOfTools, ToolWords } from "./ToolWords.ts";
@@ -33,6 +34,21 @@ const PolicyRpcs = RpcGroup.make(
   Rpc.make("remove", { payload: { policyId: PolicyId } }),
 ).prefix("policies.");
 
+const PresetRpcs = RpcGroup.make(
+  Rpc.make("list", { success: Schema.Array(Preset) }),
+  Rpc.make("create", {
+    payload: { ...made, ...SavePreset.fields },
+    success: Preset,
+    error: Schema.Union([NotFound, Rejected]),
+  }),
+  Rpc.make("update", {
+    payload: { presetId: PresetId, ...SavePreset.fields },
+    success: Preset,
+    error: Schema.Union([NotFound, Rejected]),
+  }),
+  Rpc.make("remove", { payload: { presetId: PresetId } }),
+).prefix("presets.");
+
 const LevelRpcs = RpcGroup.make(
   /** Those that a person has made, also what was removed since: things may still name it. */
   Rpc.make("list", { success: Schema.Array(Level) }),
@@ -52,4 +68,4 @@ const ToolRpcs = RpcGroup.make(
   Rpc.make("say", { payload: SayOfTools }),
 ).prefix("tools.");
 
-export class SettingsRpcs extends GeneralRpcs.merge(PolicyRpcs, LevelRpcs, ToolRpcs) {}
+export class SettingsRpcs extends GeneralRpcs.merge(PolicyRpcs, PresetRpcs, LevelRpcs, ToolRpcs) {}

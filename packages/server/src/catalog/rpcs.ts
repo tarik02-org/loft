@@ -37,6 +37,15 @@ export const settingsRpcs = SettingsRpcs.toLayer(
         ),
       "policies.update": ({ policyId, ...policy }) => store.updatePolicy(policyId, policy),
       "policies.remove": ({ policyId }) => store.removePolicy(policyId),
+      "presets.list": () => store.presets,
+      "presets.create": ({ newId, ...preset }) =>
+        once(
+          newId,
+          (id) => Effect.map(store.presets, (all) => all.find((one) => one.id === id)),
+          store.createPreset(preset, newId),
+        ),
+      "presets.update": ({ presetId, ...preset }) => store.updatePreset(presetId, preset),
+      "presets.remove": ({ presetId }) => store.removePreset(presetId),
       "tools.words": () => store.toolWords,
       "tools.say": (change) => store.sayOfTools(change),
       "levels.list": () => store.levels,

@@ -12,6 +12,7 @@ export class NotFound extends Schema.TaggedError<NotFound>()(
       "Thread",
       "Terminal",
       "Policy",
+      "Preset",
       "Level",
       "Attachment",
       "Computer",

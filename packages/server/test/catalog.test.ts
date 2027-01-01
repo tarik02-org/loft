@@ -1,4 +1,7 @@
 // @module-tag database
+import { ProjectId } from "@loft/domain/Project";
+import { waitUntil } from "@loft/domain/testing/waiting";
+import { onlyIn } from "@loft/domain/Zones";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
@@ -6,10 +9,54 @@ import { Catalog } from "../src/catalog/Catalog.ts";
 import { Terminals } from "../src/terminals/Terminals.ts";
 import { environment, unasked, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
-import { waitUntil } from "@loft/domain/testing/waiting";
-import { onlyIn } from "@loft/domain/Zones";
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("replaces a preset and all its places together, or neither when a place is missing", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog;
+      const { projectId } = yield* unasked();
+      const project = { _tag: "Project", projectId } as const;
+      const inZone = { _tag: "Zone", zoneId: (yield* zone).id } as const;
+      const input = {
+        name: "Quiet work",
+        description: "Only on weekdays",
+        mode: "default",
+        priority: -1,
+        settings: { isQuiet: true },
+      } as const;
+      const made = yield* catalog.createPreset({ ...input, holds: [project, inZone, project] });
+      const { id } = made;
+      const read = Effect.map(catalog.presets, (all) => all.find((one) => one.id === id));
+      expect(made).toEqual({ ...input, id, holds: [project, inZone] });
+      expect(yield* Effect.flip(catalog.createPreset(made))).toMatchObject({ _tag: "Rejected", reason: "NameTaken" });
+
+      const everywhere = { _tag: "Everywhere" } as const;
+      const changed = {
+        name: "Before shipping",
+        mode: "enforced",
+        priority: Number.MAX_SAFE_INTEGER,
+        settings: { instructions: "Run the tests" },
+      } as const;
+      const missing = ProjectId.make("gone");
+      const refused = yield* Effect.flip(
+        catalog.updatePreset(id, { ...changed, holds: [everywhere, { _tag: "Project", projectId: missing }] }),
+      );
+      expect(refused).toMatchObject({ _tag: "NotFound", entity: "Project", id: missing });
+      expect((yield* catalog.defaults).presets).toContainEqual(made);
+
+      const updated = yield* catalog.updatePreset(id, { ...changed, holds: [everywhere, everywhere] });
+      expect(updated).toEqual({ ...changed, id, holds: [everywhere] });
+      expect(yield* read).toEqual(updated);
+      yield* catalog.removePreset(id);
+      expect(yield* read).toBeUndefined();
+      expect(yield* Effect.flip(catalog.updatePreset(id, updated))).toMatchObject({
+        _tag: "NotFound",
+        entity: "Preset",
+        id,
+      });
+    }),
+  );
+
   it.effect("has an environment in a zone once, however often that is named", () =>
     Effect.gen(function* () {
       const catalog = yield* Catalog;
