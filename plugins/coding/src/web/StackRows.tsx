@@ -1,13 +1,16 @@
 import { useStart } from "@loft/plugin/client/start";
 import { useTabs } from "@loft/plugin/client/Tabs";
+import { Button } from "@loft/ui/button";
 import { OPENS } from "@loft/ui/opens";
 import { cn } from "@loft/ui/utils";
-import { SquareStackIcon } from "lucide-react";
+import { GitMergeIcon, SquareStackIcon } from "lucide-react";
+import { useState } from "react";
 
 import { useForgeOf } from "../client/coding.ts";
 import { ITEM } from "../client/tabs.ts";
-import { isOver, shortNameOf } from "../contract/Forge.ts";
+import { isOver, shortNameOf, stackMergeTarget } from "../contract/Forge.ts";
 import type { ItemRef, Stack, StackPlace } from "../contract/Forge.ts";
+import { StackMergeSheet } from "./MergeSheet.tsx";
 import { CHECKED_LOOKS, OF_FINGERS, StateIcon, lookOf } from "./presentation.tsx";
 
 /** Which one it is of a stack. */
@@ -26,27 +29,51 @@ interface StackRowsProps {
   /** The one that is shown. */
   readonly of: ItemRef;
   readonly stack: Stack;
+  /** Whether the account may merge pull requests in this repository. */
+  readonly mayMerge?: boolean | undefined;
 }
 
 /** The pull requests that it stands on and that stand on it, from the lowest up, as they are merged. */
-export function StackRows({ of, stack: { position, size, base, layers } }: StackRowsProps) {
+export function StackRows({ of, stack, mayMerge = false }: StackRowsProps) {
+  const { position, size, base, layers } = stack;
   const tabs = useTabs();
   const start = useStart();
   const { forge } = useForgeOf(of);
+  const [isMergeOpen, setIsMergeOpen] = useState(false);
+
+  const target = stackMergeTarget(stack);
+  const canMergeStack = mayMerge && target !== undefined;
+
   return (
     <section aria-label="Stack" data-anchor="stack" className="rounded-lg border border-border/60 text-xs">
-      <h3 className="flex items-center gap-1.5 px-3 pt-2 pb-1 text-muted-foreground max-md:text-sm">
-        <SquareStackIcon aria-hidden className="size-3.5 shrink-0" />
-        <span className="shrink-0 font-medium text-foreground tabular-nums">
-          {position} of {size}
-        </span>
-        <span className="min-w-0 truncate">into {base}</span>
-      </h3>
+      <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
+        <h3 className="flex min-w-0 items-center gap-1.5 text-muted-foreground max-md:text-sm">
+          <SquareStackIcon aria-hidden className="size-3.5 shrink-0" />
+          <span className="shrink-0 font-medium text-foreground tabular-nums">
+            {position} of {size}
+          </span>
+          <span className="min-w-0 truncate">into {base}</span>
+        </h3>
+        {canMergeStack && (
+          <Button
+            size="xs"
+            variant="outline"
+            className="shrink-0"
+            onClick={() => {
+              setIsMergeOpen(true);
+            }}
+          >
+            <GitMergeIcon />
+            Merge stack ({target.count})…
+          </Button>
+        )}
+      </div>
       <ol className="max-h-56 overflow-y-auto px-1 pb-1">
         {layers.map(({ number, title, state, checked }) => {
           const ref = { ...of, number };
           const isThis = number === of.number;
           const checks = checked === null || isOver(state) ? undefined : CHECKED_LOOKS[checked];
+
           return (
             <li key={number}>
               <button
@@ -74,6 +101,16 @@ export function StackRows({ of, stack: { position, size, base, layers } }: Stack
           );
         })}
       </ol>
+      {canMergeStack && (
+        <StackMergeSheet
+          from={of}
+          target={{ ...of, number: target.top.number }}
+          base={base}
+          count={target.count}
+          open={isMergeOpen}
+          onOpenChange={setIsMergeOpen}
+        />
+      )}
     </section>
   );
 }
