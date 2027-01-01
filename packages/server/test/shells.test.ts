@@ -192,6 +192,33 @@ layer(Services, { excludeTestServices: true })("a command on Windows", (it) => {
     }).pipe(Effect.scoped, Effect.provide(computer("windows", () => ({})))),
   );
 
+  it.effect("keeps the original if Windows cannot protect the replacement before the first byte", () =>
+    Effect.gen(function* () {
+      const files = yield* EnvironmentFiles;
+      const before = ByteSource.fromBytes(new Uint8Array(1));
+      const large = ByteSource.fromBytes(new Uint8Array(3 * 1024 * 1024));
+      yield* files.writeFile(PC, "work/private", before);
+      yield* files.writeFile(PC, "work/other file", before);
+
+      const refused = yield* Effect.flip(files.writeFile(PC, "work/private", large));
+      expect(refused.message).toContain("permissions");
+      yield* files.writeFile(PC, "work/other file", large);
+      const { entries } = yield* files.folder(PC, "work", 10);
+      expect(Object.fromEntries(entries.map(({ name, size }) => [name, size]))).toEqual({
+        "other file": large.size,
+        private: 1,
+      });
+    }).pipe(
+      Effect.provide(
+        computer("windows", (folder) => ({
+          "bin/powershell.exe": {
+            script: `[ "$LOFT_TARGET" = '${folder}/work/other file' ] && [ -f "$LOFT_BESIDE" ] && [ ! -s "$LOFT_BESIDE" ]`,
+          },
+        })),
+      ),
+    ),
+  );
+
   it.effect("lists files to copy from Windows without Unix find", () =>
     Effect.gen(function* () {
       const files = yield* EnvironmentFiles;
