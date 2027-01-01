@@ -68,17 +68,23 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     Effect.gen(function* () {
       const { asker, other } = yield* inProject();
       const threads = yield* Threads;
-      yield* threads.update(other.id, { settled: true });
+      yield* threads.update(other.id, { settled: true, level: "read" });
       const result = resultOf(yield* say(asker.id, tell(other.id, "High tide at noon", { wake: false })));
       expect(result).toMatchObject({ isError: false, text: expect.stringContaining("without waking") });
       expect(yield* askStore((yield* ThreadInbox).questions(other.id))).toEqual([]);
       expect(yield* (yield* Waiting).of(other.id)).toEqual([]);
       expect(yield* threads.get(other.id)).toMatchObject({ state: "idle", closedAt: expect.anything() });
       expect(yield* itemsOf(other.id)).toHaveLength(2);
+      const answer = { threadId: asker.id, title: "Pilot", state: "done", text: "Clear" } as const;
+      yield* threads.report(other.id, crypto.randomUUID(), answer);
+      yield* (yield* AgentRunner).wake(other.id);
+      const together = yield* atRest(other.id, 2);
+      expect(together.map(({ content }) => content).filter(({ _tag }) => _tag === "User")).toMatchObject([
+        { text: "High tide at noon", by: { threadId: asker.id, isAwaited: false } },
+      ]);
       const next = yield* say(other.id, "Plan the crossing");
       expect(next.filter(({ content }) => content._tag === "Assistant")).toHaveLength(1);
       expect(next.map(({ content }) => content).filter(({ _tag }) => _tag === "User")).toMatchObject([
-        { text: "High tide at noon", by: { threadId: asker.id, isAwaited: false } },
         { text: "Plan the crossing" },
       ]);
       expect(reportsIn(yield* itemsOf(asker.id))).toEqual([]);
@@ -121,7 +127,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   for (const when of [undefined, "next_turn"]) {
     it.effect(`leaves the turn running and switches on the next one (${when ?? "default"})`, () =>
       Effect.gen(function* () {
-        const [asker, other] = [yield* thread(), yield* thread()];
+        const { asker, other } = yield* inProject();
         const { apis, model } = yield* provide({ next: { protocol: "openai-completions" } });
         const { id } = yield* askedFor(other.id, question);
         const change = { thread: linkTo(other.id), model: model("next"), agent: "Pi", when, continue: true };
@@ -137,17 +143,17 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
   it.effect("interrupts only after approval and continues the stopped turn on the new profile", () =>
     Effect.gen(function* () {
-      const [asker, other] = [yield* thread(), yield* thread()];
+      const { asker, other } = yield* inProject();
       const { apis, model } = yield* provide({ next: { protocol: "openai-completions" } });
       const next = yield* profile({ model: model("next") });
       const threads = yield* Threads;
       yield* threads.update(other.id, { level: "full" }, "person");
       const pending = yield* askedFor(other.id, question);
       const to = { thread: linkTo(other.id), profile: next.name, when: "now" };
-      const refused = resultOf(yield* say(asker.id, call("tell_thread", { ...to, message: "Look" })));
-      expect(refused).toMatchObject({ isError: true, text: expect.stringContaining("keep_level") });
       const approval = yield* askedFor(asker.id, call("tell_thread", { ...to, continue: true }));
-      expect(approval.ask).toMatchObject({ action: { detail: expect.stringContaining("Stop") } });
+      expect(approval.ask).toMatchObject({
+        action: { kind: "thread.escalate", detail: expect.stringContaining("Stop") },
+      });
       const requests = yield* Requests;
       expect(yield* requests.ofThread(other.id)).toMatchObject([{ id: pending.id, answer: null }]);
       yield* requests.answer(approval.id, { _tag: "Approved" });
@@ -163,7 +169,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
   it.effect("requires a switch and a wake to interrupt with a message", () =>
     Effect.gen(function* () {
-      const [asker, other] = [yield* thread(), yield* thread()];
+      const { asker, other } = yield* inProject();
       const { apis, model } = yield* provide({ next: { protocol: "openai-completions" } });
       yield* askedFor(other.id, question);
       const to = { thread: linkTo(other.id), message: "Check the pier", when: "now", wait: false };
@@ -188,7 +194,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     Effect.gen(function* () {
       yield* (yield* Engines).register(makeSimpleEngine({ store: new Map() }));
       const asker = yield* thread();
-      const other = yield* startWith(ModelId.make("simple/echo"));
+      const other = yield* startWith(ModelId.make("simple/echo"), "hello", { projectId: asker.projectId });
       expect(other.engine).toBe("simple");
       yield* projectSays(asker.projectId, ofOwn("threads", "ask"));
       const { model, apis } = yield* provide({ second: { protocol: "openai-completions" } });
@@ -224,7 +230,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const first = yield* profile({ model: model("first"), options: { retries: 0 } });
       const next = yield* profile({ model: model("next") });
       apis.failing.push({ status: 429, body: JSON.stringify({ error: { message: "Quota exhausted" } }) });
-      const { id, items } = yield* startWith({ profile: first.id });
+      const { id, items } = yield* startWith({ profile: first.id }, "hello", { projectId: asker.projectId });
       const threads = yield* Threads;
       expect((yield* threads.get(id)).state).toBe("failed");
       const result = resultOf(
@@ -242,7 +248,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
   it.effect("refuses an empty tell and sends nothing for an unknown model", () =>
     Effect.gen(function* () {
-      const [asker, other] = [yield* thread(), yield* thread()];
+      const { asker, other } = yield* inProject();
       const to = { thread: linkTo(other.id) };
       const invalid = resultOf(
         yield* say(asker.id, call("tell_thread", { ...to, model: "missing-model", message: "do not send" })),
@@ -257,7 +263,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("writes to a thread of another project, which says who wrote, and gets its answer once", () =>
     Effect.gen(function* () {
       const [threads, projects] = [yield* Threads, yield* Projects];
-      const [asker, other] = [yield* thread(), yield* thread()];
+      const { asker, other } = yield* inProject();
       yield* threads.update(other.id, { settled: true });
       yield* projects.update(other.projectId, { settled: true });
       const result = resultOf(yield* say(asker.id, tell(other.id, "What did you find?")));
@@ -368,7 +374,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
   it.effect("ends where two threads ask each other, each with one answer", () =>
     Effect.gen(function* () {
-      const [one, two] = [yield* thread(), yield* thread()];
+      const { asker: one, other: two } = yield* inProject();
       yield* say(one.id, tell(two.id, tell(one.id, "And you?")));
       const seen = [reportsIn(yield* quiet(one.id, 1)), reportsIn(yield* quiet(two.id, 1))];
       expect(seen.map((reports) => reports.map(({ state }) => state))).toEqual([["done"], ["done"]]);
@@ -377,7 +383,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
   it.effect("has a subagent answer only after it heard from the thread that it asked", () =>
     Effect.gen(function* () {
-      const [parent, asked] = [yield* thread(), yield* thread()];
+      const { asker: parent, other: asked } = yield* inProject();
       yield* start(parent.id, `& ${tell(asked.id, "Is the tide in?")}`);
       const reports = reportsIn(yield* quiet(parent.id, 1));
       const other = asked;
@@ -419,7 +425,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const env = yield* environment((yield* zone).id);
       const asker = yield* thread([env]);
       const ask = Effect.fnUntraced(function* (name: string) {
-        const other = yield* thread([env]);
+        const other = yield* thread([env], asker.projectId);
         yield* say(asker.id, tell(other.id, `$ echo > ${env.cwd}/${name}; sleep 60`));
         yield* linesIn(`${env.cwd}/${name}`, 1);
         return other;

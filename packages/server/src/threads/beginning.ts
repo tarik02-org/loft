@@ -184,7 +184,9 @@ export const makeBeginning = Effect.gen(function* () {
               before === 0 ? undefined : { branchId: yield* history.branch(parentId), at: before },
             );
             const sender = { threadId: parentId, callId };
-            yield* Effect.orDie(post({ ...parent, id }, { source: "agent", text: task, handed, sender, script }));
+            yield* Effect.orDie(
+              post({ ...parent, id }, { source: "agent", begins: true, text: task, handed, sender, script }),
+            );
           }
         }),
       );

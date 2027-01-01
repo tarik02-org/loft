@@ -227,7 +227,7 @@ it.effect("gives a script the answers that it waits for, of which its agent is n
     yield* tell(asker, other, "Is the lamp lit?", { isAwaited: true });
     yield* takes(other);
     const answers = Effect.forEach([child.id, other], (id) =>
-      Effect.flatMap(threads.get(id), (thread) => threads.answerFor(SCRIPT, asker, thread)),
+      Effect.flatMap(threads.get(id), (thread) => threads.answerFor(SCRIPT, asker, thread, "take")),
     ).pipe(Effect.orDie);
     expect(yield* answers).toEqual(["open", "open"]);
     yield* finishes(child.id, "The tide is in");

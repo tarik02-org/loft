@@ -6,6 +6,7 @@ import { writerOf } from "@loft/domain/Speaker";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { isOfOthers } from "./Mark.ts";
 import { ItemStore } from "./ItemStore.ts";
 import type { NewItem } from "./store.ts";
 import { SessionStore } from "./SessionStore.ts";
@@ -77,7 +78,8 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
           }
           const { message } = taken;
           const isSilent = Thread.isSilence(message);
-          const isAnswer = message._tag === "Report" || (message._tag === "Outcome" && !isSilent);
+          const isAnswer =
+            (message._tag === "Report" && !isOfOthers(taken.ceiling)) || (message._tag === "Outcome" && !isSilent);
           const hasBegun = yield* turn.work(next(), isAnswer ? "answer" : isSilent ? "silence" : "other");
           const besides = taken.hasOthers ? yield* inbox.toldWith(event.messageId) : [];
           const { before, after } = aroundMessage(besides);

@@ -53,6 +53,18 @@ export const subscriptionStoreContract = <E>(where: Layer.Layer<SubscriptionStor
       return { store, ...ground, own: thread, add, shown, kept };
     });
 
+    it.effect("keeps personal Loft limits, including events already counted, when the agent changes them", () =>
+      Effect.gen(function* () {
+        const { store, add, kept } = yield* all;
+        const id = yield* add({ server: LOFT, until: { events: 3, at: DAY } });
+        yield* store.count(id);
+        expect(yield* store.change(id, { moreEvents: 3, ceiling: null })).toBe(false);
+        expect(yield* store.change(id, { at: DAY + 1, ceiling: null })).toBe(false);
+        expect(yield* store.change(id, { moreEvents: 1, at: DAY - 1, ceiling: null })).toBe(true);
+        expect((yield* kept(id)).until).toEqual({ events: 2, at: DAY - 1 });
+      }),
+    );
+
     it.effect("has each as people see it and as the server works with it", () =>
       Effect.gen(function* () {
         const { store, own, shown, kept } = yield* all;
@@ -79,6 +91,7 @@ export const subscriptionStoreContract = <E>(where: Layer.Layer<SubscriptionStor
           id,
           threadId: own.id,
           projectId: own.projectId,
+          callId: CALL,
           startedAt: null,
           cursor: null,
           hookKey: expect.any(String),

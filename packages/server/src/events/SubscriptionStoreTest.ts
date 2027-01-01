@@ -14,7 +14,6 @@ import { SubscriptionStore } from "./SubscriptionStore.ts";
 import type { Hook, Kept } from "./SubscriptionStore.ts";
 
 interface Row extends Omit<Kept, "projectId"> {
-  readonly callId: CallId | null;
   readonly createdAt: number;
   readonly events: number;
   readonly lastEventAt: number | null;
@@ -69,7 +68,22 @@ export const SubscriptionStoreTest = Layer.effect(
       const hook = { cursor, hookKey, hookId, hookUntil };
       return projectId === undefined
         ? []
-        : [{ id, threadId, projectId, server, event, arguments: input, note, until, startedAt, ...hook, ceiling }];
+        : [
+            {
+              id,
+              threadId,
+              projectId,
+              server,
+              event,
+              arguments: input,
+              note,
+              until,
+              startedAt,
+              ...hook,
+              ceiling,
+              callId: row.callId,
+            },
+          ];
     };
     const change = (is: (row: Row) => boolean, to: (row: Row) => Partial<Row>) =>
       changeRows(rows, (row) => threads.has(row.threadId) && is(row), to);
@@ -155,14 +169,22 @@ export const SubscriptionStoreTest = Layer.effect(
       remove: (id) => Effect.sync(() => void rows.delete(id)),
       change: (id, { note, moreEvents, at, ceiling }) =>
         Effect.sync(() => {
-          const changed = change(isOneThatGoesOn(id), (row) => ({
-            ceiling,
-            note: note ?? row.note,
-            until: {
-              events: moreEvents === undefined ? row.until.events : row.events + moreEvents,
-              at: at ?? row.until.at,
-            },
-          }));
+          const changed = change(
+            (row) =>
+              isOneThatGoesOn(id)(row) &&
+              (row.server !== LOFT ||
+                row.callId !== null ||
+                ((row.until.events === null || row.events + (moreEvents ?? 0) <= row.until.events) &&
+                  (row.until.at === null || at === undefined || at <= row.until.at))),
+            (row) => ({
+              ceiling,
+              note: note ?? row.note,
+              until: {
+                events: moreEvents === undefined ? row.until.events : row.events + moreEvents,
+                at: at ?? row.until.at,
+              },
+            }),
+          );
           for (const row of changed) {
             setNote(id, row.note);
           }

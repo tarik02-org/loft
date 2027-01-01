@@ -12,7 +12,11 @@ When one is done, its answer goes to the agent that asked, which then continues.
 
 ## Other threads and projects
 
-Agents can search your threads, read them and write to them. They can start new threads, and a project of its own for a larger piece of work, for which you are asked first. A new project has environments of its own: those that are On there, and those that the agent hands over. Its agent can create a sandbox or ask you for more. An agent never reaches into another [zone](projects.md#zones).
+Agents can find, read and message threads in their **project family**: their own project, its parent, its direct children and other projects with that same parent. Top-level projects aren't siblings. Moving a project changes who can see it, even for agents that started work there.
+
+By default, searching more widely, opening a thread outside the family and sending work there each need separate permission. So does messaging a more powerful agent, even next door. See [Permissions](permissions.md).
+
+Agents can start new threads, and a project of its own for a larger piece of work, for which you are asked first. A new project has environments of its own: those that are On there, and those that the agent hands over. Its agent can create a sandbox or ask you for more. An agent never reaches into another [zone](projects.md#zones).
 
 If a provider runs out of credit, you can ask an agent to switch the affected threads to another [model or profile](models.md) and continue where they failed. If a thread is still running, switching models leaves the current turn running by default. Ask to switch immediately to stop the current turn, including its calls and subagents, and resume on the new model.
 

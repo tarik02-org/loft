@@ -17,7 +17,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { automating, WITH_AUTOMATIONS } from "./support/kits/automationKit.ts";
 import { environment, leftCall, outcomeIn, quiet, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
-import { call, linesIn, make, untilMade } from "./support/plain.ts";
+import { call, linesIn, make, resultOf, untilMade } from "./support/plain.ts";
 import { asked } from "./support/kits/memoryKit.ts";
 import { accessWith, PROGRAMS, programsOver, reaching, tellAs, wake, write } from "./support/kits/outsideAccess.ts";
 import { sessionOf, written } from "./support/kits/writtenThreads.ts";
@@ -173,7 +173,8 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
       Effect.gen(function* () {
         const threads = yield* Threads;
         const env = yield* environment((yield* zone).id);
-        const [{ id }, other] = [yield* thread([env]), yield* thread([env])];
+        const { id, projectId } = yield* thread([env]);
+        const other = yield* thread([env], projectId);
         const who = yield* accessWith(EVERYWHERE);
         const fork = Effect.map(threads.fork(id), (made) => made.id);
         const before = yield* fork;
@@ -189,7 +190,8 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
           }),
         );
         const position = yield* lastOf(other.id);
-        yield* tellAs(who, id, call("tell_thread", { thread: linkTo(other.id), message: "Look", wait: false }));
+        yield* write(who, id, call("tell_thread", { thread: linkTo(other.id), message: "Look", wait: false }));
+        yield* (yield* Requests).answer((yield* asked({ id })).id, { _tag: "Approved" });
         const [child] = yield* childrenOf(id);
         const [one] = yield* startedBy(id).pipe(waitUntil("a thread it started", (all) => all.length > 0));
         // It was at rest before it was told, too.
@@ -207,11 +209,12 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
     ),
   );
 
-  it.effect("comes back with an answer, as a message and to a script that waits for it", () =>
+  it.effect("keeps restricted answers out of scripts and delivers a bound one in its own turn", () =>
     onServer(
       Effect.gen(function* () {
         const env = yield* environment((yield* zone).id);
-        const [asker, waiter, other] = [yield* thread([env]), yield* thread([env]), yield* thread([env])];
+        const asker = yield* thread([env]);
+        const [waiter, other] = [yield* thread([env], asker.projectId), yield* thread([env], asker.projectId)];
         const who = yield* accessWith(EVERYWHERE);
         yield* tellAs(who, other.id, "The tide turns at noon");
         const ask = { thread: linkTo(other.id), message: "When does the tide turn?" };
@@ -222,14 +225,19 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         await tools.tell_thread(${JSON.stringify(ask)});
         return await tools.wait_for_threads({ threads: ["${linkTo(other.id)}"] });
       `;
-        yield* say(waiter.id, call("codemode", { code }));
-        // What a thread said last is told too where nobody has asked it anything.
-        const reader = yield* thread([env]);
+        const refused = resultOf(yield* say(waiter.id, call("codemode", { code })));
+        yield* quiet(waiter.id, 1);
+        // Reading its last word must not change this turn either.
+        const reader = yield* thread([env], asker.projectId);
         const reading = `return await tools.wait_for_threads({ threads: ["${linkTo(other.id)}"] });`;
-        yield* say(reader.id, call("codemode", { code: reading }));
+        const unrelated = resultOf(yield* say(reader.id, call("codemode", { code: reading })));
         const seen = { who, names: yield* Effect.forEach([asker, waiter, reader], ({ id }) => programsOver(id)) };
         const mine = [seen.who.name];
-        expect(seen.names).toEqual([mine, mine, mine]);
+        expect(seen.names).toEqual([mine, mine, []]);
+        for (const result of [refused, unrelated]) {
+          expect(result?.text).toContain("limits of the turn");
+          expect(result?.text).not.toContain("tide");
+        }
       }),
     ),
   );
@@ -238,7 +246,8 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
     onServer(
       Effect.gen(function* () {
         const env = yield* environment((yield* zone).id);
-        const [here, other] = [yield* thread([env]), yield* thread([env])];
+        const here = yield* thread([env]);
+        const other = yield* thread([env], here.projectId);
         const who = yield* reaching([here, other]);
         const events = { server: "loft", event: "thread.ended", note: "Look" };
         const about = (id: Thread.ThreadId) => ({ ...events, arguments: JSON.stringify({ thread: linkTo(id) }) });

@@ -294,6 +294,8 @@ it.effect("has what the person lets somebody ask for take the place of a yes to 
       answer: { _tag: "Approved", approver: { name: "The judge", asked } },
     });
     expect(parts).toEqual([["tool.call"]]);
+    yield* asking(here, id, { kind: "thread.escalate", target: "Pier", detail: "Go on" });
+    expect(parts).toEqual([["tool.call"]]);
     // It is for that once, and the level is as it was.
     yield* here.letsOthers(() => undefined);
     yield* asking(here, id, BOIL);
@@ -537,17 +539,18 @@ it.effect("goes as before once the person takes the level of another thread off 
   }),
 );
 
-it.effect("asks each time for what goes further than all else of its kind, though that is allowed", () =>
+it.effect("decides escalation separately from permission to write to threads", () =>
   Effect.gen(function* () {
     const { here, projectId, id } = yield* harbour;
-    const TELL: Intended = { kind: "thread.tell", target: "Harbour", detail: "Go on" };
+    const tell: Intended = { kind: "thread.tell", target: "Harbour", detail: "Go on" };
+    const escalate: Intended = { kind: "thread.escalate", target: "Pier", detail: "Go on" };
     yield* here.say({ _tag: "Project", projectId }, ofOwn("threads", "allow"));
-    expect(yield* comesTo(here, id, TELL)).toBe("may");
-    const { request, came } = yield* asking(here, id, { ...TELL, isFurther: true }, yes);
-    expect(came).toBe("may");
-    expect(request.ask).toMatchObject({ asked: { steps: [] } });
-    expect((yield* asking(here, id, { ...TELL, isFurther: true })).came).toContain("declined");
-    yield* here.say({ _tag: "Project", projectId }, ofOwn("threads", "never"));
-    expect(yield* comesTo(here, id, { ...TELL, isFurther: true })).toContain("do not allow this");
+    expect(yield* comesTo(here, id, tell)).toBe("may");
+    expect((yield* asking(here, id, escalate, yes)).came).toBe("may");
+    expect((yield* asking(here, id, escalate)).came).toContain("declined");
+    yield* here.say({ _tag: "Project", projectId }, ofOwn("thread.escalate", "never"));
+    expect(yield* comesTo(here, id, escalate)).toContain("do not allow this");
+    yield* here.say({ _tag: "Project", projectId }, ofOwn("thread.escalate", "allow"));
+    expect(yield* comesTo(here, id, escalate)).toBe("may");
   }),
 );

@@ -72,7 +72,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         (one) => one.place.position === position,
       );
       const reference = yield* (yield* References).find({ threadId: here.id, place, words: "the ebb" });
-      const beside = yield* thread([env]);
+      const beside = yield* thread([], here.projectId);
       const answer = resultOf(yield* say(beside.id, call("read_mention", { link: `loft:thread/${here.id}` })));
       const sent = sentIn(items)[0];
       const sentAt = position;

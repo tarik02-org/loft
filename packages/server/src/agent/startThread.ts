@@ -6,7 +6,6 @@ import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Access } from "../access/Access.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
@@ -15,6 +14,7 @@ import type { HandedOn } from "../threads/Forwards.ts";
 import { Threads } from "../threads/Threads.ts";
 import { WORK } from "../starting/whoIsMeant.ts";
 import { makeReadable } from "../threads/readable.ts";
+import { makeSendingWork } from "./sendingWork.ts";
 import { Files, Forward, makeHandingOn, shownWith } from "./handingOn.ts";
 import { makeBegin, StartedInTurn, startedInTurn, turnText } from "./starts.ts";
 import type { WhatToStart } from "./whatToStart.ts";
@@ -27,7 +27,7 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
   { id: threadId, projectId }: Pick<Thread.Thread, "id" | "projectId">,
   { forThread }: Pick<WhatToStart, "forThread">,
 ) {
-  const access = yield* Access;
+  const sending = yield* makeSendingWork;
   const projects = yield* Projects;
   const readable = yield* makeReadable(projectId);
   const handing = yield* makeHandingOn({ id: threadId, projectId });
@@ -89,24 +89,44 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
       const { settings } = yield* Effect.orDie(projects.equipped(project.id));
       const { work, inWords } = yield* forThread(asked, settings, callId);
       const looked = yield* handing.look({ forward, files }, asker);
-      yield* access.check(asker, {
-        kind: "thread.start",
-        target: project.name,
-        detail: [title, ...(inWords === undefined ? [] : [`With: ${inWords}`]), shownWith(task, looked)].join("\n\n"),
-      });
-      // The person may have taken days to allow it.
-      yield* reached;
+      const detail = [title, ...(inWords === undefined ? [] : [`With: ${inWords}`]), shownWith(task, looked)].join(
+        "\n\n",
+      );
+      const guard = yield* sending.allow(
+        asker,
+        projectId,
+        Effect.gen(function* () {
+          const now = yield* reached;
+          const { actions, placement } = yield* sending.across(projectId, now, detail);
+          actions.unshift({ kind: "thread.start", target: now.name, detail });
+          const { lowering, fingerprint } = yield* sending.escalation(asker, { projectId: now.id, level: work.level });
+          if (lowering !== undefined) {
+            actions.push({
+              kind: "thread.escalate",
+              target: now.id,
+              called: now.name,
+              detail,
+              doubt: "This project lets the new agent do more than the one asking.",
+            });
+          }
+          return actions.map((action) =>
+            Object.assign({}, action, { approvalScope: placement, authority: fingerprint }),
+          );
+        }),
+      );
       const handed = yield* handing.take({ forward, files }, asker);
-      return yield* threads
-        .start("beside", {
-          by: { threadId, callId, isAwaited },
-          projectId: project.id,
-          title,
-          task,
-          handed,
-          work,
-          script: scriptOf(call),
-        })
+      return yield* guard
+        .deliver(
+          threads.start("beside", {
+            by: { threadId, callId, isAwaited },
+            projectId: project.id,
+            title,
+            task,
+            handed,
+            work,
+            script: scriptOf(call),
+          }),
+        )
         .pipe(
           Effect.catchTag(["NotFound", "Rejected"], Tool.toFailure),
           Effect.flatMap((thread) => startedAs(thread, handed)),

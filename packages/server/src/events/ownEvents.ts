@@ -2,6 +2,7 @@ import { ask } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
 import { mentionHref, mentionsIn, parseMentionHref } from "@loft/domain/Mention";
 import type { MentionKind } from "@loft/domain/Mention";
+import { inFamily } from "@loft/domain/projectTree";
 import { ProjectId } from "@loft/domain/Project";
 import { isAwaited } from "@loft/domain/Request";
 import type { Ask } from "@loft/domain/Request";
@@ -53,7 +54,7 @@ const inputSchema = {
       type: "string",
       description: "The link of the project, loft:project/…. Without it, the one of this thread",
     },
-    inside: { type: "boolean", description: "Whether projects inside that one count too, however deep" },
+    inside: { type: "boolean", description: "Whether projects inside that one count too, within reach" },
   },
 };
 
@@ -128,15 +129,24 @@ export const makeOwnSubjects = Effect.fn("makeOwnSubjects")(function* () {
    * else what is wrong.
    */
   const subject = Effect.fnUntraced(function* (
-    { projectId, ceiling: mark }: Pick<Kept, "projectId" | "ceiling">,
+    { projectId, ceiling: mark, callId }: Pick<Kept, "projectId" | "ceiling" | "callId">,
     input: NewSubscription["arguments"],
+    from?: ProjectId,
   ) {
     const about = yield* decodeAbout(input).pipe(Effect.catchTag("SchemaError", ({ message }) => invalid(message)));
     const ceiling = yield* ceilings.under(mark);
     const reached = ceiling === undefined ? undefined : new Set((yield* ceiling.projects).map(({ id }) => id));
     const readableHere = readableFrom(projects, projectId);
-    const readable = (id: ProjectId) =>
-      reached === undefined || reached.has(id) ? readableHere(id) : Effect.undefined;
+    const here = callId === null ? undefined : yield* readableHere(projectId);
+    const readable = Effect.fnUntraced(function* (id: ProjectId) {
+      const target = reached === undefined || reached.has(id) ? yield* readableHere(id) : undefined;
+      return callId === null || (here !== undefined && target !== undefined && inFamily(here, target))
+        ? target
+        : undefined;
+    });
+    if (from !== undefined && (yield* readable(from)) === undefined) {
+      return yield* invalid("The thread is out of reach");
+    }
     const { thread: link, project: place, inside = false } = about;
     if (link !== undefined) {
       const id = linkedIn("thread", link);
@@ -168,7 +178,6 @@ export const makeOwnEvents = Effect.fn("makeOwnEvents")(function* (options: {
   readonly take: (subscription: Kept, event: McpEvent, said: Mark | null) => Effect.Effect<void>;
 }) {
   const { subject, take } = options;
-  const ceilings = yield* Ceilings;
   const marks = yield* MarkStore;
   const projects = yield* Projects;
   const requests = yield* Requests;
@@ -189,14 +198,14 @@ export const makeOwnEvents = Effect.fn("makeOwnEvents")(function* (options: {
     const hearing = yield* Effect.filter(
       listening,
       Effect.fnUntraced(function* (subscription) {
-        const { threadId, projectId, startedAt } = subscription;
+        const { threadId, startedAt } = subscription;
         // Nobody hears of itself, or of its own subagents, whose answers it gets anyway.
         const isOwn = threadId === thread.id || threadId === thread.parent?.threadId;
         const isBefore = since !== undefined && startedAt !== null && since < startedAt;
         if (isOwn || isBefore) {
           return false;
         }
-        const about = yield* Effect.option(subject(subscription, subscription.arguments));
+        const about = yield* Effect.option(subject(subscription, subscription.arguments, own.id));
         if (Option.isNone(about)) {
           return false;
         }
@@ -205,14 +214,7 @@ export const makeOwnEvents = Effect.fn("makeOwnEvents")(function* (options: {
         }
         const isThere = about.value.projectId === own.id || (about.value.inside && above.has(about.value.projectId));
         // What a subagent does is for its own agent, but what it asks waits for the person like all else.
-        if (!isThere || (thread.parent !== null && name !== ASKS)) {
-          return false;
-        }
-        const ceiling = yield* ceilings.under(subscription.ceiling);
-        return (
-          (ceiling === undefined || (yield* ceiling.projects).some(({ id: reached }) => reached === own.id)) &&
-          (yield* readableFrom(projects, projectId)(thread.projectId)) !== undefined
-        );
+        return isThere && (thread.parent === null || name === ASKS);
       }),
     );
     if (hearing.length === 0) {

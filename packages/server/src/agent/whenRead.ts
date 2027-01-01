@@ -15,7 +15,7 @@ import * as Effect from "effect/Effect";
 import { Requests } from "../access/Requests.ts";
 import { allowedFrom, HOUR } from "../events/wakeLimits.ts";
 import { History } from "../history/History.ts";
-import { isOfSame } from "../history/Mark.ts";
+import { canJoin } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import type { ThreadMeta } from "../history/ThreadStore.ts";
@@ -156,14 +156,18 @@ export const makeWhenRead = Effect.gen(function* () {
       return "It is at rest, and begins with this now.";
     }),
     /** After it was sent: what somebody else has a hand in goes into no turn that is without them. */
-    isApart: Effect.fnUntraced(function* (id: Thread.ThreadId, isIt: (message: Thread.MessageItem) => boolean) {
+    isApart: Effect.fnUntraced(function* (
+      id: Thread.ThreadId,
+      isIt: (message: Thread.MessageItem) => boolean,
+      chosenAt?: number,
+    ) {
       const { isRunning, mark } = yield* askStore(marks.going(id));
       const sent = isRunning ? (yield* pending(inbox, id)).findLast(({ message }) => isIt(message)) : undefined;
-      return sent !== undefined && sent.isThrottled && !isOfSame(sent.ceiling, mark);
+      return sent !== undefined && sent.isThrottled && !canJoin(mark, sent.ceiling, chosenAt);
     }),
   };
 });
 
 export const WITHOUT_WAKING = "Left without waking the thread, for the current or next turn it can join.";
 /** In place of the line before, where that is so. */
-export const APART = "It is at work for somebody else, and reads this in a turn of its own after that.";
+export const APART = "It reads this in a turn of its own after the current one.";
