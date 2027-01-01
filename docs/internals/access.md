@@ -28,7 +28,9 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 **Nobody answers in time:** [the agent goes on](#when-nobody-answers), and nothing is allowed by that.
 
-**An approver** is asked before the person, but not about what a hard rule or the level asks, and never while somebody else has a hand in the work. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words that it is about, and whose those are. It never sees what tools or pages said. What others said in threads gets to it only [where a request goes by that](#what-a-request-goes-by), and never as leave.
+**An approver** is asked before the person, but not about what a hard rule or the level asks. Where the work is the person's alone, it goes by their words. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words that it is about, and whose those are. It never sees what tools or pages said. What others said in threads gets to it only [where a request goes by that](#what-a-request-goes-by), and never as leave.
+
+**Which approver** (`access/ApprovingLive.ts`) goes by the nearest choice: the project, its parents, the zone, then everywhere. Without a choice Loft asks the first one registered. `nobody` and a missing plugin both leave it to the person. The same holds for [what others may ask for](#what-others-may-ask-for). All projects in `Threads.workFrom` must agree on one approver, or an agent could choose another by starting work elsewhere.
 
 **What the person has set for it** (`approverInstructions`, everywhere, for a zone or a project) comes before all that was said, as steps of their own. It is their own word, so a yes can go by it each time anew. It changes nothing of what an approver is asked about.
 

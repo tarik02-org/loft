@@ -400,6 +400,22 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
       }),
     );
 
+    it.effect("cannot be asked through another project when it is off where the work began", () =>
+      Effect.gen(function* () {
+        const root = yield* thread();
+        yield* decides(Effect.succeed({ _tag: "Allow", reason: "you asked for a project", by: 0 }));
+        yield* say(root.id, call("start_project", { name: "Tea", task: "= I wait" }));
+        const child = yield* Effect.fromNullishOr((yield* startedBy(root.id))[0]);
+        yield* quiet(child.id, 0);
+        yield* configure(root.projectId, { settings: { approver: "nobody" } });
+        yield* configure(child.projectId, { settings: { approver: "judge" } });
+        yield* decides(Effect.succeed({ _tag: "Ask" }));
+
+        yield* asked(child.id);
+        expect(seen).toEqual([]);
+      }),
+    );
+
     it.effect("hears nothing of what is not for it to decide, whatever the person has set", () =>
       Effect.gen(function* () {
         yield* decides(Effect.succeed({ _tag: "Allow", reason: "yes", by: 0 }));
@@ -546,6 +562,43 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
         // What came from outside is not for it to read.
         expect(seen.flatMap(({ steps }) => steps.map(textOf)).join("\n")).not.toContain("hello from outside");
         yield* catalog.changeSettings({ approverInstructions: null });
+      }),
+    );
+
+    it.effect("uses the project's approver before the zone's, without changing another zone", () =>
+      Effect.gen(function* () {
+        const zone = yield* (yield* Catalog).createZone({ name: "Kitchen", settings: { approver: "nobody" } });
+        const here = yield* thread([], null, zone.id);
+        const other = yield* thread();
+        yield* decides(Effect.succeed({ _tag: "Ask" }));
+
+        yield* asked(here.id);
+        yield* asked(other.id);
+        expect(seen.map(({ threadId }) => threadId)).toEqual([other.id]);
+
+        yield* configure(here.projectId, { settings: { approver: "judge" } });
+        const inside = yield* thread([], here.projectId);
+        yield* asked(inside.id);
+        expect(seen.at(-1)?.threadId).toBe(inside.id);
+      }),
+    );
+
+    it.effect("does not ask an approver for a contact where the project turns it off", () =>
+      Effect.gen(function* () {
+        const here = yield* thread();
+        const mayAsks = yield* MayAsks;
+        const id = MayAskId.make(crypto.randomUUID());
+        yield* mayAsks.save({ id, words: "tea", whom: forAnna, projectId: here.projectId });
+        yield* configure(here.projectId, { settings: { approver: "nobody" } });
+        heardOfOthers.length = 0;
+        nextForOthers = () => ({ _tag: "Ask" });
+
+        yield* asksOf(here)(BOIL);
+        const request = yield* Effect.fromNullishOr((yield* askedBy(here.id))[0]);
+        yield* (yield* Requests).answer(request.id, { _tag: "Declined" });
+        yield* quiet(here.id, 0);
+        yield* mayAsks.remove(id);
+        expect(heardOfOthers).toEqual([]);
       }),
     );
 

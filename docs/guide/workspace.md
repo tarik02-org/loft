@@ -76,7 +76,7 @@ In a terminal, `Ctrl+Tab` and all keys with `Ctrl+Shift` or ⌘ change tabs. The
 
 **A closed tab comes back** where it was, with what it showed, also after a reload. A page of a browser is loaded again if it was closed too. A terminal you opened ends with its tab, so it doesn't come back.
 
-**Tidy up the panels**, in a tab's menu, puts everything back in its place. **Settings → Panels** says where each kind opens.
+**Tidy up the panels**, in a tab's menu, puts everything back in its place. Choose where each kind opens in **Settings → Panels** for all projects or a zone, or in **Project settings → Panels**.
 
 ## Files
 
@@ -107,6 +107,8 @@ Results contain all your words, in any order. The output of commands isn't searc
 `Mod+/` lists all keys. Change them in **Settings → Shortcuts**.
 
 ## Glance
+
+Choose the blocks and their order for all threads or a zone in **Settings → Appearance**, or for a project in **Project settings → Glance**.
 
 The card beside a thread shows its context, cost, environments, pull requests, ports, and whatever runs at the moment. `Mod+Shift+B` shows or hides it. Drag its blocks by the handle into your order, or choose **Arrange…** to leave some out. Drag a row, such as a repository, a browser or a thread, into any message to mention it.
 

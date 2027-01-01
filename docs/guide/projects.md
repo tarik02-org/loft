@@ -25,8 +25,10 @@ Choose **Project settings** under the folder before the first tab, or in the pro
 
 - **General**: name, zone, where the project belongs, projects inside it and when threads settle.
 - **Where it works**: environments, folders, repositories and [credentials](keychain.md#for-one-project).
-- **Agents**: instructions, models, equipment and Glance.
-- **Permissions**: permission level, rules and approver instructions.
+- **Agents**: instructions, models and equipment.
+- **Plugins**: which tools and instructions agents get. To stop a plugin itself, choose **Settings → All plugins → Everywhere**.
+- **Thread view**, **Panels** and **Glance**: what threads show, where tabs open and what you see beside a thread.
+- **Permissions**: permission level, rules, the [Approver](permissions.md#be-asked-less) and its instructions.
 - **Work**: threads, events and what plugins add, such as automations and memory.
 
 The settings count for the project and all projects inside it. Its name, folders and environments are its own.

@@ -92,8 +92,6 @@ export const makePluginEquipment = Effect.fn("makePluginEquipment")(function* ()
     those(plugin, id, whose, (standing) => standing === "here");
 
   return {
-    /** Whether it says one by one what threads can work with. */
-    hasInstances: (plugin: PluginId) => had.has(plugin),
     /** Whether agents there have tools of the plugin: one without instances has them for all. */
     hasTools: (plugin: PluginId, { id, projectId }: Pick<Thread, "id" | "projectId">) =>
       had.has(plugin) ? Effect.map(here(plugin, projectId, id), (all) => all.length > 0) : Effect.succeed(true),

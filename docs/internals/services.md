@@ -151,6 +151,7 @@ People come in by themselves: they wrote, were named, were given something, or w
 
 The database notes each change of a thread's state in `notices`, with triggers, in the same transaction. So a server that dies loses none. `telling.ts` decides what is true _now_, and looks again before each try.
 
+- **A mute covers a thread and its subagents**, not other threads of the same project. `threads.is_quiet` holds until the person unmutes the thread. A temporary mute in `ThreadSettings` shares its end with any raised wake limits. Adding one doesn't extend the other, and unmuting leaves the limits alone.
 - **What a plugin wants the person for** (`Wants`) is told as a question of the agent is, until somebody writes in the thread. If the agent has a question as well, that is told.
 - **A thread counts as seen** if its tab is in front in a visible window, and somebody did something in that window within two minutes. An open page alone isn't somebody.
 - **Web Push** is encrypted for the browser. The push service learns the address of this Loft, which the standard wants for contact, and that two messages belong to the same thread, by a keyed hash.

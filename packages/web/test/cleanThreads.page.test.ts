@@ -1,11 +1,11 @@
 import { openApp } from "./app.ts";
 
-import type { Settings } from "@loft/domain/Settings";
+import type { GlobalSettings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
 import { flushSync } from "react-dom";
 import { expect, it } from "vite-plus/test";
 
-let everywhere: Settings = { files: { keepDays: 7 } };
+let everywhere: GlobalSettings = { files: { keepDays: 7 } };
 const app = await openApp(["Tidewatch"], (loft) => {
   loft.answer("settings.get", () => everywhere);
   loft.answer("settings.change", (change) => {

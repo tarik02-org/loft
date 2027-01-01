@@ -134,7 +134,7 @@ export function PageHead({ page, place, isSearching, project, actions }: PageHea
         </>
       )}
       <DialogPrimitive.Title className="flex-1 truncate">{isSearching ? "Search" : title}</DialogPrimitive.Title>
-      {!isSearching && hasPlaces(page, zones.length) && <PlacePicker of={place} />}
+      {project === undefined && !isSearching && hasPlaces(page, zones.length) && <PlacePicker of={place} />}
       {actions}
       <Close />
     </header>

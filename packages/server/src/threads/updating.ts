@@ -1,5 +1,6 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
-import type * as Thread from "@loft/domain/Thread";
+import type { Lasting } from "@loft/domain/Settings";
+import * as Thread from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { flow } from "effect/Function";
@@ -10,6 +11,28 @@ import { Projects } from "../projects/Projects.ts";
 import { makeModelChoice } from "./modelChoice.ts";
 import { makeOneThread } from "./oneThread.ts";
 import type { Threads } from "./Threads.ts";
+
+function temporarySettings(
+  before: Pick<Thread.Thread, "settings">,
+  change: Thread.UpdateThread,
+  now: number,
+): Lasting | null {
+  if (change.settings === null) {
+    return null;
+  }
+  const current = Thread.activeSettings(before, now);
+  const { isQuiet, ...limits } = current?.settings ?? {};
+  const kept = change.isQuiet === false && isQuiet ? limits : current?.settings;
+  const { settings = {}, lasts = 0 } = change.settings ?? {};
+  const combined = { ...kept, ...settings };
+  if (Object.keys(combined).length === 0) {
+    return null;
+  }
+
+  // A mute must not renew a raised wake limit, or the other way round.
+  const keepsSome = Object.keys(kept ?? {}).some((key) => !Object.hasOwn(settings, key));
+  return { settings: combined, until: current !== undefined && keepsSome ? current.until : now + lasts };
+}
 
 /** What a person says of a thread: how it works, what it is called, and whether they are done with it. */
 export const makeUpdate = Effect.gen(function* () {
@@ -86,10 +109,9 @@ export const makeUpdate = Effect.gen(function* () {
     if (change.level !== undefined) {
       yield* ask(store.setLevel(id, change.level, by === "person"));
     }
-    if (change.settings !== undefined) {
-      const { settings, lasts = 0 } = change.settings ?? {};
-      const now = yield* Clock.currentTimeMillis;
-      yield* ask(store.setSettings(id, settings === undefined ? null : { settings, until: now + lasts }));
+    if (change.settings !== undefined || (change.isQuiet === false && before.settings?.settings.isQuiet)) {
+      const settings = temporarySettings(before, change, yield* Clock.currentTimeMillis);
+      yield* ask(store.setSettings(id, settings));
     }
     if (title !== undefined && title !== before.title) {
       yield* setTitle(before, title);

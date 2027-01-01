@@ -221,6 +221,29 @@ it.effect("lets more wake a thread for as long as it says so itself, and no long
   }),
 );
 
+it.effect("keeps a temporary mute and a raised wake limit until the same time, whichever came first", () =>
+  Effect.gen(function* () {
+    const { server, one, two } = yield* neighbours(often(1));
+    const { update } = server.threads;
+    const mute = { settings: { settings: { isQuiet: true }, lasts: HOUR } };
+    const raise = { settings: { settings: often(10), lasts: HOUR } };
+
+    yield* update(one, mute);
+    yield* update(two, raise);
+    yield* TestClock.adjust("10 minutes");
+    const both = { settings: { ...often(10), isQuiet: true }, until: HOUR };
+    expect((yield* update(one, raise)).settings).toEqual(both);
+    expect((yield* update(two, mute)).settings).toEqual(both);
+
+    const unmuted = yield* update(one, { isQuiet: false });
+    expect(unmuted.settings).toEqual({ settings: often(10), until: HOUR });
+    yield* TestClock.adjust("50 minutes");
+    expect((yield* update(two, raise)).settings).toEqual({ settings: often(10), until: 2 * HOUR });
+    expect((yield* update(one, mute)).settings).toEqual({ settings: { isQuiet: true }, until: 2 * HOUR });
+    expect((yield* update(one, { isQuiet: false })).settings).toBeUndefined();
+  }),
+);
+
 it.effect("tells what a program outside has a hand in apart from the rest, in a turn after it", () =>
   Effect.gen(function* () {
     const { here, projectId, server, one, two } = yield* neighbours(often(1));

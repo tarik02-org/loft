@@ -89,6 +89,37 @@ it("has a check in the menu of a project that is not to settle by itself, and ta
   ]);
 });
 
+it("offers a temporary mute alongside Mute, and lets the person end it early", async () => {
+  await app.open("charts");
+  const row = () => app.besides("Settle tides");
+  const menu = () =>
+    row()?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+  const updates = () => app.server.asked("threads.update").filter(({ threadId }) => threadId === "tides");
+  await app.until("the sidebar", () => row() !== undefined);
+  const before = updates().length;
+
+  menu();
+  await app.button("Mute");
+  await app.press("Mute for an hour");
+  await app.until("the mute", () => updates().length > before);
+  expect(updates().at(-1)).toEqual({ threadId: "tides", settings: { settings: { isQuiet: true }, lasts: 3_600_000 } });
+
+  app.know("tides", { settings: { settings: { isQuiet: true }, until: Date.now() + 3_600_000 } });
+  await app.until("the entry to unmute", () => {
+    if (document.querySelector("[role=menu]") === null) {
+      menu();
+    }
+    if ([...document.querySelectorAll("[role=menuitem]")].some((one) => one.textContent.startsWith("Unmute"))) {
+      return true;
+    }
+    app.key("Escape");
+    return false;
+  });
+  await app.touch("Unmute");
+  await app.until("the end of the mute", () => updates().length > before + 1);
+  expect(updates().at(-1)).toEqual({ threadId: "tides", isQuiet: false });
+});
+
 const rowOf = (name: string) =>
   [...document.querySelectorAll<HTMLElement>("nav[aria-label=Projects] a")].find(({ textContent }) =>
     textContent.includes(name),

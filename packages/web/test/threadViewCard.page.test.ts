@@ -91,3 +91,24 @@ it("saves while active from the card", async () => {
   await app.button("Expand content of commands: while active");
   expect(settings.view).toEqual({ ...EACH, "content.commands": "active" });
 });
+
+it("uses a project's view for its steps without changing the global view", async () => {
+  const id = encodeURIComponent("project of tides");
+  window.history.pushState(null, "", `/threads/tides?projectSettings=${id}&projectPage=view`);
+  await app.press("Calm");
+  await app.until("the saved view", () => app.server.asked("projects.configure").length === 1);
+  await app.press("Close settings");
+  await app.until("the folded project view", () => app.count("cat tides.txt") === 0);
+  await app.sees("At noon.");
+  window.history.pushState(null, "", `/threads/tides?projectSettings=${id}&projectPage=view`);
+  await app.press("Full");
+  await app.press("Close settings");
+  await app.sees("cat tides.txt");
+  await choose("cat tides.txt", "View…");
+  await app.press("Reset");
+  await app.until(
+    "resetting the project view",
+    () => app.server.asked("projects.configure").at(-1)?.settings.view === null,
+  );
+  expect(settings.view).toEqual(EACH);
+});

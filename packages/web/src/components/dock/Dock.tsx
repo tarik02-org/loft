@@ -17,7 +17,7 @@ import { allEnvironmentIds } from "@loft/client/equipment/ofThread";
 import { useEnvironments, useOfThreads, useProjects } from "@loft/client/queries/lists";
 import { connection, useIsAway } from "@loft/client/connection/connection";
 import { showFolders } from "@loft/client/queries/lastLists";
-import { knownNow } from "@loft/client/queries/together";
+import { knownNow, useSettingsFor } from "@loft/client/queries/together";
 import { useSavedLayout } from "@loft/client/queries/projects";
 import { useOpenShell } from "@loft/client/queries/terminals";
 import { useFork } from "@loft/plugin/client/effects";
@@ -230,6 +230,11 @@ function ArrangedDock({
   const projects = useProjects();
   const environmentIds = useOfThreads((threads) => allEnvironmentIds(alone, { threads, projects, environments }));
   const project = { ...alone, environmentIds };
+  const { panels } = useSettingsFor(project);
+  const preferences = useRef(panels);
+  useLayoutEffect(() => {
+    preferences.current = panels;
+  }, [panels]);
   const [dock, setDock] = useState<Arrangement>();
   const [isSeen, setIsSeen] = useState(false);
   useLayoutEffect(() => {
@@ -349,7 +354,7 @@ function ArrangedDock({
               // It follows some frames late, and the text sways while the sidebar opens.
               disableAutoResizing
               onReady={({ api }) => {
-                const made = makeArrangement(api);
+                const made = makeArrangement(api, () => preferences.current?.value ?? {});
                 restore(made, layout);
                 closeMoved(made, project.id, knownNow().threads);
                 setDock(made);

@@ -18,6 +18,7 @@ import { Tools } from "@loft/plugin/server/Tools";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, layer } from "@effect/vitest";
 
@@ -25,6 +26,7 @@ import { Catalog } from "../src/catalog/Catalog.ts";
 import { Equipment } from "../src/equipment/Equipment.ts";
 import { makeKeychain } from "../src/keychain/keychain.ts";
 import { McpRegistry } from "../src/mcp/McpRegistry.ts";
+import { Plugins } from "../src/plugins/Plugins.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Skills } from "../src/skills/Skills.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -131,6 +133,32 @@ const standings = Effect.fnUntraced(function* ({
 });
 
 layer(LoftTest({ plugins: [radioPlugin] }), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("can turn a plugin off for agents even where they have its equipment", () =>
+    Effect.gen(function* () {
+      const plugins = yield* Plugins;
+      const catalog = yield* Catalog;
+      const projects = yield* Projects;
+      const { id: zoneId } = yield* zone;
+      const ref = yield* radio("deck", [zoneId]);
+      const parent = yield* projectIn(zoneId, { equipment: { [ref]: "on" } });
+      const child = yield* projects.make({ parentId: parent.id, name: "Deck", settings: {} });
+      const one = yield* thread([], child.id);
+      const available = Effect.map(plugins.offers(one), (all) => all.some(({ plugin }) => plugin === RADIO));
+      const infos = yield* Stream.runHead(plugins.infos).pipe(Effect.flatMap(Effect.fromOption));
+      expect(infos.find(({ id }) => id === RADIO)?.isByPlace).toBe(true);
+      expect(yield* available).toBe(true);
+
+      yield* catalog.updateZone(zoneId, { settings: { plugins: { radio: false } } });
+      expect(yield* available).toBe(false);
+      yield* projects.configure(parent.id, { plugins: { radio: true } });
+      expect(yield* available).toBe(true);
+      yield* projects.configure(child.id, { plugins: { radio: false } });
+      expect(yield* available).toBe(false);
+      yield* projects.configure(child.id, { plugins: { radio: null } });
+      expect(yield* available).toBe(true);
+    }),
+  );
+
   it.effect("has an agent take what is on demand, and use its tools in the same turn", () =>
     Effect.gen(function* () {
       const { id: zoneId } = yield* zone;

@@ -7,14 +7,14 @@ import { LevelId } from "./LevelId.ts";
 import { made } from "./newId.ts";
 import { NotFound, Rejected } from "./error.ts";
 import { Policy, PolicyId, SavePolicy } from "./Policy.ts";
-import { Settings } from "./Settings.ts";
-import { SettingsChange } from "./SettingsChange.ts";
+import { GlobalSettings } from "./Settings.ts";
+import { GlobalSettingsChange } from "./SettingsChange.ts";
 import { SayOfTools, ToolWords } from "./ToolWords.ts";
 
 const GeneralRpcs = RpcGroup.make(
-  Rpc.make("get", { success: Settings }),
+  Rpc.make("get", { success: GlobalSettings }),
   /** Changes what is said for everywhere. */
-  Rpc.make("change", { payload: SettingsChange }),
+  Rpc.make("change", { payload: GlobalSettingsChange }),
   /** Of Loft itself; `dev` unless it was built as a release or a nightly. */
 ).prefix("settings.");
 
