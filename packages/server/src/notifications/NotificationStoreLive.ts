@@ -219,7 +219,7 @@ export const makeNotificationStore = Effect.fn("makeNotificationStore")(function
       ),
     standing: fittingTold(toldRows(sql`NOT n.is_over`)),
 
-    queue: Effect.fn("NotificationStore.queue")(function* ({ tag, toldId, isQuiet, kind }) {
+    queue: Effect.fn("NotificationStore.queue")(function* ({ tag, toldId, isQuiet, kind, channels: active = "all" }) {
       yield* sql`
         INSERT INTO push_sends (device_id, tag, told_id, is_quiet, next_at)
         SELECT id, ${tag}, ${toldId}, ${isQuiet}, ${databaseTime} FROM push_devices
@@ -229,7 +229,8 @@ export const makeNotificationStore = Effect.fn("makeNotificationStore")(function
       // A server that has it is let finish: only then is it known by what the next one finds the message.
       yield* sql`
         INSERT INTO channel_sends (channel, tag, told_id, is_quiet, next_at)
-        SELECT id, ${tag}, ${toldId}, ${isQuiet}, ${databaseTime} FROM notification_channels WHERE tells IN ('all', ${kind})
+        SELECT id, ${tag}, ${toldId}, ${isQuiet}, ${databaseTime} FROM notification_channels
+        WHERE tells IN ('all', ${kind}) AND ${active === "all" ? sql`true` : sql`id = ANY(${[...active]}::text[])`}
         ON CONFLICT (channel, tag) DO UPDATE SET told_id = EXCLUDED.told_id, is_quiet = EXCLUDED.is_quiet,
           tries = 0, next_at = EXCLUDED.next_at
       `;

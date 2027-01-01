@@ -40,7 +40,7 @@ export function offeredBy({ models, profiles }: Offered, settings: Settings.Reso
   const allowed = allowedIn(settings, models);
   return {
     models: allowed,
-    profiles: profilesWith(allowed, profiles),
+    profiles: profilesWith(settings, allowed, profiles),
     settings,
   };
 }

@@ -62,6 +62,8 @@ import ProfileTargets from "./migrations/0035_ProfileTargets.ts";
 import InboxInstructions from "./migrations/0036_InboxInstructions.ts";
 import TurnFiles from "./migrations/0037_TurnFiles.ts";
 import SettingsPresets from "./migrations/0038_SettingsPresets.ts";
+import ProfilePlaces from "./migrations/0039_ProfilePlaces.ts";
+import SkillPlaces from "./migrations/0040_SkillPlaces.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -102,13 +104,15 @@ export const migrations = {
   "0036_InboxInstructions": InboxInstructions,
   "0037_TurnFiles": TurnFiles,
   "0038_SettingsPresets": SettingsPresets,
+  "0039_ProfilePlaces": ProfilePlaces,
+  "0040_SkillPlaces": SkillPlaces,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */
 const TABLE = "effect_sql_migrations";
 
 /** Those that do not only add. No server of a version before one of them can work beside one that has it. */
-const TAKING_AWAY: ReadonlyArray<string> = ["0029_OldAppearance", "0030_MachineFromTemplate"];
+const TAKING_AWAY: ReadonlyArray<string> = ["0029_OldAppearance", "0030_MachineFromTemplate", "0039_ProfilePlaces"];
 
 /** How many servers listen to a channel of this database. */
 const listeningTo = Effect.fnUntraced(function* (channel: string) {

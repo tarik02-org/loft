@@ -1,6 +1,7 @@
 import type { SessionId } from "@loft/domain/Auth";
 import { DeviceId, MANY } from "@loft/domain/Notification";
 import type { ChannelId } from "@loft/domain/Notification";
+import { usesChannel } from "@loft/domain/NotificationChoice";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -259,10 +260,10 @@ export const notificationStoreTest = ({ threads, sessions, notices, sends }: Not
         }),
       standing: Effect.sync(standing),
 
-      queue: ({ tag, toldId, isQuiet, kind }) =>
+      queue: ({ tag, toldId, isQuiet, kind, channels: active = "all" }) =>
         Effect.map(now, (at) => {
           for (const { id: channel, tells } of channels.values()) {
-            if (tells === "all" || tells === kind) {
+            if (usesChannel(active, channel) && (tells === "all" || tells === kind)) {
               const { mark = null, busyUntil } = channelSends.get(keyOf({ channel, tag })) ?? {};
               const send = { channel, tag, toldId, isQuiet, mark, tries: 0, nextAt: at, busyUntil };
               channelSends.set(keyOf(send), send);

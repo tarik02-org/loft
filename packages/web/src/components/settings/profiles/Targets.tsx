@@ -10,6 +10,7 @@ import { BoxIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
+import { useScopeLabel } from "#/components/settings/EntityScopeField.tsx";
 import { OrderRow } from "#/components/settings/agents/OrderRow.tsx";
 
 interface Target {
@@ -84,11 +85,13 @@ export function Targets({
   onStrategy,
 }: TargetsProps) {
   const engineName = useEngineNames();
+  const scopeLabel = useScopeLabel();
   const all = new Map<string, Target>();
 
-  for (const { id, name, model, engine } of profiles) {
+  for (const profile of profiles) {
+    const { id, name, model, engine } = profile;
     const value = { profile: id };
-    all.set(keyOf(value), { value, name, detail: `${model} · ${engineName(engine)}` });
+    all.set(keyOf(value), { value, name, detail: `${scopeLabel(profile)} · ${model} · ${engineName(engine)}` });
   }
   for (const { id, name } of models) {
     all.set(keyOf(id), { value: id, name, detail: id });

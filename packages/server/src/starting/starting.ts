@@ -96,7 +96,7 @@ export const makeStarting = Effect.gen(function* () {
       settings,
       models,
       engines: yield* engines.list,
-      profiles: profilesWith(models, yield* profiles.list),
+      profiles: profilesWith(settings, models, yield* profiles.list),
       // Once a person writes there, nothing else holds what was started.
       levels: choosable(yield* catalog.levels).filter((level) => held.every((one) => isWithin(level, one))),
     };

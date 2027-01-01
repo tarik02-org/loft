@@ -1,3 +1,4 @@
+import { availableIn } from "@loft/domain/EntityScope";
 import type { MovePreview } from "@loft/domain/ProjectMove";
 import { changedBy, factsOf } from "@loft/domain/ProjectMove";
 import { policiesAt } from "@loft/domain/Policy";
@@ -35,12 +36,13 @@ export const previewMove = Effect.fn("previewMove")(function* (
     ),
   );
   const policies = yield* catalog.policies;
-  const holding = (zoneId: typeof to, line: ReadonlyArray<Project.Project>) =>
-    policiesAt(policies, { zoneId, projectIds: line.map((project) => project.id) }).flat();
-  const [had, has] = [
-    factsOf(settings, instances, holding(own.zoneId, [...parents, own])),
-    factsOf(after, instances, holding(to, [...next, own])),
-  ];
+  const facts = (zoneId: typeof to, resolved: Settings.Resolved) =>
+    factsOf(
+      resolved,
+      instances.filter((instance) => availableIn(instance, zoneId, resolved.projectIds)),
+      policiesAt(policies, { zoneId, projectIds: resolved.projectIds }).flat(),
+    );
+  const [had, has] = [facts(own.zoneId, settings), facts(to, after)];
   const inside = insideOf(yield* projects.list, id).map((project) => project.id);
   const all = yield* (yield* PluginRegistry).belongings.of([
     ...[...parents, ...next].map((project) => project.id),

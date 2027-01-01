@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { ENV, InstanceRef, kindOf, Level, levelOf, standingOf } from "./Equipment.ts";
 import type { EquipmentWord, Standing, Standpoint } from "./Equipment.ts";
 import { PluginId } from "./Plugin.ts";
+import { ProjectId } from "./ProjectId.ts";
 import { usesPlugin } from "./Settings.ts";
 import type { Resolved, Source } from "./Settings.ts";
 import { SettingsPlace } from "./SettingsPlace.ts";
@@ -20,6 +21,7 @@ export const Instance = Schema.Struct({
   /** The same for people, where that is worded for agents. */
   shownAs: Schema.optionalKey(Schema.String),
   zones: Zones,
+  projectId: Schema.optionalKey(ProjectId),
   /** Why it does not work now, as far as that is known. */
   problem: Schema.NullOr(Schema.String),
   /**
@@ -60,7 +62,7 @@ export interface Placed {
 export interface View {
   readonly zoneId: Standpoint["zoneId"];
   readonly words: ReadonlyArray<EquipmentWord>;
-  readonly settings: Pick<Resolved, "equipment" | "plugins">;
+  readonly settings: Pick<Resolved, "equipment" | "plugins" | "projectIds">;
   /** Refs of the environments that are attached there. Settings bring those only into new projects. */
   readonly attached: ReadonlySet<string>;
 }
@@ -99,22 +101,17 @@ export const levelIn = (
 /** How an instance is for a project, and which place said its level. */
 export function standingIn(
   { zoneId, words, settings, attached }: View,
-  {
-    ref,
-    zones,
-    usual,
-    group,
-    isTemporary,
-    isTurnedOff,
-  }: Pick<Instance, "ref" | "zones" | "usual" | "group" | "isTemporary" | "isTurnedOff">,
+  instance: Pick<Instance, "ref" | "zones" | "projectId" | "usual" | "group" | "isTemporary" | "isTurnedOff">,
 ): { readonly standing: Standing; readonly level: Level; readonly source: Source | undefined } {
-  const { level, source } = levelIn(settings, { ref, usual, ...(group === undefined ? {} : { group }) });
+  const { ref, isTemporary, isTurnedOff } = instance;
+  const { projectIds } = settings;
+  const { level, source } = levelIn(settings, instance);
   const word = words.find((one) => one.ref === ref);
   const said = { level, source };
   if (kindOf(ref) !== ENV) {
     return isTurnedOff === true
       ? { ...said, standing: "outside" }
-      : { ...said, standing: standingOf({ zoneId, word, level }, zones) };
+      : { ...said, standing: standingOf({ zoneId, projectIds, word, level }, instance) };
   }
   if (attached.has(ref)) {
     return { ...said, standing: "here" };
@@ -124,6 +121,6 @@ export function standingIn(
   }
   // Whatever was said when it was attached, it is not now.
   const away = word?.isHere === false ? word : undefined;
-  const standing = standingOf({ zoneId, word: away, level: level === "on" ? "demand" : level }, zones);
+  const standing = standingOf({ zoneId, projectIds, word: away, level: level === "on" ? "demand" : level }, instance);
   return { ...said, standing };
 }

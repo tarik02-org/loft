@@ -6,7 +6,7 @@ import type { Profile, ProfileId } from "@loft/domain/Profile";
 import { isProviderFailure } from "@loft/domain/ProviderHealth";
 import type * as Thread from "@loft/domain/Thread";
 import { failoverAt, MESSAGE_KINDS } from "@loft/domain/Thread";
-import { hindranceOf, namedRoutes } from "@loft/domain/whoRuns";
+import { hindranceOf, namedRoutes, profileIn } from "@loft/domain/whoRuns";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -106,7 +106,7 @@ export const makeFallingBack = Effect.gen(function* () {
     const { settings } = known;
     const running = choice.engine ?? (yield* engines.offering(settings, choice.model));
     const eligible = yield* eligibility(known, { model: choice.model, engine: running ?? null });
-    const all = yield* profiles.list;
+    const all = (yield* profiles.list).filter((one) => profileIn(settings, one));
     const own = insteadOf?.choice ?? choice;
     const order = yield* orderFrom(own, known, all);
     const start = insteadOf === null ? 0 : order.findIndex((one) => isSame(one, choice)) + 1;

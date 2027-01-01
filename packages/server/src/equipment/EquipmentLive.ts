@@ -36,10 +36,11 @@ export const makeEquipment = Effect.fn("makeEquipment")(function* () {
   });
 
   const broughtBy = Effect.fnUntraced(function* (ref: InstanceRef) {
-    const { zones, place } = yield* find(ref);
+    const instance = yield* find(ref);
+    const { place } = instance;
     return kindOf(ref) === ENV
       ? { environmentIds: place.row === null ? [] : [EnvironmentId.make(place.row)] }
-      : { instances: [{ ref, zones }] };
+      : { instances: [instance] };
   });
 
   const of = Effect.fn("Equipment.of")(function* (id: ProjectId, whose?: Whose) {

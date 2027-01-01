@@ -7,6 +7,7 @@ import { ProjectId } from "@loft/domain/Project";
 import { ThreadSettings } from "@loft/domain/Settings";
 import { ThreadId, OlderInProject, PendingFailover } from "@loft/domain/Thread";
 import { addUsed } from "@loft/domain/Usage";
+import { namedIn } from "@loft/domain/Zones";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -451,7 +452,21 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     followProfile: Effect.fn("ThreadStore.followProfile")(function* (
       id,
       { model, engine, effort, speed = "normal", setup },
+      { projectId, zones },
     ) {
+      if (projectId !== undefined) {
+        yield* sql`
+          WITH RECURSIVE inside AS (
+            SELECT ${projectId}::uuid AS id UNION ALL SELECT p.id FROM projects p JOIN inside ON p.parent_id = inside.id
+          ) UPDATE threads SET profile_id = NULL WHERE profile_id = ${uuid(id)} AND project_id NOT IN (SELECT id FROM inside)
+        `;
+      } else if (zones !== undefined) {
+        yield* sql`
+          UPDATE threads t SET profile_id = NULL FROM projects p
+          WHERE t.profile_id = ${uuid(id)} AND t.project_id = p.id
+            AND (p.zone_id = ANY(${uuids(namedIn(zones))}::text[]::uuid[])) = ${zones._tag === "All"}
+        `;
+      }
       yield* sql`
         UPDATE threads SET engine = ${engine}, model = ${model}, effort = ${effort}, speed = ${speed}, context = NULL, cache = NULL,
           setup = ${yield* setupColumn(sql, setup)},

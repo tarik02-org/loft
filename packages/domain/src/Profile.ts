@@ -1,6 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { EntityScope } from "./EntityScope.ts";
 import { EngineId } from "./Engine.ts";
 import { wholeIn } from "./limits.ts";
 import { Effort, Speed, ModelId, roomOf } from "./Model.ts";
@@ -75,6 +76,7 @@ export const Strategy = Schema.Literals(["failover", "balance"]);
 export const Targets = Schema.Array(Chosen);
 
 const said = {
+  ...EntityScope.fields,
   name: Schema.NonEmptyString,
   /** What it is for, in a line: an agent that starts another one chooses by it. */
   purpose: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(LONGEST_PURPOSE))),

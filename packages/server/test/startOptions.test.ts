@@ -99,6 +99,8 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       }));
       yield* profile({ model: model("small"), name: `Quick ${word}`, purpose: "Small things, cheap" });
       yield* profile({ model: model("large"), name: `Slow ${word}` });
+      const other = yield* projectIn(null);
+      yield* profile({ model: model("small"), name: `Private ${word}`, projectId: other.id });
       const { text } = yield* ask("start_options", {});
       expect(text).toContain("This thread: demo/echo");
       expect(text).toMatch(new RegExp(`Usual for subagents: .*${word}-small`));
@@ -106,6 +108,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(text).toMatch(new RegExp(`- .*${word}-small: Pi`));
       expect(text).not.toContain(`${word}-large`);
       expect(text).not.toContain(`Slow ${word}`);
+      expect(text).not.toContain(`Private ${word}`);
       expect(text).toContain("5 subagents");
       expect(text).toContain("Levels: Read only, Ask first, Colleague, Standard\n");
       expect(yield* startedBy(asker.id)).toEqual([]);

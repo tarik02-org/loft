@@ -1,4 +1,5 @@
 import { credentialRefOf } from "@loft/domain/Credential";
+import { NO_ZONE, ALL_ZONES } from "@loft/domain/Zones";
 import { PluginId } from "@loft/domain/Plugin";
 import { SkillName } from "@loft/domain/Skill";
 import type { SkillSource } from "@loft/domain/Skill";
@@ -45,6 +46,18 @@ export const skillStoreContract = <E>(where: Layer.Layer<SkillStore, E>) => {
         newer: all.filter(({ isNewer }) => isNewer).map(({ path }) => path),
       };
     });
+
+    it.effect("keeps availability separate from the version and files", () =>
+      Effect.gen(function* () {
+        const store = yield* SkillStore;
+        const name = newName();
+        yield* store.add(name, OWN, versionOf(name, { "SKILL.md": "one" }));
+        expect((yield* store.get(name))?.zones).toEqual(ALL_ZONES);
+        yield* store.setScope(name, { zones: NO_ZONE });
+        yield* store.change(name, versionOf(`${name}+`, { "SKILL.md": "two" }));
+        expect((yield* store.list).find((one) => one.name === name)?.zones).toEqual(NO_ZONE);
+      }),
+    );
 
     it.effect("has one for a name, with its files by their paths", () =>
       Effect.gen(function* () {
@@ -182,6 +195,7 @@ export const skillStoreContract = <E>(where: Layer.Layer<SkillStore, E>) => {
         const plugin = PluginId.make("harbour");
         yield* store.bring(name, versionOf("first", { "SKILL.md": "one", "goes.md": "x" }));
         const first = yield* there(name);
+        yield* store.setScope(name, { zones: NO_ZONE });
         yield* store.bring(name, versionOf("second", { "SKILL.md": "two" }), plugin);
         const second = yield* there(name);
         yield* store.add(own, OWN, versionOf("mine", { "SKILL.md": "mine" }));
@@ -189,6 +203,7 @@ export const skillStoreContract = <E>(where: Layer.Layer<SkillStore, E>) => {
         expect(first.skill).toMatchObject({ source: { _tag: "BuiltIn" }, current: { digest: "first" } });
         expect(first.skill.source).not.toHaveProperty("plugin");
         expect(second.skill).toMatchObject({ source: { _tag: "BuiltIn", plugin }, current: { digest: "second" } });
+        expect(second.skill.zones).toEqual(NO_ZONE);
         expect(second.current).toEqual(["SKILL.md"]);
         expect((yield* there(own)).skill).toMatchObject({ source: OWN, current: { digest: "mine" } });
       }),

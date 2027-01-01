@@ -1,3 +1,4 @@
+import type { EntityScope } from "@loft/domain/EntityScope";
 import type { PluginId } from "@loft/domain/Plugin";
 import type { McpServerName } from "@loft/domain/McpServer";
 import type { NotFound, Rejected } from "@loft/domain/error";
@@ -38,6 +39,7 @@ export class Skills extends Context.Service<
     readonly list: Effect.Effect<ReadonlyArray<Skill.Skill>>;
     /** Those that are looked for with a credential, also broken ones. */
     readonly credentialUsers: Effect.Effect<ReadonlyArray<Omit<CredentialUser, "zones">>>;
+    readonly setScope: (name: Skill.SkillName, scope: EntityScope) => Effect.Effect<void, NotFound | Rejected>;
     readonly files: (name: Skill.SkillName) => Effect.Effect<Skill.SkillFiles, NotFound>;
     /** What a file has in it, by its digest: of a skill, or of what was found and is still offered. */
     readonly content: (digest: string, offer?: Skill.OfferId) => Effect.Effect<Uint8Array, NotFound>;

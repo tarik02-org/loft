@@ -382,6 +382,23 @@ export const notificationStoreContract = <E>(where: Layer.Layer<NotificationStor
       }),
     );
 
+    it.effect("queues only selected channels without excluding browsers", () =>
+      Effect.gen(function* () {
+        const store = yield* NotificationStore;
+        yield* alone;
+        yield* channelAlone();
+        const other = ChannelId.make("other");
+        yield* store.setChannel(other, "all");
+        const tag = yield* rested;
+        const toldId = yield* store.tell(tag, NEWS, TOLD);
+        yield* store.queue({ tag, toldId, isQuiet: false, kind: NEWS.kind, channels: [TIDE] });
+        const { sends, channelSends } = yield* store.all;
+        yield* store.setChannel(other, null);
+        expect(sends).toMatchObject([{ tag }]);
+        expect(channelSends).toMatchObject([{ channel: TIDE, tag }]);
+      }),
+    );
+
     it.effect("tells a channel what it is to tell, and has it taken back once that is over", () =>
       Effect.gen(function* () {
         const store = yield* NotificationStore;

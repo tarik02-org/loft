@@ -9,7 +9,7 @@ import {
 import { TRIAL } from "@loft/domain/Notification";
 import type { Channel, ChannelId, ChannelTells, Device } from "@loft/domain/Notification";
 import type { NotificationChoice } from "@loft/domain/NotificationChoice";
-import { withSaid } from "@loft/domain/SettingsChange";
+import { changedBy, withSaid } from "@loft/domain/SettingsChange";
 import { pluginPageId } from "@loft/domain/SettingsPlace";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
@@ -17,11 +17,12 @@ import type { SettingsThingsProps } from "@loft/plugin/web/SettingsPage";
 import { Button } from "@loft/ui/button";
 import { Problem, State } from "@loft/ui/notes";
 import { fromOrReset, OpenSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
-import { Select } from "@loft/ui/select";
+import { Select, SelectSeveral } from "@loft/ui/select";
 import { Switch } from "@loft/ui/switch";
 import { showToast } from "@loft/ui/toasts";
 import { useNow } from "@loft/ui/useNow";
 import * as Elapsed from "@loft/utils/Elapsed";
+import * as Plural from "@loft/utils/Plural";
 import { BellIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -38,7 +39,13 @@ import { useAddThisBrowser, usePushHere, useRemoveDevice, useTurnApp } from "#/q
 
 const PARTS = settingsParts({
   devices: { title: "Devices", words: "push browser phone desktop turn on allow" },
-  channels: { title: "Channels", words: "other ways telegram slack ntfy plugin chat" },
+  channels: { title: "Channel setup", words: "other ways telegram slack ntfy plugin chat" },
+  delivery: { title: "Channels" },
+  active: {
+    title: "Active channels",
+    description: "Only channels turned on in Everywhere can send notifications.",
+    words: "telegram slack ntfy chat",
+  },
   when: { title: "When" },
   asks: {
     title: "An agent needs you",
@@ -89,7 +96,7 @@ function Notifications() {
         <Channels />
       </OnlyEverywhere>
       <NotificationChoices />
-      <SameInAllZones what="Devices and channels" />
+      <SameInAllZones what="Devices and channel setup" />
     </>
   );
 }
@@ -327,6 +334,46 @@ function Channels() {
   );
 }
 
+const ALL = "*";
+
+function ActiveChannels() {
+  const { data: channels = NO_CHANNELS, error } = useChannels();
+  const { settings, local, inherited, change, kind } = usePlaceSettings();
+  const above = inherited.notificationChannels;
+  const chosen = settings.notificationChannels ?? above?.value ?? "all";
+  const options = new Map(channels.map(({ id, title, tells }) => [id, tells === null ? `${title} (off)` : title]));
+  if (chosen !== "all") {
+    for (const id of chosen) {
+      if (!options.has(id)) {
+        options.set(id, `${id} (unavailable)`);
+      }
+    }
+  }
+
+  const say = (notificationChannels: typeof chosen | null) => change(changedBy(settings, { notificationChannels }));
+  return (
+    <>
+      <SettingsRow
+        {...PARTS.active}
+        {...fromOrReset(local.notificationChannels, above?.source, () => say(null))}
+        control={
+          <SelectSeveral<ChannelId | typeof ALL>
+            aria-label={PARTS.active.title}
+            none="No channels"
+            countOf={(count) => Plural.count(count, "channel")}
+            options={[[ALL, "All channels"], ...options]}
+            value={chosen === "all" ? [ALL] : chosen}
+            onChange={(ids) =>
+              say(chosen !== "all" && ids.includes(ALL) ? "all" : ids.filter((id): id is ChannelId => id !== ALL))
+            }
+          />
+        }
+      />
+      {kind !== "global" && <Problem error={error} />}
+    </>
+  );
+}
+
 export function NotificationChoices() {
   const { settings, local, inherited, change, problem } = usePlaceSettings();
   const openSource = useOpenSource("notifications");
@@ -355,6 +402,9 @@ export function NotificationChoices() {
 
   return (
     <OpenSource value={openSource}>
+      <SettingsSection {...PARTS.delivery}>
+        <ActiveChannels />
+      </SettingsSection>
       <SettingsSection {...PARTS.when}>{WHEN.map(row)}</SettingsSection>
       <SettingsSection {...PARTS.shown}>{row("names")}</SettingsSection>
       <Problem error={problem} />

@@ -1,6 +1,7 @@
 // @module-tag database
 import { CallId } from "@loft/domain/CallId";
 import { ModelId } from "@loft/domain/Model";
+import { onlyIn } from "@loft/domain/Zones";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
@@ -22,6 +23,53 @@ const choices = (items: ReadonlyArray<Thread.Item>) =>
 
 // What threads make of a profile. The service itself is in `profiles.test.ts`.
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("limits profiles and their names to the zones and project trees in which they are offered", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog;
+      const profiles = yield* Profiles;
+      const home = yield* catalog.createZone({ name: "Home models", settings: {} });
+      const work = yield* catalog.createZone({ name: "Work models", settings: {} });
+      const parent = yield* projectIn(home.id);
+      const child = yield* projectIn(null, { parentId: parent.id });
+      const other = yield* projectIn(home.id);
+      const model = ModelId.make("demo/echo");
+      const local = yield* profile({ name: "Local", model, projectId: parent.id });
+      const here = { profile: local.id };
+      const elsewhere = { projectId: other.id };
+      const refused = yield* Effect.flip(startWith(here, "hello", elsewhere));
+      expect(refused).toMatchObject({ _tag: "NotFound" });
+      const started = yield* startWith(here, "hello", { projectId: child.id });
+      expect(started.profile?.id).toBe(local.id);
+
+      yield* profile({ name: "local", model, ...elsewhere });
+      const away = yield* profile({ name: "LOCAL", model, zones: onlyIn(work.id) });
+      expect(away.zones).toEqual(onlyIn(work.id));
+      const both = { ...away, zones: onlyIn(home.id, work.id) };
+      expect(yield* Effect.flip(profiles.update(away.id, both))).toMatchObject({ reason: "NameTaken" });
+      expect(yield* Effect.flip(profile({ name: "local", model, projectId: child.id }))).toMatchObject({
+        reason: "NameTaken",
+      });
+      expect(yield* Effect.flip(profile({ name: "local", model, zones: onlyIn(work.id) }))).toMatchObject({
+        reason: "NameTaken",
+      });
+      expect(yield* Effect.flip(profile({ name: "LOCAL", model }))).toMatchObject({ reason: "NameTaken" });
+      expect((yield* profiles.list).find(({ id }) => id === away.id)?.zones).toEqual(onlyIn(work.id));
+    }),
+  );
+
+  it.effect("leaves threads outside a narrowed profile with the last setup they could use", () =>
+    Effect.gen(function* () {
+      const model = ModelId.make("demo/echo");
+      const { id, ...old } = yield* profile({ name: "Shared", model });
+      const one = yield* startWith({ profile: id });
+      const two = yield* startWith({ profile: id });
+      const threads = yield* Threads;
+      yield* (yield* Profiles).update(id, { ...old, name: "Private", projectId: one.projectId });
+      expect((yield* threads.get(one.id)).profile).toEqual({ id, name: "Private" });
+      expect((yield* threads.get(two.id)).profile).toEqual({ id: null, name: "Shared" });
+    }),
+  );
+
   it.effect("works with a profile as it is now, from the next message on, and the timeline says so", () =>
     Effect.gen(function* () {
       const { apis, model } = yield* provide({ "claude-one": {}, "claude-two": { window: 100_000 } });

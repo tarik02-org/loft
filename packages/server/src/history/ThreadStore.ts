@@ -2,6 +2,7 @@ import { CallId } from "@loft/domain/CallId";
 import type { Stored } from "@loft/database/Store";
 import { ModelId, Effort } from "@loft/domain/Model";
 import { EngineId, UsageByModel } from "@loft/domain/Engine";
+import type { EntityScope } from "@loft/domain/EntityScope";
 import type { HandoverChoice } from "@loft/domain/Handover";
 import { ProfileId, Setup } from "@loft/domain/Profile";
 import { ProjectId } from "@loft/domain/Project";
@@ -216,10 +217,11 @@ export class ThreadStore extends Context.Service<
     readonly standIn: (id: ThreadId, choice: ThreadChoice, insteadOf: KeptInstead) => Stored<void>;
     /** Another model does not wait for the limit of the one before, and what was chosen for a handover is over. */
     readonly choose: (id: ThreadId, choice: ThreadChoice) => Stored<void>;
-    /** Has all of a profile work as it says now. */
+    /** Threads outside the new scope keep the last setup they could use. */
     readonly followProfile: (
       id: ProfileId,
       choice: Pick<ThreadChoice, "model" | "engine" | "effort" | "speed"> & { readonly setup: Setup },
+      scope: EntityScope,
     ) => Stored<void>;
     readonly setHandover: (id: ThreadId, handover: HandoverChoice | null) => Stored<void>;
     /** Says that something happened in it, to all who look at threads. */

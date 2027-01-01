@@ -97,13 +97,20 @@ const someRows = Effect.gen(function* () {
     INSERT INTO push_devices (session_id, endpoint, p256dh, auth, user_agent, origin, created_at)
     VALUES (${session.id}, 'https://push.example/1', '', '', 'phone', 'https://loft.example', ${time})
   `;
+  yield* sql`INSERT INTO profiles (name,engine,model) VALUES ('Review','pi','provider/model')`;
+  yield* sql`INSERT INTO skills (name,source,current,updated_at) VALUES ('review','{"_tag":"Own"}','{}',${time})`;
+  yield* sql`INSERT INTO skill_files (skill,is_newer,path,executable,size,digest,content)
+    VALUES ('review',false,'SKILL.md',false,4,'digest','read')`;
   return {
     left: Effect.map(
       sql`
         SELECT (SELECT count(*)::int FROM threads WHERE id = ${threadId}) AS threads,
           (SELECT speed FROM threads WHERE id = ${threadId}) AS speed,
           (SELECT pending_failover FROM threads WHERE id = ${threadId}) AS pending,
-          (SELECT count(*)::int FROM push_devices WHERE session_id = ${session.id}::uuid) AS devices
+          (SELECT count(*)::int FROM push_devices WHERE session_id = ${session.id}::uuid) AS devices,
+          (SELECT all_zones AND project_id IS NULL FROM profiles WHERE name = 'Review') AS profile,
+          (SELECT all_zones AND project_id IS NULL FROM skills WHERE name = 'review') AS skill,
+          (SELECT convert_from(content,'UTF8') FROM skill_files WHERE skill = 'review') AS file
       `,
       ([found]) => found,
     ),
@@ -155,7 +162,15 @@ it.live("bring a database that has rows to the same tables as a new one", () =>
     ).pipe(Effect.provide(DatabaseTest));
     expect(old.before).not.toEqual(fresh);
     expect(old.tables).toEqual(fresh);
-    expect(old.left).toEqual({ threads: 1, speed: "normal", pending: null, devices: 1 });
+    expect(old.left).toEqual({
+      threads: 1,
+      speed: "normal",
+      pending: null,
+      devices: 1,
+      profile: true,
+      skill: true,
+      file: "read",
+    });
   }),
 );
 

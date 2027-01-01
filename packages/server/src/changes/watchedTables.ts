@@ -51,7 +51,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   programs: {},
   // Who is in an environment by SSH, in the memory of the process.
   visits: {},
-  profiles: { profiles: [] },
+  profiles: { profiles: [], profile_zones: [] },
   // Each change to a theme counts up the revision there.
   themes: { appearance: [] },
   // Whether a sign-in is still good is in what is sealed.
@@ -61,7 +61,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   connections: { connections: [], oauth_apps: ["sealed"], other_services: [] },
   turnedOff: { turned_off: [] },
   mcpServers: { mcp_servers: ["needed", "seen"], mcp_server_zones: [] },
-  skills: { skills: [] },
+  skills: { skills: [], skill_zones: [] },
   // Each page has an arrangement of its own from when it was opened.
   projects: {
     projects: ["layout"],

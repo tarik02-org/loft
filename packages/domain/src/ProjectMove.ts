@@ -192,6 +192,7 @@ export function factsOf(
     template: one("template", settings.template),
     repositories: each("repositories", repositoriesIn(settings)),
     notifications: UNMOVED,
+    notificationChannels: UNMOVED,
     view: UNMOVED,
     glance: UNMOVED,
     panels: UNMOVED,

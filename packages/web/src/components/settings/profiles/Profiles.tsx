@@ -7,6 +7,7 @@ import { useHandoverWays } from "@loft/client/queries/handover";
 import { useModels, useProfiles } from "@loft/client/queries/lists";
 import { useEngines, useRemoveProfile, useSaveProfile } from "@loft/client/queries/models";
 import { useSettingsFor } from "@loft/client/queries/together";
+import type { EntityScope } from "@loft/domain/EntityScope";
 import { speedFor } from "@loft/domain/Model";
 import type { CompactAt, Profile, Setup } from "@loft/domain/Profile";
 import {
@@ -34,6 +35,7 @@ import type { OwnPage } from "#/components/frame/page.ts";
 import { thingsOf } from "#/components/frame/page.ts";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { targetSummary } from "#/components/models/targetSummary.ts";
+import { EntityScopeField, useScopeLabel } from "#/components/settings/EntityScopeField.tsx";
 
 import { FormerOptions, OptionsForm } from "./OptionsForm.tsx";
 import { Targets } from "./Targets.tsx";
@@ -48,6 +50,7 @@ const compactLabel = (at: CompactAt | null): string =>
 /** Engines and models with how they work, by names. */
 function Profiles() {
   const profiles = useProfiles();
+  const scopeLabel = useScopeLabel();
   const models = useModels();
   const engines = useEngines();
   const remove = useRemoveProfile();
@@ -66,6 +69,7 @@ function Profiles() {
         const current = modelFor(models, model, engine);
         const shown = speedFor(current, speed);
         return [
+          scopeLabel(profile),
           targetSummary(profile),
           current?.name ?? `${model} (not available)`,
           ...(effort === null ? [] : [EFFORTS[effort]]),
@@ -115,8 +119,14 @@ const WAYS: ReadonlyArray<SelectOption<Way>> = [
 function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
   const engines = useEngines();
   const save = useSaveProfile();
-  // It is for all places, so what may be used and is usual is as where none says more.
-  const settings = useSettingsFor({ parentId: null });
+  const [scope, setScope] = useState<EntityScope>(() =>
+    profile?.projectId !== undefined
+      ? { projectId: profile.projectId }
+      : profile?.zones === undefined
+        ? {}
+        : { zones: profile.zones },
+  );
+  const settings = useSettingsFor({ parentId: scope.projectId ?? null });
   const offered = offeredBy({ models: useModels(), profiles: [] }, settings);
   const { models } = offered;
   const [choice, setChoice] = useState<ModelChoice | undefined>(() =>
@@ -192,6 +202,7 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
         const steps = text(form, "maxSteps");
         const purpose = text(form, "purpose");
         return save.mutateAsync({
+          ...scope,
           id: profile?.id,
           name: text(form, "name"),
           ...(purpose === "" ? {} : { purpose }),
@@ -218,6 +229,8 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
           placeholder="Hard problems, expensive"
         />
       </div>
+
+      <EntityScopeField value={scope} onChange={setScope} />
 
       <Targets
         models={models}

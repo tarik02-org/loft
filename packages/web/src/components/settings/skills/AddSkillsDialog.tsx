@@ -1,3 +1,4 @@
+import { EntityScope } from "@loft/domain/EntityScope";
 import { NEW_LOGIN, NEW_PRIVATE_KEY, NEW_TOKEN } from "@loft/plugin/client/credentialEntered";
 import { foundAt, uploadSkills, useSkillServers, useWriteSkill } from "@loft/client/queries/skills";
 import type { CredentialRef } from "@loft/domain/Credential";
@@ -19,6 +20,7 @@ import * as Schema from "effect/Schema";
 import { FileArchiveIcon, FolderIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { EntityScopeField } from "#/components/settings/EntityScopeField.tsx";
 import { RepositoryPickers } from "#/components/settings/skills/RepositoryPickers.tsx";
 import { CHOICE_DIALOG, SkillChoice } from "#/components/settings/skills/SkillChoice.tsx";
 import { packed, repositoryIn, repositoryName } from "#/components/settings/skills/skillFiles.ts";
@@ -28,6 +30,7 @@ import type { Found } from "#/components/settings/skills/useSkillChoice.ts";
 import { calledServer } from "@loft/client/connection/serverTitles";
 
 const decodeSkillName = Schema.decodeSync(SkillName);
+const isScope = Schema.is(EntityScope);
 
 type From = "repository" | "server" | "upload" | "write";
 
@@ -81,6 +84,7 @@ function Source({ kept, onFound, onClose }: SourceProps) {
   const filled = kept?.fields ?? {};
   const servers = useSkillServers();
   const write = useWriteSkill();
+  const [scope, setScope] = useState<EntityScope>(() => (isScope(kept?.chosen) ? kept.chosen : {}));
   const [from, setFrom] = useState<From>(filled["instructions"] === undefined ? "repository" : "write");
   const [address, setAddress] = useState("");
   const { url } = repositoryIn(address.trim());
@@ -133,6 +137,7 @@ function Source({ kept, onFound, onClose }: SourceProps) {
       case "write":
         return write
           .run({
+            ...scope,
             name: decodeSkillName(text(form, "name")),
             description: text(form, "description"),
             instructions: text(form, "instructions"),
@@ -155,7 +160,7 @@ function Source({ kept, onFound, onClose }: SourceProps) {
       onSaved={() => undefined}
       onSubmit={submit}
       // Where to look is typed again in a moment.
-      draft={from === "write" ? kept?.of({ words: ["name", "description", "instructions"] }) : undefined}
+      draft={from === "write" ? kept?.of({ chosen: scope, words: ["name", "description", "instructions"] }) : undefined}
     >
       <OneOf label="From" options={kinds} value={from} onChange={setFrom} />
       {from === "repository" && (
@@ -217,6 +222,7 @@ function Source({ kept, onFound, onClose }: SourceProps) {
               placeholder="Writes release notes from merged pull requests. Use it before a release."
             />
           </Labeled>
+          <EntityScopeField value={scope} onChange={setScope} />
           <Labeled label="Instructions">
             <Textarea
               name="instructions"

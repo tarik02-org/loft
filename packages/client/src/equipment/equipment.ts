@@ -1,3 +1,4 @@
+import { availableIn } from "@loft/domain/EntityScope";
 import type { Preset } from "@loft/domain/Preset";
 import { ENV, kindOf, refOf } from "@loft/domain/Equipment";
 import type { EquipmentWord, InstanceRef, Level } from "@loft/domain/Equipment";
@@ -98,10 +99,11 @@ export const saidFor = <Word extends Pick<EquipmentWord, "ref">>(
   known: Pick<Places, "equipment">,
   zoneId: Zone.ZoneId,
   words: ReadonlyArray<Word>,
+  projects: ReadonlyArray<Project.ProjectId> = [],
 ): ReadonlyArray<Word> =>
   words.filter(({ ref }) => {
     const instance = known.equipment.find((one) => one.ref === ref);
-    return instance !== undefined && isIn(instance.zones, zoneId);
+    return instance !== undefined && availableIn(instance, zoneId, projects);
   });
 
 /** The environments that a new one has in a zone. */
