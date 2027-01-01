@@ -20,6 +20,7 @@ interface Props {
 export function TurnDiff({ address, tab, shown }: Props) {
   const { files: saved, edits, missing, error } = useTurnDiff(address);
   const wanted = useWanted(wantedTurnFile, tab);
+
   const pane = useMemo(() => {
     const loaded = new Map<string, Loaded>();
     const files: Array<ChangedFile> = [];
@@ -34,6 +35,7 @@ export function TurnDiff({ address, tab, shown }: Props) {
       files.push(file);
       loaded.set(path, loadedFrom(file, patch));
     };
+
     for (const file of saved ?? []) {
       add(file, file);
     }
@@ -42,9 +44,11 @@ export function TurnDiff({ address, tab, shown }: Props) {
     }
     return { files, loaded };
   }, [saved, edits]);
+
   const { threadId, first, ordinal } = address;
   const mention = renderMention({ kind: "message", id: `${threadId}/${first}`, label: `Turn ${ordinal}` });
   const problem = missing ? "This turn is no longer here." : error?.message;
+
   return (
     <div className="flex size-full flex-col bg-background">
       <ChangesPane
@@ -54,7 +58,7 @@ export function TurnDiff({ address, tab, shown }: Props) {
         nothing="No files changed in this turn."
         problem={problem}
         wanted={
-          shown && wanted !== undefined
+          shown && wanted?.last === address.last
             ? { path: wanted.path, done: () => wantedTurnFile.done(tab, wanted) }
             : undefined
         }

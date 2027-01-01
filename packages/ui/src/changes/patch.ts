@@ -29,6 +29,13 @@ export function patchOfEdits(changes: ReadonlyArray<{ readonly before: string; r
       newOffset += last.newStart + last.newLines;
     }
   }
-  const text = formatPatch({ isGit: true, oldFileName: "a/file", newFileName: "b/file", hunks });
+  const text = formatPatch({
+    isGit: true,
+    oldHeader: undefined,
+    newHeader: undefined,
+    oldFileName: "a/file",
+    newFileName: "b/file",
+    hunks,
+  });
   return { text, isTooLong: false };
 }

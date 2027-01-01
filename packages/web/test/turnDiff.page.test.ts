@@ -22,15 +22,30 @@ it("opens a saved turn without a checkout and reveals a folded file from the sam
     { _tag: "ToolResult", callId: CallId.make("written"), name: "write", isError: false, text: "Done" },
     agent("All done."),
   ]);
+
   await app.open("tides");
   await app.sees("All done.");
   expect(app.count("2 files changed")).toBe(1);
+
   await app.press("Open diff");
   await app.press("Collapse all files");
   await app.button("Expand all files");
 
   await app.open("tides");
   app.buttonsSaying("tides.ts")[0]?.click();
+  await app.button("Collapse all files");
+
+  await app.press("Collapse all files");
+  await app.button("Expand all files");
+
+  await app.open("tides");
+  app.say("tides", "idle", [
+    calls("resumed", "write", { path: "later.txt", content: "An update" }),
+    { _tag: "ToolResult", callId: CallId.make("resumed"), name: "write", isError: false, text: "Done" },
+    agent("One more change."),
+  ]);
+  await app.sees("3 files changed");
+  app.buttonsSaying("later.txt")[0]?.click();
   await app.button("Collapse all files");
   expect(app.tabs().filter((title) => title.includes("Turn diff"))).toHaveLength(1);
 });

@@ -1,16 +1,16 @@
 import type { ThreadId, Turn } from "@loft/domain/Thread";
 import { ask } from "@loft/plugin/host/ask";
-import * as Effect from "effect/Effect";
 import { skipToken, useQuery } from "@tanstack/react-query";
+import * as Effect from "effect/Effect";
 
 import { queryClient } from "#/connection/client.ts";
 import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
 import type { TurnDiffTab } from "#/tabs/tabParams.ts";
 import { readWhole } from "#/thread/longParts.ts";
-import { changesOf } from "#/timeline/callTexts.ts";
 import { changedFiles } from "#/timeline/changedFiles.ts";
 import { callIn, shownTurn } from "#/timeline/entries.ts";
+import { reconstructed } from "#/timeline/reconstructed.ts";
 import type { ChangedFile } from "#/timeline/row.ts";
 import { surroundings } from "#/timeline/surroundings.ts";
 
@@ -18,7 +18,7 @@ type Address = typeof TurnDiffTab.Type;
 
 const key = (address: Address) => [...KEYS.turnDiff, address];
 
-export const pathOfChange = ({ at, path }: ChangedFile) => (at === undefined ? path : `${at}:/${path}`);
+export const pathOfChange = ({ at, path }: ChangedFile) => (at === undefined ? path : `${at}: ${path}`);
 
 /** A complete turn is already here when opened from its card. A restored tab reads it from history. */
 export function turnAddress(threadId: ThreadId, turn: Turn): Address {
@@ -40,15 +40,15 @@ function editsOf(threadId: ThreadId, turn: Turn) {
     edited,
     ({ file, calls }) =>
       Effect.gen(function* () {
-        const fragments = yield* Effect.forEach(calls, ({ item, content }) =>
+        const complete = yield* Effect.forEach(calls, ({ item, content }) =>
           Effect.gen(function* () {
             const index = content.index ?? 0;
             const whole = item === undefined ? undefined : yield* readWhole(threadId, item, `/toolCalls/${index}`);
             const call = whole?._tag === "Assistant" ? whole.toolCalls[index] : undefined;
-            return changesOf(call === undefined ? content : { ...content, call });
+            return call ?? content.call;
           }),
         );
-        return { file, changes: fragments.flat() };
+        return { file, changes: reconstructed(complete) };
       }),
     { concurrency: 4 },
   );

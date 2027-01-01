@@ -527,6 +527,15 @@ export function turnRows(turn: Shown, isLatest: boolean, given: View, goesOn = f
   return [...rows, ...(quiet ?? bodyRows(turn, parts, given, stopped ? "stopped" : "finished"))];
 }
 
+function changedRow(turn: Shown, hasFiles: boolean): RowOf<"changed"> | undefined {
+  if (!hasFiles) {
+    return undefined;
+  }
+  const changes = changedFiles(turn.entries, turn.files, turn.compared);
+  const files = [...changes.saved, ...changes.edited.map(({ file }) => file)];
+  return files.length === 0 ? undefined : { kind: "changed", id: RowId.changed(turn.first), first: turn.first, files };
+}
+
 function bodyRows(
   turn: Shown,
   parts: ReadonlyArray<Part>,
@@ -541,7 +550,12 @@ function bodyRows(
   // A stopped turn stays open until the next one, unless the person turned something off.
   const canHide = ({ entry, pinned, sight }: Part) => !pinned && sight?.isOff && !recent.has(entry);
   if (mode === "stopped" && !parts.some(canHide)) {
-    return [...rowsOf(parts, given, answers), { kind: "interrupted", id: RowId.stopped(turn.first) }];
+    const changed = changedRow(turn, hasFiles);
+    return [
+      ...rowsOf(parts, given, answers),
+      ...(changed === undefined ? [] : [changed]),
+      { kind: "interrupted", id: RowId.stopped(turn.first) },
+    ];
   }
 
   const live = mode === "working" ? activity(parts, lastWord) : undefined;
@@ -593,21 +607,15 @@ function bodyRows(
   if (live) {
     rows.unshift({ kind: "working", id: RowId.working(turn.first), since: turn.at, groupId: id, ...header, place });
   } else {
-    const changes = hasFiles ? changedFiles(turn.entries, turn.files, turn.compared) : undefined;
-    const files = changes === undefined ? [] : [...changes.saved, ...changes.edited.map(({ file }) => file)];
-    const nothing = files.length === 0 && (holds.length === 0 || (!isWhole && holds.length === off.size));
+    const changed = changedRow(turn, hasFiles);
+    const nothing = changed === undefined && (holds.length === 0 || (!isWhole && holds.length === off.size));
     if (nothing && !parts.some((part) => part.isWork) && !turn.isStopped && !turn.saidNothing) {
       return rows;
     }
 
-    if (files.length > 0) {
+    if (changed !== undefined) {
       const answer = rows.findLastIndex(({ kind }) => kind === "assistant");
-      rows.splice(answer === -1 ? rows.length : answer + 1, 0, {
-        kind: "changed",
-        id: RowId.changed(turn.first),
-        first: turn.first,
-        files,
-      });
+      rows.splice(answer === -1 ? rows.length : answer + 1, 0, changed);
     }
 
     const duration = Elapsed.exactly(turn.endedAt - turn.at);

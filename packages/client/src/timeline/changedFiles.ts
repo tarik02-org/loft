@@ -53,16 +53,18 @@ export function changedFiles(
     if (recorded.has(key) || roots.some((one) => PosixPath.isWithin(full, one.path))) {
       continue;
     }
-    const before = files.get(key);
+    const before = name === "write" ? undefined : files.get(key);
     const { added, removed } = countIn(content);
     const calls = before?.calls ?? [];
     calls.push({ item, content });
+    const written = calls[0]?.content.call.name === "write";
+    const total = (before?.file.added ?? 0) + added;
     files.set(key, {
       file: {
         path: before?.file.path ?? path,
         ...(at === undefined ? {} : { at }),
-        added: (before?.file.added ?? 0) + added,
-        removed: (before?.file.removed ?? 0) + removed,
+        added: written ? Math.max(0, total - removed) : total,
+        removed: written ? 0 : (before?.file.removed ?? 0) + removed,
       },
       calls,
     });

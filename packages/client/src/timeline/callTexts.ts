@@ -53,7 +53,7 @@ export interface Change {
 }
 
 /** What the call changes. Pi also takes a single edit without a list. */
-export function changesOf({ call }: Call): ReadonlyArray<Change> {
+export function changesOf({ call }: Pick<Call, "call">): ReadonlyArray<Change> {
   const { content, edits, oldText, newText } = call.arguments;
   if (typeof content === "string") {
     return [{ before: "", after: content }];

@@ -191,8 +191,9 @@ export const fileInSight = ({ api: { activePanel, panels } }: Arrangement): IDoc
 
 export function showTurnDiff(dock: Arrangement, params: typeof TurnDiffTab.Type, path?: string) {
   const id = `turnDiff:${params.threadId}:${params.first}:${params.startedAt}`;
+  dock.api.getPanel(id)?.api.updateParameters(params);
   if (path !== undefined) {
-    wantedTurnFile.want(id, { path });
+    wantedTurnFile.want(id, { path, last: params.last });
   }
   openTab(dock, { id, component: "turnDiff", params });
 }
