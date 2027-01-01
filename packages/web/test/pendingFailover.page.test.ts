@@ -70,7 +70,7 @@ it("can wait for a manual reset and still stop the thread", async () => {
 
 it("offers Continue when a failed turn is idle after Stop thread", async () => {
   const id = "stopped";
-  app.say(id, "failed", [user("Check the logs")]);
+  app.say(id, "failed", [user("Check the logs"), { _tag: "Failure", text: "No credit left" }]);
   await app.open(id);
   const setState = (state: "running" | "idle") =>
     app.server.tell("threads.events", [{ _tag: "State", state, waiting: [] }], ({ threadId }) => threadId === id);
@@ -80,6 +80,11 @@ it("offers Continue when a failed turn is idle after Stop thread", async () => {
   setState("idle");
   await app.until("the turn to end", () => !stop.isConnected || stop.getAttribute("aria-label") !== "Stop");
   expect(document.querySelector('button[aria-label="Continue"]')).not.toBeNull();
+  const row = app.rowSaying("No credit left");
+  expect(row).toBeDefined();
+  setState("running");
+  await app.button("Stop");
+  expect(app.rowSaying("No credit left")).toBe(row);
 });
 
 it("counts down to the server's deadline without asking to switch a second time", async () => {

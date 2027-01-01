@@ -121,8 +121,15 @@ function Page({ thread, project, words }: PageProps) {
   const state = isKept && isRunning ? "idle" : said;
   const turns = useThreadView(open, (view) => view.turns);
 
-  // Don't flash a banner's error in the conversation while the thread changes state.
-  const saidBelow = state === "failed" || betweenTurns(thread, state, turns.at(-1)) ? failureIn(turns)?.row : undefined;
+  // Between turns, reserve a banner's error but leave one already in history where it was.
+  const [inHistory, setInHistory] = useState<string>();
+  const failure = failureIn(turns)?.row;
+  const saidBelow =
+    state === "failed" || (betweenTurns(thread, state, turns.at(-1)) && failure !== inHistory) ? failure : undefined;
+  const visible = saidBelow === undefined ? failure : undefined;
+  if (visible !== inHistory) {
+    setInHistory(visible);
+  }
 
   const isRead = useThreadView(open, ({ branchId }) => branchId !== undefined);
   const isAway = useIsAway();
