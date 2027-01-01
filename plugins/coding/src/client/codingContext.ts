@@ -1,6 +1,7 @@
 import { PluginId } from "@loft/domain/Plugin";
 import { clientOf, followed } from "@loft/plugin/client/OtherHalf";
 import { asking } from "@loft/plugin/client/ask";
+import { usePluginChange } from "@loft/plugin/client/change";
 import { useLook, useStatuses } from "@loft/plugin/client/connectionStatus";
 import { makePluginContext } from "@loft/plugin/client/shared";
 import { makeWanted } from "@loft/plugin/client/wanted";
@@ -72,6 +73,14 @@ export function useAccountStatuses() {
 export function useLookAt(id: AccountId) {
   const { client } = useCoding();
   useLook(ALL, id, () => client.look({ id }));
+}
+
+export function usePullUpdates(id: AccountId) {
+  const { client } = useCoding();
+  const queryKey = [ALL, TOPICS.statuses, "pullUpdates", id];
+  const { data } = useQuery({ queryKey, queryFn: asking(() => client.pullUpdates({ id })), ...told });
+  const retry = usePluginChange(queryKey, () => client.retryEvents({ id }));
+  return { updates: data, retry };
 }
 
 /** Kinds of hosts, whom Loft is there, and what threads are about. */

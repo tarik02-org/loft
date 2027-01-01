@@ -55,10 +55,9 @@ import {
 } from "../src/testing/fakeForge.ts";
 
 const refused = () => new ForgeProblem({ reason: "Refused", detail: "Its host has nothing of the kind" });
-const HOSTS = [adapter, trackerHost, codeHost, markingHost, mixedHost];
 
 /** Loft for this plugin, with hosts that are only in memory, and accounts there. */
-export const makeCodingHost = Effect.fnUntraced(function* () {
+export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
   const host = yield* makePluginHost("coding");
   const accounts: Array<Account> = [];
   const usable = new Map<ProjectId, ReadonlyArray<AccountId>>();
@@ -93,6 +92,7 @@ export const makeCodingHost = Effect.fnUntraced(function* () {
           ),
         resting: Effect.succeed([]),
         ask,
+        signIn: (id) => ask(id, (_, at) => Effect.succeed(at)),
         askIssues: (id, use) =>
           ask(id, ({ issues }, at) => (issues === undefined ? Effect.fail(refused()) : use(issues, at))),
         askCode: (id, use) => ask(id, ({ code }, at) => (code === undefined ? Effect.fail(refused()) : use(code, at))),
@@ -112,7 +112,7 @@ export const makeCodingHost = Effect.fnUntraced(function* () {
       Layer.provideMerge(
         Layer.effectDiscard(
           Effect.flatMap(Forges, ({ take }) =>
-            Effect.forEach(HOSTS, (one) =>
+            Effect.forEach([first, trackerHost, codeHost, markingHost, mixedHost], (one) =>
               take(one, { id: PluginId.make(one.forge.kind), name: one.forge.name, tell: () => Effect.void }),
             ),
           ),
@@ -120,6 +120,7 @@ export const makeCodingHost = Effect.fnUntraced(function* () {
       ),
       Layer.provideMerge(host.layer),
     ),
+    revoke: (project: ProjectId) => usable.delete(project),
     /** An account that threads of these projects have. */
     account: (
       projects: ReadonlyArray<ProjectId>,
@@ -189,8 +190,9 @@ export const makeCoding = Effect.fnUntraced(function* (
   store: Layer.Layer<LinkStore, never, Accounts | Threads> = LinkStoreTest,
   /** What brings commits to hosts and back. Only few tests have it. */
   git: Layer.Layer<Clones | Environments | Keychain, never, Accounts | Forges | Repositories> = NO_GIT,
+  firstHost = adapter,
 ) {
-  const host = yield* makeCodingHost();
+  const host = yield* makeCodingHost(firstHost);
   const sources = yield* makeAdded<Source>();
   /** The files of all projects, by their paths. Those in `/tmp` are in none of their folders. */
   const files = new Map<string, Uint8Array>();

@@ -17,6 +17,7 @@ export {
   OpenSite,
   PROJECT_KEY,
   Person,
+  PullUpdates,
   RepositoryChoice,
   RepositoryName,
   RepositoryRef,
