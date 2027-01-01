@@ -201,6 +201,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
     guard: Sink["inTransaction"]["guard"],
     names: CallNames,
     show: (live: EngineLive) => Effect.Effect<void>,
+    aroundTurn: NonNullable<Sink["inTransaction"]["aroundTurn"]> = (_, commit) => commit,
   ): Sink => {
     let last: EngineLive = NOTHING_LIVE;
     let isRecorded = false;
@@ -212,10 +213,13 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
       );
     return {
       record: (told) =>
-        throughOutages(
-          Effect.andThen(guard, recordAndSay(told)).pipe(atomically, Effect.provideService(SqlClient.SqlClient, sql)),
+        aroundTurn(
+          { starts: told.some((one) => one._tag === "Taken"), ends: told.some((one) => one._tag === "Ended") },
+          throughOutages(
+            Effect.andThen(guard, recordAndSay(told)).pipe(atomically, Effect.provideService(SqlClient.SqlClient, sql)),
+          ),
         ),
-      inTransaction: { guard, record: recordAndSay },
+      inTransaction: { guard, record: recordAndSay, aroundTurn },
       live: (live) =>
         Effect.suspend(() => {
           // Whoever follows the thread reads it again for this, so not for every word. It is only for the order, so that an

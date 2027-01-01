@@ -5,6 +5,7 @@ import { FILE } from "#/components/dock/tabs/file.tsx";
 import { FILES } from "#/components/dock/tabs/files.tsx";
 import { PLUGIN } from "#/components/dock/tabs/plugin.tsx";
 import { TERMINAL } from "#/components/dock/tabs/terminal.tsx";
+import { TURN_DIFF } from "#/components/dock/tabs/turnDiff.tsx";
 import { THREAD } from "#/components/dock/tabs/thread.tsx";
 import type { KINDS } from "#/dock/tabKinds.ts";
 
@@ -16,6 +17,7 @@ export const TABS = {
   file: FILE,
   files: FILES,
   context: CONTEXT,
+  turnDiff: TURN_DIFF,
   plugin: PLUGIN,
 } as const satisfies Readonly<Record<keyof typeof KINDS | "plugin", DockTab>>;
 

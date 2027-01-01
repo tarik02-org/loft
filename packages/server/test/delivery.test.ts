@@ -46,6 +46,7 @@ const played = (options: {
     engine: { can: { steer } },
     calls: { heard: () => note("heard") },
     configure: () => Effect.succeed(configured),
+    setHasEnvironments: () => undefined,
     choose: () => Effect.void,
     equip: Effect.succeed({
       equipment: NOTHING_TOLD,

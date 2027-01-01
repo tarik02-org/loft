@@ -87,7 +87,9 @@ Open a search in a repository to see matches by file and line. File lists, commi
 
 An answer from another thread or a subagent takes one line. Press it to open that thread and see the full answer, including its files and quotations.
 
-**The list of edited files** under an answer has the files that the agent edited or created with its own tools, with the lines that came and went. Press a folder to fold its files, or the total to fold the whole list. **Show all** reveals the files beyond the first six. It doesn't know what a command has changed. For that, open **Changes**.
+**The list of edited files** under an answer shows what changed during that turn. Press **Diff** to see it all, or a file to go to its changes. Press a folder to fold its files, or the total to fold the whole list. **Show all** reveals the files beyond the first six.
+
+In a Git checkout this includes what commands changed, even if the agent committed it. It can include someone else's work in the same folder, too. You can still read the changes when the sandbox is gone. Where Loft couldn't compare the checkout before and after, it shows what the agent wrote with **edit** and **write**.
 
 ## Long threads
 
