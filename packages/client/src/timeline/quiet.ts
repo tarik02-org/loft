@@ -18,7 +18,7 @@ export interface QuietTurn {
 }
 
 const isNews = (row: Row | QuietTurn): row is News =>
-  row.kind === "plugin" || row.kind === "woken" || row.kind === "report";
+  row.kind === "plugin" || row.kind === "woken" || (row.kind === "report" && !row.standalone);
 const aboutOf = (row: News): string => (row.kind === "plugin" ? newsOf(row.content) : undefined) ?? row.id;
 
 /** What came of one thing, and what the agent did then: turn by turn, and nothing for one that is with another thing. */

@@ -212,6 +212,7 @@ export type Row =
     }
   | (Header & {
       readonly kind: "turn-fold";
+      readonly compact?: true;
       readonly at: number;
       readonly label: string;
       readonly activeAgents: number;
@@ -243,6 +244,7 @@ export type Row =
     }
   | {
       readonly kind: "work";
+      readonly compact?: { readonly first: number; readonly joins: boolean; readonly quiet: boolean };
       readonly id: string;
       readonly work: Work;
       /** Whether it is open by itself, until somebody shuts it. */
@@ -275,7 +277,13 @@ export type Row =
     }
   | { readonly kind: "work-group"; readonly id: string; readonly works: ReadonlyArray<Work> }
   | { readonly kind: "subagents"; readonly id: string; readonly subagents: ReadonlyArray<Subagent> }
-  | { readonly kind: "report"; readonly id: string; readonly at: number; readonly report: Thread.ReportItem }
+  | {
+      readonly kind: "report";
+      readonly standalone?: true;
+      readonly id: string;
+      readonly at: number;
+      readonly report: Thread.ReportItem;
+    }
   /**
    * What woke the agent, where it had nothing to tell of it: all that came of one thing, the oldest first. The rows after
    * it are what the agent did then, as long as it is open.
