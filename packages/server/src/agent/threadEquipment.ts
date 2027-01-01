@@ -43,12 +43,15 @@ const LONGEST_ABOUT = 120;
 const LONGEST_LIST = 8000;
 const MOST_IN_FILES = 20;
 
-/** What agents need leave for to take it. */
-const actionOf = ({ ref, title }: Pick<Instance, "ref" | "title">): Pick<Action, "kind" | "target" | "called"> => ({
-  kind: "equipment.take",
-  target: ref,
-  ...(title === undefined || title === nameOf(ref) ? {} : { called: title }),
-});
+/** What agents need leave for to take it. That of environments is older than the others. */
+const actionOf = ({ ref, title }: Pick<Instance, "ref" | "title">): Pick<Action, "kind" | "target" | "called"> =>
+  kindOf(ref) === ENV
+    ? { kind: "environment.attach", target: nameOf(ref) }
+    : {
+        kind: "equipment.take",
+        target: ref,
+        ...(title === undefined || title === nameOf(ref) ? {} : { called: title }),
+      };
 
 interface Takeable {
   readonly placed: Placed;

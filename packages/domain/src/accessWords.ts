@@ -2,7 +2,7 @@ import * as PosixPath from "@loft/utils/PosixPath";
 
 import type { Action, PluginAction } from "./Access.ts";
 import { allOf, plainNameOf, CredentialRef, storeOf } from "./Credential.ts";
-import { ENV, everyOf, kindOf, MCP, nameOf, TEMPLATE } from "./Equipment.ts";
+import { everyOf, kindOf, MCP, nameOf, TEMPLATE } from "./Equipment.ts";
 import { THREAD_SET } from "./McpServer.ts";
 import type { Own, Thing, Word } from "./Permission.ts";
 import type { FolderAsk } from "./Request.ts";
@@ -173,7 +173,7 @@ export function describeAction(
     case "environment.attach":
       return `work in ${target}`;
     case "equipment.take":
-      return kindOf(named) === ENV ? `work in ${foreign(called === named ? nameOf(named) : called)}` : `add ${target}`;
+      return `add ${target}`;
     case "environment.create":
       return `create a sandbox from ${target}`;
     case "credential.use":

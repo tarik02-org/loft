@@ -4,9 +4,9 @@ import { PLUGIN_ID } from "./limits.ts";
 
 /** What kinds of things an agent may need leave for. A new one is a member here, and has its things in `chainOf`. */
 export const OwnActionKind = Schema.Literals([
-  /** Legacy kind for working in an environment; kept for stored requests. */
+  /** Work in an environment that is not attached to the project. */
   "environment.attach",
-  /** Bring in something that is not there, by its ref: `env/nimbus`, `mcp/grafana`. */
+  /** Bring in something else that is not there, by its ref: `mcp/grafana`. */
   "equipment.take",
   /** Make a new environment from a template. */
   "environment.create",

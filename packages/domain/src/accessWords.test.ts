@@ -46,10 +46,3 @@ it("calls the making of sandboxes the same in a rule and in a sentence, and not 
   expect(thingsInSentence([one])).toBe("new sandboxes from node");
   expect(describeThing({ _tag: "Own", what: "bring", target: "event/tracker" })).toBe("Add equipment: event/tracker");
 });
-
-it("describes taking an environment as working in it, and other equipment as adding it", () => {
-  expect(describeAction({ kind: "equipment.take", target: "env/nimbus" }, [])).toBe("work in nimbus");
-  expect(describeAction({ kind: "equipment.take", target: "env/nimbus", called: "Nimbus" }, [])).toBe("work in Nimbus");
-  expect(describeAction({ kind: "equipment.take", target: "mcp/grafana" }, [])).toBe("add mcp/grafana");
-  expect(describeAction({ kind: "environment.attach", target: "nimbus" }, [])).toBe("work in nimbus");
-});

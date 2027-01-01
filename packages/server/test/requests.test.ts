@@ -81,7 +81,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         const sent = items.some(({ content }) => content._tag === "User" && content.text === "hello");
         expect(request?.ask).toMatchObject({
           _tag: "Approval",
-          action: { kind: "equipment.take", target: `env/${env.name}`, detail: "To run the tests" },
+          action: { kind: "environment.attach", target: env.name, detail: "To run the tests" },
         });
         expect(result).toMatchObject({ state: "done", text: "on it" });
         expect(sent).toBe(true);
@@ -168,7 +168,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         Effect.gen(function* () {
           const open = yield* asked(started, 2);
           const of = (name: string | undefined) =>
-            open.find(({ ask }) => ask._tag === "Approval" && ask.action.target === `env/${name}`);
+            open.find(({ ask }) => ask._tag === "Approval" && ask.action.target === name);
           yield* answer(of(names[1]), { _tag: "Declined" });
           yield* answer(of(names[0]), once);
           const items = yield* quiet(started.id, 0);
