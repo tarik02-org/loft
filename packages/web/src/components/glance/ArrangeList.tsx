@@ -74,7 +74,7 @@ export function BlockChoices({ arrangement, change, children }: BlockChoicesProp
               move(USUAL_ARRANGEMENT);
             }}
           >
-            Reset
+            Use default layout
           </Button>
         )}
       </div>

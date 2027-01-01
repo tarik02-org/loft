@@ -17,10 +17,13 @@ function temporarySettings(
   change: Thread.UpdateThread,
   now: number,
 ): Lasting | null {
-  if (change.settings === null) {
-    return null;
-  }
   const current = Thread.activeSettings(before, now);
+  if (change.settings === null) {
+    return current?.settings.isQuiet && change.isQuiet !== false
+      ? { settings: { isQuiet: true }, until: current.until }
+      : null;
+  }
+
   const { isQuiet, ...limits } = current?.settings ?? {};
   const kept = change.isQuiet === false && isQuiet ? limits : current?.settings;
   const { settings = {}, lasts = 0 } = change.settings ?? {};

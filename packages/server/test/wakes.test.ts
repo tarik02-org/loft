@@ -237,6 +237,8 @@ it.effect("keeps a temporary mute and a raised wake limit until the same time, w
 
     const unmuted = yield* update(one, { isQuiet: false });
     expect(unmuted.settings).toEqual({ settings: often(10), until: HOUR });
+    const restored = yield* update(two, { settings: null });
+    expect(restored.settings).toEqual({ settings: { isQuiet: true }, until: HOUR });
     yield* TestClock.adjust("50 minutes");
     expect((yield* update(two, raise)).settings).toEqual({ settings: often(10), until: 2 * HOUR });
     expect((yield* update(one, mute)).settings).toEqual({ settings: { isQuiet: true }, until: 2 * HOUR });

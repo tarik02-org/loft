@@ -11,7 +11,7 @@ import { expect, it } from "vite-plus/test";
 let everywhere: GlobalSettings = {
   view: { look: "full" },
   plugins: { coding: true },
-  panels: { isQuiet: true },
+  panels: { isQuiet: true, kinds: { files: { area: "main" } } },
   glance: { order: [], hidden: ["cost"] },
 };
 let personal: Zone = { id: ZoneId.make("personal"), name: "Personal", isUsual: true, settings: {} };
@@ -50,7 +50,7 @@ it("selects Normal over Full, and resets a project to the zone's view", async ()
   await app.until("the zone's explicit look", () => personal.settings.view?.look === "normal");
   inProject("view");
   await app.button("From zone Personal");
-  expect(app.buttonsSaying("Settings of: Everywhere")).toHaveLength(0);
+  expect(document.querySelector('[aria-label="Settings of: Everywhere"]')).toBeNull();
   expect((await app.button("Normal")).getAttribute("aria-pressed")).toBe("true");
   await app.press("Calm");
   await app.press("Reset View");
@@ -62,6 +62,18 @@ it("selects Normal over Full, and resets a project to the zone's view", async ()
     { projectId, settings: { view: { look: "calm" } } },
     { projectId, settings: { view: null } },
   ]);
+});
+
+it("does not offer to reset an inherited panel kind or arrangement", async () => {
+  inProject("panels");
+  await app.button("From Everywhere");
+  expect(document.querySelector('[aria-label="Reset Files"]')).toBeNull();
+  inProject("appearance");
+  await app.button("From Everywhere");
+  await app.button("Use default layout");
+  expect([...document.querySelectorAll("[role=dialog] button")].some((button) => button.textContent === "Reset")).toBe(
+    false,
+  );
 });
 
 it.each([

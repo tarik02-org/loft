@@ -264,7 +264,7 @@ export const UpdateThread = Schema.Struct({
   settled: Schema.optionalKey(Schema.Boolean),
   /** Mute until told otherwise. Unmuting ends a temporary mute too. */
   isQuiet: Schema.optionalKey(Schema.Boolean),
-  /** For so many milliseconds, or until any other temporary settings end. `null` clears them all. */
+  /** For so many milliseconds, or until any other temporary settings end. `null` restores wake limits without unmuting. */
   settings: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({

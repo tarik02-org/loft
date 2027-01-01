@@ -67,11 +67,12 @@ const lookOf = (said: string | undefined) => cn("w-full", said === undefined && 
 
 interface KindRowProps {
   readonly known: KnownKind;
+  readonly isOwn: boolean;
   readonly panels: PanelSettings;
   readonly onSay: (change: Panel | undefined) => void;
 }
 
-function KindRow({ known: { title, icon, kind }, panels, onSay }: KindRowProps) {
+function KindRow({ known: { title, icon, kind }, isOwn, panels, onSay }: KindRowProps) {
   const said = panels.kinds?.[kind.name];
   const { area, isMaximized } = kindAs(kind, panels);
   const way = comesUpAs(kind, panels);
@@ -82,7 +83,7 @@ function KindRow({ known: { title, icon, kind }, panels, onSay }: KindRowProps) 
       title={title}
       words={`${PARTS.kinds.words} ${AREAS[area]} ${kind.isOffered ? WAYS[way] : ""}`}
       onReset={
-        said === undefined
+        !isOwn || said === undefined
           ? undefined
           : () => {
               onSay(undefined);
@@ -189,6 +190,7 @@ function Panels() {
           <KindRow
             key={known.kind.name}
             known={known}
+            isOwn={settings.panels !== undefined}
             panels={panels}
             onSay={(said) => {
               say(withPanel(panels, known.kind, said));
