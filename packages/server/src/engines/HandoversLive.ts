@@ -143,16 +143,23 @@ export const makeHandovers = Effect.fn("makeHandovers")(function* () {
     return `${what} (${sizeOf(kept)}) is ${place}: read or search it there if you need earlier details.`;
   });
 
-  /** What was said of ways: by the person for this time, by the profile, and in the settings. */
+  /** A preset can enforce a way, its options, or both. */
   const saidFor = Effect.fnUntraced(function* ({ id, projectId }: Handed) {
     const { settings } = yield* Effect.orDie(projects.equipped(projectId));
     const thread = yield* ask(threads.setup(id));
     const said = thread?.handover ?? null;
+    const enforced = settings.handover?.source.enforced ? settings.handover.value : undefined;
+
     return {
-      said,
-      wanted: said ?? thread?.setup?.handover ?? settings.handover?.value ?? AUTOMATIC,
-      optionsOf: (way: string): Schema.Json =>
-        (way === said ? thread?.handoverOptions : null) ?? settings.handoverOptions.get(way)?.value ?? {},
+      said: enforced === undefined ? said : null,
+      wanted: enforced ?? said ?? thread?.setup?.handover ?? settings.handover?.value ?? AUTOMATIC,
+      optionsOf: (way: string): Schema.Json => {
+        const options = settings.handoverOptions.get(way);
+        if (options?.source.enforced) {
+          return options.value;
+        }
+        return (way === said ? thread?.handoverOptions : null) ?? options?.value ?? {};
+      },
     };
   });
 
