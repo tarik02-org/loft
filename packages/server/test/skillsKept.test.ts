@@ -250,6 +250,27 @@ it.effect("changes what was written here, by the same rules, and nothing that is
   }),
 );
 
+it.effect("keeps skills outside the project or zone out of the agent's list, index and files even when On", () =>
+  Effect.gen(function* () {
+    const { skills, say } = yield* makeSkillsHere();
+    const mine = ProjectId.make("harbour");
+    const other = ProjectId.make("station");
+    yield* skills.write(theirs("public"));
+    yield* skills.write({ ...theirs("moor"), projectId: mine });
+    yield* skills.write({ ...theirs("internal"), zones: NO_ZONE });
+
+    for (const id of [mine, other]) {
+      yield* say(id, ["public", "on"], ["moor", "on"], ["internal", "on"]);
+    }
+    expect((yield* skills.offered(mine)).map(({ name }) => name).toSorted()).toEqual(["moor", "public"]);
+    expect((yield* skills.offered(other)).map(({ name }) => name)).toEqual(["public"]);
+
+    const files = yield* skills.offeredFiles(other, "any");
+    expect(files.map(({ path }) => path)).toEqual(["/skills/index.txt", "/skills/public/SKILL.md"]);
+    expect(new TextDecoder().decode(yield* files[0]?.read ?? Effect.undefined)).toBe("public: Of the harbour.\n");
+  }),
+);
+
 it.effect("offers a project the skills that its settings turn on, each with its files in use", () =>
   Effect.gen(function* () {
     const { skills, repository, bring, write, say } = yield* makeSkillsHere();

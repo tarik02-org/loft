@@ -24,6 +24,8 @@ An **instance** is one thing: an account, a server, a skill, an environment. Its
 
 A skill is a folder of the [Agent Skills](https://agentskills.io/specification) form, stored in the database and shown to agents read-only under `/skills`.
 
+The skill and both versions of its files share one scope. `standingIn` checks the zone or the project and its descendants before any equipment setting. Even a link to another project’s files in the same zone does not list its `/skills`. The owner manages all skills in Settings.
+
 **Imported skills wait for review by default.** An agent does what a skill says. So a person sees every file before an import and every difference before an update, with invisible characters made visible. With automatic skill updates enabled, only checked versions without warnings can skip review. The stored source and both digests must still match when the row is locked. A skill of an MCP server can also be called without importing it: whoever calls it has chosen it, and it's refused if its text has invisible characters.
 
 Nothing of a repository runs, either. Git fetches one commit into an empty bare repository, and files are read by their hash. So there are no hooks, filters or submodules. Links and paths that lead out of the folder are refused.

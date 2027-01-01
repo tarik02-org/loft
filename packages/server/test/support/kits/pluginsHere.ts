@@ -63,6 +63,7 @@ import { MarkStore } from "../../../src/history/MarkStore.ts";
 import { SessionStore } from "../../../src/history/SessionStore.ts";
 import { ThreadInbox } from "../../../src/history/ThreadInbox.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
+import { Profiles } from "../../../src/profiles/Profiles.ts";
 import { KeyForwarding } from "../../../src/environments/KeyForwarding.ts";
 import { Machines } from "../../../src/machines/Machines.ts";
 import { MachineTemplates } from "../../../src/machines/MachineTemplates.ts";
@@ -150,6 +151,7 @@ const Nothing = Layer.mergeAll(
     Layer.mock(SessionStore, {}),
     Layer.mock(ThreadInbox, {}),
     Layer.mock(ThreadStore, {}),
+    Layer.mock(Profiles, {}),
     Layer.mock(Machines, {}),
     Layer.mock(PutAway, {}),
     Layer.mock(KeyForwarding, {}),

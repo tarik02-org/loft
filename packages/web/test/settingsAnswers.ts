@@ -375,7 +375,6 @@ export const known = [
   ]),
   answered("connections.list", KEYS.connections, { services: [], apps: [], connections: [] }),
   answered("secrets.list", KEYS.secrets, {
-    stores: ["loft"],
     secrets: [
       {
         id: "loft/npm",

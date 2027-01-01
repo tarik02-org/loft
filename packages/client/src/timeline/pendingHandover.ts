@@ -43,8 +43,10 @@ export function wayBack(
     return undefined;
   }
   const { engine, model, effort } = from;
-  const profile = profiles.find(({ name }) => name === from.profile);
-  if (profile !== undefined) {
+  const named = profiles.filter(({ name }) => name === from.profile);
+  const [profile, other] =
+    named.length < 2 ? named : named.filter((one) => one.engine === engine && one.model === model);
+  if (profile !== undefined && other === undefined) {
     return { model: { profile: profile.id }, effort: null, handover: null };
   }
   return models.some((one) => one.id === model && one.engine === engine) && model !== null

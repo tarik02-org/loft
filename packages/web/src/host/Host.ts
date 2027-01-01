@@ -21,7 +21,7 @@ export interface HostComputer {
   readonly heed: (heed: (now: ShellComputer | null) => void) => () => void;
   /** Where a file is there that the person gave to the page; nothing where nobody can tell. */
   readonly pathOf: (file: File) => string | undefined;
-  /** Has agents read a file or a folder where it is, that the person gave to the page. An older shell cannot. */
+  /** Has agents read a file or a folder where it is, that the person gave to the page. */
   readonly give: ShellBridge["give"];
   readonly takeBack: ShellBridge["takeBack"];
   /** Asks for the window in which the person chooses what agents get of it. `word` is of an invitation. */
@@ -51,7 +51,7 @@ export interface Host {
   readonly needsWorker: boolean;
   /** Whether the page itself turns two-finger horizontal trackpad swipes into history navigation. */
   readonly swipesHistory: boolean;
-  /** Where no push service brings them. It is nothing in a shell that has none yet. */
+  /** Where no push service brings them. */
   readonly notifier: Notifier | undefined;
   /** Only the shell has one. */
   readonly computer: HostComputer | undefined;
@@ -68,7 +68,7 @@ export interface Host {
   readonly signInHere: (() => void) | undefined;
   /** Asks for another server, where that is not said by an address above the page. */
   readonly askForServer: (() => void) | undefined;
-  /** Shows the terms of what the app runs in, where that is Loft's own and not a browser. An older shell has none. */
+  /** Shows the terms of what the app runs in, where that is Loft's own and not a browser. */
   readonly showLicenses: (() => void) | undefined;
   /** Has links that were opened elsewhere go to a path of the app, until what it answers is called. */
   readonly followLinks: (go: (path: string) => void) => () => void;

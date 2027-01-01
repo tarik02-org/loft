@@ -246,6 +246,7 @@ export const SENT_AGAIN = {
   "skills.refs": "read",
   "skills.remove": "gone",
   "skills.servers": "read",
+  "skills.setScope": "same",
   "skills.write": "once",
   "storages.add": "once",
   "storages.change": "same",

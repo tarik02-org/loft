@@ -24,10 +24,16 @@ Notifications only work from the home screen: tap **Share**, then **Add to Home 
 
 ## In a chat, or through ntfy
 
-Under **Channels**, you can also be told
+Under **Channel setup** in **Everywhere**, you can also be told
 
 - by your [Slack or Telegram bot](chats.md), in your direct chat with it,
 - through [ntfy](https://ntfy.sh), on its servers or your own. Anyone who knows the name of an unprotected topic can read it.
+
+Turn on a channel for everything or only when an agent needs you. Then use **Active channels** to choose which ones to use everywhere, in a zone or in a project's **General** settings. You can also save a choice in a preset.
+
+- **All channels** includes channels you turn on later. A list of names replaces the whole list from above. **Reset** goes back to the choice from above.
+- **No channels** leaves notifications on your devices alone.
+- Notifications without a thread, such as a server running out of space, use **Everywhere**.
 
 ## If nothing arrives
 

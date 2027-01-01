@@ -89,7 +89,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
     for (const { ref, zones } of instances) {
       yield* say(id, { ref, isHere: true, by }, zones);
     }
-    return yield* mustFit(id, zoneId, zoneIds);
+    return yield* mustFit(id, zoneId, { zoneIds, instances });
   });
 
   /** The same for one thread. Within `alone`. What its project has already, it has as that does. */
@@ -112,7 +112,7 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
     for (const { ref, zones, isShared } of words) {
       yield* ask(isShared ? store.forgetFor(threadId, ref) : store.sayFor(threadId, { ref, isHere: true, by }, zones));
     }
-    return yield* mustFit(id, zoneId, zoneIds);
+    return yield* mustFit(id, zoneId, { zoneIds, instances });
   });
 
   const mustGoInside = Effect.fnUntraced(function* (id: string, parentId: Project.ProjectId | null) {

@@ -1,8 +1,10 @@
+import { makeMoment } from "@loft/database/Moment";
 import { isOutage } from "@loft/database/statements";
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
 import { MANY, TRIAL } from "@loft/domain/Notification";
 import type { DeviceId } from "@loft/domain/Notification";
+import { usesChannel } from "@loft/domain/NotificationChoice";
 import { isAddress, isPublicAddress } from "@loft/domain/networks";
 import type { ItemContent, ThreadId } from "@loft/domain/Thread";
 import type { PrivateHosts } from "@loft/mcp/guardedFetch";
@@ -29,7 +31,7 @@ import { Notifications } from "./Notifications.ts";
 import { NotificationStore } from "./NotificationStore.ts";
 import { NotificationStoreLive } from "./NotificationStoreLive.ts";
 import { makeChannels } from "./channels.ts";
-import { ASKED_LASTS, makeSaying } from "./saying.ts";
+import { ASKED_LASTS, makeGroupedOn, makeSaying } from "./saying.ts";
 import { makeSending } from "./sending.ts";
 import { makeServerKey } from "./serverKey.ts";
 import { isCovered, sharesWith, tellOf } from "./telling.ts";
@@ -102,11 +104,12 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
     if (thread === undefined) {
       return undefined;
     }
-    return tellOf({
+    const settings = yield* Effect.orDie(projects.settingsOf(thread));
+    const news = tellOf({
       now: yield* Clock.currentTimeMillis,
       thread,
       parent: thread.parent === null ? undefined : yield* threads.get(thread.parent.threadId),
-      settings: yield* Effect.orDie(projects.settingsOf(thread)),
+      settings,
       requests: (yield* requests.ofThread(id)).filter(({ threadId }) => threadId === id),
       waits: yield* waiting.of(id),
       wants: yield* wantsIn(id),
@@ -116,10 +119,31 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
       isForPerson: yield* history.isForPerson(id),
       answer: yield* lastOf(id, ["Assistant"]),
     });
+    return news === undefined
+      ? undefined
+      : ({ ...news, channels: settings.notificationChannels?.value ?? "all" } as const);
   });
 
-  const say = yield* makeSaying((told) =>
-    Effect.map(ask(newsOf(told.threadId)), (news) => (news !== undefined && sharesWith(told, news) ? news : undefined)),
+  const groupedOn = yield* makeGroupedOn;
+  const individual = Effect.fnUntraced(function* (id: ThreadId) {
+    const recent = (yield* store.recent(FLOOD.within)).filter((one) => one.threadId !== id);
+    const single = [];
+    for (const channel of yield* store.channels) {
+      const visible = yield* groupedOn(channel.id, recent);
+      if (visible.length < FLOOD.threads) {
+        single.push(channel.id);
+      }
+    }
+    return { threadId: id, channels: single };
+  });
+
+  const say = yield* makeSaying((told, channel) =>
+    Effect.map(ask(newsOf(told.threadId)), (news) => {
+      if (news === undefined || !sharesWith(told, news)) {
+        return undefined;
+      }
+      return channel === undefined || usesChannel(news.channels, channel) ? news : undefined;
+    }),
   );
   const { push, work } = yield* makeSending({ key, privateHosts, say });
   const channels = yield* makeChannels(say);
@@ -154,7 +178,14 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
     const lately = yield* store.lately(id, FLOOD.within);
     const isMany = lately.count >= FLOOD.threads;
     const toldId = yield* store.tell(id, news, { isMany, isSeen: false });
-    yield* store.queue({ tag: isMany ? MANY : id, toldId, isQuiet: isMany && lately.many > 0, kind: news.kind });
+    yield* store.queue({
+      tag: isMany ? MANY : id,
+      toldId,
+      isQuiet: isMany && lately.many > 0,
+      kind: news.kind,
+      channels: news.channels,
+      ...(isMany ? { individual: yield* makeMoment().within(individual(id)) } : {}),
+    });
   });
 
   const round = Effect.gen(function* () {

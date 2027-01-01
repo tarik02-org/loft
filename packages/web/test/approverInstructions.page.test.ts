@@ -11,7 +11,7 @@ import { expect, it } from "vite-plus/test";
 
 let settings: Settings = {};
 const app = await openApp(["Tides"], (server) => {
-  server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("secrets.list", () => ({ secrets: [] }));
   server.answer("requests.byHand", () => []);
   server.answer("policies.list", () => []);
   server.answer("plugins.watch", () => [[{ ...coding, approver: "Small model" }]]);

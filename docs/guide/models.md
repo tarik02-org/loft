@@ -62,7 +62,9 @@ For defaults, the nearest place counts. Limits and restrictions add up: a projec
 
 ## Profiles
 
-A profile is a model with its settings, under a name: "Careful", "Cheap and quick". You can choose it wherever you choose a model. If you change it, all its threads follow with their next message.
+A profile is a model with its settings, under a name: "Careful", "Cheap and quick". Choose **All zones**, just the zones where you want it, or **One project** for that project and those inside it. You can reuse a name in places that don’t overlap.
+
+Changes apply to a thread with its next message. If you narrow where a profile is available, threads left outside keep the settings they had. Loft skips profiles that aren’t available in the thread’s project, even as targets or backups.
 
 Say what the profile is for. Agents read that when they choose one for a subagent.
 

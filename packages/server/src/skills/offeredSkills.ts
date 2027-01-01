@@ -24,13 +24,14 @@ const usualOf = (source: Skill.SkillSource): Instance["usual"] => {
 };
 
 /** As a thing that places have or have not. */
-export const instanceOf = ({ name, source, current }: Skill.Skill): Instance => {
+export const instanceOf = ({ name, source, current, zones, projectId }: Skill.Skill): Instance => {
   const group = Skill.groupFrom(source);
   return {
     ref: refOf(SKILL, name),
     kindName: "Skill",
     about: Excerpt.line(current.description),
-    zones: ALL_ZONES,
+    zones: zones ?? ALL_ZONES,
+    ...(projectId === undefined ? {} : { projectId }),
     problem: null,
     usual: usualOf(source),
     place: { page: "skills", row: name },

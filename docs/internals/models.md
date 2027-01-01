@@ -35,6 +35,12 @@ A harness says which protocols it speaks, and is offered with every provider tha
 
 The server enforces this for people, automations, subagents and plugins alike: `modelChoice.ts` for what may run, and `workingWith.ts` for how.
 
+## Where profiles can be used
+
+`profiles.all_zones` and `profile_zones` work as for providers. A `project_id` instead means that project and its descendants. Without a zone, only profiles for all zones apply. `profileIn` checks the same rule for a choice by ID, a target and a backup. `profilesWith` also checks the model and harness for pickers and agents.
+
+Profile writes serialize the case-insensitive name check with the change to the named zones. The same name is allowed only in disjoint places. If a move brings two names together, agents can ask by name for the nearest project’s profile. Saved choices still go by ID. On a profile edit, `ThreadStore.followProfile` detaches threads outside its new scope before copying the new setup, so they keep their previous setup as on deletion.
+
 ## When a provider can't
 
 The harness reports a `failureKind` on an assistant item or `Ended`. `threadRuns.ts` reserves the model before opening the session. `fallingBack.ts` continues once on a transient failure, then skips that model. It skips the retry for rate limits, overload, quota and authentication. Stops, tool errors, rejected requests and context limits never switch. For Pi threads, the provider binding instead retries a transient refusal before the first stream event reaches Pi, after 1 and 2 seconds. It skips retries if the provider asks for more than a second or forbids a retry. Each attempt has its own measurement. The wait and its deadline are live only; `threads.retryNow` releases that wait by ID. The SDK and Pi retry loops are off. `retriesHandled` leaves only failover to the server, including for interrupted streams.

@@ -1,3 +1,4 @@
+import type { EntityScope } from "@loft/domain/EntityScope";
 import type { Reason } from "@loft/utils/Reason";
 import { useSkills } from "@loft/client/queries/lists";
 import { useSkillFiles } from "@loft/client/queries/skills";
@@ -17,6 +18,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 
+import { EntityScopeField } from "#/components/settings/EntityScopeField.tsx";
 import { Remarks, SkillBrowser } from "#/components/settings/skills/SkillBrowser.tsx";
 import { SkillChanges } from "#/components/settings/skills/SkillChanges.tsx";
 import { SkillScreen } from "#/components/settings/skills/SkillScreen.tsx";
@@ -58,6 +60,7 @@ interface SkillChoiceProps {
  */
 export function SkillChoice({ title, offer, place, isBusy, error, closing, onChoose, onClose }: SkillChoiceProps) {
   const known = useSkills();
+  const [scope, setScope] = useState<EntityScope>({});
   const all = choosablesOf(offer, place, known);
   const usable = all.filter(({ taken, found }) => taken === undefined && found?.problems.length === 0);
   const isFirst = all.every(({ taken }) => taken === undefined);
@@ -156,7 +159,7 @@ export function SkillChoice({ title, offer, place, isBusy, error, closing, onCho
             isBusy={isBusy}
             disabled={!isReady}
             onClick={() => {
-              onChoose({ offerId: offer.id, ...chosen });
+              onChoose({ offerId: offer.id, ...chosen, ...scope });
             }}
           >
             {isFirst ? (chosen.add.length > 1 ? `Import ${chosen.add.length} skills` : "Import") : sayChosen(chosen)}
@@ -168,6 +171,12 @@ export function SkillChoice({ title, offer, place, isBusy, error, closing, onCho
       onClose={onClose}
     >
       <div className="flex min-h-0 flex-col gap-2">
+        {adding.length > 0 && (
+          <div className="grid gap-2">
+            {!isFirst && <p className="font-medium">New skills</p>}
+            <EntityScopeField value={scope} onChange={setScope} />
+          </div>
+        )}
         {isFirst && usable.length > 1 && (
           <Button
             size="xs"

@@ -1,3 +1,5 @@
+import { availableIn } from "./EntityScope.ts";
+import type { EntityScope } from "./EntityScope.ts";
 import type { EngineId } from "./Engine.ts";
 import { partsOf } from "./Model.ts";
 import type { Model, ModelId } from "./Model.ts";
@@ -146,12 +148,36 @@ export const eachModel = <One extends Route>(
     return first === undefined ? [] : [[first, ...others] as const];
   });
 
-/** The profiles that may be used where these models may: each says its engine. */
-export const profilesWith = <One extends Pick<Profile, "model" | "engine">>(
+export const profileIn = ({ zone, projectIds }: Resolved, profile: EntityScope): boolean =>
+  zone === undefined || zone.id === null
+    ? profile.projectId === undefined &&
+      (profile.zones === undefined || (profile.zones._tag === "All" && profile.zones.except.length === 0))
+    : availableIn(profile, ZoneId.make(zone.id), projectIds);
+
+export const profilesWith = (
+  settings: Resolved,
   models: ReadonlyArray<Route>,
-  profiles: ReadonlyArray<One>,
-): ReadonlyArray<One> =>
-  profiles.filter(({ model, engine }) => models.some((one) => one.id === model && one.engine === engine));
+  profiles: ReadonlyArray<Profile>,
+): ReadonlyArray<Profile> => {
+  return profiles.filter(
+    (profile) =>
+      profileIn(settings, profile) && models.some((one) => one.id === profile.model && one.engine === profile.engine),
+  );
+};
+
+/** Only lookups by name prefer the nearest profile after a move. Saved IDs still work. */
+export const byProfileName = (settings: Resolved, profiles: ReadonlyArray<Profile>) => {
+  const named = new Map<string, Profile>();
+  const rank = ({ projectId }: Profile) => (projectId === undefined ? -1 : settings.projectIds.indexOf(projectId));
+  for (const profile of profiles) {
+    const name = profile.name.toLowerCase();
+    const other = named.get(name);
+    if (other === undefined || rank(profile) > rank(other)) {
+      named.set(name, profile);
+    }
+  }
+  return [...named.values()];
+};
 
 /** The engines that may run a model there through its own provider, that first which does where nobody chooses. */
 export const enginesFor = (

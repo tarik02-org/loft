@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { NotificationKind } from "./NotificationChoice.ts";
+import { ChannelId, NotificationKind } from "./NotificationChoice.ts";
 import { PluginId } from "./Plugin.ts";
 import { ThreadId } from "./Thread.ts";
 
@@ -37,9 +37,7 @@ export type Device = typeof Device.Type;
 export const ChannelTells = Schema.Literals(["all", "asks"]);
 export type ChannelTells = typeof ChannelTells.Type;
 
-/** The ID of its plugin, and its name behind that where the plugin has several. */
-export const ChannelId = Schema.String.pipe(Schema.brand("ChannelId"));
-export type ChannelId = typeof ChannelId.Type;
+export { ChannelId };
 
 /** A way to a person beside browsers, which a plugin has. */
 export const Channel = Schema.Struct({

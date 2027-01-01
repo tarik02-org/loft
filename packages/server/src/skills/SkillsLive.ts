@@ -1,3 +1,4 @@
+import type { EntityScope } from "@loft/domain/EntityScope";
 import { oncePerMoment } from "@loft/database/Moment";
 import { rejectable } from "@loft/database/statements";
 import { asked, makeAtomically, orDieAway } from "@loft/database/Store";
@@ -89,6 +90,7 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
     name: Skill.SkillName,
     source: Skill.SkillSource,
     found: Folders.Found,
+    scope: EntityScope,
     newId?: string,
   ) {
     if ((yield* store.get(name)) !== undefined) {
@@ -97,7 +99,10 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
         detail: `A skill called ${name} already exists. Choose another name.`,
       });
     }
-    return yield* store.add(name, source, found, newId);
+    yield* store.add(name, source, found, newId);
+    if (scope.projectId !== undefined || scope.zones !== undefined) {
+      yield* Effect.catchTag(store.setScope(name, scope), "NotFound", (error) => Effect.fail(invalid(error.message)));
+    }
   });
 
   /** Has the version that a person looked at in use, under the name that the skill was given. */
@@ -119,6 +124,8 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
   return Skills.of({
     list,
     credentialUsers: orDieAway(asked(store.credentialUsers)),
+
+    setScope: Effect.fn("Skills.setScope")(store.setScope, rejectable, atomically, orDieAway),
 
     files: Effect.fn("Skills.files")(function* (name) {
       yield* there(name);
@@ -183,7 +190,7 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
         const found = yield* written(input);
         return found.problems.length > 0
           ? yield* invalid(found.problems.join(". "))
-          : yield* add(input.name, { _tag: "Own" }, found, newId);
+          : yield* add(input.name, { _tag: "Own" }, found, input, newId);
       },
       rejectable,
       atomically,

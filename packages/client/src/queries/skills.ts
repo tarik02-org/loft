@@ -1,3 +1,4 @@
+import type { EntityScope } from "@loft/domain/EntityScope";
 import { orAway } from "@loft/plugin/client/ask";
 import type { McpServerName } from "@loft/domain/McpServer";
 import { Rejected } from "@loft/domain/error";
@@ -130,6 +131,9 @@ export const useEditSkill = (name: Skill.SkillName) =>
   useChange((change: Skill.EditSkill) => loft["skills.edit"]({ name, ...change }), {
     reads: [KEYS.skills, KEYS.skillFiles],
   });
+
+export const useSetSkillScope = (name: Skill.SkillName) =>
+  useChange((scope: EntityScope) => loft["skills.setScope"]({ name, scope }), { reads: [KEYS.skills, KEYS.equipment] });
 
 export const useCheckSkill = () =>
   useChange((name: Skill.SkillName) => loft["skills.check"]({ name }), { reads: [KEYS.skills, KEYS.skillFiles] });

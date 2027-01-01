@@ -21,7 +21,7 @@ const NO_RULES = { folders: [] };
 
 /** Has agents read it where it is. */
 const give = (file: File) =>
-  Effect.promise(() => host.computer?.give?.(file).catch(() => undefined) ?? Promise.resolve(undefined));
+  Effect.promise(() => host.computer?.give(file).catch(() => undefined) ?? Promise.resolve(undefined));
 
 /**
  * Takes what a person drops on a message or chooses for it. What is on a computer that agents work on is said with its

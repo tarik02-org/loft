@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 
+import { EntityScope } from "./EntityScope.ts";
 import { made } from "./newId.ts";
 import { NotFound, Rejected } from "./error.ts";
 import { McpServerName } from "./McpServer.ts";
@@ -26,6 +27,7 @@ const one = { name: SkillName };
 /** An upload and the content of files go over plain HTTP, `/api/skill-uploads` and `/api/skill-files/:digest`. */
 export class SkillRpcs extends RpcGroup.make(
   Rpc.make("list", { success: Schema.Array(Skill) }),
+  Rpc.make("setScope", { payload: { ...one, scope: EntityScope }, error: Schema.Union([NotFound, Rejected]) }),
   Rpc.make("files", { payload: one, success: SkillFiles, error: NotFound }),
   /** The MCP servers that may have skills. */
   Rpc.make("servers", { success: Schema.Array(McpServerName) }),

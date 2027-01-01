@@ -102,8 +102,13 @@ export const makeModelChoice = Effect.gen(function* () {
   const choiceBy = Effect.fnUntraced(function* (from: ThreadMeta, settings: Resolved, work: AskedWork = {}) {
     const said = settings.model?.value;
     const usual = said !== undefined && (yield* usableDefault(settings, said)) !== undefined ? said : undefined;
-    const own = from.profile === undefined || from.profile.id === null ? from.model : { profile: from.profile.id };
-    const chosen = work.model ?? usual ?? own;
+    const id = from.profile?.id;
+    const chosen =
+      work.model ??
+      usual ??
+      (id !== undefined && id !== null && (yield* usableDefault(settings, { profile: id })) !== undefined
+        ? { profile: id }
+        : from.model);
     const choice: Pick<Thread.StartThread, "model" | "effort" | "speed"> =
       chosen === from.model && chosen !== usual
         ? Struct.pick(from, ["model", "effort", "speed"])

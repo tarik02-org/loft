@@ -1,4 +1,5 @@
 import { agent, openApp, user } from "./app.ts";
+import { bridge } from "./shell.ts";
 
 import type { ShellBridge, ShellChosen, ShellMenu } from "@loft/domain/Shell";
 import { flushSync } from "react-dom";
@@ -9,6 +10,7 @@ import { beforeEach, expect, it } from "vite-plus/test";
 const chosen: Array<ShellChosen> = [];
 let show: (menu: ShellMenu) => void = () => undefined;
 const shell: ShellBridge = {
+  ...bridge,
   tell: (message) => {
     if (message._tag === "Chosen") {
       chosen.push(message.chosen);

@@ -80,7 +80,7 @@ Mark each temporary boundary shim with `compat({ since, kind, description, remov
 Check the [upgrade path](../server/updates.md#when-there-are-stable-releases) separately from rolling operation and rollback. Test a direct upgrade, a new database and a restart. In particular:
 
 - The last nightly needing the literal coding link key (`3109037`) cannot run past core 0029. Both `0ee80d6` and `a615ff5` insert with untargeted `ON CONFLICT`, so the index on `lower(repository)` suffices. By contrast `a615ff5` still clears `hosts.jump_id` when deleting an SSH host. Keep that column until a published writer no longer touches it and incompatible writers cannot run alongside or return.
-- A cached page can require `SecretList.stores` long after the database changed. A desktop shell, launcher or sandbox program updates independently. External APIs such as MCP and GitHub have their own compatibility rules.
+- The [client policy](releasing.md#client-compatibility) is separate. External APIs such as MCP and GitHub have their own compatibility rules.
 - Old messages, access marks and sign-ins may never acquire capture IDs, a source thread or known scopes. Don't invent authorship or permissions. A command in a disconnected environment can still need its saved credential settings when it resumes. Keep its missing-field defaults until all such commands have finished or been converted.
 
 ## Try old data
