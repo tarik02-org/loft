@@ -1,5 +1,5 @@
 // @module-tag database
-import { rows } from "@loft/database/Store";
+import { ask, rows } from "@loft/database/Store";
 import { CallId } from "@loft/domain/CallId";
 import { BranchId } from "@loft/domain/Thread";
 import { ModelId } from "@loft/domain/Model";
@@ -15,6 +15,7 @@ import { Requests } from "../src/access/Requests.ts";
 import { EngineSessions } from "../src/engines/EngineSessions.ts";
 import { SideModels } from "../src/asking/SideModels.ts";
 import { History } from "../src/history/History.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Profiles } from "../src/profiles/Profiles.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Resumes } from "../src/threads/Resumes.ts";
@@ -118,6 +119,7 @@ layer(LoftTest({ plugins: PLUGINS }), { excludeTestServices: true, timeout: "1 m
   it.effect("has a message, its thread and its project written together", () =>
     Effect.gen(function* () {
       const threads = yield* Threads;
+      const inbox = yield* ThreadInbox;
       const report = (thread: Written) =>
         threads.enqueue(thread.id, {
           source: "subagent",
@@ -141,7 +143,7 @@ layer(LoftTest({ plugins: PLUGINS }), { excludeTestServices: true, timeout: "1 m
         "to go on": [({ id }) => threads.goOn(id)],
         "to go on, with one that waited": [
           ({ id }) => threads.goOn(id),
-          ({ id }) => Effect.andThen(send(id, "waits"), threads.hold(id)),
+          ({ id }) => Effect.andThen(send(id, "waits"), ask(inbox.hold(id))),
         ],
       });
 
@@ -219,20 +221,20 @@ layer(LoftTest({ plugins: PLUGINS }), { excludeTestServices: true, timeout: "1 m
 
   it.effect("writes of the messages that wait only what becomes of them", () =>
     Effect.gen(function* () {
-      const threads = yield* Threads;
       const history = yield* History;
+      const inbox = yield* ThreadInbox;
       const seen = yield* seenOf({
-        held: [({ id }) => threads.hold(id), waiting],
+        held: [({ id }) => ask(inbox.hold(id)), waiting],
         delivered: [
           ({ id }) =>
-            Effect.flatMap(threads.pending(id), (all) => Effect.forEach(all, (one) => threads.delivered(one.id))),
+            Effect.flatMap(pending(inbox, id), (all) => Effect.forEach(all, (one) => ask(inbox.setDelivered(one.id)))),
           waiting,
         ],
-        withheld: [({ id }) => threads.withhold(id, "report:1")],
+        withheld: [({ id }) => ask(inbox.withhold(id, "report:1"))],
         taken: [
           ({ id }) =>
             Effect.gen(function* () {
-              const [message] = yield* threads.pending(id);
+              const [message] = yield* pending(inbox, id);
               yield* history.record(yield* sessionOf(id), [
                 { _tag: "Taken", messageId: message?.id ?? "", nativeId: "asked again" },
               ]);
@@ -364,7 +366,7 @@ layer(LoftTest({ plugins: PLUGINS }), { excludeTestServices: true, timeout: "1 m
         isOn: true,
       });
 
-      const start = threads.start({
+      const start = threads.start("user", {
         place: { parentId: null, environmentIds: [] },
         model: ModelId.make("demo/echo"),
         effort: null,
@@ -450,7 +452,7 @@ layer(LoftTest({ plugins: PLUGINS }), { excludeTestServices: true, timeout: "1 m
       const seen = {
         asked: { mayRest, state: (yield* threads.get(asked)).state },
         rested: { hasRested, state: (yield* threads.get(rested)).state },
-        going: (yield* threads.pending(going)).map(({ message }) => message._tag),
+        going: (yield* pending(yield* ThreadInbox, going)).map(({ message }) => message._tag),
         noted: (yield* history.itemsAfter(noted, 2)).map(({ position, content }) => [
           position,
           content._tag === "Environment" ? content.name : content._tag,

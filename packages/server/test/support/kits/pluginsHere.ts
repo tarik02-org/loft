@@ -43,7 +43,6 @@ import { EnvironmentFiles } from "../../../src/environments/EnvironmentFiles.ts"
 import { ComputerLinks } from "../../../src/environments/ComputerLinks.ts";
 import { EnvironmentPorts } from "../../../src/environments/EnvironmentPorts.ts";
 import { EnvironmentPrograms } from "../../../src/environments/EnvironmentPrograms.ts";
-import { StorageKinds } from "../../../src/blobs/StorageKinds.ts";
 import { StorageStore } from "../../../src/blobs/StorageStore.ts";
 import { EnvironmentProviders } from "../../../src/environments/EnvironmentProviders.ts";
 import { EnvironmentTerminals } from "../../../src/environments/EnvironmentTerminals.ts";
@@ -59,30 +58,25 @@ import { WorkspaceFiles } from "../../../src/files/WorkspaceFiles.ts";
 import { Folders } from "../../../src/folders/Folders.ts";
 import { History } from "../../../src/history/History.ts";
 import { ImageModels } from "../../../src/images/ImageModels.ts";
-import { ItemKindsLive } from "../../../src/history/ItemKindsLive.ts";
 import { ItemStore } from "../../../src/history/ItemStore.ts";
 import { MarkStore } from "../../../src/history/MarkStore.ts";
 import { SessionStore } from "../../../src/history/SessionStore.ts";
-import { SpendingsLive } from "../../../src/history/Spendings.ts";
-import { SplitsLive } from "../../../src/projects/Splits.ts";
 import { ThreadInbox } from "../../../src/history/ThreadInbox.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
 import { KeyForwarding } from "../../../src/environments/KeyForwarding.ts";
 import { Machines } from "../../../src/machines/Machines.ts";
 import { MachineTemplates } from "../../../src/machines/MachineTemplates.ts";
-import { ToolSetsLive } from "../../../src/mcp/ToolSetsLive.ts";
+import { NotificationStoreLive } from "../../../src/notifications/NotificationStoreLive.ts";
+import { PluginRegistryLive } from "../../../src/registry/PluginRegistry.ts";
 import { Plugins } from "../../../src/plugins/Plugins.ts";
 import { makePlugins } from "../../../src/plugins/PluginsLive.ts";
 import { PluginStore } from "../../../src/plugins/PluginStore.ts";
 import { PluginStoreTest } from "../../../src/plugins/PluginStoreTest.ts";
 import { Projections } from "../../../src/projections/Projections.ts";
-import { BelongingsLive } from "../../../src/projects/BelongingsLive.ts";
-import { ProjectOutcomesLive } from "../../../src/projects/ProjectOutcomesLive.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Harnesses } from "../../../src/providers/Harnesses.ts";
 import { Providers } from "../../../src/providers/Providers.ts";
 import { References } from "../../../src/references/References.ts";
-import { RepeatingToolsLive } from "../../../src/references/RepeatingTools.ts";
 import { Places } from "../../../src/repositories/Places.ts";
 import { Repositories } from "../../../src/repositories/Repositories.ts";
 import { OwnTls } from "../../../src/secrets/OwnTls.ts";
@@ -93,15 +87,12 @@ import { Site } from "../../../src/site/Site.ts";
 import { makeSite } from "../../../src/site/SiteLive.ts";
 import { Stopping, StoppingLive } from "../../../src/site/Stopping.ts";
 import { Skills } from "../../../src/skills/Skills.ts";
-import { AddedChannelsLive } from "../../../src/notifications/AddedChannels.ts";
-import { AddedWants } from "../../../src/notifications/AddedWants.ts";
 import { Terminals } from "../../../src/terminals/Terminals.ts";
 import { TerminalStore } from "../../../src/terminals/TerminalStore.ts";
 import { Ceilings } from "../../../src/threads/Ceilings.ts";
 import { EndedThreads } from "../../../src/threads/EndedThreads.ts";
 import { PutAway } from "../../../src/threads/PutAway.ts";
 import { HappeningStore } from "../../../src/threads/HappeningStore.ts";
-import { RestHooksLive } from "../../../src/threads/RestHooks.ts";
 import { Resumes } from "../../../src/threads/Resumes.ts";
 import { ThreadEvents } from "../../../src/threads/ThreadEvents.ts";
 import { Threads } from "../../../src/threads/Threads.ts";
@@ -172,7 +163,6 @@ const Nothing = Layer.mergeAll(
     Layer.mock(Repositories, {}),
     Layer.mock(OwnTls, { offered: Effect.undefined }),
     Layer.mock(Secrets, {}),
-    Layer.mock(StorageKinds, {}),
     Layer.mock(StorageStore, {}),
     Layer.succeed(Site, makeSite({ origin: undefined, port: 0 })),
   ),
@@ -188,7 +178,6 @@ const Nothing = Layer.mergeAll(
     Layer.mock(ThreadWakes, {}),
     Layer.mock(SaidByHand, {}),
     Layer.mock(Waiting, {}),
-    Layer.mock(AddedWants, {}),
     Layer.mock(OwnApp, { root: () => undefined, name: () => undefined }),
     Layer.mock(Views, {}),
     Layer.succeed(
@@ -196,16 +185,8 @@ const Nothing = Layer.mergeAll(
       HttpClient.make((_request, url) => Effect.die(new Error(`Nobody answers at ${url.href}`))),
     ),
   ),
-  // These are as they are: they keep what plugins add, and nothing else.
-  AddedChannelsLive,
-  BelongingsLive,
-  ProjectOutcomesLive,
-  ItemKindsLive,
-  RepeatingToolsLive,
-  RestHooksLive,
-  SpendingsLive,
-  SplitsLive,
-  ToolSetsLive,
+  NotificationStoreLive,
+  PluginRegistryLive,
 );
 
 interface Options {

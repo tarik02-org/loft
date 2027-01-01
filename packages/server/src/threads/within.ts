@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type { Limits } from "@loft/domain/Auth";
 import type { Step } from "@loft/domain/Citation";
 import { actsWith, levelsAt, reachesZone } from "@loft/domain/grants";
@@ -10,9 +11,9 @@ import type { ZoneId } from "@loft/domain/Zone";
 import * as Effect from "effect/Effect";
 
 import { Catalog } from "../catalog/Catalog.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { contentWithin, partsWithin, projectsBeside, threadsBeside, wayWithin } from "../history/told.ts";
 import { Projects } from "../projects/Projects.ts";
-import { Threads } from "./Threads.ts";
 
 /** What there is for whoever has limits, and what is told of it. Of several, only what each of them lets through. */
 export interface Within {
@@ -36,7 +37,7 @@ export interface Within {
 export const makeWithin = Effect.fn("makeWithin")(function* () {
   const catalog = yield* Catalog;
   const projects = yield* Projects;
-  const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
 
   return (limits: ReadonlyArray<Limits>): Within => {
     /** Of each of them. */
@@ -57,7 +58,7 @@ export const makeWithin = Effect.fn("makeWithin")(function* () {
       return ({ projectId }: Thread) => ids.has(projectId);
     });
     const knownAmong = Effect.fnUntraced(function* (ids: ReadonlyArray<ThreadId>) {
-      const found = ids.length === 0 ? [] : (yield* threads.some([...new Set(ids)])).filter(yield* isIn);
+      const found = ids.length === 0 ? [] : (yield* ask(threadStore.some([...new Set(ids)]))).filter(yield* isIn);
       const known = new Set(found.map(({ id }) => id));
       return (id: ThreadId) => known.has(id);
     });

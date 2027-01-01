@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import { Catalog } from "../catalog/Catalog.ts";
 import { Credentials } from "../credentials/Credentials.ts";
 import { Equipment } from "../equipment/Equipment.ts";
-import { Belongings } from "../projects/Belongings.ts";
+import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 
 /** What a project would have elsewhere, beside what it has now. Whether it can be there is found by trying. */
@@ -40,7 +40,11 @@ export const previewMove = Effect.fn("previewMove")(function* (
     factsOf(after, instances, holding(to, [...next, own])),
   ];
   const inside = insideOf(yield* projects.list, id).map((project) => project.id);
-  const all = yield* (yield* Belongings).of([...[...parents, ...next].map((project) => project.id), id, ...inside]);
+  const all = yield* (yield* PluginRegistry).belongings.of([
+    ...[...parents, ...next].map((project) => project.id),
+    id,
+    ...inside,
+  ]);
   const kept = all.filter(({ zoneId }) => zoneId !== null);
   /** For those of the first that are not among the others, or are in another zone there. */
   const keptFor = (from: ReadonlyArray<Project.Project>, others: ReadonlyArray<Project.Project>, zoneId: typeof to) =>

@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import type { EngineSessionId } from "@loft/domain/Engine";
 import { FINISH_TOOL, SCRIPT_TOOL, SECRET_ARGUMENT, secretIn, SHOW_TOOL } from "@loft/domain/OwnTool";
@@ -9,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Struct from "effect/Struct";
 
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { mayQuote } from "../search/markdownText.ts";
 import { Requests } from "../access/Requests.ts";
 import { CredentialCards } from "../credentials/CredentialCards.ts";
@@ -98,6 +100,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
   const repositories = yield* Repositories;
   const requests = yield* Requests;
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const context = yield* Effect.context<Effect.Services<ReturnType<typeof makeHandingOn>>>();
   const { measured } = yield* Measuring;
 
@@ -110,7 +113,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
     const isScript = content.name === SCRIPT_TOOL;
     const { calls, emitted = [], preview } = (isScript ? yield* scripts.ended(content.callId) : undefined) ?? {};
     if (isScript) {
-      yield* threads.letGoOf(id, content.callId, content.stopped === true);
+      yield* ask(inbox.letGoOf(id, content.callId, content.stopped === true));
     }
     // One that ended by itself has it in its result. Some engines give the agent what was printed until a stop.
     const lost =

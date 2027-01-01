@@ -9,6 +9,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { say, settled, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { texts } from "./support/plain.ts";
+import { lastPosition } from "./support/threads.ts";
 
 /** How often an agent was told of three hours: this model answers with all that it has. */
 const heard = (items: Parameters<typeof texts>[0]) =>
@@ -30,7 +31,7 @@ layer(LoftTest({ plugins: [clockPlugin] }), { excludeTestServices: true, timeout
       const again = heard(yield* say(id, "?"));
       yield* pause;
       const threads = yield* Threads;
-      const position = (yield* threads.itemsAfter(id, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(id);
       yield* threads.enqueue(id, { source: "automation", text: "?", ceiling: null });
       yield* (yield* AgentRunner).wake(id);
       yield* settled(id, position);

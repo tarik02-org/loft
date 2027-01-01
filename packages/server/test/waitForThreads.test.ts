@@ -1,5 +1,4 @@
 // @module-tag database
-import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
@@ -8,10 +7,9 @@ import { Threads } from "../src/threads/Threads.ts";
 import { environment, quiet, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, resultOf, untilMade } from "./support/plain.ts";
-import { itemsOf, linkTo } from "./support/threads.ts";
+import { childrenOf, itemsOf, linkTo, startedBy } from "./support/threads.ts";
 
 const script = (code: string) => call("codemode", { code });
-const startedBy = (id: Thread.ThreadId) => Effect.flatMap(Threads, ({ startedBy: of }) => of(id));
 
 layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect(
@@ -90,7 +88,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
           return {
             result: resultOf(items),
             reports: reportsIn(items),
-            children: (yield* (yield* Threads).children(id)).length,
+            children: (yield* childrenOf(id)).length,
           };
         }),
       );

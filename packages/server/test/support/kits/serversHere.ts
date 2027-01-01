@@ -41,7 +41,7 @@ import { McpToolsLive } from "../../../src/mcp/McpToolsLive.ts";
 import { promptOf } from "../../../src/mcp/offer.ts";
 import { SentCalls } from "../../../src/mcp/SentCalls.ts";
 import { SentCallsTest } from "../../../src/mcp/SentCallsTest.ts";
-import { ToolSetsLive } from "../../../src/mcp/ToolSetsLive.ts";
+import { PluginRegistryLive } from "../../../src/registry/PluginRegistry.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Site } from "../../../src/site/Site.ts";
 import { makeSite } from "../../../src/site/SiteLive.ts";
@@ -81,7 +81,7 @@ export const makeServersHere = Effect.fnUntraced(function* ({
     Layer.succeedContext(stored),
     WithoutDatabase,
     NodeCrypto.layer,
-    ToolSetsLive,
+    PluginRegistryLive,
     nobodyOutside,
     Layer.mock(ThreadStore, { openWithParent: () => Effect.void }),
     Layer.mock(SaidByHand, { say: () => Effect.void }),

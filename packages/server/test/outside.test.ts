@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
 import { Requests } from "../src/access/Requests.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { Outside } from "../src/outside/Outside.ts";
 import { References } from "../src/references/References.ts";
 import { Search } from "../src/search/Search.ts";
@@ -15,15 +16,11 @@ import { environment, say, settled, start, thread, zone } from "./support/loft/a
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, resultOf, untilMade } from "./support/plain.ts";
 import { accessWith, programsOver, PROGRAMS, tellAs } from "./support/kits/outsideAccess.ts";
-import { projectIn } from "./support/threads.ts";
+import { itemsOf, projectIn } from "./support/threads.ts";
 
 const by = (reach: Reach) => accessWith([{ level: PROGRAMS, reach }]);
 const anywhere = by({ _tag: "Everywhere" });
-const lastOf = (id: Thread.ThreadId) =>
-  Effect.map(
-    Effect.flatMap(Threads, ({ itemsAfter }) => itemsAfter(id, 0)),
-    (items) => items.at(-1)?.position ?? 0,
-  );
+const lastOf = (id: Thread.ThreadId) => Effect.map(itemsOf(id), (items) => items.at(-1)?.position ?? 0);
 /** Writes as a program does, and answers with what came of it. */
 const tell = Effect.fnUntraced(function* (id: Thread.ThreadId, text: string) {
   return yield* tellAs(yield* anywhere, id, text);
@@ -37,7 +34,7 @@ const busy = Effect.gen(function* () {
   return { id, command: `$ echo > ${began}; ${untilMade(go)}`, began: linesIn(began, 1), goOn: make(go) };
 });
 const waitingIn = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  const all = yield* (yield* Threads).pending(id);
+  const all = yield* pending(yield* ThreadInbox, id);
   return all.flatMap(({ message }) => (message._tag === "User" ? [message.text] : []));
 });
 const MANY = Array.from({ length: 41 }, (_none, index) => `message ${index + 1}`);
@@ -96,9 +93,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const threads = yield* Threads;
       yield* tell(id, "one");
       yield* (yield* Outside).tell(yield* anywhere, id, "two");
-      const waiting = yield* threads.pending(id);
+      const waiting = yield* pending(yield* ThreadInbox, id);
       const { state } = yield* threads.get(id);
-      const fromOutside = Effect.map(threads.itemsAfter(id, 0), (items) =>
+      const fromOutside = Effect.map(itemsOf(id), (items) =>
         items.flatMap(({ content }) => (content._tag === "User" && content.from === "outside" ? [content.text] : [])),
       );
       const before = yield* fromOutside;

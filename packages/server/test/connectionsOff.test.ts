@@ -28,7 +28,6 @@ import { Subscriptions } from "../src/events/Subscriptions.ts";
 import { makeKeychain } from "../src/keychain/keychain.ts";
 import { McpRegistry } from "../src/mcp/McpRegistry.ts";
 import { McpServers } from "../src/mcp/McpServers.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { makeEventTracker } from "./support/fakes/mcpTracker.ts";
 import { forFile } from "./support/forFile.ts";
 import { added, answer, asked, startOutside, zoned } from "./support/kits/mcpServer.ts";
@@ -36,6 +35,7 @@ import { EVERYTHING, ofTools } from "./support/policies.ts";
 import { environment, quiet, say, start, thread as threadIn, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 
 // Whatever a connection is of, it is turned off by its row in the settings: here an account of a plugin and an MCP server.
 
@@ -153,7 +153,7 @@ layer(LoftTest({ plugins: [radioPlugin], eventQuiet: Duration.millis(200) }), {
       yield* turn("mcp", name, true);
       yield* answer(request, { _tag: "Approved" });
       yield* quiet(started.id, 0);
-      const result = resultOf(yield* (yield* Threads).itemsAfter(started.id, 0));
+      const result = resultOf(yield* itemsOf(started.id));
       expect(request?.ask).toMatchObject({ _tag: "Approval" });
       expect(result).toMatchObject({
         isError: true,

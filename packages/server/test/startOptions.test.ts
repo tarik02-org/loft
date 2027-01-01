@@ -13,13 +13,12 @@ import { Engines } from "../src/engines/Engines.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { Providers } from "../src/providers/Providers.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { PI, profile, provide } from "./support/kits/modelKit.ts";
 import { environment, say, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { saveSettings } from "./support/saidSettings.ts";
-import { projectIn } from "./support/threads.ts";
+import { childrenOf, projectIn, startedBy } from "./support/threads.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
 
 // What an agent hears of what it can start, and what comes of it: `docs/guide/agents.md`.
@@ -51,8 +50,7 @@ const place = Effect.fnUntraced(function* (settingsOf: (model: (id: string) => M
   return { word, model, provider, zoneId, env, project, asker, ask };
 });
 const newest = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  const threads = yield* Threads;
-  const all = [...(yield* threads.startedBy(id)), ...(yield* threads.children(id))];
+  const all = [...(yield* startedBy(id)), ...(yield* childrenOf(id))];
   return yield* Effect.fromNullishOr(all.toSorted((one, other) => other.updatedAt - one.updatedAt)[0]);
 });
 
@@ -69,7 +67,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect((yield* ask("start_project", { name: "p", task: "hello", wait: false, ...asked })).isError).toBe(false);
       expect(yield* newest(asker.id)).toMatchObject(has);
       expect((yield* ask("delegate", { title: "s", task: "hello", ...asked })).isError).toBe(false);
-      const [child] = yield* (yield* Threads).children(asker.id);
+      const [child] = yield* childrenOf(asker.id);
       expect(child).toMatchObject(has);
     }),
   );
@@ -103,7 +101,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(text).not.toContain(`Slow ${word}`);
       expect(text).toContain("5 subagents");
       expect(text).toContain("Levels: Read only, Ask first, Colleague, Standard\n");
-      expect(yield* (yield* Threads).startedBy(asker.id)).toEqual([]);
+      expect(yield* startedBy(asker.id)).toEqual([]);
     }),
   );
 

@@ -15,7 +15,7 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { PI, profile, provide, startWith } from "./support/kits/modelKit.ts";
 import { saveSettings } from "./support/saidSettings.ts";
-import { projectIn } from "./support/threads.ts";
+import { itemsOf, projectIn } from "./support/threads.ts";
 
 const choices = (items: ReadonlyArray<Thread.Item>) =>
   items.flatMap(({ content }) => (content._tag === "Choice" ? [content] : []));
@@ -35,7 +35,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         effort: "low",
         compactAt: { _tag: "Percent", percent: 50 },
       });
-      const between = { thread: yield* threads.get(id), choices: choices(yield* threads.itemsAfter(id, 0)) };
+      const between = { thread: yield* threads.get(id), choices: choices(yield* itemsOf(id)) };
       yield* say(id, "again");
       const { compactsAt } = yield* (yield* Usages).thread(id);
       // Something that is no model or effort.
@@ -47,7 +47,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         between,
         compactsAt,
         asked: apis.asked.map((one) => one.model),
-        after: choices(yield* threads.itemsAfter(id, 0)),
+        after: choices(yield* itemsOf(id)),
         names: { one: model("claude-one"), two: model("claude-two") },
       };
       expect(seen.first).toMatchObject({ model: seen.names.one, engine: PI, profile: { name: "Careful" } });
@@ -76,7 +76,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const items = yield* say(id, "LOOP");
       const plain = yield* threads.update(id, { model: model("claude-plain") });
       yield* say(id, "ENOUGH");
-      const last = choices(yield* threads.itemsAfter(id, 0));
+      const last = choices(yield* itemsOf(id));
       const seen = {
         orphan,
         items,

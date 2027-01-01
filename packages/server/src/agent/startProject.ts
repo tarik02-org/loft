@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import * as Tool from "@loft/engine/Tool";
 import { Rejected } from "@loft/domain/error";
 import { mentionHref } from "@loft/domain/Mention";
@@ -13,6 +14,7 @@ import { Access } from "../access/Access.ts";
 import { Folders } from "../folders/Folders.ts";
 import { describeKept } from "../folders/folderTool.ts";
 import { WorkspaceFiles } from "../files/WorkspaceFiles.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
 import { makeHandingOver, NEW_PROJECT } from "../starting/newProject.ts";
@@ -67,6 +69,7 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
   const projects = yield* Projects;
   const readable = yield* makeReadable(projectId);
   const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const begin = yield* makeBegin;
 
   const startedAs = Effect.fnUntraced(function* (
@@ -174,7 +177,7 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
     ) {
       const { callId } = call;
       const names = [...new Set([...environments, ...begins.map(({ at }) => at)])];
-      const begun = (yield* threads.startedBy(threadId)).find((one) => one.startedBy?.callId === callId);
+      const begun = (yield* ask(threadStore.startedBy(threadId))).find((one) => one.startedBy?.callId === callId);
       if (begun !== undefined) {
         // It may have been cut off before it was woken.
         return yield* startedAs(begun);
@@ -207,9 +210,9 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
       const seen = yield* foldersIn(begins);
       const along = yield* handing.take({ forward }, asker);
       const started = yield* threads
-        .startProject({
+        .start("project", {
           by: { threadId, callId, isAwaited },
-          name,
+          title: name,
           task,
           handed: along,
           work,

@@ -17,9 +17,9 @@ import { Requests } from "../access/Requests.ts";
 import type { Outsider } from "../auth/Auth.ts";
 import { Changes } from "../changes/Changes.ts";
 import { ASKS, decodeAbout, ENDED, FAILED, linkedIn, OWN, wordsForOutside } from "../events/ownEvents.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { lastWordOf } from "../threads/lastWord.ts";
 import { History } from "../history/History.ts";
-import { Threads } from "../threads/Threads.ts";
 import { EndedTurnStore } from "./EndedTurnStore.ts";
 import type { Place } from "./EndedTurnStore.ts";
 import { Outside } from "./Outside.ts";
@@ -78,7 +78,7 @@ export const makeOutsideEvents = Effect.fn("makeOutsideEvents")(function* () {
   const outside = yield* Outside;
   const requests = yield* Requests;
   const turns = yield* EndedTurnStore;
-  const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
 
   const lag = Duration.toMillis(LAG);
 
@@ -113,7 +113,7 @@ export const makeOutsideEvents = Effect.fn("makeOutsideEvents")(function* () {
     );
     // What a subagent does is for its own agent, but what it asks waits for the person like all else.
     const heard = new Set(
-      (yield* threads.some([...new Set(open.map(({ threadId }) => threadId))]))
+      (yield* ask(threadStore.some([...new Set(open.map(({ threadId }) => threadId))])))
         .filter(({ id, projectId }) => projectIds.includes(projectId) && (only === undefined || id === only))
         .map(({ id }) => id),
     );

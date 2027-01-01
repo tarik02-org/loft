@@ -18,12 +18,11 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { beforeEach, expect, layer } from "@effect/vitest";
 
-import { Threads } from "../src/threads/Threads.ts";
 import { lettingOut } from "./support/lettingOut.ts";
 import { say, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { texts } from "./support/plain.ts";
-import { projectIn } from "./support/threads.ts";
+import { itemsOf, projectIn } from "./support/threads.ts";
 import { use } from "./support/tools.ts";
 
 const PIER = "https://pier.example";
@@ -138,13 +137,11 @@ layer(LoftTest({ plugins: [contactsPlugin, pier, app.plugin] }), { excludeTestSe
         const { id: contactId } = yield* comes(ANNA.id);
         yield* contacts.save({ contactId, name: "", note: "Leads the tide worker.", isBotSaid: null });
         yield* work.send(office.id, "1", { text: "Can it go out?", standing: null, writer: ANNA });
-        yield* (yield* Threads)
-          .itemsAfter(office.id, 0)
-          .pipe(
-            waitUntil("what Anna wrote", (all) =>
-              all.some(({ content }) => content._tag === "User" && content.writer !== undefined),
-            ),
-          );
+        yield* itemsOf(office.id).pipe(
+          waitUntil("what Anna wrote", (all) =>
+            all.some(({ content }) => content._tag === "User" && content.writer !== undefined),
+          ),
+        );
         const inOffice = yield* told(office.id);
         yield* say(home.id, `Ask ${linkTo(contactId)}`);
         const seen = {
