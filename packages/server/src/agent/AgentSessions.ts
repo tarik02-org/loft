@@ -40,6 +40,8 @@ interface Equipped {
   readonly unlisted: string;
   /** What plugins say in the instructions. */
   readonly contributed: ReadonlyArray<Part>;
+  /** Custom instructions frozen for this session's initial prompt, once instructed. */
+  readonly instructions?: ReadonlyArray<Part>;
   /** What came and went since the last message. */
   readonly news: Effect.Effect<string | undefined>;
 }

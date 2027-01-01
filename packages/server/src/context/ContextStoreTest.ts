@@ -11,6 +11,7 @@ import * as Struct from "effect/Struct";
 import type { Tools } from "./Contexts.ts";
 import { MarkKind } from "./ContextsLive.ts";
 import type { ContextQueries, StoredPart } from "./ContextsLive.ts";
+import { isInstructionPart } from "./part.ts";
 import type { LeftOut, Part } from "./part.ts";
 
 /** Something that a thread shows. */
@@ -130,6 +131,17 @@ export const contextStoreTest = (around: AroundContexts): ContextQueries => {
       Effect.sync(() => {
         const row = rows.find((one) => one.sessionId === sessionId && one.place === place && one.id === id);
         return row === undefined || row.text === null ? undefined : bytesOf(row.text);
+      }),
+    instructions: (sessionId) =>
+      Effect.sync(() => {
+        const own = rows.filter((one) => one.sessionId === sessionId && one.place === "instructions");
+        if (own.length === 0) {
+          return undefined;
+        }
+        return own
+          .filter((row) => isInstructionPart(row) && row.text !== null)
+          .toSorted(inOrder)
+          .map(({ id, source, title, text }) => ({ id, source, title, text: text ?? "" }));
       }),
     toldFrom: (sessionId, position) =>
       Effect.sync(() => {

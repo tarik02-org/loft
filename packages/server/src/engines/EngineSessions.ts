@@ -21,6 +21,8 @@ export class EngineMissing extends Schema.TaggedError<EngineMissing>()("EngineMi
 export interface SessionPlan extends RunningEngine {
   readonly sessionId: EngineSessionId;
   readonly from: OpenOptions["from"];
+  /** The session that a native fork took up, so it keeps that session's initial prompt instructions. */
+  readonly forkedFrom?: EngineSessionId;
   /** The program that somebody signed in to which has it, if Loft has it not. */
   readonly harness: string | null;
   /** Whether nobody ran the thread's agent before it, and it began with nothing. */
