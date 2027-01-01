@@ -255,7 +255,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         return changed.pipe(Effect.mapError(refusedBy));
       };
       if (message === undefined) {
-        yield* deliver(threads.goOn(target.id, key));
+        yield* deliver(threads.goOn(target.id, key, child ? { threadId, script } : undefined));
         yield* wake(target.id);
         return {
           value: startedOf(target.id),

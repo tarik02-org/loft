@@ -663,6 +663,21 @@ export const threadStoresContract = <E>(
       }),
     );
 
+    it.effect("keep a restart requested by the parent apart from a restart by the person", () =>
+      Effect.gen(function* () {
+        const { inbox, add, send } = yield* all;
+        const [id, asker] = [yield* add(), yield* add()];
+        const restart = { _tag: "Restart", calls: [], said: [], after: "failed" } as const;
+        const asked = yield* send(id, { ...restart, by: { threadId: asker, isAwaited: true } });
+        yield* send(id, restart);
+
+        expect(yield* inbox.lastAsked(id, asker, true)).toEqual({ id: asked, isOpen: true, report: null });
+        expect(yield* inbox.unanswered(id)).toMatchObject([{ id: asked, askedBy: asker }]);
+        yield* inbox.settle(asked);
+        expect(yield* inbox.unanswered(id)).toEqual([]);
+      }),
+    );
+
     it.effect("give a script that runs its answers, and the agent those that it has not taken", () =>
       Effect.gen(function* () {
         const { inbox, ground, add, send, waiting, texts } = yield* all;

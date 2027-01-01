@@ -47,7 +47,7 @@ export const makeResting = Effect.gen(function* () {
       ),
     );
 
-  const goOn = Effect.fnUntraced(function* (id: Thread.ThreadId, newId?: string) {
+  const goOn: Threads["Service"]["goOn"] = Effect.fn("Threads.goOn")(function* (id, newId, parent) {
     // First, so that of two who ask at once the second one finds it at work.
     yield* turn(id);
     const thread = yield* meta(id);
@@ -88,11 +88,17 @@ export const makeResting = Effect.gen(function* () {
     }
     yield* post(thread, {
       source: "restart",
-      restart: { calls: [], said: [], after },
+      restart: {
+        calls: [],
+        said: [],
+        after,
+        ...(parent === undefined ? {} : { by: { threadId: parent.threadId, isAwaited: true } }),
+      },
+      script: parent?.script,
       ...(key === undefined ? {} : { key }),
     });
     return undefined;
-  });
+  }, transaction);
 
   /** `woken` is its project, if its agent was only woken. */
   const comeToRest = Effect.fnUntraced(function* (
@@ -163,7 +169,7 @@ export const makeResting = Effect.gen(function* () {
       yield* isChanged ? ask(store.touch(id)) : Effect.void;
       return isChanged;
     }, transaction),
-    goOn: Effect.fn("Threads.goOn")((id, newId) => transaction(goOn(id, newId))),
+    goOn,
     rest: Effect.fn("Threads.rest")(function* (id, state, isAtWork = () => false) {
       // Whoever stores a message writes the thread's row too, and so comes before this or after it.
       const woken = yield* ask(store.holdWoken(id));
