@@ -608,6 +608,9 @@ layer(
         expect(finish).toMatchObject({ toolCalls: [{ name: "finish" }] });
         expect(reports).toMatchObject([failure, { threadId, state: "done", text: finish?.text }]);
         expect(reports[1]).not.toHaveProperty("isThread");
+        if (when === "before") {
+          expect(finish?.text).toContain("the agent that gave you the task asks you to go on");
+        }
       }),
     ),
   );
