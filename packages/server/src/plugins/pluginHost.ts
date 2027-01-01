@@ -7,6 +7,7 @@ import type { PluginAction } from "@loft/domain/Access";
 import { EngineId } from "@loft/domain/Engine";
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
+import { everywhere } from "@loft/domain/Settings";
 import type { Added } from "@loft/plugin/Opening";
 import { Self } from "@loft/plugin/Self";
 import { makeUnderway } from "@loft/plugin/host/underway";
@@ -104,8 +105,8 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
     Context.add(Signature.Signature, yield* Signature.Signature),
     Context.add(Addresses, {
       get: (name) =>
-        Effect.map(catalog.settings, ({ pluginOptions }) => {
-          const said = pluginOptions?.[name];
+        Effect.map(catalog.defaults, (defaults) => {
+          const said = everywhere(defaults).pluginOptions.get(name)?.value;
           return typeof said === "string" ? said : undefined;
         }),
     }),

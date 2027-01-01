@@ -3,6 +3,7 @@ import type { Reason } from "@loft/utils/Reason";
 import type { Arrangement } from "@loft/domain/Glance";
 import type { Panels } from "@loft/domain/Panels";
 import type * as Project from "@loft/domain/Project";
+import { layersOf, resolve } from "@loft/domain/Settings";
 import type * as Settings from "@loft/domain/Settings";
 import { changeOf } from "@loft/domain/SettingsChange";
 import type { SaidView } from "@loft/domain/ThreadView";
@@ -87,7 +88,11 @@ interface SaveGlance {
 const GLANCE_KEY = ["glance"];
 
 /** How tabs open, for what is not drawn, such as where one goes. */
-export const panelsNow = (): Panels => queryClient.getQueryData(queries.settings.queryKey)?.panels ?? {};
+export const panelsNow = (): Panels => {
+  const settings = queryClient.getQueryData(queries.settings.queryKey) ?? {};
+  const presets = queryClient.getQueryData(queries.presets.queryKey);
+  return resolve(layersOf(settings, undefined, [], presets)).panels?.value ?? {};
+};
 
 /** Arranges the blocks beside threads. Each change goes after the one before, or the older one might be the last. */
 export function useSaveGlance() {

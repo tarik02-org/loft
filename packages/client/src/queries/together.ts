@@ -25,6 +25,7 @@ import {
   useOlder,
   useOutcomes,
   useProjects,
+  usePresets,
   useRequests,
   useSettings,
   useSubscriptions,
@@ -39,6 +40,7 @@ import { makeSteady } from "@loft/utils/steady";
 /** What settings are read from: `settingsFor` says what they come to in one place. */
 export const useConfigured = () => ({
   settings: useSettings(),
+  presets: usePresets(),
   zones: useZones(),
   projects: useProjects(),
 });
@@ -80,6 +82,7 @@ export const useWorkLists = () => ({
 
 const WORK_QUERIES = [
   queries.settings,
+  queries.presets,
   queries.zones,
   queries.projects,
   queries.threads,
@@ -98,9 +101,10 @@ export const useOfWork = <Made>(make: (lists: ReturnType<typeof useWorkLists>) =
   const places = useStore(shownPlaces, (shown) => shown.places);
   return useSuspenseQueries({
     queries: WORK_QUERIES,
-    combine: ([settings, zones, projects, threads, older, requests, subscriptions, waits, outcomes]) =>
+    combine: ([settings, presets, zones, projects, threads, older, requests, subscriptions, waits, outcomes]) =>
       make({
         settings: settings.data,
+        presets: presets.data,
         zones: zones.data,
         projects: projects.data,
         threads: threads.data,
@@ -150,14 +154,21 @@ export function useSettingsFor(
 ): Settings.Resolved {
   const [steady] = useState(makeSteady<Settings.Resolved>);
   return useSuspenseQueries({
-    queries: [queries.settings, queries.zones, queries.projects],
-    combine: ([settings, zones, projects]) =>
-      steady(settingsFor({ settings: settings.data, zones: zones.data, projects: projects.data }, place, narrower)),
+    queries: [queries.settings, queries.presets, queries.zones, queries.projects],
+    combine: ([settings, presets, zones, projects]) =>
+      steady(
+        settingsFor(
+          { settings: settings.data, presets: presets.data, zones: zones.data, projects: projects.data },
+          place,
+          narrower,
+        ),
+      ),
   });
 }
 
 /** What a message can speak of, as it is now: for who asks in an event, and is not to be drawn anew with each list. */
 export const knownNow = () => ({
+  presets: queryClient.getQueryData(queries.presets.queryKey) ?? [],
   settings: queryClient.getQueryData(queries.settings.queryKey) ?? {},
   zones: queryClient.getQueryData(queries.zones.queryKey) ?? [],
   environments: queryClient.getQueryData(queries.environments.queryKey) ?? [],

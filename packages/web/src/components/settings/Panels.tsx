@@ -4,7 +4,14 @@ import type { Panel, Panels as PanelSettings } from "@loft/domain/Panels";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { Problem } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
-import { fromOrReset, OpenSource, SectionSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import {
+  Override,
+  fromOrReset,
+  OpenSource,
+  SectionSource,
+  SettingsRow,
+  SettingsSection,
+} from "@loft/ui/settingsLayout";
 import { Switch } from "@loft/ui/switch";
 import { cn } from "@loft/ui/utils";
 import { PanelsTopLeftIcon } from "lucide-react";
@@ -156,6 +163,7 @@ function Panels() {
           action={<SectionSource title="Panels" {...fromOrReset(settings.panels, inherited.panels?.source, reset)} />}
         >
           <SettingsRow
+            source={inherited.panels?.source}
             {...PARTS.offered}
             control={
               <Switch
@@ -169,35 +177,37 @@ function Panels() {
           />
         </SettingsSection>
       </OpenSource>
-      <SettingsSection
-        {...PARTS.kinds}
-        more={
-          <>
-            <p>If you move a kind of panel in a project, it keeps opening there until you close that group.</p>
-            <p>
-              If you restore a maximized panel, it stays restored in that project until you maximize it again. “Tidy up
-              the panels” resets both.
-            </p>
-            <p>
-              A panel that opens behind has a dot until you look at it. One that opens in front never covers the panel
-              you are using.
-            </p>
-          </>
-        }
-      >
-        <Heading />
-        {knownKinds(contributed).map((known) => (
-          <KindRow
-            key={known.kind.name}
-            known={known}
-            isOwn={settings.panels !== undefined}
-            panels={panels}
-            onSay={(said) => {
-              say(withPanel(panels, known.kind, said));
-            }}
-          />
-        ))}
-      </SettingsSection>
+      <Override from={inherited.panels?.source}>
+        <SettingsSection
+          {...PARTS.kinds}
+          more={
+            <>
+              <p>If you move a kind of panel in a project, it keeps opening there until you close that group.</p>
+              <p>
+                If you restore a maximized panel, it stays restored in that project until you maximize it again. “Tidy
+                up the panels” resets both.
+              </p>
+              <p>
+                A panel that opens behind has a dot until you look at it. One that opens in front never covers the panel
+                you are using.
+              </p>
+            </>
+          }
+        >
+          <Heading />
+          {knownKinds(contributed).map((known) => (
+            <KindRow
+              key={known.kind.name}
+              known={known}
+              isOwn={settings.panels !== undefined}
+              panels={panels}
+              onSay={(said) => {
+                say(withPanel(panels, known.kind, said));
+              }}
+            />
+          ))}
+        </SettingsSection>
+      </Override>
     </>
   );
 }

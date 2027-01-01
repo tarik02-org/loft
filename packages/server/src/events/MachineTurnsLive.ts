@@ -35,7 +35,14 @@ const KEPT = Duration.minutes(5);
 const LOOK_AGAIN = Duration.toMillis("1 minute");
 
 /** What may let one have its turn: a machine that sleeps, a server that is back, or another limit. */
-const DECIDES: ReadonlySet<Change> = new Set(["machines", "environmentProviders", "settings", "zones", "projects"]);
+const DECIDES: ReadonlySet<Change> = new Set([
+  "machines",
+  "environmentProviders",
+  "settings",
+  "presets",
+  "zones",
+  "projects",
+]);
 
 /** Tells agents that were refused a machine once they can have it: each once, one after another, the first one first. */
 export const makeMachineTurns = Effect.fn("makeMachineTurns")(function* (pace: Duration.Input = PACE) {

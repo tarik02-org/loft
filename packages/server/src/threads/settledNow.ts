@@ -26,7 +26,7 @@ export const settledNow = Effect.gen(function* () {
   const known = {
     projects: yield* (yield* Projects).list,
     zones: yield* catalog.zones,
-    settings: yield* catalog.settings,
+    ...(yield* catalog.defaults),
     threads,
     outcomes: yield* (yield* PluginRegistry).outcomes.all,
   };

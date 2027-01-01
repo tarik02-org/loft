@@ -1,6 +1,6 @@
 import * as SettingsModel from "@loft/domain/Settings";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
-import { ChevronRightIcon, Undo2Icon } from "lucide-react";
+import { ChevronRightIcon, LockKeyholeIcon, Undo2Icon } from "lucide-react";
 import { createContext, useContext } from "react";
 import type { ComponentType, ReactNode } from "react";
 
@@ -34,6 +34,23 @@ const LearnMore = ({ label, children }: { readonly label: string; readonly child
 );
 
 const NOTHING_SAID: ReadonlyArray<string> = [];
+
+/** Native fields and custom switches must both be out of reach, without hiding their values. */
+export function Override({
+  from,
+  children,
+}: {
+  readonly from: SettingsModel.Source | undefined;
+  readonly children: ReactNode;
+}) {
+  return from?.enforced ? (
+    <fieldset disabled inert className="min-w-0 opacity-70">
+      {children}
+    </fieldset>
+  ) : (
+    children
+  );
+}
 
 interface SettingsSectionProps extends Omit<SettingsPart, "id" | "description"> {
   /** `null` for what the page itself is about: its title is on top already, unless the page has more such parts. */
@@ -142,7 +159,8 @@ export const fromOrReset = (
   said: unknown,
   from: SettingsRowProps["from"],
   onReset: () => void,
-): Pick<SettingsRowProps, "from" | "onReset"> => (said === undefined ? { from } : { onReset });
+): Pick<SettingsRowProps, "from" | "onReset"> =>
+  said === undefined || (typeof from !== "string" && from?.enforced) ? { from } : { onReset };
 
 interface SettingsRowProps extends Omit<SettingsPart, "id" | "description"> {
   /** That of its part, or the key of the thing; `null` for what nobody looks for, such as a line of a history. */
@@ -189,6 +207,7 @@ export function SettingsRow({
   isExpanded,
   children,
 }: SettingsRowProps) {
+  const origin = source ?? (typeof from === "string" ? undefined : from);
   const searched = useContext(SearchedContext);
   const byText =
     searched === undefined ? undefined : findingOf(searched, writtenIn({ title, description, words, says }));
@@ -237,9 +256,7 @@ export function SettingsRow({
               )}
             </h3>
             {onReset !== undefined && <ResetButton title={title} onReset={onReset} />}
-            {from !== undefined && (
-              <From said={from} source={source ?? (typeof from === "string" ? undefined : from)} />
-            )}
+            {from !== undefined && <From said={from} source={origin} />}
           </div>
           {description !== undefined && description !== "" && (
             <div className="text-xs leading-normal wrap-anywhere text-pretty text-muted-foreground max-md:text-sm">
@@ -254,7 +271,7 @@ export function SettingsRow({
         {(state !== undefined || control !== undefined) && (
           <div className="relative flex shrink-0 items-center gap-2">
             <span className="contents max-sm:hidden">{state}</span>
-            {control}
+            <Override from={origin}>{control}</Override>
           </div>
         )}
         {onOpen !== undefined && control === undefined && (
@@ -290,8 +307,19 @@ interface FromProps {
 /** Says that a value is from a place above, the same way everywhere. */
 function From({ said, source }: FromProps) {
   const open = useContext(OpenSource);
-  const look = "rounded-sm bg-muted px-1.5 py-px text-2xs text-muted-foreground";
-  const text = `From ${typeof said === "string" ? said : sourceName(said)}`;
+  const look =
+    "inline-flex min-w-0 flex-wrap items-center gap-x-1.5 rounded-sm bg-muted px-1.5 py-px text-start text-2xs wrap-anywhere text-muted-foreground";
+  const text = (
+    <>
+      <span>From {typeof said === "string" ? said : sourceName(said)}</span>
+      {source?.enforced && (
+        <span className="inline-flex items-center gap-1 font-medium text-foreground">
+          <LockKeyholeIcon aria-hidden className="size-3" />
+          Enforced
+        </span>
+      )}
+    </>
+  );
   return open === undefined || source === undefined ? (
     <span className={look}>{text}</span>
   ) : (

@@ -17,7 +17,14 @@ import { Button } from "@loft/ui/button";
 import { Note, Problem } from "@loft/ui/notes";
 import { saidOnPage } from "@loft/ui/saidOnPage";
 import { Select } from "@loft/ui/select";
-import { fromOrReset, OpenSource, SectionSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import {
+  Override,
+  fromOrReset,
+  OpenSource,
+  SectionSource,
+  SettingsRow,
+  SettingsSection,
+} from "@loft/ui/settingsLayout";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { Switch } from "@loft/ui/switch";
 import { accentFor, readingsOf, wordsOf } from "@loft/ui/themeProperties";
@@ -732,18 +739,20 @@ function GlanceSettings() {
         {...PARTS.glance}
         action={<SectionSource title={GLANCE} {...fromOrReset(settings.glance, inherited.glance?.source, reset)} />}
       >
-        <div className="max-w-80 p-2">
-          <BlockChoices
-            arrangement={settings.glance ?? inherited.glance?.value ?? USUAL_ARRANGEMENT}
-            change={(glance) => {
-              if (kind === "global" && isUsualGlance(glance)) {
-                reset();
-              } else {
-                change({ ...settings, glance });
-              }
-            }}
-          />
-        </div>
+        <Override from={inherited.glance?.source}>
+          <div className="max-w-80 p-2">
+            <BlockChoices
+              arrangement={settings.glance ?? inherited.glance?.value ?? USUAL_ARRANGEMENT}
+              change={(glance) => {
+                if (kind === "global" && isUsualGlance(glance)) {
+                  reset();
+                } else {
+                  change({ ...settings, glance });
+                }
+              }}
+            />
+          </div>
+        </Override>
       </SettingsSection>
     </OpenSource>
   );

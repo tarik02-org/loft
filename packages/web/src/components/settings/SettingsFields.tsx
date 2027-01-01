@@ -25,7 +25,14 @@ import { useIsOff } from "@loft/plugin/kit/TurnedOff";
 import { Select } from "@loft/ui/select";
 import { useKeptField } from "@loft/ui/keptField";
 import { NumberSetting } from "@loft/ui/NumberSetting";
-import { fromOrReset, SettingsRow, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
+import {
+  fromOrReset,
+  Override,
+  SectionSource,
+  SettingsRow,
+  SettingsSection,
+  sourceName,
+} from "@loft/ui/settingsLayout";
 import { Switch } from "@loft/ui/switch";
 import { Textarea } from "@loft/ui/textarea";
 import { cn } from "@loft/ui/utils";
@@ -233,13 +240,22 @@ export function SettingsFields({
   const { model, effort } = value;
   const usual = model ?? inherited.model?.value;
   const way = value.handover ?? inherited.handover?.value ?? AUTOMATIC;
+  const instructions = inherited.instructions.findLast(({ source }) => source.kind === "preset")?.source;
+  const modelSource = inherited.effort?.source.enforced
+    ? inherited.effort.source
+    : (inherited.model?.source ?? inherited.effort?.source);
+  const handoverSource = inherited.handoverOptions.get(way)?.source;
+  const settleSource = inherited.settleDoneAfterHours?.source.enforced
+    ? inherited.settleDoneAfterHours.source
+    : (inherited.settleWhenDone ?? inherited.settleDoneAfterHours)?.source;
   const defaults = (
     <>
       <SettingsSection
         {...PLACE.instructions}
         says={[value.instructions ?? ""]}
+        action={instructions && <SectionSource title={PLACE.instructions.title} from={instructions} />}
         plain
-        {...(inherited.instructions.length === 0
+        {...(instructions?.enforced || inherited.instructions.length === 0
           ? {}
           : {
               description: `Added to those from ${inherited.instructions.map(({ source }) => sourceName(source)).join(" and ")}.`,
@@ -251,13 +267,22 @@ export function SettingsFields({
               moreLabel: "Show them",
             })}
       >
-        <Instructions kept={kept.instructions ?? ""} onTell={(instructions) => keep({ instructions })} />
+        <Override from={instructions}>
+          <Instructions
+            kept={
+              instructions?.enforced
+                ? inherited.instructions.map(({ value: text }) => text).join("\n\n")
+                : (kept.instructions ?? "")
+            }
+            onTell={(text) => keep({ instructions: text })}
+          />
+        </Override>
       </SettingsSection>
       <SettingsSection {...PLACE.models}>
         <SettingsRow
           {...PLACE.newThreads}
           words={wordsOf(PLACE.newThreads, usual, offered)}
-          {...fromOrReset(model, inherited.model?.source, () => {
+          {...fromOrReset(model, modelSource, () => {
             change({ model: undefined, effort: undefined });
           })}
           control={
@@ -303,17 +328,16 @@ export function SettingsFields({
         />
         <SettingsRow
           {...PLACE.handover}
-          from={value.handover === undefined ? inherited.handover?.source : undefined}
-          onReset={
-            value.handover === undefined && value.handoverOptions?.[way] === undefined
-              ? undefined
-              : () => {
-                  change({
-                    handover: undefined,
-                    handoverOptions: withSaid(value.handoverOptions ?? {}, { [way]: undefined }),
-                  });
-                }
-          }
+          {...fromOrReset(
+            value.handover ?? value.handoverOptions?.[way],
+            handoverSource?.enforced ? handoverSource : (inherited.handover?.source ?? handoverSource),
+            () => {
+              change({
+                handover: undefined,
+                handoverOptions: withSaid(value.handoverOptions ?? {}, { [way]: undefined }),
+              });
+            },
+          )}
           control={
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Select
@@ -362,13 +386,9 @@ export function SettingsFields({
       />
       <SettingsRow
         {...PLACE.settleWhenDone}
-        {...fromOrReset(
-          value.settleWhenDone ?? value.settleDoneAfterHours,
-          (inherited.settleWhenDone ?? inherited.settleDoneAfterHours)?.source,
-          () => {
-            change({ settleWhenDone: undefined, settleDoneAfterHours: undefined });
-          },
-        )}
+        {...fromOrReset(value.settleWhenDone ?? value.settleDoneAfterHours, settleSource, () => {
+          change({ settleWhenDone: undefined, settleDoneAfterHours: undefined });
+        })}
         control={
           <SettleWait
             title={PLACE.settleWhenDone.title}

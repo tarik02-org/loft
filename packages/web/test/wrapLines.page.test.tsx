@@ -24,6 +24,7 @@ beforeAll(() => {
   queryClient.setQueryData(KEYS.settings, {});
   for (const key of [
     KEYS.policies,
+    KEYS.presets,
     KEYS.levels,
     KEYS.zones,
     KEYS.projects,

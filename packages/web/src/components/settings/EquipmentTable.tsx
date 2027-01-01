@@ -112,7 +112,7 @@ function LevelRow({
       onOpen={fold?.onToggle}
       isExpanded={fold?.isOpen}
       state={problem === null ? undefined : <State tone="warning">Not working</State>}
-      {...fromOrReset(said, from, () => {
+      {...fromOrReset(source?.enforced ? undefined : said, from, () => {
         onSay(undefined);
       })}
       source={source}
@@ -179,7 +179,11 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
   };
   /** With what is said here among the places above. */
   const together = {
-    equipment: [...inherited.equipment, { source: HERE, value: own }],
+    equipment: [
+      ...inherited.equipment.filter(({ source }) => !source.enforced),
+      { source: HERE, value: own },
+      ...inherited.equipment.filter(({ source }) => source.enforced),
+    ],
     plugins,
   };
   const like = new Set(
@@ -311,7 +315,9 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
                     said={own[ref]}
                     level={level}
                     // One that only follows its group says nothing that the row of that does not say.
-                    {...(instance.group === undefined || of === "instance" ? saidBy(source, of, several) : {})}
+                    {...(instance.group === undefined || of === "instance" || source?.kind === "preset"
+                      ? saidBy(source, of, several)
+                      : {})}
                     onSay={(next) => {
                       say(ref, next);
                     }}

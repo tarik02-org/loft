@@ -1,3 +1,4 @@
+import type { Preset } from "@loft/domain/Preset";
 import { ENV, kindOf, refOf } from "@loft/domain/Equipment";
 import type { EquipmentWord, InstanceRef, Level } from "@loft/domain/Equipment";
 import type * as Environment from "@loft/domain/Environment";
@@ -122,6 +123,7 @@ export const environmentsAtFirst = (
 type Placing = Pick<Project.Project, "id" | "parentId" | "name" | "zoneId" | "settings">;
 
 interface Configured {
+  readonly presets?: ReadonlyArray<Preset>;
   readonly settings: Settings.Settings;
   readonly zones: ReadonlyArray<Zone.Zone>;
   readonly projects: ReadonlyArray<Placing>;
@@ -134,17 +136,27 @@ export function levelsOf(
   instance: Pick<Instance, "usual" | "zones" | "group"> & { readonly ref: string },
 ): { readonly usual: Level; readonly elsewhere: ReadonlyArray<string> } {
   const levelAt = (zone?: Zone.Zone, line: ReadonlyArray<Placing> = []) =>
-    levelIn(resolve(layersOf(all.settings, zone, line)), instance).level;
+    levelIn(resolve(layersOf(all.settings, zone, line, all.presets)), instance).level;
   const usual = levelAt();
   const zones = all.zones.filter(({ id }) => isIn(instance.zones, id));
   const known = byId(all.projects);
+  const attached = new Set(
+    all.presets?.flatMap(({ holds, settings }) =>
+      settings.equipment === undefined && settings.plugins === undefined
+        ? []
+        : holds.flatMap((hold) => (hold._tag === "Project" ? [hold.projectId] : [])),
+    ),
+  );
   const others = [
     ...zones
       .map((zone) => ({ level: levelAt(zone), name: `zone ${zone.name}` }))
       .filter(({ level }) => level !== usual),
     ...all.projects.flatMap(({ id, name, zoneId, settings }) => {
       const zone = zones.find((one) => one.id === zoneId);
-      if (zone === undefined || settings.equipment === undefined) {
+      if (
+        zone === undefined ||
+        (settings.equipment === undefined && settings.plugins === undefined && !attached.has(id))
+      ) {
         return [];
       }
       const line = lineTo(known, id);
@@ -164,6 +176,7 @@ const inWords = (level: Level | undefined, where: string) => (level === undefine
 /** What settings say of just this, an instance or a group by its key, in words with each place. */
 export const saidOf = (all: Configured, key: string): ReadonlyArray<string> => [
   ...inWords(all.settings.equipment?.[key], ""),
+  ...(all.presets ?? []).flatMap(({ name, settings }) => inWords(settings.equipment?.[key], ` in preset “${name}”`)),
   ...all.zones.flatMap(({ name, settings }) => inWords(settings.equipment?.[key], ` in zone ${name}`)),
   ...all.projects.flatMap(({ name, settings }) => inWords(settings.equipment?.[key], ` in project ${name}`)),
 ];

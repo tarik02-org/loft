@@ -141,7 +141,7 @@ function Plugins() {
           onChange={(plugins) => change(withSaid(settings, { plugins }))}
         />
       </OpenSource>
-      {kind !== "project" && (
+      {(kind === "zone" || kind === "global") && (
         <>
           <OnlyEverywhere>
             <Installed />

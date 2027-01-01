@@ -39,6 +39,39 @@ const places = Effect.gen(function* () {
 const NOTHING: SettingsChange = { effort: null, settleAfterDays: null };
 
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
+  it.effect("enforces an ancestor preset without overwriting local settings", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog;
+      const projects = yield* Projects;
+      const parent = yield* projects.make({ name: "Parent", parentId: null, zoneId: (yield* zone).id, settings: {} });
+      const local = { plugins: { notes: true }, eventWakesPerMinute: 17 };
+      const child = yield* projects.make({ name: "Child", parentId: parent.id, settings: local });
+      const input = {
+        name: "Safety",
+        priority: 10,
+        mode: "enforced",
+        holds: [{ _tag: "Project", projectId: parent.id }],
+        settings: { plugins: { notes: false }, eventWakesPerMinute: 4 },
+      } as const;
+      const { id } = yield* catalog.createPreset(input);
+      const { settings } = yield* projects.equipped(child.id);
+      expect(settings.plugins.get("notes")).toMatchObject({
+        value: false,
+        source: { kind: "preset", id, enforced: true },
+      });
+      expect(settings.eventWakesPerMinute?.value).toBe(4);
+
+      yield* projects.configure(child.id, { plugins: { mail: true } });
+      expect((yield* projects.settingsIn(child.id)).plugins.get("notes")?.value).toBe(false);
+      expect((yield* projects.get(child.id)).settings).toMatchObject(local);
+      yield* catalog.updatePreset(id, { ...input, mode: "default" });
+      expect((yield* projects.settingsIn(child.id)).plugins.get("notes")?.value).toBe(true);
+      yield* catalog.updatePreset(id, { ...input, holds: [] });
+      expect((yield* projects.settingsIn(child.id)).eventWakesPerMinute?.value).toBe(17);
+      yield* catalog.removePreset(id);
+    }),
+  );
+
   it.effect("reads old place rows without global fields, preserving global settings on unrelated changes", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

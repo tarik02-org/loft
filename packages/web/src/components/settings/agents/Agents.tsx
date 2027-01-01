@@ -12,7 +12,7 @@ import { Button } from "@loft/ui/button";
 import { DialogPresence, FormDialog } from "@loft/ui/dialogs";
 import { OneOf } from "@loft/ui/fields";
 import { Select } from "@loft/ui/select";
-import { fromOrReset, SettingsRow, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
+import { fromOrReset, SectionSource, SettingsRow, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
 import { cn } from "@loft/ui/utils";
 import { PlusIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
@@ -184,6 +184,7 @@ export function Agents({
             }
           >
             <div className={cn("flex flex-wrap items-center gap-1.5 pt-1.5", which !== ANY_MODEL && "ps-8")}>
+              {fromAbove?.source.kind === "preset" && <SectionSource title={title} from={fromAbove.source} />}
               {fromAbove !== undefined &&
                 settingsInWords(fromAbove.value).map((words) => (
                   <span key={words} className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
@@ -193,6 +194,7 @@ export function Agents({
               <Button
                 size="xs"
                 variant={Object.keys(saidWork).length === 0 ? "ghost-muted" : "outline"}
+                disabled={fromAbove?.source.enforced}
                 aria-label={`How it works: ${title}`}
                 onClick={() => {
                   setChanging(which);

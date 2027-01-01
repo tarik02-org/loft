@@ -1,8 +1,6 @@
 import { answered } from "@loft/utils/answering";
 import * as Project from "@loft/domain/Project";
 import type { KeptFor } from "@loft/domain/ProjectMove";
-import type * as Settings from "@loft/domain/Settings";
-import { changeOf } from "@loft/domain/SettingsChange";
 import type * as Zone from "@loft/domain/Zone";
 import { ask } from "@loft/plugin/host/ask";
 import { isServerAway, orAway } from "@loft/plugin/client/ask";
@@ -19,17 +17,9 @@ import { equippedAs } from "#/equipment/equipment.ts";
 import { pinnedAs, pinsOf } from "#/projects/pins.ts";
 import { untilRead, useChange } from "#/queries/change.ts";
 import { changeEach } from "#/queries/each.ts";
-import type { Edited } from "#/queries/change.ts";
 import { toldBy } from "#/queries/followChanges.ts";
 import { queries, useOfProjects } from "#/queries/lists.ts";
 import { projectRow } from "#/queries/rows.ts";
-
-export const useConfigureProject = (projectId: Project.ProjectId) =>
-  useChange(
-    ({ shown, wanted }: Edited<Settings.Settings>) =>
-      loft["projects.configure"]({ projectId, settings: changeOf(shown, wanted) }),
-    { reads: [projectRow(projectId)], scope: `project ${projectId}` },
-  );
 
 const NOTHING_KEPT: ReadonlyArray<KeptFor> = [];
 

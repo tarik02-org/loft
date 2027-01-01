@@ -35,20 +35,23 @@ export function useArrangement(project: Project | undefined): Arranging {
   };
   const { settings } = settled({ settings: lists.settings }, undefined);
   const projects = lists.projects.map((one) => settled(one, one.id));
-  const said = project === undefined ? undefined : settingsFor({ ...lists, settings, projects }, project).glance;
+  const said = settingsFor({ ...lists, settings, projects }, project ?? { parentId: null }).glance;
   const home =
     project &&
     lineTo(byId(projects), project.id).findLast(({ isNamed, settings: own }) => isNamed || own.glance !== undefined);
   const isOwn = home !== undefined && said?.source.id === home.id;
   const from = !isOwn && said?.source.kind === "project" ? said.source : undefined;
   // What a zone says is for more than one can see from here, so it is left as it is.
-  const isFixed = said?.source.kind === "zone";
+  const isFixed = said?.source.kind === "zone" || said?.source.kind === "preset";
   return {
-    arrangement: (project === undefined ? settings.glance : said?.value) ?? USUAL_ARRANGEMENT,
+    arrangement: said?.value ?? USUAL_ARRANGEMENT,
     home,
     isOwn,
     from,
     change: (glance, isOnlyHere = false) => {
+      if (said?.source.enforced) {
+        return;
+      }
       const place =
         project !== undefined && (isOnlyHere || isOwn || isFixed)
           ? (home ?? project).id
@@ -56,7 +59,7 @@ export function useArrangement(project: Project | undefined): Arranging {
       mutate({ place, glance: place === undefined && isUsual(glance) ? undefined : glance }, { failed: FAILED });
     },
     giveUp: () => {
-      if (home !== undefined) {
+      if (home !== undefined && !said?.source.enforced) {
         mutate({ place: home.id, glance: undefined }, { failed: FAILED });
       }
     },

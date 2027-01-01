@@ -1,6 +1,6 @@
 import type { Said } from "@loft/domain/Settings";
 import { settingsParts } from "@loft/domain/SettingsPart";
-import { SettingsSection, sourceName } from "@loft/ui/settingsLayout";
+import { Override, SectionSource, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
 
 import { Instructions } from "#/components/settings/SettingsFields.tsx";
 
@@ -29,29 +29,35 @@ export const ApproverInstructions = ({
   kept = "",
   inherited = NONE,
   onTell,
-}: ApproverInstructionsProps) => (
-  <SettingsSection
-    {...PART}
-    says={[value]}
-    plain
-    {...(inherited.length === 0
-      ? {}
-      : {
-          description: `Count before those from ${inherited.map(({ source }) => sourceName(source)).join(" and ")}.`,
-          more: inherited.map(({ source, value: text }) => (
-            <p key={sourceName(source)} className="whitespace-pre-wrap">
-              <span className="font-medium">{sourceName(source)}</span>: {text}
-            </p>
-          )),
-          moreLabel: "Show them",
-        })}
-  >
-    <Instructions
-      kept={kept}
-      label={PART.title}
-      placeholder="You may merge pull requests in acme/app once CI is green. Always ask about production."
-      rows={3}
-      onTell={onTell}
-    />
-  </SettingsSection>
-);
+}: ApproverInstructionsProps) => {
+  const preset = inherited.findLast(({ source }) => source.kind === "preset")?.source;
+  return (
+    <SettingsSection
+      {...PART}
+      says={[value]}
+      action={preset && <SectionSource title={PART.title} from={preset} />}
+      plain
+      {...(preset?.enforced || inherited.length === 0
+        ? {}
+        : {
+            description: `Count before those from ${inherited.map(({ source }) => sourceName(source)).join(" and ")}.`,
+            more: inherited.map(({ source, value: text }) => (
+              <p key={sourceName(source)} className="whitespace-pre-wrap">
+                <span className="font-medium">{sourceName(source)}</span>: {text}
+              </p>
+            )),
+            moreLabel: "Show them",
+          })}
+    >
+      <Override from={preset}>
+        <Instructions
+          kept={preset?.enforced ? inherited.map(({ value: text }) => text).join("\n\n") : kept}
+          label={PART.title}
+          placeholder="You may merge pull requests in acme/app once CI is green. Always ask about production."
+          rows={3}
+          onTell={onTell}
+        />
+      </Override>
+    </SettingsSection>
+  );
+};

@@ -1,6 +1,8 @@
 import { typeInto } from "./draw.ts";
 import { openApp } from "./app.ts";
 
+import { PresetId } from "@loft/domain/Preset";
+import type { Preset } from "@loft/domain/Preset";
 import type { Settings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
 import { ZoneId } from "@loft/domain/Zone";
@@ -14,6 +16,7 @@ const WORK = ZoneId.make("00000000-0000-4000-8000-0000000000aa");
 const HOME = ZoneId.make("00000000-0000-4000-8000-0000000000bb");
 
 let everywhere: Settings = {};
+let presets: ReadonlyArray<Preset> = [];
 let zones: ReadonlyArray<Zone> = [];
 const zoneOf = (id: ZoneId): Zone => {
   const found = zones.find((one) => one.id === id);
@@ -25,6 +28,7 @@ const zoneOf = (id: ZoneId): Zone => {
 
 const app = await openApp(["Tidewatch"], (server) => {
   server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("presets.list", () => presets);
   server.answer("settings.get", () => everywhere);
   server.answer("settings.change", (change) => {
     everywhere = changedBy(everywhere, change);
@@ -82,14 +86,43 @@ const address = () => new URLSearchParams(window.location.search);
 
 const focused = () => document.activeElement?.getAttribute("aria-label");
 beforeEach(async () => {
+  presets = [];
   everywhere = { isQuiet: true };
   zones = [
     { id: WORK, name: "Work", isUsual: true, settings: {} },
     { id: HOME, name: "Home", isUsual: false, settings: {} },
   ];
   window.history.pushState(null, "", "/");
-  app.server.tell("changes.watch", [["zones", "settings"]]);
+  app.server.tell("changes.watch", [["zones", "settings", "presets"]]);
   await app.until("no settings", () => document.querySelector("[role=dialog]") === null);
+});
+
+it("locks the enforced choice live and restores the local choice after detaching", async () => {
+  window.history.pushState(null, "", `/?settings=general&place=${WORK}`);
+  await isShownFor("Work");
+  await flip("Muted");
+  await app.until("the local choice", () => zoneOf(WORK).settings.isQuiet === false);
+
+  const preset: Preset = {
+    id: PresetId.make("quiet"),
+    name: "Prod safety",
+    priority: 5,
+    mode: "enforced",
+    settings: { isQuiet: true },
+    holds: [{ _tag: "Zone", zoneId: WORK }],
+  };
+  presets = [preset];
+  app.server.tell("changes.watch", [["presets"]]);
+  await app.sees("From preset “Prod safety”");
+  await app.sees("Enforced");
+  expect(isOn("Muted")).toBe(true);
+  expect(find("[role=switch]", "Muted")?.closest("fieldset[disabled]")).toBeTruthy();
+  expect(find("button", "Reset Muted")).toBeUndefined();
+  expect(zoneOf(WORK).settings.isQuiet).toBe(false);
+
+  presets = [{ ...preset, holds: [] }];
+  app.server.tell("changes.watch", [["presets"]]);
+  await app.until("the stored choice", () => !isOn("Muted") && find("button", "Reset Muted") !== undefined);
 });
 
 it("begins in the search, but for who came for one thing", async () => {

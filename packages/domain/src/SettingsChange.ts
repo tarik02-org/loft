@@ -33,7 +33,9 @@ const named = {
   pluginOptions: saidOfNames(fields.pluginOptions),
   equipment: saidOfNames(fields.equipment),
   mains: saidOfNames(fields.mains),
-  notifications: saidOfNames(fields.notifications),
+  notifications: Schema.optionalKey(
+    Schema.Record(fields.notifications.schema.key, Schema.optionalKey(Schema.NullOr(Schema.Boolean))),
+  ),
   commits: Schema.optionalKey(
     Schema.Struct({
       name: said(CommitSettings.fields.name),

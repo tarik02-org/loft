@@ -3,7 +3,14 @@ import { withSaid } from "@loft/domain/SettingsChange";
 import type { Chosen } from "@loft/domain/Theme";
 import { Choice } from "@loft/ui/Choice";
 import { Problem } from "@loft/ui/notes";
-import { fromOrReset, OpenSource, SectionSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import {
+  Override,
+  fromOrReset,
+  OpenSource,
+  SectionSource,
+  SettingsRow,
+  SettingsSection,
+} from "@loft/ui/settingsLayout";
 import { useIsSearched } from "@loft/ui/settingsSearch";
 import { ShownMark } from "@loft/ui/ShownThing";
 import { MessagesSquareIcon } from "lucide-react";
@@ -80,26 +87,28 @@ function View() {
             <SectionSource title={PARTS.view.title} {...fromOrReset(settings.view, inherited.view?.source, reset)} />
           }
         >
-          <ViewSettings
-            says={settings.view ?? inherited.view?.value ?? {}}
-            scene={scene}
-            onScene={setScene}
-            onSay={(view) => {
-              // An explicit Normal overrides a different look from above.
-              if (Object.keys(view).length === 0 && kind !== "global") {
-                change({ ...settings, view: { look: "normal" } });
-              } else {
-                change(withSaid(settings, { view }));
-              }
-            }}
-          >
-            {!isSearched && kind === "global" && (
-              <div data-setting={PARTS.said.id} className="relative">
-                <ShownMark id={PARTS.said.id} />
-                <FieldsOf title={PARTS.said.title}>{asked}</FieldsOf>
-              </div>
-            )}
-          </ViewSettings>
+          <Override from={inherited.view?.source}>
+            <ViewSettings
+              says={settings.view ?? inherited.view?.value ?? {}}
+              scene={scene}
+              onScene={setScene}
+              onSay={(view) => {
+                // An explicit Normal overrides a different look from above.
+                if (Object.keys(view).length === 0 && kind !== "global") {
+                  change({ ...settings, view: { look: "normal" } });
+                } else {
+                  change(withSaid(settings, { view }));
+                }
+              }}
+            >
+              {!isSearched && kind === "global" && (
+                <div data-setting={PARTS.said.id} className="relative">
+                  <ShownMark id={PARTS.said.id} />
+                  <FieldsOf title={PARTS.said.title}>{asked}</FieldsOf>
+                </div>
+              )}
+            </ViewSettings>
+          </Override>
         </SettingsSection>
       </OpenSource>
       {isSearched && (

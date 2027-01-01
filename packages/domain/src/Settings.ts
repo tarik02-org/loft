@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import type { Preset } from "./Preset.ts";
 import type { PluginId } from "./Plugin.ts";
 import { Levels, Mains } from "./Equipment.ts";
 import { LevelId, USUAL_LEVEL } from "./LevelId.ts";
@@ -167,13 +168,15 @@ export type Lasting = typeof Lasting.Type;
 
 /** The place that says something. */
 export const Source = Schema.Struct({
-  kind: Schema.Literals(["global", "zone", "project", "policy", "thread"]),
+  kind: Schema.Literals(["global", "zone", "project", "policy", "thread", "preset"]),
+  enforced: Schema.optionalKey(Schema.Boolean),
   /** Projects may be called alike. There is none for everywhere. */
   id: Schema.NullOr(Schema.String),
   name: Schema.String,
 });
 export type Source = typeof Source.Type;
-export const sourceName = ({ kind, name }: Source): string => (kind === "global" ? "Everywhere" : `${kind} ${name}`);
+export const sourceName = ({ kind, name }: Source): string =>
+  kind === "global" ? "Everywhere" : kind === "preset" ? `preset “${name}”` : `${kind} ${name}`;
 
 export interface Layer {
   readonly source: Source;
@@ -195,16 +198,52 @@ export function layersOf(
   { files: _files, updates: _updates, ...global }: GlobalSettings,
   zone: Place | undefined,
   projects: ReadonlyArray<Place>,
+  presets: ReadonlyArray<Preset> = [],
 ): ReadonlyArray<Layer> {
   const placed = (kind: "zone" | "project", { id, name, settings }: Place): Layer => ({
     source: { kind, id, name },
     settings,
   });
-  return [
+  const places: Layer[] = [
     { source: { kind: "global", id: null, name: "Everywhere" }, settings: global },
     ...(zone === undefined ? [] : [placed("zone", zone)]),
     ...projects.map((project) => placed("project", project)),
   ];
+  if (presets.length === 0) {
+    return places;
+  }
+
+  const defaults = new Map<number, Layer[]>();
+  const enforced: Layer[] = [];
+  const ordered = presets.toSorted((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const { id, name, mode, holds, settings } of ordered) {
+    // An attachment inside another applies just once, even for instructions.
+    const index = places.findLastIndex(({ source }) =>
+      holds.some((hold) => {
+        switch (hold._tag) {
+          case "Everywhere":
+            return source.kind === "global";
+          case "Zone":
+            return source.kind === "zone" && source.id === hold.zoneId;
+          case "Project":
+            return source.kind === "project" && source.id === hold.projectId;
+        }
+      }),
+    );
+    if (index < 0) {
+      continue;
+    }
+
+    const source = { kind: "preset", id, name } as const;
+    if (mode === "enforced") {
+      enforced.push({ source: { ...source, enforced: true }, settings });
+    } else {
+      const at = defaults.get(index) ?? [];
+      at.push({ source, settings });
+      defaults.set(index, at);
+    }
+  }
+  return places.flatMap((place, index) => (defaults.get(index) ?? []).concat(place)).concat(enforced);
 }
 
 /** What a thread says itself, behind all of `layersOf`: it is the narrowest place. All but its level is only for a while. */
@@ -230,8 +269,15 @@ export interface Said<A> {
   readonly value: A;
 }
 
-/** The last place that says something wins. */
-const replacing = <A>(said: ReadonlyArray<Said<A>>): Said<A> | undefined => said.at(-1);
+/** A thread can speak after the places, but not over an enforced setting. */
+const replacing = <A>(said: ReadonlyArray<Said<A>>): Said<A> | undefined =>
+  said.findLast(({ source }) => source.enforced) ?? said.at(-1);
+
+/** With enforced instructions, a local text must not contradict or grant more than the preset. */
+const instructionsIn = (said: ReadonlyArray<Said<string>>) => {
+  const enforced = said.filter(({ source }) => source.enforced);
+  return enforced.length === 0 ? said : enforced;
+};
 
 /** Every place counts. */
 const adding = <A>(said: ReadonlyArray<Said<A>>): ReadonlyArray<Said<A>> => said;
@@ -250,7 +296,7 @@ export function resolve(layers: ReadonlyArray<Layer>) {
       return value === undefined ? [] : [{ source, value }];
     });
   const values = {
-    instructions: adding(said("instructions")),
+    instructions: instructionsIn(said("instructions")),
     model: replacing(said("model")),
     effort: replacing(said("effort")),
     subagentModel: replacing(said("subagentModel")),
@@ -283,7 +329,7 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     template: replacing(said("template")),
     repositories: adding(said("repositories")),
     approver: replacing(said("approver")),
-    approverInstructions: adding(said("approverInstructions")),
+    approverInstructions: instructionsIn(said("approverInstructions")),
     unanswered: replacing(said("unanswered")),
     view: replacing(said("view")),
     glance: replacing(said("glance")),
@@ -296,6 +342,15 @@ export function resolve(layers: ReadonlyArray<Layer>) {
   };
 }
 export type Resolved = ReturnType<typeof resolve>;
+
+/** What applies even without a zone or project. */
+export const everywhere = ({
+  settings,
+  presets,
+}: {
+  readonly settings: GlobalSettings;
+  readonly presets: ReadonlyArray<Preset>;
+}): Resolved => resolve(layersOf(settings, undefined, [], presets));
 
 /** Whether threads may use a model. A provider nobody spoke of is open to all. */
 export const allowsModel = ({ providers }: Pick<Resolved, "providers">, model: ModelId): boolean =>

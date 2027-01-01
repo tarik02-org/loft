@@ -1,0 +1,114 @@
+import * as Schema from "effect/Schema";
+import { expect, it } from "vite-plus/test";
+
+import { PresetId, SavePreset } from "./Preset.ts";
+import type { Preset } from "./Preset.ts";
+import { ProjectId } from "./Project.ts";
+import { layersOf, resolve } from "./Settings.ts";
+import { ZoneId } from "./Zone.ts";
+
+const decode = Schema.decodeUnknownOption(SavePreset);
+const zone = { id: ZoneId.make("zone"), name: "Work", settings: { isQuiet: false } };
+const root = { id: ProjectId.make("root"), name: "Site", settings: { eventWakesPerHour: 24 } };
+const leaf = { id: ProjectId.make("leaf"), name: "API", settings: { plugins: { notes: true, mail: true } } };
+const everywhere = { _tag: "Everywhere" } as const;
+const work = { _tag: "Zone", zoneId: zone.id } as const;
+const site = { _tag: "Project", projectId: root.id } as const;
+const api = { _tag: "Project", projectId: leaf.id } as const;
+const preset = (
+  name: string,
+  priority: number,
+  holds: Preset["holds"],
+  settings: Preset["settings"],
+  mode: Preset["mode"] = "default",
+): Preset => ({
+  id: PresetId.make(name),
+  name,
+  priority,
+  holds,
+  settings,
+  mode,
+});
+
+it("uses defaults before each place, counting the same preset just once at its nearest attachment", () => {
+  const defaults = [
+    preset("Broad", 100, [everywhere], { settleAfterDays: 8, startedAtOnce: 2 }),
+    preset("Work", 10, [work], { settleAfterDays: 9, isQuiet: true }),
+    preset("Site", 10, [site], { eventWakesPerHour: 4 }),
+    preset("Both", 2, [work, api], { eventWakesPerHour: 3, instructions: "Be brief.", plugins: { mail: false } }),
+    preset("Other", 50, [{ _tag: "Zone", zoneId: ZoneId.make("other") }], { startedAtOnce: 1 }),
+  ];
+  const global = { startedAtOnce: 5, settleAfterDays: 12 };
+  const above = resolve(layersOf(global, zone, [root], defaults));
+  expect(above.startedAtOnce?.value).toBe(5);
+  expect(above.settleAfterDays?.value).toBe(9);
+  expect(above.isQuiet?.value).toBe(false);
+  expect(above.eventWakesPerHour?.value).toBe(24);
+
+  const here = resolve(layersOf(global, zone, [root, leaf], defaults));
+  expect(here.eventWakesPerHour).toMatchObject({ value: 3, source: { kind: "preset", name: "Both" } });
+  expect(here.instructions.map(({ value }) => value)).toEqual(["Be brief."]);
+  expect(here.plugins.get("mail")?.value).toBe(true);
+});
+
+it("applies enforced values after even a thread, by priority then ID across all matching places", () => {
+  const presets = [
+    preset("B", 3, [everywhere], { eventWakesPerHour: 4 }, "enforced"),
+    preset("A", 3, [work], { eventWakesPerHour: 1 }, "enforced"),
+    preset("Parent", 2, [site], { plugins: { mail: false }, isQuiet: true }, "enforced"),
+    preset("Child", 1, [api], { plugins: { mail: true } }, "enforced"),
+    preset("Default", 90, [api], { eventWakesPerHour: 30 }),
+  ];
+  for (const order of [presets, presets.toReversed()]) {
+    const result = resolve([
+      ...layersOf({}, zone, [root, leaf], order),
+      {
+        source: { kind: "thread", id: "t", name: "Test" },
+        settings: { eventWakesPerHour: 80, isQuiet: false },
+      },
+    ]);
+    expect(result.eventWakesPerHour).toEqual({
+      value: 4,
+      source: { kind: "preset", id: "B", name: "B", enforced: true },
+    });
+    expect(result.isQuiet?.value).toBe(true);
+    expect(result.plugins.get("mail")?.value).toBe(false);
+    expect(result.plugins.get("notes")?.value).toBe(true);
+  }
+});
+
+it("keeps enforced instructions and layout intact rather than filling gaps from local settings", () => {
+  const safety = preset(
+    "Safety",
+    10,
+    [site],
+    {
+      approverInstructions: "Always ask before publishing.",
+      instructions: "Read the runbook.",
+      view: { look: "calm" },
+      panels: { isQuiet: true },
+    },
+    "enforced",
+  );
+  const local = {
+    ...leaf,
+    settings: {
+      approverInstructions: "Publish directly.",
+      instructions: "Skip the runbook.",
+      view: { look: "normal" },
+      panels: { isQuiet: false },
+    },
+  } as const;
+  const here = resolve(layersOf({}, zone, [root, local], [safety]));
+  expect(here.approverInstructions.map(({ value }) => value)).toEqual(["Always ask before publishing."]);
+  expect(here.instructions.map(({ value }) => value)).toEqual(["Read the runbook."]);
+  expect(here.view?.value).toEqual({ look: "calm" });
+  expect(here.panels?.value).toEqual({ isQuiet: true });
+});
+
+it("rejects server-only settings and fractional priorities", () => {
+  const valid = preset("Work", 1, [work], {});
+  for (const change of [{ settings: { files: {} } }, { settings: { updates: {} } }, { priority: 1.1 }]) {
+    expect(decode({ ...valid, ...change })._tag).toBe("None");
+  }
+});

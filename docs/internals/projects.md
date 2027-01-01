@@ -30,6 +30,10 @@ Places are asked from wide to narrow: everywhere, the zone, each parent, the pro
 
 Every value comes with the place it is from, so the app can say it and lead there.
 
+`settings_preset_places` uses the same attachments as policies: one zone, one project, or neither for Everywhere. An empty list applies nowhere. `layersOf` puts defaults just before the place's own settings. An attachment inside another counts only at the nearest place. Enforced presets come last across the whole path, even for values a thread can set. At each step, the higher priority wins, then the greater ID. The server reads presets and global settings in one query (`Catalog.defaults`).
+
+Enforcement is on read. Named choices such as plugin switches are locked individually. Where instructions for agents or for the approver are enforced, only the enforced texts count, in priority order. Repositories, restrictions and limits still add up: a preset cannot lift another restriction. The app leaves hidden local overrides out of both sides of a settings change, so detaching a preset reveals them again.
+
 `GlobalSettings` stores the defaults and two settings of the server itself, `files` and `updates`. `layersOf` leaves those two out. `PlaceSettings` and `SettingsChange` refuse them in writes to zones and projects. Old rows are read with `Settings`, which drops them.
 
 **A new setting** is a field of `Settings` and its rule in `resolve`. The compiler then asks for the rest, except for the field in `SettingsFields.tsx` and the place that uses it.
