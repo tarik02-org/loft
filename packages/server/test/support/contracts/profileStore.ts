@@ -54,6 +54,21 @@ export const profileStoreContract = <E, R>(
       }),
     );
 
+    it.effect("saves the order and strategy and can return to one model", () =>
+      Effect.gen(function* () {
+        const { add, get, change } = yield* profiles;
+        const pool = profileOf({
+          targets: [ModelId.make("quay/two"), { profile: ProfileId.make(ID) }],
+          strategy: "balance",
+        });
+        const id = yield* add(pool);
+        expect(yield* get(id)).toEqual({ ...pool, id });
+        const plain = profileOf();
+        yield* change(id, plain);
+        expect(yield* get(id)).toEqual({ ...plain, id });
+      }),
+    );
+
     it.effect("takes the ID that somebody chose, and knows none that is not there", () =>
       Effect.gen(function* () {
         const { add, change, get, remove } = yield* profiles;

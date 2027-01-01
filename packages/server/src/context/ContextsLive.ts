@@ -32,7 +32,7 @@ import { storeContents } from "../history/store.ts";
 import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Contexts } from "./Contexts.ts";
 import type { Inherited, News, Tools } from "./Contexts.ts";
-import { LOFT, RECORDED } from "./part.ts";
+import { INSTRUCTIONS_ORDER, INSTRUCTIONS_PREFIX, LOFT, RECORDED } from "./part.ts";
 import type { LeftOut, Part } from "./part.ts";
 import { isFromEngine, piecesOf, readPiece, sharesOf, wholeSize } from "./pieces.ts";
 
@@ -86,9 +86,17 @@ const encodeSource = Schema.encodeSync(Schema.fromJsonString(PartSource));
 const encodeHandover = Schema.encodeSync(Schema.fromJsonString(PartHandover));
 const encodeKnown = Schema.encodeSync(Schema.fromJsonString(Schema.Struct({ details: Schema.Json })));
 
+const InstructedPart = Schema.Struct({
+  id: Schema.NullOr(Schema.String),
+  source: Schema.NullOr(PartSource),
+  title: Schema.NullOr(Schema.String),
+  bytes: Schema.NullOr(Schema.Uint8Array),
+});
+
 const asStored = rows(StoredPart);
 const asShown = rows(ContextPart);
 const asTexts = rows(Schema.Struct({ bytes: Schema.Uint8Array }));
+const asInstructedParts = rows(InstructedPart);
 const asPositions = rows(Schema.Struct({ position: Schema.Int }));
 const asMarks = rows(Mark);
 const asTimes = rows(Schema.Struct({ at: Schema.Finite }));
@@ -201,6 +209,29 @@ export const makeContextQueries = Effect.fn("makeContextQueries")(function* () {
           WHERE p.session_id = ${sessionId} AND p.place = ${place} AND p.id = ${id}
         `.pipe(asTexts),
         ([part]) => part?.bytes,
+      ),
+    instructions: (sessionId: EngineSessionId) =>
+      Effect.map(
+        sql`
+          WITH any_part AS (
+            SELECT 1 FROM session_parts WHERE session_id = ${sessionId} AND place = 'instructions' LIMIT 1
+          )
+          SELECT p.id, p.source, p.title, c.bytes
+          FROM any_part
+          LEFT JOIN session_parts p
+            ON p.session_id = ${sessionId} AND p.place = 'instructions'
+            AND (p.id = ${INSTRUCTIONS_ORDER} OR p.id LIKE ${`${INSTRUCTIONS_PREFIX}%`})
+          LEFT JOIN contents c ON c.hash = p.hash
+          ORDER BY p.ordinal, p.id
+        `.pipe(asInstructedParts),
+        (found): ReadonlyArray<Part> | undefined =>
+          found.length === 0
+            ? undefined
+            : found.flatMap(({ id, source, title, bytes }) =>
+                id === null || source === null || title === null || bytes === null
+                  ? []
+                  : [{ id, source, title, text: textOf(bytes) }],
+              ),
       ),
     toldFrom: (sessionId: EngineSessionId, position: number) =>
       sql`
@@ -394,6 +425,7 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
 
   return Contexts.of({
     instructed: (sessionId, parts) => write(store.replace(sessionId, "instructions", parts)),
+    instructions: (sessionId) => ask(store.instructions(sessionId)),
     equipped: (sessionId, tools) => write(store.replace(sessionId, "tools", tools)),
     began: (sessionId, part) => write(store.add(sessionId, "beginning", [part])),
     beginning: Effect.fn("Contexts.beginning")(function* (sessionId, id = RECORDED) {

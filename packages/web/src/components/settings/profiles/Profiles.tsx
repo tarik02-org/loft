@@ -1,32 +1,42 @@
-import type { CompactAt, Profile, Setup } from "@loft/domain/Profile";
-import { COMPACT_PERCENT, COMPACT_TOKENS, LONGEST_PURPOSE, MAX_STEPS, USUAL_PERCENT } from "@loft/domain/Profile";
-import { speedFor } from "@loft/domain/Model";
-import { enginesFor } from "@loft/domain/whoRuns";
-import * as Plural from "@loft/utils/Plural";
-import { Button } from "@loft/ui/button";
-import { FormDialog } from "@loft/ui/dialogs";
-import { Field, FieldGroup, Labeled, text } from "@loft/ui/fields";
-import { Input } from "@loft/ui/input";
-import { Things } from "@loft/ui/Things";
-import { SlidersHorizontalIcon, XIcon } from "lucide-react";
-import { useState } from "react";
-
-import { wayOptions } from "@loft/client/models/handoverWays";
-import { useModels, useProfiles } from "@loft/client/queries/lists";
-import { useSettingsFor } from "@loft/client/queries/together";
-import { useEngines, useRemoveProfile, useSaveProfile } from "@loft/client/queries/models";
-import { useHandoverWays } from "@loft/client/queries/handover";
 import { EFFORTS, SPEEDS } from "@loft/client/models/efforts";
-import { ModelPicker } from "#/components/models/ModelPicker.tsx";
-import { Select } from "@loft/ui/select";
-import type { SelectOption } from "@loft/ui/select";
-import type { OwnPage } from "#/components/frame/page.ts";
-import { thingsOf } from "#/components/frame/page.ts";
-import { FormerOptions, OptionsForm } from "#/components/settings/profiles/OptionsForm.tsx";
+import { fieldsOf } from "@loft/client/models/engineOptions";
+import { wayOptions } from "@loft/client/models/handoverWays";
 import { firstOffered, modelFor, offeredBy } from "@loft/client/models/modelChoice";
 import type { ModelChoice } from "@loft/client/models/modelChoice";
-import { fieldsOf } from "@loft/client/models/engineOptions";
+import { useHandoverWays } from "@loft/client/queries/handover";
+import { useModels, useProfiles } from "@loft/client/queries/lists";
+import { useEngines, useRemoveProfile, useSaveProfile } from "@loft/client/queries/models";
+import { useSettingsFor } from "@loft/client/queries/together";
+import { speedFor } from "@loft/domain/Model";
+import type { CompactAt, Profile, Setup } from "@loft/domain/Profile";
+import {
+  COMPACT_PERCENT,
+  COMPACT_TOKENS,
+  LONGEST_PURPOSE,
+  MAX_STEPS,
+  targetsOf,
+  USUAL_PERCENT,
+} from "@loft/domain/Profile";
 import { allTokens } from "@loft/domain/usageWords";
+import { enginesFor } from "@loft/domain/whoRuns";
+import { Things } from "@loft/ui/Things";
+import { FormDialog } from "@loft/ui/dialogs";
+import { Field, Labeled, text } from "@loft/ui/fields";
+import { Input } from "@loft/ui/input";
+import { Select } from "@loft/ui/select";
+import type { SelectOption } from "@loft/ui/select";
+import * as Plural from "@loft/utils/Plural";
+import * as Equal from "effect/Equal";
+import { SlidersHorizontalIcon } from "lucide-react";
+import { useState } from "react";
+
+import type { OwnPage } from "#/components/frame/page.ts";
+import { thingsOf } from "#/components/frame/page.ts";
+import { ModelPicker } from "#/components/models/ModelPicker.tsx";
+import { targetSummary } from "#/components/models/targetSummary.ts";
+
+import { FormerOptions, OptionsForm } from "./OptionsForm.tsx";
+import { Targets } from "./Targets.tsx";
 
 const compactLabel = (at: CompactAt | null): string =>
   at === null
@@ -45,16 +55,18 @@ function Profiles() {
     <Things
       id={null}
       title="Profiles"
-      description="A model and how it works, saved under a name."
+      description="One or more models and how they work, saved under a name."
       learnMore="You can choose a profile wherever you choose a model: for new threads, subagents, a project or one thread."
       empty="No profiles yet."
       things={profiles}
       keyOf={({ id }) => id}
       nameOf={({ name }) => name}
-      detail={({ engine, model, effort, speed, compactAt, maxSteps, options }) => {
+      detail={(profile) => {
+        const { engine, model, effort, speed, compactAt, maxSteps, options } = profile;
         const current = modelFor(models, model, engine);
         const shown = speedFor(current, speed);
         return [
+          targetSummary(profile),
           current?.name ?? `${model} (not available)`,
           ...(effort === null ? [] : [EFFORTS[effort]]),
           ...(shown === "normal" ? [] : [SPEEDS[shown]]),
@@ -79,7 +91,8 @@ export const profilesPage: OwnPage = {
   name: "profiles",
   title: "Profiles",
   icon: SlidersHorizontalIcon,
-  words: "model harness engine effort thinking speed fast ultrafast compact context steps options preset",
+  words:
+    "model harness engine effort thinking speed fast ultrafast compact context steps options preset targets load balance failover fallback",
   Things: thingsOf(useProfiles, (profiles) =>
     profiles.map(({ id, name, model }) => ({ key: id, title: name, detail: model })),
   ),
@@ -119,7 +132,8 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
   const [way, setWay] = useState<Way>(profile?.compactAt?._tag ?? "usual");
   const ways = useHandoverWays();
   const [handover, setHandover] = useState(profile?.handover ?? "");
-  const [following, setFollowing] = useState(profile?.next);
+  const [targets, setTargets] = useState(() => (profile === undefined ? [] : targetsOf(profile)));
+  const [strategy, setStrategy] = useState(profile?.strategy ?? "failover");
   const others = useProfiles().filter(({ id }) => id !== profile?.id);
   const [options, setOptions] = useState<Setup["options"]>(profile?.options ?? {});
 
@@ -129,6 +143,28 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
     choice?.engine ?? (chosen === undefined ? profile?.engine : enginesFor(settings, models, chosen.id)[0]);
   const engine = engines.find(({ id }) => id === engineId);
   const fields = engine === undefined ? [] : fieldsOf(engine);
+
+  const choose = (next: ModelChoice) => {
+    if (next.engine !== engineId) {
+      setOptions({});
+    }
+    setChoice(next);
+    if (choice !== undefined && next.model !== choice.model) {
+      setTargets(targets.map((target) => (target === next.model ? choice.model : target)));
+    }
+  };
+
+  const pool = () => {
+    if (targets.length === 0) {
+      return {};
+    }
+    // A single fallback saved as next returns to the original model when it recovers.
+    if (strategy === "failover" && profile?.next !== undefined && Equal.equals(targets, [profile.next])) {
+      return { next: profile.next };
+    }
+    return { targets, strategy };
+  };
+
   const compactAtIn = (form: FormData): CompactAt | null => {
     const count = Number(text(form, "compactAt"));
     switch (way) {
@@ -166,7 +202,7 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
           compactAt: compactAtIn(form),
           maxSteps: steps === "" ? null : Number(steps),
           ...(handover === "" ? {} : { handover }),
-          ...(following === undefined ? {} : { next: following }),
+          ...pool(),
           options,
         });
       }}
@@ -182,25 +218,47 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
           placeholder="Hard problems, expensive"
         />
       </div>
-      <FieldGroup label="Model" hint={engine === undefined ? undefined : `Runs on ${engine.name}.`}>
-        <div className="flex items-center gap-2">
+
+      <Targets
+        models={models}
+        profiles={others}
+        primary={typeof choice?.model === "string" ? choice.model : undefined}
+        targets={targets}
+        onChange={setTargets}
+        strategy={strategy}
+        onStrategy={setStrategy}
+        onPromote={(model) => {
+          const next = modelFor(models, model, engineId);
+          if (next !== undefined) {
+            const effort = choice?.effort;
+            choose({
+              model,
+              engine: next.engine,
+              effort: effort && next.efforts.includes(effort) ? effort : null,
+              ...(choice?.speed === undefined ? {} : { speed: speedFor(next, choice.speed) }),
+            });
+          }
+        }}
+      >
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
           <ModelPicker
             models={models}
             settings={settings}
             contexts={false}
             value={choice}
             side="bottom"
-            className="border-border"
-            onChange={(next) => {
-              // Another engine has other options.
-              if (next.engine !== engineId) {
-                setOptions({});
-              }
-              setChoice(next);
-            }}
+            className="max-w-full border-border"
+            onChange={choose}
           />
+          {engine && (
+            <span className="text-xs wrap-anywhere text-muted-foreground">
+              {chosen && `${chosen.provider} · `}
+              {engine.name}
+            </span>
+          )}
         </div>
-      </FieldGroup>
+      </Targets>
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid content-start gap-1.5">
           <Labeled
@@ -251,36 +309,6 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
             onChange={setHandover}
           />
         </Labeled>
-        <FieldGroup label="Fallback" hint="What threads use while its model doesn't answer.">
-          <div className="flex items-center gap-1">
-            <ModelPicker
-              label="Fallback"
-              placeholder="None"
-              models={models}
-              profiles={others}
-              efforts={false}
-              agents={false}
-              side="bottom"
-              className="border-border"
-              value={following === undefined ? undefined : { model: following, effort: null }}
-              onChange={({ model }) => {
-                setFollowing(model);
-              }}
-            />
-            {following !== undefined && (
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label="No fallback"
-                onClick={() => {
-                  setFollowing(undefined);
-                }}
-              >
-                <XIcon />
-              </Button>
-            )}
-          </div>
-        </FieldGroup>
       </div>
       {fields.length > 0 && (
         <fieldset className="grid gap-3 border-t border-border/60 pt-4">

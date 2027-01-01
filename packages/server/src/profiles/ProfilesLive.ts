@@ -13,9 +13,11 @@ import { StoredSpeed } from "../history/StoredSpeed.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { Profiles } from "./Profiles.ts";
+import { makeEligibility, poolOf, primary, setupOf } from "./targets.ts";
 
 const encodeCompactAt = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profile.CompactAt)));
 const encodeOptions = Schema.encodeEffect(Schema.fromJsonString(Profile.Setup.fields.options));
+const encodeTargets = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profile.Targets)));
 const encodeNext = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profile.Chosen)));
 
 const Row = Schema.Struct({
@@ -23,16 +25,20 @@ const Row = Schema.Struct({
   speed: StoredSpeed,
   purpose: Schema.NullOr(Schema.String),
   handover: Schema.NullOr(Schema.String),
+  strategy: Schema.NullOr(Profile.Strategy),
+  targets: Schema.NullOr(Profile.Targets),
   next: Schema.NullOr(Profile.Chosen),
 });
 
 const asProfiles = rows(Row);
 const asIds = rows(Schema.Struct({ id: Profile.ProfileId }));
 
-const profileOf = ({ purpose, handover, next, ...profile }: typeof Row.Type): Profile.Profile => ({
+const profileOf = ({ purpose, handover, next, strategy, targets, ...profile }: typeof Row.Type): Profile.Profile => ({
   ...profile,
   ...(purpose === null ? {} : { purpose }),
   ...(handover === null ? {} : { handover }),
+  ...(targets === null ? {} : { targets }),
+  ...(strategy === null ? {} : { strategy }),
   ...(next === null ? {} : { next }),
 });
 
@@ -40,17 +46,10 @@ const columns = Effect.fnUntraced(function* (input: Profile.SaveProfile) {
   return {
     compactAt: yield* encodeCompactAt(input.compactAt),
     options: yield* encodeOptions(input.options),
+    targets: yield* encodeTargets(input.targets ?? null),
     next: yield* encodeNext(input.next ?? null),
   };
 }, Effect.orDie);
-
-const setupOf = ({ name, compactAt, maxSteps, handover, options }: Profile.SaveProfile): Profile.Setup => ({
-  profile: name,
-  compactAt,
-  maxSteps,
-  ...(handover === undefined ? {} : { handover }),
-  options,
-});
 
 /** Profiles as people save them. No two are called the same, however that is written. */
 export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
@@ -58,7 +57,8 @@ export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
   const fitting = (yield* makeFitting)("profiles", Row);
 
   const profiles = (condition: Statement.Fragment) => sql`
-    SELECT id::text, name, purpose, engine, model, effort, speed, compact_at AS "compactAt", max_steps AS "maxSteps", handover, options, next
+    SELECT id::text, name, purpose, engine, model, effort, speed, compact_at AS "compactAt", max_steps AS "maxSteps",
+      handover, options, targets, strategy, next
     FROM profiles WHERE ${condition} ORDER BY lower(name)
   `;
 
@@ -68,24 +68,28 @@ export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
     /** One that cannot be read is a defect, and not one that is gone. */
     get: (id: string) => Effect.map(profiles(sql`id = ${uuid(id)}`).pipe(asProfiles), ([one]) => one && profileOf(one)),
     add: Effect.fn("Profiles.add")(function* (input: Profile.SaveProfile, newId?: string) {
-      const { compactAt, options, next } = yield* columns(input);
+      const { compactAt, options, targets, next } = yield* columns(input);
       const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
       const { id } = yield* sql`
-        INSERT INTO profiles (id, name, purpose, engine, model, effort, speed, compact_at, max_steps, handover, options, next) VALUES (
+        INSERT INTO profiles (
+          id, name, purpose, engine, model, effort, speed, compact_at, max_steps, handover, options, targets, strategy, next
+        ) VALUES (
           ${newId ?? sql`DEFAULT`}, ${name}, ${purpose}, ${engine}, ${model}, ${effort}, ${speed},
-          nullif(${compactAt}::text::jsonb, 'null'), ${maxSteps}, ${handover}, ${options}::text::jsonb, nullif(${next}::text::jsonb, 'null')
+          nullif(${compactAt}::text::jsonb, 'null'), ${maxSteps}, ${handover}, ${options}::text::jsonb,
+          nullif(${targets}::text::jsonb, 'null'), ${input.strategy ?? null}, nullif(${next}::text::jsonb, 'null')
         ) RETURNING id::text
       `.pipe(asIds, rejectable, inserted);
       return id;
     }),
     /** Changes nothing where there is none. */
     change: Effect.fn("Profiles.change")(function* (id: string, input: Profile.SaveProfile) {
-      const { compactAt, options, next } = yield* columns(input);
+      const { compactAt, options, targets, next } = yield* columns(input);
       const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
       yield* rejectable(sql`
         UPDATE profiles SET name = ${name}, purpose = ${purpose}, engine = ${engine}, model = ${model}, effort = ${effort}, speed = ${speed},
           compact_at = nullif(${compactAt}::text::jsonb, 'null'), max_steps = ${maxSteps}, handover = ${handover},
-          options = ${options}::text::jsonb, next = nullif(${next}::text::jsonb, 'null')
+          options = ${options}::text::jsonb, targets = nullif(${targets}::text::jsonb, 'null'), strategy = ${input.strategy ?? null},
+          next = nullif(${next}::text::jsonb, 'null')
         WHERE id = ${uuid(id)}
       `);
     }),
@@ -97,6 +101,8 @@ export type ProfileQueries = Effect.Success<ReturnType<typeof makeProfileQueries
 export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQueries) {
   const engines = yield* Engines;
   const threads = yield* ThreadStore;
+  const eligibility = yield* makeEligibility;
+  const cursors = new Map<Profile.ProfileId, number>();
   const provideSql = Effect.provideService(SqlClient.SqlClient, yield* SqlClient.SqlClient);
 
   const get = Effect.fnUntraced(function* (id: string) {
@@ -145,10 +151,13 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
       }).pipe(atomically, provideSql);
       return yield* get(id);
     }),
-    remove: (id) => query(store.remove(id)),
+    remove: Effect.fn("Profiles.remove")(function* (id) {
+      yield* query(store.remove(id));
+      cursors.delete(id);
+    }),
     choose: Effect.fn("Profiles.choose")(function* (
       chosen,
-      { settings, engine, preferred, effort, speed = "normal", context = null, cache = null },
+      { settings, starting, engine, preferred, effort, speed = "normal", context = null, cache = null },
     ) {
       if (typeof chosen === "string") {
         // Who says the engine says all of it. Otherwise the provider may be another one that has the same model.
@@ -166,17 +175,23 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
         };
       }
       const profile = yield* get(chosen.profile);
-      const { id, model, engine: runs } = profile;
-      return {
-        model,
-        engine: runs,
-        effort: profile.effort,
-        ...(profile.speed === undefined ? {} : { speed: profile.speed }),
-        context: null,
-        cache: null,
-        profileId: id,
-        setup: setupOf(profile),
-      };
+      const first = primary(profile);
+      if (!profile.targets?.length) {
+        return first;
+      }
+
+      const known = { settings, models: yield* engines.models };
+      const eligible = yield* eligibility(known, starting ? undefined : first);
+      const all = profile.targets.some((target) => typeof target !== "string") ? yield* query(store.list) : [];
+      const order = poolOf(profile, all, known);
+      const healthy = yield* Effect.filter(order, (one) => Effect.map(eligible(one), (result) => result !== undefined));
+      if (!starting || profile.strategy !== "balance" || healthy.length < 2) {
+        return healthy[0] ?? first;
+      }
+
+      const index = (cursors.get(profile.id) ?? 0) % healthy.length;
+      cursors.set(profile.id, index + 1);
+      return healthy[index] ?? first;
     }),
   });
 });

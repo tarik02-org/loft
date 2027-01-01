@@ -217,6 +217,13 @@ export const mergedWith = (number: number, stack: Stack | undefined): ReadonlyAr
     .flatMap((layer) => (isOver(layer.state) ? [] : [layer.number]));
 };
 
+/** The topmost open pull request of a stack and how many open ones merge with it, if at least two are open. */
+export const stackMergeTarget = (stack: Stack): { readonly top: Layer; readonly count: number } | undefined => {
+  const open = stack.layers.filter((layer) => !isOver(layer.state));
+  const top = open.at(-1);
+  return top === undefined || open.length < 2 ? undefined : { top, count: open.length };
+};
+
 const listed = (numbers: ReadonlyArray<number>, ref: ItemRef, nameOne: (ref: ItemRef) => string) =>
   Listed.and(numbers.map((number) => nameOne({ ...ref, number })));
 

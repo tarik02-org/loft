@@ -1,6 +1,7 @@
 import type * as Project from "@loft/domain/Project";
 import { Boundary, PartBoundary } from "@loft/ui/Boundary";
 import { useIsHere, WhileHere } from "@loft/ui/here";
+import { besideButtons } from "@loft/ui/titleBar";
 import { useStart } from "@loft/plugin/client/start";
 import { orTell } from "@loft/plugin/client/tell";
 import * as Effect from "effect/Effect";
@@ -132,7 +133,10 @@ const Empty = inDock(function Empty({ dock }: { readonly dock: Arrangement }) {
             <ThreadsButton />
           </header>
         ) : (
-          <div className="h-(--strip-height) shrink-0 empty:hidden">
+          <div
+            ref={besideButtons}
+            className="h-(--strip-height) shrink-0 ps-(--room-start) pe-(--room-end) empty:hidden"
+          >
             <ProjectHead dock={dock} group={undefined} />
           </div>
         )}

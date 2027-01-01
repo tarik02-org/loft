@@ -68,7 +68,15 @@ export const makeBeginning = Effect.gen(function* () {
       Effect.gen(function* () {
         const project = "projectId" in place ? yield* projects.get(place.projectId) : yield* beginWith(place);
         const { settings } = yield* projects.equipped(project.id);
-        const choice = yield* profiles.choose(chosen, { settings, engine, effort, speed, context, cache });
+        const choice = yield* profiles.choose(chosen, {
+          starting: true,
+          settings,
+          engine,
+          effort,
+          speed,
+          context,
+          cache,
+        });
         yield* checkModel(settings, choice, choice.setup?.profile, yield* isForOutside(message));
         const files = yield* claim(message, project.id);
         const id = yield* ask(
@@ -161,7 +169,7 @@ export const makeBeginning = Effect.gen(function* () {
     }) {
       const parent = yield* meta(parentId);
       const { settings } = yield* projects.equipped(parent.projectId);
-      const chosen = yield* choiceForChild(parent, settings, work);
+      const chosen = yield* choiceForChild(parent, settings, work, true);
       yield* transaction(
         Effect.gen(function* () {
           const id = yield* store.addChild({ parentId, callId, title: storable(title), choice: chosen });

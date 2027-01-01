@@ -75,7 +75,7 @@ If the server speaks no TLS at all, the person is warned. The shell then has to 
 
 ## The title bar
 
-The app draws up to the edge, and learns from `navigator.windowControlsOverlay` where the system's buttons are. A new row at the top of a page takes `ref={besideButtons}` and the padding `--room-start`, `--room-end` and `--room-above`.
+The app draws up to the edge, and learns from `navigator.windowControlsOverlay` where the system's buttons are. Installed web apps use the same path via `display_override` in `manifest.webmanifest` and `env(titlebar-area-*)` before script runs. A new row at the top of a page takes `ref={besideButtons}` and the padding `--room-start`, `--room-end` and `--room-above`.
 
 All of the top moves the window, except for what can be pressed there. Three things are easy to get wrong, all in `packages/ui/src/styles/title-bar.css`:
 
@@ -123,3 +123,5 @@ What was typed into a message is a draft, and is there again. What is only in th
 The main process is one Effect program, `shell.ts`. Its services hold all state: servers, windows, notices, this computer. Electron is only behind the services in `src/electron`, which the tests replace, and in the two preloads.
 
 A window is a scope, so whatever listens for it ends with it. Lint allows no `async` here either, except for one `await` in `main.ts`: Electron must hear which servers to trust before it is ready.
+
+Each window of the shell that draws its own page has one Effect runtime, made in `pages/main.tsx` and disposed when the page leaves. It shares `useFork` and `useStart` of `@loft/plugin/host/runtime` with the web app. A retry or a listener ends with its component; what a person starts can outlive the component. Tests give the runtime their own clock and `Shell` in place of the preload.

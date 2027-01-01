@@ -189,7 +189,6 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       if (choice === undefined) {
         return "gone" as const;
       }
-      yield* health.restore(choice);
       const deadline = failoverAt(choice, model);
       const left = deadline === null ? Infinity : deadline - (yield* Clock.currentTimeMillis);
       if (left > 0) {
@@ -210,6 +209,10 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         return;
       }
       let model = work.model;
+      // Restore once on resume. Replaying a decision could undo a concurrent manual reset.
+      if (work.pendingFailover !== undefined) {
+        yield* health.restore(work.pendingFailover);
+      }
       let waiting = work.pendingFailover !== undefined;
       if (work.standsIn && !waiting) {
         yield* Effect.orDie(threads.goBack(id));

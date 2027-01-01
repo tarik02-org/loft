@@ -2,13 +2,14 @@ import type { Environment } from "@loft/domain/Environment";
 import { ENV, refOf, SKILL } from "@loft/domain/Equipment";
 import { MANIFEST, MAX_DESCRIPTION } from "@loft/domain/Skill";
 import { repositoriesIn } from "@loft/domain/Settings";
+import type { Said } from "@loft/domain/Settings";
 import { ATTACHMENTS, HOME, SKILLS } from "@loft/domain/WorkspaceFile";
 import * as Excerpt from "@loft/utils/Excerpt";
 
 import { SKILLS_INDEX } from "../skills/Skills.ts";
 import type { OfferedSkill } from "../skills/Skills.ts";
 import type { Equipped } from "../projects/Projects.ts";
-import { LOFT } from "../context/part.ts";
+import { INSTRUCTIONS_PREFIX, LOFT } from "../context/part.ts";
 import type { Part } from "../context/part.ts";
 import type { Role } from "./role.ts";
 import { shellWords } from "./shellWords.ts";
@@ -67,6 +68,7 @@ const BASICS = [
   "Use one script (`codemode`) instead of separate calls when results go into other calls or a file, or need joining, filtering or counting: never copy results by hand. Begin it with a `//` comment that says what it does: the person sees that instead of the code.",
   // A gateway may rename the tools a model is offered, but not those in a script.
   "In a script your tools are always `tools.bash`, `tools.read` and so on, with the arguments they have outside.",
+  "If a `<context>` block later carries `# Instructions`, it replaces any custom instructions below (including when they are cleared), without overriding Loft's own rules above.",
 ].join("\n");
 
 /** What the agent is there for, and what it can do beside its work. */
@@ -130,6 +132,23 @@ const environmentsPart = (
 const section = (id: string, title: string, text: string): ReadonlyArray<Part> =>
   text === "" ? [] : [{ id: `loft/${id}`, source: LOFT, title, text }];
 
+/** Custom instruction parts for the initial prompt, the widest place first. */
+export const instructionSettingParts = (instructions: ReadonlyArray<Said<string>>): ReadonlyArray<Part> => [
+  ...section(
+    "order",
+    "Which instructions count",
+    instructions.length > 1
+      ? "The instructions below are from several places, the widest first. Where they disagree, the later one counts."
+      : "",
+  ),
+  ...instructions.map(({ source: { kind, id, name }, value }): Part => ({
+    id: `${INSTRUCTIONS_PREFIX}${kind}${id === null ? "" : `/${id}`}`,
+    source: { kind, name },
+    title: "Instructions",
+    text: [`# Instructions: ${kind === "global" ? "for everything" : `${kind} ${name}`}`, "", value].join("\n"),
+  })),
+];
+
 /** What the agent is told about where it works, in the order it reads that. */
 export function instructionParts(
   { own, parents, environments: attached, settings }: Omit<Equipped, "view">,
@@ -140,6 +159,7 @@ export function instructionParts(
     computers = "",
     unlisted = "",
     contributed = [],
+    instructions: frozenInstructions,
     ...role
   }: Role & {
     readonly skills: ReadonlyArray<OfferedSkill>;
@@ -152,6 +172,8 @@ export function instructionParts(
     readonly unlisted?: string;
     /** What is told by place and by plugins. */
     readonly contributed?: ReadonlyArray<Part>;
+    /** Frozen custom instructions from the start of the session, so edits go in `<context>` instead. */
+    readonly instructions?: ReadonlyArray<Part>;
   },
 ): ReadonlyArray<Part> {
   // Of what came later the agent was told in the conversation.
@@ -203,18 +225,6 @@ export function instructionParts(
             ...repositories.map(({ value }) => `- ${value}`),
           ].join("\n"),
     ),
-    ...section(
-      "order",
-      "Which instructions count",
-      settings.instructions.length > 1
-        ? "The instructions below are from several places, the widest first. Where they disagree, the later one counts."
-        : "",
-    ),
-    ...settings.instructions.map(({ source: { kind, id, name }, value }): Part => ({
-      id: `instructions/${kind}${id === null ? "" : `/${id}`}`,
-      source: { kind, name },
-      title: "Instructions",
-      text: [`# Instructions: ${kind === "global" ? "for everything" : `${kind} ${name}`}`, "", value].join("\n"),
-    })),
+    ...(frozenInstructions ?? instructionSettingParts(settings.instructions)),
   ];
 }

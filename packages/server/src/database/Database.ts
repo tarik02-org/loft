@@ -58,7 +58,8 @@ import QueryIndexes from "./migrations/0031_QueryIndexes.ts";
 import AppliedUpgrades from "./migrations/0032_AppliedUpgrades.ts";
 import MachineCreations from "./migrations/0033_MachineCreations.ts";
 import PendingFailover from "./migrations/0034_PendingFailover.ts";
-import SettingsPresets from "./migrations/0035_SettingsPresets.ts";
+import ProfileTargets from "./migrations/0035_ProfileTargets.ts";
+import SettingsPresets from "./migrations/0036_SettingsPresets.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -95,7 +96,8 @@ export const migrations = {
   "0032_AppliedUpgrades": AppliedUpgrades,
   "0033_MachineCreations": MachineCreations,
   "0034_PendingFailover": PendingFailover,
-  "0035_SettingsPresets": SettingsPresets,
+  "0035_ProfileTargets": ProfileTargets,
+  "0036_SettingsPresets": SettingsPresets,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */

@@ -424,6 +424,7 @@ const externalComponents: Components = {
       children
     ),
   img: ({ alt }) => alt,
+  source: () => null,
 };
 
 const Bare = ({ children }: Pick<ComponentProps<"p">, "children">) => children;

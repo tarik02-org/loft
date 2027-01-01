@@ -1,6 +1,13 @@
 /* A window without a frame, see `titleBar.ts` in @loft/ui. All of its top drags it, but for what can be pressed there.
    The system goes by where things are and not by what covers or cuts off what. Of two in one place it takes the one that
    comes later in the page: so this comes before everything, and what is not to drag after it. */
+@media (display-mode: window-controls-overlay) {
+  :root {
+    --title-bar-height: calc(env(titlebar-area-y, 0px) + env(titlebar-area-height, 0px));
+    --title-bar-start: env(titlebar-area-x, 0px);
+  }
+}
+
 :root[data-title-bar] body::before,
 :root[data-title-bar] body::after {
   position: fixed;
@@ -9,6 +16,7 @@
   content: "";
   pointer-events: none;
   -webkit-app-region: drag;
+  app-region: drag;
 }
 
 /* And this after everything, so there is always a place to take hold of. On Windows, the first 8 of its 12 pixels resize a
@@ -21,6 +29,7 @@
 :root[data-title-bar][data-is-dragging] body::before,
 :root[data-title-bar][data-is-dragging] body::after {
   -webkit-app-region: initial;
+  app-region: initial;
 }
 
 /* Not what is in something that scrolls below the top: out of sight, it would still be in the way up there. */
@@ -33,10 +42,14 @@
     textarea,
     [contenteditable="true"],
     [role="alertdialog"],
+    [role="button"],
+    [role="combobox"],
     [role="dialog"],
     [role="listbox"],
     [role="menu"],
     [role="separator"],
+    [role="switch"],
+    [role="tab"],
     [tabindex="0"],
     .dv-sash,
     .dv-tabs-overflow-dropdown-root,
@@ -55,6 +68,7 @@
       *
   ) {
   -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 /* These count as a whole, and what scrolls in them would have it from them. */
@@ -62,10 +76,19 @@
   :is(.dv-tabs-container, [role="alertdialog"], [role="dialog"], [role="listbox"], [role="menu"])
   > * {
   -webkit-app-region: initial;
+  app-region: initial;
 }
 
 /* The window can be moved beside a dialog too, which keeps clear of the buttons. */
 :root[data-title-bar] [data-slot="dialog-viewport"] {
   padding-top: calc(var(--title-bar-height) + var(--spacing));
   -webkit-app-region: initial;
+  app-region: initial;
+}
+
+/* Narrow full-screen settings already clear the overlay through `--safe-top`. */
+@media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+  :root[data-title-bar] [data-slot="dialog-viewport"]:has(> [data-by-address]) {
+    padding-top: 0;
+  }
 }
