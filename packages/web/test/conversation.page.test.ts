@@ -54,6 +54,7 @@ beforeAll(async () => {
       "on another host",
     ],
     (server) => {
+      server.answer("settings.get", () => ({ hiddenLevels: ["ask"], levelOrder: ["work", development.id, "read"] }));
       server.answer("levels.list", () => [
         development,
         ...[1, 2, 3].map((n) => ({
@@ -163,6 +164,14 @@ it("allows something once", async () => {
 const say = async (said: string, instead: string, search?: string) => {
   await app.press(said);
   if (search !== undefined) {
+    await app.until("levels", () =>
+      allHere("[role=menuitemradio]").some((one) => one.textContent === "Copy Standard…"),
+    );
+    const choices = allHere("[role=menuitemradio]").map((item) => item.textContent);
+    expect(choices).not.toContain("Copy Ask first…");
+    const first = choices.indexOf("Copy Standard…");
+    expect(choices.slice(first, first + 3)).toEqual(["Copy Standard…", "Development access", "Copy Read only…"]);
+
     await app.fill("Search places and levels", search);
     await app.misses("Copy Standard…");
   }
@@ -176,6 +185,7 @@ const say = async (said: string, instead: string, search?: string) => {
 
 it("allows by a number and Enter, but not while the message field has the focus", async () => {
   await asks("allowed by keys", { _tag: "Approval", action, asked: askedBy });
+  const reads = app.server.asked("settings.get").length;
   await app.sees("“Careful” asks before tools that write");
   app.focusMessage();
   expect(app.key("1")).toBe(false);
@@ -186,6 +196,7 @@ it("allows by a number and Enter, but not while the message field has the focus"
   expect(app.key("Enter")).toBe(true);
   await app.sees("by you");
   expect(answersTo("allowed by keys").map(({ answer }) => answer)).toEqual([{ _tag: "Approved" }]);
+  expect(app.server.asked("settings.get")).toHaveLength(reads);
 });
 
 it("allows on a level straight from the list of places", async () => {
@@ -195,6 +206,10 @@ it("allows on a level straight from the list of places", async () => {
   await app.button("Where: on Development access");
   expect(allHere('[aria-label^="How long:"], [aria-label="Name of copy"]')).toHaveLength(0);
   expect(answersTo("existing level")).toHaveLength(0);
+  app.server.answer("settings.get", () => ({ hiddenLevels: [development.id, "ask"], level: "read" }));
+  app.server.tell("changes.watch", [["settings"]]);
+  await app.button("Model: Echo, permission level Read only");
+  expect((await app.button("Allow")).matches(":disabled")).toBe(false);
   await app.press("Allow");
   await app.sees("by you");
   expect(answersTo("existing level")[0]?.level).toEqual({
@@ -215,6 +230,17 @@ it("declines and puts Never on a copy of Standard, not in the answer", async () 
   expect((await app.button("Decline")).matches(":disabled")).toBe(true);
   const field = await app.fill("Name of copy", "Careful");
   expect(app.key("Enter", { on: field })).toBe(true);
+
+  for (const name of ["Hide original from pickers", "Make copy the default"]) {
+    const toggle = allHere("[role=switch]").find((item) => item.closest("label")?.textContent === name);
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
+    flushSync(() => {
+      toggle?.closest("label")?.querySelector("input")?.click();
+    });
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+  }
+
+  expect(document.body.textContent).toContain("Threads using the global default switch to the copy.");
   await app.press("Decline");
   await app.sees("Not allowed");
 
@@ -223,6 +249,8 @@ it("declines and puts Never on a copy of Standard, not in the answer", async () 
   expect(sent?.level).toMatchObject({
     source: { id: "work" },
     copy: "Careful",
+    hideOriginal: "work",
+    makeDefault: true,
     things: [{ _tag: "Tool", tool: "harbor/publish" }],
   });
 });

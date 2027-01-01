@@ -1,6 +1,7 @@
 import type { Longer } from "@loft/domain/ByHand";
 import { choosable, problemWithLevel } from "@loft/domain/Level";
 import type { LevelChoice } from "@loft/domain/Level";
+import { visibleLevels } from "@loft/domain/LevelList";
 import { byId, lineTo } from "@loft/domain/projectTree";
 import type { Request } from "@loft/domain/Request";
 import { usePreference } from "@loft/plugin/client/view";
@@ -9,6 +10,7 @@ import * as Schema from "effect/Schema";
 
 import { useProjectOf } from "#/answering/useProjectOf.ts";
 import { useLevels, useProjects, useZones } from "#/queries/lists.ts";
+import { useGeneralSettings } from "#/queries/settings.ts";
 import type { Draft } from "#/requests/form.ts";
 import { HowLong, lastingFrom, placesAround } from "#/requests/longer.ts";
 
@@ -35,7 +37,9 @@ export function useLonger(
   const asked = ask._tag === "Approval" || ask._tag === "Install" ? ask.asked : undefined;
   const steps = asked?.steps ?? [];
   const made = useLevels();
-  const levels = asked?.chains === undefined ? [] : choosable(made);
+  const { shown, inherited } = useGeneralSettings();
+  const canMakeDefault = !inherited.level?.source.enforced;
+  const levels = asked?.chains === undefined ? [] : visibleLevels(made, shown);
   const projects = byId(useProjects());
   const zones = useZones();
   const own = useProjectOf(request);
@@ -62,15 +66,25 @@ export function useLonger(
   const isLevel = value?.place === "level";
   const selection = value?.level;
   const level: LevelChoice | undefined =
-    isLevel && selection !== undefined ? { ...selection, things: steps[value.step] ?? [] } : undefined;
+    isLevel && selection !== undefined
+      ? {
+          source: selection.source,
+          things: steps[value.step] ?? [],
+          ...(selection.copy !== undefined && {
+            copy: selection.copy,
+            ...(selection.hideOriginal && { hideOriginal: selection.source.id }),
+            ...(canMakeDefault && selection.makeDefault && { makeDefault: true }),
+          }),
+        }
+      : undefined;
   const problem = (): string | undefined => {
     if (level === undefined) {
       return undefined;
     }
-    if (!levels.some((current) => Equal.equals(current, level.source))) {
+    if (asked?.chains === undefined || !choosable(made).some((current) => Equal.equals(current, level.source))) {
       return "The level changed. Choose a level again.";
     }
-    return problemWithLevel(level.source, level.things, verb, asked?.chains ?? []);
+    return problemWithLevel(level.source, level.things, verb, asked.chains);
   };
   const issue = problem();
 
@@ -87,6 +101,7 @@ export function useLonger(
       verb: draft.declining ? ("Never" as const) : ("Allow" as const),
       steps,
       levels,
+      canMakeDefault,
       issue,
       /** None where it can only be for this turn. */
       places,

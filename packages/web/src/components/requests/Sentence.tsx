@@ -3,6 +3,7 @@ import { HOW_LONG } from "@loft/client/requests/longer";
 import { BUILT_IN } from "@loft/domain/Level";
 import type { LevelId } from "@loft/domain/LevelId";
 import { LevelIcon } from "@loft/ui/LevelIcon";
+import { SwitchField } from "@loft/ui/fields";
 import { Input } from "@loft/ui/input";
 import { Note } from "@loft/ui/notes";
 import type { LongerState } from "@loft/client/answering/useLonger";
@@ -215,25 +216,43 @@ function Pressed<Id extends string>({ label, value, options, groups = NONE, sele
 
 type SentenceProps = LongerState["sentence"];
 
-function RuleDetails({ verb, value, onChange, issue }: SentenceProps) {
+function RuleDetails({ verb, value, onChange, issue, canMakeDefault }: SentenceProps) {
   const { level } = value;
   return (
     <div className="mt-2 grid gap-2">
       {level?.copy !== undefined && (
-        <Input
-          aria-label="Name of copy"
-          placeholder="Name of copy"
-          maxLength={40}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-            }
-          }}
-          value={level.copy}
-          onChange={(event) => {
-            onChange({ ...value, level: { ...level, copy: event.currentTarget.value } });
-          }}
-        />
+        <>
+          <Input
+            aria-label="Name of copy"
+            placeholder="Name of copy"
+            maxLength={40}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+              }
+            }}
+            value={level.copy}
+            onChange={(event) => {
+              onChange({ ...value, level: { ...level, copy: event.currentTarget.value } });
+            }}
+          />
+          <SwitchField
+            label="Hide original from pickers"
+            checked={level.hideOriginal ?? false}
+            onChange={(hideOriginal) => {
+              onChange({ ...value, level: { ...level, hideOriginal } });
+            }}
+          />
+          {canMakeDefault && (
+            <SwitchField
+              label="Make copy the default"
+              checked={level.makeDefault ?? false}
+              onChange={(makeDefault) => {
+                onChange({ ...value, level: { ...level, makeDefault } });
+              }}
+            />
+          )}
+        </>
       )}
       {issue !== undefined ? (
         <p className="text-error-foreground">{issue}</p>
@@ -241,7 +260,10 @@ function RuleDetails({ verb, value, onChange, issue }: SentenceProps) {
         level !== undefined && (
           <Note tone="warning">
             Permanent for every thread using this level.
-            {level.copy !== undefined && " No thread switches to the copy."}
+            {level.copy !== undefined &&
+              (canMakeDefault && level.makeDefault
+                ? " Threads using the global default switch to the copy."
+                : " No existing thread switches to the copy.")}
             {level.source.id === "colleague" &&
               " The copy asks before creating sandboxes unless this rule decides that."}
             {verb === "Allow" && " Other rules may still take precedence."}
@@ -265,13 +287,7 @@ export function Sentence(props: SentenceProps) {
       : [
           {
             heading: "Permission levels",
-            options: levels.filter(({ id }) => !isBuiltIn(id)).map(({ id, name }) => [keyOf(id), name, id] as const),
-          },
-          {
-            heading: "Built-in levels",
-            options: levels
-              .filter(({ id }) => isBuiltIn(id))
-              .map(({ id, name }) => [keyOf(id), `Copy ${name}…`, id] as const),
+            options: levels.map(({ id, name }) => [keyOf(id), isBuiltIn(id) ? `Copy ${name}…` : name, id] as const),
           },
         ];
 

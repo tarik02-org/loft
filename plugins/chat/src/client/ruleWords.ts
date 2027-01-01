@@ -1,4 +1,4 @@
-import { choosable, levelNamed } from "@loft/domain/Level";
+import { levelNamed } from "@loft/domain/Level";
 import type { Level } from "@loft/domain/Level";
 import type { ProjectId } from "@loft/domain/Project";
 import type { ThreadId } from "@loft/domain/Thread";
@@ -56,9 +56,9 @@ export interface Names {
 const mayInWords = (may: Fields["may"], { levels }: Pick<Names, "levels">): string =>
   may === "nothing" ? "Nothing" : may === "asOwner" ? "As me" : levelNamed(levels, may).name;
 /** What can be chosen for somebody else. */
-export const mayOptions = ({ levels }: Pick<Names, "levels">): ReadonlyArray<readonly [string, string]> => [
+export const mayOptions = (levels: ReadonlyArray<Level>): ReadonlyArray<readonly [string, string]> => [
   ["nothing", "Nothing"],
-  ...choosable(levels).map(({ id, name }) => [id, name] as const),
+  ...levels.map(({ id, name }) => [id, name] as const),
 ];
 const goesToInWords = (goesTo: Fields["goesTo"], names: Names): string =>
   typeof goesTo === "string" ? VALUES.goesTo[goesTo] : `Thread “${names.thread(goesTo.threadId)}”`;

@@ -29,7 +29,11 @@ export interface OlderThreads {
 }
 export const OlderThreadsContext = createContext<OlderThreads | undefined>(undefined);
 export const ProjectsContext = createContext<ReadonlyArray<Project> | undefined>(undefined);
-export const LevelsContext = createContext<ReadonlyArray<Level> | undefined>(undefined);
+export interface KnownLevels {
+  readonly made: ReadonlyArray<Level>;
+  readonly visible: ReadonlyArray<Level>;
+}
+export const LevelsContext = createContext<KnownLevels | undefined>(undefined);
 export const ModelsContext = createContext<ReadonlyArray<Model> | undefined>(undefined);
 export const ZonesContext = createContext<ReadonlyArray<Zone> | undefined>(undefined);
 export const EnvironmentsContext = createContext<ReadonlyArray<Environment> | undefined>(undefined);
