@@ -8,6 +8,8 @@ In an issue or pull request, choose **… → New thread** to start with it in t
 
 Add GitHub, GitLab or Atlassian in **Connections → Coding**, on their page or with a token. Servers you host yourself work, too. You can add several accounts, and Loft picks one that can see the repository.
 
+Open a GitHub.com account to see **PR updates**. Loft polls watched pull requests even when GitHub Event Streams are connected. If GitHub hasn't enabled the preview for your account, **Retry now** lets you try again as soon as you get access.
+
 The account belongs to [zones](projects.md#zones), so your work account isn't used for private projects. Agents work with it, but don't see its token.
 
 ## Get a repository

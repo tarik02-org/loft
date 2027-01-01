@@ -83,10 +83,12 @@ it.effect("reads at connection, on an event and after a gap, and closes and dele
         Effect.sync(() => {
           looks += 1;
         }),
+        Effect.void,
       )
       .pipe(Effect.forkScoped);
 
     yield* looked(1);
+    expect(yield* code.updates(ref.accountId)).toMatchObject({ watching: 1, streams: 1 });
     expect(bodies).toEqual([
       {
         resource_url: "https://github.com/acme/app/pull/12",
@@ -160,7 +162,7 @@ it.effect("renews a reused subscription before expiry, and replaces one that Git
     });
     const { code } = yield* makeAdapter().pipe(Effect.provideService(HttpClient.HttpClient, http));
 
-    yield* code.listen(ref, signedIn, Effect.void).pipe(Effect.forkScoped);
+    yield* code.listen(ref, signedIn, Effect.void, Effect.void).pipe(Effect.forkScoped);
     yield* TestClock.adjust("80 seconds");
     expect(asked.filter(({ route }) => route.startsWith("DELETE")).map(({ route }) => route)).toEqual([
       "DELETE api.github.com/event-subscriptions/1",
@@ -180,12 +182,37 @@ it.effect("honors Retry-After and pauses after repeated authentication failures"
       missing: {},
     });
     const { code } = yield* makeAdapter().pipe(Effect.provideService(HttpClient.HttpClient, http));
-    yield* code.listen(ref, signedIn, Effect.void).pipe(Effect.forkScoped);
+    yield* code.listen(ref, signedIn, Effect.void, Effect.void).pipe(Effect.forkScoped);
     yield* TestClock.adjust("55 seconds");
     expect(asked).toHaveLength(1);
     yield* TestClock.adjust("55 seconds");
     expect(asked).toHaveLength(2);
     yield* TestClock.adjust("5 minutes");
     expect(asked).toHaveLength(4);
+  }),
+);
+
+it.effect("shows polling on the waitlist and lets the account try again without bypassing Retry-After", () =>
+  Effect.gen(function* () {
+    const refused = reply(403, { message: "Event subscriptions are not enabled for this account" });
+    const responses = [refused, reply(429, {}, { "retry-after": "120" })];
+    const { asked, http } = answering({
+      answers: { "POST api.github.com/event-subscriptions": () => responses.shift() ?? refused },
+      missing: {},
+    });
+    const { code } = yield* makeAdapter().pipe(Effect.provideService(HttpClient.HttpClient, http));
+    const updates = code.updates(ref.accountId);
+    expect(yield* updates).toMatchObject({ watching: 0 });
+    const watch = yield* code.listen(ref, signedIn, Effect.void, Effect.void).pipe(Effect.forkScoped);
+    yield* TestClock.adjust("1 second");
+    expect(yield* updates).toMatchObject({ watching: 1, streams: 0, canRetry: true, retryAt: 3600000 });
+    yield* code.retryEvents(ref.accountId);
+    yield* TestClock.adjust("1 second");
+    expect(yield* updates).toMatchObject({ canRetry: false, retryAt: 121000 });
+    yield* code.retryEvents(ref.accountId);
+    yield* TestClock.adjust("1 minute");
+    expect(asked).toHaveLength(2);
+    yield* Fiber.interrupt(watch);
+    expect(yield* updates).toMatchObject({ watching: 0, canRetry: false });
   }),
 );

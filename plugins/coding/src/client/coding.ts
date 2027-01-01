@@ -68,6 +68,14 @@ export function useLookAt(id: AccountId) {
   useLook(ALL, id, () => client.look({ id }));
 }
 
+export function usePullUpdates(id: AccountId) {
+  const { client } = useCoding();
+  const queryKey = [ALL, TOPICS.statuses, "pullUpdates", id];
+  const { data } = useQuery({ queryKey, queryFn: asking(() => client.pullUpdates({ id })), ...told });
+  const retry = usePluginChange(queryKey, () => client.retryEvents({ id }));
+  return { updates: data, retry };
+}
+
 /** How long somebody has paused before a host is asked for what they write. */
 export const SEARCH_PAUSE_MILLISECONDS = 250;
 

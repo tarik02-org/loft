@@ -1,6 +1,8 @@
 import { ask } from "@loft/database/Store";
 import { isOutage, throughOutages } from "@loft/database/statements";
 import type { ThreadId } from "@loft/domain/Thread";
+import { Self } from "@loft/plugin/Self";
+import { STATUSES } from "@loft/plugin/statuses";
 import { Threads } from "@loft/plugin/server/Threads";
 import { keepLooking } from "@loft/utils/keepLooking";
 import * as Clock from "effect/Clock";
@@ -94,6 +96,7 @@ export const makeRounds = Effect.fn("makeRounds")(function* (options: RoundsOpti
 
   const returns = yield* Queue.sliding<void>(1);
   const reconsider = Effect.asVoid(Queue.offer(returns, undefined));
+  const statusChanged = (yield* Self).tell(STATUSES);
   const listening = yield* FiberMap.make<string>();
   const changed = new Set<string>();
 
@@ -126,7 +129,7 @@ export const makeRounds = Effect.fn("makeRounds")(function* (options: RoundsOpti
     for (const [key, { ref, hear }] of wanted) {
       if (!FiberMap.hasUnsafe(listening, key)) {
         const signal = Effect.sync(() => changed.add(key)).pipe(Effect.andThen(reconsider));
-        yield* FiberMap.run(listening, key, hear(ref, accounts.signIn(ref.accountId), signal));
+        yield* FiberMap.run(listening, key, hear(ref, accounts.signIn(ref.accountId), signal, statusChanged));
       }
     }
 

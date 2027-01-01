@@ -1918,6 +1918,7 @@ it.effect("keeps conditional reads after a waitlist refusal and tries again only
           { accountId: AccountId.make("one"), repository: APP.repository, number, kind: "pull" },
           Effect.succeed(HOST),
           Effect.die("No events expected"),
+          Effect.void,
         )
         .pipe(Effect.forkScoped);
     yield* code.pull({ ...APP, number: 12 }, { isLook: true });
