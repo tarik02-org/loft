@@ -40,7 +40,7 @@ import { appearance, useAppearance } from "#/appearance/appearance.ts";
 import { useCommandColors } from "#/appearance/commandColors.ts";
 import { closesLeft } from "#/appearance/worn.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { usePlaceSettings, OnlyEverywhere, SameInAllZones } from "#/components/settings/place.tsx";
+import { useStoredSettings, usePlaceSettings, OnlyEverywhere, SameInAllZones } from "#/components/settings/place.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { BlockChoices } from "#/components/glance/ArrangeList.tsx";
 import { RowSettings } from "#/components/settings/appearance/RowSettings.tsx";
@@ -729,6 +729,7 @@ const Many = ({ of, now, usual, readings, says, onChange, onReset }: ManyProps) 
 
 function GlanceSettings() {
   const { settings, inherited, kind, change, problem } = usePlaceSettings();
+  const stored = useStoredSettings();
   const openSource = useOpenSource("appearance");
   const reset = () => change(withSaid(settings, { glance: undefined }));
 
@@ -737,7 +738,7 @@ function GlanceSettings() {
       <Problem error={problem} />
       <SettingsSection
         {...PARTS.glance}
-        isChanged={settings.glance !== undefined}
+        isChanged={stored.glance !== undefined}
         action={<SectionSource title={GLANCE} {...fromOrReset(settings.glance, inherited.glance?.source, reset)} />}
       >
         <Override from={inherited.glance?.source}>

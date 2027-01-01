@@ -2,6 +2,7 @@ import type { Said } from "@loft/domain/Settings";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { Override, SectionSource, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
 
+import { useStoredSettings } from "#/components/settings/place.tsx";
 import { Instructions } from "#/components/settings/SettingsFields.tsx";
 
 export const { approverInstructions: PART } = settingsParts({
@@ -30,11 +31,12 @@ export const ApproverInstructions = ({
   inherited = NONE,
   onTell,
 }: ApproverInstructionsProps) => {
+  const stored = useStoredSettings();
   const preset = inherited.findLast(({ source }) => source.kind === "preset")?.source;
   return (
     <SettingsSection
       {...PART}
-      isChanged={value !== ""}
+      isChanged={stored.approverInstructions !== undefined}
       says={[value]}
       action={preset && <SectionSource title={PART.title} from={preset} />}
       plain

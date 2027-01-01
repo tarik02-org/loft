@@ -291,18 +291,16 @@ export function settingsPages(
 /** Only the parts a preset can set. No global or service management alongside the choices. */
 export function forPreset({ groups: all }: SettingsPages): SettingsPages {
   const groups = all.flatMap((group) => {
-    const pages = group.pages
-      .filter(isByPlace)
-      .map((page) =>
-        page.name === appearancePage.name
-          ? pageOf(alone(glancePage))
-          : {
-              name: page.name,
-              title: page.title,
-              icon: page.icon,
-              parts: page.parts.filter((part) => part.page.isByPlace),
-            },
-      );
+    const pages = group.pages.filter(isByPlace).map((page) =>
+      page.name === appearancePage.name
+        ? pageOf(alone(glancePage))
+        : {
+            name: page.name,
+            title: page.title,
+            icon: page.icon,
+            parts: page.parts.filter((part) => part.page.isByPlace),
+          },
+    );
     return pages.length === 0 ? [] : [{ ...group, pages }];
   });
   return { groups, pages: groups.flatMap(({ pages }) => pages), bare: [] };

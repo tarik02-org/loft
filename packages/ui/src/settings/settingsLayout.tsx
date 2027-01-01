@@ -111,7 +111,7 @@ export function SettingsSection({
         <ShownMark id={id} />
         <div
           className={cn(
-            "flex items-start justify-between gap-x-6 px-3 sm:px-4",
+            "flex items-start justify-between gap-x-6 px-3 max-sm:has-[[data-preset-source]]:flex-wrap sm:px-4",
             // What only a screen reader is told takes no room.
             !isNamed && description === undefined && more === undefined && !hasAction ? "sr-only" : "min-h-7",
           )}
@@ -138,7 +138,7 @@ export function SettingsSection({
             )}
             {finding === "found" && <Said says={says} shown={writtenIn({ title, description })} />}
           </div>
-          {hasAction && <div className="flex min-h-7 shrink-0 items-center gap-1.5">{action}</div>}
+          {hasAction && <div className="flex min-h-7 max-w-full shrink-0 items-center gap-1.5">{action}</div>}
         </div>
         {filter !== undefined && filter !== false && <div className="px-3 sm:px-4">{filter}</div>}
         {plain ? (
@@ -162,6 +162,9 @@ export function SettingsSection({
 }
 
 export const { sourceName } = SettingsModel;
+
+/** On an enforced source in Changed: this place has a saved value behind the lock. */
+export const OVER_LOCAL = Symbol("overrides a local choice");
 
 /** Of a row whose value may be from another place: where it is from, or how it is reset if this place says it. */
 export const fromOrReset = (
@@ -213,7 +216,7 @@ export function SettingsRow({
   from,
   source,
   onReset,
-  isChanged = onReset !== undefined,
+  isChanged,
   control,
   onOpen,
   isExpanded,
@@ -223,7 +226,7 @@ export function SettingsRow({
   const searched = useContext(SearchedContext);
   const onlyChanged = useContext(ChangedContext);
 
-  if (onlyChanged && !isChanged) {
+  if (onlyChanged && !(isChanged ?? (onReset !== undefined || (origin !== undefined && OVER_LOCAL in origin)))) {
     return null;
   }
 
@@ -345,6 +348,7 @@ function From({ said, source }: FromProps) {
   ) : (
     <button
       type="button"
+      data-preset-source={source.kind === "preset" ? "" : undefined}
       className={cn(
         look,
         "relative cursor-pointer outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",

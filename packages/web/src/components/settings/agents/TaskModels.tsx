@@ -55,48 +55,52 @@ export function TaskModels({ value, inherited, onChange }: TaskModelsProps) {
   const models = useModels();
   const profiles = useProfiles();
   const tasks = useTasks();
+  const openSource = useOpenSource(tasksPage.name);
   const there = withOwn(inherited, value);
   const offered = offeredBy({ models, profiles }, there);
   return (
-    <SettingsSection {...PARTS.tasks}>
-      <ModelRow
-        part={PARTS.small}
-        placeholder="The provider's cheapest"
-        said={value.smallModel}
-        above={inherited.smallModel}
-        offered={offered}
-        onSay={(smallModel) => {
-          onChange(withSaid(value, { smallModel }));
-        }}
-      />
-      {tasks
-        .filter(({ plugin }) => usesPlugin(there, plugin))
-        .map(({ key, thing: task }) => (
-          <ModelRow
-            key={key}
-            part={{ id: taskKey(task), title: task.title }}
-            placeholder={usualOf(task)}
-            said={chosenIn(value.pluginOptions?.[task.name])}
-            above={modelOption(inherited, task.name)}
-            offered={offered}
-            onSay={(next) => {
-              onChange(withSaid(value, { pluginOptions: withSaid(value.pluginOptions ?? {}, { [task.name]: next }) }));
-            }}
-          />
-        ))}
-    </SettingsSection>
+    <OpenSource value={openSource}>
+      <SettingsSection {...PARTS.tasks}>
+        <ModelRow
+          part={PARTS.small}
+          placeholder="The provider's cheapest"
+          said={value.smallModel}
+          above={inherited.smallModel}
+          offered={offered}
+          onSay={(smallModel) => {
+            onChange(withSaid(value, { smallModel }));
+          }}
+        />
+        {tasks
+          .filter(({ plugin }) => usesPlugin(there, plugin))
+          .map(({ key, thing: task }) => (
+            <ModelRow
+              key={key}
+              part={{ id: taskKey(task), title: task.title }}
+              placeholder={usualOf(task)}
+              said={chosenIn(value.pluginOptions?.[task.name])}
+              above={modelOption(inherited, task.name)}
+              offered={offered}
+              onSay={(next) => {
+                onChange(
+                  withSaid(value, { pluginOptions: withSaid(value.pluginOptions ?? {}, { [task.name]: next }) }),
+                );
+              }}
+            />
+          ))}
+      </SettingsSection>
+    </OpenSource>
   );
 }
 
 /** What the place says that the settings are shown for. */
 function PlaceTasks() {
   const { settings, inherited, change, problem } = usePlaceSettings();
-  const openSource = useOpenSource(tasksPage.name);
   return (
-    <OpenSource value={openSource}>
+    <>
       <Problem error={problem} />
       <TaskModels value={settings} inherited={inherited} onChange={change} />
-    </OpenSource>
+    </>
   );
 }
 

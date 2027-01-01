@@ -39,7 +39,7 @@ import { Textarea } from "@loft/ui/textarea";
 import { cn } from "@loft/ui/utils";
 import { useContext } from "react";
 
-import { PresetPlace } from "#/components/settings/place.tsx";
+import { PresetPlace, useStoredSettings } from "#/components/settings/place.tsx";
 import { SettleWait } from "#/components/settings/SettleWait.tsx";
 import { Looked } from "#/components/handover/Looked.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
@@ -214,6 +214,7 @@ export function SettingsFields({
   onSave,
 }: SettingsFieldsProps) {
   const isChanged = useContext(ChangedContext);
+  const stored = useStoredSettings();
   const isPreset = useContext(PresetPlace) !== undefined;
   const models = useModels();
   const profiles = useProfiles();
@@ -257,7 +258,7 @@ export function SettingsFields({
     <>
       <SettingsSection
         {...PLACE.instructions}
-        isChanged={value.instructions !== undefined}
+        isChanged={stored.instructions !== undefined}
         says={[value.instructions ?? ""]}
         action={instructions && <SectionSource title={PLACE.instructions.title} from={instructions} />}
         plain

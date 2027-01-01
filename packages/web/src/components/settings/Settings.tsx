@@ -94,6 +94,11 @@ export function SettingsModal({ section, row, place, onClose }: SettingsModalPro
   const { page, row: shownRow } = isToCome ? TO_COME : found;
   // One that was removed is none any more, and what is the same everywhere is shown there.
   const zone = useChosenPlace(place);
+  if (section === "presets" && row !== undefined) {
+    return (
+      <Navigate to="." search={(now) => ({ ...now, ...toSettings("general", undefined, presetPlace(row)) })} replace />
+    );
+  }
   if (place?.startsWith("preset:") && preset === undefined) {
     return <Navigate to="." search={(now) => ({ ...now, ...toSettings("presets", undefined, EVERYWHERE) })} replace />;
   }

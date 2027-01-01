@@ -1,6 +1,7 @@
 import { openApp } from "./app.ts";
 import { coding } from "./runningPlugin.ts";
 
+import { ModelId } from "@loft/domain/Model";
 import { refOf } from "@loft/domain/Equipment";
 import { ALL_ZONES } from "@loft/domain/Zones";
 import { PresetId } from "@loft/domain/Preset";
@@ -216,4 +217,25 @@ it("uses a preset for a zone’s notifications unless the zone chooses otherwise
   await app.until("the zone’s own choice", () => zone.settings.notifications?.names === true);
   await app.press("Reset Thread title");
   await app.until("the preset again", () => zone.settings.notifications === undefined && showsTitle() === "false");
+});
+
+it("opens a project’s task model lock in the Models part of the selected preset", async () => {
+  presets = [
+    {
+      ...original,
+      id: PresetId.make("tasks"),
+      name: "Small tasks",
+      mode: "enforced",
+      holds: [{ _tag: "Everywhere" }],
+      settings: { smallModel: ModelId.make("acme/fast") },
+    },
+  ];
+  app.server.tell("changes.watch", [["presets"]]);
+  const project = encodeURIComponent("project of Tides");
+  window.history.pushState(null, "", `/projects/${project}?projectSettings=${project}&projectPage=agents`);
+  await app.press("From preset “Small tasks”Enforced");
+  await app.button("Settings of: Small tasks");
+  await app.button("Reset Default");
+  expect(new URLSearchParams(window.location.search).get("settings")).toBe("tasks");
+  expect(document.querySelector("[data-page=models]")).not.toBeNull();
 });

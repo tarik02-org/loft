@@ -241,6 +241,11 @@ it("marks the enforced default and disables the alternative editor in the level 
   app.server.tell("changes.watch", [["settings", "presets"]]);
   window.history.pushState(null, "", "/?settings=permissions");
   await app.until("the enforced level", () => usual().join() === "read");
+  await app.press("From preset “Office”Enforced");
+  await app.button("Settings of: Office");
+  await app.button("Reset Default level");
+  window.history.pushState(null, "", "/?settings=permissions");
+  await app.until("the list of levels", () => usual().join() === "read");
   await press("Colleague");
   await app.until(
     "the default switch",

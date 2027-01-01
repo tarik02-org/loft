@@ -26,7 +26,7 @@ import * as Plural from "@loft/utils/Plural";
 import { EllipsisIcon, PencilIcon } from "lucide-react";
 import { useContext, useState } from "react";
 
-import { PresetPlace } from "#/components/settings/place.tsx";
+import { PresetPlace, useStoredSettings } from "#/components/settings/place.tsx";
 import { useFoldedGroups } from "#/components/settings/foldedGroups.ts";
 
 /** From so many on they are searched. */
@@ -73,6 +73,7 @@ interface LevelRowProps {
   readonly problem?: string | null;
   /** What is said here; nothing if it is from elsewhere. */
   readonly said: Level | undefined;
+  readonly isChanged?: boolean;
   readonly level: Level;
   readonly from?: string;
   /** The place that `from` names. */
@@ -91,6 +92,7 @@ function LevelRow({
   description,
   problem = null,
   said,
+  isChanged,
   level,
   from,
   source,
@@ -117,6 +119,7 @@ function LevelRow({
         onSay(undefined);
       })}
       source={source}
+      isChanged={isChanged}
       control={
         <>
           <LevelSelect
@@ -166,6 +169,7 @@ function byGroup(all: ReadonlyArray<Instance>): ReadonlyArray<GroupRow | Instanc
 /** All that threads can work with, and how usual each is here: `docs/internals/equipment.md`. */
 export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, onChange }: EquipmentTableProps) {
   const isPreset = useContext(PresetPlace) !== undefined;
+  const stored = useStoredSettings().equipment;
   const equipment = useEquipment();
   const isSearched = useIsSearched();
   const [written, setQuery] = useState("");
@@ -216,6 +220,7 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
           isKind
           title="Everything"
           description={`${LEVEL_HINTS[usual.level]}. Applies to everything not set below.`}
+          isChanged={stored?.[EVERYTHING] !== undefined}
           said={own[EVERYTHING]}
           level={usual.level}
           {...saidBy(usual.source, "instance", "")}
@@ -239,6 +244,7 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
               <LevelRow
                 isKind
                 title={`All ${several}`}
+                isChanged={stored?.[everyOf(kind)] !== undefined}
                 said={own[everyOf(kind)]}
                 level={ofKind.level}
                 {...saidBy(ofKind.source, ofKind.of === "instance" ? "kind" : ofKind.of, several)}
@@ -292,6 +298,7 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
                         },
                       }}
                       description={Plural.count(count, first.kindName.toLowerCase())}
+                      isChanged={stored?.[key] !== undefined}
                       said={own[key]}
                       level={level}
                       {...saidBy(source, of, several)}
@@ -314,6 +321,7 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
                     words={`${ref} ${instance.kindName}`}
                     description={saidToPeople(instance)}
                     problem={problem}
+                    isChanged={stored?.[ref] !== undefined}
                     said={own[ref]}
                     level={level}
                     // One that only follows its group says nothing that the row of that does not say.
@@ -351,6 +359,7 @@ export function EquipmentTable({ part, own, mains, inherited, zoneId, plugins, o
             key={name}
             title={name}
             description="Not available: its plugin is off, or it hasn't been added yet."
+            isChanged={stored?.[name] !== undefined}
             said={own[name]}
             level={own[name] ?? "off"}
             onSay={(level) => {

@@ -1,13 +1,20 @@
 import { useZones } from "@loft/client/queries/lists";
 import type { SettingsPageId } from "@loft/domain/SettingsPlace";
 import { ChangedContext, SearchedContext } from "@loft/ui/settingsSearch";
+import * as SearchWords from "@loft/utils/SearchWords";
 import { cn } from "@loft/ui/utils";
 import { ChevronRightIcon } from "lucide-react";
 import { useContext, useMemo } from "react";
 
 import { PageParts } from "#/components/frame/PageParts.tsx";
 import { AddTo, Connecting, PageConnections } from "#/components/connections/AddTo.tsx";
-import { PlaceContext, useChosenPlace } from "#/components/settings/place.tsx";
+import {
+  PlaceContext,
+  PresetPlace,
+  ProjectPlace,
+  StoredSettings,
+  useChosenPlace,
+} from "#/components/settings/place.tsx";
 import { hasPlaces, isByPlace } from "#/components/settings/pages.ts";
 import type { Page } from "#/components/settings/pages.ts";
 
@@ -44,7 +51,7 @@ interface SettingsPagesProps {
   readonly isProject?: boolean;
   /** The one that is shown, or all while somebody searches. */
   readonly pages: ReadonlyArray<Page>;
-  /** The zone whose settings they show, by its ID. */
+  /** The zone ID or preset key in the address. */
   readonly place: string | undefined;
   /** What they are looked through for; empty without a search. */
   readonly words: ReadonlyArray<string>;
@@ -56,6 +63,8 @@ export function SettingsPages({ pages, place, words, onGo, isProject = false }: 
   const onlyChanged = useContext(ChangedContext);
   const isSearching = onlyChanged || words.length > 0;
   const zone = useChosenPlace(place);
+  const preset = useContext(PresetPlace);
+  const project = useContext(ProjectPlace);
   const called = onlyChanged ? undefined : zone?.name;
   const zones = useZones();
   const searched = useMemo(
@@ -63,11 +72,15 @@ export function SettingsPages({ pages, place, words, onGo, isProject = false }: 
     [isSearching, words],
   );
   return (
-    <SearchedContext value={searched}>
+    <StoredSettings value={preset?.settings ?? project?.settings ?? zone?.settings ?? {}}>
       <PlaceContext value={place}>
         {pages.map((page) => {
           const body = (
-            <>
+            <SearchedContext
+              value={
+                onlyChanged ? { words, around: page.title, isWhole: SearchWords.areIn(page.title, words) } : searched
+              }
+            >
               {isSearching && (
                 <FoundHead
                   page={page}
@@ -78,7 +91,7 @@ export function SettingsPages({ pages, place, words, onGo, isProject = false }: 
                 />
               )}
               <PageParts page={page} onGo={isProject ? onGo : undefined} />
-            </>
+            </SearchedContext>
           );
           return (
             <div
@@ -105,6 +118,6 @@ export function SettingsPages({ pages, place, words, onGo, isProject = false }: 
           );
         })}
       </PlaceContext>
-    </SearchedContext>
+    </StoredSettings>
   );
 }

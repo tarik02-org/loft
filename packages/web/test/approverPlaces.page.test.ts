@@ -1,6 +1,7 @@
 import { openApp } from "./app.ts";
 import { coding } from "./runningPlugin.ts";
 
+import { PresetId } from "@loft/domain/Preset";
 import { changedBy } from "@loft/domain/SettingsChange";
 import { ZoneId } from "@loft/domain/Zone";
 import type { Zone } from "@loft/domain/Zone";
@@ -65,4 +66,42 @@ it("uses the nearest approver, also for its instructions, and resets to the plac
     { projectId, settings: { approver: null } },
   ]);
   expect(app.server.asked("settings.change")).toEqual([]);
+});
+
+it("opens enforced approver instructions in the same section of the preset", async () => {
+  personal = { ...personal, settings: { approver: coding.id } };
+  app.server.answer("presets.list", () => [
+    {
+      id: PresetId.make("review"),
+      name: "Review",
+      mode: "enforced",
+      priority: 3,
+      holds: [{ _tag: "Zone", zoneId: personal.id }],
+      settings: { approverInstructions: "Check the tests." },
+    },
+  ]);
+  app.server.tell("changes.watch", [["zones", "presets"]]);
+  window.history.pushState(null, "", "/?settings=permissions&place=personal");
+  await app.sees("From preset “Review”");
+  expect(instructions()?.closest("fieldset[disabled]")).toBeTruthy();
+  await app.press("From preset “Review”Enforced");
+  await app.button("Settings of: Review");
+  expect(new URLSearchParams(window.location.search).get("settings")).toBe("permissions");
+  expect(instructions()?.closest("fieldset[disabled]")).toBeNull();
+});
+
+it("finds and clears an explicit approver instruction in Changed even with the approver off", async () => {
+  app.server.answer("presets.list", () => []);
+  app.server.tell("changes.watch", [["presets"]]);
+  personal = { ...personal, settings: { approver: "nobody", approverInstructions: "Only after a build." } };
+  app.server.tell("changes.watch", [["zones"]]);
+  window.history.pushState(null, "", "/?settings=permissions&place=personal");
+  await app.until("the approver off", () => shown() === "Off");
+  expect(instructions()).toBeNull();
+  await app.press("Changed");
+  await app.fill("Search settings", "after a build");
+  await app.fill("Approver instructions", "");
+  app.leaveField();
+  await app.until("cleared", () => personal.settings.approverInstructions === undefined);
+  expect(personal.settings.approver).toEqual("nobody");
 });

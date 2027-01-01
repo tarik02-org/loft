@@ -4,14 +4,16 @@ import { useSettingsOf } from "@loft/client/queries/settings";
 import type { Holder } from "@loft/client/queries/settings";
 import { byId, lineTo } from "@loft/domain/projectTree";
 import type { Preset } from "@loft/domain/Preset";
+import type { Layer, Settings } from "@loft/domain/Settings";
+import { changedBy, changeOf } from "@loft/domain/SettingsChange";
 import { layersOf } from "@loft/domain/Settings";
-import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { OVER_LOCAL, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { ChangedContext, useIsSearched } from "@loft/ui/settingsSearch";
 import { useNavigate } from "@tanstack/react-router";
 import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 
-/** The zone whose settings are shown, by its ID; none for those that hold everywhere. */
+/** The zone ID or preset key; none for those that hold everywhere. */
 export const PlaceContext = createContext<string | undefined>(undefined);
 
 /** Set only in project settings, which share pages with zones and Everywhere. */
@@ -31,12 +33,46 @@ export function useChosenPreset(place: string | undefined) {
   return usePresets().find(({ id }) => presetPlace(id) === place);
 }
 
+/** Unlike the editable values, these include what would return after a preset is detached. */
+export const StoredSettings = createContext<Settings>({});
+export const useStoredSettings = () => useContext(StoredSettings);
+
+/** Mark only the locked choices that hide a local value. Keep additive layers intact: their rows check each key. */
+function marked(layers: ReadonlyArray<Layer>, local: Settings): ReadonlyArray<Layer> {
+  const clear = changeOf(local, {});
+  return layers.flatMap((layer) => {
+    if (!layer.source.enforced) {
+      return [layer];
+    }
+    const {
+      engines: _engines,
+      modelSettings: _work,
+      equipment: _equipment,
+      repositories: _repositories,
+      limits: _limits,
+      restrictions: _rules,
+      ...other
+    } = layer.settings;
+    const inherited = changedBy(other, clear);
+    const locked = changedBy(other, changeOf(inherited, {}));
+    if (Object.keys(locked).length === 0) {
+      return [layer];
+    }
+    const source = { ...layer.source, [OVER_LOCAL]: true };
+    return [
+      { source: layer.source, settings: changedBy(layer.settings, changeOf(locked, {})) },
+      { source, settings: locked },
+    ];
+  });
+}
+
 const EVERYWHERE: Holder = { kind: "global", id: null };
 
 /** What the place says that the settings are shown for, and what it gets where it says nothing. */
 export function usePlaceSettings() {
   const preset = useContext(PresetPlace);
   const global = useSettings();
+  const onlyChanged = useContext(ChangedContext);
   const presets = usePresets();
   const project = useContext(ProjectPlace);
   const projects = useProjects();
@@ -62,7 +98,7 @@ export function usePlaceSettings() {
   const { shown, kept, inherited, change, changed, problem } = useSettingsOf(
     place ?? EVERYWHERE,
     place?.settings ?? global,
-    layers,
+    onlyChanged && place !== undefined ? marked(layers, place.settings) : layers,
   );
   return {
     kind: place?.kind ?? EVERYWHERE.kind,

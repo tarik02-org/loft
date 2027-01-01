@@ -17,7 +17,7 @@ import { cn } from "@loft/ui/utils";
 import { PanelsTopLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { usePlaceSettings } from "#/components/settings/place.tsx";
+import { useStoredSettings, usePlaceSettings } from "#/components/settings/place.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
@@ -145,6 +145,7 @@ function KindRow({ known: { title, icon, kind }, isOwn, panels, onSay }: KindRow
 /** Where the tabs of each kind open, and which of them without being pressed: `docs/internals/interface.md`. */
 function Panels() {
   const { settings, inherited, change, problem } = usePlaceSettings();
+  const stored = useStoredSettings();
   const openSource = useOpenSource("panels");
   const reset = () => change(withSaid(settings, { panels: undefined }));
   const { contributed } = usePlugins();
@@ -165,7 +166,7 @@ function Panels() {
           <SettingsRow
             source={inherited.panels?.source}
             {...PARTS.offered}
-            isChanged={settings.panels !== undefined}
+            isChanged={stored.panels !== undefined}
             control={
               <Switch
                 aria-label={PARTS.offered.title}

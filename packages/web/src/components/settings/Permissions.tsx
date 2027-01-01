@@ -25,7 +25,7 @@ import { Badge } from "@loft/ui/badge";
 import { Button } from "@loft/ui/button";
 import { useFirstRows } from "@loft/ui/firstRows";
 import { Empty, Problem, State } from "@loft/ui/notes";
-import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { OpenSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { ChangedContext, useIsSearched } from "@loft/ui/settingsSearch";
 import { useNow } from "@loft/ui/useNow";
 import * as Elapsed from "@loft/utils/Elapsed";
@@ -51,6 +51,7 @@ import {
   useChosenPlace,
   usePlaceSettings,
 } from "#/components/settings/place.tsx";
+import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { calledServer } from "@loft/client/connection/serverTitles";
 
 const PARTS = settingsParts({
@@ -83,6 +84,7 @@ const PARTS = settingsParts({
 
 /** What agents may do: by the level of a thread, by policies, and because a person once said so. */
 function Permissions() {
+  const openSource = useOpenSource("permissions");
   const zone = useChosenPlace(useContext(PlaceContext));
   const preset = useContext(PresetPlace);
   const changed = useContext(ChangedContext);
@@ -93,7 +95,9 @@ function Permissions() {
     <>
       <Usual hasLevel={zone !== undefined} />
       <OnlyEverywhere>
-        <Levels part={PARTS.level} />
+        <OpenSource value={(source) => openSource(source, PARTS.level.id)}>
+          <Levels part={PARTS.level} />
+        </OpenSource>
       </OnlyEverywhere>
       <Policies part={PARTS.policies} zone={zone} />
       <ByHandList zoneId={zone?.id} />

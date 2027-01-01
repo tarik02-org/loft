@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { wasInProjectSettings } from "#/components/phone/wayBack.ts";
 import type { Project } from "@loft/domain/Project";
+import { useContext } from "react";
 import type { ReactNode } from "react";
 import {
   toSettings,
@@ -15,8 +16,6 @@ import { closeTop } from "@loft/ui/closing";
 import { Tip } from "@loft/ui/Tip";
 import { cn } from "@loft/ui/utils";
 import { ChevronLeftIcon, ListFilterIcon, XIcon } from "lucide-react";
-
-import { useContext } from "react";
 
 import { PresetPlace, presetPlace } from "#/components/settings/place.tsx";
 import { useGoBack } from "#/components/phone/BackButton.tsx";
@@ -51,18 +50,26 @@ interface Controls {
   readonly hasPicker: boolean;
 }
 
-function PlaceControls({ place, onlyChanged, onChanged, hasPicker }: Controls) {
+function PlaceControls({
+  place,
+  onlyChanged,
+  onChanged,
+  hasPicker,
+  compact,
+}: Controls & { readonly compact?: boolean }) {
   return (
     <>
       {onChanged !== undefined && (
         <Button
           size="sm"
           variant={onlyChanged ? "default" : "ghost-muted"}
+          aria-label="Changed"
+          className={compact ? "max-md:size-9 max-md:px-0" : undefined}
           aria-pressed={onlyChanged}
           onClick={onChanged}
         >
-          <ListFilterIcon aria-hidden className="max-md:hidden" />
-          Changed
+          <ListFilterIcon aria-hidden className={compact ? undefined : "max-md:hidden"} />
+          <span className={compact ? "max-md:sr-only" : undefined}>Changed</span>
         </Button>
       )}
       {hasPicker && <PlacePicker of={place} presets />}
@@ -79,7 +86,7 @@ export const ListHead = ({
   readonly controls: Controls | undefined;
 }) => (
   <header
-    className={cn("flex h-16 shrink-0 items-center px-4 text-[1.7rem] font-semibold tracking-tight", NARROW.page)}
+    className={cn("flex h-16 shrink-0 items-center gap-1 px-4 text-[1.7rem] font-semibold tracking-tight", NARROW.page)}
   >
     <span className="flex-1 truncate">{project?.name ?? "Settings"}</span>
     {controls !== undefined && <PlaceControls {...controls} />}
@@ -177,7 +184,7 @@ export function PageHead({ page, controls, isSearching, project, actions }: Page
       <DialogPrimitive.Title className="flex-1 truncate">
         {isSearching ? (controls?.onlyChanged ? "Changed settings" : "Search") : title}
       </DialogPrimitive.Title>
-      {controls !== undefined && <PlaceControls {...controls} />}
+      {controls !== undefined && <PlaceControls {...controls} compact />}
       {actions}
       <Close />
     </header>

@@ -11,7 +11,7 @@ import { useState } from "react";
 
 import { appearance, useChosen } from "#/appearance/appearance.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { usePlaceSettings, OnlyEverywhere } from "#/components/settings/place.tsx";
+import { useStoredSettings, usePlaceSettings, OnlyEverywhere } from "#/components/settings/place.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { ASKED_FIELDS, ASKED_ORDER } from "#/components/view/AskedFields.tsx";
 import type { Asked, AskedFieldSpec } from "#/components/view/AskedFields.tsx";
@@ -64,6 +64,7 @@ function AskedField<Of extends Asked>({ of, onScene }: AskedFieldProps<Of>) {
 /** How much of a thread is there, with a picture of the moment that the last choice is about. */
 function View() {
   const { settings, kind, inherited, change, problem } = usePlaceSettings();
+  const stored = useStoredSettings();
   const openSource = useOpenSource("view");
   const reset = () => change(withSaid(settings, { view: undefined }));
   const [scene, setScene] = useState(() => sceneOf("done"));
@@ -75,7 +76,7 @@ function View() {
       <OpenSource value={openSource}>
         <SettingsSection
           {...PARTS.view}
-          isChanged={settings.view !== undefined}
+          isChanged={stored.view !== undefined}
           plain
           action={
             <SectionSource title={PARTS.view.title} {...fromOrReset(settings.view, inherited.view?.source, reset)} />

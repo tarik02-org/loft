@@ -28,6 +28,9 @@ const zoneOf = (id: ZoneId): Zone => {
 
 const app = await openApp(["Tidewatch"], (server) => {
   server.answer("secrets.list", () => ({ stores: [], secrets: [] }));
+  server.answer("harnesses.kinds", () => []);
+  server.answer("providers.imageModels", () => []);
+  server.answer("handover.ways", () => []);
   server.answer("presets.list", () => presets);
   server.answer("settings.get", () => everywhere);
   server.answer("settings.change", (change) => {
@@ -294,13 +297,44 @@ it("follows a lock into the preset, and filters to its explicit choices, not tho
   expect(found()).toEqual(["General1", "Notifications1"]);
   expect(find("button", "Reset Muted")).toBeDefined();
   expect(waitField()).toBeNull();
+  await app.fill("Search settings", "Notifications Thread title");
+  await app.until("the changed notification by page name", () => found().join() === "Notifications1");
+  await app.fill("Search settings", "General Muted");
+  await app.until("one matching change", () => found().join() === "General1");
   await app.fill("Search settings", "Thread title");
-  await app.until("one matching change", () => found().length === 1);
-  expect(found()).toEqual(["Notifications1"]);
+  await app.until("by row name", () => found().join() === "Notifications1");
   await app.press("Clear search");
   await choose("Work");
   await app.sees("No settings changed here.");
   expect(found()).toEqual([]);
   await app.press("Changed");
   await app.sees("From preset “Safety”");
+});
+
+it("keeps explicit local settings in Changed while a preset locks them, without counting its other values", async () => {
+  zones = [{ ...zoneOf(WORK), settings: { isQuiet: false, failover: { delaySeconds: 0 } } }];
+  presets = [
+    {
+      id: PresetId.make("quiet"),
+      name: "Safety",
+      priority: 1,
+      mode: "enforced",
+      settings: {
+        isQuiet: true,
+        failover: { delaySeconds: 10, allowHarnessSwitch: false },
+        notifications: { names: false },
+      },
+      holds: [{ _tag: "Zone", zoneId: WORK }],
+    },
+  ];
+  app.server.tell("changes.watch", [["zones", "presets"]]);
+  window.history.pushState(null, "", `/?settings=general&place=${WORK}`);
+  await app.sees("From preset “Safety”");
+  await app.press("Changed");
+  await app.until("only the two locked local settings", () => found().length === 2);
+  expect(found()).toEqual(["General1", "Models1"]);
+  expect(find("[role=switch]", "Muted")?.closest("fieldset[disabled]")).toBeTruthy();
+  expect(find("button", "Reset Muted")).toBeUndefined();
+  expect(find("[role=switch]", "Allow a different harness")).toBeUndefined();
+  expect(zoneOf(WORK).settings).toEqual({ isQuiet: false, failover: { delaySeconds: 0 } });
 });
