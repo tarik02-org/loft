@@ -28,7 +28,10 @@ type Whose =
 /**
  * Changes the settings of one place in the transaction of the caller. Answers whether it is there. Its row is locked before any of it is read, so that of two changes at once each finds what the other has done.
  */
-export const changeSettings = Effect.fn("changeSettings")(function* ([place, id]: Whose, change: GlobalSettingsChange) {
+export const changeSettings = Effect.fn("changeSettings")(function* (
+  [place, id]: Whose,
+  change: GlobalSettingsChange | ((settings: GlobalSettings) => GlobalSettingsChange),
+) {
   const sql = yield* SqlClient.SqlClient;
   const { read, encode } = place === "global_settings" ? global : local;
   const condition = id === undefined ? sql`true` : sql`id = ${uuid(id)}`;
@@ -36,7 +39,8 @@ export const changeSettings = Effect.fn("changeSettings")(function* ([place, id]
   if (row === undefined) {
     return false;
   }
-  const json = yield* Effect.orDie(encode(changedBy(row.settings, change)));
+  const patch = typeof change === "function" ? change(row.settings) : change;
+  const json = yield* Effect.orDie(encode(changedBy(row.settings, patch)));
   const updated = place === "settings_presets" ? sql`, updated_at = ${yield* now}` : sql``;
   yield* query(sql`UPDATE ${sql(place)} SET settings = ${json}::text::jsonb${updated} WHERE ${condition}`);
   return true;

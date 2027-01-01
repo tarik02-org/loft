@@ -52,7 +52,7 @@ export const useAnswer = (requestId: Request.RequestId) =>
         ),
       ),
     // A new one may be in the keychain by now, and the thread has it.
-    { reads: [KEYS.requests, KEYS.keychain, KEYS.givenSecrets, KEYS.levels] },
+    { reads: [KEYS.requests, KEYS.keychain, KEYS.givenSecrets, KEYS.levels, KEYS.settings] },
   );
 
 /** That the person is there, where they see one. */

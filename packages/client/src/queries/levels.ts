@@ -1,4 +1,4 @@
-import type { Level, SaveLevel } from "@loft/domain/Level";
+import type { CreateLevel, Level, SaveLevel } from "@loft/domain/Level";
 import type { LevelId } from "@loft/domain/LevelId";
 
 import { KEYS } from "#/connection/keys.ts";
@@ -8,9 +8,15 @@ import { useChange } from "#/queries/change.ts";
 /** Creates it, or changes the one that is there. */
 export const useSaveLevel = () =>
   useChange(
-    ({ level, wanted }: { readonly level: Level | undefined; readonly wanted: SaveLevel }) =>
-      level === undefined ? loft["levels.create"](wanted) : loft["levels.update"]({ levelId: level.id, ...wanted }),
-    { reads: [KEYS.levels] },
+    ({
+      level,
+      wanted,
+      ...preferences
+    }: { readonly level: Level | undefined; readonly wanted: SaveLevel } & Omit<CreateLevel, keyof SaveLevel>) =>
+      level === undefined
+        ? loft["levels.create"]({ ...wanted, ...preferences })
+        : loft["levels.update"]({ levelId: level.id, ...wanted }),
+    { reads: [KEYS.levels, KEYS.settings] },
   );
 
 export const useRemoveLevel = () =>

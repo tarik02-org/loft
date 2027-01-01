@@ -60,7 +60,7 @@ export class Catalog extends Context.Service<
     readonly sayOfTools: (change: SayOfTools) => Effect.Effect<void>;
     /** Those that a person has made, with what was removed since. */
     readonly levels: Effect.Effect<ReadonlyArray<Level.Level>>;
-    readonly createLevel: (input: Level.SaveLevel, newId?: string) => Effect.Effect<Level.Level, Rejected>;
+    readonly createLevel: (input: Level.CreateLevel, newId?: string) => Effect.Effect<Level.Level, Rejected>;
     readonly updateLevel: (id: LevelId, input: Level.SaveLevel) => Effect.Effect<Level.Level, NotFound | Rejected>;
     /** All that names it has the other one from then on. */
     readonly removeLevel: (id: LevelId, replacedBy: LevelId) => Effect.Effect<void, Rejected>;

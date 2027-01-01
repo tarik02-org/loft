@@ -311,14 +311,29 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
       provideSql,
     ),
     levels: levelRows(sql`true`),
-    createLevel: Effect.fn("Catalog.createLevel")(function* ({ name, lines }, newId) {
-      const json = yield* Effect.orDie(encodeLines(lines));
-      const ids = yield* sql`
-        INSERT INTO policies (id, name, lines, is_level)
-        VALUES (${newId ?? sql`DEFAULT`}, ${name}, ${json}::text::jsonb, true) RETURNING id::text
-      `.pipe(asIds, rejectable);
-      return yield* Effect.flatMap(written(ids, levelRows), mustBeThere());
-    }),
+    createLevel: Effect.fn("Catalog.createLevel")(
+      function* ({ name, lines, hideOriginal, makeDefault }, newId) {
+        const json = yield* Effect.orDie(encodeLines(lines));
+        const ids = yield* sql`
+          INSERT INTO policies (id, name, lines, is_level)
+          VALUES (${newId ?? sql`DEFAULT`}, ${name}, ${json}::text::jsonb, true) RETURNING id::text
+        `.pipe(asIds, rejectable);
+
+        const level = yield* Effect.flatMap(written(ids, levelRows), mustBeThere());
+        if (hideOriginal !== undefined || makeDefault) {
+          yield* changeSettings(["global_settings"], ({ hiddenLevels = [] }) => ({
+            ...(makeDefault ? { level: level.id } : {}),
+            ...(hideOriginal !== undefined && !hiddenLevels.includes(hideOriginal)
+              ? { hiddenLevels: [...hiddenLevels, hideOriginal] }
+              : {}),
+          }));
+        }
+
+        return level;
+      },
+      atomically,
+      provideSql,
+    ),
     updateLevel: Effect.fn("Catalog.updateLevel")(function* (id, { name, lines }) {
       const json = yield* Effect.orDie(encodeLines(lines));
       const ids = yield* sql`
