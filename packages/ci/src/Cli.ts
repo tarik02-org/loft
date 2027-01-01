@@ -4,6 +4,7 @@ import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as Binaries from "./Binaries.ts";
+import * as Dependencies from "./Dependencies.ts";
 import * as Desktop from "./Desktop.ts";
 import * as GitHub from "./GitHub.ts";
 import * as Nightly from "./Nightly.ts";
@@ -145,6 +146,15 @@ const publishNightly = Command.make("publish-nightly", { version: Argument.Strin
   Command.provide(GitHub.layer),
 );
 
+const refreshDependencies = Command.make(
+  "refresh-dependencies",
+  { files: Argument.String("file").pipe(Argument.variadic()) },
+  ({ files }) => Dependencies.refresh(files),
+).pipe(
+  Command.withDescription("Refresh checksums, the runtime manifest and notices for changed dependencies"),
+  Command.provide(GitHub.layer),
+);
+
 const tryServer = Command.make(
   "try-server",
   {
@@ -162,6 +172,7 @@ export const command = Command.make("ci").pipe(
   Command.withDescription("Try and release Loft, and delete versions of its container image on ghcr.io"),
   Command.withSubcommands([
     tryServer,
+    refreshDependencies,
     checkPrTitle,
     releaseTitle,
     followContract,
