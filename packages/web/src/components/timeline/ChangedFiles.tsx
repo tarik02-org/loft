@@ -5,6 +5,7 @@ import { DiffStat } from "@loft/ui/DiffStat";
 import { FileName } from "@loft/ui/FileName";
 import { Fold } from "@loft/ui/Fold";
 import { FoldChevron } from "@loft/ui/FoldChevron";
+import type { Toggles } from "@loft/ui/kept";
 import { Tip } from "@loft/ui/Tip";
 import * as PosixPath from "@loft/utils/PosixPath";
 import { FileDiffIcon, FolderIcon } from "lucide-react";
@@ -85,17 +86,11 @@ interface BranchProps {
   readonly prefix: string;
   readonly remaining: number;
   readonly all: boolean;
+  readonly folded: Toggles;
 }
 
 function Folder({ name, ...branch }: BranchProps & { readonly name: string }) {
-  const [expanded, setExpanded] = useState(true);
-  const [wasAll, setWasAll] = useState(branch.all);
-  if (wasAll !== branch.all) {
-    setWasAll(branch.all);
-    if (branch.all) {
-      setExpanded(true);
-    }
-  }
+  const expanded = !branch.folded.has(branch.prefix);
 
   return (
     <li>
@@ -104,7 +99,7 @@ function Folder({ name, ...branch }: BranchProps & { readonly name: string }) {
         aria-expanded={expanded}
         className="flex h-6 w-full max-md:h-7 cursor-pointer items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
         onClick={() => {
-          setExpanded(!expanded);
+          branch.folded.toggle(branch.prefix);
         }}
       >
         <FoldChevron isOpen={expanded} className="size-3.5 shrink-0" />
@@ -124,7 +119,7 @@ function Folder({ name, ...branch }: BranchProps & { readonly name: string }) {
 }
 
 /** Keep single files on one line and join folders until their paths diverge. */
-function Branches({ files, prefix, remaining, all }: BranchProps) {
+function Branches({ files, prefix, remaining, all, folded }: BranchProps) {
   const groups = Map.groupBy(files, (file) => {
     const slash = file.path.indexOf("/", prefix.length);
     return slash === -1 || (prefix === "" && files.length <= 2) ? file : file.path.slice(0, slash + 1);
@@ -151,6 +146,7 @@ function Branches({ files, prefix, remaining, all }: BranchProps) {
           files={group}
           remaining={left > 0 ? left : group.length}
           all={all}
+          folded={folded}
         />,
       );
     }
@@ -175,6 +171,14 @@ export function ChangedFiles({ row: { id, files } }: { readonly row: RowOf<"chan
   const listId = useId();
   const expanded = !open.has(RowId.shut(id));
   const all = open.has(id);
+  const [closed, setClosed] = useState<ReadonlyArray<string>>([]);
+  const folded: Toggles = {
+    has: (path) => closed.includes(path),
+    toggle: (path) => {
+      setClosed((paths) => (paths.includes(path) ? paths.filter((other) => other !== path) : [...paths, path]));
+    },
+  };
+
   const root = files.length > 2 ? sharedFolder(files) : "";
   const added = files.reduce((sum, file) => sum + file.added, 0);
   const removed = files.reduce((sum, file) => sum + file.removed, 0);
@@ -212,7 +216,7 @@ export function ChangedFiles({ row: { id, files } }: { readonly row: RowOf<"chan
 
       <Fold open={expanded} id={listId}>
         <div className="border-t px-1 py-0.5">
-          <Branches files={files} prefix={root} remaining={SHOWN} all={all} />
+          <Branches files={files} prefix={root} remaining={SHOWN} all={all} folded={folded} />
         </div>
 
         {files.length > SHOWN && (
@@ -221,6 +225,9 @@ export function ChangedFiles({ row: { id, files } }: { readonly row: RowOf<"chan
             aria-expanded={all}
             className="flex h-8 w-full cursor-pointer items-center justify-center gap-1 border-t text-xs font-medium text-muted-foreground hover:bg-accent/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
             onClick={() => {
+              if (!all) {
+                setClosed([]);
+              }
               open.toggle(id);
             }}
           >

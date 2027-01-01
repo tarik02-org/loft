@@ -103,12 +103,14 @@ it("folds a shared folder without hiding its neighbors or repeating the path", (
   expect(place.textContent.match(/main.ts/g)).toHaveLength(1);
 });
 
-it("shows the remaining files even when their folder was folded in the preview", () => {
-  const files = ["README.md", ...Array.from({ length: 6 }, (_, index) => `src/file${index}.ts`)].map((path) => ({
-    path,
-    added: 1,
-    removed: 0,
-  }));
+it("keeps nested folders folded until Show all reveals every file", () => {
+  const files = ["README.md", "src/app.ts", ...Array.from({ length: 6 }, (_, index) => `src/test/file${index}.ts`)].map(
+    (path) => ({
+      path,
+      added: 1,
+      removed: 0,
+    }),
+  );
   const { place } = draw(<Card files={files} />);
   const press = (label: string) => {
     flushSync(() => {
@@ -116,10 +118,14 @@ it("shows the remaining files even when their folder was folded in the preview",
     });
   };
 
-  expect(place.textContent).toContain("file4.ts");
-  expect(place.textContent).not.toContain("file5.ts");
-  press("src");
+  expect(place.textContent).toContain("file3.ts");
   expect(place.textContent).not.toContain("file4.ts");
-  press("Show all 7 files");
+  press("test");
+  press("src");
+  press("src");
+  expect(place.textContent).toContain("app.ts");
+  expect(place.textContent).not.toContain("file3.ts");
+
+  press("Show all 8 files");
   expect(place.textContent).toContain("file5.ts");
 });
