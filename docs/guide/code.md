@@ -105,7 +105,7 @@ To have an agent work on one, mention it with `@` in a message or paste its link
 
 Ask the agent which pull requests and issues are linked to its thread. It can tell you which ones it watches, what wakes it (for example, only a merge or closure), and what it plans to do then. A link alone doesn't wake the agent.
 
-**Stop watching** keeps the link. **Unlink** also removes it from this thread, not from other threads or the host. Loft won't add it back just because you work on the branch again. To link it again, use the menu of the pull request or issue, or ask the agent to watch it.
+**Stop watching** keeps the link. **Unlink** also removes it from this thread, not from other threads or the host. Loft won't add it back just because you work on the branch again. To link it again, ask the agent in that thread to watch it.
 
 ## Pictures from agents
 
