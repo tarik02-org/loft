@@ -1,13 +1,14 @@
+import { ask } from "@loft/database/Store";
 import { FINISH_TOOL } from "@loft/domain/OwnTool";
 import type * as Thread from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { Machines } from "../machines/Machines.ts";
 import { alongOf } from "../threads/Forwards.ts";
 import { nameOfLeft } from "../threads/outcomes.ts";
-import { Threads } from "../threads/Threads.ts";
 import { isBackgroundCommand } from "./bashTool.ts";
 import { GoingCalls } from "./GoingCalls.ts";
 import { Files, Forward, makeHandingOn } from "./handingOn.ts";
@@ -18,7 +19,7 @@ import { makeHolds } from "./holds.ts";
 export const makeFinishTool = Effect.fn("makeFinishTool")(function* (
   thread: Pick<Thread.Thread, "id" | "parent" | "projectId" | "startedBy">,
 ) {
-  const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const handing = yield* makeHandingOn(thread);
   const machines = yield* Machines;
   const going = yield* GoingCalls;
@@ -45,7 +46,7 @@ export const makeFinishTool = Effect.fn("makeFinishTool")(function* (
     run: Effect.fnUntraced(function* ({ status, forward, files, keep_running = [] }, { callId }) {
       // If it was refused one, it is done without, and could not end that wait itself.
       yield* machines.needsNone(thread.id);
-      const [first] = status === "completed" ? yield* threads.unanswered(thread.id) : [];
+      const [first] = status === "completed" ? yield* ask(inbox.unanswered(thread.id)) : [];
       const holds = first === undefined ? [] : (yield* holdsOf(thread, { isStopped: false }))(first);
       const waits = holds.filter((one) => {
         if (one._tag !== "Call" || keep_running.length === 0) {

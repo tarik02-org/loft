@@ -16,10 +16,12 @@ import { deleteProject, removeForGood } from "../../../src/actions/deleteProject
 import { AgentRunner } from "../../../src/agent/AgentRunner.ts";
 import { Attachments } from "../../../src/files/Attachments.ts";
 import { Catalog } from "../../../src/catalog/Catalog.ts";
+import { pending, ThreadInbox } from "../../../src/history/ThreadInbox.ts";
 import { DataDirectory } from "../../../src/site/DataDirectory.ts";
 import { ThreadEvents } from "../../../src/threads/ThreadEvents.ts";
 import { Threads } from "../../../src/threads/Threads.ts";
 import { reportsIn, texts } from "../plain.ts";
+import { childrenOf, itemsOf, lastPosition } from "../threads.ts";
 
 // What people and agents do in a server that is there, for tests at that level.
 
@@ -52,7 +54,7 @@ export const unasked = Effect.fnUntraced(function* (
   projectId: Project.NewPlace["parentId"] = null,
   zoneId: Zone.ZoneId | undefined = projectId === null ? namedIn(environments[0]?.zones ?? NO_ZONE)[0] : undefined,
 ) {
-  return yield* (yield* Threads).start({
+  return yield* (yield* Threads).start("user", {
     place: {
       parentId: projectId,
       environmentIds: environments.map(({ id }) => id),
@@ -95,12 +97,12 @@ export const settled = Effect.fnUntraced(function* (id: Thread.ThreadId, positio
     Stream.runDrain,
     waitFor(`thread ${id} at rest with something after ${position}`, () => ({ state, last })),
   );
-  return yield* threads.itemsAfter(id, position);
+  return yield* itemsOf(id, position);
 });
 
 export const say = Effect.fnUntraced(function* (id: Thread.ThreadId, text: string) {
   const threads = yield* Threads;
-  const position = (yield* threads.itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  const position = yield* lastPosition(id);
   yield* threads.enqueue(id, { source: "user", text });
   yield* (yield* AgentRunner).wake(id);
   return yield* settled(id, position);
@@ -121,10 +123,10 @@ export const askedBy = Effect.fnUntraced(function* (id: Thread.ThreadId, count =
   return yield* Effect.gen(function* () {
     // In this order, as each may come of the one before while this looks: a message that waits, such as one from outside,
     // which has a turn of its own later, that turn, and the question.
-    const isWaiting = (yield* threads.pending(id)).length > 0;
+    const isWaiting = (yield* pending(yield* ThreadInbox, id)).length > 0;
     const { state } = yield* threads.get(id);
     const found = yield* open;
-    const items = state === "running" ? [] : yield* threads.itemsAfter(id, 0);
+    const items = state === "running" ? [] : yield* itemsOf(id);
     const end = items.at(-1)?.content;
     // One that has still to begin has only been told something.
     const isDone = end?._tag === "Failure" || (end?._tag === "Assistant" && end.toolCalls.length === 0);
@@ -158,7 +160,7 @@ export const outcomeIn = Effect.fnUntraced(function* (id: Thread.ThreadId) {
   const threads = yield* Threads;
   const heard = Effect.gen(function* () {
     const { state } = yield* threads.get(id);
-    const items = yield* threads.itemsAfter(id, 0);
+    const items = yield* itemsOf(id);
     return state === "running"
       ? undefined
       : items.flatMap(({ content }) => (content._tag === "Outcome" ? [content] : [])).at(-1);
@@ -173,8 +175,8 @@ export const outcomeIn = Effect.fnUntraced(function* (id: Thread.ThreadId) {
 export const quiet = Effect.fnUntraced(function* (id: Thread.ThreadId, reports: number) {
   const threads = yield* Threads;
   const family = Effect.gen(function* () {
-    const states = [yield* threads.get(id), ...(yield* threads.children(id))].map(({ state }) => state);
-    const items = yield* threads.itemsAfter(id, 0);
+    const states = [yield* threads.get(id), ...(yield* childrenOf(id))].map(({ state }) => state);
+    const items = yield* itemsOf(id);
     return { states, reports: reportsIn(items).length, items };
   });
   const { items: all } = yield* family.pipe(

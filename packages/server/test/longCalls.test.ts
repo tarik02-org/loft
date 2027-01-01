@@ -29,7 +29,7 @@ const PI = { engine: EngineId.make("pi"), model: ModelId.make("demo/echo") };
 const threadOn = Effect.fnUntraced(function* (on: typeof PI) {
   const { id: zoneId } = yield* zone;
   const env = yield* environment(zoneId);
-  const { id } = yield* (yield* Threads).start({
+  const { id } = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [env.id], zoneId },
     ...on,
     effort: null,

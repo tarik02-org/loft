@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { Topic } from "@loft/domain/Change";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import { databaseNow, now } from "@loft/database/time";
 
 import { Catalog } from "../src/catalog/Catalog.ts";
 import { makeBoard } from "../src/changes/board.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -109,14 +111,14 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       // Its row is in a table of its own, and goes with the environment.
       const ofAttached = yield* toldBy(Effect.flatMap(Catalog, ({ removeEnvironment }) => removeEnvironment(env.id)));
       const begun = yield* toldBy(thread());
-      const list = yield* threads.list;
+      const list = yield* ask((yield* ThreadStore).list);
       const seen = {
         one,
         ofThread: ofThread.heard.filter((news) => !news.endsWith(other.id)),
         ofProject: ofProject.heard,
         ofAttached: ofAttached.heard,
         begun: begun.heard.filter((news) => news === "threads" || news === "projects"),
-        some: yield* threads.some([other.id, one.id]),
+        some: yield* ask((yield* ThreadStore).some([other.id, one.id])),
         inList: list.filter(({ id }) => id === one.id || id === other.id),
         project: yield* projects.some([one.projectId]),
         same: yield* projects.get(one.projectId),
@@ -144,11 +146,11 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const begun = yield* toldBy(
         sql`INSERT INTO left_calls (thread_id, call_id, n, tool, input, left_at) VALUES (${id}, 'c', 1, 'bash', '{}', ${yield* now})`,
       );
-      const [between] = yield* (yield* Threads).some([id]);
+      const [between] = yield* ask((yield* ThreadStore).some([id]));
       const asked = yield* toldBy(sql`UPDATE left_calls SET needs_person = true WHERE thread_id::text = ${id}`);
-      const [asking] = yield* (yield* Threads).some([id]);
+      const [asking] = yield* ask((yield* ThreadStore).some([id]));
       const ended = yield* toldBy(sql`UPDATE left_calls SET outcome = '{}' WHERE thread_id::text = ${id}`);
-      const [after] = yield* (yield* Threads).some([id]);
+      const [after] = yield* ask((yield* ThreadStore).some([id]));
       const seen = { id, begun: begun.heard, between, asked: asked.heard, asking, ended: ended.heard, after };
       expect(seen.begun).toEqual([`threads ${seen.id}`]);
       expect(seen.between?.leftCalls).toEqual([{ callId: "c", tool: "bash" }]);
@@ -166,7 +168,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const fork = yield* threads.fork(from.id);
       const sql = yield* SqlClient.SqlClient;
       const { heard } = yield* toldBy(sql`DELETE FROM threads WHERE id = ${from.id}`);
-      const seen = { from, fork, heard, some: yield* threads.some([from.id, fork.id]) };
+      const seen = { from, fork, heard, some: yield* ask((yield* ThreadStore).some([from.id, fork.id])) };
       expect(seen.fork.forkedFrom).toMatchObject({ threadId: seen.from.id });
       expect(seen.heard).toContain("threads");
       // Who asks for one that is gone by then learns that, and the fork is from nowhere now.

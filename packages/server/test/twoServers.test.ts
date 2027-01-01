@@ -12,6 +12,7 @@ import { expect, layer } from "@effect/vitest";
 import { sendMessage } from "../src/actions/sendMessage.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Changes } from "../src/changes/Changes.ts";
+import { History } from "../src/history/History.ts";
 import { Stopping } from "../src/site/Stopping.ts";
 import { Terminals } from "../src/terminals/Terminals.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
@@ -30,7 +31,7 @@ const second = {
 const itemsOf = (id: Thread.ThreadId) =>
   Effect.gen(function* () {
     const { state } = yield* (yield* Threads).get(id);
-    const items = yield* (yield* Threads).itemsAfter(id, 0);
+    const items = yield* (yield* History).itemsAfter(id, 0);
     return { state, tags: items.map(({ content }) => content._tag) };
   });
 /** Far less than a lease lasts: whoever waited for one to run out would be too late. */

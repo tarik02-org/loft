@@ -121,7 +121,7 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
           name: "Billing",
           settings: { instructions: "Use spaces." },
         });
-        const started = yield* (yield* Threads).start({
+        const started = yield* (yield* Threads).start("user", {
           place: { parentId: billing.id, environmentIds: [] },
           model,
           effort: null,

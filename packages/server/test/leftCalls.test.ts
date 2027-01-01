@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import * as Layer from "effect/Layer";
 import { waitForSome, waitUntil } from "@loft/domain/testing/waiting";
 import { CallId } from "@loft/domain/CallId";
@@ -18,13 +19,15 @@ import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { LeftCallStore } from "../src/agent/LeftCallStore.ts";
 import { LeftCallStoreLive } from "../src/agent/LeftCallStoreLive.ts";
 import { editMessage } from "../src/actions/turning.ts";
+import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { askedFor, environment, quiet, say, start, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { forFile } from "./support/forFile.ts";
 import { call, linesIn, make, programEnd, reportsIn, texts, untilMade } from "./support/plain.ts";
-import { itemsOf } from "./support/threads.ts";
+import { childrenOf, itemsOf } from "./support/threads.ts";
 import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { turnOnClaude, CLAUDE } from "./support/kits/claude.ts";
 
@@ -71,7 +74,7 @@ const liveIn = (id: Thread.ThreadId) => Effect.map(toolsIn(id), (tools) => tools
 const threadWith = Effect.fnUntraced(function* (on: On, parts: { readonly text?: string } = {}) {
   const { id: zoneId } = yield* zone;
   const env = yield* environment(zoneId);
-  const { id } = yield* (yield* Threads).start({
+  const { id } = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [env.id], zoneId },
     ...on,
     effort: null,
@@ -254,7 +257,7 @@ layer(
         const one = yield* leftIn(made.id);
         yield* leftOn(other, "you too");
         const two = yield* leftIn(made.id);
-        const listed = (yield* (yield* Threads).list).find(({ id }) => id === made.id);
+        const listed = (yield* ask((yield* ThreadStore).list)).find(({ id }) => id === made.id);
         yield* make(made.go);
         yield* answered(made.id, isOutcome);
         const { leftCalls: [rest] = [] } = yield* (yield* Threads).get(made.id);
@@ -278,7 +281,7 @@ layer(
           const inEnvironment = yield* threadWith(PI);
           yield* leftOn(inEnvironment);
           const threads = yield* Threads;
-          const { id } = yield* threads.start({
+          const { id } = yield* threads.start("user", {
             place: { parentId: null, environmentIds: [] },
             ...PI,
             effort: null,
@@ -407,7 +410,7 @@ layer(
           call("finish", { ...answer, keep_running: ["call-1", "call-3"] }),
         ].join("\nthen ");
         yield* say(made.id, call("delegate", { title: "Preview", task }));
-        const [child] = yield* (yield* Threads).children(made.id);
+        const [child] = yield* childrenOf(made.id);
         const { id } = yield* Effect.fromNullishOr(child);
         const refused = (yield* rested(id)).findLast(({ content }) => content._tag === "ToolResult")?.content;
         expect(refused).toMatchObject({ name: "finish", isError: true, text: expect.stringContaining("Build") });
@@ -447,7 +450,7 @@ layer(
         yield* say(made.id, call("delegate", { title: "Preview", task }));
         yield* quiet(made.id, 1);
         const threads = yield* Threads;
-        const { id } = yield* Effect.fromNullishOr((yield* threads.children(made.id))[0]);
+        const { id } = yield* Effect.fromNullishOr((yield* childrenOf(made.id))[0]);
         yield* linesIn(made.began, 1);
         expect(yield* liveIn(id)).toHaveLength(1);
         yield* threads.update(made.id, { settled: true });
@@ -462,9 +465,7 @@ layer(
       Effect.gen(function* () {
         const made = yield* threadWith(PI);
         yield* start(made.id, call("delegate", { title: "Part", task: waiting(made) }));
-        const child = yield* waitForSome("the subagent")(
-          Effect.map((yield* Threads).children(made.id), ([one]) => one),
-        );
+        const child = yield* waitForSome("the subagent")(Effect.map(childrenOf(made.id), ([one]) => one));
         yield* linesIn(made.began, 1);
         yield* rested(made.id);
         yield* say(made.id, call("tell_thread", { thread: child.id, message: "be quick" }));
@@ -501,10 +502,11 @@ layer(
           yield* store.add({ ...left, tool: "bash", input: {} });
           yield* store.end({ ...left, outcome: { _tag: "Outcome", ...outcome }, endedBy: null });
           yield* threads.enqueue(id, { source: "call", outcome, key: `outcome:${left.callId}` });
-          const handOver = Effect.flatMap(threads.pending(id), (all) =>
-            Effect.forEach(all, (one) => threads.delivered(one.id)),
+          const inbox = yield* ThreadInbox;
+          const handOver = Effect.flatMap(pending(inbox, id), (all) =>
+            Effect.forEach(all, (one) => ask(inbox.setDelivered(one.id))),
           );
-          const waitingNow = Effect.map(threads.pending(id), (all) => all.map(({ message }) => message._tag));
+          const waitingNow = Effect.map(pending(inbox, id), (all) => all.map(({ message }) => message._tag));
           yield* handOver;
           yield* threads.enqueue(id, { source: "user", text: "be quick" });
           const onItsWay = yield* waitingNow;

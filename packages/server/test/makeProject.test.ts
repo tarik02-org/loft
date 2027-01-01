@@ -35,7 +35,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { environment, outcomeIn, say, settled, start, thread, unasked, zone } from "./support/loft/acting.ts";
 import { LoftTest, LoftThatStops, onServer, startAnother } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, texts, untilMade, utf8 } from "./support/plain.ts";
-import { projectIn } from "./support/threads.ts";
+import { childrenOf, itemsOf, projectIn } from "./support/threads.ts";
 
 /** Another thread there, which has answered its first message. */
 const beside = Effect.fnUntraced(function* (
@@ -43,7 +43,7 @@ const beside = Effect.fnUntraced(function* (
   text = "beside",
   attachmentIds: Thread.SendMessage["attachmentIds"] = [],
 ) {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { projectId },
     model: ModelId.make("demo/echo"),
     effort: null,
@@ -142,7 +142,7 @@ layer(LoftTest({ plugins: [mapPlugin] }), { excludeTestServices: true, timeout: 
         yield* files.link(from, "notes/tides.md", "/workspace/today.md");
         const its = yield* picture("list.txt", "of the group");
         const { id } = yield* beside(from, "look at it", [its.id]);
-        const before = yield* (yield* Threads).itemsAfter(id, 0);
+        const before = yield* itemsOf(id);
         const paths = yield* attached(from);
         const preview = yield* previewProject(id);
 
@@ -152,7 +152,7 @@ layer(LoftTest({ plugins: [mapPlugin] }), { excludeTestServices: true, timeout: 
         expect(made).toMatchObject({ parentId: from, zoneId, environmentIds: [env.id], settlesOnlyByHand: true });
         expect(made.name).toBe((yield* (yield* Threads).get(id)).title);
         expect([yield* projectOf(first), yield* projectOf(id)]).toEqual([from, made.id]);
-        expect(yield* (yield* Threads).itemsAfter(id, 0)).toEqual(before);
+        expect(yield* itemsOf(id)).toEqual(before);
         const { settings } = yield* projects.equipped(made.id);
         expect(settings.instructions.map(({ value }) => value)).toContain("Speak of tides.");
         expect((yield* folders.list(made.id)).map(({ path }) => path)).toEqual([env.cwd]);
@@ -187,7 +187,7 @@ layer(LoftTest({ plugins: [mapPlugin] }), { excludeTestServices: true, timeout: 
         const { id: first, projectId: from } = yield* thread();
         const { id } = yield* beside(from);
         yield* say(id, call("delegate", { title: "Tides", task: "Look at the tides" }));
-        const [child] = yield* (yield* Threads).children(id);
+        const [child] = yield* childrenOf(id);
         yield* atRest(id);
         const time = yield* now;
         for (const { tab, key } of [draftOf(first), draftOf(id)]) {
@@ -241,13 +241,13 @@ layer(LoftTest({ plugins: [mapPlugin] }), { excludeTestServices: true, timeout: 
 
     it.effect("is refused while it is alone, works for another one, or is at work, and nothing is changed", () =>
       Effect.gen(function* () {
-        const [projects, threads] = [yield* Projects, yield* Threads];
+        const projects = yield* Projects;
         const env = yield* environment((yield* zone).id);
         const alone = yield* unasked();
         const { projectId: from } = yield* thread([env]);
         const { id } = yield* beside(from);
         yield* say(id, call("delegate", { title: "Tides", task: "Look at the tides" }));
-        const [child] = yield* threads.children(id);
+        const [child] = yield* childrenOf(id);
         yield* atRest(id);
         const count = (yield* projects.list).length;
         expect(yield* why(alone.id)).toContain("alone in its project");

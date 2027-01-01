@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import type { MemoryScope } from "@loft/plugin-memory/Memory";
 import { ModelId } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
@@ -6,13 +7,14 @@ import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Projects } from "../src/projects/Projects.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { apply, created, dreaming, forgetAll, GLOBAL, project, WITH_MEMORY } from "./support/kits/memoryKit.ts";
 import { zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { texts } from "./support/plain.ts";
 import { saveSettings } from "./support/saidSettings.ts";
+import { itemsOf } from "./support/threads.ts";
 
 // Dream in all places at once: `docs/internals/services.md`. Where and when one begins is in `dreaming.test.ts` of the
 // plugin. Here are the threads that it comes to.
@@ -28,11 +30,11 @@ const remember = (word: string, scope: MemoryScope, count = 3) =>
 const done = Effect.flatMap(dreaming, ({ state }) => state).pipe(
   waitUntil("all dreams to end", ({ working, waiting }) => working + waiting === 0),
 );
-const dreams = Effect.flatMap(Threads, ({ list }) => list).pipe(
+const dreams = Effect.flatMap(ThreadStore, ({ list }) => ask(list)).pipe(
   Effect.map((all) => all.filter(({ title }) => title.startsWith("Dream: "))),
 );
 const askedIn = Effect.fnUntraced(function* ({ id }: Pick<Thread.Thread, "id">) {
-  return texts(yield* (yield* Threads).itemsAfter(id, 0))[0] ?? "";
+  return texts(yield* itemsOf(id))[0] ?? "";
 });
 let count = 0;
 /** A project in a zone of its own, by names that no other test has. */

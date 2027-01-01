@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import * as Tool from "@loft/engine/Tool";
 import { AttachmentId } from "@loft/domain/Attachment";
 import { ENV, isInstanceRef, kindOf, nameOf, refOf } from "@loft/domain/Equipment";
@@ -17,12 +18,12 @@ import * as Schema from "effect/Schema";
 import { Catalog } from "../catalog/Catalog.ts";
 import { Equipment } from "../equipment/Equipment.ts";
 import { keepingIn } from "../files/keeping.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Skills } from "../skills/Skills.ts";
 import { Terminals } from "../terminals/Terminals.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { makeReadable } from "../threads/readable.ts";
 import type { Asker } from "../threads/readable.ts";
-import { Threads } from "../threads/Threads.ts";
 import { Projects } from "../projects/Projects.ts";
 import { EnvironmentVitals } from "../vitals/EnvironmentVitals.ts";
 import { endKept } from "./endKept.ts";
@@ -50,7 +51,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
 ) {
   const ceilings = yield* Ceilings;
   const readable = yield* makeReadable(projectId);
-  const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   const terminals = yield* Terminals;
   const projects = yield* Projects;
   const catalog = yield* Catalog;
@@ -122,7 +123,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
         const isNamed = (one: { readonly id: ProjectId }) =>
           reached === undefined || one.id === projectId || reached.has(one.id);
         const isTold = ceiling === undefined || isNamed(own);
-        const talks = (isTold ? yield* threads.list : []).filter(
+        const talks = (isTold ? yield* ask(threadStore.list) : []).filter(
           ({ projectId: at, parent }) => at === of && parent === null,
         );
         const inside = (yield* projects.list).filter((one) => one.parentId === of && isNamed(one));

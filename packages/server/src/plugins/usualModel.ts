@@ -1,9 +1,10 @@
+import { ask } from "@loft/database/Store";
 import type { ProjectId } from "@loft/domain/Project";
 import { Rejected } from "@loft/domain/error";
 import { modelOption } from "@loft/domain/Settings";
 import * as Effect from "effect/Effect";
 
-import { Threads } from "../threads/Threads.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { makeSettingsAt } from "./settingsAt.ts";
 
 /**
@@ -12,14 +13,14 @@ import { makeSettingsAt } from "./settingsAt.ts";
  */
 export const makeUsualModel = Effect.gen(function* () {
   const settingsAt = yield* makeSettingsAt;
-  const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
   return Effect.fnUntraced(function* (id: ProjectId | null, option?: string) {
     const settings = yield* settingsAt(id);
     const said = (option === undefined ? undefined : modelOption(settings, option)) ?? settings.model;
     if (said !== undefined) {
       return { model: said.value, effort: null };
     }
-    const last = (yield* threads.list).find(({ parent }) => parent === null);
+    const last = (yield* ask(threadStore.list)).find(({ parent }) => parent === null);
     if (last === undefined) {
       return yield* new Rejected({
         reason: "Invalid",

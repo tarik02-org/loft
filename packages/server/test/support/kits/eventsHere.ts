@@ -30,6 +30,7 @@ import { makeSubscriptions } from "../../../src/events/SubscriptionsLive.ts";
 import { SubscriptionStore } from "../../../src/events/SubscriptionStore.ts";
 import { SubscriptionStoreTest } from "../../../src/events/SubscriptionStoreTest.ts";
 import { WorkspaceFiles } from "../../../src/files/WorkspaceFiles.ts";
+import { History } from "../../../src/history/History.ts";
 import type { Mark } from "../../../src/history/Mark.ts";
 import { MarkStore } from "../../../src/history/MarkStore.ts";
 import { ThreadRowsTest } from "../../../src/history/ThreadRowsTest.ts";
@@ -126,6 +127,8 @@ export const makeEventsHere = Effect.fnUntraced(function* ({ home, isReached = (
             () => new NotFound({ entity: "Thread", id }),
           ),
         ),
+    }),
+    Layer.mock(History, {
       itemsAfter: (id, position) => Effect.sync(() => (items.get(id) ?? []).filter((item) => item.position > position)),
     }),
     Layer.mock(MarkStore, { of: ({ threadId }) => Effect.sync(() => marks.get(threadId) ?? null) }),

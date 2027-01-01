@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import { ChangedRows } from "@loft/domain/Change";
 import type { News } from "@loft/domain/Change";
 import { NotFound, Rejected } from "@loft/domain/error";
@@ -28,6 +29,7 @@ import type { Outsider } from "../auth/Auth.ts";
 import { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
 import { History } from "../history/History.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { isTold, linkingText, liveWithin, projectsBeside, threadsBeside } from "../history/told.ts";
 import { Engines } from "../engines/Engines.ts";
 import { Projects } from "../projects/Projects.ts";
@@ -174,6 +176,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
   const projects = yield* Projects;
   const search = yield* Search;
   const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
 
   const within = yield* makeWithin();
   const accessLimits = yield* AccessLimits;
@@ -198,7 +201,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
   });
 
   const threadsOf = Effect.fn("Outside.threads")(function* (who: Outsider, ids?: ReadonlyArray<ThreadId>) {
-    const found = yield* ids === undefined ? threads.list : threads.some(ids);
+    const found = yield* ids === undefined ? ask(threadStore.list) : ask(threadStore.some(ids));
     return (yield* (yield* scopeOf(who)).threads(found)).map(threadTold);
   });
   const threadOf = Effect.fn("Outside.thread")(function* (who: Outsider, id: ThreadId) {
@@ -404,7 +407,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
         once(
           newId,
           (id) => Effect.map(threadsOf(who, [ThreadId.make(id)]), ([made]) => made),
-          threads.startFromOutside({
+          threads.start("outside", {
             ...choice,
             newId,
             place: { projectId },
@@ -421,7 +424,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
       const attached = yield* handingOver.named(parentId, environments, { seesSetup: false });
       const environmentIds = yield* handingOver.withUsual(parentId, attached);
       return yield* beginIn(who, parentId, (most) =>
-        threads.startFromOutside({
+        threads.start("outside", {
           ...choice,
           place: { parentId, environmentIds, name },
           message: { text, access: who },

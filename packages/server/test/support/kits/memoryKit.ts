@@ -13,12 +13,12 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { Requests } from "../../../src/access/Requests.ts";
-import { Threads } from "../../../src/threads/Threads.ts";
+import { History } from "../../../src/history/History.ts";
 import { askedBy, settled, start, thread, zone } from "../loft/acting.ts";
 import { call, resultOf } from "../plain.ts";
 import { lettingOut } from "../lettingOut.ts";
 import { saveSettings } from "../saidSettings.ts";
-import { projectIn } from "../threads.ts";
+import { itemsOf, lastPosition, projectIn } from "../threads.ts";
 import { askHidden, use as useTool } from "../tools.ts";
 
 const app = lettingOut([memoryPlugin], Memories);
@@ -102,7 +102,7 @@ export const useAnd = Effect.fnUntraced(function* (
   answer: Answer,
   meanwhile: Effect.Effect<unknown, never, SqlClient.SqlClient> = Effect.void,
 ) {
-  const position = (yield* (yield* Threads).itemsAfter(at.id, 0)).at(-1)?.position ?? 0;
+  const position = yield* lastPosition(at.id);
   yield* start(at.id, call(name, input));
   const request = yield* asked(at);
   yield* meanwhile;
@@ -130,7 +130,7 @@ export const place = Effect.gen(function* () {
   return yield* thread([], (yield* project((yield* zone).id, "p")).id);
 });
 export const positionOf = Effect.fnUntraced(function* (id: Thread.ThreadId, text: string) {
-  const items = yield* (yield* Threads).itemsAfter(id, 0);
+  const items = yield* itemsOf(id);
   return items.findLast(({ content }) => "text" in content && content.text === text)?.position ?? 0;
 });
 export const useHidden = (at: Thread.Thread, name: string, input: Record<string, unknown>) =>
@@ -139,7 +139,7 @@ export const saveFor = (at: Thread.Thread, name: string, origin: string, more: R
   useHidden(at, "memory_save", fact(name, { origin, ...more }));
 /** What stands at the place itself, which must be there. */
 export const written = Effect.fnUntraced(function* ({ threadId, position, path, ...range }: Fragment) {
-  const items = yield* (yield* Threads).itemsAround(threadId, position, 0);
+  const items = yield* (yield* History).itemsAround(threadId, position, 0, { anyVersion: true });
   const content = items.find((item) => item.position === position)?.content;
   return path === "/text" && content !== undefined && "text" in content
     ? content.text.slice(range.start, range.end)

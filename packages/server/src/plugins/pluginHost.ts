@@ -180,12 +180,12 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
   const secrets = new Set<Added<KeychainUses>>();
 
   const isByPlace = (id: PluginId) =>
-    !equipment.hasInstances(id) && [...offers, ...contexts.values()].some(({ plugin }) => plugin === id);
+    !equipment.hasInstances(id) && [...offers(), ...contexts.values()].some(({ plugin }) => plugin === id);
   /** A set may be offered in parts. */
   const toolsOf = (id: PluginId): PluginInfo["tools"] =>
     [
       ...Map.groupBy(
-        [...offers].filter(({ plugin }) => plugin === id),
+        offers().filter(({ plugin }) => plugin === id),
         ({ set }) => set,
       ),
     ].map(([set, all]) => ({
@@ -200,7 +200,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
     }));
   const actionsOf = (id: PluginId): ReadonlyArray<PluginAction> => [
     ...new Map(
-      [...offers]
+      offers()
         .filter(({ plugin }) => plugin === id)
         .flatMap(({ tools }) => tools.flatMap(({ asks }) => (asks === undefined ? [] : [asks.action])))
         .map((action) => [action.kind, action]),
@@ -249,7 +249,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
       // Rules would else be asked about a tool that nobody has said anything of.
       check: ({ id }: Pick<ServerPlugin, "id">) => {
         const tools = new Set(
-          [...offers].flatMap((offer) =>
+          offers().flatMap((offer) =>
             offer.plugin === id ? offer.tools.map(({ name }) => `${offer.set}/${name}`) : [],
           ),
         );

@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import * as Tool from "@loft/engine/Tool";
 import type { News } from "@loft/domain/Change";
@@ -12,7 +13,9 @@ import * as Stream from "effect/Stream";
 import { Changes } from "../changes/Changes.ts";
 import { pathsOf } from "../files/attachmentPaths.ts";
 import { Attachments } from "../files/Attachments.ts";
+import { History } from "../history/History.ts";
 import { quotingSetOff } from "../history/render/citations.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
 import { asTold, lastWordOf } from "../threads/lastWord.ts";
 import { makeReadable } from "../threads/readable.ts";
@@ -48,6 +51,8 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
   const { topics } = yield* Changes;
   const readable = yield* makeReadable(projectId);
   const threads = yield* Threads;
+  const threadStore = yield* ThreadStore;
+  const history = yield* History;
   const files = yield* Attachments;
   const isAtWork = yield* makeIsAtWork;
 
@@ -58,7 +63,7 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
     const linked = target?.plugin === undefined ? target : undefined;
     const id =
       linked?.kind === "project"
-        ? (yield* threads.startedBy(threadId)).find((one) => one.projectId === linked.id)?.id
+        ? (yield* ask(threadStore.startedBy(threadId))).find((one) => one.projectId === linked.id)?.id
         : linked?.kind === "thread"
           ? linked.id
           : ID.exec(name)?.[0];
@@ -88,7 +93,7 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
   });
   /** Its files stay in its own project: they are named, and `forward` brings them. */
   const lastWord = Effect.fnUntraced(function* ({ id, title, state: now }: Thread.Thread, call: Asker) {
-    const items = yield* threads.itemsAfter(id, 0);
+    const items = yield* history.itemsAfter(id, 0);
     const { state, text, handed } = lastWordOf(asTold(items, yield* readable.items(items, id, call)), now === "failed");
     const { citations = [], captures = [], attachments = [] } = handed ?? {};
     const quoted = citations.map((one) => Object.assign({}, one, { thread: one.thread ?? title }));

@@ -13,6 +13,7 @@ import { Projects } from "../src/projects/Projects.ts";
 import { say, settled, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { lastPosition } from "./support/threads.ts";
 import {
   apply,
   forgetAll,
@@ -101,7 +102,7 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
       const fragment = reference ?? (yield* Effect.die(new Error("no place")));
       const before = yield* read(fragment);
       const fork = yield* (yield* Threads).fork(at.id);
-      const last = (yield* (yield* Threads).itemsAfter(at.id, 0)).at(-1)?.position ?? 0;
+      const last = yield* lastPosition(at.id);
       yield* editMessage(at.id, { position, message: { text: "use the first one", attachmentIds: [] } });
       yield* settled(at.id, last);
       const other = yield* read(fragment);

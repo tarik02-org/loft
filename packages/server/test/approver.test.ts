@@ -29,6 +29,7 @@ import { programsOver, reaching, tellAs } from "./support/kits/outsideAccess.ts"
 import { call, resultOf } from "./support/plain.ts";
 import { ofTool, projectSays } from "./support/policies.ts";
 import { configure } from "./support/saidSettings.ts";
+import { itemsOf, startedBy } from "./support/threads.ts";
 
 const ANNA = { service: "quay", place: "harbour", id: "7", name: "Anna Kovalenko" };
 let next: Effect.Effect<Approval> = Effect.succeed({ _tag: "Ask" });
@@ -152,7 +153,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
         yield* say(root.id, "Have tea made");
         yield* decides(Effect.succeed({ _tag: "Allow", reason: "you asked for tea", by: 0 }));
         yield* say(root.id, call("start_thread", { title: "Tea", task: BOIL, wait: false }));
-        const [child] = yield* (yield* Threads).startedBy(root.id);
+        const [child] = yield* startedBy(root.id);
         yield* quiet(child?.id ?? root.id, 0);
         expect(seen.map(({ threadId }) => threadId)).toEqual([child?.id]);
         const words = seen[0]?.steps.map(textOf);
@@ -210,9 +211,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
       Effect.gen(function* () {
         const [plans, works] = [yield* thread(), yield* thread()];
         yield* say(plans.id, "Boil it once the kettle is clean");
-        const asks = (yield* (yield* Threads).itemsAfter(plans.id, 0)).findLast(
-          ({ content }) => content._tag === "User",
-        );
+        const asks = (yield* itemsOf(plans.id)).findLast(({ content }) => content._tag === "User");
         yield* say(plans.id, "But not on Sunday");
         yield* decides(Effect.succeed({ _tag: "Ask", reason: "it may be Sunday", risk: "great" }));
         const code = [
@@ -318,7 +317,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
         const root = yield* thread();
         yield* decides(Effect.succeed({ _tag: "Ask" }));
         yield* say(root.id, call("start_thread", { title: "Tea", task: BOIL, wait: false }));
-        const child = yield* Effect.fromNullishOr((yield* (yield* Threads).startedBy(root.id))[0]);
+        const child = yield* Effect.fromNullishOr((yield* startedBy(root.id))[0]);
         const first = yield* Effect.fromNullishOr((yield* askedBy(child.id))[0]);
         yield* (yield* Requests).answer(first.id, { _tag: "Declined" });
         yield* quiet(child.id, 0);
@@ -392,7 +391,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
         const root = yield* thread();
         yield* decides(Effect.succeed({ _tag: "Allow", reason: "you asked for a project", by: 0 }));
         yield* say(root.id, call("start_project", { name: "Tea", task: "= I wait" }));
-        const child = yield* Effect.fromNullishOr((yield* (yield* Threads).startedBy(root.id))[0]);
+        const child = yield* Effect.fromNullishOr((yield* startedBy(root.id))[0]);
         yield* quiet(child.id, 0);
         yield* configure(child.projectId, { settings: { approverInstructions: "Tea is always fine" } });
         yield* decides(Effect.succeed({ _tag: "Allow", reason: "you have set that tea is fine", by: 0 }));
@@ -538,7 +537,7 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
         yield* catalog.changeSettings({ approverInstructions: "Tea and projects are always fine" });
         yield* decides(Effect.succeed({ _tag: "Allow", reason: "you have set that tea is fine", by: 0 }));
         yield* say(root.id, call("start_project", { name: "Tea at last", task: BOIL }));
-        const child = yield* Effect.fromNullishOr((yield* (yield* Threads).startedBy(root.id))[0]);
+        const child = yield* Effect.fromNullishOr((yield* startedBy(root.id))[0]);
         yield* quiet(child.id, 0);
         expect(seen.map(({ threadId }) => threadId)).toEqual([root.id, child.id]);
         expect(yield* answers(child.id)).toMatchObject([

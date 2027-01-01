@@ -8,12 +8,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { History } from "../history/History.ts";
+import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { canWake } from "../history/throttled.ts";
 import { makeIsAtWork } from "../agent/atWork.ts";
 import { Answer } from "../agent/waitForThreads.ts";
 import type { Outsider } from "../auth/Auth.ts";
 import { asTold, lastWordOf } from "../threads/lastWord.ts";
-import { Threads } from "../threads/Threads.ts";
 import { makeFinding } from "./naming.ts";
 import { Outside } from "./Outside.ts";
 
@@ -52,7 +53,8 @@ const WAIT = Tool.describe({
 /** With which a program outside waits for what agents have to say. */
 export const makeWaitTool = Effect.gen(function* () {
   const outside = yield* Outside;
-  const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
+  const history = yield* History;
   const isAtWork = yield* makeIsAtWork;
   const finding = yield* makeFinding;
   return (who: Outsider): Tool.Tool => {
@@ -68,11 +70,11 @@ export const makeWaitTool = Effect.gen(function* () {
           }
           const about = { thread: link, title: thread.title };
           // What was just written may wait there, as a thread is woken only so often.
-          const isWaiting = (yield* threads.pending(id)).some(({ isHeld, message }) => !isHeld && canWake(message));
+          const isWaiting = (yield* pending(inbox, id)).some(({ isHeld, message }) => !isHeld && canWake(message));
           if (isWaiting || (yield* isAtWork(thread))) {
             return { ...about, state: "working" as const, text: "" };
           }
-          const items = yield* threads.itemsAfter(id, 0);
+          const items = yield* history.itemsAfter(id, 0);
           const { state, text } = lastWordOf(
             asTold(items, yield* outside.items(who, items)),
             thread.state === "failed",
