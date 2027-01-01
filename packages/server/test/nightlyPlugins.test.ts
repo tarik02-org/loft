@@ -10,6 +10,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as TestClock from "effect/testing/TestClock";
 
+import { Catalog } from "../src/catalog/Catalog.ts";
 import { Credentials } from "../src/credentials/Credentials.ts";
 import { CredentialUses } from "../src/credentials/CredentialUses.ts";
 import { makePluginBuilds } from "../src/plugins/builds.ts";
@@ -66,6 +67,7 @@ const findingAs = Effect.fnUntraced(function* (loft: string, world: { answers: (
             Effect.sync(() => HttpClientResponse.fromWeb(request, world.answers(url.href))),
           ),
         ),
+        Layer.mock(Catalog, { settings: Effect.succeed({}) }),
         Layer.mock(CredentialUses, { record: () => Effect.void }),
         Layer.mock(Credentials, {}),
       ),

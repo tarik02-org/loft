@@ -27,6 +27,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as TestClock from "effect/testing/TestClock";
 import { expect, layer } from "@effect/vitest";
 
 import { Catalog } from "../catalog/Catalog.ts";
@@ -173,16 +174,16 @@ const machineWith = Effect.fnUntraced(function* (
       }));
       there.set(`${download}/bundle.json`, { version, built: DateTime.formatIso(at(hour)), file, sha256 });
       there.set(`${download}/${file}`, archive);
-      there.set(NIGHTLY, [
-        {
-          id: version,
-          tag_name: TAG,
-          draft: false,
-          prerelease: true,
-          published_at: DateTime.formatIso(at(hour)),
-          assets,
-        },
-      ]);
+      const nightly = {
+        id: version,
+        tag_name: TAG,
+        draft: false,
+        prerelease: true,
+        published_at: DateTime.formatIso(at(hour)),
+        assets,
+      };
+      there.set(NIGHTLY, [nightly]);
+      return nightly;
     }),
     /** The launcher writes that. */
     fail: (version: string, why: string) =>
@@ -221,6 +222,61 @@ const makeSigner = Effect.gen(function* () {
   };
 });
 const NOT_SIGNED = "The newest version isn't signed by Loft, so it wasn't installed";
+
+layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("automatic updates of Loft", (it) => {
+  it.effect("waits three days from publication, then takes an unchanged nightly", () =>
+    Effect.gen(function* () {
+      const publishedAt = DateTime.formatIso(at(12));
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.add(at(12), { days: 3 })) - 1);
+      const { updates, started, set, release, there } = yield* machine;
+      set({ mode: "itself", from: { _tag: "Nightly" } });
+      const nightly = yield* release("two", 11);
+      there.set(NIGHTLY, [{ ...nightly, published_at: publishedAt }]);
+
+      yield* updates.check;
+      expect(started).toEqual([]);
+      expect(yield* updates.state).toMatchObject({ newer: "two", release: { publishedAt } });
+
+      yield* TestClock.adjust(1);
+      yield* updates.look;
+      expect(started).toEqual(["two"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("takes a stable security release immediately unless Loft is set to manual", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(DateTime.toEpochMillis(at(12)));
+      const { updates, started, set, release, there } = yield* machine;
+      const { assets, published_at } = yield* release("two", 11);
+      there.set(`${API}/latest`, { assets, published_at, security: true });
+      set({ mode: "itself", from: { _tag: "Stable" }, exceptions: { "loft/loft": "manual" } });
+
+      yield* updates.look;
+      expect(started).toEqual([]);
+      expect((yield* updates.state).release).toEqual({ publishedAt: published_at, security: true });
+
+      set({ mode: "itself", from: { _tag: "Stable" } });
+      yield* updates.look;
+      expect(started).toEqual(["two"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("waits from the build time of a direct bundle but lets a person install it now", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(DateTime.toEpochMillis(at(12)));
+      const { updates, started, set, release } = yield* machine;
+      yield* release("two", 11);
+      set({ mode: "itself", from: { _tag: "Address", url: download } });
+
+      yield* updates.look;
+      expect(started).toEqual([]);
+      expect((yield* updates.state).release).toEqual({ publishedAt: DateTime.formatIso(at(11)) });
+
+      yield* updates.update;
+      expect(started).toEqual(["two"]);
+    }).pipe(Effect.scoped),
+  );
+});
 
 layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: true })((it) => {
   it.effect("refuses a hard restart with a launcher that offers only soft restarts", () =>
@@ -349,7 +405,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
   it.effect("takes a newer version by itself, and not again one that did not get well", () =>
     Effect.gen(function* () {
       const { updates, started, set, release, fail } = yield* machine;
-      set({ mode: "itself", from: { _tag: "Nightly" } });
+      set({ mode: "itself", minimumReleaseAgeDays: 0, from: { _tag: "Nightly" } });
       yield* release("older", 9 + 1);
       yield* updates.look;
       expect(yield* updates.state).toMatchObject({ newer: null });
@@ -390,7 +446,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         { ...build, published, isOverSigned: false },
         "dev+lights.c0ffee1",
       );
-      set({ mode: "itself" });
+      set({ mode: "itself", minimumReleaseAgeDays: 0 });
       yield* release("two", 11);
       yield* updates.look;
       expect(started).toEqual([]);
@@ -411,7 +467,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         yield* updates.update;
         expect(started).toEqual([]);
       });
-      set({ mode: "itself", from: { _tag: "Nightly" } });
+      set({ mode: "itself", minimumReleaseAgeDays: 0, from: { _tag: "Nightly" } });
       yield* release("two", 11);
       yield* isRefused;
       yield* stranger.sign(there);
@@ -444,7 +500,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
     Effect.gen(function* () {
       const { publicKey, sign } = yield* makeSigner;
       const { updates, started, set, release, there } = yield* machineWith(null, OWN.version, [publicKey]);
-      set({ mode: "itself", from: { _tag: "Nightly" } });
+      set({ mode: "itself", minimumReleaseAgeDays: 0, from: { _tag: "Nightly" } });
       yield* release("older", 10);
       yield* sign(there);
       yield* updates.look;
@@ -474,7 +530,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       expect(yield* updates.state).toMatchObject({
         problem: "api.github.com has no release, or it needs a credential",
       });
-      set({ mode: "itself", from: { _tag: "Nightly" } });
+      set({ mode: "itself", minimumReleaseAgeDays: 0, from: { _tag: "Nightly" } });
       yield* release("two", 11, "00".repeat(32));
       yield* updates.look;
       expect(started).toEqual([]);
@@ -532,7 +588,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
     });
     return Effect.gen(function* () {
       const { updates, set, release } = yield* machine;
-      set({ mode: "itself", from: { _tag: "Nightly" } });
+      set({ mode: "itself", minimumReleaseAgeDays: 0, from: { _tag: "Nightly" } });
       yield* updates.look;
       yield* updates.look;
       yield* release("two", 11, "00".repeat(32));

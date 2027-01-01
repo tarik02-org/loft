@@ -1,5 +1,7 @@
 import { Trouble } from "@loft/ui/Trouble";
 import type { TroubleAction } from "@loft/ui/Trouble";
+import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 import { useEffect, useEffectEvent } from "react";
 
 import type { Problem } from "../src/ServerProblem.ts";
@@ -23,12 +25,8 @@ export function ProblemPage({ server, problem, onTryAgain, others }: ProblemPage
     if (!passes) {
       return undefined;
     }
-    const timer = window.setInterval(() => {
-      tryAgain();
-    }, AGAIN_MILLISECONDS);
-    return () => {
-      window.clearInterval(timer);
-    };
+    const retry = Effect.sync(() => tryAgain());
+    return Effect.runCallback(Effect.schedule(retry, Schedule.spaced(AGAIN_MILLISECONDS)));
   }, [passes]);
   return (
     <Trouble

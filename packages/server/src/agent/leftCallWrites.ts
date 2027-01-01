@@ -39,12 +39,19 @@ export const makeLeftCallWrites = Effect.gen(function* () {
     const isShown = (callId: CallId) => Effect.map(history.callAt(threadId, callId), (at) => at !== undefined);
 
     return {
+      guarded,
+
       /** That the agent goes on without it, and with that what it is told of a silence. Answers with its number. */
-      left: ({ callId, name: tool, input }: HeldCall, silence: Tool.Silence | undefined, now: number) =>
+      left: (
+        { callId, name: tool, input }: HeldCall,
+        silence: Tool.Silence | undefined,
+        now: number,
+        write = Effect.void,
+      ) =>
         guarded(
           Effect.tap(store.add({ threadId, callId, tool, input }), () =>
             silence === undefined
-              ? Effect.void
+              ? write
               : store.tellSilent({ threadId, callId, silent: toldAs(silence), since: silence.since, now }),
           ),
         ),

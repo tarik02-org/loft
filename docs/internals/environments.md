@@ -64,12 +64,14 @@ A sandbox also goes when its project is deleted for good, unless the person kept
 
 `machineKeeper.ts` schedules machine changes, provider comparisons and disk checks on one clock. Checks due together share a first read, not a lock: a slow provider must not delay a wake. `machinePhase.ts` reads the row for each decision. Changes that could put a machine to sleep or archive it check the row again under lock.
 
-**Who is refused one is told later.** An agent that can't have a sandbox, as its server is away or too many are awake, gets the reason and a row in `machine_waits`. `MachineTurnsLive.ts` tells it once it can, by the same way as events, so nobody polls or sets a timer.
+**Creating at the awake limit** leaves `create_environment` (or its script) as a [background call](harnesses.md). Each request has its own place in `machine_creations`, ordered together with `machine_waits`. `MachineTurnsLive.ts` signals just the call whose turn it is. It rechecks capacity under the count lock, creates once by thread and call ID and sends the name as its outcome. No retry by the agent or five-minute reservation is needed. A restart takes up the same call. Stopping it or settling by hand cancels the wait and marks a sandbox already starting for deletion.
+
+**Other refusals are told later.** An agent that can't use an existing sandbox, or asks to create one while its server is away, gets the reason and a row in `machine_waits`. `MachineTurnsLive.ts` tells it once it can, by the same way as events, so nobody polls or sets a timer.
 
 - **The first one refused comes first.** Its place is kept for five minutes. Until then, `checkLimit` refuses other agents, but never a person.
 - **One is told every 15 seconds**, and the first one 15 seconds after a server is back. If all of them woke their sandboxes at once, the server would go down again.
 - **Whoever asked the thread for something waits along**, also if they asked after it was refused: its agent does nothing before it has the sandbox. So it isn't asked whether it is done.
-- **A thread waits for one thing**, the last that it was refused. The row goes when the agent gets it, is done or was stopped, or when the sandbox or the thread is gone.
+- **A thread has one such refusal**, the last that it was refused. The row goes when the agent gets it, is done or was stopped, or when the sandbox or the thread is gone.
 - **A provider that is `away`** stays registered with the reason. Nothing but `destroy` is asked of it, and time stands still for its machines.
 
 **What is asked of many** (`machineQueue.ts`) is noted at each machine as `queued`, so it survives a restart and nobody has to stay on the page. Three are taken at a time, as an archive starts the machine first. A place is free again once the machine is where it should be or has a problem, which the rounds then try again as always.

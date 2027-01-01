@@ -4,6 +4,7 @@ import { PluginAction } from "./Access.ts";
 import { Category } from "./Category.ts";
 import { PLUGIN_ID } from "./limits.ts";
 import { PluginSigner } from "./PluginSigner.ts";
+import { ReleaseInfo } from "./Update.ts";
 
 export const PluginId = Schema.String.check(Schema.isPattern(new RegExp(`^${PLUGIN_ID}$`))).pipe(
   Schema.brand("PluginId"),
@@ -71,6 +72,7 @@ export const PluginInfo = Schema.Struct({
       build: Schema.String,
       version: Schema.String,
       changes: Schema.NullOr(Schema.String),
+      release: Schema.optionalKey(ReleaseInfo),
       page: Schema.NullOr(Schema.String),
       signer: Schema.NullOr(PluginSigner),
     }),

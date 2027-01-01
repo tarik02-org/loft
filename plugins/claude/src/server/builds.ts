@@ -32,25 +32,40 @@ export const packageAt = (registry: string, platform: string) => {
   };
 };
 
+/** Only the whole package has the time of each version. */
+const Package = Schema.Struct({
+  "dist-tags": Schema.Struct({ latest: Schema.String }),
+  time: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+});
+
 /** What npm says of one version of a package. */
 const Published = Schema.Struct({
   version: Schema.String,
   dist: Schema.Struct({ tarball: Schema.String, integrity: Schema.TemplateLiteral(["sha512-", Schema.String]) }),
 });
 
+const ask = (from: string, name: string, version: string) =>
+  askMaker(`${from}/@anthropic-ai/${name}/${version}`, from, Published);
+
 /** Other versions of the program, each a package for each platform. Those of the SDK have the same in them. */
 export const makerAt = (registry: Effect.Effect<string>): HarnessMaker => {
-  const ask = Effect.fnUntraced(function* (name: string, version: string) {
-    const from = (yield* registry).replace(/\/+$/, "");
-    return { from, said: yield* askMaker(`${from}/@anthropic-ai/${name}/${version}`, from, Published) };
-  });
+  const address = Effect.map(registry, (url) => url.replace(/\/+$/, ""));
   return {
     newest: Effect.gen(function* () {
-      const { from, said } = yield* ask("claude-code", "latest");
-      return said?.version ?? (yield* new SetupFailed({ detail: `${from} doesn't have it.` }));
+      const from = yield* address;
+      const said = yield* askMaker(`${from}/@anthropic-ai%2fclaude-code`, from, Package);
+      if (said === undefined) {
+        const latest = yield* ask(from, "claude-code", "latest");
+        return latest?.version ?? (yield* new SetupFailed({ detail: `${from} doesn't have it.` }));
+      }
+
+      const tag = said["dist-tags"].latest;
+      const publishedAt = said.time?.[tag];
+      return publishedAt === undefined ? tag : { tag, release: { publishedAt } };
     }),
     buildFor: Effect.fnUntraced(function* (version, platform) {
-      const { from, said } = yield* ask(`claude-code-${platform}`, version);
+      const from = yield* address;
+      const said = yield* ask(from, `claude-code-${platform}`, version);
       return said === undefined
         ? undefined
         : { url: said.dist.tarball, from, sum: ["512", hexOf(said.dist.integrity)], inside: "package/claude" };

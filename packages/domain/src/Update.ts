@@ -1,3 +1,4 @@
+import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 
 import { SharedCredentialRef } from "./CredentialRef.ts";
@@ -27,6 +28,7 @@ export const GitHubRelease = Schema.Struct({
   tag_name: Schema.String,
   draft: Schema.Boolean,
   prerelease: Schema.Boolean,
+  security: Schema.optionalKey(Schema.Boolean),
   published_at: Schema.NullOr(Schema.String),
 });
 
@@ -64,7 +66,28 @@ export const describeSource = ({ branch, commit }: BuildSource): string =>
 /** Builds of Loft that agents have made have a name behind the version that they are made of. */
 export const isOwnBuild = (version: string): boolean => version.includes("+");
 
+export const ReleaseInfo = Schema.Struct({
+  publishedAt: Schema.optionalKey(Schema.String),
+  security: Schema.optionalKey(Schema.Boolean),
+});
+export type ReleaseInfo = typeof ReleaseInfo.Type;
+
+export const releaseInfo = (publishedAt?: string | null, security?: boolean): ReleaseInfo | undefined =>
+  (publishedAt === undefined || publishedAt === null) && security === undefined
+    ? undefined
+    : {
+        ...(publishedAt === undefined || publishedAt === null ? {} : { publishedAt }),
+        ...(security === undefined ? {} : { security }),
+      };
+
+export const DEFAULT_RELEASE_AGE_DAYS = 3;
+const Days = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const Exception = Schema.Union([Schema.Literals(["manual", "immediate"]), Days]);
+
 export const UpdateSettings = Schema.Struct({
+  minimumReleaseAgeDays: Schema.optionalKey(Days),
+  /** Keyed by UpdatableId, so a plugin and a skill with the same name are distinct. */
+  exceptions: Schema.optionalKey(Schema.Record(Schema.String, Exception)),
   mode: Schema.optionalKey(UpdateMode),
   /** The same for other things than Loft, by their kinds: `Updatable.ts`. */
   kinds: Schema.optionalKey(Schema.Record(Schema.String, UpdateMode)),
@@ -74,3 +97,21 @@ export const UpdateSettings = Schema.Struct({
   credential: Schema.optionalKey(SharedCredentialRef),
 });
 export type UpdateSettings = typeof UpdateSettings.Type;
+
+/** Earliest automatic install in epoch milliseconds, zero for no wait, null for manual only. */
+export function autoUpdateAt(
+  settings: UpdateSettings | undefined,
+  id: string,
+  release: ReleaseInfo | undefined,
+): number | null {
+  const exception = settings?.exceptions?.[id];
+  if (exception === "manual") {
+    return null;
+  }
+  if (exception === "immediate" || release?.security === true || release?.publishedAt === undefined) {
+    return 0;
+  }
+  const days = exception ?? settings?.minimumReleaseAgeDays ?? DEFAULT_RELEASE_AGE_DAYS;
+  const published = Date.parse(release.publishedAt);
+  return days === 0 || !Number.isFinite(published) ? 0 : published + Duration.toMillis(Duration.days(days));
+}

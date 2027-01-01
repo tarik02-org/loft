@@ -31,10 +31,7 @@ export interface OfferedFile {
   readonly read: Effect.Effect<Uint8Array | undefined>;
 }
 
-/**
- * The skills of this server. Instructions from outside never change by themselves: what a person looked at is stored
- * and used, and a newer version waits beside it until they take it.
- */
+/** Imported instructions stay as reviewed unless the owner opts into automatic updates. */
 export class Skills extends Context.Service<
   Skills,
   {
@@ -62,6 +59,8 @@ export class Skills extends Context.Service<
     readonly edit: (name: Skill.SkillName, input: Skill.EditSkill) => Effect.Effect<void, NotFound | Rejected>;
     /** Looks for newer versions of it and of the others from the same source. */
     readonly check: (name: Skill.SkillName) => Effect.Effect<void, NotFound>;
+    readonly checkAll: Effect.Effect<void>;
+    readonly takeNewer: (before: Skill.Skill) => Effect.Effect<void, Rejected>;
     /** The same for all that nobody asked about for a day. */
     readonly checkDue: Effect.Effect<void>;
     /**

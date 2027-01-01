@@ -91,6 +91,7 @@ export const catalogOf = (
  */
 export const makeProvidersHere = () => {
   const rows = makeProviderRows();
+  const exceptions: Record<string, "manual"> = {};
   const harnesses = new Map<string, StoredHarness>();
   const environments = new Map<EnvironmentId, Environment>();
   const keychain = new Map<CredentialRef, { readonly about: NewCredential; readonly value: CredentialValue }>();
@@ -152,7 +153,7 @@ export const makeProvidersHere = () => {
         },
       }),
       Layer.mock(Catalog, {
-        settings: Effect.succeed({}),
+        settings: Effect.sync(() => ({ updates: { exceptions } })),
         environments: Effect.sync(() => [...environments.values()]),
         environment: (id) => {
           const one = environments.get(id);
@@ -179,6 +180,7 @@ export const makeProvidersHere = () => {
 
   return {
     rows,
+    exceptions,
     releases,
     harnesses,
     environments,
