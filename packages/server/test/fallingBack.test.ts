@@ -208,3 +208,96 @@ it.effect("requires handoff permission even when another signed-in program uses 
     expect(yield* failed(unable())).toBe(false);
   }),
 );
+
+it.effect.each(["Heavy", "Cheap"])("keeps %s on its own three models before the place list", (name) =>
+  Effect.gen(function* () {
+    const { failed, give, profiles, says, threadNow } = yield* begun;
+    const last = yield* profiles.create(profileOf({ model: OTHER }));
+    const [first, second, third] =
+      name === "Heavy" ? ([FIRST, SECOND, THIRD] as const) : ([THIRD, FIRST, SECOND] as const);
+    const middle = yield* profiles.create(profileOf({ model: second, maxSteps: 5 }));
+    const pool = yield* profiles.create(profileOf({ name, model: first, targets: [{ profile: middle.id }, third] }));
+    says.settings = { failover: { profiles: [last.id] } };
+    yield* give({ profile: pool.id });
+
+    for (const model of [second, third]) {
+      expect(yield* failed(unable())).toBe(true);
+      expect(yield* threadNow).toMatchObject({ model, profile: { id: pool.id } });
+    }
+    expect(yield* failed(unable())).toBe(true);
+    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { id: last.id } });
+  }),
+);
+
+it.effect("rotates only on starts, skips blocked targets and wraps within a balanced profile", () =>
+  Effect.gen(function* () {
+    const { profiles, settings, health, failed, thread } = yield* begun;
+    const { id } = yield* profiles.create(profileOf({ model: FIRST, targets: [SECOND, THIRD], strategy: "balance" }));
+    const plain = { settings: yield* settings, effort: null };
+    const start = profiles.choose({ profile: id }, { ...plain, starting: true });
+    const reservation = yield* health.reserve(SECOND, THREAD);
+    if (reservation._tag === "Reserved") {
+      yield* reservation.failed("quota");
+    }
+    expect((yield* start).model).toBe(FIRST);
+    yield* profiles.choose({ profile: id }, plain);
+    thread.choice = yield* start;
+    expect(thread.choice.model).toBe(THIRD);
+    expect(yield* failed(unable())).toBe(true);
+    expect(thread.choice).toMatchObject({ model: FIRST, profileId: id });
+  }),
+);
+
+it.effect("uses the first eligible provider even with model defaults and respects a zero switch cap", () =>
+  Effect.gen(function* () {
+    const { profiles, settings, health, failed, thread, says } = yield* begun;
+    const { id } = yield* profiles.create(profileOf({ model: FIRST, targets: [THIRD, SECOND] }));
+    const reservation = yield* health.reserve(FIRST, THREAD);
+    if (reservation._tag === "Reserved") {
+      yield* reservation.failed("rate_limit");
+    }
+    const plain = { settings: yield* settings, effort: null };
+    expect((yield* profiles.choose({ profile: id }, plain)).model).toBe(THIRD);
+    thread.choice = yield* profiles.choose({ profile: id }, { ...plain, starting: true });
+    expect(thread.choice.model).toBe(THIRD);
+
+    says.settings = { failover: { maxFailoversPerTurn: 0 } };
+    expect(yield* failed(unable())).toBe(false);
+  }),
+);
+
+it.effect("needs permission to move within a pool to a signed-in program", () =>
+  Effect.gen(function* () {
+    const { failed, profiles, offers, says, give, thread } = yield* begun;
+    offers.signedIn = [{ ...providing("signed", { opus: {} }), engine: ROWING }];
+    const target = ModelId.make("signed/opus");
+    const { id } = yield* profiles.create(profileOf({ model: FIRST, targets: [target] }));
+    yield* give({ profile: id });
+    expect(yield* failed(unable())).toBe(false);
+
+    says.settings = { failover: { allowHarnessSwitch: true } };
+    expect(yield* failed(unable())).toBe(true);
+    expect(thread.choice).toMatchObject({ model: target, profileId: id });
+    expect(thread.handed).toBe(true);
+  }),
+);
+
+it.effect("starts across harnesses without handing an existing thread to another account", () =>
+  Effect.gen(function* () {
+    const { failed, profiles, settings, offers, thread } = yield* begun;
+    offers.signedIn = [{ ...providing("signed", { opus: {} }), engine: ROWING }];
+    const target = ModelId.make("signed/opus");
+    const pool = profileOf({ model: FIRST, targets: [target] });
+    const balanced = yield* profiles.create({ ...pool, strategy: "balance" });
+    const fallback = yield* profiles.create({ ...pool, name: "Fallback" });
+    const plain = { settings: yield* settings, effort: null, starting: true };
+    const start = profiles.choose({ profile: balanced.id }, plain);
+
+    thread.choice = yield* start;
+    expect(thread.choice.model).toBe(FIRST);
+    expect((yield* start).model).toBe(target);
+    expect(yield* failed(unable())).toBe(false);
+    expect((yield* profiles.choose({ profile: fallback.id }, plain)).model).toBe(target);
+    expect(thread.handed).toBe(false);
+  }),
+);
