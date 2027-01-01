@@ -14,8 +14,9 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import { offerOf } from "@loft/client/commands/offers";
+import { offerOf, useCommands } from "@loft/client/commands/offers";
 import { useZones } from "@loft/client/queries/lists";
+import { SectionHead } from "#/components/sidebar/Section.tsx";
 import { ProjectDialogs } from "#/components/projects/ProjectDialogs.tsx";
 import { elsewhere } from "#/components/settings/elsewhere.ts";
 import { ZoneHereContext } from "@loft/plugin/host/zoneHere";
@@ -40,7 +41,7 @@ import {
   useOpenProjectSettings,
   useOpenSettings,
 } from "#/components/frame/SettingsLink.tsx";
-import { PAGE, ROOM, SCROLLED, WINDOW } from "#/components/settings/frame.ts";
+import { PAGE, PROJECT_ROOM, PROJECT_WINDOW, ROOM, SCROLLED, WINDOW } from "#/components/settings/frame.ts";
 import { ListHead, NARROW, PageHead } from "#/components/settings/SettingsHead.tsx";
 import { PresetBar } from "#/components/settings/PresetDialog.tsx";
 import { PresetPlace, useChosenPlace, useChosenPreset, presetPlace } from "#/components/settings/place.tsx";
@@ -210,6 +211,23 @@ export function SettingsWindow({
     },
     [],
   );
+  const contextual = project === undefined && !isPhone;
+  const isUncovered = () => popup.current?.hasAttribute("data-nested-dialog-open") === false;
+  const runAfter = (id: "search.open" | "commands.open") => () => {
+    leavePage(() => {
+      after.current = () => offerOf(id, false)?.run();
+      onClose();
+    });
+  };
+  const searchLoft = runAfter("search.open");
+  useCommands(
+    { "search.open": searchLoft, "commands.open": runAfter("commands.open") },
+    {
+      isInDialog: true,
+      when: () => contextual && open && isUncovered(),
+    },
+  );
+
   const searchThreads = () => {
     keepSearch((kept) => ({ ...kept, words: query.trim() }));
     // By then the touch is over.
@@ -243,7 +261,10 @@ export function SettingsWindow({
     >
       <DialogPrimitive.Portal>
         <DialogBackdrop />
-        <DialogPrimitive.Viewport data-slot="dialog-viewport" className={ROOM}>
+        <DialogPrimitive.Viewport
+          data-slot="dialog-viewport"
+          className={cn(ROOM, project !== undefined && PROJECT_ROOM)}
+        >
           <DialogPrimitive.Popup
             ref={popup}
             // Who came for one thing looks at that, and on a phone the keyboard would cover half of the list.
@@ -258,6 +279,8 @@ export function SettingsWindow({
             className={cn(
               WINDOW,
               "turns-with-page text-foreground outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0",
+              project !== undefined && PROJECT_WINDOW,
+              contextual && "data-ending-style:scale-100 data-starting-style:scale-100 motion-reduce:transition-none",
               isSearching && "max-md:flex-col",
             )}
           >
@@ -281,13 +304,22 @@ export function SettingsWindow({
                     onHighlight={looking.highlight}
                     onGo={looking.go}
                     onEnter={looking.goToBest}
-                    className={cn(!isList && !isSearching && NARROW.list)}
-                    isUncovered={() => popup.current?.hasAttribute("data-nested-dialog-open") === false}
+                    className={cn(contextual && "w-(--sidebar-width)", !isList && !isSearching && NARROW.list)}
+                    isUncovered={isUncovered}
                     header={
-                      <ListHead
-                        project={project}
-                        controls={isPhone && (isList || isSearching) ? controls : undefined}
-                      />
+                      contextual ? (
+                        <SectionHead
+                          onBack={() => {
+                            leavePage(onClose);
+                          }}
+                          onSearch={searchLoft}
+                        />
+                      ) : (
+                        <ListHead
+                          project={project}
+                          controls={isPhone && (isList || isSearching) ? controls : undefined}
+                        />
+                      )
                     }
                     inPreset={preset !== undefined}
                   />

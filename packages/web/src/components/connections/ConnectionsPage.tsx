@@ -14,13 +14,15 @@ import { cn } from "@loft/ui/utils";
 import * as SearchWords from "@loft/utils/SearchWords";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CableIcon } from "lucide-react";
-import { Suspense, useState } from "react";
+import { Suspense, useContext, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 
 import { AddTo, Choices, Connecting, PageConnections } from "#/components/connections/AddTo.tsx";
 import type { Selection } from "#/components/connections/AddTo.tsx";
 import { Rows, useItemsHere } from "#/components/connections/KindPage.tsx";
 import type { Item } from "#/components/connections/KindPage.tsx";
+import { SectionSlot } from "#/components/sidebar/Section.tsx";
 import { EditingPlace } from "#/components/settings/place.tsx";
 import { waitingFor } from "#/components/connections/ConnectionsCount.tsx";
 import { PageParts } from "#/components/frame/PageParts.tsx";
@@ -117,13 +119,10 @@ function Workspace({ route, ...selection }: WorkspaceProps) {
 
   return (
     <div className="flex min-w-0 flex-1">
-      {(!isPhone || railOnly) && (
-        <aside
-          aria-label="Connections"
-          className="flex w-52 shrink-0 flex-col border-e bg-sidebar/40 lg:w-60 max-md:w-full max-md:border-e-0"
-        >
+      <Rail isPhone={isPhone} railOnly={railOnly}>
+        <aside aria-label="Connections" className="flex min-h-0 w-full flex-1 flex-col max-md:bg-sidebar/40">
           <header
-            ref={besideButtons}
+            ref={isPhone ? besideButtons : undefined}
             className="flex min-h-12 items-center justify-between gap-2 border-b pt-[calc(--spacing(1.5)+var(--room-above,0px))] pb-1.5 ps-[max(--spacing(3),var(--room-start,0px)+--spacing(1))] pe-[calc(--spacing(3)+var(--room-end,0px))] max-md:min-h-(--strip-height) max-md:py-0"
           >
             <h1 className="text-sm font-semibold max-md:text-base">Connections</h1>
@@ -195,7 +194,7 @@ function Workspace({ route, ...selection }: WorkspaceProps) {
             </Group>
           </nav>
         </aside>
-      )}
+      </Rail>
       {!railOnly && (
         <div data-anchor="connections" className="flex min-w-0 flex-1">
           <AppPage
@@ -234,6 +233,22 @@ function Workspace({ route, ...selection }: WorkspaceProps) {
       )}
     </div>
   );
+}
+
+function Rail({
+  isPhone,
+  railOnly,
+  children,
+}: {
+  readonly isPhone: boolean;
+  readonly railOnly: boolean;
+  readonly children: ReactNode;
+}) {
+  const slot = useContext(SectionSlot);
+  if (isPhone) {
+    return railOnly ? children : null;
+  }
+  return slot === null ? null : createPortal(children, slot);
 }
 
 const Group = ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (

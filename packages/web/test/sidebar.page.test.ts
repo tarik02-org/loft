@@ -164,3 +164,24 @@ it("omits mute actions for an enforced choice", async () => {
   expect(document.querySelector("[role=menu]")?.textContent).not.toContain("Mute");
   app.key("Escape");
 });
+
+it("uses the sidebar for Connections and returns to the project from Overview", async () => {
+  await app.open("charts");
+  const from = window.location.pathname;
+  await app.touch("Connections");
+  await app.until("the categories", () => document.querySelector('nav[aria-label="Connection categories"]') !== null);
+  expect(document.querySelector('[data-app-sidebar] nav[aria-label="Connection categories"]')).not.toBeNull();
+  await app.touch("Overview");
+  await app.until("Overview", () => window.location.search.includes("overview"));
+  await app.touch("Back to Loft");
+  await app.until("charts", () => window.location.pathname === from);
+});
+
+it("returns from Settings with the same Loft button", async () => {
+  await app.open("charts");
+  await app.touch("Settings");
+  await app.button("Close settings");
+  expect(document.querySelector('nav[aria-label="Settings"] [aria-label="Back to Loft"]')).not.toBeNull();
+  await app.touch("Back to Loft");
+  await app.until("no settings", () => !window.location.search.includes("settings="));
+});

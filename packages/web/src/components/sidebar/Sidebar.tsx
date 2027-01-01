@@ -7,13 +7,11 @@ import { namingNow, NOT_ASKED } from "@loft/client/finding/renaming";
 import { useOutOfTheWay } from "@loft/client/finding/outOfTheWay";
 import { sidebarOrder, sidebarTree } from "@loft/client/projects/sidebarTree";
 import { useHasNewer, useIsDeveloperMode } from "@loft/client/queries/updates";
-import { needsPerson } from "@loft/client/timeline/awaited";
 import { useShownZone } from "@loft/client/finding/shownZone";
 import { homesIn } from "@loft/client/projects/homes";
 import { pinsOf } from "@loft/client/projects/pins";
-import { useOfThreads, useProjects, useRequests } from "@loft/client/queries/lists";
+import { useProjects } from "@loft/client/queries/lists";
 import { useOfWork } from "@loft/client/queries/together";
-import { isAwaited } from "@loft/domain/Request";
 import { usePreference } from "@loft/plugin/client/view";
 import { ContextMenu } from "@loft/ui/ContextMenu";
 import type { MenuEntry } from "@loft/ui/ContextMenu";
@@ -23,7 +21,7 @@ import { Button } from "@loft/ui/button";
 import { atStart } from "@loft/ui/titleBar";
 import { useNow } from "@loft/ui/useNow";
 import { cn } from "@loft/ui/utils";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useRouter, useRouterState } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import {
   ArrowLeftIcon,
@@ -34,7 +32,7 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Ref } from "react";
 
 import { ALL_SETTINGS, SettingsLink } from "#/components/frame/SettingsLink.tsx";
@@ -47,21 +45,49 @@ import { BranchRows, DraftAt, OtherRows } from "#/components/sidebar/BranchRows.
 import type { Navigation } from "#/components/sidebar/BranchRows.tsx";
 import { DesktopRow, FoldButton } from "#/components/sidebar/rows.tsx";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
+import { SectionHead, useAskedAway } from "#/components/sidebar/Section.tsx";
 import { ZoneSwitch } from "#/components/zones/ZoneSwitch.tsx";
 
 /** The sidebar, the button that hides it and brings it back, and the arrows. */
-export function Sidebar() {
-  const [isHidden, setIsHidden] = usePreference("sidebar/is-hidden", Schema.Boolean, false);
+export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
+  const router = useRouter();
+  const here = useRouterState({ select: ({ location }) => location });
+  const contextual = here.pathname === "/connections" || here.pathname === "/connections/";
+  const previous = useRef<string>("/");
+  const back = useRef<HTMLButtonElement>(null);
+  const [folded, fold] = useState(false);
+  const [hidden, hide] = usePreference("sidebar/is-hidden", Schema.Boolean, false);
   const { labelOf } = useShortcuts();
+  const isHidden = contextual ? folded : hidden;
   /** Whether the thread that is written here has a row of its own by now. */
   const isBegun = useHasThreadDraft(useDraftHere());
   const aside = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const toggle = () => {
-    setIsHidden(!isHidden);
+    if (contextual) {
+      fold(!folded);
+    } else {
+      hide(!hidden);
+    }
   };
   useCommands({ "sidebar.toggle": toggle });
+  useLayoutEffect(() => {
+    if (!contextual && here.search.settings === undefined && here.search.projectSettings === undefined) {
+      previous.current = here.href;
+    }
+  }, [here, contextual]);
+  useLayoutEffect(() => {
+    if (contextual) {
+      back.current?.focus({ preventScroll: true });
+      const corner = button.current;
+      return () => {
+        corner?.focus({ preventScroll: true });
+        fold(false);
+      };
+    }
+    return undefined;
+  }, [contextual]);
   useLayoutEffect(() => {
     // Whoever was in it is then at the button that brings it back.
     if (isHidden && aside.current?.contains(document.activeElement) === true) {
@@ -78,13 +104,33 @@ export function Sidebar() {
         ref={aside}
         data-app-sidebar=""
         className={cn(
-          "shrink-0 overflow-hidden border-sidebar-border bg-sidebar text-sidebar-foreground duration-(--fold-duration) ease-(--fold-ease) motion-reduce:transition-none",
+          "grid grid-rows-1 shrink-0 overflow-hidden border-sidebar-border bg-sidebar text-sidebar-foreground duration-(--fold-duration) ease-(--fold-ease) motion-reduce:transition-none",
           // It is there until it has gone, and out of reach from then on. As it comes, it is there at once.
           isHidden ? "invisible w-0 transition-[width,visibility]" : "w-(--sidebar-width) border-e transition-[width]",
         )}
       >
+        {contextual && (
+          <div className="col-start-1 row-start-1 flex h-full w-(--sidebar-width) flex-col transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none">
+            <SectionHead
+              ref={back}
+              onBack={() => {
+                router.history.push(previous.current);
+              }}
+              onSearch={() => {
+                offerOf("search.open", false)?.run();
+              }}
+            />
+            <div className="flex min-h-0 flex-1 flex-col" ref={slot} />
+          </div>
+        )}
         {/* As wide as it is when open, so nothing in it moves with its border. */}
-        <div className="flex h-full w-(--sidebar-width) flex-col">
+        <div
+          inert={contextual}
+          className={cn(
+            "col-start-1 row-start-1 flex h-full w-(--sidebar-width) flex-col transition-opacity duration-150 motion-reduce:transition-none",
+            contextual && "invisible opacity-0",
+          )}
+        >
           {/* Beside what lies over it in the first corner. */}
           <div className="flex h-(--strip-height) shrink-0 items-center ps-[calc(var(--title-bar-start,0px)+var(--corner-start)+--spacing(20))] pe-1.5">
             <div className="@container flex min-w-0 flex-1">
@@ -157,12 +203,8 @@ interface CornerProps {
  * clear of it.
  */
 function Corner({ ref, isHidden, onToggle }: CornerProps) {
-  const requests = useRequests();
-  const { threadId } = useParams({ strict: false });
   const { labelOf } = useShortcuts();
-  // Whoever looks at the thread sees the question itself.
-  const isTyped = useOfThreads((threads) => threads.some((thread) => thread.id !== threadId && needsPerson(thread)));
-  const isAsked = isTyped || requests.some((request) => request.threadId !== threadId && isAwaited(request));
+  const isAsked = useAskedAway();
   const { back, forward } = useSteps();
   useCommands({ "page.back": back, "page.forward": forward });
   const label = isHidden ? "Show the sidebar" : "Hide the sidebar";

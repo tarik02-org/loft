@@ -1,8 +1,9 @@
+import { cn } from "@loft/ui/utils";
 import { BACKDROP } from "@loft/ui/dialog";
 import { OutlineBar, OutlineLines } from "@loft/ui/Outline";
 import { SettingsOutline } from "@loft/ui/SettingsOutline";
 
-import { NAV, PAGE, ROOM, SCROLLED, WINDOW } from "#/components/settings/frame.ts";
+import { NAV, PAGE, PROJECT_ROOM, PROJECT_WINDOW, ROOM, SCROLLED, WINDOW } from "#/components/settings/frame.ts";
 
 /** How long their names are, by groups. */
 const PAGES = [
@@ -13,12 +14,12 @@ const PAGES = [
 ] as const;
 
 /** The outline of the settings while their code is still on the way. */
-export const SettingsToCome = () => (
+export const SettingsToCome = ({ project }: { readonly project?: boolean }) => (
   <div className="wait" data-coming="">
     <div className={BACKDROP} />
-    <div className={ROOM}>
-      <div className={WINDOW}>
-        <div className={NAV}>
+    <div className={cn(ROOM, project && PROJECT_ROOM)}>
+      <div className={cn(WINDOW, project && PROJECT_WINDOW)}>
+        <div className={cn(NAV, !project && "md:w-(--sidebar-width)")}>
           <div
             aria-hidden
             className="flex flex-col gap-3 overflow-clip px-4 pt-16 max-md:gap-2 max-md:px-4.5 max-md:pt-32"
