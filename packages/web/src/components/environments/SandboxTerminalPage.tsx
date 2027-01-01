@@ -61,7 +61,7 @@ export function SandboxTerminalPage({ environmentId }: SandboxTerminalPageProps)
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header
         ref={besideButtons}
-        className="flex h-(--strip-height) shrink-0 items-center gap-2 border-b md:h-12 ps-[max(--spacing(4),var(--room-start,0px)+--spacing(1))] pe-[calc(--spacing(3)+var(--room-end,0px))] md:ps-[max(--spacing(2),var(--room-start,0px)+--spacing(1))]"
+        className="flex min-h-(--strip-height) shrink-0 items-center gap-2 border-b pt-(--room-above) ps-[max(--spacing(4),var(--room-start,0px)+--spacing(1))] pe-[calc(--spacing(3)+var(--room-end,0px))] md:min-h-12 md:ps-[max(--spacing(2),var(--room-start,0px)+--spacing(1))]"
       >
         <Button
           size="icon-xs"

@@ -1,9 +1,21 @@
 import { freeAt, roomFor } from "@loft/ui/titleBar";
 import { describe, expect, it } from "vite-plus/test";
 
+import manifestRaw from "../public/manifest.webmanifest?raw";
+
 // A window of 1000 pixels. Its buttons are 140 wide at the end on Windows and Linux, and 80 at the start on a Mac.
 const others = { left: 0, top: 0, right: 860, bottom: 36 };
 const mac = { left: 80, top: 0, right: 1000, bottom: 36 };
+
+describe("web app manifest", () => {
+  it("opts installed web apps into Window Controls Overlay with standalone fallback", () => {
+    const manifest: unknown = JSON.parse(manifestRaw);
+    expect(manifest).toMatchObject({
+      display: "standalone",
+      display_override: ["window-controls-overlay", "standalone"],
+    });
+  });
+});
 
 describe("the room beside the buttons of a window", () => {
   it("is as wide as they lie over the row", () => {
@@ -17,6 +29,37 @@ describe("the room beside the buttons of a window", () => {
     expect(roomFor({ left: 250, top: 0, right: 600 }, others)).toEqual({ start: 0, end: 0 });
     expect(roomFor({ left: 250, top: 0, right: 1000 }, mac)).toEqual({ start: 0, end: 0 });
     expect(roomFor({ left: 250, top: 500, right: 1000 }, others)).toEqual({ start: 0, end: 0 });
+  });
+
+  it("handles macOS left WCO rect (x: 78, width: 1202, height: 38) on a 1280px window", () => {
+    const macWco = { left: 78, top: 0, right: 78 + 1202, bottom: 38 };
+    const own = { right: 152, bottom: 38 };
+    const free = freeAt(1280, macWco, own);
+
+    // Expanded sidebar (279px): main header is clear of both OS controls and Corner buttons.
+    expect(roomFor({ left: 279, top: 0, right: 1280 }, free)).toEqual({ start: 0, end: 0 });
+    // Collapsed sidebar (0px): main header clears both traffic lights and Corner buttons.
+    expect(roomFor({ left: 0, top: 0, right: 1280 }, free)).toEqual({ start: 152, end: 0 });
+  });
+
+  it("handles macOS Chrome PWA WCO rect with controls on both sides", () => {
+    const macChromeWco = { left: 78, top: 0, right: 78 + 1082, bottom: 38 };
+    const own = { right: 152, bottom: 38 };
+    const free = freeAt(1280, macChromeWco, own);
+
+    expect(roomFor({ left: 279, top: 0, right: 1280 }, free)).toEqual({ start: 0, end: 120 });
+    expect(roomFor({ left: 0, top: 0, right: 1280 }, free)).toEqual({ start: 152, end: 120 });
+  });
+
+  it("handles Windows right WCO rect (x: 0, width: 1142, height: 38) on a 1280px window", () => {
+    const winWco = { left: 0, top: 0, right: 1142, bottom: 38 };
+    const own = { right: 81, bottom: 38 };
+    const free = freeAt(1280, winWco, own);
+
+    // Expanded sidebar: reserves 138px on the right for min/max/close.
+    expect(roomFor({ left: 279, top: 0, right: 1280 }, free)).toEqual({ start: 0, end: 138 });
+    // Collapsed sidebar: reserves 81px on the left for Corner and 138px on the right for OS buttons.
+    expect(roomFor({ left: 0, top: 0, right: 1280 }, free)).toEqual({ start: 81, end: 138 });
   });
 });
 
