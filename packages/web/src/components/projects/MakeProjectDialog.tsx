@@ -1,5 +1,5 @@
 import { splitWords } from "@loft/client/projects/splitWords";
-import { useProjects } from "@loft/client/queries/lists";
+import { useProjectById } from "@loft/client/queries/lists";
 import { useMakeProject } from "@loft/client/queries/threads";
 import type { SplitPreview } from "@loft/domain/SplitPreview";
 import type * as Thread from "@loft/domain/Thread";
@@ -20,7 +20,7 @@ export function MakeProjectDialog({ thread: { id, title, projectId }, preview, o
   const { problem } = preview;
   const navigate = useNavigate();
   const make = useMakeProject(id);
-  const from = useProjects().find((project) => project.id === projectId)?.name ?? "";
+  const from = useProjectById(projectId)?.name ?? "";
   const { what, points } = splitWords(preview, from);
 
   return (

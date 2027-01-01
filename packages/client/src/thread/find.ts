@@ -4,6 +4,7 @@ import type { Request } from "@loft/domain/Request";
 import type { ItemPlace, Match } from "@loft/domain/Search";
 import type * as Thread from "@loft/domain/Thread";
 
+import { callsIn } from "#/timeline/turnIndex.ts";
 import { timelineRows } from "#/timeline/makeTimeline.ts";
 import type { Row, TimelineInput } from "#/timeline/row.ts";
 import * as RowId from "#/timeline/rowId.ts";
@@ -160,7 +161,7 @@ function placeOf(turns: ReadonlyArray<Thread.Turn>, name: RowId.RowId): number {
     case "Live":
       return Infinity;
     case "Own":
-      return callsAt(turns, CallId.make(name.id), false)[0]?.place.position ?? Infinity;
+      return callsIn(turns).first.get(CallId.make(name.id)) ?? Infinity;
   }
 }
 

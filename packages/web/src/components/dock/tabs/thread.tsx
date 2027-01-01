@@ -5,7 +5,7 @@ import { Waiting } from "@loft/ui/Waiting";
 import { BotIcon, MessageSquareIcon } from "lucide-react";
 
 import { useThread } from "@loft/client/queries/broughtThreads";
-import { useRequests, useWaits } from "@loft/client/queries/lists";
+import { useRequestsOf, useWaitsOf } from "@loft/client/queries/lists";
 import { useThreadMenu } from "#/components/projects/menus.ts";
 import { isNews, standingOf } from "@loft/client/projects/threadList";
 import { needsPerson } from "@loft/client/timeline/awaited";
@@ -37,16 +37,15 @@ function ThreadPanel(props: PanelProps) {
 }
 
 function ThreadTab(props: TabProps) {
-  const requests = useRequests();
   const isUnsure = useIsUnsure();
   const { threadId } = decodeThreadTab(props.params);
   const { thread } = useThread(threadId);
-  const { awaited: all } = standingOf(thread === undefined ? [] : [thread], [], useWaits());
+  const requests = useRequestsOf(threadId);
+  const waiting = useWaitsOf(threadId);
+  const { awaited: all } = standingOf(thread === undefined ? [] : [thread], [], [{ threadId, waits: waiting }]);
   const awaited = all[threadId] ?? [];
   const menu = useThreadMenu(thread);
-  const waits =
-    requests.some((request) => request.threadId === threadId && isAwaited(request)) ||
-    (thread !== undefined && needsPerson(thread));
+  const waits = requests.some(isAwaited) || (thread !== undefined && needsPerson(thread));
   const state = waits
     ? "needs you"
     : thread === undefined

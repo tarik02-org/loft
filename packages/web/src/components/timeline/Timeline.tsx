@@ -426,6 +426,8 @@ interface DrawnRowsProps extends ReturnType<typeof useRows> {
   readonly drawGap?: (row: RowOf<"gap">) => ReactNode;
 }
 
+const TimelineFold = memo(Fold);
+
 /** Rows with all that they do as they come, change and go. */
 export function DrawnRows({ rows, open, nameOf, arriving, gone, near, isAtEnd, drawGap }: DrawnRowsProps) {
   const [foldsOf] = useState(makeFolds);
@@ -449,14 +451,14 @@ export function DrawnRows({ rows, open, nameOf, arriving, gone, near, isAtEnd, d
   );
   const draw = (part: Part): ReactNode =>
     part.kind === "fold" ? (
-      <Fold
+      <TimelineFold
         key={part.id}
         open={part.parts.length > 0}
         leaving={part.leaving?.map(draw)}
         className={part.isWithin === true ? "ps-6 *:last:pb-3" : undefined}
       >
-        {part.parts.map(draw)}
-      </Fold>
+        {part.parts.length === 0 ? null : part.parts.map(draw)}
+      </TimelineFold>
     ) : part.row.kind === "gap" ? (
       drawGap?.(part.row)
     ) : (

@@ -24,6 +24,10 @@ All requests go over one WebSocket, `/api/rpc`, with Effect RPC. Each area has a
 
 **The list of threads has only those at hand:** from the last 30 days, whatever works, waits or is unread, and the open ones of projects that are pinned or snoozed. So never look for a thread by its ID in the list. Use `useThread` or `useBringThreads`, which fetch it.
 
+**Reading a list.** `projects/indexes.ts` indexes an immutable query result by ID once. Groups, such as the threads of a project, are made on demand. A group can keep its identity across two lists if its members are the same objects in the same order. The keys are the lists themselves, held weakly, not the IDs of a person's threads. A new list may still cost a pass over all its entries. A component that needs only one title or project selects it, rather than following the whole list.
+
+**Drawing changes.** The sidebar follows the order of projects separately from the contents of the open rows. A change to a thread can reuse the activity of other projects while their settings, hierarchy and clock are unchanged. In a conversation, `makeTimeline` keeps the rows before the latest turn while the agent writes. When more history comes in, the index of each unchanged turn still knows its calls and events. Neither index replaces the query or the open thread.
+
 **Every change says what becomes of a failure:** a toast (`failed`), the component itself (`SHOWN_HERE`), or nothing (`UNSAID`).
 
 ## Ask it from a script

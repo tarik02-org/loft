@@ -32,7 +32,7 @@ import { THREADS_PAGE } from "#/components/phone/wayBack.ts";
 import { SnoozeSheet } from "#/components/phone/SnoozeSheet.tsx";
 import { WaitingRow } from "#/components/phone/ThreadRow.tsx";
 import { useIsList } from "#/components/projects/keepPlaces.ts";
-import { BranchRows, OtherRows } from "#/components/sidebar/BranchRows.tsx";
+import { BranchRows, DraftAt, OtherRows } from "#/components/sidebar/BranchRows.tsx";
 import type { Navigation } from "#/components/sidebar/BranchRows.tsx";
 import { ZoneTitle } from "#/components/zones/ZoneTitle.tsx";
 
@@ -71,10 +71,12 @@ export function ThreadsPage() {
   const sections = useOfWork((lists) => sectionsOf({ ...lists, begun }, now));
   const pinned = narrowed(sections.pinned, isMeant);
   const active = narrowed(sections.active, isMeant);
-  const waiting = useOfWork(waitingIn).filter(({ thread }) => {
-    const project = projectsById.get(thread.projectId);
-    return project !== undefined && isMeant(project);
-  });
+  const waiting = useOfWork((lists) =>
+    waitingIn(lists).filter(({ thread }) => {
+      const project = projectsById.get(thread.projectId);
+      return project !== undefined && isMeant(project);
+    }),
+  );
 
   const above = useMemo(() => new Set<string>(waiting.map(({ thread }) => thread.id)), [waiting]);
   const navigation = useMemo<Navigation>(
@@ -148,8 +150,8 @@ export function ThreadsPage() {
                 </Section>
               )}
               <Section title="Open">
-                {atTheTop.map((draft) => (
-                  <PhoneDraftRow key={draft.id} draft={draft} />
+                {atTheTop.map((id) => (
+                  <DraftAt key={id} id={id} list={navigation} />
                 ))}
                 {active.length + atTheTop.length === 0 && (
                   <p className="px-2 py-2 text-base text-muted-foreground">Nothing open</p>
