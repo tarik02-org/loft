@@ -2,22 +2,18 @@ import { levelNamed } from "@loft/domain/Level";
 import { LevelId } from "@loft/domain/LevelId";
 import type { Project } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
-import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useProjects, useThreads } from "@loft/plugin/client/known";
 import { ThreadField } from "@loft/plugin/kit/ThreadField";
 import { Choice } from "@loft/ui/Choice";
 import { FieldGroup } from "@loft/ui/fields";
 import { LevelIcon } from "@loft/ui/LevelIcon";
-import { Problem } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
 import type { SelectOption } from "@loft/ui/select";
 import { cn } from "@loft/ui/utils";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
-import { HashIcon, MessageCircleIcon, UsersIcon, SlidersHorizontalIcon, UserRoundIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { useSaveRule } from "../client/chat.ts";
 import type { Names } from "../client/ruleWords.ts";
 import {
   aboutName,
@@ -28,7 +24,6 @@ import {
   mayOptions,
   meansOf,
   NOWHERE,
-  saysInWords,
   settledInWords,
   VALUES,
   WRITERS,
@@ -99,7 +94,7 @@ const projectOptions = (projects: ReadonlyArray<Project>, chosen: Project["id"])
 ];
 
 interface OneRuleProps extends Pick<ShownConnection, "hasGroups" | "zoneId"> {
-  readonly save: ReturnType<typeof useSaveRule>;
+  readonly onChange: (says: Says) => void;
   readonly about: About;
   readonly rules: ReadonlyArray<Rule>;
   readonly names: Names;
@@ -115,9 +110,7 @@ const READS = [
   { id: "nothing", name: VALUES.hears.nothing },
 ];
 
-export function RuleCard({ save, hasGroups, zoneId, title, about, rules: stored, names, used }: OneRuleProps) {
-  // What is on its way counts already, or the next choice would undo it.
-  const rules = save.isPending ? [save.variables, ...stored] : stored;
+export function RuleFields({ onChange, hasGroups, zoneId, title, about, rules, names, used }: OneRuleProps) {
   const projects = useProjects();
   const own = rules.find((rule) => Equal.equals(rule.about, about))?.says ?? {};
   const said = saidOf(rules, about, hasGroups);
@@ -163,7 +156,7 @@ export function RuleCard({ save, hasGroups, zoneId, title, about, rules: stored,
                       : value,
           }),
     });
-    save.mutate({ about, says }, { failed: SHOWN_HERE });
+    onChange(says);
   };
   const unsaidOf = (field: keyof Fields): ReadonlyArray<SelectOption> =>
     isEverywhere || field === "writesFirst" || field === "reportsTo" ? [] : [[AS_ELSEWHERE, "Default"]];
@@ -204,43 +197,19 @@ export function RuleCard({ save, hasGroups, zoneId, title, about, rules: stored,
             : value;
   };
 
-  const Icon = isEverywhere
-    ? SlidersHorizontalIcon
-    : about._tag === "Direct"
-      ? MessageCircleIcon
-      : isPlace
-        ? hasGroups
-          ? UsersIcon
-          : HashIcon
-        : about._tag === "Kind"
-          ? UsersIcon
-          : UserRoundIcon;
-  const summary = saysInWords(said, names);
   const reads = READS.filter(({ id }) => id !== IN_BUNDLES || about._tag !== "Direct");
   return (
-    <section
-      aria-label={title}
-      className="@container grid grid-cols-1 gap-3 rounded-xl border border-border/60 bg-card p-3 shadow-xs/5 sm:p-4"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/60 pb-2.5">
-        <div className="min-w-0 flex-1 basis-48">
-          <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate">{title}</span>
-          </h3>
-          <p className="mt-1 text-xs wrap-anywhere text-muted-foreground">{summary || "Uses default rules"}</p>
-        </div>
-        {hasGroups && isPlace && (
-          <Choice
-            label={FIELD_NAMES.listensTo}
-            options={Object.entries(VALUES.listensTo).map(([id, name]) => ({ id, name }))}
-            value={said.listensTo ?? AS_ELSEWHERE}
-            onChange={(value) => {
-              change("listensTo", value);
-            }}
-          />
-        )}
-      </div>
+    <section aria-label={title} className="@container grid grid-cols-1 gap-4 text-sm">
+      {hasGroups && isPlace && (
+        <Choice
+          label={FIELD_NAMES.listensTo}
+          options={Object.entries(VALUES.listensTo).map(([id, name]) => ({ id, name }))}
+          value={said.listensTo ?? AS_ELSEWHERE}
+          onChange={(value) => {
+            change("listensTo", value);
+          }}
+        />
+      )}
       {hasGroups && isPlace && (
         <p className="text-xs text-muted-foreground empty:hidden">{meansOf("listensTo", said, about)}</p>
       )}
@@ -266,10 +235,7 @@ export function RuleCard({ save, hasGroups, zoneId, title, about, rules: stored,
                       options={minuteOptions(said.hears.minutes)}
                       value={`${said.hears.minutes}`}
                       onChange={(minutes) => {
-                        save.mutate(
-                          { about, says: { ...own, hears: { _tag: "Bundled", minutes: Number(minutes) } } },
-                          { failed: SHOWN_HERE },
-                        );
+                        onChange({ ...own, hears: { _tag: "Bundled", minutes: Number(minutes) } });
                       }}
                     />
                   )}
@@ -292,10 +258,7 @@ export function RuleCard({ save, hasGroups, zoneId, title, about, rules: stored,
                     threads={threads}
                     first={first}
                     onChange={(threadId) => {
-                      save.mutate(
-                        { about, says: { ...own, goesTo: { _tag: "Thread", threadId } } },
-                        { failed: SHOWN_HERE },
-                      );
+                      onChange({ ...own, goesTo: { _tag: "Thread", threadId } });
                     }}
                   />
                 )}
@@ -305,10 +268,7 @@ export function RuleCard({ save, hasGroups, zoneId, title, about, rules: stored,
                     options={projectOptions(projectsHere, said.writesFirst.projectId)}
                     value={said.writesFirst.projectId}
                     onChange={(projectId) => {
-                      save.mutate(
-                        { about, says: { ...own, writesFirst: { _tag: "Project", projectId } } },
-                        { failed: SHOWN_HERE },
-                      );
+                      onChange({ ...own, writesFirst: { _tag: "Project", projectId } });
                     }}
                   />
                 )}
@@ -319,10 +279,7 @@ export function RuleCard({ save, hasGroups, zoneId, title, about, rules: stored,
                     threads={threadsHere}
                     first={first}
                     onChange={(threadId) => {
-                      save.mutate(
-                        { about, says: { ...own, writesFirst: { _tag: "Thread", threadId } } },
-                        { failed: SHOWN_HERE },
-                      );
+                      onChange({ ...own, writesFirst: { _tag: "Thread", threadId } });
                     }}
                   />
                 )}
@@ -333,7 +290,6 @@ export function RuleCard({ save, hasGroups, zoneId, title, about, rules: stored,
       {said.project !== undefined && said.project !== null && projects.every((one) => one.id !== said.project) && (
         <p className="text-xs text-warning">{names.project(said.project)}</p>
       )}
-      <Problem error={save.error} />
     </section>
   );
 }

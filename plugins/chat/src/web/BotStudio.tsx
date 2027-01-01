@@ -1,15 +1,18 @@
 import { useBringThreads, useLevels, useProjects, useThreads } from "@loft/plugin/client/known";
+import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useTurnedOff } from "@loft/plugin/kit/TurnedOff";
 import { Button } from "@loft/ui/button";
 import { ConnectionMark, ConnectionStatus } from "@loft/ui/ConnectionStatus";
 import { MenuButton } from "@loft/ui/ContextMenu";
-import { DialogPresence } from "@loft/ui/dialogs";
-import { Empty, Failed, Note } from "@loft/ui/notes";
+import { DialogHeader, DialogPanel, DialogFooter, DialogTitle } from "@loft/ui/dialog";
+import { DialogPresence, Modal } from "@loft/ui/dialogs";
+import { Empty, Failed, Note, Problem } from "@loft/ui/notes";
 import { ListFilter } from "@loft/ui/settingsLayout";
 import { SettingsOutline } from "@loft/ui/SettingsOutline";
 import { cn } from "@loft/ui/utils";
 import * as SearchWords from "@loft/utils/SearchWords";
-import { ArrowLeftIcon, ChevronRightIcon, PlusIcon, EllipsisIcon, LinkIcon, UserRoundXIcon } from "lucide-react";
+import * as Equal from "effect/Equal";
+import { ChevronRightIcon, PlusIcon, EllipsisIcon, LinkIcon, UserRoundXIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -18,12 +21,12 @@ import type { Names } from "../client/ruleWords.ts";
 import { aboutName, saysInWords, settledInWords } from "../client/ruleWords.ts";
 import type { ShownConnection } from "../contract/Chat.ts";
 import type { ChatAction } from "../contract/ChatServices.ts";
-import { settle, keyOf, type About } from "../rules.ts";
+import { settle, keyOf, type About, type Rule } from "../rules.ts";
 import { LINK, useConnectionsOf, useDetailOf } from "./ChatsKnown.tsx";
 import type { OfServiceProps } from "./ChatsKnown.tsx";
 import { LinkAccount } from "./LinkAccount.tsx";
 import { NewGroups } from "./NewGroups.tsx";
-import { ALWAYS_THERE, EVERY, saidOf, Outcome, RuleCard, writingOf } from "./ruleEditor.tsx";
+import { ALWAYS_THERE, EVERY, saidOf, Outcome, RuleFields, writingOf } from "./ruleEditor.tsx";
 
 export function BotStudio({ service, look, itemKey }: OfServiceProps & { readonly itemKey: string }) {
   const { connections, error } = useConnectionsOf(service);
@@ -159,40 +162,13 @@ function RulesForBot({
   const { data, error } = useRules(id);
   const [tab, setTab] = useState(0);
   const panel = useId();
-  const start = useRef<HTMLDivElement>(null);
   const save = useSaveRule(id);
-  const focusStart = () => {
-    start.current?.focus({ preventScroll: true });
-    start.current?.scrollIntoView({ block: "start" });
-  };
-  const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<"rules" | "add" | "all">("rules");
-  const [page, setPage] = useState(0);
-  const [editing, setEditing] = useState<About>();
-  const showRules = (focus = true) => {
+  const [dialog, setDialog] = useState<"add" | "all" | Rule>();
+  const editing = typeof dialog === "object" ? dialog : undefined;
+  const close = () => {
     save.reset();
-    if (focus) {
-      focusStart();
-    }
-    setEditing(undefined);
-    setMode("rules");
-    setQuery("");
-    setPage(0);
+    setDialog(undefined);
   };
-  const back = (
-    <Button
-      disabled={save.isPending}
-      className="justify-self-start"
-      variant="ghost"
-      size="sm"
-      onClick={() => {
-        showRules();
-      }}
-    >
-      <ArrowLeftIcon />
-      Back to rules
-    </Button>
-  );
 
   const projects = useProjects();
   const threads = useThreads();
@@ -201,7 +177,7 @@ function RulesForBot({
     project: (project) => projects.find((one) => one.id === project)?.name ?? "Deleted project",
     thread: (thread) => threads.find((one) => one.id === thread)?.title ?? "gone",
   };
-  useBringThreads(editing === undefined && tab !== 2 ? [] : (data?.threads ?? []).map(({ threadId }) => threadId));
+  useBringThreads(editing === undefined ? [] : (data?.threads ?? []).map(({ threadId }) => threadId));
   const { rules = [], known = [] } = data ?? {};
   const named = new Map(known.map((one) => [keyOf(one.about), one]));
   const nameOf = (about: About) => named.get(keyOf(about))?.name;
@@ -225,32 +201,26 @@ function RulesForBot({
   const entries = directory.filter(({ _tag }) => _tag === subject);
   const exceptions = abouts.filter((about) => about._tag === subject && stored.has(keyOf(about)));
   const candidates = entries.filter((about) => !stored.has(keyOf(about)));
-  const words = SearchWords.of(query);
-  const items = (mode === "rules" ? exceptions : mode === "add" ? candidates : entries).filter((about) =>
-    SearchWords.areIn(titleOf(about), words),
-  );
-  const size = 20;
-  const pages = Math.ceil(items.length / size);
-  const current = Math.max(0, Math.min(page, pages - 1));
-  const selected = tab === 2 ? EVERY : editing !== undefined && available(editing) ? editing : undefined;
   const browse = tab === 0 ? "All known chats" : "All known people";
-  const visible = items.slice(current * size, (current + 1) * size);
-  const shown = new Set([...defaults, ...visible].map(keyOf));
+  const searchLabel = tab === 0 ? "Find a chat" : "Find a person";
+  const preview =
+    editing === undefined ? rules : [editing, ...rules.filter((rule) => !Equal.equals(rule.about, editing.about))];
   const isAsked = useBringThreads(
-    rules
-      .filter(({ about }) => selected !== undefined || shown.has(keyOf(about)))
-      .flatMap(({ says: { goesTo, writesFirst } }) =>
-        [goesTo, writesFirst].map((one) =>
-          typeof one === "object" && one?._tag === "Thread" ? one.threadId : undefined,
+    editing === undefined
+      ? []
+      : rules.flatMap(({ says: { goesTo, writesFirst } }) =>
+          [goesTo, writesFirst].map((one) =>
+            typeof one === "object" && one?._tag === "Thread" ? one.threadId : undefined,
+          ),
         ),
-      ),
   );
+
   const rows = (list: ReadonlyArray<About>) => (
     <div className="divide-y divide-border/60 rounded-xl border border-border/60 bg-card empty:hidden">
       {list.map((about) => {
         const key = keyOf(about);
         const says =
-          about._tag === "Kind" || about._tag === "Direct"
+          about._tag === "Kind" || about._tag === "Direct" || about._tag === "Everywhere"
             ? saidOf(rules, about, hasGroups)
             : (stored.get(key)?.says ?? {});
         const kind = about._tag === "Person" && about.userId !== owner?.userId ? named.get(key)?.kind : "member";
@@ -263,15 +233,17 @@ function RulesForBot({
           result === undefined
             ? "Unknown level"
             : `${person ? "Direct chats" : "Members"}: ${settledInWords(result, "may", names)}${keyOf(result.may.from) === key ? "" : ` · ${titleOf(result.may.from)}`}`;
-        const summary = isAsked ? undefined : saysInWords(says, names);
+        const summary = saysInWords(says, {
+          ...names,
+          thread: (thread) => threads.find((one) => one.id === thread)?.title ?? "Chosen thread",
+        });
         return (
           <button
             type="button"
             key={key}
             className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-muted"
             onClick={() => {
-              focusStart();
-              setEditing(about);
+              setDialog({ about, says: stored.get(key)?.says ?? {} });
             }}
           >
             <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
@@ -298,7 +270,6 @@ function RulesForBot({
               key={label}
               type="button"
               role="tab"
-              disabled={save.isPending}
               aria-selected={tab === index}
               aria-controls={panel}
               id={`${panel}-${index}`}
@@ -322,7 +293,6 @@ function RulesForBot({
               }}
               onClick={() => {
                 setTab(index);
-                showRules(false);
               }}
             >
               {label}
@@ -330,128 +300,192 @@ function RulesForBot({
           );
         })}
       </div>
-      <div
-        role="tabpanel"
-        tabIndex={-1}
-        ref={start}
-        id={panel}
-        aria-labelledby={`${panel}-${tab}`}
-        className="grid min-w-0 grid-cols-1 gap-4 outline-none"
-      >
+      <div role="tabpanel" id={panel} aria-labelledby={`${panel}-${tab}`} className="grid min-w-0 grid-cols-1 gap-4">
         {tab === 2 && setup}
         <Failed error={error} />
-        {data === undefined || (selected !== undefined && isAsked) ? (
+        {data === undefined ? (
           error === null && <SettingsOutline />
-        ) : selected !== undefined ? (
-          <>
-            {tab !== 2 && back}
-            <RuleCard
-              key={keyOf(selected)}
-              title={titleOf(selected)}
-              about={selected}
-              save={save}
-              hasGroups={hasGroups}
-              zoneId={zoneId}
-              rules={rules}
-              names={names}
-              used={data.threads}
-            />
-            <Outcome
-              key={`preview ${keyOf(selected)}`}
-              selected={selected}
-              abouts={abouts}
-              known={known}
-              rules={rules}
-              nameOf={nameOf}
-              names={names}
-              hasGroups={hasGroups}
-              owner={owner}
-            />
-          </>
+        ) : tab === 2 ? (
+          rows([EVERY])
         ) : (
           <>
-            {mode === "rules" ? (
-              <>
-                <div className="grid gap-2 text-sm">
-                  <h3 className="font-medium">Default rules</h3>
-                  {rows(defaults)}
-                </div>
-                <div className="flex items-center justify-between gap-2 text-sm">
-                  <h3 className="font-medium">Exceptions ({exceptions.length})</h3>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={candidates.length === 0}
-                    onClick={() => {
-                      showRules();
-                      setMode("add");
-                    }}
-                  >
-                    <PlusIcon />
-                    Add rule
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                {back}
-                <h3 className="font-medium">{mode === "add" ? "Add rule" : browse}</h3>
-              </div>
-            )}
-            {(mode !== "rules" || exceptions.length > size || query.length > 0) && (
-              <ListFilter
-                label={tab === 0 ? "Find a chat" : "Find a person"}
-                value={query}
-                onChange={(value) => {
-                  setQuery(value);
-                  setPage(0);
-                }}
-              />
-            )}
-            {items.length === 0 && (mode !== "rules" || query.length > 0) && <Empty>No results</Empty>}
-            {rows(visible)}
-            {pages > 1 && (
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={current === 0}
-                  onClick={() => {
-                    focusStart();
-                    setPage(current - 1);
-                  }}
-                >
-                  Previous
-                </Button>
-                {current + 1} of {pages}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={current + 1 === pages}
-                  onClick={() => {
-                    focusStart();
-                    setPage(current + 1);
-                  }}
-                >
-                  Next
-                </Button>
-              </div>
-            )}
-            {mode === "rules" && (
+            <div className="grid gap-2 text-sm">
+              <h3 className="font-medium">Default rules</h3>
+              {rows(defaults)}
+            </div>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <h3 className="font-medium">Exceptions ({exceptions.length})</h3>
               <Button
                 variant="outline"
-                className="justify-between"
+                size="sm"
+                disabled={candidates.length === 0}
                 onClick={() => {
-                  showRules();
-                  setMode("all");
+                  setDialog("add");
                 }}
               >
-                {browse} ({entries.length})<ChevronRightIcon />
+                <PlusIcon />
+                Add rule
               </Button>
-            )}
+            </div>
+            <RuleList key={tab} entries={exceptions} label={searchLabel} titleOf={titleOf} rows={rows} />
+            <Button
+              variant="outline"
+              className="justify-between"
+              onClick={() => {
+                setDialog("all");
+              }}
+            >
+              {browse} ({entries.length})<ChevronRightIcon />
+            </Button>
           </>
         )}
       </div>
+      <DialogPresence>
+        {dialog !== undefined && data !== undefined && (editing === undefined || available(editing.about)) ? (
+          <Modal
+            className="sm:max-w-2xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:h-(--phone-height,100dvh) max-sm:pt-(--safe-top,0px)"
+            onClose={() => {
+              if (!save.isPending) {
+                close();
+              }
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {editing !== undefined ? titleOf(editing.about) : dialog === "add" ? "Add rule" : browse}
+              </DialogTitle>
+            </DialogHeader>
+            <DialogPanel key={editing === undefined ? "picker" : "editor"} className="grid grid-cols-1 gap-4 space-y-0">
+              {editing === undefined ? (
+                <RuleList
+                  entries={dialog === "add" ? candidates : entries}
+                  label={searchLabel}
+                  titleOf={titleOf}
+                  rows={rows}
+                  searchable
+                />
+              ) : isAsked ? (
+                <SettingsOutline />
+              ) : (
+                <>
+                  <fieldset disabled={save.isPending} className="contents">
+                    <RuleFields
+                      title={titleOf(editing.about)}
+                      about={editing.about}
+                      onChange={(says) => {
+                        setDialog({ ...editing, says });
+                      }}
+                      hasGroups={hasGroups}
+                      zoneId={zoneId}
+                      rules={preview}
+                      names={names}
+                      used={data.threads}
+                    />
+                  </fieldset>
+                  <Outcome
+                    selected={editing.about}
+                    abouts={abouts}
+                    known={known}
+                    rules={preview}
+                    nameOf={nameOf}
+                    names={names}
+                    hasGroups={hasGroups}
+                    owner={owner}
+                  />
+                  <Problem error={save.error} />
+                </>
+              )}
+            </DialogPanel>
+            <DialogFooter className="mt-auto max-sm:flex-row max-sm:justify-end">
+              <Button variant="outline" disabled={save.isPending} onClick={close}>
+                Cancel
+              </Button>
+              {editing !== undefined && (
+                <Button
+                  isBusy={save.isPending}
+                  disabled={isAsked || Equal.equals(editing.says, stored.get(keyOf(editing.about))?.says ?? {})}
+                  onClick={() => {
+                    save.mutate(editing, { failed: SHOWN_HERE, onSuccess: close });
+                  }}
+                >
+                  Save
+                </Button>
+              )}
+            </DialogFooter>
+          </Modal>
+        ) : undefined}
+      </DialogPresence>
     </>
+  );
+}
+
+const PAGE_SIZE = 20;
+
+function RuleList({
+  entries,
+  label,
+  titleOf,
+  rows,
+  searchable = false,
+}: {
+  readonly entries: ReadonlyArray<About>;
+  readonly label: string;
+  readonly titleOf: (about: About) => string;
+  readonly rows: (list: ReadonlyArray<About>) => ReactNode;
+  readonly searchable?: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const start = useRef<HTMLDivElement>(null);
+  const words = SearchWords.of(query);
+  const items = entries.filter((about) => SearchWords.areIn(titleOf(about), words));
+  const pages = Math.ceil(items.length / PAGE_SIZE);
+  const current = Math.max(0, Math.min(page, pages - 1));
+  const go = (next: number) => {
+    start.current?.focus({ preventScroll: true });
+    start.current?.scrollIntoView({ block: "start" });
+    setPage(next);
+  };
+
+  return (
+    <div ref={start} tabIndex={-1} className="grid grid-cols-1 gap-3 text-sm outline-none">
+      {(searchable || entries.length > PAGE_SIZE || query.length > 0) && (
+        <ListFilter
+          label={label}
+          value={query}
+          onChange={(value) => {
+            setQuery(value);
+            setPage(0);
+          }}
+        />
+      )}
+      {items.length === 0 && (searchable || query.length > 0) && <Empty>No results</Empty>}
+      {rows(items.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE))}
+      {pages > 1 && (
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={current === 0}
+            onClick={() => {
+              go(current - 1);
+            }}
+          >
+            Previous
+          </Button>
+          {current + 1} of {pages}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={current + 1 === pages}
+            onClick={() => {
+              go(current + 1);
+            }}
+          >
+            Next
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

@@ -97,7 +97,12 @@ const find = async (name: string, words: string) => {
   });
 };
 
-it("answers a pending group and edits just that chat inline", async () => {
+const close = async (label: string) => {
+  await app.press(label);
+  await app.until("the dialog to close", () => !app.asksSomething());
+};
+
+it("answers a pending group and saves the chat rule only on request", async () => {
   expect(app.asksSomething()).toBe(false);
   expect(oneHere("nav[aria-label=Pages] a[href*=connections]")?.textContent).toContain("Needs your attention");
   await app.sees("Family");
@@ -108,13 +113,17 @@ it("answers a pending group and edits just that chat inline", async () => {
   expect(testers()?.listensTo).toBe("everybody");
   expect(oneHere("nav[aria-label=Pages] a[href*=connections]")?.textContent).toBe("Connections");
 
-  await app.until("the match", () => card("Family") === null);
+  await app.until("the rule dialog", app.asksSomething);
   expect(card("Testers")?.querySelector('[aria-label="Hands reports to"]')).not.toBeNull();
   await change("Testers", "Only me");
   await change("Testers", "Batched");
-  await app.until("both changes", () => testers()?.listensTo === "me" && typeof testers()?.hears === "object");
+  expect(testers()).toEqual({ listensTo: "everybody" });
   expect(card("Testers")?.textContent).toContain("Every 10 minutes");
+  await close("Save");
+  expect(testers()).toEqual({ listensTo: "me", hears: { _tag: "Bundled", minutes: 10 } });
+  await app.touch("Testers");
   await change("Testers", "Default");
+  await close("Save");
   await app.until("only the group access rule", () => testers()?.hears === undefined);
   expect(testers()).toEqual({ listensTo: "me" });
 });
@@ -122,13 +131,16 @@ it("answers a pending group and edits just that chat inline", async () => {
 const reads = () => allHere("dt").find((one) => one.textContent === "Reads")?.nextElementSibling?.textContent;
 it("distinguishes direct chat defaults from the general rule", async () => {
   await app.press("Defaults & setup");
+  await app.touch("Everywhere");
   await change("Everywhere", "Nothing");
+  await close("Save");
   await app.press("Chats & channels");
   await app.touch("Direct chats");
   await change("Direct chats", "Mentions");
   await app.until("the override", () => reads() === "Mentions Direct chats");
   await change("Direct chats", "Default");
   await app.until("the direct chat default", () => reads() === "Everything, right away Direct chats");
+  await close("Cancel");
   expect(rules.find(({ about }) => about._tag === "Everywhere")?.says.hears).toBe("nothing");
 });
 
@@ -166,6 +178,8 @@ it("says that a rule for a person splits no chat that has one thread", async () 
   await choose("Where", "Family");
   await app.until("the one of the group", () => goesToNow() !== chosenThread);
   expect([chosenThread, goesToNow()]).toEqual(["Thread “Weather” Testers", "One thread for this chat Everywhere"]);
+  await close("Cancel");
+  expect(rules[1]?.says.may).toBeUndefined();
 });
 
 const groups = () => allHere('[aria-label="Threads and projects"] [role=group]');
@@ -189,37 +203,43 @@ it("chooses a thread by its name, those of the chat first, with the project besi
   await find("Find a thread", "tide");
   await app.until("the one", () => groups().length === 1);
   oneHere('[aria-label="Threads and projects"] [role=option]')?.click();
-  await app.until("it to be saved", () => JSON.stringify(rules).includes("Tide tables"));
+
   await app.until("it to be shown", () => oneHere('[aria-label="Thread: Tide tables"]') !== null);
+  await close("Save");
+  expect(JSON.stringify(rules)).toContain("Tide tables");
 });
 
 it("pages the directory and opens just one editor, even beyond the first thousand people", async () => {
   await app.press("People & access");
   expect(app.buttonsSaying("Visitor ")).toHaveLength(0);
   await app.touch("All known people");
-  expect(app.buttonsSaying("Visitor ")).toHaveLength(20);
+  await app.until("the directory", app.asksSomething);
+  expect(allHere("[role=dialog] button").filter((one) => one.textContent.includes("Visitor "))).toHaveLength(20);
   await app.press("Next");
-  expect.soft(document.activeElement?.getAttribute("role")).toBe("tabpanel");
-  expect(app.buttonsSaying("Visitor 0")).toHaveLength(0);
+  expect(document.activeElement?.closest("[role=dialog]")).not.toBeNull();
+  expect(allHere("[role=dialog] button").filter((one) => one.textContent.includes("Visitor 0"))).toHaveLength(0);
   await find("Find a person", "visitor 1247");
   await app.touch("Visitor 1247");
   expect(allHere('[aria-label="Permission level"]')).toHaveLength(1);
   expect(allHere("dd")[0]?.textContent).toBe("Nothing Guests");
-  await app.press("Chats & channels");
-  await app.press("People & access");
+  await change("Visitor 1247", "Mentions");
+  await close("Cancel");
+  expect(app.buttonsSaying("Visitor ")).toHaveLength(0);
   await app.press("Add rule");
   await find("Find a person", "visitor 1247");
   await app.touch("Visitor 1247");
   app.server.withhold("chat/saveRule");
   await change("Visitor 1247", "Mentions");
-  expect.soft((await app.button("Back to rules")).matches(":disabled")).toBe(true);
+  await app.press("Save");
+  await app.until("saving", () => oneHere("[role=dialog] button:disabled") !== null);
   app.server.giveNow("chat/saveRule");
-  await app.press("Back to rules");
+  await app.until("saved", () => !app.asksSomething());
   await app.touch("Visitor 1247");
   await change("Visitor 1247", "Default");
-  await app.press("Back to rules");
-  await app.until("the last override gone", () => app.buttonsSaying("Visitor ").length === 0);
+  await close("Save");
+  expect(app.buttonsSaying("Visitor ")).toHaveLength(0);
   await app.press("Add rule");
   await find("Find a person", "per");
-  expect(app.buttonsSaying("Visitor ")).toHaveLength(0);
+  await app.sees("No results");
+  await close("Cancel");
 });
