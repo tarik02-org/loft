@@ -21,15 +21,10 @@ import { call, linesIn, make, untilMade } from "./support/plain.ts";
 import { asked } from "./support/kits/memoryKit.ts";
 import { accessWith, PROGRAMS, programsOver, reaching, tellAs, wake, write } from "./support/kits/outsideAccess.ts";
 import { sessionOf, written } from "./support/kits/writtenThreads.ts";
-import { linkTo } from "./support/threads.ts";
+import { childrenOf, itemsOf, linkTo, startedBy } from "./support/threads.ts";
 
 const EVERYWHERE = [{ level: PROGRAMS, reach: { _tag: "Everywhere" } }] as const;
-const lastOf = (id: Thread.ThreadId) =>
-  Effect.map(
-    Effect.flatMap(Threads, ({ itemsAfter }) => itemsAfter(id, 0)),
-    (items) => items.at(-1)?.position ?? 0,
-  );
-const startedBy = (id: Thread.ThreadId) => Effect.flatMap(Threads, ({ startedBy: of }) => of(id));
+const lastOf = (id: Thread.ThreadId) => Effect.map(itemsOf(id), (items) => items.at(-1)?.position ?? 0);
 const atRest = (id: Thread.ThreadId) =>
   Effect.flatMap(Threads, ({ get }) => get(id)).pipe(
     waitUntil(`thread ${id} at rest`, ({ state }) => state !== "running"),
@@ -195,7 +190,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         );
         const position = yield* lastOf(other.id);
         yield* tellAs(who, id, call("tell_thread", { thread: linkTo(other.id), message: "Look", wait: false }));
-        const [child] = yield* threads.children(id);
+        const [child] = yield* childrenOf(id);
         const [one] = yield* startedBy(id).pipe(waitUntil("a thread it started", (all) => all.length > 0));
         // It was at rest before it was told, too.
         yield* settled(other.id, position);

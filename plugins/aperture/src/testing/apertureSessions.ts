@@ -63,8 +63,6 @@ export const makeSessions = (workshop: Workshop) => {
   const now = {
     /** What new sessions begin with. */
     tabs: SHOP,
-    /** Whether a tab takes its size as it opens, or only afterwards. */
-    sizesAtOnce: false,
     /** What comes before a tab is open. */
     opening: Effect.void,
     /** What code answers that runs in a page; nothing for what is only noted. */
@@ -99,10 +97,7 @@ export const makeSessions = (workshop: Workshop) => {
   };
 
   /** Its tool for tabs, as far as Loft uses that. */
-  const changeTabs = Effect.fnUntraced(function* (
-    session: FakeSession,
-    { action, tab, url, width }: Record<string, unknown>,
-  ) {
+  const changeTabs = Effect.fnUntraced(function* (session: FakeSession, { action, tab, url }: Record<string, unknown>) {
     listed.set(session, new Set(session.tabs.map((one) => one.tab)));
     if (action === "list") {
       return JsonText.of(session.tabs);
@@ -120,7 +115,7 @@ export const makeSessions = (workshop: Workshop) => {
     session.tabs = [...session.tabs, made];
     listed.set(session, new Set(session.tabs.map((one) => one.tab)));
     const viewport = { width: 1280, height: 720, scale: 1 };
-    return JsonText.of([{ ...made, viewport, own_size: now.sizesAtOnce && width !== undefined }]);
+    return JsonText.of([{ ...made, viewport }]);
   });
   const mcpOf = (session: FakeSession): Pick<ReturnType<typeof legacy>, "serve"> => {
     const mcp =

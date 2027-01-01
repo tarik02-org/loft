@@ -68,7 +68,7 @@ it("keeps those of a project apart, and says which others hold there", async () 
   window.history.pushState(
     null,
     "",
-    `/projects/${encodeURIComponent(PROJECT)}/about?view=settings&row=part:approverInstructions`,
+    `/projects/${encodeURIComponent(PROJECT)}?projectSettings=${encodeURIComponent(PROJECT)}&row=part:approverInstructions`,
   );
   await app.until("the field of the project", () => field()?.value === "");
   expect(part()?.textContent).toContain("Count before those from Everywhere.");

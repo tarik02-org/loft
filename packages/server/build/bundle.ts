@@ -179,14 +179,20 @@ const bundle = Effect.gen(function* () {
     }
   }
   yield* take(path.join(server, "../.."), ["LICENSE"], "");
+
   // The binaries have it in them, and the image is made on it.
+  const license = path.join(yield* fs.realPath(process.execPath), "../../LICENSE");
+  const termsOfNode = yield* Effect.catchReason(fs.readFileString(license), "PlatformError", "NotFound", () =>
+    Effect.succeed(`https://github.com/nodejs/node/blob/v${process.versions.node}/LICENSE`),
+  );
   const node: Noted = {
     name: "Node.js",
     version: process.versions.node,
     license: "MIT",
     about: "https://nodejs.org",
-    texts: [yield* fs.readFileString(path.join(yield* fs.realPath(process.execPath), "../../LICENSE"))],
+    texts: [termsOfNode],
   };
+
   const noted = yield* Effect.forEach(NOTED, (name) => {
     const file = path.join(out, name);
     return Effect.tap(read(file), fs.remove(file));

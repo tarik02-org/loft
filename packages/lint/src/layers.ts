@@ -9,7 +9,7 @@ import { fileOf, isForTests, onImports, targetOf } from "./imports.ts";
 type Layers = ReadonlyArray<ReadonlyArray<string>>;
 
 const SERVER: Layers = [
-  ["site"],
+  ["registry", "site"],
   ["catalog", "changes", "history", "secrets", "themes"],
   ["auth", "database", "drafts", "projections", "projects", "scripts", "search", "telemetry", "views"],
   ["credentials", "equipment", "references", "rpc"],
@@ -41,16 +41,16 @@ const SERVER: Layers = [
 ];
 /** All that is drawn is in `components`, so nothing else goes by how something looks. */
 const WEB: Layers = [
-  ["commands", "files", "host", "telemetry"],
+  ["commands", "host", "telemetry"],
   ["connection"],
   ["plugins"],
   ["queries"],
-  ["appearance", "dock", "message", "start", "views"],
+  ["appearance", "dock", "message", "start"],
   ["components"],
 ];
 const CLIENT: Layers = [
   ["appearance", "commands", "tabs", "telemetry", "unsaved"],
-  ["changes", "connection", "models"],
+  ["connection", "models"],
   ["equipment", "plugins", "settings", "timeline", "waking"],
   ["context", "projects", "requests"],
   ["programs", "queries", "search"],

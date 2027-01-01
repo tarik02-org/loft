@@ -1,3 +1,4 @@
+import type { ToolFacts } from "@loft/domain/ToolFacts";
 import { ToolFailure } from "@loft/engine/Tool";
 import type { ToolCall, Valued } from "@loft/engine/Tool";
 import * as PlainText from "@loft/utils/PlainText";
@@ -14,7 +15,7 @@ export const CommandEnd = Schema.Struct({
     Schema.String.annotate({ description: "What else there is to know, such as that nothing it wrote is kept" }),
   ),
 });
-export type CommandEnd = typeof CommandEnd.Type;
+export type CommandEnd = typeof CommandEnd.Type & Pick<ToolFacts, "sgr">;
 
 const partsOf = ({ output, exitCode, note }: CommandEnd) => {
   const printed = PlainText.isGarbled(output) ? "What it printed is not text" : output.trimEnd();
@@ -33,11 +34,12 @@ export const commandWords = (end: CommandEnd): string => partsOf(end).words;
  * script gets the code, since it may mean no more than that `grep` found nothing.
  */
 export const commandAnswer = (
-  end: CommandEnd,
+  { sgr, ...end }: CommandEnd,
   { inScript }: Pick<ToolCall, "inScript">,
 ): Effect.Effect<Valued<CommandEnd>, ToolFailure> => {
   const { printed, words } = partsOf(end);
-  const facts = { exitCode: end.exitCode, answer: { start: 0, end: printed.length } };
+  const styles = sgr === undefined ? {} : { sgr };
+  const facts = { ...styles, exitCode: end.exitCode, answer: { start: 0, end: printed.length } };
   return end.exitCode === 0 || inScript
     ? Effect.succeed({ value: end, text: words, ...facts })
     : Effect.fail(new ToolFailure({ message: words, ...facts }));

@@ -14,6 +14,15 @@ import { endKept } from "./endKept.ts";
 import type { Place } from "./Places.ts";
 import type { makeThreadCredentials } from "./threadCredentials.ts";
 
+/** The notice before a long answer has no style of its own. */
+function colorsOf({ sgr }: Pick<CommandEnd, "sgr">, whole: string, kept: string) {
+  if (!sgr || whole === kept) {
+    return {};
+  }
+  const prefix = kept.indexOf("\n") + 1;
+  return { sgr: sgr.map(([at, code]) => [Math.max(prefix, at - whole.length + kept.length), code] as const) };
+}
+
 /** How many commands of a thread may run at the same time. */
 const COMMANDS_AT_ONCE = 16;
 
@@ -155,11 +164,14 @@ export const makeBashTool = Effect.fn("makeBashTool")(function* ({
         ),
         Effect.catchTag("ToolFailure", (failure) =>
           Effect.flatMap(endKept(failure.message, call, keep), (message) =>
-            Effect.fail(new Tool.ToolFailure({ message, ...factsOf(failure) })),
+            Effect.fail(
+              new Tool.ToolFailure({ message, ...factsOf(failure), ...colorsOf(failure, failure.message, message) }),
+            ),
           ),
         ),
       );
-      return yield* commandAnswer({ ...end, output: yield* endKept(end.output, call, keep) }, call);
+      const output = yield* endKept(end.output, call, keep);
+      return yield* commandAnswer({ ...end, output, ...colorsOf(end, end.output, output) }, call);
     }),
   });
 });

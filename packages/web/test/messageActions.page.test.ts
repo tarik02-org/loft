@@ -1,3 +1,4 @@
+import { PHONE, sizePage } from "./page.ts";
 import { agent, oneHere, openApp, user } from "./app.ts";
 
 import type { ThreadId } from "@loft/domain/Thread";
@@ -20,7 +21,7 @@ const reference = (threadId: ThreadId, position: number) => {
   } as const;
 };
 
-const app = await openApp(["tides", "harbour"], (server) => {
+const app = await openApp(["tides", "harbour", "pier"], (server) => {
   server.answer("references.find", ({ threadId, place }) => reference(threadId, place.position));
   server.answer("references.read", ({ threadId, position }) => ({
     reference: reference(threadId, position),
@@ -55,3 +56,27 @@ for (const [thread, words] of [
     await app.press("Cancel");
   });
 }
+
+it("focuses the message during a tap on Cite on a phone and keeps focus as the menu closes", async () => {
+  sizePage(PHONE);
+  app.say("pier", "idle", [user(question), agent(answer)]);
+  await app.open("pier");
+  await app.sees(answer);
+  await app.press("More for this message");
+  const cite = await app.button("Cite");
+  cite.focus();
+  app.server.withhold("references.find");
+  const field = oneHere('main [aria-label="Message"]');
+  expect(field).toBeTruthy();
+
+  flushSync(() => {
+    cite.click();
+    expect(document.activeElement === field).toBe(true);
+  });
+
+  await app.until("the menu to close", () => oneHere('[role="menu"]') === null);
+  expect(document.activeElement === field).toBe(true);
+
+  app.server.giveNow("references.find");
+  await app.until("the comment on the answer", () => oneHere(`[aria-label="Comment on: ${answer}"]`) !== null);
+});

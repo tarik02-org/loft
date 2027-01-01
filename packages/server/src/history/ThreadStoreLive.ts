@@ -171,10 +171,8 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       sql`
         SELECT o.project_id::text AS "projectId", count(*)::integer AS count,
           ${millisOf(sql, sql`max(o.updated_at)`)} AS "lastAt",
-          (array_agg(o.id::text ORDER BY o.created_at, o.id) FILTER (WHERE o.closed_at IS NULL))[1] AS "leadsTo",
-          (array_agg(o.id::text ORDER BY o.closed_at IS NOT NULL, o.created_at, o.id) FILTER (WHERE o.title = p.name))[1]
-            AS namesake
-        FROM threads o JOIN projects p ON p.id = o.project_id WHERE o.parent_id IS NULL AND ${isThere(sql, sql`o.project_id`)}
+          (array_agg(o.id::text ORDER BY o.created_at, o.id) FILTER (WHERE o.closed_at IS NULL))[1] AS "leadsTo"
+        FROM threads o WHERE o.parent_id IS NULL AND ${isThere(sql, sql`o.project_id`)}
         GROUP BY o.project_id HAVING bool_or(o.id NOT IN (${atHand(since)}))
       `.pipe(asOlder),
     ofProject: (id) =>

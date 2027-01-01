@@ -13,12 +13,13 @@ import { Threads } from "../src/threads/Threads.ts";
 import { environment, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart, runOutside, stopServer } from "./support/loft/loftTest.ts";
 import { linesIn, texts } from "./support/plain.ts";
+import { itemsOf } from "./support/threads.ts";
 
 /** The server that had a thread, and is gone without a word. */
 const KILLED = "0b7a1f0e-52a1-4a55-9d0a-6f4e3b1c2d09";
 
 const lastPosition = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  return (yield* itemsOf(id)).at(-1)?.position ?? 0;
 });
 
 /** Stops the agent of a thread while a command runs, and what comes while it does. */

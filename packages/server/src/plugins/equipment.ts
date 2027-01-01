@@ -19,7 +19,7 @@ import { Instances } from "../equipment/Instances.ts";
 import { TurnedOff } from "../equipment/TurnedOff.ts";
 import { Projects } from "../projects/Projects.ts";
 import type { Whose } from "../projects/Projects.ts";
-import { putWhileOpen } from "./putWhileOpen.ts";
+import { putWhileOpen } from "../registry/ScopedRegistry.ts";
 
 /** What of plugins threads can work with, and what of it they have. */
 export const makePluginEquipment = Effect.fn("makePluginEquipment")(function* () {

@@ -75,7 +75,7 @@ const PLUGINS = [tellerPlugin, simplePlugin, kettlePlugin];
 
 const SIMPLE = { model: ModelId.make("simple/echo"), engine: EngineId.make("simple") };
 const begin = Effect.fnUntraced(function* (model: { model: ModelId; engine?: EngineId }, text = "hello") {
-  const created = yield* (yield* Threads).start({
+  const created = yield* (yield* Threads).start("user", {
     place: { parentId: null, environmentIds: [] },
     effort: null,
     title: "made here",

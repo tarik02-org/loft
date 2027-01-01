@@ -1,9 +1,11 @@
 import { expect, layer } from "@effect/vitest";
 import type { ProjectId } from "@loft/domain/Project";
 import type { ThreadId } from "@loft/domain/Thread";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 
 import type { Glance, LinkId } from "../src/Link.ts";
 import type { AccountId, ItemRef } from "../src/contract/Forge.ts";
@@ -152,7 +154,7 @@ export const linkStoreContract = <E>(where: Layer.Layer<LinkStore | LinkGround, 
           const isKnown = yield* store.isKnown(thread.projectId, ref);
           yield* store.add(thread.id, ref, "branch");
           const byBranch = yield* store.list({ threadId: thread.id });
-          yield* store.add(thread.id, { ...ref, accountId: other }, "person");
+          yield* store.add(thread.id, { ...ref, accountId: other, repository: "Acme/App" }, "person");
           const byPerson = yield* store.list({ threadId: thread.id });
           expect({ isKnown, byBranch }).toEqual({ isKnown: true, byBranch: [] });
           expect(byPerson).toMatchObject([{ id, isWatched: false, ref: { ...ref, accountId: other } }]);
@@ -194,12 +196,16 @@ export const linkStoreContract = <E>(where: Layer.Layer<LinkStore | LinkGround, 
       }),
     );
 
-    it.effect("waits for one until it is over, and since when it was first said", () =>
+    it.effect("counts a renewed watch from the new task until the pull request is over", () =>
       Effect.gen(function* () {
         const { store, thread, ref, id, now } = yield* linked();
         const watched = store.watched([thread.id]);
         yield* store.watch(id, true, "Merge it");
         const first = yield* watched;
+
+        yield* TestClock.adjust("1 minute");
+        const askedAt = yield* Clock.currentTimeMillis;
+
         yield* store.watch(id, true, "Go on");
         const second = yield* watched;
         const { note } = yield* now;
@@ -215,7 +221,7 @@ export const linkStoreContract = <E>(where: Layer.Layer<LinkStore | LinkGround, 
         const ended = [yield* watched, (yield* now).isWatched];
         yield* store.watch(id, true, "Again");
         expect(first).toMatchObject([{ id, threadId: thread.id, ref }]);
-        expect(second).toEqual(first);
+        expect(second).toMatchObject([{ id, threadId: thread.id, ref, since: askedAt }]);
         expect({ note, ofAll, ended }).toEqual({ note: "Go on", ofAll: true, ended: [[], false] });
         expect(yield* watched).toEqual([]);
       }),

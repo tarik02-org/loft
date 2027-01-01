@@ -352,11 +352,56 @@ const Unread = Effect.gen(function* () {
   `;
 });
 
+// Keep writing forwards for the previous server. Its inserts must fill the same rows as ours.
+const Forwards = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE plugin_chat.reply_forwards (
+      reply_id uuid REFERENCES plugin_chat.replies ON DELETE CASCADE,
+      nth bigint,
+      mark_id bigint NOT NULL REFERENCES plugin_chat.marks ON DELETE CASCADE,
+      PRIMARY KEY (reply_id, nth)
+    )
+  `;
+  yield* sql`CREATE INDEX forwards_by_mark ON plugin_chat.reply_forwards (mark_id)`;
+  yield* sql`
+    CREATE FUNCTION plugin_chat.keep_forwards() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      INSERT INTO plugin_chat.reply_forwards (reply_id, nth, mark_id)
+      SELECT NEW.id, nth, id::bigint FROM jsonb_array_elements_text(NEW.forwards) WITH ORDINALITY AS f(id, nth);
+      RETURN NEW;
+    END $$
+  `;
+  yield* sql`
+    CREATE TRIGGER keep_forwards AFTER INSERT ON plugin_chat.replies FOR EACH ROW
+    WHEN (NEW.forwards IS NOT NULL) EXECUTE FUNCTION plugin_chat.keep_forwards()
+  `;
+  yield* sql`
+    DO $$
+    DECLARE missing text;
+    BEGIN
+      WITH forwarded AS (
+        SELECT r.id AS reply_id, f.nth, f.id, m.id AS mark_id
+        FROM plugin_chat.replies r CROSS JOIN jsonb_array_elements_text(r.forwards) WITH ORDINALITY AS f(id, nth)
+          LEFT JOIN plugin_chat.marks m ON m.id = f.id::bigint
+      ), kept AS (
+        INSERT INTO plugin_chat.reply_forwards (reply_id, nth, mark_id)
+        SELECT reply_id, nth, mark_id FROM forwarded WHERE mark_id IS NOT NULL
+      )
+      SELECT string_agg(DISTINCT id, ', ') INTO missing FROM forwarded WHERE mark_id IS NULL;
+      IF missing IS NOT NULL THEN
+        RAISE WARNING 'Forwarded chat marks already gone: %', missing;
+      END IF;
+    END $$
+  `;
+});
+
 export const migrations = {
   "0001_Tables": Tables,
   "0002_Reports": Reports,
   "0003_Lines": Lines,
   "0004_Unread": Unread,
+  "0005_Forwards": Forwards,
 };
 
 export const topics = {

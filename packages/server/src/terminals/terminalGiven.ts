@@ -242,7 +242,7 @@ export const makeTerminalGiven = Effect.fn("makeTerminalGiven")(function* () {
       }
       const folder = gpgFolder(given);
 
-      const { keys: before, signers } = given;
+      const { signers } = given;
       /** Takes away what was made for it, once it has ended. */
       const clearing = (sockets: ReadonlyArray<string>) =>
         Effect.andThen(
@@ -282,17 +282,13 @@ export const makeTerminalGiven = Effect.fn("makeTerminalGiven")(function* () {
           ),
         };
       };
-      if (before.length === 0 && signers.length === 0) {
+      if (signers.length === 0) {
         return { env: prepared(), clear: clearing(sockets) };
       }
-      const keys: ReadonlyArray<OfferedKey> = [
-        ...before.map((key) => ({ name: "", key })),
-        ...signers.map(({ ref, key }) => ({ name: ref, key })),
-      ];
+      const keys: ReadonlyArray<OfferedKey> = signers.map(({ ref, key }) => ({ name: ref, key }));
       const maySign: MaySign = Effect.fnUntraced(function* (name, signing) {
         const signer = signers.find(({ ref }) => ref === name);
-        // It was let sign anything as it began.
-        return signer === undefined || (yield* asks(signer.ref, signing));
+        return signer !== undefined && (yield* asks(signer.ref, signing));
       });
       const socket = given.socket ?? (yield* forwarding.makeSocket(environment));
       if (given.socket === null) {

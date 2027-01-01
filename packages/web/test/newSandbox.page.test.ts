@@ -69,6 +69,7 @@ beforeAll(async () => {
       const machine: Machine = {
         environmentId: id,
         spec,
+        fromTemplate: spec,
         projectId,
         kept: projectId === null,
         state: "requested",

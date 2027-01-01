@@ -1,9 +1,11 @@
+import type { ToolFacts } from "@loft/domain/ToolFacts";
 import * as Equal from "effect/Equal";
 import { createContext, useContext, useMemo, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import { fileNamed, piecesOf } from "@loft/utils/fileNames";
 import type { NamedFile } from "@loft/utils/fileNames";
+import { coloredPieces } from "#/text/ansi.tsx";
 import { OPENS } from "#/text/opens.ts";
 import { TextPlaceContext } from "#/text/textPlace.ts";
 import { Tip } from "#/base/Tip.tsx";
@@ -102,21 +104,27 @@ export function NamedInText({ text }: { readonly text: string }) {
 const LONGEST = 200_000;
 
 /** What a program has printed, in which files are named. `at` and `from` say where it ran. */
-export function PrintedText({ text, at, from }: { readonly text: string } & Pick<NamedFile, "at" | "from">) {
+export function PrintedText({
+  text,
+  at,
+  from,
+  sgr,
+}: { readonly text: string; readonly sgr?: ToolFacts["sgr"] } & Pick<NamedFile, "at" | "from">) {
   const pieces = useMemo(() => (text.length > LONGEST ? undefined : piecesOf(text)), [text]);
+  const draw = sgr === undefined ? (words: string) => words : coloredPieces(sgr);
   return (
     pieces?.map(({ start, text: words, file }) =>
       file === undefined ? (
-        words
+        draw(words, start)
       ) : (
         <FileName
           key={start}
           isGuess
           file={{ ...file, ...(at === undefined ? {} : { at }), ...(from === undefined ? {} : { from }) }}
         >
-          {words}
+          {draw(words, start)}
         </FileName>
       ),
-    ) ?? text
+    ) ?? draw(text, 0)
   );
 }

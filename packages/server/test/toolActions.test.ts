@@ -17,7 +17,6 @@ import { expect, layer } from "@effect/vitest";
 import { Requests } from "../src/access/Requests.ts";
 import { SentCalls } from "../src/mcp/SentCalls.ts";
 import { Plugins } from "../src/plugins/Plugins.ts";
-import { Threads } from "../src/threads/Threads.ts";
 import { quiet, say, settled, start, thread } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
@@ -25,6 +24,7 @@ import { asked } from "./support/kits/memoryKit.ts";
 import { reaching, write } from "./support/kits/outsideAccess.ts";
 import { borrowingPlugin, readPlugin, shelfPlugin } from "./support/kits/pluginsForTests.ts";
 import { everywhereSays, ofTool } from "./support/policies.ts";
+import { itemsOf, lastPosition } from "./support/threads.ts";
 
 /** What is in the box now. */
 let inside = "";
@@ -84,7 +84,7 @@ layer(LoftThatStops({ plugins }), { excludeTestServices: true, timeout: "1 minut
         const { id } = yield* thread();
         const plain = yield* dropped(id, "cup");
         const never = yield* dropped(id, "precious vase", "wall");
-        const position = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+        const position = yield* lastPosition(id);
         yield* start(id, drop("cup", "precious vase", "precious bowl"));
         const request = yield* asked({ id });
         yield* (yield* Requests).answer(request.id, ONCE);
@@ -189,7 +189,7 @@ layer(LoftThatStops({ plugins }), { excludeTestServices: true, timeout: "1 minut
         Effect.gen(function* () {
           yield* (yield* Requests).answer((yield* asked({ id })).id, ONCE);
           yield* quiet(id, 0);
-          return resultOf(yield* (yield* Threads).itemsAfter(id, 0))?.text;
+          return resultOf(yield* itemsOf(id))?.text;
         }),
       );
       expect(text).toBe("dropped precious vase");

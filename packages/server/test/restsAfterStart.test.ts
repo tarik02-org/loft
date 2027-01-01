@@ -29,6 +29,7 @@ import { CLAUDE, turnOnClaude } from "./support/kits/claude.ts";
 import { provide, startWith } from "./support/kits/modelKit.ts";
 import { say, settled } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart, runOutside, startAnother, stopServer } from "./support/loft/loftTest.ts";
+import { itemsOf } from "./support/threads.ts";
 
 // A thread rests for an hour, and a server not always lasts so long.
 
@@ -87,7 +88,7 @@ const restIn = (heard: ReadonlyArray<Rest>, id: ThreadId) =>
     Effect.flatMap(Effect.fromNullishOr),
   );
 const kinds = Effect.fnUntraced(function* (id: ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).map(({ content }) => content._tag);
+  return (yield* itemsOf(id)).map(({ content }) => content._tag);
 });
 
 const SIMPLE = ModelId.make("simple/echo");
@@ -273,7 +274,7 @@ layer(LoftThatStops({ plugins }), { excludeTestServices: true, timeout: "2 minut
       const id = yield* onServer(
         Effect.gen(function* () {
           yield* turnOnClaude(api.url);
-          const thread = yield* (yield* Threads).start({
+          const thread = yield* (yield* Threads).start("user", {
             place: { parentId: null, environmentIds: [] },
             ...CLAUDE,
             effort: null,

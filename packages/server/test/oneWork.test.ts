@@ -14,7 +14,7 @@ import { environment, quiet, say, thread, zone } from "./support/loft/acting.ts"
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { kettlePlugin } from "./support/kits/kettle.ts";
 import { call } from "./support/plain.ts";
-import { projectIn } from "./support/threads.ts";
+import { projectIn, startedBy } from "./support/threads.ts";
 
 // A work is the thread that a person began, and all that was started from it, wherever that is.
 
@@ -22,7 +22,7 @@ import { projectIn } from "./support/threads.ts";
 const startedFrom = Effect.fnUntraced(function* ({ id }: Pick<Thread, "id">, projectId: ProjectId) {
   const project = mentionHref({ kind: "project", id: projectId });
   yield* say(id, call("start_thread", { title: "Beside", task: "test", project, wait: false }));
-  const children = yield* (yield* Threads).startedBy(id);
+  const children = yield* startedBy(id);
   const found = yield* Effect.fromNullishOr(children.find((child) => child.projectId === projectId));
   yield* quiet(found.id, 0);
   return found;
@@ -71,9 +71,7 @@ layer(LoftTest({ plugins: [kettlePlugin] }), { excludeTestServices: true, timeou
       const [kept, away, gone] = [yield* environment(zoneId), yield* environment(zoneId), yield* environment(zoneId)];
       const one = yield* startedFrom(root, root.projectId);
       yield* say(root.id, call("start_thread", { title: "Another", task: "test", wait: false }));
-      const other = yield* Effect.fromNullishOr(
-        (yield* (yield* Threads).startedBy(root.id)).find(({ title }) => title === "Another"),
-      );
+      const other = yield* Effect.fromNullishOr((yield* startedBy(root.id)).find(({ title }) => title === "Another"));
       yield* quiet(other.id, 0);
       yield* projects.bring(root.projectId, {
         by: "person",

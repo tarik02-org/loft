@@ -1,4 +1,4 @@
-import { makeAtomically, orDieAway } from "@loft/database/Store";
+import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import * as Tool from "@loft/engine/Tool";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import { parseMentionHref, renderMention } from "@loft/domain/Mention";
@@ -10,6 +10,8 @@ import * as Schema from "effect/Schema";
 import { Access } from "../access/Access.ts";
 import type { Intended } from "../access/Access.ts";
 import { isOfOthers } from "../history/Mark.ts";
+import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
+import { ThreadStore } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
 import { makeStarting } from "../starting/starting.ts";
@@ -80,6 +82,8 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
   const readable = yield* makeReadable(projectId);
   const handing = yield* makeHandingOn({ id: threadId, projectId });
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
+  const threadStore = yield* ThreadStore;
   const { wake } = yield* ThreadWakes;
   const events = yield* ThreadEvents;
   const ceilings = yield* Ceilings;
@@ -228,7 +232,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         return yield* lowersIt(since);
       }
       const key = child ? callId : `tell:${threadId}:${callId}`;
-      const already = yield* threads.wasSent(target.id, continues ? `goOn:${key}` : key);
+      const already = yield* ask(inbox.has(target.id, continues ? `goOn:${key}` : key));
       const handed = already ? undefined : yield* handing.take({ forward, files }, asker);
       const interrupt = when === "now" && !already && now.state === "running";
       if (interrupt) {
@@ -238,7 +242,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         yield* beginOnce(callId);
         yield* stopFor(threadId, now);
         // Stop can return while the run still ends. Until then goOn would do nothing.
-        const ended = yield* untilOver(Effect.map(threads.workOf(target.id), (work) => work.isUnfinished));
+        const ended = yield* untilOver(Effect.map(ask(threadStore.workOf(target.id)), (work) => work.isUnfinished));
         if (Option.isNone(ended)) {
           return yield* Tool.failed("The thread is still stopping. Check it before trying again.");
         }
@@ -259,7 +263,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         };
       }
       const resume =
-        interrupt && !child && (yield* threads.pending(target.id)).some((one) => one.isHeld && !one.isThrottled);
+        interrupt && !child && (yield* pending(inbox, target.id)).some((one) => one.isHeld && !one.isThrottled);
       const before = interrupt ? yield* threads.get(target.id).pipe(Effect.mapError(refusedBy)) : now;
       const read = resume
         ? "The current turn was stopped for the switch."

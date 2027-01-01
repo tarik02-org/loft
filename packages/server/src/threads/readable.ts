@@ -5,6 +5,7 @@ import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { History } from "../history/History.ts";
 import { isTold } from "../history/told.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Ceilings } from "./Ceilings.ts";
@@ -38,6 +39,7 @@ export const readableFrom = (projects: Projects["Service"], projectId: ProjectId
 export const makeReadable = Effect.fn("makeReadable")(function* (projectId: ProjectId) {
   const ceilings = yield* Ceilings;
   const threads = yield* Threads;
+  const history = yield* History;
   const projects = yield* Projects;
   const readableProject = readableFrom(projects, projectId);
 
@@ -81,7 +83,9 @@ export const makeReadable = Effect.fn("makeReadable")(function* (projectId: Proj
       if (threadId === call.threadId || (yield* ceilings.of(call)) === undefined) {
         return true;
       }
-      const item = (yield* threads.itemsAround(threadId, position, 0)).find((one) => one.position === position);
+      const item = (yield* history.itemsAround(threadId, position, 0, { anyVersion: true })).find(
+        (one) => one.position === position,
+      );
       return item !== undefined && isTold(item.content, path);
     }),
     project: Effect.fnUntraced(function* (id: ProjectId, call: Asker, to: "read" | "act" = "read") {

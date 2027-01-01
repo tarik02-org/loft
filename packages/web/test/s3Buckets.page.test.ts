@@ -54,7 +54,7 @@ beforeAll(async () => {
       },
     });
   });
-  window.history.pushState(null, "", "/?settings=other");
+  window.history.pushState(null, "", "/connections?section=other");
   await app.until("the connection", () => document.body.textContent.includes("s3.example"));
 });
 beforeEach(() => {

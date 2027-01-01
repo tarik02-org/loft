@@ -42,6 +42,14 @@ const IN_PRIVATE = "all";
 /** Tools of Aperture say themselves when they give up, at the latest after ten minutes. */
 const LONGEST_CALL = Duration.toMillis("11 minutes");
 
+/** A session says in plain text why it refuses. */
+const refused = (response: HttpClientResponse.HttpClientResponse, reason: ApertureProblem["reason"]) => () =>
+  Effect.flatMap(response.text, (why) =>
+    Effect.fail(
+      new ApertureProblem({ reason, detail: `The browser answered ${response.status}: ${why.slice(0, 300)}` }),
+    ),
+  );
+
 const request = Effect.fnUntraced(function* (
   { url, token }: SessionRoutes,
   path: string,
@@ -53,18 +61,11 @@ const request = Effect.fnUntraced(function* (
       HttpClientRequest.setUrlParams(params),
     ),
   );
-  /** A session says in plain text why it refuses. */
-  const refused = (reason: ApertureProblem["reason"]) => () =>
-    Effect.flatMap(response.text, (why) =>
-      Effect.fail(
-        new ApertureProblem({ reason, detail: `The browser answered ${response.status}: ${why.slice(0, 300)}` }),
-      ),
-    );
   return yield* HttpClientResponse.matchStatus(response, {
     200: (answer) => Effect.succeed(answer),
-    403: refused("Forbidden"),
-    404: refused("Missing"),
-    orElse: refused("Unavailable"),
+    403: refused(response, "Forbidden"),
+    404: refused(response, "Missing"),
+    orElse: refused(response, "Unavailable"),
   });
 });
 
@@ -110,21 +111,23 @@ const decodeOpened = Schema.decodeUnknownEffect(
         viewport: Schema.optionalKey(
           Schema.NullOr(Schema.Struct({ width: Schema.Finite, height: Schema.Finite, scale: Schema.Finite })),
         ),
-        /** Whether it has the size that it was asked for. An Aperture from before that gives it only afterwards. */
-        own_size: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
       }),
     ),
   ),
 );
 
-/** Agents' tabs close by themselves once nobody uses them. An Aperture that does not know this closes none. */
+/** Agents' tabs close by themselves once nobody uses them. */
 export const keepOpen = Effect.fnUntraced(function* ({ url, token }: SessionRoutes, tab: number) {
-  yield* (yield* HttpClient.HttpClient).execute(
+  const response = yield* (yield* HttpClient.HttpClient).execute(
     HttpClientRequest.put(UrlPath.make`${UrlPath.raw(url)}/targets/${tab}/auto-close`).pipe(
       HttpClientRequest.bearerToken(token),
       HttpClientRequest.bodyJsonUnsafe({ after_seconds: null }),
     ),
   );
+  yield* HttpClientResponse.matchStatus(response, {
+    "2xx": () => Effect.void,
+    orElse: refused(response, "Unavailable"),
+  });
 }, answered("The browser"));
 
 export const recordingOf = (session: SessionRoutes, id: string, kind: "raw" | "edited") =>
@@ -189,7 +192,7 @@ export const runCode = (routes: SessionRoutes, input: JsonObject) => {
 
 interface OpenedAs {
   readonly keepOpen?: true;
-  /** Whoever it is for uses a phone. An Aperture that does not know this opens it as for a desktop. */
+  /** Whoever it is for uses a phone. */
   readonly phone?: boolean;
   readonly size?: TabSize | undefined;
 }
@@ -208,12 +211,13 @@ export const openTab = Effect.fnUntraced(function* (
   { size, ...options }: OpenedAs = {},
 ) {
   const { text } = yield* callTool(routes, "tabs", { action: "new", url, ...options, ...size });
-  const [{ tab, viewport, own_size: isSized }] = yield* Effect.catchTag(
+  const [{ tab, viewport }] = yield* Effect.catchTag(
     decodeOpened(text),
     "SchemaError",
     () => new ToolFailure({ message: "The browser did not say which tab it has opened" }),
   );
-  if (size !== undefined && isSized !== true) {
+  // Only a scale without width and height needs the tab's own viewport size first.
+  if (size !== undefined && (size.width === undefined || size.height === undefined)) {
     yield* sizeTab(routes, tab, { ...viewport, ...size });
   }
   return tab;

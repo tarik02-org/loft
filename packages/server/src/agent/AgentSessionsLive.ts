@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
@@ -12,6 +13,7 @@ import * as Schedule from "effect/Schedule";
 import { engineOf } from "../engines/engineOf.ts";
 import { Engines } from "../engines/Engines.ts";
 import { History } from "../history/History.ts";
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import type { Projects } from "../projects/Projects.ts";
 import { Harnesses } from "../providers/Harnesses.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -24,10 +26,12 @@ import { makeOpenBenches } from "./openBenches.ts";
 import { makeOpenSession } from "./openSession.ts";
 import { makePlanning } from "./planning.ts";
 import { makeRecording } from "./recording.ts";
+import { makeStopCounts } from "./stopCounts.ts";
 import { makeThreadBenches } from "./threadBench.ts";
 
 export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const engines = yield* Engines;
   const history = yield* History;
   const going = yield* GoingCalls;
@@ -108,14 +112,13 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
     return yield* RcMap.get(sessions, id);
   });
 
-  const stops = new Map<Thread.ThreadId, number>();
-  const stopsOf = (id: Thread.ThreadId) => stops.get(id) ?? 0;
+  const stops = yield* makeStopCounts;
   const stop = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-    stops.set(id, stopsOf(id) + 1);
+    yield* stops.stop(id);
     const stopHandingOver = stopOf(id);
     if (stopHandingOver !== undefined) {
       // No engine has the message yet. One that comes after this is not meant.
-      yield* threads.hold(id);
+      yield* ask(inbox.hold(id));
       yield* stopHandingOver;
       return true;
     }
@@ -206,7 +209,7 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
       ),
     drop: (id) => RcMap.invalidate(sessions, id),
     stop,
-    stops: stopsOf,
+    stops: stops.watch,
     takeUp: Effect.fn("AgentRunner.takeUp")(function* (id) {
       const given = yield* Deferred.make<void>();
       const { calls } = yield* openBench(id);

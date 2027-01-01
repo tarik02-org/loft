@@ -21,7 +21,7 @@ const asleep = (name: string, lastActiveAt: number, more: Partial<MachineRecord>
   name,
   zones: NO_ZONE,
   spec: { provider: KVM, image: "", cpus: 1, memoryMb: 512, setup: "", folders: ["~/work"], retention: {} },
-  fromTemplate: null,
+  fromTemplate: { provider: KVM, image: "", cpus: 1, memoryMb: 512, setup: "", folders: ["~/work"], retention: {} },
   renewing: null,
   ref: name,
   projectId: null,

@@ -15,7 +15,19 @@ import { brokenFor, shapeOf } from "./support/shape.ts";
  * What a migration took away or made stricter all the same, as `brokenFor` says it, and since which version of Loft
  * nothing reads or writes that any more. That version has to be out before the one with the migration.
  */
-const UNUSED_SINCE: Readonly<Record<string, string>> = {};
+const UNUSED_SINCE: Readonly<Record<string, string>> = {
+  "public.appearance.tool_calls is gone": "0.1.0-nightly.20261231",
+  "public.appearance.thinking is gone": "0.1.0-nightly.20261231",
+  "public.appearance.work_line is gone": "0.1.0-nightly.20261231",
+  "public.machines.from_template has to be written, and an older version does not know it": "0.1.0-nightly.20261231",
+};
+
+// The previous coding writer reuses the first spelling and still has its conflict target. Pi already
+// writes a new document and its revisions together in batchStore.
+const EXISTING_WRITERS = new Set([
+  "plugin_coding.links has a new rule: CREATE UNIQUE INDEX ON plugin_coding.links USING btree (thread_id, address, lower(repository), kind, number)",
+  "plugin_pi.document_revisions has a new rule: FOREIGN KEY (session_id, document_id) REFERENCES plugin_pi.documents(session_id, id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED",
+]);
 
 const ofPlugins = installedPlugins.flatMap(({ id, tables }) =>
   tables === undefined ? [] : [{ schema: schemaOf(id), migrations: tables.migrations }],
@@ -51,7 +63,7 @@ it.live("only adds to the database, so that the version before can work with it 
     }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
     expect(ofPlugins.length).toBeGreaterThan(10);
     expect(broken.missing).toEqual([]);
-    expect(broken.broken.filter((one) => UNUSED_SINCE[one] === undefined)).toEqual([]);
+    expect(broken.broken.filter((one) => UNUSED_SINCE[one] === undefined && !EXISTING_WRITERS.has(one))).toEqual([]);
   }),
 );
 

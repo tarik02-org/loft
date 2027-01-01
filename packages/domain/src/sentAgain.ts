@@ -46,7 +46,6 @@ export const SENT_AGAIN = {
   "context.thread": "read",
   "credentials.create": "once",
   "credentials.given": "read",
-  "credentials.keep": "same",
   "credentials.list": "read",
   // The second time it is there already.
   "credentials.move": "same",

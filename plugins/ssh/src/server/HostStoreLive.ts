@@ -47,14 +47,12 @@ export const makeHostStore = Effect.fn("makeHostStore")(function* () {
     ),
     put: Effect.fn("HostStore.put")(function* (host) {
       const { id, name, address, port, user, credential, jumpIds, group, about, zones } = host;
-      // Versions from before `0003_Jumps` read the last of them there.
-      const last = jumpIds.at(-1) ?? null;
       yield* sql`
-        INSERT INTO plugin_ssh.hosts (id, name, address, port, user_name, credential, jump_id, group_name, about, created_at)
-        VALUES (${id}, ${name}, ${address}, ${port}, ${user}, ${credential}, ${last}, ${group}, ${about},
+        INSERT INTO plugin_ssh.hosts (id, name, address, port, user_name, credential, group_name, about, created_at)
+        VALUES (${id}, ${name}, ${address}, ${port}, ${user}, ${credential}, ${group}, ${about},
           ${yield* now})
         ON CONFLICT (id) DO UPDATE SET name = excluded.name, address = excluded.address, port = excluded.port,
-          user_name = excluded.user_name, credential = excluded.credential, jump_id = excluded.jump_id,
+          user_name = excluded.user_name, credential = excluded.credential,
           group_name = excluded.group_name, about = excluded.about
       `;
       yield* sql`DELETE FROM plugin_ssh.jumps WHERE host_id = ${id}`;
@@ -71,12 +69,8 @@ export const makeHostStore = Effect.fn("makeHostStore")(function* () {
       yield* sql`UPDATE plugin_ssh.hosts SET key = ${key} WHERE id = ${uuid(id)}`;
     }),
     remove: Effect.fn("HostStore.remove")(function* (id) {
-      yield* sql`DELETE FROM plugin_ssh.jumps WHERE jump_id = ${uuid(id)}`;
-      yield* sql`
-        UPDATE plugin_ssh.hosts h
-        SET jump_id = (SELECT jump_id FROM plugin_ssh.jumps WHERE host_id = h.id ORDER BY place DESC LIMIT 1)
-        WHERE jump_id = ${uuid(id)}
-      `;
+      // Rows from before we stopped writing `jump_id` still reference this host through its foreign key.
+      yield* sql`UPDATE plugin_ssh.hosts SET jump_id = NULL WHERE jump_id = ${uuid(id)}`;
       yield* sql`DELETE FROM plugin_ssh.hosts WHERE id = ${uuid(id)}`;
     }, sql.withTransaction),
 

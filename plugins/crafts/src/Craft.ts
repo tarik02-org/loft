@@ -1,13 +1,12 @@
 import { FileAddress } from "@loft/domain/FilePlace";
-import { MAX_FILE_SIZE } from "@loft/domain/WorkspaceFile";
 import { makeItemKind } from "@loft/plugin/ItemKind";
 import * as Schema from "effect/Schema";
 
 import { CraftId } from "./contract/CraftId.ts";
 import { PLUGIN } from "./topics.ts";
 
-/** Of a page with all that is put into it, in bytes: as much as one file of a project may have. */
-export const MOST = MAX_FILE_SIZE;
+/** Of a page with all that is put into it, in bytes. */
+export const MOST = 20 * 1024 * 1024;
 
 /** Whether a file can be shown as a page, by its name. */
 export const isPage = (path: string): boolean => /\.html?$/i.test(path);

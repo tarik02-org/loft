@@ -95,19 +95,8 @@ function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProp
     connected.filter(({ inZones }) => usable(inZones)).map((item) => ({ service, item })),
   );
   const bots = items.filter(({ service }) => service.Item !== undefined);
-  // Links made before each service had its own page name only a category and a row.
-  const linked =
-    row === undefined
-      ? undefined
-      : items.find(
-          ({ service, item }) =>
-            item.key === row && (section === undefined || service.name === section || service.for === section),
-        );
-  const current = bot === undefined ? linked : bots.find(({ item }) => item.key === bot);
-  const selected = current?.service.Item === undefined ? undefined : current;
-  const page =
-    pages.find(({ name }) => name === linked?.service.name) ??
-    pages.find(({ name }) => name === (section ?? linked?.service.for));
+  const page = pages.find(({ name }) => name === section);
+  const selected = bots.find(({ item }) => item.key === bot);
   const title =
     selected?.item.name ??
     page?.title ??
@@ -256,7 +245,8 @@ function Workspace({ known, section, bot, row, place, canChoose }: WorkspaceProp
                       if (service.Item !== undefined) {
                         openBot(item.key);
                       } else {
-                        go({ section: service.for, row: item.key });
+                        const target = pages.find(({ name }) => name === service.name);
+                        go({ section: target?.name ?? service.for, row: item.key });
                       }
                     }}
                   />

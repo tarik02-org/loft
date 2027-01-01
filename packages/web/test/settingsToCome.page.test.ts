@@ -10,7 +10,7 @@ const box = () => document.querySelector("[role=dialog][aria-label=Settings]");
 const page = () => document.querySelector("[data-anchor=connections]");
 const title = () => page()?.querySelector("header h2")?.textContent;
 const goTo = (section: string) => {
-  window.history.pushState(null, "", `/?settings=${section}`);
+  window.history.pushState(null, "", section === "general" ? "/?settings=general" : `/connections?section=${section}`);
 };
 
 it("waits for the page of a plugin, and says without a connection that it cannot be shown", async () => {

@@ -39,8 +39,10 @@ const forAgent = (output: Tool.ToolOutput, hide: (text: string) => string, revea
     return shown.length > Tool.LONGEST_OUTPUT ? cut(output) : output;
   }
   const offset = (at: number) => Math.min(shown.length, hide(text.slice(0, at)).length);
+  const { sgr, ...rest } = output;
   const masked = {
-    ...output,
+    ...rest,
+    ...(shown.length === text.length && sgr !== undefined ? { sgr } : {}),
     text: shown,
     ...(answer === undefined ? {} : { answer: { start: offset(answer.start), end: offset(answer.end) } }),
   };

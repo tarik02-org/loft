@@ -9,9 +9,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { Machines } from "../src/machines/Machines.ts";
+import { PluginRegistry } from "../src/registry/PluginRegistry.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { thread, zone } from "./support/loft/acting.ts";
-import { ProjectOutcomes } from "../src/projects/ProjectOutcomes.ts";
 import { add } from "./support/kits/checkouts.ts";
 import {
   arrived,
@@ -55,7 +55,7 @@ const finished = Effect.fnUntraced(function* (hours: number, extra: string) {
     `git init -q app && cd app && git remote add origin x && ${COMMIT} && ${extra} && pwd -P`,
   );
   yield* add(projectId, box, path);
-  const outcomes = yield* ProjectOutcomes;
+  const outcomes = (yield* PluginRegistry).outcomes;
   const at = yield* Clock.currentTimeMillis;
   yield* outcomes.register(PluginId.make("forge"), {
     all: Effect.succeed([{ _tag: "Done", projectId, at, because: "#1 merged" }]),
@@ -83,7 +83,7 @@ layer(Loft, { excludeTestServices: true, timeout: "1 minute" })("a project with 
       yield* add(projectId, box, path);
       const known = Effect.gen(function* () {
         const { inSandboxes } = yield* app.services;
-        const outcomes = yield* (yield* ProjectOutcomes).all;
+        const outcomes = yield* (yield* PluginRegistry).outcomes.all;
         return {
           checkouts: (yield* inSandboxes).filter((one) => one.projectId === projectId),
           outcomes: outcomes.filter((one) => one.projectId === projectId).map(({ because }) => because),

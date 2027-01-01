@@ -2,7 +2,6 @@ import { HTTP_STATUS_MAP } from "@distilled.cloud/core/errors";
 import { credentials } from "@distilled.cloud/github/Credentials";
 import type { Credentials } from "@distilled.cloud/github/Credentials";
 import * as Retry from "@distilled.cloud/github/Retry";
-import * as Actions from "@distilled.cloud/github/actions";
 import * as Checks from "@distilled.cloud/github/checks";
 import * as Git from "@distilled.cloud/github/git";
 import * as Issues from "@distilled.cloud/github/issues";
@@ -113,14 +112,8 @@ export class GitHub extends Context.Service<
     /** Writes the one comment of a pull request that begins with this mark, anew if it is there. */
     readonly renewComment: (pull: number, mark: string, text: string) => Effect.Effect<void, GitHubError>;
     readonly deleteComment: (pull: number, mark: string) => Effect.Effect<void, GitHubError>;
-    /** Whether a run of this repository has left an artifact with this name. */
-    readonly hasArtifact: (name: string) => Effect.Effect<boolean, GitHubError>;
-    /** Whether a push to this branch that came after the run with this number has a run that is not over. */
-    readonly hasNewerRun: (workflow: string, branch: string, number: number) => Effect.Effect<boolean, GitHubError>;
     /** Whether a check run with this name has succeeded on this commit. */
     readonly hasPassedCheck: (commit: string, name: string) => Effect.Effect<boolean, GitHubError>;
-    /** Adds to the open issue with this title, or opens one. */
-    readonly tellInIssue: (title: string, body: string) => Effect.Effect<void, GitHubError>;
   }
 >()("@loft/ci/GitHub") {}
 
@@ -416,24 +409,6 @@ export const make = Effect.fn("GitHub.make")(function* () {
     });
   });
 
-  const hasArtifact = (name: string) =>
-    ask(`look for the artifact ${name}`, Actions.listArtifactsForRepo({ ...here, name, per_page: 100 })).pipe(
-      Effect.map(({ artifacts }) =>
-        // A fork may have runs here too.
-        artifacts.some(
-          ({ expired, workflow_run: run }) => !expired && run?.id && run.head_repository_id === run.repository_id,
-        ),
-      ),
-    );
-  const hasNewerRun = (workflow: string, branch: string, number: number) =>
-    ask(
-      `list the runs of ${workflow}`,
-      Actions.listWorkflowRuns({ ...here, workflow_id: workflow, branch, event: "push", per_page: 20 }),
-    ).pipe(
-      Effect.map(({ workflow_runs: runs }) =>
-        runs.some(({ run_number, status }) => run_number > number && status !== "completed"),
-      ),
-    );
   const hasPassedCheck = (commit: string, name: string) =>
     ask(
       `list the check runs for ${commit}`,
@@ -445,21 +420,6 @@ export const make = Effect.fn("GitHub.make")(function* () {
         Stream.runHead,
       ),
     ).pipe(Effect.map(Option.isSome));
-
-  const tellInIssue = Effect.fnUntraced(function* (title: string, body: string) {
-    const open = yield* ask(
-      "list the issues",
-      Issues.listForRepo.items({ ...here, state: "open", per_page: 100 }).pipe(
-        Stream.filter((issue) => issue.title === title),
-        Stream.take(1),
-        Stream.runCollect,
-      ),
-    );
-    const [issue] = open;
-    yield* issue === undefined
-      ? ask("open an issue", Issues.create({ ...here, title, body }))
-      : ask("add to the issue", Issues.createComment({ ...here, issue_number: issue.number, body }));
-  });
 
   return GitHub.of({
     packageVersions,
@@ -475,10 +435,7 @@ export const make = Effect.fn("GitHub.make")(function* () {
     deleteRelease,
     renewComment,
     deleteComment,
-    hasArtifact,
-    hasNewerRun,
     hasPassedCheck,
-    tellInIssue,
   });
 });
 

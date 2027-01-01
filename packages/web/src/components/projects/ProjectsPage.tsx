@@ -455,7 +455,6 @@ const eventsPage: OwnPage = {
   title: PARTS.events.title,
   icon: RadioTowerIcon,
   parts: Object.values(PARTS),
-  formerly: { events: PARTS.events.id },
   Things: thingsOf(useSubscriptions, (subscriptions) =>
     subscriptions.map(({ id, server, event, note }) => ({
       key: id,

@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import type { ThreadId } from "@loft/domain/Thread";
 import { waitForSome, waitUntil } from "@loft/domain/testing/waiting";
 import { now } from "@loft/database/time";
@@ -11,6 +12,7 @@ import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { MarkStore } from "../src/history/MarkStore.ts";
 import { MarkStoreLive } from "../src/history/MarkStoreLive.ts";
+import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { ANNA, chats, chatStore, makeQuay, ME, QUAY, WITH_CHAT } from "./support/kits/chatKit.ts";
@@ -21,6 +23,7 @@ import { forFile } from "./support/forFile.ts";
 import { resultOf } from "./support/plain.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
 import { configure } from "./support/saidSettings.ts";
+import { itemsOf } from "./support/threads.ts";
 
 // Where the ceiling of others ends: what they report in a chat is worked on with the rights of a project. All else of
 // reports is in `plugins/chat/test/reports.test.ts`.
@@ -31,10 +34,9 @@ const rested = (id: ThreadId) =>
   Effect.flatMap(Threads, ({ get }) => get(id)).pipe(
     waitUntil("the agent to rest", ({ state }) => state !== "running"),
   );
-const itemsOf = (id: ThreadId) => Effect.flatMap(Threads, ({ itemsAfter }) => itemsAfter(id, 0));
 const threadsNamed = (title: string) =>
   Effect.map(
-    Effect.flatMap(Threads, ({ list }) => list),
+    Effect.flatMap(ThreadStore, ({ list }) => ask(list)),
     (all) => all.filter((one) => one.title === title),
   );
 const begun = (title: string) =>

@@ -96,6 +96,35 @@ const Ends = Effect.gen(function* () {
   `;
 });
 
+// Keep the newest active watch (with its account, note and seen state), then a visible link, then a hidden one.
+// Keep the first spelling, but ask the host again before trusting a mark.
+const LinkIdentity = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    DO $$
+    DECLARE duplicates record;
+    BEGIN
+      LOCK TABLE plugin_coding.links IN SHARE ROW EXCLUSIVE MODE;
+      FOR duplicates IN
+        SELECT array_agg(id ORDER BY hidden, watched DESC, watched_at DESC NULLS LAST,
+            looked_at DESC NULLS LAST, created_at, id) AS ids,
+          (array_agg(repository ORDER BY created_at, id))[1] AS spelling,
+          bool_or(is_own AND NOT hidden) AS owned
+        FROM plugin_coding.links
+        GROUP BY thread_id, address, lower(repository), kind, number HAVING count(*) > 1
+      LOOP
+        DELETE FROM plugin_coding.links WHERE id = ANY(duplicates.ids[2:]);
+        UPDATE plugin_coding.links SET repository = duplicates.spelling, is_own = duplicates.owned, mark = NULL
+        WHERE id = duplicates.ids[1];
+      END LOOP;
+    END $$
+  `;
+  // The previous server still names the original constraint's columns in ON CONFLICT.
+  yield* sql`
+    CREATE UNIQUE INDEX links_by_item ON plugin_coding.links (thread_id, address, lower(repository), kind, number)
+  `;
+});
+
 /** What the app sees of the tables, and the columns that only the server looks at. */
 export const topics = {
   accounts: { accounts: [] },
@@ -108,4 +137,9 @@ export const topics = {
   myIssues: {},
 } satisfies Record<keyof typeof TOPICS, Topics[string]>;
 
-export const migrations = { "0001_Tables": Tables, "0002_Marks": Marks, "0003_Ends": Ends };
+export const migrations = {
+  "0001_Tables": Tables,
+  "0002_Marks": Marks,
+  "0003_Ends": Ends,
+  "0004_LinkIdentity": LinkIdentity,
+};

@@ -17,7 +17,6 @@ const begun = Effect.fnUntraced(function* (over: AgentSession["over"] = Effect.n
   const use = yield* Effect.provide(
     makeWithFreshSession,
     Layer.mock(AgentSessions, {
-      stops: () => 0,
       get: () => Effect.sync(() => ({ over, nth }) as unknown as AgentSession),
       drop: () =>
         Effect.sync(() => {

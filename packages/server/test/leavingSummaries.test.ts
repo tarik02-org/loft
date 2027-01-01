@@ -19,6 +19,7 @@ import { Usages } from "../src/usage/Usages.ts";
 import { say } from "./support/loft/acting.ts";
 import { startWith } from "./support/kits/modelKit.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
+import { itemsOf } from "./support/threads.ts";
 
 const simplePlugin = ServerPlugin.make({
   id: "simple",
@@ -28,7 +29,7 @@ const simplePlugin = ServerPlugin.make({
 });
 
 const kinds = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  return (yield* (yield* Threads).itemsAfter(id, 0)).map(({ content }) => content._tag);
+  return (yield* itemsOf(id)).map(({ content }) => content._tag);
 });
 const versionsOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
   return (yield* (yield* Threads).versions(id)).places;
@@ -140,7 +141,7 @@ layer(LoftTest({ plugins: [simplePlugin] }), { excludeTestServices: true, timeou
       const history = yield* History;
       const { id } = yield* startWith(SIMPLE);
       yield* (yield* AgentRunner).compact(id);
-      const [, answer] = yield* (yield* Threads).itemsAfter(id, 0);
+      const [, answer] = yield* itemsOf(id);
       const { position } = yield* Effect.fromNullishOr(answer);
       yield* Effect.gen(function* () {
         // As one more was made each time, before there was only one.

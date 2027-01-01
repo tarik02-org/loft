@@ -58,6 +58,7 @@ export interface HeldCall {
   readonly calls: () => ReadonlyArray<Thread.ScriptCall>;
   callLink?: NonNullable<Tool.ToolOutput["callLink"]>;
   state: CallState;
+  colors?: Tool.CommandColors | undefined;
   output: string;
   /** How many characters it printed in all, as only the last of them are here. */
   printedInAll: number;

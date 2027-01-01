@@ -11,7 +11,6 @@ export interface OpenApp {
   readonly server: Server;
   /** Of its pages, which come over TLS from a server that is known by its key. */
   readonly origin: string;
-  readonly isFrameless: boolean;
   /** Whether it has the app now, and not a picture, a file or the documentation of its server. */
   readonly isOfApp: boolean;
   /** Whether its page goes to a place by itself, without being loaded again. */
@@ -41,7 +40,7 @@ export const makeOpenApps = Effect.fnUntraced(function* () {
     });
   return {
     all: Effect.map(Ref.get(apps), (open) => [...open.values()]),
-    add: (app: Pick<OpenApp, "window" | "server" | "origin" | "isFrameless" | "isOfApp">) =>
+    add: (app: Pick<OpenApp, "window" | "server" | "origin" | "isOfApp">) =>
       Ref.update(apps, (open) => new Map(open).set(app.window.contents, { ...app, ...NOTHING_ASKED })),
     remove: (contents: number) =>
       Ref.update(apps, (open) => new Map([...open].filter(([other]) => other !== contents))),

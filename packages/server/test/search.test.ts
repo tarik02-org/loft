@@ -15,6 +15,7 @@ import { environment, removeProject, say, thread, zone } from "./support/loft/ac
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { everywhereSays, ofTool } from "./support/policies.ts";
+import { itemsOf, lastPosition } from "./support/threads.ts";
 
 /** What is found in some threads, as `person: the [word] in it`. */
 const find = Effect.fnUntraced(function* (wanted: SearchFor, among: ReadonlyArray<Pick<Thread.Thread, "id">>) {
@@ -106,7 +107,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const tool = (words: string) => find({ words, who: "tool" }, [one]);
       const { threads } = yield* (yield* Search).find({ words: "quokka", who: "tool" });
       const place = threads.find(({ threadId }) => threadId === one.id)?.hits[0]?.place;
-      const item = (yield* (yield* Threads).itemsAfter(one.id, 0)).find(({ position }) => position === place?.position);
+      const item = (yield* itemsOf(one.id)).find(({ position }) => position === place?.position);
       const command = yield* tool("quokka tr");
       const output = yield* tool("quozza");
       const path = yield* tool("wombat.md");
@@ -188,7 +189,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const far = yield* thread([yield* environment((yield* zone).id)]);
       yield* say(far.id, "the okapi sleeps at midnight");
       yield* (yield* Threads).update(far.id, { title: "okapi of others" });
-      const position = (yield* (yield* Threads).itemsAfter(near.id, 0)).at(-1)?.position ?? 0;
+      const position = yield* lastPosition(near.id);
       const early = (yield* say(mine.id, "remember the tapir for later"))[0]?.position ?? 0;
       const ask = (name: string, input: Record<string, unknown>) =>
         Effect.map(say(mine.id, call(name, input)), (items) => resultOf(items));

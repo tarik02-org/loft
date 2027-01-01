@@ -5,6 +5,7 @@ import { now } from "@loft/database/time";
 import { OAuthApp } from "@loft/domain/Connection";
 import { CredentialKind, credentialRefOf } from "@loft/domain/Credential";
 import { EnvironmentId } from "@loft/domain/Environment";
+import { ProjectId } from "@loft/domain/Project";
 import { TerminalId } from "@loft/domain/Terminal";
 import { ThreadId } from "@loft/domain/Thread";
 import { oauthAppSecretId } from "@loft/domain/Secret";
@@ -32,6 +33,7 @@ import {
   pluginPlace,
   PUSH_KEY_PLACE,
   storedFilePlace,
+  workspaceKeyPlace,
 } from "../secrets/places.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 import { terminalPlace } from "../terminals/terminalGiven.ts";
@@ -47,7 +49,6 @@ interface Sealed {
 const asNamed = rows(Schema.Struct({ name: Schema.String, sealed: Schema.Uint8Array }));
 const { name: _name, hasSecret: _hasSecret, callback: _callback, ...ofApp } = OAuthApp.fields;
 const asApps = rows(Schema.Struct({ ...ofApp, sealed: Schema.Uint8Array }));
-const asNumbered = rows(Schema.Struct({ id: Schema.String, sealed: Schema.Uint8Array }));
 
 /**
  * Everything that is sealed with the server's key, by the column it is in. A new one belongs here: a test compares this
@@ -162,8 +163,8 @@ export const makeSealed = Effect.fn("makeSealed")(function* () {
       rows: sql`
         SELECT project_id::text AS id, sealed FROM workspace_keys
       `.pipe(
-        asNumbered,
-        Effect.map((all) => all.map(({ id, sealed }): Sealed => ({ of: id, place: "", sealed }))),
+        rows(Schema.Struct({ id: ProjectId, sealed: Schema.Uint8Array })),
+        Effect.map((all) => all.map(({ id, sealed }): Sealed => ({ of: id, place: workspaceKeyPlace(id), sealed }))),
       ),
     },
     "stored_files.key": {

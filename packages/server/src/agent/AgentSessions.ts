@@ -102,8 +102,8 @@ export class AgentSessions extends Context.Service<
     readonly drop: (id: Thread.ThreadId) => Effect.Effect<void>;
     /** Stops the agent alone, or the handing over to it. Answers whether there was anybody to be told. */
     readonly stop: (id: Thread.ThreadId) => Effect.Effect<boolean>;
-    /** How often that was asked here: who hands something over that it read before the last time is to leave it. */
-    readonly stops: (id: Thread.ThreadId) => number;
+    /** A counter shared by runs and compactions for as long as any of them watches. */
+    readonly stops: (id: Thread.ThreadId) => Effect.Effect<() => number, never, Scope.Scope>;
     /**
      * Has no session begin a further step, and gives each thread away as soon as nothing is lost by that. Answers once
      * that is so of all.

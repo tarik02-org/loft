@@ -1,4 +1,5 @@
 import { passingOver, throughOutages } from "@loft/database/statements";
+import { ask } from "@loft/database/Store";
 import { outermost } from "@loft/domain/CallId";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type * as Thread from "@loft/domain/Thread";
@@ -14,6 +15,7 @@ import { Requests } from "../access/Requests.ts";
 import { Changes } from "../changes/Changes.ts";
 import { Engines } from "../engines/Engines.ts";
 import { History } from "../history/History.ts";
+import { ThreadInbox } from "../history/ThreadInbox.ts";
 import { Machines } from "../machines/Machines.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { Threads } from "../threads/Threads.ts";
@@ -44,6 +46,7 @@ const inUse = (detail: string) => () => Effect.fail(new Rejected({ reason: "InUs
 
 export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
   const threads = yield* Threads;
+  const inbox = yield* ThreadInbox;
   const requests = yield* Requests;
   const history = yield* History;
   const changes = yield* Changes;
@@ -224,7 +227,7 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
         state === "running" ||
         parent !== null ||
         startedBy?.isAwaited === true ||
-        (yield* threads.questions(id)).length > 0;
+        (yield* ask(inbox.questions(id))).length > 0;
       yield* orders.ask(
         id,
         { _tag: "EndCall", callId, isAwaited },

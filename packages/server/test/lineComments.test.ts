@@ -16,6 +16,7 @@ import { Threads } from "../src/threads/Threads.ts";
 import { environment, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { lastPosition } from "./support/threads.ts";
 
 const commentOn = (id: string, more: Partial<NewLineComment> = {}): NewLineComment => ({
   of: { _tag: "Repository", id: RepositoryId.make(id), since: "commit" },
@@ -39,7 +40,7 @@ const send = Effect.fnUntraced(function* (
   text: string,
   lineComments: ReadonlyArray<NewLineComment>,
 ) {
-  const before = (yield* (yield* Threads).itemsAfter(id, 0)).at(-1)?.position ?? 0;
+  const before = yield* lastPosition(id);
   yield* (yield* Threads).enqueue(id, { source: "user", text, lineComments });
   yield* (yield* AgentRunner).wake(id);
   return yield* settled(id, before);
@@ -105,7 +106,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
   it.effect("calls a new thread by what is said of the lines when there is nothing else", () =>
     Effect.gen(function* () {
-      const started = yield* (yield* Threads).start({
+      const started = yield* (yield* Threads).start("user", {
         place: { parentId: null, environmentIds: [] },
         model: ModelId.make("demo/echo"),
         effort: null,

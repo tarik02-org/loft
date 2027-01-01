@@ -1,23 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { Server } from "./address.ts";
-import {
-  boundsFor,
-  onboardingOf,
-  pinOf,
-  readKept,
-  withFrameless,
-  withoutServer,
-  withPin,
-  withServer,
-  withWhere,
-  writeKept,
-} from "./Kept.ts";
+import { boundsFor, pinOf, readKept, withoutServer, withPin, withServer, withWhere, writeKept } from "./Kept.ts";
 
 const HOME = Server.make("https://loft.example.com");
 const NAS = Server.make("http://nas:4400");
-const NEW = { frameless: [], pins: [], local: null, onboarding: null } as const;
-const NOTHING = { ...NEW, servers: [], mode: "system", place: null } as const;
+const NOTHING = { servers: [], mode: "system", place: null, pins: [], local: null, onboarding: null } as const;
 const place = { x: 100, y: 50, width: 1000, height: 700, isMaximized: false };
 
 describe("what the shell remembers", () => {
@@ -25,26 +13,12 @@ describe("what the shell remembers", () => {
     const kept = {
       servers: [HOME, NAS],
       mode: "dark",
-      frameless: [HOME],
       pins: [{ server: NAS, pin: "cGlu" }],
       place,
       local: NAS,
       onboarding: { where: { _tag: "Done" } },
     } as const;
     expect(readKept(writeKept(kept))).toEqual(kept);
-  });
-
-  it("is read from before windows could be without a frame", () => {
-    const before = JSON.stringify({ servers: [HOME], mode: "dark", place });
-    expect(readKept(before)).toEqual({ ...NEW, servers: [HOME], mode: "dark", place });
-  });
-
-  it("knows whose windows need no frame, until the server is forgotten or has another version", () => {
-    const both = withServer(withServer(NOTHING, HOME), NAS);
-    const known = withFrameless(withFrameless(both, HOME, true), HOME, true);
-    expect(known.frameless).toEqual([HOME]);
-    expect(withFrameless(known, HOME, false).frameless).toEqual([]);
-    expect(withoutServer(known, HOME).frameless).toEqual([]);
   });
 
   it("knows a server by one key, until it is forgotten", () => {
@@ -61,14 +35,11 @@ describe("what the shell remembers", () => {
     expect(readKept(exposed)).toEqual(NOTHING);
   });
 
-  it("leads nobody through a first start who has a server already, and begins again once there is none", () => {
-    const before = { ...NOTHING, servers: [HOME] };
-    expect(onboardingOf(before)).toBeUndefined();
-    expect(onboardingOf(withServer(before, NAS))).toBeUndefined();
+  it("begins again once the last server is forgotten", () => {
     const begun = withWhere(NOTHING, { _tag: "There" });
-    expect(onboardingOf(begun)).toEqual({ where: { _tag: "There" } });
+    expect(begun.onboarding).toEqual({ where: { _tag: "There" } });
     const done = { ...withServer(begun, HOME), local: HOME };
-    expect(onboardingOf(done)).toEqual({ where: { _tag: "Done" } });
+    expect(done.onboarding).toEqual({ where: { _tag: "Done" } });
     expect(withoutServer(done, HOME)).toMatchObject({ local: null, onboarding: null });
   });
 

@@ -280,7 +280,7 @@ layer(LoftTest({ plugins: [...installedPlugins.filter(({ id }) => id !== "pi"), 
     Effect.gen(function* () {
       const { id, name, secret } = yield* Effect.gen(function* () {
         const { name: gateway, model } = yield* makeGateway;
-        const started = yield* (yield* Threads).start({
+        const started = yield* (yield* Threads).start("user", {
           place: { parentId: null, environmentIds: [] },
           model,
           effort: null,

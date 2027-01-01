@@ -157,3 +157,60 @@ it.live("bring a database that has rows to the same tables as a new one", () =>
     expect(old.left).toEqual({ threads: 1, speed: "normal", devices: 1 });
   }),
 );
+
+it.live("keeps existing forwards, watches and revision contents when tightening plugin references", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const before = new Set([
+      "chat/0001_Tables",
+      "chat/0002_Reports",
+      "chat/0003_Lines",
+      "chat/0004_Unread",
+      "coding/0001_Tables",
+      "coding/0002_Marks",
+      "coding/0003_Ends",
+      "pi/0001_Tables",
+    ]);
+    yield* migrateAll((name) => name.startsWith("loft/") || before.has(name));
+    const thread = yield* threadRow(sql);
+    const time = yield* now;
+    yield* sql`
+      WITH tie AS (
+        INSERT INTO plugin_chat.ties (connection_id, place, thread_id, last_id, last_at)
+        VALUES ('bot', 'pier', ${thread}, 'one', ${time}) RETURNING id
+      ), mark AS (
+        INSERT INTO plugin_chat.marks (tie_id, message_id, author_id, made_at)
+        SELECT id, 'one', 'anna', ${time} FROM tie RETURNING id
+      )
+      INSERT INTO plugin_chat.replies (thread_id, nth, state, made_at, forwards)
+      SELECT ${thread}, 1, 'sent', ${time}, jsonb_build_array(id::text, '-1', id::text) FROM mark
+    `;
+    yield* sql`
+      WITH account AS (
+        INSERT INTO plugin_coding.accounts (kind, address, credential, person, created_at, name)
+        VALUES ('fake', 'host', 'test', '{}', ${time}, 'me') RETURNING id, address
+      )
+      INSERT INTO plugin_coding.links (thread_id, account_id, address, repository, kind, number, by, created_at,
+        stirred_at, hidden, watched, note, mark)
+      SELECT ${thread}, id, address, repo, 'pull', 1, 'agent', ${time} + age, ${time}, hidden, NOT hidden, note, 'old'
+      FROM account CROSS JOIN (VALUES ('Org/App', interval '0', true, NULL), ('org/app', interval '1 second', false, 'wait'))
+        AS links(repo, age, hidden, note)
+    `;
+    yield* sql`INSERT INTO plugin_pi.sessions (id) VALUES ('old')`;
+    yield* sql`INSERT INTO plugin_pi.documents VALUES ('old', 2, 'note', 1, 'key', 'session', 1, 0, NULL, '{}')`;
+    yield* sql`
+      INSERT INTO plugin_pi.document_revisions VALUES
+        ('old', 1, 1, 'base', 1, '{"key": 1}'), ('old', 2, 1, 'base', 1, '{"key": 2}')
+    `;
+
+    yield* migrateAll(() => true);
+    expect(yield* sql`SELECT repository, hidden, watched, note, mark FROM plugin_coding.links`).toEqual([
+      { repository: "Org/App", hidden: false, watched: true, note: "wait", mark: null },
+    ]);
+    expect(yield* sql`SELECT nth::int FROM plugin_chat.reply_forwards ORDER BY nth`).toEqual([{ nth: 1 }, { nth: 3 }]);
+    expect(yield* sql`SELECT content::text FROM plugin_pi.document_revisions`).toEqual([{ content: '{"key": 2}' }]);
+    expect(yield* sql`SELECT content::text FROM plugin_pi.orphan_revisions`).toEqual([{ content: '{"key": 1}' }]);
+    yield* sql`DELETE FROM plugin_pi.sessions WHERE id = 'old'`;
+    expect(yield* sql`SELECT 1 FROM plugin_pi.orphan_revisions`).toEqual([]);
+  }).pipe(Effect.provide(DatabaseTest)),
+);

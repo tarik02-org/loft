@@ -11,7 +11,7 @@ export const PLATFORMS = ["mac", "win"] as const;
 type Platform = (typeof PLATFORMS)[number];
 
 const DESKTOP = "packages/desktop";
-/** Loft Link as `link-files.yml` has built it, which `electron-builder.yml` takes along if it is there. */
+/** Loft Link, which `electron-builder.yml` takes along if it is there. */
 const LINKS = "crates/cli/dist";
 /** Loft's server as one file, as `pnpm binaries` makes it, which goes along in the same way. */
 const SERVERS = "packages/server/dist/binaries";

@@ -35,6 +35,8 @@ export const TAKEN_OVER = "Another server runs this thread now.";
 /** What an agent is told of a call whose tool has a fault. What that was is logged where the tool runs. */
 export const BROKE = "The tool broke.";
 
+export type CommandColors = (from?: number) => Pick<ToolFacts, "sgr">;
+
 /** One call of a tool. */
 export interface ToolCall {
   /** The same when the call runs again after a restart. */
@@ -44,7 +46,7 @@ export interface ToolCall {
   /** The mention to open from the call, as soon as the tool knows which one it is. */
   readonly linkTo?: (target: NonNullable<ToolFacts["callLink"]>) => void;
   /** Shows output while the call runs. Loft hears of it itself, so an engine need not. */
-  readonly output: (text: string, unfinished?: () => string) => void;
+  readonly output: (text: string, unfinished?: () => string, colors?: CommandColors) => void;
   /** Why the call is interrupted: a stopped one is over, one the server's end cut off runs again later. */
   readonly resumes: () => boolean;
 }

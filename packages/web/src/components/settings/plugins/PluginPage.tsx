@@ -62,7 +62,7 @@ function Itself({ info }: { readonly info: PluginInfo }) {
         >
           {more(info)}
         </SettingsRow>
-        {placesOf(id, contributed).map(({ section, title, icon, of }) => (
+        {placesOf(id, contributed).map(({ section, row, title, icon, of }) => (
           <SettingsRow
             key={section}
             id={null}
@@ -70,7 +70,7 @@ function Itself({ info }: { readonly info: PluginInfo }) {
             icon={icon}
             description={of}
             onOpen={() => {
-              openSettings(section);
+              openSettings(section, row);
             }}
           />
         ))}

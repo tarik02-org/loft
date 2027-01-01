@@ -1,17 +1,5 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SchemaTransformation from "effect/SchemaTransformation";
-
-/** None of them is for any. One alone was kept as a word before. */
-const Chosen = Schema.Union([Schema.Array(Schema.String), Schema.String]).pipe(
-  Schema.decodeTo(
-    Schema.Array(Schema.String),
-    SchemaTransformation.transform({
-      decode: (kept) => (typeof kept !== "string" ? kept : kept === "" ? [] : [kept]),
-      encode: (chosen) => chosen,
-    }),
-  ),
-);
 
 /** In which order each group of a list is. */
 export const Order = Schema.Literals(["updated", "oldest", "repository"]);
@@ -19,8 +7,9 @@ export type Order = typeof Order.Type;
 
 /** What somebody wants to see of their pull requests or issues. */
 export const MyFilter = Schema.Struct({
-  account: Chosen,
-  repository: Chosen,
+  /** Empty means any. */
+  account: Schema.Array(Schema.String),
+  repository: Schema.Array(Schema.String),
   words: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
   /** `checks failing`: what it is about, and the value. */
   more: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),

@@ -109,9 +109,7 @@ export const makeMachineStore = Effect.fn("makeMachineStore")(function* () {
             sql`checkouts = ${checkouts === null ? null : yield* Effect.orDie(encodeCheckouts(checkouts))}::text::jsonb`,
           ]),
       ...(spec === undefined ? [] : [sql`spec = ${yield* specAsJson(spec)}`]),
-      ...(fromTemplate === undefined || fromTemplate === null
-        ? []
-        : [sql`from_template = ${yield* specAsJson(fromTemplate)}`]),
+      ...(fromTemplate === undefined ? [] : [sql`from_template = ${yield* specAsJson(fromTemplate)}`]),
       ...(renewing === undefined
         ? []
         : [sql`renewing = ${renewing === null ? null : yield* Effect.orDie(encodeRenewing(renewing))}::text::jsonb`]),

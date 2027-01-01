@@ -41,4 +41,4 @@ export const CLIENT_NAME = "Loft";
 
 /** The settings of a server in the app, where a person signs in. */
 export const settingsUrl = (home: string, name: McpServerName | undefined, end?: McpSignInEnd): string =>
-  `${home}/?${new URLSearchParams({ settings: "mcp", ...(name === undefined ? {} : { mcp: name }), ...(end === undefined ? {} : { signIn: end }) }).toString()}`;
+  `${home}/connections?${new URLSearchParams({ section: "mcp", ...(name === undefined ? {} : { row: name }), ...(end === undefined ? {} : { signIn: end }) }).toString()}`;

@@ -259,13 +259,13 @@ export const Checked = Schema.Literals(["pending", "passing", "failing"]);
 export type Checked = typeof Checked.Type;
 
 /** What each state makes of all of them. A host that has another one has to say here what it means. */
-const COMES_TO: Readonly<Record<CheckState, Checked>> = {
+const COMES_TO: Readonly<Record<CheckState, Checked | null>> = {
   pending: "pending",
   waiting: "pending",
   success: "passing",
   failure: "failing",
   cancelled: "failing",
-  skipped: "passing",
+  skipped: null,
   neutral: "passing",
 };
 export const hasFailed = ({ state }: Pick<Check, "state">): boolean => COMES_TO[state] === "failing";
