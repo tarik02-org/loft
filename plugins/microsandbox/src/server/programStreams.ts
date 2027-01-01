@@ -4,7 +4,7 @@ import * as Stream from "effect/Stream";
 
 import { WINDOW } from "../ProgramRpcs.ts";
 import type { MachineProblem, Printed, Received, StreamId } from "../ProgramRpcs.ts";
-import type { ProgramClient } from "./programClient.ts";
+import type { MachineClient } from "./programClient.ts";
 
 /** The most that goes out as one. What else is said has its turn after each. */
 const PIECE = 256 * 1024;
@@ -19,7 +19,7 @@ export const AS_IT_COMES = { streamBufferSize: Number.POSITIVE_INFINITY };
 
 /** Reads a stream of bytes, and tells the program how much was read, so that more comes. */
 export const reading = <A extends Printed | Received, E, R>(
-  client: ProgramClient,
+  client: MachineClient,
   stream: StreamId,
   items: Stream.Stream<A, E, R>,
 ) => {
@@ -40,7 +40,7 @@ export const reading = <A extends Printed | Received, E, R>(
  * Writes to a stream in order. It returns once the bytes are on their way, and holds back whoever writes more than the
  * window has room for. After one that failed, all fail.
  */
-export const makeWriting = Effect.fnUntraced(function* (client: ProgramClient, stream: StreamId) {
+export const makeWriting = Effect.fnUntraced(function* (client: MachineClient, stream: StreamId) {
   const room = yield* Semaphore.make(WINDOW);
   const scope = yield* Effect.scope;
   let failed: Effect.Effect<void, MachineProblem> = Effect.void;

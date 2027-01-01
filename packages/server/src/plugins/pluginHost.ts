@@ -1,3 +1,4 @@
+/* oxlint-disable effecttsgo/unstable-api-usage -- Expose Effect Cluster to server plugins when configured. */
 import * as PgliteClient from "@effect/sql-pglite/PgliteClient";
 import { runMigrations } from "@loft/database/migrating";
 import { oneAtATime } from "@loft/database/oneAtATime";
@@ -21,6 +22,7 @@ import { Setup } from "@loft/plugin/server/Setup";
 import { Keychain } from "@loft/plugin/server/Keychain";
 import { Passwords } from "@loft/plugin/server/Passwords";
 import type { KeychainUses } from "@loft/plugin/server/Keychain";
+import { ProgramHost } from "@loft/plugin/server/Programs";
 import { ProjectFiles } from "@loft/plugin/server/ProjectFiles";
 import { Projects as ProjectsOfPlugins } from "@loft/plugin/server/Projects";
 import type { ServerPlugin } from "@loft/plugin/server/ServerPlugin";
@@ -31,6 +33,7 @@ import { TerminalNotOpened, Terminals } from "@loft/plugin/server/Terminals";
 import { Threads } from "@loft/plugin/server/Threads";
 import { TurnedOff } from "@loft/plugin/server/TurnedOff";
 import { Work } from "@loft/plugin/server/Work";
+import * as Sharding from "effect/cluster/Sharding";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -106,6 +109,8 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
   const terminals = yield* TerminalsHere;
   const machines = yield* MachineRecords;
   const services = Context.make(SqlClient.SqlClient, sql).pipe(
+    Context.addOrOmit(Sharding.Sharding, yield* Effect.serviceOption(Sharding.Sharding)),
+    Context.add(ProgramHost, { scope: yield* Effect.scope, registrations: Context.empty() }),
     Context.add(HttpClient.HttpClient, yield* HttpClient.HttpClient),
     Context.add(SecureRandom.SecureRandom, yield* SecureRandom.SecureRandom),
     Context.add(Signature.Signature, yield* Signature.Signature),

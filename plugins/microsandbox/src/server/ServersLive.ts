@@ -23,6 +23,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Scope from "effect/Scope";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Signature from "effect/crypto/Signature";
@@ -41,6 +42,7 @@ import { makeProgramClient } from "./programClient.ts";
 import type { ProgramClient } from "./programClient.ts";
 import { providerAway, providerBy } from "./provider.ts";
 import { Runtimes } from "./Runtimes.ts";
+import { routeServers } from "./routeServers.ts";
 import { Servers } from "./Servers.ts";
 
 /** As the program is called, in its address and in what it signs. */
@@ -156,12 +158,15 @@ export const makeServers = Effect.fn("makeServers")(function* () {
   /** Who had the last word that was spent, and where its script was. */
   let came: { readonly path: string; readonly id: ProviderId } | undefined;
 
+  const changes = yield* SubscriptionRef.make(0);
+  const changed = SubscriptionRef.update(changes, (n) => n + 1);
   const show = Effect.fnUntraced(function* (provider: EnvironmentProvider) {
     const before = shown.get(provider.id);
     const scope = yield* Scope.fork(own);
     // Its own scope first: that of the whole plugin is among what is around, and it would stay until that ends.
     yield* Environments.put(provider).pipe(Scope.provide(scope), Effect.provideContext(context));
     shown.set(provider.id, scope);
+    yield* changed;
     yield* before === undefined ? Effect.void : Scope.close(before, Exit.void);
   });
 
@@ -250,6 +255,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     yield* liveness.forget(id);
     const scope = shown.get(id);
     shown.delete(id);
+    yield* changed;
     yield* scope === undefined ? Effect.void : Scope.close(scope, Exit.void);
   });
   /** Waits until its row is gone, whichever server was asked for that. */
@@ -423,7 +429,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       ...standingOf(id, problem),
     };
   };
-  return Servers.of({
+  const local = Servers.of({
     list: Effect.map(known, (all) => all.map(serverOf)),
     statuses: Effect.flatMap(
       known,
@@ -572,6 +578,26 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     }),
     hear,
   });
+
+  return yield* routeServers(
+    local,
+    here,
+    changes,
+    (server, client, resizes) => {
+      const named = {
+        id: server.providerId,
+        name: `microsandbox on ${server.name}`,
+        most: server.most,
+        ...(server.room.isKept ? { keepsFree: server.room } : {}),
+      };
+      return show(
+        server.state === "Here"
+          ? providerBy(named, { client, resizes }, tell(STATUSES))
+          : providerAway(named, server.problem ?? "The sandbox server isn't responding"),
+      );
+    },
+    forget,
+  );
 });
 
 export const ServersLive = Layer.effect(Servers, makeServers());

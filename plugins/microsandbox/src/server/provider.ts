@@ -15,7 +15,7 @@ import type { RpcClientError } from "effect/rpc/RpcClientError";
 
 import { MachineId, StreamId } from "../ProgramRpcs.ts";
 import type { MachineProblem, Received } from "../ProgramRpcs.ts";
-import type { ProgramClient } from "./programClient.ts";
+import type { MachineClient } from "./programClient.ts";
 import { AS_IT_COMES, makeWriting, reading } from "./programStreams.ts";
 
 const failed = (error: MachineProblem | RpcClientError) =>
@@ -54,7 +54,7 @@ const RESIZES = { ...CAN, resize: ["cpus", "memoryMb", "diskGb"] } as const;
 /** Machines of a server whose program has called. `changed` is done once another one is there, awake or gone. */
 export const providerBy = (
   named: Named,
-  { client, resizes }: { readonly client: ProgramClient; readonly resizes: boolean },
+  { client, resizes }: { readonly client: MachineClient; readonly resizes: boolean },
   changed: Effect.Effect<void>,
 ): EnvironmentProvider => {
   const run = Effect.fn("Microsandbox.run")(function* (id: MachineId, argv: ReadonlyArray<string>, on: OnPrinted) {

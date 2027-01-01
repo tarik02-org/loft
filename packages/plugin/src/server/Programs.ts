@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import type * as Socket from "effect/socket/Socket";
@@ -58,3 +59,20 @@ export class Programs extends Opening<
     ) => Effect.Effect<{ readonly file: string; readonly sha256: string; readonly signature: string } | undefined>;
   }
 >()("@loft/plugin/server/Programs") {}
+
+/** Entity registrations last for the lifetime of the runner, even if a plugin is turned off and on. */
+export const ProgramHost = Context.Reference<
+  | {
+      readonly scope: Scope.Scope;
+      registrations: Context.Context<never>;
+    }
+  | undefined
+>("@loft/plugin/server/ProgramHost", { defaultValue: () => undefined });
+
+/** Failures of the route, not of the program at its other end. */
+export const runnerFailures = [
+  "MailboxFull",
+  "AlreadyProcessingMessage",
+  "PersistenceError",
+  "EntityNotAssignedToRunner",
+] as const;
