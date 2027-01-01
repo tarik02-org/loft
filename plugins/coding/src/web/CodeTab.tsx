@@ -1,5 +1,6 @@
 import { ChangesOutline } from "@loft/ui/Outline";
 import { Button } from "@loft/ui/button";
+import { RefreshCwIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -12,7 +13,6 @@ import { ChangedFiles } from "./ChangedFiles.tsx";
 import { PendingReviewButton, ReviewSheet } from "./ReviewButton.tsx";
 import { ThreadAtLine } from "./ReviewThread.tsx";
 import { PendingAtLine } from "./PendingAtLine.tsx";
-import { OF_FINGERS } from "./presentation.tsx";
 import { SayAtLines } from "./SayAtLines.tsx";
 import { usePlaced } from "./usePlaced.ts";
 import { Waiting } from "./Waiting.tsx";
@@ -51,15 +51,16 @@ function useShownChanges(latest: Pull, shown: boolean, choose: Versions["choose"
     news: (
       <Button
         size="xs"
-        variant="glass"
-        className={`rounded-full px-3 ${OF_FINGERS}`}
+        variant="ghost"
+        className="text-link max-md:h-10 max-md:text-sm"
         disabled={now.error === null && now.data === undefined}
         onClick={() => {
           choose(undefined);
           setCommit(latest.commit);
         }}
       >
-        New commits · Show
+        <RefreshCwIcon aria-hidden className="text-current" />
+        Show new commits
       </Button>
     ),
   };
