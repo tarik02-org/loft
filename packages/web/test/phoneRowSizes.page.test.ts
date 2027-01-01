@@ -44,23 +44,30 @@ const place = (name: string, target: Environment["target"]): Environment => ({
 });
 
 const MADE = { _tag: "Made", templateId: TemplateId.make("node") } as const;
+const NAMED_MADE = { _tag: "Made", templateId: TemplateId.make("node"), isNamed: true } as const;
 
 let app: Awaited<ReturnType<typeof openApp>>;
 
 beforeAll(async () => {
   sizePage(PHONE);
-  app = await openApp(["tides", "charts", "piers", "boats", "berths"], (server) => {
+  app = await openApp(["tides", "charts", "piers", "boats", "berths", "docks"], (server) => {
     server.answer("environments.list", () => [
       place("harbor", { _tag: "Ssh", host: "harbor.example" }),
       place("node-7ee5", MADE),
       place("node-6f6e", MADE),
+      place("api-box", NAMED_MADE),
     ]);
-    server.answer("machines.list", () => [machine("node-7ee5", 2, 4096), machine("node-6f6e", 4, 1536)]);
+    server.answer("machines.list", () => [
+      machine("node-7ee5", 2, 4096),
+      machine("node-6f6e", 4, 1536),
+      machine("api-box", 2, 4096),
+    ]);
   });
 
   app.workOn("tides", "node-6f6e");
   app.workOn("charts", "harbor", "node-7ee5");
   app.workOn("piers", "node-6f6e", "node-7ee5");
+  app.workOn("docks", "api-box");
 
   await app.until(
     "where they work",
@@ -79,6 +86,13 @@ const shown = (name: string, heard: string) => ({
 
 it("shows how large a sandbox is now in place of its name, which is still heard", () => {
   expect(shown("tides", "node-6f6e, 4 CPU, 1.5 GB")).toEqual({ hasName: false, size: "41.5 GB" });
+});
+
+it("shows the custom name of a named sandbox instead of its CPU and RAM", () => {
+  const target = row("docks");
+  expect(target?.textContent).toContain("api-box");
+  expect(target?.querySelector(".lucide-server")).toBeInstanceOf(Element);
+  expect(target?.querySelector(".lucide-cpu")).toBeNull();
 });
 
 it("keeps the name of what a person has named, before the size of a sandbox", () => {

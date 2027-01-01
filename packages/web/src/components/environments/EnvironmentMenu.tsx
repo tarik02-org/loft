@@ -1,22 +1,28 @@
 import { canUpdate, describeMachine, isAwake, linksGo, machineState, waysWith } from "@loft/client/equipment/machines";
+import { useSaveEnvironment } from "@loft/client/queries/environments";
 import { useLinksTo } from "@loft/client/queries/files";
 import { useRemoveMachine, useSleepTimes, useUpdateMachine } from "@loft/client/queries/machines";
 import { useEnvironmentProviders, useEnvironments, useProjects } from "@loft/client/queries/lists";
 import { useEnvironment, useTemplateUpdate } from "@loft/client/queries/together";
 import { snoozeOptions } from "@loft/client/waking/snooze";
+import { ENVIRONMENT_NAME } from "@loft/domain/Environment";
+import type { Environment } from "@loft/domain/Environment";
 import type { Machine, UpdateMachine } from "@loft/domain/Machine";
 import { usePlaceEntries } from "@loft/plugin/web/Entries";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import type { MenuEntry, Opening } from "@loft/ui/ContextMenu";
-import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
+import { ConfirmDialog, DialogPresence, FormDialog } from "@loft/ui/dialogs";
+import { Field, text } from "@loft/ui/fields";
 import { useNow } from "@loft/ui/useNow";
 import { wakeTime } from "@loft/utils/wallClock";
 import { useNavigate } from "@tanstack/react-router";
+import * as Effect from "effect/Effect";
 import {
   AlarmClockIcon,
   ArchiveIcon,
   LayoutTemplateIcon,
   MoonIcon,
+  PencilIcon,
   PinIcon,
   RotateCcwIcon,
   SlidersHorizontalIcon,
@@ -85,6 +91,7 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
   };
   const remove = useRemoveMachine();
   const [removing, setRemoving] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [renewing, setRenewing] = useState(false);
   const newer = useTemplateUpdate(machine);
@@ -151,6 +158,14 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
         icon: LayoutTemplateIcon,
         onSelect: () => {
           setRenewing(true);
+        },
+      },
+    environment !== undefined &&
+      wanted !== "deleted" && {
+        label: "Rename…",
+        icon: PencilIcon,
+        onSelect: () => {
+          setRenaming(true);
         },
       },
     canResize && {
@@ -226,6 +241,13 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
               setRenewing(false);
             }}
           />
+        ) : renaming && environment !== undefined ? (
+          <RenameDialog
+            environment={environment}
+            onClose={() => {
+              setRenaming(false);
+            }}
+          />
         ) : resizing ? (
           <SizeDialog
             name={name}
@@ -237,5 +259,34 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
         ) : undefined}
       </DialogPresence>
     </>
+  );
+}
+
+function RenameDialog({ environment, onClose }: { readonly environment: Environment; readonly onClose: () => void }) {
+  const save = useSaveEnvironment();
+  const { id, name, target, zones, copies, folder, shell } = environment;
+  return (
+    <FormDialog
+      title={`Rename ${name}`}
+      action="Rename"
+      onClose={onClose}
+      onSubmit={(form) => {
+        const next = text(form, "name").trim();
+        if (next === name) {
+          return Effect.void;
+        }
+        return save.run({
+          id,
+          name: next,
+          target: target._tag === "Made" ? { ...target, isNamed: true } : target,
+          zones,
+          ...(copies === undefined ? {} : { copies }),
+          ...(folder === undefined ? {} : { folder }),
+          ...(shell === undefined ? {} : { shell }),
+        });
+      }}
+    >
+      <Field label="Name" name="name" hint="Agents use this name." required {...ENVIRONMENT_NAME} defaultValue={name} />
+    </FormDialog>
   );
 }
