@@ -2,6 +2,7 @@ import { SquareIcon } from "lucide-react";
 import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { useCountdown } from "@loft/ui/useNow";
 import { OutlineBar } from "@loft/ui/Outline";
 import { Button } from "@loft/ui/button";
 import { FoldChevron } from "@loft/ui/FoldChevron";
@@ -243,22 +244,7 @@ type Retry = NonNullable<RowOf<"thinking">["retry"]>;
 
 function Retrying({ id, until, children }: Retry & { readonly children?: ReactNode }) {
   const retry = useRetryNow(useThreadId());
-  const [seconds, setSeconds] = useState(0);
-
-  // A shared second tick can be almost a second behind a short deadline.
-  useLayoutEffect(() => {
-    let timer: number | undefined;
-    const tick = () => {
-      const left = until - Date.now();
-      const remaining = Math.ceil(left / 1000);
-      setSeconds(remaining);
-      if (remaining > 0) {
-        timer = window.setTimeout(tick, left - (remaining - 1) * 1000);
-      }
-    };
-    tick();
-    return () => window.clearTimeout(timer);
-  }, [until]);
+  const seconds = useCountdown(until);
 
   if (seconds <= 0) {
     return children;

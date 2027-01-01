@@ -80,7 +80,7 @@ What is written in fields and what looks like a token is left out of the text. O
 - No `Effect.gen` in a component or hook. The compiler skips those silently, and `compiler.test.ts` in the app fails.
 - A component given to a function, as in `inDock(() => …)`, isn't compiled. A hook that only makes functions needs `"use memo"`.
 - Read what changes by itself, such as the dock, the time or `document.hidden`, through a hook that subscribes, or in an event.
-- For a live counter, use `useNowSecond` of `@loft/ui/useNow`. It shares one timer, separate from the slower one for `useNow` and `useToday`. For repeated work use `Effect.schedule` instead.
+- For a live counter, use `useNowSecond` of `@loft/ui/useNow`. It shares one timer, separate from the slower one for `useNow` and `useToday`. For seconds left to a deadline, `useCountdown` shares one timer aligned to the next change. For repeated work use an Effect schedule instead. `sharedIntervals` catches intervals and self-scheduling timeouts.
 
 ## Tools for agents
 
