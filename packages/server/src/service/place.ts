@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Digest from "effect/crypto/Digest";
 
+import { FAILED, VERSIONS } from "../site/launching.ts";
 import type { System } from "../site/ownComputer.ts";
 import { serviceFolder } from "../site/ownComputer.ts";
 import { unchanged } from "./unchanged.ts";
@@ -61,6 +62,7 @@ export const makePlace = Effect.fn("makePlace")(function* (system: System) {
     /** Where a version is unpacked that the launcher is to take. */
     coming: path.join(root, "coming"),
     data: path.join(root, "data"),
+    failed: path.join(root, "data", VERSIONS, FAILED),
     logs: path.join(root, "logs"),
     log: path.join(root, "logs", "server.log"),
     config: path.join(root, "service.json"),
