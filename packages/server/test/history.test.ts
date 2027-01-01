@@ -1012,17 +1012,23 @@ it.live("batches item and part inserts without re-sending payloads per row", () 
       );
       expect(emptyStatements).toEqual([]);
 
-      const statements: Array<string> = [];
+      const compiled: Array<readonly [string, ReadonlyArray<unknown>]> = [];
       yield* storeItems(batch).pipe(
         Effect.provideService(Statement.CurrentTransformer, (statement) =>
           Effect.sync(() => {
-            statements.push(statement.compile()[0]);
+            compiled.push(statement.compile());
             return statement;
           }),
         ),
       );
       // 1 contents upsert + 1 items bulk insert + 1 item_parts bulk insert (instead of 1 + 5 + 6 = 12).
-      expect(statements).toHaveLength(3);
+      expect(compiled).toHaveLength(3);
+      const [partsSql = "", partsParams = []] = compiled[2] ?? [];
+      expect(partsSql).toContain("INSERT INTO item_parts");
+      expect(partsSql).not.toContain("sha256(");
+      const partByteParams = partsParams.filter((param): param is Uint8Array => param instanceof Uint8Array);
+      expect(partByteParams).toHaveLength(6);
+      expect(partByteParams.every((bytes) => bytes.byteLength === 32)).toBe(true);
 
       const stored = yield* items.read({ writtenOn: branchId }, {});
       expect(stored.map(({ position, content }) => ({ position, content }))).toEqual(

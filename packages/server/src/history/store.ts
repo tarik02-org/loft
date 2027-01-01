@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { now } from "@loft/database/time";
 import type { EngineSessionId } from "@loft/domain/Engine";
 import type { BranchId, ItemContent } from "@loft/domain/Thread";
+import * as Arr from "effect/Array";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
@@ -39,14 +40,6 @@ const hashBytes = Effect.fnUntraced(function* <T extends { readonly bytes: Uint8
     })),
   );
 }, Effect.provide(NodeCrypto.layerDigest));
-
-const chunksOf = <T>(rows: ReadonlyArray<T>, maxRows: number): ReadonlyArray<ReadonlyArray<T>> => {
-  const chunks: Array<ReadonlyArray<T>> = [];
-  for (let start = 0; start < rows.length; start += maxRows) {
-    chunks.push(rows.slice(start, start + maxRows));
-  }
-  return chunks;
-};
 
 const contentChunksOf = (rows: ReadonlyArray<HashedBytes>): ReadonlyArray<ReadonlyArray<HashedBytes>> => {
   const chunks: Array<Array<HashedBytes>> = [];
@@ -118,7 +111,7 @@ export const storeItems = Effect.fnUntraced(function* (items: ReadonlyArray<NewI
   if (hashedParts.length > 0) {
     yield* storeHashed(hashedParts, time);
   }
-  for (const chunk of chunksOf(folded, MAX_ROWS_PER_CHUNK)) {
+  for (const chunk of Arr.chunksOf(folded, MAX_ROWS_PER_CHUNK)) {
     yield* sql`
       INSERT INTO items (branch_id, position, kind, head, session_id, native_id, created_at)
       SELECT branch_id::uuid, position::bigint, kind, head::jsonb, session_id::uuid, native_id,
@@ -134,7 +127,7 @@ export const storeItems = Effect.fnUntraced(function* (items: ReadonlyArray<NewI
       ) AS n (branch_id, position, kind, head, session_id, native_id, created_at)
     `;
   }
-  for (const chunk of chunksOf(hashedParts, MAX_ROWS_PER_CHUNK)) {
+  for (const chunk of Arr.chunksOf(hashedParts, MAX_ROWS_PER_CHUNK)) {
     yield* sql`
       INSERT INTO item_parts (branch_id, position, path, media_type, hash)
       VALUES ${sql.csv(

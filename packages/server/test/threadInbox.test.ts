@@ -36,6 +36,21 @@ const here = Effect.gen(function* () {
 });
 const textOf = (message: MessageItem) => (message._tag === "User" ? message.text : message._tag);
 
+const recordSql = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
+  const statements: Array<string> = [];
+  return Effect.map(
+    effect.pipe(
+      Effect.provideService(Statement.CurrentTransformer, (statement) =>
+        Effect.sync(() => {
+          statements.push(statement.compile()[0]);
+          return statement;
+        }),
+      ),
+    ),
+    (result) => ({ result, statements }),
+  );
+};
+
 layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads are told", (it) => {
   it.effect("has those that are put last wait behind all others", () =>
     Effect.gen(function* () {
@@ -177,7 +192,7 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
       expect(yield* inbox.unanswered(childId)).toEqual([]);
 
       yield* TestClock.adjust("1 second");
-      yield* inbox.add(childId, { _tag: "User", text: "late answer", from: "agent" }, answeredKey("req-1"), {
+      yield* inbox.add(childId, { _tag: "User", text: "late answer", from: "automation" }, answeredKey("req-1"), {
         ceiling: null,
       });
       const answeredId = (yield* inbox.idsWaiting(childId)).at(-1) ?? "";
@@ -225,21 +240,6 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
         RETURNING id::text
       `;
       const targetThreadId = String(Reflect.get(namedThread ?? {}, "id"));
-
-      const recordSql = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
-        const statements: Array<string> = [];
-        return Effect.map(
-          effect.pipe(
-            Effect.provideService(Statement.CurrentTransformer, (statement) =>
-              Effect.sync(() => {
-                statements.push(statement.compile()[0]);
-                return statement;
-              }),
-            ),
-          ),
-          (result) => ({ result, statements }),
-        );
-      };
 
       // External subscription alone issues only 1 SQL query and never scans threads/projects.
       yield* sql`

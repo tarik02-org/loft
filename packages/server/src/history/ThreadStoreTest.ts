@@ -53,6 +53,20 @@ const choiceIn = ({
   setup,
 });
 
+const meta = ({
+  profileId,
+  setup,
+  forkedFrom: _forkedFrom,
+  lastPosition: _position,
+  isWoken: _isWoken,
+  queuedFor: _for,
+  ...row
+}: StoredThread) =>
+  metaOf({
+    ...row,
+    profile: setup === null ? null : { id: profileId, name: setup.profile },
+  });
+
 /**
  * `ThreadStore` in memory, with what tests without a database ask. Of a transaction that fails, what it was given stays,
  * and nobody waits for the turn of another one.
@@ -74,19 +88,6 @@ export const ThreadStoreTest = Layer.unwrap(
       (state === "running" || waiting(id).some(({ isHeld, isThrottled }) => !isHeld && !isThrottled));
     const isAtWork = ({ id, state }: StoredThread): boolean =>
       state === "running" || [...threads.values()].some((one) => one.parent?.threadId === id && isAtWork(one));
-    const meta = ({
-      profileId,
-      setup,
-      forkedFrom: _forkedFrom,
-      lastPosition: _position,
-      isWoken: _isWoken,
-      queuedFor: _for,
-      ...row
-    }: StoredThread) =>
-      metaOf({
-        ...row,
-        profile: setup === null ? null : { id: profileId, name: setup.profile },
-      });
     const shown = ({
       profileId,
       setup,
