@@ -18,7 +18,7 @@ import {
   ServerIcon,
   XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { Server } from "../src/address.ts";
 import { orderedServers } from "../src/Kept.ts";
@@ -27,6 +27,7 @@ import type { Problem } from "../src/ServerProblem.ts";
 import { nameOf, tell } from "./problems.ts";
 import { Stage } from "./Stage.tsx";
 
+const END_DROP = "drop:end";
 const PIN_DROP = "drop:pin";
 const RECENT_DROP = "drop:recent";
 
@@ -60,6 +61,12 @@ export function nextPinnedOrder(
   overId: string,
 ): ReadonlyArray<Server> | undefined {
   const from = currentPinned.indexOf(activeId);
+  if (overId === END_DROP) {
+    return currentPinned.at(-1) === activeId
+      ? undefined
+      : [...currentPinned.filter((server) => server !== activeId), activeId];
+  }
+
   const to = overId === PIN_DROP ? 0 : currentPinned.findIndex((server) => server === overId);
   if (from === to) {
     return undefined;
@@ -93,8 +100,8 @@ interface RowProps {
   readonly onConnect: () => void;
   readonly onTogglePin: () => void;
   readonly onRemove: () => void;
-  readonly draggedIndex: number;
-  readonly index: number;
+  readonly offset: number | undefined;
+  readonly isLastPin: boolean;
 }
 
 function ProfileRow({
@@ -106,35 +113,41 @@ function ProfileRow({
   onConnect,
   onTogglePin,
   onRemove,
-  draggedIndex,
-  index,
+  offset,
+  isLastPin,
 }: RowProps) {
   const title = localState === undefined ? nameOf(server) : "This computer";
   const disabled = asked !== undefined;
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: server, disabled });
-  const { setNodeRef: setTarget, isOver } = useDroppable({ id: server });
-  const showLine = isOver && isPinned && !isDragging;
-  const after = draggedIndex >= 0 && draggedIndex < index;
+  const { setNodeRef: setTarget } = useDroppable({ id: server });
 
   return (
-    <li ref={setTarget} data-server={server} data-pinned={isPinned} className="relative list-none">
+    <li data-server={server} data-pinned={isPinned} className="relative list-none">
+      <div ref={setTarget} className={cn("pointer-events-none absolute inset-0", isLastPin && "bottom-[45%]")} />
+      {isLastPin && <EndOfPinned />}
       <div
         ref={setNodeRef}
-        style={{ opacity: isDragging ? 0.24 : undefined }}
-        className="group flex items-center rounded-lg pe-2 transition-colors hover:bg-card focus-within:bg-card"
+        style={{ opacity: isDragging ? 0 : undefined, transform: shift(offset) }}
+        className={cn(
+          "group flex items-center rounded-lg pe-2 hover:bg-card focus-within:bg-card",
+          offset !== undefined && "motion-safe:transition-transform",
+        )}
       >
+        <span
+          aria-hidden
+          {...listeners}
+          data-drag-handle=""
+          className="flex h-13 cursor-grab items-center ps-2 pe-1 text-muted-foreground/50 group-hover:text-muted-foreground"
+        >
+          <GripVerticalIcon className="size-4" />
+        </span>
         <button
           {...listeners}
           type="button"
-          data-drag-handle=""
           className="flex h-13 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-2 text-left text-sm select-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
           disabled={disabled}
           onClick={onConnect}
         >
-          <GripVerticalIcon
-            aria-hidden
-            className="size-4 shrink-0 cursor-grab text-muted-foreground/50 group-hover:text-muted-foreground"
-          />
           {asked === server ? (
             <Spinner size="sm" tone="muted" />
           ) : localState !== undefined ? (
@@ -180,43 +193,43 @@ function ProfileRow({
           </Button>
         </Tip>
       </div>
-      {showLine && (
-        <div
-          aria-hidden
-          className={cn(
-            "pointer-events-none absolute -inset-x-2 z-10 h-0.5 rounded-full bg-primary before:absolute before:-top-0.5 before:size-1.5 before:rounded-full before:bg-primary",
-            after ? "-bottom-px" : "-top-px",
-          )}
-        />
-      )}
     </li>
   );
 }
 
+function EndOfPinned() {
+  const { setNodeRef } = useDroppable({ id: END_DROP });
+  return <div ref={setNodeRef} className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%]" />;
+}
+
+const shift = (offset: number | undefined) => (offset === undefined ? undefined : `translateY(${offset * 100}%)`);
+
 function GroupLabel({
   pinned,
   empty,
-  highlight,
+  offset,
 }: {
   readonly pinned: boolean;
   readonly empty: boolean;
-  readonly highlight: boolean;
+  readonly offset?: number | undefined;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: pinned ? PIN_DROP : RECENT_DROP });
   const Icon = pinned ? PinIcon : ClockIcon;
   return (
-    <li
-      ref={setNodeRef}
-      data-zone={pinned ? "pinned" : "recent"}
-      className={cn(
-        "flex h-11 list-none items-center gap-2 rounded-lg px-2 text-xs text-muted-foreground transition-colors",
-        empty && "border border-dashed border-border/70",
-        (highlight || isOver) && "bg-primary/10 text-primary ring-1 ring-primary ring-inset",
-      )}
-    >
-      <Icon aria-hidden className="size-4" />
-      <h2 className="font-medium">{pinned ? "Pinned" : "Recent"}</h2>
-      {empty && <span className="ms-auto">{pinned ? "Drag here to pin" : "Drag here to unpin"}</span>}
+    <li ref={setNodeRef} data-zone={pinned ? "pinned" : "recent"}>
+      <div
+        style={{ transform: shift(offset) }}
+        className={cn(
+          offset !== undefined && "motion-safe:transition-transform",
+          "flex h-13 list-none items-center gap-2 rounded-lg px-2 text-xs text-muted-foreground transition-colors",
+          empty && "border border-dashed border-border/70",
+          isOver && "bg-primary/10 text-primary ring-1 ring-primary ring-inset",
+        )}
+      >
+        <Icon aria-hidden className="size-4" />
+        <h2 className="font-medium">{pinned ? "Pinned" : "Recent"}</h2>
+        {empty && <span className="ms-auto">{pinned ? "Drag here to pin" : "Drag here to unpin"}</span>}
+      </div>
     </li>
   );
 }
@@ -241,10 +254,18 @@ export function ProfilePicker({
   onAskOnLaunchChange,
 }: ProfilePickerProps) {
   const [removing, setRemoving] = useState(false);
-  const [dragged, setDragged] = useState<string>();
+  const wasDragged = useRef(false);
+  const [dragged, setDragged] = useState<Server>();
   const [target, setTarget] = useState<string>();
   const { pinned, unpinned } = orderedServers({ servers, pinnedServers, lastUsed });
-  const draggedIndex = pinned.findIndex((server) => server === dragged);
+  const slots = [...pinned, RECENT_DROP, ...unpinned];
+  const next = dragged === undefined || target === undefined ? undefined : nextPinnedOrder(pinned, dragged, target);
+  const preview =
+    next === undefined
+      ? slots
+      : [...next, RECENT_DROP, ...orderedServers({ servers, pinnedServers: next, lastUsed }).unpinned];
+  const offsetOf = (id: string) => (dragged === undefined ? undefined : preview.indexOf(id) - slots.indexOf(id));
+
   const isAsking = asked !== undefined;
   const told = failed === null || isAsking ? undefined : tell(failed.problem, failed.server);
 
@@ -253,12 +274,12 @@ export function ProfilePicker({
     setTarget(undefined);
   };
 
-  const row = (server: Server, index: number, isPinned: boolean) => (
+  const row = (server: Server, isPinned: boolean) => (
     <ProfileRow
       key={server}
       server={server}
-      index={index}
-      draggedIndex={draggedIndex}
+      offset={offsetOf(server)}
+      isLastPin={server === pinned.at(-1)}
       isPinned={isPinned}
       isMostRecent={server === servers[0]}
       localState={server === local ? localState : undefined}
@@ -291,7 +312,10 @@ export function ProfilePicker({
       <DndContext
         sensors={useDragSensors()}
         collisionDetection={pointerWithin}
-        onDragStart={({ active }) => setDragged(String(active.id))}
+        onDragStart={({ active }) => {
+          wasDragged.current = true;
+          setDragged(servers.find((server) => server === active.id));
+        }}
         onDragOver={({ over }) => setTarget(over === null ? undefined : String(over.id))}
         onDragCancel={clearDrag}
         onDragEnd={({ active, over }) => {
@@ -301,28 +325,31 @@ export function ProfilePicker({
             return;
           }
 
-          const next = nextPinnedOrder(pinned, server, String(over.id));
-          if (next !== undefined) {
-            onPinChange(next);
+          const order = nextPinnedOrder(pinned, server, String(over.id));
+          if (order !== undefined) {
+            onPinChange(order);
           }
         }}
       >
         {/* Keep both targets and the source in place until release. */}
-        <ul className="-mx-2 min-w-0 select-none">
-          <GroupLabel
-            pinned
-            empty={pinned.length === 0}
-            highlight={draggedIndex < 0 && pinned.some((server) => server === target)}
-          />
-          {pinned.map((server, index) => row(server, index, true))}
-          <GroupLabel
-            pinned={false}
-            empty={unpinned.length === 0}
-            highlight={draggedIndex >= 0 && unpinned.some((server) => server === target)}
-          />
-          {unpinned.map((server, index) => row(server, index, false))}
+        <ul
+          className="-mx-2 min-w-0 select-none"
+          onPointerDownCapture={() => {
+            wasDragged.current = false;
+          }}
+          onClickCapture={(event) => {
+            if (wasDragged.current && event.detail !== 0) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
+        >
+          <GroupLabel pinned empty={pinned.length === 0} />
+          {pinned.map((server) => row(server, true))}
+          <GroupLabel pinned={false} empty={unpinned.length === 0} offset={offsetOf(RECENT_DROP)} />
+          {unpinned.map((server) => row(server, false))}
         </ul>
-        <Flying isSheer />
+        <Flying />
       </DndContext>
 
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-5">

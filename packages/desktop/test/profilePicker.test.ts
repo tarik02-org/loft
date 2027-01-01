@@ -21,6 +21,12 @@ describe("dragging profiles to pin, reorder, and unpin", () => {
     expect(nextPinnedOrder([LOCAL, HOME, WORK], WORK, "drop:pin")).toEqual([WORK, LOCAL, HOME]);
   });
 
+  it("appends an incoming server at the bottom of Pinned", () => {
+    expect(nextPinnedOrder([HOME, WORK], LOCAL, "drop:end")).toEqual([HOME, WORK, LOCAL]);
+    expect(nextPinnedOrder([HOME, WORK], HOME, "drop:end")).toEqual([WORK, HOME]);
+    expect(nextPinnedOrder([HOME, WORK], WORK, "drop:end")).toBeUndefined();
+  });
+
   it("reorders pinned profiles in their dragged order", () => {
     expect(nextPinnedOrder([HOME, WORK, LOCAL], LOCAL, HOME)).toEqual([LOCAL, HOME, WORK]);
     expect(nextPinnedOrder([HOME, WORK, LOCAL], HOME, LOCAL)).toEqual([WORK, LOCAL, HOME]);
