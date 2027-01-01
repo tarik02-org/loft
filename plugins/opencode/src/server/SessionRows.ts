@@ -1,5 +1,6 @@
 import { rows } from "@loft/database/Store";
 import { query } from "@loft/database/statements";
+import { change, makeOutboxRows } from "@loft/plugin/server/HarnessSessions";
 import type { RequestId } from "@loft/plugin/server/HarnessTools";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -41,24 +42,17 @@ const asMessages = rows(
 );
 const asAsks = rows(Schema.Struct({ callId: Schema.String, request: Request }));
 
-const change = <E>(statement: Effect.Effect<unknown, E>) => Effect.asVoid(query(Effect.orDie(statement)));
-
 /** What there is of one session, whether it exists or not. */
 export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
   const sql = yield* SqlClient.SqlClient;
+  const { done, ...base } = yield* makeOutboxRows("plugin_opencode", id);
+
   return {
-    begin: (seed: string | undefined) =>
-      change(sql`
-        INSERT INTO plugin_opencode.sessions (id, seed) VALUES (${id}, ${seed ?? null}) ON CONFLICT DO NOTHING
-      `),
+    ...base,
     find: Effect.map(
       sql`SELECT harness, there, seed, settled FROM plugin_opencode.sessions WHERE id = ${id}`.pipe(asSessions, query),
       ([session]) => session,
     ),
-    /** Says which account has it, before there is anything. */
-    livesIn: (harness: string | undefined) =>
-      change(sql`UPDATE plugin_opencode.sessions SET harness = ${harness ?? null} WHERE id = ${id}`),
-    named: (there: string) => change(sql`UPDATE plugin_opencode.sessions SET there = ${there} WHERE id = ${id}`),
     settle: (message: string) => change(sql`UPDATE plugin_opencode.sessions SET settled = ${message} WHERE id = ${id}`),
     /** Keeps a message until OpenCode has it. Answers whether it is a new one. */
     keep: (message: KeptMessage) =>
@@ -76,21 +70,7 @@ export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
       SELECT id, there, content, has_failed AS "hasFailed" FROM plugin_opencode.messages WHERE session_id = ${id} ORDER BY n
     `.pipe(asMessages, query),
     /** The agent has read it, and with it what the session began with and all that nobody could give it before. */
-    taken: (message: string) =>
-      change(sql`
-        WITH begun AS (UPDATE plugin_opencode.sessions SET seed = NULL WHERE id = ${id})
-        UPDATE plugin_opencode.messages SET content = NULL
-        WHERE session_id = ${id} AND n <= (
-          SELECT n FROM plugin_opencode.messages WHERE session_id = ${id} AND id = ${message}
-        )
-      `),
-    fail: (ids: ReadonlyArray<string>) =>
-      change(sql`
-        UPDATE plugin_opencode.messages SET has_failed = true WHERE session_id = ${id} AND id = ANY(${ids}::text[])
-      `),
-    /** Forgets messages that no agent read, so that they can come again. */
-    giveBack: (ids: ReadonlyArray<string>) =>
-      change(sql`DELETE FROM plugin_opencode.messages WHERE session_id = ${id} AND id = ANY(${ids}::text[])`),
+    taken: (message: string) => done([message]),
     asks: sql`
       SELECT call_id AS "callId", request FROM plugin_opencode.asks WHERE session_id = ${id}
     `.pipe(asAsks, query),
@@ -106,7 +86,6 @@ export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
       ),
     answered: (callId: string) =>
       change(sql`DELETE FROM plugin_opencode.asks WHERE session_id = ${id} AND call_id = ${callId}`),
-    forget: change(sql`DELETE FROM plugin_opencode.sessions WHERE id = ${id}`),
   };
 });
 

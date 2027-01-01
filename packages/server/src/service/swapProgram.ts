@@ -1,12 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
 import type { Place } from "./place.ts";
-import { ProgramAbout } from "./ProgramAbout.ts";
-
-const decodeAbout = Schema.decodeEffect(ProgramAbout);
+import { readAbout } from "./ProgramAbout.ts";
 
 /** Puts another program in the place of the one that the service starts, which may run just now. */
 export const replaceProgram = Effect.fn("replaceProgram")(function* (
@@ -30,8 +26,7 @@ export const replaceProgram = Effect.fn("replaceProgram")(function* (
  */
 export const swapProgram = Effect.fn("swapProgram")(function* (place: Place, version: string) {
   const fs = yield* FileSystem.FileSystem;
-  const waiting = yield* Effect.option(Effect.flatMap(fs.readFileString(place.nextAbout), (text) => decodeAbout(text)));
-  if (Option.isSome(waiting) && waiting.value.version === version) {
+  if ((yield* readAbout(fs, place.nextAbout))?.version === version) {
     yield* replaceProgram(place, { program: place.nextProgram, about: place.nextAbout });
   }
   yield* fs.remove(place.next, { recursive: true, force: true });

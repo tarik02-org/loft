@@ -33,6 +33,7 @@ vi.mock("../src/connection/resumable.ts", () => ({ resumable }));
 
 const app = await openApp([
   "written",
+  "preview",
   "pasting",
   "undone",
   "taken",
@@ -151,6 +152,32 @@ it("lets go of a file with the last place that speaks of it, and undoing brings 
   await app.until("no tile", () => tiles().length === 0);
   act(() => editor()?.commands.undo());
   await isThere("a.png");
+});
+
+it("shows the same picture from the text and the tile without changing the message", async () => {
+  await begin("preview");
+  await app.write("See ");
+  app.pasteFiles([picture("shot.png")]);
+  await isThere("shot.png");
+  const draft = editor()?.getJSON();
+
+  for (const selector of ["[aria-label=Attached]", "[contenteditable=true]"]) {
+    const image = shown(allHere(`main ${selector} img`)[0]);
+    act(() => {
+      image.closest("button")?.focus();
+      image.click();
+    });
+    await app.until("the picture", () => allHere('[role=dialog] img[alt="shot.png"]').length === 1);
+    expect(allHere("[role=dialog] img")[0]?.getAttribute("src")).toBe(image.getAttribute("src"));
+    act(() => shown(allHere("[role=dialog] button[aria-label=Close]")[0]).click());
+    await app.until("back at the field", () => allHere("[role=dialog]").length === 0);
+    expect(editor()?.getJSON()).toEqual(draft);
+  }
+  expect(document.activeElement === field()).toBe(true);
+
+  await app.press("Remove shot.png");
+  await app.until("no tile", () => tiles().length === 0);
+  expect(allHere("[role=dialog]")).toHaveLength(0);
 });
 
 it("takes a file out of the text with its tile", async () => {

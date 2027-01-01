@@ -7,6 +7,7 @@
   "sideEffects": false,
   "exports": {
     "./answering": "./src/answering.ts",
+    "./unsaved": "./src/unsaved.ts",
     "./byItself": "./src/byItself.ts",
     "./ending": "./src/ending.ts",
     "./ByteSource": "./src/ByteSource.ts",

@@ -39,7 +39,7 @@ import { UnansweredRow } from "#/components/permissions/UnansweredRow.tsx";
 import { CommitFields } from "#/components/settings/KeyFields.tsx";
 import { EquipmentTable, HERE } from "#/components/settings/EquipmentTable.tsx";
 import { ConnectionChoices } from "#/components/settings/connections/ConnectionChoices.tsx";
-import { allServices } from "#/components/settings/connections/services.ts";
+import { allServices } from "#/components/connections/services.ts";
 import { PlaceChoices } from "#/components/settings/PlaceChoices.tsx";
 import { ImageModelRow } from "#/components/settings/agents/ImageModelRow.tsx";
 import { ModelRow, wordsOf } from "#/components/settings/agents/ModelRow.tsx";

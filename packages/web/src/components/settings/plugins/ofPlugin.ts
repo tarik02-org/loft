@@ -11,8 +11,8 @@ import type { Icon } from "@loft/plugin/web/Tab";
 import { BotIcon, FilesIcon, PuzzleIcon, ServerIcon } from "lucide-react";
 
 import { partKey } from "#/components/frame/page.ts";
-import { KINDS } from "#/components/settings/connections/kinds.ts";
-import { allServices, servicesFor } from "#/components/settings/connections/services.ts";
+import { KINDS } from "#/components/connections/kinds.ts";
+import { allServices } from "#/components/connections/services.ts";
 import { addedAt, addedTo, lookedOf } from "@loft/plugin/host/contributed";
 import type { Contributed } from "@loft/plugin/host/contributed";
 
@@ -57,7 +57,7 @@ export const placesOf = (id: PluginId, contributed: All): ReadonlyArray<PlaceOfP
       ? []
       : [about === "models" ? { section: id, title: "Models", icon: BotIcon } : { section: id, title, icon }],
   ),
-  ...allServices(contributed).flatMap((service) => {
+  ...allServices(contributed).flatMap((service, _, services) => {
     const kind = KINDS.find((one) => one.for === service.for);
     // That of a chat is added by the plugin that has all of them, and goes by the name of its own.
     const isOfIt = service.plugin === id || service.name === id;
@@ -65,7 +65,7 @@ export const placesOf = (id: PluginId, contributed: All): ReadonlyArray<PlaceOfP
       ? []
       : [
           // One that is alone there has no page beside that of what it is for.
-          servicesFor(service.for, contributed).length > 1
+          services.some((other) => other !== service && other.for === service.for)
             ? { section: service.name, title: service.title, icon: service.icon, of: kind.title }
             : { section: kind.name, title: kind.title, icon: kind.icon },
         ];

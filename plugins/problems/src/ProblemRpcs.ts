@@ -9,7 +9,17 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 
-import { LONGEST_ANSWER, LONGEST_TEXT, Problem, ProblemId, ProblemLine, ProblemState } from "./Problem.ts";
+import {
+  CommentId,
+  ReportId,
+  ProblemUpdate,
+  LONGEST_ANSWER,
+  LONGEST_TEXT,
+  Problem,
+  ProblemId,
+  ProblemLine,
+  ProblemState,
+} from "./Problem.ts";
 
 /** It is no longer there: it was put together with another one, or its zone is gone. */
 export class ProblemGone extends Schema.TaggedError<ProblemGone>()("ProblemGone", { id: Schema.String }) {
@@ -22,11 +32,22 @@ export class ProblemGone extends Schema.TaggedError<ProblemGone>()("ProblemGone"
 export const WorkWith = Schema.Struct({ model: Chosen, effort: Schema.NullOr(Effort) });
 export type WorkWith = typeof WorkWith.Type;
 
+const problem = { problemId: ProblemId };
+const comment = { ...problem, commentId: CommentId };
+const text = Schema.NonEmptyString.check(Schema.isMaxLength(LONGEST_TEXT));
+const error = Schema.Union([ProblemGone, Rejected]);
+
 /** What the person does with problems. Agents have a tool for them, and see only those of their zone. */
 export class ProblemRpcs extends RpcGroup.make(
   /** The one that was reported last first. */
   Rpc.make("list", { success: Schema.Array(ProblemLine) }),
   Rpc.make("get", { payload: { problemId: ProblemId }, success: Problem, error: ProblemGone }),
+  Rpc.make("update", { payload: { ...problem, ...ProblemUpdate.fields }, error }),
+  Rpc.make("comment", { payload: { ...problem, ...made, text }, error }),
+  Rpc.make("editComment", { payload: { ...comment, text }, error }),
+  Rpc.make("deleteComment", { payload: comment, error }),
+  Rpc.make("deleteReport", { payload: { ...problem, reportId: ReportId }, error }),
+  Rpc.make("deleteProblem", { payload: problem, error }),
   /** Answers with how many threads were told. */
   Rpc.make("answer", {
     payload: {
@@ -35,12 +56,12 @@ export class ProblemRpcs extends RpcGroup.make(
       answer: Schema.String.check(Schema.isMaxLength(LONGEST_ANSWER)),
     },
     success: Schema.Int,
-    error: Schema.Union([ProblemGone, Rejected]),
+    error,
   }),
   /** Has all reports of one be of another one of the same zone. */
   Rpc.make("join", {
     payload: { problemId: ProblemId, into: ProblemId },
-    error: Schema.Union([ProblemGone, Rejected]),
+    error,
   }),
   /** Begins a project of its own that works on it. The text is the person's, and the reports go along as data. */
   Rpc.make("begin", {
@@ -60,6 +81,12 @@ export class ProblemRpcs extends RpcGroup.make(
 export const SENT_AGAIN = {
   list: "read",
   get: "read",
+  update: "same",
+  comment: "once",
+  editComment: "same",
+  deleteComment: "gone",
+  deleteReport: "gone",
+  deleteProblem: "gone",
   // Threads hear of the same answer once.
   answer: "same",
   join: "gone",

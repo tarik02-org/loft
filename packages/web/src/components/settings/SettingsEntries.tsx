@@ -6,8 +6,8 @@ import type { ReactNode } from "react";
 import { partKey } from "#/components/frame/page.ts";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import type { SettingsEntry } from "#/components/search/settingsEntry.ts";
-import { KnownConnections } from "#/components/settings/connections/KnownConnections.tsx";
-import type { Service } from "#/components/settings/connections/service.ts";
+import { KnownConnections } from "#/components/connections/KnownConnections.tsx";
+import type { Service } from "#/components/connections/service.ts";
 import { partsOfChoices } from "#/components/settings/PlaceChoices.tsx";
 import { elsewhere } from "#/components/settings/elsewhere.ts";
 import { settingsPages } from "#/components/settings/pages.ts";
@@ -97,7 +97,7 @@ function ThingEntries({
   );
   if (service !== undefined) {
     return (
-      <KnownConnections services={[service]} isLookedAt={false}>
+      <KnownConnections services={[service]}>
         {(known) =>
           withThings(
             known.flatMap(({ connected, service: { choices = [] } }) =>

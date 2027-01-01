@@ -1,5 +1,5 @@
 import { answerOf } from "@loft/utils/answering";
-import type { Answering } from "@loft/utils/answering";
+import type { Leaving, Question, QuestionState, Unsaved, UnsavedThings as Host } from "@loft/utils/unsaved";
 import * as Effect from "effect/Effect";
 import { createStore } from "zustand";
 import type { StoreApi } from "zustand";
@@ -7,59 +7,17 @@ import type { StoreApi } from "zustand";
 // What a person has typed and not saved, wherever that is. Whoever leads them away from it goes by `leave`, which asks
 // first. What a draft keeps is not among it.
 
-/** Something that is typed, for as long as it is there. */
-export interface Unsaved {
-  /** What people know it by: the title of its form, or the name of its field. */
-  readonly name: string;
-  /** Asked as somebody leaves: it may just have been sent. */
-  readonly isUnsaved: () => boolean;
-  /** Whether it is right as it is: a form may still lack something. */
-  readonly canBeSaved: () => boolean;
-  /** Answers whether it did. Why not is said where it was typed. */
-  readonly save: () => Answering<boolean>;
-  /** What was typed is not wanted any more. */
-  readonly discard: () => void;
-  /** Whether it stays wherever one goes in the app, and is lost only with the page. */
-  readonly isLostWithPage?: boolean;
-}
+export type { Leaving, Question, Unsaved };
 
-/** Away from something. */
-export interface Leaving {
-  readonly go: () => void;
-  /** The person stays after all. */
-  readonly stay?: () => void;
-  /** What would be lost with that; without it, all there is. */
-  readonly from?: ReadonlySet<Unsaved>;
-}
-
-/** What the person is asked. */
-export interface Question {
-  readonly names: ReadonlyArray<string>;
-  readonly canBeSaved: boolean;
-  readonly isSaving: boolean;
-  readonly save: () => void;
-  readonly discard: () => void;
-  readonly stay: () => void;
-}
-
-interface State {
+interface State extends QuestionState {
   /** Whether there is anything that one may have to be asked for. */
   readonly isHeld: boolean;
-  readonly question: Question | undefined;
-  /** Where it can be asked, the one on top last: a dialog lies over the page, and another one over that. */
-  readonly places: ReadonlyArray<object>;
 }
 
-export interface UnsavedThings {
+export interface UnsavedThings extends Host {
   readonly store: Pick<StoreApi<State>, "getInitialState" | "getState" | "subscribe">;
-  /** From when something is typed until what it answers is called. */
-  readonly hold: (one: Unsaved) => () => void;
-  /** Goes, at once if nothing is lost by that. */
-  readonly leave: (leaving: Leaving) => void;
   /** Whether the page has something that would be lost with it. */
   readonly isAny: () => boolean;
-  /** Says where it can be asked, until what it answers is called. */
-  readonly addPlace: (place: object) => () => void;
 }
 
 export function makeUnsaved(): UnsavedThings {

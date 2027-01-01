@@ -121,6 +121,7 @@ interface SelectionBarProps {
   /** For assistive tech, such as "Actions for selected projects". */
   readonly label: string;
   readonly chosenCount: number;
+  readonly detail?: string | undefined;
   readonly totalCount: number;
   readonly onAll: () => void;
   readonly onNone: () => void;
@@ -128,26 +129,41 @@ interface SelectionBarProps {
 }
 
 /** Sticky glass action bar shown at the bottom of a compact list while rows are selected. */
-export function SelectionBar({ label, chosenCount, totalCount, onAll, onNone, children }: SelectionBarProps) {
-  if (chosenCount === 0) {
-    return null;
-  }
-  return (
+export function SelectionBar(props: SelectionBarProps) {
+  return props.chosenCount > 0 ? (
     <ListActions>
-      <div role="toolbar" aria-label={label} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 ps-3">
-        <span className="tabular-nums">{chosenCount} selected</span>
-        {chosenCount < totalCount && (
-          <Button size="xs" variant="ghost-muted" onClick={onAll}>
-            Select all {totalCount}
-          </Button>
-        )}
-        <span className="ms-auto flex items-center gap-1.5">
-          {children}
-          <Button size="icon-sm" variant="ghost-muted" aria-label="Clear selection" onClick={onNone}>
-            <XIcon />
-          </Button>
-        </span>
-      </div>
+      <SelectionToolbar {...props} />
     </ListActions>
+  ) : null;
+}
+
+/** A selection can share ListActions with another row, such as sandboxes waiting for their turn. */
+export function SelectionToolbar({
+  label,
+  chosenCount,
+  totalCount,
+  detail,
+  onAll,
+  onNone,
+  children,
+}: SelectionBarProps) {
+  return (
+    <div role="toolbar" aria-label={label} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 ps-3">
+      <span className="tabular-nums">
+        {chosenCount} selected
+        {detail !== undefined && <span className="text-muted-foreground"> · {detail}</span>}
+      </span>
+      {chosenCount < totalCount && (
+        <Button size="xs" variant="ghost-muted" onClick={onAll}>
+          Select all {totalCount}
+        </Button>
+      )}
+      <span className="ms-auto flex items-center gap-1.5">
+        {children}
+        <Button size="icon-sm" variant="ghost-muted" aria-label="Clear selection" onClick={onNone}>
+          <XIcon />
+        </Button>
+      </span>
+    </div>
   );
 }

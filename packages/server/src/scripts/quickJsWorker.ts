@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/process-env -- it takes the environment away from a script */
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as Effect from "effect/Effect";

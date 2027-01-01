@@ -4,7 +4,7 @@ import type { Connected, KnownConnections as Known } from "@loft/plugin/web/Conn
 import type { ReactNode } from "react";
 
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
-import type { Service } from "#/components/settings/connections/service.ts";
+import type { Service } from "#/components/connections/service.ts";
 
 export interface KnownService extends Known {
   readonly service: Service;
@@ -18,12 +18,12 @@ const NOTHING: Known = { connected: NONE, offered: [] };
 
 interface KnownConnectionsProps {
   readonly services: ReadonlyArray<Service>;
-  readonly isLookedAt: boolean;
+  readonly inspect?: Service["for"] | "all" | undefined;
   readonly children: (known: ReadonlyArray<KnownService>) => ReactNode;
 }
 
 /** Asks each service what is connected, one within the other, as each has a component for it. */
-export function KnownConnections({ services, isLookedAt, children }: KnownConnectionsProps): ReactNode {
+export function KnownConnections({ services, inspect, children }: KnownConnectionsProps): ReactNode {
   const isOff = useIsOff();
   const [service, ...rest] = services;
   if (service === undefined) {
@@ -33,7 +33,7 @@ export function KnownConnections({ services, isLookedAt, children }: KnownConnec
   /** One that is turned off does nothing, whatever its service last said of it. */
   const withOff = (one: Connected): Connected => (isOff(name, one.key) ? { ...one, state: OFF.state } : one);
   const withKnown = ({ connected, offered }: Known) => (
-    <KnownConnections services={rest} isLookedAt={isLookedAt}>
+    <KnownConnections services={rest} inspect={inspect}>
       {(others) =>
         children([
           { service, connected: connected?.map(withOff) ?? NONE, offered, isKnown: connected !== undefined },
@@ -42,7 +42,7 @@ export function KnownConnections({ services, isLookedAt, children }: KnownConnec
       }
     </KnownConnections>
   );
-  const told = <Known isLookedAt={isLookedAt}>{withKnown}</Known>;
+  const told = <Known isLookedAt={inspect === "all" || inspect === service.for}>{withKnown}</Known>;
   return plugin === undefined ? (
     told
   ) : (

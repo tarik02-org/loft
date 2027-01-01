@@ -10,8 +10,7 @@ import { addressNow, originNow } from "../site/originNow.ts";
 import { Site } from "../site/Site.ts";
 import { makeAttempts } from "./attempts.ts";
 import { Caller } from "./Auth.ts";
-import { AGREE_PATH, MCP_PATH, OWN_PATH, ProgramSignIns } from "./ProgramSignIns.ts";
-import { DEVICE_GRANT } from "./ProgramSignInsLive.ts";
+import { AGREE_PATH, DEVICE_GRANT, MCP_PATH, OWN_PATH, ProgramSignIns } from "./ProgramSignIns.ts";
 
 const REGISTER = "/oauth/register";
 const TOKEN = "/oauth/token";
@@ -143,7 +142,7 @@ const tokenWith = ({ exchange }: ProgramSignIns["Service"]) =>
   asForm(
     Effect.gen(function* () {
       const issued = yield* exchange(yield* formNow);
-      return "_tag" in issued
+      return issued._tag === "TokenRefused"
         ? answer({ error: issued.error }, 400)
         : answer({
             access_token: Redacted.value(issued.access),

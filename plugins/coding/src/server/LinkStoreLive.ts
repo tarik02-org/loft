@@ -47,7 +47,7 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
   )`;
   const found = (condition: Statement.Fragment) => sql`
     SELECT id::text, thread_id::text AS "threadId", by, address, note, watched AS "isWatched", glance, seen, mark, problem,
-      is_own AS "isOwn",
+      is_own AS "isOwn", watch_events AS "on",
       ${millisOf(sql, "looked_at")} AS "lookedAt", ${millisOf(sql, "ended_at")} AS "endedAt",
       ${refOf} AS ref
     FROM plugin_coding.links WHERE ${condition} ORDER BY created_at, number
@@ -198,12 +198,12 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
       yield* sql`UPDATE plugin_coding.links SET glance = NULL, seen = NULL, mark = NULL WHERE ${isMeant(of)}`;
     }),
     hide: Effect.fn("LinkStore.hide")(function* (id) {
-      yield* sql`UPDATE plugin_coding.links SET hidden = true, watched = false WHERE id = ${uuid(id)}`;
+      yield* sql`UPDATE plugin_coding.links SET hidden = true, watched = false, seen = seen - 'passive' WHERE id = ${uuid(id)}`;
     }),
-    watch: Effect.fn("LinkStore.watch")(function* (id, isWatched, note) {
+    watch: Effect.fn("LinkStore.watch")(function* (id, isWatched, note, on) {
       yield* sql`
         UPDATE plugin_coding.links SET watched = ${isWatched}::boolean AND ${isOpen}, note = ${note ?? null},
-          watched_at = ${yield* now}
+          watch_events = ${on === undefined ? null : JsonText.of(on)}::text::jsonb, watched_at = ${yield* now}
         WHERE id = ${uuid(id)}
       `;
     }),

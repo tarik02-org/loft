@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as Dns from "effect/net/Dns";
 import * as NetAddress from "effect/net/NetAddress";
+import type { Response as UndiciResponse } from "undici";
 import { Agent, buildConnector, fetch as undiciFetch } from "undici";
 
 import { McpProtocolBroken, McpUnreachable } from "./McpError.ts";
@@ -157,9 +158,11 @@ const limited = (maxBytes: number, isEvents: boolean): TransformStream<Uint8Arra
 const bodyOf = (init: RequestInit | undefined): string | undefined =>
   typeof init?.body === "string" || init?.body instanceof URLSearchParams ? init.body.toString() : undefined;
 
+type Ask = (...args: Parameters<FetchLike>) => Promise<Response | UndiciResponse>;
+
 /** Another `fetch`, whose answers end where they grow past the limit. */
 export const limitedFetch =
-  (ask: FetchLike, maxBytesOf: MaxBytesOf): FetchLike =>
+  (ask: Ask, maxBytesOf: MaxBytesOf): FetchLike =>
   (url, init) =>
     ask(url, init).then(({ body, status, statusText, headers }) => {
       const isEvents = headers.get("content-type")?.toLowerCase().startsWith("text/event-stream") === true;
@@ -178,9 +181,8 @@ export const makeGuardedFetch = Effect.fn("makeGuardedFetch")(function* (options
     Effect.sync(() => makeAgent(options.privateHosts, publicLookup)),
     (open) => Effect.promise(() => open.destroy()),
   );
-  const ask: FetchLike = (url, init) => {
+  const ask: Ask = (url, init) => {
     const sent = init?.body instanceof Uint8Array ? init.body : bodyOf(init);
-    // The types of its `Response` are its own.
     return undiciFetch(url, {
       dispatcher: agent,
       method: init?.method ?? "GET",

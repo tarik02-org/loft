@@ -1,6 +1,6 @@
 import { useSearch } from "@tanstack/react-router";
 
-import type { KnownService } from "#/components/settings/connections/KnownConnections.tsx";
+import type { KnownService } from "#/components/connections/KnownConnections.tsx";
 
 /** What stands on the page of a kind of connections. */
 type Way =

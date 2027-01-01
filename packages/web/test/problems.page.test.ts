@@ -1,10 +1,11 @@
 import { ModelId } from "@loft/domain/Model";
 import { PluginId } from "@loft/domain/Plugin";
+import { ThreadId } from "@loft/domain/Thread";
 import { ZoneId } from "@loft/domain/Zone";
 import type { Zone } from "@loft/domain/Zone";
 import { ProblemRpcs } from "@loft/plugin-problems/ProblemRpcs";
-import { ProblemId, ReportId } from "@loft/plugin-problems/Problem";
-import type { Problem, ProblemLine } from "@loft/plugin-problems/Problem";
+import { CommentId, ProblemId, ReportId } from "@loft/plugin-problems/Problem";
+import type { Problem, ProblemComment, ProblemLine } from "@loft/plugin-problems/Problem";
 import { flushSync } from "react-dom";
 import { expect, it } from "vite-plus/test";
 
@@ -27,39 +28,52 @@ const line = (name: string, more: Partial<ProblemLine> = {}): ProblemLine => ({
   lastAt: 1,
   severity: "blocked",
   tool: null,
+  links: [],
   count: 1,
   ...more,
 });
 let lines = [
   line("browser"),
   line("memory", { lastAt: 2, count: 3 }),
-  line("network", { zoneId: WORK.id }),
+  line("network", { zoneId: WORK.id, count: 2 }),
   line("linter", { state: "done" }),
   line("sandbox", { answer: "nimbus is back", isByAgent: true }),
 ];
-const problem = ({ severity: _severity, tool: _tool, count: _count, ...rest }: ProblemLine): Problem => ({
+
+const PULL = "https://github.com/team/loft/pull/42";
+let comments: ProblemComment[] = [
+  {
+    id: CommentId.make("agent"),
+    text: "I found a way",
+    byAgent: true,
+    threadId: ThreadId.make("harbor"),
+    createdAt: 1,
+    updatedAt: 1,
+  },
+];
+
+const problem = ({ tool: _tool, count, ...rest }: ProblemLine): Problem => ({
   ...rest,
   waiting: 2,
-  reports: [
-    {
-      id: ReportId.make("one"),
-      threadId: null,
-      projectId: null,
-      place: null,
-      severity: "blocked",
-      wanted: "Run the linter",
-      happened: "<b>It said no</b>",
-      instead: null,
-      wouldHelp: null,
-      tool: null,
-      plugin: null,
-      environments: [],
-      model: ModelId.make("demo/echo"),
-      harness: null,
-      loft: "dev",
-      at: 1,
-    },
-  ],
+  comments: rest.id === "sandbox" ? comments : [],
+  reports: Array.from({ length: count }, (_, index) => ({
+    id: ReportId.make(String(index)),
+    threadId: null,
+    projectId: null,
+    place: null,
+    severity: "blocked",
+    wanted: index === 0 ? "Run the linter" : "Read the logs",
+    happened: "<b>It said no</b>",
+    instead: null,
+    wouldHelp: null,
+    tool: null,
+    plugin: null,
+    environments: [],
+    model: ModelId.make("demo/echo"),
+    harness: null,
+    loft: "dev",
+    at: 1,
+  })),
 });
 const answered: Array<object> = [];
 
@@ -69,6 +83,39 @@ const app = await openApp(["harbor"], (server) => {
   server.answerFor("problems", ProblemRpcs, {
     list: () => lines,
     get: ({ problemId }) => problem(lines.find(({ id }) => id === problemId) ?? line(problemId)),
+    update: ({ problemId, addLink, removeLink, ...changes }) => {
+      lines = lines.map((one) =>
+        one.id === problemId
+          ? {
+              ...one,
+              ...changes,
+              links: addLink === PULL ? [...one.links, PULL] : one.links.filter((url) => url !== removeLink),
+            }
+          : one,
+      );
+    },
+    comment: ({ text, newId }) => {
+      comments.push({
+        id: CommentId.make(newId ?? crypto.randomUUID()),
+        text,
+        byAgent: false,
+        threadId: null,
+        createdAt: 2,
+        updatedAt: 2,
+      });
+    },
+    editComment: ({ commentId, text }) => {
+      comments = comments.map((one) => (one.id === commentId ? { ...one, text, updatedAt: 3 } : one));
+    },
+    deleteComment: ({ commentId }) => {
+      comments = comments.filter(({ id }) => id !== commentId);
+    },
+    deleteReport: ({ problemId, reportId }) => {
+      lines = lines.map((one) => (one.id === problemId && reportId === "1" ? { ...one, count: 1 } : one));
+    },
+    deleteProblem: ({ problemId }) => {
+      lines = lines.filter(({ id }) => id !== problemId);
+    },
     answer: (said) => {
       answered.push(said);
       lines = lines.map((one) => (one.id === said.problemId ? line("memory", { state: said.state }) : one));
@@ -121,7 +168,7 @@ it("has one less waiting once the person has answered", async () => {
   // An agent wrote it, so it is no more than text.
   expect(words()).toContain("<b>It said no</b>");
   inDialog("[role=radio]", "Done")?.click();
-  inDialog("button", "Save")?.click();
+  inDialog("button", "Save answer")?.click();
   await app.until("one less", () => says("Problems")?.includes("2 waiting for you") === true);
   expect(answered).toEqual([{ problemId: "memory", state: "done", answer: "" }]);
 });
@@ -133,4 +180,100 @@ it("says where an agent has answered in the person's place, and only there", asy
   await app.press("No browser");
   await app.until("one that nobody has answered", () => words().includes("No browser"));
   expect(words()).not.toContain("An agent has answered");
+  await app.press("Cancel");
+});
+
+it("updates the title, severity and links without sending the answer being written", async () => {
+  await app.press("No browser");
+  const draft = await app.fill("What you changed, or what agents should do instead", "Draft");
+  await app.press("Edit problem");
+  await app.fill("Title", "Browser won't start");
+  await app.press("Slowed down");
+  await app.press("Save");
+  await app.until("the new title", () => words().includes("Browser won't start"));
+  expect(words()).toContain("Slowed down");
+
+  await app.press("Add link");
+  await app.fill("Link", PULL);
+  await app.press("Add");
+  const link = `a[href="${PULL}"]`;
+  await app.until("a link to the pull request", () => dialog()?.querySelector(link) instanceof HTMLAnchorElement);
+  expect(document.querySelector(`main ${link}`)?.textContent).toContain("team/loft#42");
+
+  await app.press("Remove link to team/loft#42");
+  await app.until("no link", () => document.querySelector(link) === null);
+  expect(answered).toHaveLength(1);
+  expect(draft.isConnected).toBe(true);
+  expect(draft.value).toBe("Draft");
+  await app.press("Cancel");
+});
+
+it("shows who commented and where, and lets the person add, edit and delete a comment independently", async () => {
+  await app.press("No sandbox");
+  await app.until("the agent's comment", () => words().includes("I found a way"));
+  const notes = () => dialog()?.querySelector("[aria-label=Comments]")?.textContent;
+  expect(notes()).toContain("Agent");
+  expect(inDialog("button", "harbor")).toBeDefined();
+
+  await app.press("Add comment");
+  await app.fill("Comment", "Still testing");
+  await app.press("Add");
+  await app.until("the comment", () => words().includes("Still testing"));
+  expect(notes()).toContain("You");
+
+  await app.press("Edit comment");
+  await app.fill("Comment", "Tests passed");
+  await app.press("Save");
+  await app.until("the new text", () => words().includes("Tests passed"));
+  expect(words()).not.toContain("Still testing");
+
+  await app.press("Delete comment");
+  await app.press("Delete");
+  await app.until("back at the problem", () => words().includes("I found a way"));
+  expect(words()).not.toContain("Tests passed");
+  expect(dialog()?.querySelector("textarea")?.value).toBe("nimbus is back");
+  expect(answered).toHaveLength(1);
+  await app.press("Cancel");
+});
+
+it("keeps the last report and only deletes the whole problem after confirmation", async () => {
+  await app.press("No network");
+  await app.until("both reports", () => words().includes("Read the logs"));
+  dialog()?.querySelector<HTMLElement>("[aria-label='Delete report']")?.click();
+  await app.press("Delete");
+  await app.until("one report", () => words().includes("Run the linter") && !words().includes("Read the logs"));
+  expect(dialog()?.querySelector("[aria-label='Delete report']")).toBeNull();
+  await app.press("Cancel");
+
+  await app.press("More for No network");
+  await app.press("Delete…");
+  await app.press("Cancel");
+  await app.press("More for No network");
+  await app.press("Delete…");
+  await app.press("Delete");
+  await app.misses("No network");
+});
+
+it("uses the new title when starting work without reopening a renamed problem", async () => {
+  await app.press("Browser won't start");
+  await app.press("Edit problem");
+  await app.fill("Title", "Browser crashed");
+  await app.press("Save");
+  await app.until("the updated title", () => words().includes("Browser crashed"));
+  await app.press("Start a project…");
+  await app.until("the task", () => words().includes("Task"));
+  const task = words();
+  await app.press("Cancel");
+  expect(task).toContain("Browser crashed");
+});
+
+it("can stay with an unsaved answer when following a comment to its thread", async () => {
+  await app.press("No sandbox");
+  const draft = await app.fill("What you changed, or what agents should do instead", "Draft");
+  inDialog("button", "harbor")?.click();
+  await app.until("the question", () => words().includes("Save what you typed?"));
+  inDialog("button", "Cancel")?.click();
+  await app.until("the answer", () => words().includes("I found a way"));
+  expect(draft.isConnected).toBe(true);
+  expect(draft.value).toBe("Draft");
 });
