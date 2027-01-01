@@ -1,25 +1,33 @@
 import { useSyncExternalStore } from "react";
 
 const MINUTE = 60_000;
-const listeners = new Set<() => void>();
-let timer: number | undefined;
+const SECOND = 1000;
 
-/** One timer for all: each message has a time, and a conversation has many. */
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  timer ??= window.setInterval(() => {
-    for (const tell of listeners) {
-      tell();
-    }
-  }, MINUTE / 2);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) {
-      window.clearInterval(timer);
-      timer = undefined;
-    }
+/** One timer per cadence, however many messages or countdowns are on screen. */
+function ticker(period: number) {
+  const listeners = new Set<() => void>();
+  let timer: number | undefined;
+
+  return (listener: () => void) => {
+    listeners.add(listener);
+    timer ??= window.setInterval(() => {
+      for (const tell of listeners) {
+        tell();
+      }
+    }, period);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
   };
-};
+}
+
+const subscribe = ticker(MINUTE / 2);
+const everySecond = ticker(SECOND);
+const inactive = () => () => {};
 
 const minute = () => Math.floor(Date.now() / MINUTE) * MINUTE;
 const today = () => new Date().setHours(0, 0, 0, 0);
@@ -29,3 +37,9 @@ export const useNow = (): number => useSyncExternalStore(subscribe, minute, minu
 
 /** When this day has begun. */
 export const useToday = (): number => useSyncExternalStore(subscribe, today, today);
+
+/** Seconds until a deadline, or zero when no countdown is running. */
+export function useSecondsLeft(deadline: number | null): number {
+  const left = () => (deadline === null ? 0 : Math.max(0, Math.ceil((deadline - Date.now()) / SECOND)));
+  return useSyncExternalStore(deadline === null ? inactive : everySecond, left, left);
+}

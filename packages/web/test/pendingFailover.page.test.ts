@@ -85,6 +85,9 @@ it("counts down to the server's deadline without asking to switch a second time"
   await app.open(id);
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   try {
+    app.know(id, { pendingFailover: { ...offer("paused"), phase: "waiting" } });
+    await app.sees("Waiting for reset");
+    vi.advanceTimersByTime(10_000);
     app.know(id, { pendingFailover: offer("timed") });
     await app.sees("Switching to Spare in 30s");
     vi.advanceTimersByTime(29_000);
