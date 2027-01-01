@@ -205,8 +205,10 @@ export function factsOf(
   ];
 }
 
-/** What tells one from others, whichever place says it. */
-export const factKey = ({ setting, name, value }: Fact): string => JsonText.of([setting, name, value]);
+/** Enforcing the same value can still override what a thread chose for itself. */
+export const factKey = ({ setting, name, value, source }: Fact): string =>
+  JsonText.of([setting, name, value, source.enforced ?? false]);
+
 /** Those of the first that the second does not have, whichever place says them. */
 export const without = (facts: ReadonlyArray<Fact>, others: ReadonlyArray<Fact>): ReadonlyArray<Fact> => {
   const known = new Set(others.map(factKey));
