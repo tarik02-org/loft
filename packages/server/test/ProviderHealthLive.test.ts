@@ -33,8 +33,8 @@ it.effect("shares one probe across connections and rolls a reset back with the w
     if (attempt._tag !== "Reserved") {
       return yield* Effect.die("Expected a reservation");
     }
-    yield* attempt.failed("rate_limit", { resetsAt: 100, retryAfter: 60_000 });
-    expect(yield* second.blocked(model)).toMatchObject({ resetsAt: 100 });
+    yield* attempt.failed("overloaded", { retryAfter: 60_000 });
+    expect(yield* second.blocked(model)).toMatchObject({ reason: "overloaded" });
 
     expect(yield* first.blocked(model)).toMatchObject({ state: "cooling" });
     yield* sql`UPDATE provider_health SET circuits = jsonb_set(circuits, '{0,issue,until}', '0')`;
@@ -44,6 +44,7 @@ it.effect("shares one probe across connections and rolls a reset back with the w
     expect(probes).toHaveLength(1);
     const successor = yield* start;
     expect(yield* successor.blocked(model)).toMatchObject({ state: "half_open" });
+    expect(yield* successor.reserve(model, id)).toMatchObject({ _tag: "Blocked", previousOwner: true });
     yield* sql`UPDATE provider_health SET circuits = jsonb_set(circuits, '{0,active,0,expires}', '0')`;
     const replacement = yield* successor.reserve(model, id);
     if (replacement._tag !== "Reserved") {

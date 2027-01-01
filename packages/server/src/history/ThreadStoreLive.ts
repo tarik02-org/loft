@@ -55,7 +55,9 @@ const encodePending = Schema.encodeEffect(Schema.fromJsonString(PendingFailover)
 
 const asWork = rows(Schema.Struct({ ...WorkOfThread.fields, pendingFailover: Schema.NullOr(PendingFailover) }));
 const asCounts = rows(Schema.Struct({ atWork: Schema.Int, queued: Schema.Int }));
-const asLeft = rows(Schema.Struct({ id: ThreadId, epoch: Schema.String, isUnfinished: Schema.Boolean }));
+const asLeft = rows(
+  Schema.Struct({ id: ThreadId, epoch: Schema.String, newest: Schema.String, isUnfinished: Schema.Boolean }),
+);
 
 const idsOf = (found: ReadonlyArray<{ readonly id: ThreadId }>) => found.map(({ id }) => id);
 
@@ -304,17 +306,21 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     leftBehind: (server) =>
       Effect.flatMap(now, (time) =>
         sql`
-          SELECT id, epoch, (is_unfinished AND is_free) AS "isUnfinished" FROM (
-            SELECT o.id::text, coalesce(l.epoch, 0)::text AS epoch, ${isUnfinished} AS is_unfinished,
+          SELECT id::text, epoch, is_unfinished AS "isUnfinished",
+            coalesce((
+              SELECT max(i.seq) FROM thread_inbox i
+              WHERE i.thread_id = t.id AND i.delivered_at IS NULL AND NOT i.held AND NOT i.throttled
+            ), 0)::text AS newest
+          FROM (
+            SELECT o.id, coalesce(l.epoch, 0)::text AS epoch, ${isUnfinished} AS is_unfinished,
               -- One without a lease may just have been made by a server that is about to run it.
               CASE WHEN l.thread_id IS NULL THEN o.created_at < ${time} - interval '30 seconds'
-                ELSE l.holder <> ${server} AND l.expires_at <= ${databaseNow} END AS is_free,
-              l.holder = ${server} AS is_ours,
+                ELSE l.holder = ${server} OR l.expires_at <= ${databaseNow} END AS available,
               o.id IN (SELECT c.thread_id FROM left_calls c WHERE c.outcome IS NULL) AS has_calls
             FROM threads o LEFT JOIN thread_leases l ON l.thread_id = o.id
             WHERE ${isThere(sql, sql`o.project_id`)}
           ) t
-          WHERE (is_unfinished AND is_free) OR (has_calls AND (is_free OR is_ours))
+          WHERE available AND (is_unfinished OR has_calls)
         `.pipe(asLeft),
       ),
     standing: (ids) =>

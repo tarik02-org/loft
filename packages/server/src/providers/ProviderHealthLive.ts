@@ -190,7 +190,7 @@ const make = (shared?: Access): Health => {
       const issue = state.blocking(model, now);
       const steering = previous?.probing === thread && previous.active.some((a) => a.owner === owner);
       if (issue !== undefined && (issue.state !== "half_open" || !steering)) {
-        return { _tag: "Blocked", issue };
+        return { _tag: "Blocked", issue, ...(previous?.probing === thread ? { previousOwner: true as const } : {}) };
       }
 
       const circuit: Circuit =

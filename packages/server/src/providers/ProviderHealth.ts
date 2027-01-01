@@ -13,7 +13,7 @@ export interface Timing {
 export type Issue = ProviderIssue & { readonly resetsAt?: number };
 
 export type Reservation =
-  | { readonly _tag: "Blocked"; readonly issue: Issue }
+  | { readonly _tag: "Blocked"; readonly issue: Issue; readonly previousOwner?: true }
   | {
       readonly _tag: "Reserved";
       readonly healthy: Effect.Effect<void>;

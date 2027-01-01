@@ -60,6 +60,20 @@ layer(Layer.provideMerge(Layer.effect(Second, startAnother()), LoftThatStops()),
     ),
   );
 
+  it.effect("picks up a second committed message on its own lease when the sender dies before waking it", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id } = yield* thread();
+        for (const count of [2, 3]) {
+          yield* second.run(
+            Effect.flatMap(Threads, (threads) => threads.enqueue(id, { source: "user", text: `message ${count}` })),
+          );
+          yield* soon(id, "recovered without a wake", isAnswered(count));
+        }
+      }),
+    ),
+  );
+
   it.effect("skips a retry delay when asked by another server", () =>
     onServer(
       Effect.gen(function* () {

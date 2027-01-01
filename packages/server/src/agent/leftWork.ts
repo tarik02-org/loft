@@ -61,7 +61,7 @@ export const makeLeftWork = Effect.fn("makeLeftWork")(function* (
     });
   });
 
-  /** By their epochs: one that cannot go on is not begun again and again. */
+  /** A new inbox entry can miss its wake even while the same server keeps the lease. */
   const tried = new Map<Thread.ThreadId, string>();
   const scanning = yield* Semaphore.make(1);
 
@@ -78,12 +78,13 @@ export const makeLeftWork = Effect.fn("makeLeftWork")(function* (
       return;
     }
     const unknown = yield* leftCalls.unknown;
-    const found = left.flatMap(({ id, epoch, isUnfinished }) => {
+    const found = left.flatMap(({ id, epoch, newest, isUnfinished }) => {
+      const attempt = `${epoch}:${newest}`;
       const hasWork = isUnfinished && !runs.isRunning(id);
       const hasCalls = unknown.has(id);
-      return (hasWork || hasCalls) && tried.get(id) !== epoch ? [{ id, epoch, hasWork, hasCalls }] : [];
+      return (hasWork || hasCalls) && tried.get(id) !== attempt ? [{ id, attempt, hasWork, hasCalls }] : [];
     });
-    found.forEach(({ id, epoch }) => tried.set(id, epoch));
+    found.forEach(({ id, attempt }) => tried.set(id, attempt));
     yield* goOnWith({
       work: found.flatMap(({ id, hasWork }) => (hasWork ? [id] : [])),
       calls: found.flatMap(({ id, hasCalls }) => (hasCalls ? [id] : [])),

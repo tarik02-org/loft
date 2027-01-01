@@ -2,6 +2,7 @@
 // @module-tag database
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { databaseNow } from "@loft/database/time";
 import { fromPieces } from "@loft/domain/LivePiece";
 import { ModelId } from "@loft/domain/Model";
 import type { ThreadId } from "@loft/domain/Thread";
@@ -110,6 +111,34 @@ it.live.skipIf(process.platform !== "linux")(
       expect(yield* b.loft["providers.health"]()).toEqual([issue]);
       yield* a.loft["providers.resetHealth"](key);
       expect(yield* b.loft["providers.health"]()).toEqual([]);
+
+      // The old runner died before handing the probe to the model. Its reservation outlives the thread lease.
+      const model = "demo/echo";
+      const probe = JSON.stringify([
+        {
+          _tag: "Model",
+          model,
+          probing: first,
+          issue: { provider: "demo", model, reason: "overloaded", failures: 1, state: "cooling", until: 0 },
+          active: [{ id: "orphan", owner: "gone", expires: 0 }],
+        },
+      ]);
+      yield* b.onDatabase(
+        Effect.flatMap(
+          SqlClient.SqlClient,
+          (sql) => sql`
+            UPDATE provider_health SET circuits = jsonb_set(${probe}::jsonb, '{0,active,0,expires}',
+              to_jsonb(extract(epoch FROM ${databaseNow}) * 1000 + 3000)) WHERE singleton
+          `,
+        ),
+      );
+      yield* send(a, first, "= recovered");
+      yield* idle(a, first);
+      expect((yield* a.items(first)).at(-1)?.content).toMatchObject({
+        _tag: "Assistant",
+        text: "recovered",
+        error: null,
+      });
 
       // The server chooses thread IDs. Find both owners without copying the cluster's hash function.
       const claims = Effect.forEach(

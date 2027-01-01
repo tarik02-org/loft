@@ -103,7 +103,7 @@ export const makeOpenSession = Effect.fn("makeOpenSession")(function* ({
     function* (bench: ThreadBench, guard: ThreadBench["lease"]["check"], givenBack: Set<string>) {
       const { thread, calls, scripts, notice, show, tools, toolsets } = bench;
       const { id } = thread;
-      const planned = yield* plan(thread);
+      const planned = yield* plan(thread, guard);
       const { sessionId, engine } = planned;
       const names = planned.isFirst ? ownNames : makeCallNames(sessionId);
       // Before the first delivery the engine may resume a turn from an earlier process.

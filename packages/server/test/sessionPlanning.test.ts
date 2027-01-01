@@ -1,9 +1,11 @@
+import { InTransaction } from "@loft/database/statements";
 import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
 import { EngineId, EngineSessionId } from "@loft/domain/Engine";
 import { ModelId } from "@loft/domain/Model";
 import { threadOf } from "@loft/domain/testing/threads";
 import { BranchId } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
+import { LeaseLost } from "@loft/engine/Engine";
 import type { Beginning } from "@loft/plugin/server/Handover";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -57,6 +59,7 @@ interface State {
   readonly beginning?: Beginning;
   /** A person chooses another version of the thread while something is made. */
   readonly isEditedMeanwhile?: true;
+  readonly losesLease?: "before" | "during";
 }
 
 /** Which session goes on, and what is written down for that. */
@@ -65,6 +68,7 @@ const planned = Effect.fnUntraced(function* (state: State, thread: Thread.Thread
   let branch = BRANCH;
   const added: Array<AddSession> = [];
   const notes: Array<Thread.ItemContent> = [];
+  let cleared = false;
   const began = new Map<EngineSessionId, string>();
   const inherited: Array<unknown> = [];
   const needs: Array<Need> = [];
@@ -89,7 +93,10 @@ const planned = Effect.fnUntraced(function* (state: State, thread: Thread.Thread
     }),
     Layer.mock(ThreadStore, {
       takePositions: () => Effect.succeed(0),
-      setHandover: () => Effect.void,
+      setHandover: () =>
+        Effect.sync(() => {
+          cleared = true;
+        }),
     }),
     Layer.mock(Engines, {
       find: (id) =>
@@ -113,7 +120,8 @@ const planned = Effect.fnUntraced(function* (state: State, thread: Thread.Thread
     Layer.mock(Harnesses, { behind: () => Effect.sync(() => now.harness ?? null) }),
     Layer.mock(Handovers, {
       make: (_thread, need) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
+          expect(yield* InTransaction).toBe(false);
           needs.push(need);
 
           if (state.isEditedMeanwhile === true && needs.length === 1) {
@@ -135,7 +143,19 @@ const planned = Effect.fnUntraced(function* (state: State, thread: Thread.Thread
     }),
   );
   const { need, plan } = yield* Effect.provide(makeSessionPlanning(), around);
-  const { sessionId, from, forkedFrom, isFirst } = yield* plan(thread, () => Effect.void);
+  const guard = Effect.gen(function* () {
+    expect(yield* InTransaction).toBe(true);
+    if (state.losesLease === "before" || (state.losesLease === "during" && needs.length > 0)) {
+      return yield* new LeaseLost({ threadId: thread.id });
+    }
+  });
+  const { sessionId, from, forkedFrom, isFirst } = yield* plan(thread, () => Effect.void, guard).pipe(
+    Effect.tapErrorTag("LeaseLost", () =>
+      Effect.sync(() => {
+        expect([added, notes, [...began], inherited, returned, cleared]).toEqual([[], [], [], [], [], false]);
+      }),
+    ),
+  );
   return {
     sessionId,
     from,
@@ -150,6 +170,23 @@ const planned = Effect.fnUntraced(function* (state: State, thread: Thread.Thread
     need: yield* need(thread),
   };
 });
+
+it.effect("refuses to create a session after losing the lease", () =>
+  Effect.gen(function* () {
+    expect(yield* Effect.flip(planned({ losesLease: "before" }))).toMatchObject({ _tag: "LeaseLost" });
+  }),
+);
+
+it.effect("discards a handover made while another server took the thread", () =>
+  Effect.gen(function* () {
+    const stale = planned({
+      last: said({ engine: SAILING }),
+      beginning: { _tag: "Text", text: "From the old session" },
+      losesLease: "during",
+    });
+    expect(yield* Effect.flip(stale)).toMatchObject({ _tag: "LeaseLost" });
+  }),
+);
 
 it.effect("begins a thread with a session that knows nothing, and goes on with that", () =>
   Effect.gen(function* () {

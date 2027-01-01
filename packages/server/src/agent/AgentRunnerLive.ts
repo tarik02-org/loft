@@ -209,7 +209,7 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
 
   return AgentRunner.of({
     wake: runs.wake,
-    pause: Effect.andThen(sessions.pause, stopping.free),
+    pause: Effect.andThen(runs.pause, stopping.free),
     giveCalls: sessions.giveCalls,
     whileClosed: (ids, change) =>
       Effect.andThen(

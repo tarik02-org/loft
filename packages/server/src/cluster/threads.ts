@@ -44,6 +44,7 @@ export const routeWake = Effect.fn("routeWake")(function* (local: (id: ThreadId)
         Effect.catchTag([...failures, "TimeoutError"], (error) =>
           Effect.andThen(Effect.logWarning("Using the database lease to wake a thread", { id, error }), local(id)),
         ),
+        Effect.catchCauseIf(Cause.hasInterruptsOnly, () => local(id)),
         Effect.forkIn(scope),
         Effect.asVoid,
       );
@@ -74,6 +75,7 @@ export const threadOutput = Effect.gen(function* () {
         .publish(live)
         .pipe(
           Effect.timeout("2 seconds"),
+          Effect.catchCauseIf(Cause.hasInterruptsOnly, () => Effect.logDebug("Live output moved", { id })),
           Effect.catchTag([...failures, "TimeoutError"], (error) =>
             Effect.logWarning("Could not relay live output", { id, error }),
           ),

@@ -55,7 +55,8 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   const events = yield* ThreadEvents;
   const history = yield* History;
   const leftStops = yield* makeLeftStops;
-  const { isStopping, begun } = yield* Stopping;
+  const { isStopping } = yield* Stopping;
+  const pausing = yield* Deferred.make<void>();
   const { signal, threads: written } = yield* Changes;
   const runs = yield* FiberSet.make<void>();
   /** What a server that stops does not begin waits for the next one, which finds it in the database. */
@@ -137,11 +138,11 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     const stops = yield* sessions.stops(id);
     const before = stops();
     let reservation = yield* health.reserve(model, id);
-    // Several threads can be scheduled to resume at exactly the same reset.
+    // Wait for a simultaneous reset or for this thread’s probe on its previous server to expire.
     while (
       reservation._tag === "Blocked" &&
       reservation.issue.state === "half_open" &&
-      reservation.issue.resetsAt !== undefined
+      (reservation.previousOwner || reservation.issue.resetsAt !== undefined)
     ) {
       yield* Effect.sleep("1 second");
       if (stops() !== before) {
@@ -312,6 +313,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   // Keep the same epoch through model selection, delivery and the end, even without an open session.
   const runHere = Effect.fnUntraced(
     function* (id: Thread.ThreadId) {
+      yield* unlessStopping;
       const lease = yield* sessions.lease(id);
       yield* Effect.raceFirst(workHere(id, lease), Deferred.await(lease.gone));
     },
@@ -335,7 +337,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       yield* Effect.andThen(throughOutages(sessions.free(id)), runHere(id)).pipe(
         Effect.repeat({ until: (done) => done }),
       );
-    }).pipe(Effect.raceFirst(begun), running.during(id));
+    }).pipe(Effect.raceFirst(Deferred.await(pausing)), running.during(id));
 
   /** With a trace of its own, as it goes on long after whoever woke the thread was answered. */
   const followed = Effect.fnUntraced(function* (id: Thread.ThreadId, isAsked: boolean) {
@@ -361,6 +363,8 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     });
 
   return {
+    // Stopping bars new work. Existing agents are still at work until asked to pause.
+    pause: Effect.andThen(Deferred.succeed(pausing, undefined), sessions.pause),
     wake: (id: Thread.ThreadId) => begin(id, false),
     /** The same, as another server asks for it, which waits for the thread as well. */
     wakeAsked: (id: Thread.ThreadId) => begin(id, true),

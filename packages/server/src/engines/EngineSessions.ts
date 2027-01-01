@@ -43,7 +43,8 @@ export class EngineSessions extends Context.Service<
     readonly plan: (
       thread: Pick<Thread.Thread, "id" | "model" | "engine" | "projectId" | "title">,
       showing: Showing,
-    ) => Effect.Effect<SessionPlan, EngineMissing>;
+      guard: Effect.Effect<void, LeaseLost>,
+    ) => Effect.Effect<SessionPlan, EngineMissing | LeaseLost>;
     /** What has to be handed over before the thread's next message, if anything has: it says who gets it. */
     readonly need: (
       thread: Pick<Thread.Thread, "id" | "model" | "engine" | "projectId">,
