@@ -6,7 +6,7 @@ import * as Excerpt from "@loft/utils/Excerpt";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { EMIT, STOP, STOPPABLE } from "./ScriptVm.ts";
+import { DONE, EMIT, SAY, STOP, STOPPABLE } from "./ScriptVm.ts";
 import type { MadeCall } from "./ScriptVm.ts";
 
 /** The script that makes a call; nothing if the agent makes it itself. */
@@ -45,8 +45,15 @@ export const stoppedBy = (stop: MadeCall, made: Iterable<MadeCall>): MadeCall | 
     ? undefined
     : [...made].find((call) => call.name === STOPPABLE && calledIn(call).tag === tag);
 };
+
+/** These take effect with the journal write, even at the very end of a script. */
+export const isOutput = ({ name }: Pick<MadeCall, "name">): boolean => name === EMIT || name === SAY || name === DONE;
+
 /** Whether a script waits for nothing that it answers, and nobody has to be told that it had no answer. */
-export const isAside = ({ name }: Pick<MadeCall, "name">): boolean => name === EMIT || name === STOP;
+export const isAside = (call: Pick<MadeCall, "name">): boolean => isOutput(call) || call.name === STOP;
+
+const noWake = Schema.is(Schema.Tuple([Schema.Struct({ wake: Schema.Literal(false) })]));
+export const finishesQuietly = (last: MadeCall | undefined): boolean => last?.name === DONE && noWake(last.input);
 
 export interface Emitted {
   /** Of its call, by which it is told once. */

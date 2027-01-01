@@ -127,6 +127,7 @@ export const MyPull = Schema.Struct({
   checked: Schema.optionalKey(Schema.NullOr(Checked)),
   reviewed: Schema.optionalKey(Schema.NullOr(Reviewed)),
   merging: Pull.fields.merging,
+  stack: PullItem.fields.stack,
   /** Their review is asked for, it is their own, or they have to do with it in another way. */
   why: Schema.Literals(["asked", "own", "other"]),
 });
@@ -147,6 +148,16 @@ export const PullFile = Schema.Struct({
   blob: Schema.optionalKey(Schema.String),
 });
 export type PullFile = typeof PullFile.Type;
+
+/** Two trees, even when neither commit is an ancestor of the other. */
+export const CommitRange = Schema.Struct({ before: CommitRef.fields.commit, after: CommitRef.fields.commit });
+export type CommitRange = typeof CommitRange.Type;
+
+export const Push = Schema.Struct({ ...CommitRange.fields, at: Schema.Finite, title: Schema.String });
+export type Push = typeof Push.Type;
+
+export const Comparison = Schema.Struct({ files: Schema.Array(PullFile), isCut: Schema.Boolean });
+export type Comparison = typeof Comparison.Type;
 
 /** A file of a repository as it is with a commit. */
 export const FileRef = Schema.Struct({
@@ -247,17 +258,23 @@ export const unstacksToo = (
   return others.length === 0 ? undefined : `Takes ${listed(others, ref, nameOne)} out of the stack too`;
 };
 
+interface InStack {
+  readonly ref: ItemRef;
+  readonly stack?: StackPlace | undefined;
+  readonly address?: string | undefined;
+}
+
+export const inStacks = <One>(all: ReadonlyArray<One>, of: (one: One) => InStack): ReadonlyArray<One> =>
+  stackBlocks(all, of).flat();
+
 /** Those of a stack stand together from the lowest up, where the first of them was. */
-export const inStacks = <One>(
-  all: ReadonlyArray<One>,
-  of: (one: One) => { readonly ref: ItemRef; readonly stack?: StackPlace | undefined },
-): ReadonlyArray<One> =>
+export const stackBlocks = <One>(all: ReadonlyArray<One>, of: (one: One) => InStack) =>
   [
     ...Map.groupBy(all, (one) => {
-      const { ref, stack } = of(one);
-      return stack === undefined ? one : `${ref.accountId} ${ref.repository.toLowerCase()} ${stack.id}`;
+      const { ref, stack, address } = of(one);
+      return stack === undefined ? one : `${address ?? ref.accountId} ${ref.repository.toLowerCase()} ${stack.id}`;
     }).values(),
-  ].flatMap((together) =>
+  ].map((together) =>
     together.toSorted((one, other) => (of(one).stack?.position ?? 0) - (of(other).stack?.position ?? 0)),
   );
 

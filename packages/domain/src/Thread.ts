@@ -758,8 +758,16 @@ export const FailureItem = Schema.TaggedStruct("Failure", {
   ...failing,
 });
 
+/** Updated custom instructions were delivered to the agent in `<context>`. */
+export const InstructionsItem = Schema.TaggedStruct("Instructions", {
+  text: Schema.String,
+  /** Set when all custom instructions were cleared. */
+  cleared: Schema.optionalKey(Schema.Literal(true)),
+});
+export type InstructionsItem = typeof InstructionsItem.Type;
+
 /** What Loft itself says of a thread. */
-export const NoteItem = Schema.Union([ChoiceItem, EnvironmentItem, HandoverItem, FailureItem]);
+export const NoteItem = Schema.Union([ChoiceItem, EnvironmentItem, HandoverItem, FailureItem, InstructionsItem]);
 export type NoteItem = typeof NoteItem.Type;
 export const NOTE_KINDS: ReadonlyArray<NoteItem["_tag"]> = NoteItem.members.map(
   ({ fields }) => fields._tag.schema.literal,
@@ -851,7 +859,28 @@ export const Holder = Schema.Struct({
 export type Holder = typeof Holder.Type;
 
 /** From a message, or what woke the thread, to the end of the answer, and what came until the next. */
+/** Where a comparison succeeded, even if no changes remained. */
+export const ComparedFolder = Schema.Struct({
+  environment: Schema.String,
+  isPrimary: Schema.Boolean,
+  path: Schema.String,
+  isMain: Schema.Boolean,
+});
+export type ComparedFolder = typeof ComparedFolder.Type;
+
+export const TurnFile = Schema.Struct({
+  path: Schema.String,
+  at: Schema.optionalKey(Schema.String),
+  added: Schema.Int,
+  removed: Schema.Int,
+  text: Schema.String,
+  isTooLong: Schema.Boolean,
+});
+export type TurnFile = typeof TurnFile.Type;
+
 export const Turn = Schema.Struct({
+  files: Schema.optionalKey(Schema.Array(TurnFile)),
+  compared: Schema.optionalKey(Schema.Array(ComparedFolder)),
   /** From 1 on; what was before the first turn is turn 0. */
   ordinal: Schema.Int,
   /** The position it begins at, also where only its end is given. */

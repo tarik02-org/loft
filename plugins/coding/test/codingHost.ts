@@ -61,6 +61,7 @@ export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
   const host = yield* makePluginHost("coding");
   const accounts: Array<Account> = [];
   const usable = new Map<ProjectId, ReadonlyArray<AccountId>>();
+  const off = new Set<AccountId>();
 
   /** Whom Loft is on hosts. None is ever asked too much, or not let in. */
   const AccountsHere = Layer.unwrap(
@@ -79,7 +80,8 @@ export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
       });
       return Layer.mock(Accounts, {
         list: Effect.sync(() => [...accounts]),
-        usableIn: (id) => Effect.sync(() => accounts.filter((one) => usable.get(id)?.includes(one.id))),
+        usableIn: (id) =>
+          Effect.sync(() => accounts.filter((one) => !off.has(one.id) && usable.get(id)?.includes(one.id))),
         hereIn: (id, threadId) =>
           Effect.map(equipment.here(id, threadId), (all) =>
             all.flatMap(({ row, isMain }) =>
@@ -90,7 +92,7 @@ export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
           Effect.map(equipment.reachable(id), (all) =>
             all.flatMap(({ row }) => accounts.filter((one) => one.id === row)),
           ),
-        resting: Effect.succeed([]),
+        resting: Effect.sync(() => [...off].map((id) => ({ id, detail: "Off in Settings" }))),
         ask,
         signIn: (id) => ask(id, (_, at) => Effect.succeed(at)),
         askIssues: (id, use) =>
@@ -120,6 +122,7 @@ export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
       ),
       Layer.provideMerge(host.layer),
     ),
+    turnOff: (id: AccountId) => off.add(id),
     revoke: (project: ProjectId) => usable.delete(project),
     /** An account that threads of these projects have. */
     account: (

@@ -2,6 +2,7 @@ import { PHONE, sizePage } from "./page.ts";
 import { allHere, oneHere, openApp } from "./app.ts";
 
 import { TokenId } from "@loft/domain/Auth";
+import { EngineId } from "@loft/domain/Engine";
 import { ModelId } from "@loft/domain/Model";
 import type { Model } from "@loft/domain/Model";
 import { ThreadId } from "@loft/domain/Thread";
@@ -26,9 +27,19 @@ beforeAll(async () => {
   sizePage(PHONE);
   app = await openApp(["tides", "for a program", "off with it"], (server) => {
     answerAccesses(server);
+    const other = EngineId.make("other");
+    server.answer("profiles.engines", () => [
+      { id: MODEL.engine, name: "Demo", options: {} },
+      { id: other, name: "Other", options: {} },
+    ]);
     server.answer("providers.models", () => [
       MODEL,
-      maker("Sonar", { efforts: ["low", "high"], defaultEffort: "low", speeds: ["normal", "fast"] }),
+      maker("Sonar", {
+        efforts: ["low", "high"],
+        defaultEffort: "low",
+        speeds: ["normal", "fast"],
+      }),
+      maker("Sonar (Thinking)", { id: ModelId.make("house/alias"), made: "vendor/sonar", engine: other }),
       maker("Beacon", { superseded: true, lifetimes: [5, 60] }),
       maker("Foghorn"),
     ]);
@@ -56,7 +67,7 @@ it("has the models of each maker, and goes on to how the chosen one works", asyn
   // Among the others, and not behind a button.
   await sees("BeaconOlder");
   expect(sheet()?.textContent).not.toContain("Foghorn");
-  await app.touch("Sonar");
+  await app.touch("Sonar via Demo");
   await app.until("the model", () => lastUpdate()?.model === "house/sonar");
   expect(sheet()).not.toBeNull();
   await app.touch("Add Sonar to favorites");
@@ -75,6 +86,7 @@ it("shows only the speeds the model supports and keeps the choice under the mess
     ?.click();
   await app.until("the speed", () => lastUpdate()?.speed === "fast");
   await sees("SpeedFast");
+  expect(oneHere("main [data-model]")?.getAttribute("aria-label")).toContain("Sonar via Demo, Low reasoning");
   expect(oneHere('main [data-model][aria-label*="Fast"]')).not.toBeNull();
 });
 

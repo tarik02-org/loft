@@ -65,12 +65,12 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
           FROM json_to_recordset(${JsonText.of(spoken)}::text::json) AS s(address text, repository text, kind text, number integer)
         )
       )`),
-    watched: (threads) =>
+    watched: (threads, scripts = []) =>
       sql`
         SELECT id::text, thread_id::text AS "threadId", ${refOf} AS ref,
           ${millisOf(sql, sql`coalesce(watched_at, created_at)`)} AS since
         FROM plugin_coding.links
-        WHERE watched AND NOT hidden
+        WHERE (watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT hidden
           AND ${threads === undefined ? sql`true` : sql`thread_id = ANY(${uuids(threads)}::text[]::uuid[])`}
         ORDER BY created_at, number
       `.pipe(asWatched),
@@ -87,11 +87,11 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
       WHERE l.kind = 'pull' AND NOT l.hidden ORDER BY l.created_at, l.number
     `.pipe(asPulls),
     withAccount: (ref) => shown(isOf(ref)),
-    due: ({ at, isShown, resting, putAway, pace: { watched, shown: others, quiet } }) => {
+    due: ({ at, isShown, scripts = [], resting, putAway, pace: { watched, shown: others, quiet } }) => {
       const [rarely, less] = quiet;
       const isAmong = (ids: Iterable<ThreadId>) => sql`thread_id = ANY(${uuids([...ids])}::text[]::uuid[])`;
       const settled = [...putAway].flatMap(([id, by]) => (by === "project" ? [id] : []));
-      const isWaited = sql`(watched AND NOT ${isAmong(putAway.keys())})`;
+      const isWaited = sql`((watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT ${isAmong(putAway.keys())})`;
       return shown(sql`
         (${isWaited} OR (
           ${isOpen} AND ${isShown}::boolean AND (NOT ${isAmong(settled)} OR looked_at IS NULL OR looked_at < stirred_at)

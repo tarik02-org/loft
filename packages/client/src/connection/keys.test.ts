@@ -41,6 +41,7 @@ const UNTOLD = [
   "thread-outline",
   "thread-versions",
   "tokens",
+  "turn-diff",
   "unreachable",
 ];
 

@@ -60,6 +60,7 @@ export interface AgentSession extends Omit<EngineSession, "settled" | "stop"> {
   readonly branchId: BranchId;
   /** Where its thread was as it was opened: its tools work there. */
   readonly projectId: ProjectId;
+  readonly setHasEnvironments: (has: boolean) => void;
   readonly choose: (choice: Parameters<EngineSessions["Service"]["choose"]>[1]) => Effect.Effect<void>;
   readonly missed: Effect.Effect<Untold | undefined>;
   readonly untold: Effect.Effect<Untold | undefined>;

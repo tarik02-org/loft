@@ -21,6 +21,8 @@ import type {
 } from "../contract/Adapters.ts";
 import type {
   AsSeen,
+  Checked,
+  PullState,
   CodePlace,
   Comment,
   ForgeProblem,
@@ -54,6 +56,17 @@ export class Links extends Context.Service<
       ref: ItemRef,
       by: Exclude<LinkedBy, "branch">,
     ) => Effect.Effect<Link, ForgeProblem | NotFound>;
+    readonly waitForPull: (
+      threadId: ThreadId,
+      ref: ItemRef,
+    ) => Effect.Effect<
+      {
+        readonly state: PullState;
+        readonly checked: Checked | null;
+        readonly commit: string;
+      },
+      ForgeProblem | NotFound
+    >;
     readonly remove: (id: LinkId) => Effect.Effect<void>;
     /** Whether the thread is woken when something happens, with a note of what it wants to do then. */
     readonly watch: (id: LinkId, isWatched: boolean, note?: string, on?: WatchEvents) => Effect.Effect<void>;

@@ -5,6 +5,7 @@ import * as MergeRequests from "@distilled.cloud/gitlab/merge_requests";
 import * as Approvals from "@distilled.cloud/gitlab/merge_request_approvals";
 import * as Pipelines from "@distilled.cloud/gitlab/pipelines";
 import * as Projects from "@distilled.cloud/gitlab/projects";
+import * as Repositories from "@distilled.cloud/gitlab/repositories";
 import * as Users from "@distilled.cloud/gitlab/users";
 import type {
   CommitAt,
@@ -15,7 +16,7 @@ import type {
   UnplacedMine,
 } from "@loft/plugin-coding/contract/Adapters";
 import { ForgeProblem, hasFailed, personNamed, splitMessage } from "@loft/plugin-coding/contract/Forge";
-import type { AsSeen, CodePlace, Entry, MyPull } from "@loft/plugin-coding/contract/Forge";
+import type { AsSeen, CodePlace, CommitRange, Entry, MyPull } from "@loft/plugin-coding/contract/Forge";
 import { LISTED, MOST, asSeen, inOrder, upTo } from "@loft/plugin-coding/contract/adapting";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -152,7 +153,7 @@ export const rerun = Effect.fn("GitLab.rerun")(function* (
   return wanted.length === 0 ? ["Pipeline"] : wanted.map(({ name }) => name);
 });
 
-/** Open ones wherever they are, the last changed first. Only one that is read by itself says how its pipeline is. */
+/** Open ones wherever they are, the last changed first. */
 const listed = (why: MyPull["why"], wanted: Pick<MergeRequests.GetMergeRequestsRequest, "scope" | "reviewer_id">) =>
   upTo(
     MergeRequests.getMergeRequests.items({
@@ -243,6 +244,39 @@ export const readFiles = (at: ItemAt) => {
     ),
   );
 };
+
+export const readPushes = Effect.fn("GitLab.pushes")(function* ({ repository: id, number }: ItemAt) {
+  const versions = yield* Stream.runCollect(
+    MergeRequests.getProjectMergeRequestVersions.items({ id, merge_request_iid: number, per_page: 100 }),
+  );
+
+  return versions.toReversed().flatMap((version, index, all) => {
+    const before = index === 0 ? version.base_commit_sha : all[index - 1]?.head_commit_sha;
+    const after = version.head_commit_sha;
+    if (!before || !after || before === after) {
+      return [];
+    }
+
+    return [{ before, after, at: time(version.created_at), title: `Version ${index + 1}` }];
+  });
+});
+
+export const compare = Effect.fn("GitLab.compare")(function* (
+  { repository: id }: ItemAt,
+  { before, after }: CommitRange,
+) {
+  const { diffs = [], compare_timeout: timedOut } = yield* Repositories.getProjectRepositoryCompare({
+    id,
+    from: before,
+    to: after,
+    straight: true,
+  });
+
+  return {
+    files: diffs.slice(0, MOST).map((diff) => fileOf(diff, { before, now: after })),
+    isCut: timedOut === true || diffs.length > MOST,
+  };
+});
 
 export const readCommit = (at: CommitAt) => {
   const of = { id: at.repository, sha: at.commit };

@@ -82,6 +82,7 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
       await tools.save_credential({ name:"signing", secret:signing });
       console.log("log", signing, token);
       emit({ signing, token });
+      say("**Saved** " + signing + " " + token);
       await tools.save_credential({ name:"app-token", secret:token });
       return { lengths:[signing.length, token.length], signing, token };
     `;
@@ -123,6 +124,11 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
           expect(preview).toContain('"signing":"***');
           expect(preview).toContain("more characters");
           expect(preview?.length).toBeLessThan(5000);
+          expect(
+            items.flatMap(({ content }) =>
+              content._tag === "Assistant" && content.text.startsWith("**Saved**") ? [content.text] : [],
+            ),
+          ).toEqual([`**Saved** ${"*".repeat(SIGNING.length)} ${"*".repeat(APP_TOKEN.length)}`]);
           expect(visits).toBe(1);
           for (const [name, raw] of [
             ["signing", SIGNING],

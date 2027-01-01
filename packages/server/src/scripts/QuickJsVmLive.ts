@@ -7,7 +7,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import { explained, prepared } from "./explain.ts";
 import { calledIn, inWords } from "./scriptCalls.ts";
-import { API, EMIT, ScriptVm, STOP, STOPPABLE } from "./ScriptVm.ts";
+import { API, DONE, EMIT, SAY, ScriptVm, STOP, STOPPABLE } from "./ScriptVm.ts";
 
 /** The bundle has it beside this module too. */
 const WORKER = import.meta.url.endsWith(".ts") ? "./quickJsWorker.ts" : "./quickJsWorker.mjs";
@@ -47,7 +47,7 @@ export const makeQuickJsVm = Effect.fn("makeQuickJsVm")(function* () {
         startedAt: start.startedAt,
         seed: start.seed,
         tools: start.tools.map((name) => ({ name, jsName: name })),
-        globals: [API, EMIT, STOPPABLE, STOP].map((name) => ({ name, spread: true })),
+        globals: [API, DONE, EMIT, SAY, STOPPABLE, STOP].map((name) => ({ name, spread: true })),
         signal: closing.signal,
         onCall: ({ id, name, args }) => {
           const call = { n: id, name, input: Option.getOrElse(decodeInput(args), () => null) };

@@ -17,6 +17,7 @@ import { Forges } from "./Forges.ts";
 import { LinkStore } from "./LinkStore.ts";
 import type { LinkId } from "../Link.ts";
 import type { LinkedBy, StoredLink } from "./LinkStore.ts";
+import { makePullWaits } from "./pullWaits.ts";
 import { glanceOf, look } from "./news.ts";
 import type { Looked } from "./news.ts";
 
@@ -60,6 +61,12 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
       return (yield* equipment.reachable(projectId, threadId)).some(({ row }) => row === accountId);
     },
     Effect.catchTag("NotFound", () => Effect.succeed(false)),
+  );
+
+  const waits = yield* makePullWaits((row) =>
+    Effect.gen(function* () {
+      return (yield* allowedFor(row)) && (yield* isReachable(row));
+    }),
   );
 
   const accountOf = (id: AccountId) => Effect.map(accounts.list, (all) => all.find((account) => account.id === id));
@@ -158,7 +165,7 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
    * read if `mark` is what its host said when it was read last. That is asked for before, never after: what happens in
    * between is then read twice, and not missed.
    */
-  const lookAt = Effect.fn("Links.look")(function* (ref: ItemRef, mark: string | null = null) {
+  const refresh = Effect.fn("Links.look")(function* (ref: ItemRef, mark: string | null = null) {
     const linked = yield* ask(store.withAccount(ref));
     const away = yield* threads.putAway(linked.flatMap((row) => (row.isWatched ? [row.threadId] : [])));
     const isResting = (row: StoredLink) => row.isWatched && away.has(row.threadId);
@@ -169,7 +176,12 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
     if (allowed.size === 0) {
       return;
     }
-    const isAsSeen = (row: StoredLink) => allowed.has(row.id) && row.problem === null && row.mark === mark;
+    // A first green after a push needs another look, even if the host reports no change.
+    const isAsSeen = (row: StoredLink) =>
+      allowed.has(row.id) &&
+      row.problem === null &&
+      row.mark === mark &&
+      !(row.seen?.isPassing === true && row.seen.checked !== "passing");
     const waited = linked.filter((row) => !isResting(row));
     if (mark !== null && (waited.length === 0 ? linked : waited).every(isAsSeen)) {
       yield* ask(store.still(ref, yield* Clock.currentTimeMillis));
@@ -190,7 +202,10 @@ export const makeRefreshing = Effect.fn("makeRefreshing")(function* () {
     }
   });
 
+  const lookAt = (ref: ItemRef, mark?: string) => Effect.tap(refresh(ref, mark), () => waits.changed(ref));
+
   return {
+    waits,
     /** Nobody looks at these for a thread, as it is put away. */
     leave: (ids: Iterable<LinkId>) => {
       for (const id of ids) {

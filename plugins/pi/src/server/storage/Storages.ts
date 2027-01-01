@@ -10,6 +10,10 @@ export interface CommittedBatch {
 
 export interface StorageOptions<E, R> {
   readonly sessionId: string;
+  readonly aroundCommit?: <A, Error, Services>(
+    batches: readonly (readonly StorageWrite[])[],
+    commit: Effect.Effect<A, Error, Services>,
+  ) => Effect.Effect<A, Error, Services>;
   /** Runs in every commit's transaction, before Pi's own writes. Failing it stores nothing and fails the session. */
   readonly guard?: Effect.Effect<void, E, R>;
   /** Runs in the transaction of a commit that stored something, after Pi's own writes. */

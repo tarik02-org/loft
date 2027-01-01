@@ -296,12 +296,13 @@ it.live("masks known and evident secrets in errors, logs, live output, backgroun
     const token = `ghp_${"x".repeat(36)}`;
     const secret = "not-a-token-shape";
     known.know("test/boundary", [Redacted.make(secret)]);
-    const { server, handed } = yield* makeScriptsHere;
+    const { server, handed, messages } = yield* makeScriptsHere;
     const { run, printed, ended } = yield* server({ isLeft: true });
     const result = yield* cameTo(
       yield* run(`
       const { output } = await tools.bash({output: "${token} ${secret}"});
       console.log("log", output);
+      say("posted " + output);
       emit("background " + output);
       emit("quiet " + output, {wake:false});
       throw Error("failure " + output);
@@ -312,8 +313,33 @@ it.live("masks known and evident secrets in errors, logs, live output, backgroun
     expect(result.isError).toBe(true);
     expect(result.text).toContain("failure ***");
     expect(handed).toMatchObject([{ text: expect.stringContaining("background ***") }]);
-    const shown = JSON.stringify([result, printed, handed, summary]);
+    expect(messages).toEqual([expect.stringContaining("posted ***")]);
+    const shown = JSON.stringify([result, printed, handed, summary, messages]);
     expect(shown).not.toContain(token);
     expect(shown).not.toContain(secret);
+  }),
+);
+
+it.live("says each message once through replay, including the last, and opts out only on a clean background end", () =>
+  Effect.gen(function* () {
+    const { server, messages, begun, letGo } = yield* makeScriptsHere;
+    const code = `say("started"); ${work("checks")}; say("**done**"); done({ wake: false });`;
+    const first = yield* server();
+    const running = yield* first.run(code, "call", true);
+    yield* Effect.raceFirst(begun("checks"), Fiber.await(running));
+    expect(messages).toEqual(["started"]);
+    yield* first.end;
+
+    const second = yield* server();
+    yield* letGo("checks");
+    const output = (body: string, id: string, background = true) =>
+      second.run(body, id, background).pipe(Effect.flatMap(Fiber.join), Effect.flatten, Effect.map(Tool.outputOf));
+    expect((yield* output(code, "call")).isQuiet).toBe(true);
+    expect(messages).toEqual(["started", "**done**"]);
+    expect((yield* output('return "red"', "red")).isQuiet).toBeUndefined();
+    expect((yield* output("done({ wake: false })", "foreground", false)).isQuiet).toBeUndefined();
+    expect(
+      yield* cameTo(yield* second.run('done({ wake: false }); throw Error("broken")', "error", true)),
+    ).toMatchObject({ isError: true, text: expect.stringContaining("broken") });
   }),
 );

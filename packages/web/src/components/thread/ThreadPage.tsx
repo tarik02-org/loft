@@ -124,7 +124,7 @@ function Page({ thread, project, words }: PageProps) {
   const isAway = useIsAway();
   const isMissed = useThreadView(open, (view) => view.isMissed === true) && isAway;
   const isUnsure = useIsUnsure();
-  const opening = useThreadOpening(thread.id);
+  const opening = useThreadOpening(open);
   const { isInSight } = useConversation();
   const start = useStart();
   const openTerminal = (callId: CallId) => {

@@ -464,6 +464,122 @@ it.live("says of each file which commit has it, whichever was the last one as so
   }),
 );
 
+it.live("reads pushes as groups of commits on the fork, only up to the head of the pull request", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      [`GET ${REPO}/pulls/12`]: {
+        ...pull,
+        base: { ...pull.base, sha: "main" },
+        head: { ...pull.head, repo: { full_name: "ann/app" } },
+      },
+      [`GET ${REPO}/compare/main...aaa`]: { merge_base_commit: { sha: "base" } },
+      "GET api.github.com/repos/ann/app/activity": (url: URL) =>
+        url.searchParams.get("ref") === "refs/heads/fix-login"
+          ? [
+              { activity_type: "push", before: "abc", after: "def", timestamp: "2026-01-03T00:00:00Z" },
+              { activity_type: "force_push", before: "bbb", after: "abc", timestamp: pull.updated_at },
+              { activity_type: "pr_merge", before: "aab", after: "bbb", timestamp: pull.created_at },
+              { activity_type: "merge_queue_merge", before: "aac", after: "aab", timestamp: pull.created_at },
+              { activity_type: "push", before: "aaa", after: "aac", timestamp: pull.created_at },
+              { activity_type: "branch_creation", before: "0".repeat(40), after: "aaa", timestamp: pull.created_at },
+              { activity_type: "push", before: "old", after: "aaa", timestamp: pull.created_at },
+            ]
+          : [],
+    });
+
+    expect(yield* adapter.code.pushes({ ...APP, number: 12 })).toMatchObject([
+      { before: "base", after: "aaa", at: Date.parse(pull.created_at), title: "Original version" },
+      { before: "aaa", after: "aac", at: Date.parse(pull.created_at) },
+      { before: "aac", after: "aab", title: "Merge" },
+      { before: "aab", after: "bbb", title: "Merge" },
+      { before: "bbb", after: "abc", at: Date.parse(pull.updated_at), title: "Force push" },
+    ]);
+  }),
+);
+
+it.live("keeps the previous head from the timeline when only the new commits are left", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      [`GET ${REPO}/pulls/12`]: {
+        ...pull,
+        base: { ...pull.base, sha: "main" },
+        head: { ...pull.head, repo: { full_name: "acme/app" } },
+      },
+      [`GET ${REPO}/compare/main...old`]: { merge_base_commit: { sha: "base" } },
+      [`GET ${REPO}/pulls/12/commits`]: [
+        aCommit({ sha: "bbb", parents: [{ sha: "base" }] }),
+        aCommit({ sha: "abc", parents: [{ sha: "bbb" }] }),
+      ],
+      "POST api.github.com/graphql": {
+        data: {
+          repository: {
+            pullRequest: {
+              timelineItems: {
+                nodes: [{ beforeCommit: { oid: "old" }, afterCommit: { oid: "bbb" }, createdAt: pull.created_at }],
+              },
+            },
+          },
+        },
+      },
+    });
+
+    expect(yield* adapter.code.pushes({ ...APP, number: 12 })).toEqual([
+      { before: "base", after: "old", at: Date.parse(pull.created_at), title: "Original version" },
+      { before: "old", after: "bbb", at: Date.parse(pull.created_at), title: "Force push" },
+      { before: "bbb", after: "abc", at: Date.parse(pull.updated_at), title: "Commit: Fix login" },
+    ]);
+  }),
+);
+
+it.live("reads deletions at the beginning of a range, not at the current head", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      [`GET ${REPO}/compare/aaa...bbb`]: {
+        merge_base_commit: { sha: "aaa" },
+        files: [{ filename: "old.ts", status: "removed", additions: 0, deletions: 1, patch: HUNK }],
+      },
+    });
+
+    expect(yield* adapter.code.compare({ ...APP, number: 12 }, { before: "aaa", after: "bbb" })).toMatchObject({
+      files: [{ path: "old.ts", kind: "Deleted", commit: "aaa", patch: HUNK }],
+      isCut: false,
+    });
+  }),
+);
+
+const blob = (path: string, sha: string) => ({ path, sha, type: "blob", mode: "100644" });
+
+it.live("compares both tips after a force push, including files that only the old tip added", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      [`GET ${REPO}/compare/aaa...bbb`]: { merge_base_commit: { sha: "base" }, files: [] },
+      [`GET ${REPO}/git/trees/aaa`]: {
+        tree: [blob("a", "one"), blob("b", "gone"), blob("c", "same")],
+        truncated: false,
+      },
+      [`GET ${REPO}/git/trees/bbb`]: { tree: [blob("a", "two"), blob("c", "same")], truncated: false },
+      [`GET ${REPO}/git/blobs/one`]: "one\n",
+      [`GET ${REPO}/git/blobs/two`]: "two\n",
+      [`GET ${REPO}/git/blobs/gone`]: "gone\n",
+    });
+
+    expect(yield* adapter.code.compare({ ...APP, number: 12 }, { before: "aaa", after: "bbb" })).toMatchObject({
+      files: [
+        {
+          path: "a",
+          kind: "Modified",
+          commit: "bbb",
+          added: 1,
+          removed: 1,
+          patch: expect.stringContaining("-one\n+two"),
+        },
+        { path: "b", kind: "Deleted", commit: "aaa", added: 0, removed: 1, patch: expect.stringContaining("-gone") },
+      ],
+      isCut: false,
+    });
+  }),
+);
+
 const job = (conclusion: string) => ({ id: 7, name: "test", status: "completed", conclusion, steps: [] });
 
 it.live("says why it did not get the output of a job", () =>
@@ -1001,7 +1117,29 @@ it.live("lists what the person has to do with: what asks for a review, their own
         return { total_count: 1, incomplete_results: !isAsked, items: [isAsked ? found(1, "bob") : found(2, "eve")] };
       },
       "POST api.github.com/graphql": {
-        data: { viewer: { pullRequests: { edges: [{ node: own }, { node: quiet }] } } },
+        data: {
+          viewer: { pullRequests: { edges: [{ node: own }, { node: quiet }] } },
+          repository: {
+            pullRequest: {
+              stack: { number: 8, size: 2 },
+              stackEntry: { position: 2 },
+              statusCheckRollup: { state: "PENDING" },
+              mergeable: "UNKNOWN",
+              mergeStateStatus: "UNKNOWN",
+            },
+            pullRequest_2: {
+              stack: null,
+              stackEntry: null,
+              statusCheckRollup: { state: "SUCCESS" },
+              mergeable: "MERGEABLE",
+              mergeStateStatus: "CLEAN",
+            },
+          },
+          repository_0: {
+            pullRequest: { stack: null, stackEntry: null, ...own },
+            pullRequest_1: { stack: null, stackEntry: null, ...quiet },
+          },
+        },
       },
     });
     const { items: mine, isPartial } = yield* adapter.code.mine(HOST);
@@ -1013,13 +1151,14 @@ it.live("lists what the person has to do with: what asks for a review, their own
       ["acme/web", 4, "own", "mine"],
       ["acme/app", 2, "other", null],
     ]);
-    // What a search does not say is not there, and is not the same as that there is none.
+    // A single follow-up fills in the checks and stacks that search leaves out.
     expect(mine.map(({ checked, reviewed, merging }) => [checked, reviewed, merging])).toEqual([
-      [undefined, undefined, "unknown"],
+      ["pending", undefined, "unknown"],
       ["failing", "changesRequested", "blocked"],
       [null, null, "possible"],
-      [undefined, undefined, "unknown"],
+      ["passing", undefined, "possible"],
     ]);
+    expect(mine[0]?.stack).toEqual({ id: 8, size: 2, position: 2 });
     expect(mine[1]?.labels).toEqual([{ name: "bug", color: "#ff0000" }]);
     expect(asked.flatMap(({ query }) => query["q"] ?? []).every((words) => words.includes("is:open"))).toBe(true);
   }),
@@ -1063,6 +1202,9 @@ const foundIssue = (number: number, login: string, repository: string) => ({
 it.live("lists open issues wherever they are: those assigned to the person, and the others that they made", () =>
   Effect.gen(function* () {
     const { adapter, asked } = adapterFor({
+      "POST api.github.com/graphql": {
+        data: { repository: { issue: { closedByPullRequestsReferences: { edges: [{ node: { number: 3 } }] } } } },
+      },
       "GET api.github.com/search/issues": (url: URL) => {
         const isAssigned = url.searchParams.get("q")?.includes(" assignee:@me") === true;
         return {
@@ -1073,6 +1215,7 @@ it.live("lists open issues wherever they are: those assigned to the person, and 
       },
     });
     const { items, isPartial } = yield* adapter.issues.mine(HOST);
+    expect(items[1]?.hasOpenPull).toBe(true);
     expect(items.map(({ repository, number, why }) => [repository, number, why])).toEqual([
       ["acme/app", 1, "assigned"],
       ["sea/web", 2, "own"],

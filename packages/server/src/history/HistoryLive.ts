@@ -96,11 +96,12 @@ export const makeHistory = Effect.fn("makeHistory")(function* () {
     const [earliest] = early;
     return [
       ...(earliest === undefined ? [] : [beforeAll(early, earliest)]),
-      ...found.map(({ askedBy, levels, heldBy, places, upTo: _upTo, ...turn }, index): Thread.Turn => {
+      ...found.map(({ askedBy, levels, heldBy, places, patch, upTo: _upTo, ...turn }, index): Thread.Turn => {
         const to = found[index + 1]?.first ?? Infinity;
         return Object.assign(
           {},
           turn,
+          patch ?? {},
           askedBy === null ? {} : { askedBy },
           levels === null ? {} : { levels },
           heldBy === null ? {} : { heldBy },
@@ -164,6 +165,7 @@ export const makeHistory = Effect.fn("makeHistory")(function* () {
       const empty = (yield* branches.ofThread(id)).filter(({ after, isEmpty }) => isEmpty && after === at);
       return empty.toSorted((one, other) => one.rank - other.rank)[0]?.id;
     }, ask),
+    turnTrees: (id) => ask(turns.started(id)),
     lastTurn: Effect.fn("History.lastTurn")(function* (id) {
       const last = yield* turns.lastOf(id);
       // It goes on in the branch that this one left.

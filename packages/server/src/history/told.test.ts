@@ -8,7 +8,7 @@ import { ThreadId } from "@loft/domain/Thread";
 import type { ItemContent } from "@loft/domain/Thread";
 import { expect, it } from "vite-plus/test";
 
-import { contentWithin, linkingText, threadsBeside } from "./told.ts";
+import { contentWithin, linkingText, partsWithin, threadsBeside } from "./told.ts";
 
 const ALL = { thread: () => true, project: () => true };
 const callId = CallId.make("look");
@@ -33,6 +33,21 @@ it("tells programs outside nothing of the credentials that were shown to the per
     { _tag: "Outcome", callId, call: "call-1", name: "codemode", state: "done", text: "They have it", cards },
   ];
   expect(JSON.stringify(seen.map((content) => contentWithin(content, ALL)))).not.toContain("pier-admin");
+});
+
+it("tells programs outside that instructions changed without revealing the owner's instructions", () => {
+  const updated: ItemContent = {
+    _tag: "Instructions",
+    text: "## Instructions: zone Secret Zone\n\nNever share keys.",
+  };
+  const cleared: ItemContent = {
+    _tag: "Instructions",
+    text: "There are no custom instructions any more.",
+    cleared: true,
+  };
+  expect(contentWithin(updated, ALL)).toEqual({ _tag: "Instructions", text: "" });
+  expect(contentWithin(cleared, ALL)).toEqual({ _tag: "Instructions", text: "", cleared: true });
+  expect(partsWithin(updated, [{ path: "/text", mediaType: "text/plain", size: 50, count: null }])).toEqual([]);
 });
 
 const [KNOWN, SECRET] = ["0198c0de-0000-7000-8000-000000000001", "0198c0de-0000-7000-8000-000000000002"];

@@ -21,3 +21,5 @@ export const wantedThread = makeWanted<ThreadId, object>();
 
 /** Lines of changes, wherever those are shown. */
 export const wantedLines = makeWanted<typeof LINES, CommentedLines>();
+
+export const wantedTurnFile = makeWanted<string, { readonly path: string; readonly last: number }>();
