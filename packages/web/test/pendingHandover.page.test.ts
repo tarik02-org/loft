@@ -50,14 +50,15 @@ it("says at the end of a thread what its next message brings about, and takes th
   });
 });
 
+const method = () => oneHere('[aria-label="How the thread is handed off"]')?.matches(":disabled");
+const options = () => oneHere('[aria-label="Summary by"]')?.matches(":disabled");
+
 it("refreshes an open handoff and locks only what the preset enforces", async () => {
   previews.set("locked", PREVIEW);
   app.say("locked", "idle", [user("First."), agent("Answer to it.")]);
   await app.open("locked");
   await app.press("Demo → Pi · Record · ~12K tokens, about $0.05");
   await app.sees("gets the whole thread as text");
-  const method = () => oneHere('[aria-label="How the thread is handed off"]')?.matches(":disabled");
-  const options = () => oneHere('[aria-label="Summary by"]')?.matches(":disabled");
   expect(method()).toBe(false);
 
   const way = "handover/summary";
