@@ -25,7 +25,7 @@ import type { Ways } from "#/components/waits/ShownWait.tsx";
 import { WaitRow } from "#/components/waits/WaitRow.tsx";
 
 const PART =
-  "min-w-0 cursor-pointer truncate rounded-sm text-foreground/85 pointer-coarse:-my-2 pointer-coarse:py-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring";
+  "min-w-0 cursor-pointer truncate rounded-sm text-foreground/85 pointer-coarse:-my-2 pointer-coarse:py-2 outline-none hover:text-foreground hover:underline focus-visible:inset-ring-2 focus-visible:inset-ring-ring";
 
 interface PartProps {
   readonly threadId: ThreadId;
@@ -164,6 +164,8 @@ export function WaitsLine({ threadId, state, isSeenBeside, silences, ways }: Wai
   }
   const waking = waitsWhile(waits, { isPutAway: putAway !== undefined });
   const paused = waits.filter((one) => !waking.includes(one));
+  const names = <Parts threadId={threadId} waits={waking} silences={silences} ways={ways} />;
+
   return (
     <div
       role="group"
@@ -176,7 +178,13 @@ export function WaitsLine({ threadId, state, isSeenBeside, silences, ways }: Wai
         <>
           <HourglassIcon aria-hidden className="size-3 shrink-0 opacity-70" />
           <span className="shrink-0">{isWorking ? "Meanwhile:" : "Continues after:"}</span>
-          <Parts threadId={threadId} waits={waking} silences={silences} ways={ways} />
+          {putAway === undefined ? (
+            <div className="flex min-w-0 items-center gap-1.5 scroll-px-[50%] overflow-x-auto overflow-y-hidden overscroll-x-contain whitespace-nowrap bars-none *:shrink-0 pointer-coarse:h-8">
+              {names}
+            </div>
+          ) : (
+            names
+          )}
         </>
       )}
       {putAway !== undefined && (
