@@ -76,6 +76,8 @@ export class SubscriptionStore extends Context.Service<
     readonly kept: (which: Which) => Stored<ReadonlyArray<Kept>>;
     readonly get: (id: Subscription.SubscriptionId) => Stored<Kept | undefined>;
     /** The one whose events come to an address of ours with this key. */
+    /** Locks the subscriber's project until the transaction ends, if it is still there. */
+    readonly lockProject: (subscription: Pick<Kept, "threadId" | "projectId">) => Stored<boolean>;
     readonly ofHook: (key: string) => Stored<Kept | undefined>;
     /** Whether its server has taken or refused it, or could not be asked; nothing if it is gone. */
     readonly isSettled: (id: Subscription.SubscriptionId) => Stored<boolean | undefined>;
