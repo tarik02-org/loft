@@ -86,13 +86,14 @@ function useProjectList() {
   return { now, shownZone, open, done, all: everyBranch([...open, ...done]) };
 }
 
-function FoundProjects() {
-  const { now, all } = useProjectList();
+function Projects({ after }: { readonly after?: React.ReactNode }) {
+  const list = useProjectList();
   const { inside } = useSearchedSection({ id: null, title: "Projects" });
   if (inside === undefined) {
-    return null;
+    return <ProjectList list={list} after={after} />;
   }
 
+  const { now, all } = list;
   const { found: byItself = [], shown: others = [] } = Object.groupBy(all, (branch) =>
     findingOf(inside, writtenIn({ title: branch.project.name, says: saidInBranch(branch) })),
   );
@@ -118,8 +119,14 @@ function FoundProjects() {
 }
 
 /** All projects as a compact filterable list with tree hierarchy, bulk actions, and folded settled projects. */
-function Projects({ after }: { readonly after?: React.ReactNode }) {
-  const { now, shownZone, open, done, all } = useProjectList();
+function ProjectList({
+  list,
+  after,
+}: {
+  readonly list: ReturnType<typeof useProjectList>;
+  readonly after?: React.ReactNode;
+}) {
+  const { now, shownZone, open, done, all } = list;
   const ask = useAsk();
   const newProject = useNewProject();
   const removeProjects = useDelete();
@@ -390,7 +397,7 @@ export const projectsPage: OwnPage = {
       ...(parentId === null ? {} : { detail: fullName(known, parentId) }),
     }));
   }),
-  body: FoundProjects,
+  body: Projects,
 };
 
 const eventsPage: OwnPage = {

@@ -84,12 +84,13 @@ export const useMovePreviews = (projectIds: ProjectIds, parentId: Project.Projec
 
 const alongOf = (all: ReadonlyArray<KeptFor>) => all.filter(({ zoneId }) => zoneId === null);
 /** What plugins have as a part of each project, such as work that begins there. */
-export const useAlong = (): ReadonlyArray<KeptFor> => {
+export const useAlong = (enabled: boolean): ReadonlyArray<KeptFor> => {
   const projectIds = useOfProjects((all) => all.map(({ id }) => id));
   return (
     useQuery({
       ...toldBy([...KEYS.projects, "kept", "along", projectIds]),
       queryFn: () => ask(loft["projects.kept"]({ projectIds })),
+      enabled,
       select: alongOf,
       placeholderData: keepPreviousData,
     }).data ?? NOTHING_KEPT

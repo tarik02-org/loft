@@ -75,23 +75,11 @@ const LINE = "border-border/50 not-first:border-t max-md:border-0!";
 const BORDER = "border-t border-border/50 max-md:border-0";
 const hasInside = ({ children, done }: Branch) => children.length + done.length > 0;
 
-function useList(now: number) {
-  return {
-    now,
-    shown: useContext(ShownThing).id,
-    kept: Map.groupBy(useAlong(), (one) => one.projectId),
-    zones: useZones(),
-    openProject: useOpenProjectSettings(),
-  };
-}
-
 /** Plan the folds and collect selectable rows together, in the order they appear. */
-function rowsOf(
-  { now, shown, kept, zones, openProject }: ReturnType<typeof useList>,
-  roots: Group,
-  settled?: DoneFold,
-  pageFolds?: (id: ProjectId, level: number) => Folds,
-) {
+function useRows(now: number, roots: Group, settled?: DoneFold, pageFolds?: (id: ProjectId, level: number) => Folds) {
+  const shown = useContext(ShownThing).id;
+  const zones = useZones();
+  const openProject = useOpenProjectSettings();
   const isFlat = settled === undefined;
   const visible: Branch[] = [];
   const inSettings = pageFolds === undefined;
@@ -111,6 +99,9 @@ function rowsOf(
   if (shown !== undefined && settled !== undefined && !roots.children.some(leads)) {
     roots.done.some(leads);
   }
+
+  const hasRows = roots.children.length > 0 || (roots.done.length > 0 && (settled?.doneOpen || path.size > 0));
+  const kept = Map.groupBy(useAlong(hasRows), (one) => one.projectId);
 
   function rows(branches: Branches, level: number): ReactNode {
     const gutter = !isFlat && (level > 0 || branches.some(hasInside));
@@ -199,7 +190,7 @@ export function useProjectRows(now: number, open: Branches, done: Branches, foun
   };
   const roots = { children: found ?? open, done };
 
-  const { visible, content } = rowsOf(useList(now), roots, found === undefined ? settled : undefined, (id, level) => ({
+  const { visible, content } = useRows(now, roots, found === undefined ? settled : undefined, (id, level) => ({
     open: toggled.has(id) !== openByDefault(level),
     onToggle: () => setFolds({ ...folds, toggled: toggleIn(folds.toggled, id) }),
     doneOpen: doneOpen.has(id),
@@ -212,11 +203,11 @@ export function useProjectRows(now: number, open: Branches, done: Branches, foun
 
 export function InsideRows({ branch, now }: { readonly branch: Branch; readonly now: number }) {
   const [open, setOpen] = useView(`done ${branch.project.id}`, Schema.Boolean, false);
-  return rowsOf(useList(now), branch, { doneOpen: open, onToggleDone: () => setOpen(!open) }).content;
+  return useRows(now, branch, { doneOpen: open, onToggleDone: () => setOpen(!open) }).content;
 }
 
 export function FoundRows({ branches, now }: { readonly branches: Branches; readonly now: number }) {
-  return rowsOf(useList(now), { children: branches, done: [] }).content;
+  return useRows(now, { children: branches, done: [] }).content;
 }
 
 interface RowProps {
