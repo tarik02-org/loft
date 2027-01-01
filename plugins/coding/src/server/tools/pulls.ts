@@ -14,6 +14,7 @@ import { BY, Changes, Given, GivenReviewers, Reviewers, makeChanging } from "./c
 import { As, State, Text, Words, makeKit, tool } from "./kit.ts";
 import { LineSaid, placeOf } from "./reviewing.ts";
 import { Files, SHOWING } from "./picturing.ts";
+import { makeLinkTools } from "./links.ts";
 import { makeTelling } from "./telling.ts";
 
 const Pull = {
@@ -447,6 +448,7 @@ export const pullTools = Tools.addMade(
             );
           }),
         }),
+        ...(yield* makeLinkTools("pull")),
         tool({
           name: "watch",
           category: "read",
@@ -463,7 +465,7 @@ export const pullTools = Tools.addMade(
         tool({
           name: "stop_watching",
           category: "read",
-          description: "Ends what `pulls__watch` began.",
+          description: "Stops the watch but keeps the pull request linked to this thread.",
           input: Schema.Struct({ pull: Pull.pull }),
           output: Schema.String,
           run: ({ pull }) => stopWatching("pull", pull),

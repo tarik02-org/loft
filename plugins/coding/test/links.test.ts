@@ -23,6 +23,7 @@ import {
   adapter,
   asked as askedOfHost,
   askedAtOnce,
+  codeHost,
   comment,
   commits,
   files,
@@ -84,6 +85,75 @@ it.effect("finds the pull request of the branch an agent worked on, which its to
     const read = yield* coding.use(thread, "pulls__read");
     expect(links).toMatchObject([{ ref: { repository: "acme/app", number: 7 }, by: "branch" }]);
     expect(JSON.parse(read.text)).toMatchObject({ pull: "acme/app#7", title: "Fix login", state: "open" });
+  }),
+);
+
+it.effect("lists the current watch, stops it without unlinking, and unlinks only in the calling thread", () =>
+  Effect.gen(function* () {
+    pulls.set(7, aPull(7, { head: "fix-login" }));
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working("fix-login");
+    const [branch] = yield* coding.linksOf(thread, "a branch link", (all) => all.length > 0);
+    const { id } = yield* Effect.fromNullishOr(branch);
+    const list = (of: Thread) => Effect.map(coding.use(of, "pulls__list_links"), ({ text }) => JSON.parse(text));
+    const pull = "acme/app#7";
+    const other = yield* coding.thread({ projectId: thread.projectId });
+    yield* coding.use(other, "pulls__watch", { pull, note: "Fix it" });
+    yield* coding.use(thread, "pulls__watch", { pull, note: "Fix it", on: ["checks"] });
+    yield* coding.use(thread, "pulls__watch", { pull, note: "Ship it", on: ["merged", "closed"] });
+    expect(yield* list(thread)).toMatchObject({
+      links: [
+        {
+          id,
+          name: pull,
+          account: "loft on forge.example",
+          isWatched: true,
+          on: ["merged", "closed"],
+          note: "Ship it",
+        },
+      ],
+    });
+
+    yield* coding.use(thread, "pulls__stop_watching", { pull });
+    expect(yield* list(thread)).toEqual({
+      links: [{ id, name: pull, account: "loft on forge.example", isWatched: false }],
+    });
+    expect((yield* coding.use(other, "pulls__unlink", { id })).isError).toBe(true);
+    yield* coding.use(thread, "pulls__unlink", { id });
+    expect(yield* list(thread)).toEqual({ links: [] });
+    expect(yield* list(other)).toMatchObject({ links: [{ name: pull, isWatched: true, on: "all", note: "Fix it" }] });
+  }),
+);
+
+it.effect("separates like names across hosts and refuses a link after its account leaves the thread", () =>
+  Effect.gen(function* () {
+    pulls.set(7, aPull(7));
+    const coding = yield* makeCoding();
+    const { thread, account } = yield* coding.working();
+    const other = yield* coding.account([thread.projectId], codeHost.forge.address, codeHost);
+    const link = (accountId: typeof account.id) =>
+      coding.links.add(thread.id, { accountId, repository: "acme/app", kind: "pull", number: 7 }, "person");
+    const first = yield* link(account.id);
+    expect((yield* coding.use(thread, "issues__unlink", { id: first.id })).isError).toBe(true);
+    const second = yield* link(other.id);
+    const list = Effect.map(coding.use(thread, "pulls__list_links"), ({ text }) => JSON.parse(text));
+    expect(yield* list).toMatchObject({
+      links: [
+        { id: first.id, account: "loft on forge.example" },
+        { id: second.id, account: "loft on code.example" },
+      ],
+    });
+
+    yield* coding.equip(thread.projectId, {
+      kind: PluginId.make(other.kind),
+      name: other.name,
+      row: other.id,
+      isMain: false,
+    });
+    expect(yield* list).toMatchObject({ links: [{ id: second.id }] });
+    expect((yield* coding.use(thread, "pulls__unlink", { id: first.id })).isError).toBe(true);
+    yield* coding.use(thread, "pulls__unlink", { id: second.id });
+    expect(yield* coding.links.ofThread(thread.id)).toEqual([first]);
   }),
 );
 

@@ -10,6 +10,7 @@ import { refused } from "../usable.ts";
 import { BY, Changes, Given, makeChanging } from "./changing.ts";
 import { As, makeKit, State, Text, tool, Words } from "./kit.ts";
 import { Files, SHOWING } from "./picturing.ts";
+import { makeLinkTools } from "./links.ts";
 import { makeTelling } from "./telling.ts";
 
 const Issue = {
@@ -274,6 +275,7 @@ export const issueTools = Tools.addMade(
             );
           }),
         }),
+        ...(yield* makeLinkTools("issue")),
         tool({
           name: "watch",
           category: "read",
@@ -290,7 +292,7 @@ export const issueTools = Tools.addMade(
         tool({
           name: "stop_watching",
           category: "read",
-          description: "Ends what `issues__watch` began.",
+          description: "Stops the watch but keeps the issue linked to this thread.",
           input: Schema.Struct({ issue: Issue.issue }),
           output: Schema.String,
           run: ({ issue }) => stopWatching("issue", issue),
