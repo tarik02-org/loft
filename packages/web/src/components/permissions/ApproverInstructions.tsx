@@ -34,6 +34,7 @@ export const ApproverInstructions = ({
   return (
     <SettingsSection
       {...PART}
+      isChanged={value !== ""}
       says={[value]}
       action={preset && <SectionSource title={PART.title} from={preset} />}
       plain

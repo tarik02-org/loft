@@ -33,10 +33,13 @@ import {
   SettingsSection,
   sourceName,
 } from "@loft/ui/settingsLayout";
+import { ChangedContext } from "@loft/ui/settingsSearch";
 import { Switch } from "@loft/ui/switch";
 import { Textarea } from "@loft/ui/textarea";
 import { cn } from "@loft/ui/utils";
+import { useContext } from "react";
 
+import { PresetPlace } from "#/components/settings/place.tsx";
 import { SettleWait } from "#/components/settings/SettleWait.tsx";
 import { Looked } from "#/components/handover/Looked.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
@@ -210,6 +213,8 @@ export function SettingsFields({
   onChange,
   onSave,
 }: SettingsFieldsProps) {
+  const isChanged = useContext(ChangedContext);
+  const isPreset = useContext(PresetPlace) !== undefined;
   const models = useModels();
   const profiles = useProfiles();
   const ways = useHandoverWays();
@@ -252,6 +257,7 @@ export function SettingsFields({
     <>
       <SettingsSection
         {...PLACE.instructions}
+        isChanged={value.instructions !== undefined}
         says={[value.instructions ?? ""]}
         action={instructions && <SectionSource title={PLACE.instructions.title} from={instructions} />}
         plain
@@ -282,7 +288,7 @@ export function SettingsFields({
         <SettingsRow
           {...PLACE.newThreads}
           words={wordsOf(PLACE.newThreads, usual, offered)}
-          {...fromOrReset(model, modelSource, () => {
+          {...fromOrReset(model ?? effort, modelSource, () => {
             change({ model: undefined, effort: undefined });
           })}
           control={
@@ -368,7 +374,7 @@ export function SettingsFields({
         />
       </SettingsSection>
       <PlaceChoices options={addedTo(contributed, PlaceOptions).map(({ thing }) => thing)} {...ofPlugins} />
-      {hasRules && <ConnectionChoices services={allServices(contributed)} {...ofPlugins} />}
+      {(hasRules || isChanged || isPreset) && <ConnectionChoices services={allServices(contributed)} {...ofPlugins} />}
       {hasRules && <TaskModels value={value} inherited={inherited} onChange={onChange} />}
       {hasRules && <ModelRules value={value} inherited={inherited} onChange={onChange} onSave={onSave} />}
     </>

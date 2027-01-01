@@ -165,6 +165,7 @@ function Panels() {
           <SettingsRow
             source={inherited.panels?.source}
             {...PARTS.offered}
+            isChanged={settings.panels !== undefined}
             control={
               <Switch
                 aria-label={PARTS.offered.title}

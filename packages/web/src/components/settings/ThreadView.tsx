@@ -75,6 +75,7 @@ function View() {
       <OpenSource value={openSource}>
         <SettingsSection
           {...PARTS.view}
+          isChanged={settings.view !== undefined}
           plain
           action={
             <SectionSource title={PARTS.view.title} {...fromOrReset(settings.view, inherited.view?.source, reset)} />

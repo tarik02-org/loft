@@ -10,6 +10,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "#/base/popover.tsx";
 import { cn } from "#/base/utils.ts";
 import { ShownMark } from "#/settings/ShownThing.tsx";
 import {
+  ChangedContext,
   ONLY_FOUND,
   PageAroundContext,
   Said,
@@ -65,6 +66,8 @@ interface SettingsSectionProps extends Omit<SettingsPart, "id" | "description"> 
   readonly action?: ReactNode;
   /** Between the heading and the rows. */
   readonly filter?: ReactNode;
+  /** When the section itself is one setting, whether this place says something. */
+  readonly isChanged?: boolean;
   /** For content that has a frame of its own. */
   readonly plain?: boolean;
   readonly children: ReactNode;
@@ -80,12 +83,18 @@ export function SettingsSection({
   moreLabel = "Learn more",
   action,
   filter,
+  isChanged,
   plain = false,
   children,
 }: SettingsSectionProps) {
-  const { finding, inside } = useSearchedSection({ id, title, description, words, says });
+  const { finding, inside, onlyChanged } = useSearchedSection({ id, title, description, words, says, isChanged });
   const isNamed = useContext(PageAroundContext).isPart || id !== null;
   const isPartly = finding === "left out";
+
+  if (onlyChanged && isPartly && (plain || isChanged !== undefined)) {
+    return null;
+  }
+
   const hasAction = action !== undefined && action !== false;
   return (
     <SearchedContext value={inside}>
@@ -177,6 +186,8 @@ interface SettingsRowProps extends Omit<SettingsPart, "id" | "description"> {
   readonly source?: SettingsModel.Source | undefined;
   /** Given when this place says something. */
   readonly onReset?: (() => void) | undefined;
+  /** Whether this place says something, when the reset button alone does not tell. */
+  readonly isChanged?: boolean | undefined;
   readonly control?: ReactNode;
   /** What the whole row does when it is pressed, beside its controls. */
   readonly onOpen?: (() => void) | undefined;
@@ -202,6 +213,7 @@ export function SettingsRow({
   from,
   source,
   onReset,
+  isChanged = onReset !== undefined,
   control,
   onOpen,
   isExpanded,
@@ -209,8 +221,16 @@ export function SettingsRow({
 }: SettingsRowProps) {
   const origin = source ?? (typeof from === "string" ? undefined : from);
   const searched = useContext(SearchedContext);
+  const onlyChanged = useContext(ChangedContext);
+
+  if (onlyChanged && !isChanged) {
+    return null;
+  }
+
   const byText =
-    searched === undefined ? undefined : findingOf(searched, writtenIn({ title, description, words, says }));
+    searched === undefined
+      ? undefined
+      : findingOf(searched, writtenIn({ title, description, words, says }), onlyChanged);
   const finding = searched !== undefined && isFound ? "found" : byText;
   if (finding === "left out") {
     return null;

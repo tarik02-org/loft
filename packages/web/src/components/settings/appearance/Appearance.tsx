@@ -737,6 +737,7 @@ function GlanceSettings() {
       <Problem error={problem} />
       <SettingsSection
         {...PARTS.glance}
+        isChanged={settings.glance !== undefined}
         action={<SectionSource title={GLANCE} {...fromOrReset(settings.glance, inherited.glance?.source, reset)} />}
       >
         <Override from={inherited.glance?.source}>

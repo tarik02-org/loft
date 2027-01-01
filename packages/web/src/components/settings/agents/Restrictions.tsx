@@ -103,6 +103,7 @@ export function Restrictions({ part, models, providers, own, inherited, onSave }
       detail={() => ""}
       markOf={({ rule }) => <WhichMark which={rule.models} models={models} />}
       from={({ source }) => source}
+      isChanged={({ source }) => source === undefined}
       opens={({ source }) => (source === undefined ? "change" : "nothing")}
       dialog={(listed, onClose) => (
         <RuleDialog

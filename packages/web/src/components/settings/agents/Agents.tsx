@@ -134,6 +134,7 @@ export function Agents({
             title={title}
             mark={<WhichMark which={which} models={models} />}
             description={runner && noteOn(which, runner)}
+            isChanged={said !== undefined || ownWork[which] !== undefined}
             {...fromOrReset(said, from?.source, () => {
               onChange(withSaid(own, { [which]: undefined }));
             })}
