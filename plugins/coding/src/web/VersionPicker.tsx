@@ -59,7 +59,7 @@ export function VersionPicker({ pull, previous, news, selected, choose }: Versio
         }}
       >
         <MenuTrigger
-          render={<Button size="xs" variant="ghost" className="min-w-0 max-md:h-10 max-md:text-sm" />}
+          render={<Button size="xs" variant="ghost" className="min-w-0 shrink max-md:h-10 max-md:text-sm" />}
           aria-label={`Changes from ${label}`}
         >
           <GitCompareArrowsIcon />
