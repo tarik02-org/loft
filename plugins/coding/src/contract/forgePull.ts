@@ -77,7 +77,7 @@ export const Pull = Schema.Struct({
   merging: Schema.Literals(["possible", "conflicts", "blocked", "unknown"]),
   /** How the repository and the rules of its base let one merge it. The first one is taken where nobody says how. */
   methods: Schema.Array(MergeMethod),
-  /** Its host does not say what is allowed, so `methods` are all that it has. */
+  /** Its host does not say all about what is allowed, so it may refuse some of `methods`. */
   areMethodsGuessed: Schema.optionalKey(Schema.Boolean),
   stack: Schema.optionalKey(Stack),
   checks: Schema.Array(Check),
@@ -98,8 +98,8 @@ export const PullTerms = Schema.Union([
   Schema.TaggedStruct("CanWait", {}),
   /** The repository does not allow it. */
   Schema.TaggedStruct("TurnedOff", { settings }),
-  /** No rule asks for anything before a merge, so there is nothing that the host would wait for. */
-  Schema.TaggedStruct("NothingRequired", { settings }),
+  /** All that the rules ask for is there, if they ask for anything, so there is nothing that the host would wait for. */
+  Schema.TaggedStruct("NothingMissing", { settings }),
   /** The host refuses it, and does not say why. */
   Schema.TaggedStruct("NotNow", {}),
 ]);

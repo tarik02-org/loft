@@ -126,7 +126,7 @@ it("takes the only way that is allowed, also where another was chosen before", a
 it("says that its host does not tell which ways are allowed", async () => {
   const { leave } = drawn({ areMethodsGuessed: true });
   await until("the ways", () => sheet() !== null);
-  expect(sheet()?.textContent).toContain("doesn't say which of these the repository allows");
+  expect(sheet()?.textContent).toContain("doesn't tell Loft all the rules for a merge, so it may refuse");
   leave();
 });
 

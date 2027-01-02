@@ -242,7 +242,9 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
     ),
     merge: Effect.fn("Links.merge")(function* (ref, { method, commit, isReady = false }, threadId) {
       const merged = yield* Effect.gen(function* () {
-        const { methods, commit: last, stack, state } = yield* pullOf(ref, threadId);
+        // Not `pullOf`, which may only guess how it may be merged.
+        const read = accounts.askCode(ref.accountId, (code, host) => code.pull({ ...host, ...ref }), threadId);
+        const { methods, commit: last, stack, state } = yield* read;
         if (commit !== undefined && commit !== last) {
           return yield* new ForgeProblem({
             reason: { _tag: "Changed" },

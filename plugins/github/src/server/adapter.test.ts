@@ -2000,10 +2000,11 @@ it.live("offers only the ways to merge that both the repository and the rules of
     expect(yield* allowed({ ...all, ref: older }, [])).toEqual(["squash", "rebase"]);
     // An older server has no such rules.
     expect(yield* allowed(squashOnly, reply(404, { message: "Not Found" }))).toEqual(["squash"]);
-    // What GitHub keeps to itself is not taken for allowed without a word.
-    const guessed = ["squash", "merge", "rebase", "?"];
-    expect(yield* allowed(all, reply(403, { message: "Resource not accessible" }))).toEqual(guessed);
-    expect(yield* allowed(null, [])).toEqual(guessed);
+    // What GitHub keeps to itself is not taken for allowed without a word, and what it does say still counts.
+    const kept = reply(403, { message: "Resource not accessible" });
+    expect(yield* allowed(squashOnly, kept)).toEqual(["squash", "?"]);
+    expect(yield* allowed(null, [linear])).toEqual(["squash", "rebase", "?"]);
+    expect(yield* allowed(null, kept)).toEqual(["squash", "merge", "rebase", "?"]);
   }),
 );
 
@@ -2030,10 +2031,10 @@ it.live("says why GitHub would not merge it later, and where that is changed if 
     });
     // Its checks run, and none of them is required.
     expect(yield* termsOf({}, "UNSTABLE")).toEqual({
-      _tag: "NothingRequired",
+      _tag: "NothingMissing",
       settings: "https://github.com/acme/app/settings/rules",
     });
-    expect(yield* termsOf({ viewerCanAdminister: false }, "UNSTABLE")).toEqual({ _tag: "NothingRequired" });
+    expect(yield* termsOf({ viewerCanAdminister: false }, "UNSTABLE")).toEqual({ _tag: "NothingMissing" });
     expect(yield* termsOf({}, "DIRTY")).toEqual({ _tag: "NotNow" });
   }),
 );

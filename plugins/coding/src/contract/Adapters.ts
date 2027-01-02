@@ -245,7 +245,7 @@ export interface PullRequests {
   readonly pulls: (at: RepositoryAt, wanted: PullSearch) => Asked<ReadonlyArray<Unplaced<PullItem>>>;
   /**
    * With `isLook` nobody reads it, and it is only compared with what it was: whether discussions are resolved may then be
-   * from before, if that takes a request that could be saved.
+   * from before, and how it may be merged a guess, if that takes a request that could be saved.
    */
   readonly pull: (at: ItemAt, options?: { readonly isLook: boolean }) => Asked<Unplaced<Pull>>;
   /**

@@ -236,12 +236,12 @@ function whyNotLater(
           ? {}
           : { remedy: { label: `Allow it in the settings on ${host}`, url: terms.settings } }),
       };
-    case "NothingRequired":
+    case "NothingMissing":
       return {
-        detail: `${base} requires nothing before a merge`,
+        detail: `Nothing that ${base} requires is missing`,
         ...(terms.settings === undefined
           ? {}
-          : { remedy: { label: `Require checks or reviews on ${host}`, url: terms.settings } }),
+          : { remedy: { label: `Change what it requires on ${host}`, url: terms.settings } }),
       };
     case "NotNow":
       return { detail: `${host} doesn't allow it now` };
@@ -276,7 +276,7 @@ export function useDoings(
   const mayUpdate = pull !== undefined && !isOver(state) && (mayManage || mayEdit) && pull.merging !== "conflicts";
   const isHeld = pull !== undefined && obstaclesOf(pull).length > 0;
   // Without anything in the way it can be merged now, and nobody needs to know.
-  const mayWait = isHeld && state === "open" && mayManage && pull.mergesBy === undefined;
+  const mayWait = isHeld && state === "open" && mayManage && pull.methods.length > 0 && pull.mergesBy === undefined;
   const terms = useTerms(pull ?? { ref, commit: "", merging: "unknown" }, shown && mayWait);
   const isOpen = state === "open" || state === "draft";
   const kind = pull === undefined ? "issue" : (forge?.pull?.name ?? "pull request");

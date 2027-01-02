@@ -51,11 +51,11 @@ export function useMergesToo(pull: Pull): string | undefined {
   return mergesToo(pull, (ref) => shortNameOf(ref, forge));
 }
 
-/** That any of them may be refused, for who chooses one. */
+/** That its host may refuse, for who is about to merge. */
 export function useGuess({ ref, areMethodsGuessed = false }: Pick<Pull, "ref" | "areMethodsGuessed">) {
   const { forge } = useForgeOf(ref);
   return areMethodsGuessed
-    ? `${forge?.name ?? "Its host"} doesn't say which of these the repository allows`
+    ? `${forge?.name ?? "Its host"} doesn't tell Loft all the rules for a merge, so it may refuse`
     : undefined;
 }
 

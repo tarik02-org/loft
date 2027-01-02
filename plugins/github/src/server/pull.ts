@@ -145,7 +145,7 @@ export const readPull = Effect.fn("GitHub.pull")(function* (
       upTo(Pulls.listReviewComments.items({ ...of, per_page: 100 })),
       Effect.flatMap(readStack(at, read, isLook), (found) =>
         // All of a stack is merged into the branch below it.
-        Effect.map(waysOf(at, found?.base ?? read.base.ref), (allowed) => ({ stack: found, ways: allowed })),
+        Effect.map(waysOf(at, found?.base ?? read.base.ref, isLook), (allowed) => ({ stack: found, ways: allowed })),
       ),
     ],
     { concurrency: "unbounded" },

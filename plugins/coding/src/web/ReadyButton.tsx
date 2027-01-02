@@ -21,7 +21,7 @@ export function ReadyButton({ pull }: { readonly pull: Pull }) {
   const [, setMethod] = useMethod(pull);
   const button = useRef<HTMLButtonElement>(null);
   const [armed, setArmed] = useState<MergeMethod>();
-  const mayMerge = mayManage && merging !== "conflicts";
+  const mayMerge = mayManage && merging !== "conflicts" && methods.length > 0;
   const isGoing = isBusy || merge.isPending;
   const says = armed === undefined ? undefined : [`Marks it as ready, then: ${METHODS[armed]}`, others];
   return (

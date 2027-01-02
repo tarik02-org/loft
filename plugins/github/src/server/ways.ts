@@ -64,44 +64,50 @@ const readRules = ({ repository, branch }: BranchAt) => {
 
 const readWays = Effect.fn("GitHub.ways")(function* (at: BranchAt) {
   const { owner, repo: name } = placeOf(at);
-  const [settings, rules] = yield* Effect.all([readSettings({ owner, name, branch: at.branch }), readRules(at)], {
-    concurrency: 2,
-  });
+  const orUnknown = <A, E, R>(read: Effect.Effect<A, E, R>) =>
+    read.pipe(
+      Effect.tapError((error) =>
+        Effect.logInfo("GitHub does not say how a repository merges", { repository: at.repository, error }),
+      ),
+      Effect.orElseSucceed(() => null),
+    );
+  const [settings, rules] = yield* Effect.all(
+    [orUnknown(readSettings({ owner, name, branch: at.branch })), orUnknown(readRules(at))],
+    { concurrency: 2 },
+  );
 
-  return settings === null
-    ? undefined
-    : ALL.filter(
-        (way) =>
-          settings[way] &&
-          !(way === "merge" && settings.isLinear === true) &&
-          rules.every((rule) => leftBy(rule).includes(way)),
-      );
+  // The one still holds where GitHub keeps the other to itself, as it does the rules of some private repositories.
+  return {
+    methods: ALL.filter(
+      (way) =>
+        settings?.[way] !== false &&
+        !(way === "merge" && settings?.isLinear === true) &&
+        (rules ?? []).every((rule) => leftBy(rule).includes(way)),
+    ),
+    isKnown: settings !== null && rules !== null,
+  };
 });
 
 /** Knows how a repository lets one merge into a branch. */
 export const makeWays = Effect.fnUntraced(function* (quota: Quota) {
   const look = Effect.fnUntraced(function* (at: BranchAt) {
-    if (yield* quota.isSpent("graphql", at.token)) {
-      return undefined;
-    }
-
-    return yield* readWays(at).pipe(
-      Effect.tapError((error) =>
-        Effect.logInfo("GitHub does not say how a repository merges", { repository: at.repository, error }),
-      ),
-      Effect.orElseSucceed(() => undefined),
-    );
+    return (yield* quota.isSpent("graphql", at.token)) ? { methods: ALL, isKnown: false } : yield* readWays(at);
   });
   const kept = yield* Cache.makeWith(look, {
     capacity: 500,
     requireServicesAt: "lookup",
-    timeToLive: (exit) => (Exit.isSuccess(exit) && exit.value !== undefined ? HOLDS : ASKED_AGAIN),
+    timeToLive: (exit) => (Exit.isSuccess(exit) && exit.value.isKnown ? HOLDS : ASKED_AGAIN),
   });
 
-  return Effect.fnUntraced(function* ({ address, token, repository }: ItemAt, branch: string) {
-    const ways = yield* Cache.get(kept, { address, token, repository, branch });
+  return Effect.fnUntraced(function* ({ address, token, repository }: ItemAt, branch: string, isLook: boolean) {
+    // Each answer of GraphQL counts, also where nothing has changed.
+    if (isLook) {
+      return { methods: ALL, areMethodsGuessed: true };
+    }
 
-    return ways === undefined ? { methods: ALL, areMethodsGuessed: true } : { methods: ways };
+    const { methods, isKnown } = yield* Cache.get(kept, { address, token, repository, branch });
+
+    return isKnown ? { methods } : { methods, areMethodsGuessed: true };
   });
 });
 export type Ways = Effect.Success<ReturnType<typeof makeWays>>;
@@ -137,7 +143,7 @@ export const readTerms = Effect.fn("GitHub.terms")(function* (at: ItemAt) {
       : found?.isTurnedOn === false
         ? { _tag: "TurnedOff", ...settings("#merge-button-settings") }
         : IS_FREE.has(found?.standing ?? null)
-          ? { _tag: "NothingRequired", ...settings("/rules") }
+          ? { _tag: "NothingMissing", ...settings("/rules") }
           : { _tag: "NotNow" };
   return terms;
 });

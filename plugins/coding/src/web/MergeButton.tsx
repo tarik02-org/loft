@@ -47,7 +47,12 @@ export function MergeButton({ pull, onHeldUp }: MergeButtonProps) {
   const more = isArmed ? [...(others === undefined ? [] : [others]), "confirm"] : isQueued ? [QUEUED] : [];
   return (
     <span className="flex shrink-0 items-center">
-      <Tip says={[label, ...obstacles.map((one) => wordsOf(one, pull))].join("\n")} side="bottom">
+      <Tip
+        says={[label, ...obstacles.map((one) => wordsOf(one, pull)), ...(guess === undefined ? [] : [guess])].join(
+          "\n",
+        )}
+        side="bottom"
+      >
         <Button
           ref={button}
           size="xs"
