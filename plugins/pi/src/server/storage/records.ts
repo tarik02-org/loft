@@ -1,5 +1,12 @@
 import * as Schema from "effect/Schema";
-import type { DocumentAddress, DocumentCreate, DocumentRecord, StorageWrite } from "@earendil-works/pi-durable";
+import * as Struct from "effect/Struct";
+import type {
+  DocumentAddress,
+  DocumentCreate,
+  DocumentRecord,
+  EntryRecord,
+  StorageWrite,
+} from "@earendil-works/pi-durable";
 
 export const RecordType = Schema.Literals(["conversation", "entry", "task", "submission", "document"]);
 export type RecordType = typeof RecordType.Type;
@@ -14,6 +21,24 @@ type AnyAddress = DocumentAddress | DocumentCreate | DocumentRecord;
 // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- names the record the caller asked for
 export const parseRecord = <T>(text: string): T => decode(text) as T;
 export const encodeRecord = (value: unknown): string => encode(value);
+
+/**
+ * An answer that did not end well goes to no model again, so nobody asks for the signatures of its thoughts. Some have
+ * thousands, with megabytes.
+ */
+export const encodeEntry = (entry: EntryRecord): string => {
+  const model = entry.model?.map((message) =>
+    message.role === "assistant" && (message.stopReason === "error" || message.stopReason === "aborted")
+      ? {
+          ...message,
+          content: message.content.map((part) =>
+            part.type === "thinking" ? Struct.omit(part, ["thinkingSignature"]) : part,
+          ),
+        }
+      : message,
+  );
+  return encodeRecord(model === undefined ? entry : { ...entry, model });
+};
 
 export function scopeColumns(scope: DocumentRecord["scope"]) {
   switch (scope.kind) {

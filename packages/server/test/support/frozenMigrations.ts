@@ -90,6 +90,7 @@ export const FROZEN: Readonly<Record<string, string>> = {
   "opencode/0001_Tables": "94493d6fcb55",
   "pi/0001_Tables": "2c709c18656d",
   "pi/0002_Revisions": "b76a0981e6a6",
+  "pi/0003_Parts": "37a60b017d54",
   "portal/0001_Tables": "c13163dc988f",
   "problems/0001_Tables": "82a93a3d5ffc",
   "problems/0002_AnsweredByAgents": "925bb1b0642e",
