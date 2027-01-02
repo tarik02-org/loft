@@ -15,7 +15,8 @@ import { useNewThread } from "@loft/client/drafts/useNewThread";
 import { MESSAGE } from "@loft/client/drafts/threadDrafts";
 import { useOtherThread } from "@loft/client/drafts/useThreadDrafts";
 import { BookmarkIcon, BoxesIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { ComponentRef } from "react";
 import { flushSync } from "react-dom";
 
 import { InDraft } from "@loft/client/drafts/InDraft";
@@ -24,7 +25,6 @@ import { useZoneForNew } from "@loft/client/finding/shownZone";
 
 import { bannersOf } from "#/components/banners/drawn.tsx";
 import { Composer } from "#/components/composer/Composer.tsx";
-import type { EditorHandle } from "#/components/editor/Editor.tsx";
 import { SkillCalls } from "#/components/editor/SkillCalls.tsx";
 import { canMention, suggested } from "@loft/client/message/mentionable";
 import { useServerSkills } from "@loft/client/message/useServerSkills";
@@ -36,20 +36,26 @@ import { EquipmentPickers } from "#/components/equipment/pickers.tsx";
 import { useMainFolders } from "@loft/client/folders/mainFolders";
 import type { MainFolders } from "@loft/client/folders/mainFolders";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
-import { Leaving, handOverTo, isSeenLeaving } from "#/components/home/Leaving.tsx";
+import { Leaving, carryAll, inPlace } from "#/components/home/Leaving.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { NewHead } from "#/components/phone/NewHead.tsx";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { sendOff } from "@loft/ui/flight";
 import { cn } from "@loft/ui/utils";
 import type { Sent } from "@loft/client/message/sent";
+import { writtenOn } from "@loft/client/message/writtenOn";
+import { usePlaceStore } from "@loft/plugin/client/view";
+import { FIELD_ROOM } from "#/components/thread/fieldLook.ts";
 
 const NOTHING_GONE: ReadonlyArray<string> = [];
+/** The longest that the page waits to be left once its thread is opened. */
+const LONGEST_LEAVE = "3 seconds";
 
 interface HomeProps {
   /** The draft of the thread, also before there is anything in it. */
   readonly id: string;
-  readonly onStarted: (thread: Thread.Thread) => void;
+  /** Shows the thread, in place of this. */
+  readonly onStarted: (thread: Thread.Thread) => Effect.Effect<void>;
 }
 
 interface NewHomeProps extends HomeProps {
@@ -124,7 +130,7 @@ function NewBeside({ id, project, onStarted }: BesideProps) {
         if (!isPhone && isSecond) {
           namingNow.setState({ id: project.id, at: thread.id });
         }
-        onStarted(thread);
+        return onStarted(thread);
       }}
     />
   );
@@ -186,21 +192,57 @@ function StartPage({
   const leavingMessage = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLDivElement>(null);
-  const composer = useRef<Pick<EditorHandle, "element">>(null);
+  const composer = useRef<ComponentRef<typeof Composer>>(null);
   const isCreating = naming?.create.isPending === true;
   const [leaving, setLeaving] = useState<Sent>();
   const isPhone = useIsPhone();
+  const isLeaving = leaving !== undefined;
+  const isClosed = isStarting || isCreating;
+  const store = usePlaceStore();
+  /** Hands over what is here to the thread. */
+  const leaveFor = (sent: Sent, threadId: Thread.ThreadId) => {
+    const hasFocus = field.current?.contains(document.activeElement) === true;
+    carryAll(sent, leavingMessage.current, field.current);
+    writtenOn.leave(threadId, { store, name: MESSAGE }, { sent, hasFocus, isFromPage: isWithoutTabs });
+  };
+  /** Set while the thread is opened in place of this page: somebody may write until the last moment. */
+  const onGone = useRef<() => void>(undefined);
+  useLayoutEffect(
+    () => () => {
+      onGone.current?.();
+    },
+    [],
+  );
+  const handOver = (sent: Sent, started: Thread.Thread) =>
+    Effect.gen(function* () {
+      yield* inPlace(sent, field.current);
+      if (!isWithoutTabs || field.current === null) {
+        leaveFor(sent, started.id);
+        yield* onStarted(started);
+        return;
+      }
+      const { promise, resolve } = Promise.withResolvers<void>();
+      onGone.current = () => {
+        leaveFor(sent, started.id);
+        resolve();
+      };
+      yield* onStarted(started);
+      yield* Effect.timeoutOption(
+        Effect.promise(() => promise),
+        LONGEST_LEAVE,
+      );
+    });
 
   return (
     <div
       data-start=""
-      className={isPhone ? "flex size-full min-h-0 flex-col" : "m-auto w-full px-(--workspace-gutter) pb-28"}
+      className={isPhone ? "relative flex size-full min-h-0 flex-col" : "m-auto w-full px-(--workspace-gutter) pb-28"}
     >
       {isPhone && isWithoutTabs && <NewHead draft={id} />}
       {leaving !== undefined && (
         <Leaving sent={leaving} field={field} title={heading} message={leavingMessage} isWithoutTabs={isWithoutTabs} />
       )}
-      <div ref={heading} inert={isStarting || isCreating}>
+      <div ref={heading} inert={isClosed}>
         {naming === undefined ? (
           <h1 className={cn("mb-6 text-center text-2xl font-semibold tracking-tight", isPhone && "sr-only")}>
             {title}
@@ -211,22 +253,32 @@ function StartPage({
       </div>
       <div
         ref={field}
-        inert={isStarting || isCreating}
-        className={isPhone ? "flex min-h-0 flex-1 flex-col" : "mx-auto max-w-(--chat-content-max-width)"}
+        inert={isCreating}
+        className={
+          !isPhone
+            ? "mx-auto max-w-(--chat-content-max-width)"
+            : isLeaving
+              ? cn(FIELD_ROOM, "absolute inset-x-0 bottom-0")
+              : "flex min-h-0 flex-1 flex-col"
+        }
       >
         <Composer
           ref={composer}
-          isPage={isPhone}
+          isPage={isPhone && !isLeaving}
           draft={MESSAGE}
           other={other}
           projectId={project?.id}
           zoneId={zoneId}
           writtenIn={thread.writtenIn}
-          placeholder="Ask, or describe a task"
-          disabled={choice === undefined || isStarting || isCreating}
-          model={<ModelPicker isOfMessage {...offered} value={choice} level={thread.levels} onChange={thread.choose} />}
+          placeholder={isLeaving ? "Add to the running task" : "Ask, or describe a task"}
+          disabled={choice === undefined || isClosed}
+          model={
+            <div className="contents" inert={isClosed}>
+              <ModelPicker isOfMessage {...offered} value={choice} level={thread.levels} onChange={thread.choose} />
+            </div>
+          }
           context={
-            <>
+            <div className="contents" inert={isClosed}>
               <EquipmentPickers
                 value={equipped}
                 {...(isWithoutTabs && naming === undefined
@@ -251,7 +303,7 @@ function StartPage({
                   No longer available: {missed.join(", ")}
                 </span>
               )}
-            </>
+            </div>
           }
           banners={[
             ...(offered.models.length === 0
@@ -300,17 +352,10 @@ function StartPage({
               .send(message, {
                 left,
                 onLeave: (sent) => {
-                  if (isSeenLeaving()) {
-                    sendOff(sent.id, lifted);
-                    setLeaving(sent);
-                  }
+                  sendOff(sent.id, lifted);
+                  setLeaving(sent);
                 },
-                handOver: (sent, started) =>
-                  Effect.suspend(() => handOverTo(sent, leavingMessage.current, field.current)).pipe(
-                    Effect.map(() => {
-                      onStarted(started);
-                    }),
-                  ),
+                handOver,
               })
               .pipe(
                 onFailed(() => {
