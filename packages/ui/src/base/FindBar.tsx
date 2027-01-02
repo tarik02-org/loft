@@ -1,4 +1,5 @@
 import { MAX_WORDS } from "@loft/domain/Search";
+import { OWN_KEYS } from "#/page/ownKeys.ts";
 import { Tip } from "#/base/Tip.tsx";
 import { Button } from "#/base/button.tsx";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "#/base/input-group.tsx";
@@ -95,7 +96,8 @@ export function FindBar({
             onChange(event.currentTarget.value);
           }}
         />
-        <InputGroupAddon align="inline-end" inset="pill">
+        {/* Escape closes it from here too, also for who has given that key to a command. */}
+        <InputGroupAddon align="inline-end" inset="pill" {...OWN_KEYS}>
           <Tip says={error}>
             <span
               aria-live="polite"
