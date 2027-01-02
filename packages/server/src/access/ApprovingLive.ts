@@ -7,6 +7,7 @@ import type { ThreadId } from "@loft/domain/Thread";
 import type { Approver } from "@loft/plugin/server/Approvers";
 import type { OriginsOfPlugin } from "@loft/plugin/server/Origins";
 import type { WhoIsOfPlugin } from "@loft/plugin/server/WhoIs";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -150,9 +151,11 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
 
     const said = yield* goesBy(one.threadId);
     const cited = said.flatMap(placeOfCited);
-    const handed = forwards.flatMap(placeOfPersons).slice(-MOST_BROUGHT);
+    const handed = Arr.dedupe(forwards.flatMap(placeOfPersons));
     const heard =
-      (handed.length === 0 ? undefined : yield* hearing(one.threadId, [...cited, ...handed])) ??
+      (handed.length === 0 || handed.length > MOST_BROUGHT
+        ? undefined
+        : yield* hearing(one.threadId, [...cited, ...handed])) ??
       // What goes along is no reason to ask nobody: then it counts for nothing, as any words of an agent.
       (yield* hearing(one.threadId, cited));
     if (heard === undefined) {

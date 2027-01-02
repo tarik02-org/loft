@@ -85,9 +85,11 @@ export const placeOfCited = ({ id, way }: Pick<Citation, "id" | "way">): Readonl
   return Arr.dedupe(places.map(({ threadId, position }) => ({ threadId, position })));
 };
 
-/** Where the person said something of this themselves, if they did: those words, or what they wrote beside them. */
-export const placeOfPersons = ({ id, who, way }: Pick<Citation, "id" | "who" | "way">): ReadonlyArray<Said> =>
-  (way ?? [{ id, who }]).flatMap((step) => (step.who === "person" ? placeOfCited({ id: step.id }) : []));
+/** All places on its way if the person said some of it: at another one they may have taken it back. */
+export const placeOfPersons = ({ id, who, way }: Pick<Citation, "id" | "who" | "way">): ReadonlyArray<Said> => {
+  const steps = way ?? [{ id, who }];
+  return steps.some((step) => step.who === "person") ? steps.flatMap((step) => placeOfCited({ id: step.id })) : [];
+};
 
 const keyOf = ({ threadId, position }: Said): string => `${threadId} ${position}`;
 

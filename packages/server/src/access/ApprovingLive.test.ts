@@ -109,7 +109,7 @@ it.effect("asks an approver without the words that go along where not all that t
   Effect.gen(function* () {
     const heard: Array<ToApprove> = [];
     const asking = Effect.fnUntraced(
-      function* (count: number) {
+      function* ({ count, forwards = [0] }: { readonly count: number; readonly forwards?: ReadonlyArray<number> }) {
         const approving = yield* makeApproving();
         yield* approving.register(PluginId.make("judge"), {
           title: "The judge",
@@ -120,7 +120,7 @@ it.effect("asks an approver without the words that go along where not all that t
           projectId: ProjectId.make("p"),
           action: ACTION,
           category: "dangerous",
-          forwards: [quoted(0)],
+          forwards: forwards.map(quoted),
         });
         const said = heard
           .splice(0)
@@ -129,14 +129,17 @@ it.effect("asks an approver without the words that go along where not all that t
         expect(said[0]?.at(-1)).toBe(`Word ${count - 1}`);
         return said[0]?.includes("Merge #12");
       },
-      (effect, count) =>
+      (effect, { count }) =>
         effect.pipe(
           Effect.provide(aroundWork({ since: Array.from({ length: count }, (_, index) => `Word ${index}`) })),
           Effect.scoped,
         ),
     );
 
-    expect(yield* asking(30)).toBe(true);
-    expect(yield* asking(80)).toBe(false);
+    expect(yield* asking({ count: 30 })).toBe(true);
+    expect(yield* asking({ count: 80 })).toBe(false);
+    // Nor is it for the order of an agent which of many are left out: one may take back another.
+    expect(yield* asking({ count: 30, forwards: [0, 0, 0, 0, 0, 0] })).toBe(true);
+    expect(yield* asking({ count: 30, forwards: [1, 2, 3, 4, 5, 0] })).toBe(false);
   }),
 );
