@@ -248,7 +248,7 @@ export const machineStoreContract = <E>(where: Layer.Layer<MachineStore | Storag
           stuck: { why: "failed", detail: "It's full", at: 1_700_000_000_234, again: 1_700_000_001_234 },
           going: null,
           endedAt: 0,
-          tried: { free: 14 * 1024 ** 3, archived: 1, bytes: 20 },
+          tried: { free: 14 * 1024 ** 3, taken: 30 * 1024 ** 3, archived: 1, bytes: 20 },
           failed: [yield* machineHere()],
           failures: 1,
           failure: "It's full",
@@ -265,7 +265,7 @@ export const machineStoreContract = <E>(where: Layer.Layer<MachineStore | Storag
         };
         yield* changeRoom(other, () => active);
         expect(yield* own).toEqual([room, active]);
-        const ended = { _tag: "Idle" as const, until: 1_700_000_002_345, stuck: null, going: null };
+        const ended = { _tag: "Idle", until: 1_700_000_002_345, stuck: null, going: null } as const;
         yield* changeRoom(one, (now) => now && { ...now, ...ended });
         yield* changeRoom(other, () => undefined);
         expect(yield* own).toEqual([{ ...room, ...ended }, active]);

@@ -33,7 +33,7 @@ const ROOM: MakingRoom = {
   stuck: null,
   going: null,
   endedAt: 0,
-  tried: { free: 0, archived: 0, bytes: 0 },
+  tried: { free: 0, taken: 0, archived: 0, bytes: 0 },
   failed: [],
   failures: 0,
   failure: null,
@@ -73,7 +73,7 @@ const place = Effect.fnUntraced(function* (settings: Settings = {}) {
       }),
     becomes: (more: Partial<MakingRoom>) =>
       store
-        .changeRoom(KVM, (now = ROOM) => {
+        .changeRoom(KVM, (now = ROOM): MakingRoom => {
           const { until, stuck, archived, toldAt } = { ...now, ...more };
           const room = { ...ROOM, archived, toldAt };
           if (until !== null) {

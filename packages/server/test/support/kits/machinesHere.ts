@@ -214,7 +214,7 @@ const setUpHere = (
 };
 
 const makePlace = Effect.gen(function* () {
-  const { rows, server, bucket, keychain, zoned, uses } = yield* makeBytesPlace();
+  const { rows, server, bucket, keychain, zoned, uses, ownDisk } = yield* makeBytesPlace();
   const computers = makeComputerRows();
   const checkouts = makeFolderRows();
   const news = yield* PubSub.unbounded<ReadonlyArray<News>>();
@@ -228,6 +228,7 @@ const makePlace = Effect.gen(function* () {
     keychain,
     zoned,
     uses,
+    ownDisk,
     server: Layer.effect(Attachments, makeAttachments()).pipe(
       Layer.provideMerge(EnvironmentFilesLive),
       Layer.provideMerge(Layer.provideMerge(Layer.effect(Machines, makeMachines()), checkoutStoreTest(checkouts))),
@@ -277,6 +278,8 @@ export const seesCheckout = (projectId: ProjectId, environmentId: EnvironmentId,
     });
     seen.push({ projectId, environmentId, path, remote: null });
   });
+/** The disk of the server of Loft itself. */
+export const ownDiskHere = Effect.map(Place, ({ ownDisk }) => ownDisk);
 /** Projects whose threads work, or will soon. */
 export const busyHere = Effect.map(Place, ({ busy }) => busy);
 /** What the tables would say. */

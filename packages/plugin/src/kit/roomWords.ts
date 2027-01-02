@@ -21,7 +21,7 @@ function whyStuck(room: ShownRoom, { why, detail }: Stuck): string {
     case "nothing":
       return `Its disk is almost full, and Loft can't archive anything else there.${said}`;
     case "vain":
-      return `Its disk is almost full. Loft archived ${countOf(room)}, but that didn't help: something else on the server fills the disk, or keeps what was deleted, as snapshots do. Free up space there. Loft tries again after a day.`;
+      return `Its disk is almost full. Loft archived ${countOf(room)}, but that didn't help: something else on the server fills the disk, or keeps what was deleted, as snapshots do. Free up space there. Loft tries again after an hour.`;
     case "failed":
       return `Its disk is almost full, and Loft couldn't archive sandboxes to make room.${said} It tries again after an hour.`;
   }

@@ -1009,7 +1009,15 @@ export type Live = typeof Live.Type;
 /** What happens in a thread, for who has it open. */
 export const ThreadEvent = Schema.Union([
   /** From `after` on the thread is this, and what somebody had after it is no longer so. */
-  Schema.TaggedStruct("Turns", { branchId: BranchId, ...Page.fields }),
+  Schema.TaggedStruct("Turns", {
+    branchId: BranchId,
+    ...Page.fields,
+    /**
+     * It begins anew with the last turns, as too much was new after what somebody had: all of that is to be let go, as
+     * nothing here says what is between. Only for who has asked with `mayBeginAnew`.
+     */
+    isAnew: Schema.optionalKey(Schema.Literal(true)),
+  }),
   Schema.TaggedStruct("Live", { live: Live }),
   /** One of `waiting` that is among the items told before was taken just now. */
   Schema.TaggedStruct("State", { state: ThreadState, waiting: Schema.optionalKey(Schema.Array(WaitingMessage)) }),
