@@ -33,6 +33,7 @@ export function PromptField({ name, initial, placeholder, project }: PromptField
           ref={editor}
           isInForm
           zoneId={at.zoneId}
+          projectId={project?.id}
           initial={first}
           placeholder={placeholder}
           onChange={() => {
