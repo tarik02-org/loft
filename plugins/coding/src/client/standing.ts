@@ -16,6 +16,8 @@ export type Obstacle =
   /** By a rule of the repository, it needs the commits of its base first. */
   | { readonly _tag: "Behind" }
   | { readonly _tag: "Draft" }
+  /** What the repository allows and what the rules of the branch do have nothing in common. */
+  | { readonly _tag: "NoWay" }
   /** By a rule of the repository, and none of the others says which. */
   | { readonly _tag: "Blocked" };
 
@@ -25,7 +27,7 @@ export const whoSaid = (pull: Pull, verdict: Verdict): ReadonlyArray<string> =>
     .map(({ person }) => person.login);
 
 export function obstaclesOf(pull: Pull): ReadonlyArray<Obstacle> {
-  const { state, checks, merging, reviewed, isBehind = false } = pull;
+  const { state, checks, merging, methods, reviewed, isBehind = false } = pull;
   if (isOver(state)) {
     return [];
   }
@@ -37,6 +39,7 @@ export function obstaclesOf(pull: Pull): ReadonlyArray<Obstacle> {
       .map((check) => ({ _tag: "Check", check }) as const),
     ...(critics.length > 0 || threads > 0 ? [{ _tag: "Review", critics, threads } as const] : []),
     ...(merging === "conflicts" ? [{ _tag: "Conflicts" } as const] : []),
+    ...(methods.length === 0 ? [{ _tag: "NoWay" } as const] : []),
     ...(isBehind ? [{ _tag: "Behind" } as const] : []),
     ...(running > 0 ? [{ _tag: "Running", running } as const] : []),
     ...(reviewed === "required" ? [{ _tag: "Unreviewed", asked: whoSaid(pull, "asked") } as const] : []),
@@ -46,8 +49,8 @@ export function obstaclesOf(pull: Pull): ReadonlyArray<Obstacle> {
 }
 
 /** Whether its host would refuse to merge it. All else is for a person to weigh. */
-export const isHeldUp = ({ state, merging }: Pull): boolean =>
-  state === "draft" || merging === "conflicts" || merging === "blocked";
+export const isHeldUp = ({ state, merging, methods }: Pull): boolean =>
+  methods.length === 0 || state === "draft" || merging === "conflicts" || merging === "blocked";
 
 /** After who does. */
 export const ASKING = "requested changes";
@@ -72,6 +75,8 @@ export function wordsOf(obstacle: Obstacle, { base, checks }: Pull): string {
       return `Waiting for a review${obstacle.asked.length > 0 ? ` from ${obstacle.asked.join(", ")}` : ""}`;
     case "Draft":
       return "Draft";
+    case "NoWay":
+      return "The repository's settings and rules leave no way to merge it";
     case "Blocked":
       return "The repository's rules don't allow merging yet";
   }
