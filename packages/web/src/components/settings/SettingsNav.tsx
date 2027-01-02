@@ -17,7 +17,6 @@ import { useRowsOfPhone } from "#/components/frame/appRows.ts";
 import { Indicators } from "#/components/frame/PageIndicators.tsx";
 import { RowLink } from "#/components/frame/RowLink.tsx";
 import { useRowMenu } from "#/components/frame/rowMenu.ts";
-import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
 import { SettingsLink } from "#/components/frame/SettingsLink.tsx";
 import { Bar, SETTINGS } from "#/components/phone/Bar.tsx";
 import { Holding } from "#/components/phone/Holding.tsx";
@@ -180,7 +179,6 @@ export function SettingsNav({
     <nav aria-label="Settings" className={cn(NAV, "text-sidebar-foreground select-none", className)}>
       {header}
       <div className="shrink-0 p-2 pb-0">
-        {projectId === undefined && <ResumeTourChip className="mb-2 md:hidden" />}
         <label
           data-planned=""
           className="flex h-8 closes-left:ms-8 cursor-text items-center gap-(--sidebar-control-gap) rounded-(--control-radius) px-(--sidebar-row-content-inset) text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover has-focus-visible:bg-sidebar-row-hover max-md:h-11 max-md:bg-sidebar-row-hover"

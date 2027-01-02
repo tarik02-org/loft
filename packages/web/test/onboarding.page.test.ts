@@ -1,6 +1,5 @@
-import { queries } from "@loft/client/queries/lists";
 import { authQuery, queryClient } from "@loft/client/connection/client";
-import { openApp } from "./app.ts";
+import { openApp, wordsOf } from "./app.ts";
 
 import { ServiceId } from "@loft/domain/Connection";
 import { EnvironmentId } from "@loft/domain/Environment";
@@ -84,121 +83,79 @@ const app = await openApp(["Other thread"], (server) => {
   });
 });
 
-it("auto-opens Step 0 plugin picker on a fresh Loft, toggles plugins with dependencies, and runs the spotlight tour", async () => {
-  await app.until("Step 0 plugin picker modal", () =>
-    document.body.textContent.includes("Choose which parts of Loft to turn on"),
+const title = () => document.querySelector("[data-slot=spotlight] h2")?.textContent;
+const comesTo = (stop: string) => app.until(`the stop “${stop}”`, () => title() === stop);
+const isOver = () => app.until("the tour to be gone", () => document.querySelector("[data-slot^=spotlight]") === null);
+const reminder = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-app-sidebar] button")].find((one) =>
+    wordsOf(one).startsWith("Resume setup tour"),
   );
+const offersToResume = () => app.until("the way back in the sidebar", () => reminder() !== undefined);
 
+it("turns on the plugins that one needs along with it", async () => {
+  await app.until("the choice of plugins", () => app.asksSomething());
   queryClient.setQueryData(authQuery.queryKey, {
     state: "signedIn",
     passkeys: false,
     isOwnComputer: true,
     hasNoPassword: true,
   });
-  const githubSwitch = document.querySelector<HTMLElement>('[role="switch"][aria-label="GitHub"]');
-  expect(githubSwitch).not.toBeNull();
   flushSync(() => {
-    githubSwitch?.click();
+    document.querySelector<HTMLElement>('[role="switch"][aria-label="GitHub"]')?.click();
   });
-  await app.until("GitHub and its Coding dependency turned on", () => app.server.asked("plugins.turn").length >= 2);
+  await app.until("both to be turned on", () => app.server.asked("plugins.turn").length >= 2);
   expect(app.server.asked("plugins.turn")).toEqual([
     { id: PluginId.make("coding"), isOn: true },
     { id: PluginId.make("github"), isOn: true },
   ]);
+});
 
+it("finds what each stop on one's own computer points at, and can be resumed where it was left", async () => {
   await app.press("Start guided tour");
-  await app.until(
-    "spotlight popover on Settings -> Models",
-    () =>
-      document.querySelector("[data-onboarding-popover]")?.textContent.includes("Add a model in Settings → Models") ===
-      true,
-  );
-  await app.until("Settings -> Models open", () => document.querySelector('[data-page="models"]') !== null);
+  await comesTo("Add a model in Settings → Models");
 
   await app.press("Next");
-  await app.until(
-    "spotlight popover on Environments (Local)",
-    () => document.querySelector("[data-onboarding-popover]")?.textContent.includes("Work on this computer") === true,
-  );
+  await comesTo("Work on this computer");
 
   await app.press("Next");
-  await app.until(
-    "spotlight popover on Connections -> Coding",
-    () =>
-      document.querySelector("[data-onboarding-popover]")?.textContent.includes("Connect your coding accounts") ===
-      true,
-  );
-  expect(window.location.pathname).toBe("/connections");
-  expect(new URLSearchParams(window.location.search).get("section")).toBe("coding");
-  await app.until(
-    "Coding choices",
-    () =>
-      document.querySelector('[data-anchor="connections"] [data-part-body] > section [aria-label="Connect GitHub"]') !==
-      null,
-  );
+  await comesTo("Connect your coding accounts");
+  expect(window.location.search).toContain("section=coding");
 
   await app.press("Skip tour");
-  const reminder = "[data-app-sidebar] [data-onboarding-resume]";
-  await app.until("Resume in Connections", () => document.querySelector(reminder) !== null);
-  expect(document.querySelector(reminder)?.closest("[inert]")).toBeNull();
-  await app.touch("Resume setup tour");
-  await app.until(
-    "resumed Coding in Connections",
-    () =>
-      document.querySelector("[data-onboarding-popover]")?.textContent.includes("Connect your coding accounts") ===
-      true,
-  );
+  await isOver();
+  await offersToResume();
+  expect(reminder()?.closest("[inert]")).toBeNull();
+  reminder()?.click();
+  await comesTo("Connect your coding accounts");
 
   await app.press("Next");
-  await app.until(
-    "Chats choices in Connections",
-    () =>
-      document.querySelector(
-        '[data-anchor="connections"] [data-part-body] > section [aria-label="Connect Telegram"]',
-      ) !== null,
-  );
-  expect(new URLSearchParams(window.location.search).get("section")).toBe("chats");
-  expect(document.querySelector("[data-onboarding-popover]")?.textContent).toContain("Connect your chats");
+  await comesTo("Connect your chats");
+  await app.press("Back");
+  await comesTo("Connect your coding accounts");
+  await app.press("Next");
+  await comesTo("Connect your chats");
 
   await app.press("Next");
-  await app.until(
-    "spotlight popover on Home composer",
-    () => document.querySelector("[data-onboarding-popover]")?.textContent.includes("Start your first thread") === true,
-  );
-  await app.until(
-    "Home composer mounted",
-    () => document.querySelector('[data-onboarding-target="composer"]') !== null,
-  );
-
+  await comesTo("Start your first thread");
   app.key("Escape");
-  await app.until("spotlight tour closed", () => document.querySelector("[data-onboarding-tour]") === null);
-  await app.until(
-    "Resume setup tour chip in sidebar",
-    () => document.querySelector("[data-onboarding-resume]") !== null,
-  );
+  await isOver();
+  await offersToResume();
+});
 
+it("is left by who goes elsewhere", async () => {
+  reminder()?.click();
+  await comesTo("Start your first thread");
+  document.querySelector<HTMLElement>('[data-app-sidebar] a[href="/environments"]')?.click();
+  await isOver();
+  await offersToResume();
+  expect(window.location.pathname).toBe("/environments");
+});
+
+it("is over for good with the first thread", async () => {
+  reminder()?.click();
+  await comesTo("Start your first thread");
   app.know("Other thread", {});
-  await app.until(
-    "thread created while skipped",
-    () => queryClient.getQueryData(queries.threads.queryKey)?.length === 1,
-  );
-  const resumeBtn = document.querySelector<HTMLButtonElement>("[data-onboarding-resume] button");
-  flushSync(() => {
-    resumeBtn?.click();
-  });
-  await app.until(
-    "resumed spotlight on the composer",
-    () => document.querySelector("[data-onboarding-popover]")?.textContent.includes("Start your first thread") === true,
-  );
-
-  await app.press("Skip tour");
-  await app.until("Resume chip back in sidebar", () => document.querySelector("[data-onboarding-resume]") !== null);
-  const dismissBtn = document.querySelector<HTMLButtonElement>('[aria-label="Dismiss setup tour"]');
-  flushSync(() => {
-    dismissBtn?.click();
-  });
-  await app.until(
-    "Resume chip permanently dismissed",
-    () => document.querySelector("[data-onboarding-resume]") === null,
-  );
+  await app.open("Other thread");
+  await isOver();
+  expect(reminder()).toBeUndefined();
 });

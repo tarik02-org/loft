@@ -179,7 +179,6 @@ export function ThreadsPage() {
                   {isAll ? "None" : "All"}
                 </Button>
               </header>
-              <ResumeTourChip className="mx-2 mb-2" />
               {pinned.length > 0 && (
                 <Section title="Pinned">
                   <Choosing branches={pinned} now={now} />

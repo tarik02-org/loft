@@ -15,7 +15,7 @@ import { useNewThread } from "@loft/client/drafts/useNewThread";
 import { MESSAGE } from "@loft/client/drafts/threadDrafts";
 import { useOtherThread } from "@loft/client/drafts/useThreadDrafts";
 import { BookmarkIcon, BoxesIcon } from "lucide-react";
-import { useContext, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { InDraft } from "@loft/client/drafts/InDraft";
@@ -23,6 +23,8 @@ import { namingNow } from "@loft/client/finding/renaming";
 import { useZoneForNew } from "@loft/client/finding/shownZone";
 
 import { bannersOf } from "#/components/banners/drawn.tsx";
+import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
+import { SPOTS } from "#/components/onboarding/spots.ts";
 import { Composer } from "#/components/composer/Composer.tsx";
 import type { EditorHandle } from "#/components/editor/Editor.tsx";
 import { SkillCalls } from "#/components/editor/SkillCalls.tsx";
@@ -36,8 +38,6 @@ import { EquipmentPickers } from "#/components/equipment/pickers.tsx";
 import { useMainFolders } from "@loft/client/folders/mainFolders";
 import type { MainFolders } from "@loft/client/folders/mainFolders";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
-import { ComposerTour } from "#/components/onboarding/state.ts";
-import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
 import { Leaving, handOverTo, isSeenLeaving } from "#/components/home/Leaving.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { NewHead } from "#/components/phone/NewHead.tsx";
@@ -188,8 +188,6 @@ function StartPage({
   const leavingMessage = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLDivElement>(null);
-  const guided = useContext(ComposerTour);
-  const tour = isWithoutTabs ? guided : undefined;
   const composer = useRef<Pick<EditorHandle, "element">>(null);
   const isCreating = naming?.create.isPending === true;
   const [leaving, setLeaving] = useState<Sent>();
@@ -202,7 +200,6 @@ function StartPage({
     >
       {isPhone && isWithoutTabs && <NewHead draft={id} />}
       {isPhone && isWithoutTabs && <ResumeTourChip className="mx-3 mt-2" />}
-      {tour?.phone}
       {leaving !== undefined && (
         <Leaving sent={leaving} field={field} title={heading} message={leavingMessage} isWithoutTabs={isWithoutTabs} />
       )}
@@ -216,8 +213,10 @@ function StartPage({
         )}
       </div>
       <div
-        ref={field}
-        data-onboarding-target={isWithoutTabs ? "composer" : undefined}
+        ref={(element) => {
+          field.current = element;
+          return isWithoutTabs ? SPOTS.composer.ref(element) : undefined;
+        }}
         inert={isStarting || isCreating}
         className={isPhone ? "flex min-h-0 flex-1 flex-col" : "mx-auto max-w-(--chat-content-max-width)"}
       >
@@ -315,7 +314,6 @@ function StartPage({
                 handOver: (sent, started) =>
                   Effect.suspend(() => handOverTo(sent, leavingMessage.current, field.current)).pipe(
                     Effect.map(() => {
-                      tour?.finish();
                       onStarted(started);
                     }),
                   ),

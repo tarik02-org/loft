@@ -167,16 +167,15 @@ const root = createRootRouteWithContext<{ readonly makeReady: MakeReady }>()({
         <ListsHeld>
           <PluginsRunning>
             <CommandsRunning>
-              <Onboarding>
-                <ProjectDialogs>
-                  <Frame>
-                    <Outlet />
-                    <Docks />
-                  </Frame>
-                  <KeptTabs />
-                </ProjectDialogs>
-                <SettingsOverPage />
-              </Onboarding>
+              <ProjectDialogs>
+                <Frame>
+                  <Outlet />
+                  <Docks />
+                </Frame>
+                <KeptTabs />
+              </ProjectDialogs>
+              <SettingsOverPage />
+              <Onboarding />
               <WaysHeld />
               <UnsavedAsked />
               <SignInBeside />

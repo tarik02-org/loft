@@ -1,4 +1,3 @@
-import { SettingsTour } from "#/components/onboarding/state.ts";
 import { unheard } from "@loft/utils/answering";
 import type { Project } from "@loft/domain/Project";
 import type { Group, Page } from "#/components/settings/pages.ts";
@@ -46,6 +45,7 @@ import { ListHead, NARROW, PageHead } from "#/components/settings/SettingsHead.t
 import { PresetBar } from "#/components/settings/PresetDialog.tsx";
 import { PresetPlace, useChosenPlace, useChosenPreset, presetPlace } from "#/components/settings/place.tsx";
 import { SettingsNav } from "#/components/settings/SettingsNav.tsx";
+import { Tour } from "#/components/onboarding/Tour.tsx";
 import { SettingsPages } from "#/components/settings/SettingsPages.tsx";
 import { useSettingsSearch } from "#/components/settings/useSettingsSearch.ts";
 import { useKeptSearch } from "@loft/client/finding/keptSearch";
@@ -146,7 +146,6 @@ export function SettingsWindow({
   const isList = section === ALL_SETTINGS;
   const openSettings = useOpenSettings();
   const openProject = useOpenProjectSettings();
-  const tour = useContext(SettingsTour);
   const popup = useRef<HTMLDivElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
   const [visit, setVisit] = useState(0);
@@ -350,7 +349,7 @@ export function SettingsWindow({
               </LeavingContext>
               <UnsavedAsked />
             </UnsavedContext>
-            {project === undefined && tour}
+            <Tour isInSettings />
           </DialogPrimitive.Popup>
         </DialogPrimitive.Viewport>
       </DialogPrimitive.Portal>

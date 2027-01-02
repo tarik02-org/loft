@@ -2,7 +2,7 @@ import * as SettingsModel from "@loft/domain/Settings";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { ChevronRightIcon, LockKeyholeIcon, Undo2Icon } from "lucide-react";
 import { createContext, useContext } from "react";
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactNode, Ref } from "react";
 
 import { Button } from "#/base/button.tsx";
 import { Input } from "#/base/input.tsx";
@@ -55,6 +55,7 @@ export function Override({
 }
 
 interface SettingsSectionProps extends Omit<SettingsPart, "id" | "description"> {
+  readonly ref?: Ref<HTMLElement> | undefined;
   readonly compact?: boolean;
   /** `null` for what the page itself is about: its title is on top already, unless the page has more such parts. */
   readonly id: string | null;
@@ -76,6 +77,7 @@ interface SettingsSectionProps extends Omit<SettingsPart, "id" | "description"> 
 }
 
 export function SettingsSection({
+  ref,
   id,
   title,
   description,
@@ -102,6 +104,7 @@ export function SettingsSection({
   return (
     <SearchedContext value={inside}>
       <section
+        ref={ref}
         {...(compact && STEPS)}
         aria-label={title}
         data-setting={id ?? undefined}

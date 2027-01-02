@@ -35,6 +35,7 @@ import {
 import { useContext, useLayoutEffect, useState } from "react";
 
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { SPOTS } from "#/components/onboarding/spots.ts";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { ProviderMark } from "#/components/models/marks.tsx";
@@ -188,6 +189,7 @@ function Providers() {
   return (
     <>
       <Things
+        ref={SPOTS.providers.ref}
         id={null}
         title="Providers"
         description="Where models come from, with an API key or your own account."

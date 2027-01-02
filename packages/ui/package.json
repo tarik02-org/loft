@@ -9,6 +9,7 @@
   },
   "exports": {
     "./toasts": "./src/base/toasts.tsx",
+    "./Spotlight": "./src/base/Spotlight.tsx",
     "./AnchoredScroll": "./src/scroll/AnchoredScroll.tsx",
     "./foldStill": "./src/scroll/foldStill.ts",
     "./ChangedList": "./src/changes/ChangedList.tsx",
@@ -190,6 +191,7 @@
     "@base-ui/react": "catalog:",
     "@dnd-kit/core": "catalog:",
     "@dnd-kit/sortable": "catalog:",
+    "@floating-ui/react-dom": "catalog:",
     "@loft/domain": "workspace:^",
     "@loft/utils": "workspace:^",
     "@pierre/diffs": "catalog:",

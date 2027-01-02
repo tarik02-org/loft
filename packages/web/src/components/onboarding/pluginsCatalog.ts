@@ -1,70 +1,41 @@
-import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
+import type { PluginInfo } from "@loft/domain/Plugin";
 
-export type PluginGroupName = "Harnesses" | "Coding & Tools" | "Chats & Extras";
-
-const PLUGIN_GROUPS: ReadonlyArray<{ readonly group: PluginGroupName; readonly ids: ReadonlyArray<string> }> = [
-  { group: "Harnesses", ids: ["pi", "claude", "opencode", "antigravity"] },
+/** What a person chooses from at first, by headings. What others only need is not among it. */
+const GROUPS = [
+  { title: "Harnesses", ids: ["pi", "claude", "opencode", "antigravity"] },
   {
-    group: "Coding & Tools",
+    title: "Coding & Tools",
     ids: ["github", "gitlab", "atlassian", "aperture", "microsandbox", "ssh", "portal", "crafts"],
   },
-  { group: "Chats & Extras", ids: ["telegram", "slack", "bitwarden", "automation", "ntfy", "openai-images"] },
-];
+  { title: "Chats & Extras", ids: ["telegram", "slack", "bitwarden", "automation", "ntfy", "openai-images"] },
+] as const;
 
-export const HARNESS_IDS = new Set(["claude", "opencode", "antigravity"]);
+/** Those with an account of one's own, where no key of a provider is needed. */
+export const HARNESSES: ReadonlySet<string> = new Set(["claude", "opencode", "antigravity"]);
+export const FORGES: ReadonlySet<string> = new Set(["github", "gitlab", "atlassian"]);
 
-export const CORE_PLUGIN_IDS = new Set(["pi"]);
+/** Loft's own harness, which stays on. */
+export const isCore = ({ id }: Pick<PluginInfo, "id">): boolean => id === "pi";
+export const isOn = ({ state }: Pick<PluginInfo, "state">): boolean => state._tag !== "Off";
 
-export interface GroupedPlugins {
-  readonly group: PluginGroupName;
+export interface PluginGroup {
+  readonly title: string;
   readonly plugins: ReadonlyArray<PluginInfo>;
 }
 
-/** Curated user-facing plugins present on this server, grouped for Step 0. */
-export const groupOnboardingPlugins = (infos: ReadonlyArray<PluginInfo>): ReadonlyArray<GroupedPlugins> => {
-  const byId = new Map(infos.map((info) => [String(info.id), info]));
-  return PLUGIN_GROUPS.map(({ group, ids }) => ({
-    group,
-    plugins: ids.flatMap((id) => {
-      const found = byId.get(id);
-      return found === undefined ? [] : [found];
-    }),
+export const groupsOf = (infos: ReadonlyArray<PluginInfo>): ReadonlyArray<PluginGroup> =>
+  GROUPS.map(({ title, ids }) => ({
+    title,
+    plugins: ids.flatMap((id) => infos.filter((info) => info.id === id)),
   })).filter(({ plugins }) => plugins.length > 0);
-};
 
-export type PluginPreset = "recommended" | "minimal" | "full";
+export type Preset = "recommended" | "minimal" | "full";
 
-/** Which of the curated plugins a preset turns on, adapted for Local vs Remote. */
-export const presetTargets = (
-  infos: ReadonlyArray<PluginInfo>,
-  preset: PluginPreset,
-  isLocal: boolean,
-): ReadonlyMap<PluginId, boolean> => {
-  const curated = groupOnboardingPlugins(infos).flatMap(({ plugins }) => plugins);
-  const recommendedOn = new Set([
-    "pi",
-    "claude",
-    "github",
-    "aperture",
-    "crafts",
-    ...(isLocal ? [] : ["microsandbox", "ssh"]),
-  ]);
-  const minimalOn = new Set(["pi", "crafts"]);
-  const targets = new Map<PluginId, boolean>();
-  for (const plugin of curated) {
-    if (CORE_PLUGIN_IDS.has(String(plugin.id))) {
-      targets.set(plugin.id, true);
-      continue;
-    }
-    if (preset === "full") {
-      targets.set(plugin.id, true);
-    } else if (preset === "minimal") {
-      targets.set(plugin.id, minimalOn.has(String(plugin.id)));
-    } else {
-      targets.set(plugin.id, recommendedOn.has(String(plugin.id)));
-    }
-  }
-  return targets;
-};
+const MINIMAL: ReadonlySet<string> = new Set(["pi", "crafts"]);
+const RECOMMENDED: ReadonlySet<string> = new Set([...MINIMAL, "claude", "github", "aperture"]);
+/** One's own computer is an environment already, and a server needs others. */
+const RECOMMENDED_ON_SERVER: ReadonlySet<string> = new Set([...RECOMMENDED, "microsandbox", "ssh"]);
 
-export const isPluginEnabled = (info: PluginInfo): boolean => info.state._tag !== "Off";
+/** Whether a preset has a plugin on. */
+export const isInPreset = (preset: Preset, isLocal: boolean, id: string): boolean =>
+  preset === "full" || (preset === "minimal" ? MINIMAL : isLocal ? RECOMMENDED : RECOMMENDED_ON_SERVER).has(id);

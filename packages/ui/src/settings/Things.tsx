@@ -4,7 +4,7 @@ import * as SearchWords from "@loft/utils/SearchWords";
 import { useSorted } from "#/motion/dragging.tsx";
 import { GripVerticalIcon, CopyIcon, EllipsisIcon, EyeIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useContext, useState } from "react";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode, Ref } from "react";
 
 import { Button } from "#/base/button.tsx";
 import { ContextMenu, MenuButton } from "#/base/ContextMenu.tsx";
@@ -41,6 +41,8 @@ export interface Fold {
 }
 
 export interface ThingsProps<Thing> {
+  /** Of its section. */
+  readonly ref?: Ref<HTMLElement>;
   /** A flat list on a page of its own, with the arrows moving between rows. */
   readonly compact?: boolean;
   /** `null` for what the page itself is about. */
@@ -140,6 +142,7 @@ const headsOf = <Thing,>(
 
 /** A list of things people set up: a row opens one, and its menu has all else that can be done to it. */
 export function Things<Thing>({
+  ref,
   id,
   title,
   compact = false,
@@ -253,6 +256,7 @@ export function Things<Thing>({
   return (
     <>
       <SettingsSection
+        ref={ref}
         id={id}
         title={title}
         compact={isCompact}
