@@ -103,7 +103,8 @@ With `tell_thread({ wake: false })`, an agent or an app over MCP leaves a messag
 An audio message stands in `spoken_messages` until its words are written down, and only then comes into the inbox (`threads/speaking.ts`). So no engine ever sees one without words, and every other way a message takes stays as it was. `State` lists it in `waiting` with `unwritten`, so the app shows it at once.
 
 - **They keep their order among themselves.** One that is written down sooner waits for those said before it, but not for one that failed. Something typed meanwhile goes ahead.
-- **After a restart** `VoiceMessagesLive.ts` goes on with those that were begun.
+- **If the person stops the agent**, what is still being written down is marked with `isHeld`. Its words then go into the inbox as held, and wake nobody.
+- **After a restart** `VoiceMessagesLive.ts` goes on with those that were begun. During an update two servers may write down the same one, which costs twice. The first words count, and a failure counts only for the try it belongs to.
 - **What fails** stays in the row with its reason, and only the person asks again.
 - **The agent** gets the words as text and the recording as a file, with a note that the words may be misheard. Models don't get the sound itself.
 
