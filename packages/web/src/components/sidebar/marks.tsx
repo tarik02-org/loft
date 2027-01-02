@@ -75,7 +75,7 @@ export function Sign({ stand }: { readonly stand: Stand | undefined }) {
             <CircleCheckIcon
               role="img"
               aria-label={label}
-              className={cn("size-4", shown.unread ? "text-success-foreground" : "opacity-70")}
+              className={cn("size-4", shown.unread ? "text-success-foreground" : "text-faint-foreground")}
             />
           )}
         </Tip>
