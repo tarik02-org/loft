@@ -49,7 +49,7 @@ export function LetterFacts({ of: { to, within, as, answers }, text, written, on
         {written === null ? (
           <div className="grid gap-0.5 rounded-lg bg-muted/60 px-3 py-2">
             <p className="text-sm font-medium wrap-anywhere">{showHidden(as)}</p>
-            <Markdown text={showHidden(text)} wraps={wraps} />
+            <Markdown showsHidden text={showHidden(text)} wraps={wraps} />
           </div>
         ) : (
           <Textarea
