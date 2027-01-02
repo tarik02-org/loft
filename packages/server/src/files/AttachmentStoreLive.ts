@@ -192,6 +192,10 @@ export const makeAttachmentStore = Effect.fn("makeAttachmentStore")(function* ()
     yield* sql`DELETE FROM attachments WHERE project_id = ${uuid(id)}`;
   }, sql.withTransaction);
 
+  const removeOne = Effect.fn("AttachmentStore.removeOne")(function* (id: AttachmentId) {
+    yield* sql`DELETE FROM attachments WHERE id = ${uuid(id)} AND project_id IS NULL`;
+  });
+
   const removeUnsent: AttachmentStore["Service"]["removeUnsent"] = Effect.fn("AttachmentStore.removeUnsent")(
     function* (after) {
       yield* sql`
@@ -234,6 +238,7 @@ export const makeAttachmentStore = Effect.fn("makeAttachmentStore")(function* ()
     setCopied,
     claim,
     removeOf,
+    removeOne,
     removeUnsent,
     emptyOld,
   });
