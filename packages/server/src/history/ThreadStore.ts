@@ -217,8 +217,6 @@ export class ThreadStore extends Context.Service<
      */
     readonly holdLevel: (id: ThreadId, level: LevelId | null) => Stored<void>;
     readonly setAgent: (id: ThreadId, agent: ChosenAgent | null) => Stored<void>;
-    /** Takes out of what its agent has On there all but these. */
-    readonly keepTaken: (id: ThreadId, refs: ReadonlyArray<string>) => Stored<void>;
     /** Threads that agents hold, each after the one that it was begun from, and those that were and have not been let go yet. */
     readonly heldBy: (held: HeldThreads) => Stored<ReadonlyArray<ThreadId>>;
     /**

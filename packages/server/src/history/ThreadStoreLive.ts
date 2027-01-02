@@ -390,12 +390,6 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
         WHERE id = ${uuid(id)}
       `;
     }),
-    keepTaken: Effect.fn("ThreadStore.keepTaken")(function* (id, refs) {
-      yield* sql`
-        UPDATE threads SET agent_takes = ARRAY(SELECT ref FROM unnest(agent_takes) AS ref WHERE ref = ANY(${refs}::text[]))
-        WHERE id = ${uuid(id)}
-      `;
-    }),
     heldBy: Effect.fn("ThreadStore.heldBy")(function* (held) {
       const isHeld = sql`(agent_id IS NOT NULL OR held_level IS NOT NULL)`;
       const first =
