@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import { expect, it } from "@effect/vitest";
 
 import { convertMakers, convertMembers } from "./convert.ts";
+import { spansIn } from "./handing.ts";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const PROJECT = [`${ROOT}tsconfig.json`];
@@ -35,7 +36,7 @@ export class Store extends Context.Service<
 
 const inOneLine = (text: string | undefined) => text?.replaceAll(/\s+/g, " ").trim();
 
-const members = (live: string) =>
+const members = (live: string, beside = "") =>
   Effect.gen(function* () {
     const file = `${FOLDER}StoreLive.ts`;
     const done = yield* convertMembers(
@@ -46,6 +47,7 @@ const members = (live: string) =>
         [store, STORE],
         [file, live],
       ]),
+      spansIn([[`${FOLDER}beside.ts`, beside]]),
     );
     return { text: inOneLine(done.texts.get(file)), left: done.left.map(({ what, why }) => `${what}: ${why}`) };
   });
@@ -160,25 +162,31 @@ it.live(
   "gives no span to what only hands on to something that has one",
   () =>
     Effect.gen(function* () {
-      const { text, left } = yield* members(`${EFFECT}
+      const { text, left } = yield* members(
+        `${EFFECT}
 import { Store } from "./Store.ts";
 
 declare const inner: Store["Service"];
-declare const rest: Omit<Store["Service"], "get" | "change" | "state" | "add" | "old">;
-const { all, nameOf, same } = rest;
+declare const more: (id: string) => Effect.Effect<string>;
+declare const rest: Omit<Store["Service"], "get" | "change" | "state" | "add" | "old" | "same">;
+const { all, nameOf } = rest;
 const write = Effect.fn("write")((id: string) => Effect.log(id));
 const told = Effect.fnUntraced(function* () { return yield* Effect.succeed("on" as const); });
 const read = Effect.fn("Store.old")((id: string) => Effect.succeed(id));
 
 export const store = Store.of({
-  all, nameOf, same,
+  all, nameOf,
   add: ({ name }) => Effect.sync(() => ({ id: name })),
   old: ({ id }) => read(id).pipe(Effect.orDie),
+  same: (value) => Effect.as(more("a"), value),
   get: (id) => inner.get(id),
   change: ({ id }) => Effect.asVoid(write(id)),
   state: () => told(),
 });
-`);
+`,
+        `export const same = Effect.fn("Store.same")(function* () {});
+const read = Effect.fn("Store.old")(function* () {});`,
+      );
 
       expect(left).toEqual([]);
       expect(text).toContain("const get = Effect.fnUntraced(function* (id: Id) { return yield* inner.get(id); });");
@@ -191,6 +199,7 @@ export const store = Store.of({
         "Effect.fnUntraced(function* ({ name }) { return yield* Effect.sync(() => ({ id: name })); });",
       );
       expect(text).toContain("Effect.fnUntraced(function* ({ id }) { return yield* read(id).pipe(Effect.orDie); });");
+      expect(text).toContain('Effect.fnUntraced(function* (value) { return yield* Effect.as(more("a"), value); });');
     }),
   60_000,
 );

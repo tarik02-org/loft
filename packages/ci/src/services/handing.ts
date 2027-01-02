@@ -2,7 +2,7 @@ import * as ts from "typescript/ast";
 import { SymbolFlags } from "typescript/sync";
 import type { Checker } from "typescript/sync";
 
-import { bodyOfFn, effectApi } from "./source.ts";
+import { bodyOfFn, effectApi, isForTests } from "./source.ts";
 
 /** What only says how an effect fails or answers. */
 const AROUND = /^(?:asVoid|orDie)$/;
@@ -60,9 +60,25 @@ const onlyHandsOn = (checker: Checker, body: ts.Node): boolean => {
   return declaration !== undefined && hasSpan(declaration);
 };
 
+/** Whether a span of that name is in the package of a file already. */
+export type Spans = (file: string, name: string) => boolean;
+
+const packageOf = (file: string): string => /^.*?\/(?:packages|plugins)\/[^/]+/.exec(file)?.[0] ?? "";
+
+export const spansIn = (texts: Iterable<readonly [file: string, text: string]>): Spans => {
+  const known = new Set(
+    [...texts].flatMap(([file, text]) =>
+      isForTests(file)
+        ? []
+        : Array.from(text.matchAll(/Effect\.fn\(\s*"([^"]+)"/g), ([, name]) => `${packageOf(file)} ${name}`),
+    ),
+  );
+  return (file, name) => known.has(`${packageOf(file)} ${name}`);
+};
+
 /**
  * Whether a span of its own would tell nothing: it only hands on to what has one, asks nobody, or its work has one of the
  * same name already.
  */
-export const needsNoSpan = (checker: Checker, source: ts.SourceFile, name: string, body: ts.Node): boolean =>
-  isInMemory(body) || source.text.includes(`Effect.fn("${name}")`) || onlyHandsOn(checker, body);
+export const needsNoSpan = (checker: Checker, isThere: boolean, body: ts.Node): boolean =>
+  isInMemory(body) || isThere || onlyHandsOn(checker, body);

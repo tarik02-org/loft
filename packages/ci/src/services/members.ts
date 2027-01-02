@@ -6,6 +6,7 @@ import { namesIn } from "./names.ts";
 import { typedParameters } from "./parameters.ts";
 import type { Wanted } from "./parameters.ts";
 import { needsNoSpan } from "./handing.ts";
+import type { Spans } from "./handing.ts";
 import { asFn, asUntraced, generatedBy } from "./makers.ts";
 import { bodyOfFn, edited, everyNode, isEffect, isInline, isWithin } from "./source.ts";
 import type { Edit, Inline, Left } from "./source.ts";
@@ -138,6 +139,7 @@ interface Context {
   readonly source: ts.SourceFile;
   readonly names: Names;
   readonly ways: Ways;
+  readonly spans: Spans;
 }
 
 const answersWithEffect = (checker: Checker, body: Inline): boolean =>
@@ -159,7 +161,7 @@ interface Written {
 
 /** One member as it is declared, in the way that is its turn. */
 const written = (
-  { checker, source, names, ways }: Context,
+  { checker, source, names, ways, spans }: Context,
   {
     tag,
     span,
@@ -196,7 +198,7 @@ const written = (
     return as(moved(shift), true);
   }
   const name = `${span}.${key}`;
-  if (needsNoSpan(checker, source, name, value.body)) {
+  if (needsNoSpan(checker, spans(source.fileName, name), value.body)) {
     return as(moved(shift, asUntraced(source, value)));
   }
   // What is in `(id) => Effect.gen(function* () { … })` comes out by one step more.
@@ -206,7 +208,12 @@ const written = (
 };
 
 /** For one that is declared already, but as a plain function. Nothing if it is well as it is. */
-const declaredAs = ({ checker, source, ways }: Context, member: string, span: string, named: Named | undefined) => {
+const declaredAs = (
+  { checker, source, ways, spans }: Context,
+  member: string,
+  span: string,
+  named: Named | undefined,
+) => {
   const declaration = named?.valueDeclaration?.resolve();
   if (
     declaration === undefined ||
@@ -224,7 +231,7 @@ const declaredAs = ({ checker, source, ways }: Context, member: string, span: st
     plain.typeParameters !== undefined ||
     plain.type !== undefined ||
     ways.get(member) === "plain";
-  const edits = needsNoSpan(checker, source, span, plain.body)
+  const edits = needsNoSpan(checker, spans(source.fileName, span), plain.body)
     ? asUntraced(source, plain)
     : asFn(checker, source, span, plain);
   return { name: declaration.name.getText(source), edits: isLeft ? [] : edits, isLeft };
@@ -364,13 +371,13 @@ const planned = (service: Service, context: Context): Planned => {
 };
 
 /** Takes the members out of `X.of({ … })`, each as a `const` before it. */
-export const planMembers = (checker: Checker, source: ts.SourceFile, ways: Ways): Planned => {
+export const planMembers = (checker: Checker, source: ts.SourceFile, ways: Ways, spans: Spans): Planned => {
   const services = servicesIn(checker, source);
   const names = namesIn(source);
   // One that has another one in it comes in the next round.
   const plans = services
     .filter(({ call }) => services.every((other) => other.call === call || !isWithin(other.call, call)))
-    .map((service) => planned(service, { checker, source, names, ways }));
+    .map((service) => planned(service, { checker, source, names, ways, spans }));
 
   return {
     edits: plans.flatMap(({ edits }) => edits),

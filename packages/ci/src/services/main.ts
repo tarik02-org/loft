@@ -8,6 +8,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { listed, OLDER, without } from "./Older.ts";
 import { convertMakers, convertMembers } from "./convert.ts";
+import { spansIn } from "./handing.ts";
 import { isForTests } from "./source.ts";
 import type { Left } from "./source.ts";
 
@@ -39,6 +40,7 @@ Effect.gen(function* () {
     projects,
     files.filter((file) => !isForTests(file)),
     makers.texts,
+    spansIn(all),
   );
   yield* Effect.forEach(texts, ([file, text]) => fs.writeFileString(file, text), { concurrency: 16, discard: true });
 
