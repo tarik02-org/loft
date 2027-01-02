@@ -1,3 +1,4 @@
+import { ProjectId } from "@loft/domain/Project";
 import { expect, it } from "@effect/vitest";
 
 import { MemoryId } from "../src/Memory.ts";
@@ -22,15 +23,19 @@ const line = (name: string, description: string, more: Partial<MemoryLine> = {})
   ...more,
 });
 const MEMORIES = NOTES.map(([name, description]) => line(name, description));
-/** Where the needed one comes, which is the oldest, so that it is behind all others that are as near. */
-const placeOf = (memories: ReadonlyArray<MemoryLine>, message: string, needed: string) =>
+const AT = { own: { id: ProjectId.make("p") }, zone: { repositories: [] } };
+/** The first twelve. The needed one is the oldest, so that it is behind all others that are as near. */
+const shownFor = (memories: ReadonlyArray<MemoryLine>, message: string, needed: string) =>
   nearestFirst(
     memories.map((one) => ({ ...one, changedAt: one.name === needed ? 0 : 1 })),
     message,
-  ).findIndex(({ name }) => name === needed) + 1;
+    AT,
+  )
+    .slice(0, 12)
+    .map(({ name }) => name);
 
 it("has the one that a thread needs among the first twelve, unless the two have no word in common", () => {
-  const missed = ASKED.filter(([message, needed]) => placeOf(MEMORIES, message, needed) > 12);
+  const missed = ASKED.filter(([message, needed]) => !shownFor(MEMORIES, message, needed).includes(needed));
   expect(ASKED).toHaveLength(44);
   expect(missed.map(([, needed]) => needed)).toEqual([
     "react-table-virtualised",
@@ -45,14 +50,14 @@ it("has the one that a thread needs among the first twelve, unless the two have 
 
 it("finds a word with another end, and a name in the other alphabet", () => {
   const memories = [line("silpo-orders", "Замовлення, де склад"), ...MEMORIES];
-  expect(placeOf(memories, "Подивись, що із Сільпо", "silpo-orders")).toBe(1);
-  expect(placeOf(memories, "ранкові звіти нічною зміною", "night-shift-report")).toBe(1);
+  expect(shownFor(memories, "Подивись, що із Сільпо", "silpo-orders")[0]).toBe("silpo-orders");
+  expect(shownFor(memories, "ранкові звіти нічною зміною", "night-shift-report")[0]).toBe("night-shift-report");
 });
 
 it("has what agents read often without a word of it, and what the thread is about before it", () => {
   const memories = [...MEMORIES, line("how-to-run", "Starting all of it here", { readCount: 20 })];
   const message = "в pdf рахунку замість літер квадратики";
-  expect(placeOf(memories, message, "invoice-pdf-fonts")).toBe(1);
-  expect(placeOf(memories, message, "how-to-run")).toBeLessThanOrEqual(12);
-  expect(placeOf(MEMORIES, message, "ice-season-mode")).toBeGreaterThan(12);
+  expect(shownFor(memories, message, "invoice-pdf-fonts")[0]).toBe("invoice-pdf-fonts");
+  expect(shownFor(memories, message, "how-to-run")).toContain("how-to-run");
+  expect(shownFor(MEMORIES, message, "ice-season-mode")).not.toContain("ice-season-mode");
 });

@@ -454,23 +454,43 @@ it.effect("lists what the person wants in every thread, and of the rest what is 
   }),
 );
 
-it.effect("lists the same whoever reads one of them meanwhile", () =>
+it.effect("lists the same after somebody has read one of them, also one that was left out", () =>
   Effect.gen(function* () {
     const { zone, threadIn, begin, apply, listOf, textOf } = yield* makeMemoryHost();
     const zoneId = yield* zone;
     const at = yield* threadIn(zoneId);
-    const read = (...names: ReadonlyArray<string>) => textOf(at, "get", { names });
     yield* apply("All", ...NOTES.map(([name, description]) => created(name, GLOBAL, { description })));
     yield* begin(at, "Ships jump on the radar");
-    yield* read(...NOTES.slice(0, 16).map(([name]) => name));
-    yield* read(...NOTES.slice(0, 8).map(([name]) => name));
-    yield* read("radar-tiles-cache");
     const { text } = yield* listOf(at);
+    const left = NOTES.map(([name]) => name).filter((name) => !listed(text).includes(name));
     yield* TestClock.adjust("1 minute");
-    yield* read("radar-tiles-cache", "tide-table-rounding");
+    yield* textOf(at, "get", { names: ["radar-tiles-cache", ...left.slice(0, 10)] });
     // Another prompt is paid for.
     expect((yield* listOf(at)).text).toBe(text);
   }),
+);
+
+it.effect(
+  "lists what is of the project's own repository before what is of one beside it, and says which is meant",
+  () =>
+    Effect.gen(function* () {
+      const { zone, threadIn, begin, apply, listOf } = yield* makeMemoryHost();
+      const zoneId = yield* zone;
+      const of = (repository: string): MemoryScope => ({ _tag: "Repository", zoneId, repository });
+      yield* apply("Own", created("z-own", of(APP)));
+      yield* TestClock.adjust("1 minute");
+      yield* apply("Beside", ...Array.from({ length: 12 }, (_, index) => created(`beside-${index}`, of(SITE))));
+      const at = yield* threadIn(zoneId, { repositories: [APP], allRepositories: [APP, SITE] });
+      yield* begin(at, "Tides");
+      const { text } = yield* listOf(at);
+      expect(listed(text)).toContain("z-own");
+      expect(text).toContain(`- [repository ${APP}] z-own`);
+      expect(text).toContain(`- [repository ${SITE}] beside-1`);
+
+      const alone = (yield* listOf(yield* threadIn(zoneId, works(APP)))).text;
+      expect(alone).toContain("- [repository] z-own");
+      expect(alone).toContain(`\`[repository]\` is ${APP}`);
+    }),
 );
 
 it.effect("has a limit for what the person wants, and room for the nearest beside it", () =>

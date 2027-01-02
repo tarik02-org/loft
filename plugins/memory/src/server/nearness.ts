@@ -1,6 +1,7 @@
 import * as Latin from "@loft/utils/Latin";
 
-import type { MemoryLine } from "../Memory.ts";
+import type { MemoryLine, MemoryScope } from "../Memory.ts";
+import type { Reach } from "./Memories.ts";
 
 /** Of a first message: a file that somebody has pasted says no more by its end. */
 const LONGEST = 20_000;
@@ -16,10 +17,23 @@ const stemsOf = (latin: string): ReadonlySet<string> =>
       .map((word) => word.slice(0, STEM)),
   );
 
-/** Each doubling counts, and no single look: a list must not become another one because somebody has read it. */
-const oftenRead = (readCount: number): number => (readCount === 0 ? 0 : 1 + Math.floor(Math.log2(readCount)));
+/**
+ * Each doubling counts from the fourth time on, and no single look before: a list must not become another one because
+ * somebody has read what is in it, or what is not.
+ */
+const oftenRead = (readCount: number): number => (readCount < 4 ? 0 : Math.floor(Math.log2(readCount)) - 1);
 
-/** What one doubling counts, and that it is of this place alone, beside the 1 that the likest has for its words. */
+/** Where a thread is itself, without what is above it and beside it. */
+interface Here {
+  readonly own: Pick<Reach["own"], "id">;
+  readonly zone: Pick<Reach["zone"], "repositories">;
+}
+const isOfHere = (scope: MemoryScope, { own, zone }: Here): boolean =>
+  scope._tag === "Environment" ||
+  (scope._tag === "Project" && scope.projectId === own.id) ||
+  (scope._tag === "Repository" && zone.repositories.includes(scope.repository));
+
+/** What one doubling counts, and that it is of here, beside the 1 that the likest has for its words. */
 const STEP = 1 / 8;
 
 /** The same order for the same memories, whoever has looked at them since. */
@@ -33,7 +47,7 @@ export const inOrder = (a: MemoryLine, b: MemoryLine): number =>
  * The most useful first, for a thread that begins with such a text: those that have its words, where a word counts more
  * the fewer memories have it, and those that agents read often, as what every task needs is in no message.
  */
-export function nearestFirst(memories: ReadonlyArray<MemoryLine>, text: string): ReadonlyArray<MemoryLine> {
+export function nearestFirst(memories: ReadonlyArray<MemoryLine>, text: string, here: Here): ReadonlyArray<MemoryLine> {
   const wanted = stemsOf(Latin.written(text.slice(0, LONGEST)).text);
   const all = memories.map((memory) => ({ memory, stems: stemsOf(Latin.of(`${memory.name} ${memory.description}`)) }));
 
@@ -51,10 +65,10 @@ export function nearestFirst(memories: ReadonlyArray<MemoryLine>, text: string):
   const most = Math.max(1, ...alike.map(({ words }) => words));
 
   return alike
-    .map(({ memory, words }) => {
-      const isWide = memory.scope._tag === "Global" || memory.scope._tag === "Zone";
-      return { memory, near: words / most + STEP * (oftenRead(memory.readCount) + (isWide ? 0 : 1)) };
-    })
+    .map(({ memory, words }) => ({
+      memory,
+      near: words / most + STEP * (oftenRead(memory.readCount) + Number(isOfHere(memory.scope, here))),
+    }))
     .toSorted((one, other) => other.near - one.near || inOrder(one.memory, other.memory))
     .map(({ memory }) => memory);
 }

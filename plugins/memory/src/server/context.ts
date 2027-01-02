@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 
 import type { MemoryLine, MemoryScope } from "../Memory.ts";
 import { Memories } from "./Memories.ts";
-import { memoryPrompt } from "./prompt.ts";
+import { isChosen, memoryPrompt } from "./prompt.ts";
 
 /** Nothing for one that applies everywhere. */
 const placeOf = (scope: MemoryScope): ReadonlyArray<string> => {
@@ -42,7 +42,7 @@ export const context = Told.addMade(
       const all = yield* memories.find("", where);
       const { threadId } = yield* Caller;
       // The first message alone, which stays: by the last one it would be another list each time.
-      const said = yield* Effect.orElseSucceed(threads.said(threadId, 0), () => undefined);
+      const said = isChosen(all) ? yield* Effect.orElseSucceed(threads.said(threadId, 0), () => undefined) : undefined;
 
       return {
         text: memoryPrompt(all, where, said?.first),
