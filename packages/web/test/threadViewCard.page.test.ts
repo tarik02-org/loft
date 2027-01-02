@@ -113,7 +113,7 @@ it("uses a project's view for its steps without changing the global view", async
   await app.until("the full view", () => app.server.asked("projects.configure").length === 2);
   await app.press("Close settings");
   await app.sees("Read pier.txt");
-  await choose("cat pier.txt", "View…");
+  await choose("Read pier.txt", "View…");
   await app.press("Reset");
   await app.until(
     "resetting the project view",
