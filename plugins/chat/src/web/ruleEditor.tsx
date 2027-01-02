@@ -2,22 +2,18 @@ import { levelNamed } from "@loft/domain/Level";
 import { LevelId } from "@loft/domain/LevelId";
 import type { Project } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
-import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useProjects, useThreads, useVisibleLevels } from "@loft/plugin/client/known";
 import { ThreadField } from "@loft/plugin/kit/ThreadField";
 import { Choice } from "@loft/ui/Choice";
 import { FieldGroup } from "@loft/ui/fields";
 import { LevelIcon, LevelName } from "@loft/ui/LevelIcon";
-import { Problem } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
 import type { SelectOption } from "@loft/ui/select";
 import { cn } from "@loft/ui/utils";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
-import { HashIcon, MessageCircleIcon, UsersIcon, SlidersHorizontalIcon, UserRoundIcon } from "lucide-react";
 import { useState } from "react";
 
-import { useSaveRule } from "../client/chat.ts";
 import type { Names } from "../client/ruleWords.ts";
 import {
   aboutName,
@@ -25,17 +21,26 @@ import {
   everyMinutes,
   FIELD_NAMES,
   fieldsOf,
+  usesProject,
   mayOptions,
   meansOf,
   NOWHERE,
-  saysInWords,
   settledInWords,
   VALUES,
   WRITERS,
 } from "../client/ruleWords.ts";
 import type { Rules } from "../ChatRpcs.ts";
 import type { PersonKind, ShownConnection } from "../contract/Chat.ts";
-import { BUNDLE_MINUTES, EVERYWHERE, EVERYWHERE_IN_GROUPS, Says, settle, USUAL, USUAL_BUNDLE } from "../rules.ts";
+import {
+  keyOf,
+  BUNDLE_MINUTES,
+  EVERYWHERE,
+  EVERYWHERE_IN_GROUPS,
+  Says,
+  settle,
+  USUAL,
+  USUAL_BUNDLE,
+} from "../rules.ts";
 import type { About, Fields, Rule, Writing } from "../rules.ts";
 
 const isLevel = Schema.is(LevelId);
@@ -67,17 +72,8 @@ const CHOSEN = "thread";
 /** Of "Hears", with how often below it. */
 const IN_BUNDLES = "bundled";
 
-export const keyOf = (about: About): string =>
-  about._tag === "Kind"
-    ? about.kind
-    : about._tag === "Place"
-      ? `place ${about.place}`
-      : about._tag === "Person"
-        ? `person ${about.userId}`
-        : about._tag;
-
 /** What a rule says there, with what holds without one. */
-const saidOf = (rules: ReadonlyArray<Rule>, about: About, hasGroups: boolean): Says => ({
+export const saidOf = (rules: ReadonlyArray<Rule>, about: About, hasGroups: boolean): Says => ({
   ...(about._tag === "Everywhere"
     ? hasGroups
       ? ELSEWHERE_IN_GROUPS
@@ -99,7 +95,7 @@ const projectOptions = (projects: ReadonlyArray<Project>, chosen: Project["id"])
 ];
 
 interface OneRuleProps extends Pick<ShownConnection, "hasGroups" | "zoneId"> {
-  readonly connectionId: ShownConnection["id"];
+  readonly onChange: (says: Says) => void;
   readonly about: About;
   readonly rules: ReadonlyArray<Rule>;
   readonly names: Names;
@@ -115,14 +111,12 @@ const READS = [
   { id: "nothing", name: VALUES.hears.nothing },
 ];
 
-export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules: stored, names, used }: OneRuleProps) {
-  const save = useSaveRule(connectionId);
-  // What is on its way counts already, or the next choice would undo it.
-  const rules = save.isPending ? [save.variables, ...stored] : stored;
+export function RuleFields({ onChange, hasGroups, zoneId, title, about, rules, names, used }: OneRuleProps) {
   const projects = useProjects();
   const visible = useVisibleLevels();
   const own = rules.find((rule) => Equal.equals(rule.about, about))?.says ?? {};
   const said = saidOf(rules, about, hasGroups);
+  const showProject = usesProject(about, said);
   const isEverywhere = about._tag === "Everywhere";
   // Those of subagents and of automations have others who write to them.
   const threads = useThreads().filter(({ parent }) => parent === null);
@@ -165,7 +159,7 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
                       : value,
           }),
     });
-    save.mutate({ about, says }, { failed: SHOWN_HERE });
+    onChange(says);
   };
   const unsaidOf = (field: keyof Fields): ReadonlyArray<SelectOption> =>
     isEverywhere || field === "writesFirst" || field === "reportsTo" ? [] : [[AS_ELSEWHERE, "Default"]];
@@ -208,49 +202,25 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
             : value;
   };
 
-  const Icon = isEverywhere
-    ? SlidersHorizontalIcon
-    : about._tag === "Direct"
-      ? MessageCircleIcon
-      : isPlace
-        ? hasGroups
-          ? UsersIcon
-          : HashIcon
-        : about._tag === "Kind"
-          ? UsersIcon
-          : UserRoundIcon;
-  const summary = saysInWords(said, names);
   const reads = READS.filter(({ id }) => id !== IN_BUNDLES || about._tag !== "Direct");
   return (
-    <section
-      aria-label={title}
-      className="@container grid grid-cols-1 gap-3 rounded-xl border border-border/60 bg-card p-3 shadow-xs/5 sm:p-4"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/60 pb-2.5">
-        <div className="min-w-0 flex-1 basis-48">
-          <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate">{title}</span>
-          </h3>
-          <p className="mt-1 text-xs wrap-anywhere text-muted-foreground">{summary || "Uses default rules"}</p>
-        </div>
-        {hasGroups && isPlace && (
-          <Choice
-            label={FIELD_NAMES.listensTo}
-            options={Object.entries(VALUES.listensTo).map(([id, name]) => ({ id, name }))}
-            value={said.listensTo ?? AS_ELSEWHERE}
-            onChange={(value) => {
-              change("listensTo", value);
-            }}
-          />
-        )}
-      </div>
+    <section aria-label={title} className="@container grid grid-cols-1 gap-4 text-sm">
+      {hasGroups && isPlace && (
+        <Choice
+          label={FIELD_NAMES.listensTo}
+          options={Object.entries(VALUES.listensTo).map(([id, name]) => ({ id, name }))}
+          value={said.listensTo ?? AS_ELSEWHERE}
+          onChange={(value) => {
+            change("listensTo", value);
+          }}
+        />
+      )}
       {hasGroups && isPlace && (
         <p className="text-xs text-muted-foreground empty:hidden">{meansOf("listensTo", said, about)}</p>
       )}
       <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3 @md:grid-cols-2 @2xl:grid-cols-3">
         {fieldsOf(about, hasGroups)
-          .filter((field) => field !== "listensTo")
+          .filter((field) => field !== "listensTo" && (field !== "project" || showProject))
           .map((field) =>
             field === "hears" ? (
               <div key={field} className="min-w-0 @md:col-span-2">
@@ -270,10 +240,7 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
                       options={minuteOptions(said.hears.minutes)}
                       value={`${said.hears.minutes}`}
                       onChange={(minutes) => {
-                        save.mutate(
-                          { about, says: { ...own, hears: { _tag: "Bundled", minutes: Number(minutes) } } },
-                          { failed: SHOWN_HERE },
-                        );
+                        onChange({ ...own, hears: { _tag: "Bundled", minutes: Number(minutes) } });
                       }}
                     />
                   )}
@@ -297,10 +264,7 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
                     threads={threads}
                     first={first}
                     onChange={(threadId) => {
-                      save.mutate(
-                        { about, says: { ...own, goesTo: { _tag: "Thread", threadId } } },
-                        { failed: SHOWN_HERE },
-                      );
+                      onChange({ ...own, goesTo: { _tag: "Thread", threadId } });
                     }}
                   />
                 )}
@@ -310,10 +274,7 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
                     options={projectOptions(projectsHere, said.writesFirst.projectId)}
                     value={said.writesFirst.projectId}
                     onChange={(projectId) => {
-                      save.mutate(
-                        { about, says: { ...own, writesFirst: { _tag: "Project", projectId } } },
-                        { failed: SHOWN_HERE },
-                      );
+                      onChange({ ...own, writesFirst: { _tag: "Project", projectId } });
                     }}
                   />
                 )}
@@ -324,10 +285,7 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
                     threads={threadsHere}
                     first={first}
                     onChange={(threadId) => {
-                      save.mutate(
-                        { about, says: { ...own, writesFirst: { _tag: "Thread", threadId } } },
-                        { failed: SHOWN_HERE },
-                      );
+                      onChange({ ...own, writesFirst: { _tag: "Thread", threadId } });
                     }}
                   />
                 )}
@@ -335,52 +293,113 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
             ),
           )}
       </div>
-      {said.project !== undefined && said.project !== null && projects.every((one) => one.id !== said.project) && (
-        <p className="text-xs text-warning">{names.project(said.project)}</p>
-      )}
-      <Problem error={save.error} />
+      {showProject &&
+        said.project !== undefined &&
+        said.project !== null &&
+        projects.every((one) => one.id !== said.project) && (
+          <p className="text-xs text-warning">{names.project(said.project)}</p>
+        )}
     </section>
   );
 }
 
 interface OutcomeProps extends Pick<OneRuleProps, "rules" | "names" | "hasGroups">, Pick<Rules, "known"> {
+  readonly selected: About;
   readonly abouts: ReadonlyArray<About>;
   readonly nameOf: (about: About) => string | undefined;
   readonly owner: ShownConnection["owner"];
 }
 
 /** What holds in the end for somebody somewhere, and which rule says so. */
-export function Outcome({ abouts, known, rules, nameOf, names, hasGroups, owner }: OutcomeProps) {
+export function Outcome({ selected, abouts, known, rules, nameOf, names, hasGroups, owner }: OutcomeProps) {
   const people = abouts.filter(({ _tag }) => _tag === "Kind" || _tag === "Person");
   const places = abouts.filter(({ _tag }) => _tag === "Direct" || _tag === "Place");
   const [who, setWho] = useState("member");
   const [where, setWhere] = useState("Direct");
-  const person = people.find((about) => keyOf(about) === who) ?? people[0];
-  const place = places.find((about) => keyOf(about) === where) ?? places[0];
-  const kind = known.find((one) => person !== undefined && Equal.equals(one.about, person))?.kind ?? "member";
-  const writing = writingOf(person, kind, place, hasGroups, owner);
+  const person =
+    selected._tag === "Person" || selected._tag === "Kind"
+      ? selected
+      : (people.find((about) => keyOf(about) === who) ?? people[0]);
+  const place =
+    selected._tag === "Place" || selected._tag === "Direct"
+      ? selected
+      : (places.find((about) => keyOf(about) === where) ?? places[0]);
+  const kind =
+    person?._tag === "Person" && person.userId !== owner?.userId
+      ? known.find((one) => Equal.equals(one.about, person))?.kind
+      : "member";
+  const options = (all: ReadonlyArray<About>) => all.map((about) => [keyOf(about), aboutName(about, nameOf)] as const);
+  return (
+    <section className="grid grid-cols-1 gap-2.5 border-t border-border/60 pt-3 text-sm">
+      <h3 className="font-medium">Effective result</h3>
+      <div className="flex flex-wrap items-center gap-2 wrap-anywhere">
+        <span className="text-muted-foreground">A message from</span>
+        {selected._tag === "Kind" || selected._tag === "Person" ? (
+          aboutName(selected, nameOf)
+        ) : (
+          <Select
+            aria-label="Who writes"
+            options={options(people)}
+            value={person ? keyOf(person) : who}
+            onChange={setWho}
+          />
+        )}
+        <span className="text-muted-foreground">in</span>
+        {selected._tag === "Direct" || selected._tag === "Place" ? (
+          aboutName(selected, nameOf)
+        ) : (
+          <Select
+            aria-label="Where"
+            options={options(places)}
+            value={place ? keyOf(place) : where}
+            onChange={setWhere}
+          />
+        )}
+      </div>
+      {kind === null || kind === undefined ? (
+        <p>Loft doesn’t know which group of people this person belongs to.</p>
+      ) : (
+        <Result
+          writing={writingOf(person, kind, place, hasGroups, owner)}
+          {...{ owner, rules, names, nameOf, place }}
+        />
+      )}
+    </section>
+  );
+}
+
+function Result({
+  writing,
+  owner,
+  rules,
+  names,
+  nameOf,
+  place,
+}: Pick<OutcomeProps, "owner" | "rules" | "names" | "nameOf"> & {
+  readonly writing: Writing;
+  readonly place: About | undefined;
+}) {
   const own = settle(rules, {
     place: writing.place,
     person: { userId: owner?.userId ?? "", kind: "member", isOwner: true },
   });
   // Only the owner is asked for leave, also for what others want: so that is by the rules for them.
   const settled = writing.person.isOwner ? own : { ...settle(rules, writing), approvals: own.approvals };
-  const fields: ReadonlyArray<keyof Fields> = ["may", "hears", "goesTo", "project", "approvals", "always"];
-  const options = (all: ReadonlyArray<About>) => all.map((about) => [keyOf(about), aboutName(about, nameOf)] as const);
+  const fields: ReadonlyArray<keyof Fields> = [
+    "may",
+    "hears",
+    "goesTo",
+    ...(typeof settled.goesTo.value === "object" ? [] : (["project"] as const)),
+    "approvals",
+    "always",
+  ];
   return (
-    <section className="grid grid-cols-1 gap-2.5 border-t border-border/60 pt-3 text-sm">
-      <h3 className="font-medium">Effective result</h3>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground">A message from</span>
-        <Select
-          aria-label="Who writes"
-          options={options(people)}
-          value={person ? keyOf(person) : who}
-          onChange={setWho}
-        />
-        <span className="text-muted-foreground">in</span>
-        <Select aria-label="Where" options={options(places)} value={place ? keyOf(place) : where} onChange={setWhere} />
-      </div>
+    <>
+      {!writing.person.isOwner && (
+        <p className="text-xs text-muted-foreground">
+          Where both set a level, the stricter rule applies to each action.
+        </p>
+      )}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
         {fields.map((field) => (
           // It is said to the person alone, and its line stays free for everybody else.
@@ -390,18 +409,24 @@ export function Outcome({ abouts, known, rules, nameOf, names, hasGroups, owner 
             className={cn("contents", field === "always" && !writing.person.isOwner && "*:invisible")}
           >
             <dt className="text-muted-foreground">{FIELD_NAMES[field]}</dt>
-            <dd className="min-w-0 truncate">
+            <dd className="min-w-0 wrap-anywhere">
               {settledInWords(settled, field, names)}{" "}
-              <span className="text-xs text-muted-foreground">{aboutName(settled[field].from, nameOf)}</span>
+              <span className="text-xs text-muted-foreground">
+                {aboutName(settled[field].from, nameOf)}
+                {field === "may" &&
+                  settled.may.and !== undefined &&
+                  place !== undefined &&
+                  ` · ${aboutName(place, nameOf)}`}
+              </span>
             </dd>
           </div>
         ))}
       </dl>
-    </section>
+    </>
   );
 }
 
-const writingOf = (
+export const writingOf = (
   person: About | undefined,
   kind: PersonKind,
   place: About | undefined,
