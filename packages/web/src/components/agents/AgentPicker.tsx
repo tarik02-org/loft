@@ -32,7 +32,8 @@ interface AgentPickerProps extends AgentChoice {
 /** Who does the work of a thread, beside the model. Nothing as long as there is nobody to choose. */
 export function AgentPicker({ part, offered, chosen, onChange }: AgentPickerProps) {
   const [opened, setOpened] = useState<Opened>();
-  const isRow = useContext(ControlRowsContext) !== undefined;
+  const closeRows = useContext(ControlRowsContext);
+  const isRow = closeRows !== undefined;
   const isPhone = useIsPhone();
   const { isInSight } = useConversation();
   const canChoose = onChange !== undefined && (offered.length > 0 || chosen !== undefined);
@@ -87,6 +88,10 @@ export function AgentPicker({ part, offered, chosen, onChange }: AgentPickerProp
           onChange(id);
         }
       }}
+      onLeave={() => {
+        setOpened(undefined);
+        closeRows?.();
+      }}
     />
   );
   const setOpen = (isOpen: boolean) => {
@@ -119,9 +124,11 @@ export function AgentPicker({ part, offered, chosen, onChange }: AgentPickerProp
 interface AgentListProps extends Pick<AgentChoice, "offered" | "chosen"> {
   readonly begins: string;
   readonly onPick: (id: AgentId | null) => void;
+  /** Somebody goes to where agents are set up. */
+  readonly onLeave: () => void;
 }
 
-function AgentList({ begins, offered, chosen, onPick }: AgentListProps) {
+function AgentList({ begins, offered, chosen, onPick, onLeave }: AgentListProps) {
   const [query, setQuery] = useState(begins);
   const words = SearchWords.of(query);
   const found = offered.filter(({ name, description }) => SearchWords.areIn(`${name}\n${description ?? ""}`, words));
@@ -176,6 +183,7 @@ function AgentList({ begins, offered, chosen, onPick }: AgentListProps) {
         <SettingsLink
           section="agents"
           className="flex h-8 items-center gap-2 rounded-sm px-2 text-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:bg-accent max-md:h-12 max-md:gap-3 max-md:px-4 max-md:text-base"
+          onClick={onLeave}
         >
           <Settings2Icon aria-hidden className="size-4" />
           Manage agents

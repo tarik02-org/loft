@@ -6,6 +6,8 @@ import { CallId } from "@loft/domain/CallId";
 import { ThreadId } from "@loft/domain/Thread";
 import { expect, it } from "vite-plus/test";
 
+import { PHONE, sizePage, WIDE } from "./page.ts";
+
 const REVIEWER: Agent = {
   id: AgentId.make("reviewer"),
   name: "Reviewer",
@@ -90,6 +92,27 @@ it("goes along with a new thread, found and chosen with the keys", async () => {
   app.send();
   await app.until("the start", () => app.server.asked("threads.start").length === 1);
   expect(app.server.asked("threads.start")[0]).toMatchObject({ agentId: REVIEWER.id });
+});
+
+it("leaves nothing open above the settings that it leads to, also on a phone", async () => {
+  const dialogs = () => allHere("[role=dialog]");
+  const areSettingsAlone = () =>
+    app.until(
+      "the settings, and nothing else above the page",
+      () => dialogs().length === 1 && dialogs()[0]?.textContent.includes("For threads and subagents") === true,
+    );
+  await app.open("Harbour");
+  await app.press("Agent: none");
+  await app.touch("Manage agents");
+  await areSettingsAlone();
+
+  sizePage(PHONE);
+  await app.open("Harbour");
+  await app.press("Attach");
+  await app.press("Agent: none");
+  await app.touch("Manage agents");
+  await areSettingsAlone();
+  sizePage(WIDE);
 });
 
 it("names who does the work of a subagent, by the name that it had then", async () => {
