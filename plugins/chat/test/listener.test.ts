@@ -1,5 +1,4 @@
 // @module-tag database
-/* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
 import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { passing, waitUntil } from "@loft/domain/testing/waiting";
 import { expect, it } from "@effect/vitest";
