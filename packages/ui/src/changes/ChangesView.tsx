@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import { flushSync } from "react-dom";
 
 import { useMode } from "#/page/appearance.ts";
 import { linesOf } from "@loft/domain/changes";
@@ -36,9 +37,12 @@ import { DiffStat } from "#/changes/DiffStat.tsx";
 import { MORE_LINES, keepFocus, placeToHold, pressSeparator, tendSeparators } from "#/changes/separators.ts";
 import type { HeldPlace, PressedSeparator } from "#/changes/separators.ts";
 import type { WholeFiles } from "#/changes/wholeFiles.ts";
+import { HoldFile } from "#/changes/HoldFile.ts";
 import { CODE_THEMES } from "#/text/codeTheme.ts";
 import { emptyDiff } from "@loft/domain/patch";
 import type { Kept } from "#/page/kept.ts";
+import { onResize } from "#/page/onResize.ts";
+import { onNear as tellNear } from "#/page/near.ts";
 import { OPENS } from "#/text/opens.ts";
 import { CopyButton } from "#/base/parts.tsx";
 import { Button } from "#/base/button.tsx";
@@ -122,6 +126,25 @@ const reveal = (view: CodeViewHandle<Under, undefined> | null, path: string, { s
     item.instance.revealLine(number, VIEW_SIDES[side]);
   }
 };
+
+/** By itself the view keeps the first line in place, or the first file whose heading is in sight. */
+function holdFile(view: CodeViewHandle<Under, undefined> | null, change: () => void, path: string | undefined) {
+  const drawn = view?.getInstance();
+  const top = drawn?.getContainerElement()?.getBoundingClientRect().top ?? 0;
+  const file = drawn
+    ?.getRenderedItems()
+    .find(({ id, element }) => (path === undefined ? element.getBoundingClientRect().bottom > top : id === path));
+  if (file !== undefined) {
+    const viewportOffset = file.element.getBoundingClientRect().top - top;
+    // The view hears of the other height first, and both are before anything is painted.
+    const stop = onResize([file.element], () => {
+      stop();
+      view?.scrollToAnchor({ type: "item", id: file.id, viewportOffset });
+      drawn?.render(true);
+    });
+  }
+  flushSync(change);
+}
 
 /** As the view has it for what stands over all lines. */
 const HEADING = 0;
@@ -319,6 +342,9 @@ export function ChangesView({
       reveal(view.current, at.path, at.line);
     }
   }, [selection]);
+  const holding = (change: () => void, path?: string) => {
+    holdFile(view.current, change, path);
+  };
   const pressed = useRef<PressedSeparator>(undefined);
   const held = useRef<HeldPlace>(undefined);
   const hold = (path: string) => {
@@ -481,7 +507,11 @@ export function ChangesView({
             const shown = shownPictures(item.id);
             const note = shown?.key === key ? shown : notesByKey.get(key);
             if (note !== undefined) {
-              return <Beside key={key}>{note.draw()}</Beside>;
+              return (
+                <Beside key={key}>
+                  <HoldFile value={holding}>{note.draw()}</HoldFile>
+                </Beside>
+              );
             }
             const comment = byKey.get(key);
             const diff = item.type === "diff" ? item.fileDiff : undefined;
@@ -553,9 +583,8 @@ export function ChangesView({
         )}
         renderHeaderMetadata={({ id }) => {
           const file = byPath.get(id);
-          const lines =
-            file === undefined || loaded.get(id)?.isBinary === true ? undefined : linesOf(file, loaded.get(id));
           const its = loaded.get(id);
+          const lines = file === undefined ? undefined : linesOf(file, its);
           // It is no remark on a file that is shown, or whose lines are left out on purpose.
           const isExplained =
             its?.stored === undefined && (shownPictures(id) !== undefined || file?.folds === "noDiff");
@@ -676,18 +705,9 @@ function FoldButton({ path, folded, waits, onNear, onToggle }: FoldButtonProps) 
         if (button === null || !waits) {
           return undefined;
         }
-        const observer = new IntersectionObserver(
-          (entries) => {
-            if (entries.some(({ isIntersecting }) => isIntersecting)) {
-              onNear(path);
-            }
-          },
-          { rootMargin: "600px" },
-        );
-        observer.observe(button);
-        return () => {
-          observer.disconnect();
-        };
+        return tellNear(button, 600, () => {
+          onNear(path);
+        });
       }}
       size="icon-micro"
       variant="ghost"
