@@ -351,7 +351,7 @@ it("chooses all rows that a pull from a checkbox passes, and leaves them out fro
   press(boxOf("node-4"));
   expect(chosen()).toHaveLength(4);
   await new Promise((done) => {
-    setTimeout(done);
+    window.setTimeout(done);
   });
 });
 
