@@ -9,6 +9,31 @@ import { useCommands } from "@loft/client/commands/offers";
 import type { FindBarProps } from "@loft/ui/FindBar";
 import { focusPanel, PanelContext } from "#/dock/panel.ts";
 
+/** So long an answer may take, in milliseconds, before somebody is told of it: a quick one would only flicker. */
+const UNTOLD = 150;
+
+/** Whether something goes on for longer than that. */
+export function useIsLong(isWaiting: boolean): boolean {
+  const [isLong, setIsLong] = useState(false);
+  if (isLong && !isWaiting) {
+    setIsLong(false);
+  }
+
+  useEffect(() => {
+    if (!isWaiting) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setIsLong(true);
+    }, UNTOLD);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isWaiting]);
+
+  return isLong && isWaiting;
+}
+
 // What a tab with a find bar needs, whatever it looks through: first `useLooking`, which says what is looked for, and
 // then, with what was found, `useFindBar`. `useRedrawing` keeps the marks over what is on the page.
 
@@ -76,6 +101,8 @@ interface Found<One> {
   /** Where that is, as `whereNow` says it. */
   readonly at: number | undefined;
   readonly error?: string | undefined;
+  /** What is on its way: an answer about other words than `phrase`, or the current one, which has to be read first. */
+  readonly waitsFor?: "answer" | "match" | undefined;
   /** The one after the current one, or before it. */
   readonly beside: (by: 1 | -1) => One | undefined;
   /** Nothing where there is nothing to look through. */
@@ -89,11 +116,15 @@ interface Found<One> {
 /** The bar and its commands, for what `useLooking` says. Nothing while it is not open. */
 export function useFindBar<One>(
   looking: ReturnType<typeof useLooking<One>>,
-  { label, phrase, total, number, at, error, beside, start, onClose, isAlone = false }: Found<One>,
+  { label, phrase, total, number, at, error, waitsFor, beside, start, onClose, isAlone = false }: Found<One>,
 ): FindBarProps | undefined {
   const panel = useContext(PanelContext);
+  const isSearching = useIsLong(waitsFor !== undefined);
   const step = (by: 1 | -1) => {
-    looking.choose(phrase, beside(by));
+    // The first of the new ones is shown as they come, and nobody has seen that yet.
+    if (waitsFor !== "answer") {
+      looking.choose(phrase, beside(by));
+    }
   };
   const stepBy = (by: 1 | -1) =>
     total === undefined || total === 0
@@ -112,11 +143,12 @@ export function useFindBar<One>(
         words: looking.words,
         asked: looking.asked,
         count: total === undefined ? undefined : { current: number === undefined ? 0 : number + 1, total },
+        isSearching,
         error,
         onChange: (next) => {
           looking.write(next, at);
         },
-        onStep: step,
+        onStep: isSearching && waitsFor === "answer" ? undefined : step,
         onClose: () => {
           onClose?.();
           looking.end();
