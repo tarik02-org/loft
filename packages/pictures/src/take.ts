@@ -196,11 +196,3 @@ export const frameShots = Effect.fnUntraced(function* ({
     yield* fs.writeFile(`${out}/${name}.webp`, Buffer.from(webp, "hex"));
   }
 }, Effect.scoped);
-
-/** What an agent of the story draws: nothing in the container could do it for it. */
-export const draw = Effect.fnUntraced(function* (browser: Browser, address: string) {
-  const on = yield* browser.open({ viewport: { width: 760, height: 380 }, deviceScaleFactor: 2 });
-  yield* on((page) => page.goto(address));
-  yield* on((page) => page.evaluate(() => document.fonts.ready.then(() => undefined)));
-  return yield* on((page) => page.locator("svg").screenshot());
-}, Effect.scoped);

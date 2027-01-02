@@ -44,6 +44,8 @@ const comes =
   (words: string): Doing =>
   (page) =>
     page.getByText(words).first().waitFor();
+/** One that is in the panel with the files: a thread names those that it has changed, too. */
+const inFiles = (page: Page, name: string) => page.getByRole("treeitem", { name });
 const terminal = (page: Page) => page.getByRole("textbox", { name: "Terminal" });
 const types =
   (command: string): Doing =>
@@ -67,7 +69,7 @@ export const SHOTS: ReadonlyArray<Shot> = [
     thread: WINDOWS,
     shows: "Commit it, and look at March too",
     width: 1240,
-    height: 740,
+    height: 690,
     shownAs: 1180,
     buttons: "mac",
     hasSidebar: false,
@@ -76,7 +78,6 @@ export const SHOTS: ReadonlyArray<Shot> = [
       comes("src/launches.ts"),
       press("Restore"),
       press("File tree"),
-      press(/^Worked for/),
       press("Bottom panel"),
       (page) => terminal(page).waitFor(),
       comes("~/launch-windows"),
@@ -95,7 +96,7 @@ export const SHOTS: ReadonlyArray<Shot> = [
     shownAs: 620,
     buttons: "windows",
     hasSidebar: false,
-    after: [isInMessage],
+    after: [(page) => page.getByRole("button", { name: "Open diagram" }).waitFor(), isInMessage],
   },
   {
     name: "pads",
@@ -107,7 +108,7 @@ export const SHOTS: ReadonlyArray<Shot> = [
     shownAs: 690,
     hasSidebar: false,
     // The card of the page, as the agent showed it.
-    before: [(page) => page.getByText("pads.html").click({ modifiers: ["Alt"] })],
+    before: [pressForSide("Open Landing pads")],
     after: [isInMessage],
   },
   { name: "phone", themes: BOTH, thread: FUEL, shows: "Allow", width: 402, height: 874, shownAs: 402, isPhone: true },
@@ -163,8 +164,8 @@ export const SHOTS: ReadonlyArray<Shot> = [
       comes("beacon         white"),
       press("Side panel"),
       comes("lights.yaml"),
-      (page) => page.getByText("src", { exact: true }).click(),
-      (page) => page.getByText("watch.ts").dblclick(),
+      (page) => inFiles(page, "src").click(),
+      (page) => inFiles(page, "watch.ts").dblclick(),
       comes("isLate"),
     ],
     // The address is that of the thread, which comes to the front with it.
