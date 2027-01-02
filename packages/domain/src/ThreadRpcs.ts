@@ -168,7 +168,13 @@ export class ThreadRpcs extends RpcGroup.make(
    * whole heads. `fromPieces` puts together what is live.
    */
   Rpc.make("events", {
-    payload: { ...one, after: Schema.NullOr(Cursor), from: Schema.optionalKey(Schema.Int) },
+    payload: {
+      ...one,
+      after: Schema.NullOr(Cursor),
+      from: Schema.optionalKey(Schema.Int),
+      /** Whether it may begin with the last turns too where more is new than these: `isAnew`. */
+      mayBeginAnew: Schema.optionalKey(Schema.Boolean),
+    },
     success: ThreadNews,
     error: NotFound,
     stream: true,

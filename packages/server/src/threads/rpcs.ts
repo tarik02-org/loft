@@ -181,7 +181,8 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
         );
       }),
       "threads.content": ({ threadId, position, path }) => history.content(threadId, { position, path }),
-      "threads.events": ({ threadId, after, from }) => inPieces(beganInBrief(events.after(threadId, after, from))),
+      "threads.events": ({ threadId, after, from, mayBeginAnew }) =>
+        inPieces(beganInBrief(events.after(threadId, after, from, mayBeginAnew))),
     });
   }),
 );
