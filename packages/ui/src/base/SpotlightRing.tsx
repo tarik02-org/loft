@@ -70,8 +70,10 @@ export function SpotlightRing({ target, place, className }: SpotlightRingProps) 
       };
 
       element.style.setProperty("--corner", `${radius.current}px`);
-      for (const [index, { at }] of PIECES.entries()) {
+      let index = 0;
+      for (const { at } of PIECES) {
         set(pieces.current[index] ?? null, "transform", (ring) => at(ring, radius.current));
+        index += 1;
       }
       set(line.current, "opacity", ({ shut }) => `${1 - shut}`);
       const clock = set(lid.current, "opacity", ({ shut }) => `${shut}`);

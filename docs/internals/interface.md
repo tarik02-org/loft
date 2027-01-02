@@ -124,9 +124,10 @@ A popup, a dialog or anything else that covers a part of the page has `isolate`,
 
 A tour leads through a few stops, each with words beside a part of the page. There are two: what a new Loft needs (`useSetupStops.ts`), and what is where (`lookStops.ts`), which begins only if somebody wants it.
 
-- **A stop is data**: its words, how to get there, and what it points at. `runTour` in `onboarding/tour.ts` goes through them as one effect, which ends with whatever began it. It shows a stop once its target is there, has loaded and stands still, and passes over one that never comes.
-- **Targets are in `SPOTS`** (`onboarding/spots.ts`), and the part that is meant takes its `ref`. Tests go to each of them.
-- **`Spotlight` of `@loft/ui`** draws it, and knows nothing of tours. The page can be used meanwhile, and what opens later lies over it.
+- **A stop is data**: its words, how to get there, and what it points at. `runTour` in `onboarding/tour.ts` goes through them as one effect, which ends with whatever began it. The words answer a press at once. The ring goes along if its target is there, and else once that has loaded and stands still. A stop whose target never comes is passed over.
+- **Targets are in `SPOTS`** (`onboarding/spots.ts`), and the part that is meant takes its `ref`: the button or the row itself, as the ring has the same room on opposite sides of it. Tests go to each of them.
+- **`Spotlight` of `@loft/ui`** draws it, and knows nothing of tours. The page can be used meanwhile, and what opens later lies over it. In the settings there is another one, which goes on from the `SpotlightPlace` of the first.
+- **Only `transform` and `opacity` move**, so that a page which is busy opening something holds nothing up. That is why the shade and the ring are made of pieces (`ringPieces.ts`).
 - **Looking around leaves no trace.** What the person was asked to open is closed again, and they are back where they began.
 
 ## Selecting, and menus
