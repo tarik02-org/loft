@@ -40,6 +40,8 @@ Even with Full access, it asks before it sends something in your name, unless yo
 - **For longer…** lets you say what, where and until when: "Allow _create_issue_ in _Mission control_ until _tonight_".
 - **Decline…** takes a note for the agent. You can say what to do instead. If the agent makes that change, the Approver won't take your decline as a no to the new request. You can also say **Never** there.
 
+The gear at the top of a request opens the rule that made Loft ask: in the level, the policy or the project that has it, or the server or plugin whose tools it is about. If no rule asked, it prepares one that allows just this in the project. Nothing changes until you save it, and the request waits meanwhile. Without a gear, no rule can change that question.
+
 Under **For longer…**, choose a name under **Permission levels** in the list of places to save **Allow** or, when declining, **Never**. Check the rule and level before you answer: it lasts until you change it in **Settings → Permissions** and applies to every thread on that level. For a built-in level, choose **Copy** and name the copy. You can hide the original or make the copy the global default. Threads that use that default switch to the copy.
 
 For answers saved to a place, the thread shows what was allowed, by whom and for how long. Revoke them there or under **Your answers** in **Settings → Permissions**. Remove a line, and you are asked again.
@@ -117,9 +119,9 @@ The row in the thread says who asked, and leads to their message and to your wor
 
 ### When another agent writes
 
-A subagent or a thread an agent starts is limited by the work it came from. Sending a message to an existing agent is different: **the recipient keeps its own permissions**. For example, if you let Standard ask Full access to do something, Full access can act on it without the questions Standard would ask.
+A subagent or a thread an agent starts is limited by the work it came from. It can always report back to the agent that started it, whatever their levels, unless one of your rules says otherwise. Sending a message to another existing agent is different: **the recipient keeps its own permissions**. For example, if you let Standard ask Full access to do something, Full access can act on it without the questions Standard would ask.
 
-There are four separate rules for [other threads](agents.md#other-threads-and-projects): searching beyond the family, reading outside it, sending work outside it, and asking a more powerful agent. All four start at **Ask**, even on Full access. Allowing messages doesn't allow an increase in permissions. Neither a link nor a search result opens the whole conversation.
+There are four separate rules for [other threads](agents.md#other-threads-and-projects): searching beyond the family, reading outside it, sending work outside it, and asking a more powerful agent. All four start at **Ask**. On Full access, searching and reading start at **Allow**, unless one of your policies says otherwise or somebody else has a hand in the work. A copy of Full access starts at **Ask** for all four. Allowing messages doesn't allow an increase in permissions. Neither a link nor a search result opens the whole conversation.
 
 Whatever you choose, people in chats and apps get no further than you've let them, and your policies hold.
 
