@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { cn } from "#/base/utils.ts";
 import type { Size, View } from "#/media/zoom.ts";
@@ -19,13 +19,15 @@ interface PictureViewProps {
   /** Whether it goes to its size, and is not there at once, as under a finger. */
   readonly isSmooth: boolean;
   readonly picture: Ref<HTMLDivElement> | undefined;
+  /** What is drawn in place of the picture. */
+  readonly children?: ReactNode;
   readonly onSize: (size: Size) => void;
   readonly onError: () => void;
 }
 
 /** A picture in its room. It is laid out in the size that it has, so that it is sharp in each. */
 export function PictureView(props: PictureViewProps) {
-  const { url, name, says, size, room, view, isCurrent, isSmooth, picture, onSize, onError } = props;
+  const { url, name, says, size, room, view, isCurrent, isSmooth, picture, children, onSize, onError } = props;
   const element = useRef<HTMLImageElement>(null);
   const tell = ({ naturalWidth, naturalHeight }: HTMLImageElement) => {
     // A drawing may not say how large it is.
@@ -59,20 +61,22 @@ export function PictureView(props: PictureViewProps) {
         height,
       }}
     >
-      <img
-        ref={element}
-        src={url}
-        alt={says}
-        draggable={false}
-        // No other server is told where its picture is shown.
-        referrerPolicy="no-referrer"
-        {...(isCurrent ? wholePicture(name) : pictureNamed(name))}
-        className={cn("size-full max-w-none", view.scale >= PIXELS_FROM && "[image-rendering:pixelated]")}
-        onLoad={({ currentTarget }) => {
-          tell(currentTarget);
-        }}
-        onError={onError}
-      />
+      {children ?? (
+        <img
+          ref={element}
+          src={url}
+          alt={says}
+          draggable={false}
+          // No other server is told where its picture is shown.
+          referrerPolicy="no-referrer"
+          {...(isCurrent ? wholePicture(name) : pictureNamed(name))}
+          className={cn("size-full max-w-none", view.scale >= PIXELS_FROM && "[image-rendering:pixelated]")}
+          onLoad={({ currentTarget }) => {
+            tell(currentTarget);
+          }}
+          onError={onError}
+        />
+      )}
     </div>
   );
 }

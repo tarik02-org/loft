@@ -52,7 +52,7 @@ export const makeElectron = ({
   const putAway = new Set<number>();
   let hearApp: ((event: AppEvent) => Effect.Effect<void>) | undefined;
   /** What there is on the web, by whole addresses. */
-  const answers = new Map<string, Response>();
+  const answers = new Map<string, Response | ((body: string) => Response)>();
   /** What was sent to addresses, with the partition that has got the cookies. */
   const sent: Array<{ readonly partition: string; readonly address: string; readonly body: string }> = [];
   /** Partitions that cannot be cleared. */
@@ -232,9 +232,9 @@ export const makeElectron = ({
   /** What the program of the server is asked, and what it answers by the first word of that. Without any there is none. */
   const local = {
     asked: Array<string>(),
-    answers: new Map<string, () => ReadonlyArray<LocalServerAnswer>>(),
-    /** What it does before answering `install`. */
-    beforeInstall: Effect.void,
+    answers: new Map<string, (words: ReadonlyArray<string>) => ReadonlyArray<LocalServerAnswer>>(),
+    /** What it does before it answers, by the first word. */
+    before: new Map<string, Effect.Effect<void>>(),
   };
   const serverProgram = ServerProgram.of({
     isThere: Effect.sync(() => local.answers.size > 0),
@@ -242,8 +242,8 @@ export const makeElectron = ({
       Stream.suspend(() => {
         const [word = ""] = words;
         local.asked.push(word);
-        const gate = word === "install" ? local.beforeInstall : Effect.void;
-        return Stream.unwrap(Effect.map(gate, () => Stream.fromIterable(local.answers.get(word)?.() ?? [])));
+        const gate = local.before.get(word) ?? Effect.void;
+        return Stream.unwrap(Effect.map(gate, () => Stream.fromIterable(local.answers.get(word)?.(words) ?? [])));
       }),
   });
 
@@ -315,13 +315,14 @@ export const makeElectron = ({
               if (isRefused(partition, pins.get(origin))) {
                 return Promise.reject(new TypeError("net::ERR_CERT_AUTHORITY_INVALID"));
               }
+              const body = init?.method === "POST" ? new TextDecoder().decode(init.body as Uint8Array) : "";
               if (init?.method === "POST") {
-                sent.push({ partition, address, body: new TextDecoder().decode(init.body as Uint8Array) });
+                sent.push({ partition, address, body });
               }
               const answer = answers.get(address);
               return answer === undefined
                 ? Promise.reject(new TypeError("net::ERR_CONNECTION_REFUSED"))
-                : Promise.resolve(answer.clone());
+                : Promise.resolve(answer instanceof Response ? answer.clone() : answer(body));
             },
           }),
         ),

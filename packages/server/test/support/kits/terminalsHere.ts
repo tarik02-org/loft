@@ -50,8 +50,9 @@ const slowlySized = (remote: RemoteTerminal): RemoteTerminal => ({
   ...remote,
   resize: (cols, rows) => remote.resize(cols, rows).pipe(Effect.delay("500 millis"), Effect.forkDetach, Effect.asVoid),
 });
+type Point = "before" | "after" | "find";
 /** `isCut` is asked at each start, once the command runs, whether the connection goes before that is known here. */
-const environmentTerminals = (isCut: () => boolean, barrier: (when: "before" | "after") => Effect.Effect<void>) =>
+const environmentTerminals = (isCut: () => boolean, barrier: (when: Point) => Effect.Effect<void>) =>
   Layer.effect(
     EnvironmentTerminals,
     Effect.map(makeEnvironmentTerminals(), (real) => ({
@@ -66,6 +67,7 @@ const environmentTerminals = (isCut: () => boolean, barrier: (when: "before" | "
           ),
           Effect.map(slowlySized),
         ),
+      find: (environment, tag) => Effect.andThen(barrier("find"), real.find(environment, tag)),
       attach: (environment, options) => Effect.map(real.attach(environment, options), slowlySized),
     })),
   );
@@ -78,8 +80,8 @@ const makePlace = Effect.gen(function* () {
   const asked: Array<KeyWish> = [];
   let leave = always;
   let isNextCut = false;
-  let stop: { when: "before" | "after"; reached: Deferred.Deferred<void>; resume: Deferred.Deferred<void> } | undefined;
-  const barrier = (when: "before" | "after") =>
+  let stop: { when: Point; reached: Deferred.Deferred<void>; resume: Deferred.Deferred<void> } | undefined;
+  const barrier = (when: Point) =>
     Effect.suspend(() => {
       if (stop?.when !== when) {
         return Effect.void;
@@ -87,6 +89,12 @@ const makePlace = Effect.gen(function* () {
       const { reached, resume } = stop;
       stop = undefined;
       return Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(resume));
+    });
+  const stopAt = (when: Point) =>
+    Effect.map(Deferred.make<void>(), (reached) => {
+      const resume = Deferred.makeUnsafe<void>();
+      stop = { when, reached, resume };
+      return { reached: Deferred.await(reached), resume: Deferred.succeed(resume, undefined) };
     });
   /** What a server hears of the others. */
   const ChangesHere = Layer.sync(Changes, () => {
@@ -113,12 +121,9 @@ const makePlace = Effect.gen(function* () {
     rows,
     begins,
     asked,
-    stopAtStart: (when: "before" | "after") =>
-      Effect.map(Deferred.make<void>(), (reached) => {
-        const resume = Deferred.makeUnsafe<void>();
-        stop = { when, reached, resume };
-        return { reached: Deferred.await(reached), resume: Deferred.succeed(resume, undefined) };
-      }),
+    stopAtStart: (when: "before" | "after") => stopAt(when),
+    /** At the next look for a command by its tag. */
+    stopAtFind: Effect.suspend(() => stopAt("find")),
     /** The connection goes as the next command begins. */
     cutNextStart: Effect.sync(() => {
       isNextCut = true;

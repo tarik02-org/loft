@@ -1043,6 +1043,9 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.3
+      image-size:
+        specifier: 'catalog:'
+        version: 2.4.0
       lucide-react:
         specifier: 'catalog:'
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)

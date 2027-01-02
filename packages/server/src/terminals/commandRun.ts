@@ -21,6 +21,7 @@ import { quoted } from "../environments/linkScript.ts";
 import { wordsFor } from "../environments/shellStart.ts";
 import { Machines } from "../machines/Machines.ts";
 import { watchSilence } from "./commandSilence.ts";
+import { isOverdue } from "./terminalFollowing.ts";
 import type { TerminalFollowing } from "./terminalFollowing.ts";
 import type { TerminalGiven } from "./terminalGiven.ts";
 import type { TerminalHolds } from "./terminalHolds.ts";
@@ -194,6 +195,7 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
       Effect.tap(() => (terminal.operation === null ? output.end(id, "exited", null) : Effect.void)),
     );
 
+    const killedAfter = `Killed after ${options.timeoutSeconds ?? 0} seconds`;
     const inTime = Effect.gen(function* () {
       if (terminal.state !== "running" || options.timeoutSeconds === undefined) {
         return yield* ended;
@@ -210,7 +212,7 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
             Effect.flatMap(stop, (isEnded) =>
               cutOff(
                 isEnded
-                  ? `Killed after ${options.timeoutSeconds ?? 0} seconds`
+                  ? killedAfter
                   : terminal.operation !== null
                     ? `Timed out after ${options.timeoutSeconds ?? 0} seconds. The command may have run or still be running.`
                     : `Not over after ${options.timeoutSeconds ?? 0} seconds, and ${environment.name} does not answer: it may still run there`,
@@ -244,7 +246,9 @@ export const makeCommandRun = Effect.fn("makeCommandRun")(function* (
     if (end?.state !== "exited" || end.exitCode === null) {
       return yield* failure(
         end?.state === "exited"
-          ? "The command was killed"
+          ? (yield* isOverdue(terminal))
+            ? killedAfter
+            : "The command was killed"
           : terminal.operation === null
             ? `${environment.name} lost the command, as after a reboot; it may have partially run`
             : `${environment.name} lost the command; it may have partially run or still be running`,
