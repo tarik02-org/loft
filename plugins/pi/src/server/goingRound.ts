@@ -14,7 +14,9 @@ export const endingRounds = (provider: Provider): Provider => ({
     const signal = options?.signal === undefined ? ending.signal : AbortSignal.any([options.signal, ending.signal]);
     let thoughts = 0;
     const onEvent = (event: AssistantMessageEvent) => {
-      if (event.type === "text_delta" || event.type === "toolcall_start") {
+      const saysSomething =
+        event.type === "text_delta" ? event.delta !== "" : event.type === "text_end" && event.content !== "";
+      if (saysSomething || event.type === "toolcall_start") {
         thoughts = 0;
       } else if (event.type === "thinking_start") {
         thoughts += 1;

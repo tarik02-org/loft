@@ -575,7 +575,8 @@ it.live("recognizes an interrupted HTTP 200 response as transient", () =>
   }),
 );
 
-type Part = "thought" | "word";
+/** A word may come whole, without having been told in pieces before. */
+type Part = "thought" | "word" | "whole word" | "nothing";
 /** An answer of OpenAI's that ends well, of thoughts and words in this order. */
 const answerOf = (parts: ReadonlyArray<Part>) => {
   const output = parts.map((part, nth) =>
@@ -586,14 +587,22 @@ const answerOf = (parts: ReadonlyArray<Part>) => {
           id: `msg_${nth}`,
           role: "assistant",
           status: "completed",
-          content: [{ type: "output_text", text: "Yes.", annotations: [] }],
+          content: [{ type: "output_text", text: part === "nothing" ? "" : "Yes.", annotations: [] }],
         },
   );
   const told = [
     ...output.flatMap((item, nth) => [
       { type: "response.output_item.added", output_index: nth, item: { ...item, content: [], summary: [] } },
-      ...(item.type === "message"
-        ? [{ type: "response.output_text.delta", item_id: item.id, output_index: nth, content_index: 0, delta: "Yes." }]
+      ...(parts[nth] === "word" || parts[nth] === "nothing"
+        ? [
+            {
+              type: "response.output_text.delta",
+              item_id: item.id,
+              output_index: nth,
+              content_index: 0,
+              delta: parts[nth] === "word" ? "Yes." : "",
+            },
+          ]
         : []),
       { type: "response.output_item.done", output_index: nth, item },
     ]),
@@ -610,6 +619,7 @@ const thoughts = (count: number) => Array.from({ length: count }, (): Part => "t
 it.live.each<readonly [string, ReadonlyArray<Part>]>([
   ["thoughts alone", thoughts(3000)],
   ["thoughts after a word", ["word", ...thoughts(3000)]],
+  ["thoughts around an empty text", [...thoughts(299), "nothing", ...thoughts(299)]],
 ])("ends an answer that goes round: %s", ([, parts]) =>
   Effect.gen(function* () {
     const { apis, talk } = yield* begun();
@@ -631,9 +641,9 @@ it.live("leaves a long answer alone that says something between its thoughts", (
   Effect.gen(function* () {
     const { apis, talk } = yield* begun();
     const { last, say } = yield* talk("openai-responses", { managesRetries: true });
-    apis.failing.push(answerOf([...thoughts(299), "word", ...thoughts(299), "word"]));
+    apis.failing.push(answerOf([...thoughts(299), "word", ...thoughts(299), "whole word", ...thoughts(299), "word"]));
     yield* say("hello");
-    expect(last()).toMatchObject({ text: "Yes.Yes.", error: null });
+    expect(last()).toMatchObject({ text: "Yes.Yes.Yes.", error: null });
   }),
 );
 
