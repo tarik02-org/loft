@@ -131,7 +131,7 @@ export const makePluginEquipment = Effect.fn("makePluginEquipment")(function* ()
     serviceOf: (plugin: PluginId) =>
       ({
         renamed: ({ kind, name }, next) => query(names.rename(refOf(kind, name), refOf(kind, next))),
-        forget: ({ kind, name }) => query(names.forget(refOf(kind, name))),
+        forget: ({ kind, name, hasParts }) => query(names.forget(refOf(kind, name), { hasParts })),
         here: (id, threadId) => here(plugin, id, threadId ?? "any"),
         reachable: (id, threadId) =>
           those(plugin, id, threadId ?? "any", (standing) => standing === "here" || standing === "demand"),
