@@ -53,6 +53,36 @@ If something runs on a server that Loft can't reach, let it call. `Programs` tak
 
 `plugins/microsandbox` does this. Loft only gives out programs it was built with.
 
+## When several servers run Loft
+
+Leave webhooks on every server. For a loop that only one server should run, such as polling a bot, give each connection a stable name. In your plugin’s server layer:
+
+```ts
+import * as Cluster from "@loft/plugin/server/Cluster";
+
+const singleton = yield * Cluster.singletons;
+yield * singleton(`weather:poll:${accountId}`, poll).pipe(Effect.forkScoped);
+```
+
+`poll` runs until interrupted and handles its own failures. Closing its scope removes the registration. Without a cluster it runs here. When ownership moves there may briefly be two listeners. Keep the database lease and deduplicate events by service ID, as `plugins/chat` does.
+
+If other servers must call the one holding a live connection, use an entity instead. Define the RPCs and a stable key for the plugin’s local implementation. `plugins/microsandbox/src/server/routeServers.ts` shows the full route:
+
+```ts
+class Registration extends Context.Service<Registration, Cluster.Binding<Local>>()("weather/Registration") {}
+
+const runner = yield * Cluster.runner;
+const host = yield * Cluster.ProgramHost;
+if (!runner || !host) {
+  return local;
+}
+
+yield * Cluster.bind(host, Registration, local, (slot) => runner.register(Routes, handlers(slot)));
+const client = (yield * runner.client(Routes))("weather");
+```
+
+The runner keeps the handlers across plugin reloads. Read `slot.current` **on each call**, not at registration. It is `undefined` while the plugin is off. Keep sockets and streams in the plugin scope, not the registration. For data that must survive a restart, use [the database](data.md), not a live connection.
+
 ## People
 
 `Who` identifies somebody for good: the service, the place, and the ID there. Names and handles can change hands, so never identify anybody by them.

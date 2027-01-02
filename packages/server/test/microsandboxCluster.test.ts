@@ -5,7 +5,7 @@ import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { EnvironmentId } from "@loft/domain/Environment";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { Servers } from "@loft/plugin-microsandbox/server/Servers";
-import { ProgramHost } from "@loft/plugin/server/Programs";
+import { makeProgramHost, ProgramHost } from "@loft/plugin/server/Cluster";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -28,7 +28,7 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
   const start = Effect.fnUntraced(function* (services: RunnerServices) {
     return yield* Layer.build(Layer.fresh(MicrosandboxHere)).pipe(
       Effect.provideContext(services),
-      Effect.provideService(ProgramHost, { scope: yield* Effect.scope, registrations: Context.empty() }),
+      Effect.provideService(ProgramHost, yield* makeProgramHost),
     );
   });
 

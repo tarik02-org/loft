@@ -18,15 +18,12 @@ import {
 import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Entity from "effect/cluster/Entity";
-import * as Sharding from "effect/cluster/Sharding";
+import * as Cluster from "@loft/plugin/server/Cluster";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
@@ -133,13 +130,12 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
   local: ComputerLinks["Service"],
   open: Pick<OpenComputers, "open">,
 ) {
-  const cluster = yield* Effect.serviceOption(Sharding.Sharding);
-  if (Option.isNone(cluster)) {
+  const cluster = yield* Cluster.runner;
+  if (!cluster) {
     return local;
   }
 
   const random = yield* SecureRandom.SecureRandom;
-  const provide = Effect.provideService(Sharding.Sharding, cluster.value);
   const handlers = Effect.gen(function* () {
     yield* Effect.addFinalizer(() => local.uninvite);
     const sessions = yield* makeRelaySessions<string, Frame, Batch, PortLost>(new PortLost({}), {
@@ -286,14 +282,8 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
     });
   });
 
-  const owner = Links.toLayer(handlers, {
-    concurrency: "unbounded",
-    disableFatalDefects: true,
-    maxIdleTime: Duration.infinity,
-  });
-
-  yield* Layer.build(owner).pipe(provide);
-  const client = (yield* Links.client.pipe(provide))("computers");
+  yield* cluster.register(Links, handlers);
+  const client = (yield* cluster.client(Links))("computers");
   const lifetime = yield* Effect.scope;
   const run = Effect.runPromiseWith(yield* Effect.context());
 

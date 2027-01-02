@@ -3,29 +3,20 @@ import { type DatabaseAway, orDieAway } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
 import { ProviderId } from "@loft/domain/Template";
 import { Vitals } from "@loft/domain/Vitals";
-import {
-  ProgramHost,
-  runnerFailures,
-  remote,
-  remoteStream,
-  required,
-  type RunnerFailure,
-} from "@loft/plugin/server/Programs";
+import { runnerFailures, remote, remoteStream, required, type RunnerFailure } from "@loft/plugin/server/Programs";
 import { UpdateFailed } from "@loft/plugin/server/Updatables";
 import * as Cause from "effect/Cause";
 import * as Entity from "effect/cluster/Entity";
-import * as Sharding from "effect/cluster/Sharding";
+import * as Cluster from "@loft/plugin/server/Cluster";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
-import * as Duration from "effect/Duration";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
-import * as Option from "effect/Option";
 import * as Rpc from "effect/rpc/Rpc";
 import { RpcClientDefect, RpcClientError } from "effect/rpc/RpcClientError";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
@@ -99,9 +90,7 @@ interface Local {
   readonly stopped: Deferred.Deferred<void>;
 }
 
-class Registration extends Context.Service<Registration, { current: Local | undefined }>()(
-  "@loft/microsandbox/Registration",
-) {}
+class Registration extends Context.Service<Registration, Cluster.Binding<Local>>()("@loft/microsandbox/Registration") {}
 
 export { Disconnected } from "./runnerStreams.ts";
 
@@ -134,7 +123,7 @@ const askRunner = <A>(
   duration?: Duration.Input,
 ) => remote(operation, call, duration).pipe(Effect.catchTag(runnerFailures, (cause) => Effect.fail(broken(cause))));
 
-const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Service"], holder: Registration["Service"]) {
+const handlers = (holder: Registration["Service"]) => {
   const enabled = Effect.suspend(() =>
     holder.current === undefined
       ? Effect.fail(new Rejected({ reason: { _tag: "TurnedOff" }, detail: "Loft Microsandbox is turned off" }))
@@ -157,98 +146,94 @@ const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Servic
       Effect.catchTag("RpcClientError", (cause) => Effect.fail(Disconnected.lost(cause))),
     );
 
-  yield* cluster.registerEntity(
-    Routes,
-    Effect.gen(function* () {
-      const active = new Set<Effect.Effect<void>>();
-      yield* Effect.addFinalizer(() => holder.current?.servers.uninvite ?? Effect.void);
-      yield* Effect.addFinalizer(() => Effect.all([...active], { discard: true }));
+  return Effect.gen(function* () {
+    const active = new Set<Effect.Effect<void>>();
+    yield* Effect.addFinalizer(() => holder.current?.servers.uninvite ?? Effect.void);
+    yield* Effect.addFinalizer(() => Effect.all([...active], { discard: true }));
 
-      return Routes.of({
-        servers: () => holder.current?.servers.list ?? Effect.succeed([]),
-        statuses: () => holder.current?.servers.statuses ?? Effect.succeed([]),
-        invite: () => Effect.flatMap(enabled, (servers) => servers.invite),
-        uninvite: () => holder.current?.servers.uninvite ?? Effect.void,
-        calledBy: ({ payload }) => holder.current?.servers.calledBy(payload) ?? Effect.undefined,
-        newKey: ({ payload }) => Effect.flatMap(enabled, (servers) => servers.newKey(payload.providerId)),
-        limit: ({ payload }) => Effect.flatMap(enabled, (servers) => servers.limit(payload.providerId, payload)),
-        remove: ({ payload }) => Effect.flatMap(enabled, (servers) => servers.remove(payload.providerId)),
-        updating: ({ payload }) => Effect.map(updating(payload.providerId), (update) => update !== undefined),
-        install: ({ payload }) =>
-          Effect.flatMap(updating(payload.providerId), (update) =>
-            update === undefined
-              ? Effect.fail(new UpdateFailed({ detail: "The server is no longer connected" }))
-              : update(() => Effect.void),
+    return Routes.of({
+      servers: () => holder.current?.servers.list ?? Effect.succeed([]),
+      statuses: () => holder.current?.servers.statuses ?? Effect.succeed([]),
+      invite: () => Effect.flatMap(enabled, (servers) => servers.invite),
+      uninvite: () => holder.current?.servers.uninvite ?? Effect.void,
+      calledBy: ({ payload }) => holder.current?.servers.calledBy(payload) ?? Effect.undefined,
+      newKey: ({ payload }) => Effect.flatMap(enabled, (servers) => servers.newKey(payload.providerId)),
+      limit: ({ payload }) => Effect.flatMap(enabled, (servers) => servers.limit(payload.providerId, payload)),
+      remove: ({ payload }) => Effect.flatMap(enabled, (servers) => servers.remove(payload.providerId)),
+      updating: ({ payload }) => Effect.map(updating(payload.providerId), (update) => update !== undefined),
+      install: ({ payload }) =>
+        Effect.flatMap(updating(payload.providerId), (update) =>
+          update === undefined
+            ? Effect.fail(new UpdateFailed({ detail: "The server is no longer connected" }))
+            : update(() => Effect.void),
+        ),
+      watch: () => {
+        if (holder.current === undefined) {
+          return Stream.empty;
+        }
+
+        const { runner, snapshot, changes, here, stopped } = holder.current;
+        const readSnapshot = snapshot.pipe(
+          Effect.timeout("15 seconds"),
+          Effect.catchTag(["DatabaseAway", "TimeoutError"], ({ _tag }) =>
+            Effect.fail(new SnapshotUnavailable({ reason: _tag })),
           ),
-        watch: () => {
+        );
+
+        return Stream.fromPubSub(changes).pipe(
+          Stream.mapEffect(() =>
+            Effect.map(readSnapshot, (all) => ({
+              runner,
+              servers: all.map(
+                (server) => new Mirrored({ server, resizes: here.get(server.providerId)?.resizes === true }),
+              ),
+            })),
+          ),
+          Stream.interruptWhen(Deferred.await(stopped)),
+        );
+      },
+      streamRead: ({ payload }) =>
+        holder.current?.sessions.read(payload.stream, payload.sequence) ?? Effect.fail(Disconnected.lost()),
+      streamWrite: ({ payload }) =>
+        holder.current?.sessions.write(payload.stream, payload.sequence, payload.bytes) ??
+        Effect.fail(Disconnected.lost()),
+      streamClose: ({ payload }) => holder.current?.sessions.close(payload.stream) ?? Effect.void,
+      streamOpen: ({ headers, payload: { stream, call } }) =>
+        Effect.gen(function* () {
           if (holder.current === undefined) {
-            return Stream.empty;
+            return yield* Disconnected.lost();
           }
 
-          const { runner, snapshot, changes, here, stopped } = holder.current;
-          const readSnapshot = snapshot.pipe(
-            Effect.timeout("15 seconds"),
-            Effect.catchTag(["DatabaseAway", "TimeoutError"], ({ _tag }) =>
-              Effect.fail(new SnapshotUnavailable({ reason: _tag })),
-            ),
+          const { servers, sessions } = holder.current;
+          const close = sessions.close(stream);
+          const track = Effect.acquireRelease(
+            Effect.sync(() => active.add(close)),
+            () => Effect.sync(() => active.delete(close)),
           );
 
-          return Stream.fromPubSub(changes).pipe(
-            Stream.mapEffect(() =>
-              Effect.map(readSnapshot, (all) => ({
-                runner,
-                servers: all.map(
-                  (server) => new Mirrored({ server, resizes: here.get(server.providerId)?.resizes === true }),
-                ),
-              })),
-            ),
-            Stream.interruptWhen(Deferred.await(stopped)),
-          );
-        },
-        streamRead: ({ payload }) =>
-          holder.current?.sessions.read(payload.stream, payload.sequence) ?? Effect.fail(Disconnected.lost()),
-        streamWrite: ({ payload }) =>
-          holder.current?.sessions.write(payload.stream, payload.sequence, payload.bytes) ??
-          Effect.fail(Disconnected.lost()),
-        streamClose: ({ payload }) => holder.current?.sessions.close(payload.stream) ?? Effect.void,
-        streamOpen: ({ headers, payload: { stream, call } }) =>
-          Effect.gen(function* () {
-            if (holder.current === undefined) {
-              return yield* Disconnected.lost();
-            }
+          if (call._tag !== "Hear") {
+            const client = yield* machine(headers);
+            const output =
+              call._tag === "Run"
+                ? client.run({ ...call, stream }, AS_IT_COMES)
+                : call._tag === "Reach"
+                  ? client.reach({ ...call, stream }, AS_IT_COMES)
+                  : client.connect({ ...call, stream }, AS_IT_COMES);
+            return yield* sessions.start(stream, Effect.andThen(track, machineEndpoint(client, stream, output)));
+          }
 
-            const { servers, sessions } = holder.current;
-            const close = sessions.close(stream);
-            const track = Effect.acquireRelease(
-              Effect.sync(() => active.add(close)),
-              () => Effect.sync(() => active.delete(close)),
-            );
-
-            if (call._tag !== "Hear") {
-              const client = yield* machine(headers);
-              const output =
-                call._tag === "Run"
-                  ? client.run({ ...call, stream }, AS_IT_COMES)
-                  : call._tag === "Reach"
-                    ? client.reach({ ...call, stream }, AS_IT_COMES)
-                    : client.connect({ ...call, stream }, AS_IT_COMES);
-              return yield* sessions.start(stream, Effect.andThen(track, machineEndpoint(client, stream, output)));
-            }
-
-            return yield* sessions.start(stream, Effect.andThen(track, hearEndpoint(servers.hear, call)));
-          }),
-        create: ({ headers, payload }) => ask(headers, (client) => client.create(payload)),
-        wake: ({ headers, payload }) => ask(headers, (client) => client.wake(payload)),
-        sleep: ({ headers, payload }) => ask(headers, (client) => client.sleep(payload)),
-        resize: ({ headers, payload }) => ask(headers, (client) => client.resize(payload)),
-        destroy: ({ headers, payload }) => ask(headers, (client) => client.destroy(payload)),
-        list: ({ headers }) => ask(headers, (client) => client.list()),
-        vitals: ({ headers }) => ask(headers, (client) => client.vitals()),
-      });
-    }),
-    { concurrency: "unbounded", disableFatalDefects: true, maxIdleTime: Duration.infinity },
-  );
-});
+          return yield* sessions.start(stream, Effect.andThen(track, hearEndpoint(servers.hear, call)));
+        }),
+      create: ({ headers, payload }) => ask(headers, (client) => client.create(payload)),
+      wake: ({ headers, payload }) => ask(headers, (client) => client.wake(payload)),
+      sleep: ({ headers, payload }) => ask(headers, (client) => client.sleep(payload)),
+      resize: ({ headers, payload }) => ask(headers, (client) => client.resize(payload)),
+      destroy: ({ headers, payload }) => ask(headers, (client) => client.destroy(payload)),
+      list: ({ headers }) => ask(headers, (client) => client.list()),
+      vitals: ({ headers }) => ask(headers, (client) => client.vitals()),
+    });
+  });
+};
 
 export const routeServers = Effect.fn("routeServers")(function* (
   local: LocalServers,
@@ -258,35 +243,21 @@ export const routeServers = Effect.fn("routeServers")(function* (
   forget: (id: ProviderId) => Effect.Effect<void>,
 ) {
   const servers = Servers.of({ ...local, list: orDieAway(local.list) });
-  const cluster = yield* Effect.serviceOption(Sharding.Sharding);
-  const host = yield* ProgramHost;
-  if (Option.isNone(cluster) || host === undefined) {
+  const cluster = yield* Cluster.runner;
+  const host = yield* Cluster.ProgramHost;
+  if (!cluster || host === undefined) {
     return servers;
   }
 
   const random = yield* SecureRandom.SecureRandom;
   const runner = yield* random.uuidV4();
   const stopped = yield* Deferred.make<void>();
-  const present = Context.getOrUndefined(host.registrations, Registration);
-  const holder = present ?? Registration.of({ current: undefined });
-  if (present === undefined) {
-    yield* Scope.provide(register(cluster.value, holder), host.scope);
-    host.registrations = Context.add(host.registrations, Registration, holder);
-  }
-
   const sessions = yield* makeSessions;
-  yield* Effect.acquireRelease(
-    Effect.sync(() => {
-      holder.current = { sessions, servers, snapshot: local.list, here, runner, changes, stopped };
-    }),
-    () =>
-      Effect.sync(() => {
-        holder.current = undefined;
-        Deferred.doneUnsafe(stopped, Effect.void);
-      }),
-  );
+  yield* Effect.addFinalizer(() => Deferred.succeed(stopped, undefined));
+  const current: Local = { sessions, servers, snapshot: local.list, here, runner, changes, stopped };
+  yield* Cluster.bind(host, Registration, current, (holder) => cluster.register(Routes, handlers(holder)));
 
-  const route = (yield* cluster.value.makeClient(Routes))("servers");
+  const route = (yield* cluster.client(Routes))("servers");
 
   const open = Effect.fnUntraced(function* (call: typeof Open.Type, providerId?: ProviderId) {
     const stream = StreamId.make(yield* random.uuidV4());

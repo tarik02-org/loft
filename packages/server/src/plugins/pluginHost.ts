@@ -22,7 +22,8 @@ import { Setup } from "@loft/plugin/server/Setup";
 import { Keychain } from "@loft/plugin/server/Keychain";
 import { Passwords } from "@loft/plugin/server/Passwords";
 import type { KeychainUses } from "@loft/plugin/server/Keychain";
-import { ProgramHost, RelayBudget } from "@loft/plugin/server/Programs";
+import { makeProgramHost, ProgramHost } from "@loft/plugin/server/Cluster";
+import { RelayBudget } from "@loft/plugin/server/Programs";
 import { ProjectFiles } from "@loft/plugin/server/ProjectFiles";
 import { Projects as ProjectsOfPlugins } from "@loft/plugin/server/Projects";
 import type { ServerPlugin } from "@loft/plugin/server/ServerPlugin";
@@ -111,7 +112,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
   const services = Context.make(SqlClient.SqlClient, sql).pipe(
     Context.addOrOmit(Sharding.Sharding, yield* Effect.serviceOption(Sharding.Sharding)),
     Context.add(RelayBudget, yield* RelayBudget),
-    Context.add(ProgramHost, { scope: yield* Effect.scope, registrations: Context.empty() }),
+    Context.add(ProgramHost, yield* makeProgramHost),
     Context.add(HttpClient.HttpClient, yield* HttpClient.HttpClient),
     Context.add(SecureRandom.SecureRandom, yield* SecureRandom.SecureRandom),
     Context.add(Signature.Signature, yield* Signature.Signature),

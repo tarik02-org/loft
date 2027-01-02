@@ -7,7 +7,6 @@ import {
   PersistenceError,
   RunnerUnavailable,
 } from "effect/cluster/ClusterError";
-import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -18,6 +17,7 @@ import * as Stream from "effect/Stream";
 import { Opening } from "../Opening.ts";
 import type { SetupFailed } from "./Setup.ts";
 
+export { ProgramHost } from "./Cluster.ts";
 export { RelayBudget, makeRelayBudget, makeRelayQueue, relayFrameBytes } from "./relayBudget.ts";
 export { makeRelaySessions, makeSequence } from "./relaySessions.ts";
 
@@ -74,15 +74,6 @@ export class Programs extends Opening<
     ) => Effect.Effect<{ readonly file: string; readonly sha256: string; readonly signature: string } | undefined>;
   }
 >()("@loft/plugin/server/Programs") {}
-
-/** Entity registrations last for the lifetime of the runner, even if a plugin is turned off and on. */
-export const ProgramHost = Context.Reference<
-  | {
-      readonly scope: Scope.Scope;
-      registrations: Context.Context<never>;
-    }
-  | undefined
->("@loft/plugin/server/ProgramHost", { defaultValue: () => undefined });
 
 /** Failures of the route, not of the program at its other end. */
 export const runnerFailures = [
