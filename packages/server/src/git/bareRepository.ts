@@ -42,10 +42,10 @@ const decoder = new TextDecoder();
 type ProcessError = Stream.Error<ChildProcessSpawner.ChildProcessHandle["stdout"]>;
 
 /** Opens repositories that nothing of this server gets into, and that nothing gets out of but what is read. */
-export const makeBareRepositories = Effect.gen(function* () {
+export const makeBareRepositories = Effect.fn("makeBareRepositories")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const signIn = yield* makeGitSignIn;
+  const signIn = yield* makeGitSignIn();
   const passedOn = Object.fromEntries(
     (yield* Effect.forEach(PASSED_ON, (name) =>
       Effect.map(Config.option(Config.String(name)), (value) =>
@@ -135,4 +135,4 @@ export const makeBareRepositories = Effect.gen(function* () {
     return { git, output };
   });
 });
-export type BareRepository = Effect.Success<ReturnType<Effect.Success<typeof makeBareRepositories>>>;
+export type BareRepository = Effect.Success<ReturnType<Effect.Success<ReturnType<typeof makeBareRepositories>>>>;

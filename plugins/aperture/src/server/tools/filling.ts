@@ -10,11 +10,11 @@ import { Filled, Filling } from "../Filling.ts";
 import { Chosen, failing, linkBrowser, makeKit, WHY } from "./kit.ts";
 
 /** Has a login of the person put into a page. All else there the agent does itself. */
-export const makeFillLogin = Effect.gen(function* () {
+export const makeFillLogin = Effect.fn("makeFillLogin")(function* () {
   const browsers = yield* Browsers;
   const http = yield* HttpClient.HttpClient;
   const filling = yield* Filling;
-  const { chosen, working } = yield* makeKit;
+  const { chosen, working } = yield* makeKit();
 
   return PluginTool.make({
     name: "fill_login",

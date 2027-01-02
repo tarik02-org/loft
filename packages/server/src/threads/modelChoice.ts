@@ -16,7 +16,7 @@ import { Projects } from "../projects/Projects.ts";
 import type { AskedWork } from "./Threads.ts";
 
 /** With which model a thread may work, and with which one it does where nobody says so. */
-export const makeModelChoice = Effect.gen(function* () {
+export const makeModelChoice = Effect.fn("makeModelChoice")(function* () {
   const projects = yield* Projects;
   const engines = yield* Engines;
   const profiles = yield* Profiles;

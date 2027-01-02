@@ -64,7 +64,7 @@ export const ntfyPlugin = ServerPlugin.make({
   description: "Sends notifications through ntfy.sh or your own ntfy server.",
   tables: { migrations, topics },
   layer: Layer.mergeAll(
-    NotificationChannels.addMade(makeChannel),
+    NotificationChannels.addMade(makeChannel()),
     uses,
     Layer.provide(answers(NtfyRpcs), handlers),
   ).pipe(Layer.provide(TopicStoreLive)),

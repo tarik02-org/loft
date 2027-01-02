@@ -16,16 +16,20 @@ import type { Craft, Sight } from "../Craft.ts";
 import { CraftRpcs, SENT_AGAIN } from "../CraftRpcs.ts";
 import { PLUGIN, TOPICS } from "../topics.ts";
 
-export const makeCrafts = Effect.map(clientOf(CraftRpcs, SENT_AGAIN), (client) => ({
-  client,
-  /** The versions that somebody went to, by the names of the files. All others are followed. */
-  chosen: createStore<ReadonlyMap<string, number>>(() => new Map()),
-  /** The pages that tabs show now, by the names of the files. */
-  shown: createStore<ReadonlyMap<string, string>>(() => new Map()),
-}));
+export const makeCrafts = Effect.fn("makeCrafts")(function* () {
+  const client = yield* clientOf(CraftRpcs, SENT_AGAIN);
+
+  return {
+    client,
+    /** The versions that somebody went to, by the names of the files. All others are followed. */
+    chosen: createStore<ReadonlyMap<string, number>>(() => new Map()),
+    /** The pages that tabs show now, by the names of the files. */
+    shown: createStore<ReadonlyMap<string, string>>(() => new Map()),
+  };
+});
 
 /** What the plugin knows here, for whatever draws it. */
-export class Client extends Context.Service<Client, Effect.Success<typeof makeCrafts>>()("crafts/Client") {}
+export class Client extends Context.Service<Client, Effect.Success<ReturnType<typeof makeCrafts>>>()("crafts/Client") {}
 export const { within, useShared } = makePluginContext<Client["Service"]>();
 
 /** Those of a project, the one that was shown last first; nothing until they are known. */

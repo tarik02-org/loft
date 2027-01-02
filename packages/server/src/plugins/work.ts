@@ -49,7 +49,7 @@ export const makePluginWork = Effect.fn("makePluginWork")(function* (asked: Aske
   const inbox = yield* ThreadInbox;
   const projects = yield* Projects;
   const threads = yield* Threads;
-  const usualModel = yield* makeUsualModel;
+  const usualModel = yield* makeUsualModel();
 
   /** Only what is hard counts: that the level of a project asks first is about what its agents do there. */
   const asksForReports = Effect.fn("Work.asksForReports")(function* (id: ProjectId) {

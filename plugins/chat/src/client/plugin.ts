@@ -11,5 +11,5 @@ export const chatClient = ClientPlugin.make({
   id: CHAT,
   name: "Chat",
   description: "Talk to agents from chats such as Slack.",
-  layer: Layer.mergeAll(Layer.effect(Client, makeChat), Calls.add(CALLS)),
+  layer: Layer.mergeAll(Layer.effect(Client, makeChat()), Calls.add(CALLS)),
 });

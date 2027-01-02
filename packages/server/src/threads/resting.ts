@@ -20,15 +20,15 @@ import { makePosting } from "./posting.ts";
 import type { Threads } from "./Threads.ts";
 
 /** How an agent comes to rest, and goes on with what it had. */
-export const makeResting = Effect.gen(function* () {
+export const makeResting = Effect.fn("makeResting")(function* () {
   const store = yield* ThreadStore;
   const inbox = yield* ThreadInbox;
   const marks = yield* MarkStore;
   const history = yield* History;
-  const transaction = flow(yield* makeAtomically, orDieAway);
-  const { meta, turn } = yield* makeOneThread;
-  const { checkThread } = yield* makeModelChoice;
-  const { post } = yield* makePosting;
+  const transaction = flow(yield* makeAtomically(), orDieAway);
+  const { meta, turn } = yield* makeOneThread();
+  const { checkThread } = yield* makeModelChoice();
+  const { post } = yield* makePosting();
   const projects = yield* Projects;
 
   const lift = Effect.fnUntraced(function* (id: Thread.ThreadId, asker: TokenId, isLifted: boolean) {

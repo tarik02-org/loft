@@ -74,36 +74,40 @@ export const makeTaskScheduler = Effect.fn("makeTaskScheduler")(function* (place
   const query = ChildProcess.make(schtasks, ["/Query", "/TN", name], options);
   const isThere = spawner.spawn(query).pipe(checked("schtasks", query), Effect.isSuccess);
   const unwritten = unchanged(file);
-  return ServiceManager.of({
-    put: Effect.gen(function* () {
-      const before = yield* Effect.option(fs.readFileString(file, "utf-16le"));
-      const text = taskOf(user, place);
-      if (Option.isSome(before) && before.value.replace(/^\ufeff/, "") === text && (yield* isThere)) {
-        return false;
-      }
-      yield* fs.writeFile(file, utf16(text));
-      return true;
-    }).pipe(unwritten),
-    start: Effect.gen(function* () {
-      const create = ChildProcess.make(schtasks, ["/Create", "/F", "/TN", name, "/XML", file], options);
-      yield* spawner.spawn(create).pipe(checked("schtasks", create));
-      const start = ChildProcess.make(schtasks, ["/Run", "/TN", name], options);
-      yield* spawner.spawn(start).pipe(checked("schtasks", start));
-    }),
-    // It ends the task alone, and not the program that this has started: that is told by the launcher's own way.
-    halt: Effect.gen(function* () {
-      if (yield* isThere) {
-        const disable = ChildProcess.make(schtasks, ["/Change", "/TN", name, "/DISABLE"], options);
-        yield* spawner.spawn(disable).pipe(checked("schtasks", disable));
-      }
+
+  const put = Effect.gen(function* () {
+    const before = yield* Effect.option(fs.readFileString(file, "utf-16le"));
+    const text = taskOf(user, place);
+    if (Option.isSome(before) && before.value.replace(/^\ufeff/, "") === text && (yield* isThere)) {
       return false;
-    }),
-    remove: Effect.gen(function* () {
-      if (yield* isThere) {
-        const remove = ChildProcess.make(schtasks, ["/Delete", "/F", "/TN", name], options);
-        yield* spawner.spawn(remove).pipe(checked("schtasks", remove));
-      }
-      yield* fs.remove(file, { force: true });
-    }).pipe(unwritten),
+    }
+    yield* fs.writeFile(file, utf16(text));
+    return true;
+  }).pipe(unwritten);
+
+  const startInManager = Effect.gen(function* () {
+    const create = ChildProcess.make(schtasks, ["/Create", "/F", "/TN", name, "/XML", file], options);
+    yield* spawner.spawn(create).pipe(checked("schtasks", create));
+    const start = ChildProcess.make(schtasks, ["/Run", "/TN", name], options);
+    yield* spawner.spawn(start).pipe(checked("schtasks", start));
   });
+
+  // It ends the task alone, and not the program that this has started: that is told by the launcher's own way.
+  const halt = Effect.gen(function* () {
+    if (yield* isThere) {
+      const disable = ChildProcess.make(schtasks, ["/Change", "/TN", name, "/DISABLE"], options);
+      yield* spawner.spawn(disable).pipe(checked("schtasks", disable));
+    }
+    return false;
+  });
+
+  const removeInManager = Effect.gen(function* () {
+    if (yield* isThere) {
+      const remove = ChildProcess.make(schtasks, ["/Delete", "/F", "/TN", name], options);
+      yield* spawner.spawn(remove).pipe(checked("schtasks", remove));
+    }
+    yield* fs.remove(file, { force: true });
+  }).pipe(unwritten);
+
+  return ServiceManager.of({ put, start: startInManager, halt, remove: removeInManager });
 });

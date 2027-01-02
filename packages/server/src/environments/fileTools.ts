@@ -46,9 +46,9 @@ const decodeEdit = Schema.decodeUnknownEffect(inputOf("edit", Edit), STRICT);
 type Input = typeof Read.Type | typeof Write.Type | typeof Edit.Type;
 
 /** Makes images fit: without it `read` refuses those that are larger than models take, as photos and screenshots are. */
-export const makeImages = Effect.promise(() => createNodePiImages());
+export const makeImages = Effect.fn("makeImages")(() => Effect.promise(() => createNodePiImages()));
 
-export type Images = Effect.Success<typeof makeImages>;
+export type Images = Effect.Success<ReturnType<typeof makeImages>>;
 
 /** The image as it is, or made to fit if it is larger than models take. Nothing for one that cannot be made to. */
 export const fitted = (images: Images, image: Image): Effect.Effect<ReadonlyArray<Image>> =>

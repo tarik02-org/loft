@@ -64,11 +64,11 @@ export class Management extends Context.Service<
   }
 >()("cpa/Management") {}
 
-export const makeManagement = Effect.gen(function* () {
+export const makeManagement = Effect.fn("makeManagement")(function* () {
   const http = yield* HttpClient.HttpClient;
   const keychain = yield* Keychain;
   const { providers } = yield* Models;
-  const limitsNow = yield* makeAskingPlans;
+  const limitsNow = yield* makeAskingPlans();
 
   const askAt = Effect.fnUntraced(function* (
     url: string,
@@ -102,37 +102,41 @@ export const makeManagement = Effect.gen(function* () {
     });
   });
 
-  return Management.of({
-    limits: Effect.fn("cpa.limits")(function* ({ provider, credential }, starts, before) {
-      const found = (yield* providers).find(({ name }) => name === provider);
-      const [first] = found?.models ?? [];
-      if (found === undefined || first === undefined) {
-        return yield* away("This provider is turned off, or offers no models");
+  const limits = Effect.fn("cpa.limits")(function* (
+    { provider, credential }: ManagementKey,
+    starts: boolean,
+    before: KnownBefore,
+  ) {
+    const found = (yield* providers).find(({ name }) => name === provider);
+    const [first] = found?.models ?? [];
+    if (found === undefined || first === undefined) {
+      return yield* away("This provider is turned off, or offers no models");
+    }
+    const { token } = yield* Effect.catchTag(keychain.read(credential), "CredentialMissing", ({ detail }) =>
+      away(detail),
+    );
+    const root = rootOf(first.baseUrl);
+    for (const way of WAYS) {
+      const accounts = yield* askAt(`${root}${way.accounts}`, token);
+      if (accounts !== undefined) {
+        const at = { provider, url: `${root}${way.pass}`, token };
+        const all = yield* Effect.forEach(
+          plansOf(accounts, found.models),
+          (plan) => limitsNow(plan, at, starts, before),
+          {
+            concurrency: "unbounded",
+          },
+        );
+        return newestOfEach(all.flat());
       }
-      const { token } = yield* Effect.catchTag(keychain.read(credential), "CredentialMissing", ({ detail }) =>
-        away(detail),
-      );
-      const root = rootOf(first.baseUrl);
-      for (const way of WAYS) {
-        const accounts = yield* askAt(`${root}${way.accounts}`, token);
-        if (accounts !== undefined) {
-          const at = { provider, url: `${root}${way.pass}`, token };
-          const all = yield* Effect.forEach(
-            plansOf(accounts, found.models),
-            (plan) => limitsNow(plan, at, starts, before),
-            {
-              concurrency: "unbounded",
-            },
-          );
-          return newestOfEach(all.flat());
-        }
-      }
-      return yield* away(NOT_THERE);
-    }, Effect.scoped),
-  });
+    }
+    return yield* away(NOT_THERE);
+  }, Effect.scoped);
+
+  return Management.of({ limits });
 });
 
-export const ManagementLive = Layer.effect(Management, makeManagement);
+export const ManagementLive = Layer.effect(Management, makeManagement());
 
 /** Those whose key was refused, by the credential: nobody tries that again until somebody says another one. */
 export type Refusals = Map<string, CredentialRef>;

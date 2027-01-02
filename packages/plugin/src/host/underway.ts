@@ -23,7 +23,7 @@ interface Call {
 }
 
 /** Counts what plugins are asked to do, so that none is stopped in the middle of it. */
-export const makeUnderway = Effect.gen(function* () {
+export const makeUnderway = Effect.fn("makeUnderway")(function* () {
   const calls = yield* SubscriptionRef.make<ReadonlyArray<Call>>([]);
   const awaited = yield* SubscriptionRef.make<ReadonlyMap<PluginId, ReadonlyArray<string>>>(new Map());
   const lives = new Map<PluginId, Life>();
@@ -98,4 +98,4 @@ export const makeUnderway = Effect.gen(function* () {
     }),
   };
 });
-export type Underway = Effect.Success<typeof makeUnderway>;
+export type Underway = Effect.Success<ReturnType<typeof makeUnderway>>;

@@ -2,6 +2,8 @@ import type { Environment, EnvironmentId } from "@loft/domain/Environment";
 import { NotFound } from "@loft/domain/error";
 import type * as Domain from "@loft/domain/Repository";
 import { RepositoryProblem } from "@loft/domain/Repository";
+import type { ProjectId } from "@loft/domain/Project";
+import type { RepositoryId } from "@loft/domain/Repository";
 import { SAFE_GIT } from "@loft/plugin/server/Checkouts";
 import * as Cache from "effect/Cache";
 import * as Clock from "effect/Clock";
@@ -20,7 +22,7 @@ import { CheckoutStoreLive } from "./CheckoutStoreLive.ts";
 import { withoutPassword } from "./remotes.ts";
 import { headIn } from "./head.ts";
 import { Repositories } from "./Repositories.ts";
-import type { Head } from "./Repositories.ts";
+import type { Head, CheckoutThere } from "./Repositories.ts";
 
 /** A repository of any size answers in this time, or somebody has to look themselves. */
 const PATIENCE = Duration.seconds(20);
@@ -99,7 +101,9 @@ export const makeRepositories = Effect.fn("makeRepositories")(function* () {
     },
   );
 
-  const around = (environment: Environment, path: string) => Cache.get(known, { id: environment.id, path });
+  const around = Effect.fn("Repositories.around")((environment: Environment, path: string) =>
+    Cache.get(known, { id: environment.id, path }),
+  );
 
   const lastHeads = new Map<string, Head>();
   const heads = yield* Cache.makeWith(
@@ -137,34 +141,59 @@ export const makeRepositories = Effect.fn("makeRepositories")(function* () {
     return { environment, path: repository.path };
   });
 
+  const look = Effect.fn("Repositories.look")(lookAt);
+  const checkoutsInRepositories = Effect.fnUntraced(function* (id: ProjectId) {
+    return yield* ask(checkouts.ofProject(id));
+  });
+  const at = Effect.fnUntraced(function* (ids: ReadonlyArray<EnvironmentId>) {
+    return yield* ask(checkouts.at(ids));
+  });
+  const remotes = Effect.fnUntraced(function* (within?: ReadonlyArray<ProjectId>) {
+    return yield* ask(checkouts.remotes(within));
+  });
+
+  const branch = Effect.fn("Repositories.branch")(function* ({
+    environmentId,
+    path,
+  }: Pick<CheckoutThere, "environmentId" | "path">) {
+    const environment = yield* catalog.environment(environmentId);
+    const { text } = yield* git({ environment, path }, ["symbolic-ref", "--quiet", "--short", "HEAD"], [0, 1]);
+    return text.trim() || null;
+  });
+
+  const head = Effect.fn("Repositories.head")(
+    ({ environmentId, path }: Pick<CheckoutThere, "environmentId" | "path">) =>
+      Cache.get(heads, { id: environmentId, path }),
+  );
+
+  const run: Repositories["Service"]["run"] = Effect.fn("Repositories.run")(function* (id, argv, options) {
+    return yield* print(yield* placeOf(id), argv, options);
+  });
+
+  const ignored = Effect.fn("Repositories.ignored")(function* (id: RepositoryId, paths: ReadonlyArray<string>) {
+    const place = yield* placeOf(id);
+    if (paths.length === 0) {
+      return new Set<string>();
+    }
+    // It knows no literal paths, but takes only what a path begins with for more than its name.
+    const { text } = yield* git(place, ["--no-literal-pathspecs", "check-ignore", "-z", "--stdin"], [0, 1, 128], {
+      input: paths.map((path) => `./${path}\0`).join(""),
+    });
+    return new Set(text.split("\0").map((path) => path.replace(/^\.\//, "")));
+  });
+
   return Repositories.of({
     around,
-    look: Effect.fn("Repositories.look")(lookAt),
-    checkouts: (id) => ask(checkouts.ofProject(id)),
-    at: (ids) => ask(checkouts.at(ids)),
-    remotes: (within) => ask(checkouts.remotes(within)),
-    branch: Effect.fn("Repositories.branch")(function* ({ environmentId, path }) {
-      const environment = yield* catalog.environment(environmentId);
-      const { text } = yield* git({ environment, path }, ["symbolic-ref", "--quiet", "--short", "HEAD"], [0, 1]);
-      return text.trim() || null;
-    }),
-    head: ({ environmentId, path }) => Cache.get(heads, { id: environmentId, path }),
+    look,
+    checkouts: checkoutsInRepositories,
+    at,
+    remotes,
+    branch,
+    head,
     notice,
     noticed,
-    run: Effect.fn("Repositories.run")(function* (id, argv, options) {
-      return yield* print(yield* placeOf(id), argv, options);
-    }),
-    ignored: Effect.fn("Repositories.ignored")(function* (id, paths) {
-      const place = yield* placeOf(id);
-      if (paths.length === 0) {
-        return new Set<string>();
-      }
-      // It knows no literal paths, but takes only what a path begins with for more than its name.
-      const { text } = yield* git(place, ["--no-literal-pathspecs", "check-ignore", "-z", "--stdin"], [0, 1, 128], {
-        input: paths.map((path) => `./${path}\0`).join(""),
-      });
-      return new Set(text.split("\0").map((path) => path.replace(/^\.\//, "")));
-    }),
+    run,
+    ignored,
   });
 });
 

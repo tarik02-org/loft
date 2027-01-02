@@ -40,7 +40,7 @@ export const makeRoomTold = Effect.fn("makeRoomTold")(function* () {
   const providers = yield* EnvironmentProviders;
   const notifications = yield* Notifications;
   const { topics } = yield* Changes;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   const choiceNow = Effect.gen(function* () {
     return everywhere(yield* catalog.defaults).notifications;
@@ -101,14 +101,14 @@ export const makeRoomTold = Effect.fn("makeRoomTold")(function* () {
     afterBroken: LOOK_AGAIN,
   }).pipe(Effect.forkScoped);
 
-  return RoomTold.of({
-    told: Effect.gen(function* () {
-      const all = yield* Effect.forEach(yield* ask(store.rooms), (room) =>
-        room.until !== null || room.toldAt === null ? Effect.undefined : newsOf(room, room.toldAt),
-      );
-      return all.filter((one) => one !== undefined);
-    }),
+  const told = Effect.gen(function* () {
+    const all = yield* Effect.forEach(yield* ask(store.rooms), (room) =>
+      room.until !== null || room.toldAt === null ? Effect.undefined : newsOf(room, room.toldAt),
+    );
+    return all.filter((one) => one !== undefined);
   });
+
+  return RoomTold.of({ told });
 });
 
 export const RoomToldLive = Layer.effect(RoomTold, makeRoomTold()).pipe(Layer.provide(MachineStoreLive));

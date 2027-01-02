@@ -51,7 +51,7 @@ const mapAt = (address: string) =>
  * Finds components in the code that they were built from. A built page has short names and no places. But a function
  * tells its text, and that is found in the files of the page, whose maps lie beside them. No component is called for that.
  */
-export const makePlaces = Effect.gen(function* () {
+export const makePlaces = Effect.fn("makePlaces")(function* () {
   const files = yield* Effect.forEach(scripts(), (address) =>
     Effect.all({
       // One that did not come has nothing of what is looked for. The others may.
@@ -102,4 +102,4 @@ export const makePlaces = Effect.gen(function* () {
       ),
   };
 });
-export type Places = Effect.Success<typeof makePlaces>;
+export type Places = Effect.Success<ReturnType<typeof makePlaces>>;

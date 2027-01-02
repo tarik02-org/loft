@@ -30,7 +30,7 @@ const accepted = <A, E>(effect: Effect.Effect<A, E>) =>
 /** Has a channel that a service calls by another ID go on as the one that it was. */
 export const makeRenaming = Effect.fn("makeRenaming")(function* ({ groups, stir }: RenamingOptions) {
   const store = yield* ChatStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   /**
    * Where the thread goes on that the new ID has by now: below the last message that came to it, or, if another one is

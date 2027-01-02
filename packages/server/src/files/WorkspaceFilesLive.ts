@@ -30,7 +30,7 @@ const FILE_MODE = 0o644;
 
 export const makeWorkspaceFiles = Effect.fn("makeWorkspaceFiles")(function* () {
   const files = yield* WorkspaceFileStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const random = yield* SecureRandom.SecureRandom;
   const attachments = yield* Attachments;
   const cipher = yield* makeFileCipher();
@@ -134,129 +134,147 @@ export const makeWorkspaceFiles = Effect.fn("makeWorkspaceFiles")(function* () {
     return opened;
   });
 
+  const allInFiles = Effect.fn("WorkspaceFiles.all")(all);
+  const stat: WorkspaceFiles["Service"]["stat"] = Effect.fn("WorkspaceFiles.stat")(
+    (id, path, { follow } = { follow: true }) => existing(id, path, follow),
+  );
+
+  const list: WorkspaceFiles["Service"]["list"] = Effect.fn("WorkspaceFiles.list")(function* (id, path) {
+    const folder = yield* existing(id, path, true);
+    return folder.kind === "directory" ? yield* childrenOf(id, folder.path) : yield* problem("ENOTDIR", path);
+  });
+
+  const read: WorkspaceFiles["Service"]["read"] = Effect.fn("WorkspaceFiles.read")(function* (id, path) {
+    const file = yield* open(id, path);
+    return file.size > MAX_READ_SIZE
+      ? yield* problem("EFBIG", path)
+      : yield* Stream.mkUint8Array(ByteSource.content(file));
+  });
+
+  const write: WorkspaceFiles["Service"]["write"] = Effect.fn("WorkspaceFiles.write")(
+    function* (id, asked, bytes, { how = "replace", mode }: WriteOptions = {}) {
+      const { path, entry } = yield* resolve(id, asked, how !== "create");
+      yield* writable(path, asked);
+      if (entry !== undefined && (how === "create" || entry.kind !== "file")) {
+        return yield* problem(how === "create" ? "EEXIST" : "EISDIR", asked);
+      }
+      const before = how === "append" && entry !== undefined ? yield* contentOf(id, path) : new Uint8Array();
+      if (before.length + bytes.length > MAX_FILE_SIZE) {
+        return yield* problem("EFBIG", asked);
+      }
+      return yield* put(id, path, {
+        kind: "file",
+        mode: mode ?? entry?.mode ?? FILE_MODE,
+        bytes: Bytes.concat([before, bytes]),
+      });
+    },
+    (effect, id) => changing(id)(effect),
+  );
+
+  const makeFolderInFiles: WorkspaceFiles["Service"]["makeFolder"] = Effect.fn("WorkspaceFiles.makeFolder")(
+    (id, path, options) => changing(id)(makeFolder(id, path, options)),
+  );
+
+  const remove: WorkspaceFiles["Service"]["remove"] = Effect.fn("WorkspaceFiles.remove")(
+    function* (id, asked, { recursive, force }) {
+      const { path, entry } = yield* resolve(id, asked, false);
+      if (entry === undefined) {
+        return force ? undefined : yield* problem("ENOENT", asked);
+      }
+      yield* writable(path, asked);
+      const children = entry.kind === "directory" ? yield* childrenOf(id, path) : [];
+      if (children.length > 0 && !recursive) {
+        return yield* problem("ENOTEMPTY", asked);
+      }
+      // Those that are always there are only emptied.
+      yield* ask(path === "/" ? files.removeAll(id) : files.remove(id, path));
+      return undefined;
+    },
+    (effect, id) => changing(id)(effect),
+    (effect, _id, _path, { force }) =>
+      force ? Effect.catchReason(effect, "FileProblem", "ENOENT", () => Effect.void) : effect,
+  );
+
+  const move: WorkspaceFiles["Service"]["move"] = Effect.fn("WorkspaceFiles.move")(
+    function* (id, from, to) {
+      const source = yield* resolve(id, from, false);
+      const destination = yield* resolve(id, to, false);
+      if (source.entry === undefined) {
+        return yield* problem("ENOENT", from);
+      }
+      yield* writable(source.path, from);
+      yield* writable(destination.path, to);
+      if (source.path === destination.path) {
+        return undefined;
+      }
+      if (ROOTS.has(source.path) || ROOTS.has(destination.path) || PosixPath.isWithin(destination.path, source.path)) {
+        return yield* problem("EINVAL", from);
+      }
+      const isFolder = source.entry.kind === "directory";
+      if (destination.entry !== undefined) {
+        if ((destination.entry.kind === "directory") !== isFolder) {
+          return yield* problem(isFolder ? "ENOTDIR" : "EISDIR", to);
+        }
+        if (isFolder && (yield* childrenOf(id, destination.path)).length > 0) {
+          return yield* problem("ENOTEMPTY", to);
+        }
+        yield* ask(files.remove(id, destination.path));
+      }
+      const moved = yield* ask(files.from(id, source.path));
+      for (const row of moved) {
+        const path = `${destination.path}${row.path.slice(source.path.length)}`;
+        yield* writable(path, to);
+        yield* ask(files.move(row.id, path));
+      }
+      return undefined;
+    },
+    (effect, id) => changing(id)(effect),
+  );
+
+  const copyAll: WorkspaceFiles["Service"]["copyAll"] = Effect.fn("WorkspaceFiles.copyAll")((from, to) =>
+    Effect.gen(function* () {
+      for (const { path, kind, mode, size, target, modifiedAt } of yield* ask(files.of(from))) {
+        const id = yield* random.uuidV4();
+        const content = kind === "file" ? yield* cipher.seal(to, id, yield* Effect.orDie(contentOf(from, path))) : null;
+        yield* ask(files.put(to, { id, path, kind, mode, size, content, target }));
+        yield* ask(files.change(to, path, { modifiedAt }));
+      }
+    }).pipe(changing(from)),
+  );
+
+  const link: WorkspaceFiles["Service"]["link"] = Effect.fn("WorkspaceFiles.link")(
+    function* (id, target, asked) {
+      const { path, entry } = yield* resolve(id, asked, false);
+      yield* writable(path, asked);
+      return entry === undefined
+        ? yield* put(id, path, { kind: "symlink", mode: 0o777, target })
+        : yield* problem("EEXIST", asked);
+    },
+    (effect, id) => changing(id)(effect),
+  );
+
+  const change: WorkspaceFiles["Service"]["change"] = Effect.fn("WorkspaceFiles.change")(
+    function* (id, asked, to) {
+      const { path } = yield* existing(id, asked, true);
+      yield* writable(path, asked);
+      yield* ask(files.change(id, path, to));
+    },
+    (effect, id) => changing(id)(effect),
+  );
+
   return WorkspaceFiles.of({
-    all: Effect.fn("WorkspaceFiles.all")(all),
-    stat: Effect.fn("WorkspaceFiles.stat")((id, path, { follow } = { follow: true }) => existing(id, path, follow)),
-    list: Effect.fn("WorkspaceFiles.list")(function* (id, path) {
-      const folder = yield* existing(id, path, true);
-      return folder.kind === "directory" ? yield* childrenOf(id, folder.path) : yield* problem("ENOTDIR", path);
-    }),
+    all: allInFiles,
+    stat,
+    list,
     open,
-    read: Effect.fn("WorkspaceFiles.read")(function* (id, path) {
-      const file = yield* open(id, path);
-      return file.size > MAX_READ_SIZE
-        ? yield* problem("EFBIG", path)
-        : yield* Stream.mkUint8Array(ByteSource.content(file));
-    }),
-    write: Effect.fn("WorkspaceFiles.write")(
-      function* (id, asked, bytes, { how = "replace", mode }: WriteOptions = {}) {
-        const { path, entry } = yield* resolve(id, asked, how !== "create");
-        yield* writable(path, asked);
-        if (entry !== undefined && (how === "create" || entry.kind !== "file")) {
-          return yield* problem(how === "create" ? "EEXIST" : "EISDIR", asked);
-        }
-        const before = how === "append" && entry !== undefined ? yield* contentOf(id, path) : new Uint8Array();
-        if (before.length + bytes.length > MAX_FILE_SIZE) {
-          return yield* problem("EFBIG", asked);
-        }
-        return yield* put(id, path, {
-          kind: "file",
-          mode: mode ?? entry?.mode ?? FILE_MODE,
-          bytes: Bytes.concat([before, bytes]),
-        });
-      },
-      (effect, id) => changing(id)(effect),
-    ),
-    makeFolder: Effect.fn("WorkspaceFiles.makeFolder")((id, path, options) =>
-      changing(id)(makeFolder(id, path, options)),
-    ),
-    remove: Effect.fn("WorkspaceFiles.remove")(
-      function* (id, asked, { recursive, force }) {
-        const { path, entry } = yield* resolve(id, asked, false);
-        if (entry === undefined) {
-          return force ? undefined : yield* problem("ENOENT", asked);
-        }
-        yield* writable(path, asked);
-        const children = entry.kind === "directory" ? yield* childrenOf(id, path) : [];
-        if (children.length > 0 && !recursive) {
-          return yield* problem("ENOTEMPTY", asked);
-        }
-        // Those that are always there are only emptied.
-        yield* ask(path === "/" ? files.removeAll(id) : files.remove(id, path));
-        return undefined;
-      },
-      (effect, id) => changing(id)(effect),
-      (effect, _id, _path, { force }) =>
-        force ? Effect.catchReason(effect, "FileProblem", "ENOENT", () => Effect.void) : effect,
-    ),
-    move: Effect.fn("WorkspaceFiles.move")(
-      function* (id, from, to) {
-        const source = yield* resolve(id, from, false);
-        const destination = yield* resolve(id, to, false);
-        if (source.entry === undefined) {
-          return yield* problem("ENOENT", from);
-        }
-        yield* writable(source.path, from);
-        yield* writable(destination.path, to);
-        if (source.path === destination.path) {
-          return undefined;
-        }
-        if (
-          ROOTS.has(source.path) ||
-          ROOTS.has(destination.path) ||
-          PosixPath.isWithin(destination.path, source.path)
-        ) {
-          return yield* problem("EINVAL", from);
-        }
-        const isFolder = source.entry.kind === "directory";
-        if (destination.entry !== undefined) {
-          if ((destination.entry.kind === "directory") !== isFolder) {
-            return yield* problem(isFolder ? "ENOTDIR" : "EISDIR", to);
-          }
-          if (isFolder && (yield* childrenOf(id, destination.path)).length > 0) {
-            return yield* problem("ENOTEMPTY", to);
-          }
-          yield* ask(files.remove(id, destination.path));
-        }
-        const moved = yield* ask(files.from(id, source.path));
-        for (const row of moved) {
-          const path = `${destination.path}${row.path.slice(source.path.length)}`;
-          yield* writable(path, to);
-          yield* ask(files.move(row.id, path));
-        }
-        return undefined;
-      },
-      (effect, id) => changing(id)(effect),
-    ),
-    copyAll: Effect.fn("WorkspaceFiles.copyAll")((from, to) =>
-      Effect.gen(function* () {
-        for (const { path, kind, mode, size, target, modifiedAt } of yield* ask(files.of(from))) {
-          const id = yield* random.uuidV4();
-          const content =
-            kind === "file" ? yield* cipher.seal(to, id, yield* Effect.orDie(contentOf(from, path))) : null;
-          yield* ask(files.put(to, { id, path, kind, mode, size, content, target }));
-          yield* ask(files.change(to, path, { modifiedAt }));
-        }
-      }).pipe(changing(from)),
-    ),
-    link: Effect.fn("WorkspaceFiles.link")(
-      function* (id, target, asked) {
-        const { path, entry } = yield* resolve(id, asked, false);
-        yield* writable(path, asked);
-        return entry === undefined
-          ? yield* put(id, path, { kind: "symlink", mode: 0o777, target })
-          : yield* problem("EEXIST", asked);
-      },
-      (effect, id) => changing(id)(effect),
-    ),
-    change: Effect.fn("WorkspaceFiles.change")(
-      function* (id, asked, to) {
-        const { path } = yield* existing(id, asked, true);
-        yield* writable(path, asked);
-        yield* ask(files.change(id, path, to));
-      },
-      (effect, id) => changing(id)(effect),
-    ),
+    read,
+    write,
+    makeFolder: makeFolderInFiles,
+    remove,
+    move,
+    copyAll,
+    link,
+    change,
   });
 });
 

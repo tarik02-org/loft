@@ -29,11 +29,11 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
   const ceilings = yield* Ceilings;
   const profiles = yield* Profiles;
   const readable = yield* makeReadable(projectId);
-  const search = yield* makeFamilySearch;
-  const starting = yield* makeStarting;
+  const search = yield* makeFamilySearch();
+  const starting = yield* makeStarting();
   const threads = yield* Threads;
   const threadStore = yield* ThreadStore;
-  const { choiceBy, choiceForChild } = yield* makeModelChoice;
+  const { choiceBy, choiceForChild } = yield* makeModelChoice();
 
   const self = Effect.orDie(threads.meta(threadId));
   const levelsOf = (callId: CallId) => ceilings.levels({ threadId, callId });

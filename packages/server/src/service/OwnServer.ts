@@ -109,142 +109,143 @@ const makeOwnServer = Effect.fn("makeOwnServer")(function* (place: Place) {
   const ifEmpty = (folder: string) =>
     remove(folder).pipe(Effect.catchReason("PlatformError", "DirectoryNotEmpty", () => Effect.void));
 
-  return OwnServer.of({
-    install: Effect.fn("OwnServer.install")(function* (wanted, say) {
-      const before = yield* config;
-      const running = yield* look;
-      const port = wanted ?? before?.port ?? (yield* freePort);
-      if (port === undefined) {
-        return yield* new ServiceProblem({
-          words: "Loft found no free port on this computer",
-          command: "loft service install --port <port>",
-        });
-      }
-      const isMoved = before !== undefined && before.port !== port;
-      if ((running === undefined || isMoved) && !(yield* isFree(port))) {
-        return yield* taken(port);
-      }
-      yield* place.make;
-      yield* onDisk(fs.remove(place.retained, { force: true }));
-      const programs = yield* Effect.provideContext(pathOfShell, services).pipe(
-        Effect.orElseSucceed(() => before?.path ?? ""),
-      );
-      const next = { port, path: programs, isStopped: false };
-      if (!(yield* onDisk(fs.exists(place.program)))) {
-        yield* say("copying");
-        yield* onDisk(staging.install);
-      }
-      yield* onDisk(keep(next));
-      const isOther = yield* manager.put;
-      const isOver = running !== undefined && (isMoved || isOther);
-      if (isOver) {
-        yield* end;
-      }
-      if (running === undefined || isOver) {
-        yield* say("starting");
-      }
-      const well = yield* (running === undefined || isOver ? begin(next) : untilWell(port, yield* sizeOfLog)).pipe(
-        Effect.catchTag("ServiceProblem", (problem) =>
-          Effect.gen(function* () {
-            // One that does not start cannot hand over. A newer one may know better, and there is nothing to lose.
-            const about = yield* staging.aboutInstalled;
-            if (about !== undefined && !staging.isNewer(about.built)) {
-              return yield* problem;
-            }
-            yield* say("updating");
-            yield* end;
-            yield* onDisk(staging.putInPlace);
-            return yield* begin(next);
-          }),
-        ),
-      );
-      const last = yield* failed;
-      if (
-        well.version === staging.version &&
-        !well.isOnTrial &&
-        staging.isNewer((yield* staging.aboutInstalled)?.built)
-      ) {
-        // Loft has got this version itself, and an older program would still start it.
-        yield* onDisk(staging.putInPlace);
-      }
-      // What did not start before is not tried at each start of the app.
-      if (well.version !== staging.version && staging.isNewer(well.built) && last?.version !== staging.version) {
-        yield* say("updating");
-        yield* update();
-      }
-      return yield* stateNow;
-    }),
-    stop: Effect.gen(function* () {
-      const kept = yield* installed;
+  const install = Effect.fn("OwnServer.install")(function* (wanted: number | undefined, say: Say) {
+    const before = yield* config;
+    const running = yield* look;
+    const port = wanted ?? before?.port ?? (yield* freePort);
+    if (port === undefined) {
+      return yield* new ServiceProblem({
+        words: "Loft found no free port on this computer",
+        command: "loft service install --port <port>",
+      });
+    }
+    const isMoved = before !== undefined && before.port !== port;
+    if ((running === undefined || isMoved) && !(yield* isFree(port))) {
+      return yield* taken(port);
+    }
+    yield* place.make;
+    yield* onDisk(fs.remove(place.retained, { force: true }));
+    const programs = yield* Effect.provideContext(pathOfShell, services).pipe(
+      Effect.orElseSucceed(() => before?.path ?? ""),
+    );
+    const next = { port, path: programs, isStopped: false };
+    if (!(yield* onDisk(fs.exists(place.program)))) {
+      yield* say("copying");
+      yield* onDisk(staging.install);
+    }
+    yield* onDisk(keep(next));
+    const isOther = yield* manager.put;
+    const isOver = running !== undefined && (isMoved || isOther);
+    if (isOver) {
       yield* end;
-      yield* onDisk(keep({ ...kept, isStopped: true }));
-      return yield* stateNow;
-    }).pipe(Effect.withSpan("OwnServer.stop")),
-    start: Effect.gen(function* () {
-      const kept = yield* installed;
-      if ((yield* look) === undefined) {
-        if (!(yield* isFree(kept.port))) {
-          return yield* taken(kept.port);
-        }
-        yield* begin(kept);
-      }
-      return yield* stateNow;
-    }).pipe(Effect.withSpan("OwnServer.start")),
-    remove: Effect.fn("OwnServer.remove")(function* (withData: boolean) {
-      const hasService = (yield* config) !== undefined;
-      if (!hasService && (yield* retained) === undefined) {
-        return yield* notInstalled;
-      }
-
-      for (const file of [place.root, place.config, place.retained, place.bin, place.data, place.logs]) {
-        const info = yield* fs
-          .lstat(file)
-          .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined));
-        if (info?.type === "SymbolicLink") {
-          return yield* new ServiceProblem({ words: `Can't remove Loft through the link ${file}` });
-        }
-      }
-
-      if (hasService) {
-        yield* end;
-        yield* manager.remove;
-        if (place.system !== "windows") {
-          yield* remove(place.control);
-        }
-        yield* tree(place.coming);
-        yield* tree(place.next);
-        yield* remove(place.program);
-        yield* remove(`${place.program}.before`);
-        yield* remove(`${place.program}.new`);
-        yield* remove(place.about);
-        yield* ifEmpty(place.bin);
-        if (!withData) {
-          yield* tree(path.join(place.data, "program"));
-          yield* tree(path.join(place.data, VERSIONS));
-        }
-        yield* fs.rename(place.config, place.retained);
-      }
-
-      if (withData) {
-        yield* tree(place.data);
-        yield* remove(place.log);
-        yield* remove(`${place.log}.before`);
-        yield* ifEmpty(place.logs);
-        yield* remove(place.retained);
-        yield* ifEmpty(place.root);
-      }
-    }, onDisk),
-    state: stateNow,
-    signIn: Effect.gen(function* () {
-      const kept = yield* installed;
-      // It is written a moment after the first start is well.
-      const pin = yield* until(inData(readPin), Duration.seconds(10));
-      if (pin === undefined) {
-        return yield* new ServiceProblem({ words: "Loft isn't ready yet. Try again" });
-      }
-      return { address: addressOf(kept), pin, secret: yield* onDisk(inData(issueOwnSignIn())) };
-    }).pipe(Effect.withSpan("OwnServer.signIn")),
+    }
+    if (running === undefined || isOver) {
+      yield* say("starting");
+    }
+    const well = yield* (running === undefined || isOver ? begin(next) : untilWell(port, yield* sizeOfLog)).pipe(
+      Effect.catchTag("ServiceProblem", (problem) =>
+        Effect.gen(function* () {
+          // One that does not start cannot hand over. A newer one may know better, and there is nothing to lose.
+          const about = yield* staging.aboutInstalled;
+          if (about !== undefined && !staging.isNewer(about.built)) {
+            return yield* problem;
+          }
+          yield* say("updating");
+          yield* end;
+          yield* onDisk(staging.putInPlace);
+          return yield* begin(next);
+        }),
+      ),
+    );
+    const last = yield* failed;
+    if (
+      well.version === staging.version &&
+      !well.isOnTrial &&
+      staging.isNewer((yield* staging.aboutInstalled)?.built)
+    ) {
+      // Loft has got this version itself, and an older program would still start it.
+      yield* onDisk(staging.putInPlace);
+    }
+    // What did not start before is not tried at each start of the app.
+    if (well.version !== staging.version && staging.isNewer(well.built) && last?.version !== staging.version) {
+      yield* say("updating");
+      yield* update();
+    }
+    return yield* stateNow;
   });
+
+  const stop = Effect.gen(function* () {
+    const kept = yield* installed;
+    yield* end;
+    yield* onDisk(keep({ ...kept, isStopped: true }));
+    return yield* stateNow;
+  }).pipe(Effect.withSpan("OwnServer.stop"));
+
+  const start = Effect.gen(function* () {
+    const kept = yield* installed;
+    if ((yield* look) === undefined) {
+      if (!(yield* isFree(kept.port))) {
+        return yield* taken(kept.port);
+      }
+      yield* begin(kept);
+    }
+    return yield* stateNow;
+  }).pipe(Effect.withSpan("OwnServer.start"));
+
+  const removeInServer = Effect.fn("OwnServer.remove")(function* (withData: boolean) {
+    const hasService = (yield* config) !== undefined;
+    if (!hasService && (yield* retained) === undefined) {
+      return yield* notInstalled;
+    }
+
+    for (const file of [place.root, place.config, place.retained, place.bin, place.data, place.logs]) {
+      const info = yield* fs.lstat(file).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined));
+      if (info?.type === "SymbolicLink") {
+        return yield* new ServiceProblem({ words: `Can't remove Loft through the link ${file}` });
+      }
+    }
+
+    if (hasService) {
+      yield* end;
+      yield* manager.remove;
+      if (place.system !== "windows") {
+        yield* remove(place.control);
+      }
+      yield* tree(place.coming);
+      yield* tree(place.next);
+      yield* remove(place.program);
+      yield* remove(`${place.program}.before`);
+      yield* remove(`${place.program}.new`);
+      yield* remove(place.about);
+      yield* ifEmpty(place.bin);
+      if (!withData) {
+        yield* tree(path.join(place.data, "program"));
+        yield* tree(path.join(place.data, VERSIONS));
+      }
+      yield* fs.rename(place.config, place.retained);
+    }
+
+    if (withData) {
+      yield* tree(place.data);
+      yield* remove(place.log);
+      yield* remove(`${place.log}.before`);
+      yield* ifEmpty(place.logs);
+      yield* remove(place.retained);
+      yield* ifEmpty(place.root);
+    }
+  }, onDisk);
+
+  const signIn = Effect.gen(function* () {
+    const kept = yield* installed;
+    // It is written a moment after the first start is well.
+    const pin = yield* until(inData(readPin), Duration.seconds(10));
+    if (pin === undefined) {
+      return yield* new ServiceProblem({ words: "Loft isn't ready yet. Try again" });
+    }
+    return { address: addressOf(kept), pin, secret: yield* onDisk(inData(issueOwnSignIn())) };
+  }).pipe(Effect.withSpan("OwnServer.signIn"));
+
+  return OwnServer.of({ install, stop, start, remove: removeInServer, state: stateNow, signIn });
 });
 
 export const layerOwnServer = (place: Place) => Layer.effect(OwnServer, makeOwnServer(place));

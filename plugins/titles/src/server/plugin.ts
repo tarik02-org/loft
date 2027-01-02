@@ -8,7 +8,7 @@ import { DESCRIPTION, ID, NAME } from "../Titles.ts";
 import { makeTitling } from "./titling.ts";
 
 const handlers = TitleRpcs.toLayer(
-  Effect.map(makeTitling, ({ regenerate, retitle }) =>
+  Effect.map(makeTitling(), ({ regenerate, retitle }) =>
     TitleRpcs.of({
       regenerate: ({ threadId }) => regenerate(threadId),
       retitle: ({ threadId, ...title }) => Effect.asVoid(retitle(threadId, title)),

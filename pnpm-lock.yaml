@@ -699,9 +699,6 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'

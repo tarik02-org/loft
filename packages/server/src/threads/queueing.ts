@@ -21,14 +21,14 @@ import type { Threads } from "./Threads.ts";
 const MOST_QUEUED = 20;
 
 /** How threads that agents start wait for their turn, as one agent may only have so many at work. */
-export const makeQueueing = Effect.gen(function* () {
+export const makeQueueing = Effect.fn("makeQueueing")(function* () {
   const store = yield* ThreadStore;
   const inbox = yield* ThreadInbox;
   const history = yield* History;
   const projects = yield* Projects;
-  const transaction = flow(yield* makeAtomically, orDieAway);
-  const { meta, turn } = yield* makeOneThread;
-  const { checkThread } = yield* makeModelChoice;
+  const transaction = flow(yield* makeAtomically(), orDieAway);
+  const { meta, turn } = yield* makeOneThread();
+  const { checkThread } = yield* makeModelChoice();
 
   const placesOf = Effect.fnUntraced(function* (asker: Thread.ThreadId, except?: Thread.ThreadId) {
     const most = startedAtOnceIn(yield* projects.settingsOf(yield* meta(asker)));

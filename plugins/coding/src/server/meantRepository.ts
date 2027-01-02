@@ -18,11 +18,11 @@ const placeOn = (adapter: ForgeAdapter | undefined, wants: Ability) =>
   isOfCode(wants) ? "repository" : adapter?.forge.issuesIn;
 
 /** Finds the repository or the project that an agent means by a name, or by nothing. */
-export const makeMeantRepository = Effect.gen(function* () {
+export const makeMeantRepository = Effect.fn("makeMeantRepository")(function* () {
   const forges = yield* Forges;
   const links = yield* Links;
   const repositories = yield* Repositories;
-  const usable = yield* makeUsable;
+  const usable = yield* makeUsable();
 
   /** A repository that is not checked out here, or a project, on whichever host it is. */
   const elsewhere = Effect.fnUntraced(function* (wants: Ability, name: string, all: ReadonlyArray<AccountHere>) {

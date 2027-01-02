@@ -46,7 +46,7 @@ export const makePending = Effect.fn("makePending")(function* ({
   missed,
 }: PendingOptions) {
   const store = yield* ChatStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const ties = ask(store.ties.ofThread(threadId));
   /** Where a server died as it wrote: more may be there than it could write down. */
   const wereWritten = (yield* ties).filter(({ isWriting, isFirst }) => isWriting && !isFirst).map(({ id }) => id);

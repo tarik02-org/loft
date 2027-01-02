@@ -52,7 +52,7 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { server, topics } = yield* Changes;
   const stopping = yield* Stopping;
-  const transaction = flow(yield* makeAtomically, orDieAway);
+  const transaction = flow(yield* makeAtomically(), orDieAway);
   const scope = yield* Effect.scope;
   const held = new Map<ThreadId, Held>();
   /** Of a thread, one run may end just as another begins. */
@@ -180,90 +180,94 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
     one.rests = false;
   });
 
-  return TurnSlots.of({
-    take: Effect.fn("TurnSlots.take")(function* (id, { model, turnFor }, lease) {
-      if (!held.has(id) && !(yield* ask(isCounted(id, model)))) {
-        return { _tag: "Slot", model };
-      }
-      const { isFirst } = yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const one = held.get(id) ?? { runs: 0, calls: 0, rests: false, timer: undefined };
-          held.set(id, one);
-          one.runs += 1;
-          return { one, isFirst: one.runs === 1 };
-        }).pipe(Semaphore.withPermits(turning, 1)),
-        ({ one }, exit) => Semaphore.withPermits(turning, 1)(release(id, one, exit)),
-      );
-      // A message to an agent in a turn goes with that, also while its calls take long.
-      const slot = isFirst ? undefined : yield* ask(stateOf(id));
-      if (slot?.state === "works" || slot?.state === "rests") {
-        return { _tag: "Slot", model };
-      }
-      yield* lease.guarded(enter(id, model, turnFor));
-      return yield* untilGiven(id, false);
-    }),
-    during: (id) => (call) =>
-      Effect.suspend(() => {
-        const one = held.get(id);
-        if (one === undefined) {
-          return call;
-        }
-        return Effect.acquireUseRelease(
-          Effect.gen(function* () {
-            one.calls += 1;
-            if (one.calls === 1) {
-              const resting = Effect.andThen(Effect.sleep(LONG_CALL), rest(id, one));
-              one.timer = yield* Effect.forkIn(Effect.interruptible(resting), scope);
-            }
-          }),
-          () => Effect.exit(call),
-          () =>
-            Effect.suspend(() => {
-              one.calls -= 1;
-              return one.calls === 0 && one.timer !== undefined ? Fiber.interrupt(one.timer) : Effect.void;
-            }),
-        ).pipe(Effect.flatMap((exit) => Effect.andThen(back(id, one), exit)));
-      }),
-    lineOf: Effect.fn("TurnSlots.lineOf")(function* (id) {
-      const { all, limitsOf } = yield* ask(counted);
-      const line = inLine(all);
-      const at = line.findIndex((one) => one.id === id);
-      const slot = line[at];
-      const found = slot && inTheWay(slot, all, limitsOf);
-      if (slot === undefined || found === undefined) {
-        return null;
-      }
-      const { provider } = partsOf(slot.model);
-      return {
-        by: found.by,
-        most: found.most,
-        atWork: all.flatMap((one) => (found.atWork.includes(one.id) ? [{ id: one.id, title: one.title }] : [])),
-        ahead: line.slice(0, at).filter((one) => partsOf(one.model).provider === provider).length,
-      };
-    }),
-    startNow: Effect.fn("TurnSlots.startNow")(function* (id) {
-      const started = yield* ask(
-        asStates(
-          sql`UPDATE turn_slots SET state = 'works' WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING state, model`,
-        ),
-      );
-      if (started.length === 0) {
-        return yield* new Rejected({
-          reason: { _tag: "Invalid" },
-          detail: "This thread no longer waits for its turn.",
-        });
-      }
-      return undefined;
-    }),
-    leave: Effect.fn("TurnSlots.leave")(function* (id) {
-      const [left] = yield* ask(
-        asLeft(
-          sql`DELETE FROM turn_slots WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING turn_for AS "turnFor"`,
-        ),
-      );
-      return left !== undefined && left.turnFor !== "back";
-    }),
+  const take: TurnSlots["Service"]["take"] = Effect.fn("TurnSlots.take")(function* (id, { model, turnFor }, lease) {
+    if (!held.has(id) && !(yield* ask(isCounted(id, model)))) {
+      return { _tag: "Slot", model };
+    }
+    const { isFirst } = yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const one = held.get(id) ?? { runs: 0, calls: 0, rests: false, timer: undefined };
+        held.set(id, one);
+        one.runs += 1;
+        return { one, isFirst: one.runs === 1 };
+      }).pipe(Semaphore.withPermits(turning, 1)),
+      ({ one }, exit) => Semaphore.withPermits(turning, 1)(release(id, one, exit)),
+    );
+    // A message to an agent in a turn goes with that, also while its calls take long.
+    const slot = isFirst ? undefined : yield* ask(stateOf(id));
+    if (slot?.state === "works" || slot?.state === "rests") {
+      return { _tag: "Slot", model };
+    }
+    yield* lease.guarded(enter(id, model, turnFor));
+    return yield* untilGiven(id, false);
   });
+
+  const during: TurnSlots["Service"]["during"] = (id) => (call) =>
+    Effect.suspend(() => {
+      const one = held.get(id);
+      if (one === undefined) {
+        return call;
+      }
+      return Effect.acquireUseRelease(
+        Effect.gen(function* () {
+          one.calls += 1;
+          if (one.calls === 1) {
+            const resting = Effect.andThen(Effect.sleep(LONG_CALL), rest(id, one));
+            one.timer = yield* Effect.forkIn(Effect.interruptible(resting), scope);
+          }
+        }),
+        () => Effect.exit(call),
+        () =>
+          Effect.suspend(() => {
+            one.calls -= 1;
+            return one.calls === 0 && one.timer !== undefined ? Fiber.interrupt(one.timer) : Effect.void;
+          }),
+      ).pipe(Effect.flatMap((exit) => Effect.andThen(back(id, one), exit)));
+    });
+
+  const lineOf = Effect.fn("TurnSlots.lineOf")(function* (id: ThreadId) {
+    const { all, limitsOf } = yield* ask(counted);
+    const line = inLine(all);
+    const at = line.findIndex((one) => one.id === id);
+    const slot = line[at];
+    const found = slot && inTheWay(slot, all, limitsOf);
+    if (slot === undefined || found === undefined) {
+      return null;
+    }
+    const { provider } = partsOf(slot.model);
+    return {
+      by: found.by,
+      most: found.most,
+      atWork: all.flatMap((one) => (found.atWork.includes(one.id) ? [{ id: one.id, title: one.title }] : [])),
+      ahead: line.slice(0, at).filter((one) => partsOf(one.model).provider === provider).length,
+    };
+  });
+
+  const startNow = Effect.fn("TurnSlots.startNow")(function* (id: ThreadId) {
+    const started = yield* ask(
+      asStates(
+        sql`UPDATE turn_slots SET state = 'works' WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING state, model`,
+      ),
+    );
+    if (started.length === 0) {
+      return yield* new Rejected({
+        reason: { _tag: "Invalid" },
+        detail: "This thread no longer waits for its turn.",
+      });
+    }
+    return undefined;
+  });
+
+  const leave = Effect.fn("TurnSlots.leave")(function* (id: ThreadId) {
+    const [left] = yield* ask(
+      asLeft(
+        sql`DELETE FROM turn_slots WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING turn_for AS "turnFor"`,
+      ),
+    );
+    return left !== undefined && left.turnFor !== "back";
+  });
+
+  return TurnSlots.of({ take, during, lineOf, startNow, leave });
 });
 
 export const TurnSlotsLive = Layer.effect(TurnSlots, makeTurnSlots());

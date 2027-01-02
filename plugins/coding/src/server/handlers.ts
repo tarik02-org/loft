@@ -36,7 +36,7 @@ export const handlers = CodingRpcs.toLayer(
     const reading = yield* makeReading();
     const clones = yield* Clones;
     const mine = yield* Mine;
-    const putPicture = yield* makePutting;
+    const putPicture = yield* makePutting();
 
     const codeOf = Effect.fnUntraced(function* (id: AccountId) {
       const account = (yield* accounts.list).find((one) => one.id === id);

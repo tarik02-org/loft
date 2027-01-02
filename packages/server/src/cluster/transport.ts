@@ -37,24 +37,25 @@ const clientProtocol = (credentials: Credentials) =>
     Effect.gen(function* () {
       const serialization = yield* RpcSerialization.RpcSerialization;
 
-      return Runners.RpcClientProtocol.of({
-        codecFor: serialization.codecFor,
-        make: Effect.fnUntraced(function* ({ host, port }) {
-          const socket = yield* NodeSocket.makeTls({
-            host,
-            port,
-            ...credentials,
-            rejectUnauthorized: true,
-            openTimeout: 1000,
-            timeout: 5500,
-          });
+      const codecFor = serialization.codecFor;
 
-          return yield* RpcClient.makeProtocolSocket().pipe(
-            Effect.provideService(Socket.Socket, socket),
-            Effect.provideService(RpcSerialization.RpcSerialization, serialization),
-          );
-        }),
+      const make: Runners.RpcClientProtocol["Service"]["make"] = Effect.fnUntraced(function* ({ host, port }) {
+        const socket = yield* NodeSocket.makeTls({
+          host,
+          port,
+          ...credentials,
+          rejectUnauthorized: true,
+          openTimeout: 1000,
+          timeout: 5500,
+        });
+
+        return yield* RpcClient.makeProtocolSocket().pipe(
+          Effect.provideService(Socket.Socket, socket),
+          Effect.provideService(RpcSerialization.RpcSerialization, serialization),
+        );
       });
+
+      return Runners.RpcClientProtocol.of({ codecFor, make });
     }),
   );
 
@@ -105,21 +106,24 @@ const sharding = Sharding.layer.pipe(
   Layer.updateService(Runners.Runners, (runners) => {
     const attempts = new WeakMap<Envelope.Any, number>();
 
-    return Runners.Runners.of({
-      ...runners,
-      send(options) {
-        const { message } = options;
-        const attempt = (attempts.get(message.envelope) ?? 0) + 1;
-        attempts.set(message.envelope, attempt);
-        const request = message._tag === "OutgoingRequest";
-        const repeat = request && safeToRepeat(message.envelope.address.entityType, message.envelope.tag);
+    const send: Runners.Runners["Service"]["send"] = Effect.fnUntraced(function* (options) {
+      const { message } = options;
+      const attempt = (attempts.get(message.envelope) ?? 0) + 1;
+      attempts.set(message.envelope, attempt);
+      const request = message._tag === "OutgoingRequest";
+      const repeat = request && safeToRepeat(message.envelope.address.entityType, message.envelope.tag);
 
-        return Effect.catchTag(runners.send(options), ["RunnerUnavailable", "EntityNotAssignedToRunner"], (cause) => {
+      return yield* Effect.catchTag(
+        runners.send(options),
+        ["RunnerUnavailable", "EntityNotAssignedToRunner"],
+        (cause) => {
           const retry = attempt < 3 && request && (cause._tag === "EntityNotAssignedToRunner" || repeat);
           return Effect.fail(retry ? cause : new PersistenceError({ cause }));
-        });
-      },
+        },
+      );
     });
+
+    return Runners.Runners.of({ ...runners, send });
   }),
 );
 

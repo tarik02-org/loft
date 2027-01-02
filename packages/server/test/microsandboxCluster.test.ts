@@ -28,7 +28,7 @@ layer(Layer.merge(DatabaseTest, NodeServices.layer), { excludeTestServices: true
   const start = Effect.fnUntraced(function* (services: RunnerServices) {
     return yield* Layer.build(Layer.fresh(MicrosandboxHere)).pipe(
       Effect.provideContext(services),
-      Effect.provideService(ProgramHost, yield* makeProgramHost),
+      Effect.provideService(ProgramHost, yield* makeProgramHost()),
     );
   });
 

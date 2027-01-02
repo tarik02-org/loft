@@ -24,7 +24,7 @@ it.live("puts classes of plugins among those of the app, where they decide as th
         `${folder}/plugin-styles.json`,
         encode({ css, classes: ["mt-4", "sm:mt-0", "no-class"] }),
       );
-      const both = Effect.flatMap(makeStyles, (styles) => Effect.all([styles([]), styles(["mt-9", "hidden"])]));
+      const both = Effect.flatMap(makeStyles(), (styles) => Effect.all([styles([]), styles(["mt-9", "hidden"])]));
       return yield* Effect.provide(both, Layer.mock(OwnApp, { root: () => folder, name: () => undefined }));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
     expect(sheets.map(namesIn)).toEqual([

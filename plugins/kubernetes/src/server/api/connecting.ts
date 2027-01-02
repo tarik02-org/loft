@@ -40,7 +40,7 @@ export const makeConnecting = Effect.fn("makeConnecting")(function* (
   { address, ca, serverName }: Pick<Cluster, "address" | "ca" | "serverName">,
   way: Way,
 ) {
-  const socketOf = yield* makePortSockets;
+  const socketOf = yield* makePortSockets();
   const run = yield* FiberSet.makeRuntime();
   const to = hostOf(address);
   // TLS has no names that are addresses, and checks these by `host`.

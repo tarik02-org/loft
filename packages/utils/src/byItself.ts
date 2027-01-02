@@ -6,6 +6,10 @@ export const byItself = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect
   Effect.tapDefect(effect, (defect) => Effect.logError("Something that goes on by itself broke", { defect }));
 
 /** Starts such effects from plain calls, such as events of the page, for as long as the scope is open. */
-export const makeRunning = Effect.map(FiberSet.makeRuntime(), (run) => (effect: Effect.Effect<unknown>): void => {
-  run(byItself(effect));
+export const makeRunning = Effect.fn("makeRunning")(function* () {
+  const run = yield* FiberSet.makeRuntime();
+
+  return (effect: Effect.Effect<unknown>): void => {
+    run(byItself(effect));
+  };
 });

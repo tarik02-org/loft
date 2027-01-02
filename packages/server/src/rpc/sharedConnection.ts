@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schedule from "effect/Schedule";
-import type * as Scope from "effect/Scope";
 import type { FromClientEncoded, FromServerEncoded, RequestEncoded, ResponseExitEncoded } from "effect/rpc/RpcMessage";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
@@ -26,11 +25,7 @@ export interface PluginEnd {
 }
 
 /** What a plugin's server runs on, and the end that others give it requests by. */
-export const makePluginEnd: Effect.Effect<
-  { readonly protocol: RpcServer.Protocol["Service"]; readonly end: PluginEnd },
-  never,
-  Scope.Scope
-> = Effect.gen(function* () {
+export const makePluginEnd = Effect.fn("makePluginEnd")(function* () {
   const clients = new Map<number, Say>();
   const disconnects = yield* Queue.make<number>();
   let take: Parameters<RpcServer.Protocol["Service"]["run"]>[0] | undefined;
@@ -49,21 +44,19 @@ export const makePluginEnd: Effect.Effect<
       codecFor: RpcSerialization.json.codecFor,
     });
   });
-  return {
-    protocol,
-    end: {
-      hear: (clientId, message, say) =>
-        Effect.suspend(() => {
-          clients.set(clientId, say);
-          return take?.(clientId, message) ?? Effect.void;
-        }),
-      leave: (clientId) =>
-        Effect.suspend(() => {
-          clients.delete(clientId);
-          return Queue.offer(disconnects, clientId);
-        }),
-    },
+  const end: PluginEnd = {
+    hear: (clientId, message, say) =>
+      Effect.suspend(() => {
+        clients.set(clientId, say);
+        return take?.(clientId, message) ?? Effect.void;
+      }),
+    leave: (clientId) =>
+      Effect.suspend(() => {
+        clients.delete(clientId);
+        return Queue.offer(disconnects, clientId);
+      }),
   };
+  return { protocol, end };
 });
 
 /** What was asked of a plugin and has no whole answer yet. */
@@ -218,9 +211,9 @@ export const sharedWithPlugins = Effect.fnUntraced(function* (
     return open.end.hear(clientId, message, saying(clientId, open.end));
   };
 
-  return RpcServer.Protocol.of({
-    ...connection,
-    disconnects,
-    run: (take) => connection.run((clientId, message) => hear(clientId, message, () => take(clientId, message))),
+  const run: RpcServer.Protocol["Service"]["run"] = Effect.fnUntraced(function* (take) {
+    return yield* connection.run((clientId, message) => hear(clientId, message, () => take(clientId, message)));
   });
+
+  return RpcServer.Protocol.of({ ...connection, disconnects, run });
 });

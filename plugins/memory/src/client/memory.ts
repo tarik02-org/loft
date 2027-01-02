@@ -15,11 +15,15 @@ import { MemoryRpcs, SENT_AGAIN } from "../MemoryRpcs.ts";
 import { TOPICS } from "../topics.ts";
 
 /** Asks the server's half. */
-export const makeMemory = Effect.map(clientOf(MemoryRpcs, SENT_AGAIN), (client) => ({ client }));
+export const makeMemory = Effect.fn("makeMemory")(function* () {
+  const client = yield* clientOf(MemoryRpcs, SENT_AGAIN);
+
+  return { client };
+});
 
 /** What the plugin knows here, for whatever draws it. */
-export class Client extends Context.Service<Client, Effect.Success<typeof makeMemory>>()("memory/Client") {}
-export const { within, useShared } = makePluginContext<Effect.Success<typeof makeMemory>>();
+export class Client extends Context.Service<Client, Effect.Success<ReturnType<typeof makeMemory>>>()("memory/Client") {}
+export const { within, useShared } = makePluginContext<Effect.Success<ReturnType<typeof makeMemory>>>();
 const useClient = () => useShared().client;
 
 const ALL = [MEMORY, TOPICS.memories] as const;

@@ -55,56 +55,62 @@ export const makeMachineTemplates = Effect.fn("makeMachineTemplates")(function* 
     }).pipe(sql.withTransaction, rejectable);
   });
 
-  return MachineTemplates.of({
-    list: templatesOf(sql`true`),
-    get,
-    create: Effect.fn("MachineTemplates.create")(function* (input, newId) {
-      const id = yield* save(
-        input,
-        (spec) =>
-          sql`
-            INSERT INTO machine_templates (id, name, spec)
-            VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${spec}::text::jsonb) RETURNING id::text
-          `,
-      );
-      return yield* Effect.orDie(Effect.flatMap(mustBeThere("template")(id), get));
-    }),
-    update: Effect.fn("MachineTemplates.update")(function* (id, input) {
-      yield* Effect.gen(function* () {
-        yield* sql`SELECT FROM machine_templates WHERE id = ${uuid(id)} FOR UPDATE`;
-        const [now] = yield* templatesOf(sql`t.id = ${uuid(id)}`);
-        const isKept =
-          input.follows !== undefined &&
-          now?.follows === input.follows &&
-          repositoryOf(now.image) === repositoryOf(input.image);
-        yield* save(
-          isKept ? { ...input, image: now.image } : input,
-          (spec) => sql`
-          UPDATE machine_templates SET name = ${input.name}, spec = ${spec}::text::jsonb
-          WHERE id = ${uuid(id)} RETURNING id::text
+  const list = templatesOf(sql`true`);
+
+  const create = Effect.fn("MachineTemplates.create")(function* (input: NewTemplate, newId?: string) {
+    const id = yield* save(
+      input,
+      (spec) =>
+        sql`
+          INSERT INTO machine_templates (id, name, spec)
+          VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${spec}::text::jsonb) RETURNING id::text
         `,
-        );
-      }).pipe(sql.withTransaction, rejectable);
-      return yield* get(id);
-    }),
-    changeImage: Effect.fn("MachineTemplates.changeImage")(function* ({ id, image, follows: tag = null }, to) {
-      const changed = yield* sql`
-        UPDATE machine_templates SET spec = spec || jsonb_build_object('image', ${to}::text)
-        WHERE id = ${uuid(id)} AND spec->>'image' = ${image} AND spec->>'follows' IS NOT DISTINCT FROM ${tag}
-        RETURNING id::text
-      `.pipe(asIds, query);
-      return changed.length > 0;
-    }),
-    remove: Effect.fn("MachineTemplates.remove")(function* (id) {
-      yield* Effect.gen(function* () {
-        yield* sql`DELETE FROM machine_templates WHERE id = ${uuid(id)}`;
-        // Or it would hide what a wider place says.
-        for (const place of PLACES) {
-          yield* sql`UPDATE ${sql(place)} SET settings = settings - 'template' WHERE settings->>'template' = ${id}`;
-        }
-      }).pipe(sql.withTransaction, query);
-    }),
+    );
+    return yield* Effect.orDie(Effect.flatMap(mustBeThere("template")(id), get));
   });
+
+  const update = Effect.fn("MachineTemplates.update")(function* (id: TemplateId, input: NewTemplate) {
+    yield* Effect.gen(function* () {
+      yield* sql`SELECT FROM machine_templates WHERE id = ${uuid(id)} FOR UPDATE`;
+      const [now] = yield* templatesOf(sql`t.id = ${uuid(id)}`);
+      const isKept =
+        input.follows !== undefined &&
+        now?.follows === input.follows &&
+        repositoryOf(now.image) === repositoryOf(input.image);
+      yield* save(
+        isKept ? { ...input, image: now.image } : input,
+        (spec) => sql`
+        UPDATE machine_templates SET name = ${input.name}, spec = ${spec}::text::jsonb
+        WHERE id = ${uuid(id)} RETURNING id::text
+      `,
+      );
+    }).pipe(sql.withTransaction, rejectable);
+    return yield* get(id);
+  });
+
+  const changeImage: MachineTemplates["Service"]["changeImage"] = Effect.fn("MachineTemplates.changeImage")(function* (
+    { id, image, follows: tag = null },
+    to,
+  ) {
+    const changed = yield* sql`
+      UPDATE machine_templates SET spec = spec || jsonb_build_object('image', ${to}::text)
+      WHERE id = ${uuid(id)} AND spec->>'image' = ${image} AND spec->>'follows' IS NOT DISTINCT FROM ${tag}
+      RETURNING id::text
+    `.pipe(asIds, query);
+    return changed.length > 0;
+  });
+
+  const remove = Effect.fn("MachineTemplates.remove")(function* (id: TemplateId) {
+    yield* Effect.gen(function* () {
+      yield* sql`DELETE FROM machine_templates WHERE id = ${uuid(id)}`;
+      // Or it would hide what a wider place says.
+      for (const place of PLACES) {
+        yield* sql`UPDATE ${sql(place)} SET settings = settings - 'template' WHERE settings->>'template' = ${id}`;
+      }
+    }).pipe(sql.withTransaction, query);
+  });
+
+  return MachineTemplates.of({ list, get, create, update, changeImage, remove });
 });
 
 export const MachineTemplatesLive = Layer.effect(MachineTemplates, makeMachineTemplates());

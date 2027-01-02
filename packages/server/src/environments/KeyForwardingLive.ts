@@ -147,43 +147,55 @@ export const makeKeyForwarding = Effect.fn("makeKeyForwarding")(function* () {
     return yield* refused("the connection was lost");
   }, Effect.scoped);
 
-  return KeyForwarding.of({
-    makeSocket: Effect.fn("KeyForwarding.makeSocket")(function* (environment) {
+  const makeSocket: KeyForwarding["Service"]["makeSocket"] = Effect.fn("KeyForwarding.makeSocket")(
+    function* (environment) {
       const { os } = yield* connections.ask(environment, (connection) => connection.info());
       if (os === "windows") {
         return yield* unavailable(environment, "Unreachable", "commands on Windows cannot be given keys");
       }
       return `${yield* prepare(environment, (env, context) => env.createTempDir("loft-", context))}/agent.sock`;
-    }),
-    write: (environment, path, text) => prepare(environment, (env, context) => env.writeFile(path, text, context)),
-    offer: Effect.fn("KeyForwarding.offer")(function* (environment, { socket, serve: serveAt }) {
-      const { target } = environment;
-      const serve = (path: string) => Effect.catchTag(serveAt(path), "AgentNotServed", unreachable(environment));
-      if (target._tag === "Computer") {
-        return yield* unavailable(environment, "Unreachable", "commands there cannot be given keys yet");
-      }
-      if (target._tag === "Local") {
-        yield* clear(environment, socket);
-        return yield* serve(socket);
-      }
-      const { socket: local } = agentIn(yield* makeAgentFolder(fs));
-      yield* serve(local);
-      const ready = yield* Deferred.make<void>();
-      const at = { socket, local, ready };
-      const holding = yield* (
-        target._tag === "Made" ? forwardByProgram(environment, at) : forward(environment, target, at)
-      ).pipe(
-        // The first failure is the caller's to hear of; later ones are lost connections.
-        Effect.retry({ while: () => Deferred.isDone(ready), schedule: Schedule.spaced(Duration.seconds(5)) }),
-        Effect.forkScoped,
-      );
-      return yield* Effect.raceFirst(Deferred.await(ready), Fiber.join(holding));
-    }),
-    removeSocket: (environment, socket) =>
+    },
+  );
+
+  const write: KeyForwarding["Service"]["write"] = Effect.fn("KeyForwarding.write")((environment, path, text) =>
+    prepare(environment, (env, context) => env.writeFile(path, text, context)),
+  );
+
+  const offer: KeyForwarding["Service"]["offer"] = Effect.fn("KeyForwarding.offer")(function* (
+    environment,
+    { socket, serve: serveAt },
+  ) {
+    const { target } = environment;
+    const serve = (path: string) => Effect.catchTag(serveAt(path), "AgentNotServed", unreachable(environment));
+    if (target._tag === "Computer") {
+      return yield* unavailable(environment, "Unreachable", "commands there cannot be given keys yet");
+    }
+    if (target._tag === "Local") {
+      yield* clear(environment, socket);
+      return yield* serve(socket);
+    }
+    const { socket: local } = agentIn(yield* makeAgentFolder(fs));
+    yield* serve(local);
+    const ready = yield* Deferred.make<void>();
+    const at = { socket, local, ready };
+    const holding = yield* (
+      target._tag === "Made" ? forwardByProgram(environment, at) : forward(environment, target, at)
+    ).pipe(
+      // The first failure is the caller's to hear of; later ones are lost connections.
+      Effect.retry({ while: () => Deferred.isDone(ready), schedule: Schedule.spaced(Duration.seconds(5)) }),
+      Effect.forkScoped,
+    );
+    return yield* Effect.raceFirst(Deferred.await(ready), Fiber.join(holding));
+  });
+
+  const removeSocket: KeyForwarding["Service"]["removeSocket"] = Effect.fn("KeyForwarding.removeSocket")(
+    (environment, socket) =>
       prepare(environment, (env, context) =>
         env.remove(PosixPath.parent(socket), { recursive: true, force: true }, context),
       ),
-  });
+  );
+
+  return KeyForwarding.of({ makeSocket, write, offer, removeSocket });
 });
 
 export const KeyForwardingLive = Layer.effect(KeyForwarding, makeKeyForwarding());

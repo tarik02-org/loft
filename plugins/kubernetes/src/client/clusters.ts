@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
-import type { Cluster, ClusterId, ClusterWay, SaveCluster } from "../Cluster.ts";
+import type { ClusterId, ClusterWay, SaveCluster } from "../Cluster.ts";
 import { KubernetesRpcs, SENT_AGAIN } from "../KubernetesRpcs.ts";
 import { PLUGIN, TOPICS } from "../topics.ts";
 import type { WatchId } from "../Watch.ts";
@@ -21,7 +21,6 @@ export class Client extends Context.Service<Client, Effect.Success<typeof makeCl
 const { within, useShared: useClient } = makePluginContext<Client["Service"]>();
 export { within };
 
-const NO_CLUSTERS: ReadonlyArray<Cluster> = [];
 const NO_WAYS: ReadonlyArray<ClusterWay> = [];
 
 /** All of them, with why they are not known. */
@@ -33,7 +32,6 @@ export function useClusterList() {
     queryFn: asking(() => client.clusters()),
   });
 }
-export const useClusters = (): ReadonlyArray<Cluster> => useClusterList().data ?? NO_CLUSTERS;
 
 /** What clusters can be reached through, as it is now: other plugins have it, and tell nothing of it here. */
 export function useWays(): ReadonlyArray<ClusterWay> {

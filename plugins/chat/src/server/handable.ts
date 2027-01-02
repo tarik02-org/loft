@@ -51,9 +51,9 @@ export const makeHandable = Effect.fn("makeHandable")(function* (
   connections: Effect.Effect<ReadonlyArray<ChatConnection>>,
 ) {
   const store = yield* ChatStore;
-  const isOff = yield* makeIsOff;
+  const isOff = yield* makeIsOff();
 
-  const turnOf = yield* makeTurnNow;
+  const turnOf = yield* makeTurnNow();
 
   /** The one message of a channel that has these words, if it has no thread of Loft yet. */
   const messageWith = Effect.fnUntraced(function* (connection: ChatConnection, tie: Tie, words: string) {

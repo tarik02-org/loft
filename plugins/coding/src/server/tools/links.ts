@@ -27,7 +27,7 @@ export const makeLinkTools = Effect.fnUntraced(function* (kind: ItemRef["kind"])
   const links = yield* Links;
   const store = yield* LinkStore;
   const forges = yield* Forges;
-  const usable = yield* makeUsable;
+  const usable = yield* makeUsable();
   const what = kind === "pull" ? "pull requests" : "issues";
   const list = `${kind}s__list_links`;
 

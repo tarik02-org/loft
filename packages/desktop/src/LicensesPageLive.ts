@@ -31,46 +31,48 @@ export const makeLicensesPage = Effect.fn("makeLicensesPage")(function* () {
       Option.filter((window) => window.contents === contents),
     );
 
-  return LicensesPage.of({
-    open: Effect.gen(function* () {
-      const before = yield* Ref.get(shown);
-      if (Option.isSome(before)) {
-        yield* before.value.bringUp;
-        return;
-      }
-      const window = yield* windows.open({
-        partition: OWN,
-        // Any narrower than 768, and what is in it looks as on a phone.
-        width: 820,
-        height: 720,
-        minWidth: 480,
-        minHeight: 400,
-        isFrameless: true,
-        preload: "pagePreload",
-        mayGo: () => false,
-        hear: (event) =>
-          event._tag === "Closed"
-            ? Ref.set(shown, Option.none())
-            : event._tag === "Asked"
-              ? system.openOutside(event.address)
-              : Effect.void,
-      });
-      yield* Ref.set(shown, Option.some(window));
-      yield* window.load(LICENSES_PAGE);
-    }),
-    shownTo: Effect.fn("LicensesPage.shownTo")(function* (contents) {
-      return Option.isNone(yield* windowAt(contents))
-        ? Option.none()
-        : Option.some(yield* Effect.orDie(Effect.flatMap(fs.readFileString(file), decodeNotices)));
-    }),
-    openChromium: Effect.fn("LicensesPage.openChromium")(function* (contents) {
-      if (Option.isNone(yield* windowAt(contents))) {
-        return Option.none();
-      }
-      yield* system.openFile(yield* app.chromiumLicenses);
-      return Option.some(null);
-    }),
+  const open = Effect.gen(function* () {
+    const before = yield* Ref.get(shown);
+    if (Option.isSome(before)) {
+      yield* before.value.bringUp;
+      return;
+    }
+    const window = yield* windows.open({
+      partition: OWN,
+      // Any narrower than 768, and what is in it looks as on a phone.
+      width: 820,
+      height: 720,
+      minWidth: 480,
+      minHeight: 400,
+      isFrameless: true,
+      preload: "pagePreload",
+      mayGo: () => false,
+      hear: (event) =>
+        event._tag === "Closed"
+          ? Ref.set(shown, Option.none())
+          : event._tag === "Asked"
+            ? system.openOutside(event.address)
+            : Effect.void,
+    });
+    yield* Ref.set(shown, Option.some(window));
+    yield* window.load(LICENSES_PAGE);
   });
+
+  const shownTo = Effect.fn("LicensesPage.shownTo")(function* (contents: number) {
+    return Option.isNone(yield* windowAt(contents))
+      ? Option.none()
+      : Option.some(yield* Effect.orDie(Effect.flatMap(fs.readFileString(file), decodeNotices)));
+  });
+
+  const openChromium = Effect.fn("LicensesPage.openChromium")(function* (contents: number) {
+    if (Option.isNone(yield* windowAt(contents))) {
+      return Option.none();
+    }
+    yield* system.openFile(yield* app.chromiumLicenses);
+    return Option.some(null);
+  });
+
+  return LicensesPage.of({ open, shownTo, openChromium });
 });
 
 export const LicensesPageLive = Layer.effect(LicensesPage, makeLicensesPage());
