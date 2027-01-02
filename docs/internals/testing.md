@@ -49,6 +49,27 @@ Each file makes its own databases there and removes them. CI runs them [for each
 
 A test tagged `slow` runs a real program or process, where a quicker test shows most of the same. That a test takes long is no reason for the tag. Write it differently then.
 
+## Two servers that fail
+
+`pnpm stand` runs two servers [in a cluster](../server/configuration.md#several-servers) as they are shipped, has them work, and breaks one thing after the other. It is no test and no part of CI. Run it after a change to leases, the cluster, the launcher or how work is taken up again.
+
+```sh
+pnpm bundle
+export LOFT_TEST_DATABASE_URL=postgres://postgres:loft@127.0.0.1:5432/postgres
+pnpm stand                          # all rounds, in about 20 minutes
+pnpm stand "kill a" "pause b"       # only these
+```
+
+It needs Linux, `sshd`, `ssh` and 2 GB of free memory. Everything else is its own and goes with it: a database, a bucket, certificates, a machine behind SSH and a balancer that sends each connection to the next server. `LOFT_DEMO` plays the model.
+
+In each round there are chats, commands, subagents, questions, an automation, terminals, uploads and a sign-in, some of them begun before the fault. Then one line for each job says how many seconds after the fault it was done. A line with `!!` is a finding: a message that is lost or answered twice, a command that ran twice, or something that did not end.
+
+- `at another server`: the thread has moved. `Continue` was pressed where a model's answer was broken off, and `refused` counts the messages that a person had to send again.
+- If others take much of the processor, the times say little. Each round begins with how much that was.
+- The logs of both servers are in `/tmp/loft-stand-last`, or where `LOFT_STAND_DIR` says.
+
+A new fault belongs in `packages/server/test/stand/faults.ts`, and a new job in `work.ts` beside it.
+
 ## How they look
 
 Tests use `@effect/vitest`:
