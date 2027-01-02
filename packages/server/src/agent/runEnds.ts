@@ -168,5 +168,9 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
     yield* subagents.sayLimit(yield* threads.meta(id), lease.guarded);
   });
 
-  return { sayState, giveUp, end, sayMissing, sayBroke, sayLimit, reportWaiting };
+  const sayNotBegun = Effect.fnUntraced(function* (id: Thread.ThreadId, lease: Writer) {
+    yield* subagents.sayNotBegun(yield* threads.meta(id), lease.guarded);
+  });
+
+  return { sayState, giveUp, end, sayMissing, sayBroke, sayLimit, sayNotBegun, reportWaiting };
 });

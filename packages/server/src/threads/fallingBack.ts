@@ -27,6 +27,7 @@ import type { Known } from "../profiles/targets.ts";
 import { Projects } from "../projects/Projects.ts";
 import { ProviderHealth } from "../providers/ProviderHealth.ts";
 import { afterFailure } from "./afterFailure.ts";
+import { makeModelChoice } from "./modelChoice.ts";
 import { makeOneThread } from "./oneThread.ts";
 import { makePosting } from "./posting.ts";
 import type { Threads } from "./Threads.ts";
@@ -59,6 +60,7 @@ export const makeFallingBack = Effect.gen(function* () {
   const transaction = flow(yield* makeAtomically, orDieAway);
   const { meta, turn } = yield* makeOneThread;
   const { post } = yield* makePosting;
+  const { checkThread } = yield* makeModelChoice;
 
   /** What runs one after the other cannot, that first which the thread was given. What is gone is left out. */
   const orderFrom = Effect.fnUntraced(function* (first: ThreadChoice, known: Known, all: ReadonlyArray<Profile>) {
@@ -361,6 +363,16 @@ export const makeFallingBack = Effect.gen(function* () {
     }
     const isOther = thread.model !== model;
     if (phase === "waiting" || isOther) {
+      // It may have waited for days, and settings say something else by now.
+      const refusal = yield* checkThread(thread).pipe(
+        Effect.as(undefined),
+        Effect.catchTag("Rejected", ({ detail }) => Effect.succeed(detail)),
+      );
+      if (refusal !== undefined) {
+        yield* ask(inbox.hold(id));
+        yield* history.note(id, { _tag: "Failure", isFailover: true, text: refusal });
+        return "failed" as const;
+      }
       if (!blocked) {
         yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], after: "failed" } }));
       }

@@ -435,3 +435,19 @@ it.effect("ends after ten waits in a row, and counts anew once its model has ans
     expect(yield* refused(10)).toBe("end");
   }),
 );
+
+it.effect("does not go on with a model that was forbidden there while it waited for it", () =>
+  Effect.gen(function* () {
+    const { refused, finish, give, says, thread, threadNow } = yield* waitingOne;
+    yield* give(OTHER);
+    yield* refused(0);
+    yield* TestClock.adjust("5 minutes");
+    says.settings = { providers: { four: false } };
+    expect(yield* finish).toBe("failed");
+    expect(thread.sent).toEqual([]);
+    expect(thread.notes).toMatchObject([
+      { _tag: "Failure", text: expect.stringContaining("Models of four are turned off") },
+    ]);
+    expect((yield* threadNow).pendingFailover).toBeUndefined();
+  }),
+);

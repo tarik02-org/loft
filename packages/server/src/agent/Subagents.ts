@@ -39,6 +39,8 @@ export class Subagents extends Context.Service<
       thread: Pick<ThreadMeta, "id" | "title" | "parent" | "pendingFailover">,
       guarded: KeptLease["guarded"],
     ) => Effect.Effect<void, LeaseLost>;
+    /** Tells who asked for something that its agent never had that nothing comes of it, as its wait was ended. */
+    readonly sayNotBegun: (thread: ThreadMeta, guarded: KeptLease["guarded"]) => Effect.Effect<void, LeaseLost>;
     /** Takes one out of the queue and tells whoever waits for it, unless it has already left. */
     readonly cancelStart: (
       thread: ThreadMeta,

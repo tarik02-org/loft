@@ -76,7 +76,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   const deciding = makeRunCounts();
   /** Those whose session is open for one: not while it waits for another server, or for this one to stop. */
   const active = makeRunCounts(activeThreads);
-  const { sayState, giveUp, end, sayMissing, sayBroke, sayLimit, reportWaiting } = yield* makeRunEnds(
+  const { sayState, giveUp, end, sayMissing, sayBroke, sayLimit, sayNotBegun, reportWaiting } = yield* makeRunEnds(
     working.has,
     sessions.lease,
   );
@@ -211,10 +211,15 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       Effect.forkScoped({ startImmediately: true }),
     );
 
+    let isSaid = false;
     for (;;) {
       const { pendingFailover: choice, model } = yield* threads.meta(id);
       if (choice?.id !== seen.id) {
         return "gone" as const;
+      }
+      if (choice.phase === "waiting" && !isSaid) {
+        isSaid = true;
+        yield* sayLimit(id, lease);
       }
       // A reset on another server releases only the issue that this decision was waiting for.
       if (choice.until !== seen.until && issue !== undefined) {
@@ -227,6 +232,9 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         continue;
       }
       const result = yield* lease.guarded(threads.finishFailover(id, choice.id));
+      if (result === "stopped" && choice.blocked) {
+        yield* sayNotBegun(id, lease);
+      }
       if (result !== "pending") {
         return result;
       }
@@ -257,7 +265,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
           yield* events.publish({ _tag: "Begun", threadId: id });
         }
         const result = yield* waiting
-          ? Effect.andThen(sayLimit(id, lease), waitForChoice(id, waiting, lease)).pipe(deciding.during(id))
+          ? waitForChoice(id, waiting, lease).pipe(deciding.during(id))
           : tryModel(id, model, isShown, before, lease);
         if (result === "gone") {
           return;
