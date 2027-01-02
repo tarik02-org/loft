@@ -26,8 +26,7 @@ const systemError = (
   _tag: "NotFound" | "PermissionDenied" | "WouldBlock" | "BadResource",
   description: string,
   cause?: ToolFailure | EnvironmentUnavailable,
-) =>
-  PlatformError.systemError({ _tag, module: "Commands", method, description, cause });
+) => PlatformError.systemError({ _tag, module: "Commands", method, description, cause });
 
 export const rejected = (cause: ToolFailure) =>
   Effect.fail(
