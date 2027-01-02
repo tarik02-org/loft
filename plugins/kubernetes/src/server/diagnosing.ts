@@ -28,10 +28,12 @@ const MOST_EVENTS = 8;
 /** What is still coming after this is a problem too, in milliseconds. */
 const PATIENCE = 5 * 60_000;
 
-/** Of the built-in kinds, those that do something. All others only hold settings, or are made by these. */
+/**
+ * Of the built-in kinds, those that do something. All others only hold settings, or are made by these. Definitions of
+ * custom ones are left out: a cluster with many has megabytes of them, and they hardly ever fail.
+ */
 const BUILT_IN: ReadonlySet<string> = new Set([
   "APIService",
-  "CustomResourceDefinition",
   "DaemonSet",
   "Deployment",
   "HorizontalPodAutoscaler",
@@ -230,6 +232,20 @@ const describeAll = Effect.fnUntraced(function* (
   };
 });
 
+/** In one line: a token that reads only some groups may miss dozens of kinds. */
+const notAllowed = (kinds: ReadonlyArray<KindOf>): ReadonlyArray<string> => {
+  const builtIn = kinds.filter(isBuiltIn).map(({ plural }) => plural);
+  const custom = [
+    ...Map.groupBy(
+      kinds.filter((kind) => !isBuiltIn(kind)),
+      ({ group }) => group,
+    ),
+  ].map(([group, [first, ...others]]) =>
+    others.length === 0 ? `${first?.plural}.${group}` : `${others.length + 1} kinds of ${group}`,
+  );
+  return kinds.length === 0 ? [] : [`The token may not list ${[...builtIn, ...custom].join(", ")}`];
+};
+
 /** What is wrong in a cluster, or in one namespace of it. */
 export const diagnose = Effect.fn("diagnose")(function* (reached: Reached, namespace: string | undefined) {
   const now = yield* Clock.currentTimeMillis;
@@ -240,13 +256,15 @@ export const diagnose = Effect.fn("diagnose")(function* (reached: Reached, names
       allOf(reached, kind, { namespace }).pipe(
         Effect.map(({ objects, isCut }) => ({
           objects,
+          isForbidden: false,
           leftOut: isCut ? `Of ${kind.plural} only the first ${objects.length} were looked at` : undefined,
         })),
         Effect.catchReasons("ClusterRefusal", {
-          Forbidden: () => Effect.succeed({ objects: [], leftOut: `The token may not list ${kind.plural}` }),
+          Forbidden: () => Effect.succeed({ objects: [], isForbidden: true, leftOut: undefined }),
           // Its server is away, or its definition has just gone.
-          Missing: () => Effect.succeed({ objects: [], leftOut: undefined }),
-          Other: (_, { detail }) => Effect.succeed({ objects: [], leftOut: `${kind.plural}: ${detail}` }),
+          Missing: () => Effect.succeed({ objects: [], isForbidden: false, leftOut: undefined }),
+          Other: (_, { detail }) =>
+            Effect.succeed({ objects: [], isForbidden: false, leftOut: `${kind.plural}: ${detail}` }),
         }),
       ),
     { concurrency: AT_ONCE },
@@ -259,7 +277,11 @@ export const diagnose = Effect.fn("diagnose")(function* (reached: Reached, names
   }
   const { problems, leftOut } = yield* describeAll(reached, reading, troubledAmong(objects, now), now);
   const suspended = objects.filter(isSuspended).map((object) => nameOf(refOfObject(object)));
-  const missing = [...looks.flatMap((look) => look.leftOut ?? []), ...leftOut];
+  const missing = [
+    ...notAllowed(kinds.filter((_, at) => looks[at]?.isForbidden === true)),
+    ...looks.flatMap((look) => look.leftOut ?? []),
+    ...leftOut,
+  ];
   return {
     problems,
     ...(suspended.length === 0 ? {} : { suspended }),

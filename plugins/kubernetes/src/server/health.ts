@@ -48,6 +48,7 @@ const ConditionShape = Schema.Struct({
   reason: Text,
   message: Text,
   lastTransitionTime: Text,
+  observedGeneration: Count,
 });
 export type Condition = typeof ConditionShape.Type;
 const Conditions = Schema.optionalKey(Schema.NullOr(Schema.Array(ConditionShape)));
@@ -235,6 +236,8 @@ function daemonHealth(object: KubeObject): Health {
 const MAIN = ["Ready", "Available", "Healthy", "Established", "Programmed", "Accepted", "Synced"];
 /** Of all kinds that say it at all: true where something is wrong. */
 const BAD = new Set(["Stalled", "Failed", "DiskPressure", "MemoryPressure", "PIDPressure", "NetworkUnavailable"]);
+/** Flux goes on with what has failed, so it is reconciling all the time. */
+const RETRYING = "ProgressingWithRetry";
 /** Of an autoscaler, false where something is wrong. */
 const ABLE = new Set(["AbleToScale", "ScalingActive"]);
 
@@ -248,8 +251,12 @@ function generalHealth(object: KubeObject): Health {
     spec?.suspend !== true &&
     requested !== undefined &&
     status?.lastHandledReconcileAt !== requested;
-  const observed = status?.observedGeneration;
-  if (isAsked || (typeof observed === "number" && observed < (object.head.generation ?? 0))) {
+  const main = MAIN.flatMap((type) => conditionIn(all, type) ?? [])[0];
+  // Flux counts only what went well there, so one that never did stays at -1.
+  const counted = status?.observedGeneration ?? undefined;
+  const isUnseen =
+    counted !== undefined && Math.max(counted, main?.observedGeneration ?? counted) < (object.head.generation ?? 0);
+  if (isAsked || isUnseen) {
     return progressing("NotSeenYet", "Its controller hasn't looked at the last change yet");
   }
   const bad = all?.find(({ type, status: is }) => BAD.has(type) && is === "True");
@@ -267,11 +274,10 @@ function generalHealth(object: KubeObject): Health {
     return READY;
   }
   const reconciling = conditionIn(all, "Reconciling");
-  const main = MAIN.flatMap((type) => conditionIn(all, type) ?? [])[0];
   if (main?.status === "True") {
     return READY;
   }
-  if (reconciling?.status === "True") {
+  if (reconciling?.status === "True" && !(reconciling.reason === RETRYING && main?.status === "False")) {
     return byCondition(progressing, reconciling);
   }
   return main === undefined ? UNKNOWN : byCondition(main.status === "False" ? failed : progressing, main);

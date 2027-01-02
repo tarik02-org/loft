@@ -79,7 +79,14 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("agents 
           status: { conditions: [{ type: "Ready", status: "False", reason: "NoDisk", message: "The disk is full" }] },
         }),
       );
-      refuses.set("GET apis/apps/v1/statefulsets", [403, "Forbidden", "statefulsets.apps is forbidden"]);
+      for (const path of [
+        "apps/v1/statefulsets",
+        "pier.example/v1/clusters",
+        "source.toolkit.fluxcd.io/v1/gitrepositories",
+        "source.toolkit.fluxcd.io/v1/helmrepositories",
+      ]) {
+        refuses.set(`GET apis/${path}`, [403, "Forbidden", "it is forbidden"]);
+      }
       const { problems, leftOut } = (yield* value("diagnose")) as Diagnosis;
       expect(problems).toContainEqual({
         resource: "shop/Cluster.harbour.example/db",
@@ -88,7 +95,9 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("agents 
         message: "The disk is full",
         chain: [],
       });
-      expect(leftOut).toEqual(["The token may not list statefulsets"]);
+      expect(leftOut).toEqual([
+        "The token may not list statefulsets, 2 kinds of source.toolkit.fluxcd.io, clusters.pier.example",
+      ]);
       // Two groups have one of that name.
       expect((yield* use("get", { ...shop, kind: "cluster", name: "db" })).text).toBe(
         "Several kinds are called cluster. Say one of: Cluster.harbour.example, Cluster.pier.example",

@@ -93,3 +93,25 @@ it("goes by the conditions of kinds that it has never heard of", () => {
 it("waits until Flux has looked again, as it was asked to", () => {
   expect([release("2", "1"), release("2", "2")]).toEqual(["Progressing NotSeenYet", "Ready"]);
 });
+
+it("says that Flux has failed while it tries again and again, also with what it has never fetched", () => {
+  const source = (ready: JsonObject, reconciling: string, generation = 1) =>
+    said(
+      "source.toolkit.fluxcd.io",
+      "GitRepository",
+      {
+        status: {
+          observedGeneration: -1,
+          conditions: [{ ...condition("Reconciling", "True", reconciling), observedGeneration: 1 }, ready],
+        },
+      },
+      { generation },
+    );
+  const noBranch = { ...condition("Ready", "False", "GitOperationFailed"), observedGeneration: 1 };
+  expect(source(noBranch, "ProgressingWithRetry")).toBe("Failed GitOperationFailed");
+  // Somebody has changed it since.
+  expect(source(noBranch, "ProgressingWithRetry", 2)).toBe("Progressing NotSeenYet");
+  expect(source({ ...condition("Ready", "Unknown"), observedGeneration: 1 }, "Progressing")).toBe(
+    "Progressing Progressing",
+  );
+});
