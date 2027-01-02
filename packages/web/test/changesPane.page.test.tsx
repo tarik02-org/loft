@@ -171,3 +171,26 @@ it("folds a file that was seen until the person opens it, and shows one that has
   seen.toggle("b.ts");
   expect(seen.names()).toEqual(["a.ts", "b.ts"]);
 });
+
+it("says above all files when most of the change is left out, and shows it with a press", () => {
+  const files = [
+    FILE,
+    { ...FILE, path: "src/tide.test.ts", added: 30, removed: 0 },
+    { ...FILE, path: "yarn.lock", added: 400, removed: 2, folds: "generated" as const },
+  ];
+  const { place, button } = drawn({ files });
+  const press = (name: string) => {
+    flushSync(() => {
+      button(name)?.click();
+    });
+  };
+  press("Hide tests");
+  expect(place.textContent).toContain("Most of these changes aren’t shown");
+  expect(place.textContent).toContain("1 test hidden·+30");
+  expect(place.textContent).toContain("1 generated file folded·+400-2");
+  press("Expand: 1 generated file folded");
+  // The test is a large part of what is left, but not nearly all of it.
+  expect(place.textContent).not.toContain("Most of");
+  press("Hide tests");
+  expect(place.textContent).not.toContain("hidden");
+});

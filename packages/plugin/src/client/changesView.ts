@@ -59,6 +59,11 @@ export function useFolding(
       opened.set(new Set([...opened.names, ...folding]));
       folded.set(new Set());
     },
+    /** Those that nobody has to read, as long as they are folded for that alone. */
+    isUnread: (path: string) => folding.has(path) && !isSeen(path) && has(path),
+    openUnread: () => {
+      opened.set(new Set([...opened.names, ...folding]));
+    },
     /** Lets go of what the person has done to one, as it is marked. */
     forget: (path: string) => {
       for (const list of [opened, folded]) {

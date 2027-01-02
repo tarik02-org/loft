@@ -2,6 +2,7 @@ import type { ChangedFile } from "@loft/domain/Repository";
 import { FileTree } from "@pierre/trees/react";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import type { ReactNode } from "react";
 
 import { foldersOf, treeStatusOf } from "@loft/domain/changes";
 import { Button } from "#/base/button.tsx";
@@ -18,6 +19,10 @@ interface ChangedTreeProps {
   /** For files that a message can speak of. */
   readonly onCarry?: CarryRows;
   readonly className?: string;
+  /** How many there are with those that are left out here. */
+  readonly total?: number | undefined;
+  /** Stands below them. */
+  readonly end?: ReactNode;
 }
 
 /** The changed files by their folders. */
@@ -34,6 +39,8 @@ function Rows({
   onSelect,
   onCarry,
   className,
+  total = files.length,
+  end,
 }: ChangedTreeProps & { readonly rowHeight: number }) {
   const paths = useMemo(() => files.map(({ path }) => path), [files]);
   const folders = useMemo(() => foldersOf(paths), [paths]);
@@ -102,7 +109,9 @@ function Rows({
       >
         <div className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 px-2 text-xs text-muted-foreground">
           <span className="px-1 font-medium text-foreground">Files</span>
-          <span className="ml-auto tabular-nums">{files.length}</span>
+          <span className="ml-auto tabular-nums">
+            {total > files.length ? `${files.length} of ${total}` : files.length}
+          </span>
           {folders.length > 0 && (
             <Button size="icon-xs" variant="ghost" aria-label={label} title={label} onClick={foldAll}>
               {isFolded ? <ChevronsUpDownIcon className="size-3.5" /> : <ChevronsDownUpIcon className="size-3.5" />}
@@ -124,6 +133,7 @@ function Rows({
             }
           }}
         />
+        {end}
       </aside>
     </SidePane>
   );

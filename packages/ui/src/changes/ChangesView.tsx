@@ -201,6 +201,8 @@ interface ChangesViewProps {
   readonly commenting: Commenting;
   readonly notes?: ReadonlyArray<LineNote>;
   readonly seen?: SeenFiles;
+  /** Stands after the last file. */
+  readonly end?: ReactNode;
 }
 
 const NO_NOTES: ReadonlyArray<LineNote> = [];
@@ -224,6 +226,7 @@ export function ChangesView({
   commenting: { all: comments, draw, onChoose, selection, onSelect },
   notes = NO_NOTES,
   seen: seenFiles,
+  end: afterFiles,
 }: ChangesViewProps) {
   // It is read once: from then on the view itself stays where it is while files come and go.
   const [initialScroll] = useState(() => {
@@ -472,6 +475,7 @@ export function ChangesView({
             });
           });
         }}
+        {...(afterFiles === undefined ? {} : { renderCodeViewFooter: () => afterFiles })}
         renderAnnotation={({ metadata: { keys } }, _diff, item) =>
           keys.map((key) => {
             const shown = shownPictures(item.id);
