@@ -60,6 +60,7 @@ import type { Updatables } from "./Updatables.ts";
 import type { Versions } from "./Versions.ts";
 import type { Waits } from "./Waits.ts";
 import type { Wants } from "./Wants.ts";
+import type { WaysOut } from "./WaysOut.ts";
 import type { WhoIs } from "./WhoIs.ts";
 import type { Work } from "./Work.ts";
 
@@ -101,6 +102,7 @@ export type ServerOpenings =
   | Tools
   | Waits
   | Wants
+  | WaysOut
   | WhoIs;
 
 /** What the server has for its plugins. They are as trusted as the server itself. */

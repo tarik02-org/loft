@@ -44,7 +44,7 @@ pnpm typecheck
 pnpm test        # what needs no database
 ```
 
-Run both `check` and `typecheck`: each finds what the other misses. `typecheck` is [tsrs](https://github.com/oxc-project/tsrs), a port of TypeScript's compiler that is several times faster. The `typescript` package supplies the parser for `pnpm compat-audit`; it does not run the workspace typecheck. [Writing tests](testing.md) has the tests that need a database.
+Run both `check` and `typecheck`: each finds what the other misses. `typecheck` is [tsrs](https://github.com/oxc-project/tsrs), a port of TypeScript's compiler that is several times faster. The `typescript` package is only the parser of what rewrites services in `packages/ci`; it does not run the workspace typecheck. [Writing tests](testing.md) has the tests that need a database.
 
 **In an editor**, `tsrs` is the language server too. In VS Code with the TypeScript 7 extension, set `js/ts.tsdk.path` to `./node_modules/tsrs/tsdk`, in your own settings. An editor that starts a command takes `pnpm exec effect-tsgo tsrs --lsp --stdio`, which also shows the parts of an effect's type on hover, and brings a `tsrs` of its own. Effect's rules are only in `pnpm check`, whichever you take.
 

@@ -1,5 +1,4 @@
 // @module-tag database
-/* oxlint-disable effecttsgo/unstable-api-usage -- Test the Effect Cluster runner protocol. */
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import { expect, layer } from "@effect/vitest";

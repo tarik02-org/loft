@@ -14,7 +14,10 @@ export class LocalServer extends Context.Service<
     readonly isThere: Effect.Effect<boolean>;
     /** Its current state, or null when unavailable. */
     readonly status: Effect.Effect<LocalServerState | null>;
-    /** Has it run, be known to the shell by its key, and the person signed in. Installs it if need be. */
+    /**
+     * Has it run, be known to the shell by its key, and the person signed in. Installs it if need be. Who opens it then
+     * asks `Servers.needsRestart` first, as for any server: until the shell has begun anew, nobody is signed in.
+     */
     readonly bring: (say: (step: LocalProgressStep) => Effect.Effect<void>) => Effect.Effect<Server, ServerProblem>;
     /** Starts the installed service after it was stopped. */
     readonly start: Effect.Effect<void, ServerProblem>;

@@ -11,6 +11,7 @@ import { expect, it } from "@effect/vitest";
 import { Server } from "../src/address.ts";
 import { DESKTOP, HEEDS_DESKTOP, TELL } from "../src/channels.ts";
 import { AppEvent } from "../src/electron/ElectronApp.ts";
+import { WindowEvent } from "../src/electron/ElectronWindow.ts";
 import type { Sender } from "../src/hearing.ts";
 import { orderedServers, readKept } from "../src/Kept.ts";
 import { partitionOf } from "../src/partition.ts";
@@ -50,6 +51,8 @@ const makeComputer = Effect.gen(function* () {
   const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
   let state: LocalServerState = { ...STATE, state: "none", version: null, address: null };
   let trouble: string | undefined;
+  /** The key in the person's files, and the one that answers. */
+  let key = { kept: "cGlu", answers: "cGlu" };
   const serve = (electron: Electron) => {
     electron.local.answers.set("status", () => [state]);
     electron.local.answers.set("install", () => {
@@ -71,7 +74,8 @@ const makeComputer = Effect.gen(function* () {
       state = STATE;
       return [state];
     });
-    electron.local.answers.set("sign-in", () => [{ type: "signIn", address: HERE, pin: "cGlu", secret: "for once" }]);
+    electron.local.answers.set("sign-in", () => [{ type: "signIn", address: HERE, pin: key.kept, secret: "for once" }]);
+    electron.pins.set(OVER_TLS, key.answers);
     electron.answers.set(`${OVER_TLS}/`, new Response('<meta name="loft-title-bar">'));
     electron.answers.set(`${OVER_TLS}/api/health`, Response.json({ status: "ready" }));
     electron.answers.set(`${OVER_TLS}/api/auth`, Response.json({ state: "new", passkeys: false }));
@@ -80,9 +84,9 @@ const makeComputer = Effect.gen(function* () {
     electron.answers.set(`${HOME}/api/health`, Response.json({ status: "ready" }));
   };
   /** Starts the app, does something with it, and ends it. */
-  const start = <A, E>(use: (electron: Electron) => Effect.Effect<A, E>) =>
+  const start = <A, E>(use: (electron: Electron) => Effect.Effect<A, E>, args: Array<string> = []) =>
     Effect.gen(function* () {
-      const electron = makeElectron({ folder });
+      const electron = makeElectron({ folder, args });
       serve(electron);
       const isPrepared = yield* Latch.make();
       const program = yield* shell(Effect.asVoid(isPrepared.open)).pipe(
@@ -105,6 +109,11 @@ const makeComputer = Effect.gen(function* () {
     },
     stops: () => {
       state = { ...STATE, state: "stopped", version: null };
+    },
+    /** Loft is there anew, with another key. Somebody else may answer in its place. */
+    isMadeAnew: (electron: Electron, kept: string, answers = kept) => {
+      key = { kept, answers };
+      electron.pins.set(OVER_TLS, answers);
     },
   };
 });
@@ -352,6 +361,148 @@ it.live(
         );
       }),
     ),
+);
+
+const restarts = ({ noted }: Electron) => noted.filter((what) => what.startsWith("restart"));
+const usesThisComputer = Effect.fnUntraced(function* (electron: Electron) {
+  yield* electron.say("onboarding/where", '"here"', from(electron));
+  return yield* electron.say("local/open", "null", from(electron));
+});
+
+it.live("begins anew for a Loft that was made anew while the app is open, and opens that one without a question", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, kept, isMadeAnew } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          expect(yield* usesThisComputer(electron)).toBe("null");
+          yield* electron.say(TELL, '{"_tag":"OtherServer"}', from(electron, `${OVER_TLS}/`));
+          yield* electron.say("connect", JSON.stringify({ server: HOME, isOpenWell: false }), from(electron));
+          isMadeAnew(electron, "bmV3");
+
+          // Switching to it leads there as well as "Use this computer" does.
+          yield* electron.say(TELL, JSON.stringify({ _tag: "SwitchServer", server: HERE }), from(electron, `${HOME}/`));
+          expect(yield* look(electron)).toMatchObject({ isBringing: true });
+          expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
+          expect(restarts(electron)).toEqual(["restart loft://localhost:4400/"]);
+          // A window of the one before could still write there.
+          expect(electron.noted).not.toContain(`forgot ${partitionOf(HERE)}`);
+          expect(electron.sent).toHaveLength(1);
+        }),
+      );
+
+      yield* start(
+        (electron) =>
+          Effect.gen(function* () {
+            yield* arrives(electron, `${OVER_TLS}/`);
+            expect(electron.noted).toContain(`forgot ${partitionOf(HERE)}`);
+            expect(electron.sent).toHaveLength(1);
+            expect(restarts(electron)).toEqual([]);
+          }),
+        ["loft://localhost:4400/"],
+      );
+      expect(yield* kept).toMatchObject({ servers: [HERE, HOME], local: HERE, pins: [{ server: HERE, pin: "bmV3" }] });
+    }),
+  ),
+);
+
+it.live("says that it has to begin anew where somebody would not have that now", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, isMadeAnew } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          expect(yield* usesThisComputer(electron)).toBe("null");
+          isMadeAnew(electron, "bmV3");
+          yield* electron.happen(
+            WindowEvent.Failed({ address: `${OVER_TLS}/threads/gone`, said: "ERR_CERT_AUTHORITY_INVALID" }),
+          );
+          expect(yield* look(electron)).toMatchObject({ isBringing: true, failed: null });
+          const page = from(electron);
+          yield* electron.newWindow;
+          electron.setConfirm(false);
+          expect(JSON.parse(yield* electron.say("local/open", "null", page))).toMatchObject({ reason: "local" });
+          expect(shown(electron)).toEqual([PAGE, PAGE]);
+          expect(restarts(electron)).toEqual([]);
+          electron.setConfirm(true);
+          expect(yield* electron.say("local/open", "null", page)).toBe("null");
+          expect(restarts(electron)).toEqual(["restart loft://localhost:4400/"]);
+        }),
+      );
+    }),
+  ),
+);
+
+it.live("opens no Loft that was made anew while things of the one before are left, and tries again to clear them", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, stops, isMadeAnew } = yield* makeComputer;
+      yield* start(usesThisComputer);
+      stops();
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          yield* arrives(electron, PAGE);
+          electron.stuck.add(partitionOf(HERE));
+          isMadeAnew(electron, "bmV3");
+          for (const _ of [1, 2]) {
+            expect(JSON.parse(yield* electron.say("local/open", "null", from(electron)))).toMatchObject({
+              reason: "local",
+            });
+          }
+          expect(electron.sent).toEqual([]);
+          electron.stuck.clear();
+          expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
+          expect(electron.noted).toContain(`forgot ${partitionOf(HERE)}`);
+        }),
+      );
+    }),
+  ),
+);
+
+it.live("goes on without a new start where the key before has signed for the next one", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, kept, isMadeAnew } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          yield* usesThisComputer(electron);
+          yield* electron.say(TELL, '{"_tag":"OtherServer"}', from(electron, `${OVER_TLS}/`));
+          electron.signers.set("bmV3", "cGlu");
+          isMadeAnew(electron, "bmV3");
+          expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
+          expect(shown(electron)).toEqual([`${OVER_TLS}/`]);
+          expect(restarts(electron)).toEqual([]);
+          expect(electron.noted).not.toContain(`forgot ${partitionOf(HERE)}`);
+        }),
+      );
+      expect(yield* kept).toMatchObject({ pins: [{ server: HERE, pin: "bmV3" }] });
+    }),
+  ),
+);
+
+it.live("signs in only where the key from the person's own files answers, and not the one before", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, kept, isMadeAnew } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          expect(yield* usesThisComputer(electron)).toBe("null");
+          yield* electron.say(TELL, '{"_tag":"OtherServer"}', from(electron, `${OVER_TLS}/`));
+          for (const other of ["cGlu", "Zm9yZWlnbg"]) {
+            isMadeAnew(electron, "bmV3", other);
+            expect(JSON.parse(yield* electron.say("local/open", "null", from(electron)))).toMatchObject({
+              reason: "local",
+              detail: expect.stringContaining("Another program"),
+            });
+          }
+          expect(electron.sent).toHaveLength(1);
+          expect(restarts(electron)).toEqual([]);
+        }),
+      );
+      // Else the one that is there later would not be known for another Loft.
+      expect(yield* kept).toMatchObject({ pins: [{ server: HERE, pin: "cGlu" }] });
+    }),
+  ),
 );
 
 it.live("does not hijack navigation when Back cancels an in-flight local installation", () =>
