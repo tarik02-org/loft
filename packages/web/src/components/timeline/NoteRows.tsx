@@ -8,6 +8,7 @@ import { useContext, useState } from "react";
 import type { ReactNode } from "react";
 
 import { PENDING, TAKEN } from "#/components/timeline/pendingLook.ts";
+import { useOpenedAtEnd } from "#/components/timeline/useOpenedAtEnd.ts";
 import { within } from "@loft/ui/kept";
 import { cn } from "@loft/ui/utils";
 import { Button } from "@loft/ui/button";
@@ -120,6 +121,7 @@ function HandedOver({ item, choice }: { readonly item: Thread.HandoverItem; read
 export function Note({ row }: { readonly row: RowOf<"note"> }) {
   const { id, at, label, text, item, choice, expanded, isPending = false } = row;
   const { open, changes } = useContext(TimelineContext);
+  const opens = useOpenedAtEnd(expanded);
   const content = item?.content;
   const first = choice?.[0];
   const leading =
@@ -164,6 +166,9 @@ export function Note({ row }: { readonly row: RowOf<"note"> }) {
       <LogRow
         expanded={expanded}
         onPress={() => {
+          if (item === undefined) {
+            opens();
+          }
           open.toggle(id);
         }}
         icon={icon}
