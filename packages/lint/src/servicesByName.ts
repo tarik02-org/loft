@@ -3,7 +3,6 @@ import type { Context, ESTree } from "vite-plus/lint/plugins";
 
 import { isVisiblyEffectful } from "./effects.ts";
 import { fileOf, isForTests } from "./imports.ts";
-import { OLDER_SERVICES } from "./older.ts";
 
 const definitionOf = (context: Context, name: ESTree.Node) =>
   context.sourceCode.scopeManager.scopes
@@ -30,79 +29,66 @@ const keyOf = (context: Context, entry: ESTree.Node): string =>
   entry.type === "Property" ? context.sourceCode.getText(entry.key) : context.sourceCode.getText(entry).slice(0, 40);
 
 /**
+ * Who wraps a service of a library hands on the rest of it with a spread: one by one, what a later version adds would be
+ * lost without a word.
+ */
+const isHandedOn = (tag: ESTree.Node, entry: ESTree.Node): boolean =>
+  entry.type === "SpreadElement" && tag.type === "MemberExpression";
+
+/**
  * A service is put together of names, `Store.of({ change, forget })`, and each of its functions is declared before that,
  * `const change = Effect.fn("Store.change")(function* (…) { … })`. What it can do is seen at once then, and its functions
  * can call each other.
  */
-export const servicesByNameBut = (older: ReadonlySet<string>) =>
-  defineRule({
-    create(context) {
-      const file = fileOf(context);
-      if (isForTests(file)) {
-        return {};
-      }
-      const isOlder = older.has(file);
-      let found = 0;
-      const report = (node: ESTree.Node, message: string) => {
-        found += 1;
-        if (!isOlder) {
-          context.report({ node, message });
+export const servicesByName = defineRule({
+  create(context) {
+    if (isForTests(fileOf(context))) {
+      return {};
+    }
+
+    return {
+      CallExpression(node) {
+        const { callee } = node;
+        const [given] = node.arguments;
+        if (
+          callee.type !== "MemberExpression" ||
+          callee.property.type !== "Identifier" ||
+          callee.property.name !== "of" ||
+          given?.type !== "ObjectExpression" ||
+          !isService(context, callee.object)
+        ) {
+          return;
         }
-      };
+        const tag = context.sourceCode.getText(callee.object);
+        const [first, ...more] = given.properties.filter(
+          (entry) =>
+            !isHandedOn(callee.object, entry) && (entry.type !== "Property" || entry.value.type !== "Identifier"),
+        );
+        if (first !== undefined) {
+          const key = keyOf(context, first);
+          const named = [first, ...more].find((entry) => entry.type === "Property" && entry.key.type === "Identifier");
+          const name = named === undefined ? "change" : keyOf(context, named);
+          context.report({
+            node: first,
+            message: `Only names stand in \`${tag}.of({ … })\`: declare \`${key}\`${more.length === 0 ? "" : ` and ${more.length} more`} before it, as \`const ${name} = Effect.fn("${tag}.${name}")(function* (…) { … })\`.`,
+          });
+        }
 
-      return {
-        CallExpression(node) {
-          const { callee } = node;
-          const [given] = node.arguments;
-          if (
-            callee.type !== "MemberExpression" ||
-            callee.property.type !== "Identifier" ||
-            callee.property.name !== "of" ||
-            given?.type !== "ObjectExpression" ||
-            !isService(context, callee.object)
-          ) {
-            return;
+        for (const entry of given.properties) {
+          if (entry.type !== "Property" || entry.value.type !== "Identifier") {
+            continue;
           }
-          const tag = context.sourceCode.getText(callee.object);
-          const [first, ...more] = given.properties.filter(
-            (entry) => entry.type !== "Property" || entry.value.type !== "Identifier",
-          );
-          if (first !== undefined) {
-            const key = keyOf(context, first);
-            const named = [first, ...more].find(
-              (entry) => entry.type === "Property" && entry.key.type === "Identifier",
-            );
-            const name = named === undefined ? "change" : keyOf(context, named);
-            report(
-              first,
-              `Only names stand in \`${tag}.of({ … })\`: declare \`${key}\`${more.length === 0 ? "" : ` and ${more.length} more`} before it, as \`const ${name} = Effect.fn("${tag}.${name}")(function* (…) { … })\`.`,
-            );
-          }
-
-          for (const entry of given.properties) {
-            if (entry.type !== "Property" || entry.value.type !== "Identifier") {
-              continue;
-            }
-            const declared = definitionOf(context, entry.value)?.node;
-            const made = declared?.type === "VariableDeclarator" ? declared.init : declared;
-            if (declared && made && isVisiblyEffectful(made)) {
-              const { name } = entry.value;
-              report(
-                declared,
-                `Declare it with \`const ${name} = Effect.fn("${tag}.${keyOf(context, entry)}")(…)\`, or with \`Effect.fnUntraced\` if a span for each call would be too many.`,
-              );
-            }
-          }
-        },
-        "Program:exit"(node) {
-          if (isOlder && found === 0) {
+          const declared = definitionOf(context, entry.value)?.node;
+          const made = declared?.type === "VariableDeclarator" ? declared.init : declared;
+          if (declared && made && isVisiblyEffectful(made)) {
+            const { name } = entry.value;
             context.report({
-              node,
-              message: "All is well here now: take the file out of `OLDER_SERVICES` in packages/lint/src/older.ts.",
+              node: declared,
+              message: `Declare it with \`const ${name} = Effect.fn("${tag}.${keyOf(context, entry)}")(…)\`, or with \`Effect.fnUntraced\` if a span for each call would be too many.`,
             });
           }
-        },
-      };
-    },
-  });
-export const servicesByName = servicesByNameBut(OLDER_SERVICES);
+        }
+      },
+    };
+  },
+});
