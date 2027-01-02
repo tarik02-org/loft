@@ -51,6 +51,14 @@ export function useMergesToo(pull: Pull): string | undefined {
   return mergesToo(pull, (ref) => shortNameOf(ref, forge));
 }
 
+/** That any of them may be refused, for who chooses one. */
+export function useGuess({ ref, areMethodsGuessed = false }: Pick<Pull, "ref" | "areMethodsGuessed">) {
+  const { forge } = useForgeOf(ref);
+  return areMethodsGuessed
+    ? `${forge?.name ?? "Its host"} doesn't say which of these the repository allows`
+    : undefined;
+}
+
 export const QUEUED = "In the merge queue";
 
 /** What comes onto the other branch with it. */

@@ -475,7 +475,7 @@ export const adapter: ForgeAdapter = {
         const { mergesBy: _was, ...pull } = pulls.get(number) ?? aPull(number);
         pulls.set(number, how === null ? pull : { ...pull, mergesBy: how.method });
       }),
-    terms: () => Effect.succeed({ methods: ["squash"], canWait: true }),
+    terms: () => Effect.succeed({ _tag: "CanWait" }),
     updateBranch: ({ number }, { commit }) =>
       Effect.suspend(() => {
         const pull = pulls.get(number) ?? aPull(number);

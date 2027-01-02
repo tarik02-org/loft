@@ -75,7 +75,10 @@ export const Pull = Schema.Struct({
   assignees: Schema.Array(Person),
   /** `blocked` by a rule of the repository, such as a review that is missing. */
   merging: Schema.Literals(["possible", "conflicts", "blocked", "unknown"]),
+  /** How the repository and the rules of its base let one merge it. The first one is taken where nobody says how. */
   methods: Schema.Array(MergeMethod),
+  /** Its host does not say what is allowed, so `methods` are all that it has. */
+  areMethodsGuessed: Schema.optionalKey(Schema.Boolean),
   stack: Schema.optionalKey(Stack),
   checks: Schema.Array(Check),
   entries: Schema.Array(Entry),
@@ -88,12 +91,18 @@ export const Pull = Schema.Struct({
 });
 export type Pull = typeof Pull.Type;
 
-/** What the settings of a repository let one do with its pull requests. */
-export const PullTerms = Schema.Struct({
-  methods: Schema.Array(MergeMethod),
-  /** Whether its host can merge one by itself later. */
-  canWait: Schema.Boolean,
-});
+/** The page of the host where that is changed, for an account that may. */
+const settings = Schema.optionalKey(Schema.String);
+/** Whether its host would merge one automatically, once nothing is in the way. */
+export const PullTerms = Schema.Union([
+  Schema.TaggedStruct("CanWait", {}),
+  /** The repository does not allow it. */
+  Schema.TaggedStruct("TurnedOff", { settings }),
+  /** No rule asks for anything before a merge, so there is nothing that the host would wait for. */
+  Schema.TaggedStruct("NothingRequired", { settings }),
+  /** The host refuses it, and does not say why. */
+  Schema.TaggedStruct("NotNow", {}),
+]);
 export type PullTerms = typeof PullTerms.Type;
 
 /** The branch of one that is over: its last commit, or nothing if it is deleted. */

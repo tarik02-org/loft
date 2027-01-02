@@ -53,8 +53,15 @@ const press = (place: Element | null, says: string) => {
   });
 };
 
+const Wide = ({ pull }: { readonly pull: Pull }) => <MergeButton pull={pull} onHeldUp={() => undefined} />;
+
 /** Draws one of these with a button, and answers with what the host was asked. */
-function placed(more: Partial<Pull>, outcome: MergeOutcome, Button: ComponentType<{ readonly pull: Pull }>) {
+function placed(
+  more: Partial<Pull>,
+  outcome: MergeOutcome,
+  Button: ComponentType<{ readonly pull: Pull }>,
+  kept = views(),
+) {
   const merged: Array<unknown> = [];
   // SAFETY: they ask for this only.
   const coding = {
@@ -71,15 +78,15 @@ function placed(more: Partial<Pull>, outcome: MergeOutcome, Button: ComponentTyp
   } as unknown as Coding;
   const { leave } = draw(
     <QueryClientProvider client={new QueryClient()}>
-      <ViewsContext value={{ place: views(), person: views(), tab: "one", path: [] }}>
+      <ViewsContext value={{ place: kept, person: kept, tab: "one", path: [] }}>
         {within(coding)(<Button pull={{ ...PULL, ...more }} />)}
       </ViewsContext>
     </QueryClientProvider>,
   );
   return { merged, leave };
 }
-function drawn(more: Partial<Pull>, outcome: MergeOutcome = "merged", trigger = "Merge…") {
-  const here = placed(more, outcome, MergeSheet);
+function drawn(more: Partial<Pull>, outcome: MergeOutcome = "merged", trigger = "Merge…", kept = views()) {
+  const here = placed(more, outcome, MergeSheet, kept);
   press(document.body, trigger);
   return here;
 }
@@ -93,6 +100,33 @@ it("merges in the way that is chosen, once that is confirmed", async () => {
   await until("the merge", () => merged.length > 0);
   // Of the commit that was seen.
   expect(merged).toEqual([{ ref, method: "merge", commit: "abc" }]);
+  leave();
+});
+
+it("takes the only way that is allowed, also where another was chosen before", async () => {
+  const kept = views();
+  const before = drawn({}, "merged", "Merge…", kept);
+  await until("the ways", () => sheet() !== null);
+  press(sheet(), "Merge");
+  before.leave();
+
+  const phone = drawn({ methods: ["squash"] }, "merged", "Merge…", kept);
+  await until("the sheet", () => sheet() !== null);
+  expect(sheet()?.querySelectorAll("[role=radio]")).toHaveLength(0);
+  press(sheet(), "Squash and merge");
+  await until("the merge", () => phone.merged.length > 0);
+  expect(phone.merged).toEqual([{ ref, method: "squash", commit: "abc" }]);
+  phone.leave();
+
+  const wide = placed({ methods: ["squash"] }, "merged", Wide, kept);
+  expect([...document.querySelectorAll("button")].map((one) => one.textContent)).toEqual(["Squash and merge"]);
+  wide.leave();
+});
+
+it("says that its host does not tell which ways are allowed", async () => {
+  const { leave } = drawn({ areMethodsGuessed: true });
+  await until("the ways", () => sheet() !== null);
+  expect(sheet()?.textContent).toContain("doesn't say which of these the repository allows");
   leave();
 });
 
@@ -134,7 +168,7 @@ it("says what else is merged before that is confirmed, on a phone and beside the
   expect(sheet()?.textContent).toContain("Merge stack (3) into main");
   expect(sheet()?.textContent).toContain("Squash and merge stack (3)");
   phone.leave();
-  const wide = placed(stacked, "merged", (props) => <MergeButton {...props} onHeldUp={() => undefined} />);
+  const wide = placed(stacked, "merged", Wide);
   expect(document.body.textContent).not.toContain("Merges #10");
   press(document.body, "Squash and merge");
   await until("the others", () => document.body.textContent.includes("Merges #10 and #11 too"));

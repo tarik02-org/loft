@@ -274,7 +274,8 @@ export interface PullRequests {
   readonly merge: (at: ItemAt, how: Merge) => Asked<MergeOutcome>;
   /** Has it merged once nothing is in the way, or takes that back with `null`. */
   readonly mergeLater: (at: ItemAt, how: Merge | null) => Asked<void>;
-  readonly terms: (at: RepositoryAt) => Asked<PullTerms>;
+  /** Whether it would be merged so. */
+  readonly terms: (at: ItemAt) => Asked<PullTerms>;
   /** Brings the commits of its base into it, if this is its last commit still. */
   readonly updateBranch: (at: ItemAt, how: { readonly way: UpdateWay; readonly commit: string }) => Asked<void>;
   /** The branch by this name in the repository. */

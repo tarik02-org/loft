@@ -12,6 +12,7 @@ import { readChecks, runOf } from "./checks.ts";
 import { authorOf, commentOf, itemOf, personOf, placeOf, time } from "./meant.ts";
 import { readStack } from "./stacks.ts";
 import type { makeThreads, Thread } from "./threads.ts";
+import type { Ways } from "./ways.ts";
 
 const CONCLUSIONS: Readonly<Record<Checks.CheckRunConclusion, CheckState>> = {
   success: "success",
@@ -128,20 +129,24 @@ export const readPull = Effect.fn("GitHub.pull")(function* (
   at: ItemAt,
   isLook: boolean,
   threadsOf: ReturnType<typeof makeThreads>["read"],
+  waysOf: Ways,
 ) {
   const place = placeOf(at);
   const { number } = at;
   const of = { ...place, pull_number: number };
   const read = yield* Pulls.get(of);
   const ref = read.head.sha;
-  const [runs, status, comments, reviews, onCode, stack] = yield* Effect.all(
+  const [runs, status, comments, reviews, onCode, { stack, ways }] = yield* Effect.all(
     [
       readChecks(place, ref),
       upTo(Repos.getCombinedStatusForRef.items({ ...place, ref, per_page: 100 })),
       upTo(Issues.listComments.items({ ...place, issue_number: number, per_page: 100 })),
       upTo(Pulls.listReviews.items({ ...of, per_page: 100 })),
       upTo(Pulls.listReviewComments.items({ ...of, per_page: 100 })),
-      readStack(at, read, isLook),
+      Effect.flatMap(readStack(at, read, isLook), (found) =>
+        // All of a stack is merged into the branch below it.
+        Effect.map(waysOf(at, found?.base ?? read.base.ref), (allowed) => ({ stack: found, ways: allowed })),
+      ),
     ],
     { concurrency: "unbounded" },
   );
@@ -161,7 +166,6 @@ export const readPull = Effect.fn("GitHub.pull")(function* (
   };
   const isBehind = read.mergeable_state === "behind" && !isOver(item.state);
   const reviewers = read.requested_reviewers ?? [];
-  const { allow_merge_commit: merge, allow_squash_merge: squash, allow_rebase_merge: rebase } = read.base.repo;
   return {
     ...item,
     body: read.body ?? "",
@@ -181,11 +185,7 @@ export const readPull = Effect.fn("GitHub.pull")(function* (
           : read.mergeable_state === "blocked" || isBehind
             ? ("blocked" as const)
             : ("possible" as const),
-    methods: [
-      ...(squash === false ? [] : ["squash" as const]),
-      ...(merge === false ? [] : ["merge" as const]),
-      ...(rebase === false ? [] : ["rebase" as const]),
-    ],
+    ...ways,
     ...(stack === undefined ? {} : { stack }),
     isFromFork: head.repo?.full_name !== read.base.repo.full_name,
     isBehind,

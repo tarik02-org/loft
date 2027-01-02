@@ -255,7 +255,7 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
             reason: { _tag: "Refused" },
             detail:
               methods.length === 0
-                ? "Its repository does not say how it may be merged"
+                ? "The settings of its repository and the rules of the branch leave no way to merge it"
                 : `Its repository does not allow \`${chosen}\`, but: ${methods.join(", ")}`,
           });
         }

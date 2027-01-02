@@ -14,6 +14,7 @@ import {
   mergeSheetHeading,
   mergeTriggerLabel,
   stackTotalOf,
+  useGuess,
   useMergesToo,
   useMethod,
 } from "../client/merging.ts";
@@ -43,6 +44,7 @@ function ReadySheetBody({ pull, merge, subtitle, isRefreshing = false, onMerged,
   const { ready } = useTurn(pull);
   const { mayManage } = useRights(pull);
   const others = useMergesToo(pull);
+  const guess = useGuess(pull);
   const total = stackTotalOf(pull);
 
   return (
@@ -89,6 +91,7 @@ function ReadySheetBody({ pull, merge, subtitle, isRefreshing = false, onMerged,
                 {total === undefined ? "" : ` stack (${total})`}
               </Button>
             ))}
+            {guess !== undefined && <p className="px-2 text-sm text-muted-foreground">{guess}</p>}
             {merge.error !== null && (
               <p role="alert" className="px-2 text-error-foreground">
                 {merge.error.message}
@@ -143,6 +146,7 @@ function ReadySheet({ pull }: { readonly pull: Pull }) {
 function MergingSheetBody({ pull, merge, subtitle, isRefreshing = false, onMerged, onClose }: SheetBodyProps) {
   const { ref, methods, commit } = pull;
   const others = useMergesToo(pull);
+  const guess = useGuess(pull);
   const [method, setMethod] = useMethod(pull);
   const obstacles = obstaclesOf(pull);
   const isHeld = isHeldUp(pull);
@@ -183,6 +187,7 @@ function MergingSheetBody({ pull, merge, subtitle, isRefreshing = false, onMerge
               ))}
             </Radios>
           )}
+          {guess !== undefined && <p className="px-2 text-sm text-muted-foreground">{guess}</p>}
           {others !== undefined && <p className="px-2 text-base">{others}</p>}
           {merge.error !== null && (
             <p role="alert" className="px-2 text-error-foreground">
