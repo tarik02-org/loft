@@ -304,7 +304,7 @@ it("finds a connection by category and service across the Add menu", async () =>
   if (field === null) {
     throw new Error("Missing connection search");
   }
-  expect(document.querySelector("[role=menu]")?.textContent?.match(/Aperture/g)).toHaveLength(1);
+  expect(document.querySelector("[role=menu]")?.textContent.match(/Aperture/g)).toHaveLength(1);
   typeInto(field, "chats tele");
   await app.until("only Telegram", () => document.querySelectorAll("[role=menuitem]").length === 1);
   expect(document.querySelector("[role=menuitem]")?.textContent).toBe("Telegram");
