@@ -87,10 +87,18 @@ it("has what the person says of a file or of lines in changes, with these beside
     { old: null, new: 3, text: "wait()" },
   ];
   const onLines = { _tag: "Lines", ...at, first, last: first, lines, count: 2, above: [], below: [] } as const;
-  const comments = [{ _tag: "File", ...at }, onLines, { ...onLines, lines: [] }, { ...onLines, comment: "" }] as const;
+  const place = { side: "new", x: 3, y: 4, width: 9, height: 9 } as const;
+  const comments = [
+    { _tag: "File", ...at },
+    { _tag: "Place", ...at, place },
+    onLines,
+    { ...onLines, lines: [] },
+    { ...onLines, comment: "" },
+  ] as const;
   const on = { path: at.path, of: "#12 Tides (pull acme/tides/12)" };
   expect(wordsOf({ ...user, lineComments: comments }, ["Shall I merge?"])).toEqual([
     { text: "Merge it", answering: "Shall I merge?" },
+    { text: at.comment, on: { _tag: "File", ...on } },
     { text: at.comment, on: { _tag: "File", ...on } },
     { text: at.comment, on: { _tag: "Lines", ...on, label: "3", text: "- sail()\n+ wait()" } },
     // Lines with a secret are not there, and that they are not is no reason to lose the comment.

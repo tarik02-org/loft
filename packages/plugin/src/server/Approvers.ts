@@ -35,7 +35,7 @@ export interface PersonsWord {
 }
 
 /**
- * A file in some changes, or lines of it, or an output of a call that they quote. Lines are data, as `Heard` is, and not
+ * A file in some changes, also for a place in a picture, or lines of it, or an output of a call that they quote. Lines are data, as `Heard` is, and not
  * there if they have a secret. What a call gave is never told.
  */
 export type WrittenOn =

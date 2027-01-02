@@ -56,7 +56,7 @@ const placeIn = (commented: LineComment): WrittenOn => {
       ? replaceMentions(commented.of.mention, ({ label, kind, id }) => `${label} (${kind} ${id.replace(ACCOUNT, "")})`)
       : commented.repository;
   const at = { path, ...(of === null ? {} : { of }) };
-  if (commented._tag === "File") {
+  if (commented._tag !== "Lines") {
     return { _tag: "File", ...at };
   }
   const { lines } = commented;
