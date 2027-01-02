@@ -10,11 +10,14 @@ export interface Imported {
 
 /** Those of a file that was built. Of an `import()` with a name that is only known as it runs there is nothing to say. */
 export const importsOf = Effect.fnUntraced(function* (code: string) {
-  yield* Effect.promise(() => init);
+  yield* Effect.promise(init);
   const [found] = parse(code);
-  return found.flatMap(({ n: name, d: at }): ReadonlyArray<Imported> =>
-    name === undefined ? [] : [{ name, isLater: at >= 0 }],
-  );
+  return found.flatMap((item): ReadonlyArray<Imported> => {
+    if (typeof item.specifier !== "string" || (item.type === "dynamic" && item.glob)) {
+      return [];
+    }
+    return [{ name: item.specifier, isLater: item.type === "dynamic" }];
+  });
 });
 
 const nextTo = (name: string): string | undefined => (name.startsWith("./") ? name.slice(2) : undefined);
