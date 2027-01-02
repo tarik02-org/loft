@@ -122,7 +122,7 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     for (const record of alive) {
       const provider = known.get(record.spec.provider);
       if (isDue(record, now) && mayGoOn(record, provider)) {
-        if (phase(record).sleepingArchive && provider !== undefined && room.isTight(provider)) {
+        if (phase(record).sleepingArchive && provider !== undefined && room.queuePace(provider) !== "free") {
           if (record.leaving === null && tightBusy.has(provider.id)) {
             continue;
           }
@@ -204,6 +204,7 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     standingOf: comparing.standingOf,
     takenBy: comparing.takenBy,
     queuePace: room.queuePace,
+    queueHeldBy: room.queueHeldBy,
     alone: work.alone,
     checkOnSettle: (id: EnvironmentId) => work.alone(id, check).pipe(Effect.ensuring(stir)),
   };

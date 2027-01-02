@@ -270,7 +270,12 @@ export const makeKit = Effect.fn("makeKit")(function* () {
         return { now: { ...link.glance, isWatched: false }, said: "It is over, so you are not woken by it" };
       }
       yield* links.watch(link.id, true, note, on, passive);
-      return { now: { ...link.glance, isWatched: true } };
+      return {
+        now: { ...link.glance, isWatched: true },
+        ...(passive === true
+          ? {}
+          : { said: "Once nothing else is left to do, end your turn: you are woken when something happens." }),
+      };
     }),
     stopWatching: Effect.fnUntraced(function* (kind: ItemRef["kind"], name: string | undefined) {
       const { threadId } = yield* Caller;

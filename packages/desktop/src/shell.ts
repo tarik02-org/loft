@@ -8,6 +8,7 @@ import * as Stream from "effect/Stream";
 import { Apps } from "./Apps.ts";
 import {
   CancelLocal,
+  DeleteLocal,
   ChooseFolder,
   ChooseWhere,
   Connect,
@@ -20,12 +21,14 @@ import {
   HeedsMenus,
   Look,
   LookAtComputer,
+  LookAtLocal,
   LocalStep,
   LookAtLicenses,
   OpenChromium,
   OpenLocal,
   PinServers,
   RemoveComputer,
+  RunLocal,
   SaveComputer,
   SetAskOnLaunch,
   ShowLocalLog,
@@ -131,6 +134,41 @@ const answerPage = Effect.fnUntraced(function* () {
     Effect.andThen(shownTo(sender), Effect.as(page.cancelLocal(sender.contents), null)),
   );
   yield* ipc.answer(ShowLocalLog, (_input, sender) => Effect.andThen(shownTo(sender), Effect.as(local.showLog, null)));
+  yield* ipc.answer(
+    LookAtLocal,
+    Effect.fnUntraced(function* (_input, sender) {
+      yield* shownTo(sender);
+      const [status, agents] = yield* Effect.all([local.status, local.agentsAtWork], { concurrency: "unbounded" });
+      return { data: status?.data ?? null, agents };
+    }),
+  );
+  yield* ipc.answer(
+    RunLocal,
+    Effect.fnUntraced(function* (action, sender) {
+      yield* shownTo(sender);
+      if (action === "stop") {
+        yield* apps.stopLocal;
+      } else {
+        yield* Effect.ignore(local[action]);
+        yield* apps.tellDesktop;
+      }
+      return null;
+    }),
+  );
+  yield* ipc.answer(DeleteLocal, (_input, sender) =>
+    Effect.andThen(
+      shownTo(sender),
+      apps.deleteLocal.pipe(
+        Effect.as(null),
+        Effect.catchTag("ServerProblem", ({ detail }) =>
+          Effect.as(
+            Effect.logWarning("The data of Loft on this computer was not deleted", { why: detail }),
+            detail.split("\n")[0] ?? detail,
+          ),
+        ),
+      ),
+    ),
+  );
   yield* ipc.answer(PinServers, (pinned, sender) =>
     Effect.andThen(
       shownTo(sender),
@@ -152,6 +190,7 @@ const answerPage = Effect.fnUntraced(function* () {
           yield* local.remove;
         }
         yield* servers.forget(server);
+        yield* page.tellChanged;
         yield* apps.tellDesktop;
       }
       return null;
@@ -243,6 +282,7 @@ export const shell = Effect.fn("shell")(function* (onPrepared: Effect.Effect<voi
   yield* answerLicenses();
   yield* answerApps();
   yield* Effect.forkScoped(Stream.runForEach((yield* ThisComputer).changes, () => apps.tellComputer));
+  yield* Effect.forkScoped(Stream.runForEach((yield* LocalServer).changes, () => page.tellChanged));
   yield* onPrepared;
 
   yield* app.ready;

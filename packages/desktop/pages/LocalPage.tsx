@@ -1,4 +1,3 @@
-import type { LocalServerState } from "@loft/domain/LocalServer";
 import { useFork, useStart } from "@loft/plugin/host/runtime";
 import { Button } from "@loft/ui/button";
 import { Spinner } from "@loft/ui/spinner";
@@ -8,7 +7,7 @@ import { ArrowLeftIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { CancelLocal, OpenLocal, ShowLocalLog } from "../src/contract.ts";
-import type { LocalProgressStep } from "../src/contract.ts";
+import type { LocalProgressStep, LocalState } from "../src/contract.ts";
 import type { Problem } from "../src/ServerProblem.ts";
 import { ProblemPage } from "./ProblemPage.tsx";
 import { askShell, hearLocalStep } from "./shell.ts";
@@ -73,7 +72,7 @@ function CheckMark() {
 
 interface LocalPageProps {
   /** Known state before starting, so a fresh install shows the copying step from frame 1. */
-  readonly initialState?: LocalServerState["state"];
+  readonly initialState?: LocalState;
   /** What leads to another choice, by its name. */
   readonly leave: { readonly name: string; readonly onAct: () => void };
 }

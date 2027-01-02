@@ -1,3 +1,4 @@
+import { targetInWords } from "@loft/domain/Access";
 import { citedBelow, isAttached, replaceMentions } from "@loft/domain/Mention";
 import type { Mention } from "@loft/domain/Mention";
 import { repliesIn } from "@loft/domain/replies";
@@ -96,10 +97,13 @@ export function wordsTo({ ask, answer }: Pick<Request, "ask" | "answer">): Reado
 }
 
 /** What a card asks, as an agent would. */
-const askedOn = ({ action: { kind, target, detail }, about }: OnCard): string => {
+const askedOn = ({ action, about }: OnCard): string => {
+  const { kind, does, thread, detail } = action;
   const asked = JsonText.of({
     action: kind,
-    target,
+    ...(does === undefined ? {} : { does }),
+    target: targetInWords(action),
+    ...(thread === undefined ? {} : { thread }),
     ...(about === null ? {} : { about: Excerpt.start(about, LONGEST_ABOUT) }),
     details: Excerpt.start(detail, LONGEST_DETAIL),
   });
