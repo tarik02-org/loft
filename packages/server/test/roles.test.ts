@@ -38,6 +38,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       });
       const plain = yield* told({});
       expect(plain).toContain("self-contained task");
+      const described = (tools: string) => JSON.parse(tools).find((tool: { name: string }) => tool.name === "delegate");
+      expect(described(plain).parameters.properties).toHaveProperty("task");
+      expect(described(plain).parameters.properties).not.toHaveProperty("role");
       expect(yield* told({ roles: { hard: { purpose: "Puzzles" } } })).toBe(plain);
 
       const some = yield* told({
