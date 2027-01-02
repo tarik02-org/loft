@@ -48,33 +48,38 @@ const makeShown = () => {
 };
 const words = (rows: ReadonlyArray<Row>) => rows.map((row) => (row.kind === "user" ? row.text : row.kind));
 const notes = (rows: ReadonlyArray<Row>) => rows.filter(({ kind }) => kind === "note").map(({ id }) => id);
+const unheard = (...ids: ReadonlyArray<string>) =>
+  waiting(...ids.map((id) => message(id))).map(({ waits: _waits, ...row }) => row);
 const noteIn = (rows: ReadonlyArray<Row>) => rows.find(({ kind }) => kind === "note");
 
 it("stands at the end, and under the message that goes to the agent with it", () => {
   const shown = makeShown();
   expect(words(shown([SPOKEN], SAID))).toEqual(["hi", "assistant", "note"]);
   expect(makeShown()([WORKING], SAID).at(-1)).toMatchObject({ kind: "note", isPending: true });
-
   const held = shown([SPOKEN], SAID, waiting(message("held", true)));
   expect(held.at(-1)).toMatchObject({ kind: "note", isPending: true });
 
-  const sent = shown([SPOKEN], SAID, waiting(message("held", true), message("one"), message("two")));
+  const sent = shown([SPOKEN], SAID, [...waiting(message("held", true)), ...unheard("one", "two")]);
   expect(words(sent).slice(2)).toEqual(["held", "one", "note", "two"]);
   expect(noteIn(sent)).toMatchObject({ isPending: false });
+  // The server tells of the message a moment before it says what goes with that.
+  const known = waiting(message("held", true), message("one"), message("two"));
+  expect(words(shown([SPOKEN], SAID, known)).slice(2)).toEqual(["held", "one", "note", "two"]);
+  expect(words(shown([SPOKEN], { ...SAID, carrier: "held" }, known)).slice(2)).toEqual(["held", "note", "one", "two"]);
 });
 
-it("is not under a message that went before it, unless the server says that it is the one", () => {
+it("is under no message that the server knows, unless it says that it is the one", () => {
   const shown = makeShown();
-  const first = waiting(message("one"));
   const both = waiting(message("one"), message("two"));
-  const before = shown([WORKING], SAID, first);
-  expect(words(before).slice(-2)).toEqual(["one", "note"]);
+  const before = shown([WORKING], SAID, both);
+  expect(words(before).slice(-3)).toEqual(["one", "two", "note"]);
   expect(noteIn(before)).toMatchObject({ isPending: true });
-  expect(words(shown([WORKING], SAID, both)).slice(-3)).toEqual(["one", "two", "note"]);
-  expect(noteIn(shown([WORKING], { ...SAID, carrier: "two" }, both))).toMatchObject({ isPending: false });
+  expect(words(shown([WORKING], { ...SAID, carrier: "one" }, both)).slice(-3)).toEqual(["one", "note", "two"]);
 
-  const told = makeShown()([WORKING], { ...SAID, carrier: "one" }, both);
-  expect(words(told).slice(-3)).toEqual(["one", "note", "two"]);
+  const next = shown([WORKING], { ...SAID, text: "Use spaces." }, both);
+  expect(words(next).slice(-3)).toEqual(["one", "two", "note"]);
+  const report = makeShown()([WORKING], { ...SAID, carrier: "a report" }, unheard("one"));
+  expect(words(report).slice(-2)).toEqual(["one", "note"]);
 });
 
 it("is the same row once the agent has it, open if it was, and folds away if it is taken back", () => {
@@ -85,7 +90,7 @@ it("is the same row once the agent has it, open if it was, and folds away if it 
     return { ...names, name: names.of.get(noteIn(rows)?.id ?? "") };
   };
   const pending = named(shown([SPOKEN], SAID));
-  const sent = named(shown([SPOKEN], SAID, waiting(message("one"))));
+  const sent = named(shown([SPOKEN], SAID, unheard("one")));
   const taken = [SPOKEN, turnOf([userAt(3, "one"), NOTE], { ordinal: 2, state: "running" })];
   const done = named(shown(taken, SAID));
   expect(pending.name).toBeDefined();
@@ -110,7 +115,7 @@ it("keeps its name when a note of long ago is read", () => {
 
 it("is there until the note of it is, whichever the server tells first", () => {
   const taken = [SPOKEN, turnOf([userAt(3, "one"), NOTE], { ordinal: 2, state: "running" })];
-  const sent = waiting(message("one"));
+  const sent = unheard("one");
 
   const shown = makeShown();
   shown([SPOKEN], SAID);
@@ -124,6 +129,17 @@ it("is there until the note of it is, whichever the server tells first", () => {
   late([SPOKEN], SAID);
   expect(notes(late(taken, SAID))).toEqual(["4"]);
   expect(notes(late(taken, { ...SAID, text: "Use spaces." }))).toEqual(["4", "pending-instructions"]);
+
+  // It was read before the thread was here as far as the server has it.
+  const behind = makeShown();
+  behind([SPOKEN], SAID);
+  behind(taken, SAID);
+  expect(notes(behind(taken, { ...SAID }))).toEqual(["4", "pending-instructions"]);
+
+  const gone = makeShown();
+  gone([SPOKEN], SAID, sent);
+  gone([SPOKEN], null, [...sent, ...unheard("two")]);
+  expect(notes(gone([SPOKEN], null, unheard("two")))).toEqual([]);
 
   const putBack = makeShown();
   putBack([SPOKEN], SAID);

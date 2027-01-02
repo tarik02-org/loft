@@ -15,8 +15,6 @@ interface Read {
   readonly pending: PendingInstructions;
   /** The last position that the thread had then. */
   readonly upTo: number;
-  /** The messages that were on their way then, which go without it. */
-  readonly without: ReadonlySet<string>;
 }
 
 interface Now {
@@ -32,11 +30,13 @@ export interface PendingNote {
   readonly under: string | undefined;
 }
 
-const carrierIn = ({ pending, without }: Read, sent: ReadonlyArray<Message>): string | undefined => {
-  const going = sent.filter(({ waits }) => waits?.isHeld !== true);
-  const told = going.find(({ waits }) => waits !== undefined && waits.id === pending.carrier);
-  return (told ?? going.find(({ id }) => !without.has(id)))?.id;
-};
+/** The server says which one it is, a moment after this page has sent it. Until then it is the one that it was. */
+const carrierIn = ({ pending }: Read, sent: ReadonlyArray<Message>, before: string | undefined): string | undefined =>
+  (
+    sent.find(({ waits }) => waits !== undefined && waits.id === pending.carrier) ??
+    sent.find(({ id, waits }) => id === before && waits?.isHeld !== true) ??
+    (pending.carrier === undefined ? sent.find(({ waits }) => waits === undefined) : undefined)
+  )?.id;
 
 /** They are read again only a moment after the agent has them. */
 const isTaken = ({ upTo }: Read, turns: Now["turns"]): boolean =>
@@ -49,23 +49,19 @@ export function makePendingNote() {
   return (said: PendingInstructions | null | undefined, { turns, sent, expanded }: Now): PendingNote | undefined => {
     if (said === null) {
       // The agent may have taken them with their message a moment ago, which the thread tells by itself.
-      read = read !== undefined && !isTaken(read, turns) && carrierIn(read, sent) !== undefined ? read : undefined;
+      read = last?.under !== undefined && sent.some(({ id }) => id === last?.under) ? read : undefined;
     } else if (said !== undefined && said !== read?.pending) {
-      read =
-        said.text === read?.pending.text
-          ? { ...read, pending: said }
-          : {
-              pending: said,
-              upTo: turns.at(-1)?.items.at(-1)?.position ?? 0,
-              without: new Set(sent.map(({ id }) => id)),
-            };
+      // The same once more after a note of them came is not what that note was of.
+      const isSame = last !== undefined && said.text === last.note.text;
+      read = { pending: said, upTo: isSame && read ? read.upTo : (turns.at(-1)?.items.at(-1)?.position ?? 0) };
+      last = isSame ? last : undefined;
     }
     if (read === undefined || isTaken(read, turns)) {
       last = undefined;
       return last;
     }
     const { text, cleared } = read.pending;
-    const under = carrierIn(read, sent);
+    const under = carrierIn(read, sent, last?.under);
     // A row that is another one is measured again.
     if (last?.under !== under || last?.note.text !== text || last.note.expanded !== expanded) {
       last = {

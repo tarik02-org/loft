@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 import { Contexts } from "../context/Contexts.ts";
 import { INSTRUCTIONS_PREFIX } from "../context/part.ts";
 import type { Part } from "../context/part.ts";
-import { ThreadInbox } from "../history/ThreadInbox.ts";
+import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Threads } from "../threads/Threads.ts";
 
@@ -138,5 +138,12 @@ export const pendingInstructionsOf: (
     isForgotten: known.isForgotten,
     prompt: knownInstructionsFromParts(known.prompt),
   });
-  return text === "" ? null : { text, cleared: instructions.length === 0 };
+  if (text === "") {
+    return null;
+  }
+
+  // Held ones go along once another one goes, and before it.
+  const waiting = (yield* pending(inbox, threadId)).filter(({ isThrottled }) => !isThrottled);
+  const next = waiting.some(({ isHeld }) => !isHeld) ? waiting[0] : undefined;
+  return { text, cleared: instructions.length === 0, ...(next && { carrier: next.id }) };
 });
