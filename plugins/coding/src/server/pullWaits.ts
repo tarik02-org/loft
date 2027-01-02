@@ -1,4 +1,5 @@
 import { ask } from "@loft/database/Store";
+import * as Cluster from "@loft/plugin/server/Cluster";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 
@@ -16,6 +17,8 @@ type Waiting = Pick<WatchedLink, "id" | "threadId" | "ref">;
 /** A script shares the rounds and streams, but never changes what wakes the thread. Replay registers it anew. */
 export const makePullWaits = Effect.fnUntraced(function* (canRead: (row: StoredLink) => Effect.Effect<boolean>) {
   const store = yield* LinkStore;
+  // The server that hears of changes looks for all, so what it found is read here at each round.
+  const isClustered = (yield* Cluster.runner) !== undefined;
   const waiting = new Map<Waiting, Queue.Queue<void>>();
 
   return {
@@ -27,7 +30,7 @@ export const makePullWaits = Effect.fnUntraced(function* (canRead: (row: StoredL
       if (pending.length > 0) {
         const accounts = new Map(watched.map(({ id, ref }) => [id, ref.accountId]));
         for (const [link, signal] of pending) {
-          if (accounts.get(link.id) !== link.ref.accountId || quiet.has(link.ref.accountId)) {
+          if (accounts.get(link.id) !== link.ref.accountId || quiet.has(link.ref.accountId) || isClustered) {
             Queue.offerUnsafe(signal, undefined);
           }
         }

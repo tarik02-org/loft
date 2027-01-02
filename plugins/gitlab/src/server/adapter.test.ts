@@ -7,6 +7,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Redacted from "effect/Redacted";
+import * as Scope from "effect/Scope";
 import * as HttpClient from "effect/http/HttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
@@ -33,7 +34,11 @@ const adapterFor = (answers: Readonly<Record<string, unknown>>) => {
     missing: { message: "404 Not found" },
     addressOf: ({ pathname }) => pathname.replace("/api/v4/projects/acme%2Fweb%2Fapp", ""),
   });
-  return { asked, adapter: Effect.runSync(makeAdapter().pipe(Effect.provideService(HttpClient.HttpClient, http))) };
+  const making = makeAdapter().pipe(
+    Effect.provideService(HttpClient.HttpClient, http),
+    Effect.provideService(Scope.Scope, Scope.makeUnsafe()),
+  );
+  return { asked, adapter: Effect.runSync(making) };
 };
 
 const APP = {
@@ -642,6 +647,37 @@ it.live("lists the merge requests that the person has to do with, wherever they 
       ["acme/web/app", 1, "asked", "blocked", "bob"],
       ["acme/api", 2, "own", "possible", undefined],
     ]);
+  }),
+);
+
+it.live("reads the jobs of a pipeline once it is over only once, until it runs again, and for each token", () =>
+  Effect.gen(function* () {
+    const pipeline = { id: 70, project_id: 7, status: "success", updated_at: "2026-01-02T10:00:00Z" };
+    const now = { pipeline };
+    const jobs = "GET /api/v4/projects/7/pipelines/70/jobs";
+    const { adapter, asked } = adapterFor({
+      "GET /merge_requests/5": () => ({ ...merge, head_pipeline: now.pipeline }),
+      "GET /merge_requests/5/discussions": [],
+      "GET /merge_requests/5/approvals": {},
+      [jobs]: () => [job(1, now.pipeline.status)],
+    });
+    const read = (token = "secret") => adapter.code.pull({ ...APP, token: Redacted.make(token), number: 5 });
+    const timesRead = () => asked.filter(({ route }) => route === jobs).length;
+    const times: Array<number> = [];
+    for (const [next, token] of [
+      [pipeline, "secret"],
+      [pipeline, "secret"],
+      [pipeline, "another"],
+      [{ ...pipeline, status: "running" }, "secret"],
+      [{ ...pipeline, status: "running" }, "secret"],
+      [{ ...pipeline, updated_at: "2026-01-02T10:05:00Z" }, "secret"],
+    ] as const) {
+      now.pipeline = next;
+      const { checks } = yield* read(token);
+      expect(checks).toMatchObject([{ state: next.status === "running" ? "pending" : "success" }]);
+      times.push(timesRead());
+    }
+    expect(times).toEqual([1, 1, 2, 3, 4, 5]);
   }),
 );
 
