@@ -34,6 +34,13 @@ const DOUBT = "\r\n[Loft may have lost some of what this printed]\r\n";
 /** How long the end of a command waits until what was made for its keys is gone. */
 const CLEARED_WITHIN = Duration.seconds(10);
 
+/** Whether the time is over that a plugin gave its command. */
+export const isOverdue = ({ operation }: Pick<StoredTerminal, "operation">) =>
+  Effect.map(
+    Clock.currentTimeMillis,
+    (now) => operation !== null && operation.deadline !== null && now >= operation.deadline,
+  );
+
 /** What is known of a command whose connection went before its environment had said that it began. */
 interface Begun {
   /** It is looked for as one that has. */
@@ -118,7 +125,7 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     if (keptId === undefined) {
       if (row.operation !== null) {
         const { deadline } = row.operation;
-        if (deadline !== null && (yield* Clock.currentTimeMillis) >= deadline) {
+        if (yield* isOverdue(row)) {
           return yield* new TerminalGone();
         }
         if (!(yield* orDieAway(asked(store.claimLaunch(row.id, holds.server))))) {
@@ -217,11 +224,13 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     if (remote === undefined) {
       return;
     }
-    // A command stopped during suspend, or whose time was over, could not be reached until now. Still collect its masked
-    // output and clear keys.
-    const deadline = row.operation?.deadline ?? null;
-    const isOver = deadline !== null && (yield* Clock.currentTimeMillis) >= deadline;
-    if (isOver || (environment.target._tag === "Made" && row.state !== "running")) {
+    // It could not be reached before its time was over. One that has ended by itself meanwhile keeps its exit code.
+    const isTooLate = (yield* isOverdue(row)) && (yield* terminals.running(environment)).has(remote.keptId);
+    if (isTooLate) {
+      yield* sessions.end(id);
+    }
+    // A command stopped during suspend could not be reached until now. Still collect its masked output and clear keys.
+    if (isTooLate || (environment.target._tag === "Made" && row.state !== "running")) {
       yield* terminals.kill(environment, remote.keptId);
     }
     yield* sessions.attach(id, { remote, on: environment });
@@ -247,7 +256,7 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     if (row.operation === null) {
       yield* givens.forget(id);
       yield* output.end(id, "exited", exitCode);
-    } else if (!(yield* output.endOperation(id, "exited", exitCode))) {
+    } else if (!(yield* output.endOperation(id, "exited", isTooLate ? null : exitCode))) {
       return;
     }
     yield* sessions.forget(id);
@@ -354,20 +363,18 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     }
     const environment = yield* environmentOf(row);
     if (row.operation !== null) {
-      const giveUp = output.endOperation(id, "lost", null, true);
-      if (!sameTarget(row.operation.target, environment.target)) {
-        yield* giveUp;
-        return false;
-      }
-      const look = terminals.find(environment, id);
-      // A server that stopped as the command began has not stored its name.
-      const keptId = row.keptId ?? (yield* Effect.tapError(look, () => giveUp));
-      if (keptId === undefined) {
-        // Nobody may launch it from now on, and a launch on its way is looked for after that.
-        yield* giveUp;
-        const late = yield* look;
-        if (late !== undefined) {
-          yield* terminals.kill(environment, late);
+      const isSame = sameTarget(row.operation.target, environment.target);
+      // A server that stopped as the command began has not stored its name. Nobody launches it once its time is over, so
+      // it is looked for first. One that can't be looked for now is ended as it is followed.
+      const keptId =
+        row.keptId ?? (isSame && (yield* isOverdue(row)) ? yield* terminals.find(environment, id) : undefined);
+      if (!isSame || keptId === undefined) {
+        yield* output.endOperation(id, "lost", null, true);
+        if (isSame) {
+          const found = yield* terminals.find(environment, id);
+          if (found !== undefined) {
+            yield* terminals.kill(environment, found);
+          }
         }
         return false;
       }

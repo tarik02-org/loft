@@ -6,7 +6,7 @@ import { TerminalId } from "@loft/domain/Terminal";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { waitUntil } from "@loft/domain/testing/waiting";
+import { waitForSome, waitUntil } from "@loft/domain/testing/waiting";
 import * as FileSystem from "effect/FileSystem";
 
 import { NOTHING_GIVEN } from "../src/credentials/given.ts";
@@ -14,7 +14,7 @@ import { EnvironmentTerminals } from "../src/environments/EnvironmentTerminals.t
 import { TerminalStore } from "../src/terminals/TerminalStore.ts";
 import { Terminals } from "../src/terminals/Terminals.ts";
 import { agentHere, folderHere, localIn, keptHere, TerminalsPlace, inTerminals } from "./support/kits/terminalsHere.ts";
-import { linesIn, programEnd } from "./support/plain.ts";
+import { linesIn, make, programEnd, untilMade } from "./support/plain.ts";
 
 const commandHere = Effect.fnUntraced(function* (cwd: string) {
   const environment = yield* localIn(cwd);
@@ -237,6 +237,66 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })((it) =
       }),
     );
   }
+
+  it.effect("tells how a command ended that the server saw to before its call went on, as its time was over", () =>
+    Effect.gen(function* () {
+      const cwd = yield* folderHere;
+      const { rows } = yield* keptHere;
+      const [running, finished] = yield* Effect.gen(function* () {
+        const start = Effect.fnUntraced(function* (command: string) {
+          const job = { ...(yield* commandHere(cwd)), command, timeoutSeconds: 60 };
+          yield* Effect.forkScoped((yield* Terminals).run(job));
+          const row = yield* Effect.sync(() =>
+            [...rows.terminals.values()].find((one) => one.threadId === job.thread.id && one.keptId !== null),
+          ).pipe(waitForSome("the name of the command"));
+          return { job, id: row.id, keptId: row.keptId };
+        });
+        return [yield* start("exec sleep 300"), yield* start(`${untilMade("go")}; exit 3`)] as const;
+      }).pipe(inTerminals);
+      const clock = yield* Clock.Clock;
+      const later = clockWith(clock, { now: () => clock.currentTimeMillisUnsafe() + 120000 });
+      // Nobody takes it up before it has ended by itself.
+      rows.followers.set(finished.id, { server: "gone", until: clock.currentTimeMillisUnsafe() + 300000 });
+      yield* make(`${cwd}/go`);
+      yield* Effect.gen(function* () {
+        const { run } = yield* Terminals;
+        const remote = yield* EnvironmentTerminals;
+        yield* remote
+          .running(finished.job.environment)
+          .pipe(waitUntil("the end of the program", (all) => finished.keptId !== null && !all.has(finished.keptId)));
+        rows.followers.delete(finished.id);
+        yield* Effect.sync(() => [running, finished].map(({ id }) => rows.terminals.get(id)?.state)).pipe(
+          waitUntil("the end of both", (states) => states.every((state) => state === "exited")),
+        );
+        expect((yield* Effect.flip(run(running.job))).message).toBe("Killed after 60 seconds");
+        expect(yield* run(finished.job)).toMatchObject({ exitCode: 3 });
+      }).pipe(inTerminals, Effect.provideService(Clock.Clock, later));
+    }),
+  );
+
+  it.effect("does not launch what was stopped while its environment was still being reached", () =>
+    Effect.gen(function* () {
+      const cwd = yield* folderHere;
+      const { rows, stopAtFind } = yield* keptHere;
+      yield* Effect.gen(function* () {
+        const job = yield* commandHere(cwd);
+        const service = yield* Terminals;
+        const first = yield* stopAtFind;
+        const running = yield* Effect.forkScoped(Effect.flip(service.run(job)));
+        yield* first.reached;
+        const row = yield* Effect.fromNullishOr(yield* (yield* TerminalStore).ofCall(job.thread.id, job.callId));
+        const second = yield* stopAtFind;
+        const closing = yield* Effect.forkScoped(service.close(row.id));
+        yield* second.reached;
+        yield* first.resume;
+        expect((yield* Fiber.join(running)).message).toContain("may have partially run");
+        yield* second.resume;
+        yield* Fiber.join(closing);
+        expect(rows.terminals.get(row.id)).toMatchObject({ state: "lost", keptId: null });
+        expect(yield* (yield* FileSystem.FileSystem).exists(`${cwd}/count`)).toBe(false);
+      }).pipe(inTerminals);
+    }),
+  );
 
   it.effect("launches once when two servers begin the same call", () =>
     Effect.gen(function* () {
