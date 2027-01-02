@@ -527,6 +527,8 @@ function Fields({
               >
                 <Editor
                   zoneId={zoneId}
+                  projectId={projectId}
+                  threadId={threadId}
                   ref={editor}
                   placeholder={hasMore ? "" : placeholder}
                   hint={hint}
@@ -574,6 +576,8 @@ function Fields({
                         {...place}
                         over={() => card.current}
                         zoneId={zoneId}
+                        projectId={projectId}
+                        threadId={threadId}
                         onSend={() => send()}
                         onFiles={addFiles}
                         onSuggest={onSuggest}

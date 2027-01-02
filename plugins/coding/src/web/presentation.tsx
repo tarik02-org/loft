@@ -72,6 +72,19 @@ export const StateIcon = ({ look, className }: { readonly look: Look; readonly c
   </Tip>
 );
 
+const marks = new Map<string, ComponentType>();
+/** The same as a component of its own, one for each look, so that nothing is drawn anew. */
+export function stateMark({ kind }: Pick<ItemRef, "kind">, look: Look): ComponentType {
+  const key = `${kind} ${look.tone} ${look.label}`;
+  const known = marks.get(key);
+  if (known !== undefined) {
+    return known;
+  }
+  const made = () => <StateIcon look={look} />;
+  marks.set(key, made);
+  return made;
+}
+
 /** A class would size only what turns, and not the glyph in it. */
 const RunningIcon: Icon = (props) => <Spinner size="sm" {...props} />;
 

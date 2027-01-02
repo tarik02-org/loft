@@ -50,7 +50,7 @@ const Broken = (): never => {
   throw new Error("This one broke");
 };
 const contributed = (...suggests: ReadonlyArray<typeof People>) =>
-  suggests.map((Suggest) => contributedTo(Suggestions, HARBOUR, Suggest));
+  suggests.map((Suggest) => contributedTo(Suggestions, HARBOUR, { sign: "@", Suggest }));
 
 let shown: ReturnType<typeof contributed> = [];
 vi.mock("../src/plugins/plugins.ts", async (original) => ({
@@ -70,7 +70,7 @@ function offer(...suggests: ReadonlyArray<typeof People>) {
   const editor = new Editor({ element: field, extensions: [StarterKit] });
   const { place } = draw(
     <Tips>
-      <PluginSuggestions query="an" zoneId={ZoneId.make("home")}>
+      <PluginSuggestions sign="@" query="an" zoneId={ZoneId.make("home")}>
         {(groups) => (
           <SuggestionList
             keys={keys}
