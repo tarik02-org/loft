@@ -6,7 +6,7 @@ import { CredentialRef } from "@loft/domain/Credential";
 import { ENV, refOf } from "@loft/domain/Equipment";
 import { canBeRemembered, isVague, keyTarget, placeOf } from "@loft/domain/KeyUse";
 import type { KeyUse } from "@loft/domain/KeyUse";
-import { levelNamed, sayingOf } from "@loft/domain/Level";
+import { basicsOn, levelNamed, sayingOf } from "@loft/domain/Level";
 import {
   addedUp,
   askingForSandboxes,
@@ -276,7 +276,14 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     );
   }, Effect.orDie);
 
-  const listen = Effect.fnUntraced(function* (call: MarkedPlace, recipient = false, start?: StartingIn) {
+  const listen = Effect.fnUntraced(function* (
+    call: MarkedPlace,
+    {
+      recipient = false,
+      start,
+      isForOthers: isSaid,
+    }: { readonly recipient?: boolean; readonly start?: StartingIn; readonly isForOthers?: boolean } = {},
+  ) {
     const places = yield* placesOf(call.threadId, start);
     const toolWords = yield* catalog.toolWords;
     const held = yield* ceilings.levels(call, start?.projectId);
@@ -288,6 +295,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       levels = [levelNamed(yield* catalog.levels, level), ...held];
     }
     const isPersonsAlone = recipient || (yield* ceilings.of(call)) === undefined;
+    const isForOthers = isSaid ?? (yield* ceilings.isForOthers(call));
     const hand = yield* byHand.here(call, places);
     const turn = start === undefined ? hand.forTurn : [];
 
@@ -298,11 +306,19 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
         return addedUp(
           places.flatMap((place) => {
             const [basics = [], ...policies] = place.sayings;
-            const sayings = hasFreeSandboxes ? place.sayings : [basics.map(askingForSandboxes), ...policies];
+            const usualHere = basics.map((one) => {
+              const ofLevel = isForOthers ? one : basicsOn(level, one);
+              return hasFreeSandboxes ? ofLevel : askingForSandboxes(ofLevel);
+            });
             const kept = hand.keptAt(place);
             // What the person allowed was for the agent as they alone have it work. What never happens does so for nobody.
             const counts = isPersonsAlone ? kept : kept.map((one) => one.map(withHardLines));
-            return heardIn(of, sayings, { usual: withUsual, nearer: [[sayingOf(level)], ...counts, turn] }) ?? [];
+            return (
+              heardIn(of, [usualHere, ...policies], {
+                usual: withUsual,
+                nearer: [[sayingOf(level)], ...counts, turn],
+              }) ?? []
+            );
           }),
         );
       };
@@ -729,11 +745,13 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
 
   return Access.of({
     escalation: Effect.fn("Access.escalation")(function* (call, target) {
-      const sender = yield* (yield* listen(call)).authority;
+      const isForOthers = yield* ceilings.isForOthers(call);
+      const sender = yield* (yield* listen(call, { isForOthers })).authority;
+      // Whoever has a hand in the call has one in what it writes too.
       const recipient = yield* (
         "id" in target
-          ? yield* listen({ threadId: target.id }, target.queued !== true)
-          : yield* listen(call, false, target)
+          ? yield* listen({ threadId: target.id }, { recipient: target.queued !== true, isForOthers })
+          : yield* listen(call, { start: target, isForOthers })
       ).authority;
       const scope = [sender, recipient].map(({ rules, levels, places, given: keys, isPersonsAlone }) => ({
         rules,

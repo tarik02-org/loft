@@ -2,7 +2,17 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { BUILT_IN_IDS, LevelId } from "./LevelId.ts";
-import { BASICS, FREE_SANDBOXES, isAsStrict, isHard, Line, Thing, saying, wordOf } from "./Permission.ts";
+import {
+  BASICS,
+  FREE_SANDBOXES,
+  isAsStrict,
+  isHard,
+  Line,
+  lookingBeyondFamily,
+  saying,
+  Thing,
+  wordOf,
+} from "./Permission.ts";
 import type { Chain, Own, Said, Saying } from "./Permission.ts";
 import type { ThreadId } from "./Thread.ts";
 
@@ -101,6 +111,12 @@ export const sayingOf = ({ name, lines, asks = [] }: Pick<Held, "name" | "lines"
   lines,
   asks,
 });
+/**
+ * What holds on a level where nobody says anything. Full access has no rule for this, as a level is nearer than a policy
+ * and would loosen one that asks.
+ */
+export const basicsOn = ({ id }: Pick<Level, "id">, basics: Saying = BASICS): Saying =>
+  id === "full" ? lookingBeyondFamily(basics) : basics;
 /** What a level says of one of Loft's own things, by itself. */
 export const saidBy = (level: Level, what: Own): Said | undefined =>
   wordOf([{ _tag: "Own", what }], [[sayingOf(level)]]);
@@ -114,10 +130,10 @@ const isToLook = (level: Level): boolean =>
  * allows may be asked by some policy on the second, so that is further.
  */
 export const isWithin = (one: Level, other: Level): boolean => {
-  const word = (level: Level, thing: Thing) => wordOf([thing], [[BASICS], [sayingOf(level)]])?.word ?? "ask";
+  const word = (level: Level, thing: Thing) => wordOf([thing], [[basicsOn(level)], [sayingOf(level)]])?.word ?? "ask";
   return (
     isToLook(one) ||
-    (other.lines.every(({ thing }) => isAsStrict(word(one, thing), word(other, thing))) &&
+    ([...other.lines, ...BASICS.lines].every(({ thing }) => isAsStrict(word(one, thing), word(other, thing))) &&
       one.lines.every((line) => line.word !== "allow" || ownWord(other, line.thing) === "allow"))
   );
 };

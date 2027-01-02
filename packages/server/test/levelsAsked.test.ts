@@ -286,6 +286,50 @@ it.effect("holds a policy that says never on Full too", () =>
   }),
 );
 
+const SEARCH: Intended = { kind: "thread.search", target: "zone", detail: "tides" };
+const READ_BEYOND: Intended = { kind: "thread.read", target: "pier", detail: "Read a thread in Pier" };
+
+it.effect("searches and reads beyond the family unasked on Full access alone, and sends nothing there", () =>
+  Effect.gen(function* () {
+    const { here, id } = yield* working("full");
+    for (const action of [SEARCH, READ_BEYOND]) {
+      expect(yield* comesTo(here, id, action)).toBe("may");
+    }
+    for (const kind of ["thread.send", "thread.escalate"] as const) {
+      const { request } = yield* asking(here, id, { kind, target: "pier", detail: "Go" });
+      expect(request.ask).toMatchObject({ asked: { by: [{ kind: "basics" }] } });
+    }
+
+    const copy = made("Full access 2", ...levelNamed([], "full").lines);
+    for (const level of [...(["ask", "colleague", "work"] as const).map((one) => levelNamed([], one)), copy]) {
+      yield* here.setLevel(level, id);
+      for (const action of [SEARCH, READ_BEYOND]) {
+        expect((yield* asking(here, id, action)).came).toContain("declined");
+      }
+    }
+  }),
+);
+
+it.effect("asks or refuses beyond the family on Full access where a policy says so, near or far", () =>
+  Effect.gen(function* () {
+    const { here, projectId, id } = yield* working("full");
+    for (const holding of [{ _tag: "Everywhere" }, { _tag: "Project", projectId }] as const) {
+      for (const word of ["ask", "always"] as const) {
+        yield* here.say(holding, ofOwn("thread.search", word), ofOwn("thread.read", word));
+        for (const action of [SEARCH, READ_BEYOND]) {
+          const { request } = yield* asking(here, id, action);
+          expect(request.ask).toMatchObject({ asked: { by: [{ kind: "policy" }] } });
+        }
+      }
+      yield* here.say(holding, ofOwn("thread.search", "never"), ofOwn("thread.read", "never"));
+      for (const action of [SEARCH, READ_BEYOND]) {
+        expect(yield* comesTo(here, id, action)).toContain("settings do not allow this");
+      }
+      yield* here.say(holding);
+    }
+  }),
+);
+
 it.effect("does nothing in an environment that a policy keeps away, whatever that is", () =>
   Effect.gen(function* () {
     const { here, projectId, id } = yield* working("full");

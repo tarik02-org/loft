@@ -306,3 +306,9 @@ export const askingForSandboxes = (basics: Saying): Saying => ({
   ...basics,
   lines: basics.lines.filter((line) => line !== FREE_SANDBOXES),
 });
+const BEYOND_FAMILY = saying("allow", "thread.search", "thread.read");
+/** The same where agents look beyond the family of their project unasked, unless somebody says otherwise. */
+export const lookingBeyondFamily = (basics: Saying): Saying => ({
+  ...basics,
+  lines: basics.lines.map((line) => BEYOND_FAMILY.find(({ thing }) => Equal.equals(thing, line.thing)) ?? line),
+});
