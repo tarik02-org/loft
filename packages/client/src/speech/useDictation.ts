@@ -7,7 +7,7 @@ import { useStore } from "zustand";
 import type { Telling } from "#/message/telling.ts";
 import { dictationsHere } from "#/speech/dictationsHere.ts";
 import { goesOn, isHeard } from "#/speech/dictations.ts";
-import type { Said, SpokenField } from "#/speech/dictations.ts";
+import type { SpokenField, Taken } from "#/speech/dictations.ts";
 
 interface DictationOptions extends Omit<SpokenField, "place"> {
   /** What the message is kept by. */
@@ -15,20 +15,21 @@ interface DictationOptions extends Omit<SpokenField, "place"> {
   /** Whether the person has the field before them: nobody is recorded who does not see it. */
   readonly isShown: boolean;
   readonly tell: Telling;
+  /** Takes what is written out of the field. */
+  readonly take: () => Taken;
 }
 
 /** What is spoken into a field, and what of it is not written down yet. */
-export function useDictation({ key, name, isShown, tell, ...given }: DictationOptions) {
+export function useDictation({ key, name, isShown, tell, take, ...given }: DictationOptions) {
   const store = usePlaceStore();
   const start = useStart();
   const spoken = useEffectEvent(given.spoken);
   const insert = useEffectEvent(given.insert);
-  const send = useEffectEvent(given.send);
   const place = useMemo(() => ({ store, name }), [store, name]);
   const all = useStore(dictationsHere.store).filter(({ draft }) => draft === key);
   // Whoever speaks has to see that, also while an older one is written down.
   const current = all.find(isHeard) ?? all.find(goesOn);
-  const field: SpokenField = { key, place, spoken: given.spoken, insert: given.insert, send: given.send };
+  const field: SpokenField = { key, place, spoken: given.spoken, insert: given.insert };
 
   useEffect(
     () =>
@@ -37,7 +38,6 @@ export function useDictation({ key, name, isShown, tell, ...given }: DictationOp
         place,
         spoken: () => spoken(),
         insert: (text) => insert(text),
-        send: (said: Said) => send(said),
       }),
     [key, place],
   );
@@ -63,7 +63,7 @@ export function useDictation({ key, name, isShown, tell, ...given }: DictationOp
       letGo();
     },
     send: (id: string) => {
-      dictationsHere.send(id, field);
+      dictationsHere.send(id, take);
     },
     drop: (id: string) => {
       dictationsHere.drop(id, tell);

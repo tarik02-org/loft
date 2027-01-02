@@ -1,7 +1,7 @@
 import { useCommands } from "@loft/client/commands/offers";
 import { useShortcuts, withKeys } from "@loft/client/commands/context";
 import { useSpeechModels } from "@loft/client/queries/models";
-import type { Said } from "@loft/client/speech/dictations";
+import type { Taken } from "@loft/client/speech/dictations";
 import { useDictation } from "@loft/client/speech/useDictation";
 import { hideEvident } from "@loft/domain/evidentSecret";
 import type { ModelId } from "@loft/domain/Model";
@@ -51,9 +51,9 @@ interface DictatingOptions extends SpeaksTo {
   /** What the message is kept by until it is sent. */
   readonly draft: string;
   readonly isDisabled: boolean;
-  /** Sends what was said with what is written. */
-  readonly onSend: (said: Said) => void;
-  /** Whether that is offered. */
+  /** Takes what is written out of the field, to be sent with what is said. */
+  readonly take: () => Taken;
+  /** Whether sending it so is offered. */
   readonly canSend: boolean;
   readonly editor: RefObject<EditorHandle | null>;
   /** All of the field, with its buttons. */
@@ -83,7 +83,7 @@ export function useDictating({
   uses,
   onBegin,
   isDisabled,
-  onSend,
+  take,
   canSend,
   editor,
   around,
@@ -106,7 +106,7 @@ export function useDictating({
       // All of it is looked through first: of a secret that is cut, nobody could tell what it is.
       before: Excerpt.clipEnd(hideEvident(editor.current?.before() ?? ""), MOST_AROUND),
     }),
-    send: onSend,
+    take,
     insert: (text) => {
       editor.current?.insertText(text);
       if (isShown && !bringsKeyboard()) {

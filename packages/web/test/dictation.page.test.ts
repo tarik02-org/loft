@@ -1,8 +1,10 @@
 import { allHere, oneHere, openApp } from "./app.ts";
+import { Refused } from "./standInServer.ts";
 import { editableZones } from "./settingsServer.ts";
 
 import { NoMicrophone } from "@loft/client/connection/place";
 import type { Place, SentAnswer, Voice } from "@loft/client/connection/place";
+import { Rejected } from "@loft/domain/error";
 import { ModelId } from "@loft/domain/Model";
 import { NOTHING } from "@loft/domain/Settings";
 import type { Settings } from "@loft/domain/Settings";
@@ -81,6 +83,8 @@ const app = await openApp(
     "Taken",
     "Sent",
     "Unsent",
+    "Refusing",
+    "Command",
   ],
   (server) => {
     zones.answer(server);
@@ -388,6 +392,32 @@ it("keeps what could not be sent, with what is written", async () => {
   await app.sees("Writing it down");
   await app.misses("Couldn't send what you said");
   expect(app.server.asked("threads.send").at(-1)?.message).toMatchObject({ text: "Then" });
+});
+
+it("has the recording again where the server refuses the message", async () => {
+  app.server.answer("threads.send", () => {
+    throw new Refused(new Rejected({ reason: { _tag: "Invalid" }, detail: "It is turned off" }));
+  });
+  await app.open("Refusing");
+  await app.write("Then");
+  await begin("Refusing");
+  await app.press("Send as audio");
+  await app.sees("It is turned off");
+  await app.sees("isn't written down yet");
+  expect(app.written()).toBe("Then");
+  app.server.answer("threads.send", app.take);
+  await app.press("Send as audio");
+  await app.sees("Writing it down");
+  expect(app.server.asked("threads.send").at(-1)?.message).toMatchObject({ recording: { attachmentId: "speech" } });
+});
+
+it("offers to send no command with what is said, as no agent is to read it", async () => {
+  await app.open("Command");
+  await app.write("/fork look into this");
+  await begin("Command");
+  expect(isThere("Write it down")).toBe(true);
+  expect(isThere("Send as audio")).toBe(false);
+  await app.press("Delete the recording");
 });
 
 it("leads to the choice where no model is chosen", async () => {

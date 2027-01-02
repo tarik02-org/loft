@@ -268,7 +268,7 @@ function Fields({
   );
 
   const card = useRef<HTMLDivElement>(null);
-  const { something, slash, sendSaid, ...written } = useSendWritten({
+  const { something, slash, take, ...written } = useSendWritten({
     draft: kept,
     files,
     change,
@@ -316,7 +316,7 @@ function Fields({
     ...speaksTo,
     draft,
     isDisabled: disabled,
-    onSend: sendSaid,
+    take,
     // What was sent already is written anew.
     canSend: editing === undefined && written.isReadyWithSaid,
     editor,

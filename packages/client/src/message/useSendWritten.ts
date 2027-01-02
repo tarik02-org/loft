@@ -13,7 +13,7 @@ import { messageOf, NOTHING } from "#/message/messageDraft.ts";
 import { forgetValues, isHeld } from "#/message/messageSecrets.ts";
 import type { Telling } from "#/message/telling.ts";
 import type { useMessageDraft } from "#/message/useMessageDraft.ts";
-import type { Said } from "#/speech/dictations.ts";
+import type { Taken } from "#/speech/dictations.ts";
 import { useSlashCommands } from "#/message/useSlashCommands.ts";
 
 interface SendWrittenOptions<Left> extends Pick<
@@ -60,31 +60,39 @@ export function useSendWritten<Left>({
   const something = kept !== undefined || files.length > 0;
   // A file that failed is removed by hand, so nobody thinks it was sent.
   const isReady = something && !isDisabled && isComplete && secrets.every(isHeld);
-  /** What was said comes back as a file when the message could not be sent. */
-  const sendWritten = (before: MessageDraft, text: string, said?: Said) => {
-    const written = said === undefined ? before : { ...before, files: [...before.files, said.file] };
-    const message: SendMessage = {
-      ...messageOf(before, text),
-      ...(said === undefined ? {} : { recording: { attachmentId: said.file.id, seconds: said.seconds } }),
-    };
-    const lifted = leave(() => {
+  const empty = () =>
+    leave(() => {
       change(() => NOTHING);
     });
+  const sending = (
+    message: SendMessage,
+    sent: { readonly draft: MessageDraft; readonly lifted: Left },
+    onEnd: (isSent: boolean) => void,
+  ) => {
     start(
-      onSend(message, { draft: written, lifted }).pipe(
+      onSend(message, sent).pipe(
         Effect.map(() => {
-          forgetValues(secrets);
+          forgetValues(sent.draft.secrets ?? []);
           forgetUploads();
+          onEnd(true);
         }),
-        // What was written comes back when it could not be sent, before what was written since.
         onFailed(() => {
-          change((since) => withWritten(written, since));
+          onEnd(false);
         }),
         // BOUNDARY: onSend promises only a message, not a tag. While the field is here it shows the failure.
         Effect.catchIf(isThere, () => Effect.void),
         orTell("Couldn't send your message"),
       ),
     );
+  };
+  const sendWritten = (written: MessageDraft, text: string) => {
+    const message = messageOf(written, text);
+    sending(message, { draft: written, lifted: empty() }, (isSent) => {
+      // What was written comes back when it could not be sent, before what was written since.
+      if (!isSent) {
+        change((since) => withWritten(written, since));
+      }
+    });
   };
   const slash = useSlashCommands({
     threadId,
@@ -105,12 +113,25 @@ export function useSendWritten<Left>({
     /** Whether anything is written, or on its way into the message. */
     something,
     isReady,
-    /** Whether what is written can go with something that is said. */
-    isReadyWithSaid: !isDisabled && isComplete && secrets.every(isHeld),
-    /** Sends what was said with what is written by now, also where the field is gone. */
-    sendSaid: (said: Said) => {
+    /** Whether what is written can go with something that is said. A command can't, as no agent is to read it. */
+    isReadyWithSaid:
+      !isDisabled && isComplete && secrets.every(isHeld) && slash?.isCommand(toMarkdown(kept?.document ?? {})) !== true,
+    /** Takes what is written out of the field, to be sent with what is said. */
+    take: (): Taken => {
       const written = change((now) => now);
-      sendWritten(written, written.document === null ? "" : toMarkdown(written.document), said);
+      const message = messageOf(written, toMarkdown(written.document ?? {}));
+      const lifted = empty();
+      return {
+        draft: written,
+        send: ({ file, seconds }, onEnd) => {
+          sending(
+            { ...message, recording: { attachmentId: file.id, seconds } },
+            // Where only the next page hears that it was refused, what was said comes back as a file.
+            { draft: { ...written, files: [...written.files, file] }, lifted },
+            onEnd,
+          );
+        },
+      };
     },
     slash,
     send: () => {

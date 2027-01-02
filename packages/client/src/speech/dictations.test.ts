@@ -1,4 +1,5 @@
 import { AttachmentId } from "@loft/domain/Attachment";
+import { linesOf } from "@loft/domain/documentOf";
 import { ModelId } from "@loft/domain/Model";
 import { NotWritten } from "@loft/domain/speech";
 import { waitUntil } from "@loft/domain/testing/waiting";
@@ -17,10 +18,10 @@ import { expect, it } from "@effect/vitest";
 import { NoMicrophone } from "#/connection/place.ts";
 import type { Device, Voice } from "#/connection/place.ts";
 import { UploadFailed } from "#/connection/uploading.ts";
-import { changeMessage } from "#/message/messageDraft.ts";
+import { changeMessage, NOTHING } from "#/message/messageDraft.ts";
 import type { Telling } from "#/message/telling.ts";
 import { makeDictations, Unheard } from "#/speech/dictations.ts";
-import type { Said, SpokenField } from "#/speech/dictations.ts";
+import type { Said, Taken } from "#/speech/dictations.ts";
 import { makeRecordings } from "#/speech/recordings.ts";
 import type { Spoken } from "#/speech/recordings.ts";
 import { draftStore } from "#/testing/draftStore.ts";
@@ -119,7 +120,7 @@ const openPage = ({ device, kept, names, store }: Browser) => {
     key,
     phase,
     begin: () => {
-      dictations.begin({ key, place, spoken: () => SPOKEN, insert: () => undefined, send: () => undefined }, tell);
+      dictations.begin({ key, place, spoken: () => SPOKEN, insert: () => undefined }, tell);
     },
     says: (...bytes: ReadonlyArray<number>) => Queue.offer(said, new Uint8Array(bytes)),
     comesTo: (wanted: ReturnType<typeof phase>) =>
@@ -156,7 +157,6 @@ it.live("puts what was said into the field once it is ended, lets go of the micr
       place: one.place,
       spoken: () => SPOKEN,
       insert: (text) => got.push(text),
-      send: () => undefined,
     });
     yield* speak(one, browser.device);
     expect(one.page.isOn).toBe(true);
@@ -181,7 +181,6 @@ it.live("leaves alone the field of another draft that is called the same, as eac
       place: { store: draftStore(), name: DRAFT },
       spoken: () => ({ at: { _tag: "Thread", threadId: ThreadId.make("elsewhere") }, before: "" }),
       insert: (text) => got.push(text),
-      send: () => undefined,
     });
     one.dictations.end(one.id());
     yield* one.comesTo(undefined);
@@ -219,31 +218,96 @@ it.live("puts it into the draft where the field is gone by then", () =>
   }),
 );
 
-it.live("has what was said be a message, and keeps the recording until the server has it", () =>
+/** Takes what is written at the press, and sends it as the test says. */
+const sender = ({ place }: Pick<ReturnType<typeof openPage>, "place">) => {
+  const here = {
+    sent: [] as Array<{ readonly text: string; readonly said: Said }>,
+    isTaken: true,
+    take: (): Taken => {
+      const draft = changeMessage(place, (now) => now);
+      changeMessage(place, () => NOTHING);
+      return {
+        draft,
+        send: (said, onEnd) => {
+          here.sent.push({ text: toMarkdown(draft.document ?? {}), said });
+          onEnd(here.isTaken);
+        },
+      };
+    },
+  };
+  return here;
+};
+const type = ({ place }: Pick<ReturnType<typeof openPage>, "place">, text: string) =>
+  changeMessage(place, (draft) => ({ ...draft, document: { type: "doc", content: [...linesOf(text)] } }));
+
+it.live("has what was said be a message with what was written at the press, and not with what came after", () =>
   Effect.gen(function* () {
     const browser = yield* makeBrowser;
     const one = openPage(browser);
-    const sent: Array<Said> = [];
-    const field: SpokenField = {
-      key: DRAFT,
-      place: one.place,
-      spoken: () => SPOKEN,
-      insert: () => undefined,
-      send: (said) => sent.push(said),
-    };
-    one.dictations.addField(field);
-    one.page.uploading = new UploadFailed({ message: "Couldn't upload speech.weba" });
+    const { sent, take } = sender(one);
+    const isUploaded = yield* Deferred.make<void, UploadFailed>();
+    one.page.uploading = Deferred.await(isUploaded);
     yield* speak(one, browser.device);
-    one.dictations.send(one.id(), field);
+    type(one, "Then");
+    one.dictations.send(one.id(), take);
+    one.dictations.send(one.id(), take);
+    yield* one.comesTo("Sending");
+    type(one, "Next");
+    yield* Deferred.fail(isUploaded, new UploadFailed({ message: "No room" }));
     yield* one.comesTo("Failed");
     expect(sent).toEqual([]);
+    expect(one.text()).toBe("Then\nNext");
     expect(recordingsOn(browser.device)).toBe(1);
     one.page.uploading = Effect.void;
-    one.dictations.send(one.id(), field);
+    one.dictations.send(one.id(), take);
     yield* one.comesTo(undefined);
-    expect(sent).toMatchObject([{ file: { id: "file-1", name: "speech.weba" } }]);
+    expect(sent).toMatchObject([{ text: "Then\nNext", said: { file: { id: "file-1", name: "speech.weba" } } }]);
+    expect(one.text()).toBeUndefined();
     expect(one.page.wishes).toEqual([]);
-    expect(recordingsOn(browser.device)).toBe(0);
+    yield* Effect.sync(() => recordingsOn(browser.device)).pipe(waitUntil("nothing kept", (count) => count === 0));
+  }),
+);
+
+it.live("has the recording and the text again where the server refused the message", () =>
+  Effect.gen(function* () {
+    const browser = yield* makeBrowser;
+    const one = openPage(browser);
+    const here = sender(one);
+    here.isTaken = false;
+    yield* speak(one, browser.device);
+    type(one, "Then");
+    one.dictations.send(one.id(), here.take);
+    yield* one.comesTo("Left");
+    expect(one.text()).toBe("Then");
+    here.isTaken = true;
+    one.dictations.send(one.id(), here.take);
+    yield* one.comesTo(undefined);
+    expect(here.sent.map(({ text, said }) => [text, said.seconds > 0])).toEqual([
+      ["Then", true],
+      ["Then", true],
+    ]);
+  }),
+);
+
+it.live("has both again after a reload on the way", () =>
+  Effect.gen(function* () {
+    const browser = yield* makeBrowser;
+    const one = openPage(browser);
+    one.page.uploading = Effect.never;
+    yield* speak(one, browser.device);
+    type(one, "Then");
+    one.dictations.send(one.id(), sender(one).take);
+    yield* one.comesTo("Sending");
+    expect(one.text()).toBeUndefined();
+    yield* Effect.sync(() => browser.device.keys().map((key) => browser.device.get(key) ?? "")).pipe(
+      waitUntil("the text to be kept", ([kept = ""]) => kept.includes("Then")),
+    );
+
+    browser.names.clear();
+    const next = openPage(browser);
+    yield* next.dictations.find(next);
+    expect(next.phase()).toBe("Left");
+    expect(next.text()).toBe("Then");
   }),
 );
 
