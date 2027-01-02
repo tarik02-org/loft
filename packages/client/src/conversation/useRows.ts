@@ -5,6 +5,7 @@ import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
+import { usePendingNote } from "#/conversation/usePendingNote.ts";
 import { rowOf, sentHere, takenOf, useSent } from "#/message/sent.ts";
 import { useUnsent } from "#/message/unsent.ts";
 import { useHandoverPreview } from "#/queries/handover.ts";
@@ -20,7 +21,7 @@ import { pendingHandover } from "#/timeline/pendingHandover.ts";
 import { usePluginCalls } from "#/timeline/pluginCalls.ts";
 import { usePluginNews } from "#/timeline/pluginNews.ts";
 import * as RowId from "#/timeline/rowId.ts";
-import { askedRows, eachReasonOnce, waitingRows, withAsked, withPending } from "#/timeline/rows.ts";
+import { askedRows, eachReasonOnce, isOnItsWay, waitingRows, withAsked, withPending } from "#/timeline/rows.ts";
 
 /** How long a message is shown that no agent takes. */
 const LONGEST_WAIT = "10 seconds";
@@ -88,6 +89,7 @@ export function useRows(
   const preview = useHandoverPreview(threadId);
   // By hand: a row that is another one is measured again.
   const handover = useMemo(() => pendingHandover(preview, live, turns), [preview, live, turns]);
+  const instructions = usePendingNote({ threadId, turns, running, expanded, isSent: notTaken.some(isOnItsWay) });
   const waits = useWaits().map(({ threadId: id }) => id);
   const ownWaits = useWaitsOf(threadId);
   const asked = useMemo(() => askedRows(requests, subagents), [requests, subagents]);
@@ -108,7 +110,7 @@ export function useRows(
       expanded: open,
     });
     const stored = eachReasonOnce(all, saidBelow, open);
-    return withAsked(withPending(stored, { turns, sent: notTaken, handover, live, running }), asked);
+    return withAsked(withPending(stored, { turns, sent: notTaken, handover, instructions, live, running }), asked);
   };
   const found = rowsWith(expanded);
   // What was there when it was opened does not come any more, unless it was started a moment ago.

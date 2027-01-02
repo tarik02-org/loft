@@ -53,7 +53,7 @@ export function eachReasonOnce(
 const endedOutcomeOf = (
   row: Row,
 ): { readonly callId: CallId; readonly state: "done" | "failed" | "stopped" } | undefined => {
-  if (row.kind !== "note" || row.item.content._tag !== "Outcome") {
+  if (row.kind !== "note" || row.item?.content._tag !== "Outcome") {
     return undefined;
   }
   const { callId, state, byPerson, byAccess } = row.item.content;
@@ -161,17 +161,27 @@ function withSumming(rows: ReadonlyArray<Row>, others: ReadonlyArray<Row>, { liv
   return [...rows.map((row) => (row === now ? summing : row)), ...others];
 }
 
+/** Whether a message that no agent has taken yet goes to one without the person. */
+export const isOnItsWay = (row: Row): boolean => row.kind === "user" && row.waits?.isHeld !== true;
+
 /** With messages that no agent has taken yet, at the end right above the composer. */
 export const withSent = (rows: ReadonlyArray<Row>, sent: ReadonlyArray<Row>): ReadonlyArray<Row> => [...rows, ...sent];
 
 /**
  * With all that is not in the conversation yet. A handover is above the message that it is for, where its note comes;
- * while the agent works that is only the one after, so it is at the very end.
+ * while the agent works that is only the one after, so it is at the very end. Updated instructions are under the first
+ * message that goes to the agent, as their note will be.
  */
 export function withPending(rows: ReadonlyArray<Row>, pending: Pending): ReadonlyArray<Row> {
-  const { turns, sent, handover, live } = pending;
+  const { turns, handover, instructions, live } = pending;
   const isLater = handover?.since === undefined && turns.at(-1)?.state === "running";
-  const [above, below] = handover === undefined ? [[], []] : isLater ? [[], [handover]] : [[handover], []];
+  const [above, later] = handover === undefined ? [[], []] : isLater ? [[], [handover]] : [[handover], []];
+  const notes = instructions === undefined ? [] : [instructions];
+  const carrier = pending.sent.findIndex(isOnItsWay);
+  const [sent, below] =
+    carrier === -1
+      ? [pending.sent, [...later, ...notes]]
+      : [[...pending.sent.slice(0, carrier + 1), ...notes, ...pending.sent.slice(carrier + 1)], later];
 
   if (pending.running && live.retry !== undefined) {
     const now = rows.findLast(goesOnNow);
@@ -217,6 +227,7 @@ interface Pending {
   /** Messages that no agent has taken yet. */
   readonly sent: ReadonlyArray<Row>;
   readonly handover: RowOf<"handover"> | undefined;
+  readonly instructions?: RowOf<"note"> | undefined;
   readonly live: Thread.Live;
   readonly running: boolean;
 }
@@ -1055,7 +1066,7 @@ export function compactRows(rows: ReadonlyArray<Row>, expanded: Expanded): Reado
     const next = rows[index + 1];
     if (
       row.kind === "note" &&
-      row.item.content._tag === "Outcome" &&
+      row.item?.content._tag === "Outcome" &&
       row.item.content.state === "silent" &&
       !row.expanded &&
       next?.kind === "work" &&

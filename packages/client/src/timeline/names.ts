@@ -20,7 +20,7 @@ export interface Names {
 }
 
 /** What folds away once it is over, beside what goes on now. */
-const isPassing = ({ kind }: Row) => kind === "working" || kind === "handover";
+const isPassing = ({ kind, id }: Row) => kind === "working" || kind === "handover" || id === RowId.PENDING_INSTRUCTIONS;
 
 const gapsIn = (rows: ReadonlyArray<Row>): string =>
   rows.flatMap((row) => (row.kind === "gap" ? [`${row.gap.after}-${row.gap.upTo}`] : [])).join(" ");
@@ -106,9 +106,13 @@ export function makeNames() {
         }
       } else if (row.kind === "work" && row.work.content._tag === "Thought" && row.id !== RowId.LIVE_THOUGHT) {
         give(row.id, names.get(RowId.LIVE_THOUGHT));
-      } else if (row.kind === "note" && row.item.content._tag === "Handover") {
+      } else if (row.kind === "note" && row.item?.content._tag === "Handover") {
         give(row.id, names.get(RowId.HANDING_OVER));
-      } else if (row === rows.at(-1) && row.kind === "note" && row.item.content._tag === "Compaction") {
+      } else if (row.kind === "note" && row.item?.content._tag === "Instructions") {
+        if (give(row.id, names.get(RowId.PENDING_INSTRUCTIONS))) {
+          stored.push([RowId.PENDING_INSTRUCTIONS, row.id]);
+        }
+      } else if (row === rows.at(-1) && row.kind === "note" && row.item?.content._tag === "Compaction") {
         // Before a message it stands above that, and is no longer at the end.
         give(row.id, names.get(RowId.SUMMING_UP));
       } else if (row.kind === "news") {

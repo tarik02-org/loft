@@ -219,6 +219,7 @@ export class ThreadInbox extends Context.Service<
     readonly letGo: (messageIds: ReadonlyArray<string>) => Stored<void>;
     /** What went in context with this message, until the engine takes it or gives it back. */
     readonly setInstructions: (messageId: string, instructions: InstructionsItem | null) => Stored<void>;
+    readonly instructionsWith: (messageId: string) => Stored<InstructionsItem | undefined>;
     /** Has these wait behind all others, in this order. */
     readonly putLast: (messageIds: ReadonlyArray<string>) => Stored<void>;
 

@@ -410,6 +410,8 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
           yield* configure(stopProject.id, { settings: { instructions: "Rule 2." } });
           yield* start(stopThread.id, "And this?");
           yield* handedOver;
+          // The engine has it, and the agent not yet.
+          expect((yield* pendingInstructionsOf(stopThread.id))?.text).toContain("Rule 2.");
           yield* runner.stop(stopThread.id);
           yield* threads.get(stopThread.id).pipe(waitUntil("its end", ({ state }) => state !== "running"));
 
