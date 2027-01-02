@@ -25,9 +25,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The commit before too: `pnpm check` compares a list with it.
-          fetch-depth: 2
 
       - uses: ./.github/actions/setup
         id: setup

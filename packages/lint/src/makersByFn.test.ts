@@ -1,9 +1,7 @@
-import { makersByFnBut } from "./makersByFn.ts";
+import { makersByFn } from "./makersByFn.ts";
 import { holds } from "./testing/holds.ts";
 
-const OLDER = "packages/server/src/older/a.ts";
-
-holds("makers-by-fn", makersByFnBut(new Set([OLDER])), {
+holds("makers-by-fn", makersByFn, {
   taken: [
     ["packages/server/src/a.ts", 'export const makeStore = Effect.fn("makeStore")(function* () { return 1; });'],
     ["packages/server/src/a.ts", "const makeStore = Effect.fnUntraced(function* () { return 1; });"],
@@ -15,7 +13,6 @@ holds("makers-by-fn", makersByFnBut(new Set([OLDER])), {
     ["packages/server/src/a.ts", "const maker = Effect.gen(function* () { return 1; });"],
     ["packages/server/src/a.test.ts", "const makeStore = Effect.gen(function* () { return 1; });"],
     ["packages/server/src/StoreTest.ts", "export const makeStoreTest = Effect.sync(() => new Map());"],
-    [OLDER, "const makeStore = Effect.gen(function* () { return 1; });"],
   ],
   refused: [
     ["packages/server/src/a.ts", "export const makeStore = Effect.gen(function* () { return 1; });"],
@@ -26,7 +23,5 @@ holds("makers-by-fn", makersByFnBut(new Set([OLDER])), {
     ["packages/server/src/a.ts", "const make = (id: string) => Effect.map(Store, (store) => store.get(id));"],
     ["packages/server/src/a.ts", "const makeStore = (id: string) => { const a = id; return Effect.succeed(a); };"],
     ["packages/server/src/a.ts", "export function makeStore() { return Effect.gen(function* () { return 1; }); }"],
-    // Nothing is left to mend in it, so it is of the list no more.
-    [OLDER, 'const makeStore = Effect.fn("makeStore")(function* () { return 1; });'],
   ],
 });
