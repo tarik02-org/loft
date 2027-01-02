@@ -103,8 +103,17 @@ export const levelIn = (
   settings: View["settings"],
   { ref, usual, group }: Pick<Instance, "usual" | "group"> & { readonly ref: string },
 ) => {
-  const spokenBy = (said: View["settings"]["equipment"]) =>
-    levelOf(said, ref, { usual: usualIn(settings, usual), group: group?.key });
+  const own = { usual: usualIn(settings, usual), group: group?.key };
+  const spokenBy = (said: View["settings"]["equipment"]) => {
+    const last = levelOf(said, ref, own);
+    const ofAgent = levelOf(
+      said.filter(({ source }) => source.kind === "agent"),
+      ref,
+      own,
+    );
+    // That of an agent holds more than that of a place: it takes away what is attached there too.
+    return last.level === "off" && isOffByAgent(ofAgent) ? ofAgent : last;
+  };
   return (settings.equipmentWithin ?? [])
     .flatMap(({ said, isForOff }) => {
       const one = spokenBy(said);
@@ -112,7 +121,6 @@ export const levelIn = (
     })
     .reduce((least, one) => {
       const isTaken = one.level === "demand" && settings.takenAlong?.has(ref) === true;
-      // That of an agent holds more than that of a place: it takes away what is attached there too.
       const isStricter = isLess(one.level, least.level) || (isOffByAgent(one) && !isOffByAgent(least));
       return isStricter && !isTaken ? one : least;
     }, spokenBy(settings.equipment));

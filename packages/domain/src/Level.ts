@@ -141,14 +141,9 @@ const isWithinByWords = (one: Level, other: Level): boolean => {
   );
 };
 
-/** One of them that goes no further than any, or else the least there is. */
-export const strictestLevel = (levels: ReadonlyArray<Level>): Level => {
-  const least = (among: ReadonlyArray<Level>, isNoFurther: typeof isWithin) =>
-    among.filter((one) => among.every((other) => one.id === other.id || isNoFurther(one, other)));
-  const found = least(levels, isWithin);
-  // Of several that are there to look, one may still say never to more.
-  return least(found, isWithinByWords)[0] ?? found[0] ?? builtIn("read");
-};
+/** One of them whose words are as strict as those of all others, or else the least there is. */
+export const strictestLevel = (levels: ReadonlyArray<Level>): Level =>
+  levels.find((one) => levels.every((other) => one.id === other.id || isWithinByWords(one, other))) ?? builtIn("read");
 
 /** The level as it was shown, not instructions for replacing it. */
 export const LevelChoice = Schema.Struct({
