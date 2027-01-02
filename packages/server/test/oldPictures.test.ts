@@ -98,11 +98,10 @@ for (const [name, database] of DATABASES) {
           expect((yield* read).lines).toEqual(lines);
 
           yield* TestClock.adjust("1 minute");
-          yield* counts.pipe(
+          yield* Effect.sync(() => working.pollUnsafe()).pipe(
             passing("1 second"),
-            waitUntil("all are shortened", (found) => found?.listed === 0),
+            waitUntil("all are shortened", (ended) => ended !== undefined),
           );
-          yield* TestClock.adjust("1 second");
           yield* Fiber.join(working);
           expect(yield* counts).toEqual({ listed: 0, contents: 4 });
           const after = yield* read;
