@@ -22,6 +22,22 @@ type Placed = Pick<MachineRecord, "projectId" | "zones">;
 type Shared = Pick<Catalog["Service"], "defaults" | "zones">;
 type Sized = Pick<MachineSpec, "provider" | "cpus" | "memoryMb">;
 
+/** What holds for a machine: what its project has, or else its zone if it is of one alone. */
+const settingsBy = (settingsIn: Projects["Service"]["settingsIn"], { defaults, zones: allZones }: Shared) =>
+  Effect.fnUntraced(function* ({ projectId, zones }: Placed) {
+    const own =
+      projectId === null
+        ? undefined
+        : yield* settingsIn(projectId).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
+    if (own !== undefined) {
+      return own;
+    }
+    const { settings: shared, presets } = yield* defaults;
+    const [zone] =
+      zones._tag === "Only" && zones.zoneIds.length === 1 ? (yield* allZones).filter(({ id }) => isIn(zones, id)) : [];
+    return Settings.resolve(Settings.layersOf(shared, zone, [], presets));
+  });
+
 /** What settings say of machines: how long each stays as it is, and how many may be awake. */
 export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
   const catalog = yield* Catalog;
@@ -31,22 +47,6 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
   const store = yield* MachineStore;
   const templates = yield* MachineTemplates;
 
-  const settingsBy = (settingsIn: Projects["Service"]["settingsIn"], { defaults, zones: allZones }: Shared) =>
-    Effect.fnUntraced(function* ({ projectId, zones }: Placed) {
-      const own =
-        projectId === null
-          ? undefined
-          : yield* settingsIn(projectId).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
-      if (own !== undefined) {
-        return own;
-      }
-      const { settings: shared, presets } = yield* defaults;
-      const [zone] =
-        zones._tag === "Only" && zones.zoneIds.length === 1
-          ? (yield* allZones).filter(({ id }) => isIn(zones, id))
-          : [];
-      return Settings.resolve(Settings.layersOf(shared, zone, [], presets));
-    });
   const settingsAt = settingsBy(projects.settingsIn, catalog);
   /** For who asks of many: what settings say is read once, and not for each. */
   const settingsAtMany = Effect.gen(function* () {
