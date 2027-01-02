@@ -13,8 +13,8 @@ import type { Link } from "./link.ts";
 export class Apps extends Context.Service<
   Apps,
   {
-    /** Starts again when Chromium needs a new trust policy. */
-    readonly restart: (server: Server, from: OpenWindow, next?: Link) => Effect.Effect<void>;
+    /** Starts again when Chromium needs a new trust policy, and goes on with the server; or not, if the person objects. */
+    readonly restart: (server: Server, from: OpenWindow, next?: Link) => Effect.Effect<boolean>;
     /** Replaces the view that asked for this server. */
     readonly change: (server: Server, reuse: OpenWindow | undefined, path?: string) => Effect.Effect<void>;
     readonly close: (server: Server) => Effect.Effect<boolean>;
