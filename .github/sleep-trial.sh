@@ -20,7 +20,7 @@ rss() { awk '/^Rss/{r=$2} /^Anonymous/{a=$2} END{printf "rss %d MB anon %d MB", 
 guest() { root $1 "awk '/^(MemTotal|MemFree|Buffers|Cached|AnonPages|Slab|Shmem):/{printf \"%s %d  \", \$1, \$2/1024}' /proc/meminfo; echo"; }
 size() { echo "   FILE $1: $(( $(stat -c %s $1) / 1048576 )) MB, zstd -1 $(( $(zstd -1 -T0 -c $1 | wc -c) / 1048576 )) MB; of it memory and state $(tar tvf $1 | awk '/objects/{s+=$3} END{print int(s/1048576)}') MB, disk $(tar tvf $1 | awk '/layer|ext4|upper/{s+=$3} END{print int(s/1048576)}') MB"; }
 let_go() { root $1 'sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory'; }
-save() { took msb snap create --sandbox $1 -o $2 --full --plain-tar -f -q; size $2; }
+save() { took msb snap create --sandbox $1 -o $2 --full --plain-tar -f -q && size $2; }
 
 echo "== create"
 took msb create ghcr.io/tarik02/containers/sandbox-generic:nightly-20270101-4485aee --name a -c 2 -m 4G --max-memory 12G --root-disk 32G -q || exit 1
@@ -33,8 +33,7 @@ echo "== work in it, as an agent does"
 took user a 'id; cd ~ && git clone -q https://github.com/tarik02-org/loft && cd loft && (pnpm install --frozen-lockfile 2>&1 | tail -3)'
 took user a 'cd ~/loft && (pnpm typecheck 2>&1 | tail -3)'
 took user a 'cd ~/loft && (pnpm exec vp test run packages/utils 2>&1 | tail -5)'
-msb exec -d a -- bash -lc 'cd ~/loft && exec node -e "const keep=[];for(let i=0;i<300;i++)keep.push(Buffer.alloc(1048576,i%251+1));require(\"http\").createServer((_, r) => r.end(String(keep.length))).listen(4999)"'
-sleep 3
+user a 'cd ~/loft && nohup setsid node -e "const keep=[];for(let i=0;i<300;i++)keep.push(Buffer.alloc(1048576,i%251+1));require(\"http\").createServer((_, r) => r.end(String(keep.length))).listen(4999)" >/dev/null 2>&1 </dev/null & sleep 2'
 guest a; rss a; echo
 probe() { # what somebody notices who comes back
   took user $1 'curl -s localhost:4999'
@@ -68,5 +67,12 @@ echo "== disk only, out of the same file"
 took msb restore ./light.msb --name d --disk-only -c 2 -m 4G -q; probe d
 took msb stop d; took msb snap create --sandbox d -o disk.msb --plain-tar -f -q; size disk.msb
 echo "== with zstd"
-msb start d; took msb snap create --sandbox d -o z.msb --full -f -q; ls -l z.msb
+msb start d; probe d; took msb snap create --sandbox d -o z.msb --full -f -q; ls -l z.msb
+echo "== zeros over what is free, in place of waiting"
+cat > zero.sh <<'E2'
+n=$(awk '/MemFree/{print int($2/1024)-150}' /proc/meminfo)
+head -c ${n}M /dev/zero | tail -c ${n}M >/dev/null
+E2
+guest d; rss d; echo; took let_go d; took root d "$(cat zero.sh)"; rss d; echo
+msb pause d; save d zero.msb
 df -h /
