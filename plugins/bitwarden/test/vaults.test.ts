@@ -172,7 +172,13 @@ it.live("has notes and hidden fields as secrets, by the name of the entry and th
   Effect.gen(function* () {
     const { vaults, id, store, saveThere } = yield* open;
     const more = { folderId: FOLDER.id, type: 2 };
-    const codes = { ...more, id: "6", name: "Recovery codes", notes: "first code\nsecond code", fields: [hidden("PIN", "4711")] };
+    const codes = {
+      ...more,
+      id: "6",
+      name: "Recovery codes",
+      notes: "first code\nsecond code",
+      fields: [hidden("PIN", "4711")],
+    };
     const figma = {
       ...FIGMA_THERE,
       id: "1",

@@ -313,7 +313,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
             ), 0)::text AS newest
           FROM (
             SELECT o.id, coalesce(l.epoch, 0)::text AS epoch,
-              -- One that failed was told so to whoever asked. Only what sets it running again begins it.
+              -- Whoever asked was told that it failed, and would not hear of what it does after that by itself.
               o.state <> 'failed' AND ${isUnfinished} AS is_unfinished,
               -- One without a lease may just have been made by a server that is about to run it.
               CASE WHEN l.thread_id IS NULL THEN o.created_at < ${time} - interval '30 seconds'
