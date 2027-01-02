@@ -3,7 +3,7 @@ import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { TokenId } from "@loft/domain/Auth";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type { ProjectId } from "@loft/domain/Project";
-import { isNothingToTell } from "@loft/domain/quietEnd";
+import { hasNothingForPerson, isForAgents } from "@loft/domain/quietEnd";
 import { writerOf } from "@loft/domain/Speaker";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
@@ -116,7 +116,9 @@ export const makeResting = Effect.fn("makeResting")(function* () {
     woken: ProjectId | undefined,
     result?: Thread.Thread["result"],
   ) {
-    if (woken !== undefined && state === "idle" && (yield* hasNothingToTell(id))) {
+    // Two runs may end with one turn: what the first ended quietly the second one does not tell either.
+    const mayEndQuietly = woken !== undefined || (yield* ask(store.meta(id)))?.state === "idle";
+    if (mayEndQuietly && state === "idle" && (yield* hasNothingToTell(id))) {
       return yield* ask(store.endQuietly(id));
     }
     yield* ask(store.setState(id, state, result));
@@ -130,7 +132,9 @@ export const makeResting = Effect.fn("makeResting")(function* () {
       kinds: ["User", "Wake", "Assistant"],
       most: 1,
     });
-    return isNothingToTell(last?.content) && (yield* history.lastTurn(id)) === "done";
+    const [first] = isForAgents(last?.content) ? yield* history.heardInLastTurn(id) : [];
+    const items = first === undefined ? last && [last] : yield* history.itemsAfter(id, first.position);
+    return hasNothingForPerson(items?.map(({ content }) => content) ?? []) && (yield* history.lastTurn(id)) === "done";
   });
 
   return {

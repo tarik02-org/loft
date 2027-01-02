@@ -1,10 +1,13 @@
 import type { CallId } from "@loft/domain/CallId";
+import { toAgentsOf } from "@loft/domain/replies";
 import type * as Thread from "@loft/domain/Thread";
 
 interface TurnIndex {
   readonly events: ReadonlyArray<Thread.ItemHead>;
   readonly calls: ReadonlyArray<{ readonly call: Thread.ToolCall; readonly position: number }>;
   readonly ids: ReadonlyArray<CallId>;
+  /** What agents of other threads ask, and what may answer them. */
+  readonly mail: ReadonlyArray<Thread.ItemHead>;
 }
 
 const indexed = new WeakMap<Thread.Turn, TurnIndex>();
@@ -18,11 +21,19 @@ export function indexOfTurn(turn: Thread.Turn): TurnIndex {
 
   const calls: Array<{ call: Thread.ToolCall; position: number }> = [];
   const events: Array<Thread.ItemHead> = [];
+  const mail: Array<Thread.ItemHead> = [];
   for (const item of turn.items) {
     const { content, position } = item;
     if (content._tag === "Assistant") {
       for (const call of content.toolCalls) {
         calls.push({ call, position });
+      }
+      if (toAgentsOf(content) !== undefined) {
+        mail.push(item);
+      }
+    } else if (content._tag === "User") {
+      if (content.by?.isAwaited === true) {
+        mail.push(item);
       }
     } else if (
       content._tag === "Choice" ||
@@ -35,7 +46,7 @@ export function indexOfTurn(turn: Thread.Turn): TurnIndex {
     }
   }
 
-  const index = { calls, events, ids: calls.map(({ call }) => call.callId) };
+  const index = { calls, events, mail, ids: calls.map(({ call }) => call.callId) };
   indexed.set(turn, index);
   return index;
 }

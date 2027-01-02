@@ -40,6 +40,16 @@ export const SUPPORT: Readonly<Record<string, string>> = {
   "pi-env-windows-x64": "loft-support-pi-env-windows-x64.gz",
   "pi-env-windows-arm64": "loft-support-pi-env-windows-arm64.gz",
 };
+/**
+ * The tag of the one prerelease with the Edge builds. Its title is the version of the newest, and changes once all files
+ * of that are there. So the files of several builds are beside each other, and no two of them may have the same name.
+ */
+export const EDGE = "edge";
+/** `bundle.json` of an Edge build. */
+export const edgeBundle = (version: string): string => `bundle-${version}.json`;
+/** By what is in it: builds with the same program have one file, which stays as long as one of them does. */
+export const edgeSupport = (file: string, sha256: string): string =>
+  file.replace(/\.gz$/, `-${sha256.slice(0, 16)}.gz`);
 export const DOCS = "loft-docs.tar.gz";
 export const SUMS = "SHA256SUMS";
 
@@ -77,6 +87,29 @@ export const downloadsOf = (page: string, tag: string, { isSigned }: { readonly 
       `([without the internet](${install}#without-the-internet), you put them there yourself). It already contains Claude Agent (\`claude-*.loft\`) and the documentation (\`${DOCS}\`).`,
     END,
   ].join("\n\n");
+};
+
+const changeLine = (commit: string, title: string) => `- ${commit} ${title}`;
+
+/** What is said of the Edge builds, with the newest changes first. */
+export const edgeNotes = (
+  page: string,
+  changes: ReadonlyArray<{ readonly commit: string; readonly title: string }>,
+): string => {
+  const docs = UrlPath.make`${UrlPath.raw(page)}/blob/master/docs/server/updates.md`;
+  return [
+    BEGIN,
+    `Each change to Loft, minutes after it's merged. There is nothing to download here: install a nightly, and choose [the channel **Edge**](${docs}#edge) in its settings.`,
+    END,
+    changes.map(({ commit, title }) => changeLine(commit, title)).join("\n"),
+  ].join("\n\n");
+};
+
+/** Of these notes, what has changed since that commit. All of it if they don't go back so far. */
+export const changesSince = (notes: string, commit: string): string => {
+  const lines = notes.split("\n");
+  const end = lines.findIndex((line) => line.startsWith(changeLine(commit.slice(0, 7), "").trimEnd()));
+  return end === -1 ? notes : lines.slice(0, end).join("\n");
 };
 
 /** The notes for somebody whose Loft gets the files itself. */

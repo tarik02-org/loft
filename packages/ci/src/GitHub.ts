@@ -73,6 +73,17 @@ interface Renewal {
   readonly moved?: { readonly commit: string; readonly title: string };
 }
 
+interface Advance {
+  readonly tag: string;
+  /** What the tag is made at, if it isn't there. It stays there. */
+  readonly commit: string;
+  readonly title: string;
+  readonly notes: string;
+  readonly files: ReadonlyArray<ReleaseFile & { readonly sha256: string }>;
+  /** Of all its files, the newest first, the names of those that nobody needs any more. */
+  readonly stale: (names: ReadonlyArray<string>) => ReadonlyArray<string>;
+}
+
 /** The repository's container package, which is an organization's, pull requests and releases, through GitHub's REST API. */
 export class GitHub extends Context.Service<
   GitHub,
@@ -109,6 +120,13 @@ export class GitHub extends Context.Service<
      * other workflows than the commit by now, all stays as it was. It may be asked again.
      */
     readonly renewPrerelease: (renewal: Renewal) => Effect.Effect<boolean, GitHubError>;
+    /** What the prerelease of a tag is called, if it is there. */
+    readonly titleOf: (tag: string) => Effect.Effect<string | undefined, GitHubError>;
+    /**
+     * Puts files beside those that the prerelease of a tag has, and gives it this title once they are all there. So whoever
+     * goes by the title finds whole builds at any time. Nobody who watches the repository gets a mail for it.
+     */
+    readonly advancePrerelease: (advance: Advance) => Effect.Effect<void, GitHubError>;
     readonly deletePrereleaseDrafts: (tag: string, title: string) => Effect.Effect<void, GitHubError>;
     /** Deletes the release of a tag, and the tag, as far as they are there. */
     readonly deleteRelease: (tag: string) => Effect.Effect<void, GitHubError>;
@@ -412,6 +430,44 @@ export const make = Effect.fn("GitHub.make")(function* () {
     return true;
   });
 
+  const titleOf = Effect.fn("GitHub.titleOf")((tag: string) =>
+    Effect.map(shownRelease(tag), (shown) => shown?.name ?? undefined),
+  );
+
+  const advancePrerelease = Effect.fnUntraced(function* ({ tag, commit, title, notes, files, stale }: Advance) {
+    const said = { tag_name: tag, name: title, body: notes };
+    const shown = yield* shownRelease(tag);
+    if (shown === undefined) {
+      yield* deletePrereleaseDrafts(tag);
+      const draft = yield* draftRelease({ ...said, target_commitish: commit, prerelease: true }, files);
+      yield* publishDraft(draft, false);
+      return;
+    }
+    const { id, upload_url: address } = shown;
+    const before = yield* filesOf(id);
+    yield* Effect.forEach(
+      files,
+      Effect.fnUntraced(function* (file) {
+        const same = before.filter(({ name }) => name === file.name);
+        if (same.some(({ digest }) => digest === `sha256:${file.sha256}`)) {
+          return;
+        }
+        // Of a run that did not get as far as the title.
+        yield* Effect.forEach(same, deleteFile, { discard: true });
+        yield* uploadTo(id, address, file);
+      }),
+      { discard: true },
+    );
+    yield* ask(`call the release ${title}`, Repos.updateRelease({ ...here, release_id: id, ...said }));
+    const there = (yield* filesOf(id)).toSorted((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    const old = new Set(stale(there.map(({ name }) => name)));
+    yield* Effect.forEach(
+      there.filter(({ name }) => old.has(name)),
+      deleteFile,
+      { discard: true },
+    );
+  });
+
   const deleteRelease = Effect.fnUntraced(function* (tag: string) {
     const shown = yield* shownRelease(tag);
     if (shown !== undefined) {
@@ -468,6 +524,8 @@ export const make = Effect.fn("GitHub.make")(function* () {
     draftNightly,
     publishNightly,
     renewPrerelease,
+    titleOf,
+    advancePrerelease,
     deletePrereleaseDrafts,
     deleteRelease,
     renewComment,
