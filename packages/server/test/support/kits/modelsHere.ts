@@ -257,6 +257,6 @@ export const makeModelsHere = Effect.gen(function* () {
     health: Context.get(context, ProviderHealth),
     engines: Context.get(context, Engines),
     profiles: Context.get(context, Profiles),
-    fallingBack: yield* Effect.provideContext(makeFallingBack, context),
+    fallingBack: yield* Effect.provideContext(makeFallingBack(), context),
   };
 });

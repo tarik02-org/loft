@@ -85,6 +85,7 @@ it("is about a folder once, and is sent with where that is", () => {
 it("sends all that is with it, without the spaces around what is said", () => {
   const line = { old: null, new: 3, text: "const a = 1;" };
   const lines = {
+    _tag: "Lines",
     of: { _tag: "Repository", id: RepositoryId.make("r"), since: "commit" },
     path: "a.ts",
     first: { side: "new", number: 3 },

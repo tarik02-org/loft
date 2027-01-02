@@ -68,7 +68,7 @@ it.live("has written all that crashed at once by the time that nobody hears even
       // Full, so that whoever takes no turns puts away what another one has just begun.
       yield* fs.writeFileString(`${folder}/crashes.log`, "a".repeat(1024 * 1024));
       yield* Effect.scoped(
-        Effect.map(makeRunning, (run) => {
+        Effect.map(makeRunning(), (run) => {
           for (const code of codes) {
             run(log.add(crashOf(code)));
           }

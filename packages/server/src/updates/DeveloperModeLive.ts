@@ -21,18 +21,21 @@ export const makeDeveloperMode = Effect.fn("makeDeveloperMode")(function* (isSig
     Stream.runForEach(() => read),
     Effect.forkScoped,
   );
-  return DeveloperMode.of({
-    isOn: SubscriptionRef.get(mode),
-    untilOff: SubscriptionRef.changes(mode).pipe(
-      Stream.filter((isOn) => !isOn),
-      Stream.take(1),
-      Stream.runDrain,
-    ),
-    turn: Effect.fn("DeveloperMode.turn")(function* (isOn) {
-      yield* store.setDeveloperMode(isOn);
-      yield* read;
-    }),
+
+  const isOnInMode = SubscriptionRef.get(mode);
+
+  const untilOff = SubscriptionRef.changes(mode).pipe(
+    Stream.filter((isOn) => !isOn),
+    Stream.take(1),
+    Stream.runDrain,
+  );
+
+  const turn = Effect.fn("DeveloperMode.turn")(function* (isOn: boolean) {
+    yield* store.setDeveloperMode(isOn);
+    yield* read;
   });
+
+  return DeveloperMode.of({ isOn: isOnInMode, untilOff, turn });
 });
 
 export const DeveloperModeLive = Layer.effect(

@@ -107,7 +107,7 @@ export const makeSettling = Effect.fn("makeSettling")(function* <E>({
   readonly found: Effect.Success<ReturnType<typeof makeFoundPlugins>>;
   /** Those that come along with Loft, whether they are added or not. */
   readonly along: ReadonlyArray<PluginManifest>;
-  readonly setups: Effect.Success<typeof makeSetups>;
+  readonly setups: Effect.Success<ReturnType<typeof makeSetups>>;
   readonly agentsAt: (id: PluginId) => Effect.Effect<number>;
   readonly runner: PluginRunner<E>;
 }) {

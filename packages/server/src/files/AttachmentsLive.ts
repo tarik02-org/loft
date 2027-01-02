@@ -92,147 +92,187 @@ export const makeAttachments = Effect.fn("makeAttachments")(function* () {
         : "Changed";
   });
 
-  return Attachments.of({
-    add: Effect.fn("Attachments.add")(function* ({ name, mimeType, content }, projectId, by) {
-      const { id: fileId, size } = yield* stored.keep(content, Attachment.MAX_SIZE);
-      const file = { name, mimeType, size };
-      const id = yield* ask(store.add({ ...file, projectId, held: { _tag: "Copy", fileId }, by }));
-      return { id, ...file };
-    }),
-    link: Effect.fn("Attachments.link")(function* (
-      { name, mimeType, size, environment, path, modifiedAt },
-      projectId,
-      by,
-    ) {
-      const file = { name, mimeType, size };
-      const id = yield* ask(
-        store.add({
-          ...file,
-          projectId,
-          held: { _tag: "Link", environmentId: environment.id, environment: environment.name, path, modifiedAt },
-          by,
-        }),
-      );
-      return { id, ...file };
-    }),
-    keep: Effect.fn("Attachments.keep")(function* (id) {
-      if ((yield* row(id)).held._tag === "Link") {
-        const file = yield* stored.keep(ByteSource.content(yield* open(id)), Attachment.MAX_SIZE);
-        yield* ask(store.setCopied(id, file));
+  const add: Attachments["Service"]["add"] = Effect.fn("Attachments.add")(function* (
+    { name, mimeType, content },
+    projectId,
+    by,
+  ) {
+    const { id: fileId, size } = yield* stored.keep(content, Attachment.MAX_SIZE);
+    const file = { name, mimeType, size };
+    const id = yield* ask(store.add({ ...file, projectId, held: { _tag: "Copy", fileId }, by }));
+    return { id, ...file };
+  });
+
+  const link: Attachments["Service"]["link"] = Effect.fn("Attachments.link")(function* (
+    { name, mimeType, size, environment, path, modifiedAt },
+    projectId,
+    by,
+  ) {
+    const file = { name, mimeType, size };
+    const id = yield* ask(
+      store.add({
+        ...file,
+        projectId,
+        held: { _tag: "Link", environmentId: environment.id, environment: environment.name, path, modifiedAt },
+        by,
+      }),
+    );
+    return { id, ...file };
+  });
+
+  const keep: Attachments["Service"]["keep"] = Effect.fn("Attachments.keep")(function* (id) {
+    if ((yield* row(id)).held._tag === "Link") {
+      const file = yield* stored.keep(ByteSource.content(yield* open(id)), Attachment.MAX_SIZE);
+      yield* ask(store.setCopied(id, file));
+    }
+  });
+
+  const againInAttachments: Attachments["Service"]["again"] = Effect.fn("Attachments.again")(function* (id) {
+    const { name, mimeType, held, ...before } = yield* row(id);
+    const again = Effect.gen(function* () {
+      // Of one whose bytes are gone, that is known of the other one too.
+      if (held._tag === "Copy" || held._tag === "Gone") {
+        return { size: before.size, held };
       }
-    }),
-    again: Effect.fn("Attachments.again")(function* (id) {
-      const { name, mimeType, held, ...before } = yield* row(id);
-      const again = Effect.gen(function* () {
-        // Of one whose bytes are gone, that is known of the other one too.
-        if (held._tag === "Copy" || held._tag === "Gone") {
-          return { size: before.size, held };
-        }
-        const file = yield* stored.keep(ByteSource.content(yield* open(id)), Attachment.MAX_SIZE);
-        return { size: file.size, held: { _tag: "Copy" as const, fileId: file.id } };
-      });
-      const { size, held: heldAgain } = yield* again;
-      const copy = { name, mimeType, size };
-      const copyId = yield* ask(store.add({ ...copy, projectId: null, held: heldAgain, by: undefined }));
-      return { id: copyId, ...copy };
-    }),
-    get: (id) => Effect.map(row(id), kept),
-    now: Effect.fn("Attachments.now")(function* (ids) {
-      const all = yield* ask(store.some(ids));
-      const projectIds = new Set(
-        all.flatMap(({ projectId, held }) => (projectId === null || held._tag !== "Copy" ? [] : [projectId])),
-      );
-      const paths = new Map(
-        (yield* Effect.forEach(projectIds, (id) => ask(store.ofProject(id)))).flatMap((ofOne) =>
-          Array.from(pathsById(ofOne)),
-        ),
-      );
-      return yield* Effect.forEach(
-        all,
-        (found) =>
-          stateOf(found).pipe(
-            Effect.catchTags({
-              EnvironmentUnavailable: (problem) => Effect.succeed(stateBy(problem)),
-              FileFailed: () => Effect.succeed("Away" as const),
-            }),
-            Effect.timeoutOrElse({ duration: LOOK_LASTS, orElse: () => Effect.succeed("Away" as const) }),
-            Effect.map((state) => ({
-              id: found.id,
-              state,
-              size: found.size,
-              link: linkOf(found.held),
-              path: found.held._tag === "Copy" ? (paths.get(found.id) ?? null) : null,
-            })),
-          ),
-        { concurrency: "unbounded" },
-      );
-    }),
-    linked: ask(store.linked),
-    savedBy: (threadId, callId) =>
-      Effect.map(ask(store.ofCall({ threadId, callId })), (found) => found.map(shown).toReversed()),
-    see: Effect.fn("Attachments.see")(function* (images, projectId, by) {
-      const seenOn = dayHere(yield* Clock.currentTimeMillis);
-      yield* Effect.forEach(
-        images,
-        Effect.fnUntraced(function* ({ name, mimeType, bytes }, nth) {
-          const { id: fileId, size } = yield* stored.keep(Stream.succeed(bytes), Attachment.MAX_SIZE);
-          const id =
-            (yield* ask(store.sameIn(projectId, fileId))) ??
-            (yield* ask(
-              store.add({
-                name,
-                mimeType,
-                size,
-                projectId,
-                held: { _tag: "Copy", fileId },
-                by: undefined,
-                seenOn,
-              }),
-            ));
-          yield* ask(store.see(by, id, nth));
-        }),
-        { discard: true },
-      );
-    }),
-    seenBy: (threadId, callId) =>
-      Effect.map(
-        ask(store.seenIn({ threadId, callId })),
-        (found) =>
-          new Map(
-            Object.entries(Arr.groupBy(found, (one) => one.callId)).map(([id, images]) => [
-              CallId.make(id),
-              images.map(({ callId: _callId, ...image }) => image),
-            ]),
-          ),
+      const file = yield* stored.keep(ByteSource.content(yield* open(id)), Attachment.MAX_SIZE);
+      return { size: file.size, held: { _tag: "Copy" as const, fileId: file.id } };
+    });
+    const { size, held: heldAgain } = yield* again;
+    const copy = { name, mimeType, size };
+    const copyId = yield* ask(store.add({ ...copy, projectId: null, held: heldAgain, by: undefined }));
+    return { id: copyId, ...copy };
+  });
+
+  const get: Attachments["Service"]["get"] = Effect.fn("Attachments.get")((id) => Effect.map(row(id), kept));
+
+  const now: Attachments["Service"]["now"] = Effect.fn("Attachments.now")(function* (ids) {
+    const all = yield* ask(store.some(ids));
+    const projectIds = new Set(
+      all.flatMap(({ projectId, held }) => (projectId === null || held._tag !== "Copy" ? [] : [projectId])),
+    );
+    const paths = new Map(
+      (yield* Effect.forEach(projectIds, (id) => ask(store.ofProject(id)))).flatMap((ofOne) =>
+        Array.from(pathsById(ofOne)),
       ),
-    list: (projectId) => Effect.map(ask(store.ofProject(projectId)), (found) => found.map(kept)),
+    );
+    return yield* Effect.forEach(
+      all,
+      (found) =>
+        stateOf(found).pipe(
+          Effect.catchTags({
+            EnvironmentUnavailable: (problem) => Effect.succeed(stateBy(problem)),
+            FileFailed: () => Effect.succeed("Away" as const),
+          }),
+          Effect.timeoutOrElse({ duration: LOOK_LASTS, orElse: () => Effect.succeed("Away" as const) }),
+          Effect.map((state) => ({
+            id: found.id,
+            state,
+            size: found.size,
+            link: linkOf(found.held),
+            path: found.held._tag === "Copy" ? (paths.get(found.id) ?? null) : null,
+          })),
+        ),
+      { concurrency: "unbounded" },
+    );
+  });
+
+  const linked = ask(store.linked);
+
+  const savedBy: Attachments["Service"]["savedBy"] = Effect.fn("Attachments.savedBy")((threadId, callId) =>
+    Effect.map(ask(store.ofCall({ threadId, callId })), (found) => found.map(shown).toReversed()),
+  );
+
+  const see: Attachments["Service"]["see"] = Effect.fn("Attachments.see")(function* (images, projectId, by) {
+    const seenOn = dayHere(yield* Clock.currentTimeMillis);
+    yield* Effect.forEach(
+      images,
+      Effect.fnUntraced(function* ({ name, mimeType, bytes }, nth) {
+        const { id: fileId, size } = yield* stored.keep(Stream.succeed(bytes), Attachment.MAX_SIZE);
+        const id =
+          (yield* ask(store.sameIn(projectId, fileId))) ??
+          (yield* ask(
+            store.add({
+              name,
+              mimeType,
+              size,
+              projectId,
+              held: { _tag: "Copy", fileId },
+              by: undefined,
+              seenOn,
+            }),
+          ));
+        yield* ask(store.see(by, id, nth));
+      }),
+      { discard: true },
+    );
+  });
+
+  const seenBy: Attachments["Service"]["seenBy"] = Effect.fn("Attachments.seenBy")((threadId, callId) =>
+    Effect.map(
+      ask(store.seenIn({ threadId, callId })),
+      (found) =>
+        new Map(
+          Object.entries(Arr.groupBy(found, (one) => one.callId)).map(([id, images]) => [
+            CallId.make(id),
+            images.map(({ callId: _callId, ...image }) => image),
+          ]),
+        ),
+    ),
+  );
+
+  const list: Attachments["Service"]["list"] = Effect.fn("Attachments.list")((projectId) =>
+    Effect.map(ask(store.ofProject(projectId)), (found) => found.map(kept)),
+  );
+
+  const share: Attachments["Service"]["share"] = Effect.fnUntraced(function* (from, to) {
+    return yield* ask(store.share(from, to));
+  });
+
+  const removeAll: Attachments["Service"]["removeAll"] = Effect.fn("Attachments.removeAll")(function* (projectId) {
+    yield* ask(store.removeOf(projectId));
+  });
+
+  const claim: Attachments["Service"]["claim"] = Effect.fn("Attachments.claim")(function* (ids, projectId) {
+    return yield* Effect.forEach(
+      ids,
+      Effect.fnUntraced(function* (id) {
+        // They are in the order they came to the project, which names them among its files.
+        yield* ask(store.claim(id, projectId));
+        const found = yield* row(id);
+        return (yield* ask(store.isIn(id, projectId)))
+          ? shown(found)
+          : yield* new NotFound({ entity: "Attachment", id });
+      }),
+    );
+  });
+
+  const tidy = Effect.gen(function* () {
+    yield* ask(store.removeUnsent(UNSENT_LASTS));
+    yield* ask(uploads.removeLeft(UNSENT_LASTS));
+    const days = (yield* catalog.settings).files?.keepDays ?? 0;
+    if (days > 0) {
+      yield* ask(store.emptyOld(days));
+    }
+    yield* stored.sweep;
+  }).pipe(Effect.withSpan("Attachments.tidy"));
+
+  return Attachments.of({
+    add,
+    link,
+    keep,
+    again: againInAttachments,
+    get,
+    now,
+    linked,
+    savedBy,
+    see,
+    seenBy,
+    list,
     open,
-    share: (from, to) => ask(store.share(from, to)),
-    removeAll: Effect.fn("Attachments.removeAll")(function* (projectId) {
-      yield* ask(store.removeOf(projectId));
-    }),
-    claim: Effect.fn("Attachments.claim")(function* (ids, projectId) {
-      return yield* Effect.forEach(
-        ids,
-        Effect.fnUntraced(function* (id) {
-          // They are in the order they came to the project, which names them among its files.
-          yield* ask(store.claim(id, projectId));
-          const found = yield* row(id);
-          return (yield* ask(store.isIn(id, projectId)))
-            ? shown(found)
-            : yield* new NotFound({ entity: "Attachment", id });
-        }),
-      );
-    }),
-    tidy: Effect.gen(function* () {
-      yield* ask(store.removeUnsent(UNSENT_LASTS));
-      yield* ask(uploads.removeLeft(UNSENT_LASTS));
-      const days = (yield* catalog.settings).files?.keepDays ?? 0;
-      if (days > 0) {
-        yield* ask(store.emptyOld(days));
-      }
-      yield* stored.sweep;
-    }).pipe(Effect.withSpan("Attachments.tidy")),
+    share,
+    removeAll,
+    claim,
+    tidy,
   });
 });
 

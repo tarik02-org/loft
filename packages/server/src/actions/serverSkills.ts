@@ -14,7 +14,7 @@ export const withServerSkills = Effect.fn("withServerSkills")(function* (id: Thr
   const skills = yield* ServerSkills;
   const called = yield* skills.read(message);
   const { projectId } = yield* (yield* Threads).meta(id);
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   return <A>(stored: Effect.Effect<A, NotFound | Rejected>): Effect.Effect<A, NotFound | Rejected> =>
     called.length === 0 ? stored : orDieAway(atomically(Effect.andThen(skills.keep(projectId, called), stored)));
 });

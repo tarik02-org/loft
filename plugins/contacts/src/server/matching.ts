@@ -16,7 +16,7 @@ const ADDRESSES = 20;
 /** Finds out who is one by what services say of them, and which of them is the person. */
 export const makeMatching = Effect.fn("makeMatching")(function* (store: ContactStore["Service"], joining: Joining) {
   const people = yield* People;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { mustBe, bothLocked, joinRows, joined } = joining;
 
   /** Asks for the address of a handle, and makes those one who have the same. */

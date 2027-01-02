@@ -24,7 +24,7 @@ export const craftsWebPlugin = WebPlugin.drawn(craftsClient, {
   layer: Layer.unwrap(
     Effect.gen(function* () {
       const inCrafts = within(yield* Client);
-      const { add, here } = yield* makeEntries;
+      const { add, here } = yield* makeEntries();
       return Layer.mergeAll(
         Layer.succeed(CraftEntries, { add }),
         TabKinds.add(makeCraftTab(inCrafts, here)),

@@ -61,121 +61,125 @@ export const makeThreadEvents = Effect.fn("makeThreadEvents")(function* () {
     Effect.forkScoped,
   );
 
-  return ThreadEvents.of({
-    publish: (signal) =>
-      Effect.gen(function* () {
-        if (signal._tag === "Live") {
-          if (output === undefined) {
-            live.set(signal.threadId, signal.live);
-            yield* board.tell(signal);
-          } else {
-            yield* output.publish(signal.threadId, signal.live);
-          }
-        } else if (signal._tag !== "Begun" && "threadId" in signal) {
-          if (signal._tag === "State" && signal.state !== "running") {
-            live.delete(signal.threadId);
-            if (output !== undefined) {
-              yield* output.publish(signal.threadId, NOTHING_LIVE);
-            }
-          }
-          yield* board.tell({ _tag: "Written", threads: new Set([signal.threadId]) });
+  const publish = Effect.fnUntraced(function* (signal: Signal) {
+    if (signal._tag === "Live") {
+      if (output === undefined) {
+        live.set(signal.threadId, signal.live);
+        yield* board.tell(signal);
+      } else {
+        yield* output.publish(signal.threadId, signal.live);
+      }
+    } else if (signal._tag !== "Begun" && "threadId" in signal) {
+      if (signal._tag === "State" && signal.state !== "running") {
+        live.delete(signal.threadId);
+        if (output !== undefined) {
+          yield* output.publish(signal.threadId, NOTHING_LIVE);
         }
-        yield* PubSub.publish(signals, signal);
-      }),
-    stirs: Stream.fromPubSub(signals).pipe(
-      Stream.flatMap((signal) =>
-        signal._tag === "Subscriptions" || signal._tag === "Wakes"
-          ? Stream.succeed(undefined)
-          : signal._tag === "State" && signal.state !== "running"
-            ? Stream.succeed(signal.threadId)
-            : Stream.empty,
-      ),
-    ),
-    putAways: Stream.fromPubSub(signals).pipe(
-      Stream.filter((signal) => signal._tag === "PutAway" || (signal._tag === "State" && signal.state === "running")),
-      Stream.map(() => undefined),
-    ),
-    queued: Stream.fromPubSub(signals).pipe(
-      Stream.flatMap((signal) => (signal._tag === "Queued" ? Stream.succeed(undefined) : Stream.empty)),
-    ),
-    begun: Stream.fromPubSub(signals).pipe(
-      Stream.flatMap((signal) => (signal._tag === "Begun" ? Stream.succeed(signal.threadId) : Stream.empty)),
-    ),
-    begins: Stream.fromPubSub(signals).pipe(
-      Stream.flatMap((signal) =>
-        signal._tag === "State" && signal.state === "running" ? Stream.succeed(signal.threadId) : Stream.empty,
-      ),
-    ),
-    settled: Stream.fromPubSub(signals).pipe(
-      Stream.flatMap((signal) =>
-        signal._tag === "State" && signal.state !== "running" ? Stream.succeed(signal.threadId) : Stream.empty,
-      ),
-    ),
-    after: (id, known, from, mayBeginAnew = false) =>
-      Stream.unwrap(
-        Effect.gen(function* () {
-          // Before the first read, so nothing stored in between is missed.
-          const { take } = yield* board.read(gatherFor(id));
-          let cursor = known;
-          /** The last turn, without its items: it may end with nothing more said. */
-          let told: Thread.Turn | undefined;
-          /** Who follows it already is told of all that comes. */
-          let isFirst = true;
-          const since = Effect.fnUntraced(function* (branchId: Thread.BranchId, position: number) {
-            const isTooMuch = isFirst && mayBeginAnew && !(yield* history.isWithin(branchId, position, LAST));
-            return isTooMuch
-              ? ({ ...(yield* history.turns(branchId, { from, size: LAST })), isAnew: true } as const)
-              : yield* history.turnsSince(branchId, position);
-          });
-          const written = Effect.gen(function* () {
-            // Before the items: a run stores its last ones before it says that it is over.
-            const { state } = yield* threads.meta(id);
-            // Before them too: one that is taken meanwhile is in both then, and never in neither.
-            const waiting = yield* threads.waiting(id);
-            // A thread that was deleted since has none, and then its follower is told that it is gone.
-            const branchId = yield* Effect.catchDefect(history.branch(id), (defect) =>
-              Effect.andThen(threads.meta(id), Effect.die(defect)),
-            );
-            const page = yield* cursor === null
-              ? history.turns(branchId, { from, size: LAST })
-              : cursor.branchId === branchId
-                ? since(branchId, cursor.position)
-                : Effect.flatMap(history.parting(id, cursor.branchId, branchId), (parting) =>
-                    since(branchId, Math.min(parting, cursor?.position ?? 0)),
-                  );
-            isFirst = false;
-            const position = page.turns.findLast(({ items }) => items.length > 0)?.items.at(-1)?.position ?? page.after;
-            const last = page.turns.at(-1);
-            const now = last === undefined ? undefined : { ...last, items: [] };
-            const isNews = cursor?.branchId !== branchId || cursor.position !== position || !Equal.equals(told, now);
-            cursor = { branchId, position };
-            told = now;
-            const events: ReadonlyArray<Thread.ThreadEvent> = [
-              ...(isNews ? [{ _tag: "Turns", branchId, ...page } as const] : []),
-              { _tag: "State", state, ...(waiting.length === 0 ? {} : { waiting }) },
-            ];
-            return events;
-          });
-          const opening = Effect.map(written, (events) => [...events, ...asEvents(live.get(id) ?? NOTHING_LIVE)]);
-          const following = Effect.flatMap(take, ({ before, isWritten, live: now }) =>
-            isWritten
-              ? Effect.map(written, (events) => [...asEvents(before), ...events, ...asEvents(now)])
-              : Effect.succeed(asEvents(now)),
-          );
-          const stored = Stream.fromEffectRepeat(following).pipe(Stream.flattenIterable);
-          const updates =
-            output === undefined
-              ? stored
-              : Stream.merge(
-                  stored,
-                  output
-                    .follow(id)
-                    .pipe(Stream.map((current): Thread.ThreadEvent => ({ _tag: "Live", live: current }))),
-                );
-          return Stream.concat(Stream.fromEffect(opening).pipe(Stream.flattenIterable), updates);
-        }),
-      ),
+      }
+      yield* board.tell({ _tag: "Written", threads: new Set([signal.threadId]) });
+    }
+    yield* PubSub.publish(signals, signal);
   });
+
+  const stirs = Stream.fromPubSub(signals).pipe(
+    Stream.flatMap((signal) =>
+      signal._tag === "Subscriptions" || signal._tag === "Wakes"
+        ? Stream.succeed(undefined)
+        : signal._tag === "State" && signal.state !== "running"
+          ? Stream.succeed(signal.threadId)
+          : Stream.empty,
+    ),
+  );
+
+  const putAways = Stream.fromPubSub(signals).pipe(
+    Stream.filter((signal) => signal._tag === "PutAway" || (signal._tag === "State" && signal.state === "running")),
+    Stream.map(() => undefined),
+  );
+
+  const queued = Stream.fromPubSub(signals).pipe(
+    Stream.flatMap((signal) => (signal._tag === "Queued" ? Stream.succeed(undefined) : Stream.empty)),
+  );
+
+  const begun = Stream.fromPubSub(signals).pipe(
+    Stream.flatMap((signal) => (signal._tag === "Begun" ? Stream.succeed(signal.threadId) : Stream.empty)),
+  );
+
+  const begins = Stream.fromPubSub(signals).pipe(
+    Stream.flatMap((signal) =>
+      signal._tag === "State" && signal.state === "running" ? Stream.succeed(signal.threadId) : Stream.empty,
+    ),
+  );
+
+  const settled = Stream.fromPubSub(signals).pipe(
+    Stream.flatMap((signal) =>
+      signal._tag === "State" && signal.state !== "running" ? Stream.succeed(signal.threadId) : Stream.empty,
+    ),
+  );
+
+  const after: ThreadEvents["Service"]["after"] = (id, known, from, mayBeginAnew = false) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        // Before the first read, so nothing stored in between is missed.
+        const { take } = yield* board.read(gatherFor(id));
+        let cursor = known;
+        /** The last turn, without its items: it may end with nothing more said. */
+        let told: Thread.Turn | undefined;
+        /** Who follows it already is told of all that comes. */
+        let isFirst = true;
+        const since = Effect.fnUntraced(function* (branchId: Thread.BranchId, position: number) {
+          const isTooMuch = isFirst && mayBeginAnew && !(yield* history.isWithin(branchId, position, LAST));
+          return isTooMuch
+            ? ({ ...(yield* history.turns(branchId, { from, size: LAST })), isAnew: true } as const)
+            : yield* history.turnsSince(branchId, position);
+        });
+        const written = Effect.gen(function* () {
+          // Before the items: a run stores its last ones before it says that it is over.
+          const { state } = yield* threads.meta(id);
+          // Before them too: one that is taken meanwhile is in both then, and never in neither.
+          const waiting = yield* threads.waiting(id);
+          // A thread that was deleted since has none, and then its follower is told that it is gone.
+          const branchId = yield* Effect.catchDefect(history.branch(id), (defect) =>
+            Effect.andThen(threads.meta(id), Effect.die(defect)),
+          );
+          const page = yield* cursor === null
+            ? history.turns(branchId, { from, size: LAST })
+            : cursor.branchId === branchId
+              ? since(branchId, cursor.position)
+              : Effect.flatMap(history.parting(id, cursor.branchId, branchId), (parting) =>
+                  since(branchId, Math.min(parting, cursor?.position ?? 0)),
+                );
+          isFirst = false;
+          const position = page.turns.findLast(({ items }) => items.length > 0)?.items.at(-1)?.position ?? page.after;
+          const last = page.turns.at(-1);
+          const now = last === undefined ? undefined : { ...last, items: [] };
+          const isNews = cursor?.branchId !== branchId || cursor.position !== position || !Equal.equals(told, now);
+          cursor = { branchId, position };
+          told = now;
+          const events: ReadonlyArray<Thread.ThreadEvent> = [
+            ...(isNews ? [{ _tag: "Turns", branchId, ...page } as const] : []),
+            { _tag: "State", state, ...(waiting.length === 0 ? {} : { waiting }) },
+          ];
+          return events;
+        });
+        const opening = Effect.map(written, (events) => [...events, ...asEvents(live.get(id) ?? NOTHING_LIVE)]);
+        const following = Effect.flatMap(take, ({ before, isWritten, live: now }) =>
+          isWritten
+            ? Effect.map(written, (events) => [...asEvents(before), ...events, ...asEvents(now)])
+            : Effect.succeed(asEvents(now)),
+        );
+        const stored = Stream.fromEffectRepeat(following).pipe(Stream.flattenIterable);
+        const updates =
+          output === undefined
+            ? stored
+            : Stream.merge(
+                stored,
+                output.follow(id).pipe(Stream.map((current): Thread.ThreadEvent => ({ _tag: "Live", live: current }))),
+              );
+        return Stream.concat(Stream.fromEffect(opening).pipe(Stream.flattenIterable), updates);
+      }),
+    );
+
+  return ThreadEvents.of({ publish, stirs, putAways, queued, begun, begins, settled, after });
 });
 
 export const ThreadEventsLive = Layer.effect(ThreadEvents, makeThreadEvents());

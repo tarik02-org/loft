@@ -59,7 +59,7 @@ const machine = Effect.fnUntraced(function* (...names: ReadonlyArray<string>) {
     yield* writeAbout(app, image);
     const own = { name: image, file: `${app}/server/server.mjs`, env: {} };
     const versions = yield* makeVersions(folder, own, options);
-    const desk = yield* makeDesk;
+    const desk = yield* makeDesk();
     const fiber = yield* Effect.forkChild(
       launching({
         versions,

@@ -76,6 +76,28 @@ layer(NodeServices.layer)((it) => {
     }),
   );
 
+  it.effect("draws a diagram beside its source, in the colors of day and night", () =>
+    Effect.gen(function* () {
+      const source = "flowchart TB\n  tide[High tide] --> gate[Shut the gate]";
+      const text = `# Gates\n\n\`\`\`mermaid\n${source}\n\`\`\`\n`;
+      const docs = yield* made({ "docs/internals/gates.md": text });
+      const page = docs.get("internals/gates.html") ?? "";
+      expect(page).toMatch(/<img src="gates-diagram-1\.svg" alt="Flowchart" width="\d+" height="\d+">/);
+      expect(page).toMatch(/<details><summary>Source<\/summary><pre>.*tide\[High tide]/s);
+      expect(docs.get("internals/gates.md")).toBe(text);
+      const picture = docs.get("internals/gates-diagram-1.svg") ?? "";
+      expect(picture).toContain("Shut the gate");
+      expect(picture).toMatch(/--pele-fg:oklch\(13%.*prefers-color-scheme:dark.*--pele-fg:oklch\(97%/s);
+    }),
+  );
+
+  it.effect("says which diagram cannot be drawn", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(made({ "docs/a.md": "# A\n\n```mermaid\nflowchart TB\n  (((\n```\n" }));
+      expect(error.message).toContain("docs/a.md: ");
+    }),
+  );
+
   it.effect("leads from page to page in both forms, and has words where there is nothing to lead to", () =>
     Effect.gen(function* () {
       const docs = yield* made(FILES);

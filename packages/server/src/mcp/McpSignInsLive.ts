@@ -59,116 +59,118 @@ export const makeMcpSignIns = Effect.fn("makeMcpSignIns")(function* (signIns: Si
     });
   });
 
-  return McpSignIns.of({
-    documentUrl,
-    goOn,
-    start: Effect.fn("McpSignIns.start")(function* (name, { origin, browser: known, client, isFromShell }) {
-      const server = yield* registry.get(name);
-      const needed = yield* registry.needed(server);
-      const { at, signIn: chosen } = server;
-      if (at._tag !== "Address") {
-        return yield* new Rejected({
-          reason: { _tag: "Invalid" },
-          detail: "This server runs in an environment, so its sign-in page can't be opened",
-        });
-      }
-      const previous =
-        chosen._tag === "OAuth" && chosen.ref !== null
-          ? yield* keychainGrant(chosen.ref).pipe(
-              Effect.flatMap(({ read }) => read),
-              Effect.provideService(Credentials, credentials),
-              // It is only of use, not needed: the new one takes its place.
-              Effect.catchTag("McpStoreFailed", () => Effect.succeed(null)),
-            )
-          : null;
-      const redirectUrl = `${origin}${CALLBACK}`;
-      const { url, signIn } = yield* McpOAuth.startSignIn({
-        serverUrl: at.url,
-        redirectUrl,
-        clientName: CLIENT_NAME,
-        clientMetadataUrl: yield* documentUrl,
-        privateHosts: privateHostsOf(server),
-        ...(needed === null ? {} : { needed }),
-        ...(previous === null ? {} : { previous }),
-        ...(client === null
-          ? {}
-          : {
-              registered: {
-                issuer: null,
-                id: client.id,
-                secret: client.secret === null ? null : Redacted.make(client.secret),
-              },
-            }),
-      }).pipe(
-        Effect.catchTag(
-          ["McpProtocolBroken", "McpRefused", "McpSignInNeeded", "McpStoreFailed", "McpUnreachable", "McpUnsupported"],
-          (error) =>
-            Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: problemOf(server, error).text })),
+  const start: McpSignIns["Service"]["start"] = Effect.fn("McpSignIns.start")(function* (
+    name,
+    { origin, browser: known, client, isFromShell },
+  ) {
+    const server = yield* registry.get(name);
+    const needed = yield* registry.needed(server);
+    const { at, signIn: chosen } = server;
+    if (at._tag !== "Address") {
+      return yield* new Rejected({
+        reason: { _tag: "Invalid" },
+        detail: "This server runs in an environment, so its sign-in page can't be opened",
+      });
+    }
+    const previous =
+      chosen._tag === "OAuth" && chosen.ref !== null
+        ? yield* keychainGrant(chosen.ref).pipe(
+            Effect.flatMap(({ read }) => read),
+            Effect.provideService(Credentials, credentials),
+            // It is only of use, not needed: the new one takes its place.
+            Effect.catchTag("McpStoreFailed", () => Effect.succeed(null)),
+          )
+        : null;
+    const redirectUrl = `${origin}${CALLBACK}`;
+    const { url, signIn } = yield* McpOAuth.startSignIn({
+      serverUrl: at.url,
+      redirectUrl,
+      clientName: CLIENT_NAME,
+      clientMetadataUrl: yield* documentUrl,
+      privateHosts: privateHostsOf(server),
+      ...(needed === null ? {} : { needed }),
+      ...(previous === null ? {} : { previous }),
+      ...(client === null
+        ? {}
+        : {
+            registered: {
+              issuer: null,
+              id: client.id,
+              secret: client.secret === null ? null : Redacted.make(client.secret),
+            },
+          }),
+    }).pipe(
+      Effect.catchTag(
+        ["McpProtocolBroken", "McpRefused", "McpSignInNeeded", "McpStoreFailed", "McpUnreachable", "McpUnsupported"],
+        (error) =>
+          Effect.fail(new Rejected({ reason: { _tag: "Unavailable" }, detail: problemOf(server, error).text })),
+      ),
+      Effect.catchTag("McpSignInFailed", ({ reason, message }) =>
+        Effect.fail(
+          reason === "ClientNeeded"
+            ? new McpClientNeeded({ redirectUrl })
+            : new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
         ),
-        Effect.catchTag("McpSignInFailed", ({ reason, message }) =>
-          Effect.fail(
-            reason === "ClientNeeded"
-              ? new McpClientNeeded({ redirectUrl })
-              : new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
-          ),
-        ),
-      );
-      const rest = Redacted.make(yield* Effect.orDie(encodePending({ url: at.url, signIn })));
-      const browser = yield* started.keep(
-        { state: signIn.state, browser: known, rest, isFromShell },
-        { _tag: "McpServer", name },
-      );
-      return { page: url, browser };
-    }),
-    finish: Effect.fn("McpSignIns.finish")(function* (callback, browser) {
-      const found = yield* started.take("McpServer", callback, browser);
-      if (found?.to._tag !== "McpServer") {
-        return { end: "unknown" as const };
-      }
-      const { rest } = found;
-      const { name } = found.to;
-      const end = yield* Effect.gen(function* () {
-        const server = yield* registry.get(name);
-        const { url, signIn } = yield* decodePending(Redacted.value(yield* rest));
-        if (placeOf(server.at) !== url) {
-          yield* Effect.logWarning("A sign-in was for the MCP server that had this name before", { server: name });
-          return "failed" as const;
-        }
-        const grant = yield* McpOAuth.finishSignIn({ signIn, callback, privateHosts: privateHostsOf(server) });
-        const ref = yield* keep(server, valueOf(grant));
-        // It may have been removed, or be another server, while we asked for the token.
-        if (!(yield* registry.setSignIn(server, { _tag: "OAuth", ref }))) {
-          yield* credentials.remove(ref);
-          return "failed" as const;
-        }
-        yield* goOn(name);
-        return "done" as const;
-      }).pipe(
-        // The browser is in the middle of a redirect, so whatever went wrong, it has to be led back to the app.
-        Effect.catchTag(
-          [
-            "NotFound",
-            "SchemaError",
-            "McpUnreachable",
-            "McpSignInNeeded",
-            "McpProtocolBroken",
-            "McpRefused",
-            "McpUnsupported",
-            "McpStoreFailed",
-            "McpSignInFailed",
-            "SealBroken",
-          ],
-          (error) =>
-            Effect.as(
-              Effect.logWarning("A sign-in to an MCP server failed", { server: name, error }),
-              error._tag === "McpSignInFailed" && error.reason === "Denied" ? ("denied" as const) : ("failed" as const),
-            ),
-        ),
-      );
-      return { end, name };
-      // A browser that goes away in the middle leaves a code that was used, and tokens that nobody keeps.
-    }, Effect.uninterruptible),
+      ),
+    );
+    const rest = Redacted.make(yield* Effect.orDie(encodePending({ url: at.url, signIn })));
+    const browser = yield* started.keep(
+      { state: signIn.state, browser: known, rest, isFromShell },
+      { _tag: "McpServer", name },
+    );
+    return { page: url, browser };
   });
+
+  const finish = Effect.fn("McpSignIns.finish")(function* (callback: URLSearchParams, browser: string | undefined) {
+    const found = yield* started.take("McpServer", callback, browser);
+    if (found?.to._tag !== "McpServer") {
+      return { end: "unknown" as const };
+    }
+    const { rest } = found;
+    const { name } = found.to;
+    const end = yield* Effect.gen(function* () {
+      const server = yield* registry.get(name);
+      const { url, signIn } = yield* decodePending(Redacted.value(yield* rest));
+      if (placeOf(server.at) !== url) {
+        yield* Effect.logWarning("A sign-in was for the MCP server that had this name before", { server: name });
+        return "failed" as const;
+      }
+      const grant = yield* McpOAuth.finishSignIn({ signIn, callback, privateHosts: privateHostsOf(server) });
+      const ref = yield* keep(server, valueOf(grant));
+      // It may have been removed, or be another server, while we asked for the token.
+      if (!(yield* registry.setSignIn(server, { _tag: "OAuth", ref }))) {
+        yield* credentials.remove(ref);
+        return "failed" as const;
+      }
+      yield* goOn(name);
+      return "done" as const;
+    }).pipe(
+      // The browser is in the middle of a redirect, so whatever went wrong, it has to be led back to the app.
+      Effect.catchTag(
+        [
+          "NotFound",
+          "SchemaError",
+          "McpUnreachable",
+          "McpSignInNeeded",
+          "McpProtocolBroken",
+          "McpRefused",
+          "McpUnsupported",
+          "McpStoreFailed",
+          "McpSignInFailed",
+          "SealBroken",
+        ],
+        (error) =>
+          Effect.as(
+            Effect.logWarning("A sign-in to an MCP server failed", { server: name, error }),
+            error._tag === "McpSignInFailed" && error.reason === "Denied" ? ("denied" as const) : ("failed" as const),
+          ),
+      ),
+    );
+    return { end, name };
+    // A browser that goes away in the middle leaves a code that was used, and tokens that nobody keeps.
+  }, Effect.uninterruptible);
+
+  return McpSignIns.of({ documentUrl, goOn, start, finish });
 });
 
 export const McpSignInsLive = Layer.effect(McpSignIns, Effect.flatMap(makeSignInQueries(), makeMcpSignIns));

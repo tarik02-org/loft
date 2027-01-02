@@ -3,7 +3,7 @@ import { Rejected } from "@loft/domain/error";
 import { LOFT_KEYS } from "@loft/domain/Signed";
 import { LOFT_ITSELF, updatableId } from "@loft/domain/Updatable";
 import { autoUpdateAt, isOwnBuild, USUAL_MODE, usualSource } from "@loft/domain/Update";
-import type { UpdateSource } from "@loft/domain/Update";
+import type { UpdateSource, RestartMode } from "@loft/domain/Update";
 import { bySha256, getWhole } from "@loft/plugin/server/Download";
 import { SetupFailed } from "@loft/plugin/server/Setup";
 import * as Clock from "effect/Clock";
@@ -54,7 +54,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
   const { isOn: isDeveloperMode } = yield* DeveloperMode;
   const { isLaunched, isClustered, own, folder, inTurn, start, going, failed } = yield* Successor;
   const canStart = isLaunched && !isClustered;
-  const newest = yield* makeReleases();
+  const newest = yield* makeReleases(own?.commit);
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof getWhole>>>();
   const version = yield* Effect.orDie(loftVersion);
   const canRestart = canStart && (yield* Effect.orDie(Config.Boolean(RESTARTABLE).pipe(Config.withDefault(false))));
@@ -200,91 +200,92 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
     Effect.forkScoped,
   );
 
-  return Updates.of({
-    restart: Effect.fn("Updates.restart")(
-      function* (server, mode) {
-        if (!canRestart) {
-          return yield* new Rejected({
-            reason: { _tag: "Unavailable" },
-            detail: "Start Loft with a launcher that supports restarts.",
-          });
-        }
-        if (mode === "hard" && !canHardRestart) {
-          return yield* new Rejected({
-            reason: { _tag: "Unavailable" },
-            detail: "The launcher doesn't allow hard restarts.",
-          });
-        }
-        if (server !== changes.server || stopping.isStopping()) {
-          return;
-        }
-        // A soft restart may itself be waiting for an old server that never ends.
-        if (mode === "hard") {
-          yield* hardRestart;
-          return;
-        }
-        if ((yield* going) !== undefined) {
-          return;
-        }
-        yield* fs
-          .makeDirectory(folder, { recursive: true })
-          .pipe(
-            Effect.catchTag(
-              "PlatformError",
-              ({ message }) => new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
-            ),
-          );
-        problem = null;
-        yield* start(version);
-      },
-      (effect, _server, mode) => (mode === "hard" ? effect : Semaphore.withPermits(inTurn, 1)(effect)),
-    ),
-    state: Effect.gen(function* () {
-      const last = yield* failed;
-      const build = yield* builds.running;
-      const wanted = [newer?.version, build?.published];
-      const isGoing = (yield* going) !== undefined;
-      let shown = problem;
-      if (shown === null && !isGoing && last !== undefined) {
-        if (canRestart && last.version === version) {
-          shown = `Restart failed. ${last.why}`;
-        } else if (wanted.includes(last.version)) {
-          shown = didNotWork("Starting the new version", last.why);
-        }
+  const restart = Effect.fn("Updates.restart")(
+    function* (server: string, mode: RestartMode) {
+      if (!canRestart) {
+        return yield* new Rejected({
+          reason: { _tag: "Unavailable" },
+          detail: "Start Loft with a launcher that supports restarts.",
+        });
       }
-      return {
-        version,
-        restartableServer: canRestart ? changes.server : undefined,
-        canHardRestart,
-        canUpdate: canStart && own !== undefined,
-        ...(isClustered ? { isClustered } : {}),
-        newer: newer?.version ?? null,
-        release: newer?.release,
-        notes: newer?.notes,
-        isUpdating: getting !== undefined || isGoing,
-        checkedAt,
-        problem: shown,
-        build,
-        isDeveloperMode: yield* isDeveloperMode,
-      };
-    }),
-    step: Effect.map(going, (next): UpdateStep | undefined =>
-      getting !== undefined || next === undefined
-        ? getting
-        : // The new one is there from then on, and takes over once this one has ended.
-          {
-            step: stopping.isStopping()
-              ? "Waiting for agents to finish a step"
-              : next === version
-                ? "Restarting the server"
-                : "Starting the new version",
-            part: null,
-          },
-    ),
-    look,
-    check,
-    update: Effect.andThen(check, update),
+      if (mode === "hard" && !canHardRestart) {
+        return yield* new Rejected({
+          reason: { _tag: "Unavailable" },
+          detail: "The launcher doesn't allow hard restarts.",
+        });
+      }
+      if (server !== changes.server || stopping.isStopping()) {
+        return;
+      }
+      // A soft restart may itself be waiting for an old server that never ends.
+      if (mode === "hard") {
+        yield* hardRestart;
+        return;
+      }
+      if ((yield* going) !== undefined) {
+        return;
+      }
+      yield* fs
+        .makeDirectory(folder, { recursive: true })
+        .pipe(
+          Effect.catchTag(
+            "PlatformError",
+            ({ message }) => new Rejected({ reason: { _tag: "Unavailable" }, detail: message }),
+          ),
+        );
+      problem = null;
+      yield* start(version);
+    },
+    (effect, _server, mode) => (mode === "hard" ? effect : Semaphore.withPermits(inTurn, 1)(effect)),
+  );
+
+  const state = Effect.gen(function* () {
+    const last = yield* failed;
+    const build = yield* builds.running;
+    const wanted = [newer?.version, build?.published];
+    const isGoing = (yield* going) !== undefined;
+    let shown = problem;
+    if (shown === null && !isGoing && last !== undefined) {
+      if (canRestart && last.version === version) {
+        shown = `Restart failed. ${last.why}`;
+      } else if (wanted.includes(last.version)) {
+        shown = didNotWork("Starting the new version", last.why);
+      }
+    }
+    return {
+      version,
+      restartableServer: canRestart ? changes.server : undefined,
+      canHardRestart,
+      canUpdate: canStart && own !== undefined,
+      ...(isClustered ? { isClustered } : {}),
+      newer: newer?.version ?? null,
+      release: newer?.release,
+      notes: newer?.notes,
+      isUpdating: getting !== undefined || isGoing,
+      checkedAt,
+      problem: shown,
+      build,
+      isDeveloperMode: yield* isDeveloperMode,
+    };
   });
+
+  const step = Effect.map(going, (next): UpdateStep | undefined =>
+    getting !== undefined || next === undefined
+      ? getting
+      : // The new one is there from then on, and takes over once this one has ended.
+        {
+          step: stopping.isStopping()
+            ? "Waiting for agents to finish a step"
+            : next === version
+              ? "Restarting the server"
+              : "Starting the new version",
+          part: null,
+        },
+  );
+
+  const updateInUpdates = Effect.andThen(check, update);
+
+  return Updates.of({ restart, state, step, look, check, update: updateInUpdates });
 });
 
 export const UpdatesLive = Layer.effect(Updates, makeUpdates()).pipe(Layer.provide(FetchHttpClient.layer));

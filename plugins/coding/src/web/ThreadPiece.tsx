@@ -18,12 +18,15 @@ interface ThreadPieceProps {
 
 /** The code as it was when somebody said something of it, or as it is now where the host does not keep that. */
 export function ThreadPiece({ pull, thread }: ThreadPieceProps) {
-  const { path, line, side, hunk } = thread;
+  const { path, line, side, hunk, isOnFile = false } = thread;
   const { wanted: wantedLines } = useLines();
   const of = useChangesOf(pull);
-  const { data: files } = useFiles(pull.ref, pull.commit, hunk === undefined && line !== null);
+  const { data: files } = useFiles(pull.ref, pull.commit, !isOnFile && hunk === undefined && line !== null);
   const now = files?.find((file) => file.path === path);
   const piece = useMemo(() => {
+    if (isOnFile) {
+      return undefined;
+    }
     const file: PullFile = { path, from: null, kind: "Modified", added: null, removed: null, patch: hunk ?? null };
     return hunk !== undefined
       ? // It ends with the line.
@@ -31,15 +34,16 @@ export function ThreadPiece({ pull, thread }: ThreadPieceProps) {
       : now === undefined || line === null
         ? undefined
         : pieceOf(now, patchOf(now), { side, number: line });
-  }, [path, hunk, now, line, side]);
+  }, [path, hunk, now, line, side, isOnFile]);
+  const place = isOnFile ? ({ _tag: "File" } as const) : piece?.lines;
   return (
     <>
       <ThreadHead thread={thread}>
-        {piece !== undefined && (
+        {place !== undefined && (
           <InlineButton
             tone="muted"
             onClick={() => {
-              wantedLines.want(LINES, { of, path, ...piece.lines });
+              wantedLines.want(LINES, { of, path, ...place });
             }}
           >
             Open in Code

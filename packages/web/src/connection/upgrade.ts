@@ -181,7 +181,7 @@ export const fileIn = (message: string): string | undefined => /\/assets\/[^\s"'
 
 /** Looks whenever there is a connection again, or a part did not come. For the first files, `page/firstFiles.ts` does it. */
 export const followUpgrades: Effect.Effect<never> = Effect.gen(function* () {
-  const run = yield* makeRunning;
+  const run = yield* makeRunning();
   const heed = ({ payload }: VitePreloadErrorEvent) => {
     upgrades.want(fileIn(payload.message));
   };

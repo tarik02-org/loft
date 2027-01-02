@@ -3,7 +3,14 @@ import type { CodeLine } from "@loft/domain/LineComment";
 import { CodeView } from "@pierre/diffs/react";
 import type { CodeViewHandle } from "@pierre/diffs/react";
 import type { CodeViewDiffItem, CodeViewLineSelection, DiffLineAnnotation, FileDiffMetadata } from "@pierre/diffs";
-import { ChevronDownIcon, ChevronRightIcon, CircleCheckIcon, CircleIcon, FileIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CircleCheckIcon,
+  CircleIcon,
+  FileIcon,
+  MessageSquarePlusIcon,
+} from "lucide-react";
 import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
@@ -22,7 +29,7 @@ import {
   SIDES,
   VIEW_SIDES,
 } from "@loft/domain/commentedLines";
-import type { FileLines } from "@loft/domain/commentedLines";
+import type { PlaceInFile } from "@loft/domain/commentedLines";
 import { DiffStat } from "#/changes/DiffStat.tsx";
 import { MORE_LINES, keepFocus, placeToHold, pressSeparator, tendSeparators } from "#/changes/separators.ts";
 import type { HeldPlace, PressedSeparator } from "#/changes/separators.ts";
@@ -45,7 +52,7 @@ const PHONE_METRICS = { ...METRICS, diffHeaderHeight: 44, hunkSeparatorHeight: 4
 const NUMBER = "[data-column-number], [data-utility-button]";
 const LAYOUT = { paddingTop: 0, paddingBottom: 0, gap: 0 };
 
-/** The comments under one line, by their keys. */
+/** The comments under one line, or under the heading of a file, by their keys. */
 interface Under {
   readonly keys: ReadonlyArray<string>;
 }
@@ -72,17 +79,15 @@ const numberOf = (diff: FileDiffMetadata, state: string): number => {
   return latest;
 };
 
-/** A comment on lines of one of the files. */
-export interface FileComment extends FileLines {
-  readonly key: string;
-  readonly path: string;
-}
+/** A comment on one of the files, or on lines of it. */
+export type FileComment = PlaceInFile & { readonly key: string; readonly path: string };
 
 /** Something else that stands under a line, such as what a review says of it. */
 export interface LineNote {
   readonly key: string;
   readonly path: string;
-  readonly line: CodeLine;
+  /** Without it, it is of the file as a whole, and stands under its heading. */
+  readonly line?: CodeLine | undefined;
   /** The code is another one since, so it stands near a change: nobody knows where its line is. */
   readonly isOutdated?: boolean;
   readonly draw: () => ReactNode;
@@ -97,12 +102,12 @@ export interface SeenFiles {
 
 export type LineSelection = CodeViewLineSelection;
 
-/** Lets a person say something of lines. */
+/** Lets a person say something of lines, and of files. */
 export interface Commenting {
   readonly all: ReadonlyArray<FileComment>;
   /** What stands under the lines; `isChanged` when they are not in the changes any more. */
   readonly draw: (comment: FileComment, isChanged: boolean) => ReactNode;
-  readonly onChoose: (path: string, lines: FileLines) => void;
+  readonly onChoose: (path: string, place: PlaceInFile) => void;
   /** The lines that a person is at. */
   readonly selection: CodeViewLineSelection | null;
   readonly onSelect: (selection: CodeViewLineSelection | null) => void;
@@ -116,13 +121,20 @@ const reveal = (view: CodeViewHandle<Under, undefined> | null, path: string, { s
   }
 };
 
-/** Where these stand in a file: under their lines, or near where those were. */
+/** As the view has it for what stands over all lines. */
+const HEADING = 0;
+
+/** Where these stand in a file: under its heading, under their lines, or near where those were. */
 function under(
   diff: FileDiffMetadata,
   all: ReadonlyArray<Pick<LineNote, "key" | "line" | "isOutdated">>,
 ): Array<DiffLineAnnotation<Under>> {
   const places = new Map<string, { readonly line: CodeLine; readonly keys: string[] }>();
+  const ofFile = all.flatMap(({ key, line }) => (line === undefined ? [key] : []));
   for (const { key, line: wanted, isOutdated = false } of all) {
+    if (wanted === undefined) {
+      continue;
+    }
     const at = { number: wanted.number, side: VIEW_SIDES[wanted.side] };
     const number = isOutdated ? nearestLine(diff.hunks, at) : nearestIn(diff, at);
     if (number !== undefined) {
@@ -135,11 +147,22 @@ function under(
       }
     }
   }
-  return [...places.values()].map(({ line, keys }) => ({
-    side: VIEW_SIDES[line.side],
-    lineNumber: line.number,
-    metadata: { keys },
-  }));
+  return [
+    ...(ofFile.length === 0
+      ? []
+      : [
+          {
+            side: diff.type === "deleted" ? ("deletions" as const) : ("additions" as const),
+            lineNumber: HEADING,
+            metadata: { keys: ofFile },
+          },
+        ]),
+    ...[...places.values()].map(({ line, keys }) => ({
+      side: VIEW_SIDES[line.side],
+      lineNumber: line.number,
+      metadata: { keys },
+    })),
+  ];
 }
 
 interface ChangesViewProps {
@@ -221,7 +244,10 @@ export function ChangesView({
         .filter(({ path }) => path === file.path)
         .map((comment) => ({
           key: comment.key,
-          line: (linesIn(loaded.get(file.path) ?? { diff: fileDiff }, comment) ?? comment).last,
+          line:
+            comment._tag === "File"
+              ? undefined
+              : (linesIn(loaded.get(file.path) ?? { diff: fileDiff }, comment) ?? comment).last,
         })),
     ]);
     const version = numberOf(fileDiff, JSON.stringify([collapsed, annotations, seenFiles?.of(file.path) ?? ""]));
@@ -236,6 +262,17 @@ export function ChangesView({
     });
     if (lines !== undefined) {
       onChoose(id, lines);
+    }
+  };
+  const chooseFile = (path: string) => {
+    if (folded.has(path)) {
+      onToggle(path);
+    }
+    onChoose(path, { _tag: "File" });
+    // The heading stays in sight while its lines go by, and the field is at the top of them.
+    const drawn = view.current?.getInstance();
+    if ((drawn?.getTopForItem(path) ?? Infinity) < (drawn?.getScrollTop() ?? 0)) {
+      view.current?.scrollTo({ type: "item", id: path, align: "start" });
     }
   };
   useEffect(() => {
@@ -365,7 +402,7 @@ export function ChangesView({
               return;
             }
             whole?.onWhole(id, fileDiff);
-            for (const { side, lineNumber } of annotations) {
+            for (const { side, lineNumber } of annotations.filter((one) => one.lineNumber !== HEADING)) {
               reveal(view.current, id, { side: SIDES[side], number: lineNumber });
             }
             hold(id);
@@ -410,7 +447,10 @@ export function ChangesView({
             const diff = item.type === "diff" ? item.fileDiff : undefined;
             return comment === undefined || diff === undefined ? null : (
               <Fragment key={key}>
-                {draw(comment, linesIn(loaded.get(item.id) ?? { diff }, comment) === undefined)}
+                {draw(
+                  comment,
+                  comment._tag === "Lines" && linesIn(loaded.get(item.id) ?? { diff }, comment) === undefined,
+                )}
               </Fragment>
             );
           })
@@ -427,6 +467,17 @@ export function ChangesView({
         renderHeaderFilenameSuffix={({ id }) => (
           <>
             {!isPhone && <CopyButton text={id} label="Copy path" size="icon-micro" />}
+            <Button
+              size={isPhone ? "icon" : "icon-micro"}
+              variant="ghost-muted"
+              aria-label={`Comment on ${id}`}
+              title="Comment on the file"
+              onClick={() => {
+                chooseFile(id);
+              }}
+            >
+              <MessageSquarePlusIcon className={isPhone ? "size-4" : "size-3"} />
+            </Button>
             {onOpen !== undefined && (opensDeleted || byPath.get(id)?.kind !== "Deleted") && (
               <Button
                 {...OPENS}
@@ -542,7 +593,7 @@ function SeenButton({ path, of, onMark }: SeenFiles & { readonly path: string })
       }}
     >
       {isSeen ? <CircleCheckIcon className="text-success-foreground" /> : <CircleIcon />}
-      {now === "changed" ? "Changed since" : "Seen"}
+      {now === "changed" ? (isPhone ? "Changed" : "Changed since") : !isPhone && "Seen"}
     </Button>
   );
 }

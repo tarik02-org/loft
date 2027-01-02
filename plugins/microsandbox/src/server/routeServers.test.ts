@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Exercise the cluster RPC wire codecs. */
 import { expect, it } from "@effect/vitest";
 import { DatabaseAway } from "@loft/database/Store";
 import { makeProgramHost, ProgramHost } from "@loft/plugin/server/Cluster";
@@ -64,7 +63,7 @@ it.live("resumes watching sandbox servers when the database returns", () =>
       changes,
       () => Effect.void,
       () => Effect.void,
-    ).pipe(Effect.provideService(ProgramHost, yield* makeProgramHost));
+    ).pipe(Effect.provideService(ProgramHost, yield* makeProgramHost()));
 
     yield* PubSub.publish(changes, undefined);
     yield* Deferred.await(seen);

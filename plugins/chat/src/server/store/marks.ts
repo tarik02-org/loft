@@ -60,7 +60,7 @@ const encodeNew = Schema.encodeEffect(
 );
 
 /** The short numbers by which agents speak of messages, as those of services are long. */
-export const makeMarks = Effect.gen(function* () {
+export const makeMarks = Effect.fn("makeMarks")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const mark = sql`
     m.id::text, m.tie_id::text AS "tieId", m.message_id AS "messageId", m.author_id AS "authorId"

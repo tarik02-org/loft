@@ -37,6 +37,7 @@ const NOTED = [
   "server/shell/licenses-shell",
   "web/licenses-web",
   "web/licenses-halves",
+  "web/licenses-workers",
 ];
 
 const encodeAbout = Schema.encodeSync(Schema.fromJsonString(Schema.Json));

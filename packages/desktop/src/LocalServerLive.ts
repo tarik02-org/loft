@@ -15,7 +15,6 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { readAddress } from "./address.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
 import { ElectronShell } from "./electron/ElectronShell.ts";
-import { withPin } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { LocalServer } from "./LocalServer.ts";
 import { partitionOf } from "./partition.ts";
@@ -58,7 +57,10 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
     ),
   );
 
-  /** Has the cookies of its pages be those of a session, by what only the person's own programs get. */
+  /**
+   * Has the cookies of its pages be those of a session, by what only the person's own programs get. Where the app has to
+   * begin anew before it takes the key, that is left for then.
+   */
   const signIn = Effect.fnUntraced(function* () {
     const answer = yield* ask(["sign-in"]);
     if (answer.type !== "signIn") {
@@ -70,10 +72,25 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
     }
     const server = address.origin;
     // Whoever else may answer there now has not this key, which the program has read from the person's own files.
-    yield* kept.change((now) => withPin(now, server, answer.pin));
-    const wrong = yield* servers.check(server, false);
+    const wrong = yield* servers
+      .take(server, answer.pin)
+      .pipe(
+        Effect.catchTag("NotForgotten", ({ cause }) =>
+          Effect.fail(
+            problem(
+              `Couldn't clear what the app kept of the Loft before. Quit the app and open it again\n${String(cause)}`,
+            ),
+          ),
+        ),
+      );
     if (wrong !== null) {
-      return yield* new ServerProblem(wrong);
+      return yield* wrong.reason === "certificate"
+        ? problem(`Another program uses Loft's address, ${server}. Quit that program, then try again\n${wrong.detail}`)
+        : new ServerProblem(wrong);
+    }
+    if (yield* servers.needsRestart(server)) {
+      yield* kept.change((now) => ({ ...now, local: server }));
+      return server;
     }
     const origin = yield* servers.prepare(server);
     const own = Layer.provide(
@@ -99,7 +116,9 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
       // The cookies of the partition go along, and those that come are kept there.
       Effect.provideService(FetchHttpClient.RequestInit, { credentials: "include", redirect: "error" }),
       Effect.catchTag(["HttpClientError", "SchemaError"], ({ message }) =>
-        Effect.fail(problem(`Loft didn't sign you in on this computer. ${message}`)),
+        Effect.fail(
+          problem(`Couldn't sign you in to Loft on this computer. Quit the app and open it again\n${message}`),
+        ),
       ),
     );
     yield* kept.change((now) => ({ ...now, local: server }));
@@ -108,42 +127,47 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
   const status = Effect.option(state).pipe(Effect.map(Option.getOrNull));
   const isRunning = Effect.map(status, (now) => now?.state === "running");
 
-  return LocalServer.of({
-    isThere: program.isThere,
-    status,
-    isRunning,
-    bring: Effect.fn("LocalServer.bring")(function* (say) {
-      // It answers at once if it is there, and what is newer can come while the person works.
-      if (!(yield* isRunning)) {
-        const installed = yield* ask(["install", "--json"], ({ step }) => say(step));
-        if (installed.type !== "state" || installed.state !== "running") {
-          return yield* SILENT;
-        }
+  const isThere = program.isThere;
+
+  const bring: LocalServer["Service"]["bring"] = Effect.fn("LocalServer.bring")(function* (say) {
+    // It answers at once if it is there, and what is newer can come while the person works.
+    if (!(yield* isRunning)) {
+      const installed = yield* ask(["install", "--json"], ({ step }) => say(step));
+      if (installed.type !== "state" || installed.state !== "running") {
+        return yield* SILENT;
       }
-      yield* say("signingIn");
-      return yield* signIn();
-    }, inTurn),
-    start: Effect.asVoid(inTurn(ask(["start", "--json"]))).pipe(Effect.withSpan("LocalServer.start")),
-    stop: Effect.asVoid(inTurn(ask(["stop", "--json"]))).pipe(Effect.withSpan("LocalServer.stop")),
-    restart: Effect.asVoid(inTurn(Effect.andThen(ask(["stop", "--json"]), ask(["start", "--json"])))).pipe(
-      Effect.withSpan("LocalServer.restart"),
+    }
+    yield* say("signingIn");
+    return yield* signIn();
+  }, inTurn);
+
+  const start = Effect.asVoid(inTurn(ask(["start", "--json"]))).pipe(Effect.withSpan("LocalServer.start"));
+
+  const stop = Effect.asVoid(inTurn(ask(["stop", "--json"]))).pipe(Effect.withSpan("LocalServer.stop"));
+
+  const restart = Effect.asVoid(inTurn(Effect.andThen(ask(["stop", "--json"]), ask(["start", "--json"])))).pipe(
+    Effect.withSpan("LocalServer.restart"),
+  );
+
+  const update = ask(["install", "--json"]).pipe(
+    Effect.tap((answer) =>
+      answer.type === "state" && answer.problem !== null
+        ? Effect.logWarning("Loft on this computer has a problem", { why: answer.problem })
+        : Effect.void,
     ),
-    update: ask(["install", "--json"]).pipe(
-      Effect.tap((answer) =>
-        answer.type === "state" && answer.problem !== null
-          ? Effect.logWarning("Loft on this computer has a problem", { why: answer.problem })
-          : Effect.void,
-      ),
-      Effect.catchTag("ServerProblem", ({ detail }) =>
-        Effect.logWarning("Loft on this computer was not updated", { why: detail }),
-      ),
-      Effect.asVoid,
-      inTurn,
-      Effect.withSpan("LocalServer.update"),
+    Effect.catchTag("ServerProblem", ({ detail }) =>
+      Effect.logWarning("Loft on this computer was not updated", { why: detail }),
     ),
-    remove: Effect.asVoid(inTurn(ask(["remove", "--json"]))).pipe(Effect.withSpan("LocalServer.remove")),
-    showLog: Effect.flatMap(state, ({ log }) => system.openFile(log)).pipe(Effect.ignore),
-  });
+    Effect.asVoid,
+    inTurn,
+    Effect.withSpan("LocalServer.update"),
+  );
+
+  const remove = Effect.asVoid(inTurn(ask(["remove", "--json"]))).pipe(Effect.withSpan("LocalServer.remove"));
+
+  const showLog = Effect.flatMap(state, ({ log }) => system.openFile(log)).pipe(Effect.ignore);
+
+  return LocalServer.of({ isThere, status, isRunning, bring, start, stop, restart, update, remove, showLog });
 });
 
 export const LocalServerLive = Layer.effect(LocalServer, makeLocalServer());

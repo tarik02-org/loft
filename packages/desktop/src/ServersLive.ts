@@ -11,6 +11,7 @@ import { ElectronSession } from "./electron/ElectronSession.ts";
 import { pinOf, withoutServer, withPin } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { linkAmong, writeLink } from "./link.ts";
+import type { Link } from "./link.ts";
 import { isPermitted } from "./navigation.ts";
 import { metBy, OWN } from "./pages.ts";
 import { partitionOf } from "./partition.ts";
@@ -36,6 +37,8 @@ export const makeServers = Effect.fn("makeServers")(function* () {
 
   /** The pins by which the pages of servers were opened since the start. Chromium holds to what it has refused by one. */
   const used = new Map<Server, string>();
+  /** Those that were opened since the start, and are another Loft now. */
+  const replaced = new Set<Server>();
 
   const askingAs = (partition: string) =>
     Layer.provide(
@@ -63,68 +66,102 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     return { reason: isKnown && reason === "certificate" ? ("anotherKey" as const) : reason, detail };
   });
 
-  return Servers.of({
-    check: Effect.fn("Servers.check")(function* (server, isOpenWell) {
-      const pin = yield* meet(server);
-      if (pin === undefined && isPlain(server) && !isOpenWell && !(yield* kept.now).servers.includes(server)) {
-        const problem = yield* checkServer(server).pipe(
-          Effect.match({ onFailure: ({ reason, detail }) => ({ reason, detail }), onSuccess: () => OPEN }),
-          Effect.provide(askingAs(OWN)),
-        );
-        return problem;
-      }
-      return yield* askAt(server, pin).pipe(
-        Effect.as(null),
-        Effect.catchTag("ServerProblem", (problem) => problemOf(server, problem)),
-      );
-    }),
-    prepare: Effect.fn("Servers.prepare")(function* (server) {
-      const isKnown = pinOf(yield* kept.now, server) !== undefined;
-      const pin = yield* meet(server);
-      if (!isKnown && pin !== undefined) {
-        // It was connected to before it had a key. That is kept once it is sure that Loft has it.
-        yield* Effect.ignore(askAt(server, pin));
-      }
-      const origin = pin === undefined ? server : overTls(server);
-      if (pin !== undefined && !used.has(server)) {
-        used.set(server, pin);
-        yield* session.trust(partitionOf(server), {
-          pin,
-          from: server,
-          to: origin,
-          // The one before is good for nothing any more, whoever has it.
-          onNext: (next) =>
-            Effect.suspend(() => {
-              used.set(server, next);
-              return kept.change((now) => withPin(now, server, next));
-            }),
-        });
-      }
-      yield* session.guard(partitionOf(server), (permission, asker, isWholePage) =>
-        isPermitted(permission, asker, isWholePage, origin),
-      );
-      return origin;
-    }),
-    problemOf,
-    forget: (server) =>
-      // The other way round, a failure would leave the sign-in there, and no server in the list to forget again.
-      Effect.andThen(
-        session.forget(partitionOf(server)),
-        kept.change((now) => withoutServer(now, server)),
-      ),
-    trusted,
-    needsRestart: (server) =>
-      Effect.map(kept.now, (now) => {
-        const pin = pinOf(now, server);
-        return pin === undefined
-          ? isPlain(server) && !trusted.includes(server)
-          : used.has(server) && used.get(server) !== pin;
-      }),
-    restart: Effect.fn("Servers.restart")(function* (link) {
-      const others = (yield* app.args).filter((one) => linkAmong([one]) === undefined);
-      yield* app.restart([...others, ...(link === undefined ? [] : [writeLink(link)])]);
-    }),
+  const told = Effect.match({
+    onFailure: ({ reason, detail }: Problem): Problem | null => ({ reason, detail }),
+    onSuccess: () => null,
   });
+  const take = Effect.fn("Servers.take")(function* (server: Server, pin: string) {
+    replaced.delete(server);
+    const known = pinOf(yield* kept.now, server);
+    const problem = yield* told(askAt(server, pin));
+    if (problem !== null || known === undefined || known === pin) {
+      return problem;
+    }
+
+    const unlike = yield* told(askAt(server, known));
+    if (unlike !== null && unlike.reason !== "certificate") {
+      return unlike;
+    }
+    if (unlike !== null && used.has(server)) {
+      // Its windows could still write to the partition, so it is cleared after the start.
+      replaced.add(server);
+      return null;
+    }
+    if (unlike !== null) {
+      yield* session.forget(partitionOf(server));
+    } else if (used.has(server)) {
+      used.set(server, pin);
+    }
+    yield* kept.change((now) => withPin(now, server, pin));
+    return null;
+  });
+
+  const check = Effect.fn("Servers.check")(function* (server: Server, isOpenWell: boolean) {
+    const pin = yield* meet(server);
+    if (pin === undefined && isPlain(server) && !isOpenWell && !(yield* kept.now).servers.includes(server)) {
+      const problem = yield* checkServer(server).pipe(
+        Effect.match({ onFailure: ({ reason, detail }) => ({ reason, detail }), onSuccess: () => OPEN }),
+        Effect.provide(askingAs(OWN)),
+      );
+      return problem;
+    }
+    return yield* askAt(server, pin).pipe(
+      Effect.as(null),
+      Effect.catchTag("ServerProblem", (problem) => problemOf(server, problem)),
+    );
+  });
+
+  const prepare = Effect.fn("Servers.prepare")(function* (server: Server) {
+    const isKnown = pinOf(yield* kept.now, server) !== undefined;
+    const pin = yield* meet(server);
+    if (!isKnown && pin !== undefined) {
+      // It was connected to before it had a key. That is kept once it is sure that Loft has it.
+      yield* Effect.ignore(askAt(server, pin));
+    }
+    const origin = pin === undefined ? server : overTls(server);
+    if (pin !== undefined && !used.has(server)) {
+      used.set(server, pin);
+      yield* session.trust(partitionOf(server), {
+        pin,
+        from: server,
+        to: origin,
+        // The one before is good for nothing any more, whoever has it.
+        onNext: (next) =>
+          Effect.suspend(() => {
+            used.set(server, next);
+            return kept.change((now) => withPin(now, server, next));
+          }),
+      });
+    }
+    yield* session.guard(partitionOf(server), (permission, asker, isWholePage) =>
+      isPermitted(permission, asker, isWholePage, origin),
+    );
+    return origin;
+  });
+
+  const forget = Effect.fn("Servers.forget")((server: Server) =>
+    // The other way round, a failure would leave the sign-in there, and no server in the list to forget again.
+    Effect.andThen(
+      session.forget(partitionOf(server)),
+      kept.change((now) => withoutServer(now, server)),
+    ),
+  );
+
+  const needsRestart = Effect.fn("Servers.needsRestart")((server: Server) =>
+    Effect.map(kept.now, (now) => {
+      const pin = pinOf(now, server);
+      return pin === undefined
+        ? isPlain(server) && !trusted.includes(server)
+        : replaced.has(server) || (used.has(server) && used.get(server) !== pin);
+    }),
+  );
+
+  const restart = Effect.fn("Servers.restart")(function* (link: Link | undefined) {
+    const others = (yield* app.args).filter((one) => linkAmong([one]) === undefined);
+    yield* app.restart([...others, ...(link === undefined ? [] : [writeLink(link)])]);
+  });
+
+  return Servers.of({ take, check, prepare, problemOf, forget, trusted, needsRestart, restart });
 });
 
 export const ServersLive = Layer.effect(Servers, makeServers());

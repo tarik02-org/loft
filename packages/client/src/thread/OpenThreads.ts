@@ -45,7 +45,7 @@ export class OpenThreads extends Context.Service<
   static readonly layer = Layer.effect(
     OpenThreads,
     Effect.gen(function* () {
-      const run = yield* makeRunning;
+      const run = yield* makeRunning();
       const waiting = yield* FiberHandle.make<void, never>();
       /** Those that somebody hears of now. */
       const followed = new Set<Made>();
@@ -89,7 +89,7 @@ export class OpenThreads extends Context.Service<
         ahead = undefined;
         return FiberHandle.clear(waiting);
       });
-      const askAhead = (threadId: ThreadId) =>
+      const askAhead = Effect.fn("OpenThreads.ahead")((threadId: ThreadId) =>
         Effect.suspend(() => {
           if (ahead?.threadId === threadId || isFollowed(threadId)) {
             return Effect.void;
@@ -109,60 +109,64 @@ export class OpenThreads extends Context.Service<
               ),
             ),
           );
-        });
-
-      return OpenThreads.of({
-        open: (threadId, from) => {
-          if (
-            ahead?.threadId === threadId &&
-            !had.has(ahead) &&
-            // It begins with the last turns, and somebody may have been reading further up.
-            (from === undefined || gapAt(ahead.lastKnown(), from) === undefined)
-          ) {
-            ahead.stayAt(from);
-            return ahead;
-          }
-          return make(threadId, from);
-        },
-        show: Effect.fnUntraced(function* (thread) {
-          had.add(thread);
-          yield* thread.follow;
-          if (ahead?.threadId === thread.threadId) {
-            yield* drop;
-          }
         }),
-        ahead: askAhead,
-        readyAhead: (threadId) => {
-          // A page that is drawn behind the one that is shown has taken it over by then.
-          const thread = ahead?.threadId === threadId ? ahead : [...followed].find((one) => one.threadId === threadId);
-          return thread === undefined || thread.isReady()
-            ? undefined
-            : Effect.callback<void>((resume) => {
-                const look = () => {
-                  if (thread.isReady()) {
-                    resume(Effect.void);
-                  }
-                };
-                const leave = thread.view.subscribe(look);
-                look();
-                return Effect.sync(leave);
-              });
-        },
-        read: (threadId, mayAsk) =>
-          Effect.sync(() => {
-            if (isFollowed(threadId)) {
-              return;
-            }
-            const thread = lastOf(threadId);
-            lately = thread;
-            // Also once they point at something else: they may come back to it.
-            run(
-              Effect.flatMap(thread.begin, (isThere) =>
-                !isThere && mayAsk && lately === thread ? askAhead(threadId) : Effect.void,
-              ),
-            );
-          }),
+      );
+
+      const open = (threadId: ThreadId, from: number | undefined) => {
+        if (
+          ahead?.threadId === threadId &&
+          !had.has(ahead) &&
+          // It begins with the last turns, and somebody may have been reading further up.
+          (from === undefined || gapAt(ahead.lastKnown(), from) === undefined)
+        ) {
+          ahead.stayAt(from);
+          return ahead;
+        }
+        return make(threadId, from);
+      };
+
+      const show = Effect.fnUntraced(function* (thread: OpenThread) {
+        had.add(thread);
+        yield* thread.follow;
+        if (ahead?.threadId === thread.threadId) {
+          yield* drop;
+        }
       });
+
+      const readyAhead = (threadId: ThreadId) => {
+        // A page that is drawn behind the one that is shown has taken it over by then.
+        const thread = ahead?.threadId === threadId ? ahead : [...followed].find((one) => one.threadId === threadId);
+        return thread === undefined || thread.isReady()
+          ? undefined
+          : Effect.callback<void>((resume) => {
+              const look = () => {
+                if (thread.isReady()) {
+                  resume(Effect.void);
+                }
+              };
+              const leave = thread.view.subscribe(look);
+              look();
+              return Effect.sync(leave);
+            });
+      };
+
+      const read = Effect.fnUntraced(function* (threadId: ThreadId, mayAsk: boolean) {
+        return yield* Effect.sync(() => {
+          if (isFollowed(threadId)) {
+            return;
+          }
+          const thread = lastOf(threadId);
+          lately = thread;
+          // Also once they point at something else: they may come back to it.
+          run(
+            Effect.flatMap(thread.begin, (isThere) =>
+              !isThere && mayAsk && lately === thread ? askAhead(threadId) : Effect.void,
+            ),
+          );
+        });
+      });
+
+      return OpenThreads.of({ open, show, ahead: askAhead, readyAhead, read });
     }),
   );
 }

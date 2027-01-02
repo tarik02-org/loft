@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Only the runner boundary sees the cluster protocol. */
 import type * as Entity from "effect/cluster/Entity";
 import * as Sharding from "effect/cluster/Sharding";
 import * as Context from "effect/Context";
@@ -41,11 +40,11 @@ export const runner = Effect.gen(function* () {
   };
 });
 
-export const makeProgramHost = Effect.gen(function* () {
+export const makeProgramHost = Effect.fn("makeProgramHost")(function* () {
   return { scope: yield* Effect.scope, lock: yield* Semaphore.make(1), registrations: Context.empty() };
 });
 
-type Host = Effect.Success<typeof makeProgramHost>;
+type Host = Effect.Success<ReturnType<typeof makeProgramHost>>;
 
 export const ProgramHost = Context.Reference<Host | undefined>("@loft/plugin/server/ProgramHost", {
   defaultValue: () => undefined,

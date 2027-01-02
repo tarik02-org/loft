@@ -167,44 +167,45 @@ export const makeMcpTools = Effect.fn("makeMcpTools")(function* () {
     ),
   });
 
-  return McpTools.of({
-    known,
-    ask: Effect.fn("McpTools.ask")(function* (server, patience) {
-      const unusable = yield* outOfUse(server);
-      if (unusable !== undefined) {
-        return unusable;
-      }
-      if (yield* servers.isOff(server.name)) {
-        return { seen: yield* seen(server), problem: TURNED_OFF };
-      }
-      const looking = yield* lookingAt(server);
-      const most = Duration.fromInputUnsafe(patience);
-      const answer = yield* Fiber.join(looking).pipe(
-        Effect.timeoutOption(all.get(keyOf(server))?.isSlow === true ? Duration.min(most, SHORT_PATIENCE) : most),
-      );
-      if (Option.isNone(answer)) {
-        learn(server, { isSlow: true });
-        return {
-          seen: yield* seen(server),
-          problem: all.get(keyOf(server))?.problem ?? {
-            kind: "Unreachable" as const,
-            text: "It has not answered yet.",
-          },
-          isComing: true,
-        };
-      }
-      learn(server, { isSlow: false });
-      return { seen: yield* seen(server), problem: answer.value };
-    }),
-    hear: Effect.fn("McpTools.hear")(function* (server, connection) {
-      yield* hear(server, connection);
-      learn(server, { problem: null });
-    }),
-    answered: Effect.fn("McpTools.answered")(function* (server) {
-      const looking = yield* FiberMap.get(looks, keyOf(server));
-      yield* Option.isSome(looking) ? Fiber.join(looking.value) : Effect.void;
-    }),
+  const ask: McpTools["Service"]["ask"] = Effect.fn("McpTools.ask")(function* (server, patience) {
+    const unusable = yield* outOfUse(server);
+    if (unusable !== undefined) {
+      return unusable;
+    }
+    if (yield* servers.isOff(server.name)) {
+      return { seen: yield* seen(server), problem: TURNED_OFF };
+    }
+    const looking = yield* lookingAt(server);
+    const most = Duration.fromInputUnsafe(patience);
+    const answer = yield* Fiber.join(looking).pipe(
+      Effect.timeoutOption(all.get(keyOf(server))?.isSlow === true ? Duration.min(most, SHORT_PATIENCE) : most),
+    );
+    if (Option.isNone(answer)) {
+      learn(server, { isSlow: true });
+      return {
+        seen: yield* seen(server),
+        problem: all.get(keyOf(server))?.problem ?? {
+          kind: "Unreachable" as const,
+          text: "It has not answered yet.",
+        },
+        isComing: true,
+      };
+    }
+    learn(server, { isSlow: false });
+    return { seen: yield* seen(server), problem: answer.value };
   });
+
+  const hearInTools = Effect.fn("McpTools.hear")(function* (server: McpServer, connection: McpConnection) {
+    yield* hear(server, connection);
+    learn(server, { problem: null });
+  });
+
+  const answered = Effect.fn("McpTools.answered")(function* (server: McpServer) {
+    const looking = yield* FiberMap.get(looks, keyOf(server));
+    yield* Option.isSome(looking) ? Fiber.join(looking.value) : Effect.void;
+  });
+
+  return McpTools.of({ known, ask, hear: hearInTools, answered });
 });
 
 export const McpToolsLive = Layer.effect(McpTools, makeMcpTools());

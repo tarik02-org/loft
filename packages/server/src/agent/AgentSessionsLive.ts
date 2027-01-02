@@ -1,15 +1,15 @@
 import { ask } from "@loft/database/Store";
 import type * as Thread from "@loft/domain/Thread";
-import type { LeaseLost } from "@loft/engine/Engine";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as RcMap from "effect/RcMap";
-import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 
 import { engineOf } from "../engines/engineOf.ts";
@@ -42,10 +42,10 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
   const services = yield* Effect.context<Engines | Projects>();
   const recording = yield* makeRecording();
   const lastSessions = makeLastSessions();
-  const { plan, stopOf } = yield* makePlanning;
+  const { plan, stopOf } = yield* makePlanning();
   // Made before the sessions, and so closed after them: an engine has let go of its calls by then.
-  const leases = yield* makeKeptLeases;
-  const gates = yield* makeSessionGates;
+  const leases = yield* makeKeptLeases();
+  const gates = yield* makeSessionGates();
   const openBench = yield* makeThreadBenches({ recording, leaseOf: leases.of });
   const openBenches = makeOpenBenches();
   const openSession = yield* makeOpenSession({ openBench, openBenches, recording, lastSessions, plan });
@@ -57,7 +57,8 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
   const sessions = yield* RcMap.make({
     lookup: Effect.fnUntraced(function* (id: Thread.ThreadId) {
       const session = yield* openSession(id).pipe(
-        Effect.tapErrorTag("LeaseLost", (lost) => Effect.forkIn(retire(id, lost), scope)),
+        // Else it is kept as a session is, with the lease that it has asked for, and nobody gets past it for minutes.
+        Effect.tapCause((cause) => Effect.forkIn(retire(id, Cause.squash(cause)), scope)),
       );
       const { lastCall } = session;
       lastCalls.set(id, lastCall);
@@ -78,14 +79,13 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
     idleTimeToLive: Duration.minutes(5),
   });
 
-  function retire(id: Thread.ThreadId, previous: AgentSession | LeaseLost): Effect.Effect<void> {
+  /** Takes away the session that is there, or why there is none, unless another one has taken its place. */
+  function retire(id: Thread.ThreadId, previous: unknown): Effect.Effect<void> {
     return Effect.scoped(
       Effect.gen(function* () {
-        const current = yield* Effect.result(RcMap.getOption(sessions, id));
-        const same = Result.isFailure(current)
-          ? current.failure === previous
-          : Option.getOrUndefined(current.success) === previous;
-        if (same) {
+        const current = yield* Effect.exit(RcMap.getOption(sessions, id));
+        const found = Exit.isSuccess(current) ? Option.getOrUndefined(current.value) : Cause.squash(current.cause);
+        if (found === previous) {
           yield* RcMap.invalidate(sessions, id);
         }
       }),
@@ -129,7 +129,7 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
     return yield* gates.opening(id, RcMap.get(sessions, id));
   });
 
-  const stops = yield* makeStopCounts;
+  const stops = yield* makeStopCounts();
   const stop = Effect.fnUntraced(function* (id: Thread.ThreadId) {
     yield* stops.stop(id);
     const stopHandingOver = stopOf(id);
@@ -181,81 +181,106 @@ export const makeAgentSessions = Effect.fn("makeAgentSessions")(function* () {
   });
 
   const giving = yield* FiberMap.make<Thread.ThreadId>();
-  return AgentSessions.of({
-    lease: leases.of,
-    isElsewhere: leases.isElsewhere,
-    free: leases.free,
-    pause: Effect.gen(function* () {
-      // One that is still being opened is among them, and what is handed over to it was paid for.
-      yield* Effect.forEach(yield* RcMap.keys(sessions), (id) => Effect.andThen(pauseOne(id), giveAway(id)), {
-        concurrency: "unbounded",
-        discard: true,
-      });
-    }),
-    giveCalls: Effect.gen(function* () {
-      const open = new Set(yield* RcMap.keys(sessions));
-      for (const id of openBenches.threads()) {
-        if (open.has(id)) {
-          // Its bench is for the next time: an engine lets go of its calls first.
-          if (paused.has(id)) {
-            yield* FiberMap.run(giving, id, close(id), { onlyIfMissing: true });
-          }
-        } else if (!hasToEndHere(id)) {
-          yield* FiberMap.run(giving, id, giveCallsOf(id), { onlyIfMissing: true });
+
+  const lease = leases.of;
+  const isElsewhere = leases.isElsewhere;
+  const free = leases.free;
+
+  const pause = Effect.gen(function* () {
+    // One that is still being opened is among them, and what is handed over to it was paid for.
+    yield* Effect.forEach(yield* RcMap.keys(sessions), (id) => Effect.andThen(pauseOne(id), giveAway(id)), {
+      concurrency: "unbounded",
+      discard: true,
+    });
+  });
+
+  const giveCalls = Effect.gen(function* () {
+    const open = new Set(yield* RcMap.keys(sessions));
+    for (const id of openBenches.threads()) {
+      if (open.has(id)) {
+        // Its bench is for the next time: an engine lets go of its calls first.
+        if (paused.has(id)) {
+          yield* FiberMap.run(giving, id, close(id), { onlyIfMissing: true });
         }
+      } else if (!hasToEndHere(id)) {
+        yield* FiberMap.run(giving, id, giveCallsOf(id), { onlyIfMissing: true });
       }
-    }),
-    whileClosed: (ids, change) =>
-      gates.changing(
-        ids,
-        Effect.gen(function* () {
-          if (ids.some(hasToEndHere)) {
+    }
+  });
+
+  const whileClosed: AgentSessions["Service"]["whileClosed"] = Effect.fn("AgentRunner.whileClosed")((ids, change) =>
+    gates.changing(
+      ids,
+      Effect.gen(function* () {
+        if (ids.some(hasToEndHere)) {
+          return yield* new CannotClose({});
+        }
+
+        // Keep the leases across the closing of the old benches, including while a step finishes.
+        for (const id of ids) {
+          yield* leases.of(id);
+        }
+
+        const rested = yield* Effect.forEach(ids, drain, { concurrency: "unbounded" });
+        if (rested.includes(false)) {
+          return yield* new CannotPause({});
+        }
+
+        for (const id of ids) {
+          // A call may have gone on without the agent during its last step.
+          if (hasToEndHere(id)) {
             return yield* new CannotClose({});
           }
+          yield* giveCallsOf(id);
+        }
 
-          // Keep the leases across the closing of the old benches, including while a step finishes.
-          for (const id of ids) {
-            yield* leases.of(id);
-          }
+        return yield* change;
+      }).pipe(Effect.scoped),
+    ),
+  );
 
-          const rested = yield* Effect.forEach(ids, drain, { concurrency: "unbounded" });
-          if (rested.includes(false)) {
-            return yield* new CannotPause({});
-          }
+  const get: AgentSessions["Service"]["get"] = Effect.fn("AgentRunner.get")((id) =>
+    Effect.tap(sessionFor(id), ({ engine }) => engines.working(engine.id)),
+  );
 
-          for (const id of ids) {
-            // A call may have gone on without the agent during its last step.
-            if (hasToEndHere(id)) {
-              return yield* new CannotClose({});
-            }
-            yield* giveCallsOf(id);
-          }
+  const held: AgentSessions["Service"]["held"] = Effect.fn("AgentRunner.held")((id) =>
+    RcMap.getOption(sessions, id).pipe(
+      Effect.map(Option.getOrUndefined),
+      Effect.orElseSucceed(() => undefined),
+    ),
+  );
 
-          return yield* change;
-        }).pipe(Effect.scoped),
-      ),
-    get: (id) => Effect.tap(sessionFor(id), ({ engine }) => engines.working(engine.id)),
-    held: (id) =>
-      RcMap.getOption(sessions, id).pipe(
-        Effect.map(Option.getOrUndefined),
-        Effect.orElseSucceed(() => undefined),
-      ),
-    drop: (id) => RcMap.invalidate(sessions, id),
+  const drop: AgentSessions["Service"]["drop"] = Effect.fn("AgentRunner.drop")((id) => RcMap.invalidate(sessions, id));
+
+  const stopsInSessions = stops.watch;
+
+  const takeUp: AgentSessions["Service"]["takeUp"] = Effect.fn("AgentRunner.takeUp")(function* (id) {
+    const given = yield* Deferred.make<void>();
+    const taken = yield* gates.opening(
+      id,
+      Effect.gen(function* () {
+        const { calls } = yield* openBench(id);
+        yield* openBenches.add(id, Effect.asVoid(Deferred.succeed(given, undefined)));
+        yield* calls.takeUp;
+        return calls;
+      }),
+    );
+    yield* Effect.raceFirst(taken.settled, Deferred.await(given));
+  }, Effect.scoped);
+
+  return AgentSessions.of({
+    lease,
+    isElsewhere,
+    free,
+    pause,
+    giveCalls,
+    whileClosed,
+    get,
+    held,
+    drop,
     stop,
-    stops: stops.watch,
-    takeUp: Effect.fn("AgentRunner.takeUp")(function* (id) {
-      const given = yield* Deferred.make<void>();
-      const taken = yield* gates.opening(
-        id,
-        Effect.gen(function* () {
-          const { calls } = yield* openBench(id);
-          yield* openBenches.add(id, Effect.asVoid(Deferred.succeed(given, undefined)));
-          yield* calls.takeUp;
-          return calls;
-        }),
-      );
-      yield* Effect.raceFirst(taken.settled, Deferred.await(given));
-    }, Effect.scoped),
+    stops: stopsInSessions,
+    takeUp,
   });
 });
 

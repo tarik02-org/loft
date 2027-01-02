@@ -7,7 +7,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import { EnvironmentConnections } from "./EnvironmentConnections.ts";
 
 /** A `fetch` from inside of environments, over the connection there is, until the scope closes. */
-export const makeEnvironmentFetch = Effect.gen(function* () {
+export const makeEnvironmentFetch = Effect.fn("makeEnvironmentFetch")(function* () {
   const connections = yield* EnvironmentConnections;
   return Effect.fn("EnvironmentFetch.open")(function* (environment: Environment) {
     const { connection } = yield* connections.opened(environment);
@@ -22,8 +22,8 @@ export const makeEnvironmentFetch = Effect.gen(function* () {
 });
 
 /** The same as a client for HTTP. */
-export const makeEnvironmentHttp = Effect.gen(function* () {
-  const open = yield* makeEnvironmentFetch;
+export const makeEnvironmentHttp = Effect.fn("makeEnvironmentHttp")(function* () {
+  const open = yield* makeEnvironmentFetch();
   return Effect.fn("EnvironmentHttp.open")(function* (environment: Environment) {
     const machine = yield* open(environment);
     return yield* HttpClient.HttpClient.pipe(

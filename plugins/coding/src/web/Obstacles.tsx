@@ -36,6 +36,7 @@ const ICONS = {
   Running: <CheckIcon state="pending" />,
   Unreviewed: <CircleDotIcon className={AMBER} />,
   Draft: <CircleDotIcon className="size-3.5 shrink-0 text-muted-foreground" />,
+  NoWay: <LockIcon className={AMBER} />,
   Blocked: <LockIcon className={AMBER} />,
 } as const;
 
@@ -127,6 +128,7 @@ export function Obstacles({ pull }: { readonly pull: Pull }) {
       case "Running":
       case "Unreviewed":
       case "Draft":
+      case "NoWay":
       case "Blocked":
         return (
           <Row key={obstacle._tag} icon={ICONS[obstacle._tag]}>

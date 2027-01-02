@@ -81,7 +81,7 @@ const partsOfId = (id: string) => {
 };
 
 /** What Loft knows of the credentials in each vault, also while that is locked. */
-export const makeLoginTable = Effect.gen(function* () {
+export const makeLoginTable = Effect.fn("makeLoginTable")(function* () {
   const store = yield* VaultStore;
   const keychain = yield* Keychain;
 

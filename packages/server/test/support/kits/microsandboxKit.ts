@@ -32,7 +32,7 @@ import { hastened } from "../hastened.ts";
 import { lettingOut } from "../lettingOut.ts";
 
 const app = lettingOut([microsandboxPlugin], Servers);
-const hosts = lettingOut([microsandboxPlugin], makeOnEnvironments, "hosts");
+const hosts = lettingOut([microsandboxPlugin], makeOnEnvironments(), "hosts");
 /** What the app reaches through the plugin's own requests. */
 export const microsandboxServers = app.services;
 export const serversOnEnvironments = hosts.services;

@@ -32,7 +32,7 @@ export const makeLateAnswers = Effect.fn("makeLateAnswers")(function* () {
   const threads = yield* Threads;
   const { wake } = yield* ThreadWakes;
   const { topics } = yield* Changes;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   /** Answers whether there is something for the agent to take. */
   const tell = Effect.fnUntraced(

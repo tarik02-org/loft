@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { rowOf, sentHere, takenOf, useSent } from "#/message/sent.ts";
 import { useUnsent } from "#/message/unsent.ts";
 import { useHandoverPreview } from "#/queries/handover.ts";
-import { useWaits, useMcpServers, useModels } from "#/queries/lists.ts";
+import { useWaits, useWaitsOf, useMcpServers, useModels } from "#/queries/lists.ts";
 import { useThreadId } from "#/thread/longParts.ts";
 import { useThreadView } from "#/thread/openThread.ts";
 import type { OpenThread } from "#/thread/openThread.ts";
@@ -89,6 +89,7 @@ export function useRows(
   // By hand: a row that is another one is measured again.
   const handover = useMemo(() => pendingHandover(preview, live, turns), [preview, live, turns]);
   const waits = useWaits().map(({ threadId: id }) => id);
+  const ownWaits = useWaitsOf(threadId);
   const asked = useMemo(() => askedRows(requests, subagents), [requests, subagents]);
   const rowsWith = (open: ReadonlySet<string>) => {
     const all = rowsOf({
@@ -101,6 +102,7 @@ export function useRows(
       ended,
       children: subagents,
       waiting: waits,
+      waits: ownWaits,
       requests,
       look,
       expanded: open,

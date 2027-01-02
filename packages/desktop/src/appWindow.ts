@@ -51,7 +51,14 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps, showMe
     const url = URL.parse(at);
     const next =
       url === null || !isApp(at) ? undefined : { host: new URL(server).host, path: `${url.pathname}${url.search}` };
-    yield* page.open({ failed: { server, problem: yield* servers.problemOf(server, problem) }, next, reuse: window });
+    const told = yield* servers.problemOf(server, problem);
+    // The key of the one on this computer is in the person's own files, so nobody has to say that a new one is well.
+    const isNewHere = told.reason === "anotherKey" && server === (yield* kept.now).local;
+    yield* page.open({
+      ...(isNewHere ? { isBringing: true } : { failed: { server, problem: told } }),
+      next,
+      reuse: window,
+    });
     yield* window.close;
   });
 

@@ -48,8 +48,8 @@ export const makeBenches = Effect.fn("makeBenches")(function* ({ wake, show }: B
   const going = yield* GoingCalls;
   const digest = yield* Digest.Digest;
   const history = yield* History;
-  const writesOf = yield* makeLeftCallWrites;
-  const runHeld = yield* makeRunHeld;
+  const writesOf = yield* makeLeftCallWrites();
+  const runHeld = yield* makeRunHeld();
   const slots = yield* TurnSlots;
   /** After a bench has closed for its session, it closes itself from here. */
   const outer = yield* Effect.scope;
@@ -63,7 +63,7 @@ export const makeBenches = Effect.fn("makeBenches")(function* ({ wake, show }: B
     const told = makeToldCalls(stored);
     const calls = makeRunningCalls({ threadId, callsOf, going, outer, show });
 
-    const { changed, tellBy } = yield* makeNowAndThen;
+    const { changed, tellBy } = yield* makeNowAndThen();
     /** Has all who see the thread know which of those that go on wait for what the person types. */
     const tellNeeds = Effect.suspend(() =>
       Effect.forEach(

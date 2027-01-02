@@ -29,7 +29,7 @@ export const relayMailbox = Effect.fnUntraced(function* <A extends string | Uint
   return { pull: queue.pull, takeAll: queue.takeAll, ...(yield* producer(queue.offerUnsafe, failure)) };
 });
 
-export const makeRelayWriter = Effect.gen(function* () {
+export const makeRelayWriter = Effect.fn("makeRelayWriter")(function* () {
   const outgoing = yield* makeRelayQueue<string | Uint8Array>(16);
   const send = Effect.fnUntraced(function* (frame: string | Uint8Array) {
     if (!(yield* outgoing.offer(frame))) {

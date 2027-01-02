@@ -28,7 +28,7 @@ type NewJoin = Omit<JoinRow, "id" | "contactId" | "at">;
 const asJoins = rows(JoinRow);
 
 /** Who was made one with whom, with all that it takes to undo that. */
-export const makeJoinRows = Effect.gen(function* () {
+export const makeJoinRows = Effect.fn("makeJoinRows")(function* () {
   const sql = yield* SqlClient.SqlClient;
   return {
     /** Those that were not undone, of one contact or all. */

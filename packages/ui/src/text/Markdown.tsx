@@ -1,8 +1,7 @@
 import { isWebAddress } from "@loft/domain/webAddress";
 import { parseMentionHref, withoutSign } from "@loft/domain/Mention";
 import type { ElementContent } from "hast";
-import { WrapTextIcon } from "lucide-react";
-import { createContext, isValidElement, memo, useContext, useEffect, useState } from "react";
+import { createContext, isValidElement, memo, Suspense, useContext, useEffect, useState } from "react";
 import type { ComponentProps, CSSProperties } from "react";
 import * as PercentCode from "@loft/utils/PercentCode";
 import * as PosixPath from "@loft/utils/PosixPath";
@@ -24,10 +23,9 @@ import { shownHidden } from "#/text/shownHidden.ts";
 import { TextPlaceContext } from "#/text/textPlace.ts";
 import { AloneContext } from "#/text/MentionChip.tsx";
 import { MentionLink } from "#/text/MentionLink.tsx";
-import { Highlighted } from "#/text/Highlighted.tsx";
+import { DiagramOutline } from "#/text/DiagramOutline.tsx";
+import { CodeBlock, CodeFrame, StartContext, WrapsContext } from "#/text/CodeBlock.tsx";
 import { textOf } from "#/base/nodeText.ts";
-import { CopyButton } from "#/base/parts.tsx";
-import { Button } from "#/base/button.tsx";
 import { ScrollArea } from "#/base/scroll-area.tsx";
 import { LooseMedia, MediaButton, Video } from "#/media/Media.tsx";
 import type { Media } from "#/media/Media.tsx";
@@ -37,68 +35,19 @@ import { pictureNamed } from "#/page/pictures.ts";
 import { cn } from "#/base/utils.ts";
 import { Tip } from "#/base/Tip.tsx";
 import { isBare, pressLink, TextLink } from "#/text/TextLink.tsx";
-import { asWritten, partsOf } from "@loft/utils/unfinishedMarkdown";
+import { Boundary } from "#/trouble/Boundary.tsx";
+import { later } from "#/trouble/later.ts";
+import { asWritten, openFenceIn, partsOf } from "@loft/utils/unfinishedMarkdown";
 import { COMES } from "#/text/pace.ts";
 import { useWords } from "#/text/usePaced.ts";
 
 // Its styles are in `prose.css`.
 
-/** The blocks of code whose lines are wrapped, by where they begin in the text: that stays as more is written. */
-const WrapsContext = createContext<Toggles>({ has: () => false, toggle: () => undefined });
-/** Where in the text the part begins that is drawn. */
-const StartContext = createContext(0);
-
-function CodeBlock({
-  start,
-  code,
-  language,
-  title,
-  ...numbered
-}: Numbered & {
-  readonly start: number;
-  readonly code: string;
-  readonly language: string;
-  readonly title: string | undefined;
-}) {
-  const wraps = useContext(WrapsContext);
-  const id = String(useContext(StartContext) + start);
-  const wrapped = wraps.has(id);
-  return (
-    <div
-      {...numbered}
-      dir="ltr"
-      className="prose-code my-[0.65rem] overflow-hidden rounded-lg bg-code text-start leading-snug"
-      data-language={language}
-      data-wrap={wrapped}
-    >
-      <div
-        data-find="off"
-        className="flex text-muted-foreground items-center justify-between gap-2 pt-1.5 pr-1.5 pb-0 pl-3 select-none"
-      >
-        <span className="truncate font-mono text-2xs">{title ?? language}</span>
-        <span className="flex items-center gap-0.5">
-          <Button
-            size="icon-xs"
-            variant={wrapped ? "secondary" : "ghost-muted"}
-            aria-pressed={wrapped}
-            aria-label={wrapped ? "Disable line wrap" : "Wrap lines"}
-            onClick={() => {
-              wraps.toggle(id);
-            }}
-          >
-            <WrapTextIcon className="size-3" />
-          </Button>
-          <CopyButton text={code} label="Copy code" size="icon-xs" />
-        </span>
-      </div>
-      <pre>
-        <code>
-          <Highlighted code={code} language={language} />
-        </code>
-      </pre>
-    </div>
-  );
-}
+const DiagramBlock = later(() => import("#/text/DiagramBlock.tsx").then((part) => part.DiagramBlock));
+/** A diagram that begins here or later is shown as its source: its end is not here, or somebody decides by the text. */
+const SourceFromContext = createContext(Number.POSITIVE_INFINITY);
+/** Of a text that comes while somebody looks, whether more of it does. */
+const WrittenContext = createContext<"comes" | "ended" | undefined>(undefined);
 
 /** Links to things of Loft stay as they are; the rest goes as the library has it. */
 const keepMentions = (url: string) => (parseMentionHref(url) === undefined ? defaultUrlTransform(url) : url);
@@ -429,6 +378,8 @@ const Code = ({ className, children }: ComponentProps<"code">) =>
   );
 
 function Preformatted({ node, children, "data-anchor": line }: ComponentProps<"pre"> & ExtraProps & Numbered) {
+  const sourceFrom = useContext(SourceFromContext);
+  const written = useContext(WrittenContext);
   const [first, ...more] = node?.children ?? [];
   // In HTML there may be anything.
   if (
@@ -442,14 +393,35 @@ function Preformatted({ node, children, "data-anchor": line }: ComponentProps<"p
   const { className, children: code } = children.props;
   // A fence may name a file after its language: ```ts:src/main.ts
   const [language = "text", title] = (className?.replace("language-", "") ?? "text").split(":");
-  return (
-    <CodeBlock
-      data-anchor={line}
-      start={node?.position?.start.offset ?? 0}
-      code={textOf(code).replace(/\n$/, "")}
-      language={language}
-      title={title}
-    />
+  const start = node?.position?.start.offset ?? 0;
+  const block = {
+    "data-anchor": line,
+    start,
+    code: textOf(code).replace(/\n$/, ""),
+    language,
+    title,
+  };
+  const plain = <CodeBlock {...block} />;
+  const isWhole = start < sourceFrom;
+  const isAwaited = written === "comes" || (written === "ended" && isWhole);
+  return language.toLowerCase() === "mermaid" ? (
+    <Boundary instead={() => plain}>
+      <Suspense
+        fallback={
+          isAwaited ? (
+            <CodeFrame {...block} isCode={false}>
+              {() => <DiagramOutline />}
+            </CodeFrame>
+          ) : (
+            plain
+          )
+        }
+      >
+        <DiagramBlock {...block} isWhole={isWhole} isWritten={written !== undefined} isAwaited={isAwaited} />
+      </Suspense>
+    </Boundary>
+  ) : (
+    plain
   );
 }
 
@@ -574,19 +546,24 @@ function Written({
 }: Required<Pick<MarkdownProps, "text" | "streaming" | "isBrokenOff" | "lineBreaks">> & { readonly comes: Streaming }) {
   const { shown, fresh } = useWords(text, streaming === "written");
   const parts = partsOf(shown);
-  return parts.map((part, index) => (
-    <StartContext key={part.start} value={part.start}>
-      <Parsed
-        text={(streaming !== false || isBrokenOff) && index === parts.length - 1 ? asWritten(part.text) : part.text}
-        lineBreaks={lineBreaks}
-        // Also once it is finished, or all of it would be drawn anew then.
-        grows
-        fresh={
-          comes === "written" && fresh < part.start + part.text.length ? Math.max(0, fresh - part.start) : undefined
-        }
-      />
-    </StartContext>
-  ));
+  return parts.map((part, index) => {
+    const mayGrow = (streaming !== false || isBrokenOff) && index === parts.length - 1;
+    return (
+      <StartContext key={part.start} value={part.start}>
+        <SourceFromContext value={openFenceIn(part.text)}>
+          <Parsed
+            text={mayGrow ? asWritten(part.text) : part.text}
+            lineBreaks={lineBreaks}
+            // Also once it is finished, or all of it would be drawn anew then.
+            grows
+            fresh={
+              comes === "written" && fresh < part.start + part.text.length ? Math.max(0, fresh - part.start) : undefined
+            }
+          />
+        </SourceFromContext>
+      </StartContext>
+    );
+  });
 }
 
 /** How more of a text comes: word by word, or a paragraph at a time. */
@@ -675,23 +652,27 @@ export function Markdown({
         <HostPicturesContext value={pictures}>
           <LooseMedia>
             {isWritten && !externalOnly ? (
-              <Written
-                text={text}
-                streaming={streaming}
-                isBrokenOff={isBrokenOff}
-                lineBreaks={lineBreaks}
-                comes={comes}
-              />
+              <WrittenContext value={streaming === false ? "ended" : "comes"}>
+                <Written
+                  text={text}
+                  streaming={streaming}
+                  isBrokenOff={isBrokenOff}
+                  lineBreaks={lineBreaks}
+                  comes={comes}
+                />
+              </WrittenContext>
             ) : (
-              <Parsed
-                text={text}
-                lineBreaks={lineBreaks}
-                firstLine={firstLine}
-                html={html}
-                isLine={isLine}
-                showsHidden={showsHidden}
-                externalOnly={externalOnly}
-              />
+              <SourceFromContext value={showsHidden ? 0 : openFenceIn(text)}>
+                <Parsed
+                  text={text}
+                  lineBreaks={lineBreaks}
+                  firstLine={firstLine}
+                  html={html}
+                  isLine={isLine}
+                  showsHidden={showsHidden}
+                  externalOnly={externalOnly}
+                />
+              </SourceFromContext>
             )}
           </LooseMedia>
         </HostPicturesContext>

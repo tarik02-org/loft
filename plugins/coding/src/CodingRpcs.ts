@@ -284,8 +284,8 @@ export class CodingRpcs extends RpcGroup.make(
     success: Schema.String,
     error: ForgeProblem,
   }),
-  /** What the settings of a repository let one do with its pull requests. */
-  Rpc.make("terms", { payload: RepositoryRef, success: PullTerms, error: ForgeProblem }),
+  /** Whether its host would merge it once nothing is in the way, and if not, why. */
+  Rpc.make("terms", { payload: ItemRef, success: PullTerms, error: ForgeProblem }),
   /** Brings the commits of its base into its branch. */
   Rpc.make("updateBranch", {
     payload: { ref: ItemRef, way: UpdateWay, commit: Schema.String },

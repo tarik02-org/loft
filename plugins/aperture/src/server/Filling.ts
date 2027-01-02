@@ -49,8 +49,8 @@ interface FillWanted {
 const makeFilling = Effect.fn("makeFilling")(function* () {
   const browsers = yield* Browsers;
   const passwords = yield* Passwords;
-  const placeOf = yield* makePagePlace;
-  const hold = yield* makeHolding;
+  const placeOf = yield* makePagePlace();
+  const hold = yield* makeHolding();
   const http = yield* HttpClient.HttpClient;
   const withHttp = Effect.provideService(HttpClient.HttpClient, http);
 

@@ -13,7 +13,7 @@ import { filesIn, withNames } from "../telemetry/traceNames.ts";
  * Puts the names of our files into the traces of a report, by the maps that each build leaves beside its files. A page
  * may be of another version than this server, so they are also looked for where the files of all are kept.
  */
-export const makeAppTraces = Effect.gen(function* () {
+export const makeAppTraces = Effect.fn("makeAppTraces")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const plugins = yield* Plugins;

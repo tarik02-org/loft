@@ -6,7 +6,7 @@ import { ChevronDownIcon, GitMergeIcon, GitPullRequestArrowIcon } from "lucide-r
 import { useRef, useState } from "react";
 
 import { useMerge, useRights } from "../client/coding.ts";
-import { METHODS, useMergesToo, useMethod } from "../client/merging.ts";
+import { METHODS, useGuess, useMergesToo, useMethod } from "../client/merging.ts";
 import type { MergeMethod, Pull } from "../contract/Forge.ts";
 import { useTurn } from "./useDoings.tsx";
 
@@ -17,10 +17,11 @@ export function ReadyButton({ pull }: { readonly pull: Pull }) {
   const { mayManage } = useRights(pull);
   const merge = useMerge();
   const others = useMergesToo(pull);
+  const guess = useGuess(pull);
   const [, setMethod] = useMethod(pull);
   const button = useRef<HTMLButtonElement>(null);
   const [armed, setArmed] = useState<MergeMethod>();
-  const mayMerge = mayManage && merging !== "conflicts";
+  const mayMerge = mayManage && merging !== "conflicts" && methods.length > 0;
   const isGoing = isBusy || merge.isPending;
   const says = armed === undefined ? undefined : [`Marks it as ready, then: ${METHODS[armed]}`, others];
   return (
@@ -56,7 +57,7 @@ export function ReadyButton({ pull }: { readonly pull: Pull }) {
           >
             <ChevronDownIcon />
           </MenuTrigger>
-          <MenuPopup align="end" finalFocus={button}>
+          <MenuPopup align="end" className="max-w-64" finalFocus={button}>
             <MenuGroup heading="Mark as ready, and then">
               {methods.map((one) => (
                 <MenuItem
@@ -70,6 +71,7 @@ export function ReadyButton({ pull }: { readonly pull: Pull }) {
                   {METHODS[one]}
                 </MenuItem>
               ))}
+              {guess !== undefined && <p className="px-2 py-1.5 text-xs text-muted-foreground">{guess}</p>}
             </MenuGroup>
           </MenuPopup>
         </Menu>

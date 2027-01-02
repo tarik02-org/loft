@@ -49,7 +49,7 @@ const orLogged = (provider: string) => (effect: Effect.Effect<void>) =>
     Effect.logWarning("The limits of a provider are not known", { provider, defect }),
   );
 
-const make = Effect.gen(function* () {
+const make = Effect.fn("make")(function* () {
   const store = yield* LimitStore;
   const self = yield* Self;
   const sources = yield* makeAdded<LimitSource>();
@@ -151,4 +151,4 @@ const make = Effect.gen(function* () {
 });
 
 /** Hears of limits from other plugins, and asks them. */
-export const LimitsLive = Layer.effectContext(make);
+export const LimitsLive = Layer.effectContext(make());

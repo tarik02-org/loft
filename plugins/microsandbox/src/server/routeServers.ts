@@ -1,9 +1,15 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
 import { type DatabaseAway, orDieAway } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
 import { ProviderId } from "@loft/domain/Template";
 import { Vitals } from "@loft/domain/Vitals";
-import { runnerFailures, remote, remoteStream, required, type RunnerFailure } from "@loft/plugin/server/Programs";
+import {
+  runnerFailures,
+  remote,
+  remoteStream,
+  required,
+  type RunnerFailure,
+  type ProgramCall,
+} from "@loft/plugin/server/Programs";
 import { UpdateFailed } from "@loft/plugin/server/Updatables";
 import * as Cause from "effect/Cause";
 import * as Entity from "effect/cluster/Entity";
@@ -235,6 +241,23 @@ const handlers = (holder: Registration["Service"]) => {
   });
 };
 
+const servedHere = ({
+  statuses,
+  invite,
+  uninvite,
+  calledBy,
+  newKey,
+  updating,
+  limit,
+  remove,
+  hear,
+  list: found,
+}: LocalServers) => {
+  const list = orDieAway(found);
+
+  return Servers.of({ statuses, invite, uninvite, calledBy, newKey, updating, limit, remove, hear, list });
+};
+
 export const routeServers = Effect.fn("routeServers")(function* (
   local: LocalServers,
   here: Local["here"],
@@ -242,7 +265,7 @@ export const routeServers = Effect.fn("routeServers")(function* (
   mirror: (server: Server, client: MachineClient, resizes: boolean) => Effect.Effect<void>,
   forget: (id: ProviderId) => Effect.Effect<void>,
 ) {
-  const servers = Servers.of({ ...local, list: orDieAway(local.list) });
+  const servers = servedHere(local);
   const cluster = yield* Cluster.runner;
   const host = yield* Cluster.ProgramHost;
   if (!cluster || host === undefined) {
@@ -422,59 +445,74 @@ export const routeServers = Effect.fn("routeServers")(function* (
     Effect.forkScoped,
   );
 
-  return Servers.of({
-    list: required("microsandbox.servers", route.servers()),
-    statuses: required("microsandbox.statuses", route.statuses()),
-    invite: remote("microsandbox.invite", route.invite()).pipe(Effect.catchTag(runnerFailures, refusal)),
-    uninvite: required("microsandbox.uninvite", route.uninvite()),
-    calledBy: (invitation) => required("microsandbox.calledBy", route.calledBy(invitation)),
-    newKey: (providerId) =>
-      remote("microsandbox.newKey", route.newKey({ providerId }), "30 seconds").pipe(
-        Effect.catchTag(runnerFailures, refusal),
-      ),
-    limit: (providerId, said) =>
-      remote("microsandbox.limit", route.limit({ providerId, ...said })).pipe(Effect.catchTag(runnerFailures, refusal)),
-    remove: (providerId) =>
-      remote("microsandbox.remove", route.remove({ providerId })).pipe(Effect.catchTag(runnerFailures, refusal)),
-    updating: (providerId) =>
-      Effect.map(required("microsandbox.updating", route.updating({ providerId })), (available) =>
-        available
-          ? (say) =>
-              Effect.andThen(
-                say("Downloading"),
-                remote("microsandbox.install", route.install({ providerId }), "10 minutes").pipe(
-                  Effect.catchTag(runnerFailures, installFailed),
-                ),
-              )
-          : undefined,
-      ),
-    hear: Effect.fnUntraced(
-      function* ({ socket, ending, ...call }) {
-        const { output, send } = yield* open({ _tag: "Hear", ...call });
-        const pull = yield* Socket.readerBytes(socket);
-        const { writeAll } = yield* socket.writer;
-        const frames = yield* Stream.toPull(
-          output.pipe(
-            Stream.filter((item) => item._tag === "Bytes"),
-            Stream.map((item) => item.bytes),
-          ),
-        );
-        const write = Effect.flatMap(frames, (batch) => Effect.timeout(writeAll(batch), "15 seconds"));
+  const list = required("microsandbox.servers", route.servers());
+  const statuses = required("microsandbox.statuses", route.statuses());
+  const invite = remote("microsandbox.invite", route.invite()).pipe(Effect.catchTag(runnerFailures, refusal));
+  const uninvite = required("microsandbox.uninvite", route.uninvite());
+  const calledBy = Effect.fn("Servers.calledBy")((invitation: Invitation) =>
+    required("microsandbox.calledBy", route.calledBy(invitation)),
+  );
 
-        // The signed challenge must reach the program before its first reply.
-        yield* write;
-        yield* Effect.andThen(ending, () => send(null)).pipe(Effect.forkScoped);
-
-        const relay = pull.pipe(
-          Effect.flatMap((batch) => Effect.forEach(batch, send, { discard: true })),
-          Effect.forever,
-        );
-
-        return yield* Effect.raceFirst(relay, Effect.forever(write));
-      },
-      Effect.scoped,
-      (call) => Effect.raceFirst(call, Deferred.await(stopped)),
-      Effect.catchTag(["RpcClientError", "MachineProblem", "Done", "SocketError", "TimeoutError"], () => Effect.void),
-    ),
+  const newKey = Effect.fnUntraced(function* (providerId: ProviderId) {
+    return yield* remote("microsandbox.newKey", route.newKey({ providerId }), "30 seconds").pipe(
+      Effect.catchTag(runnerFailures, refusal),
+    );
   });
+
+  const limit: Servers["Service"]["limit"] = Effect.fnUntraced(function* (providerId, said) {
+    return yield* remote("microsandbox.limit", route.limit({ providerId, ...said })).pipe(
+      Effect.catchTag(runnerFailures, refusal),
+    );
+  });
+
+  const remove = Effect.fnUntraced(function* (providerId: ProviderId) {
+    return yield* remote("microsandbox.remove", route.remove({ providerId })).pipe(
+      Effect.catchTag(runnerFailures, refusal),
+    );
+  });
+
+  const updating: Servers["Service"]["updating"] = Effect.fn("Servers.updating")((providerId) =>
+    Effect.map(required("microsandbox.updating", route.updating({ providerId })), (available) =>
+      available
+        ? (say) =>
+            Effect.andThen(
+              say("Downloading"),
+              remote("microsandbox.install", route.install({ providerId }), "10 minutes").pipe(
+                Effect.catchTag(runnerFailures, installFailed),
+              ),
+            )
+        : undefined,
+    ),
+  );
+
+  const hear = Effect.fnUntraced(
+    function* ({ socket, ending, ...call }: ProgramCall) {
+      const { output, send } = yield* open({ _tag: "Hear", ...call });
+      const pull = yield* Socket.readerBytes(socket);
+      const { writeAll } = yield* socket.writer;
+      const frames = yield* Stream.toPull(
+        output.pipe(
+          Stream.filter((item) => item._tag === "Bytes"),
+          Stream.map((item) => item.bytes),
+        ),
+      );
+      const write = Effect.flatMap(frames, (batch) => Effect.timeout(writeAll(batch), "15 seconds"));
+
+      // The signed challenge must reach the program before its first reply.
+      yield* write;
+      yield* Effect.andThen(ending, () => send(null)).pipe(Effect.forkScoped);
+
+      const relay = pull.pipe(
+        Effect.flatMap((batch) => Effect.forEach(batch, send, { discard: true })),
+        Effect.forever,
+      );
+
+      return yield* Effect.raceFirst(relay, Effect.forever(write));
+    },
+    Effect.scoped,
+    (call) => Effect.raceFirst(call, Deferred.await(stopped)),
+    Effect.catchTag(["RpcClientError", "MachineProblem", "Done", "SocketError", "TimeoutError"], () => Effect.void),
+  );
+
+  return Servers.of({ list, statuses, invite, uninvite, calledBy, newKey, limit, remove, updating, hear });
 });

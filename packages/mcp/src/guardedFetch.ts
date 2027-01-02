@@ -55,7 +55,7 @@ const FAMILIES = new Map<LookupOptions["family"], NetAddress.IpFamily>([
 ]);
 
 /** Finds addresses for a connection that is about to be opened: it goes to one of these, and to no other. */
-const makePublicLookup = Effect.gen(function* () {
+const makePublicLookup = Effect.fn("makePublicLookup")(function* () {
   const run = yield* FiberSet.makeRuntime<Dns.Dns>();
   return ((host, options, done) => {
     run(
@@ -178,7 +178,7 @@ export const limitedFetch =
 
 /** A `fetch` for the SDK that a hostile server cannot lead into the private network, or flood. */
 export const makeGuardedFetch = Effect.fn("makeGuardedFetch")(function* (options: FetchOptions) {
-  const publicLookup = yield* makePublicLookup;
+  const publicLookup = yield* makePublicLookup();
   const agent = yield* Effect.acquireRelease(
     Effect.sync(() => makeAgent(options.privateHosts, publicLookup)),
     (open) => Effect.promise(() => open.destroy()),

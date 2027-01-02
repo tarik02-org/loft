@@ -44,11 +44,17 @@ import { LINK_SCHEME, linkAmong, readLink } from "./link.ts";
 import { LocalServer } from "./LocalServer.ts";
 import { OwnPage } from "./OwnPage.ts";
 import { PAGES_SCHEME } from "./pages.ts";
+import type { Problem } from "./ServerProblem.ts";
 import { Servers } from "./Servers.ts";
 import { ThisComputer } from "./ThisComputer.ts";
 
 /** Somebody has asked what only another page may. */
 class NotAsked extends Schema.TaggedError<NotAsked>()("NotAsked", {}) {}
+
+const NOT_BEGUN_ANEW: Problem = {
+  reason: "local",
+  detail: "Loft was set up again on this computer. To open it, the app has to restart",
+};
 
 /** Answers the shell's own page, and no other. */
 const answerPage = Effect.fnUntraced(function* () {
@@ -63,18 +69,20 @@ const answerPage = Effect.fnUntraced(function* () {
     return Option.isSome(shown) ? shown.value : yield* new NotAsked();
   });
 
-  /** Opens a server that is known by now, in the place of the page. */
+  /** Opens a server that is known by now, in the place of the page; or not, if the shell may not begin anew for it. */
   const enter = Effect.fnUntraced(function* (server: Server, { contents }: Sender) {
     const window = yield* page.windowFor(contents);
     if (window === undefined) {
-      return;
+      return true;
     }
     const next = yield* page.nextIn(contents, server);
     if (yield* servers.needsRestart(server)) {
-      yield* apps.restart(server, window, next);
-    } else {
-      yield* apps.change(server, window, next?.path);
+      // One on this computer was made anew, and has no place of the one before.
+      const isLocal = server === (yield* kept.now).local;
+      return yield* apps.restart(server, window, isLocal ? undefined : next);
     }
+    yield* apps.change(server, window, next?.path);
+    return true;
   });
   const enterLocal = (sender: Sender) =>
     Effect.gen(function* () {
@@ -95,8 +103,7 @@ const answerPage = Effect.fnUntraced(function* () {
               return null;
             }
             yield* tellIfCurrent("ready");
-            yield* enter(server, sender);
-            return null;
+            return (yield* enter(server, sender)) ? null : NOT_BEGUN_ANEW;
           }),
         ),
         Effect.catchTag("ServerProblem", ({ reason, detail }) => Effect.succeed({ reason, detail })),

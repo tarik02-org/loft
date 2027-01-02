@@ -65,7 +65,7 @@ class PortSocket extends Socket {
 }
 
 /** Makes sockets of connections to ports. Each has its connection until it is closed, or the scope is. */
-export const makePortSockets = Effect.gen(function* () {
+export const makePortSockets = Effect.fn("makePortSockets")(function* () {
   // What closes before these may still connect, to say that it ends: in a scope of its own that is open until then.
   const around = yield* Scope.fork(yield* Effect.scope);
   const run = yield* FiberSet.makeRuntime();

@@ -6,7 +6,7 @@ import { PutAway } from "../threads/PutAway.ts";
 import { SubscriptionStore } from "./SubscriptionStore.ts";
 
 /** The subscriptions that somebody listens for now, of all servers or one: those of threads that are put away rest. */
-export const makeListened = Effect.gen(function* () {
+export const makeListened = Effect.fn("makeListened")(function* () {
   const store = yield* SubscriptionStore;
   const putAway = yield* PutAway;
   return Effect.fnUntraced(function* (server?: McpServerName) {

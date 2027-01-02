@@ -12,7 +12,7 @@ import { ChatStore } from "./ChatStore.ts";
  * were tied to none, and its rules hold. A place that is one conversation goes on in the same thread, which a message
  * opens again.
  */
-export const makeOpenTies = Effect.gen(function* () {
+export const makeOpenTies = Effect.fn("makeOpenTies")(function* () {
   const store = yield* ChatStore;
   const threads = yield* Threads;
   const isSo = (id: ThreadId, wanted: (thread: Thread) => boolean) =>

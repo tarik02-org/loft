@@ -25,8 +25,8 @@ export const makeAuth = Effect.fn("makeAuth")(function* () {
   const password = yield* makeOwnerPassword();
   const passkeys = yield* makePasskeys();
   const store = yield* OwnerStore;
-  const start = yield* makeStarting;
-  const tokens = yield* makeApiTokens;
+  const start = yield* makeStarting();
+  const tokens = yield* makeApiTokens();
   const { identify, ended, look, revoking } = yield* makeIdentities();
   const services = yield* Effect.context<
     Effect.Services<ReturnType<typeof issueSetupLink>> | Effect.Services<ReturnType<typeof redeemOwnSignIn>>
@@ -40,76 +40,122 @@ export const makeAuth = Effect.fn("makeAuth")(function* () {
     yield* Effect.logInfo("Loft has no password yet. Set it with this link, which works once:", { link });
   }
 
+  const status = Effect.fn("Auth.status")(function* (host: string) {
+    const isFor = (yield* store.passkeys).some((one) => one.host === host);
+    return { password: (yield* store.password) !== undefined, passkeys: isFor };
+  });
+
+  const setUp: Auth["Service"]["setUp"] = Effect.fn("Auth.setUp")(function* ({ secret, password: wanted }, visitor) {
+    const link = yield* redeeming
+      .withPermit(redeemSetupLink(secret))
+      .pipe(Effect.provideContext(services), Effect.orDie);
+    if (link === undefined) {
+      return yield* new Domain.SignInRefused({ reason: "SetupLink" });
+    }
+    const hash = yield* password.hashOf(wanted);
+    if (link === "Reset") {
+      yield* revoking(sql.withTransaction(Effect.andThen(store.setPassword(hash), store.endSessions())));
+    } else if (!(yield* store.addPassword(hash))) {
+      return yield* new Domain.SignInRefused({ reason: "SetupLink" });
+    }
+    return yield* start(visitor);
+  });
+
+  const signIn: Auth["Service"]["signIn"] = Effect.fn("Auth.signIn")(function* ({ password: said, device }, visitor) {
+    const known = yield* password.check(said, visitor);
+    return yield* password.whileItIs(known, start(visitor, device));
+  });
+
+  const signInHere: Auth["Service"]["signInHere"] = Effect.fn("Auth.signInHere")(function* ({ secret }, visitor) {
+    const isRight =
+      isOwnComputer && (yield* redeemOwnSignIn(secret).pipe(Effect.provideContext(services), Effect.orDie));
+    return isRight ? yield* start(visitor) : yield* new Domain.SignInRefused({ reason: "Here" });
+  });
+
+  const setPassword: Auth["Service"]["setPassword"] = Effect.fn("Auth.setPassword")(function* ({ next }) {
+    if (!(yield* store.addPassword(yield* password.hashOf(next)))) {
+      return yield* new Domain.SignInRefused({ reason: "HasPassword" });
+    }
+    return undefined;
+  });
+
+  const changePassword: Auth["Service"]["changePassword"] = Effect.fn("Auth.changePassword")(function* (
+    { current, next },
+    session,
+    visitor,
+  ) {
+    const known = yield* password.check(current, visitor);
+    const hash = yield* password.hashOf(next);
+    yield* Effect.orDie(Effect.provideContext(dropSetupLink(), services));
+    yield* password.whileItIs(known, Effect.andThen(store.setPassword(hash), store.endSessions(session)));
+    yield* look;
+  });
+
+  const sessions = store.sessions;
+
+  const endSession: Auth["Service"]["endSession"] = Effect.fn("Auth.endSession")((id) =>
+    revoking(store.endSession(id)),
+  );
+
+  const endOtherSessions: Auth["Service"]["endOtherSessions"] = Effect.fn("Auth.endOtherSessions")((current) =>
+    revoking(store.endSessions(current)),
+  );
+
+  const challenge = passkeys.challenge;
+
+  const passkeysInAuth = store.passkeys;
+
+  const addPasskey = passkeys.add;
+
+  const removePasskey = store.removePasskey;
+
+  const signInWithPasskey: Auth["Service"]["signInWithPasskey"] = Effect.fn("Auth.signInWithPasskey")(
+    function* (answer, origin, visitor) {
+      yield* passkeys.check(answer, origin);
+      return yield* start(visitor);
+    },
+  );
+
+  const prove: Auth["Service"]["prove"] = Effect.fn("Auth.prove")((proof, origin, visitor) =>
+    proof._tag === "Password"
+      ? Effect.asVoid(password.check(proof.password, visitor))
+      : passkeys.check(proof.answer, origin),
+  );
+
+  const tokensInAuth = tokens.list;
+
+  const createToken = tokens.create;
+
+  const changeLimits = tokens.change;
+
+  const removeToken: Auth["Service"]["removeToken"] = Effect.fn("Auth.removeToken")((id) =>
+    revoking(tokens.remove(id)),
+  );
+
   return Auth.of({
     isOwnComputer,
-    status: Effect.fn("Auth.status")(function* (host) {
-      const isFor = (yield* store.passkeys).some((one) => one.host === host);
-      return { password: (yield* store.password) !== undefined, passkeys: isFor };
-    }),
+    status,
     identify,
     ended,
     look,
-
-    setUp: Effect.fn("Auth.setUp")(function* ({ secret, password: wanted }, visitor) {
-      const link = yield* redeeming
-        .withPermit(redeemSetupLink(secret))
-        .pipe(Effect.provideContext(services), Effect.orDie);
-      if (link === undefined) {
-        return yield* new Domain.SignInRefused({ reason: "SetupLink" });
-      }
-      const hash = yield* password.hashOf(wanted);
-      if (link === "Reset") {
-        yield* revoking(sql.withTransaction(Effect.andThen(store.setPassword(hash), store.endSessions())));
-      } else if (!(yield* store.addPassword(hash))) {
-        return yield* new Domain.SignInRefused({ reason: "SetupLink" });
-      }
-      return yield* start(visitor);
-    }),
-    signIn: Effect.fn("Auth.signIn")(function* ({ password: said, device }, visitor) {
-      const known = yield* password.check(said, visitor);
-      return yield* password.whileItIs(known, start(visitor, device));
-    }),
-    signInHere: Effect.fn("Auth.signInHere")(function* ({ secret }, visitor) {
-      const isRight =
-        isOwnComputer && (yield* redeemOwnSignIn(secret).pipe(Effect.provideContext(services), Effect.orDie));
-      return isRight ? yield* start(visitor) : yield* new Domain.SignInRefused({ reason: "Here" });
-    }),
-    setPassword: Effect.fn("Auth.setPassword")(function* ({ next }) {
-      if (!(yield* store.addPassword(yield* password.hashOf(next)))) {
-        return yield* new Domain.SignInRefused({ reason: "HasPassword" });
-      }
-      return undefined;
-    }),
-    changePassword: Effect.fn("Auth.changePassword")(function* ({ current, next }, session, visitor) {
-      const known = yield* password.check(current, visitor);
-      const hash = yield* password.hashOf(next);
-      yield* Effect.orDie(Effect.provideContext(dropSetupLink(), services));
-      yield* password.whileItIs(known, Effect.andThen(store.setPassword(hash), store.endSessions(session)));
-      yield* look;
-    }),
-
-    sessions: store.sessions,
-    endSession: (id) => revoking(store.endSession(id)),
-    endOtherSessions: (current) => revoking(store.endSessions(current)),
-
-    challenge: passkeys.challenge,
-    passkeys: store.passkeys,
-    addPasskey: passkeys.add,
-    removePasskey: store.removePasskey,
-    signInWithPasskey: Effect.fn("Auth.signInWithPasskey")(function* (answer, origin, visitor) {
-      yield* passkeys.check(answer, origin);
-      return yield* start(visitor);
-    }),
-    prove: Effect.fn("Auth.prove")((proof, origin, visitor) =>
-      proof._tag === "Password"
-        ? Effect.asVoid(password.check(proof.password, visitor))
-        : passkeys.check(proof.answer, origin),
-    ),
-
-    tokens: tokens.list,
-    createToken: tokens.create,
-    changeLimits: tokens.change,
-    removeToken: (id) => revoking(tokens.remove(id)),
+    setUp,
+    signIn,
+    signInHere,
+    setPassword,
+    changePassword,
+    sessions,
+    endSession,
+    endOtherSessions,
+    challenge,
+    passkeys: passkeysInAuth,
+    addPasskey,
+    removePasskey,
+    signInWithPasskey,
+    prove,
+    tokens: tokensInAuth,
+    createToken,
+    changeLimits,
+    removeToken,
   });
 });
 

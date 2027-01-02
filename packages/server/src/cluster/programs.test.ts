@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Exercise the runner boundary. */
 import { expect, it } from "@effect/vitest";
 import {
   RelayBudget,

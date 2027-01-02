@@ -28,7 +28,7 @@ const HALF_DAYS = 14;
 const MOST_THREADS = 50;
 
 /** Where people came up in threads, which `projection.ts` writes down. */
-export const makeAppearedRows = Effect.gen(function* () {
+export const makeAppearedRows = Effect.fn("makeAppearedRows")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { isShown, line, zones } = yield* Threads;
   return {

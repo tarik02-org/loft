@@ -52,9 +52,9 @@ const asMessages = rows(Schema.Struct({ messageId: Schema.String }));
 const encodeMessages = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Reported)));
 
 /** Which messages were handed to a project as reports, and what is known there of what came of them. */
-export const makeReports = Effect.gen(function* () {
+export const makeReports = Effect.fn("makeReports")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("reports", Report);
+  const fitting = (yield* makeFitting())("reports", Report);
   const where = (condition: Statement.Fragment) => sql`
     SELECT r.id::text, r.tie_id::text AS "tieId", r.project_id::text AS "projectId", r.thread_id::text AS "threadId",
       r.title, r.state, r.tries

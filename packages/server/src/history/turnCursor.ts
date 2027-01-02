@@ -50,8 +50,10 @@ interface Place {
  * Follows the turns of a branch as a session tells of them: which one goes on, and who has a hand in it. The thread is
  * locked, so nobody else changes them meanwhile, and each is written once, with `save` at the end.
  */
-export const makeTurnCursors = Effect.map(Effect.all([TurnStore, PluginRegistry]), ([turns, { spendings }]) =>
-  Effect.fnUntraced(function* ({ threadId, projectId, branchId, sessionId }: Place) {
+export const makeTurnCursors = Effect.fn("makeTurnCursors")(function* () {
+  const [turns, { spendings }] = yield* Effect.all([TurnStore, PluginRegistry]);
+
+  return Effect.fnUntraced(function* ({ threadId, projectId, branchId, sessionId }: Place) {
     const capture = yield* TurnCapture;
     const last = yield* turns.last(branchId);
     let cursor: Cursor =
@@ -182,5 +184,5 @@ export const makeTurnCursors = Effect.map(Effect.all([TurnStore, PluginRegistry]
       },
       save,
     };
-  }),
-);
+  });
+});

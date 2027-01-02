@@ -38,30 +38,28 @@ export const makeKnownHosts = Effect.fn("makeKnownHosts")(function* () {
   const { path: dataDir } = yield* DataDirectory;
   const read = (name: string) => Effect.orElseSucceed(fs.readFileString(`${dataDir}/${name}`), () => "");
 
-  return KnownHosts.of({
-    named: Effect.fn("KnownHosts.named")(function* (hostKey) {
-      const known = PUBLIC[yield* fingerprintOf(hostKey).pipe(Effect.provideService(Digest.Digest, digest))];
-      if (known !== undefined) {
-        return known;
+  const named = Effect.fn("KnownHosts.named")(function* (hostKey: Uint8Array) {
+    const known = PUBLIC[yield* fingerprintOf(hostKey).pipe(Effect.provideService(Digest.Digest, digest))];
+    if (known !== undefined) {
+      return known;
+    }
+    const key = Base64.encode(hostKey);
+    // Where an environment is, a person has said, and has seen its key.
+    const aliases = new Set(namesIn(yield* read("known_hosts"), key));
+    for (const { id, target } of yield* catalog.environments) {
+      const isThis =
+        target._tag === "Ssh" &&
+        // One that follows something of a plugin has its key from there.
+        (target.follows === undefined ? aliases.has(`${HOST_KEY_ALIAS}${id}`) : target.hostKey?.split(" ")[1] === key);
+      if (isThis) {
+        const { host, port } = target;
+        return port === undefined || port === 22 ? host : `[${host}]:${port}`;
       }
-      const key = Base64.encode(hostKey);
-      // Where an environment is, a person has said, and has seen its key.
-      const aliases = new Set(namesIn(yield* read("known_hosts"), key));
-      for (const { id, target } of yield* catalog.environments) {
-        const isThis =
-          target._tag === "Ssh" &&
-          // One that follows something of a plugin has its key from there.
-          (target.follows === undefined
-            ? aliases.has(`${HOST_KEY_ALIAS}${id}`)
-            : target.hostKey?.split(" ")[1] === key);
-        if (isThis) {
-          const { host, port } = target;
-          return port === undefined || port === 22 ? host : `[${host}]:${port}`;
-        }
-      }
-      return namesIn(yield* read("git_known_hosts"), key)[0];
-    }),
+    }
+    return namesIn(yield* read("git_known_hosts"), key)[0];
   });
+
+  return KnownHosts.of({ named });
 });
 
 export const KnownHostsLive = Layer.effect(KnownHosts, makeKnownHosts());
