@@ -20,7 +20,8 @@ export type Making =
   | {
       readonly _tag: "Failed";
       readonly why: string;
-      /** A person can have it all the same. */ readonly mayPass: boolean;
+      /** Whether a person can have it all the same. */
+      readonly mayPass: boolean;
     }
   /** It is attached, and may still be on its way, or not get there. */
   | { readonly _tag: "Made"; readonly environment: KnownEnvironment };
@@ -45,6 +46,11 @@ const toldOf = (making: Making): Told => {
           : { says: `Added ${name}`, is: "there" };
     }
   }
+};
+
+/** It comes below the row that was pressed, which may be the last in sight. */
+const bringIntoSight = (button: HTMLElement | null) => {
+  button?.scrollIntoView({ block: "nearest" });
 };
 
 interface NewRowsProps {
@@ -101,10 +107,11 @@ export function NewRows({ templates, makingOf, onMake, onWay, isAlone }: NewRows
             </button>
             {making?._tag === "Failed" && making.mayPass && (
               <Button
+                ref={bringIntoSight}
                 {...STEP}
                 size="xs"
                 variant="outline"
-                className="ms-8 mb-1.5 max-md:ms-9"
+                className="ms-8 mb-1.5 max-md:ms-9 pointer-coarse:h-10"
                 onClick={() => {
                   onMake(template, true);
                 }}

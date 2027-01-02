@@ -19,6 +19,11 @@ export interface LimitsDialogProps extends ServersProps {
 
 const GB = 1024 ** 3;
 
+const OF_SERVER =
+  "Only those that are awake count. Agents wait until there is room. You can go past the number of sandboxes and the default for memory, but not past CPU or memory that you enter.";
+const OF_COMPUTER =
+  "Only those that are awake count, except for the disk. Agents wait until there is room. You can go past the number of sandboxes, but not past the rest.";
+
 const Row = ({ children }: { readonly children: ReactNode }) => (
   <div className="grid grid-cols-3 gap-3">{children}</div>
 );
@@ -82,10 +87,7 @@ export function LimitsDialog({ client, server, onClose }: LimitsDialogProps) {
       }}
     >
       {together !== null && (
-        <FieldGroup
-          label="All sandboxes together"
-          hint={`These count for those that are awake${together.isComputer ? ", but the disk for all" : ""}. Agents wait until there is room. You can still wake one past ${together.isComputer ? "the number of sandboxes" : "what you leave empty here, or past the number of sandboxes"}, but not past the rest.`}
-        >
+        <FieldGroup label="All sandboxes together" hint={together.isComputer ? OF_COMPUTER : OF_SERVER}>
           <div className={cn("grid gap-3", together.isComputer ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
             <Field
               label="Sandboxes"

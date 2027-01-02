@@ -14,7 +14,7 @@ import { Projects } from "../projects/Projects.ts";
 import { AskedBy } from "./AskedBy.ts";
 import { inLine, inTheWay, isFirm, neverFits } from "./awakePlaces.ts";
 import type { Sleeper, Wish } from "./awakePlaces.ts";
-import { costsOf, whyNever, whyNot } from "./limitWords.ts";
+import { costsOf, SLEEPS, whyNever, whyNot } from "./limitWords.ts";
 import { MachineTemplates } from "./MachineTemplates.ts";
 import { nextOf } from "./retention.ts";
 
@@ -76,11 +76,15 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
     return { id, provider, cpus, memoryMb, inside, shares: awakeShares };
   });
 
-  /** In which places each is matters only where one of the wishes has a share. */
+  /**
+   * Also those that are on their way to sleep: they have their memory until they do. In which places each is matters only
+   * where one of the wishes has a share.
+   */
   const awakeFor = Effect.fnUntraced(function* (wishes: ReadonlyArray<Wish>) {
     const there = yield* present;
     const awake = (yield* records.alive).filter(
-      ({ wanted, problem, spec }) => wanted === "hot" && problem === null && there.has(spec.provider),
+      ({ state, wanted, problem, spec }) =>
+        (wanted === "hot" || state === "hot") && problem === null && there.has(spec.provider),
     );
     const hasShares = wishes.some(({ shares }) => shares.length > 0);
     return yield* Effect.forEach(awake, (record): Effect.Effect<Sleeper & { readonly name: string }> => {
@@ -151,10 +155,12 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
     const [first] = over;
     if (first !== undefined && (asker !== undefined || !anyway || over.some(isFirm))) {
       const mayPass = asker === undefined && !over.some(isFirm);
-      return yield* new Rejected({
-        reason: { _tag: "AtLimit", ...(mayPass ? { costs: costsOf(over) } : {}) },
-        detail: whyNot(name, first, { wish, awake }),
-      });
+      const why = whyNot(name, first, { wish, awake });
+      return yield* new Rejected(
+        mayPass
+          ? { reason: { _tag: "AtLimit", costs: costsOf(over) }, detail: why }
+          : { reason: { _tag: "AtLimit" }, detail: `${why}. ${SLEEPS}` },
+      );
     }
     // A person need not wait behind agents.
     if (asker === undefined) {

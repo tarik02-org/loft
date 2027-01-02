@@ -119,6 +119,12 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
     detached,
     machine,
     begins: here(makeMachineTurns()),
+    /** It is saving its memory. */
+    leaves: (id: EnvironmentId) =>
+      Effect.andThen(
+        store.change(id, () => ({ wanted: "cold", leaving: "stopping" })),
+        PubSub.publish(news, ["machines"]),
+      ),
     sleeps: (id: EnvironmentId) =>
       Effect.andThen(
         store.change(id, () => ({ state: "cold", wanted: "cold" })),
@@ -170,6 +176,21 @@ it.effect("gives a free place to who was refused first, and keeps it from others
     yield* comes("first");
     yield* goesBy(120);
     expect(told).toEqual(["first", "second"]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("gives a place only once who had it sleeps, as its memory is taken until then", () =>
+  Effect.gen(function* () {
+    const { told, begins, machine, leaves, sleeps, refused } = yield* place(1);
+    const box = yield* machine("box", "hot");
+    yield* begins;
+    yield* refused("first");
+    yield* leaves(box);
+    yield* goesBy(120);
+    expect(told).toEqual([]);
+    yield* sleeps(box);
+    yield* goesBy(120);
+    expect(told).toEqual(["first"]);
   }).pipe(Effect.scoped),
 );
 

@@ -37,8 +37,11 @@ export function whyNot(server: string, over: Over, { wish, awake }: Counted): st
         return `The sandboxes awake ${where} would have ${gigabytes(over.all)} of memory together, and the limit is ${gigabytes(over.most)}`;
     }
   };
-  return `${are()}: ${listed(counted.map(({ name }) => name))}. One goes to sleep automatically when nothing runs there for a while`;
+  return counted.length === 0 ? are() : `${are()}: ${listed(counted.map(({ name }) => name))}`;
 }
+
+/** For who can do nothing but wait. */
+export const SLEEPS = "One goes to sleep automatically when nothing runs there for a while";
 
 /** Why one can't be there at all. */
 export const whyNever = (server: string, over: ReadonlyArray<Over>): string => {

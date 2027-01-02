@@ -1,6 +1,5 @@
 // @module-tag database
 import type { Line } from "@loft/domain/Permission";
-import * as Layer from "effect/Layer";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
@@ -22,7 +21,6 @@ import {
   MISSING_IMAGE,
   template,
 } from "./support/kits/machinery.ts";
-import { saveSettings } from "./support/saidSettings.ts";
 import { projectIn } from "./support/threads.ts";
 import { EVERYTHING, ofOwn, zoneSays } from "./support/policies.ts";
 
@@ -46,12 +44,7 @@ const asked = Effect.fnUntraced(function* (id: ThreadId) {
   return request ?? (yield* Effect.die(new Error("Nothing was asked")));
 });
 
-layer(
-  LoftThatStops().pipe(
-    Layer.tap((loft) => Effect.provideContext(onServer(saveSettings({ machines: { atOnce: 100 } })), loft)),
-  ),
-  { excludeTestServices: true, timeout: "1 minute" },
-)((it) => {
+layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect(
     "asks where a policy has all equipment asked for, and makes one then, also when the server restarts in between",
     () =>
