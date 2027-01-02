@@ -125,6 +125,7 @@ export const make = Effect.fn("Desktop.make")(
   function* (platform: Platform, version: string, out: string) {
     yield* (yield* FileSystem.FileSystem).makeDirectory(out, { recursive: true });
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    // Not through `pnpm`, which may be a script on Windows that only a shell can start.
     const pack = ChildProcess.make(
       process.execPath,
       [
