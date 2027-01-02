@@ -288,18 +288,28 @@ it.effect("has nothing unread for the person where only another agent was answer
       yield* wakeNow(id);
       yield* takes(id);
       yield* Effect.forEach(words, (text) => says(id, text));
+      // As where two messages have begun a run each.
       yield* rests(id);
-      const { state, unread } = yield* threads.get(id);
-      return { state, unread };
+      yield* rests(id);
+      const { state, unread, result } = yield* threads.get(id);
+      return { state, unread, result };
     });
     const answer = toldTo(asker, "It is");
     const other = yield* here.thread();
     expect(yield* asksAndHears(other, answer)).toEqual({ state: "idle", unread: false });
     // Words for the person in a message of their own count too.
-    expect(yield* asksAndHears(yield* here.thread(), "It needs oil.", answer)).toEqual({ state: "idle", unread: true });
+    expect(yield* asksAndHears(yield* here.thread(), "It needs oil.", answer)).toEqual({
+      state: "idle",
+      unread: true,
+      result: "done",
+    });
 
     yield* threads.enqueue(other, { source: "user", text: "And the ladder?" });
-    expect(yield* asksAndHears(other, "The ladder is away.", answer)).toEqual({ state: "idle", unread: true });
+    expect(yield* asksAndHears(other, "The ladder is away.", answer)).toEqual({
+      state: "idle",
+      unread: true,
+      result: "done",
+    });
   }),
 );
 

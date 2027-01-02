@@ -116,7 +116,9 @@ export const makeResting = Effect.gen(function* () {
     woken: ProjectId | undefined,
     result?: Thread.Thread["result"],
   ) {
-    if (woken !== undefined && state === "idle" && (yield* hasNothingToTell(id))) {
+    // Two runs may end with one turn: what the first ended quietly the second one does not tell either.
+    const mayEndQuietly = woken !== undefined || (yield* ask(store.meta(id)))?.state === "idle";
+    if (mayEndQuietly && state === "idle" && (yield* hasNothingToTell(id))) {
       return yield* ask(store.endQuietly(id));
     }
     yield* ask(store.setState(id, state, result));
