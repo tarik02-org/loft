@@ -209,6 +209,8 @@ export type Row =
       readonly final: boolean;
       /** The turn goes on after that answer, as somebody wrote meanwhile. */
       readonly isWithin: boolean;
+      /** The agent went straight on after it: what can be done with it takes no room of its own. */
+      readonly isBetween?: boolean;
       /** What the turn took that it ends, where that is to be seen. */
       readonly spent: Pick<Thread.Turn, "first" | "usage" | "isShared"> | undefined;
       /** Set where the line of the turn is hidden. */
