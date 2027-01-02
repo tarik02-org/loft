@@ -155,6 +155,10 @@ export const makeBot = Effect.fn("makeBot")(function* (bot: StoredBot) {
       const said = rawOf(raw);
       return Effect.succeed(said === undefined ? text : readText(said, self, placeOf(thread)?.rootId !== undefined));
     },
+    spokenIn: ({ raw }) => {
+      const voice = rawOf(raw)?.voice;
+      return voice === undefined ? [] : [voice.file_id];
+    },
     forwarded: ({ raw }) => {
       const said = rawOf(raw);
       return Effect.succeed(said === undefined ? undefined : forwardedIn(said, self));

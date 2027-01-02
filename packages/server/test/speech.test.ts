@@ -2,6 +2,7 @@
 import type { AttachmentId } from "@loft/domain/Attachment";
 import { ModelId } from "@loft/domain/Model";
 import { NOTHING } from "@loft/domain/Settings";
+import { LARGEST_RECORDING } from "@loft/domain/speech";
 import { SpeechRpcs } from "@loft/domain/SpeechRpcs";
 import type { SpeechPlace } from "@loft/domain/SpeechRpcs";
 import type * as Thread from "@loft/domain/Thread";
@@ -16,6 +17,7 @@ import { expect, layer } from "@effect/vitest";
 
 import { Catalog } from "../src/catalog/Catalog.ts";
 import { Attachments } from "../src/files/Attachments.ts";
+import { makePluginSpeech } from "../src/plugins/speech.ts";
 import { Providers } from "../src/providers/Providers.ts";
 import { speechRpcs } from "../src/speech/rpcs.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -105,6 +107,30 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* Effect.addFinalizer(() => Effect.orDie(catalog.removePreset(preset.id)));
       expect((yield* speak({ _tag: "Zone", zoneId })).written).toMatchObject({ success: { text: SAID } });
       expect(apis.asked[0]?.body["prompt"]).toBe("numbers as digits");
+    }),
+  );
+
+  it.effect("writes down for a plugin too, with what a thread that is to begin would use", () =>
+    Effect.gen(function* () {
+      const { apis, name, model } = yield* gateway("gpt-6.3-astra");
+      yield* (yield* Providers).saveModels(name, [
+        { id: "gpt-6.3-astra", own: { takes: ["text", "audio"], makes: ["text"] } },
+      ]);
+      const { projectId } = yield* thread();
+      const { write } = yield* makePluginSpeech();
+      const spoken = (size: number) => ({
+        recording: { mimeType: "audio/ogg", bytes: new Uint8Array(size) } as const,
+        at: { _tag: "Project", projectId } as const,
+      });
+      expect(yield* Effect.flip(write(spoken(LARGEST_RECORDING + 1)))).toMatchObject({ reason: "Failed" });
+      yield* saveSettings({ model: model("gpt-6.3-astra"), speechModel: NOTHING });
+      expect(yield* Effect.flip(write(spoken(3)))).toMatchObject({ reason: "NoModel" });
+      expect(apis.asked).toEqual([]);
+      yield* saveSettings({ model: model("gpt-6.3-astra") });
+      expect(yield* write(spoken(3))).toMatch(/./);
+      const { id: zoneId } = yield* zone;
+      expect(yield* write({ ...spoken(3), at: { _tag: "Zone", zoneId } })).toMatch(/./);
+      expect(apis.asked).toHaveLength(2);
     }),
   );
 
