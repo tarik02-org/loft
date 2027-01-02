@@ -59,6 +59,8 @@ it.live("makes an archive of each binary, with a program in it, and has the bund
       ["LICENSE", "By Loft"],
       ["THIRD_PARTY_NOTICES.md", "By others"],
     ]);
+    yield* Binaries.takeWindowsBinary(out, `${folder}/taken`);
+    expect(yield* fs.readFileString(`${folder}/taken/binaries/loft-win-x64.exe`)).toBe("for Windows");
   }).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer))),
 );
 

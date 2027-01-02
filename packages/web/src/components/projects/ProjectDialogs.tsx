@@ -3,6 +3,7 @@ import { useEquip, useUpdateProject } from "@loft/client/queries/projects";
 import { useUpdateThread } from "@loft/client/queries/threads";
 import { untrustedIn } from "@loft/domain/Environment";
 import type { EnvironmentId } from "@loft/domain/Environment";
+import type { Thing } from "@loft/domain/Permission";
 import type { PluginId } from "@loft/domain/Plugin";
 import type * as Project from "@loft/domain/Project";
 import type { SplitPreview } from "@loft/domain/SplitPreview";
@@ -23,6 +24,7 @@ import {
   MakeProjectDialog,
   MoveDialog,
   NewEnvironmentDialog,
+  NewRuleDialog,
   RemoveProjectDialog,
   SnoozeDialog,
   SubscriptionsDialog,
@@ -57,6 +59,7 @@ export type Asked =
   | { readonly kind: "events"; readonly threadId: Thread.ThreadId }
   | { readonly kind: "trust"; readonly name: string }
   | { readonly kind: "environment"; readonly project: Project.Project; readonly way: NewWay }
+  | { readonly kind: "rule"; readonly project: Project.Project; readonly things: ReadonlyArray<Thing> }
   | { readonly kind: "folder"; readonly project: Project.Project; readonly environmentId?: EnvironmentId };
 
 const AskContext = createContext<((asked: Asked) => void) | undefined>(undefined);
@@ -125,6 +128,8 @@ function dialogOf(asked: Asked, onClose: () => void): ReactElement {
       return <TrustNamed name={asked.name} onClose={onClose} />;
     case "environment":
       return <NewEnvironment project={asked.project} way={asked.way} onClose={onClose} />;
+    case "rule":
+      return <NewRuleDialog project={asked.project} things={asked.things} onClose={onClose} />;
     case "folder":
       return <FolderDialog project={asked.project} environmentId={asked.environmentId} onClose={onClose} />;
   }

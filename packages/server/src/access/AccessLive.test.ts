@@ -50,6 +50,7 @@ const answering = (
     Layer.mock(Catalog, { toolWords: Effect.succeed([]) }),
     Layer.mock(Ceilings, {
       of: () => Effect.succeed(programs === undefined ? undefined : ({ programs } as never)),
+      isForOthers: () => Effect.succeed(programs !== undefined),
       levels: () => (level === undefined ? Effect.die(new Error("There is no such level")) : Effect.succeed([level])),
     }),
     Layer.mock(Changes, { server: "this one", topics: Stream.never }),

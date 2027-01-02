@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import { Requests } from "../src/access/Requests.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
+import { Projects } from "../src/projects/Projects.ts";
 import { Ceilings } from "../src/threads/Ceilings.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
@@ -23,6 +24,7 @@ import { BOIL, kettlePlugin } from "./support/kits/kettle.ts";
 import { reaching, tellAs, write } from "./support/kits/outsideAccess.ts";
 import { approved } from "./support/longer.ts";
 import { call, resultOf } from "./support/plain.ts";
+import { ofOwn, projectSays } from "./support/policies.ts";
 import { childrenOf, itemsOf, linkTo, startedBy } from "./support/threads.ts";
 
 // What becomes of the level that a person has chosen for a thread by hand, as the agents of others write there. Which
@@ -97,6 +99,72 @@ layer(LoftTest({ plugins: [judge, kettlePlugin] }), { excludeTestServices: true,
       const request = yield* Effect.fromNullishOr((yield* askedBy(from.id))[0]);
       yield* (yield* Requests).answer(request.id, yield* approved(request));
       expect(resultOf(yield* settled(from.id, position))?.isError).toBe(false);
+    }),
+  );
+
+  it.effect("reports to the thread that started it unasked, and asks for anything beyond a message", () =>
+    Effect.gen(function* () {
+      const to = yield* thread();
+      yield* choose(to.id, "full", "person");
+      yield* say(to.id, call("start_project", { name: "Pier", task: "hello", level: "Standard", wait: false }));
+      const from = yield* Effect.fromNullishOr((yield* startedBy(to.id))[0]);
+      yield* quiet(from.id, 0);
+      for (const more of [{}, { wake: false }]) {
+        expect(yield* tells(from.id, to.id, "News on Wine", more)).toMatchObject({ isError: false });
+      }
+      expect(yield* (yield* Requests).ofThread(from.id)).toEqual([]);
+      const told = (yield* itemsOf(to.id)).flatMap(({ content }) => (content._tag === "User" ? [content] : []));
+      expect(told).toContainEqual(
+        expect.objectContaining({ text: "News on Wine", by: expect.objectContaining({ threadId: from.id }) }),
+      );
+      yield* quiet(to.id, 0);
+      expect(yield* levelsOver(to.id)).toEqual(["Full access"]);
+
+      yield* start(from.id, call("tell_thread", { thread: linkTo(to.id), continue: true }));
+      const [onward] = yield* askedBy(from.id);
+      expect(onward?.ask).toMatchObject({ action: { kind: "thread.escalate" } });
+      yield* answer(onward, "Declined");
+      yield* quiet(from.id, 0);
+
+      const beside = yield* thread([], to.projectId);
+      yield* choose(beside.id, "full", "person");
+      yield* start(from.id, telling(beside.id, "News on Wine"));
+      const [sideways] = yield* askedBy(from.id);
+      expect(sideways?.ask).toMatchObject({ action: { kind: "thread.escalate" } });
+      yield* answer(sideways, "Declined");
+      yield* quiet(from.id, 0);
+
+      yield* projectSays(from.projectId, ofOwn("thread.escalate", "never"));
+      expect(yield* tells(from.id, to.id, "News on Wine")).toMatchObject({ isError: true });
+    }),
+  );
+
+  it.effect("reports to the thread that started it after that has moved out of the family", () =>
+    Effect.gen(function* () {
+      const to = yield* thread();
+      yield* choose(to.id, "full", "person");
+      yield* say(to.id, call("start_project", { name: "Pier", task: "hello", level: "Standard", wait: false }));
+      const from = yield* Effect.fromNullishOr((yield* startedBy(to.id))[0]);
+      yield* quiet(from.id, 0);
+      yield* (yield* Projects).move(from.projectId, null);
+      expect(yield* tells(from.id, to.id, "News on Wine")).toMatchObject({ isError: false });
+    }),
+  );
+
+  it.effect("keeps the limit of somebody outside on what is reported to the thread that started it", () =>
+    Effect.gen(function* () {
+      const to = yield* thread();
+      yield* choose(to.id, "full", "person");
+      yield* say(to.id, call("start_thread", { title: "Pier", task: "hello", level: "Standard", wait: false }));
+      const from = yield* Effect.fromNullishOr((yield* startedBy(to.id))[0]);
+      yield* quiet(from.id, 0);
+      const who = yield* reaching([from, to], "full");
+      const position = yield* lastOf(to.id);
+      yield* write(who, from.id, telling(to.id, RISKY));
+      const request = yield* askedAfter(to.id, position);
+      expect(request.programs).toEqual([who.name]);
+      expect(yield* levelsOver(to.id)).toEqual(["Full access", "Standard"]);
+      yield* answer(request, "Declined");
     }),
   );
 
