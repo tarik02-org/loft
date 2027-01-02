@@ -161,6 +161,8 @@ export type EngineEvent =
       readonly limit?: Thread.Limit;
       /** Set where the provider cannot now, whatever it is asked: also with a limit. */
       readonly isUnable?: true;
+      /** The server ended while the model answered, and the engine does not ask again: Loft may have it go on. */
+      readonly isCutOff?: true;
       readonly used?: Used;
     };
 

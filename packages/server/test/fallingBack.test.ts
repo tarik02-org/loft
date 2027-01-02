@@ -228,6 +228,17 @@ it.effect("skips a cooling backup and a forbidden profile without spending switc
   }),
 );
 
+it.effect("has the agent go on where its server ended, unless a person has stopped it", () =>
+  Effect.gen(function* () {
+    const { failed, thread } = yield* begun;
+    const ended = { _tag: "Failure", text: "The server stopped while the model answered." } as const;
+    expect(yield* failed(ended)).toBe(false);
+    expect(yield* failed({ ...ended, goesOn: true })).toBe(true);
+    expect(thread.sent).toEqual([{ _tag: "Restart", calls: [], said: [] }]);
+    expect(thread.notes).toEqual([]);
+  }),
+);
+
 it.effect("does not retry a transient failure before the provider allows it", () =>
   Effect.gen(function* () {
     const { failed, health, threadNow } = yield* begun;

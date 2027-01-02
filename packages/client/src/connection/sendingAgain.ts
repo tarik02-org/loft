@@ -1,4 +1,6 @@
+import { isDatabaseAway } from "@loft/domain/databaseAway";
 import type { SentAgain } from "@loft/domain/sentAgain";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -10,16 +12,23 @@ import type { FromServerEncoded, RequestEncoded, ResponseExitEncoded } from "eff
 const PATIENCE = Duration.seconds(30);
 /** Between two tries to send over a connection that is just closing. */
 const PAUSE = Duration.millis(100);
+/** Between two tries where the server is there, and its database is not. */
+const REST = Duration.seconds(1);
 
 /** What was asked and has no answer yet. */
 interface Asked {
   readonly clientId: number;
   readonly request: RequestEncoded;
   readonly kind: SentAgain;
-  /** It waits for a connection, is just handed to the next one, or was sent over the one that there is. */
-  where: "waiting" | "handed" | "sent";
-  /** Over how many connections it was sent. */
+  /**
+   * It waits for a connection, is just handed to the next one, or was sent over the one that there is. One that rests is
+   * sent in a moment, as the server does not reach its database, or behind one of which that is so.
+   */
+  where: "waiting" | "handed" | "sent" | "resting";
+  /** How often it was sent. */
   times: number;
+  /** When the server first said so of its database, in milliseconds since the epoch. */
+  awaySince?: number;
 }
 
 interface Client {
@@ -36,6 +45,11 @@ const named = (request: RequestEncoded): RequestEncoded =>
   isObject(request.payload) && request.payload["newId"] === undefined
     ? { ...request, payload: { ...request.payload, newId: crypto.randomUUID() } }
     : request;
+
+const isAway = ({ exit }: ResponseExitEncoded) =>
+  exit._tag === "Failure" && exit.cause.some((reason) => reason._tag === "Die" && isDatabaseAway(reason.defect));
+/** What only asks can be asked again by whoever needs it, and is not to hold up what changes something. */
+const isChange = ({ kind }: Asked) => kind !== "read";
 
 const isNotFound = ({ exit }: ResponseExitEncoded) =>
   exit._tag === "Failure" &&
@@ -117,6 +131,30 @@ export const sendingAgain = Effect.fnUntraced(function* (
     Effect.forkScoped,
   );
 
+  const scope = yield* Effect.scope;
+  /** Has it sent again in a moment, unless it has waited for too long already. */
+  const restAWhile = Effect.fnUntraced(function* (one: Asked) {
+    const now = yield* Clock.currentTimeMillis;
+    one.awaySince ??= now;
+    if (now - one.awaySince >= Duration.toMillis(PATIENCE)) {
+      return false;
+    }
+    one.where = "resting";
+    yield* Effect.sync(() => {
+      // All in their order, with what came behind this one.
+      for (const resting of [...asked.values()].filter(({ where }) => where === "resting")) {
+        resting.where = "waiting";
+      }
+    }).pipe(
+      Effect.andThen(sendWaiting),
+      // Its connection is gone since, which sends it over the next one.
+      Effect.catchTag("RpcClientError", (error) => Queue.offer(losses, error)),
+      Effect.delay(REST),
+      Effect.forkIn(scope),
+    );
+    return true;
+  });
+
   const hearing = (clientId: number, take: Client["hear"]) =>
     Effect.fnUntraced(function* (message: FromServerEncoded) {
       const { once } = clientOf(clientId);
@@ -152,6 +190,9 @@ export const sendingAgain = Effect.fnUntraced(function* (
       once.delete(message.requestId);
       const key = keyOf(clientId, message.requestId);
       const one = asked.get(key);
+      if (one !== undefined && isChange(one) && isAway(message) && (yield* restAWhile(one))) {
+        return undefined;
+      }
       asked.delete(key);
       const isDone = one?.kind === "gone" && one.times > 1 && isNotFound(message);
       return yield* take(isDone ? { ...message, exit: { _tag: "Success", value: null } } : message);
@@ -167,7 +208,8 @@ export const sendingAgain = Effect.fnUntraced(function* (
       const { once } = clientOf(clientId);
       if (message._tag === "Interrupt") {
         const key = keyOf(clientId, message.requestId);
-        const wasWaiting = asked.get(key)?.where === "waiting";
+        const where = asked.get(key)?.where;
+        const wasWaiting = where === "waiting" || where === "resting";
         asked.delete(key);
         once.delete(message.requestId);
         return wasWaiting ? Effect.void : protocol.send(clientId, message, transferables);
@@ -184,8 +226,14 @@ export const sendingAgain = Effect.fnUntraced(function* (
       }
       const request = kind === "once" ? named(message) : message;
       // Behind what waits already.
-      const isBehind = [...asked.values()].some(({ where }) => where !== "sent");
-      const one: Asked = { clientId, request, kind, where: isBehind ? "waiting" : "sent", times: isBehind ? 0 : 1 };
+      const others = [...asked.values()].map(({ where }) => where);
+      const where = others.some((one) => one === "waiting" || one === "handed")
+        ? "waiting"
+        : others.includes("resting") && kind !== "read"
+          ? "resting"
+          : "sent";
+      const isBehind = where !== "sent";
+      const one: Asked = { clientId, request, kind, where, times: isBehind ? 0 : 1 };
       asked.set(keyOf(clientId, message.id), one);
       return isBehind
         ? Effect.void

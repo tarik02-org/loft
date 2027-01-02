@@ -206,7 +206,7 @@ export function shownTurn(
         }
         note(
           content.after === undefined
-            ? "Loft restarted and asked the agent to continue"
+            ? "Loft's server stopped, and Loft asked the agent to continue"
             : content.after === "transient"
               ? "Loft tried the same model again"
               : "You asked the agent to continue",
@@ -225,6 +225,9 @@ export function shownTurn(
         note([plainHandover(content), ...cameTo(content)].join(" · "));
         break;
       case "Failure":
+        if (content.goesOn) {
+          break;
+        }
         entries.push({
           _tag: "Error",
           id: RowId.part(id, "error"),

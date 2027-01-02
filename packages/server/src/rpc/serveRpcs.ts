@@ -1,3 +1,5 @@
+import { isUnreachable } from "@loft/database/statements";
+import { DATABASE_AWAY, isDatabaseAway } from "@loft/domain/databaseAway";
 import type { PluginId } from "@loft/domain/Plugin";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -39,7 +41,16 @@ const inTurn = <A, E, R>(answer: Effect.Effect<A, E, R>) =>
 export const NOT_ALLOWED = "This access may not do that";
 const isNotAllowed = (defect: unknown) => Predicate.hasProperty(defect, "message") && defect.message === NOT_ALLOWED;
 
+/** The request may be done or not. It is told apart, as the app sends it again then: `sendingAgain.ts`. */
+class Away extends Schema.TaggedError<Away>()(DATABASE_AWAY.name, { cause: Schema.Defect() }) {
+  override readonly message = DATABASE_AWAY.message;
+}
+const sayingAway = <A, E, R>(answer: Effect.Effect<A, E, R>) =>
+  Effect.catchDefect(answer, (defect) => Effect.die(isUnreachable(defect) ? new Away({ cause: defect }) : defect));
+
 const BROKEN = { name: "Error", message: "Something went wrong in the server. Its log says what." };
+
+const told = (defect: unknown) => (isDatabaseAway(defect) ? DATABASE_AWAY : isNotAllowed(defect) ? defect : BROKEN);
 
 /**
  * Hides what broke here, which is in the log already. What is wrong with a request itself is told, as its sender has
@@ -53,7 +64,7 @@ const withoutInternals = (response: FromServerEncoded, isRefusal: boolean): From
     return response;
   }
   const cause = response.exit.cause.map((reason) =>
-    reason._tag === "Die" && !isNotAllowed(reason.defect) ? { ...reason, defect: BROKEN } : reason,
+    reason._tag === "Die" ? { ...reason, defect: told(reason.defect) } : reason,
   );
   return { ...response, exit: { ...response.exit, cause } };
 };
@@ -138,7 +149,7 @@ const serverOf = <Rpcs extends Rpc.Any>(group: RpcGroup.RpcGroup<Rpcs>, of?: OfP
           turns === undefined || isStream(tag)
             ? answer
             : turns.withPermit(of === undefined ? answer : of.counted(answer)),
-        ).pipe(named(tag, payload)),
+        ).pipe(sayingAway, named(tag, payload)),
     }).pipe(
       Effect.provideService(RpcServer.Protocol, {
         ...protocol,
