@@ -1,5 +1,3 @@
-import * as Excerpt from "@loft/utils/Excerpt";
-import * as TerminalText from "@loft/utils/TerminalText";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -8,10 +6,13 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import type { LogWanted } from "./api/ClusterApi.ts";
+import { maybe } from "./api/maybe.ts";
 import { refusal } from "./api/refusal.ts";
 import type { Reached } from "./Clusters.ts";
 import { refOfObject } from "./object.ts";
 import type { KubeObject, Ref } from "./object.ts";
+import { makePrinted } from "./printed.ts";
+import type { Printed } from "./printed.ts";
 
 /** Pods of one workload, in one answer. */
 const MOST_PODS = 5;
@@ -21,12 +22,8 @@ const MOST_SIGNS = 48_000;
 const MOST_BYTES = 8 * 1024 * 1024;
 const PATIENCE = Duration.seconds(30);
 
-const PodSpec = Schema.Struct({
-  spec: Schema.Struct({
-    containers: Schema.Array(Schema.Struct({ name: Schema.String })),
-    initContainers: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.Struct({ name: Schema.String })))),
-  }),
-});
+const Containers = Schema.Array(Schema.Struct({ name: Schema.String }));
+const PodSpec = Schema.Struct({ spec: Schema.Struct({ containers: Containers, initContainers: maybe(Containers) }) });
 const podSpecOf = Schema.decodeUnknownOption(PodSpec);
 
 /** The container that is meant where none is named: the one that the pod says, or the first. */
@@ -68,18 +65,20 @@ interface Wanted extends Omit<LogWanted, "container" | "follow" | "limitBytes"> 
 interface Reading {
   readonly ref: Ref;
   readonly container: string;
-  readonly text: string;
-  /** Of all that was read. */
-  readonly length: number;
+  readonly printed: Printed;
+  /** Why there is nothing, or no more. */
   readonly problem: string | undefined;
 }
-const shownLog = ({ ref, container, text, length, problem }: Reading) => ({
-  pod: ref.name,
-  container,
-  text: text.trimEnd(),
-  ...(length > text.length ? { isCut: true as const } : {}),
-  ...(problem === undefined ? {} : { problem }),
-});
+const partOf = ({ ref, container, printed, problem }: Reading): LogPart => {
+  const { text, length } = printed.read();
+  return {
+    pod: ref.name,
+    container,
+    text: text.trimEnd(),
+    ...(length > text.length ? { isCut: true } : {}),
+    ...(problem === undefined ? {} : { problem }),
+  };
+};
 
 /** What the pods have printed, the end of it. */
 export const readLogs = Effect.fn("readLogs")(function* (
@@ -89,51 +88,34 @@ export const readLogs = Effect.fn("readLogs")(function* (
   print: (text: string) => void,
 ) {
   const shown = yield* Effect.forEach(pods.slice(0, MOST_PODS), (pod) =>
-    Effect.map(containerOf(pod, wanted), ({ container, others }) => ({
-      ref: refOfObject(pod),
-      container,
-      others: wanted === undefined ? others : [],
-      lines: TerminalText.make(),
-      text: "",
-      length: 0,
-      problem: undefined as string | undefined,
-    })),
+    Effect.map(containerOf(pod, wanted), (found) => ({ ref: refOfObject(pod), ...found })),
   );
   const room = Math.floor(MOST_SIGNS / Math.max(1, shown.length));
   const found = yield* Deferred.make<string>();
-
-  const take = (one: (typeof shown)[number], more: string) => {
-    one.text = Excerpt.clipEnd(one.text + more, room);
-    one.length += more.length;
-    if (until === undefined) {
-      return Effect.void;
-    }
-    print(more);
-    const line = more.split("\n").find((each) => each.includes(until.words));
+  const lookIn = (lines: string) => {
+    const line = until && lines.split("\n").find((each) => each.includes(until.words));
     return line === undefined ? Effect.void : Deferred.succeed(found, line);
   };
-  const reading = Effect.forEach(
-    shown,
-    (one) =>
-      api
-        .log(one.ref, { ...asked, container: one.container, limitBytes: MOST_BYTES, follow: until !== undefined })
-        .pipe(
-          Stream.runForEach((bytes) => take(one, one.lines.push(bytes))),
-          // One that has not begun has none, and the others may say enough.
-          Effect.catchTag("ClusterRefusal", ({ detail }) =>
-            Effect.sync(() => {
-              one.problem = detail;
-            }),
-          ),
-        ),
-    { concurrency: MOST_PODS, discard: true },
-  );
-  yield* until === undefined
-    ? Effect.timeoutOption(reading, PATIENCE)
-    : reading.pipe(Effect.raceFirst(Deferred.await(found)), Effect.timeoutOption(until.most));
-  yield* Effect.forEach(shown, (one) => take(one, one.lines.end()), { discard: true });
 
-  const others = new Set(shown.flatMap((one) => one.others));
+  const logs = yield* Effect.forEach(
+    shown,
+    Effect.fnUntraced(function* ({ ref, container }) {
+      const printed = makePrinted(room, until === undefined ? undefined : print);
+      const options = { ...asked, container, limitBytes: MOST_BYTES, follow: until !== undefined };
+      const problem = yield* Stream.runForEach(api.log(ref, options), (bytes) => lookIn(printed.push(bytes))).pipe(
+        Effect.as(undefined),
+        // One that has not begun has none, and the others may say enough.
+        Effect.catchTag("ClusterRefusal", ({ detail }) => Effect.succeed(detail)),
+        Effect.raceFirst(Effect.as(Deferred.await(found), undefined)),
+        Effect.timeoutOrElse({ duration: until?.most ?? PATIENCE, orElse: () => Effect.undefined }),
+      );
+      yield* lookIn(printed.end());
+      return partOf({ ref, container, printed, problem });
+    }),
+    { concurrency: MOST_PODS },
+  );
+
+  const others = new Set(wanted === undefined ? shown.flatMap((one) => one.others) : []);
   const notes = [
     ...(pods.length > shown.length
       ? [`${pods.length - shown.length} more pods were left out. Name one to read it.`]
@@ -141,7 +123,7 @@ export const readLogs = Effect.fn("readLogs")(function* (
     ...(others.size === 0 ? [] : [`Other containers: ${[...others].join(", ")}`]),
   ];
   return {
-    logs: shown.map(shownLog),
+    logs,
     ...(until === undefined ? {} : { found: (yield* Deferred.isDone(found)) ? yield* Deferred.await(found) : null }),
     ...(notes.length === 0 ? {} : { notes }),
   } satisfies Logs;

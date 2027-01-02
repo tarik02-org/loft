@@ -36,7 +36,7 @@ export const hostOf = (address: string): HostPort => {
  * Connects to the API of a cluster, for as long as the scope is open. Whichever way it goes, TLS is between Loft and the
  * cluster, and checked here.
  */
-export const makeConnecting = Effect.fnUntraced(function* (
+export const makeConnecting = Effect.fn("makeConnecting")(function* (
   { address, ca, serverName }: Pick<Cluster, "address" | "ca" | "serverName">,
   way: Way,
 ) {

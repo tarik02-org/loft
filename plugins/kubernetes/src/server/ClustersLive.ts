@@ -9,9 +9,8 @@ import { Keychain } from "@loft/plugin/server/Keychain";
 import { makeLiveness } from "@loft/plugin/server/Liveness";
 import { HostClosed } from "@loft/plugin/server/PortConnection";
 import { TurnedOff } from "@loft/plugin/server/TurnedOff";
-import { WaysOut } from "@loft/plugin/server/WaysOut";
+import { WaysOut, waysThere } from "@loft/plugin/server/WaysOut";
 import { STATUSES } from "@loft/plugin/statuses";
-import * as JsonText from "@loft/utils/JsonText";
 import * as Listed from "@loft/utils/Listed";
 import * as Cache from "effect/Cache";
 import * as Duration from "effect/Duration";
@@ -29,7 +28,6 @@ import type { Way } from "./api/connecting.ts";
 import { refusal } from "./api/refusal.ts";
 import type { ClusterRefusal } from "./api/refusal.ts";
 import { Clusters } from "./Clusters.ts";
-import type { Reached } from "./Clusters.ts";
 import { ClusterStore } from "./ClusterStore.ts";
 import { clustersIn } from "./kubeconfig.ts";
 import { lackingSaid, rightsAt } from "./rights.ts";
@@ -42,20 +40,28 @@ const KNOWN = Duration.minutes(1);
 
 const problem = (detail: string) => new ClusterProblem({ detail });
 
-type Asked = Omit<Cluster, "about" | "zones">;
-/** By all that makes one connection another than the next: who changes a cluster gets the new one at once. */
-const keyOf = ({ address, ca, serverName, way }: Asked): string => JsonText.of([address, ca, serverName, way]);
+/** All that makes one connection another than the next: who changes a cluster gets the new one at once. */
+type Endpoint = Pick<Cluster, "address" | "ca" | "serverName" | "way">;
+const endpointOf = ({ address, ca, serverName, way }: Endpoint): Endpoint => ({ address, ca, serverName, way });
+/** Whom one asks there, and as whom. */
+type Asked = Endpoint & Pick<Cluster, "id" | "credential">;
+const askedOf = ({ id, credential, ...cluster }: Asked): Asked => ({ ...endpointOf(cluster), id, credential });
 
+const broken = (says: string, why: string, needsPerson: boolean): ConnectionState => ({
+  _tag: "Broken",
+  says,
+  why: `${why.charAt(0).toUpperCase()}${why.slice(1)}`,
+  needsPerson,
+});
 /** What is wrong with the cluster itself, and not with what was asked. */
 const troubleIn = ({ reason, detail }: ClusterRefusal): ConnectionState | undefined => {
-  const why = `${detail.charAt(0).toUpperCase()}${detail.slice(1)}`;
   switch (reason._tag) {
     case "Unreachable":
-      return { _tag: "Broken", says: "Can't be reached", why, needsPerson: false };
+      return broken("Can't be reached", detail, false);
     case "Certificate":
-      return { _tag: "Broken", says: "Certificate not trusted", why, needsPerson: true };
+      return broken("Certificate not trusted", detail, true);
     case "SignIn":
-      return { _tag: "Broken", says: "Token refused", why, needsPerson: true };
+      return broken("Token refused", detail, true);
     case "Forbidden":
     case "Missing":
     case "Conflict":
@@ -83,39 +89,24 @@ export const makeClusters = Effect.fn("makeClusters")(function* () {
 
   const list = ask(store.all);
 
-  const waysThere = Effect.gen(function* () {
-    const all = yield* Effect.forEach(yield* waysOut.all, ({ by, thing }) =>
-      Effect.map(thing.list, (some) =>
-        some.map(({ row, name, zones, whyNot }) => ({
-          way: { id: WayId.make(`${by}/${row}`), name, zones, whyNot } satisfies ClusterWay,
-          connect: (to: Parameters<Way>[0]) => thing.connect(row, to),
-        })),
-      ),
-    );
-    return all.flat();
-  });
+  const ways = Effect.map(waysThere(waysOut), (all) =>
+    all.map(({ id, name, zones, whyNot }): ClusterWay => ({ id: WayId.make(id), name, zones, whyNot })),
+  );
   /** It is looked up for each connection, as the plugin that has it comes and goes. */
   const through =
     (id: WayId): Way =>
     (to) =>
       Effect.gen(function* () {
-        const found = (yield* waysThere).find(({ way }) => way.id === id);
-        return yield* found === undefined
+        const way = (yield* waysThere(waysOut)).find((one) => one.id === id);
+        return yield* way === undefined
           ? new HostClosed({ detail: "what it connects through no longer exists, or its plugin is off" })
-          : Effect.catchTag(found.connect(to), "HostClosed", ({ detail }) =>
-              Effect.fail(new HostClosed({ detail: `through ${found.way.name}: ${detail}` })),
+          : Effect.catchTag(way.connect(to), "HostClosed", ({ detail }) =>
+              Effect.fail(new HostClosed({ detail: `through ${way.name}: ${detail}` })),
             );
       });
 
-  /** What the keys stand for, as `RcMap` goes by those alone. */
-  const asked = new Map<string, Asked>();
   const connections = yield* RcMap.make({
-    lookup: (key: string) => {
-      const cluster = asked.get(key);
-      return cluster === undefined
-        ? Effect.die(new Error("Nobody has asked for this connection"))
-        : makeConnecting(cluster, cluster.way === null ? directly : through(cluster.way));
-    },
+    lookup: (to: Endpoint) => makeConnecting(to, to.way === null ? directly : through(to.way)),
     idleTimeToLive: KEPT,
   });
 
@@ -132,30 +123,28 @@ export const makeClusters = Effect.fn("makeClusters")(function* () {
       return troubles.delete(id) || !liveness.isUp(id) ? liveness.up(id) : Effect.void;
     });
 
-  const apiOf = (cluster: Asked, threadId?: ThreadId) => {
-    const key = keyOf(cluster);
-    asked.set(key, cluster);
-    return makeClusterApi({
+  const apiOf = (cluster: Asked, threadId?: ThreadId) =>
+    makeClusterApi({
       address: cluster.address,
-      connecting: RcMap.get(connections, key),
+      connecting: RcMap.get(connections, endpointOf(cluster)),
       token: keychain.read(cluster.credential, threadId).pipe(
         Effect.map(({ token }) => token),
         Effect.catchTag("CredentialMissing", ({ detail }) => Effect.fail(refusal("SignIn", detail))),
       ),
       heard: (error) => heard(cluster.id, error),
     });
-  };
   const kinds = yield* Cache.make({
     capacity: 50,
     timeToLive: KNOWN,
-    lookup: (key: string) => {
-      const cluster = asked.get(key);
-      return cluster === undefined ? Effect.succeed([]) : apiOf(cluster).kinds;
-    },
+    lookup: (cluster: Asked) => apiOf(cluster).kinds,
   });
 
-  const reachedAs = (cluster: Cluster, threadId?: ThreadId): Reached => {
-    const key = keyOf(cluster);
+  const reach = Effect.fn("Clusters.reach")(function* (id: ClusterId, threadId?: ThreadId) {
+    const cluster = (yield* list).find((one) => one.id === id);
+    if (cluster === undefined || (yield* turnedOff.has(id))) {
+      return undefined;
+    }
+    const key = askedOf(cluster);
     const known = Cache.get(kinds, key);
     return {
       cluster,
@@ -163,10 +152,6 @@ export const makeClusters = Effect.fn("makeClusters")(function* () {
       kinds: known,
       freshKinds: Effect.andThen(Cache.invalidate(kinds, key), known),
     };
-  };
-  const reach = Effect.fn("Clusters.reach")(function* (id: ClusterId, threadId?: ThreadId) {
-    const cluster = (yield* list).find((one) => one.id === id);
-    return cluster === undefined || (yield* turnedOff.has(id)) ? undefined : reachedAs(cluster, threadId);
   });
 
   /** The form offers only what fits. Somebody else may have changed it meanwhile. */
@@ -189,7 +174,7 @@ export const makeClusters = Effect.fn("makeClusters")(function* () {
       return yield* problem(`${credential} isn't in all zones of ${name}`);
     }
     if (way !== null) {
-      const found = (yield* waysThere).find((one) => one.way.id === way)?.way;
+      const found = (yield* ways).find((one) => one.id === way);
       if (found === undefined) {
         return yield* problem("What it connects through no longer exists, or its plugin is off");
       }
@@ -206,74 +191,66 @@ export const makeClusters = Effect.fn("makeClusters")(function* () {
     yield* tell(STATUSES);
   });
 
-  return Clusters.of({
-    list,
-    ways: Effect.map(waysThere, (all) => all.map(({ way }) => way)),
-    readConfig: clustersIn,
-    reach,
-    save: Effect.fn("Clusters.save")(function* ({ id: known, ...said }: SaveCluster, newId) {
-      const id = known ?? ClusterId.make(newId ?? (yield* random.uuidV4()));
-      const cluster = { ...said, address: said.address.replace(/\/+$/, ""), id };
-      yield* mustFit(cluster, yield* list);
-      yield* Effect.catchTag(lookAt(cluster), "ClusterRefusal", ({ detail }) =>
-        Effect.fail(problem(`Loft can't use ${cluster.name}: ${detail}`)),
-      );
-      yield* Effect.gen(function* () {
-        const all = yield* store.all;
-        if (known !== null && !all.some((one) => one.id === id)) {
-          return yield* problem("The cluster no longer exists");
-        }
-        yield* mustFit(cluster, all);
-        return yield* store.put(cluster);
-      }).pipe(atomically, orDieAway);
-      return cluster;
-    }),
-    remove: Effect.fn("Clusters.remove")(function* (id) {
-      yield* Effect.gen(function* () {
-        const cluster = (yield* store.all).find((one) => one.id === id);
-        if (cluster !== undefined) {
-          yield* store.remove(id);
-          // Together, or another one could have the name in between, and what is said of it would be forgotten.
-          yield* equipment.forget({ kind: PLUGIN, name: cluster.name, hasParts: true });
-        }
-      }).pipe(atomically, orDieAway);
-      yield* turnedOff.forget(id);
-      troubles.delete(id);
-      rights.delete(id);
-      yield* liveness.forget(id);
-    }),
-    statuses: Effect.map(list, (all) =>
-      all.map(({ id }) => {
-        const trouble = troubles.get(id);
-        // What the token could do before says nothing while it gets no answer.
-        const found = trouble === undefined ? rights.get(id) : undefined;
-        const state: ConnectionState =
-          trouble ??
-          (found === undefined || found.lacks.length === 0
-            ? WELL
-            : { _tag: "Broken", says: "Missing rights", why: lackingSaid(found), needsPerson: false });
-        return {
-          key: id,
-          status: {
-            state,
-            facts: [
-              ...liveness.factsOf(id, { up: ["API", "Connected"], heard: "Last answer" }),
-              ...(found?.who === undefined ? [] : [textFact("Signed in as", found.who)]),
-              ...(found === undefined ? [] : [textFact("Agents can", Listed.and(["read", ...found.can]))]),
-            ],
-          },
-        };
-      }),
-    ),
-    look: Effect.fn("Clusters.look")(function* (id, isAnew) {
-      const cluster = (yield* list).find((one) => one.id === id);
-      if (cluster === undefined || (rights.has(id) && !isAnew) || (yield* turnedOff.has(id))) {
-        return;
+  const save = Effect.fn("Clusters.save")(function* ({ id: known, ...said }: SaveCluster, newId?: string) {
+    const id = known ?? ClusterId.make(newId ?? (yield* random.uuidV4()));
+    const cluster = { ...said, address: said.address.replace(/\/+$/, ""), id };
+    yield* mustFit(cluster, yield* list);
+    yield* Effect.catchTag(lookAt(cluster), "ClusterRefusal", ({ detail }) =>
+      Effect.fail(problem(`Loft can't use ${cluster.name}: ${detail}`)),
+    );
+    yield* Effect.gen(function* () {
+      const all = yield* store.all;
+      if (known !== null && !all.some((one) => one.id === id)) {
+        return yield* problem("The cluster no longer exists");
       }
-      // What is wrong then is in the status.
-      yield* Effect.ignore(lookAt(cluster), { log: "Debug", message: "A cluster does not answer" });
-    }),
+      yield* mustFit(cluster, all);
+      return yield* store.put(cluster);
+    }).pipe(atomically, orDieAway);
+    return cluster;
   });
+
+  const remove = Effect.fn("Clusters.remove")(function* (id: ClusterId) {
+    yield* Effect.gen(function* () {
+      const cluster = (yield* store.all).find((one) => one.id === id);
+      if (cluster !== undefined) {
+        yield* store.remove(id);
+        // Together, or another one could have the name in between, and what is said of it would be forgotten.
+        yield* equipment.forget({ kind: PLUGIN, name: cluster.name, hasParts: true });
+      }
+    }).pipe(atomically, orDieAway);
+    yield* turnedOff.forget(id);
+    troubles.delete(id);
+    rights.delete(id);
+    yield* liveness.forget(id);
+  });
+
+  const statusOf = (id: ClusterId) => {
+    const trouble = troubles.get(id);
+    // What the token could do before says nothing while it gets no answer.
+    const found = trouble === undefined ? rights.get(id) : undefined;
+    const lacking =
+      found === undefined || found.lacks.length === 0 ? WELL : broken("Missing rights", lackingSaid(found), false);
+    return {
+      state: trouble ?? lacking,
+      facts: [
+        ...liveness.factsOf(id, { up: ["API", "Connected"], heard: "Last answer" }),
+        ...(found?.who === undefined ? [] : [textFact("Signed in as", found.who)]),
+        ...(found === undefined ? [] : [textFact("Agents can", Listed.and(["read", ...found.can]))]),
+      ],
+    };
+  };
+  const statuses = Effect.map(list, (all) => all.map(({ id }) => ({ key: id, status: statusOf(id) })));
+
+  const look = Effect.fn("Clusters.look")(function* (id: ClusterId, isAnew: boolean) {
+    const cluster = (yield* list).find((one) => one.id === id);
+    if (cluster === undefined || (rights.has(id) && !isAnew) || (yield* turnedOff.has(id))) {
+      return;
+    }
+    // What is wrong then is in the status.
+    yield* Effect.ignore(lookAt(cluster), { log: "Debug", message: "A cluster does not answer" });
+  });
+
+  return Clusters.of({ list, ways, readConfig: clustersIn, reach, save, remove, statuses, look });
 });
 
 export const ClustersLive = Layer.effect(Clusters, makeClusters());

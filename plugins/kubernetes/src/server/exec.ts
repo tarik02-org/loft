@@ -1,15 +1,13 @@
 import * as NodeWS from "@effect/platform-node/NodeWS";
-import * as Excerpt from "@loft/utils/Excerpt";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 
 import type { ClusterApi } from "./api/ClusterApi.ts";
 import { pathOf } from "./api/ClusterApi.ts";
-import { refusal, withoutToken } from "./api/refusal.ts";
+import { refusal, saidShortly } from "./api/refusal.ts";
 import type { ClusterRefusal } from "./api/refusal.ts";
+import { statusInText } from "./api/status.ts";
 import { nameOf } from "./object.ts";
 import type { Ref } from "./object.ts";
 
@@ -18,37 +16,16 @@ const PROTOCOLS = ["v5.channel.k8s.io", "v4.channel.k8s.io"];
 /** The first byte of each message says what it is of. */
 const CHANNELS = { stdout: 1, stderr: 2, end: 3 } as const;
 
-const Status = Schema.Struct({
-  status: Schema.optionalKey(Schema.String),
-  message: Schema.optionalKey(Schema.String),
-  reason: Schema.optionalKey(Schema.String),
-  details: Schema.optionalKey(
-    Schema.NullOr(
-      Schema.Struct({
-        causes: Schema.optionalKey(
-          Schema.NullOr(
-            Schema.Array(
-              Schema.Struct({ reason: Schema.optionalKey(Schema.String), message: Schema.optionalKey(Schema.String) }),
-            ),
-          ),
-        ),
-      }),
-    ),
-  ),
-});
-const readStatus = Schema.decodeOption(Schema.fromJsonString(Status));
-const statusIn = (text: string) => Option.getOrElse(readStatus(text), (): typeof Status.Type => ({}));
-
 /** What the last message says of how it ended. */
 const endIn = (text: string, secret: Redacted.Redacted): Effect.Effect<number, ClusterRefusal> => {
-  const { status, reason, message = "it ended without a reason", details } = statusIn(text);
+  const { status, reason, message = "it ended without a reason", details } = statusInText(text);
   if (status === "Success") {
     return Effect.succeed(0);
   }
   const code = details?.causes?.find((one) => one.reason === "ExitCode")?.message;
   return reason === "NonZeroExitCode" && code !== undefined
     ? Effect.succeed(Number(code))
-    : Effect.fail(refusal("Other", Excerpt.start(withoutToken(Excerpt.line(message), secret), 500)));
+    : Effect.fail(refusal("Other", saidShortly(message, secret)));
 };
 
 export interface Exec {
@@ -89,8 +66,11 @@ export const execute = Effect.fn("execute")(function* (
     });
     let hasBegun = false;
     const refused = (detail: string) => {
-      const why = Excerpt.start(withoutToken(Excerpt.line(detail), secret), 500);
-      resume(Effect.fail(hasBegun ? lost : refusal("Other", `${nameOf(pod)} runs no command: ${why}`)));
+      resume(
+        Effect.fail(
+          hasBegun ? lost : refusal("Other", `${nameOf(pod)} runs no command: ${saidShortly(detail, secret)}`),
+        ),
+      );
     };
     ws.on("open", () => {
       hasBegun = true;
@@ -110,7 +90,7 @@ export const execute = Effect.fn("execute")(function* (
       response.on("data", (part: Buffer) => parts.push(part));
       response.on("end", () => {
         const text = Buffer.concat(parts).toString("utf8");
-        refused((statusIn(text).message ?? text) || `HTTP ${response.statusCode}`);
+        refused((statusInText(text).message ?? text) || `HTTP ${response.statusCode}`);
         request.destroy();
       });
     });

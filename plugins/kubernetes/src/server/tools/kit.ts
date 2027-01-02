@@ -10,11 +10,12 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { PLUGIN } from "../../topics.ts";
+import { isOfCluster } from "../api/refusal.ts";
 import type { ClusterRefusal } from "../api/refusal.ts";
 import { Clusters } from "../Clusters.ts";
 import type { Reached } from "../Clusters.ts";
 import { asYaml, nameOf } from "../object.ts";
-import type { Ref } from "../object.ts";
+import type { Named } from "../object.ts";
 
 export const CLUSTER = Schema.String.annotate({ description: "By its name, as `kubernetes__clusters` has it." });
 export const KIND = Schema.NonEmptyString.annotate({
@@ -27,31 +28,34 @@ export const One = {
   namespace: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "For kinds that are in one." })),
 };
 
+export const DESPITE = Schema.optionalKey(
+  Schema.Boolean.annotate({
+    description: "Only if the person wants it although Flux will undo it. They are always asked.",
+  }),
+);
+/** What few threads need, so no request has the schemas: agents look them up. */
+export const RARE = "changing a Kubernetes cluster";
+
 /** A person has to see all of what they allow, and Loft shows no more than this on one card. */
 export const MOST_SHOWN = 20_000;
 /** Of one answer. A script gets all of it. */
 const LONGEST = 48_000;
 
-const SELF: ReadonlySet<string> = new Set(["Unreachable", "Certificate", "SignIn"]);
 /** Words for the agent, which say of which cluster they are where that itself is the trouble. */
-export const told = <A, R>(
-  { cluster }: Pick<Reached, "cluster">,
-  effect: Effect.Effect<A, ClusterRefusal | Tool.ToolFailure, R>,
-) =>
-  Effect.catchTag(effect, "ClusterRefusal", ({ reason, detail }) =>
-    Effect.fail(Tool.failed(SELF.has(reason._tag) ? `${cluster.name} can't be used now: ${detail}` : detail)),
-  );
+const told = ({ cluster }: Reached, error: ClusterRefusal) =>
+  Tool.failed(isOfCluster(error) ? `${cluster.name} can't be used now: ${error.detail}` : error.detail);
 
-/** An answer with what a cluster says: as it is for a script, and marked as words from outside for the agent. */
+/** What a cluster says, marked for the agent as words from outside. */
+export const marked = (what: string, text: string): string =>
+  outside({ what, text: Excerpt.counted(text, LONGEST, "call it in a script, and return only what you need") });
+
+/** An answer with what a cluster says: as it is for a script, and as words for the agent. */
 export const fromCluster = <A extends Schema.Json>(what: string, value: A, text = asYaml(value)) => ({
   value,
-  text: outside({
-    what,
-    text: Excerpt.counted(text, LONGEST, "call it in a script, and return only what you need"),
-  }),
+  text: marked(what, text),
 });
 
-export const makeKit = Effect.gen(function* () {
+export const makeKit = Effect.fn("makeKit")(function* () {
   const clusters = yield* Clusters;
   const equipment = yield* Equipment;
 
@@ -61,9 +65,10 @@ export const makeKit = Effect.gen(function* () {
     const rows = new Set((yield* equipment.here(projectId, threadId)).map(({ row }) => row));
     return (yield* clusters.list).filter(({ id }) => rows.has(id));
   });
+
   const reach = Effect.fnUntraced(function* (name: string) {
-    const all = yield* here;
     const { threadId } = yield* Caller;
+    const all = yield* here;
     const cluster = all.find((one) => one.name === name);
     const reached = cluster && (yield* clusters.reach(cluster.id, threadId));
     return (
@@ -74,20 +79,27 @@ export const makeKit = Effect.gen(function* () {
     );
   });
 
-  return {
-    here,
-    /** Does something with a cluster that the agent has. */
-    on: <A, R>(name: string, use: (reached: Reached) => Effect.Effect<A, ClusterRefusal | Tool.ToolFailure, R>) =>
-      Effect.flatMap(reach(name), (reached) => told(reached, use(reached))),
-  };
+  /** Does something with a cluster that the agent has. */
+  const on = Effect.fnUntraced(function* <A, R>(
+    name: string,
+    use: (reached: Reached) => Effect.Effect<A, ClusterRefusal | Tool.ToolFailure, R>,
+  ) {
+    const reached = yield* reach(name);
+    return yield* Effect.catchTag(use(reached), "ClusterRefusal", (error) => Effect.fail(told(reached, error)));
+  });
+
+  return { here, on };
 });
-export type Kit = Effect.Success<typeof makeKit>;
+export type Kit = Effect.Success<ReturnType<typeof makeKit>>;
 
 export const action = (name: string, does: string, detailAs?: PluginAction["detailAs"]) =>
   PluginTool.makeAction({ plugin: PLUGIN, name, does, ...(detailAs === undefined ? {} : { detailAs }) });
 
+/** What only the person says yes to, where Flux undoes it. */
+export const forPerson = (isIt: boolean): Pick<Intent, "isForPerson"> => (isIt ? { isForPerson: true } : {});
+
 /** What permissions call one: `home/shop/Deployment/web`. They can speak of all of its namespace, and of its cluster. */
-export const targetOf = ({ cluster }: Pick<Reached, "cluster">, ref: Ref): Pick<Intent, "target" | "group"> => ({
+export const targetOf = ({ cluster }: Pick<Reached, "cluster">, ref: Named): Pick<Intent, "target" | "group"> => ({
   target: `${cluster.name}/${nameOf(ref)}`,
   group: [...(ref.namespace === undefined ? [] : [`${cluster.name}/${ref.namespace}`]), cluster.name],
 });

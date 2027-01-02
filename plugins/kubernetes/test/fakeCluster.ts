@@ -10,6 +10,7 @@ import * as Stream from "effect/Stream";
 import * as HttpServer from "effect/http/HttpServer";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Schema from "effect/Schema";
 
 import type { JsonObject } from "../src/server/object.ts";
 import { certificateFor } from "./certificates.ts";
@@ -60,7 +61,8 @@ const textIn = (one: JsonObject, key: string): string => {
   const value = one[key];
   return typeof value === "string" ? value : "";
 };
-const isObject = (value: unknown): value is JsonObject => Predicate.isObject(value) && !Array.isArray(value);
+const isObject = (value: Schema.Json | undefined): value is JsonObject => Predicate.isReadonlyObject(value);
+const readBody = Schema.decodeUnknownSync(Schema.JsonObject);
 const partOf = (one: JsonObject, key: string): JsonObject => {
   const part = one[key];
   return isObject(part) ? part : {};
@@ -413,7 +415,7 @@ export const fakeCluster = Effect.fnUntraced(function* (
     if (path.endsWith("/selfsubjectreviews")) {
       return json({ status: { userInfo: { username: "system:serviceaccount:loft:loft" } } }, 201);
     }
-    const body = method === "GET" ? {} : ((yield* request.json) as JsonObject);
+    const body = method === "GET" ? {} : readBody(yield* request.json);
     if (path.endsWith("/selfsubjectaccessreviews")) {
       const wanted = partOf(partOf(body, "spec"), "resourceAttributes");
       const resource = [textIn(wanted, "resource"), textIn(wanted, "subresource")].filter(Boolean).join("/");

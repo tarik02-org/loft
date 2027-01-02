@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array";
 import * as Base64 from "effect/encoding/Base64";
 import * as Yaml from "effect/encoding/Yaml";
 import * as Effect from "effect/Effect";
@@ -6,91 +7,59 @@ import * as Schema from "effect/Schema";
 
 import { ClusterProblem } from "../Cluster.ts";
 import type { FoundCluster } from "../Cluster.ts";
+import { maybe } from "./api/maybe.ts";
 
-const Text = Schema.optionalKey(Schema.NullOr(Schema.String));
+const Text = maybe(Schema.String);
 
-/** What of a kubeconfig says where a cluster is, and how `kubectl` signs in there. */
+/** Where a cluster is. */
+const Server = Schema.Struct({
+  server: Schema.String,
+  "certificate-authority": Text,
+  "certificate-authority-data": Text,
+  "insecure-skip-tls-verify": maybe(Schema.Boolean),
+  "proxy-url": Text,
+  "tls-server-name": Text,
+});
+/** How `kubectl` signs in there. */
+const User = Schema.Struct({
+  token: Text,
+  exec: maybe(Schema.Json),
+  "auth-provider": maybe(Schema.Json),
+  "client-certificate": Text,
+  "client-certificate-data": Text,
+});
+const UsedTogether = Schema.Struct({ cluster: Schema.String, user: Text });
 const Kubeconfig = Schema.Struct({
   "current-context": Text,
-  contexts: Schema.optionalKey(
-    Schema.NullOr(
-      Schema.Array(
-        Schema.Struct({
-          name: Schema.String,
-          context: Schema.Struct({ cluster: Schema.String, user: Schema.optionalKey(Schema.NullOr(Schema.String)) }),
-        }),
-      ),
-    ),
-  ),
-  clusters: Schema.optionalKey(
-    Schema.NullOr(
-      Schema.Array(
-        Schema.Struct({
-          name: Schema.String,
-          cluster: Schema.Struct({
-            server: Schema.String,
-            "certificate-authority": Text,
-            "certificate-authority-data": Text,
-            "insecure-skip-tls-verify": Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
-            "proxy-url": Text,
-            "tls-server-name": Text,
-          }),
-        }),
-      ),
-    ),
-  ),
-  users: Schema.optionalKey(
-    Schema.NullOr(
-      Schema.Array(
-        Schema.Struct({
-          name: Schema.String,
-          user: Schema.optionalKey(
-            Schema.NullOr(
-              Schema.Struct({
-                token: Text,
-                exec: Schema.optionalKey(Schema.Json),
-                "auth-provider": Schema.optionalKey(Schema.Json),
-                "client-certificate": Text,
-                "client-certificate-data": Text,
-                username: Text,
-              }),
-            ),
-          ),
-        }),
-      ),
-    ),
-  ),
+  contexts: maybe(Schema.Array(Schema.Struct({ name: Schema.String, context: UsedTogether }))),
+  clusters: maybe(Schema.Array(Schema.Struct({ name: Schema.String, cluster: Server }))),
+  users: maybe(Schema.Array(Schema.Struct({ name: Schema.String, user: maybe(User) }))),
 });
-type Kubeconfig = typeof Kubeconfig.Type;
-type User = NonNullable<NonNullable<NonNullable<Kubeconfig["users"]>[number]["user"]>>;
-type Server = NonNullable<Kubeconfig["clusters"]>[number]["cluster"];
 
 const INSTEAD = "Create a ServiceAccount with a manifest from “Access for Loft”, and enter its token.";
 
-const signInOf = (user: User | undefined): { readonly token: string | null; readonly note?: string } => {
-  const token = user?.token ?? null;
-  if (token !== null && token !== "") {
-    return { token };
+const signInOf = (user: typeof User.Type = {}): { readonly token: string | null; readonly note?: string } => {
+  if (user.token !== undefined && user.token !== "") {
+    return { token: user.token };
   }
-  if (user?.exec !== undefined || user?.["auth-provider"] !== undefined) {
-    return { token: null, note: `This kubeconfig signs in with a program, which Loft doesn't run. ${INSTEAD}` };
-  }
-  if ((user?.["client-certificate"] ?? user?.["client-certificate-data"] ?? null) !== null) {
-    return {
-      token: null,
-      note: `This kubeconfig signs in with a client certificate, which Loft doesn't take. ${INSTEAD}`,
-    };
-  }
-  return { token: null, note: `This kubeconfig has no token. ${INSTEAD}` };
+  const how =
+    user.exec !== undefined || user["auth-provider"] !== undefined
+      ? "signs in with a program, which Loft doesn't run"
+      : user["client-certificate"] !== undefined || user["client-certificate-data"] !== undefined
+        ? "signs in with a client certificate, which Loft doesn't take"
+        : "has no token";
+  return { token: null, note: `This kubeconfig ${how}. ${INSTEAD}` };
 };
 
-const caOf = (server: Server): { readonly ca: string | null; readonly note?: string } => {
-  const data = server["certificate-authority-data"] ?? null;
-  if (data !== null) {
-    const text = Result.getOrUndefined(Base64.decodeString(data));
-    return text === undefined ? { ca: null, note: "Its CA can't be read. Paste it below." } : { ca: text.trim() };
+const caOf = (server: typeof Server.Type): { readonly ca: string | null; readonly note?: string } => {
+  const data = server["certificate-authority-data"];
+  if (data !== undefined) {
+    return Result.match(Base64.decodeString(data), {
+      onFailure: () => ({ ca: null, note: "Its CA can't be read. Paste it below." }),
+      onSuccess: (text) => ({ ca: text.trim() }),
+    });
   }
-  if ((server["certificate-authority"] ?? null) !== null) {
+  if (server["certificate-authority"] !== undefined) {
     return {
       ca: null,
       note: "It only has the path of its CA. Paste the CA below, or the output of kubectl config view --raw --flatten.",
@@ -113,19 +82,18 @@ export const clustersIn = Effect.fn("clustersIn")(function* (text: string) {
   const config = yield* Effect.catchTag(readKubeconfig(parsed.success), "SchemaError", () =>
     Effect.fail(problem("This isn't a kubeconfig. Paste the output of kubectl config view --raw --flatten.")),
   );
-  const { clusters, contexts, users } = config;
-  const current = config["current-context"];
-  const found = (contexts ?? [])
+  const { "current-context": current, clusters = [], contexts = [], users = [] } = config;
+  const found = contexts
     .toSorted((one, other) => Number(other.name === current) - Number(one.name === current))
     .flatMap(({ name, context }): ReadonlyArray<FoundCluster> => {
-      const server = clusters?.find((one) => one.name === context.cluster)?.cluster;
+      const server = clusters.find((one) => one.name === context.cluster)?.cluster;
       if (server === undefined) {
         return [];
       }
-      const user = users?.find((one) => one.name === context.user)?.user ?? undefined;
-      const [{ token, note: ofSignIn }, { ca, note: ofCa }] = [signInOf(user), caOf(server)];
+      const { token, note: ofSignIn } = signInOf(users.find((one) => one.name === context.user)?.user);
+      const { ca, note: ofCa } = caOf(server);
       const ofProxy =
-        (server["proxy-url"] ?? null) === null
+        server["proxy-url"] === undefined
           ? undefined
           : "It goes through a proxy, which Loft can't use. Choose an SSH host to connect through.";
       return [
@@ -139,5 +107,7 @@ export const clustersIn = Effect.fn("clustersIn")(function* (text: string) {
         },
       ];
     });
-  return found.length === 0 ? yield* problem("There is no context with a cluster in this kubeconfig.") : found;
+  return Arr.isReadonlyArrayNonEmpty(found)
+    ? found
+    : yield* problem("There is no context with a cluster in this kubeconfig.");
 });

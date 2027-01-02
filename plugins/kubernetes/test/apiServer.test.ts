@@ -3,15 +3,18 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import * as Schema from "effect/Schema";
 
-import type { Diagnosis } from "../src/server/diagnosing.ts";
+import type { JsonObject } from "../src/server/object.ts";
+import { Diagnosis } from "../src/server/diagnosing.ts";
 import { Clusters } from "../src/server/Clusters.ts";
 import { meantBy, ofManifest } from "../src/server/api/discovery.ts";
-import type { JsonObject } from "../src/server/object.ts";
 import { applyAs, apiServer, isThere } from "./apiServer.ts";
 import { OPERATOR, READER } from "../src/access.ts";
 import { agentOn, ClustersHere } from "./clustersHere.ts";
 import { crashing, deployment, FLUX, named, replicaSet, SHOP } from "./shop.ts";
+
+const asDiagnosis = Schema.decodeUnknownSync(Diagnosis);
 
 const manifest = (object: object) => ({ manifests: JSON.stringify(object) });
 const settings = (name: string, level: string) => named("v1", "ConfigMap", name, { data: { level } });
@@ -43,7 +46,7 @@ layer(ClustersHere.pipe(Layer.provideMerge(NodeServices.layer)), { excludeTestSe
     it.effect.skipIf(!isThere)("says what is wrong, for its own kinds and those of Flux", () =>
       Effect.gen(function* () {
         const { value, use } = yield* agentAt("real-reads");
-        const { problems } = (yield* value("diagnose", inShop)) as Diagnosis;
+        const { problems } = asDiagnosis(yield* value("diagnose", inShop));
         // Another run may have left more there.
         expect(problems.filter(({ resource }) => resource === "shop/Pod/web-5d4-a")).toMatchObject([
           {
@@ -189,7 +192,7 @@ layer(ClustersHere.pipe(Layer.provideMerge(NodeServices.layer)), { excludeTestSe
             name: "Agents can",
             value: { _tag: "Text", text: "read", since: null },
           });
-          const found = (yield* reader.value("diagnose")) as Diagnosis;
+          const found = asDiagnosis(yield* reader.value("diagnose"));
           expect([found.problems.length > 0, found.leftOut]).toEqual([true, undefined]);
           expect((yield* reader.use("get", { ...inShop, kind: "secret", name: "x" })).text).toContain("forbidden");
           const plain = deployment("by-operator");

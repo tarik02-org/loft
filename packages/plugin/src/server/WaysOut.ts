@@ -1,5 +1,5 @@
 import type { Zones } from "@loft/domain/Zones";
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 
 import { Opening } from "../Opening.ts";
@@ -32,3 +32,20 @@ export class WaysOut extends Opening<
   PluginWaysOut,
   { readonly all: Effect.Effect<ReadonlyArray<Added<PluginWaysOut>>> }
 >()("@loft/plugin/server/WaysOut") {}
+
+/** All that there are now, each by an ID that one can keep: `ssh/<row>`. */
+export const waysThere = Effect.fn("waysThere")(function* (waysOut: WaysOut["Service"]) {
+  const all = yield* Effect.forEach(yield* waysOut.all, ({ by, thing: { title, list, connect } }) =>
+    Effect.map(list, (ways) =>
+      ways.map((way) => ({
+        ...way,
+        id: `${by}/${way.row}`,
+        /** The plugin that has it, and what it calls them. */
+        by,
+        title,
+        connect: (to: HostPort) => connect(way.row, to),
+      })),
+    ),
+  );
+  return all.flat();
+});

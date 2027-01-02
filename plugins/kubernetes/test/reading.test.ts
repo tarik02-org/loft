@@ -1,13 +1,18 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import * as Schema from "effect/Schema";
 
-import type { Diagnosis } from "../src/server/diagnosing.ts";
-import { objectIn } from "../src/server/object.ts";
 import type { JsonObject } from "../src/server/object.ts";
+import { Diagnosis } from "../src/server/diagnosing.ts";
+import { objectIn } from "../src/server/object.ts";
+import { Happenings } from "../src/server/tools/reading.ts";
 import { agentOn, ClustersHere } from "./clustersHere.ts";
 import { fakeCluster } from "./fakeCluster.ts";
 import { crashing, named, replicaSet, SHOP, unscheduled } from "./shop.ts";
+
+const asDiagnosis = Schema.decodeUnknownSync(Diagnosis);
+const asHappenings = Schema.decodeUnknownSync(Happenings);
 
 const uidOf = (object: JsonObject | undefined): string => {
   const uid = objectIn(object ?? {}, "metadata")?.["uid"];
@@ -39,7 +44,7 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("agents 
     Effect.gen(function* () {
       const { put, value } = yield* inShop("wrong");
       yield* put(unscheduled("report-1"));
-      const { problems, looked } = (yield* value("diagnose")) as Diagnosis;
+      const { problems, looked } = asDiagnosis(yield* value("diagnose"));
       expect(looked.resources).toBeGreaterThan(8);
       expect(problems).toMatchObject([
         { resource: "shop/Pod/report-1", state: "failed", reason: "Unschedulable", chain: [] },
@@ -87,7 +92,7 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("agents 
       ]) {
         refuses.set(`GET apis/${path}`, [403, "Forbidden", "it is forbidden"]);
       }
-      const { problems, leftOut } = (yield* value("diagnose")) as Diagnosis;
+      const { problems, leftOut } = asDiagnosis(yield* value("diagnose"));
       expect(problems).toContainEqual({
         resource: "shop/Cluster.harbour.example/db",
         state: "failed",
@@ -98,6 +103,9 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("agents 
       expect(leftOut).toEqual([
         "The token may not list statefulsets, 2 kinds of source.toolkit.fluxcd.io, clusters.pier.example",
       ]);
+      refuses.set("GET api/v1/namespaces/shop/pods", [403, "Forbidden", "pods is forbidden"]);
+      const web = asDiagnosis(yield* value("diagnose", { ...shop, kind: "deployment", name: "web" }));
+      expect(web.leftOut).toEqual(["Its pods: pods is forbidden"]);
       // Two groups have one of that name.
       expect((yield* use("get", { ...shop, kind: "cluster", name: "db" })).text).toBe(
         "Several kinds are called cluster. Say one of: Cluster.harbour.example, Cluster.pier.example",
@@ -180,17 +188,22 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("agents 
 
   it.effect("hear what happened, the newest first", () =>
     Effect.gen(function* () {
-      const { put, value } = yield* inShop("events");
+      const { put, use, value } = yield* inShop("events");
       yield* put(event("Pulled", "2027-01-01T10:00:00Z", "Normal", "web-5d4-a"));
       yield* put(event("BackOff", "2027-01-01T10:02:00Z", "Warning", "web-5d4-a"));
       yield* put(event("FailedMount", "2027-01-01T10:01:00Z", "Warning", "web-5d4-b"));
       const reasons = (input: object) =>
-        Effect.map(value("events", input), (found) =>
-          (found as { events: ReadonlyArray<{ reason: string }> }).events.map(({ reason }) => reason),
-        );
+        Effect.map(value("events", input), (found) => asHappenings(found).events.map(({ reason }) => reason));
       expect(yield* reasons({})).toEqual(["BackOff", "FailedMount", "Pulled"]);
       expect(yield* reasons({ ...shop, kind: "pod", name: "web-5d4-a" })).toEqual(["BackOff", "Pulled"]);
       expect(yield* reasons({ warnings: true })).toEqual(["BackOff", "FailedMount"]);
+      // Half of a name is not taken for all.
+      for (const [tool, half] of [
+        ["events", { ...shop, kind: "pod" }],
+        ["diagnose", { ...shop, name: "web-5d4-a" }],
+      ] as const) {
+        expect((yield* use(tool, half)).text).toContain("Say both `kind` and `name`");
+      }
     }).pipe(Effect.scoped),
   );
 

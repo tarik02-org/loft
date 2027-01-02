@@ -7,6 +7,7 @@ import { PluginId } from "@loft/domain/Plugin";
 import type { FoundCluster, SaveCluster } from "@loft/plugin-kubernetes/Cluster";
 import { ClusterId } from "@loft/plugin-kubernetes/Cluster";
 import { KubernetesRpcs } from "@loft/plugin-kubernetes/KubernetesRpcs";
+import type { NonEmptyReadonlyArray } from "effect/Array";
 import { flushSync } from "react-dom";
 import { beforeAll, expect, it } from "vite-plus/test";
 
@@ -14,7 +15,7 @@ import { beforeAll, expect, it } from "vite-plus/test";
 // they save that.
 
 const TOKEN = "a-token-of-the-kubeconfig";
-const FOUND: ReadonlyArray<FoundCluster> = [
+const FOUND: NonEmptyReadonlyArray<FoundCluster> = [
   {
     name: "admin@home",
     address: "https://10.0.0.1:6443",

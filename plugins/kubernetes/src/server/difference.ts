@@ -1,26 +1,14 @@
 import { createTwoFilesPatch } from "diff";
 import * as Digest from "effect/crypto/Digest";
-import * as Hex from "effect/encoding/Hex";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
-import { asYaml, hiddenValue, isSecret, objectIn } from "./object.ts";
-import type { JsonObject, KubeObject } from "./object.ts";
-
-const VOLATILE = new Set(["creationTimestamp", "generation", "resourceVersion", "selfLink", "uid"]);
-
-/** What somebody has set there, without what the cluster keeps of it. */
-const settingsOf = ({ raw }: KubeObject): JsonObject => {
-  const { status: _status, ...rest } = raw;
-  return {
-    ...rest,
-    metadata: Object.fromEntries(Object.entries(objectIn(raw, "metadata") ?? {}).filter(([key]) => !VOLATILE.has(key))),
-  };
-};
+import { asYaml, hiddenValue, isSecret, settingsIn } from "./object.ts";
+import type { KubeObject } from "./object.ts";
 
 /** That of a Secret says which values are others now, and none of them. */
 const shownOf = (object: KubeObject, other: KubeObject | undefined): string => {
-  const settings = settingsOf(object);
+  const settings = settingsIn(object.raw);
   if (object.values === undefined) {
     return asYaml(settings);
   }
@@ -36,40 +24,38 @@ const ended = (text: string) => (text === "" || text.endsWith("\n") ? text : `${
 
 /** What the mark of how it was before is made of, without what its controllers say of it. That of a Secret has none of its values, which somebody could guess by it. */
 const markedBy = (object: KubeObject): string =>
-  isSecret(object.kind) ? `${object.head.uid} ${object.head.resourceVersion}` : asYaml(settingsOf(object));
+  isSecret(object.kind) ? `${object.head.uid} ${object.head.resourceVersion}` : asYaml(settingsIn(object.raw));
 
-export const makeDifferences = Effect.map(Digest.Digest, (digest) => {
-  const markOf = (object: KubeObject | undefined) =>
-    object === undefined
-      ? Effect.succeed("0".repeat(12))
-      : Effect.map(digest.digest(Digest.sha256, new TextEncoder().encode(markedBy(object))), (bytes) =>
-          Hex.encode(bytes).slice(0, 12),
-        );
-  return {
-    /** What a change comes to, as Git writes one; empty where nothing changes. With the marks in it, it is another text if anything was changed meanwhile. */
-    between: Effect.fn("between")(function* (
-      name: string,
-      before: KubeObject | undefined,
-      after: KubeObject,
-    ): Effect.fn.Return<string> {
-      const [old, now] = [before === undefined ? "" : shownOf(before, undefined), shownOf(after, before)];
-      const mark = yield* markOf(before);
-      if (old === now) {
-        return "";
-      }
-      const [from, to] = [before === undefined ? "/dev/null" : `a/${name}`, `b/${name}`];
-      const patch = createTwoFilesPatch(from, to, ended(old), ended(now), undefined, undefined, { context: 3 });
-      return [
-        `diff --git a/${name} b/${name}`,
-        ...(before === undefined ? ["new file mode 100644"] : []),
-        `index ${mark}..${yield* afterMark(digest, now)}${before === undefined ? "" : " 100644"}`,
-        patch.slice(patch.indexOf("--- ")).trimEnd(),
-      ].join("\n");
-    }),
-  };
+const NO_MARK = "0".repeat(12);
+
+export const makeDifferences = Effect.fn("makeDifferences")(function* () {
+  const digest = yield* Digest.Digest;
+  const markOf = (text: string) =>
+    Effect.map(digest.digestHex(Digest.sha256, new TextEncoder().encode(text)), (hex) => hex.slice(0, NO_MARK.length));
+
+  /**
+   * What a change comes to, as Git writes one; nothing where nothing changes. With the marks in it, it is another text if
+   * anything was changed meanwhile.
+   */
+  const between = Effect.fn("Differences.between")(function* (
+    name: string,
+    before: KubeObject | undefined,
+    after: KubeObject,
+  ): Effect.fn.Return<string | undefined> {
+    const [old, now] = [before === undefined ? "" : shownOf(before, undefined), shownOf(after, before)];
+    if (old === now) {
+      return undefined;
+    }
+    const marks = `${before === undefined ? NO_MARK : yield* markOf(markedBy(before))}..${yield* markOf(now)}`;
+    const from = before === undefined ? "/dev/null" : `a/${name}`;
+    const patch = createTwoFilesPatch(from, `b/${name}`, ended(old), ended(now), undefined, undefined, { context: 3 });
+    return [
+      `diff --git a/${name} b/${name}`,
+      ...(before === undefined ? ["new file mode 100644", `index ${marks}`] : [`index ${marks} 100644`]),
+      patch.slice(patch.indexOf("--- ")).trimEnd(),
+    ].join("\n");
+  });
+
+  return { between };
 });
-export type Differences = Effect.Success<typeof makeDifferences>;
-
-/** Of what is shown, so it has no value of a Secret either. */
-const afterMark = (digest: Digest.Digest["Service"], shown: string) =>
-  Effect.map(digest.digest(Digest.sha256, new TextEncoder().encode(shown)), (bytes) => Hex.encode(bytes).slice(0, 12));
+export type Differences = Effect.Success<ReturnType<typeof makeDifferences>>;

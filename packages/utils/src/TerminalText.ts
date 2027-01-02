@@ -91,6 +91,19 @@ export function make(clean: (line: string) => string = (line) => line, mode: "te
   };
 }
 
+/** Keeps the end of a text that comes in parts, and how long all of it was: what `tail` tells of. */
+export function keepEnd(longest: number) {
+  let text = "";
+  let length = 0;
+  return {
+    push: (more: string): void => {
+      text = Excerpt.clipEnd(text + more, longest);
+      length += more.length;
+    },
+    read: () => ({ text, length }),
+  };
+}
+
 const USUAL = { characters: 48_000, lines: 2000 };
 
 /**

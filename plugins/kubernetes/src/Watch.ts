@@ -36,3 +36,5 @@ export const Watch = Schema.Struct({
   since: Schema.Finite,
 });
 export type Watch = typeof Watch.Type;
+/** One as it begins. */
+export type NewWatch = Omit<Watch, "count" | "problem">;

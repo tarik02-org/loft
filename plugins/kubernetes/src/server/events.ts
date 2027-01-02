@@ -5,27 +5,24 @@ import * as Schema from "effect/Schema";
 
 import type { ClusterApi } from "./api/ClusterApi.ts";
 import type { KindOf } from "./api/discovery.ts";
+import { maybe } from "./api/maybe.ts";
 import type { KubeObject } from "./object.ts";
 
-/** A cluster keeps them for an hour, which may be many: so many are looked through for the newest. */
-const PAGE = 500;
+/** A cluster keeps them for an hour, which may be many: so many pages are looked through for the newest. */
 const MOST_PAGES = 6;
 
-const Time = Schema.optionalKey(Schema.NullOr(Schema.String));
 const Event = Schema.Struct({
-  type: Schema.optionalKey(Schema.String),
-  reason: Schema.optionalKey(Schema.String),
-  message: Schema.optionalKey(Schema.String),
-  count: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
-  lastTimestamp: Time,
-  eventTime: Time,
-  series: Schema.optionalKey(
-    Schema.NullOr(Schema.Struct({ count: Schema.optionalKey(Schema.Finite), lastObservedTime: Time })),
-  ),
+  type: maybe(Schema.String),
+  reason: maybe(Schema.String),
+  message: maybe(Schema.String),
+  count: maybe(Schema.Finite),
+  lastTimestamp: maybe(Schema.String),
+  eventTime: maybe(Schema.String),
+  series: maybe(Schema.Struct({ count: maybe(Schema.Finite), lastObservedTime: maybe(Schema.String) })),
   involvedObject: Schema.Struct({
-    kind: Schema.optionalKey(Schema.String),
-    name: Schema.optionalKey(Schema.String),
-    namespace: Schema.optionalKey(Schema.String),
+    kind: maybe(Schema.String),
+    name: maybe(Schema.String),
+    namespace: maybe(Schema.String),
   }),
 });
 const eventIn = Schema.decodeUnknownOption(Event);
@@ -71,28 +68,14 @@ export interface EventsWanted {
 
 /** What has happened lately, the newest first. */
 export const eventsOf = Effect.fn("eventsOf")(function* (
-  api: Pick<ClusterApi, "list">,
+  api: Pick<ClusterApi, "listAll">,
   { kind, namespace, about, isTrouble = false }: EventsWanted,
 ) {
   const fields = [
     ...(about === undefined ? [] : [`involvedObject.kind=${about.kind}`, `involvedObject.name=${about.name}`]),
     ...(isTrouble ? ["type!=Normal"] : []),
   ];
-  const all: Array<Happening> = [];
-  let page: string | undefined;
-  for (let looked = 0; looked < MOST_PAGES; looked += 1) {
-    const found = yield* api.list({
-      kind,
-      namespace,
-      limit: PAGE,
-      page,
-      ...(fields.length === 0 ? {} : { fields: fields.join(",") }),
-    });
-    all.push(...found.objects.flatMap(happeningOf));
-    page = found.page;
-    if (page === undefined) {
-      break;
-    }
-  }
-  return { events: all.toSorted((one, other) => (one.at < other.at ? 1 : -1)), isCut: page !== undefined };
+  const some = { kind, namespace, fields: fields.length === 0 ? undefined : fields.join(",") };
+  const { objects, isCut } = yield* api.listAll(some, MOST_PAGES);
+  return { events: objects.flatMap(happeningOf).toSorted((one, other) => (one.at < other.at ? 1 : -1)), isCut };
 });

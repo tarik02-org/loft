@@ -118,7 +118,11 @@ export const toolChain = (tool: string, category: Category, at?: string, group?:
     ? [{ _tag: "Tool", tool }, ...all]
     : [
         { _tag: "Tool", tool, target: at },
-        ...[group ?? []].flat().map((one) => ({ _tag: "Tool", tool, group: one }) as const),
+        ...(typeof group === "string" ? [group] : (group ?? [])).map((one): Thing => ({
+          _tag: "Tool",
+          tool,
+          group: one,
+        })),
         { _tag: "Tool", tool },
         ...all,
       ];

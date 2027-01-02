@@ -18,7 +18,7 @@ export class KubernetesRpcs extends RpcGroup.make(
   /** What a kubeconfig says of clusters, the one that it uses first. Nothing of it is kept. */
   Rpc.make("readConfig", {
     payload: { text: Schema.String },
-    success: Schema.Array(FoundCluster),
+    success: Schema.NonEmptyArray(FoundCluster),
     error: ClusterProblem,
   }),
   Rpc.make("statuses", { success: ConnectionStatuses }),

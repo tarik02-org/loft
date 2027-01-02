@@ -1,54 +1,38 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { KindOf } from "./api/discovery.ts";
-import type { Head, KubeObject } from "./object.ts";
+import { maybe } from "./api/maybe.ts";
+import type { Head, KubeObject, Named } from "./object.ts";
 
 // What Loft knows of Flux beyond what all kinds have: who applied something, from where, and how one asks it to look again.
 
-export const isFlux = ({ group }: Pick<KindOf, "group">): boolean => group.endsWith(".toolkit.fluxcd.io");
+export const isFlux = ({ group }: Pick<Named["kind"], "group">): boolean => group.endsWith(".toolkit.fluxcd.io");
 
-/** One that another names, by what stands in its manifest. */
-export interface Named {
-  readonly group: string;
-  readonly kind: string;
-  readonly namespace: string | undefined;
-  readonly name: string;
-}
-
-const APPLIERS = [
+const SOURCES = "source.toolkit.fluxcd.io";
+const APPLIERS: ReadonlyArray<Named["kind"]> = [
   { kind: "HelmRelease", group: "helm.toolkit.fluxcd.io" },
   { kind: "Kustomization", group: "kustomize.toolkit.fluxcd.io" },
 ];
 
 /** What of Flux has applied it, by the labels that Flux puts on all that it applies. */
-export const applierOf = ({ labels }: Pick<Head, "labels">): Named | undefined =>
-  APPLIERS.flatMap(({ kind, group }): ReadonlyArray<Named> => {
-    const [name, namespace] = [labels?.[`${group}/name`], labels?.[`${group}/namespace`]];
-    return name === undefined || namespace === undefined ? [] : [{ kind, group, name, namespace }];
+export const applierOf = ({ labels = {} }: Pick<Head, "labels">): Named | undefined =>
+  APPLIERS.flatMap((kind): ReadonlyArray<Named> => {
+    const [name, namespace] = [labels[`${kind.group}/name`], labels[`${kind.group}/namespace`]];
+    return name === undefined || namespace === undefined ? [] : [{ kind, name, namespace }];
   })[0];
 
-const SourceRef = Schema.Struct({
-  kind: Schema.String,
-  name: Schema.String,
-  namespace: Schema.optionalKey(Schema.NullOr(Schema.String)),
-});
+/** A chart is somebody else's, and its values are in what applies the release. All other sources one can change. */
+export const isChart = ({ kind: { group, kind } }: Named): boolean =>
+  group === SOURCES && (kind === "HelmRepository" || kind === "HelmChart");
+
+const SourceRef = Schema.Struct({ kind: Schema.String, name: Schema.String, namespace: maybe(Schema.String) });
+const Chart = Schema.Struct({ chart: Schema.String, version: maybe(Schema.String), sourceRef: SourceRef });
 const Applier = Schema.Struct({
   spec: Schema.Struct({
-    path: Schema.optionalKey(Schema.NullOr(Schema.String)),
-    sourceRef: Schema.optionalKey(SourceRef),
-    chartRef: Schema.optionalKey(Schema.NullOr(SourceRef)),
-    chart: Schema.optionalKey(
-      Schema.NullOr(
-        Schema.Struct({
-          spec: Schema.Struct({
-            chart: Schema.String,
-            version: Schema.optionalKey(Schema.NullOr(Schema.String)),
-            sourceRef: SourceRef,
-          }),
-        }),
-      ),
-    ),
+    path: maybe(Schema.String),
+    sourceRef: maybe(SourceRef),
+    chartRef: maybe(SourceRef),
+    chart: maybe(Schema.Struct({ spec: Chart })),
   }),
 });
 const applierIn = Schema.decodeUnknownOption(Applier);
@@ -61,42 +45,34 @@ export interface SourceOf {
 }
 export const sourceOf = ({ kind, head, raw }: KubeObject): SourceOf | undefined => {
   const spec = isFlux(kind) ? Option.getOrUndefined(applierIn(raw))?.spec : undefined;
-  const ref = spec?.sourceRef ?? spec?.chartRef ?? spec?.chart?.spec.sourceRef;
-  if (ref === undefined) {
-    return undefined;
-  }
   const chart = spec?.chart?.spec;
-  const path =
-    chart === undefined
-      ? (spec?.path ?? undefined)
-      : [chart.chart, ...(chart.version === undefined || chart.version === null ? [] : [chart.version])].join(" ");
-  const group = "source.toolkit.fluxcd.io";
-  return { source: { group, kind: ref.kind, name: ref.name, namespace: ref.namespace ?? head.namespace }, path };
+  const ref = spec?.sourceRef ?? spec?.chartRef ?? chart?.sourceRef;
+  return (
+    ref && {
+      source: {
+        kind: { group: SOURCES, kind: ref.kind },
+        name: ref.name,
+        namespace: ref.namespace ?? head.namespace,
+      },
+      path: chart === undefined ? spec?.path : [chart.chart, chart.version ?? []].flat().join(" "),
+    }
+  );
 };
 
 const Source = Schema.Struct({
-  spec: Schema.Struct({
-    url: Schema.optionalKey(Schema.String),
-    ref: Schema.optionalKey(Schema.NullOr(Schema.Struct({ branch: Schema.optionalKey(Schema.String) }))),
-  }),
-  status: Schema.optionalKey(
-    Schema.Struct({
-      artifact: Schema.optionalKey(Schema.NullOr(Schema.Struct({ revision: Schema.optionalKey(Schema.String) }))),
-    }),
-  ),
+  spec: Schema.Struct({ url: maybe(Schema.String) }),
+  status: maybe(Schema.Struct({ artifact: maybe(Schema.Struct({ revision: maybe(Schema.String) })) })),
 });
 const sourceIn = Schema.decodeUnknownOption(Source);
 /** Where a source is, without what one may sign in with there, and what Flux has of it. */
 export const originOf = ({ raw }: KubeObject) => {
   const found = Option.getOrUndefined(sourceIn(raw));
-  const url = found?.spec.url;
   return {
-    ...(url === undefined ? {} : { url: url.replace(/\/\/[^/@]*:[^/@]*@/, "//") }),
-    ...(found?.status?.artifact?.revision === undefined ? {} : { revision: found.status.artifact.revision }),
+    url: found?.spec.url?.replace(/\/\/[^/@]*:[^/@]*@/, "//"),
+    revision: found?.status?.artifact?.revision,
   };
 };
 
 /** What one sets to have Flux look at it now. */
-export const askedNow = (at: string) => ({
-  metadata: { annotations: { "reconcile.fluxcd.io/requestedAt": at } },
-});
+export const REQUESTED = "reconcile.fluxcd.io/requestedAt";
+export const askedAt = (time: string) => ({ [REQUESTED]: time });

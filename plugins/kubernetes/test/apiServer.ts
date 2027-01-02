@@ -8,12 +8,12 @@ import * as Yaml from "effect/encoding/Yaml";
 
 import { createCoreV1NamespacedServiceAccountToken } from "@distilled.cloud/kubernetes/core";
 
+import type { JsonObject } from "../src/server/object.ts";
 import * as Operations from "../src/server/api/operations.ts";
 import { makeClusterApi, pathOf } from "../src/server/api/ClusterApi.ts";
 import { directly, makeConnecting } from "../src/server/api/connecting.ts";
 import { ofManifest } from "../src/server/api/discovery.ts";
 import { objectIn } from "../src/server/object.ts";
-import type { JsonObject } from "../src/server/object.ts";
 
 // A real API server, where somebody runs one: see `docs/internals/testing.md`. It has no controllers and no nodes, so
 // what these would write, the tests do. Never one that somebody uses.
@@ -28,6 +28,7 @@ export const apiServer = Effect.gen(function* () {
   return { address, ca, token };
 }).pipe(Effect.orDie);
 
+const readManifests = Schema.decodeUnknownSync(Schema.Array(Schema.JsonObject));
 const readMade = Schema.decodeUnknownEffect(
   Schema.Struct({
     metadata: Schema.Struct({ uid: Schema.String, generation: Schema.optionalKey(Schema.Finite) }),
@@ -73,7 +74,7 @@ export const applyAs = Effect.fnUntraced(function* (at: Effect.Success<typeof ap
   return Object.assign(apply, {
     /** Applies a manifest of the guide, and makes a token as its Secret would have one. */
     tokenOf: Effect.fnUntraced(function* (manifest: string, name: string) {
-      for (const one of Result.getOrThrow(Yaml.parseAll(manifest)) as ReadonlyArray<JsonObject>) {
+      for (const one of readManifests(Result.getOrThrow(Yaml.parseAll(manifest)))) {
         yield* apply("somebody", one);
       }
       const { status } = yield* Effect.orDie(

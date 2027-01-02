@@ -1,24 +1,23 @@
 import * as Iso from "@loft/utils/Iso";
 import * as Plural from "@loft/utils/Plural";
+import * as Arr from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { isBuiltIn, meantBy } from "./api/discovery.ts";
+import { isBuiltIn, meantBy, preferred } from "./api/discovery.ts";
 import type { KindOf } from "./api/discovery.ts";
 import { chainOf, Link, makeReading, Said, saidOf } from "./chain.ts";
-import type { Reading } from "./chain.ts";
+import type { Above, Reading } from "./chain.ts";
 import type { Reached } from "./Clusters.ts";
 import { eventsOf, Happening } from "./events.ts";
 import { healthOf, isLeftover, isSuspended, troublesIn } from "./health.ts";
 import type { Health } from "./health.ts";
-import { nameOf, refOfObject } from "./object.ts";
+import { isPod, nameOf, refOfObject } from "./object.ts";
 import type { KubeObject, Ref } from "./object.ts";
-import { podsOf } from "./pods.ts";
+import { podsIn } from "./pods.ts";
 
 /** Of one kind, in one look. */
-const PAGE = 500;
 const MOST_PAGES = 4;
 const AT_ONCE = 8;
 /** Problems that one answer tells, and what it tells of each. */
@@ -83,6 +82,8 @@ export const Diagnosis = Schema.Struct({
 });
 export type Diagnosis = typeof Diagnosis.Type;
 
+const linksOf = (above: ReadonlyArray<Above>) => above.map(({ link }) => link);
+
 interface Troubled {
   readonly object: KubeObject;
   readonly ref: Ref;
@@ -109,38 +110,63 @@ const troubledAmong = (objects: ReadonlyArray<KubeObject>, now: number): Readonl
   });
 
 /** Those that a look goes through: built-in ones that do something, and custom ones that say how they do. */
-const lookedAt = (kinds: ReadonlyArray<KindOf>, isOneNamespace: boolean): ReadonlyArray<KindOf> => {
-  const first = new Map<string, KindOf>();
-  for (const one of kinds) {
-    const key = `${one.group}/${one.kind}`;
-    const isWanted = isBuiltIn(one) ? BUILT_IN.has(one.kind) : one.subresources.has("status");
-    if (!first.has(key) && isWanted && one.verbs.has("list") && (one.isNamespaced || !isOneNamespace)) {
-      first.set(key, one);
-    }
-  }
-  return [...first.values()];
+const lookedAt = (kinds: ReadonlyArray<KindOf>, isOneNamespace: boolean): ReadonlyArray<KindOf> =>
+  preferred(
+    kinds.filter(
+      (one) =>
+        (isBuiltIn(one) ? BUILT_IN.has(one.kind) : one.subresources.has("status")) &&
+        one.verbs.has("list") &&
+        (one.isNamespaced || !isOneNamespace),
+    ),
+  );
+
+/** What came of looking at one kind. */
+type Look =
+  | { readonly _tag: "Read"; readonly objects: ReadonlyArray<KubeObject>; readonly isCut: boolean }
+  | { readonly _tag: "Forbidden" }
+  /** Its server is away, or its definition has just gone. */
+  | { readonly _tag: "Gone" }
+  | { readonly _tag: "Broken"; readonly why: string };
+
+const lookAt = ({ api }: Reached, kind: KindOf, namespace: string | undefined) =>
+  api.listAll({ kind, namespace }, MOST_PAGES).pipe(
+    Effect.map((found): Look => ({ _tag: "Read", ...found })),
+    Effect.catchReasons("ClusterRefusal", {
+      Forbidden: () => Effect.succeed<Look>({ _tag: "Forbidden" }),
+      Missing: () => Effect.succeed<Look>({ _tag: "Gone" }),
+      Other: (_, { detail }) => Effect.succeed<Look>({ _tag: "Broken", why: detail }),
+    }),
+    Effect.map((look) => ({ kind, look })),
+  );
+type LookedAt = Effect.Success<ReturnType<typeof lookAt>>;
+
+/** What is missing in an answer. The kinds that a token may not read may be dozens, so they are one line. */
+const leftOutOf = (looks: ReadonlyArray<LookedAt>): ReadonlyArray<string> => {
+  const forbidden = looks.flatMap(({ kind, look }) => (look._tag === "Forbidden" ? [kind] : []));
+  const custom = Map.groupBy(
+    forbidden.filter((kind) => !isBuiltIn(kind)),
+    ({ group }) => group,
+  );
+  const names = [
+    ...forbidden.filter(isBuiltIn).map(({ plural }) => plural),
+    ...[...custom].map(([group, kinds]) =>
+      kinds.length === 1 ? kinds.map(({ plural }) => `${plural}.${group}`).join() : `${kinds.length} kinds of ${group}`,
+    ),
+  ];
+  return [
+    ...(names.length === 0 ? [] : [`The token may not list ${names.join(", ")}`]),
+    ...looks.flatMap(({ kind, look }) =>
+      look._tag === "Broken"
+        ? [`${kind.plural}: ${look.why}`]
+        : look._tag === "Read" && look.isCut
+          ? [`Of ${kind.plural} only the first ${look.objects.length} were looked at`]
+          : [],
+    ),
+  ];
 };
 
-const allOf = Effect.fnUntraced(function* (
-  { api }: Reached,
-  kind: KindOf,
-  { namespace, labels }: { readonly namespace: string | undefined; readonly labels?: string },
-) {
-  const objects: Array<KubeObject> = [];
-  let page: string | undefined;
-  for (let looked = 0; looked < MOST_PAGES; looked += 1) {
-    const found = yield* api.list({ kind, namespace, labels, limit: PAGE, page });
-    objects.push(...found.objects);
-    page = found.page;
-    if (page === undefined) {
-      break;
-    }
-  }
-  return { objects, isCut: page !== undefined };
-});
-
 const containersOf = (object: KubeObject, now: number) =>
-  object.kind.kind === "Pod" && isBuiltIn(object.kind)
+  isPod(object.kind)
     ? troublesIn(object, now).map(({ container, reason, message, restarts }) => ({
         container,
         reason,
@@ -150,30 +176,29 @@ const containersOf = (object: KubeObject, now: number) =>
     : [];
 
 /** Of its pods, or of what else has the same owner and the same trouble, one tells of all. */
-const together = (all: ReadonlyArray<Troubled>): ReadonlyArray<readonly [Troubled, ...ReadonlyArray<Troubled>]> => {
-  const groups = Map.groupBy(all, ({ object, ref, health }) => {
-    const owner = object.head.ownerReferences?.find(({ controller }) => controller === true);
-    return owner === undefined
-      ? nameOf(ref)
-      : [ref.namespace, ref.kind.kind, owner.kind, owner.name, health.reason].join(" ");
-  });
-  return [...groups.values()].flatMap(([first, ...others]) => (first === undefined ? [] : [[first, ...others]]));
-};
+const together = (all: ReadonlyArray<Troubled>) =>
+  Object.values(
+    Arr.groupBy(all, ({ object, ref, health }) => {
+      const owner = object.head.ownerReferences?.find(({ controller }) => controller === true);
+      return owner === undefined
+        ? nameOf(ref)
+        : [ref.namespace, ref.kind.kind, owner.kind, owner.name, health.reason].join(" ");
+    }),
+  );
 
 /** What failed comes before what is late, and pods before what only waits for them. */
-const byWeight = ({ health, ref }: Troubled): number =>
-  (health._tag === "Failed" ? 0 : 2) + (ref.kind.kind === "Pod" ? 0 : 1);
+const byWeight = ({ health, ref }: Troubled): number => (health._tag === "Failed" ? 0 : 2) + (isPod(ref.kind) ? 0 : 1);
 
 const describing = Effect.fnUntraced(function* (
   reached: Reached,
   reading: Reading,
-  [first, ...others]: readonly [Troubled, ...ReadonlyArray<Troubled>],
+  [first, ...others]: Arr.NonEmptyReadonlyArray<Troubled>,
   now: number,
 ) {
   const { object, ref, health } = first;
   const containers = containersOf(object, now);
   // What holds up a pod that has not begun, only its events say.
-  const isSilent = ref.kind.kind === "Pod" && containers.length === 0 && health.message === "";
+  const isSilent = isPod(ref.kind) && containers.length === 0 && health.message === "";
   const events = isSilent ? yield* happenedTo(reached, ref, true) : [];
   return {
     resource: nameOf(ref),
@@ -183,7 +208,7 @@ const describing = Effect.fnUntraced(function* (
     ...(containers.length < 2 ? {} : { containers }),
     ...(others.length === 0 ? {} : { alike: others.map((one) => nameOf(one.ref)) }),
     ...(events.length === 0 ? {} : { events }),
-    chain: yield* chainOf(reading, object, now),
+    chain: linksOf(yield* chainOf(reading, object, now)),
   } satisfies Problem;
 });
 
@@ -232,56 +257,20 @@ const describeAll = Effect.fnUntraced(function* (
   };
 });
 
-/** In one line: a token that reads only some groups may miss dozens of kinds. */
-const notAllowed = (kinds: ReadonlyArray<KindOf>): ReadonlyArray<string> => {
-  const builtIn = kinds.filter(isBuiltIn).map(({ plural }) => plural);
-  const custom = [
-    ...Map.groupBy(
-      kinds.filter((kind) => !isBuiltIn(kind)),
-      ({ group }) => group,
-    ),
-  ].map(([group, [first, ...others]]) =>
-    others.length === 0 ? `${first?.plural}.${group}` : `${others.length + 1} kinds of ${group}`,
-  );
-  return kinds.length === 0 ? [] : [`The token may not list ${[...builtIn, ...custom].join(", ")}`];
-};
-
 /** What is wrong in a cluster, or in one namespace of it. */
 export const diagnose = Effect.fn("diagnose")(function* (reached: Reached, namespace: string | undefined) {
   const now = yield* Clock.currentTimeMillis;
   const kinds = lookedAt(yield* reached.freshKinds, namespace !== undefined);
-  const looks = yield* Effect.forEach(
-    kinds,
-    (kind) =>
-      allOf(reached, kind, { namespace }).pipe(
-        Effect.map(({ objects, isCut }) => ({
-          objects,
-          isForbidden: false,
-          leftOut: isCut ? `Of ${kind.plural} only the first ${objects.length} were looked at` : undefined,
-        })),
-        Effect.catchReasons("ClusterRefusal", {
-          Forbidden: () => Effect.succeed({ objects: [], isForbidden: true, leftOut: undefined }),
-          // Its server is away, or its definition has just gone.
-          Missing: () => Effect.succeed({ objects: [], isForbidden: false, leftOut: undefined }),
-          Other: (_, { detail }) =>
-            Effect.succeed({ objects: [], isForbidden: false, leftOut: `${kind.plural}: ${detail}` }),
-        }),
-      ),
-    { concurrency: AT_ONCE },
-  );
-  const objects = looks.flatMap((look) => look.objects);
+  const looks = yield* Effect.forEach(kinds, (kind) => lookAt(reached, kind, namespace), { concurrency: AT_ONCE });
+  const objects = looks.flatMap(({ look }) => (look._tag === "Read" ? look.objects : []));
 
   const reading = makeReading(reached);
   for (const object of objects) {
-    reading.put(refOfObject(object), object);
+    reading.put(object);
   }
   const { problems, leftOut } = yield* describeAll(reached, reading, troubledAmong(objects, now), now);
   const suspended = objects.filter(isSuspended).map((object) => nameOf(refOfObject(object)));
-  const missing = [
-    ...notAllowed(kinds.filter((_, at) => looks[at]?.isForbidden === true)),
-    ...looks.flatMap((look) => look.leftOut ?? []),
-    ...leftOut,
-  ];
+  const missing = [...leftOutOf(looks), ...leftOut];
   return {
     problems,
     ...(suspended.length === 0 ? {} : { suspended }),
@@ -295,8 +284,11 @@ export const diagnoseOne = Effect.fn("diagnoseOne")(function* (reached: Reached,
   const now = yield* Clock.currentTimeMillis;
   const reading = makeReading(reached);
   const object = yield* reading.get(ref);
-  const pods = ref.kind.kind === "Pod" ? [] : Option.getOrElse(yield* Effect.option(podsOf(reached, object)), () => []);
-  const troubled = troubledAmong([...pods, ...(ref.kind.kind === "Pod" ? [object] : [])], now);
+  const { pods, unread } = yield* podsIn(reached, object).pipe(
+    Effect.map((all = []) => ({ pods: all, unread: [] })),
+    Effect.catchTag("ClusterRefusal", ({ detail }) => Effect.succeed({ pods: [], unread: [`Its pods: ${detail}`] })),
+  );
+  const troubled = troubledAmong(pods, now);
   const { problems, leftOut } = yield* describeAll(reached, reading, troubled, now);
   return {
     resource: {
@@ -304,10 +296,10 @@ export const diagnoseOne = Effect.fn("diagnoseOne")(function* (reached: Reached,
       ...saidOf(healthOf(object, now)),
       ...(isSuspended(object) ? { suspended: true as const } : {}),
       events: yield* happenedTo(reached, ref, false),
-      chain: yield* chainOf(reading, object, now),
+      chain: linksOf(yield* chainOf(reading, object, now)),
     },
     problems: problems.slice(0, MOST_PODS),
-    ...(leftOut.length === 0 ? {} : { leftOut }),
-    looked: { kinds: 1, resources: 1 + pods.length },
+    ...(unread.length + leftOut.length === 0 ? {} : { leftOut: [...unread, ...leftOut] }),
+    looked: { kinds: 1, resources: isPod(ref.kind) ? 1 : 1 + pods.length },
   } satisfies Diagnosis;
 });

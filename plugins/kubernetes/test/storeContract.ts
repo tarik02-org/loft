@@ -94,9 +94,9 @@ export const storeContract = <E>(stores: Layer.Layer<ClusterStore | WatchStore |
 
         const one = Effect.map(mine, (all) => all.find(({ id }) => id === first.id));
         expect(yield* one).toEqual({ ...first, count: 0, problem: null });
-        yield* watches.told(first.id, 0, "failed");
+        yield* watches.failed(first.id, 0);
         // Another server, which had not seen that.
-        yield* watches.told(first.id, 0, "failed");
+        yield* watches.failed(first.id, 0);
         expect(yield* one).toMatchObject({ told: "failed", count: 1 });
         yield* watches.recovered(first.id);
         yield* watches.trouble([first.id], "It doesn't answer");

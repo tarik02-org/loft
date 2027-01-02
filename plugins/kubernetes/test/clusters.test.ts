@@ -208,7 +208,7 @@ users:
     user: ${user}
 `;
 const notesOf = (user: string, cluster?: string) =>
-  Effect.map(clustersIn(kubeconfig(user, cluster)), ([first]) => [first?.token, first?.notes.join(" ")]);
+  Effect.map(clustersIn(kubeconfig(user, cluster)), ([first]) => [first.token, first.notes.join(" ")]);
 
 layer(ClustersHere)("a kubeconfig", (it) => {
   it.effect("fills in where a cluster is, the one in use first, with its token", () =>

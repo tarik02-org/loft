@@ -1,34 +1,31 @@
 import * as Schema from "effect/Schema";
 
+import { maybe } from "./maybe.ts";
+
 // What kinds a cluster has, built in and custom ones alike, as it says itself.
 
 /** From Kubernetes 1.27 on, one answer has all kinds of all groups. */
 export const DISCOVERY =
   "application/json;g=apidiscovery.k8s.io;v=v2;as=APIGroupDiscoveryList,application/json;g=apidiscovery.k8s.io;v=v2beta1;as=APIGroupDiscoveryList";
 
-const Words = Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String)));
+const Words = maybe(Schema.Array(Schema.String));
 const Resource = Schema.Struct({
   resource: Schema.String,
-  responseKind: Schema.optionalKey(Schema.NullOr(Schema.Struct({ kind: Schema.String }))),
-  scope: Schema.optionalKey(Schema.String),
-  singularResource: Schema.optionalKey(Schema.String),
+  responseKind: maybe(Schema.Struct({ kind: Schema.String })),
+  scope: maybe(Schema.String),
+  singularResource: maybe(Schema.String),
   verbs: Words,
   shortNames: Words,
-  subresources: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.Struct({ subresource: Schema.String })))),
+  subresources: maybe(Schema.Array(Schema.Struct({ subresource: Schema.String }))),
+});
+const Version = Schema.Struct({ version: Schema.String, resources: maybe(Schema.Array(Resource)) });
+const Group = Schema.Struct({
+  metadata: Schema.Struct({ name: maybe(Schema.String) }),
+  versions: Schema.Array(Version),
 });
 export const Discovered = Schema.Struct({
   kind: Schema.Literal("APIGroupDiscoveryList"),
-  items: Schema.Array(
-    Schema.Struct({
-      metadata: Schema.Struct({ name: Schema.optionalKey(Schema.String) }),
-      versions: Schema.Array(
-        Schema.Struct({
-          version: Schema.String,
-          resources: Schema.optionalKey(Schema.NullOr(Schema.Array(Resource))),
-        }),
-      ),
-    }),
-  ),
+  items: Schema.Array(Group),
 });
 type Discovered = typeof Discovered.Type;
 
@@ -46,29 +43,33 @@ export interface KindOf {
   readonly subresources: ReadonlySet<string>;
 }
 
+const kindOf = (
+  group: string,
+  version: string,
+  { resource, responseKind, scope, singularResource, verbs, shortNames = [], subresources = [] }: typeof Resource.Type,
+): KindOf | undefined =>
+  responseKind && {
+    group,
+    version,
+    kind: responseKind.kind,
+    plural: resource,
+    names: [singularResource ?? "", ...shortNames].filter((name) => name !== ""),
+    isNamespaced: scope === "Namespaced",
+    verbs: new Set(verbs),
+    subresources: new Set(subresources.map(({ subresource }) => subresource)),
+  };
+
 /** All of them, each group with the version that the cluster prefers first. */
 export const kindsIn = ({ items }: Discovered): ReadonlyArray<KindOf> =>
   items.flatMap(({ metadata: { name: group = "" }, versions }) =>
-    versions.flatMap(({ version, resources }) =>
-      (resources ?? []).flatMap(
-        ({ resource, responseKind, scope, singularResource = "", verbs, shortNames, subresources }) =>
-          responseKind === undefined || responseKind === null
-            ? []
-            : [
-                {
-                  group,
-                  version,
-                  kind: responseKind.kind,
-                  plural: resource,
-                  names: [singularResource, ...(shortNames ?? [])].filter((name) => name !== ""),
-                  isNamespaced: scope === "Namespaced",
-                  verbs: new Set(verbs),
-                  subresources: new Set((subresources ?? []).map(({ subresource }) => subresource)),
-                },
-              ],
-      ),
+    versions.flatMap(({ version, resources = [] }) =>
+      resources.flatMap((resource) => kindOf(group, version, resource) ?? []),
     ),
   );
+
+/** Each in the version that its group prefers. */
+export const preferred = (kinds: ReadonlyArray<KindOf>): ReadonlyArray<KindOf> =>
+  [...Map.groupBy(kinds, ({ group, kind }) => `${group}/${kind}`).values()].flatMap(([first]) => first ?? []);
 
 /** One of those that come with Kubernetes. */
 export const isBuiltIn = ({ group }: Pick<KindOf, "group">): boolean =>
@@ -88,7 +89,7 @@ export function meantBy(all: ReadonlyArray<KindOf>, word: string): ReadonlyArray
   const [name = "", ...rest] = word.toLowerCase().split(".");
   const group = rest.join(".");
   const found = all.filter(isCalled(name)).filter((one) => rest.length === 0 || one.group === group);
-  const byGroup = [...new Map(found.toReversed().map((one) => [one.group, one])).values()].toReversed();
+  const byGroup = [...Map.groupBy(found, (one) => one.group).values()].flatMap(([first]) => first ?? []);
   // `events` are in two groups of Kubernetes, and are the same there.
   const builtIn = byGroup.find(isBuiltIn);
   return builtIn === undefined ? byGroup : [builtIn];

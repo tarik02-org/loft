@@ -1,38 +1,59 @@
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import type { ClusterApi } from "./api/ClusterApi.ts";
 import { refusal } from "./api/refusal.ts";
 import type { ClusterRefusal } from "./api/refusal.ts";
-import { chainOf, makeReading } from "./chain.ts";
 import type { Reached } from "./Clusters.ts";
 import type { Differences } from "./difference.ts";
-import { managedBy } from "./managed.ts";
+import { managerOf } from "./managed.ts";
 import { wantedIn } from "./manifests.ts";
 import type { Wanted } from "./manifests.ts";
 import { nameOf, objectIn } from "./object.ts";
-import type { JsonObject, KubeObject, Ref } from "./object.ts";
+import type { JsonObject, Ref } from "./object.ts";
 
 /** Its controllers write into it all the time, and each time it has another version. */
-const TRIES = 5;
+const RETRIES = 4;
 
-/** One that is there; nothing where it is not. */
-export const there = ({ api }: Reached, ref: Ref) =>
-  Effect.catchReason(api.get(ref), "ClusterRefusal", "Missing", () => Effect.undefined);
+/**
+ * What an apply says of how one was, so that the cluster refuses it for any other. Without the UID, a version alone would
+ * make one anew that is gone by now.
+ */
+type Before =
+  | { readonly _tag: "New" }
+  | { readonly _tag: "Was"; readonly uid: string; readonly resourceVersion: string };
+const NEW: Before = { _tag: "New" };
+/** No object has it, so it fits only where there is none yet. */
+const NO_VERSION = "1";
+const expected = (before: Before): JsonObject =>
+  before._tag === "New"
+    ? { resourceVersion: NO_VERSION }
+    : { resourceVersion: before.resourceVersion, uid: before.uid };
 
-export const managerOf = Effect.fnUntraced(function* (reached: Reached, object: KubeObject) {
-  const { kind, head } = object;
-  const links = yield* chainOf(makeReading(reached), object, yield* Clock.currentTimeMillis);
-  return managedBy(nameOf({ kind, name: head.name, namespace: head.namespace }), links);
+/** How one is that somebody wants to apply to. */
+const lookAt = Effect.fnUntraced(function* (api: ClusterApi, ref: Ref) {
+  const object = yield* Effect.catchReason(api.get(ref), "ClusterRefusal", "Missing", () => Effect.undefined);
+  if (object === undefined) {
+    return { object, before: NEW };
+  }
+  const { uid, resourceVersion } = object.head;
+  return uid === undefined || resourceVersion === undefined
+    ? yield* refusal("Invalid", `${nameOf(ref)} is only computed by the cluster, and nobody can set it`)
+    : { object, before: { _tag: "Was", uid, resourceVersion } satisfies Before };
 });
 
 /** What would be done to one, as the person is shown it. */
 export interface Planned extends Wanted {
-  readonly before: KubeObject | undefined;
+  readonly before: Before;
   readonly patch: string;
   readonly force: boolean;
   /** What the person should know of it. */
   readonly doubts: ReadonlyArray<string>;
   readonly isManaged: boolean;
+}
+export interface Plan {
+  readonly changing: ReadonlyArray<Planned>;
+  /** Those that are so already. */
+  readonly unchanged: ReadonlyArray<Ref>;
 }
 
 interface How {
@@ -52,20 +73,19 @@ const takenOver = (name: string, conflict: string): string => {
         .replaceAll("\n", "; ")}`;
 };
 
+/** Nothing where it is so already. */
 const planOne = Effect.fnUntraced(function* (
   reached: Reached,
   differences: Differences,
   { ref, body }: Wanted,
   { force, despiteFlux }: How,
-) {
-  const { api } = reached;
-  const before = yield* there(reached, ref);
+): Effect.fn.Return<Planned | undefined, ClusterRefusal> {
   const name = nameOf(ref);
-
-  const managed = before === undefined ? undefined : yield* managerOf(reached, before);
+  const { object, before } = yield* lookAt(reached.api, ref);
+  const managed = object && (yield* managerOf(reached, object));
   const leadsElsewhere = managed === undefined || despiteFlux ? undefined : refusal("Invalid", managed.instead);
 
-  const dryRun = (isForced: boolean) => api.apply(ref, { body, force: isForced, isDryRun: true });
+  const dryRun = (isForced: boolean) => reached.api.apply(ref, { body, force: isForced, isDryRun: true });
   const { after, taken } = yield* dryRun(false).pipe(
     Effect.map((answer) => ({ after: answer, taken: undefined })),
     Effect.catchReason("ClusterRefusal", "Conflict", (_, { detail }) =>
@@ -81,8 +101,12 @@ const planOne = Effect.fnUntraced(function* (
             ),
     ),
   );
-  const patch = yield* differences.between(`${reached.cluster.name}/${name}`, before, after);
-  if (patch !== "" && leadsElsewhere !== undefined) {
+
+  const patch = yield* differences.between(`${reached.cluster.name}/${name}`, object, after);
+  if (patch === undefined) {
+    return undefined;
+  }
+  if (leadsElsewhere !== undefined) {
     return yield* leadsElsewhere;
   }
   return {
@@ -92,11 +116,8 @@ const planOne = Effect.fnUntraced(function* (
     patch,
     force: taken !== undefined,
     isManaged: managed !== undefined,
-    doubts: [
-      ...(managed === undefined ? [] : [managed.doubt]),
-      ...(taken === undefined ? [] : [takenOver(name, taken)]),
-    ],
-  } satisfies Planned;
+    doubts: [managed?.doubt ?? [], taken === undefined ? [] : takenOver(name, taken)].flat(),
+  };
 });
 
 /** Has the cluster say what an apply would come to. Nothing is changed by that. */
@@ -106,51 +127,35 @@ export const planApply = Effect.fn("planApply")(function* (
   manifests: string,
   how: How,
 ) {
-  const all = yield* wantedIn(reached, manifests);
-  return yield* Effect.forEach(all, (one) => planOne(reached, differences, one, how), { concurrency: 4 });
+  const all = yield* Effect.forEach(
+    yield* wantedIn(reached, manifests),
+    (one) => Effect.map(planOne(reached, differences, one, how), (planned) => ({ ref: one.ref, planned })),
+    { concurrency: 4 },
+  );
+  return {
+    changing: all.flatMap(({ planned }) => planned ?? []),
+    unchanged: all.flatMap(({ ref, planned }) => (planned === undefined ? [ref] : [])),
+  } satisfies Plan;
 });
-
-/** No object has it, so it fits only where there is none yet. */
-const NO_VERSION = "1";
-/**
- * With these, the cluster refuses what is meant for another version than this. Without the UID it would make one anew that
- * is gone by now.
- */
-const expected = (before: KubeObject | undefined): JsonObject =>
-  before === undefined
-    ? { resourceVersion: NO_VERSION }
-    : { resourceVersion: before.head.resourceVersion ?? NO_VERSION, uid: before.head.uid ?? "unknown" };
 
 /** Does what was planned to one, and only if it is still as it was then. */
 export const applyOne = Effect.fn("applyOne")(function* (
-  reached: Reached,
+  { api, cluster }: Reached,
   differences: Differences,
   { ref, body, before: planned, patch, force }: Planned,
-): Effect.fn.Return<void, ClusterRefusal> {
-  const { api } = reached;
+) {
+  const name = nameOf(ref);
   const changed = refusal(
     "Conflict",
-    `${nameOf(ref)} was changed by somebody else meanwhile, so it was not applied. Look at it, and apply it again.`,
+    `${name} was changed by somebody else meanwhile, so it was not applied. Look at it, and apply it again.`,
   );
-  let before = planned;
-  for (let tries = 1; ; tries += 1) {
-    const metadata = {
-      ...objectIn(body, "metadata"),
-      ...expected(before),
-    };
-    const isLast = tries === TRIES;
-    const isDone = yield* api.apply(ref, { body: { ...body, metadata }, force, isDryRun: false }).pipe(
-      Effect.as(true),
-      Effect.catchReason("ClusterRefusal", "Conflict", (_, error) =>
-        isLast ? Effect.fail(error) : Effect.succeed(false),
-      ),
-    );
-    if (isDone) {
-      return;
-    }
-    // A conflict says that nothing was done. It is tried again where the same one would still change in the same way.
-    before = yield* there(reached, ref);
-    if (before?.head.uid !== planned?.head.uid) {
+
+  const isSame = (before: Before) =>
+    before._tag === "New" || planned._tag === "New" ? before._tag === planned._tag : before.uid === planned.uid;
+  /** How it is now, if it is the same one still, and the apply would still change it in the same way. */
+  const stillSame = Effect.gen(function* () {
+    const { object, before } = yield* lookAt(api, ref);
+    if (!isSame(before)) {
       return yield* changed;
     }
     const after = yield* Effect.catchReason(
@@ -159,9 +164,19 @@ export const applyOne = Effect.fn("applyOne")(function* (
       "Conflict",
       () => Effect.fail(changed),
     );
-    const name = `${reached.cluster.name}/${nameOf(ref)}`;
-    if ((yield* differences.between(name, before, after)) !== patch) {
-      return yield* changed;
-    }
-  }
+    const now = yield* differences.between(`${cluster.name}/${name}`, object, after);
+    return now === patch ? before : yield* changed;
+  });
+
+  const applyTo = (before: Before, retries: number): Effect.Effect<void, ClusterRefusal> => {
+    const metadata = { ...objectIn(body, "metadata"), ...expected(before) };
+    return api.apply(ref, { body: { ...body, metadata }, force, isDryRun: false }).pipe(
+      Effect.asVoid,
+      // A conflict says that nothing was done.
+      Effect.catchReason("ClusterRefusal", "Conflict", (_, error) =>
+        retries === 0 ? Effect.fail(error) : Effect.flatMap(stillSame, (now) => applyTo(now, retries - 1)),
+      ),
+    );
+  };
+  yield* applyTo(planned, RETRIES);
 });

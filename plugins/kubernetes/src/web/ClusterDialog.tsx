@@ -146,19 +146,30 @@ function ClusterForm({ cluster, found, onClose }: ClusterFormProps) {
   );
 }
 
+type Step =
+  | { readonly _tag: "Paste" }
+  | { readonly _tag: "Choose"; readonly all: ReadonlyArray<FoundCluster>; readonly chosen: FoundCluster }
+  | { readonly _tag: "Fill"; readonly found: FoundCluster };
+
 /** Takes a cluster of a kubeconfig that the person pastes, and goes on to the form in the same dialog. */
 export function KubeconfigDialog({ onClose }: { readonly onClose: () => void }) {
-  const [all, setAll] = useState<ReadonlyArray<FoundCluster>>([]);
-  const [chosen, setChosen] = useState<FoundCluster>();
-  const [isChosen, setIsChosen] = useState(false);
+  const [step, setStep] = useState<Step>({ _tag: "Paste" });
   const read = useReadConfig();
-  if (isChosen && chosen !== undefined) {
+
+  if (step._tag === "Fill") {
     return (
       <Modal className={FORM_WIDTH} onClose={onClose}>
-        <ClusterForm found={chosen} onClose={onClose} />
+        <ClusterForm found={step.found} onClose={onClose} />
       </Modal>
     );
   }
+
+  const next = (form: FormData) =>
+    step._tag === "Choose"
+      ? Effect.succeed<Step>({ _tag: "Fill", found: step.chosen })
+      : Effect.map(read(text(form, "config")), (all): Step =>
+          all.length === 1 ? { _tag: "Fill", found: all[0] } : { _tag: "Choose", all, chosen: all[0] },
+        );
   return (
     <Modal className={FORM_WIDTH} onClose={onClose}>
       <ModalForm
@@ -167,20 +178,13 @@ export function KubeconfigDialog({ onClose }: { readonly onClose: () => void }) 
         onCancel={onClose}
         onSaved={onClose}
         onSubmit={(form) =>
-          all.length > 0
-            ? Effect.sync(() => {
-                setIsChosen(true);
-                return STAYS;
-              })
-            : Effect.map(read(text(form, "config")), (clusters) => {
-                setAll(clusters);
-                setChosen(clusters[0]);
-                setIsChosen(clusters.length === 1);
-                return STAYS;
-              })
+          Effect.map(next(form), (then) => {
+            setStep(then);
+            return STAYS;
+          })
         }
       >
-        {all.length === 0 ? (
+        {step._tag === "Paste" ? (
           <Textarea
             name="config"
             required
@@ -191,30 +195,18 @@ export function KubeconfigDialog({ onClose }: { readonly onClose: () => void }) 
           />
         ) : (
           <Labeled label="Context">
-            <Contexts all={all} chosen={chosen} onChoose={setChosen} />
+            <Select<string>
+              aria-label="Context"
+              value={step.chosen.name}
+              options={step.all.map(({ name, address }) => [name, name, address] as const)}
+              onChange={(name) => {
+                const chosen = step.all.find((one) => one.name === name) ?? step.chosen;
+                setStep({ ...step, chosen });
+              }}
+            />
           </Labeled>
         )}
       </ModalForm>
     </Modal>
   );
 }
-
-interface ContextsProps {
-  readonly all: ReadonlyArray<FoundCluster>;
-  readonly chosen: FoundCluster | undefined;
-  readonly onChoose: (chosen: FoundCluster) => void;
-}
-
-const Contexts = ({ all, chosen, onChoose }: ContextsProps) => (
-  <Select<string>
-    aria-label="Context"
-    value={chosen?.name ?? null}
-    options={all.map(({ name, address }) => [name, name, address] as const)}
-    onChange={(name) => {
-      const found = all.find((one) => one.name === name);
-      if (found !== undefined) {
-        onChoose(found);
-      }
-    }}
-  />
-);

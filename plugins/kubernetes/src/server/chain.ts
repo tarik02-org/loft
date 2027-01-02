@@ -1,15 +1,13 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { fullNameOf } from "./api/discovery.ts";
 import type { ClusterRefusal } from "./api/refusal.ts";
 import type { Reached } from "./Clusters.ts";
 import { applierOf, originOf, sourceOf } from "./flux.ts";
-import type { Named } from "./flux.ts";
 import { healthOf, isSuspended } from "./health.ts";
 import type { Health } from "./health.ts";
-import { nameOf } from "./object.ts";
-import type { KubeObject, Ref } from "./object.ts";
+import { nameOf, refOfObject } from "./object.ts";
+import type { KubeObject, Named, Ref } from "./object.ts";
 
 // From something up to who made it: the owners that Kubernetes knows, then what of Flux has applied them, and where it
 // has that from.
@@ -36,50 +34,56 @@ const Found = {
   resource: Schema.String,
   ...Said,
   suspended: Schema.optionalKey(Schema.Literal(true)),
-};
-export const Link = Schema.Struct({
-  ...Found,
   /** Why nothing is known of it. */
   notRead: Schema.optionalKey(Schema.String),
+};
+const Source = Schema.Struct({
+  ...Found,
+  url: Schema.optionalKey(Schema.String),
+  revision: Schema.optionalKey(Schema.String),
+  /** The folder, or the chart. */
+  path: Schema.optionalKey(Schema.String),
+});
+/** One of a chain, as agents read it. */
+export const Link = Schema.Struct({
+  ...Found,
   /** Of Flux: where it has from what it applies. */
-  source: Schema.optionalKey(
-    Schema.Struct({
-      ...Found,
-      notRead: Schema.optionalKey(Schema.String),
-      url: Schema.optionalKey(Schema.String),
-      revision: Schema.optionalKey(Schema.String),
-      /** The folder, or the chart. */
-      path: Schema.optionalKey(Schema.String),
-    }),
-  ),
+  source: Schema.optionalKey(Source),
 });
 export type Link = typeof Link.Type;
+
+/** One of a chain. */
+export interface Above {
+  readonly named: Named;
+  readonly link: Link;
+  /** What of Flux it applies from. */
+  readonly source: Named | undefined;
+}
 
 /** Reads each once, however many lead to it. */
 export const makeReading = ({ api, kinds }: Reached) => {
   const read = new Map<string, Effect.Effect<KubeObject, ClusterRefusal>>();
-  return {
-    get: Effect.fnUntraced(function* (ref: Ref) {
-      const key = nameOf(ref);
-      const known = read.get(key);
-      if (known !== undefined) {
-        return yield* known;
-      }
-      const once = yield* Effect.cached(api.get(ref));
-      read.set(key, once);
-      return yield* once;
-    }),
-    /** For one that is there already. */
-    put: (ref: Ref, object: KubeObject) => {
-      read.set(nameOf(ref), Effect.succeed(object));
-    },
-    /** One that a manifest names, in whichever version the cluster has it. */
-    refOf: ({ group, kind, name, namespace }: Named) =>
-      Effect.map(kinds, (all): Ref | undefined => {
-        const found = all.find((one) => one.group === group && one.kind === kind);
-        return found && { kind: found, name, namespace: found.isNamespaced ? namespace : undefined };
-      }),
+
+  const get = Effect.fnUntraced(function* (ref: Ref) {
+    const key = nameOf(ref);
+    const known = read.get(key) ?? (yield* Effect.cached(api.get(ref)));
+    read.set(key, known);
+    return yield* known;
+  });
+
+  /** For one that is there already. */
+  const put = (object: KubeObject) => {
+    read.set(nameOf(refOfObject(object)), Effect.succeed(object));
   };
+
+  /** One that another names, in whichever version the cluster has it. */
+  const refOf = ({ kind: { group, kind }, name, namespace }: Named) =>
+    Effect.map(kinds, (all): Ref | undefined => {
+      const found = all.find((one) => one.group === group && one.kind === kind);
+      return found && { kind: found, name, namespace: found.isNamespaced ? namespace : undefined };
+    });
+
+  return { get, put, refOf };
 };
 export type Reading = ReturnType<typeof makeReading>;
 
@@ -90,29 +94,31 @@ const makerOf = ({ head }: KubeObject): Named | undefined => {
   if (owner === undefined) {
     return applierOf(head);
   }
-  const [group = "", version] = owner.apiVersion.split("/");
-  return { group: version === undefined ? "" : group, kind: owner.kind, name: owner.name, namespace: head.namespace };
+  const { apiVersion, kind, name } = owner;
+  const group = apiVersion.includes("/") ? apiVersion.slice(0, apiVersion.indexOf("/")) : "";
+  return { kind: { group, kind }, name, namespace: head.namespace };
 };
 
-const writtenAs = ({ namespace, group, kind, name }: Named) =>
-  [...(namespace === undefined ? [] : [namespace]), fullNameOf({ group, kind }), name].join("/");
-
 interface Seen {
+  readonly named: Named;
+  /** Nothing where it could not be read. */
   readonly object: KubeObject | undefined;
   readonly link: Omit<Link, "source">;
 }
-const seenAt = Effect.fnUntraced(function* (reading: Reading, named: Named, now: number): Effect.fn.Return<Seen> {
+const seenAt = Effect.fnUntraced(function* (reading: Reading, named: Named, now: number) {
   const unread = (notRead: string): Seen => ({
+    named,
     object: undefined,
-    link: { resource: writtenAs(named), state: "unknown", notRead },
+    link: { resource: nameOf(named), state: "unknown", notRead },
   });
-  return yield* Effect.gen(function* () {
+  return yield* Effect.gen(function* (): Effect.fn.Return<Seen, ClusterRefusal> {
     const ref = yield* reading.refOf(named);
     if (ref === undefined) {
       return unread("The cluster has no such kind");
     }
     const object = yield* reading.get(ref);
     return {
+      named: ref,
       object,
       link: {
         resource: nameOf(ref),
@@ -123,41 +129,41 @@ const seenAt = Effect.fnUntraced(function* (reading: Reading, named: Named, now:
   }).pipe(Effect.catchTag("ClusterRefusal", ({ detail }) => Effect.succeed(unread(detail))));
 });
 
-/** All above one, the nearest first. */
-export const chainOf = Effect.fn("chainOf")(function* (reading: Reading, object: KubeObject, now: number) {
-  const links: Array<Link> = [];
-  const met = new Set([nameOf({ kind: object.kind, name: object.head.name, namespace: object.head.namespace })]);
-  let next = makerOf(object);
-  while (next !== undefined && links.length < MOST && !met.has(writtenAs(next))) {
-    met.add(writtenAs(next));
-    const { object: above, link } = yield* seenAt(reading, next, now);
-    const from = above === undefined ? undefined : sourceOf(above);
-    const source = from === undefined ? undefined : yield* seenAt(reading, from.source, now);
-    // One of a Deployment says nothing that this doesn't.
-    const isBetween = above?.kind.kind === "ReplicaSet" && (above.head.ownerReferences ?? []).length > 0;
-    links.push(
-      ...(isBetween
-        ? []
-        : [
-            {
-              ...link,
-              ...(source === undefined
-                ? {}
-                : {
-                    source: {
-                      ...source.link,
-                      ...(source.object === undefined ? {} : originOf(source.object)),
-                      ...(from?.path === undefined ? {} : { path: from.path }),
-                    },
-                  }),
-            },
-          ]),
-    );
-    next = above === undefined ? undefined : makerOf(above);
+const sourceAt = Effect.fnUntraced(function* (reading: Reading, object: KubeObject, now: number) {
+  const from = sourceOf(object);
+  if (from === undefined) {
+    return undefined;
   }
-  return links;
+  const { object: source, link } = yield* seenAt(reading, from.source, now);
+  const { url, revision } = source === undefined ? {} : originOf(source);
+  return {
+    named: from.source,
+    link: {
+      ...link,
+      ...(url === undefined ? {} : { url }),
+      ...(revision === undefined ? {} : { revision }),
+      ...(from.path === undefined ? {} : { path: from.path }),
+    },
+  };
 });
 
-/** What of Flux has applied it, or what owns it; nothing where nobody undoes what is changed there. */
-export const managerIn = (links: ReadonlyArray<Link>): Link | undefined =>
-  links.find(({ source }) => source !== undefined);
+/** One of a Deployment says nothing that this doesn't. */
+const isBetween = ({ kind, head }: KubeObject): boolean =>
+  kind.kind === "ReplicaSet" && (head.ownerReferences ?? []).length > 0;
+
+/** All above one, the nearest first. */
+export const chainOf = Effect.fn("chainOf")(function* (reading: Reading, object: KubeObject, now: number) {
+  const all: Array<Above> = [];
+  const met = new Set([nameOf(refOfObject(object))]);
+  let next = makerOf(object);
+  while (next !== undefined && all.length < MOST && !met.has(nameOf(next))) {
+    met.add(nameOf(next));
+    const { named, object: above, link } = yield* seenAt(reading, next, now);
+    if (above === undefined || !isBetween(above)) {
+      const source = above && (yield* sourceAt(reading, above, now));
+      all.push({ named, link: { ...link, ...(source && { source: source.link }) }, source: source?.named });
+    }
+    next = above && makerOf(above);
+  }
+  return all;
+});

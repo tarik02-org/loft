@@ -6,9 +6,9 @@ import * as Schema from "effect/Schema";
 
 import { diagnose, diagnoseOne, Diagnosis } from "../diagnosing.ts";
 import { eventsOf, Happening } from "../events.ts";
-import { kindMeant, meant } from "../finding.ts";
+import { kindMeant, meant, oneOf } from "../finding.ts";
 import { Logs, readLogs } from "../logs.ts";
-import { JsonObject, nameOf } from "../object.ts";
+import { nameOf } from "../object.ts";
 import { fullNameOf } from "../api/discovery.ts";
 import { podsOf } from "../pods.ts";
 import { CLUSTER, fromCluster, KIND, One } from "./kit.ts";
@@ -37,6 +37,11 @@ const Listed = Schema.Struct({
   page: Schema.optionalKey(Schema.String),
   /** How many come after these. */
   remaining: Schema.optionalKey(Schema.Finite),
+});
+
+export const Happenings = Schema.Struct({
+  events: Schema.Array(Happening),
+  leftOut: Schema.optionalKey(Schema.Finite),
 });
 
 const listedAs = ({ items, page, remaining }: typeof Listed.Type): string => {
@@ -109,14 +114,15 @@ export const makeReadingTools = ({ here, on }: Kit) => [
       name: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "With `kind`: this one alone." })),
     }),
     output: Diagnosis,
-    run: ({ cluster, namespace, kind, name }) =>
+    run: ({ cluster, ...some }) =>
       on(
         cluster,
         Effect.fnUntraced(function* (reached) {
+          const one = yield* oneOf(some);
           const value =
-            kind === undefined || name === undefined
-              ? yield* diagnose(reached, namespace)
-              : yield* diagnoseOne(reached, yield* meant(reached, { kind, name, namespace }));
+            one === undefined
+              ? yield* diagnose(reached, some.namespace)
+              : yield* diagnoseOne(reached, yield* meant(reached, one));
           return fromCluster(`What ${cluster} says`, value);
         }),
       ),
@@ -168,7 +174,7 @@ export const makeReadingTools = ({ here, on }: Kit) => [
     description:
       "Reads a resource of any kind. Of a Secret only the names of its keys are shown, and `managedFields` are left out.",
     input: Schema.Struct(One),
-    output: JsonObject,
+    output: Schema.JsonObject,
     run: ({ cluster, ...one }) =>
       on(
         cluster,
@@ -257,17 +263,17 @@ export const makeReadingTools = ({ here, on }: Kit) => [
       name: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "With `kind`: of this one alone." })),
       warnings: Schema.optionalKey(Schema.Boolean.annotate({ description: "Only what went wrong." })),
     }),
-    output: Schema.Struct({ events: Schema.Array(Happening), leftOut: Schema.optionalKey(Schema.Finite) }),
-    run: ({ cluster, namespace, kind: word, name, warnings = false }) =>
+    output: Happenings,
+    run: ({ cluster, warnings = false, ...some }) =>
       on(
         cluster,
         Effect.fnUntraced(function* (reached) {
-          const kind = yield* kindMeant(reached, "events");
-          const of = word === undefined || name === undefined ? undefined : yield* kindMeant(reached, word);
+          const one = yield* oneOf(some);
+          const kind = one && (yield* kindMeant(reached, one.kind));
           const { events, isCut } = yield* eventsOf(reached.api, {
-            kind,
-            namespace,
-            about: of === undefined || name === undefined ? undefined : { kind: of.kind, name },
+            kind: yield* kindMeant(reached, "events"),
+            namespace: some.namespace,
+            about: one && kind && { kind: kind.kind, name: one.name },
             isTrouble: warnings,
           });
           const shown = events.slice(0, MOST_EVENTS);
@@ -280,7 +286,7 @@ export const makeReadingTools = ({ here, on }: Kit) => [
             ...(leftOut > 0 || isCut ? [`[${leftOut} older ones${isCut ? " and more" : ""} were left out]`] : []),
           ];
           return fromCluster(
-            `Events of ${of === undefined ? cluster : `${fullNameOf(of)} ${name} in ${cluster}`}`,
+            `Events of ${one && kind ? `${fullNameOf(kind)} ${one.name} in ${cluster}` : cluster}`,
             { events: shown, ...(leftOut > 0 ? { leftOut } : {}) },
             text.join("\n") || "[Nothing happened lately]",
           );

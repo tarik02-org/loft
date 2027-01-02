@@ -50,10 +50,12 @@ export function ActionWords({
             </InlineButton>
           )}
         </figcaption>
-        {detail.isDiff === true ? (
+        {detail.format === "diff" ? (
           <Changes of={of}>{action.detail}</Changes>
         ) : (
-          <blockquote className={cn("rounded-lg bg-muted/60 px-3 py-2", detail.isCode && "font-mono text-xs")}>
+          <blockquote
+            className={cn("rounded-lg bg-muted/60 px-3 py-2", detail.format === "code" && "font-mono text-xs")}
+          >
             {given === undefined || open.has(asJson) ? (
               <Words of={of}>{action.detail}</Words>
             ) : (

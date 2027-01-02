@@ -1,9 +1,9 @@
 import { expect, it } from "@effect/vitest";
 
+import type { JsonObject } from "../src/server/object.ts";
 import type { KindOf } from "../src/server/api/discovery.ts";
 import { healthOf } from "../src/server/health.ts";
 import { takeObject } from "../src/server/object.ts";
-import type { JsonObject } from "../src/server/object.ts";
 
 const NOW = Date.parse("2027-01-01T12:00:00Z");
 

@@ -5,6 +5,7 @@ import { Equipment } from "@loft/plugin/server/Equipment";
 import { Threads } from "@loft/plugin/server/Threads";
 import * as JsonText from "@loft/utils/JsonText";
 import { keepLooking } from "@loft/utils/keepLooking";
+import * as Arr from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -17,13 +18,15 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import { NOTICE } from "../Notice.ts";
 import type { Notice } from "../Notice.ts";
 import { WatchId } from "../Watch.ts";
-import type { Watch } from "../Watch.ts";
-import { refusal } from "./api/refusal.ts";
+import type { NewWatch, Watch } from "../Watch.ts";
+import { isFinal, refusal } from "./api/refusal.ts";
 import type { ClusterRefusal } from "./api/refusal.ts";
 import { Clusters } from "./Clusters.ts";
+import type { Reached } from "./Clusters.ts";
 import { followLasting } from "./following.ts";
 import type { Lasting } from "./following.ts";
 import { nameOf } from "./object.ts";
+import type { Named } from "./object.ts";
 import { Watches } from "./Watches.ts";
 import { WatchStore } from "./WatchStore.ts";
 
@@ -33,18 +36,45 @@ const ROUND = Duration.seconds(10);
 /** What is waited for, whoever does. */
 const sameOf = ({ clusterId, group, kind, namespace, name }: Watch): string =>
   JsonText.of([clusterId, group, kind, namespace, name]);
+const namedIn = ({ group, kind, namespace, name }: Watch): Named => ({
+  kind: { group, kind },
+  namespace: namespace ?? undefined,
+  name,
+});
 
-/** What one is told of that; nothing where it is no news for it. */
-export const newsFor = ({ on, told }: Pick<Watch, "on" | "told">, lasting: Lasting) => {
+type News = Pick<Notice, "state" | "reason" | "message">;
+/** What follows for one that waits from what has come. */
+type Step =
+  | { readonly _tag: "Nothing" }
+  /** It is news again if it fails from now on. */
+  | { readonly _tag: "Recover" }
+  | { readonly _tag: "Tell"; readonly news: News }
+  /** The thread is told, and no longer waits. */
+  | { readonly _tag: "End"; readonly news: News };
+const NOTHING: Step = { _tag: "Nothing" };
+
+export const stepFor = ({ on, told }: Pick<Watch, "on" | "told">, lasting: Lasting): Step => {
   switch (lasting._tag) {
     case "Gone":
-      return { state: "gone", isOver: true } as const;
+      return { _tag: "End", news: { state: "gone" } };
     case "Ready":
-      return on === "failed" ? undefined : ({ state: "ready", isOver: true } as const);
-    case "Failed":
-      return on === "ready" || (on === "failed" && told === "failed")
-        ? undefined
-        : ({ state: "failed", isOver: on === "settled" } as const);
+      return on !== "failed"
+        ? { _tag: "End", news: { state: "ready" } }
+        : told === "failed"
+          ? { _tag: "Recover" }
+          : NOTHING;
+    case "Failed": {
+      const { reason, message } = lasting;
+      const news: News = { state: "failed", reason, ...(message === "" ? {} : { message }) };
+      switch (on) {
+        case "ready":
+          return NOTHING;
+        case "failed":
+          return told === "failed" ? NOTHING : { _tag: "Tell", news };
+        case "settled":
+          return { _tag: "End", news };
+      }
+    }
   }
 };
 
@@ -66,94 +96,79 @@ export const makeWatches = Effect.fn("makeWatches")(function* () {
     Effect.catchTag("NotFound", () => Effect.succeed(false)),
   );
 
-  const notify = (
-    watch: Watch,
-    cluster: string,
-    resource: string,
-    news: Omit<Notice, "cluster" | "note" | "resource">,
-    isOver: boolean,
-  ) =>
-    threads.add(
-      watch.threadId,
-      // By its number the thread gets it once, also while two servers look for a moment.
-      [{ key: `${watch.id}:${watch.count}`, item: NOTICE.make({ cluster, resource, ...news, note: watch.note }) }],
-      {
-        wakes: true,
-        remember: ask(isOver ? store.remove(watch.id) : store.told(watch.id, watch.count, "failed")),
-      },
-    );
+  const take = Effect.fnUntraced(function* (watch: Watch, { cluster }: Reached, step: Step) {
+    switch (step._tag) {
+      case "Nothing":
+        return;
+      case "Recover":
+        yield* ask(store.recovered(watch.id));
+        return;
+      case "Tell":
+      case "End": {
+        const resource = nameOf(namedIn(watch));
+        const item = NOTICE.make({ cluster: cluster.name, resource, ...step.news, note: watch.note });
+        // By its number the thread gets it once, also while two servers look for a moment.
+        yield* threads.add(watch.threadId, [{ key: `${watch.id}:${watch.count}`, item }], {
+          wakes: true,
+          remember: ask(step._tag === "End" ? store.remove(watch.id) : store.failed(watch.id, watch.count)),
+        });
+      }
+    }
+  });
 
-  /** Those of these that are still waited for: somebody may have ended one meanwhile. */
-  const still = (ids: ReadonlySet<WatchId>) =>
-    Effect.map(ask(store.list()), (all) => all.filter(({ id }) => ids.has(id)));
-
-  const followAll = Effect.fnUntraced(function* (same: ReadonlyArray<Watch>) {
+  /** Looks at one resource for all that wait for it, until it is interrupted or Loft may not look any more. */
+  const followFor = Effect.fnUntraced(function* (same: Arr.NonEmptyReadonlyArray<Watch>) {
     const [first] = same;
-    const reached = first && (yield* clusters.reach(first.clusterId));
-    if (first === undefined || reached === undefined) {
+    const reached = yield* clusters.reach(first.clusterId);
+    if (reached === undefined) {
       return;
     }
-    const ids = new Set(same.map(({ id }) => id));
-    const { name: cluster } = reached.cluster;
+
+    const ids = same.map(({ id }) => id);
+    /** Somebody may have ended one meanwhile. */
+    const tellAll = Effect.fnUntraced(function* (stepOf: (watch: Watch) => Step) {
+      const still = (yield* ask(store.list())).filter(({ id }) => ids.includes(id));
+      yield* Effect.forEach(still, (watch) => take(watch, reached, stepOf(watch)), { discard: true });
+    });
+
     let trouble = first.problem;
     const keepTrouble = (error: ClusterRefusal | undefined) =>
       Effect.suspend(() => {
-        const problem = error === undefined ? null : error.detail;
+        const problem = error?.detail ?? null;
         if (problem === trouble) {
           return Effect.void;
         }
         trouble = problem;
-        return ask(store.trouble([...ids], problem));
+        return ask(store.trouble(ids, problem));
       });
-    const tellAll = (resource: string, lasting: Lasting) =>
-      Effect.flatMap(still(ids), (all) =>
-        Effect.forEach(
-          all,
-          (watch) => {
-            const news = newsFor(watch, lasting);
-            if (news === undefined) {
-              // From now on it is news again if it fails.
-              return lasting._tag === "Ready" && watch.told === "failed" ? ask(store.recovered(watch.id)) : Effect.void;
-            }
-            const { state, isOver } = news;
-            const why =
-              lasting._tag === "Failed"
-                ? { reason: lasting.reason, ...(lasting.message === "" ? {} : { message: lasting.message }) }
-                : {};
-            return notify(watch, cluster, resource, { state, ...why }, isOver);
-          },
-          { discard: true },
-        ),
-      );
 
-    yield* Effect.gen(function* () {
+    const follow = Effect.gen(function* () {
+      const named = namedIn(first);
       const kind = (yield* reached.kinds).find((one) => one.group === first.group && one.kind === first.kind);
       if (kind === undefined) {
-        return yield* refusal("Invalid", `${cluster} no longer has the kind ${first.kind}`);
+        return yield* refusal("Invalid", `${reached.cluster.name} no longer has the kind ${first.kind}`);
       }
-      const ref = { kind, name: first.name, namespace: first.namespace ?? undefined };
-      return yield* followLasting(reached.api, ref, keepTrouble, (lasting) => tellAll(nameOf(ref), lasting));
-    }).pipe(
-      Effect.catchTag("ClusterRefusal", (error) =>
-        error.reason._tag === "Forbidden" || error.reason._tag === "Invalid"
-          ? Effect.flatMap(still(ids), (all) =>
-              Effect.forEach(
-                all,
-                (watch) =>
-                  notify(
-                    watch,
-                    cluster,
-                    [watch.namespace, watch.kind, watch.name].filter((part) => part !== null).join("/"),
-                    { state: "lost", message: error.detail },
-                    true,
-                  ),
-                { discard: true },
-              ),
-            )
-          : // The next round tries it again.
-            keepTrouble(error),
-      ),
+      return yield* followLasting(reached.api, { ...named, kind }, keepTrouble, (lasting) =>
+        tellAll((watch) => stepFor(watch, lasting)),
+      );
+    });
+    yield* Effect.catchTag(follow, "ClusterRefusal", (error) =>
+      isFinal(error)
+        ? tellAll(() => ({ _tag: "End", news: { state: "lost", message: error.detail } }))
+        : // The next round tries it again.
+          keepTrouble(error),
     );
+  });
+
+  /** All that somebody waits for now, by what it is. */
+  const wanted = Effect.gen(function* () {
+    const all = yield* ask(store.list());
+    const away = yield* threads.putAway([...new Set(all.map(({ threadId }) => threadId))]);
+    const waited = yield* Effect.filter(
+      all.filter(({ threadId }) => !away.has(threadId)),
+      ({ threadId, clusterId }) => isForThread(threadId, clusterId),
+    );
+    return new Map(Object.entries(Arr.groupBy(waited, sameOf)));
   });
 
   const work = Effect.gen(function* () {
@@ -162,29 +177,19 @@ export const makeWatches = Effect.fn("makeWatches")(function* () {
     const tells = new Map<string, ReadonlySet<WatchId>>();
 
     const round = Effect.gen(function* () {
-      const all = yield* ask(store.list());
-      const away = yield* threads.putAway([...new Set(all.map(({ threadId }) => threadId))]);
-      const waited = yield* Effect.filter(
-        all.filter(({ threadId }) => !away.has(threadId)),
-        ({ threadId, clusterId }) => isForThread(threadId, clusterId),
-      );
-      const wanted = Map.groupBy(waited, sameOf);
-
-      for (const key of [...tells.keys()].filter((one) => !wanted.has(one))) {
+      const now = yield* wanted;
+      for (const key of [...tells.keys()].filter((one) => !now.has(one))) {
         tells.delete(key);
         yield* FiberMap.remove(following, key);
       }
-      for (const [key, same] of wanted) {
+      for (const [key, same] of now) {
         const known = tells.get(key);
         // For a new one it is looked at anew: what was known before may be from before what the agent has just done.
         if (!FiberMap.hasUnsafe(following, key) || same.some(({ id }) => known?.has(id) !== true)) {
           tells.set(key, new Set(same.map(({ id }) => id)));
-          yield* FiberMap.run(
-            following,
-            key,
-            throughOutages(followAll(same)).pipe(
-              Effect.catchDefect((defect) => Effect.logError("A resource was not watched", { resource: key, defect })),
-            ),
+          yield* throughOutages(followFor(same)).pipe(
+            Effect.catchDefect((defect) => Effect.logError("A resource was not watched", { resource: key, defect })),
+            FiberMap.run(following, key),
           );
         }
       }
@@ -202,16 +207,20 @@ export const makeWatches = Effect.fn("makeWatches")(function* () {
     });
   }).pipe(Effect.scoped);
 
-  return Watches.of({
-    list: (of) => ask(store.list(of)),
-    add: Effect.fn("Watches.add")(function* (watch) {
-      const id = WatchId.make(yield* random.uuidV4());
-      yield* ask(store.put({ ...watch, id, since: yield* Clock.currentTimeMillis }));
-      yield* stir;
-    }),
-    stop: (id) => Effect.andThen(ask(store.remove(id)), stir),
-    work,
+  const list = (of?: ReadonlyArray<ThreadId>) => ask(store.list(of));
+
+  const add = Effect.fn("Watches.add")(function* (watch: Omit<NewWatch, "id" | "since">) {
+    const id = WatchId.make(yield* random.uuidV4());
+    yield* ask(store.put({ ...watch, id, since: yield* Clock.currentTimeMillis }));
+    yield* stir;
   });
+
+  const stop = Effect.fn("Watches.stop")(function* (id: WatchId) {
+    yield* ask(store.remove(id));
+    yield* stir;
+  });
+
+  return Watches.of({ list, add, stop, work });
 });
 
 export const WatchesLive = Layer.effect(Watches, makeWatches());

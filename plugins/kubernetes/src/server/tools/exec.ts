@@ -1,6 +1,5 @@
 import * as Tool from "@loft/engine/Tool";
 import * as PluginTool from "@loft/plugin/server/PluginTool";
-import * as Excerpt from "@loft/utils/Excerpt";
 import * as Plural from "@loft/utils/Plural";
 import * as TerminalText from "@loft/utils/TerminalText";
 import * as Clock from "effect/Clock";
@@ -24,8 +23,9 @@ import { nameOf, refOfObject } from "../object.ts";
 import type { KubeObject } from "../object.ts";
 import { makePlans } from "../plans.ts";
 import { podsOf } from "../pods.ts";
-import { RARE } from "./changing.ts";
-import { action, fromCluster, MOST_SHOWN, One } from "./kit.ts";
+import { makePrinted } from "../printed.ts";
+import type { Printed } from "../printed.ts";
+import { action, marked, MOST_SHOWN, One, RARE, targetOf } from "./kit.ts";
 import type { Kit } from "./kit.ts";
 
 const USUAL_SECONDS = 120;
@@ -33,26 +33,6 @@ const MOST_SECONDS = 3600;
 /** Of what a command prints, so much is kept of each stream while it runs. The agent gets less of it. */
 const KEPT = 200_000;
 const SHOWN = 24_000;
-
-/** Keeps the end of what a stream prints, and hands out all of it as it comes. */
-const printing = (output: (text: string) => void) => {
-  const lines = TerminalText.make();
-  const printed = { text: "", length: 0 };
-  const print = (text: string) => {
-    printed.text = Excerpt.clipEnd(printed.text + text, KEPT);
-    printed.length += text.length;
-    output(text);
-  };
-  return {
-    take: (bytes: Uint8Array) => {
-      print(lines.push(bytes));
-    },
-    end: () => {
-      print(lines.end());
-      return TerminalText.tail(printed.text, "", { characters: SHOWN, of: printed.length }).trimEnd();
-    },
-  };
-};
 
 const EXEC = action("exec", "run a command in *", "command");
 
@@ -92,11 +72,18 @@ const planned = Effect.fnUntraced(function* (
   const ref = yield* meant(reached, input);
   const pod = yield* chosenAmong(nameOf(ref), yield* podsOf(reached, yield* reached.api.get(ref)));
   const { container } = yield* containerOf(pod, input.container);
-  const links = yield* chainOf(makeReading(reached), pod, yield* Clock.currentTimeMillis);
+  const above = yield* chainOf(makeReading(reached), pod, yield* Clock.currentTimeMillis);
+  const exec: Exec = { pod: refOfObject(pod), container, command: input.command };
   // Pods come and go, so permissions speak of what makes them.
-  const maker = links.findLast(({ source }) => source === undefined)?.resource ?? nameOf(refOfObject(pod));
-  return { exec: { pod: refOfObject(pod), container, command: input.command } satisfies Exec, maker };
+  return { exec, maker: above.findLast(({ source }) => source === undefined)?.named ?? exec.pod };
 });
+
+/** The end of a stream, with a word on what is missing. */
+const endOf = (printed: Printed): string => {
+  printed.end();
+  const { text, length } = printed.read();
+  return TerminalText.tail(text, "", { characters: SHOWN, of: length }).trimEnd();
+};
 
 /** Runs a command in a container. */
 export const makeExec = (kit: Kit) => {
@@ -130,14 +117,15 @@ export const makeExec = (kit: Kit) => {
           cluster,
           Effect.fnUntraced(function* (reached) {
             const { exec, maker } = yield* planned(reached, input);
+            const detail = yield* written(exec.command);
             yield* plans.keep(asking, exec);
-            const { pod, container } = exec;
             return [
               {
-                target: `${cluster}/${maker}`,
-                group: [`${cluster}/${pod.namespace}`, cluster],
-                about: `In the pod ${pod.name}, container ${container}`,
-                detail: yield* written(exec.command),
+                target: targetOf(reached, maker).target,
+                // A static pod is made by its node, which is in no namespace. The command runs in that of the pod.
+                group: targetOf(reached, exec.pod).group,
+                about: `In the pod ${exec.pod.name}, container ${exec.container}`,
+                detail,
               },
             ];
           }),
@@ -149,23 +137,25 @@ export const makeExec = (kit: Kit) => {
           cluster,
           Effect.fnUntraced(function* ({ api }) {
             const { pod, container } = exec;
-            const [out, err] = [printing(call.output), printing(call.output)];
-            const ended = yield* execute(api, exec, { stdout: out.take, stderr: err.take }).pipe(
+            const [out, err] = [makePrinted(KEPT, call.output), makePrinted(KEPT, call.output)];
+            const ended = yield* execute(api, exec, { stdout: out.push, stderr: err.push }).pipe(
               Effect.timeoutOption(Duration.seconds(seconds)),
             );
-            const [stdout, stderr] = [out.end(), err.end()];
+            const [stdout, stderr] = [endOf(out), endOf(err)];
             const printed = [stdout, ...(stderr === "" ? [] : ["--- stderr", stderr])].join("\n").trim();
-            const what = `What the command printed in ${pod.name}`;
+            const said =
+              printed === "" ? "It printed nothing." : marked(`What the command printed in ${pod.name}`, printed);
             if (Option.isNone(ended)) {
-              const { text } = fromCluster(what, {}, printed);
               return yield* Tool.failed(
-                `It has not ended within ${Plural.count(seconds, "second")}, and may still run there.\n${printed === "" ? "It printed nothing." : text}`,
+                `It has not ended within ${Plural.count(seconds, "second")}, and may still run there.\n${said}`,
               );
             }
             const exitCode = ended.value;
-            const value = { pod: pod.name, container, exitCode, stdout, stderr };
-            const { text } = fromCluster(what, value, printed === "" ? "[Nothing]" : printed);
-            return { value, text: `${text}\nExit code ${exitCode}`, exitCode };
+            return {
+              value: { pod: pod.name, container, exitCode, stdout, stderr },
+              text: `${said}\nExit code ${exitCode}`,
+              exitCode,
+            };
           }),
         ),
       ),

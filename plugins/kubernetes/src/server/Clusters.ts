@@ -1,5 +1,6 @@
 import type { ConnectionStatuses } from "@loft/domain/ConnectionStatus";
 import type { ThreadId } from "@loft/domain/Thread";
+import type { NonEmptyReadonlyArray } from "effect/Array";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -28,7 +29,7 @@ export class Clusters extends Context.Service<
     /** Keeps it once it has answered with the token. */
     readonly save: (cluster: SaveCluster, newId?: string) => Effect.Effect<Cluster, ClusterProblem>;
     readonly remove: (id: ClusterId) => Effect.Effect<void>;
-    readonly readConfig: (text: string) => Effect.Effect<ReadonlyArray<FoundCluster>, ClusterProblem>;
+    readonly readConfig: (text: string) => Effect.Effect<NonEmptyReadonlyArray<FoundCluster>, ClusterProblem>;
     /** Nothing where it is gone or turned off. Whether a thread may use it, its equipment says. */
     readonly reach: (id: ClusterId, threadId?: ThreadId) => Effect.Effect<Reached | undefined>;
     readonly statuses: Effect.Effect<ConnectionStatuses>;

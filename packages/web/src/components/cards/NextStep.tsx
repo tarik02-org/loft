@@ -158,7 +158,7 @@ function Answering({ request, answerable, isStill }: AnsweringProps) {
         <blockquote
           className={cn(
             "mt-2 rounded-md bg-muted/60 px-2 py-1.5 wrap-anywhere whitespace-pre-wrap",
-            request.ask._tag === "Approval" && detailOf(request.ask, actions).isCode && "font-mono text-xs",
+            request.ask._tag === "Approval" && detailOf(request.ask, actions).format !== "words" && "font-mono text-xs",
           )}
         >
           {detail}

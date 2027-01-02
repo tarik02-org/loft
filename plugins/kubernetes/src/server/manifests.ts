@@ -6,8 +6,8 @@ import * as Yaml from "effect/encoding/Yaml";
 import { refusal } from "./api/refusal.ts";
 import type { Reached } from "./Clusters.ts";
 import { kindOfManifest, refTo } from "./finding.ts";
-import { isSecret, JsonObject, nameOf, objectIn } from "./object.ts";
-import type { Ref } from "./object.ts";
+import { isSecret, nameOf, objectIn, settingsIn } from "./object.ts";
+import type { JsonObject, Ref } from "./object.ts";
 
 const Manifest = Schema.Struct({
   apiVersion: Schema.NonEmptyString,
@@ -15,7 +15,7 @@ const Manifest = Schema.Struct({
   metadata: Schema.Struct({ name: Schema.NonEmptyString, namespace: Schema.optionalKey(Schema.NonEmptyString) }),
 });
 const decodeManifest = Schema.decodeUnknownOption(Manifest);
-const isObject = Schema.is(JsonObject);
+const isObject = Schema.is(Schema.JsonObject);
 
 export interface Wanted {
   readonly ref: Ref;
@@ -23,14 +23,6 @@ export interface Wanted {
   readonly body: JsonObject;
 }
 
-const ONLY_ITS_OWN = new Set([
-  "creationTimestamp",
-  "generation",
-  "managedFields",
-  "resourceVersion",
-  "selfLink",
-  "uid",
-]);
 /** As `takeObject` writes a value that it hides. */
 const PLACEHOLDER = /^\(\d+ bytes, not shown/;
 
@@ -61,12 +53,7 @@ export const wantedIn = Effect.fn("wantedIn")(function* (reached: Reached, text:
         );
       }
       const ref = yield* refTo(kind, metadata.name, metadata.namespace);
-      const given = objectIn(one, "metadata") ?? {};
-      const { status: _status, ...rest } = one;
-      const body = {
-        ...rest,
-        metadata: Object.fromEntries(Object.entries(given).filter(([key]) => !ONLY_ITS_OWN.has(key))),
-      };
+      const body = settingsIn(one);
       if (isSecret(kind) && hasPlaceholder(body)) {
         return yield* refusal(
           "Invalid",
@@ -78,9 +65,8 @@ export const wantedIn = Effect.fn("wantedIn")(function* (reached: Reached, text:
   );
   const names = all.map(({ ref }) => nameOf(ref));
   const twice = names.find((name, at) => names.indexOf(name) !== at);
-  return all.length === 0
-    ? yield* refusal("Invalid", "There is no manifest in `manifests`")
-    : twice === undefined
-      ? all
-      : yield* refusal("Invalid", `${twice} is there twice`);
+  if (all.length === 0) {
+    return yield* refusal("Invalid", "There is no manifest in `manifests`");
+  }
+  return twice === undefined ? all : yield* refusal("Invalid", `${twice} is there twice`);
 });

@@ -68,6 +68,15 @@ export interface Meant {
   readonly name: string;
   readonly namespace?: string | undefined;
 }
+/** The one that is meant where one may leave it out to mean all. Half of it means neither. */
+export const oneOf = ({ kind, name, namespace }: Partial<Meant>): Effect.Effect<Meant | undefined, ClusterRefusal> => {
+  if (kind === undefined && name === undefined) {
+    return Effect.undefined;
+  }
+  return kind === undefined || name === undefined
+    ? Effect.fail(refusal("Invalid", "Say both `kind` and `name` for one resource, or neither of them for all"))
+    : Effect.succeed({ kind, name, namespace });
+};
 export const meant = Effect.fn("meant")(function* (reached: Reached, { kind, name, namespace }: Meant) {
   return yield* refTo(yield* kindMeant(reached, kind), name, namespace);
 });
