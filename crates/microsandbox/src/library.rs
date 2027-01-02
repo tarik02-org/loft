@@ -25,6 +25,8 @@ const MOST_CPUS: u8 = 64;
 const BLOCK: u32 = 1024;
 /// So long a machine may take to use what it got, or to let go of what it gives back.
 const CHANGING: Duration = Duration::from_secs(30);
+/// The guest gives freed memory back little by little. After this long, little more comes.
+const GIVING_BACK: Duration = Duration::from_secs(10);
 /// As long as a computer may take that is shut down.
 const SHUTDOWN: Duration = Duration::from_secs(60);
 
@@ -81,6 +83,8 @@ pub trait Library: Send + Sync + 'static {
     /// While it runs; with `most` it is started anew for that, if it runs. Answers how much memory it has then.
     fn resize(&self, name: &str, change: Change, most: Option<Most>) -> impl Future<Output = Result<u32>> + Send;
     fn start(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
+    /// Has a running one give back the memory that only holds what its disk has too, so that it isn't saved.
+    fn let_go(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
     fn pause(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
     fn resume(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
     /// Its disk, its memory and what runs in it, whole or not at all.
@@ -158,6 +162,9 @@ pub fn fitting<T: TryFrom<i64>>(number: i64) -> Result<T> {
 /// What Linux goes by there, where all is well: the clock of the processor. The others stand still at times.
 const CLOCK: &str = "/sys/devices/system/clocksource/clocksource0/current_clocksource";
 const GOOD_CLOCK: &str = "tsc";
+
+/// What isn't written yet can't be let go of, and only whole blocks of 2 MB are given back: hence the first and the last.
+const LET_GO: &str = "sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory";
 
 /// What sandboxes reach: the public internet, and nothing of the server or of the network that it is in.
 pub fn network() -> NetworkPolicy {
@@ -311,6 +318,30 @@ impl Library for Microsandbox {
     async fn start(&self, name: &str) -> Result<()> {
         Sandbox::start_detached(name).await.map(drop).map_err(refused)?;
         self.look_at_clock(name).await;
+        Ok(())
+    }
+
+    async fn let_go(&self, name: &str) -> Result<()> {
+        // Elsewhere, memory that was given back is saved all the same.
+        if !cfg!(target_os = "linux") {
+            return Ok(());
+        }
+
+        let letting_go = async {
+            let machine = Sandbox::get(name).await?;
+            machine
+                .exec_with("bash", |bash| bash.args(["-c", LET_GO]).user("root").stdin_null())
+                .await
+        };
+        let said = tokio::time::timeout(CHANGING, letting_go)
+            .await
+            .map_err(|_| unavailable("This takes too long"))?
+            .map_err(refused)?;
+        if !said.status().success {
+            return Err(unavailable(said.stderr().unwrap_or_default()));
+        }
+
+        tokio::time::sleep(GIVING_BACK).await;
         Ok(())
     }
 

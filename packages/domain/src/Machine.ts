@@ -47,6 +47,8 @@ export const ShownProvider = Schema.Struct({
   since: Schema.NullOr(Schema.Finite),
   /** What Loft does so that its disk does not become full, or did last. */
   room: Schema.optionalKey(ShownRoom),
+  /** Those that sleep there go into the archive one by one, or not yet, as its disk is almost full. */
+  queue: Schema.optionalKey(Schema.Literals(["one", "wait"])),
 });
 export type ShownProvider = typeof ShownProvider.Type;
 

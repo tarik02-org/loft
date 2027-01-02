@@ -72,6 +72,8 @@ layer(LoftTest({ plugins: [sea, kettlePlugin] }), { excludeTestServices: true, t
       yield* linesIn(began, 1);
       yield* start(id, "be quick");
       yield* leftCall(id);
+      // What it went on for waits too, until the agent has taken it in.
+      yield* untilWaits(id, 1);
       const waits = yield* waitsOf(id);
       expect(waits).toMatchObject([{ _tag: "Call", tool: "bash", name: "Run the tests" }]);
       expect(waits[0]?.since).toBeGreaterThan(from - 1000);

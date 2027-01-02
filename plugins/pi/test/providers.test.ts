@@ -575,6 +575,78 @@ it.live("recognizes an interrupted HTTP 200 response as transient", () =>
   }),
 );
 
+/** A word may come whole, without having been told in pieces before. */
+type Part = "thought" | "word" | "whole word" | "nothing";
+/** An answer of OpenAI's that ends well, of thoughts and words in this order. */
+const answerOf = (parts: ReadonlyArray<Part>) => {
+  const output = parts.map((part, nth) =>
+    part === "thought"
+      ? { type: "reasoning", id: `rs_${nth}`, summary: [{ type: "summary_text", text: "Wait." }] }
+      : {
+          type: "message",
+          id: `msg_${nth}`,
+          role: "assistant",
+          status: "completed",
+          content: [{ type: "output_text", text: part === "nothing" ? "" : "Yes.", annotations: [] }],
+        },
+  );
+  const told = [
+    ...output.flatMap((item, nth) => [
+      { type: "response.output_item.added", output_index: nth, item: { ...item, content: [], summary: [] } },
+      ...(parts[nth] === "word" || parts[nth] === "nothing"
+        ? [
+            {
+              type: "response.output_text.delta",
+              item_id: item.id,
+              output_index: nth,
+              content_index: 0,
+              delta: parts[nth] === "word" ? "Yes." : "",
+            },
+          ]
+        : []),
+      { type: "response.output_item.done", output_index: nth, item },
+    ]),
+    { type: "response.completed", response: { id: "resp", status: "completed", output } },
+  ];
+  return {
+    status: 200,
+    body: told.map((event) => `data: ${JsonText.of(event)}\n\n`).join(""),
+    headers: { "content-type": "text/event-stream" },
+  };
+};
+const thoughts = (count: number) => Array.from({ length: count }, (): Part => "thought");
+
+it.live.each<readonly [string, ReadonlyArray<Part>]>([
+  ["thoughts alone", thoughts(3000)],
+  ["thoughts after a word", ["word", ...thoughts(3000)]],
+  ["thoughts around an empty text", [...thoughts(299), "nothing", ...thoughts(299)]],
+])("ends an answer that goes round: %s", ([, parts]) =>
+  Effect.gen(function* () {
+    const { apis, talk } = yield* begun();
+    // Pi itself must not take it for something that passes, whoever sees to retries.
+    for (const managesRetries of [{ managesRetries: true as const }, {}]) {
+      const { kept, last, say } = yield* talk("openai-responses", managesRetries);
+      const before = apis.asked.length;
+      apis.failing.push(answerOf(parts));
+      yield* say("hello");
+      expect(apis.asked).toHaveLength(before + 1);
+      expect(last()).toMatchObject({ error: expect.stringContaining("went round in its thoughts"), wentRound: true });
+      expect([last()?.failureKind, last()?.isUnable, last()?.stopped]).toEqual([undefined, undefined, undefined]);
+      expect(kept.events.at(-1)).toMatchObject({ _tag: "Ended", state: "failed" });
+    }
+  }),
+);
+
+it.live("leaves a long answer alone that says something between its thoughts", () =>
+  Effect.gen(function* () {
+    const { apis, talk } = yield* begun();
+    const { last, say } = yield* talk("openai-responses", { managesRetries: true });
+    apis.failing.push(answerOf([...thoughts(299), "word", ...thoughts(299), "whole word", ...thoughts(299), "word"]));
+    yield* say("hello");
+    expect(last()).toMatchObject({ text: "Yes.Yes.Yes.", error: null });
+  }),
+);
+
 it.live("stops a managed retry without reporting the refused attempt", () =>
   Effect.gen(function* () {
     const waiting = yield* Deferred.make<void>();

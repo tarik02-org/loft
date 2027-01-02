@@ -1,6 +1,7 @@
 import type { Environment } from "@loft/domain/Environment";
 import { waitFor, waitUntil } from "@loft/domain/testing/waiting";
 import { ProviderError } from "@loft/plugin/server/EnvironmentProvider";
+import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
 import { expect, layer } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -49,6 +50,29 @@ case "$1" in
     exit ${exit};;
   *) exec tar "$@";;
 esac
+`;
+
+/** Has machines find this program before those of the system. */
+const withTar = Effect.fnUntraced(function* (script: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const programs = yield* fs.makeTempDirectoryScoped();
+  yield* fs.writeFileString(`${programs}/tar`, script, { mode: 0o755 });
+  return (provider: EnvironmentProvider): EnvironmentProvider => ({
+    ...provider,
+    open: (ref, argv, on) => provider.open(ref, ["env", `PATH=${programs}:/usr/bin:/bin`, ...argv], on),
+  });
+});
+
+/** Puts another folder in the place of `~/work/shared` while `tar` unpacks: OverlayFS gives the same one another inode. */
+const ANOTHER_INODE = `#!/bin/sh
+PATH=/usr/bin:/bin; export PATH
+case "$1" in
+  -x*) ;;
+  -czf) exec tar --sort=name "$@";; # The link comes before the large file, and so before the swap.
+  *) exec tar "$@";;
+esac
+swap='cd ~/work && [ -d shared ] && [ ! -e ~/swapped ] && mv shared ~/swapped && mkdir -m 700 shared && mv ~/swapped/* shared'
+exec tar --checkpoint=1 --checkpoint-action=exec="$swap; true" "$@"
 `;
 
 /** Lets a provider go on only when it is told to, and says when it has come there. */
@@ -116,6 +140,38 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a machi
       expect(lines.slice(1, 6)).toEqual(["text", "x", "two", "text", "ran"]);
       expect(lines).not.toContain("outside");
       expect(lines.at(-1)).toBe("1");
+    }),
+  );
+
+  it.effect("ends what runs in a machine before its folders are packed, and packs them also if that fails", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const done: Array<string> = [];
+      let isStuck = false;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        start: (ref) => Effect.tap(provider.start(ref), () => Effect.sync(() => done.push("start"))),
+        endPrograms: () =>
+          Effect.suspend(() => {
+            done.push("end");
+            return isStuck ? new ProviderError({ reason: "Unavailable", detail: "They go on" }) : Effect.void;
+          }),
+        open: (ref, argv, on) => {
+          done.push("open");
+          return provider.open(ref, argv, on);
+        },
+      }));
+      for (const fails of [false, true]) {
+        isStuck = fails;
+        const { box } = yield* awake(of);
+        const { update } = yield* Machines;
+        yield* update(box.id, { wanted: "cold" });
+        yield* arrived(box.id, "cold");
+        done.length = 0;
+        yield* update(box.id, { wanted: "archived" });
+        yield* arrived(box.id, "archived");
+        expect(done.slice(0, 3)).toEqual(["start", "end", "open"]);
+      }
     }),
   );
 
@@ -203,14 +259,8 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a machi
       const states = yield* Effect.forEach(
         cases,
         Effect.fnUntraced(function* ({ tar }) {
-          const fs = yield* FileSystem.FileSystem;
-          const programs = yield* fs.makeTempDirectoryScoped();
-          yield* fs.writeFileString(`${programs}/tar`, strangeTar(tar), { mode: 0o755 });
           const of = yield* folders();
-          yield* bringProvider(of, (provider) => ({
-            ...provider,
-            open: (ref, argv, on) => provider.open(ref, ["env", `PATH=${programs}:/usr/bin:/bin`, ...argv], on),
-          }));
+          yield* bringProvider(of, yield* withTar(strangeTar(tar)));
           const { box } = yield* awake(of);
           yield* inside(of, box, "echo precious > ~/work/file");
           yield* (yield* Machines).update(box.id, { wanted: "archived" });
@@ -220,6 +270,62 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a machi
         { concurrency: "unbounded" },
       );
       expect(states).toEqual(cases.map(({ comesTo }) => comesTo));
+    }),
+  );
+
+  it.effect.skipIf(process.platform !== "linux")(
+    "unpacks folders whose inodes change meanwhile, with their modes",
+    () =>
+      Effect.gen(function* () {
+        const of = yield* folders();
+        yield* bringProvider(of, yield* withTar(ANOTHER_INODE));
+        const { box } = yield* awake(of);
+        yield* inside(
+          of,
+          box,
+          [
+            "cd ~/work; mkdir shared; echo precious > shared/file; chmod 664 shared/file; ln -s ../shared/file shared/link",
+            "head -c 100000 /dev/urandom > shared/more; chmod 3775 shared",
+          ].join("\n"),
+        );
+        yield* (yield* Machines).update(box.id, { wanted: "archived" });
+        yield* arrived(box.id, "archived");
+        const after = yield* using(
+          box,
+          inside(of, box, "cd ~/work; [ -d ~/swapped ] && cat shared/link && stat -c %a shared shared/file"),
+        );
+        expect(after.split("\n")).toEqual(["precious", "3775", "664"]);
+      }),
+  );
+
+  it.effect("keeps an archive that does not unpack, and no machine of it, however often somebody comes", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const full = `${yield* fs.makeTempDirectoryScoped()}/full`;
+      const of = yield* folders();
+      yield* bringProvider(
+        of,
+        yield* withTar(`#!/bin/sh
+PATH=/usr/bin:/bin; export PATH
+case "$1" in
+  -x*) [ -e '${full}' ] && echo "tar: No space left on device" >&2 && exit 2;;
+esac
+exec tar "$@"
+`),
+      );
+      const { box } = yield* awake(of);
+      yield* inside(of, box, "echo precious > ~/work/file");
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      yield* arrived(box.id, "archived");
+      yield* fs.writeFileString(full, "");
+      for (const _ of [1, 2]) {
+        const refused = yield* Effect.flip(using(box, Effect.void));
+        expect(refused).toMatchObject({ detail: expect.stringContaining("No space left on device") });
+        expect(yield* machine(box.id)).toMatchObject({ state: "archived", wanted: "archived" });
+        expect(yield* made(of)).toEqual([]);
+      }
+      yield* fs.remove(full);
+      expect(yield* using(box, inside(of, box, "cat ~/work/file"))).toBe("precious");
     }),
   );
 

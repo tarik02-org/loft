@@ -30,6 +30,14 @@ const NOTE = "Nobody wrote this message: Loft tells you something about your wor
 /** What a plugin tells an agent of its work. */
 export const renderNote = (text: string, via?: Via): string => tagged("note", [NOTE, "", text], placeOf(via));
 
+const SAY_FIRST = [
+  "You are at work, and the person waits to hear from you.",
+  "First answer this with `say`, in a sentence or two: what you know of it, or that you look, and what you do now. Then go on.",
+  "If nothing is left to do but to answer, end your turn with that instead.",
+].join(" ");
+/** Behind what a person writes to an agent in the middle of its work. */
+export const renderSayFirst = (): string => tagged("note", [SAY_FIRST]);
+
 /** What an automation sends to its agent, with the request that made it do so. */
 export const renderAutomation = (prompt: string, request?: OutsideRequest): string =>
   [
