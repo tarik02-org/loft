@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 
-import { AddedServer, Folders, Invitation, Origin, ScriptFailed, Server, Together } from "./Server.ts";
+import { AddedServer, Allowed, Folders, Invitation, Origin, ScriptFailed, Server } from "./Server.ts";
 
 /** What the app asks of the plugin. */
 export class MicrosandboxRpcs extends RpcGroup.make(
@@ -33,10 +33,10 @@ export class MicrosandboxRpcs extends RpcGroup.make(
   Rpc.make("newKey", { payload: { providerId: ProviderId }, error: Rejected }),
   /**
    * Says the most that one sandbox there may have, and all together. What is left out has no limit but the server's own.
-   * `together` is `null` for a server that has no such limits. `room` says how much of its disk stays free.
+   * With `together` as `null`, that stays as it is. `room` says how much of its disk stays free.
    */
   Rpc.make("limit", {
-    payload: { providerId: ProviderId, most: MostSize, together: Schema.NullOr(Together), room: SaidRoom },
+    payload: { providerId: ProviderId, most: MostSize, together: Schema.NullOr(Allowed), room: SaidRoom },
     error: Schema.Union([NotFound, Rejected]),
   }),
   /** With all that its program has there; refused while it has environments. */

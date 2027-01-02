@@ -10,8 +10,10 @@ interface NumberSettingProps {
   /** What this place says; nothing if it is from elsewhere. */
   readonly said: number | undefined;
   readonly above: Said<number> | undefined;
-  /** Where nobody says anything. */
-  readonly usual: number;
+  /** Where nobody says anything. Without it the field may be empty. */
+  readonly usual?: number;
+  /** What an empty field says. */
+  readonly placeholder?: string;
   readonly min: number;
   readonly max: number;
   /** Whether each change is kept at once, and not with a form. */
@@ -21,7 +23,17 @@ interface NumberSettingProps {
 }
 
 /** A setting that is a number, as it is said here or comes from above. */
-export function NumberSetting({ part, said, above, usual, min, max, isKept = false, onSay }: NumberSettingProps) {
+export function NumberSetting({
+  part,
+  said,
+  above,
+  usual,
+  placeholder,
+  min,
+  max,
+  isKept = false,
+  onSay,
+}: NumberSettingProps) {
   const shown = shownValue(said, above) ?? usual;
   return (
     <SettingsRow
@@ -32,11 +44,15 @@ export function NumberSetting({ part, said, above, usual, min, max, isKept = fal
       control={
         <KeptInput
           name={part.title}
-          value={String(shown)}
+          value={shown === undefined ? "" : String(shown)}
           isKept={isKept}
-          onTell={(text) => (Number(text) === shown ? undefined : onSay(Number(text)))}
+          onTell={(text) => {
+            const value = text === "" ? undefined : Number(text);
+            return value === shown ? undefined : onSay(value);
+          }}
           type="number"
-          required
+          required={usual !== undefined}
+          placeholder={placeholder}
           min={min}
           max={max}
           aria-label={`${part.title}: ${part.description ?? ""}`}

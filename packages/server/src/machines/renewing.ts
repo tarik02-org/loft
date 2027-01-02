@@ -10,6 +10,7 @@ import { EnvironmentProviders } from "../environments/EnvironmentProviders.ts";
 import { MachineRecords } from "../environments/MachineRecords.ts";
 import type { MachineRecord } from "../environments/MachineStore.ts";
 import type { MachineKeeper } from "./machineKeeper.ts";
+import type { MachineLimits } from "./machineLimits.ts";
 import { AFRESH } from "./machinePhase.ts";
 import type { StillWaits } from "./machineQueue.ts";
 import type { Resizing } from "./resizing.ts";
@@ -22,7 +23,11 @@ export const isTooMuch = (cost: RenewCost, may: RenewCost) => COSTS.indexOf(cost
 const specIn = Schema.decodeUnknownSync(MachineSpec);
 
 /** Brings machines to what their templates say by now. */
-export const makeRenewing = Effect.fn("makeRenewing")(function* ({ stir }: MachineKeeper, resize: Resizing) {
+export const makeRenewing = Effect.fn("makeRenewing")(function* (
+  { stir }: MachineKeeper,
+  resize: Resizing,
+  { checkGrowth }: MachineLimits,
+) {
   const records = yield* MachineRecords;
   const providers = yield* EnvironmentProviders;
   const providerOf = ({ provider }: MachineSpec) =>
@@ -48,6 +53,7 @@ export const makeRenewing = Effect.fn("makeRenewing")(function* ({ stir }: Machi
     // Another one may make it from now on.
     const provider = yield* providerOf(spec);
     yield* checkRoom(provider, sizeOf(spec), sizeOf(record.spec));
+    yield* checkGrowth(record, spec);
     const isMade = ref !== null;
     const cost: RenewCost =
       isAnew && isMade ? "anew" : isMade ? yield* resize(record, provider, { size: sizeOf(spec), may: "ask" }) : "live";

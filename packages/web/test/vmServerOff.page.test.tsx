@@ -136,8 +136,9 @@ it("sets what all of them may have together where somebody works at the computer
   limits.length = 0;
   system = "windows";
   together = {
-    said: { cpus: null, memoryMb: 24 * 1024, diskGb: null },
+    said: { awake: 6, cpus: null, memoryMb: 24 * 1024, diskGb: null },
     usual: { cpus: 8, memoryMb: 47 * 1024, diskGb: null },
+    isComputer: true,
   };
   draw(
     <QueryClientProvider client={new QueryClient()}>
@@ -165,7 +166,7 @@ it("sets what all of them may have together where somebody works at the computer
     {
       providerId: ATTIC.id,
       most: { cpus: 4 },
-      together: { cpus: null, memoryMb: 24 * 1024, diskGb: 100 },
+      together: { awake: 6, cpus: null, memoryMb: 24 * 1024, diskGb: 100 },
       room: USUAL_ROOM,
     },
   ]);

@@ -4,10 +4,14 @@ import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
+import { Machines } from "../src/machines/Machines.ts";
 import { Threads } from "../src/threads/Threads.ts";
+import { awake, bringProvider, endMachines, folders } from "./support/kits/machinery.ts";
 import { atOnce } from "./support/atOnce.ts";
 import { thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
+
+endMachines();
 
 /** What is left of a thread when one change begins after another has written, and before that can be seen. */
 const together = Effect.fnUntraced(function* <A, B, E1, E2, R1, R2>(
@@ -47,6 +51,18 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const { id } = yield* thread();
       const [changed, fork] = yield* atOnce(threads.update(id, { title: "Tides" }), threads.fork(id));
       expect([changed.title, fork.title]).toEqual(["Tides", "Tides fork"]);
+    }),
+  );
+
+  it.effect("gives the last place on a server to one of two who come at once, also from two servers of Loft", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      yield* bringProvider(of, (provider) => ({ ...provider, together: { sandboxes: 2 } }));
+      const { projectId, templateId } = yield* awake(of);
+      const one = Effect.result((yield* Machines).create({ templateId, projectId }));
+      const [first, second] = yield* atOnce(one, one, "pg_advisory");
+      expect([first._tag, second._tag]).toEqual(["Success", "Failure"]);
+      expect(second).toMatchObject({ failure: { reason: { _tag: "AtLimit" } } });
     }),
   );
 });

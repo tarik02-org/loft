@@ -38,6 +38,7 @@ import type { Server, Together } from "../Server.ts";
 import { TOPICS } from "../topics.ts";
 import { ProgramStore } from "./ProgramStore.ts";
 import type { Most, StoredProgram } from "./ProgramStore.ts";
+import { allowanceOf, limitsIn } from "./allowance.ts";
 import { makeProgramClient } from "./programClient.ts";
 import type { ProgramClient } from "./programClient.ts";
 import { providerAway, providerBy } from "./provider.ts";
@@ -89,6 +90,7 @@ const mostOf = ({ mostCpus, mostMemoryMb, mostDiskGb }: Most): MostSize => ({
   ...(mostMemoryMb === null ? {} : { memoryMb: mostMemoryMb }),
   ...(mostDiskGb === null ? {} : { diskGb: mostDiskGb }),
 });
+/** As its program goes by it. */
 const togetherOf = ({ togetherCpus, togetherMemoryMb, togetherDiskGb }: Most): Together => ({
   cpus: togetherCpus,
   memoryMb: togetherMemoryMb,
@@ -274,6 +276,24 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       Effect.repeat({ until: (isGone) => isGone }),
     );
 
+  /** How much memory it has now, or had when it last said so. */
+  const measured = Effect.fnUntraced(function* ({ id, memoryMb: before }: StoredProgram, client: ProgramClient) {
+    const vitals = yield* client.vitals().pipe(
+      Effect.timeout(LOOK),
+      Effect.catchTag(["RpcClientError", "TimeoutError"], (error) =>
+        Effect.as(Effect.logWarning("A server did not say how much memory it has", { server: id, error }), undefined),
+      ),
+    );
+    if (vitals === undefined) {
+      return before;
+    }
+    const memoryMb = Math.floor(vitals.memory.size / 1024 ** 2);
+    if (memoryMb !== before) {
+      yield* ask(store.measured(id, memoryMb));
+    }
+    return memoryMb;
+  });
+
   const hear: Servers["Service"]["hear"] = Effect.fn("Servers.hear")(
     function* ({ origin, pin, socket, ending }) {
       const { client, closed } = yield* makeProgramClient(socket);
@@ -312,14 +332,16 @@ export const makeServers = Effect.fn("makeServers")(function* () {
           "This Loft does not know this server, or the command has run out. Ask Loft for a new one, under Environments",
         );
       }
-      const named = namedBy(row);
+      const { usual = null } = hello;
       const removed = yield* Deferred.make<void>();
       yield* client.welcome();
-      systems.set(named.id, hello.system);
-      // Before Loft asks it for a sandbox.
-      if ((hello.usual ?? null) !== null) {
+      // Before Loft asks it for a sandbox. Of a server, Loft has to know how much it can give.
+      const memoryMb = usual === null ? yield* measured(row, client) : row.memoryMb;
+      if (usual !== null) {
         yield* client.limits(togetherOf(row));
       }
+      const named = { ...namedBy(row), together: limitsIn(allowanceOf({ ...row, memoryMb }, usual)) };
+      systems.set(named.id, hello.system);
       const newKey = Effect.gen(function* () {
         const nextChallenge = Hex.encode(yield* random.randomBytes(32));
         const next = yield* client.nextKey({ server: origin, challenge: nextChallenge });
@@ -412,9 +434,9 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     ];
     return { facts, trouble };
   });
-  const togetherIn = (id: ProviderId, row: Most) => {
-    const usual = here.get(id)?.usual ?? null;
-    return usual === null ? null : { said: togetherOf(row), usual };
+  const togetherIn = (id: ProviderId, row: Parameters<typeof allowanceOf>[0]) => {
+    const now = here.get(id);
+    return now === undefined ? null : allowanceOf(row, now.usual ?? null);
   };
   const serverOf = ({ version, problem, ...row }: StoredProgram): Server => {
     const { id } = namedBy(row);
@@ -535,15 +557,21 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         return yield* new Rejected({ reason: { _tag: "Invalid" }, detail });
       }
       const before = (yield* known).find((one) => namedBy(one).id === id);
-      const said = together ?? (before === undefined ? null : togetherOf(before));
+      const { awake, ...said } = together ?? {
+        awake: before?.togetherAwake ?? null,
+        cpus: before?.togetherCpus ?? null,
+        memoryMb: before?.togetherMemoryMb ?? null,
+        diskGb: before?.togetherDiskGb ?? null,
+      };
       const row = yield* ask(
         store.limit(ownIdOf(id), {
           mostCpus: cpus,
           mostMemoryMb: memoryMb,
           mostDiskGb: diskGb,
-          togetherCpus: said?.cpus ?? null,
-          togetherMemoryMb: said?.memoryMb ?? null,
-          togetherDiskGb: said?.diskGb ?? null,
+          togetherAwake: awake,
+          togetherCpus: said.cpus,
+          togetherMemoryMb: said.memoryMb,
+          togetherDiskGb: said.diskGb,
           keepsRoom: room.isKept,
           roomBelowGb: room.belowGb,
           roomUntilGb: room.untilGb,
@@ -553,14 +581,15 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         return yield* new NotFound({ entity: "EnvironmentProvider", id });
       }
       const called = here.get(id);
-      if (called !== undefined && together !== null) {
+      const { usual = null } = called ?? {};
+      if (called !== undefined && usual !== null && together !== null) {
         // It hears them again as it calls the next time.
-        yield* Effect.ignore(called.client.limits(together));
+        yield* Effect.ignore(called.client.limits(said));
       }
       return yield* show(
         called === undefined
           ? providerAway(namedBy(row), unfit.has(id) ? whyUnfit(row) : whyAway(row))
-          : providerBy(namedBy(row), called, tell(STATUSES)),
+          : providerBy({ ...namedBy(row), together: limitsIn(allowanceOf(row, usual)) }, called, tell(STATUSES)),
       );
     }),
     remove: Effect.fn("Servers.remove")(function* (id) {
@@ -593,6 +622,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         name: `microsandbox on ${server.name}`,
         most: server.most,
         ...(server.room.isKept ? { keepsFree: server.room } : {}),
+        ...(server.together === null ? {} : { together: limitsIn(server.together) }),
       };
       return show(
         server.state === "Here"

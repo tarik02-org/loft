@@ -35,13 +35,25 @@ function workByModel(layers: Settings.Resolved["modelSettings"]) {
 /** Edits exclude enforced choices on both sides of a patch. The stored values still count as local. */
 export function editing(stored: Settings.GlobalSettings, layers: ReadonlyArray<Settings.Layer>) {
   const inherited = resolve(layers);
-  const masks = layers.flatMap(({ source, settings }) => {
+  const edited = layers.findLast(({ source }) => source.kind !== "preset")?.source.id;
+  const masks = layers.flatMap(({ source, settings, at }) => {
     if (!source.enforced) {
       return [];
     }
-    const { limits: _limits, restrictions: _restrictions, repositories: _repositories, ...choices } = settings;
-    return [changeOf(choices, {})];
+    const {
+      limits: _limits,
+      restrictions: _restrictions,
+      repositories: _repositories,
+      machines,
+      ...choices
+    } = settings;
+    // A share is that of the place where the preset is used, and takes the place of no other.
+    const { atOnce: _atOnce, ...times } = machines ?? {};
+    return [changeOf({ ...choices, machines: at?.id === edited ? (machines ?? {}) : times }, {})];
   });
+  /** What a preset that is used right here says of how many sandboxes may be awake. */
+  const preset = inherited.awakeShares.find(({ place, source }) => place.id === edited && source.kind === "preset");
+  const share = preset && { source: preset.source, value: preset.most };
   const editable = (values: Settings.GlobalSettings) => masks.reduce<Settings.GlobalSettings>(changedBy, values);
-  return { inherited, kept: editable(stored), editable, ...workByModel(inherited.modelSettings) };
+  return { inherited, share, kept: editable(stored), editable, ...workByModel(inherited.modelSettings) };
 }

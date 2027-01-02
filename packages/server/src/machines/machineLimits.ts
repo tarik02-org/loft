@@ -1,6 +1,7 @@
 import type { EnvironmentId } from "@loft/domain/Environment";
 import { Rejected } from "@loft/domain/error";
 import * as Settings from "@loft/domain/Settings";
+import type { MachineSpec } from "@loft/domain/Template";
 import { isIn, NO_ZONE } from "@loft/domain/Zones";
 import * as Effect from "effect/Effect";
 
@@ -11,7 +12,14 @@ import { MachineStore } from "../environments/MachineStore.ts";
 import type { MachineRecord, MachineWait } from "../environments/MachineStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { AskedBy } from "./AskedBy.ts";
+import { inLine, inTheWay, isFirm, neverFits } from "./awakePlaces.ts";
+import type { Sleeper, Wish } from "./awakePlaces.ts";
+import { costsOf, SLEEPS, whyNever, whyNot } from "./limitWords.ts";
+import { MachineTemplates } from "./MachineTemplates.ts";
 import { nextOf } from "./retention.ts";
+
+type Placed = Pick<MachineRecord, "projectId" | "zones">;
+type Sized = Pick<MachineSpec, "provider" | "cpus" | "memoryMb">;
 
 /** What settings say of machines: how long each stays as it is, and how many may be awake. */
 export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
@@ -20,26 +28,25 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
   const providers = yield* EnvironmentProviders;
   const records = yield* MachineRecords;
   const store = yield* MachineStore;
+  const templates = yield* MachineTemplates;
 
-  const settingsOf = Effect.fnUntraced(function* ({
-    projectId,
-    zones,
-    spec,
-  }: Pick<MachineRecord, "projectId" | "zones"> & { readonly spec: Pick<MachineRecord["spec"], "retention"> }) {
+  const settingsAt = Effect.fnUntraced(function* ({ projectId, zones }: Placed) {
     const own =
       projectId === null
         ? undefined
         : yield* projects.settingsIn(projectId).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
     if (own !== undefined) {
-      return Settings.machineSettings(own, spec.retention);
+      return own;
     }
     const { settings: shared, presets } = yield* catalog.defaults;
     const [zone] =
       zones._tag === "Only" && zones.zoneIds.length === 1
         ? (yield* catalog.zones).filter(({ id }) => isIn(zones, id))
         : [];
-    return Settings.machineSettings(Settings.resolve(Settings.layersOf(shared, zone, [], presets)), spec.retention);
+    return Settings.resolve(Settings.layersOf(shared, zone, [], presets));
   });
+  const settingsOf = (record: Placed & { readonly spec: Pick<MachineSpec, "retention"> }) =>
+    Effect.map(settingsAt(record), (settings) => Settings.machineSettings(settings, record.spec.retention));
 
   /**
    * Says what becomes of a machine by itself, by what is known of it now and what settings say of it. Nothing while its
@@ -55,62 +62,146 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
   /** Nobody could put one to sleep whose provider is away. */
   const present = Effect.map(
     providers.all,
-    (all) => new Set(all.flatMap(({ id, away }) => (away === undefined ? [id] : []))),
+    (all) => new Map(all.flatMap((one) => (one.away === undefined ? [[one.id, one] as const] : []))),
   );
-  const awakeNow = Effect.gen(function* () {
-    const there = yield* present;
-    return (yield* records.alive).filter(
-      ({ wanted, problem, spec }) => wanted === "hot" && problem === null && there.has(spec.provider),
-    );
+
+  const wishOf = Effect.fnUntraced(function* (
+    id: EnvironmentId | null,
+    at: Placed,
+    { provider, cpus, memoryMb }: Sized,
+  ): Effect.fn.Return<Wish> {
+    const { zone, projectIds, awakeShares } = yield* settingsAt(at);
+    const zoneId = zone?.id ?? null;
+    const inside = zoneId === null ? projectIds : [zoneId, ...projectIds];
+    return { id, provider, cpus, memoryMb, inside, shares: awakeShares };
   });
+
+  /**
+   * Also those that are on their way to sleep: they have their memory until they do. In which places each is matters only
+   * where one of the wishes has a share.
+   */
+  const awakeFor = Effect.fnUntraced(function* (wishes: ReadonlyArray<Wish>) {
+    const there = yield* present;
+    const awake = (yield* records.alive).filter(
+      ({ state, wanted, problem, spec }) =>
+        (wanted === "hot" || state === "hot") && problem === null && there.has(spec.provider),
+    );
+    const hasShares = wishes.some(({ shares }) => shares.length > 0);
+    return yield* Effect.forEach(awake, (record): Effect.Effect<Sleeper & { readonly name: string }> => {
+      const { id, name, spec } = record;
+      const { provider, cpus, memoryMb } = spec;
+      return hasShares
+        ? Effect.map(wishOf(id, record, spec), (one) => ({ ...one, name }))
+        : Effect.succeed({ id, name, provider, cpus, memoryMb, inside: [] });
+    });
+  });
+
+  /** A new one is made as its template says by now. Of one that isn't known, its agent asks again, and it is counted then. */
+  const waiting = Effect.fnUntraced(function* (wait: MachineWait) {
+    const { environmentId, projectId, provider, templateId } = wait;
+    const record = environmentId === null ? undefined : yield* records.get(environmentId);
+    if (record !== undefined) {
+      return { ...wait, wish: yield* wishOf(environmentId, record, record.spec) };
+    }
+    const template =
+      templateId === undefined
+        ? undefined
+        : yield* Effect.catchTag(templates.get(templateId), "NotFound", () => Effect.undefined);
+    const size = template ?? { provider, cpus: 0, memoryMb: 0 };
+    return { ...wait, wish: yield* wishOf(null, { projectId, zones: NO_ZONE }, size) };
+  });
+  const waits = Effect.gen(function* () {
+    const there = yield* present;
+    const all = yield* Effect.forEach(yield* store.waits, waiting);
+    return all.filter(({ wish }) => there.has(wish.provider));
+  });
+
   /**
    * The agents for whom there is a machine now, of those that were refused one: who was refused first comes first, and
    * keeps its place from others until it has come for it.
    */
   const turns = Effect.gen(function* () {
-    const [there, awake] = [yield* present, yield* awakeNow];
-    const found: Array<MachineWait & { readonly needsPlace: boolean }> = [];
-    let given = 0;
-    for (const wait of (yield* store.waits).filter(({ provider }) => there.has(provider))) {
-      const { environmentId, projectId } = wait;
-      const record = environmentId === null ? undefined : yield* records.get(environmentId);
-      const { atOnce } = yield* settingsOf(record ?? { projectId, zones: NO_ZONE, spec: { retention: {} } });
-      const needsPlace = !awake.some(({ id }) => id === environmentId);
-      if (!needsPlace || awake.length + given < atOnce) {
-        given += needsPlace ? 1 : 0;
-        found.push({ ...wait, needsPlace });
-      }
-    }
-    return found;
+    const there = yield* present;
+    const all = yield* waits;
+    const awake = yield* awakeFor(all.map(({ wish }) => wish));
+    return inLine(all, awake, (id) => there.get(id)?.together).given;
   });
 
-  /** Refuses one more that is awake than the settings let there be. Within a transaction, until whose end nobody else counts. */
-  const checkLimit = Effect.fnUntraced(function* (atOnce: number, id?: EnvironmentId) {
+  /**
+   * Refuses one more that is awake than its server takes, or its project or zone. Within a transaction, until whose end
+   * nobody else counts. `anyway`: a person wants it past what is no firm limit.
+   */
+  const checkLimit = Effect.fnUntraced(function* (
+    at: Placed & { readonly spec: Sized },
+    { id = null, anyway = false }: { readonly id?: EnvironmentId | null; readonly anyway?: boolean } = {},
+  ) {
     yield* store.lockCount;
-    const others = (yield* awakeNow).filter((other) => other.id !== id);
-    if (others.length >= atOnce) {
-      return yield* new Rejected({
-        reason: { _tag: "InUse" },
-        detail: `${others.length === 1 ? "One sandbox is" : `${others.length} sandboxes are`} awake, and the limit is ${atOnce}: ${others.map(({ name }) => name).join(", ")}. One goes to sleep automatically when nothing runs there for a while`,
-      });
+    const wish = yield* wishOf(id, at, at.spec);
+    const there = yield* present;
+    const server = there.get(wish.provider);
+    const limits = server?.together;
+    const name = server?.name ?? wish.provider;
+    if (neverFits(wish, limits)) {
+      const detail = whyNever(name, inTheWay(wish, [], limits));
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail });
     }
 
     const asker = yield* AskedBy;
+    const ahead = asker === undefined ? [] : yield* waits;
+    const awake = yield* awakeFor([wish, ...ahead.map((one) => one.wish)]);
+    const over = inTheWay(wish, awake, limits);
+    const [first] = over;
+    if (first !== undefined && (asker !== undefined || !anyway || over.some(isFirm))) {
+      const mayPass = asker === undefined && !over.some(isFirm);
+      const why = whyNot(name, first, { wish, awake });
+      return yield* new Rejected(
+        mayPass
+          ? { reason: { _tag: "AtLimit", costs: costsOf(over) }, detail: why }
+          : { reason: { _tag: "AtLimit" }, detail: `${why}. ${SLEEPS}` },
+      );
+    }
     // A person need not wait behind agents.
-    const line = asker === undefined ? [] : yield* turns;
-    const own = line.findIndex(
-      ({ threadId, callId }) => threadId === asker?.threadId && (callId === undefined || callId === asker.callId),
+    if (asker === undefined) {
+      return undefined;
+    }
+
+    const own = ahead.findIndex(
+      ({ threadId, callId }) => threadId === asker.threadId && (callId === undefined || callId === asker.callId),
     );
-    const ahead = line.slice(0, own === -1 ? line.length : own).filter(({ needsPlace }) => needsPlace);
-    if (others.length + ahead.length >= atOnce) {
+    const { taken, held } = inLine(own === -1 ? ahead : ahead.slice(0, own), awake, (one) => there.get(one)?.together);
+    if (held.has(wish.provider) || inTheWay(wish, taken, limits).length > 0) {
       return yield* new Rejected({
-        reason: { _tag: "InUse" },
-        detail: `The limit is ${atOnce} sandboxes awake at once, and other agents were refused one before you: the next free places are theirs`,
+        reason: { _tag: "AtLimit" },
+        detail: `As many sandboxes are awake with ${name} as it takes, or soon will be: other agents were refused one before you, and the next free places are theirs`,
       });
     }
     return undefined;
   });
 
-  return { settingsOf, nextBy, nextFor, turns, checkLimit };
+  /** Refuses to make one larger that is awake, as `checkLimit` does. A person has said themselves how large it is to be. */
+  const checkGrowth = Effect.fnUntraced(function* (record: MachineRecord, spec: Sized) {
+    const { id, spec: before } = record;
+    const isMoved = spec.provider !== before.provider;
+    const isMore = { cpus: spec.cpus > before.cpus, memory: spec.memoryMb > before.memoryMb };
+    if (record.wanted !== "hot" || record.problem !== null || !(isMoved || isMore.cpus || isMore.memory)) {
+      return undefined;
+    }
+
+    const wish = { ...(yield* wishOf(id, record, spec)), shares: [] };
+    const server = (yield* present).get(wish.provider);
+    const awake = yield* awakeFor([wish]);
+    const isAgent = (yield* AskedBy) !== undefined;
+    const first = inTheWay(wish, awake, server?.together).find((one) => {
+      const isMeant = isMoved || (one._tag === "Cpus" ? isMore.cpus : one._tag !== "Sandboxes" && isMore.memory);
+      return isMeant && (isAgent || isFirm(one));
+    });
+    if (first !== undefined) {
+      const detail = whyNot(server?.name ?? wish.provider, first, { wish, awake });
+      return yield* new Rejected({ reason: { _tag: "AtLimit" }, detail });
+    }
+    return undefined;
+  });
+
+  return { settingsOf, nextBy, nextFor, turns, checkLimit, checkGrowth };
 });
 export type MachineLimits = Effect.Success<ReturnType<typeof makeMachineLimits>>;

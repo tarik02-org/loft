@@ -5,7 +5,7 @@ import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
-import { Together } from "../Server.ts";
+import { Allowed } from "../Server.ts";
 
 /** A server whose program was let in, as it said of itself the last time. */
 export const StoredProgram = Schema.Struct({
@@ -20,9 +20,12 @@ export const StoredProgram = Schema.Struct({
   mostMemoryMb: Schema.NullOr(MachineSize.fields.memoryMb),
   mostDiskGb: Schema.NullOr(MachineSize.fields.diskGb),
   /** The same for all of them together. */
-  togetherCpus: Together.fields.cpus,
-  togetherMemoryMb: Together.fields.memoryMb,
-  togetherDiskGb: Together.fields.diskGb,
+  togetherAwake: Schema.NullOr(Schema.Int),
+  togetherCpus: Allowed.fields.cpus,
+  togetherMemoryMb: Allowed.fields.memoryMb,
+  togetherDiskGb: Allowed.fields.diskGb,
+  /** How much the server itself has, once it was asked. */
+  memoryMb: Schema.NullOr(Schema.Int),
   /** Whether sandboxes are archived there before the disk is full, and with how much room that begins and ends. */
   keepsRoom: Schema.Boolean,
   roomBelowGb: SaidRoom.fields.belowGb,
@@ -34,6 +37,7 @@ const Most = StoredProgram.mapFields(
     "mostCpus",
     "mostMemoryMb",
     "mostDiskGb",
+    "togetherAwake",
     "togetherCpus",
     "togetherMemoryMb",
     "togetherDiskGb",
@@ -62,6 +66,7 @@ export class ProgramStore extends Context.Service<
     readonly renew: (former: string, next: string) => Stored<boolean>;
     /** Nothing if there is none any more. */
     readonly limit: (id: string, most: Most) => Stored<StoredProgram | undefined>;
+    readonly measured: (id: string, memoryMb: number) => Stored<void>;
     /** It was there until now. */
     readonly left: (id: string) => Stored<void>;
     readonly has: (id: string) => Stored<boolean>;
