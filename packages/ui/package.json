@@ -150,6 +150,7 @@
     "./line": "./src/page/line.ts",
     "./media": "./src/media/Media.tsx",
     "./near": "./src/page/near.ts",
+    "./HoldFile": "./src/changes/HoldFile.ts",
     "./slider": "./src/base/slider.tsx",
     "./Comparison": "./src/media/Comparison.tsx",
     "./dropLine": "./src/editor/dropLine.ts",

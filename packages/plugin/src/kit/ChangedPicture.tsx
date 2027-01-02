@@ -4,6 +4,7 @@ import type { ChangedFile } from "@loft/domain/Repository";
 import { Choice } from "@loft/ui/Choice";
 import { Comparison, Divider, isResized, sayShare, sizeOfBoth, WAYS } from "@loft/ui/Comparison";
 import type { Pair, Size, Way } from "@loft/ui/Comparison";
+import { HoldFile } from "@loft/ui/HoldFile";
 import { Button } from "@loft/ui/button";
 import { MediaButton, MediaGroup, Video } from "@loft/ui/media";
 import type { Media } from "@loft/ui/media";
@@ -16,7 +17,7 @@ import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Columns2Icon, DownloadIcon } from "lucide-react";
-import { useEffectEvent, useRef, useState } from "react";
+import { use, useEffectEvent, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { useFork } from "../client/effects.ts";
@@ -95,14 +96,23 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   const [chosen, setChosen] = usePreference("changes/pictures", Shown, SIDE);
   const [share, setShare] = useState(0.5);
+  const holdFile = use(HoldFile);
 
   const learn = (found: ReadonlyArray<readonly [url: string, PictureBytes]>) => {
     for (const [url, one] of found) {
-      if (one._tag === "There") {
+      // The address of a pointer of Git LFS stays when the file is fetched.
+      if (one._tag === "There" && one.size !== undefined) {
         known.set(url, one);
       }
     }
-    setRead((all) => new Map([...all, ...found]));
+    holdFile(() => {
+      setRead((all) => new Map([...all, ...found]));
+    });
+  };
+  const choose = (way: (typeof SHOWN)[number]["id"]) => {
+    holdFile(() => {
+      setChosen(way);
+    }, path);
   };
   const fail = (url: string) => {
     setBroken((all) => new Set(all).add(url));
@@ -158,7 +168,7 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
     url: pair.now.url,
     name: PosixPath.name(path),
     says: `Before and after: ${PosixPath.name(path)}`,
-    compared: { pair, way: way ?? "swipe", onWay: setChosen },
+    compared: { pair, way: chosen === SIDE ? "swipe" : chosen, onWay: choose },
   };
   const wordsOf = (side: Drawn) => <Words key={side.url} {...side} isResized={pair !== undefined && isResized(pair)} />;
 
@@ -174,8 +184,8 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
     >
       <div ref={box} className="@container relative px-3 pb-3">
         {canChoose && (
-          <span className="absolute end-3 top-1 z-1" data-file-stays="">
-            <Choice label="Comparison" options={SHOWN} value={way ?? SIDE} onChange={setChosen} />
+          <span className="absolute end-3 top-1 z-1">
+            <Choice label="Comparison" options={SHOWN} value={way ?? SIDE} onChange={choose} />
           </span>
         )}
         {way === undefined || compared === undefined || pair === undefined ? (

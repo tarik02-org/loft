@@ -27,9 +27,10 @@ export interface Lines {
   readonly removed: number;
 }
 
-/** As git counted them, or else what can be counted here; nothing while that is not known. */
+/** As git counted them, or else what can be counted here; nothing while that is not known, and for a file without any. */
 export function linesOf({ added, removed }: ChangedFile, loaded: Loaded | undefined): Lines | undefined {
-  if (loaded?.isBinary === true) {
+  // So it is said of pictures, and of files that only have another name.
+  if (loaded?.isBinary === true || (added === 0 && removed === 0)) {
     return undefined;
   }
   if (added !== null && removed !== null) {

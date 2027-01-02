@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import { flushSync } from "react-dom";
 
 import { useMode } from "#/page/appearance.ts";
 import { linesOf } from "@loft/domain/changes";
@@ -36,6 +37,7 @@ import { DiffStat } from "#/changes/DiffStat.tsx";
 import { MORE_LINES, keepFocus, placeToHold, pressSeparator, tendSeparators } from "#/changes/separators.ts";
 import type { HeldPlace, PressedSeparator } from "#/changes/separators.ts";
 import type { WholeFiles } from "#/changes/wholeFiles.ts";
+import { HoldFile } from "#/changes/HoldFile.ts";
 import { CODE_THEMES } from "#/text/codeTheme.ts";
 import { emptyDiff } from "@loft/domain/patch";
 import type { Kept } from "#/page/kept.ts";
@@ -125,26 +127,23 @@ const reveal = (view: CodeViewHandle<Under, undefined> | null, path: string, { s
   }
 };
 
-/** Marks what changes the height of files as it is pressed: the file that it is in stays where it is. */
-const STAYS = "[data-file-stays]";
-/** By itself the view keeps the first file in place whose heading is in sight. */
-function stayAt(target: EventTarget | null, view: CodeViewHandle<Under, undefined> | null) {
+/** By itself the view keeps the first line in place, or the first file whose heading is in sight. */
+function holdFile(view: CodeViewHandle<Under, undefined> | null, change: () => void, path: string | undefined) {
   const drawn = view?.getInstance();
-  const scroller = drawn?.getContainerElement();
-  if (!(target instanceof Element) || target.closest(STAYS) === null || scroller === undefined) {
-    return;
+  const top = drawn?.getContainerElement()?.getBoundingClientRect().top ?? 0;
+  const file = drawn
+    ?.getRenderedItems()
+    .find(({ id, element }) => (path === undefined ? element.getBoundingClientRect().bottom > top : id === path));
+  if (file !== undefined) {
+    const viewportOffset = file.element.getBoundingClientRect().top - top;
+    // The view hears of the other height first, and both are before anything is painted.
+    const stop = onResize([file.element], () => {
+      stop();
+      view?.scrollToAnchor({ type: "item", id: file.id, viewportOffset });
+      drawn?.render(true);
+    });
   }
-  const file = drawn?.getRenderedItems().find(({ element }) => element.contains(target));
-  if (file === undefined) {
-    return;
-  }
-  const viewportOffset = file.element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-  // The view hears of the other height first, and both are before anything is painted.
-  const stop = onResize([file.element], () => {
-    stop();
-    view?.scrollToAnchor({ type: "item", id: file.id, viewportOffset });
-    drawn?.render(true);
-  });
+  flushSync(change);
 }
 
 /** As the view has it for what stands over all lines. */
@@ -343,6 +342,9 @@ export function ChangesView({
       reveal(view.current, at.path, at.line);
     }
   }, [selection]);
+  const holding = (change: () => void, path?: string) => {
+    holdFile(view.current, change, path);
+  };
   const pressed = useRef<PressedSeparator>(undefined);
   const held = useRef<HeldPlace>(undefined);
   const hold = (path: string) => {
@@ -425,7 +427,6 @@ export function ChangesView({
       }}
       onClickCapture={({ currentTarget, nativeEvent }) => {
         held.current = placeToHold(nativeEvent, view.current?.getInstance());
-        stayAt(nativeEvent.target, view.current);
         const path = headerUnder(nativeEvent);
         const { target } = nativeEvent;
         if (path !== undefined || (target instanceof Element && target.closest("[data-changed-path]") !== null)) {
@@ -506,7 +507,11 @@ export function ChangesView({
             const shown = shownPictures(item.id);
             const note = shown?.key === key ? shown : notesByKey.get(key);
             if (note !== undefined) {
-              return <Beside key={key}>{note.draw()}</Beside>;
+              return (
+                <Beside key={key}>
+                  <HoldFile value={holding}>{note.draw()}</HoldFile>
+                </Beside>
+              );
             }
             const comment = byKey.get(key);
             const diff = item.type === "diff" ? item.fileDiff : undefined;

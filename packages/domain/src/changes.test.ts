@@ -37,11 +37,13 @@ it("counts the lines of a file that git does not count", () => {
   expect(loaded.diff.additionLines.join("")).toContain("tw⟨U+200B⟩o");
 });
 
-it("counts no lines of a picture, for which git says none", () => {
+it("counts no lines of a picture, and of a file that has only another name", () => {
   const picture = file({ path: "map.png", added: 0, removed: 0 });
   expect(
     linesOf(picture, loadedFrom(picture, patch("diff --git a/x b/x\nBinary files a/x and b/x differ\n"))),
   ).toBeUndefined();
+  const renamed = file({ kind: "Renamed", from: "src/b.ts", added: 0, removed: 0 });
+  expect(linesOf(renamed, loadedFrom(renamed, patch("")))).toBeUndefined();
 });
 
 it("says why there is nothing to see of a file", () => {

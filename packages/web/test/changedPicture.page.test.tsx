@@ -194,6 +194,18 @@ it("doesn't take the pointer of Git LFS for the picture", async () => {
   expect(shown.captions()).toEqual(["After4.0 KB"]);
 });
 
+it("has the picture once Git LFS has fetched it, which is at the address of its pointer", async () => {
+  const props = { file: FILE, pictures: { now: "/fetched" }, stored: { now: { oid: "1".repeat(64), size: 4096 } } };
+  const before = drawn(props, () => ofSize(129));
+  before.come();
+  await until("the words", () => before.place.querySelector("figure p") !== null);
+
+  const after = drawn(props, () => begun(64, 48, 4096));
+  after.come();
+  await until("the picture", () => after.place.querySelector("img") !== null);
+  expect(after.captions()).toEqual(["After64 × 48 · 4.0 KB"]);
+});
+
 it("goes by the size that Git LFS tells where the host tells none", async () => {
   const stored = { now: { oid: "1".repeat(64), size: 50 * 1024 * 1024 } };
   const shown = drawn({ file: FILE, pictures: { now: "/map" }, stored }, () => new Response("x"));

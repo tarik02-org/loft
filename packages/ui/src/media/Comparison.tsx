@@ -66,7 +66,7 @@ export function Comparison({ pair, way, share, onError }: ComparisonProps) {
         src={url}
         alt=""
         draggable={false}
-        className={cn("absolute top-0 left-0 max-w-none", way !== "difference" && "picture-ground")}
+        className="picture-ground absolute top-0 left-0 max-w-none"
         style={{ width: `${(size.width / both.width) * 100}%`, height: `${(size.height / both.height) * 100}%` }}
         onError={() => {
           onError(url);
