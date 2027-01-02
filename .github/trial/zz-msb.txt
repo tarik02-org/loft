@@ -28,8 +28,9 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "60 minutes" })("in mi
       programs.print(HERE, argv, { cwd: "~", timeout: Duration.minutes(10), maxSize: 4000 });
     const provider = {
       id: ProviderId.make("msb"),
+      list: Effect.succeed([]),
       open: (ref: string, argv: ReadonlyArray<string>, on: any) =>
-        programs.open(HERE, { argv: [MSB, "exec", "--no-tty", ref, "--", ...argv] }, on).pipe(
+        programs.open(HERE, { argv: [MSB, "exec", "--stream", ref, "--", ...argv] }, on).pipe(
           Effect.map((one) => ({ ...one, exited: Effect.catchTag(one.exited, "EnvironmentUnavailable", unavailableBy) })),
           Effect.catchTag("EnvironmentUnavailable", unavailableBy),
         ),

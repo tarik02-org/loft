@@ -7,7 +7,7 @@ export MSB_HOME=$W/home; mkdir -p $MSB_HOME/bin $MSB_HOME/lib; mv msb $MSB_HOME/
 $MSB_HOME/bin/msb --version
 cd $ROOT; LOFT=$ROOT/crates/target/x86_64-unknown-linux-musl/release/loft; ls -la $LOFT; file $LOFT
 echo "== trees on the runner, as root"; sudo -E bash $TRIAL/compare.txt $LOFT /tmp/trees 2>&1
-M=$MSB_HOME/bin/msb; $M create python:3-slim --name probe -c 2 -m 1G -q; printf 'a\0b\n' | $M exec --no-tty probe -- cat | od -c; $M exec --no-tty probe -- sh -c 'exit 7'; echo "ended with $?"; $M remove -f probe
+M=$MSB_HOME/bin/msb; $M create python:3-slim --name probe -c 2 -m 1G -q; (printf "a\\0b\\n"; sleep 4; echo later) | $M exec --stream probe -- cat | while read -r l; do echo "$SECONDS $l"; done; $M exec --stream probe -- sh -c "exit 7" </dev/null; echo "ended with $?"; $M remove -f probe
 git show origin/master:packages/server/src/machines/archive.ts | sed 's#"./packing.ts"#"./oldPacking.ts"#' > packages/server/src/machines/oldArchive.ts
 git show origin/master:packages/server/src/machines/packing.ts > packages/server/src/machines/oldPacking.ts
 cp $TRIAL/zz-msb.txt packages/server/test/zz-msb.test.ts
