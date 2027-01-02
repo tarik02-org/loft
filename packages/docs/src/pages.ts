@@ -199,7 +199,7 @@ export const docsIn = Effect.fn("docsIn")(function* (root: string) {
   );
   const made = new Map<string, string | Uint8Array>();
   const wrong: Array<string> = [];
-  const draw = yield* makeDiagrams;
+  const draw = yield* makeDiagrams();
 
   const targetOf = Effect.fnUntraced(function* (from: string, link: Image | Link) {
     const { type, url } = link;

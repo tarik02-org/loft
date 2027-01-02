@@ -27,7 +27,7 @@ export interface Picture {
 export class NoDiagram extends Schema.TaggedError<NoDiagram>()("NoDiagram", { message: Schema.String }) {}
 
 /** Draws diagrams for the pages, which have no script that could. */
-export const makeDiagrams = Effect.gen(function* () {
+export const makeDiagrams = Effect.fn("makeDiagrams")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const letters = yield* fs.readFile(yield* path.fromFileUrl(new URL(import.meta.resolve(FONT))));
