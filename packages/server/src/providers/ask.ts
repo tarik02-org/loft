@@ -9,6 +9,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { maskText } from "../secrets/mask.ts";
 import { askOnce } from "../site/askOnce.ts";
@@ -104,23 +105,19 @@ const saidBy = (text: string, { key, headers }: Asked): string => {
   return masked === "" ? "" : `: “${Excerpt.start(masked, 240)}”`;
 };
 
-const statusProblem = (status: number, said: string): string => {
-  if (status >= 300 && status < 400) {
-    return "it redirects to another address. Enter that address here, because Loft doesn't send the key along";
-  }
-  switch (status) {
-    case 401:
-    case 403:
-      return `it refused the key${said}`;
-    case 402:
-      return `the account has no money left${said}`;
-    case 404:
-      return `there is nothing at that address (404)${said}`;
-    case 429:
-      return `it accepts no more requests for now, or its limit is used up${said}`;
-    default:
-      return status >= 500 ? `it has a problem right now (${status})${said}` : `it answered ${status}${said}`;
-  }
+const statusProblem = (response: HttpClientResponse.HttpClientResponse, said: string): string => {
+  const refusedKey = () => `it refused the key${said}`;
+
+  return HttpClientResponse.matchStatus(response, {
+    "3xx": () => "it redirects to another address. Enter that address here, because Loft doesn't send the key along",
+    401: refusedKey,
+    402: () => `the account has no money left${said}`,
+    403: refusedKey,
+    404: () => `there is nothing at that address (404)${said}`,
+    429: () => `it accepts no more requests for now, or its limit is used up${said}`,
+    "5xx": ({ status }) => `it has a problem right now (${status})${said}`,
+    orElse: ({ status }) => `it answered ${status}${said}`,
+  });
 };
 
 const PATIENCE = Duration.seconds(20);
@@ -143,29 +140,38 @@ const ask = (request: HttpClientRequest.HttpClientRequest, protocol: Protocol | 
     (error) => new ProviderProblem({ detail: problemOf(error) }),
   );
 
-/** The models that a service lists; `undefined` if it has no list. */
-export const listModels = Effect.fn("providers.listModels")(function* (asked: Asked, protocol: Protocol | null) {
-  const address = addressFor(protocol === "google" ? "google" : "openai-completions", asked.baseUrl);
-  const paged = { "anthropic-messages": "?limit=1000", google: "?pageSize=1000" };
-  const query = protocol === "anthropic-messages" || protocol === "google" ? paged[protocol] : "";
-  const { status, text } = yield* ask(HttpClientRequest.get(`${address}/models${query}`), protocol, asked);
-  if (status === 404 || status === 405 || status === 501) {
-    return undefined;
-  }
-  if (status !== 200) {
-    return yield* new ProviderProblem({ detail: statusProblem(status, saidBy(text, asked)) });
-  }
+const modelsIn = Effect.fnUntraced(function* (text: string) {
   const list = Option.getOrUndefined(decodeList(text));
   if (list === undefined) {
     return yield* new ProviderProblem({ detail: "its answer isn't a list of models. Is the address right?" });
   }
+
   const ids =
     "models" in list
       ? list.models
           .filter(({ supportedGenerationMethods: can }) => can === undefined || can.includes("generateContent"))
           .map(({ name }) => name.replace(/^models\//, ""))
       : ("data" in list ? list.data : list).map(({ id }) => id);
+
   return [...new Set(ids)].filter(isOfUse);
+});
+
+const noList = () => Effect.undefined;
+
+/** The models that a service lists; `undefined` if it has no list. */
+export const listModels = Effect.fn("providers.listModels")(function* (asked: Asked, protocol: Protocol | null) {
+  const address = addressFor(protocol === "google" ? "google" : "openai-completions", asked.baseUrl);
+  const paged = { "anthropic-messages": "?limit=1000", google: "?pageSize=1000" };
+  const query = protocol === "anthropic-messages" || protocol === "google" ? paged[protocol] : "";
+  const { response, text } = yield* ask(HttpClientRequest.get(`${address}/models${query}`), protocol, asked);
+
+  return yield* HttpClientResponse.matchStatus(response, {
+    200: () => modelsIn(text),
+    404: noList,
+    405: noList,
+    501: noList,
+    orElse: (refused) => Effect.fail(new ProviderProblem({ detail: statusProblem(refused, saidBy(text, asked)) })),
+  });
 });
 
 const QUESTION = "Say hi.";
@@ -215,14 +221,15 @@ export const probeModel = (
       ? new ProviderProblem({ detail: "this can't be the name of a model" })
       : ask(requestTo(protocol, baseUrl, id), protocol, asked),
   ).pipe(
-    Effect.map(({ status, text }) => {
-      if (status === 200) {
-        return null;
-      }
-      const said = saidBy(text, asked);
-      return status === 404 || status === 405
-        ? `it doesn't have this model or doesn't support this protocol${said}`
-        : statusProblem(status, said);
+    Effect.map(({ response, text }) => {
+      const unknown = () => `it doesn't have this model or doesn't support this protocol${saidBy(text, asked)}`;
+
+      return HttpClientResponse.matchStatus(response, {
+        200: () => null,
+        404: unknown,
+        405: unknown,
+        orElse: (refused) => statusProblem(refused, saidBy(text, asked)),
+      });
     }),
     Effect.catchTag("ProviderProblem", ({ detail }) => Effect.succeed(detail)),
     Effect.withSpan("providers.probeModel"),

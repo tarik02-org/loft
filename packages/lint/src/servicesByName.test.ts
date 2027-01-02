@@ -1,10 +1,9 @@
-import { servicesByNameBut } from "./servicesByName.ts";
+import { servicesByName } from "./servicesByName.ts";
 import { holds } from "./testing/holds.ts";
 
-const OLDER = "packages/server/src/older/a.ts";
 const STORE = 'import { Store } from "./Store.ts"; ';
 
-holds("services-by-name", servicesByNameBut(new Set([OLDER])), {
+holds("services-by-name", servicesByName, {
   taken: [
     [
       "packages/server/src/a.ts",
@@ -22,15 +21,17 @@ holds("services-by-name", servicesByNameBut(new Set([OLDER])), {
       'import * as JsonText from "@loft/utils/JsonText"; JsonText.of({ size: all.length });',
     ],
     ["packages/server/src/a.ts", "marks.of({ threadId: thread.id });"],
+    // What wraps a service of a library hands on the rest of it, also what a later version adds.
+    ["packages/server/src/a.ts", "RpcServer.Protocol.of({ ...connection, run });"],
     ["packages/server/src/a.test.ts", `${STORE}Store.of({ change: () => Effect.void });`],
     ["packages/server/src/StoreTest.ts", `${STORE}Store.of({ change: () => Effect.void });`],
-    [OLDER, `${STORE}Store.of({ change: () => Effect.void });`],
   ],
   refused: [
     ["packages/server/src/a.ts", `${STORE}Store.of({ change: () => Effect.void });`],
     ["packages/server/src/a.ts", `${STORE}Store.of({ change: Effect.fn("Store.change")(function* () {}) });`],
     ["packages/server/src/a.ts", `${STORE}Store.of({ change() {}, get now() { return 1; }, count: count(1) });`],
     ["packages/server/src/a.ts", "ChatInteraction.Handler.of({ command: () => Effect.void });"],
+    ["packages/server/src/a.ts", "RpcServer.Protocol.of({ ...connection, run() {} });"],
     ["packages/server/src/a.ts", `${STORE}Store.of({ open: requests.open });`],
     ["packages/server/src/a.ts", `${STORE}Store.of({ ...more });`],
     [
@@ -43,7 +44,5 @@ holds("services-by-name", servicesByNameBut(new Set([OLDER])), {
       `${STORE}const list = (id: string) => listed(id).pipe(Effect.map(idsOf)); Store.of({ all: list });`,
     ],
     ["packages/server/src/a.ts", `${STORE}function list() { return Effect.succeed(1); } Store.of({ list });`],
-    // Nothing is left to mend in it, so it is of the list no more.
-    [OLDER, `${STORE}Store.of({ change });`],
   ],
 });
