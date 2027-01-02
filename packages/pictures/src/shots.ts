@@ -103,8 +103,8 @@ export const SHOTS: ReadonlyArray<Shot> = [
     themes: BOTH,
     thread: PADS,
     shows: "Yes, keep pad 7 for the Juniper",
-    width: 880,
-    height: 640,
+    width: 836,
+    height: 608,
     shownAs: 690,
     hasSidebar: false,
     // The card of the page, as the agent showed it.
