@@ -9,6 +9,7 @@ import type { KeyUse } from "@loft/domain/KeyUse";
 import { basicsOn, levelNamed, sayingOf } from "@loft/domain/Level";
 import {
   addedUp,
+  addedUpFor,
   askingForSandboxes,
   chainOf,
   credentialChain,
@@ -303,7 +304,8 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
       const atLevel = (level: (typeof levels)[number], of: Chain, withUsual: ReadonlyArray<Saying>) => {
         // Colleague has no line that asks, as that would be nearer than a policy that allows them.
         const hasFreeSandboxes = isPersonsAlone && level.id !== "colleague";
-        return addedUp(
+        return addedUpFor(
+          of,
           places.flatMap((place) => {
             const [basics = [], ...policies] = place.sayings;
             const usualHere = basics.map((one) => {

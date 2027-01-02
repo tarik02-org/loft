@@ -1,13 +1,19 @@
-import { useProjectOf } from "@loft/client/answering/useProjectOf";
 import { calledServer } from "@loft/client/connection/serverTitles";
 import { usePluginInfos } from "@loft/client/plugins/plugins";
-import { useLevels, useMcpServers, usePolicies, useProjects } from "@loft/client/queries/lists";
+import { useThread } from "@loft/client/queries/broughtThreads";
+import { useLevels, useMcpServers, usePolicies, useProjectById, useProjects } from "@loft/client/queries/lists";
 import { ruleBehind } from "@loft/client/requests/ruleBehind";
 import { keyOfThing } from "@loft/client/settings/lines";
+import { useSettingsFor } from "@loft/client/queries/together";
 import { showHidden } from "@loft/domain/hiddenText";
+import { levelNamed } from "@loft/domain/Level";
 import { policyOfProject } from "@loft/domain/projectRules";
+import type { Project } from "@loft/domain/Project";
 import type { LeaveAsk, Request } from "@loft/domain/Request";
+import { layerOfThread, levelIn } from "@loft/domain/Settings";
+import type { Thread } from "@loft/domain/Thread";
 import { Button } from "@loft/ui/button";
+import { useNow } from "@loft/ui/useNow";
 import { unheard } from "@loft/utils/answering";
 import { SettingsIcon } from "lucide-react";
 
@@ -19,11 +25,18 @@ interface Way {
   readonly go: () => void;
 }
 
+interface RuleWayProps {
+  readonly ask: LeaveAsk;
+  readonly thread: Thread;
+  readonly project: Project;
+}
+
 /** Where the rule is set that has this asked; nowhere if none can change it. */
-function useWay(request: Request, asked: LeaveAsk["asked"]): Way | undefined {
+function useWay({ ask: { asked }, thread, project }: RuleWayProps): Way | undefined {
   const policies = usePolicies();
-  const rule = ruleBehind(asked, { levels: useLevels(), policies });
-  const project = useProjectOf(request);
+  const levels = useLevels();
+  const settings = useSettingsFor(project, layerOfThread(thread, useNow()));
+  const rule = ruleBehind(asked, { levels, policies, level: levelNamed(levels, levelIn(settings)) });
   const projects = useProjects();
   const servers = useMcpServers();
   const plugins = usePluginInfos() ?? [];
@@ -62,18 +75,19 @@ function useWay(request: Request, asked: LeaveAsk["asked"]): Way | undefined {
       return plugin && { label: `Open plugin “${plugin.name}”`, go: () => openSettings("plugins", plugin.id) };
     }
     case "None":
-      return (
-        project && {
-          label: "Add a rule for this…",
-          go: () => ask({ kind: "rule", project, things: rule.things }),
-        }
-      );
+      return { label: "Add a rule for this…", go: () => ask({ kind: "rule", project, things: rule.things }) };
   }
 }
 
 /** Leads from a request to the setting that has it asked. It answers nothing. */
 export function RuleButton({ request, ask }: { readonly request: Request; readonly ask: LeaveAsk }) {
-  const way = useWay(request, ask.asked);
+  const { thread } = useThread(request.threadId);
+  const project = useProjectById(thread?.projectId);
+  return thread !== undefined && project !== undefined && <RuleWay ask={ask} thread={thread} project={project} />;
+}
+
+function RuleWay(props: RuleWayProps) {
+  const way = useWay(props);
   if (way === undefined) {
     return null;
   }
@@ -83,7 +97,7 @@ export function RuleButton({ request, ask }: { readonly request: Request; readon
       type="button"
       size="icon-xs"
       variant="ghost-muted"
-      className="-my-1 -me-1.5"
+      className="-my-0.5 -me-1.5"
       aria-label={label}
       title={label}
       onClick={way.go}

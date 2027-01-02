@@ -17,18 +17,22 @@ export type RuleBehind =
 interface Rules {
   readonly levels: ReadonlyArray<Level>;
   readonly policies: ReadonlyArray<Policy>;
+  /** That of the thread that asks. */
+  readonly level: Level;
 }
 
 /** Finds the rule of a request by what the request says of it. Where several ask, a rule is named before a default. */
-export function ruleBehind(asked: LeaveAsk["asked"], { levels, policies }: Rules): RuleBehind | undefined {
+export function ruleBehind(asked: LeaveAsk["asked"], { levels, policies, level: own }: Rules): RuleBehind | undefined {
   if (asked === undefined) {
     return undefined;
   }
 
-  // What is asked each time names a rule that only allows, and changing that one would change nothing.
+  // What is asked each time, whatever is said, has no steps and may name a rule that only asks or allows.
+  const isEachTime = asked.steps.length === 0;
   const asking = ({ lines }: Pick<Policy, "lines">) =>
     lines.find(
-      ({ thing, word }) => (word === "ask" || word === "always") && asked.lines.some((one) => Equal.equals(one, thing)),
+      ({ thing, word }) =>
+        (word === "always" || (word === "ask" && !isEachTime)) && asked.lines.some((one) => Equal.equals(one, thing)),
     );
 
   for (const { kind, name } of asked.by) {
@@ -50,5 +54,9 @@ export function ruleBehind(asked: LeaveAsk["asked"], { levels, policies }: Rules
 
   const [things = []] = asked.steps;
   const isDefault = asked.by.some(({ kind }) => kind === "basics" || kind === "usual");
-  return isDefault && things.length > 0 ? { _tag: "None", things } : undefined;
+  // The level is nearer than a rule of the project, which would change nothing then.
+  const isOfLevel = (asked.chains ?? [])
+    .flat()
+    .some((thing) => own.lines.some((line) => Equal.equals(line.thing, thing)));
+  return isDefault && !isOfLevel && things.length > 0 ? { _tag: "None", things } : undefined;
 }

@@ -330,6 +330,26 @@ it.effect("asks or refuses beyond the family on Full access where a policy says 
   }),
 );
 
+it.effect("goes by a policy of one project of a work before what is only a default in another", () =>
+  Effect.gen(function* () {
+    const { here, id } = yield* working("full");
+    const pier = yield* here.project({ zoneId: yield* here.zone });
+    const begun = yield* here.thread(pier, { startedBy: id, isAtWork: true });
+    yield* here.setLevel(levelNamed([], "full"), begun);
+    const report: Intended = { kind: "thread.escalate", target: "harbour", detail: "News", usual: "allow" };
+    for (const action of [SEARCH, READ_BEYOND, report]) {
+      expect(yield* comesTo(here, begun, action)).toBe("may");
+    }
+
+    const asks = (["thread.search", "thread.read", "thread.escalate"] as const).map((what) => ofOwn(what, "ask"));
+    yield* here.say({ _tag: "Project", projectId: pier }, ...asks);
+    for (const action of [SEARCH, READ_BEYOND, report]) {
+      const { request } = yield* asking(here, begun, action);
+      expect(request.ask).toMatchObject({ asked: { by: [{ kind: "policy" }] } });
+    }
+  }),
+);
+
 it.effect("does nothing in an environment that a policy keeps away, whatever that is", () =>
   Effect.gen(function* () {
     const { here, projectId, id } = yield* working("full");

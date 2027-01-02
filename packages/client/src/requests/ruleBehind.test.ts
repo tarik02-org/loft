@@ -1,4 +1,5 @@
 import { levelNamed } from "@loft/domain/Level";
+import type { LevelId } from "@loft/domain/LevelId";
 import type { Line, Speaker, Thing } from "@loft/domain/Permission";
 import { PolicyId } from "@loft/domain/Policy";
 import type { Policy } from "@loft/domain/Policy";
@@ -14,8 +15,16 @@ const policy = (word: Line["word"]): Policy => ({
   lines: [{ thing: DANGEROUS, word }],
   holds: [{ _tag: "Everywhere" }],
 });
-const behind = (by: ReadonlyArray<Speaker>, policies: ReadonlyArray<Policy> = [], steps = [[PUBLISH]]) =>
-  ruleBehind({ by, lines: [DANGEROUS], steps }, { levels: [], policies });
+const behind = (
+  by: ReadonlyArray<Speaker>,
+  policies: ReadonlyArray<Policy> = [],
+  steps = [[PUBLISH]],
+  level: LevelId = "work",
+) =>
+  ruleBehind(
+    { by, lines: [DANGEROUS], steps, ...(steps.length === 0 ? {} : { chains: [[PUBLISH, DANGEROUS]] }) },
+    { levels: [], policies, level: levelNamed([], level) },
+  );
 
 const BASICS: Speaker = { kind: "basics", name: "Basics" };
 const CAREFUL: Speaker = { kind: "policy", name: "Careful" };
@@ -38,7 +47,12 @@ it("finds nothing where no rule would change it", () => {
   expect(behind([BASICS], [], [])).toBeUndefined();
   expect(behind([CAREFUL], [policy("allow")], [])).toBeUndefined();
   expect(behind([{ kind: "level", name: "Full access" }], [], [])).toBeUndefined();
+  // Though its rule asks too.
+  expect(behind([CAREFUL], [policy("ask")], [])).toBeUndefined();
+  expect(behind([{ kind: "level", name: "Ask first" }], [], [])).toBeUndefined();
+  // The level says something of all such tools, and is nearer than a rule of the project.
+  expect(behind([{ kind: "usual", name: "" }], [], [[PUBLISH]], "full")).toBeUndefined();
   // Or its policy is gone.
   expect(behind([CAREFUL])).toBeUndefined();
-  expect(ruleBehind(undefined, { levels: [], policies: [] })).toBeUndefined();
+  expect(ruleBehind(undefined, { levels: [], policies: [], level: levelNamed([], "work") })).toBeUndefined();
 });
