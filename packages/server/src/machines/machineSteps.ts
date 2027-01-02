@@ -182,12 +182,16 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
       // Its programs end, which is not to be in vain.
       yield* archives.check(id);
     }
-    if (!(yield* leave(record, { leaving: "stopping", keepsPrograms: false }))) {
+    if (!(yield* leave(record, { leaving: "stopping" }))) {
       return;
     }
     yield* connections.forget(id);
     yield* provider.start(ref);
+    yield* records.change(id, () => ({ keepsPrograms: false }));
     const { archive, left } = yield* Effect.gen(function* () {
+      if (provider.endPrograms !== undefined) {
+        yield* Effect.ignore(provider.endPrograms(ref), { log: "Warn", message: "Programs ran on beside an archive" });
+      }
       const at = yield* workIn({ provider, ref }, record);
       // What still writes would leave halves of files in it.
       yield* at.endTerminals;
@@ -251,7 +255,9 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
         // Whoever still has a connection open would keep it awake, or be cut off in the middle of something.
         yield* connections.forget(id);
         const kept = yield* provider.cool(ref);
-        return yield* arrive(id, "cold", { keepsPrograms: kept === "programs" });
+        // One that was to be archived, and sleeps on, may have lost them for that.
+        const hadPrograms = record.state !== "cold" || record.keepsPrograms;
+        return yield* arrive(id, "cold", { keepsPrograms: kept === "programs" && hadPrograms });
       }
       case "deleted": {
         yield* connections.forget(id);

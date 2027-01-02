@@ -1,4 +1,4 @@
-import type { ChangeMany, Machine } from "@loft/domain/Machine";
+import type { ChangeMany, Machine, ShownProvider } from "@loft/domain/Machine";
 import type { Project, ProjectId } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
 import type { WaitsFor } from "@loft/domain/WaitsFor";
@@ -53,6 +53,27 @@ export const MANY_NAMES: Readonly<Record<ManyTo, string>> = {
   renewed: "Update to the template",
   deleted: "Delete",
 };
+
+const HELD = {
+  one: "one at a time, as the disk of {} is almost full",
+  wait: "until there is more room on the disk of {}",
+} as const;
+/** Why those that wait for their turn may do so for long, if it is for the disk of a server. */
+export function whyWaiting(
+  waiting: ReadonlyArray<Sandbox>,
+  providers: ReadonlyArray<Pick<ShownProvider, "id" | "name" | "queue">>,
+): string | undefined {
+  const reasons = providers.flatMap(({ id, name, queue }) => {
+    const isHeld = waiting.some(
+      ({ machine }) =>
+        machine?.spec.provider === id &&
+        machine.state === "cold" &&
+        (machine.queued?.to === "archived" || machine.queued?.to === "renewed"),
+    );
+    return queue === undefined || !isHeld ? [] : [HELD[queue].replace("{}", () => name)];
+  });
+  return reasons.length === 0 ? undefined : reasons.join("; ");
+}
 
 /** What the disk of their servers has less of without them, and whether some do not say it. */
 export function takenBy(sandboxes: ReadonlyArray<Sandbox>): { readonly bytes: number; readonly isAll: boolean } {

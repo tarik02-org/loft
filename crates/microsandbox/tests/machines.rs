@@ -88,6 +88,14 @@ impl Library for InMemory {
         self.become_(name, Status::Running);
         Ok(())
     }
+    async fn let_go(&self, name: &str) -> Result<()> {
+        assert_eq!(
+            self.machines.lock().unwrap().get(name).copied(),
+            Some(Status::Running),
+            "nothing answers in {name}"
+        );
+        self.step("let_go", name).await
+    }
     async fn pause(&self, name: &str) -> Result<()> {
         self.step("pause", name).await?;
         self.become_(name, Status::Paused);
@@ -180,8 +188,22 @@ async fn sleeps_with_its_programs_and_wakes_with_them() {
     let done = machines.library.done.lock().unwrap().join(", ");
     assert_eq!(
         done,
-        "create loft-one, pause loft-one, save loft-one, destroy loft-one, restore loft-one"
+        "create loft-one, let_go loft-one, pause loft-one, save loft-one, destroy loft-one, restore loft-one"
     );
+}
+
+#[tokio::test]
+async fn sleeps_all_the_same_if_it_does_not_let_go_of_its_caches() {
+    let (machines, _folder) = with_one().await;
+    machines.library.break_at(Some("let_go"));
+    assert_eq!(machines.sleep(&id()).await.unwrap(), Kept::Programs);
+    machines.wake(&id()).await.unwrap();
+
+    // Cut off while it is paused.
+    machines.library.break_at(Some("destroy"));
+    machines.sleep(&id()).await.unwrap_err();
+    machines.library.break_at(None);
+    assert_eq!(machines.sleep(&id()).await.unwrap(), Kept::Programs);
 }
 
 #[tokio::test]
@@ -291,7 +313,7 @@ async fn two_servers_of_loft_ask_for_the_same_and_it_is_done_once() {
         .unwrap()
         .join(", ")
         .replace(" loft-one", "");
-    let once = "create, pause, save, destroy, restore, pause, save, destroy, restore, destroy";
+    let once = "create, let_go, pause, save, destroy, restore, let_go, pause, save, destroy, restore, destroy";
     assert_eq!(done, once);
 }
 
@@ -368,7 +390,7 @@ async fn gets_its_size_as_it_wakes_if_it_sleeps() {
     assert_eq!(done(&machines), "restore, resize");
     machines.sleep(&id()).await.unwrap();
     machines.wake(&id()).await.unwrap();
-    assert_eq!(done(&machines), "pause, save, destroy, restore");
+    assert_eq!(done(&machines), "let_go, pause, save, destroy, restore");
     let smaller = machines.resize(&id(), disk(3072), May::Live).await;
     assert_eq!(smaller.unwrap_err().reason, Reason::Refused);
 }
