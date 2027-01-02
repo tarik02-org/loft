@@ -16,7 +16,7 @@ Loft is one server that keeps threads, runs their agents and reaches the environ
 ## Code
 
 - **All of Node is Effect 4**, with builds, CI and tests. Lint refuses the rest, so open a service nearby and write yours like it.
-- **A service is put together of names**: `make…` is an `Effect.fn`, and so is each `const change = Effect.fn("Store.change")(…)` before its `return Store.of({ change, forget })`. [Older files](docs/internals/development.md#how-code-is-written) are not like that yet.
+- **A service is put together of names**: `make…` is an `Effect.fn`, and so is each `const change = Effect.fn("Store.change")(…)` before its `return Store.of({ change, forget })`. [How](docs/internals/development.md#how-code-is-written).
 - **A type assertion has a `SAFETY` comment** that says why it holds.
 - **What a schema decodes is told apart by `_tag`**, which `Schema.tagDefaultOmit` adds where the data has none. `"field" in value` is for types that are not ours.
 - **Comments say why**: a reason, a limit, a way not taken. Short, literal English.

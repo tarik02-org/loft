@@ -37,6 +37,7 @@ import {
   bringProvider,
   folders,
   later,
+  laterArrived,
   machine,
   made,
   template,
@@ -119,20 +120,17 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent 
       yield* askedFor(here.id, call("ask_person", { questions: [{ name: "Color", question: "Which color?" }] }));
       yield* later("16 minutes");
       expect(yield* machine(box.id)).toMatchObject({ wanted: "hot" });
-      yield* later("5 hours");
-      expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
+      expect(yield* laterArrived("5 hours", box.id, "cold")).toMatchObject({ state: "cold" });
     }),
   );
 
   it.effect("sleeps an idle silent server, resumes it on use and stops it on project settlement", () =>
     Effect.gen(function* () {
       const { here, box, running } = yield* serve(true);
-      yield* later("16 minutes");
-      expect(yield* arrived(box.id, "cold")).toMatchObject({ state: "cold" });
+      expect(yield* laterArrived("16 minutes", box.id, "cold")).toMatchObject({ state: "cold" });
       yield* Effect.scoped((yield* Machines).use(box));
       expect(yield* running).toHaveLength(1);
-      yield* later("16 minutes");
-      yield* arrived(box.id, "cold");
+      yield* laterArrived("16 minutes", box.id, "cold");
       yield* (yield* Projects).update(here.projectId, { settled: true });
       yield* running.pipe(waitUntil("the silent server to stop", (all) => all.length === 0));
       yield* (yield* Machines).use(box);
@@ -280,8 +278,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent 
 
       yield* later("14 minutes");
       expect(yield* machine(box.id)).toMatchObject({ state: "hot", wanted: "hot" });
-      yield* later("16 minutes");
-      const asleep = yield* arrived(box.id, "cold");
+      const asleep = yield* laterArrived("16 minutes", box.id, "cold");
       expect(asleep).toMatchObject({ state: "cold", problem: null, next: { state: "archived" } });
 
       const look = yield* Effect.flip((yield* EnvironmentConnections).status(box));
