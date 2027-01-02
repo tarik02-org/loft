@@ -106,7 +106,11 @@ const packageDesktop = Command.make(
   "package-desktop",
   { platform: Argument.Literals("platform", Desktop.PLATFORMS), version: Argument.String("version") },
   ({ platform, version }) => Desktop.make(platform, version, RELEASE_FILES),
-).pipe(Command.withDescription("Make the package of the desktop app for a system, on Linux"));
+).pipe(Command.withDescription("Make the package of the desktop app: for Macs on Linux, for Windows on Windows"));
+
+const tryInstaller = Command.make("try-installer", { version: Argument.String("version") }, ({ version }) =>
+  Desktop.tryInstaller(version, RELEASE_FILES),
+).pipe(Command.withDescription("Install the package of the desktop app on Windows, and try the server in it"));
 
 const signRelease = Command.make("sign-release", {}, () => Signing.sign(RELEASE_FILES, SIGNED_FILES, LOFT_KEYS)).pipe(
   Command.withDescription(
@@ -183,6 +187,7 @@ export const command = Command.make("ci").pipe(
     archiveBinaries,
     archiveDocs,
     packageDesktop,
+    tryInstaller,
     signRelease,
     signPrograms,
     publishRelease,

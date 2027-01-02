@@ -57,21 +57,20 @@ jobs:
   desktop:
     needs: binaries
     name: desktop (${{ matrix.system }})
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 15
     strategy:
       matrix:
         include:
           - system: mac
+            machine: ubuntu-26.04
             tools: node npm:pnpm github:indygreg/apple-platform-rs
           - system: win
+            machine: windows-2025
             tools: node npm:pnpm
-            container: electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
-    container:
-      image: ${{ matrix.container }}
-      env:
-        # Wine refuses the home of the runner, which is another user's.
-        WINEPREFIX: /tmp/wine
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -110,6 +109,13 @@ jobs:
         env:
           SYSTEM: ${{ matrix.system }}
           VERSION: ${{ inputs.version }}
+
+      - name: Install it, and start the server in it
+        run: node packages/ci/src/main.ts try-installer "$VERSION"
+        if: matrix.system == 'win'
+        env:
+          VERSION: ${{ inputs.version }}
+          LOFT_DATA_DIR: ${{ runner.temp }}/data
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
