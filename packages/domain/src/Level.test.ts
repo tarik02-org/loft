@@ -31,6 +31,9 @@ it("knows which go no further than one of them", () => {
   expect(isWithin(made({ thing: writes, word: "allow" }), work)).toBe(false);
   expect(isWithin(made({ thing: writes, word: "never" }), work)).toBe(true);
   expect(isWithin(work, made({ thing: writes, word: "never" }))).toBe(false);
+  // Full access alone looks beyond the family unasked, which none of its rules says.
+  const copy = made(...levelNamed([], "full").lines);
+  expect([isWithin(copy, levelNamed([], "full")), isWithin(levelNamed([], "full"), copy)]).toEqual([true, false]);
 });
 
 it("does not offer an Allow that loses to a final or more exact rule", () => {

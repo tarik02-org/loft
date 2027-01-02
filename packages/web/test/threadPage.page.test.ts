@@ -211,12 +211,14 @@ it("has the draft of each thread, whichever is shown", async () => {
   await app.until("the second draft", () => app.written() === "For the other");
 });
 
-it("stops the agent with a key, and has it continue", async () => {
+it("stops the agent with the button and not with Escape, and has it continue", async () => {
   app.say("stopped", "running", [user("Work."), agent("So far.")]);
   await app.open("stopped");
   await app.button("Stop");
+  app.key("Escape");
   app.leaveField();
-  expect(app.key("Escape")).toBe(true);
+  app.key("Escape");
+  await app.press("Stop");
   await app.press("Continue");
   await app.button("Stop");
   expect(app.server.asked("threads.stop", of("stopped"))).toHaveLength(1);

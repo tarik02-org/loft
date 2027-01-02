@@ -53,7 +53,7 @@ An agent that starts threads and projects beyond `startedAtOnce` isn't refused: 
 - **The database is the queue.** While `queued_at` is set, the thread is no unfinished work, so neither a restart nor another server begins it. A message of another agent waits with it. Only the person's own word begins it past the limit.
 - **It begins once.** Whoever makes one, or lets one begin, holds the row of the thread that asked. Clearing `queued_at` and setting `running` are one statement. Stop and a refusal take the same locks. Only if the thread is still queued do they hold its messages and record the answers to whoever asked, in the same transaction. The agents wake after it commits.
 - **What counts:** one whose agent is in a turn, or has a subagent anywhere below it that is. One that rests until a check, a time or another thread wakes it holds no place: it costs nothing. When it wakes it goes on at once, so there can be more at work than the number for a while. To let it wait again would leave work half done.
-- **Subagents** have a fixed limit of five and are still refused. Their agent is at work and can wait for them.
+- **Subagents** wait in another line, with the [turns at a provider](models.md#turns-at-once): five of an agent are in a turn at once, and up to 20 more wait. They have begun, so their agent can write to them and wait for them.
 - **It is asked again.** `Access.evaluate` says whether the start is forbidden by now, without asking the person. The zone, the ceiling and the model are looked at too. Then the thread fails, and whoever asked is told.
 - **The end:** 20 may wait for one agent. A chain can't grow, as what an agent has started has no tools to start with (`role.ts`).
 

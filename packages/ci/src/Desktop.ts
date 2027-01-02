@@ -7,6 +7,8 @@ import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as Server from "./Server.ts";
+
 export const PLATFORMS = ["mac", "win"] as const;
 type Platform = (typeof PLATFORMS)[number];
 
@@ -105,6 +107,8 @@ const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
   yield* checkMac(path.join(folder, "Loft.app"), archive);
 });
 
+const installerOf = (version: string) => `Loft-${version}-win-x64-setup.exe`;
+
 const finishWindows = Effect.fnUntraced(function* (version: string, out: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -112,7 +116,7 @@ const finishWindows = Effect.fnUntraced(function* (version: string, out: string)
   yield* hasBrought(`${LINKS}/loft-cli-windows-x64.exe`, path.join(folder, "win-unpacked/resources/cli/loft.exe"));
   yield* hasBrought(`${SERVERS}/loft-win-x64.exe`, path.join(folder, "win-unpacked/resources/server/loft.exe"));
   yield* hasChromiumLicenses(path.join(folder, "win-unpacked"));
-  const installer = `Loft-${version}-win-x64-setup.exe`;
+  const installer = installerOf(version);
   yield* fs.copyFile(path.join(folder, installer), path.join(out, installer));
 });
 
@@ -121,21 +125,38 @@ export const make = Effect.fn("Desktop.make")(
   function* (platform: Platform, version: string, out: string) {
     yield* (yield* FileSystem.FileSystem).makeDirectory(out, { recursive: true });
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    // Not through `pnpm`, which may be a script on Windows that only a shell can start.
     const pack = ChildProcess.make(
-      "pnpm",
+      process.execPath,
       [
-        "--dir",
-        DESKTOP,
-        "package",
+        "node_modules/electron-builder/cli.js",
         ...(platform === "mac" ? ["--mac", "--arm64", "--dir"] : ["--win", "--x64"]),
         "--publish",
         "never",
         `--config.extraMetadata.version=${version}`,
       ],
+      { ...ChildProcessUtils.inheritStdio, cwd: DESKTOP },
+    );
+    yield* spawner.spawn(pack).pipe(ChildProcessUtils.checked("electron-builder"), Effect.scoped);
+    yield* platform === "mac" ? finishMac(version, out) : finishWindows(version, out);
+  },
+  Effect.catchTag("ProgramFailed", ({ message }) => packageBroken(message)),
+);
+
+/** Installs the app without a question, and starts the server that it brought. Only for a computer that is thrown away. */
+export const tryInstaller = Effect.fn("Desktop.tryInstaller")(
+  function* (version: string, out: string) {
+    const path = yield* Path.Path;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectory({ prefix: "loft-desktop-" });
+    // NSIS wants the folder last, and without quotes.
+    const install = ChildProcess.make(
+      path.resolve(out, installerOf(version)),
+      ["/S", `/D=${folder}`],
       ChildProcessUtils.inheritStdio,
     );
-    yield* spawner.spawn(pack).pipe(ChildProcessUtils.checked(pack.command), Effect.scoped);
-    yield* platform === "mac" ? finishMac(version, out) : finishWindows(version, out);
+    yield* spawner.spawn(install).pipe(ChildProcessUtils.checked("the installer"), Effect.scoped);
+    yield* Server.tryOut(path.join(folder, "resources/server/loft.exe"), []);
   },
   Effect.catchTag("ProgramFailed", ({ message }) => packageBroken(message)),
 );

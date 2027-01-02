@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 
+import { TurnLine } from "./TurnSlot.ts";
 import { made } from "./newId.ts";
 import { NotFound, Rejected } from "./error.ts";
 import { Project, ProjectId } from "./Project.ts";
@@ -90,6 +91,10 @@ export class ThreadRpcs extends RpcGroup.make(
     payload: { id: ThreadId, pendingId: Schema.String, decision: Schema.Literals(["switch", "wait", "stop"]) },
     error: Schema.Union([NotFound, Rejected]),
   }),
+  /** Why a turn waits to begin, and behind which others; nothing if it does not. */
+  Rpc.make("line", { payload: one, success: Schema.NullOr(TurnLine), error: NotFound }),
+  /** Has a turn begin that waits for others at its provider, past the limit. */
+  Rpc.make("startNow", { payload: one, error: Schema.Union([NotFound, Rejected]) }),
   Rpc.make("stop", { payload: one, error: Schema.Union([NotFound, Rejected]) }),
   /** What a card shows of one that somebody only looks at. */
   Rpc.make("card", { payload: one, success: ThreadCard, error: NotFound }),

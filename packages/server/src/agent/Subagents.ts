@@ -9,9 +9,6 @@ import type { HandingOn } from "./handingOn.ts";
 import type { KeptLease } from "./keptLeases.ts";
 import type { WhatToStart } from "./whatToStart.ts";
 
-/** How many of a thread's subagents may work at once. */
-export const AT_ONCE = 5;
-
 /**
  * A subagent is a thread with a parent. What it answers comes to the parent as a message, so neither waits for the
  * other, and either may be cut off by a restart.

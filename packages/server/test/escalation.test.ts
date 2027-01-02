@@ -4,6 +4,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 
+import { REPORTED } from "../src/history/Mark.ts";
 import { makeAccessHere } from "./support/kits/accessHere.ts";
 import { ofOwn, ofTool, ofTools } from "./support/policies.ts";
 
@@ -54,6 +55,18 @@ it.effect("applies outside grants at the new project rather than reusing those a
     const call = { threadId, callId: yield* here.call };
     expect((yield* here.access.escalation(call, { projectId: a, level: undefined })).lowering).toBeUndefined();
     expect((yield* here.access.escalation(call, { projectId: b, level: undefined })).lowering).toBeDefined();
+  }),
+);
+
+it.effect("has two threads on Full access do the same, also for a report that goes along to the other", () =>
+  Effect.gen(function* () {
+    const here = yield* makeAccessHere();
+    const [threadId, id] = [yield* here.thread(yield* here.project()), yield* here.thread(yield* here.project())];
+    yield* here.setLevel(levelNamed([], "full"));
+    const ask = Effect.flatMap(here.call, (callId) => here.access.escalation({ threadId, callId }, { id }));
+    expect((yield* ask).lowering).toBeUndefined();
+    yield* here.isWrittenTo(threadId, ...REPORTED);
+    expect((yield* ask).lowering).toBeUndefined();
   }),
 );
 

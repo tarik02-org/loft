@@ -93,7 +93,7 @@ layer(LoftThatStops(options).pipe(Layer.tap((loft) => Effect.provideContext(onSe
       ),
     );
 
-    it.effect("keeps to the most subagents at once when a script starts many", () =>
+    it.effect("has as many subagents in a turn at once as it may, and the others wait, when a script starts many", () =>
       onServer(
         Effect.gen(function* () {
           const env = yield* environment((yield* zone).id);
@@ -105,12 +105,11 @@ layer(LoftThatStops(options).pipe(Layer.tap((loft) => Effect.provideContext(onSe
       `;
           const result = resultOf(yield* say(id, script(code)));
           const children = yield* childrenOf(id);
+          const waiting = children.filter(({ slot }) => slot?.state === "waits").length;
           yield* make(`${env.cwd}/go`);
-          yield* quiet(id, 5);
-          const started = children.length;
-          const answer = result?.text;
-          expect(started).toBe(5);
-          expect(answer).toContain("3");
+          yield* quiet(id, 8);
+          expect([children.length, waiting]).toEqual([8, 3]);
+          expect(result?.text).toContain("0");
         }),
       ),
     );

@@ -56,7 +56,7 @@ export const makeStopThread = Effect.fn("makeStopThread")(function* (
             return yield* gone;
           }
           const project = yield* projects.get(now.projectId).pipe(Effect.catchTag("NotFound", () => Effect.fail(gone)));
-          const { actions, placement } = yield* sending.across(projectId, project, `Stop ${now.title}`);
+          const { actions, placement } = yield* sending.across(projectId, project, { detail: `Stop ${now.title}` });
           actions.unshift({ kind: "thread.stop", target: project.name, detail: now.title });
           return actions.map((action) => Object.assign({}, action, { approvalScope: `${placement}:${target.id}` }));
         }),

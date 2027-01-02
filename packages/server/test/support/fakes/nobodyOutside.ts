@@ -11,6 +11,7 @@ export const nobodyOutside = Layer.succeed(
   Ceilings.of({
     askers: () => Effect.succeed([]),
     of: () => Effect.undefined,
+    isForOthers: () => Effect.succeed(false),
     under: () => Effect.undefined,
     levels: () => Effect.succeed([levelNamed([], USUAL_LEVEL)]),
     hadMade: () => Effect.succeed(true),

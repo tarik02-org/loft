@@ -96,7 +96,7 @@ export function FindBar({
             onChange(event.currentTarget.value);
           }}
         />
-        {/* Escape closes it from here too, and does not stop the agent. */}
+        {/* Escape closes it from here too, also for who has given that key to a command. */}
         <InputGroupAddon align="inline-end" inset="pill" {...OWN_KEYS}>
           <Tip says={error}>
             <span

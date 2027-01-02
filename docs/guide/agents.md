@@ -4,7 +4,7 @@ What an agent can do besides answering you: hand out tasks, wait for things, run
 
 ## Subagents
 
-An agent can give parts of its work to **subagents**, up to five at a time. Each is a thread below its own, which you can open, read and write to. They work in the same project, with the same files and environments.
+An agent can give parts of its work to **subagents**. Five of them work at a time, and up to 20 more wait for their turn. Each is a thread below its own, which you can open, read and write to. They work in the same project, with the same files and environments.
 
 When one is done, its answer goes to the agent that asked, which then continues. Stopping an agent stops its subagents too.
 
@@ -14,7 +14,7 @@ When one is done, its answer goes to the agent that asked, which then continues.
 
 Agents can find, read and message threads in their **project family**: their own project, its parent, its direct children and other projects with that same parent. Top-level projects aren't siblings. Moving a project changes who can see it, even for agents that started work there.
 
-By default, searching more widely, opening a thread outside the family and sending work there each need separate permission. So does messaging a more powerful agent, even next door. See [Permissions](permissions.md).
+By default, searching more widely, opening a thread outside the family and sending work there each need separate permission. So does messaging a more powerful agent, even next door, unless it started the one that writes. On Full access, agents search and read there without asking. See [Permissions](permissions.md).
 
 Agents can start new threads, and a project of its own for a larger piece of work, for which you are asked first. A new project has environments of its own: those that are On there, and those that the agent hands over. Its agent can create a sandbox or ask you for more. An agent never reaches into another [zone](projects.md#zones).
 

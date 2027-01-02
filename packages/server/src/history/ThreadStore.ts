@@ -47,6 +47,8 @@ export const WorkOfThread = Schema.Struct({
   pendingFailover: Schema.optionalKey(PendingFailover),
   /** Whether a turn of its own is done. */
   hasAnswered: Schema.Boolean,
+  /** Whether a limit of turns at once may count for it. */
+  mayWait: Schema.Boolean,
 });
 export type WorkOfThread = typeof WorkOfThread.Type;
 

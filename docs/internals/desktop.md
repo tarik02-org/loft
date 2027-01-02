@@ -21,7 +21,7 @@ chmod +x crates/cli/dist/*
 
 **Help → Licenses** shows what others made that is in the shell. Those of Chromium are a file that Electron brings, and CI refuses a package without it.
 
-`files.yml` makes the packages on Linux. Nobody known to Apple or Microsoft has signed them, and nothing starts them in CI. If you change `src/electron`, the preloads or the bundling, try it by hand.
+`files.yml` makes the package for Macs on Linux, and the one for Windows on Windows. There it also installs it and starts the server in it, but nothing starts the app itself in CI. Nobody known to Apple or Microsoft has signed them. If you change `src/electron`, the preloads or the bundling, try it by hand.
 
 On a Mac, Electron shows notifications only for signed programs. To test them, make a certificate of your own in Keychain Access, trust it for code signing, and package with `-c.mac.identity=<its name>`.
 
@@ -29,7 +29,7 @@ On a Mac, Electron shows notifications only for signed programs. To test them, m
 
 `web/src/host/Host.ts` is what the app asks of its surroundings: keys, notifications, passkeys, sign-in windows. `browser.ts` and `shell.ts` answer it.
 
-The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Change the preload and the web app together under the [client policy](releasing.md#client-compatibility).
+The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Change the preload and the web app together. From the first stable release, the two can be a minor version apart, in both directions: [Compatibility](releasing.md#compatibility).
 
 ## What a page may do
 

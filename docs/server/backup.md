@@ -35,6 +35,8 @@ When a new version of Loft or of a plugin converts the built-in database, Loft m
 - **PostgreSQL:** stop Loft, restore the dump into an empty database, and put the data folder back.
 - **The built-in database:** stop Loft, and put the copy of the data folder back. To restore only the database, unpack a file from `backups` into an empty folder `pglite` there.
 
+Then start the version of Loft that made the backup, or a newer one that [can open it](compatibility.md#what-works-together).
+
 Loft doesn't start if `secrets.key` isn't the one its database was sealed with. If nobody has the right one anymore, start it once with `LOFT_KEY_IS_LOST=true`. Loft then uses a new key, and you enter every credential again.
 
 ## Move to PostgreSQL

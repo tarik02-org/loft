@@ -3,6 +3,7 @@ import type { ModelId } from "@loft/domain/Model";
 import type * as Provider from "@loft/domain/Provider";
 import type { ThreadId } from "@loft/domain/Thread";
 import type { NotFound, Rejected } from "@loft/domain/error";
+import type { TurnLimits } from "@loft/domain/TurnSlot";
 import type { Zones } from "@loft/domain/Zones";
 import type { ModelCatalog } from "@loft/plugin/server/ModelCatalog";
 import type { ModelProvider, ProvidedModel } from "@loft/plugin/server/Models";
@@ -49,6 +50,8 @@ export class Providers extends Context.Service<
     /** Those that somebody has said it of, by their names; all others are in all zones. Of programs too. */
     readonly zones: Effect.Effect<ReadonlyMap<string, Zones>>;
     readonly setZones: (name: string, zones: Zones) => Effect.Effect<void, NotFound>;
+    /** How many turns may be at work there, whatever it is. */
+    readonly setTurnLimits: (name: string, limits: TurnLimits) => Effect.Effect<void, NotFound>;
     /** Answers with the key that was written for it, which is still there: `removeProvider` sees to that. */
     readonly remove: (name: Provider.ProviderName) => Effect.Effect<CredentialRef | null>;
     /** Writes down that a model was asked, by its whole name, and for which thread. */
