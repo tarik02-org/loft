@@ -8,6 +8,7 @@
   "exports": {
     "./answering": "./src/answering.ts",
     "./unsaved": "./src/unsaved.ts",
+    "./BinaryParts": "./src/BinaryParts.ts",
     "./byItself": "./src/byItself.ts",
     "./ending": "./src/ending.ts",
     "./ByteSource": "./src/ByteSource.ts",

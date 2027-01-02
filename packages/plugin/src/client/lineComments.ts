@@ -131,7 +131,8 @@ export function useLineNotes({ of, loaded, lineComments, isWithoutSpaces, staysH
       setOpened({ key, of, path, ...place, comment: "" });
     },
     change: (one: DraftLineComment, comment: string) => {
-      if (kept.some(({ key }) => key === one.key)) {
+      // Of letters that come faster than this is drawn, the first has put it there already.
+      if (lineComments.store.getState().some(({ key }) => key === one.key)) {
         lineComments.change(one.key, { comment });
         return;
       }
@@ -144,7 +145,7 @@ export function useLineNotes({ of, loaded, lineComments, isWithoutSpaces, staysH
       if (isNoted) {
         changeNotes((those) => those.map((other) => (other.key === one.key ? { ...other, comment } : other)));
       } else if (staysHere || !lineComments.add([next], { goes: false })) {
-        changeNotes((those) => [...those, next]);
+        changeNotes((those) => [...those.filter(({ key }) => key !== one.key), next]);
       }
       close(one.key);
     },

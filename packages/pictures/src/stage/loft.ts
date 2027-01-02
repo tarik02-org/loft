@@ -40,7 +40,7 @@ const id = (kind: number, count: number) =>
   `00000000-0000-4000-8${String(kind).padStart(3, "0")}-${String(count).padStart(12, "0")}`;
 
 /** A Loft of its own with all that is in `Story.ts`, until the scope closes. */
-export const tellStory = Effect.fnUntraced(function* (drawn: Uint8Array) {
+export const tellStory = Effect.fnUntraced(function* () {
   const [fs, path, spawner, http] = [
     yield* FileSystem.FileSystem,
     yield* Path.Path,
@@ -51,8 +51,6 @@ export const tellStory = Effect.fnUntraced(function* (drawn: Uint8Array) {
   const home = "/home/spaceport";
   yield* fs.makeDirectory(home, { recursive: true });
   yield* fs.writeFileString(`${home}/.bash_profile`, String.raw`PS1='\[\e[36m\]\w\[\e[0m\] $ '` + "\n");
-  yield* fs.makeDirectory(`${home}/.drawn`, { recursive: true });
-  yield* fs.writeFile(`${home}/.drawn/shuttles.png`, drawn);
   const stamp = DateTime.formatIso(DateTime.makeUnsafe(NOW - 9 * DAY));
   const git = (cwd: string, ...args: ReadonlyArray<string>) =>
     spawner.string(
@@ -196,7 +194,7 @@ export const tellStory = Effect.fnUntraced(function* (drawn: Uint8Array) {
     return yield* new NotTold({ what: "there is no environment" });
   }
   const { id: environmentId, target, zones } = local;
-  yield* loft["environments.update"]({ environmentId, name: "workshop", target, zones });
+  yield* loft["environments.update"]({ environmentId, name: "hub", target, zones });
   const [zone] = yield* loft["zones.list"]();
   if (zone === undefined) {
     return yield* new NotTold({ what: "there is no zone" });

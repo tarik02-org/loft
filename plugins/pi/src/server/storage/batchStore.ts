@@ -8,10 +8,11 @@ import type * as SqlError from "effect/sql/SqlError";
 import type { Batch, StoredState } from "./batch.ts";
 import type { BatchRows } from "./batchRows.ts";
 import { brandSeq } from "./brands.ts";
+import { entryPartsOf } from "./reading.ts";
 import { addressColumns, addressKey, encodeRecord, parseRecord, RecordType } from "./records.ts";
 
-// A batch takes two trips to the database: one brings all that it is checked against, and one stores it. A session may
-// be far from its database, and commits several times for each message.
+// A batch takes two trips to the database: one brings all that it is checked against, and one stores it. The pictures of a
+// commit take one more. A session may be far from its database, and commits several times for each message.
 
 /** What a batch is checked against, and the number it is stored at. */
 interface StateBefore extends StoredState {
@@ -33,6 +34,7 @@ const asState = rows(
 export const makeBatchStore = (sql: SqlClient.SqlClient, session: string) => {
   /** Rows as one value, however many there are: a statement takes only so many. */
   const given = (values: ReadonlyArray<unknown>) => sql`json_to_recordset(${encodeRecord(values)}::text::json)`;
+  const entryParts = entryPartsOf(sql);
   const idsOf = (ids: ReadonlyArray<number>) => sql`${ids.map(String)}::text[]::bigint[]`;
 
   /** Nobody else commits to the session from then on, until the transaction ends. */
@@ -161,5 +163,14 @@ export const makeBatchStore = (sql: SqlClient.SqlClient, session: string) => {
     `);
   };
 
-  return { stateBefore, store };
+  /**
+   * The pictures of all batches of a commit at once, which takes them in one order: batch by batch, two sessions with the
+   * same ones could wait for each other.
+   */
+  const storePictures = (pictures: BatchRows["parts"]) =>
+    pictures.length === 0
+      ? Effect.void
+      : Effect.asVoid(sql`WITH ${entryParts.write(session, pictures, sql`line`)} SELECT 1`);
+
+  return { stateBefore, store, storePictures };
 };
