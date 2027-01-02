@@ -75,7 +75,8 @@ const work = {
 
 export const LONGEST_PURPOSE = 200;
 
-export const Strategy = Schema.Literals(["failover", "balance"]);
+/** Of several targets, a new thread gets the first, each in turn, or the one whose account has the most left. */
+export const Strategy = Schema.Literals(["failover", "balance", "mostLeft"]);
 export const Targets = Schema.Array(Chosen);
 
 const said = {
@@ -105,7 +106,7 @@ export type SaveProfile = typeof SaveProfile.Type;
 
 type FallbackFields = Pick<SaveProfile, "targets" | "strategy" | "next">;
 
-type Fallback = { readonly strategy: typeof Strategy.Type } & (
+export type Fallback = { readonly strategy: typeof Strategy.Type } & (
   | { readonly _tag: "Single"; readonly targets: readonly [] }
   | { readonly _tag: "Chain"; readonly targets: readonly [Chosen] }
   | { readonly _tag: "Pool"; readonly targets: ReadonlyArray<Chosen> }

@@ -1,4 +1,5 @@
 import { throughOutages } from "@loft/database/statements";
+import { Balancers } from "@loft/plugin/server/Balancers";
 import { answers } from "@loft/plugin/server/Rpcs";
 import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
 import { Spending } from "@loft/plugin/server/Spending";
@@ -7,6 +8,7 @@ import * as Layer from "effect/Layer";
 
 import { Limits } from "../contract/Limits.ts";
 import { PLUGIN } from "../topics.ts";
+import { makeBalancing } from "./balancing.ts";
 import { Answered, handlers } from "./handlers.ts";
 import { LimitsLive } from "./LimitsLive.ts";
 import { LimitStoreLive } from "./LimitStore.ts";
@@ -26,10 +28,11 @@ const counting = Layer.effectDiscard(
 export const usagePlugin = ServerPlugin.make({
   id: PLUGIN,
   name: "Usage",
-  description: "Shows what agents use, what it costs, and how much is left of the limits of your providers.",
+  description:
+    "Shows what agents use, what it costs, and how much is left of the limits of your providers. Balances profiles by that.",
   tables: { migrations, topics },
   gives: [Limits],
-  layer: Layer.merge(counting, Layer.provide(answers(Answered), handlers)).pipe(
+  layer: Layer.mergeAll(counting, Balancers.addMade(makeBalancing()), Layer.provide(answers(Answered), handlers)).pipe(
     Layer.provideMerge(Layer.provideMerge(LimitsLive, Layer.merge(SumsLive, LimitStoreLive))),
   ),
 });

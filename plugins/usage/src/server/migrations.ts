@@ -50,7 +50,20 @@ const Tables = Effect.gen(function* () {
   `;
 });
 
-export const migrations = { "0001_Tables": Tables };
+/** What was started on models that were balanced by what is left, and by which server: see `Balancing`. */
+const Starts = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE plugin_usage.starts (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      server text NOT NULL,
+      model text NOT NULL,
+      at timestamptz NOT NULL
+    )
+  `;
+});
+
+export const migrations = { "0001_Tables": Tables, "0002_Starts": Starts };
 
 export const topics = { days: { by_quarter: [] }, limits: { limits: [] } } satisfies Record<
   keyof typeof TOPICS,

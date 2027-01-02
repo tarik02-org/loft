@@ -59,7 +59,14 @@ type Strategy = NonNullable<Profile["strategy"]>;
 const STRATEGIES = [
   { id: "failover", name: "Failover" },
   { id: "balance", name: "Load balance" },
+  { id: "mostLeft", name: "By limits" },
 ] as const;
+const HINTS: Readonly<Record<Strategy, string>> = {
+  failover: "Try available targets in order.",
+  balance: "Spread new threads across available targets. Each thread stays on its target unless it fails.",
+  mostLeft:
+    "Start new threads where your account has the most left. Targets whose limits aren't known take turns. Each thread stays on its target unless it fails.",
+};
 
 interface TargetsProps {
   readonly profiles: ReadonlyArray<Profile>;
@@ -105,16 +112,7 @@ export function Targets({
     typeof next === "string" && primary !== undefined && all.has(keyOf(next)) ? () => onPromote(next) : undefined;
 
   return (
-    <FieldGroup
-      label="Targets"
-      hint={
-        targets.length === 0
-          ? undefined
-          : strategy === "failover"
-            ? "Try available targets in order."
-            : "Spread new threads across available targets. Each thread stays on its target unless it fails."
-      }
-    >
+    <FieldGroup label="Targets" hint={targets.length === 0 ? undefined : HINTS[strategy]}>
       {targets.length === 0 ? (
         children
       ) : (
