@@ -27,7 +27,7 @@ You can also drag tabs, files, [threads of a project](workspace.md#the-threads-o
 
 **Commands** such as `/model`, `/level`, `/compact`, `/fork` and `/add` are carried out by Loft, and the agent never sees them. Files in `.claude/commands` and `.opencode/commands` of your project's folders are listed too: their text is sent as your message.
 
-**While the agent works**, a message you send reaches it between two steps. Until the agent has it, the message says **Waits**, on all your devices. If the agent stops before that, the message goes along with your next one, and **Take back** returns it to the field.
+**While the agent works**, a message you send reaches it between two steps. It answers in a sentence or two and works on. Until the agent has it, the message says **Waits**, on all your devices. If the agent stops before that, the message goes along with your next one, and **Take back** returns it to the field.
 
 ### Speak instead of typing
 

@@ -67,7 +67,7 @@ Choose **Rename…** in a sandbox's menu to give it a name of your own. Its name
 
 Search by project, name or template, and press `/` to get to the search. **Filter** narrows the list down by state, template and server, or to those whose template has changed. What you chose stays until you change it. If you show only one [zone](projects.md#zones), you see those of that zone.
 
-Each row says how much room the sandbox takes on the disk of its server, once Loft Microsandbox there is up to date. **Largest first** puts those on top that take the most.
+Each row says how much room the sandbox takes on the disk of its server, once Loft Microsandbox there is up to date. **Largest first** puts those on top that take the most. Point at the number to see how much room one that sleeps needs to wake, if that is more.
 
 ### Change many at once
 

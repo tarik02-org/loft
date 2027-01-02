@@ -1,4 +1,5 @@
 // @module-tag database
+import { CallId } from "@loft/domain/CallId";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { atomically } from "@loft/database/statements";
 import type * as Thread from "@loft/domain/Thread";
@@ -47,6 +48,17 @@ const followed = Effect.gen(function* () {
   return { sink, heard, told };
 });
 
+const calling = (name: string, given: Thread.ToolCall["arguments"]) => ({
+  ...saying("I look"),
+  partial: {
+    _tag: "Assistant" as const,
+    text: "I look",
+    thinking: "",
+    toolCalls: [{ callId: CallId.make("s"), name, arguments: given }],
+    error: null,
+  },
+});
+
 layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("shows nobody the mark that there is nothing to tell, in whatever pieces it comes", () =>
     Effect.gen(function* () {
@@ -57,6 +69,17 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* sink.live(saying("<nothing new, but look here"));
       yield* told("live <nothing new, but look here");
       expect(new Set(heard)).toEqual(new Set(["live ", "live <nothing new, but look here"]));
+    }),
+  );
+
+  it.effect("shows what an agent says at work only once it is whole, as half of a secret is not known for one", () =>
+    Effect.gen(function* () {
+      const { sink, heard, told } = yield* followed;
+      yield* sink.live(calling("say", { text: "It is at postgres://tide:half-of-a-pass" }));
+      yield* sink.live(calling("finish", { answer: "It is done" }));
+      yield* told("live I look\n\nIt is done");
+      expect(heard).toContain("live I look");
+      expect(heard.join()).not.toContain("half-of-a-pass");
     }),
   );
 

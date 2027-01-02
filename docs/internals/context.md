@@ -63,7 +63,7 @@ Agents write tags, too, for [chats](services.md#chats) and for agents of other t
 | `<folders>`     | folders that a message is about, of which nothing was sent                   | JSON, a line each  |
 | `<harness>`     | remarks of a tool on its own answer, such as that it is cut                  |                    |
 | `<news>`        | what has changed [since the agent was told last](#what-has-changed)          |                    |
-| `<note>`        | what a plugin tells the agent of its work, which nobody wrote                | `place`            |
+| `<note>`        | what Loft or a plugin tells the agent of its work, which nobody wrote        | `place`            |
 | `<record>`      | a thread that [another agent](#handing-over-a-thread) had                    |                    |
 | `<restart>`     | what a turn was at that was cut off                                          | JSON, a line each  |
 | `<skills>`      | the instructions of skills that a message calls                              |                    |

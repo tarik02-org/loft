@@ -79,6 +79,8 @@ A few things are different from Linux:
 
 When you settle a project or its last open thread, Loft stops background commands in the settled threads, then puts unused sandboxes to sleep without waiting for the idle timeout. It skips any that another open project still uses, that have a running command, terminal, SSH visit or open portal, or that you keep awake.
 
+A sandbox that sleeps is one file with its disk and memory. The server compresses that file, unless its disk does so by itself, as ZFS usually does. It takes more room again once it wakes.
+
 When a project settles automatically because its work is done, the same unused sandboxes go to sleep. Only settling by hand stops background commands. Settling after days of inactivity doesn’t change when a sandbox sleeps.
 
 An open portal alone doesn't keep a sandbox awake past the idle timeout, and visiting it won't wake one. To leave a preview available, choose **Keep awake** in the sandbox's menu. Traffic through it or Aperture counts as activity. So does a running command, except for a server or watcher started with both `background: true` and `silent: true`. That keeps the sandbox awake only while an agent in its project works (up to the command limit) or its terminal reads or writes.
@@ -142,7 +144,7 @@ The limits hold for templates, for new sandboxes, and when somebody changes a si
 
 By default, that starts when less than a twentieth of the disk is free, but at least 25 GB and at most 50 GB, and stops at one and a half times as much. On a disk under 125 GB, it starts at a fifth. **Limits…** has both numbers, and turns it off.
 
-To archive a sandbox, Loft has to wake it, and for a moment that takes about as much room again as the sandbox has. So it takes only one that fits, and never two at once. Those whose time is over wait for their turn then, and those that you keep or need soon until there is room again. Those that you archive yourself wait while Loft makes room, or go one at a time, until there is enough room to wake a few together.
+To archive a sandbox, Loft has to wake it, and for a moment that takes about as much room again as the sandbox has, or several times that where [its file is compressed](#when-sandboxes-sleep). So it takes only one that fits, and never two at once. Those whose time is over wait for their turn then, and those that you keep or need soon until there is room again. Those that you archive yourself wait while Loft makes room, or go one at a time, until there is enough room to wake a few together.
 
 The server's row says when Loft makes room, and when it needs you. You're also notified, once:
 
