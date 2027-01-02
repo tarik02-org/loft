@@ -289,11 +289,11 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("keys t
       const { run } = yield* agentHere();
       const age = yield* storedHere("opens", { _tag: "NewAge" });
       const given = givenOf([{ name: "AGE", ...age }]);
-      // With spaces, as no key has them that sops names when it refuses.
-      const value = "north of the pier";
-      const sealed = `printf 'berth: ${value}\\n' > plain.yaml; ${SOPS} encrypt --age "$AGE" plain.yaml > sealed.yaml`;
+      // A number, as Loft hides no numbers. With a dot, as sops names the key when it refuses, which has none.
+      const value = "54.3";
+      const sealed = `printf 'port: ${value}\\n' > plain.yaml; ${SOPS} encrypt --age "$AGE" plain.yaml > sealed.yaml`;
       const { text } = yield* run(machine, `${sealed}\n${SOPS} decrypt sealed.yaml`, { cwd, given });
-      expect(text.trim()).toBe(`berth: ${value}`);
+      expect(text.trim()).toBe(`port: ${value}`);
       expect(asked.filter(({ ref }) => ref === age.ref).map(({ use, at }) => [use._tag, at])).toEqual([
         ["Opening", machine.name],
       ]);
