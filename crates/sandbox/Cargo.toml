@@ -20,7 +20,7 @@ serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # A fork with names of its own, so that Loft and others who use it can be on one computer.
-srt-win = { git = "https://github.com/tarik02-org/sandbox-runtime", rev = "d7153b8ceb1f9cf68dce3d42a67cd2b33dda9b25" }
+srt-win = { git = "https://github.com/tarik02-org/sandbox-runtime", rev = "47408b1994099a3c42dbb849e95d225dbfabaf2b" }
 tokio = { version = "1", default-features = false, features = ["net"] }
 windows = { version = "0.101", features = [
   "Win32_Foundation",

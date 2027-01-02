@@ -27,7 +27,7 @@ microsandbox = { version = "=0.8.7", default-features = false, features = ["loca
 microsandbox-image = { version = "=0.8.7", default-features = false }
 microsandbox-protocol = "=0.8.7"
 # The one of microsandbox, for what registries say.
-oci-client = { version = "0.18", default-features = false }
+oci-client = { version = "0.20", default-features = false }
 # As microsandbox has it, for all that it asks of registries.
 reqwest = "0.13"
 ring = "0.17"
