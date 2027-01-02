@@ -20,6 +20,8 @@ beforeAll(async () => {
     "searched",
     "searched-far-up",
     "searched-at-once",
+    "slow-search",
+    "slow-place",
     "let-go",
     "found-let-go",
     "far",
@@ -31,6 +33,8 @@ beforeAll(async () => {
   ]);
 });
 afterEach(() => {
+  app.server.giveNow("search.inThread");
+  app.server.giveNow("threads.window");
   const { unknown } = app.server;
   if (unknown.size > 0) {
     throw new Error(`The stand-in has no answer to ${[...unknown].join(", ")}`);
@@ -50,6 +54,13 @@ const talk = (length: number, more: Readonly<Record<number, string>> = {}) =>
 
 /** Whether somebody types into the field that is called so. */
 const isIn = (name: string) => () => document.activeElement?.getAttribute("aria-label") === name;
+
+const isSearching = () => oneHere("[role=search] [aria-label=Searching]") !== null;
+/** Whether the bar says how many there are, and not only keeps the room for it. */
+const countShown = () => {
+  const count = oneHere("[role=search] [aria-live]");
+  return /\d\/\d/.test(count?.textContent ?? "") && count?.querySelector(".invisible") === null;
+};
 
 /** The page of a tab that the dock has not shown yet. */
 const hidden = () => oneHere("main .dv-render-overlay[style*='visibility: hidden']");
@@ -145,6 +156,41 @@ it("finds words from where somebody is, goes from one to the next, and marks the
   // Who has looked for something writes on, and is still where that was.
   await app.until("the message field", isIn("Message"));
   expect(app.rowsInSight().join()).toContain("Answer 30.");
+});
+
+it("says that it is still looking, and takes no count and no press for other words than it has", async () => {
+  app.say("slow-search", "idle", talk(9, { 2: "A reed.", 4: "Reeds.", 6: "Red reeds." }));
+  await app.open("slow-search");
+  await app.comesIntoSight("Answer 9.");
+  app.key("f", { ctrlKey: true });
+  const field = await app.fill("Find in the thread", "reed");
+  await app.until("the count", countShown);
+
+  app.server.withhold("search.inThread");
+  await app.fill("Find in the thread", "red");
+  await app.until("the sign that it is looking", isSearching);
+  expect(countShown()).toBe(false);
+  expect(app.marked()).toEqual([]);
+  app.key("Enter", { on: field });
+  app.server.giveNow("search.inThread");
+  await app.sees("1/1");
+  expect(isSearching()).toBe(false);
+  await app.until("the mark", () => app.marked("current")[0] === "Red");
+});
+
+it("says so too while it reads the place that it goes to", async () => {
+  app.say("slow-place", "idle", talk(60, { 4: "The needle." }));
+  app.tellInPages("slow-place", 10);
+  await app.open("slow-place");
+  await app.comesIntoSight("Answer 60.");
+  app.server.withhold("threads.window");
+  app.key("f", { ctrlKey: true });
+  await app.fill("Find in the thread", "needle");
+  await app.until("the sign that it is looking", isSearching);
+  app.server.giveNow("threads.window");
+  await app.comesIntoSight("The needle.");
+  await app.until("the count", countShown);
+  expect(isSearching()).toBe(false);
 });
 
 it("takes the words of who looks for something before the page is seen, and lets them write once it is closed", async () => {

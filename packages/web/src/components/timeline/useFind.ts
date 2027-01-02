@@ -10,7 +10,7 @@ import { isAnswer, makeMarks, quotesInRow, rangesIn } from "@loft/ui/findRanges"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 
-import { useFindBar, useLooking, useRedrawing } from "#/components/find/useFindBar.ts";
+import { useFindBar, useIsLong, useLooking, useRedrawing } from "#/components/find/useFindBar.ts";
 import { useOpened } from "@loft/client/conversation/useOpened";
 import { wantedInThread } from "@loft/client/thread/wanted";
 import type { WantedInThread } from "@loft/client/thread/wanted";
@@ -99,6 +99,8 @@ export function useFind({
   const { data, error } = usePhraseInThread(threadId, looking.phrase, turns.at(-1)?.items.at(-1)?.position ?? 0);
   const matches = !isSearching || data === undefined ? NO_MATCHES : data.matches;
   const phrase = data?.phrase ?? "";
+  const isAsking = isSearching && error === null && phrase !== looking.phrase;
+  const isAskingLong = useIsLong(isAsking);
   const { chosen } = looking;
   const isChosen = chosen?.phrase === phrase && numberOf(matches, chosen.one) !== undefined;
   const current = isChosen ? chosen.one : firstFrom(matches, looking.from);
@@ -163,6 +165,11 @@ export function useFind({
     if (wanted !== undefined) {
       const parts = reached.current === wanted ? partsOf(rows, goalId) : [];
       marks.draw(parts.flatMap((row) => wantedIn(row, wanted)));
+      return;
+    }
+    if (isAskingLong) {
+      // They are those of other words than the bar has by now.
+      marks.clear();
       return;
     }
     // Only about what is in sight: a letter may be in all of a long thread, a hundred thousand times.
@@ -236,6 +243,7 @@ export function useFind({
       number,
       at: current?.place.position,
       error: isSearching ? error?.message : undefined,
+      waitsFor: isAsking ? "answer" : isSearching && goalPosition > 0 && goalGap !== undefined ? "match" : undefined,
       beside: (by) => occurrenceAt(matches, number === undefined ? 0 : number + by),
       start: () => {
         if (wanted !== undefined) {

@@ -2,6 +2,7 @@ import { MAX_WORDS } from "@loft/domain/Search";
 import { OWN_KEYS } from "#/page/ownKeys.ts";
 import { Tip } from "#/base/Tip.tsx";
 import { Button } from "#/base/button.tsx";
+import { Spinner } from "#/base/spinner.tsx";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "#/base/input-group.tsx";
 import { cn } from "#/base/utils.ts";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
@@ -14,6 +15,8 @@ export interface FindBarProps {
   readonly words: string;
   /** The number of the current one, from 1 on, and of all; nothing until it is known. */
   readonly count: { readonly current: number; readonly total: number } | undefined;
+  /** Whether somebody has waited for it long enough to be told. */
+  readonly isSearching: boolean;
   readonly error: string | undefined;
   /** Grows each time it is asked for, also when it is open. */
   readonly asked: number;
@@ -27,6 +30,7 @@ export function FindBar({
   label = "Find in the thread",
   words,
   count,
+  isSearching,
   error,
   asked,
   onChange,
@@ -53,7 +57,7 @@ export function FindBar({
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- asked for again, it takes the focus again
   }, [asked]);
-  const isMissing = count?.total === 0;
+  const isMissing = count?.total === 0 && !isSearching;
   const canStep = count !== undefined && count.total > 0;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) {
@@ -102,11 +106,21 @@ export function FindBar({
             <span
               aria-live="polite"
               className={cn(
-                "min-w-10 text-center text-xs tabular-nums",
+                "grid min-w-10 justify-items-center text-xs tabular-nums *:col-start-1 *:row-start-1",
                 isMissing || error !== undefined ? "text-destructive" : "text-muted-foreground",
               )}
             >
-              {error === undefined ? count !== undefined && `${count.current}/${count.total}` : "Failed"}
+              {error !== undefined ? (
+                <span>Failed</span>
+              ) : (
+                // It keeps its width under the spinner.
+                count !== undefined && (
+                  <span className={isSearching ? "invisible" : undefined}>{`${count.current}/${count.total}`}</span>
+                )
+              )}
+              {isSearching && error === undefined && (
+                <Spinner size="sm" className="self-center" aria-label="Searching" />
+              )}
             </span>
           </Tip>
           <Button
