@@ -963,6 +963,19 @@ export const chatStoreContract = <E>(where: Layer.Layer<ChatStore | ChatGround, 
       }),
     );
 
+    it.effect("keeps older names available to the rule editor beyond the recent list", () =>
+      Effect.gen(function* () {
+        const { rules } = yield* ChatStore;
+        const id = newConnection();
+        for (let index = 0; index < 201; index++) {
+          const userId = `visitor-${index}`;
+          yield* rules.know(id, { about: { _tag: "Person", userId }, name: userId, kind: "guest" });
+        }
+        expect(yield* rules.known(id)).toHaveLength(200);
+        expect(yield* rules.known(id, "all")).toHaveLength(201);
+      }),
+    );
+
     it.effect("gives a message its new words until a thread has it, and has nobody take the old ones for it", () =>
       Effect.gen(function* () {
         const { messages, ties } = yield* ChatStore;

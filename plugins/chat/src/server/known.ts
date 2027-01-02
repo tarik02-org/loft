@@ -1,12 +1,11 @@
 import { ask } from "@loft/database/Store";
-import * as Arr from "effect/Array";
 import * as ChatThread from "effect/chat/ChatThread";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
 
 import type { Known } from "../ChatRpcs.ts";
 import type { ConnectionId } from "../contract/Chat.ts";
 import type { ChatConnection } from "../contract/Connections.ts";
+import { keyOf } from "../rules.ts";
 import { ChatStore } from "./ChatStore.ts";
 
 /** Whoever asks has all else already. */
@@ -32,10 +31,18 @@ export const makeKnown = Effect.fn("makeKnown")(function* (connections: Effect.E
           Effect.orElseSucceed(() => []),
         );
   });
-  return Effect.fnUntraced(function* (id: ConnectionId) {
-    const known = yield* ask(store.rules.known(id));
+  return Effect.fnUntraced(function* (id: ConnectionId, scope: "recent" | "all" = "recent") {
+    const known = yield* ask(store.rules.known(id, scope));
     const joined = (yield* ask(store.groups.of(id))).map(asKnown);
     const all = [...known, ...joined, ...(yield* channelsOf(id))];
-    return Arr.dedupeWith(all, (one, other) => Equal.equals(one.about, other.about));
+    const seen = new Set<string>();
+    return all.filter(({ about }) => {
+      const key = keyOf(about);
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
   });
 });

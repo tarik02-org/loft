@@ -8,6 +8,7 @@ import { NotFound, Rejected } from "@loft/domain/error";
 import { PROVIDERS } from "@loft/domain/TurnedOff";
 import { HARNESSES } from "@loft/domain/Updatable";
 import { ALL_ZONES } from "@loft/domain/Zones";
+import { NO_TURN_LIMITS } from "@loft/domain/TurnSlot";
 import type { HarnessProgram } from "@loft/plugin/server/Harnesses";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
@@ -254,15 +255,19 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     look: lookNow,
     remove: Effect.fn("Harnesses.remove")((name) => orDieAway(asked(store.remove(name)))),
     marks: Effect.gen(function* () {
-      const [own, zones] = yield* Effect.all([asked(providerStore.marks), asked(providerStore.zones)], {
-        concurrency: 2,
+      const [own, zones, limits] = yield* Effect.all(
+        [asked(providerStore.marks), asked(providerStore.zones), asked(providerStore.turnLimits)],
+        { concurrency: 3 },
+      );
+      return (yield* asked(store.list)).map(({ name, kind }) => {
+        return {
+          name,
+          usual: running.get(kind)?.program.mark ?? null,
+          own: own.get(name) ?? null,
+          zones: zones.get(name) ?? ALL_ZONES,
+          turnLimits: limits.get(name) ?? NO_TURN_LIMITS,
+        };
       });
-      return (yield* asked(store.list)).map(({ name, kind }) => ({
-        name,
-        usual: running.get(kind)?.program.mark ?? null,
-        own: own.get(name) ?? null,
-        zones: zones.get(name) ?? ALL_ZONES,
-      }));
     }).pipe(orDieAway),
     offered: Effect.gen(function* () {
       return yield* Effect.forEach(

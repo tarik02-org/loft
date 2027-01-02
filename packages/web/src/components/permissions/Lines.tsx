@@ -16,6 +16,7 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactElement } from "react";
 
+import { useNamedThings } from "#/components/permissions/useNamedThings.ts";
 import { useToolSets } from "#/components/permissions/useToolSets.ts";
 
 const isCommands = (thing: Thing) => thing._tag === "Own" && thing.what === "commands";
@@ -33,13 +34,14 @@ const Spoken = ({ thing, sets }: { readonly thing: Thing; readonly sets: Readonl
 /** Lines that nobody can change. */
 export function LinesShown({ lines }: { readonly lines: ReadonlyArray<Line> }) {
   const sets = useToolSets(false);
+  const named = useNamedThings(lines.map(({ thing }) => thing));
   return lines.length === 0 ? (
     <p className="text-muted-foreground">Follows your policies.</p>
   ) : (
     <ul className="grid gap-2">
-      {lines.map(({ thing, word }) => (
+      {lines.map(({ thing, word }, index) => (
         <li key={keyOfThing(thing)} className="flex items-center gap-2">
-          <Spoken thing={thing} sets={sets} />
+          <Spoken thing={named[index] ?? thing} sets={sets} />
           <span className="shrink-0 text-muted-foreground">{WORDS[word]}</span>
         </li>
       ))}
@@ -107,15 +109,16 @@ interface LinesFieldProps {
 /** What agents may do, line by line. */
 export function LinesField({ value, onChange }: LinesFieldProps) {
   const sets = useToolSets(false);
+  const named = useNamedThings(value.map(({ thing }) => thing));
   return (
     <FieldGroup label="Rules">
       <div className="grid gap-2">
         {value.map((line, index) => (
           <div key={keyOfThing(line.thing)} className="flex items-center gap-2 text-sm">
-            <Spoken thing={line.thing} sets={sets} />
+            <Spoken thing={named[index] ?? line.thing} sets={sets} />
             <LineControls
               line={line}
-              what={thingInWords(line.thing, sets).what}
+              what={thingInWords(named[index] ?? line.thing, sets).what}
               onSay={(word) => {
                 onChange(value.with(index, { ...line, word }));
               }}

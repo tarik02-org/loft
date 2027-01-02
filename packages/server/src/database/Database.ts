@@ -70,7 +70,8 @@ import ThreadResult from "./migrations/0041_ThreadResult.ts";
 import KeptCommands from "./migrations/0042_KeptCommands.ts";
 import ProviderHealth from "./migrations/0043_ProviderHealth.ts";
 import WaitForLimits from "./migrations/0044_WaitForLimits.ts";
-import SharedByServers from "./migrations/0045_SharedByServers.ts";
+import TurnSlots from "./migrations/0045_TurnSlots.ts";
+import SharedByServers from "./migrations/0046_SharedByServers.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -117,7 +118,8 @@ export const migrations = {
   "0042_KeptCommands": KeptCommands,
   "0043_ProviderHealth": ProviderHealth,
   "0044_WaitForLimits": WaitForLimits,
-  "0045_SharedByServers": SharedByServers,
+  "0045_TurnSlots": TurnSlots,
+  "0046_SharedByServers": SharedByServers,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */

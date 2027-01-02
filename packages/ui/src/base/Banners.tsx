@@ -24,6 +24,8 @@ export interface Banner {
   /** Set for what has happened while the person was here, so that it is read out: at once, or in its turn. */
   readonly role?: "alert" | "status" | undefined;
   readonly actions?: ReactNode;
+  /** Small buttons that belong to the text: they stay beside it where the actions have a row of their own. */
+  readonly marks?: ReactNode;
   readonly dismiss?: { readonly label: string; readonly run: () => void } | undefined;
   /** Set for one that leads elsewhere: all of it is pressed for that, so it stays one line and has no other actions. */
   readonly leads?: { readonly note?: string | undefined; readonly run: () => void } | undefined;
@@ -121,7 +123,7 @@ function LeadingCard({ banner: { tone, icon, title, detail }, leads: { note, run
 }
 
 function Card({
-  banner: { tone, icon, title, detail, whole = detail, isQuoted = false, role, actions, dismiss },
+  banner: { tone, icon, title, detail, whole = detail, isQuoted = false, role, actions, marks, dismiss },
   isFirst,
 }: {
   readonly banner: Banner;
@@ -133,6 +135,7 @@ function Card({
   const measure = useMemo(() => measuring(setIsCut), []);
   const opened = useId();
   const canOpen = isCut || isOpen || whole !== detail;
+  const isCopied = isQuoted && whole !== undefined;
   return (
     <div role={role} className={edgeOf(tone, isFirst)}>
       <div className={cn("flex min-w-0 items-start gap-x-1", dismiss !== undefined && "closes-left:ps-7")}>
@@ -148,13 +151,24 @@ function Card({
         <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5 sm:min-h-6">
           <div
             // Its place is the same with one line beside the title and with many.
-            className="flex min-w-0 grow basis-40 items-baseline gap-x-2 @max-[32rem]/composer:flex-col @min-[32rem]/composer:py-1.5 sm:@min-[32rem]/composer:py-1"
+            className="flex min-w-0 grow basis-40 items-baseline gap-x-2 @max-[32rem]/composer:contents @min-[32rem]/composer:py-1.5 sm:@min-[32rem]/composer:py-1"
           >
-            <span className="max-w-full shrink-0 font-medium text-foreground @max-[32rem]/composer:whitespace-normal">
+            <span
+              className={cn(
+                "max-w-full shrink-0 font-medium text-foreground @max-[32rem]/composer:grow @max-[32rem]/composer:wrap-anywhere @max-[32rem]/composer:whitespace-normal",
+                // As much as three marks leave, so that the text begins below.
+                whole === undefined
+                  ? "@max-[32rem]/composer:basis-40"
+                  : "@max-[32rem]/composer:basis-[calc(100%---spacing(24))]",
+              )}
+            >
               {title}
             </span>
             {whole !== undefined && (
-              <div id={opened} className="w-full min-w-0 text-muted-foreground">
+              <div
+                id={opened}
+                className="w-full min-w-0 text-muted-foreground @max-[32rem]/composer:order-1 @max-[32rem]/composer:grow @max-[32rem]/composer:basis-40"
+              >
                 {detail !== undefined && (
                   <Fold open={isOpen} folded="var(--cut)">
                     <div
@@ -179,38 +193,55 @@ function Card({
             )}
           </div>
           <span
-            className={cn("ms-auto flex flex-none flex-wrap items-center justify-end gap-1", canOpen && "self-start")}
+            className={cn(
+              "ms-auto flex max-w-full flex-none flex-wrap items-center justify-end gap-1 @max-[32rem]/composer:contents",
+              canOpen && "self-start",
+            )}
           >
-            {actions}
-            {isQuoted && whole !== undefined && canOpen && <CopyButton text={whole} label="Copy" size="icon-xs" />}
-            {canOpen && (
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-expanded={isOpen}
-                aria-controls={opened}
-                aria-label={isOpen ? "Show less" : "Show all"}
-                title={isOpen ? "Show less" : "Show all"}
-                onClick={() => {
-                  setIsOpen(!isOpen);
-                }}
-              >
-                {/* It stands over the message field, and grows upwards. */}
-                <FoldChevron isOpen={!isOpen} points="down" className="size-3.5" />
-              </Button>
-            )}
-            {dismiss !== undefined && (
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                className="closes-left:absolute closes-left:start-1 closes-left:top-1.25"
-                aria-label={dismiss.label}
-                title={dismiss.label}
-                onClick={dismiss.run}
-              >
-                <XIcon className="size-3.5" />
-              </Button>
-            )}
+            <span
+              // A finger reaches a button from around it, and no row takes what is meant for the one above.
+              className="order-1 ms-auto contents flex-wrap justify-end gap-1 empty:hidden @max-[32rem]/composer:flex pointer-coarse:mt-2 pointer-coarse:gap-y-2"
+            >
+              {actions}
+            </span>
+            <span
+              className={cn(
+                "contents gap-1 empty:hidden @max-[32rem]/composer:flex",
+                // No higher than the title, and beside its first line.
+                whole !== undefined && "-mt-1 -mb-0.5 self-start",
+              )}
+            >
+              {marks}
+              {isCopied && canOpen && <CopyButton text={whole} label="Copy" size="icon-xs" />}
+              {canOpen && (
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-expanded={isOpen}
+                  aria-controls={opened}
+                  aria-label={isOpen ? "Show less" : "Show all"}
+                  title={isOpen ? "Show less" : "Show all"}
+                  onClick={() => {
+                    setIsOpen(!isOpen);
+                  }}
+                >
+                  {/* It stands over the message field, and grows upwards. */}
+                  <FoldChevron isOpen={!isOpen} points="down" className="size-3.5" />
+                </Button>
+              )}
+              {dismiss !== undefined && (
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  className="closes-left:absolute closes-left:start-1 closes-left:top-1.25"
+                  aria-label={dismiss.label}
+                  title={dismiss.label}
+                  onClick={dismiss.run}
+                >
+                  <XIcon className="size-3.5" />
+                </Button>
+              )}
+            </span>
           </span>
         </div>
       </div>

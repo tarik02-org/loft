@@ -29,7 +29,7 @@ vi.mock("../src/plugins/plugins.ts", async (original) => ({
   usePlugins: () => ({ infos: [], contributed }),
 }));
 
-const offers = () => allHere("[role=menu][data-open] [role=menuitem]").map((one) => one.textContent);
+const offers = () => allHere("[data-slot=menu-popup][data-open] [role=menuitem]").map((one) => one.textContent);
 
 it("offers in Add the same port that the service found for Overview", async () => {
   const app = await openApp(["Tidewatch"]);

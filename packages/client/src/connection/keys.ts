@@ -128,8 +128,8 @@ export const READ_WITH: Readonly<Record<Topic, ReadonlyArray<ToldKey>>> = {
   presets: [TOLD.presets, TOLD.machines, TOLD.secrets, TOLD.handover, TOLD.pendingInstructions],
   policies: [TOLD.policies, TOLD.levels, TOLD.toolWords, TOLD.secrets, TOLD.allowOffer, TOLD.mayAsk, TOLD.tagged],
   environments: [TOLD.environments, TOLD.environmentStatus, TOLD.equipment, TOLD.secrets, TOLD.fileStates],
-  // What they say of their models is said of those too.
-  providers: [TOLD.providers, TOLD.models, TOLD.threadUsage, TOLD.secrets, TOLD.updatables],
+  // What they say of their models is said of those too, and turns wait for them.
+  providers: [TOLD.providers, TOLD.models, TOLD.threadUsage, TOLD.secrets, TOLD.updatables, TOLD.waits],
   models: [TOLD.models, TOLD.threadUsage],
   // They say when a conversation is summed up.
   profiles: [TOLD.profiles, TOLD.threadUsage],

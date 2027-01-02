@@ -21,7 +21,7 @@ chmod +x crates/cli/dist/*
 
 **Help → Licenses** shows what others made that is in the shell. Those of Chromium are a file that Electron brings, and CI refuses a package without it.
 
-`files.yml` makes the packages on Linux. Nobody known to Apple or Microsoft has signed them, and nothing starts them in CI. If you change `src/electron`, the preloads or the bundling, try it by hand.
+`files.yml` makes the package for Macs on Linux, and the one for Windows on Windows. There it also installs it and starts the server in it, but nothing starts the app itself in CI. Nobody known to Apple or Microsoft has signed them. If you change `src/electron`, the preloads or the bundling, try it by hand.
 
 On a Mac, Electron shows notifications only for signed programs. To test them, make a certificate of your own in Keychain Access, trust it for code signing, and package with `-c.mac.identity=<its name>`.
 
@@ -37,6 +37,7 @@ The shell treats the server's page like any other page:
 
 - **No Node, and a sandbox.** The preload adds one object, `loftShell`, only on the origin of the connected server. The shell checks each sender again and reads messages by a schema.
 - **A window stays on its origin.** Web pages, mail addresses and links to an editor open outside, and anything else not at all. Signing in to a service has a window of its own.
+- **The clipboard and fullscreen are all it may ask the system for**, and only the page itself, not a frame in it.
 - **Each server has its own partition**, with its cookie.
 - **`http` only for private networks** and this machine.
 - **`loft://` links** can be written by anybody. So `link.ts` rebuilds the path from the few forms it knows, and an unknown server is only offered, never opened.

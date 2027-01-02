@@ -235,6 +235,16 @@ export const strictest = <One extends { readonly word: Word }>(all: ReadonlyArra
 export const addedUp = (all: ReadonlyArray<Said>): Said | undefined =>
   strictest(all.filter(({ word }) => isHard(word))) ?? all.find(({ word }) => word === "allow") ?? all[0];
 
+const BETWEEN_THREADS: ReadonlySet<Own> = new Set(["thread.search", "thread.read", "thread.send", "thread.escalate"]);
+/**
+ * The same of what one place may allow by default alone, as Full access does of a search: what the person said of it in any
+ * of these places counts before that.
+ */
+export const addedUpFor = ([itself]: Chain, all: ReadonlyArray<Said>): Said | undefined => {
+  const said = all.filter(({ by }) => by.kind !== "basics" && by.kind !== "usual");
+  return addedUp(itself._tag === "Own" && BETWEEN_THREADS.has(itself.what) && said.length > 0 ? said : all);
+};
+
 /** What lines say of a thing itself or of what it is one of, each with how far that is from it. */
 const found = (chain: Chain, { by, lines, asks = [] }: Saying): ReadonlyArray<Said & { readonly far: number }> => {
   const saidOf = (all: ReadonlyArray<Line>) =>
@@ -305,4 +315,10 @@ export const BASICS: Saying = {
 export const askingForSandboxes = (basics: Saying): Saying => ({
   ...basics,
   lines: basics.lines.filter((line) => line !== FREE_SANDBOXES),
+});
+const BEYOND_FAMILY = saying("allow", "thread.search", "thread.read");
+/** The same where agents look beyond the family of their project unasked, unless somebody says otherwise. */
+export const lookingBeyondFamily = (basics: Saying): Saying => ({
+  ...basics,
+  lines: basics.lines.map((line) => BEYOND_FAMILY.find(({ thing }) => Equal.equals(thing, line.thing)) ?? line),
 });

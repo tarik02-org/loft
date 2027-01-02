@@ -319,7 +319,7 @@ const markOf = (entry: Entry, now: number): Mark | undefined => {
 /** The same of a single thread. One that is open is being looked at. */
 export function markOfThread(
   { facts, awaited }: Standing,
-  thread: Pick<Thread.Thread, "id" | "state" | "unread" | "parent" | "pendingFailover">,
+  thread: Pick<Thread.Thread, "id" | "state" | "unread" | "parent" | "pendingFailover" | "slot">,
   isOpen = false,
 ): Mark | undefined {
   const { id, state, parent } = thread;

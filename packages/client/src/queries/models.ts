@@ -7,6 +7,7 @@ import type { ImageModel } from "@loft/domain/imageModels";
 import type * as Profile from "@loft/domain/Profile";
 import type { HealthKey } from "@loft/domain/ProviderHealth";
 import type * as Provider from "@loft/domain/Provider";
+import type { TurnLimits } from "@loft/domain/TurnSlot";
 import { ask } from "@loft/plugin/host/ask";
 import { useQuery } from "@tanstack/react-query";
 
@@ -55,6 +56,13 @@ export const useSetProviderZones = () =>
   useChange((placed: Pick<Provider.MarkedProvider, "name" | "zones">) => loft["providers.setZones"](placed), {
     reads: [KEYS.providers, KEYS.models],
   });
+
+export const useSetTurnLimits = () =>
+  useChange(
+    (limited: { readonly name: Provider.MarkedProvider["name"]; readonly limits: TurnLimits }) =>
+      loft["providers.setTurnLimits"](limited),
+    { reads: [KEYS.providers] },
+  );
 
 const NO_PRESETS: ReadonlyArray<Provider.ProviderPreset> = [];
 

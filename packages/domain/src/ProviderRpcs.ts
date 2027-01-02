@@ -18,6 +18,7 @@ import {
   SaveProvider,
 } from "./Provider.ts";
 import { HealthKey, ProviderIssue } from "./ProviderHealth.ts";
+import { TurnLimits } from "./TurnSlot.ts";
 import { Zones } from "./Zones.ts";
 
 const one = { name: ProviderName };
@@ -51,6 +52,8 @@ export class ProviderRpcs extends RpcGroup.make(
     error: NotFound,
   }),
   Rpc.make("setZones", { payload: { name: GivenProviderName, zones: Zones }, error: NotFound }),
+  /** In place of all that were set. They count in all zones, as they guard an account that is shared. */
+  Rpc.make("setTurnLimits", { payload: { name: GivenProviderName, limits: TurnLimits }, error: NotFound }),
   Rpc.make("remove", { payload: { name: GivenProviderName } }),
   /** What all of them offer, with every engine that can use it. */
   Rpc.make("models", { success: Schema.Array(Model) }),

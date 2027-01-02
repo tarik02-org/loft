@@ -20,7 +20,7 @@ import type { Asker } from "../threads/readable.ts";
 export const SearchScope = Schema.optionalKey(
   Schema.Literals(["family", "everywhere"]).annotate({
     description:
-      "This project, its parent, children and siblings by default. To ask to search the whole zone, use everywhere",
+      "This project, its parent, children and siblings by default. To search the whole zone, which the person may be asked about, use everywhere",
   }),
 );
 
