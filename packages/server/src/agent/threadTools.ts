@@ -30,6 +30,7 @@ import { Places } from "./Places.ts";
 import { roleOf } from "./role.ts";
 import type { Role } from "./role.ts";
 import { makeRunBuild } from "./runBuildTool.ts";
+import { sayTool } from "./sayTool.ts";
 import { makeBeginOnce } from "./sending.ts";
 import { makeSearchTools } from "./searchTools.ts";
 import { makeFindSettings } from "./findSettings.ts";
@@ -84,6 +85,7 @@ const alone = <E, R>(who: keyof typeof FOR, make: (parts: ToolParts) => Effect.E
  */
 const SOURCES = [
   alone("all", ({ scripts }) => Effect.succeed(scripts.tool)),
+  alone("all", () => Effect.succeed(sayTool)),
   alone("all", ({ slots, thread: { id, projectId }, credentials: { give, commitsFor }, plugins: { insteadOfLogin } }) =>
     Effect.gen(function* () {
       const { named } = yield* Places;

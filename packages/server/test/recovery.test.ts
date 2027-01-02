@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { makeRecovery } from "../src/agent/recovery.ts";
+import { sayTool } from "../src/agent/sayTool.ts";
 import { EngineSessions } from "../src/engines/EngineSessions.ts";
 import { History } from "../src/history/History.ts";
 import type { OpenTurn } from "../src/history/History.ts";
@@ -171,7 +172,7 @@ it.effect("goes on with a call, writes down what it came to, and tells the agent
   }),
 );
 
-it.effect("finishes with an answer that is in what the agent said, and no more in the call", () =>
+it.effect("goes on with calls whose words are in what the agent said, and no more in the call", () =>
   Effect.gen(function* () {
     const finish = Tool.make({
       name: "finish",
@@ -180,9 +181,14 @@ it.effect("finishes with an answer that is in what the agent said, and no more i
       resumable: true,
       run: () => Effect.succeed("It is given."),
     });
-    const { recovery, recorded } = yield* begun([says("m", "Look"), calls(["1", "finish"])], { tools: [finish] });
+    const { recovery, recorded } = yield* begun([says("m", "Look"), calls(["1", "say"], ["2", "finish"])], {
+      tools: [sayTool, finish],
+    });
     yield* recovery;
-    expect(recorded).toMatchObject([{ content: { name: "finish", isError: false, text: "It is given." } }]);
+    expect(recorded).toMatchObject([
+      { content: { name: "say", isError: false } },
+      { content: { name: "finish", isError: false, text: "It is given." } },
+    ]);
   }),
 );
 
