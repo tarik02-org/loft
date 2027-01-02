@@ -141,7 +141,7 @@ export const makePair = Effect.fn("makePair")(function* (server: URL) {
   if (Option.isSome(program)) {
     yield* loft["plugins.turn"]({ id: claudePlugin.id, isOn: true });
   }
-  const engines = ["pi", ...(Option.isSome(program) ? [claudePlugin.id] : [])].map((name) => EngineId.make(name));
+  const engines = ["pi", ...(Option.isSome(program) ? [claudePlugin.id] : [])].map((id) => EngineId.make(id));
   const api = { ...standIn, model: ModelId.make("standin/claude-opus-5-6"), engines };
 
   return { a, b, balancer, person, sql, s3, machine, environment, folder, api };
