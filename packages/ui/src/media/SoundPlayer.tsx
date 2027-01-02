@@ -5,7 +5,7 @@ import { Button } from "#/base/button.tsx";
 import { cn } from "#/base/utils.ts";
 import { joinPlayers } from "#/media/playing.ts";
 import { VideoBar } from "#/media/VideoBar.tsx";
-import { goTo, LEAP, sayTime, toggle } from "#/media/videoState.ts";
+import { LEAP, sayTime, toggle } from "#/media/videoState.ts";
 
 interface SoundPlayerProps {
   readonly src: string;
@@ -22,7 +22,7 @@ export function SoundPlayer({ src, name, seconds, className }: SoundPlayerProps)
   const sound = useRef<HTMLAudioElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
   const [{ isPlaying, time }, setState] = useState({ isPlaying: false, time: 0 });
-  const [isGone, setIsGone] = useState(false);
+  const [isBroken, setIsBroken] = useState(false);
   useEffect(() => {
     const element = sound.current;
     if (element === null) {
@@ -54,23 +54,19 @@ export function SoundPlayer({ src, name, seconds, className }: SoundPlayerProps)
       }
     };
   }, [seconds]);
+  const goTo = (to: number) => {
+    if (sound.current !== null) {
+      sound.current.currentTime = Math.min(seconds, Math.max(0, to));
+    }
+  };
   return (
-    <div
-      role="group"
-      aria-label={name}
-      className={cn("flex h-8 items-center gap-1.5 text-sm", className)}
-      onKeyDown={({ key }) => {
-        if (sound.current !== null && (key === "ArrowLeft" || key === "ArrowRight")) {
-          goTo(sound.current, Math.min(seconds, sound.current.currentTime + (key === "ArrowLeft" ? -LEAP : LEAP)));
-        }
-      }}
-    >
+    <div role="group" aria-label={name} className={cn("flex h-8 items-center gap-1.5 text-sm", className)}>
       {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- what is said in it is written beside it */}
-      <audio ref={sound} src={src} preload="none" onError={() => setIsGone(true)} />
+      <audio ref={sound} src={src} preload="none" onError={() => setIsBroken(true)} />
       <Button
         size="icon-sm"
         variant="secondary"
-        disabled={isGone}
+        disabled={isBroken}
         aria-label={isPlaying ? "Pause" : "Play"}
         className="shrink-0 rounded-full"
         onClick={() => {
@@ -81,17 +77,18 @@ export function SoundPlayer({ src, name, seconds, className }: SoundPlayerProps)
       >
         {isPlaying ? <PauseIcon className="fill-current" /> : <PlayIcon className="fill-current" />}
       </Button>
-      {isGone ? (
-        <span className="px-1 text-muted-foreground">The recording isn't there any more</span>
+      {isBroken ? (
+        <span className="px-1 text-muted-foreground">This recording can't be played</span>
       ) : (
         <>
           <VideoBar
             bar={bar}
             time={time}
             duration={seconds}
-            onSeek={(to) => {
-              if (sound.current !== null) {
-                sound.current.currentTime = to;
+            onSeek={goTo}
+            onKeyDown={({ key }) => {
+              if (key === "ArrowLeft" || key === "ArrowRight") {
+                goTo((sound.current?.currentTime ?? 0) + (key === "ArrowLeft" ? -LEAP : LEAP));
               }
             }}
           />

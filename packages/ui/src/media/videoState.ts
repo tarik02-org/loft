@@ -59,7 +59,7 @@ export function loadedUpTo({ buffered, currentTime }: HTMLMediaElement): number 
 }
 
 const endOf = ({ duration }: HTMLMediaElement): number => (Number.isFinite(duration) ? duration : 0);
-export const goTo = (video: HTMLMediaElement, seconds: number): void => {
+export const goTo = (video: HTMLVideoElement, seconds: number): void => {
   video.currentTime = Math.min(endOf(video), Math.max(0, seconds));
 };
 
