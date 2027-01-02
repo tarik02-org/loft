@@ -164,5 +164,9 @@ export const makeRunEnds = Effect.fn("makeRunEnds")(function* (
     Effect.catchDefect((defect) => Effect.logWarning("A thread could not be told why its run broke", { defect })),
   );
 
-  return { sayState, giveUp, end, sayMissing, sayBroke, reportWaiting };
+  const sayLimit = Effect.fnUntraced(function* (id: Thread.ThreadId, lease: Writer) {
+    yield* subagents.sayLimit(yield* threads.meta(id), lease.guarded);
+  });
+
+  return { sayState, giveUp, end, sayMissing, sayBroke, sayLimit, reportWaiting };
 });

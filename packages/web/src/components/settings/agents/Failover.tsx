@@ -13,16 +13,27 @@ export const BACKUPS = settingsParts({
   failover: {
     title: "Automatic failover",
     description:
-      "If a provider can't answer, threads try the rest of their profile first, then these backups in order.",
-    words: "backup fallback outage rate limit quota",
+      "If a model can't answer, threads wait for a short limit. Otherwise they try the rest of their profile, then these backups in order.",
+    words: "backup fallback outage rate limit quota wait reset",
   },
   backupProfiles: { title: "Backup profiles", words: "fallback order" },
   allowHarnessSwitch: {
     title: "Allow a different harness",
     description: "Hand off the thread if a backup needs another harness.",
   },
+  waitMinutes: {
+    title: "Wait for a limit, up to minutes",
+    description: "If it takes longer, a backup takes over. 0 means never wait if there's a backup.",
+  },
+  switchAfterWait: {
+    title: "Switch after waiting",
+    description: "Use a backup if the model still can't answer. Otherwise the thread waits again.",
+  },
   maxFailoversPerTurn: { title: "Maximum switches per turn", description: "0 means never." },
-  delaySeconds: { title: "Delay before switching, seconds", description: "0 means switch immediately." },
+  delaySeconds: {
+    title: "Delay before switching, seconds",
+    description: "Time to choose something else once a backup is to take over. 0 means switch immediately.",
+  },
 });
 
 interface FailoverProps {
@@ -75,6 +86,30 @@ export function Failover({ profiles }: FailoverProps) {
             checked={own.allowHarnessSwitch ?? failover.allowHarnessSwitch}
             onCheckedChange={(allowHarnessSwitch) => {
               onChange({ ...own, allowHarnessSwitch });
+            }}
+          />
+        }
+      />
+      <NumberSetting
+        isKept
+        part={BACKUPS.waitMinutes}
+        said={local.failover?.waitMinutes}
+        above={failoverFrom.waitMinutes}
+        usual={failover.waitMinutes}
+        {...Settings.FAILOVER_WAIT_MINUTES}
+        onSay={(waitMinutes) => onSave(withSaid(own, { waitMinutes }))}
+      />
+      <SettingsRow
+        {...BACKUPS.switchAfterWait}
+        {...fromOrReset(local.failover?.switchAfterWait, failoverFrom.switchAfterWait?.source, () => {
+          onChange(withSaid(own, { switchAfterWait: undefined }));
+        })}
+        control={
+          <Switch
+            aria-label={BACKUPS.switchAfterWait.title}
+            checked={own.switchAfterWait ?? failover.switchAfterWait}
+            onCheckedChange={(switchAfterWait) => {
+              onChange({ ...own, switchAfterWait });
             }}
           />
         }

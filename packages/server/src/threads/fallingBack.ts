@@ -7,8 +7,9 @@ import { fallbackOf } from "@loft/domain/Profile";
 import type { Profile, ProfileId } from "@loft/domain/Profile";
 import { isProviderFailure } from "@loft/domain/ProviderHealth";
 import type * as Thread from "@loft/domain/Thread";
-import { failoverAt, MESSAGE_KINDS } from "@loft/domain/Thread";
+import { failoverAt, hasBackup, MESSAGE_KINDS } from "@loft/domain/Thread";
 import { hindranceOf, namedRoutes, profileIn } from "@loft/domain/whoRuns";
+import * as Plural from "@loft/utils/Plural";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -25,6 +26,7 @@ import { makeEligibility, poolOf } from "../profiles/targets.ts";
 import type { Known } from "../profiles/targets.ts";
 import { Projects } from "../projects/Projects.ts";
 import { ProviderHealth } from "../providers/ProviderHealth.ts";
+import { afterFailure } from "./afterFailure.ts";
 import { makeOneThread } from "./oneThread.ts";
 import { makePosting } from "./posting.ts";
 import type { Threads } from "./Threads.ts";
@@ -131,9 +133,11 @@ export const makeFallingBack = Effect.gen(function* () {
   });
 
   const lastFailure = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-    const [last] = yield* history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: TELLING, most: 1 });
-    const failure = last?.content;
-    return failure?._tag === "Assistant" || failure?._tag === "Failure" ? failure : undefined;
+    const items = yield* history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: TELLING, most: 2 });
+    const [failure, before] = items.toReversed().map(({ content }) => content);
+    return failure?._tag === "Assistant" || failure?._tag === "Failure"
+      ? { failure, hadAnswered: before?._tag === "Assistant" && before.error === null }
+      : undefined;
   });
 
   const switchTo = Effect.fnUntraced(function* (
@@ -158,7 +162,7 @@ export const makeFallingBack = Effect.gen(function* () {
     if (!blocked) {
       yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], insteadOf: model } }));
     }
-    return { _tag: "Next" as const, model: next.model, trace };
+    return { _tag: "Next" as const, model: next.model, trace, waits: 0 };
   });
 
   const watching = (pending: Thread.PendingFailover) =>
@@ -173,7 +177,7 @@ export const makeFallingBack = Effect.gen(function* () {
   const fallBack: Threads["Service"]["fallBack"] = Effect.fn("Threads.fallBack")(function* (
     id,
     status,
-    { model, reservation, retried, trace },
+    { model, reservation, retried, trace, waits: waitedBefore },
   ) {
     yield* ask(store.lockFailovers(partsOf(model).provider));
     yield* turn(id);
@@ -193,12 +197,14 @@ export const makeFallingBack = Effect.gen(function* () {
     const blocked = reservation._tag === "Blocked";
     const current = blocked ? yield* health.blocked(model) : undefined;
     if (blocked && current === undefined) {
-      return { _tag: "Next" as const, model, trace };
+      return { _tag: "Next" as const, model, trace, waits: waitedBefore };
     }
-    const failure = blocked ? undefined : yield* lastFailure(id);
+    const { failure, hadAnswered = false } = (blocked ? undefined : yield* lastFailure(id)) ?? {};
+    const waits = hadAnswered ? 0 : waitedBefore;
     const kind = blocked ? current?.reason : (failure?.failureKind ?? (failure?.isUnable ? "overloaded" : undefined));
     const label = now.choice.setup?.profile ?? model;
-    const reason = `${label}: ${kind?.replaceAll("_", " ") ?? "failed"}${retried ? " (retried)" : ""}`;
+    const tried = waits > 0 ? ` (waited ${Plural.count(waits, "time")})` : retried ? " (retried)" : "";
+    const reason = `${label}: ${kind?.replaceAll("_", " ") ?? "failed"}${tried}`;
     const resetsAt = current?.resetsAt ?? failure?.limit?.resetsAt;
     const exhausted = history.note(id, {
       isFailover: true,
@@ -232,32 +238,61 @@ export const makeFallingBack = Effect.gen(function* () {
       trace.length >= settings.failover.maxFailoversPerTurn
         ? undefined
         : yield* nextFor(now, { settings, models: yield* engines.models });
-    if (found === undefined) {
-      if (blocked || retried || trace.length > 0 || settings.failover.profiles.length > 0) {
-        yield* exhausted;
-      }
-      return "end" as const;
-    }
 
-    const { delaySeconds } = settings.failover;
+    const time = yield* Clock.currentTimeMillis;
+    const cause = issue?.reason ?? kind;
+    const isTriedByAnother = issue?.state === "half_open";
+    const step = afterFailure({
+      reason: cause,
+      left: isTriedByAnother ? 0 : (issue?.until ?? time) - time,
+      waits,
+      hasBackup: found !== undefined,
+      settings: settings.failover,
+    });
     const attempts = [...trace, reason];
-    if (delaySeconds > 0) {
-      const { next } = found;
+    const pend = Effect.fnUntraced(function* (
+      phase: "countdown" | "waiting",
+      next: ThreadChoice,
+      more: Pick<Thread.PendingFailover, "deadline" | "waits">,
+    ) {
       const pending: Thread.PendingFailover = {
         id: String(yield* Random.nextInt),
         model,
         target: next.model,
         profileId: next.profileId,
         name: next.profileId === now.choice.profileId ? next.model : (next.setup?.profile ?? next.model),
-        reason: issue?.reason ?? kind,
-        until: issue === undefined ? yield* Clock.currentTimeMillis : issue.until,
-        deadline: (yield* Clock.currentTimeMillis) + delaySeconds * 1000,
-        phase: "countdown",
+        reason: cause,
+        until:
+          issue === undefined
+            ? time
+            : issue.until !== null && resetsAt !== undefined
+              ? Math.max(issue.until, resetsAt + AFTER_RESET)
+              : issue.until,
+        phase,
         trace: attempts,
         blocked,
+        ...more,
       };
       yield* ask(store.setPendingFailover(id, pending));
       return { _tag: "Waiting" as const, pending, issue };
+    });
+
+    if (step === "wait") {
+      return yield* pend("waiting", found?.next ?? now.choice, {
+        deadline: time,
+        waits: isTriedByAnother ? waits : waits + 1,
+      });
+    }
+    if (found === undefined) {
+      if (blocked || retried || waits > 0 || trace.length > 0 || settings.failover.profiles.length > 0) {
+        yield* exhausted;
+      }
+      return "end" as const;
+    }
+
+    const { delaySeconds } = settings.failover;
+    if (delaySeconds > 0) {
+      return yield* pend("countdown", found.next, { deadline: time + delaySeconds * 1000, waits });
     }
     const why = failure?._tag === "Failure" ? failure.text : (failure?.error ?? reason);
     const until = failure?.limit === undefined ? issue?.until : failure.limit.resetsAt + AFTER_RESET;
@@ -272,16 +307,21 @@ export const makeFallingBack = Effect.gen(function* () {
     yield* turn(id);
     const { pendingFailover: pending } = yield* meta(id);
     const now = yield* Clock.currentTimeMillis;
-    if (
-      pending?.id !== pendingId ||
-      !(
-        (pending.phase === "countdown" && now < pending.deadline) ||
-        (pending.phase === "waiting" && decision === "stop")
-      )
-    ) {
+    const isOpen =
+      pending?.id === pendingId &&
+      ((pending.phase === "countdown" && now < pending.deadline) ||
+        (pending.phase === "waiting" && (decision === "stop" || (decision === "switch" && hasBackup(pending)))));
+    if (!isOpen) {
       return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "This choice is no longer pending." });
     }
-    yield* ask(store.setPendingFailover(id, { ...pending, phase: decision === "wait" ? "waiting" : decision }));
+    yield* ask(
+      store.setPendingFailover(
+        id,
+        decision === "wait"
+          ? { ...pending, phase: "waiting", waits: (pending.waits ?? 0) + 1 }
+          : { ...pending, phase: decision },
+      ),
+    );
   }, transaction);
 
   const cancelFailover = Effect.fnUntraced(function* (id: Thread.ThreadId) {
@@ -309,19 +349,26 @@ export const makeFallingBack = Effect.gen(function* () {
       return "pending" as const;
     }
 
-    const { phase, model, trace, blocked, until } = pending;
-    yield* ask(store.setPendingFailover(id, null));
-    if (phase === "stop" || thread.model !== model) {
-      if (phase === "stop" || blocked) {
-        yield* ask(inbox.hold(id));
-      }
-      return phase === "stop" ? ("stopped" as const) : ("idle" as const);
+    const { phase, model, trace, blocked, until, waits = 0 } = pending;
+    // Only one thread tries a model after its pause. The others wait on for what comes of that.
+    if (phase === "waiting" && thread.model === model && (yield* health.blocked(model))?.state === "half_open") {
+      return "pending" as const;
     }
-    if (phase === "waiting") {
+    yield* ask(store.setPendingFailover(id, null));
+    if (phase === "stop") {
+      yield* ask(inbox.hold(id));
+      return "stopped" as const;
+    }
+    const isOther = thread.model !== model;
+    if (phase === "waiting" || isOther) {
       if (!blocked) {
         yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], after: "failed" } }));
       }
-      return { _tag: "Next" as const, model, trace: trace.slice(0, -1) };
+      // Whoever has chosen another model meanwhile does not wait for this one any more.
+      if (isOther) {
+        return { _tag: "Next" as const, model: thread.model, trace: [], waits: 0 };
+      }
+      return { _tag: "Next" as const, model, trace: trace.slice(0, -1), waits };
     }
 
     const now = yield* ask(store.choiceOf(id));

@@ -1,4 +1,5 @@
 import { isWaitedFor } from "@loft/domain/Request";
+import { isAtWork } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 import { waitsWhile } from "@loft/domain/WaitsFor";
 import * as Clock from "effect/Clock";
@@ -65,7 +66,7 @@ export const makeThreadStanding = Effect.gen(function* () {
         turn,
         calls: openCallsIn(items.filter(({ position }) => position >= (turn?.first ?? 0))),
         asked: request === undefined ? undefined : { question },
-        waits: isToldAll && state !== "running" ? yield* wakingOf(id) : [],
+        waits: isToldAll && !isAtWork(thread) ? yield* wakingOf(id) : [],
       },
       now,
     );

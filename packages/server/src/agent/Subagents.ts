@@ -34,6 +34,11 @@ export class Subagents extends Context.Service<
       failed: boolean,
       guarded: KeptLease["guarded"],
     ) => Effect.Effect<boolean, LeaseLost>;
+    /** Tells who waits for an answer of a thread that its model cannot answer for long, and until when. Once each. */
+    readonly sayLimit: (
+      thread: Pick<ThreadMeta, "id" | "title" | "parent" | "pendingFailover">,
+      guarded: KeptLease["guarded"],
+    ) => Effect.Effect<void, LeaseLost>;
     /** Takes one out of the queue and tells whoever waits for it, unless it has already left. */
     readonly cancelStart: (
       thread: ThreadMeta,

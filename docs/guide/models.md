@@ -79,13 +79,25 @@ If a provider fails, Loft tries another target of that profile first. For exampl
 
 In **Settings → Models → Automatic failover**, choose backup profiles in order. Set the order everywhere, in a zone, or in a project's settings under **Agents**. Open **Backup profiles** to search by profile, model, provider or harness. Select a profile to add it, then use the arrows to change the order. Reset a setting to use what the place above says.
 
-Loft tries a broken connection once more unless the provider asks it to wait longer than a second. With Pi it tries up to twice more, after 1 and 2 seconds, only before an answer starts. **Retry now** skips the current wait, not the limit on attempts. **Stop** cancels the wait. For a limit, an overload, an empty account or a refused key, it tries the next available target. The thread stays on that target. A backup can see the conversation, so choose only providers you trust with it. Switching an existing thread to a different harness needs **Allow a different harness** and uses the usual [handoff](#harnesses). A new thread can start on any available target in the profile.
+Loft tries a broken connection once more unless the provider asks it to wait longer than a second. With Pi it tries up to twice more, after 1 and 2 seconds, only before an answer starts. **Retry now** skips the current wait, not the limit on attempts. **Stop** cancels the wait. A limit, an overload or an empty account often passes, so Loft first looks at how long that takes:
 
-**Delay before switching** is in seconds, from 0 (switch immediately) to 3600. With a delay, the thread shows why the provider failed, when it can try again and which backup will take over. When the countdown ends, Loft switches even if the page is closed. Before then you can:
+- **It lifts within 10 minutes:** the thread waits, and continues with the same model. You can change the time in **Wait for a limit, up to minutes**.
+- **It takes longer:** the next available target takes over.
+- **There is no backup:** the thread waits for the reset, however far away it is. You see when that is above the message field and in the sidebar.
+
+If the provider doesn't say when, Loft tries again after 5, 15, and then every 30 minutes. If the model still can't answer after a wait, a backup takes over. Turn off **Switch after waiting** to have the thread wait again instead. After 10 waits in a row without an answer, the turn ends.
+
+A waiting thread asks the provider for nothing, and continues after a restart of Loft. If several wait for the same model, one tries it first. An agent that waits for such a thread can see what it waits for, and is told if that takes more than two hours.
+
+For a refused key, or a connection that stays broken, the next available target takes over right away. A thread that has switched stays on that target. A backup can see the conversation, so choose only providers you trust with it. Switching an existing thread to a different harness needs **Allow a different harness** and uses the usual [handoff](#harnesses). A new thread can start on any available target in the profile.
+
+**Delay before switching** gives you time to choose something else once a backup is to take over, from 0 (switch immediately) to 3600 seconds. When the countdown ends, Loft switches even if the page is closed. Before then you can:
 
 - **Switch now** to use the backup right away.
 - **Wait for reset** to retry the original model when its cooldown ends. For a refused key, fix the sign-in and reset the provider in Settings → Models.
-- **Stop** to end the turn without switching. You can also stop while waiting for a reset.
+- **Stop thread** to end the turn without switching.
+
+While a thread waits for a reset, you can still switch to its backup or stop it. If you choose another model for it, it continues with that one.
 
 A turn can switch twice by default. Set the maximum to **0** for no switches. For a model without a profile or a backup list, Loft tries other providers you named for that model. A provider standing in for the same model is temporary.
 

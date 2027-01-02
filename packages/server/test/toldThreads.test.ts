@@ -30,7 +30,7 @@ import {
 import { profile, provide, startWith } from "./support/kits/modelKit.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, linesIn, make, reportsIn, resultOf, untilMade } from "./support/plain.ts";
-import { childrenOf, itemsOf, linkTo, projectIn } from "./support/threads.ts";
+import { childrenOf, itemsOf, lastPosition, linkTo, projectIn } from "./support/threads.ts";
 import { ofOwn, projectSays } from "./support/policies.ts";
 
 const tell = (id: Thread.ThreadId, message: string, more: { readonly wait?: boolean; readonly wake?: boolean } = {}) =>
@@ -220,7 +220,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     }),
   );
 
-  it.effect("continues a failed turn with a different profile and no new message", () =>
+  it.effect("continues a turn that waits for a limit with a different profile and no new message", () =>
     Effect.gen(function* () {
       const asker = yield* thread();
       const { apis, model } = yield* provide({
@@ -230,14 +230,22 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const first = yield* profile({ model: model("first"), options: { retries: 0 } });
       const next = yield* profile({ model: model("next") });
       apis.failing.push({ status: 429, body: JSON.stringify({ error: { message: "Quota exhausted" } }) });
-      const { id, items } = yield* startWith({ profile: first.id }, "hello", { projectId: asker.projectId });
       const threads = yield* Threads;
-      expect((yield* threads.get(id)).state).toBe("failed");
+      const { id } = yield* threads.start("user", {
+        place: { projectId: asker.projectId },
+        model: { profile: first.id },
+        effort: null,
+        title: "made here",
+        message: { text: "hello", attachmentIds: [] },
+      });
+      yield* (yield* AgentRunner).wake(id);
+      yield* threads.get(id).pipe(waitUntil("the wait for the limit", (one) => one.pendingFailover !== undefined));
+      const position = yield* lastPosition(id);
       const result = resultOf(
         yield* say(asker.id, call("tell_thread", { thread: linkTo(id), profile: next.name, continue: true })),
       );
       expect(result).toMatchObject({ isError: false });
-      const after = yield* atRest(id, items.at(-1)?.position ?? 0);
+      const after = yield* atRest(id, position);
       expect(
         after.map(({ content }) => content).filter(({ _tag }) => _tag === "Restart" || _tag === "User"),
       ).toMatchObject([{ _tag: "Restart", after: "failed" }]);

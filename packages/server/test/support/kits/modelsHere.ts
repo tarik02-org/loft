@@ -92,6 +92,10 @@ export const makeModelsHere = Effect.gen(function* () {
     lastTurn: Thread.TurnState;
     /** What it ends with, notes aside. */
     last: Thread.ItemContent | undefined;
+    /** What was before that. */
+    before: Thread.ItemContent | undefined;
+    /** What it waits for. */
+    pending: Thread.PendingFailover | null;
     /** What was put before its agent. */
     readonly sent: Array<Thread.MessageItem>;
   } = {
@@ -108,16 +112,24 @@ export const makeModelsHere = Effect.gen(function* () {
     lastTurn: "done",
     handed: false,
     last: undefined,
+    before: undefined,
+    pending: null,
     sent: [],
   };
   const settings = Effect.sync(() =>
-    resolve(layersOf({}, undefined, [{ id: PROJECT, name: "Harbour", settings: says.settings }])),
+    // Most are about what takes over, and not about waiting.
+    resolve(
+      layersOf({ failover: { waitMinutes: 0 } }, undefined, [
+        { id: PROJECT, name: "Harbour", settings: says.settings },
+      ]),
+    ),
   );
   /** As the app has it. */
   const threadNow = Effect.sync(() => {
     const { model, engine, effort, context, cache, profileId, setup } = thread.choice;
-    const { insteadOf } = thread;
+    const { insteadOf, pending } = thread;
     return threadOf(THREAD, {
+      ...(pending === null ? {} : { pendingFailover: pending }),
       projectId: PROJECT,
       model,
       engine,
@@ -175,6 +187,10 @@ export const makeModelsHere = Effect.gen(function* () {
           thread.choice = choice;
           thread.insteadOf = null;
         }),
+      setPendingFailover: (_id, pending) =>
+        Effect.sync(() => {
+          thread.pending = pending;
+        }),
       setHandover: () =>
         Effect.sync(() => {
           thread.handed = true;
@@ -197,7 +213,11 @@ export const makeModelsHere = Effect.gen(function* () {
       note: () => Effect.void,
       lastTurn: () => Effect.sync(() => thread.lastTurn),
       itemsBefore: () =>
-        Effect.sync(() => (thread.last === undefined ? [] : [{ position: 1, createdAt: 0, content: thread.last }])),
+        Effect.sync(() =>
+          [thread.before, thread.last].flatMap((content, position) =>
+            content === undefined ? [] : [{ position, createdAt: 0, content }],
+          ),
+        ),
     }),
     Layer.mock(ThreadInbox, { add: (_id, message) => Effect.sync(() => thread.sent.push(message) > 0) }),
     Layer.mock(MarkStore, {}),

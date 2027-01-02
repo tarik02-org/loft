@@ -1,4 +1,5 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
+import { modelWaitOf } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import * as Iso from "@loft/utils/Iso";
@@ -273,20 +274,15 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     return true;
   });
 
-  /** Tells whoever has waited for long what for, once: it may do something about it. */
-  const sayWaiting = Effect.fnUntraced(function* (
-    { id, title, state, parent }: ThreadMeta,
-    items: ReadonlyArray<Thread.Item>,
+  /** Tells whoever asked for an answer what that waits for, once: it may do something about it. */
+  const sayHeldUp = Effect.fnUntraced(function* (
+    { id, title, parent }: Pick<ThreadMeta, "id" | "title" | "parent">,
     unanswered: ReadonlyArray<Unanswered>,
-    holds: (one: Unanswered) => ReadonlyArray<Hold>,
+    holds: (one: Unanswered) => ReadonlyArray<string>,
     guarded: KeptLease["guarded"],
   ) {
-    const since = items.at(-1)?.createdAt;
-    if (state === "running" || since === undefined || (yield* Clock.currentTimeMillis) - since < TOO_LONG) {
-      return;
-    }
     for (const one of unanswered) {
-      const things = holds(one).map((hold) => `“${hold.name}” (since ${Iso.minute(hold.since)} UTC)`);
+      const things = holds(one);
       if (one.isForScript || things.length === 0) {
         continue;
       }
@@ -310,6 +306,35 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     }
   });
 
+  /** The same for one at rest, once that takes long. */
+  const sayWaiting = Effect.fnUntraced(function* (
+    { id, title, state, parent }: ThreadMeta,
+    items: ReadonlyArray<Thread.Item>,
+    unanswered: ReadonlyArray<Unanswered>,
+    holds: (one: Unanswered) => ReadonlyArray<Hold>,
+    guarded: KeptLease["guarded"],
+  ) {
+    const since = items.at(-1)?.createdAt;
+    if (state === "running" || since === undefined || (yield* Clock.currentTimeMillis) - since < TOO_LONG) {
+      return;
+    }
+    yield* sayHeldUp(
+      { id, title, parent },
+      unanswered,
+      (one) => holds(one).map((hold) => `“${hold.name}” (since ${Iso.minute(hold.since)} UTC)`),
+      guarded,
+    );
+  });
+
+  const sayLimit: Subagents["Service"]["sayLimit"] = Effect.fn("subagents.sayLimit")(function* (thread, guarded) {
+    const wait = modelWaitOf(thread);
+    if (wait === undefined || wait.until === null || wait.until - (yield* Clock.currentTimeMillis) < TOO_LONG) {
+      return;
+    }
+    const thing = `${wait.model} to answer again, at ${Iso.minute(wait.until)} UTC`;
+    yield* sayHeldUp(thread, yield* ask(inbox.unanswered(thread.id)), () => [thing], guarded);
+  });
+
   const stopAll = Effect.fn("subagents.stopAll")(function* (parentId: Thread.ThreadId) {
     const children = yield* ask(threadStore.children(parentId));
     yield* Effect.forEach(
@@ -321,6 +346,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
 
   return Subagents.of({
     tools,
+    sayLimit,
     report: Effect.fn("subagents.report")(function* (
       thread: ThreadMeta,
       failed: boolean,

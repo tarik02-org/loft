@@ -36,7 +36,7 @@ export const awaitedWords = (all: ReadonlyArray<WaitsFor>): string =>
   Listed.and(
     [...Map.groupBy(all, (one) => kindInWords(one) ?? one)].map(([kind, { length }]) =>
       typeof kind !== "string"
-        ? kind._tag === "Limit"
+        ? kind._tag === "Limit" && kind.model === undefined
           ? "the reset of the usage limit"
           : kind.name
         : length === 1
