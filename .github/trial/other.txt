@@ -1,0 +1,5 @@
+set -uo pipefail; . $(dirname $0)/lib.txt; echo "MADE ON $(cat cpu.txt)"; cpu
+home a 0.8.7; use a; t "pull" $M pull $IMAGE -q
+look() { x $1 'a=$(cat /tmp/alive); sleep 2; b=$(cat /tmp/alive); echo "R program goes on: $a $b"; node -e "const c=require(\"crypto\");console.log(\"R node\",c.createHash(\"sha512\").update(Buffer.alloc(1e7)).digest(\"hex\").slice(0,8))"; python3 -c "import hashlib;print(\"R python\",hashlib.sha256(bytes(10**7)).hexdigest()[:8])"; git -C ~/work/p-limit status --short && echo "R git"; head -c 300000000 /dev/zero | sha256sum | cut -c1-8; dd if=/dev/zero of=/tmp/f bs=1M count=500 2>&1 | tail -1; grep -m1 "model name" /proc/cpuinfo'; }
+t "awake on another host" awake one small.zst; look one; x one 'dmesg 2>/dev/null | tail -5'; $M logs one 2>/dev/null | tail -5
+$M remove -f one -q; t "its disk alone" awake two small.zst --disk-only; x two 'ls ~/work; grep -m1 "model name" /proc/cpuinfo'

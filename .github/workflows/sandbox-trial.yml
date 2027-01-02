@@ -1,0 +1,59 @@
+name: sandbox trial
+on:
+  push:
+    branches: [try-whole-sandboxes]
+permissions:
+  contents: read
+concurrency:
+  group: sandbox-trial
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the program
+        run: |
+          sudo apt-get install -qq -y musl-tools >/dev/null
+          cd crates && rustup show && rustup target add x86_64-unknown-linux-musl
+          CC_x86_64_unknown_linux_musl=musl-gcc cargo build --release --locked --package loft-cli --target x86_64-unknown-linux-musl 2>&1 | tail -3
+          mkdir -p ~/w && cp target/x86_64-unknown-linux-musl/release/loft ~/w/ && rm -rf target
+      - name: Typical
+        run: bash .github/trial/make.txt
+      - name: Small and others
+        if: always()
+        run: bash .github/trial/make2.txt
+      - name: Say what it ran on
+        if: always()
+        run: . .github/trial/lib.txt; cpu | paste -sd' ' > cpu.txt; cat cpu.txt; ls -la
+      - name: Hand on
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: small
+          path: |
+            ~/w/small.zst
+            ~/w/cpu.txt
+          retention-days: 1
+          compression-level: 0
+  other:
+    needs: try
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        nth: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get it
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: small
+          path: ~/w
+      - name: Try it
+        run: bash .github/trial/other.txt
