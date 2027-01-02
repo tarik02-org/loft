@@ -101,8 +101,15 @@ it.effect("lists the current watch, stops it without unlinking, and unlinks only
     const pull = "acme/app#7";
     const other = yield* coding.thread({ projectId: thread.projectId });
     yield* coding.use(other, "pulls__watch", { pull, note: "Fix it" });
-    yield* coding.use(thread, "pulls__watch", { pull, note: "Fix it", on: ["checks"] });
-    yield* coding.use(thread, "pulls__watch", { pull, note: "Ship it", passive: true, on: ["merged", "closed"] });
+    const holding = yield* coding.use(thread, "pulls__watch", { pull, note: "Fix it", on: ["checks"] });
+    const passive = yield* coding.use(thread, "pulls__watch", {
+      pull,
+      note: "Ship it",
+      passive: true,
+      on: ["merged", "closed"],
+    });
+    expect(JSON.parse(holding.text).said).toContain("end your turn");
+    expect(JSON.parse(passive.text)).toEqual({ now: expect.objectContaining({ isWatched: true }) });
     expect(yield* list(thread)).toMatchObject({
       links: [
         {

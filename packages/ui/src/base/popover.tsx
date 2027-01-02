@@ -73,11 +73,10 @@ function PopoverPopup({
             "h-(--positioner-height) max-h-(--available-height) w-(--positioner-width) max-w-(--available-width) data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0",
             "transition-transform data-instant:transition-none",
             isDraggedOut && "pointer-events-none",
-            // A panel opened as a popover joins the popover tier (50), so a resized preview
-            // mini-player (47–49) never paints over it.
-            variant === "panel"
-              ? "z-50 w-[min(calc(var(--glance-width)+--spacing(4)),calc(var(--anchor-width)---spacing(2)))] transition-[top] duration-150 ease-out data-instant:transition-[top] motion-reduce:transition-none motion-reduce:data-instant:transition-none"
-              : "z-[130]",
+            // The layer of dialogs: what is opened last is last in the page, and lies over the rest.
+            "z-50",
+            variant === "panel" &&
+              "w-[min(calc(var(--glance-width)+--spacing(4)),calc(var(--anchor-width)---spacing(2)))] transition-[top] duration-150 ease-out data-instant:transition-[top] motion-reduce:transition-none motion-reduce:data-instant:transition-none",
           )}
           data-slot="popover-positioner"
           render={renderClosingPositioner}

@@ -285,7 +285,7 @@ function Card({ thing, goesAlong, isUnfolded }: CardProps) {
       role="group"
       aria-label={name}
       className={cn(
-        "glass-popup fixed isolate top-0 left-0 z-[130] w-96 max-w-[calc(100vw-1rem)] rounded-lg text-popover-foreground opacity-100 shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] duration-100 [-webkit-app-region:no-drag] dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)] starting:opacity-0 motion-reduce:transition-none",
+        "glass-popup fixed isolate top-0 left-0 z-50 w-96 max-w-[calc(100vw-1rem)] rounded-lg text-popover-foreground opacity-100 shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] duration-100 [-webkit-app-region:no-drag] dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)] starting:opacity-0 motion-reduce:transition-none",
         goesAlong ? "transition-[translate,opacity]" : "transition-opacity",
         isStill && "pointer-events-none",
       )}
