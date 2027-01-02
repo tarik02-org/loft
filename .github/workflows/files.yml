@@ -35,6 +35,8 @@ jobs:
         run: |
           mkdir --parents packages/server/dist
           unzip -q server/loft-update-*.zip -d packages/server/dist/loft
+          mkdir packages/server/dist/support
+          cp server/loft-support-*.gz packages/server/dist/support
           pnpm binaries
 
       - name: Start one of them

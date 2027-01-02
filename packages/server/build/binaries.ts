@@ -16,8 +16,10 @@ import { About } from "../src/binary/About.ts";
 import { BundleAbout, NAME } from "../src/site/BundleAbout.ts";
 import { loftVersion } from "../src/site/version.ts";
 import { pack } from "./pack.ts";
+import { neededOn } from "./support.ts";
 
-// `pnpm binaries`: puts the bundle of `pnpm bundle` into one file with Node.js, as `vite.config.ts` says.
+// `pnpm binaries`: puts the bundle of `pnpm bundle` into one file with Node.js for each system, as `vite.config.ts` says,
+// and with it the programs that Loft needs on that system at once.
 
 const decodeBundle = Schema.decodeEffect(BundleAbout);
 const encodeAbout = Schema.encodeEffect(About);
@@ -37,27 +39,35 @@ const binaries = Effect.gen(function* () {
   const out = path.join(server, "dist/binary");
 
   const names = (yield* fs.readDirectory(bundle, { recursive: true })).toSorted();
-  const archive = yield* Stream.fromIterable(names).pipe(
-    Stream.filterEffect((name) => Effect.map(fs.stat(path.join(bundle, name)), ({ type }) => type === "File")),
-    Stream.mapEffect((name) =>
-      Effect.map(fs.readFile(path.join(bundle, name)), (bytes) => Zip.file(name, bytes, { mtime })),
-    ),
-    Stream.pipeThroughChannel(Zip.encode()),
-    Stream.mkUint8Array,
-  );
-  const id = (yield* digest.digestHex(Digest.sha256, archive)).slice(0, 16);
+  const { built } = yield* decodeBundle(yield* fs.readFileString(path.join(bundle, NAME)));
+  const version = yield* loftVersion;
+  /** Leaves the archive where the binary takes it from, with what else there is for a system. */
+  const archive = Effect.fnUntraced(function* (more: Effect.Success<ReturnType<typeof neededOn>>) {
+    const packed = yield* Stream.fromIterable(names).pipe(
+      Stream.filterEffect((name) => Effect.map(fs.stat(path.join(bundle, name)), ({ type }) => type === "File")),
+      Stream.mapEffect((name) =>
+        Effect.map(fs.readFile(path.join(bundle, name)), (bytes) => Zip.file(name, bytes, { mtime })),
+      ),
+      Stream.concat(Stream.fromIterable(more).pipe(Stream.map(({ place, bytes }) => Zip.file(place, bytes, { mtime })))),
+      Stream.pipeThroughChannel(Zip.encode()),
+      Stream.mkUint8Array,
+    );
+    const id = (yield* digest.digestHex(Digest.sha256, packed)).slice(0, 16);
+    yield* fs.writeFile(path.join(out, "bundle.zip"), packed);
+    yield* fs.writeFileString(path.join(out, "about.json"), yield* encodeAbout({ id, version, built }));
+  });
 
   yield* fs.remove(out, { recursive: true, force: true });
   yield* fs.makeDirectory(out, { recursive: true });
-  yield* fs.writeFile(path.join(out, "bundle.zip"), archive);
-  const { built } = yield* decodeBundle(yield* fs.readFileString(path.join(bundle, NAME)));
-  yield* fs.writeFileString(
-    path.join(out, "about.json"),
-    yield* encodeAbout({ id, version: yield* loftVersion, built }),
-  );
   const systems = yield* targets;
-  if (systems !== "none") {
-    yield* pack(server, { SEA_TARGETS: systems });
+  if (systems === "none") {
+    yield* archive([]);
+    return;
+  }
+  for (const system of systems.split(",")) {
+    // Node.js says `win32` where its builds for that say `win`.
+    yield* archive(yield* neededOn(bundle, path.join(server, "dist/support"), system.replace(/^win-/, "win32-")));
+    yield* pack(server, { SEA_TARGETS: system });
   }
 });
 

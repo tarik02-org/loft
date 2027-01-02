@@ -37,7 +37,7 @@ export const makeComputerHearing = (
     scope,
   }: {
     readonly sendFile: (bytes: Uint8Array) => Effect.Effect<void>;
-    readonly door: ComputerDoor;
+    readonly door: Pick<ComputerDoor, "hasFirstFolder">;
     readonly store: ComputerStore["Service"];
     /** Has it known by the next key, if that is really its own. */
     readonly renew: (next: NextKey) => Effect.Effect<void>;

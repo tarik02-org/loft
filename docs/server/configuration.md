@@ -54,7 +54,7 @@ A key without `LOFT_` before its name, such as `OPENAI_API_KEY`, is never used.
 
 Behind an HTTP proxy, set `HTTPS_PROXY` and `NO_PROXY` for Git, which reads repositories of skills.
 
-To download programs from a mirror, set **Download from** on the page of the plugin in **Settings → Plugins**.
+To download programs from a mirror, set **Download from** on the page of the plugin in **Settings → Plugins**. For those from Loft's own release, see [Without the internet](install.md#without-the-internet).
 
 ## Logs, traces and metrics
 
@@ -87,7 +87,7 @@ You only need these if you run Loft another way.
 | ------------------ | ------------------------------------------------------------- |
 | `LOFT_WEB_DIR`     | The built app and documentation. Must contain `index.html`    |
 | `LOFT_PLUGINS_DIR` | Plugins that come with Loft and can be turned on              |
-| `LOFT_LINK_DIR`    | The programs that Loft gives to computers and sandbox servers |
+| `LOFT_LINK_DIR`    | The programs that Loft gives to computers and sandbox servers, or a list of those it downloads |
 | `LOFT_VERSION`     | The version shown in **Settings → Diagnostics**               |
 
 ## To try and to develop

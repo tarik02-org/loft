@@ -16,6 +16,8 @@ use tempfile::TempDir;
 
 const OWN: &str = env!("CARGO_BIN_EXE_loft");
 const LIST: &str = "loft-cli.json";
+/// How Loft begins to say that it couldn't get a file.
+const REFUSAL: &[u8] = b"Your Loft couldn't";
 
 /// As Loft calls the one for the system that this runs on.
 fn file() -> String {
@@ -45,7 +47,11 @@ fn loft(files: HashMap<String, Vec<u8>>) -> String {
             while lines.next().is_some_and(|line| line.is_ok_and(|line| !line.is_empty())) {}
             let path = asked.split(' ').nth(1).unwrap();
             let found = path.strip_prefix("/link/files/").and_then(|name| files.get(name));
-            let status = if found.is_some() { "200 OK" } else { "404 Not Found" };
+            let status = match found {
+                None => "404 Not Found",
+                Some(said) if said.starts_with(REFUSAL) => "503 Service Unavailable\r\ncontent-type: text/plain",
+                Some(_) => "200 OK",
+            };
             let bytes = found.cloned().unwrap_or_default();
             let head = format!(
                 "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
@@ -178,6 +184,11 @@ fn changes_nothing_where_there_is_nothing_better() {
         ),
         (loft_with(Some("99.0.0"), &broken, &broken), "no such library", false),
         (loft(HashMap::new()), "no version of loft for this computer", false),
+        (
+            loft_with(Some("99.0.0"), &newer, &[REFUSAL, b" download it"].concat()),
+            "Your Loft couldn't download it",
+            false,
+        ),
     ] {
         let computer = Computer::of(&address, json!({ "name": "test" }));
         let (said, is_done) = computer.updates(&[]);
