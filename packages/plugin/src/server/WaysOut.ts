@@ -1,15 +1,17 @@
 import type { Zones } from "@loft/domain/Zones";
-import { Opening } from "@loft/plugin/Opening";
-import type { HostClosed, HostPort, PortConnection } from "@loft/plugin/server/PortConnection";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 
-/** One through which browsers may go out. */
+import { Opening } from "../Opening.ts";
+import type { Added } from "../Opening.ts";
+import type { HostClosed, HostPort, PortConnection } from "./PortConnection.ts";
+
+/** One through which others may go out: pages of browsers, or Loft itself to a service that only this one reaches. */
 export interface WayOut {
   /** What stays the same under another name. */
   readonly row: string;
   readonly name: string;
-  /** Whose browsers may. */
+  /** Who may. */
   readonly zones: Zones;
   /** Why nothing gets through now, as a sentence, as far as that is known without asking it. */
   readonly whyNot: string | null;
@@ -24,5 +26,9 @@ export interface PluginWaysOut {
   readonly connect: (row: string, to: HostPort) => Effect.Effect<PortConnection, HostClosed, Scope.Scope>;
 }
 
-/** What else than environments and proxies the pages of a browser may go out through. */
-export class WaysOut extends Opening<WaysOut, PluginWaysOut>()("aperture/WaysOut") {}
+/** What else than environments and proxies a connection may go out through. Who connects asks for all there are. */
+export class WaysOut extends Opening<
+  WaysOut,
+  PluginWaysOut,
+  { readonly all: Effect.Effect<ReadonlyArray<Added<PluginWaysOut>>> }
+>()("@loft/plugin/server/WaysOut") {}

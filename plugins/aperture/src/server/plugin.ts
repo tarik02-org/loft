@@ -20,8 +20,6 @@ import { TabStoreLive } from "./TabStoreLive.ts";
 import { splits } from "./splitting.ts";
 import { tools } from "./tools.ts";
 import { TunnelsLive } from "./TunnelsLive.ts";
-import { WaysOut } from "../contract/WaysOut.ts";
-import { WaysAddedLive } from "./WaysAdded.ts";
 import { WaysLive } from "./WaysLive.ts";
 import { WayStoreLive } from "./WayStoreLive.ts";
 
@@ -31,7 +29,6 @@ export const aperturePlugin = ServerPlugin.make({
   name: "Aperture",
   description: "Browsers in tabs, on an Aperture server, for you and for agents.",
   tables: { migrations, topics },
-  gives: [WaysOut],
   layer: Layer.mergeAll(
     SignIns.add(apertureService),
     Layer.provide(tools, NodeCrypto.layerDigest),
@@ -46,7 +43,6 @@ export const aperturePlugin = ServerPlugin.make({
     Layer.provideMerge(PortsLive),
     Layer.provideMerge(BrowsersLive),
     Layer.provideMerge(WaysLive),
-    Layer.provideMerge(WaysAddedLive),
     Layer.provideMerge(ServersLive),
     Layer.provide([ServerStoreLive, BrowserStoreLive, TabStoreLive, PortStoreLive, WayStoreLive]),
   ),

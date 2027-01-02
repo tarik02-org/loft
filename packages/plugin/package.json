@@ -159,6 +159,7 @@
     "./server/Versions": "./src/server/Versions.ts",
     "./server/AboutThreads": "./src/server/AboutThreads.ts",
     "./server/Waits": "./src/server/Waits.ts",
+    "./server/WaysOut": "./src/server/WaysOut.ts",
     "./server/Wants": "./src/server/Wants.ts",
     "./server/Caller": "./src/server/Caller.ts",
     "./server/Cluster": "./src/server/Cluster.ts",

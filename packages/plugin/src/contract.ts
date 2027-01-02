@@ -180,6 +180,7 @@ export const CONTRACT = {
   /** Small things for texts, times and addresses. */
   utils: [
     "adapters/NodePortSocket",
+    "adapters/NodeTlsOver",
     "ByteSource",
     "ChildProcessUtils",
     "Compat",
@@ -283,6 +284,7 @@ export const EFFECT = {
     "encoding/Hex",
     "encoding/Sse",
     "encoding/Tar",
+    "encoding/Yaml",
     "encoding/Zip",
     "http/FetchHttpClient",
     "http/Headers",
@@ -295,6 +297,7 @@ export const EFFECT = {
     "http/HttpServerResponse",
     "net/NetAddress",
     "process/ChildProcess",
+    "process/CommandLine",
     "process/ChildProcessSpawner",
     "rpc/RpcClient",
     "rpc/RpcClientError",
@@ -314,6 +317,7 @@ export const PLATFORM = [
   "NodeHttpServerRequest",
   "NodeServices",
   "NodeSocket",
+  "NodeWS",
 ] as const;
 
 /**

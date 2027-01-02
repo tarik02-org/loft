@@ -7,6 +7,7 @@ import { Environments } from "@loft/plugin/server/Environments";
 import { Keychain } from "@loft/plugin/server/Keychain";
 import type { HostPort } from "@loft/plugin/server/PortConnection";
 import { Projects } from "@loft/plugin/server/Projects";
+import { WaysOut } from "@loft/plugin/server/WaysOut";
 import * as PercentCode from "@loft/utils/PercentCode";
 import * as Cache from "effect/Cache";
 import * as Duration from "effect/Duration";
@@ -37,7 +38,6 @@ import { outBy, upstreamOf } from "./routing.ts";
 import type { Routing, Upstream } from "./routing.ts";
 import { NotConnected } from "./tunnel/socks.ts";
 import { Ways } from "./Ways.ts";
-import { WaysAdded } from "./WaysAdded.ts";
 import { WayStore } from "./WayStore.ts";
 
 /** Pages connect many times in a moment, and what they go through is looked up once in that. */
@@ -49,7 +49,7 @@ const refused = (detail: string) => new ApertureProblem({ reason: { _tag: "Refus
 
 export const makeWays = Effect.fn("makeWays")(function* () {
   const store = yield* WayStore;
-  const added = yield* WaysAdded;
+  const waysOut = yield* WaysOut;
   const environments = yield* Environments;
   const projects = yield* Projects;
   const keychain = yield* Keychain;
@@ -71,7 +71,7 @@ export const makeWays = Effect.fn("makeWays")(function* () {
   );
   /** Those of other plugins, each with what connects through it. */
   const others = Effect.gen(function* () {
-    const all = yield* Effect.forEach(yield* added.all, ({ by, thing }) =>
+    const all = yield* Effect.forEach(yield* waysOut.all, ({ by, thing }) =>
       Effect.map(thing.list, (list) =>
         list.map(({ row, name, zones, whyNot }) => ({
           zones,
