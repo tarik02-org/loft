@@ -46,9 +46,9 @@ export const makeSpeech = Effect.fn("makeSpeech")(function* () {
 
   const inZone = Effect.fnUntraced(function* (at: Extract<SpeechPlace, { _tag: "Zone" }>) {
     const zone = (yield* catalog.zones).find(({ id }) => id === at.zoneId);
-    const settings = resolve(layersOf(yield* catalog.settings, zone, []));
+    const { settings, presets } = yield* catalog.defaults;
     return {
-      settings,
+      settings: resolve(layersOf(settings, zone, [], presets)),
       of: null,
       uses: undefined,
       around: { branches: [], project: undefined, thread: undefined, remotes: [] },

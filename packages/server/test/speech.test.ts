@@ -14,13 +14,14 @@ import * as RpcTest from "effect/rpc/RpcTest";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, layer } from "@effect/vitest";
 
+import { Catalog } from "../src/catalog/Catalog.ts";
 import { Attachments } from "../src/files/Attachments.ts";
 import { Providers } from "../src/providers/Providers.ts";
 import { speechRpcs } from "../src/speech/rpcs.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { SAID } from "./support/fakes/modelApis.ts";
 import { provide } from "./support/kits/modelKit.ts";
-import { attach, thread } from "./support/loft/acting.ts";
+import { attach, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { configure, saveSettings } from "./support/saidSettings.ts";
 
@@ -84,6 +85,26 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(prompt).toContain("pier");
       expect(prompt).toContain(title.slice(0, 20));
       expect(prompt).toMatch(/And then$/);
+    }),
+  );
+
+  it.effect("goes by the presets of a zone for a project that is still to begin", () =>
+    Effect.gen(function* () {
+      const { apis, model } = yield* gateway("whisper-large-v3");
+      const catalog = yield* Catalog;
+      const { id: zoneId } = yield* zone;
+      yield* saveSettings({ speechInstructions: "numbers as words" });
+      const preset = yield* catalog.createPreset({
+        name: "Dictation",
+        description: "",
+        mode: "enforced",
+        priority: 0,
+        settings: { speechModel: model("whisper-large-v3"), speechInstructions: "numbers as digits" },
+        holds: [{ _tag: "Zone", zoneId }],
+      });
+      yield* Effect.addFinalizer(() => Effect.orDie(catalog.removePreset(preset.id)));
+      expect((yield* speak({ _tag: "Zone", zoneId })).written).toMatchObject({ success: { text: SAID } });
+      expect(apis.asked[0]?.body["prompt"]).toBe("numbers as digits");
     }),
   );
 
