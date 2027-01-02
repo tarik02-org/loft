@@ -63,7 +63,14 @@ export const review = Effect.fn("GitHub.review")(function* (
           Effect.forEach(onFiles, (one) => commentOnFile({ review: waiting, ...one }), { discard: true }).pipe(
             Effect.andThen(Pulls.submitReview({ ...of, review_id, event, ...said })),
             // GitHub has only one that waits, and would refuse the next review.
-            Effect.onError(() => Effect.ignore(Pulls.deletePendingReview({ ...of, review_id }))),
+            Effect.onError(() =>
+              Pulls.deletePendingReview({ ...of, review_id }).pipe(
+                Effect.ignore({
+                  log: "Warn",
+                  message: `The review ${review_id} still waits at GitHub, without being sent`,
+                }),
+              ),
+            ),
           ),
         );
   const onCode =

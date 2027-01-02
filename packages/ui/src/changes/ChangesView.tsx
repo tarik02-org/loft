@@ -593,7 +593,7 @@ function SeenButton({ path, of, onMark }: SeenFiles & { readonly path: string })
       }}
     >
       {isSeen ? <CircleCheckIcon className="text-success-foreground" /> : <CircleIcon />}
-      {now === "changed" ? "Changed since" : "Seen"}
+      {now === "changed" ? (isPhone ? "Changed" : "Changed since") : !isPhone && "Seen"}
     </Button>
   );
 }

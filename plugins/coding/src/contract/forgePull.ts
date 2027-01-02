@@ -1,3 +1,4 @@
+import { onlyWritten } from "@loft/domain/LineComment";
 import * as Listed from "@loft/utils/Listed";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Schema from "effect/Schema";
@@ -189,9 +190,17 @@ const placeInPull = {
   /** What the file was called. */
   from: Schema.NullOr(Schema.String),
 };
-/** Which lines of a pull request a comment is about, as they are with this commit, or which file as a whole. */
+const noLine = onlyWritten(Schema.Struct({ ...PlacedLine.fields, number: Schema.Literal(0) }), {
+  side: "new",
+  number: 0,
+  before: null,
+});
+/**
+ * Which lines of a pull request a comment is about, as they are with this commit, or which file as a whole: that is
+ * written as line 0, as an older Loft knows only lines.
+ */
 export const CodePlace = Schema.Union([
-  Schema.TaggedStruct("File", placeInPull),
+  Schema.Struct({ _tag: Schema.tagDefaultOmit("File"), ...placeInPull, first: noLine, last: noLine }),
   Schema.Struct({ _tag: Schema.tagDefaultOmit("Lines"), ...placeInPull, first: PlacedLine, last: PlacedLine }),
 ]);
 export type CodePlace = typeof CodePlace.Type;

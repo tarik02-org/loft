@@ -50,7 +50,7 @@ export const CommentedLines = Schema.Struct({
 export type CommentedLines = typeof CommentedLines.Type;
 
 /** Written for who knows only lines, and of no meaning here. */
-const onlyWritten = <S extends Schema.Top>(schema: S, value: S["Type"]) =>
+export const onlyWritten = <S extends Schema.Top>(schema: S, value: S["Type"]) =>
   Schema.optionalKey(Schema.Never).pipe(
     Schema.encodeTo(Schema.toType(schema), {
       decode: SchemaGetter.omit(),

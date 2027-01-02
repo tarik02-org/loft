@@ -1,6 +1,8 @@
+import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import { codePlaceOf } from "./codePlace.ts";
+import { CodePlace } from "./Forge.ts";
 
 // Line 4 was changed, so those below are at the same number in both, and line 6 came.
 const LINES = [
@@ -10,6 +12,8 @@ const LINES = [
   { old: null, new: 5, text: "winter" },
   { old: 5, new: 6, text: "]" },
 ];
+const written = Schema.encodeSync(CodePlace);
+const read = Schema.decodeUnknownSync(CodePlace);
 const AT = { commit: "abc", from: null };
 
 /** Where lines are. */
@@ -41,4 +45,13 @@ it("goes by the number alone for lines that are too many to be known", () => {
 
 it("is of a file as a whole without any line", () => {
   expect(codePlaceOf({ _tag: "File", path: "seasons.ts" }, AT)).toEqual({ _tag: "File", path: "seasons.ts", ...AT });
+});
+
+it("is a line 0 for a Loft that knows only lines, and a file again from one", () => {
+  const file = codePlaceOf({ _tag: "File", path: "seasons.ts" }, AT);
+  const line = { side: "new", number: 0, before: null };
+  const sent = { path: "seasons.ts", ...AT, first: line, last: line };
+
+  expect(written(file)).toEqual(sent);
+  expect(read(sent)).toEqual(file);
 });
