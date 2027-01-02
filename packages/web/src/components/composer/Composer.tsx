@@ -268,28 +268,14 @@ function Fields({
   );
 
   const card = useRef<HTMLDivElement>(null);
-  const {
-    bar: dictation,
-    button: dictate,
-    isHeld: isSpeechHeld,
-    banners: recordings,
-  } = useDictating({
-    ...speaksTo,
-    draft,
-    isDisabled: disabled,
-    editor,
-    around: card,
-  });
-  const isDictating = dictation !== undefined;
-  const { something, isReady, slash, send } = useSendWritten({
+  const { something, slash, sendSaid, ...written } = useSendWritten({
     draft: kept,
     files,
     change,
     forgetUploads,
     threadId,
     projectId,
-    // What is being said belongs to the message too.
-    isDisabled: disabled || isDictating,
+    isDisabled: disabled,
     isEditing: editing !== undefined,
     tell: TOASTS,
     textNow: () => editor.current?.markdown() ?? "",
@@ -321,6 +307,29 @@ function Fields({
     onSend,
     isThere: () => body.current !== null,
   });
+  const {
+    bar: dictation,
+    button: dictate,
+    isHeld: isSpeechHeld,
+    banners: recordings,
+  } = useDictating({
+    ...speaksTo,
+    draft,
+    isDisabled: disabled,
+    onSend: sendSaid,
+    // What was sent already is written anew.
+    canSend: editing === undefined && written.isReadyWithSaid,
+    editor,
+    around: card,
+  });
+  const isDictating = dictation !== undefined;
+  // What is being said belongs to the message too.
+  const isReady = written.isReady && !isDictating;
+  const send = () => {
+    if (!isDictating) {
+      written.send();
+    }
+  };
   /** On a phone it lies over the conversation, and is one line until somebody writes. */
   const isFloating = useIsPhone() && threadId !== undefined;
   const [isWithin, setIsWithin] = useState(false);

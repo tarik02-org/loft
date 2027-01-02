@@ -28,7 +28,7 @@ export const startThread = Effect.fn("startThread")(function* (
   const before = newId === undefined ? undefined : yield* find(newId);
   if (before !== undefined) {
     // Whoever started it may have been gone before its agent was woken.
-    return yield* Effect.as(yield* goesOn(before.id, thread.message), before);
+    return yield* Effect.as(goesOn(before.id, thread.message), before);
   }
   // Asked of others first, as what follows is one transaction.
   const wanted = "projectId" in thread.place ? [] : (thread.place.folders ?? []);
@@ -58,7 +58,7 @@ export const startThread = Effect.fn("startThread")(function* (
           prepare,
         }),
       ),
-      ({ id }) => Effect.flatten(goesOn(id, thread.message)),
+      ({ id }) => goesOn(id, thread.message),
     ),
   );
 });

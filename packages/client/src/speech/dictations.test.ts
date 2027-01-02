@@ -118,7 +118,7 @@ const openPage = ({ device, kept, names, store }: Browser) => {
     key,
     phase,
     begin: () => {
-      dictations.begin({ key, place, spoken: () => SPOKEN, insert: () => undefined }, tell);
+      dictations.begin({ key, place, spoken: () => SPOKEN, insert: () => undefined, send: () => undefined }, tell);
     },
     says: (...bytes: ReadonlyArray<number>) => Queue.offer(said, new Uint8Array(bytes)),
     comesTo: (wanted: ReturnType<typeof phase>) =>
@@ -150,7 +150,13 @@ it.live("puts what was said into the field once it is ended, lets go of the micr
     const browser = yield* makeBrowser;
     const one = openPage(browser);
     const got: Array<string> = [];
-    one.dictations.addField({ key: DRAFT, place: one.place, spoken: () => SPOKEN, insert: (text) => got.push(text) });
+    one.dictations.addField({
+      key: DRAFT,
+      place: one.place,
+      spoken: () => SPOKEN,
+      insert: (text) => got.push(text),
+      send: () => undefined,
+    });
     yield* speak(one, browser.device);
     expect(one.page.isOn).toBe(true);
     yield* one.says(4);
@@ -174,6 +180,7 @@ it.live("leaves alone the field of another draft that is called the same, as eac
       place: { store: draftStore(), name: DRAFT },
       spoken: () => ({ at: { _tag: "Thread", threadId: ThreadId.make("elsewhere") }, before: "" }),
       insert: (text) => got.push(text),
+      send: () => undefined,
     });
     one.dictations.end(one.id());
     yield* one.comesTo(undefined);

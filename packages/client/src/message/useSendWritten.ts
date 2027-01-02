@@ -1,5 +1,6 @@
 import type { ProjectId } from "@loft/domain/Project";
 import type { SendMessage, ThreadId } from "@loft/domain/Thread";
+import { toMarkdown } from "@loft/domain/toMarkdown";
 import { useStart } from "@loft/plugin/client/start";
 import { orTell } from "@loft/plugin/client/tell";
 import { onFailed } from "@loft/utils/ending";
@@ -12,6 +13,7 @@ import { messageOf, NOTHING } from "#/message/messageDraft.ts";
 import { forgetValues, isHeld } from "#/message/messageSecrets.ts";
 import type { Telling } from "#/message/telling.ts";
 import type { useMessageDraft } from "#/message/useMessageDraft.ts";
+import type { Said } from "#/speech/dictations.ts";
 import { useSlashCommands } from "#/message/useSlashCommands.ts";
 
 interface SendWrittenOptions<Left> extends Pick<
@@ -58,8 +60,13 @@ export function useSendWritten<Left>({
   const something = kept !== undefined || files.length > 0;
   // A file that failed is removed by hand, so nobody thinks it was sent.
   const isReady = something && !isDisabled && isComplete && secrets.every(isHeld);
-  const sendWritten = (written: MessageDraft, text: string) => {
-    const message = messageOf(written, text);
+  /** What was said comes back as a file when the message could not be sent. */
+  const sendWritten = (before: MessageDraft, text: string, said?: Said) => {
+    const written = said === undefined ? before : { ...before, files: [...before.files, said.file] };
+    const message: SendMessage = {
+      ...messageOf(before, text),
+      ...(said === undefined ? {} : { recording: { attachmentId: said.file.id, seconds: said.seconds } }),
+    };
     const lifted = leave(() => {
       change(() => NOTHING);
     });
@@ -98,6 +105,13 @@ export function useSendWritten<Left>({
     /** Whether anything is written, or on its way into the message. */
     something,
     isReady,
+    /** Whether what is written can go with something that is said. */
+    isReadyWithSaid: !isDisabled && isComplete && secrets.every(isHeld),
+    /** Sends what was said with what is written by now, also where the field is gone. */
+    sendSaid: (said: Said) => {
+      const written = change((now) => now);
+      sendWritten(written, written.document === null ? "" : toMarkdown(written.document), said);
+    },
     slash,
     send: () => {
       const text = textNow();

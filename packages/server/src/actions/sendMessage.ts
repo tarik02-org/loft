@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { AgentRunner } from "../agent/AgentRunner.ts";
 import type { Party } from "../history/Mark.ts";
 import { ThreadInbox } from "../history/ThreadInbox.ts";
-import { VoiceMessages } from "../speech/VoiceMessages.ts";
+import { VoiceMessages } from "./VoiceMessages.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
 import { withServerSkills } from "./serverSkills.ts";
@@ -20,9 +20,7 @@ export const goesOn = Effect.fnUntraced(function* (
   id: Thread.ThreadId,
   { recording }: Pick<Thread.SendMessage, "recording">,
 ) {
-  const runner = yield* AgentRunner;
-  const voices = yield* VoiceMessages;
-  return recording === undefined ? runner.wake(id) : voices.write(id);
+  yield* recording === undefined ? (yield* AgentRunner).wake(id) : (yield* VoiceMessages).write(id);
 });
 
 /** Sends a person's message, or one that came `through` a token, and has the agent answer it. */
@@ -34,7 +32,7 @@ export const sendMessage = Effect.fn("sendMessage")(function* (
   const key = newId === undefined ? undefined : keyOfSent(newId);
   // One from outside waits for a turn of its own.
   const wake = Effect.andThen(
-    yield* goesOn(id, message),
+    goesOn(id, message),
     through === undefined ? Effect.void : (yield* ThreadEvents).publish({ _tag: "Wakes" }),
   );
   if (key !== undefined && (yield* ask((yield* ThreadInbox).has(id, key)))) {

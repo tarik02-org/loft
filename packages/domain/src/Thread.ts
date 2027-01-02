@@ -560,6 +560,9 @@ export const WaitingMessage = Schema.Struct({
   unwritten: Schema.optionalKey(Unwritten),
 });
 export type WaitingMessage = typeof WaitingMessage.Type;
+export const canTakeBack = ({ isHeld, unwritten }: WaitingMessage): boolean =>
+  isHeld === true || unwritten !== undefined;
+
 /** What the provider said when it would not do more for now. Without a time it is a failure like any other. */
 export const Limit = Schema.Struct({
   /** When there is room again, in milliseconds since the epoch. */

@@ -6,8 +6,8 @@ import { useStore } from "zustand";
 
 import type { Telling } from "#/message/telling.ts";
 import { dictationsHere } from "#/speech/dictationsHere.ts";
-import { isHeard } from "#/speech/dictations.ts";
-import type { SpokenField } from "#/speech/dictations.ts";
+import { goesOn, isHeard } from "#/speech/dictations.ts";
+import type { Said, SpokenField } from "#/speech/dictations.ts";
 
 interface DictationOptions extends Omit<SpokenField, "place"> {
   /** What the message is kept by. */
@@ -23,15 +23,22 @@ export function useDictation({ key, name, isShown, tell, ...given }: DictationOp
   const start = useStart();
   const spoken = useEffectEvent(given.spoken);
   const insert = useEffectEvent(given.insert);
+  const send = useEffectEvent(given.send);
   const place = useMemo(() => ({ store, name }), [store, name]);
   const all = useStore(dictationsHere.store).filter(({ draft }) => draft === key);
-  const isOpen = (one: (typeof all)[number]) => isHeard(one) || one.phase._tag === "Writing";
   // Whoever speaks has to see that, also while an older one is written down.
-  const current = all.find(isHeard) ?? all.find(isOpen);
-  const field: SpokenField = { key, place, spoken: given.spoken, insert: given.insert };
+  const current = all.find(isHeard) ?? all.find(goesOn);
+  const field: SpokenField = { key, place, spoken: given.spoken, insert: given.insert, send: given.send };
 
   useEffect(
-    () => dictationsHere.addField({ key, place, spoken: () => spoken(), insert: (text) => insert(text) }),
+    () =>
+      dictationsHere.addField({
+        key,
+        place,
+        spoken: () => spoken(),
+        insert: (text) => insert(text),
+        send: (said: Said) => send(said),
+      }),
     [key, place],
   );
   useEffect(() => {
@@ -48,12 +55,15 @@ export function useDictation({ key, name, isShown, tell, ...given }: DictationOp
     /** The one that goes on. */
     current,
     /** Those that somebody has to decide about. */
-    waiting: all.filter((one) => !isOpen(one)),
+    waiting: all.filter((one) => !goesOn(one)),
     begin: () => {
       dictationsHere.begin(field, tell);
     },
     end: () => {
       letGo();
+    },
+    send: (id: string) => {
+      dictationsHere.send(id, field);
     },
     drop: (id: string) => {
       dictationsHere.drop(id, tell);

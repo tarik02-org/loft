@@ -58,56 +58,64 @@ export const makeSpeaking = Effect.fn("makeSpeaking")(function* (retitle: Thread
     return isAny;
   });
 
-  return {
-    unwritten: Effect.fn("Threads.unwritten")(function* (id: Thread.ThreadId) {
-      return (yield* ask(spoken.of(id))).map(({ id: messageId, at, message, state }): Thread.WaitingMessage => ({
-        id: messageId,
-        at,
-        content: message,
-        unwritten: unwrittenOf(state),
-      }));
-    }),
-    wrote: Effect.fn("Threads.wrote")(function* (id, messageId, state) {
-      yield* turn(id);
-      if ((yield* find(id, messageId)) === undefined) {
-        return yield* new NotFound({ entity: "Message", id: messageId });
-      }
-      yield* ask(spoken.set(messageId, state));
-      const isAny = yield* handOver(id);
+  const unwritten = Effect.fn("Threads.unwritten")(function* (id: Thread.ThreadId) {
+    return (yield* ask(spoken.of(id))).map(({ id: messageId, at, message, state }): Thread.WaitingMessage => ({
+      id: messageId,
+      at,
+      content: message,
+      unwritten: unwrittenOf(state),
+    }));
+  });
+
+  const wrote: Threads["Service"]["wrote"] = Effect.fn("Threads.wrote")(function* (id, messageId, state) {
+    yield* turn(id);
+    if ((yield* find(id, messageId)) === undefined) {
+      return yield* new NotFound({ entity: "Message", id: messageId });
+    }
+    yield* ask(spoken.set(messageId, state));
+    const isAny = yield* handOver(id);
+    yield* ask(store.touch(id));
+    return isAny;
+  }, transaction);
+
+  const writeAgain: Threads["Service"]["writeAgain"] = Effect.fn("Threads.writeAgain")(function* (
+    id,
+    messageId,
+    model,
+  ) {
+    yield* turn(id);
+    const found = yield* find(id, messageId);
+    if (found === undefined) {
+      return yield* new NotFound({ entity: "Message", id: messageId });
+    }
+    // Asked for twice, nobody pays for what the first one brings.
+    if (found.state._tag === "Failed") {
+      yield* ask(spoken.set(messageId, { _tag: "Writing", ...(model === undefined ? {} : { model }) }));
       yield* ask(store.touch(id));
-      return isAny;
-    }, transaction),
-    writeAgain: Effect.fn("Threads.writeAgain")(function* (id, messageId, model) {
-      yield* turn(id);
-      const found = yield* find(id, messageId);
-      if (found === undefined) {
-        return yield* new NotFound({ entity: "Message", id: messageId });
-      }
-      // Asked for twice, nobody pays for what the first one brings.
-      if (found.state._tag === "Failed") {
-        yield* ask(spoken.set(messageId, { _tag: "Writing", ...(model === undefined ? {} : { model }) }));
-        yield* ask(store.touch(id));
-      }
-      return undefined;
-    }, transaction),
-    handOverSpoken: Effect.fn("Threads.handOverSpoken")(
-      (id) => Effect.andThen(turn(id), handOver(id)),
-      transaction,
-      // A thread that is gone has none.
-      Effect.orElseSucceed(() => false),
-    ),
-    /** Answers whether it was there. */
-    takeOutSpoken: Effect.fnUntraced(function* (id: Thread.ThreadId, messageId: string) {
-      const found = yield* find(id, messageId);
-      if (found === undefined) {
-        return false;
-      }
-      yield* ask(spoken.remove(messageId));
-      if (found.key !== null) {
-        // Whoever sent it may not have heard that it came, and sends it again.
-        yield* ask(inbox.withhold(id, found.key));
-      }
-      return true;
-    }),
-  } satisfies Pick<Threads["Service"], "wrote" | "writeAgain" | "handOverSpoken"> & Record<string, unknown>;
+    }
+    return undefined;
+  }, transaction);
+
+  const handOverSpoken: Threads["Service"]["handOverSpoken"] = Effect.fn("Threads.handOverSpoken")(
+    (id) => Effect.andThen(turn(id), handOver(id)),
+    transaction,
+    // A thread that is gone has none.
+    Effect.orElseSucceed(() => false),
+  );
+
+  /** Answers whether it was there. */
+  const takeOutSpoken = Effect.fnUntraced(function* (id: Thread.ThreadId, messageId: string) {
+    const found = yield* find(id, messageId);
+    if (found === undefined) {
+      return false;
+    }
+    yield* ask(spoken.remove(messageId));
+    if (found.key !== null) {
+      // Whoever sent it may not have heard that it came, and sends it again.
+      yield* ask(inbox.withhold(id, found.key));
+    }
+    return true;
+  });
+
+  return { unwritten, wrote, writeAgain, handOverSpoken, takeOutSpoken };
 });

@@ -35,7 +35,7 @@ import { Resumes } from "./Resumes.ts";
 import { Threads } from "./Threads.ts";
 import { Waiting } from "./Waiting.ts";
 import type { ServerSkills } from "../skills/ServerSkills.ts";
-import { VoiceMessages } from "../speech/VoiceMessages.ts";
+import { VoiceMessages } from "../actions/VoiceMessages.ts";
 import { Usages } from "../usage/Usages.ts";
 import { makeProject, previewProject } from "../actions/makeProject.ts";
 import { sendMessage } from "../actions/sendMessage.ts";

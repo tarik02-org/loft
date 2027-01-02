@@ -62,7 +62,7 @@ import { FoldersLive } from "./folders/FoldersLive.ts";
 import { HistoryLive } from "./history/HistoryLive.ts";
 import { ImageModelsLive } from "./images/ImageModelsLive.ts";
 import { SpeechLive } from "./speech/SpeechLive.ts";
-import { VoiceMessagesLive } from "./speech/VoiceMessagesLive.ts";
+import { VoiceMessagesLive } from "./actions/VoiceMessagesLive.ts";
 import { SpeechModelsLive } from "./speech/SpeechModelsLive.ts";
 import { ForgetDeletedLive } from "./actions/ForgetDeletedLive.ts";
 import { PluginRegistryLive } from "./registry/PluginRegistry.ts";

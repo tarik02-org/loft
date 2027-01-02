@@ -26,6 +26,8 @@ export const makeSpokenStore = Effect.fn("makeSpokenStore")(function* () {
       FROM spoken_messages WHERE ${condition} ORDER BY seq
     `.pipe(asSpoken);
 
+  const all = those(sql`true`);
+
   const ofThread = Effect.fn("SpokenStore.of")((id: ThreadId) => those(sql`thread_id = ${uuid(id)}`));
 
   const threads = sql`
@@ -65,7 +67,7 @@ export const makeSpokenStore = Effect.fn("makeSpokenStore")(function* () {
     yield* sql`DELETE FROM spoken_messages WHERE id = ${uuid(messageId)}`;
   });
 
-  return SpokenStore.of({ all: those(sql`true`), of: ofThread, threads, has, add, set, remove });
+  return SpokenStore.of({ all, of: ofThread, threads, has, add, set, remove });
 });
 
 export const SpokenStoreLive = Layer.effect(SpokenStore, makeSpokenStore());

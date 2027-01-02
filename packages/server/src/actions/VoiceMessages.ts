@@ -13,4 +13,4 @@ export class VoiceMessages extends Context.Service<
     /** Once more, with another model if one is named. */
     readonly again: (id: ThreadId, messageId: string, model?: ModelId) => Effect.Effect<void, NotFound>;
   }
->()("@loft/server/speech/VoiceMessages") {}
+>()("@loft/server/actions/VoiceMessages") {}

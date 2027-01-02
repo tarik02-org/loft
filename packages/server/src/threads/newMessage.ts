@@ -37,7 +37,7 @@ export const handedIn = (message: NewMessage): HandedOn | undefined =>
 /** Files of a message, with those that belong to what was captured. */
 export const filesOf = (message: NewMessage): ReadonlyArray<Attachment.AttachmentId> => [
   ...("attachmentIds" in message ? (message.attachmentIds ?? []) : []),
-  ...("recording" in message && message.recording !== undefined ? [message.recording.attachmentId] : []),
+  ...(message.source === "user" && message.recording !== undefined ? [message.recording.attachmentId] : []),
   ...("captures" in message ? (message.captures ?? []) : []).flatMap((capture) => capture.attachmentIds),
   ...(handedIn(message)?.attachments ?? []).map(({ id }) => id),
 ];

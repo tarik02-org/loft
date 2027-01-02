@@ -10,7 +10,7 @@ import { sendMessage } from "../src/actions/sendMessage.ts";
 import { startThread } from "../src/actions/startThread.ts";
 import { Attachments } from "../src/files/Attachments.ts";
 import { Providers } from "../src/providers/Providers.ts";
-import { VoiceMessages } from "../src/speech/VoiceMessages.ts";
+import { VoiceMessages } from "../src/actions/VoiceMessages.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { SAID } from "./support/fakes/modelApis.ts";
 import { provide } from "./support/kits/modelKit.ts";
@@ -187,7 +187,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
       const { apis } = yield* listener;
       const isOver = yield* Deferred.make<void>();
       apis.hearing = Deferred.await(isOver);
-      const { id, before } = yield* onServer(
+      const begun = yield* onServer(
         Effect.gen(function* () {
           const { id } = yield* thread();
           const before = yield* lastPosition(id);
@@ -198,8 +198,8 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
       );
       delete apis.hearing;
       yield* restart();
-      yield* onServer(settled(id, before));
-      expect(yield* onServer(saidIn(id, before))).toEqual([SAID]);
+      yield* onServer(settled(begun.id, begun.before));
+      expect(yield* onServer(saidIn(begun.id, begun.before))).toEqual([SAID]);
       yield* Deferred.succeed(isOver, undefined);
     }),
   );

@@ -2,6 +2,7 @@ import { throughOutages } from "@loft/database/statements";
 import { ask } from "@loft/database/Store";
 import { hideEvident } from "@loft/domain/evidentSecret";
 import { MOST_AROUND } from "@loft/domain/speech";
+import type { ModelId } from "@loft/domain/Model";
 import type { ThreadId } from "@loft/domain/Thread";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Effect from "effect/Effect";
@@ -13,8 +14,8 @@ import { Attachments } from "../files/Attachments.ts";
 import { SpokenStore } from "../history/SpokenStore.ts";
 import type { SpokenMessage, SpokenState } from "../history/SpokenStore.ts";
 import { Threads } from "../threads/Threads.ts";
-import { recordingOf } from "./recordingOf.ts";
-import { Speech } from "./Speech.ts";
+import { recordingOf } from "../speech/recordingOf.ts";
+import { Speech } from "../speech/Speech.ts";
 import { VoiceMessages } from "./VoiceMessages.ts";
 
 export const makeVoiceMessages = Effect.fn("makeVoiceMessages")(function* () {
@@ -81,13 +82,12 @@ export const makeVoiceMessages = Effect.fn("makeVoiceMessages")(function* () {
     Effect.forkScoped,
   );
 
-  return VoiceMessages.of({
-    write,
-    again: Effect.fn("VoiceMessages.again")(function* (threadId, messageId, model) {
-      yield* threads.writeAgain(threadId, messageId, model);
-      yield* write(threadId);
-    }),
+  const again = Effect.fn("VoiceMessages.again")(function* (threadId: ThreadId, messageId: string, model?: ModelId) {
+    yield* threads.writeAgain(threadId, messageId, model);
+    yield* write(threadId);
   });
+
+  return VoiceMessages.of({ write, again });
 });
 
 export const VoiceMessagesLive = Layer.effect(VoiceMessages, makeVoiceMessages());

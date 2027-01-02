@@ -37,7 +37,7 @@ export const editMessage = Effect.fn("editMessage")(function* (
   { newId, through }: { readonly newId?: string | undefined; readonly through?: Party | undefined } = {},
 ) {
   const key = newId === undefined ? undefined : keyOfSent(newId);
-  const wake = yield* goesOn(id, edited.message);
+  const wake = goesOn(id, edited.message);
   if (key !== undefined && (yield* ask((yield* ThreadInbox).has(id, key)))) {
     return yield* wake;
   }
