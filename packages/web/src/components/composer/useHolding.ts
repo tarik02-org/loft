@@ -2,6 +2,8 @@ import type { HeldBy } from "@loft/ui/DictationBar";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 
+/** From when on a press is no tap any more. */
+const HOLD_MS = 350;
 /** A click comes only after the button was let go, on some phones not at once. It is no press of its own. */
 const CLICK_MS = 100;
 
@@ -11,31 +13,49 @@ interface HoldingOptions {
   readonly onBegin: () => void;
   /** What a press does that nobody holds, such as one by a screen reader. */
   readonly onPress: () => void;
+  /** Not called after a tap. */
   readonly onRelease: () => void;
 }
 
 /** A button, and keys, that do something for as long as they are held. */
 export function useHolding({ canBegin, onBegin, onPress, onRelease }: HoldingOptions) {
   const [by, setBy] = useState<HeldBy>();
-  const isPressed = useRef(false);
-  const released = useEffectEvent(() => {
+  /** Since when it is held; nothing once it was let go. */
+  const since = useRef<number>(undefined);
+  const isClickToCome = useRef(false);
+  const hold = (next: HeldBy) => {
+    since.current = Date.now();
+    setBy(next);
+  };
+  /** However that is told, and however often. */
+  const letGo = () => {
+    const isHeld = since.current !== undefined && Date.now() - since.current >= HOLD_MS;
+    since.current = undefined;
+    if (isHeld) {
+      onRelease();
+    }
+  };
+  const letGoOfKeys = useEffectEvent(() => {
+    letGo();
     setBy(undefined);
-    onRelease();
   });
   useEffect(() => {
     if (by !== "key") {
       return undefined;
     }
-    // Any of them: a Mac tells of no other key that is let go while ⌘ is down.
-    const onKeyUp = () => released();
-    window.addEventListener("keyup", onKeyUp, true);
+    // Any of them: a Mac tells of no other key that is let go while ⌘ is down. Of none is told in another window.
+    const onEnd = () => letGoOfKeys();
+    window.addEventListener("keyup", onEnd, true);
+    window.addEventListener("blur", onEnd);
     return () => {
-      window.removeEventListener("keyup", onKeyUp, true);
+      window.removeEventListener("keyup", onEnd, true);
+      window.removeEventListener("blur", onEnd);
     };
   }, [by]);
-  const letGo = () => {
+  const onPointerEnd = () => {
+    letGo();
     window.setTimeout(() => {
-      isPressed.current = false;
+      isClickToCome.current = false;
       setBy(undefined);
     }, CLICK_MS);
   };
@@ -43,32 +63,27 @@ export function useHolding({ canBegin, onBegin, onPress, onRelease }: HoldingOpt
     by,
     /** Called as the keys go down. */
     byKey: () => {
-      setBy("key");
+      hold("key");
     },
     button: {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
         if (event.button === 0 && canBegin) {
           event.currentTarget.setPointerCapture(event.pointerId);
-          isPressed.current = true;
-          setBy("pointer");
+          isClickToCome.current = true;
+          hold("pointer");
           onBegin();
         }
       },
-      onPointerUp: () => {
-        if (isPressed.current) {
-          onRelease();
-          letGo();
-        }
-      },
-      // The system took the finger away, and nobody has said that they are done.
-      onPointerCancel: letGo,
+      onPointerUp: onPointerEnd,
+      onPointerCancel: onPointerEnd,
+      onLostPointerCapture: onPointerEnd,
       onContextMenu: (event: { readonly preventDefault: () => void }) => {
-        if (isPressed.current) {
+        if (by === "pointer") {
           event.preventDefault();
         }
       },
       onClick: () => {
-        if (!isPressed.current) {
+        if (!isClickToCome.current) {
           onPress();
         }
       },

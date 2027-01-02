@@ -76,6 +76,7 @@ const app = await openApp(
     "Off",
     "Held",
     "Keys",
+    "Taken",
   ],
   (server) => {
     zones.answer(server);
@@ -123,7 +124,7 @@ it("puts what was said at the caret, and sends nothing", async () => {
   expect(isThere("Send")).toBe(true);
 });
 
-/** Presses the microphone as a finger or a mouse does, and answers with what lets go of it. */
+/** Presses the microphone as a finger or a mouse does, and answers with what ends that. */
 const hold = async (name: string) => {
   await app.open(name);
   const button = await app.button("Dictate");
@@ -132,8 +133,8 @@ const hold = async (name: string) => {
   };
   tell("pointerdown");
   await app.until("the microphone", () => heard.isOn);
-  return () => {
-    tell("pointerup");
+  return (how = "pointerup") => {
+    tell(how);
     button.click();
   };
 };
@@ -158,6 +159,14 @@ it("writes down what was said while the button was held, and goes on after a tap
   await app.until("the microphone to be off", () => !heard.isOn);
 });
 
+it("ends what was said while the button was held also where the phone takes the finger away", async () => {
+  const letGo = await hold("Taken");
+  await pause();
+  letGo("pointercancel");
+  await app.until("the text", () => app.written() === "rebase the branch.");
+  expect(heard.isOn).toBe(false);
+});
+
 it("writes down what was said while the keys were held, and goes on after a tap on them", async () => {
   await app.open("Keys");
   const press = async () => {
@@ -177,6 +186,12 @@ it("writes down what was said while the keys were held, and goes on after a tap 
   await pause();
   letGoOfKeys();
   await app.until("the second text", () => app.written() === "rebase the branch. rebase the branch.");
+  await app.until("the button", () => isThere("Dictate"));
+  await press();
+  await pause();
+  // The keys are let go in another window.
+  window.dispatchEvent(new Event("blur"));
+  await app.until("the microphone to be off", () => !heard.isOn);
 });
 
 const editor = () => {

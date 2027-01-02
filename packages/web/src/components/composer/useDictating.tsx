@@ -66,8 +66,6 @@ interface Dictating {
   readonly banners: ReadonlyArray<Banner>;
 }
 
-/** From when on letting go ends it. */
-const HOLD_MS = 350;
 const WRITTEN_IN = "input, textarea, [contenteditable=true]";
 const LISTS = "[role=dialog][data-open], [role=menu][data-open], [role=listbox]";
 
@@ -133,8 +131,8 @@ export function useDictating({
     onBegin: speak,
     onPress: press,
     onRelease: () => {
-      // Before that it was a tap, or the microphone was only coming on: then it goes on until somebody ends it.
-      if (current?.phase._tag === "Listening" && Date.now() - current.phase.since >= HOLD_MS) {
+      // While the microphone is only coming on, somebody may be asked for leave: it goes on then until it is ended.
+      if (current?.phase._tag === "Listening") {
         end();
       }
     },
