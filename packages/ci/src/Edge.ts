@@ -45,9 +45,18 @@ const nameIn = (version: string, name: string): string | undefined =>
 const kindOf = (name: string): string =>
   name.replace(/-\d+\.\d+\.\d+-edge\.\d{8}\.[\da-f]{7}/, "").replace(/-[\da-f]{16}(?=\.gz$)/, "");
 
-/** All but the newest of each kind. So a program stays for as many of its own versions as a build does. */
-export const staleOf = (names: ReadonlyArray<string>, keep: number): ReadonlyArray<string> =>
-  Object.values(Object.groupBy(names, kindOf)).flatMap((same = []) => same.slice(keep));
+/**
+ * All but the newest of each kind, and those of the `current` build, which may have a program that an old one had too.
+ * So a program stays for as many of its own versions as a build does.
+ */
+export const staleOf = (
+  names: ReadonlyArray<string>,
+  current: ReadonlySet<string>,
+  keep: number,
+): ReadonlyArray<string> =>
+  Object.values(Object.groupBy(names, kindOf))
+    .flatMap((same = []) => same.slice(keep))
+    .filter((name) => !current.has(name));
 
 /** Publishes the commit that is checked out, unless it is in the build that is shown: an old run may be started again. */
 export const publish = Effect.fn("Edge.publish")(function* (version: string, folder: string, keep: number) {
@@ -77,6 +86,6 @@ export const publish = Effect.fn("Edge.publish")(function* (version: string, fol
     title: version,
     notes,
     files: summed,
-    stale: (names) => staleOf(names, keep).filter((name) => !current.has(name)),
+    stale: (names) => staleOf(names, current, keep),
   });
 });

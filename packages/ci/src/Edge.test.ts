@@ -72,5 +72,10 @@ it("keeps the files of the newest builds, and a program for as many of its own v
     program("linux-arm64", "a"),
     program("linux-x64", "a"),
   ];
-  expect(Edge.staleOf(names, 2).toSorted()).toEqual([...build(2), ...build(1), program("linux-x64", "a")].toSorted());
+  const stale = [...build(2), ...build(1), program("linux-x64", "a")].toSorted();
+  expect(Edge.staleOf(names, new Set(build(4)), 2).toSorted()).toEqual(stale);
+  // The newest build has the program of an old one again.
+  expect(Edge.staleOf(names, new Set([program("linux-x64", "a")]), 2).toSorted()).toEqual(
+    [...build(2), ...build(1)].toSorted(),
+  );
 });
