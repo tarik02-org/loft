@@ -20,7 +20,8 @@ import { useView } from "@loft/plugin/client/view";
 import { addedAt } from "@loft/plugin/host/contributed";
 import type { Contributed } from "@loft/plugin/host/contributed";
 import { ListSearch } from "@loft/plugin/kit/ListSearch";
-import { SelectionBar, stepsChoosing } from "@loft/plugin/kit/ListSelection";
+import { useChoosing } from "@loft/plugin/kit/choosing";
+import { SelectionBar } from "@loft/plugin/kit/ListSelection";
 import { Pages } from "@loft/plugin/web/Pages";
 import { AppPage } from "@loft/ui/AppPage";
 import { Button, buttonVariants } from "@loft/ui/button";
@@ -229,6 +230,7 @@ function ProjectList({
   const groups = groupsOf(facets, pool, chosen);
   const filterKey = `${activeWords}\0${chosen.join("\0")}`;
   const { visibleBranches, several, rows } = useProjectRows(now, open, done, found, filterKey);
+  const choosing = useChoosing(several, (raw) => ProjectId.make(raw));
 
   const onChoose = (next: ReadonlyArray<string>) => {
     setFilter({ words: activeWords, chosen: next });
@@ -269,7 +271,7 @@ function ProjectList({
   };
 
   const add = (
-    <Button size="sm" variant="outline" onClick={() => newProject()}>
+    <Button size="xs" variant="outline" onClick={() => newProject()}>
       <PlusIcon />
       New project
     </Button>
@@ -302,7 +304,7 @@ function ProjectList({
 
   return (
     <section aria-label="Projects" className="flex flex-1 flex-col">
-      <div {...stepsChoosing(several, (raw) => ProjectId.make(raw))} className="text-sm">
+      <div {...choosing} className="text-sm">
         <ListSearch
           what="projects"
           words={activeWords}
@@ -422,6 +424,7 @@ export function ProjectsPage({ view, row, status, parent, zone }: ProjectsPagePr
   const atList = useAtList();
   return (
     <AppPage
+      name={view ?? ["projects", status, parent, zone].join(" ")}
       title={
         <Choice
           label="What is shown"

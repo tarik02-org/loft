@@ -3300,6 +3300,7 @@ dependencies = [
 name = "loft-microsandbox"
 version = "0.0.0"
 dependencies = [
+ "async-compression",
  "clap",
  "data-encoding",
  "futures-util",

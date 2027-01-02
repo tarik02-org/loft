@@ -204,7 +204,7 @@ it("searches within the selected status and returns to the same results after re
   const search = await app.fill("Search problems", "LINTER typescript team/loft#42");
   search.focus();
   search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-  expect(document.activeElement?.textContent).toBe("Build failed");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Build failed");
   await app.press("Build failed");
   app.key("Escape");
   await app.until("back at the same result", () => dialog() === undefined && list().includes("Build failed"));
@@ -344,5 +344,5 @@ it("arrows wrap to the last problem in a long list", async () => {
   const search = await app.fill("Search problems", "sample");
   search.focus();
   search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
-  expect(document.activeElement?.textContent).toBe("No sample-59");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("No sample-59");
 });

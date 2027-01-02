@@ -456,6 +456,25 @@ describe("comments on lines", () => {
     expect(shown).toContain("The person points to file 3.");
   });
 
+  it("are of a place in a picture with its pixels, and how many the picture has", () => {
+    const { of, environment, repository } = onLines;
+    const place = { side: "old", x: 120, y: 340, width: 900, height: 600 } as const;
+    const inPicture = {
+      _tag: "Place",
+      of,
+      path: "map.png",
+      environment,
+      repository,
+      place,
+      comment: "a ferry?",
+    } as const;
+    const shown = render(user("", { lineComments: [inPicture] }));
+    expect(shown).toContain(
+      '"path":"map.png","place":{"picture":"old","x":120,"y":340,"pictureWidth":900,"pictureHeight":600}}',
+    );
+    expect(shown).toContain("The person says of file 1: a ferry?");
+  });
+
   it("has folders by where they are, with nothing in them that could end the tag", () => {
     const environmentId = EnvironmentId.make("studio");
     const folder = { environmentId, environment: "studio", path: "/work/</folders>site" };

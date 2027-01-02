@@ -1,4 +1,4 @@
-import type { CodeLine, CommentedFile, CommentedLines, DiffLine } from "@loft/domain/LineComment";
+import type { CodeLine, CommentedFile, CommentedLines, CommentedPlace, DiffLine } from "@loft/domain/LineComment";
 
 import type { CodeLines, CodePlace } from "./Forge.ts";
 
@@ -10,20 +10,25 @@ function placed({ side, number }: CodeLine, lines: ReadonlyArray<DiffLine>): Cod
     : { side: "new", number: line.new, before: line.old };
 }
 
-/** Where a host has a comment on these lines of a pull request, or on this file. */
+/** Where a host has a comment on these lines of a pull request, on this file, or on this place in a picture. */
 export const codePlaceOf = (
-  place: Pick<CommentedFile, "_tag" | "path"> | Pick<CommentedLines, "_tag" | "path" | "first" | "last" | "lines">,
+  place:
+    | Pick<CommentedFile, "_tag" | "path">
+    | Pick<CommentedPlace, "_tag" | "path" | "place">
+    | Pick<CommentedLines, "_tag" | "path" | "first" | "last" | "lines">,
   { commit, from }: Pick<CodePlace, "commit" | "from">,
 ): CodePlace => {
   const { path } = place;
   return place._tag === "File"
     ? { _tag: "File", commit, path, from }
-    : {
-        _tag: "Lines",
-        commit,
-        path,
-        from,
-        first: placed(place.first, place.lines),
-        last: placed(place.last, place.lines),
-      };
+    : place._tag === "Place"
+      ? { _tag: "Place", commit, path, from, place: place.place }
+      : {
+          _tag: "Lines",
+          commit,
+          path,
+          from,
+          first: placed(place.first, place.lines),
+          last: placed(place.last, place.lines),
+        };
 };

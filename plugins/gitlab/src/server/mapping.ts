@@ -2,9 +2,12 @@ import type * as Discussions from "@distilled.cloud/gitlab/discussions";
 import type * as MergeRequests from "@distilled.cloud/gitlab/merge_requests";
 import type * as Projects from "@distilled.cloud/gitlab/projects";
 import * as Users from "@distilled.cloud/gitlab/users";
+import { PicturePlace } from "@loft/domain/LineComment";
+import { shownAs } from "@loft/domain/mimeType";
 import type { AddedAndRemoved, Found, IssueChange, Named } from "@loft/plugin-coding/contract/Adapters";
 import { ForgeProblem, isOver } from "@loft/plugin-coding/contract/Forge";
 import type { Comment, Entry, Person, Pull, PullFile, PullState } from "@loft/plugin-coding/contract/Forge";
+import { placeIn } from "@loft/plugin-coding/contract/placeWords";
 import { LISTED, saidOf } from "@loft/plugin-coding/contract/adapting";
 import type { Numbered, UnplacedFound } from "@loft/plugin-coding/contract/finding";
 import * as Effect from "effect/Effect";
@@ -56,8 +59,32 @@ const Position = Schema.Struct({
   new_line: Schema.optional(Schema.NullOr(Schema.Int)),
   old_line: Schema.optional(Schema.NullOr(Schema.Int)),
   head_sha: Schema.optional(Schema.NullOr(Schema.String)),
+  x: Schema.optional(Schema.NullOr(Schema.Finite)),
+  y: Schema.optional(Schema.NullOr(Schema.Finite)),
+  width: Schema.optional(Schema.NullOr(Schema.Finite)),
+  height: Schema.optional(Schema.NullOr(Schema.Finite)),
 });
 const decodePosition = Schema.decodeUnknownOption(Position);
+const decodePlace = Schema.decodeUnknownOption(PicturePlace);
+
+/** Nothing is no number of pixels. */
+const whole = (pixels: number | null | undefined) => Math.round(pixels ?? -1);
+
+/** A place in a picture: GitLab's own are in the one with the changes, which it may have between two pixels. */
+const placeOf = ({ position_type: type, x, y, width, height }: typeof Position.Type, body: string) =>
+  type === "image"
+    ? Option.getOrUndefined(
+        decodePlace({
+          side: "new",
+          x: whole(x),
+          y: whole(y),
+          width: whole(width),
+          height: whole(height),
+        }),
+      )
+    : type === "file"
+      ? placeIn(body)
+      : undefined;
 
 const same = (one: string | undefined, other: string) => one?.toLowerCase() === other.toLowerCase();
 
@@ -169,19 +196,24 @@ export const entriesOf = (
     return saidOf(comments);
   }
 
-  const isOnFile = position.position_type === "file";
+  const type = position.position_type;
+  const isOnFile = type === "file" || type === "image";
+  const path = position.new_path ?? position.old_path ?? "";
+  const place = shownAs(path) === "picture" ? placeOf(position, comments[0]?.body ?? "") : undefined;
 
   return [
     {
       _tag: "Discussion",
       id: discussion.id ?? "",
-      path: position.new_path ?? position.old_path ?? "",
+      path,
       line: position.new_line ?? position.old_line ?? null,
-      side: (position.new_line ?? null) === null && (position.old_line ?? null) !== null ? "old" : "new",
+      side:
+        place?.side ?? ((position.new_line ?? null) === null && (position.old_line ?? null) !== null ? "old" : "new"),
       ...(isOnFile ? { isOnFile } : {}),
+      ...(place === undefined ? {} : { place }),
       isResolved:
         notes.some(({ resolvable = false }) => resolvable) && notes.every(({ resolved }) => resolved !== false),
-      isOutdated: !isOnFile && position.head_sha !== commit,
+      isOutdated: type !== "file" && position.head_sha !== commit,
       comments,
     },
   ];
