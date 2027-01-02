@@ -105,10 +105,7 @@ export const makePacking = Effect.fn("makePacking")(function* () {
       {
         isMade: true,
         endsWell: (argv) =>
-          Effect.map(
-            Effect.mapError(run(argv), (error) => because(error.message, error)),
-            ({ exitCode }) => exitCode === 0,
-          ),
+          Effect.map(Effect.catchTag(run(argv), "ProviderError", asFailed), ({ exitCode }) => exitCode === 0),
         write: (path, bytes) => {
           // It gets its name once it is whole, as another one may be running.
           const beside = `${path}.part`;
@@ -154,9 +151,10 @@ export const makePacking = Effect.fn("makePacking")(function* () {
       tooLarge: tooMuch,
     });
     const complaint = printedText({ most: 2000 });
-    const running = yield* Effect.mapError(
+    const running = yield* Effect.catchTag(
       at.talk([program, "archive", what, at.pathOf(folder)], { stdout: take, stderr: complaint.take }),
-      (error) => because(error.message, error),
+      "ProviderError",
+      (error) => Effect.fail(because(error.message, error)),
     );
     yield* running.exited.pipe(
       Effect.matchEffect({
@@ -172,8 +170,9 @@ export const makePacking = Effect.fn("makePacking")(function* () {
         duration: LONG,
         orElse: () => Effect.fail(because(`it took longer than ${Duration.format(LONG)}`)),
       }),
-      Effect.flatMap((one) =>
-        one.kind === FAILED ? Effect.fail(because(new TextDecoder().decode(one.bytes))) : Effect.succeed(one),
+      Effect.filterOrFail(
+        ({ kind }) => kind !== FAILED,
+        ({ bytes }) => because(new TextDecoder().decode(bytes)),
       ),
     );
     const tell = (kind: number, bytes?: Uint8Array) =>
