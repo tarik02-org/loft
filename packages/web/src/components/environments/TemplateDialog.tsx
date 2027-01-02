@@ -201,7 +201,7 @@ function TemplateForm({ template, kept, onClose }: TemplateFormProps) {
       )}
       <Field
         label="Image"
-        hint="Needs bash, tar and gzip."
+        hint="Needs bash and tar."
         name="image"
         required
         className="font-mono"

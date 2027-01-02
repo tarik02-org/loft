@@ -34,7 +34,7 @@ export const USUAL_DISK_GB = 32;
 /** What an environment is made from. It keeps that, whatever becomes of the template. */
 export const MachineSpec = Schema.Struct({
   provider: ProviderId,
-  /** An image of a registry, as `docker pull` takes it. It must have bash, tar and gzip. */
+  /** An image of a registry, as `docker pull` takes it. It must have bash and tar. */
   image: Schema.NonEmptyString.check(Schema.isPattern(/^[^\s-]\S*$/)),
   /** By which its registry gives it. Without one, the login of its zones that has the registry among its sites. */
   login: Schema.optionalKey(SharedCredentialRef),

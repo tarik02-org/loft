@@ -73,7 +73,7 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     at: Workplace,
     { id, archive, spec: { setup, folders } }: MachineRecord,
   ) {
-    const missing = yield* at.missing(["bash", "tar", "gzip"]);
+    const missing = yield* at.missing(["bash", "tar"]);
     if (missing.length > 0) {
       return yield* refused(`The image has no ${missing.join(" and no ")}, which Loft needs there`);
     }

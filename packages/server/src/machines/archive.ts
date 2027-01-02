@@ -9,11 +9,11 @@ import * as Base64 from "effect/encoding/Base64";
 
 import { Blobs } from "../blobs/Blobs.ts";
 import type { BlobProblem } from "@loft/plugin/server/StorageKinds";
-import { makeSealedBlobs, PART, PARTS_AT_ONCE } from "../blobs/sealedBlobs.ts";
+import { makeSealedBlobs, PARTS_AT_ONCE } from "../blobs/sealedBlobs.ts";
 import type { SealedStore } from "../blobs/sealedBlobs.ts";
 import { makeKeys } from "../secrets/keys.ts";
 import type { Workplace } from "../environments/workplaces.ts";
-import { isThere, notBack, notStored, packFolder, unpackFolder } from "./packing.ts";
+import { isThere, makePacking, notBack, notStored } from "./packing.ts";
 import type { Archive } from "../environments/MachineArchive.ts";
 import { ProviderError } from "@loft/plugin/server/EnvironmentProvider";
 
@@ -22,6 +22,8 @@ export const archivePlace = (id: EnvironmentId) => `machine-archive:${id}`;
 
 /** Hardly one is larger. How large one becomes is known only once its machine is awake. */
 const LARGE = 1024 ** 3;
+/** Of one folder, which is half a terabyte. Whatever runs in a sandbox could go on for ever. */
+const MOST_PARTS = 2 ** 16;
 
 const inFolder = (id: EnvironmentId, archive: Pick<Archive, "id">) => `${folderOf(id)}${archive.id}/`;
 const nameOf = (id: EnvironmentId, archive: Pick<Archive, "id">, folder: number, part: number) =>
@@ -46,6 +48,7 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
   const blobs = yield* Blobs;
   const keys = yield* makeKeys();
   const sealedBlobs = yield* makeSealedBlobs();
+  const { packFolder, unpackFolder } = yield* makePacking();
   const digest = yield* Digest.Digest;
   const random = yield* SecureRandom.SecureRandom;
   /** How large those were that were not stored, so that no machine is woken again for one that does not fit. */
@@ -103,29 +106,38 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
       const store = yield* storeOf(id, made);
       const present = yield* Effect.filter(folders, (folder) => isThere(at, folder));
       let total = 0;
-      const storeAll = Effect.forEach(
-        present,
-        Effect.fnUntraced(function* (folder, index) {
-          const { size, read, forget } = yield* packFolder(at, folder);
-          total += size;
-          sizes.set(id, total);
-          const parts = yield* Effect.forEach(
-            Array.from({ length: Math.ceil(size / PART) }, (_, number) => number),
-            Effect.fnUntraced(function* (number) {
-              const offset = number * PART;
-              const length = Math.min(PART, size - offset);
-              const bytes = yield* read(offset, length);
-              const hash = yield* sha256(bytes);
-              const name = nameOf(id, made, index, number);
-              yield* Effect.andThen(blobs.hasRoom(storage, size - offset), store.put(name, bytes)).pipe(
-                Effect.catchTag("BlobProblem", (problem: BlobProblem) => notStored(problem.detail, problem)),
-              );
-              return { size: length, sha256: hash };
+      /** Why the rest is only counted: once it is known how large it is, no machine is woken in vain again. */
+      let noRoom: BlobProblem | undefined;
+      const storeAll = Effect.forEach(present, (folder, index) =>
+        packFolder(at, folder).pipe(
+          Stream.zipWithIndex,
+          Stream.mapEffect(
+            Effect.fnUntraced(function* ([bytes, number]) {
+              if (number >= MOST_PARTS) {
+                return yield* notStored("a folder is too large");
+              }
+              total += bytes.length;
+              sizes.set(id, total);
+              if (noRoom === undefined) {
+                yield* Effect.catchTag(blobs.hasRoom(storage, bytes.length), "BlobProblem", (problem) =>
+                  Effect.sync(() => {
+                    noRoom = problem;
+                  }),
+                );
+              }
+              if (noRoom === undefined) {
+                yield* store.put(nameOf(id, made, index, number), bytes);
+              }
+              return { size: bytes.length, sha256: yield* sha256(bytes) };
             }),
             { concurrency: PARTS_AT_ONCE },
-          ).pipe(Effect.ensuring(forget));
-          return { folder, parts };
-        }),
+          ),
+          Stream.runCollect,
+          Effect.map((parts) => ({ folder, parts })),
+        ),
+      ).pipe(
+        Effect.tap(() => noRoom ?? Effect.void),
+        Effect.catchTag("BlobProblem", (problem) => notStored(problem.detail, problem)),
       );
       return yield* storeAll.pipe(
         Effect.map((saved): Archive => ({ ...made, folders: saved })),

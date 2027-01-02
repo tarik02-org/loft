@@ -81,7 +81,7 @@ Environments.addMade(
 );
 ```
 
-Commands, terminals, files and archives all go through `open`. The image needs `sh`, `bash`, `tar` and `gzip`.
+Commands, terminals, files and archives all go through `open`. The image needs `sh`, `bash` and `tar`.
 
 - **Every request may come twice**, as the server can stop at any moment. `start`, `cool` and `destroy` do nothing if it is already so. `create` puts the `label` on the machine before anything else can fail, so that `list` finds it again.
 - **Failures** are a `ProviderError`. Say `Missing` only if the machine is certainly gone, because Loft then gives it up. `Unavailable` means later, `Refused` means never.

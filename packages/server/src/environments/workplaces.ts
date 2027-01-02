@@ -1,11 +1,12 @@
 import { closeTerminal, Connection, listTerminals, RemoteExecutionEnv } from "@earendil-works/pi-env";
 import type { Environment, EnvironmentId } from "@loft/domain/Environment";
 import { NO_ZONE } from "@loft/domain/Zones";
-import type { ProviderError } from "@loft/plugin/server/EnvironmentProvider";
+import type { OnPrinted, Program, ProviderError } from "@loft/plugin/server/EnvironmentProvider";
 import { unavailableBy } from "@loft/plugin/server/EnvironmentProvider";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
 
 import { makeDaemons } from "./daemons.ts";
 import type { FilesOfPlace } from "./EnvironmentFiles.ts";
@@ -13,10 +14,12 @@ import { NOT_FOUND, NOT_RUNNABLE } from "./EnvironmentProgramsLive.ts";
 import { SCOPE } from "./EnvironmentTerminalsLive.ts";
 import { unconnected } from "./failures.ts";
 import type { Inside } from "./inside.ts";
+import type { SystemThere } from "./bringing.ts";
 import { makeRunningPrograms } from "./runningPrograms.ts";
 
 /** Where Loft works in a machine by itself: before others may come there, and after they may not any more. */
 export interface Workplace {
+  readonly system: SystemThere;
   readonly files: FilesOfPlace;
   /** The full path of a folder as a template names it. */
   readonly pathOf: (folder: string) => string;
@@ -25,6 +28,8 @@ export interface Workplace {
     argv: ReadonlyArray<string>,
     timeout?: Duration.Duration,
   ) => Effect.Effect<{ readonly exitCode: number; readonly text: string; readonly error: string }, ProviderError>;
+  /** Starts one that is talked with over its pipes, until the scope closes. */
+  readonly talk: (argv: ReadonlyArray<string>, on: OnPrinted) => Effect.Effect<Program, ProviderError, Scope.Scope>;
   /** Those of these programs that are not there. */
   readonly missing: (programs: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, ProviderError>;
   /** Ends all terminals that Loft has there, and what runs in them. */
@@ -51,10 +56,11 @@ export const makeWorkplaces = Effect.fn("makeWorkplaces")(function* () {
         "EnvironmentUnavailable",
         unavailableBy,
       );
-    const { home, os } = yield* ask(() => connection.info());
+    const { home, os, arch } = yield* ask(() => connection.info());
+    const opened = { connection, home, personHome: home, os };
     const run: Workplace["run"] = (argv, timeout = Duration.minutes(1)) =>
       Effect.catchTag(
-        programs.print({ connection, home, personHome: home, os }, environment, argv, {
+        programs.print(opened, environment, argv, {
           cwd: "~",
           timeout,
           maxSize: 10_000,
@@ -62,10 +68,20 @@ export const makeWorkplaces = Effect.fn("makeWorkplaces")(function* () {
         ["EnvironmentUnavailable", "FileFailed"],
         unavailableBy,
       );
+    const talk: Workplace["talk"] = (argv, on) =>
+      programs.start(opened, environment, { argv }, on, { isTalking: true }).pipe(
+        Effect.map((program) => ({
+          ...program,
+          exited: Effect.catchTag(program.exited, "EnvironmentUnavailable", unavailableBy),
+        })),
+        Effect.catchTag(["EnvironmentUnavailable", "FileFailed"], unavailableBy),
+      );
     const workplace: Workplace = {
+      system: { os, arch, home },
       files: new RemoteExecutionEnv({ connection, id: `loft:${id}`, cwd: home }),
       pathOf: (folder) => PosixPath.expandHome(folder, home),
       run,
+      talk,
       missing: (names) =>
         Effect.filter(
           names,

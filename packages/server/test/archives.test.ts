@@ -25,11 +25,16 @@ import {
   made,
   using,
 } from "./support/kits/machinery.ts";
+import { forFile } from "./support/forFile.ts";
 import { broken } from "./support/kits/bytesHere.ts";
 import { anotherHere, bucketHere, inServerHere, MachinesHere, MachinesPlace } from "./support/kits/machinesHere.ts";
+import { makePrograms } from "./support/kits/programLoftHere.ts";
 import { keepIn } from "./support/kits/storageKit.ts";
 
 endMachines();
+
+// The stand-in calls `tar` in its own way.
+const { isStandIn } = await forFile(makePrograms);
 
 // What becomes of a machine and of what is in it, on the way to its archive and back. That commands of agents use a
 // machine as `using` does is in `agentsInMachines.test.ts`.
@@ -39,18 +44,6 @@ const storedOf = Effect.fnUntraced(function* ({ id }: Environment) {
   const blobs = yield* Blobs;
   return yield* blobs.at(yield* blobs.fresh).list(`machines/${id}/`);
 });
-
-/** A `tar` that says it is another one, and whose archives may be cut off, as on a disk that is full. */
-const strangeTar = ({ version, exit, isCut }: { version: string; exit: number; isCut: boolean }) => `#!/bin/sh
-PATH=/usr/bin:/bin; export PATH
-case "$1" in
-  --version) echo "${version}";;
-  -czf) tar "$@" || exit 9
-    ${isCut ? 'head -c 60 "$2" > "$2.cut" && mv "$2.cut" "$2"' : ":"}
-    exit ${exit};;
-  *) exec tar "$@";;
-esac
-`;
 
 /** Has machines find this program before those of the system. */
 const withTar = Effect.fnUntraced(function* (script: string) {
@@ -68,7 +61,7 @@ const ANOTHER_INODE = `#!/bin/sh
 PATH=/usr/bin:/bin; export PATH
 case "$1" in
   -x*) ;;
-  -czf) exec tar --sort=name "$@";; # The link comes before the large file, and so before the swap.
+  -cf) exec tar --sort=name "$@";; # The link comes before the large file, and so before the swap.
   *) exec tar "$@";;
 esac
 swap='cd ~/work && [ -d shared ] && [ ! -e ~/swapped ] && mv shared ~/swapped && mkdir -m 700 shared && mv ~/swapped/* shared'
@@ -243,37 +236,32 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a machi
     }),
   );
 
-  it.effect("gives up a machine only for an archive that is whole, whatever its tar says of it", () =>
+  it.effect("gives up no machine whose folders could not be packed, and says why", () =>
     Effect.gen(function* () {
-      const kept = { state: "hot", hasProblem: true, left: 1 };
-      const cases = [
-        // BSD's and BusyBox's end with 1 for every error, and GNU's only where a file changed while it was read.
-        { tar: { version: "bsdtar 3.5.3", exit: 1, isCut: false }, comesTo: kept },
-        { tar: { version: "tar (GNU tar) 1.35", exit: 1, isCut: true }, comesTo: kept },
-        { tar: { version: "tar (GNU tar) 1.35", exit: 0, isCut: true }, comesTo: kept },
-        {
-          tar: { version: "tar (GNU tar) 1.35", exit: 1, isCut: false },
-          comesTo: { state: "archived", hasProblem: false, left: 0 },
-        },
-      ];
-      const states = yield* Effect.forEach(
-        cases,
-        Effect.fnUntraced(function* ({ tar }) {
-          const of = yield* folders();
-          yield* bringProvider(of, yield* withTar(strangeTar(tar)));
-          const { box } = yield* awake(of);
-          yield* inside(of, box, "echo precious > ~/work/file");
-          yield* (yield* Machines).update(box.id, { wanted: "archived" });
-          const there = yield* arrived(box.id, "archived");
-          return { state: there?.state, hasProblem: there?.problem !== null, left: (yield* made(of)).length };
-        }),
-        { concurrency: "unbounded" },
+      const of = yield* folders();
+      yield* bringProvider(
+        of,
+        yield* withTar(`#!/bin/sh
+PATH=/usr/bin:/bin; export PATH
+case "$1" in
+  -c*) tar "$@"; echo "tar: ./file: Cannot read" >&2; exit 2;;
+esac
+exec tar "$@"
+`),
       );
-      expect(states).toEqual(cases.map(({ comesTo }) => comesTo));
+      const { box } = yield* awake(of);
+      yield* inside(of, box, "echo precious > ~/work/file");
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      expect(yield* arrived(box.id, "archived")).toMatchObject({
+        state: "hot",
+        problem: expect.stringContaining("Couldn't archive its folders: tar: ./file: Cannot read"),
+      });
+      expect(yield* made(of)).toHaveLength(1);
+      expect(yield* storedOf(box)).toEqual([]);
     }),
   );
 
-  it.effect.skipIf(process.platform !== "linux")(
+  it.effect.skipIf(isStandIn || process.platform !== "linux")(
     "unpacks folders whose inodes change meanwhile, with their modes",
     () =>
       Effect.gen(function* () {

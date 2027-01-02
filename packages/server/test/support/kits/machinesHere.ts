@@ -12,6 +12,7 @@ import { projectOf } from "@loft/domain/testing/threads";
 import { ZoneId } from "@loft/domain/Zone";
 import type { Zone } from "@loft/domain/Zone";
 import { EnvironmentId } from "@loft/domain/Environment";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -55,6 +56,7 @@ import { checkoutStoreTest } from "../../../src/repositories/CheckoutStoreTest.t
 import { OwnTls } from "../../../src/secrets/OwnTls.ts";
 import { StoppingLive } from "../../../src/site/Stopping.ts";
 import { makeBytesPlace } from "./bytesHere.ts";
+import { makePrograms } from "./programLoftHere.ts";
 
 const found = <Id extends string, A>(entity: NotFound["entity"], all: ReadonlyMap<Id, A>, id: Id) =>
   Effect.suspend(() => {
@@ -213,6 +215,9 @@ const setUpHere = (
   );
 };
 
+/** Machines are archived with the program `loft`, unless a test says which ones there are. */
+const programs = Effect.map(makePrograms, ({ folder }) => ConfigProvider.fromUnknown({ LOFT_LINK_DIR: folder }));
+
 const makePlace = Effect.gen(function* () {
   const { rows, server, bucket, keychain, zoned, uses, ownDisk } = yield* makeBytesPlace();
   const computers = makeComputerRows();
@@ -242,6 +247,7 @@ const makePlace = Effect.gen(function* () {
       Layer.provideMerge(Layer.provide(SupportProgramsLive, Layer.succeed(ReleaseAddress, { now: Effect.undefined }))),
       Layer.provideMerge(Layer.merge(setUpHere(rows.environments, computers, news, off, busy), StoppingLive)),
       Layer.provideMerge(server),
+      Layer.provide(ConfigProvider.layerAdd(programs)),
     ),
   };
 });

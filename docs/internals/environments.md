@@ -92,6 +92,12 @@ A sandbox also goes when its project is deleted for good, unless the person kept
 
 An archive has the folders of the machine's spec that are there, encrypted in parts of 8 MB. The bytes go through Loft, so the environment never gets a key to the storage.
 
+**The program `loft` packs them** (`crates/cli/src/archive.rs`), which Loft brings into the machine if this version isn't there yet (`bringing.ts`). Without it nothing is archived or restored: the machine or the archive stays as it is, and its row says why.
+
+- **Nothing is written to the disk of the machine**, which may be full. The `tar` of the image reads and writes the files, and the program compresses what comes of it on up to four processors. Each part is handed over once Loft asks for it, as the connection holds nobody back.
+- **Whether all of it is there** is told by how `tar` ended and by the zeros that every `tar` archive ends with, both as it is packed and as it is unpacked. Otherwise one that was cut off between two files would look whole.
+- **How large it gets is known only at its end.** If Loft's own disk gets too full on the way, the rest is only counted, so that the machine isn't woken again before there is room for all of it.
+
 **A template that follows a tag** has its image by the digest of the index, which is good for all processors, and beside it the tag of that build if the label `org.opencontainers.image.version` names one. `TemplateImagesLive.ts` asks for the digest alone, by `HEAD`, which Docker Hub counts as no download. What a registry has said is only in memory. If it doesn't answer or refuses the login, the list of updates says that, and not that there is nothing newer.
 
 **To its template of now.** A machine keeps what its template said when it was made (`from_template`), so Loft can tell what the person changed of this one from what the template changed since (`templateUpdate.ts`). Folders change in place: they only say what the next archive takes. What can't change in place is made anew: the machine is archived as always, with its old and its new folders, and takes its new spec at the moment it is (`renewing`). So wherever a server stops, there's a whole machine or a whole archive.
@@ -106,7 +112,7 @@ An archive has the folders of the machine's spec that are there, encrypted in pa
 - **The room is known late** on some file systems, so nothing is decided for a minute after each.
 - **Every three are looked at together.** If less than a quarter of what they took is free, more would go in vain for an hour. What others took meanwhile counts as made free, as people go on working and sandboxes fall asleep. Those whose time is over go on, one at a time.
 - **Before one is woken**, also when its time is over, a few bytes are written to the storage for archives. Waking it ends its programs, which would be for nothing if the storage is away.
-- **Loft's own disk** keeps a reserve that only uploads and the database may use (`Blobs.hasRoom`). It is asked with 1 GB before one is woken, as nobody knows yet how large its archive is, or with the size of one that did not fit, and for what is still to come before each part.
+- **Loft's own disk** keeps a reserve that only uploads and the database may use (`Blobs.hasRoom`). It is asked with 1 GB before one is woken, as nobody knows yet how large its archive is, or with the size of one that did not fit, and before each part.
 - **Its programs end before `tar` runs** (`endPrograms`). They come back with the memory, and one that had little left would read the same from its disk again and again.
 - **It is woken with its memory**, although all that runs in it ends. Going by the disk alone takes microsandbox as long, as it unpacks the whole file either way. And what was written in the last seconds may be only in the memory: a commit from then was broken without it.
 - **One that fails sleeps on.** It isn't tried again and again as others are, as each try takes that much room.

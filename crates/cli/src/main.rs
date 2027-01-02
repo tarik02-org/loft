@@ -1,4 +1,5 @@
 mod address;
+mod archive;
 mod command;
 mod link;
 mod login;

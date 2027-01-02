@@ -8,6 +8,7 @@ use loft_resident::licenses::for_people;
 use loft_resident::problem::Result;
 use serde::Serialize;
 
+use crate::archive;
 use crate::link;
 use crate::link::control::Answer;
 use crate::login;
@@ -52,6 +53,14 @@ enum What {
         disable_help_subcommand = true
     )]
     Sandbox(sandbox::What),
+    /// Pack folders of this environment for an archive, and unpack them, for Loft
+    #[command(
+        hide = true,
+        subcommand,
+        arg_required_else_help = true,
+        disable_help_subcommand = true
+    )]
+    Archive(archive::What),
     /// Update this program from your Loft
     Update(update::Update),
     /// Print the completion script for a shell
@@ -93,6 +102,7 @@ pub fn command() -> Result<()> {
         What::Ssh(asks) => run_to_end(ssh::command::done_as_asked(asks)),
         What::Link(what) => link::command::done_as_asked(what),
         What::Sandbox(what) => sandbox::done_as_asked(what),
+        What::Archive(what) => archive::done_as_asked(what),
         What::Update(asks) => run_to_end(update::update(asks)),
         What::Licenses => for_people(include_str!("../THIRD_PARTY_NOTICES.json")).and_then(|text| print(&text)),
         What::Completions { shell } => {
@@ -205,6 +215,8 @@ mod tests {
             "loft ssh setup --remove",
             "loft ssh setup --config ~/.ssh/config.d/50-loft",
             "loft ssh setup --remove --config ~/.ssh/config.d/50-loft",
+            "loft archive pack /home/kim/work",
+            "loft archive unpack /home/kim/work",
             "loft sandbox check",
             "loft sandbox run --read-only --write /tmp/work --read /home/kim --deny /home/kim/.ssh -- true",
             "loft sandbox run --home-secrets --cwd /tmp/work -- bash -c echo",
@@ -245,6 +257,6 @@ mod tests {
         assert!(link.find_subcommand("door").is_none());
         let ssh = shown.find_subcommand("ssh").unwrap();
         assert!(ssh.find_subcommand("setup").is_some() && ssh.find_subcommand("serve").is_none());
-        assert!(shown.find_subcommand("sandbox").is_none());
+        assert!(shown.find_subcommand("sandbox").is_none() && shown.find_subcommand("archive").is_none());
     }
 }

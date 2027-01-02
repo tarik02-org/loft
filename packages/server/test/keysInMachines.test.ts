@@ -45,8 +45,7 @@ const { folder, isStandIn } = programs;
 // Whether a machine answers again is looked at every five seconds.
 const soon = Effect.provideService(Clock.Clock, hastened("5 seconds"));
 
-const withPrograms = (LOFT_LINK_DIR?: string) =>
-  ConfigProvider.layer(ConfigProvider.fromUnknown(LOFT_LINK_DIR === undefined ? {} : { LOFT_LINK_DIR }));
+const withPrograms = (LOFT_LINK_DIR: string) => ConfigProvider.layer(ConfigProvider.fromUnknown({ LOFT_LINK_DIR }));
 
 /** A machine that is awake, and its home. */
 const boxHere = Effect.fnUntraced(function* (change?: Parameters<typeof bringProvider>[1]) {
@@ -349,19 +348,19 @@ layer(Layer.provideMerge(TerminalsPlace, withPrograms(folder)), { excludeTestSer
   },
 );
 
-layer(Layer.provideMerge(TerminalsHere, withPrograms()), { excludeTestServices: true, timeout: "1 minute" })(
-  "a sandbox that Loft has no program for",
-  (it) => {
-    it.effect("begins no command that was to have a key, and says why", () =>
-      Effect.gen(function* () {
-        const { box, home } = yield* boxHere();
-        const { run } = yield* agentHere();
-        const given = givenOf([{ name: "KEY", ...(yield* newKeyHere("unused")) }]);
-        const { isError, text } = yield* run(box, "touch ran", { given });
-        expect(isError).toBe(true);
-        expect(text).toContain("this needs the program loft there, and this Loft was built without it");
-        expect(yield* (yield* FileSystem.FileSystem).exists(`${home}/ran`)).toBe(false);
-      }),
-    );
-  },
-);
+layer(Layer.provideMerge(TerminalsHere, withPrograms("/no/programs")), {
+  excludeTestServices: true,
+  timeout: "1 minute",
+})("a sandbox that Loft has no program for", (it) => {
+  it.effect("begins no command that was to have a key, and says why", () =>
+    Effect.gen(function* () {
+      const { box, home } = yield* boxHere();
+      const { run } = yield* agentHere();
+      const given = givenOf([{ name: "KEY", ...(yield* newKeyHere("unused")) }]);
+      const { isError, text } = yield* run(box, "touch ran", { given });
+      expect(isError).toBe(true);
+      expect(text).toContain("this needs the program loft there, and this Loft was built without it");
+      expect(yield* (yield* FileSystem.FileSystem).exists(`${home}/ran`)).toBe(false);
+    }),
+  );
+});
