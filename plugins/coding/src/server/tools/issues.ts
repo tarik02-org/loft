@@ -51,7 +51,7 @@ export const issueTools = Tools.addMade(
     return {
       set: "issues",
       areUseful: areUseful("issues"),
-      instructions: `For issues use the \`issues__\` tools: Loft is signed in for them. An \`issue\` is \`acme/app#12\`, an address, or \`ABC-12\` in Jira, or else the one that this conversation is about. In Jira the \`repository\` is the key of a project. Look at a picture in a text with \`repos__read_picture\`. ${SHOWING}`,
+      instructions: `For issues use the \`issues__\` tools: Loft is signed in for them. An \`issue\` is \`acme/app#12\`, an address, or \`ABC-12\` in Jira, or else the one that this conversation is about. In Jira the \`repository\` is the key of a project. ${SHOWING}`,
       tools: [
         tool({
           name: "list",

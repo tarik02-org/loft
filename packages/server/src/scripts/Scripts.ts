@@ -162,7 +162,9 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
     name: SCRIPT_TOOL,
     description: DESCRIPTION,
     input: Schema.Struct({
-      code: Schema.String.annotate({ description: "JavaScript, with a comment first" }),
+      code: Schema.String.annotate({
+        description: "JavaScript, after a `//` comment on what it does: the person sees that instead of the code",
+      }),
       background: Schema.optionalKey(
         Schema.Boolean.annotate({
           description: "Whether you go on at once, and are told of what it hands out and of its end in messages",

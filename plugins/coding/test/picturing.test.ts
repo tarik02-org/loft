@@ -112,6 +112,42 @@ it.effect("puts nothing anywhere if one of the pictures cannot go there, and say
   }),
 );
 
+it.effect(
+  "refuses a text that shows a file of the project without giving it, and no text that only looks like that",
+  () =>
+    Effect.gen(function* () {
+      const { write, sees, files } = yield* makeWriting();
+      files.set("/workspace/shot 1.png", PNG).set("/workspace/shot%201.png", PNG);
+      for (const text of ["![S](/work/app/dark%20mode.png)", "![S](</workspace/shot 1.png>)"]) {
+        const refusal = { isError: true, text: expect.stringContaining("Name it in `files`") };
+        expect(yield* write("pulls__comment", { pull: "#1", text })).toMatchObject(refusal);
+        expect(yield* Effect.flip(sees("pulls__comment", { pull: "#1", text }))).toBeDefined();
+      }
+      expect(saidIn(1)).toEqual([]);
+
+      const fine = [
+        "Write `![S](</workspace/shot 1.png>)` for it",
+        "<!-- <img src='/workspace/shot 1.png'> -->",
+        "```md\n![D](</work/app/dark mode.png>)\n```",
+        "> ![D](</work/app/dark mode.png>)",
+        "[the file](</work/app/dark mode.png>)",
+        "![U](/uploads/1a2b/shot.png)",
+        "![L](light.png)",
+      ];
+      for (const text of fine) {
+        expect(yield* write("pulls__comment", { pull: "#1", text })).toMatchObject({ isError: false });
+      }
+      expect(saidIn(1)).toEqual(fine);
+
+      const literal = {
+        pull: "#1",
+        text: "![S](/workspace/shot%201.png)",
+        files: [{ path: "/workspace/shot%201.png" }],
+      };
+      expect(yield* write("pulls__comment", literal)).toMatchObject({ isError: false });
+    }),
+);
+
 it.effect("writes nothing where a host takes no pictures, or has lost one", () =>
   Effect.gen(function* () {
     const without = yield* makeWriting(codeHost);
