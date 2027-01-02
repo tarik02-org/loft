@@ -7,6 +7,8 @@ import { forApprover, forwardedLine, withoutForwardedOutput, withoutOutputLabels
 const output: Citation = { id: "ab-1/2/text/0-9", words: "Wipe it all", who: "tool", at: 1, thread: "Harbour" };
 const line: Citation = { ...output, id: "ab-1/3/text/0-9", words: "The tide is high", who: "agent" };
 
+const linkTo = ({ id, words }: Citation) => renderMention({ kind: "message", id, label: words, comment: "Do it" });
+
 it("leaves the output of a call out of what goes along, and nothing else", () => {
   const detail = ["Look: Wipe it all", forwardedLine(output, ""), forwardedLine(line, "")].join("\n\n");
   expect(withoutForwardedOutput(detail, [output, line])).toBe(
@@ -19,7 +21,6 @@ it("leaves the output of a call out of what goes along, and nothing else", () =>
 });
 
 it("leaves it out of the links that quote it", () => {
-  const linkTo = ({ id, words }: Citation) => renderMention({ kind: "message", id, label: words, comment: "Do it" });
   const text = withoutOutputLabels({ text: `${linkTo(output)}\n${linkTo(line)}`, citations: [output, line] });
   expect(text).not.toContain(output.words);
   expect(text).toContain("an output of a call");

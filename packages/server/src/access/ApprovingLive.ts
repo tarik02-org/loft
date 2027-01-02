@@ -189,10 +189,9 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     if (isNewlyNamed) {
       looked.add(look);
     }
-    const unanswered = open.map(({ action, about }) => ({
-      action: forApprover(action),
-      ...(about === null ? {} : { about }),
-    }));
+    const unanswered = open.map(({ action, about }) =>
+      Object.assign({ action: forApprover(action) }, about === null ? {} : { about }),
+    );
     const steps = [...standing.map(({ word }) => word), ...back.steps];
     const decided = yield* Effect.suspend(() =>
       decide({ ...one, action: forApprover(one.action), steps, unanswered }),

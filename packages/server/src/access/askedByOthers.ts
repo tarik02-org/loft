@@ -175,10 +175,9 @@ export const makeAskedByOthers = Effect.fn("makeAskedByOthers")(function* (
         by: keys.indexOf(whoKey(who)),
         done: done.filter(({ message }) => isAt(message, place)).map((had) => forApprover(had.action)),
       })),
-      unanswered: open.map(({ action: other, about }) => ({
-        action: forApprover(other),
-        ...(about === null ? {} : { about }),
-      })),
+      unanswered: open.map(({ action: other, about }) =>
+        Object.assign({ action: forApprover(other) }, about === null ? {} : { about }),
+      ),
     });
     if (approval._tag === "Ask") {
       return { approval };
