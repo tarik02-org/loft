@@ -127,6 +127,8 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const next = yield* makeDelivery();
       yield* next.deliver(id, lost, goesOn);
       expect(submitted).toHaveLength(2);
+      // Nor later, as with the next message of a person.
+      expect(yield* ask(inbox.retry(id))).toEqual([]);
       expect(yield* pending(inbox, id)).toEqual([]);
       const [last] = yield* history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: ["Failure"], most: 1 });
       expect(last?.content).toMatchObject({ text: expect.stringContaining("stopped again") });

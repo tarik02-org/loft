@@ -102,7 +102,7 @@ export const sendingAgain = Effect.fnUntraced(function* (
   const giveUp = (error: RpcClientError) =>
     Effect.suspend(() => {
       asked.forEach(arrived);
-      const left = [...asked].filter(([, { where }]) => where === "waiting");
+      const left = [...asked].filter(([, { where }]) => where === "waiting" || where === "resting");
       left.forEach(([key]) => {
         asked.delete(key);
       });
@@ -173,8 +173,15 @@ export const sendingAgain = Effect.fnUntraced(function* (
           once.delete(id);
         });
         const left = own.filter(([, { request }]) => isLost(request.id));
+        // What rests goes on one by one, over the next connection too.
         for (const [, one] of left) {
-          one.where = "waiting";
+          if (one.where !== "resting") {
+            one.where = "waiting";
+          }
+        }
+        const next = nextResting();
+        if (next !== undefined && ![...asked.values()].some(isHoldingUp)) {
+          next.where = "waiting";
         }
         yield* take({ ...message, requestIds: lost });
         if (left.length > 0) {
@@ -234,8 +241,7 @@ export const sendingAgain = Effect.fnUntraced(function* (
       const request = kind === "once" ? named(message) : message;
       // Behind what waits already.
       const others = [...asked.values()];
-      const away =
-        kind === "read" ? undefined : others.find((one) => one.awaySince !== undefined && one.where !== "waiting");
+      const away = kind === "read" ? undefined : others.find(({ awaySince }) => awaySince !== undefined);
       const where =
         away !== undefined
           ? "resting"

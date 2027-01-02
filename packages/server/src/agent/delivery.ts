@@ -338,18 +338,18 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
           return false;
         }
         if (isAfterEnd(message) && !askedHere.has(messageId)) {
-          askedHere.add(messageId);
           // Some engines say only after the model was asked that they have a message. Without this nobody would know of a
           // request that has ended the server by then, and it would be made again and again.
           if (!(yield* write(inbox.withhold(id, triedKey(messageId))))) {
             yield* write(
               Effect.andThen(
-                inbox.setDelivered(messageId),
+                inbox.discard(messageId),
                 Effect.andThen(history.giveUp(id), history.note(id, { _tag: "Failure", text: STOPPED_AGAIN })),
               ),
             );
             return false;
           }
+          askedHere.add(messageId);
         }
         yield* session.submit({
           id: messageId,

@@ -270,6 +270,34 @@ it.effect("sends it over the next connection if that comes first", () =>
   }),
 );
 
+it.effect("keeps to one after the other over the next connection too, and gives up on all of them", () =>
+  Effect.gen(function* () {
+    const at = yield* setting;
+    const { connections, heard } = at;
+    const first = yield* at.ask("threads.send", message("one"));
+    yield* at.answer(first, AWAY);
+    yield* at.ask("threads.send", message("two"));
+    yield* at.lose;
+    yield* at.ask("threads.send", message("three"));
+    yield* at.comeBack;
+    yield* TestClock.adjust("5 seconds");
+    yield* at.settle;
+    expect(connections[1]?.map(({ id }) => id)).toEqual([first]);
+    yield* at.answer(first, DONE);
+    yield* at.settle;
+    expect(connections[1]?.at(-1)?.payload).toMatchObject(message("two"));
+
+    yield* at.answer(String(connections[1]?.at(-1)?.id), AWAY);
+    yield* at.lose;
+    yield* TestClock.adjust("31 seconds");
+    yield* at.settle;
+    expect(heard.at(-1)).toMatchObject({
+      _tag: "ClientProtocolError",
+      requestIds: [expect.anything(), expect.anything()],
+    });
+  }),
+);
+
 it.effect("says so after half a minute, and at once of what only reads or broke in another way", () =>
   Effect.gen(function* () {
     const at = yield* setting;

@@ -225,6 +225,8 @@ export class ThreadInbox extends Context.Service<
     readonly putLast: (messageIds: ReadonlyArray<string>) => Stored<void>;
 
     readonly setDelivered: (messageId: string) => Stored<void>;
+    /** Nobody is told of it any more, whether an engine had it or not. */
+    readonly discard: (messageId: string) => Stored<void>;
     /** Those that were tried once (`triedKey`), and that no agent has taken, wait again. Answers with all of them. */
     readonly retry: (id: ThreadId) => Stored<ReadonlyArray<string>>;
     /** An engine had it, and has not taken it: it goes with the next one, as those do that are held. */

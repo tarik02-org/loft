@@ -500,6 +500,13 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     `;
   });
 
+  const discard = Effect.fn("ThreadInbox.discard")(function* (messageId: string) {
+    yield* sql`
+      UPDATE thread_inbox SET delivered_at = ${yield* now}, message = NULL
+      WHERE id = ${uuid(messageId)} AND position IS NULL
+    `;
+  });
+
   const retry = Effect.fn("ThreadInbox.retry")((id: ThreadId) =>
     sql`
       UPDATE thread_inbox SET delivered_at = NULL
@@ -571,6 +578,7 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     setInstructions,
     setDelivered,
     giveBack,
+    discard,
     retry,
     take,
     place,
