@@ -248,6 +248,9 @@ export function carry(name: string, element: HTMLElement | null): void {
   window.setTimeout(drop, LONGEST_CARRY);
 }
 
+/** Whether the page that something is carried to has not taken it over yet. */
+export const isCarrying = (): boolean => carried.size > 0;
+
 /** Lets what was carried go on as this element, from where it was seen last. To be called when that is made. */
 export function takeOver(name: string, element: HTMLElement): (() => void) | undefined {
   const before = carried.get(name);
