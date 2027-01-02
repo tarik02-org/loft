@@ -233,7 +233,7 @@ export const makeClusters = Effect.fn("makeClusters")(function* () {
         if (cluster !== undefined) {
           yield* store.remove(id);
           // Together, or another one could have the name in between, and what is said of it would be forgotten.
-          yield* equipment.forget({ kind: PLUGIN, name: cluster.name });
+          yield* equipment.forget({ kind: PLUGIN, name: cluster.name, hasParts: true });
         }
       }).pipe(atomically, orDieAway);
       yield* turnedOff.forget(id);

@@ -148,7 +148,7 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("cluster
       const login = kept("login", { kind: "login" });
       expect(yield* refusal(save({ ...one, id, credential: login }))).toBe("loft/login isn't a token");
       yield* remove(id);
-      expect(said).toContain("kubernetes/names is gone");
+      expect(said).toContain("kubernetes/names is gone, with all in it");
     }).pipe(Effect.scoped),
   );
 

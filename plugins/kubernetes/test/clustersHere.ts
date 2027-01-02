@@ -72,7 +72,8 @@ export const ClustersHere = ClustersLive.pipe(
           Effect.map(find(ref), ({ token }) => ({ token: Redacted.make(token), username: null, connection: null })),
       }),
       Layer.mock(Equipment, {
-        forget: ({ kind, name }) => Effect.sync(() => void said.push(`${kind}/${name} is gone`)),
+        forget: ({ kind, name, hasParts }) =>
+          Effect.sync(() => void said.push(`${kind}/${name} is gone${hasParts === true ? ", with all in it" : ""}`)),
       }),
       Layer.succeed(Self, { id: PLUGIN, name: "Kubernetes", tell: () => Effect.void }),
       Layer.succeed(TurnedOff, {
