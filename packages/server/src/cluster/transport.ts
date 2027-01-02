@@ -124,12 +124,15 @@ export const makeNoting = (): Noting => {
         const error = Option.getOrUndefined(Exit.findErrorOption(exit));
         return Exit.hasInterrupts(exit) ? Effect.void : note(address, error?._tag !== "RunnerUnavailable");
       });
-  return (runners) =>
-    Runners.Runners.of({
-      ...runners,
-      ping: (address) => noted(address)(runners.ping(address)),
-      send: (options) => noted(options.address)(runners.send(options)),
+  return (runners) => {
+    const ping: Runners.Runners["Service"]["ping"] = Effect.fnUntraced(function* (address) {
+      return yield* noted(address)(runners.ping(address));
     });
+    const send: Runners.Runners["Service"]["send"] = Effect.fnUntraced(function* (options) {
+      return yield* noted(options.address)(runners.send(options));
+    });
+    return Runners.Runners.of({ ...runners, ping, send });
+  };
 };
 
 // Sharding.sendOutgoing retries the same message on RunnerUnavailable and on
