@@ -4,10 +4,11 @@ import { createFileSystemLayer } from "typescript/fs";
 import { API } from "typescript/sync";
 import type { Program } from "typescript/sync";
 
-import { callsOf, editsOfMaker, makersIn } from "./makers.ts";
+import type { Spans } from "./handing.ts";
+import { callsOf, editsOfMaker, lateCallsOf, makersIn } from "./makers.ts";
 import { importing, planMembers, WAYS } from "./members.ts";
 import type { Planned, Way } from "./members.ts";
-import { edited, everyNode } from "./source.ts";
+import { edited, everyNode, isForTests } from "./source.ts";
 import type { Left } from "./source.ts";
 
 /** Files by their whole path, with what is to be in them. */
@@ -71,19 +72,21 @@ export const convertMakers = Effect.fn("convertMakers")(function* (
     yield* Effect.gen(function* () {
       const { program, checker } = yield* opened(config, texts);
       for (const source of sourcesIn(program, own)) {
-        const found = makersIn(source);
+        const found = isForTests(source.fileName) ? { makers: [], left: [] } : makersIn(source);
         left.push(...found.left);
         const called = found.makers.filter(({ isCalledNow }) => isCalledNow);
         const keyOf = ({ name }: { readonly name: string }) => `${source.fileName}#${name}`;
         for (const maker of called.filter(({ isExported }) => isExported)) {
           exported.add(keyOf(maker));
         }
-        if (found.makers.length > 0) {
+        const late = lateCallsOf(checker, source);
+        if (found.makers.length + late.length > 0) {
           texts.set(
             source.fileName,
             edited(source.text, [
               ...found.makers.flatMap((maker) => editsOfMaker(checker, source, maker)),
               ...callsOf(checker, source, new Set(called.map(keyOf))),
+              ...late,
             ]),
           );
         }
@@ -163,10 +166,15 @@ const wrongIn = Effect.fn("wrongIn")(function* (
 }, Effect.scoped);
 
 /** One round over the files of a project. A service within another one is for the next. */
-const oneRound = Effect.fn("oneRound")(function* (config: string, files: ReadonlyArray<string>, texts: Texts) {
+const oneRound = Effect.fn("oneRound")(function* (
+  config: string,
+  files: ReadonlyArray<string>,
+  texts: Texts,
+  spans: Spans,
+) {
   const { program, checker } = yield* opened(config, texts);
   const ways = new Map<string, Map<string, Way>>();
-  const planOf = (source: ts.SourceFile) => planMembers(checker, source, ways.get(source.fileName) ?? new Map());
+  const planOf = (source: ts.SourceFile) => planMembers(checker, source, ways.get(source.fileName) ?? new Map(), spans);
 
   const all = sourcesIn(program, new Set(files)).map((source) => [source, planOf(source)] as const);
   /** Those whose types nobody has looked at yet as they are to be now. */
@@ -226,6 +234,7 @@ export const convertMembers = Effect.fn("convertMembers")(function* (
   configs: ReadonlyArray<string>,
   files: ReadonlyArray<string>,
   before: Texts,
+  spans: Spans,
 ) {
   const texts = new Map(before);
   const left = new Map<string, ReadonlyArray<Left>>();
@@ -234,7 +243,7 @@ export const convertMembers = Effect.fn("convertMembers")(function* (
     let round = rest.filter((file) => file.startsWith(folderOf(config)));
     rest = rest.filter((file) => !round.includes(file));
     while (round.length > 0) {
-      const done = yield* oneRound(config, round, texts);
+      const done = yield* oneRound(config, round, texts, spans);
       for (const [file, text] of done.texts) {
         texts.set(file, text);
       }

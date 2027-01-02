@@ -23,9 +23,9 @@ const asAsks = rows(StoredAsk);
 const POSTS_SECONDS = 60;
 
 /** Where the person was asked for something, and whether that is over. */
-export const makeAsks = Effect.gen(function* () {
+export const makeAsks = Effect.fn("makeAsks")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("asks", StoredAsk, "requestId");
+  const fitting = (yield* makeFitting())("asks", StoredAsk, "requestId");
   const ask = sql`
     a.request_id AS "requestId", a.connection_id AS "connectionId", a.place, a.message_id AS "messageId"
   `;

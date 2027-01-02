@@ -23,12 +23,12 @@ return "<" + (/^ip=(.+)$/m.exec(said)?.[1] ?? "") + ">";`;
 const refused = (detail: string) => new ApertureProblem({ reason: { _tag: "Refused" }, detail });
 
 /** Has a new browser ask through a proxy, as all others will, and says which address a site saw. */
-export const makeTrying = Effect.gen(function* () {
+export const makeTrying = Effect.fn("makeTrying")(function* () {
   const servers = yield* Servers;
   const ways = yield* Ways;
   const keychain = yield* Keychain;
   const http = yield* HttpClient.HttpClient;
-  const { reach } = yield* makeReaching;
+  const { reach } = yield* makeReaching();
 
   /** One whose browsers would go out through it. */
   const serverFor = Effect.fnUntraced(function* (zones: TryProxy["zones"]) {

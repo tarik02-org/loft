@@ -69,11 +69,13 @@ const bucketStore = (
 };
 
 /** Buckets, as somewhere to keep files and archives. */
-export const makeBuckets = Effect.map(HttpClient.HttpClient, (http) =>
-  storageKind({
+export const makeBuckets = Effect.fn("makeBuckets")(function* () {
+  const http = yield* HttpClient.HttpClient;
+
+  return storageKind({
     id: S3,
     name: ABOUT.name,
     settings: Bucket,
     open: (bucket, signIn) => bucketStore(bucket, signIn, http),
-  }),
-);
+  });
+});

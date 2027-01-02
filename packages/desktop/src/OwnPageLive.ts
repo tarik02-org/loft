@@ -17,6 +17,7 @@ import { LocalServer } from "./LocalServer.ts";
 import { OwnPage } from "./OwnPage.ts";
 import type { OwnPageOptions } from "./OwnPage.ts";
 import { OWN, PAGES_ORIGIN, PAGES_SCHEME } from "./pages.ts";
+import type { Server } from "./address.ts";
 
 interface Page extends Pick<Shown, "failed" | "offered" | "isBringing"> {
   readonly window: OpenWindow;
@@ -60,87 +61,116 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
         };
   });
 
-  return OwnPage.of({
-    serve: Effect.andThen(
-      // They copy what went wrong, and have no use for anything else.
-      session.guard(OWN, (permission) => permission === "clipboard-sanitized-write"),
-      session.serve(OWN, PAGES_SCHEME, fileAt),
-    ),
-    open: Effect.fn("OwnPage.open")(function* ({
-      failed = null,
-      offered = null,
-      isBringing = false,
-      next,
+  const serve = Effect.andThen(
+    // They copy what went wrong, and have no use for anything else.
+    session.guard(OWN, (permission) => permission === "clipboard-sanitized-write"),
+    session.serve(OWN, PAGES_SCHEME, fileAt),
+  );
+
+  const open = Effect.fn("OwnPage.open")(function* ({
+    failed = null,
+    offered = null,
+    isBringing = false,
+    next,
+    reuse,
+  }: OwnPageOptions = {}) {
+    const window = yield* windows.open({
       reuse,
-    }: OwnPageOptions = {}) {
-      const window = yield* windows.open({
-        reuse,
-        partition: OWN,
-        width: 600,
-        height: 580,
-        minWidth: 480,
-        minHeight: 520,
-        isFrameless: true,
-        preload: "pagePreload",
-        mayGo: () => false,
-        hear: ({ _tag }, own) =>
-          _tag === "Closed"
-            ? Effect.sync(() => {
-                pages.delete(own.contents);
-              })
-            : Effect.void,
-      });
-      pages.set(window.contents, { window, failed, offered, isBringing, next });
-      yield* window.load(`${PAGES_ORIGIN}/`);
-    }),
-    hasOthers: (window) => Effect.sync(() => [...pages.values()].some((page) => page.window !== window)),
-    last: Effect.sync(() => [...pages.values()].at(-1)?.window),
-    windowFor: (contents) => Effect.sync(() => pages.get(contents)?.window),
-    shownTo: Effect.fn("OwnPage.shownTo")(function* (contents) {
-      const { servers, pinnedServers, lastUsed, askOnLaunch, local } = yield* kept.now;
-      const shown = pages.get(contents);
-      if (shown === undefined) {
-        return Option.none();
+      partition: OWN,
+      width: 600,
+      height: 580,
+      minWidth: 480,
+      minHeight: 520,
+      isFrameless: true,
+      preload: "pagePreload",
+      mayGo: () => false,
+      hear: ({ _tag }, own) =>
+        _tag === "Closed"
+          ? Effect.sync(() => {
+              pages.delete(own.contents);
+            })
+          : Effect.void,
+    });
+    pages.set(window.contents, { window, failed, offered, isBringing, next });
+    yield* window.load(`${PAGES_ORIGIN}/`);
+  });
+
+  const hasOthers = Effect.fnUntraced(function* (window: OpenWindow) {
+    return yield* Effect.sync(() => [...pages.values()].some((page) => page.window !== window));
+  });
+
+  const last = Effect.sync(() => [...pages.values()].at(-1)?.window);
+
+  const windowFor = Effect.fnUntraced(function* (contents: number) {
+    return yield* Effect.sync(() => pages.get(contents)?.window);
+  });
+
+  const shownTo = Effect.fn("OwnPage.shownTo")(function* (contents: number) {
+    const { servers, pinnedServers, lastUsed, askOnLaunch, local } = yield* kept.now;
+    const shown = pages.get(contents);
+    if (shown === undefined) {
+      return Option.none();
+    }
+    const hasLocal = yield* localServer.isThere;
+    const localStatus = hasLocal && local !== null ? yield* localServer.status : null;
+    const { failed, offered, isBringing } = shown;
+    return Option.some({
+      servers,
+      pinnedServers,
+      lastUsed,
+      askOnLaunch,
+      local,
+      hasLocal,
+      localState: localStatus?.state ?? "none",
+      failed,
+      offered,
+      isBringing,
+      onboarding: yield* onboardingFor(shown, hasLocal),
+    });
+  });
+
+  const nextInInPage = Effect.fnUntraced(function* (contents: number, server: Server) {
+    return yield* Effect.sync(() => {
+      const next = pages.get(contents)?.next;
+      return next !== undefined && serverOf(next, [server]) === server ? next : undefined;
+    });
+  });
+
+  const beginLocal = Effect.fnUntraced(function* (contents: number) {
+    return yield* Effect.sync(() => {
+      const page = pages.get(contents);
+      if (page === undefined) {
+        return undefined;
       }
-      const hasLocal = yield* localServer.isThere;
-      const localStatus = hasLocal && local !== null ? yield* localServer.status : null;
-      const { failed, offered, isBringing } = shown;
-      return Option.some({
-        servers,
-        pinnedServers,
-        lastUsed,
-        askOnLaunch,
-        local,
-        hasLocal,
-        localState: localStatus?.state ?? "none",
-        failed,
-        offered,
-        isBringing,
-        onboarding: yield* onboardingFor(shown, hasLocal),
-      });
-    }),
-    nextIn: (contents, server) =>
-      Effect.sync(() => {
-        const next = pages.get(contents)?.next;
-        return next !== undefined && serverOf(next, [server]) === server ? next : undefined;
-      }),
-    beginLocal: (contents) =>
-      Effect.sync(() => {
-        const page = pages.get(contents);
-        if (page === undefined) {
-          return undefined;
-        }
-        page.attempt = Symbol();
-        return page.attempt;
-      }),
-    cancelLocal: (contents) =>
-      Effect.sync(() => {
-        const page = pages.get(contents);
-        if (page !== undefined) {
-          delete page.attempt;
-        }
-      }),
-    isCurrentLocal: (contents, token) => Effect.sync(() => pages.get(contents)?.attempt === token),
+      page.attempt = Symbol();
+      return page.attempt;
+    });
+  });
+
+  const cancelLocal = Effect.fnUntraced(function* (contents: number) {
+    return yield* Effect.sync(() => {
+      const page = pages.get(contents);
+      if (page !== undefined) {
+        delete page.attempt;
+      }
+    });
+  });
+
+  const isCurrentLocal = Effect.fnUntraced(function* (contents: number, token: symbol) {
+    return yield* Effect.sync(() => pages.get(contents)?.attempt === token);
+  });
+
+  return OwnPage.of({
+    serve,
+    open,
+    hasOthers,
+    last,
+    windowFor,
+    shownTo,
+    nextIn: nextInInPage,
+    beginLocal,
+    cancelLocal,
+    isCurrentLocal,
   });
 });
 

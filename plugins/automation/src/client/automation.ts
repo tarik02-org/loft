@@ -14,11 +14,17 @@ import { AutomationRpcs, SENT_AGAIN } from "../AutomationRpcs.ts";
 import { TOPICS } from "../topics.ts";
 
 /** Asks the server's half. */
-export const makeAutomation = Effect.map(clientOf(AutomationRpcs, SENT_AGAIN), (client) => ({ client }));
+export const makeAutomation = Effect.fn("makeAutomation")(function* () {
+  const client = yield* clientOf(AutomationRpcs, SENT_AGAIN);
+
+  return { client };
+});
 
 /** What the plugin knows here, for whatever draws it. */
-export class Client extends Context.Service<Client, Effect.Success<typeof makeAutomation>>()("automation/Client") {}
-export const { within, useShared } = makePluginContext<Effect.Success<typeof makeAutomation>>();
+export class Client extends Context.Service<Client, Effect.Success<ReturnType<typeof makeAutomation>>>()(
+  "automation/Client",
+) {}
+export const { within, useShared } = makePluginContext<Effect.Success<ReturnType<typeof makeAutomation>>>();
 const useClient = () => useShared().client;
 
 const KEY = [AUTOMATION, TOPICS.automations] as const;

@@ -12,11 +12,21 @@ export const listed = (text: string): ReadonlyArray<string> => [
   ...new Set([...text.matchAll(LINE)].map(([, file = ""]) => file)),
 ];
 
-export const without = (text: string, files: ReadonlyArray<string>): string =>
-  text.replaceAll(/^ *"([^"]+)",\n/gm, (line, file: string) => (files.includes(file) ? "" : line));
+const LISTS = /(?=export const )/;
+
+/** Takes files out: the first ones out of the list of makers, and the others out of that of services. */
+export const without = (text: string, ...done: readonly [ReadonlyArray<string>, ReadonlyArray<string>]): string => {
+  const [head = "", ...lists] = text.split(LISTS);
+  return [
+    head,
+    ...lists.map((list, at) =>
+      list.replaceAll(/^ *"([^"]+)",\n/gm, (line, file: string) => (done[at]?.includes(file) === true ? "" : line)),
+    ),
+  ].join("");
+};
 
 /** Each of the two lists by itself. */
-const listsIn = (text: string) => text.split("export const ").slice(1).map(listed);
+const listsIn = (text: string) => text.split(LISTS).slice(1).map(listed);
 
 /** The lists only get shorter: one that is there has to have been there before, and be a file still. */
 export const wrongIn = (now: string, before: string, isThere: (file: string) => boolean): ReadonlyArray<string> => {

@@ -38,7 +38,7 @@ export const makeHearing = Effect.fn("makeHearing")(function* ({
 }: HearingOptions) {
   const store = yield* ChatStore;
   const person = yield* Person;
-  const { isApart } = yield* makeWaited;
+  const { isApart } = yield* makeWaited();
   const reacted = yield* makeReactions();
 
   const created = Effect.fnUntraced(function* (connection: ChatConnection, event: ChatEvent.MessageCreated) {

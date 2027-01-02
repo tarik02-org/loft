@@ -1,6 +1,6 @@
 import { asked, makeAtomically, orDieAway } from "@loft/database/Store";
 import { isOutage } from "@loft/database/statements";
-import type { ProjectId } from "@loft/domain/Project";
+import type { ProjectId, NewPlace } from "@loft/domain/Project";
 import type { ThreadId } from "@loft/domain/Thread";
 import { Person } from "@loft/plugin/server/Person";
 import { Projects } from "@loft/plugin/server/Projects";
@@ -71,7 +71,7 @@ export const makeDreaming = Effect.fn("makeDreaming")(function* () {
   const projects = yield* Projects;
   const threads = yield* Threads;
   const work = yield* Work;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   /** Says that there may be something to do earlier than was known. */
   const stirred = yield* Queue.sliding<void>(1);
   const stir = Effect.asVoid(Queue.offer(stirred, undefined));
@@ -162,64 +162,76 @@ export const makeDreaming = Effect.fn("makeDreaming")(function* () {
     return Math.max(0, Math.min(left, LOOK_AGAIN_MS));
   });
 
-  return Dreaming.of({
-    state: Effect.gen(function* () {
-      const [stored, all] = [yield* store.plan, yield* store.all];
-      const count = (state: PlaceDream["state"]) => all.filter((one) => one.state === state).length;
-      return {
-        ...stored,
-        working: count("Working"),
-        waiting: count("Waiting"),
-        problem: all.find(({ state }) => state === "Failed")?.problem ?? null,
-      };
-    }).pipe(asked, quietly),
-    changed: Effect.map(changedNow(), ({ length }) => length).pipe(asked, quietly),
-    everywhere: Effect.fn("Dreaming.everywhere")(function* (chosen) {
-      const count = yield* Effect.gen(function* () {
-        yield* store.lockPlan;
-        const places = yield* changedNow();
-        yield* store.want(places, chosen);
-        yield* store.noteLast;
-        return places.length;
-      }).pipe(atomically, quietly);
-      yield* stir;
-      return count;
-    }),
-    at: Effect.fn("Dreaming.at")(function* (place, chosen, newId) {
-      return yield* Effect.gen(function* () {
-        const threadId = yield* work.begin({
-          title: "Dream",
-          place,
-          ...chosenOf(chosen),
-          asking: { text: DREAM_PROMPT, standing: null },
-        });
-        const { projectId } = yield* threads.get(threadId);
-        const reach = yield* projects.whereabouts(projectId);
-        const withMemories = new Set((yield* memories.find({})).map(({ scope }) => scopeKey(scope)));
-        const scopes = scopesOf(reach).filter(
-          (scope) => withMemories.has(scopeKey(scope)) || (scope._tag === "Project" && scope.projectId === projectId),
-        );
-        yield* store.noteBegun(scopes, { threadId, newId });
-        return threadId;
-      }).pipe(atomically, quietly);
-    }),
-    begunBy: (newId) => quietly(asked(store.begunBy(newId))),
-    plan: Effect.fn("Dreaming.plan")(function* (plan) {
-      yield* quietly(
-        asked(store.setPlan(plan, plan === null ? null : nextNight(plan, yield* Clock.currentTimeMillis))),
-      );
-      yield* stir;
-    }),
-    work: Effect.gen(function* () {
-      yield* Effect.forkScoped(Stream.runForEach(threads.settled, () => stir));
-      yield* Effect.forkScoped(Stream.runForEach(person.asked, () => stir));
-      return yield* keepLooking({
-        round,
-        news: Queue.take(stirred),
-        broken: "Dream did not look for what is to do",
-        afterBroken: LOOK_AGAIN,
+  const stateInDreaming = Effect.gen(function* () {
+    const [stored, all] = [yield* store.plan, yield* store.all];
+    const count = (state: PlaceDream["state"]) => all.filter((one) => one.state === state).length;
+    return {
+      ...stored,
+      working: count("Working"),
+      waiting: count("Waiting"),
+      problem: all.find(({ state }) => state === "Failed")?.problem ?? null,
+    };
+  }).pipe(asked, quietly);
+
+  const changed = Effect.map(changedNow(), ({ length }) => length).pipe(asked, quietly);
+
+  const everywhere = Effect.fn("Dreaming.everywhere")(function* (chosen: DreamWork | null) {
+    const count = yield* Effect.gen(function* () {
+      yield* store.lockPlan;
+      const places = yield* changedNow();
+      yield* store.want(places, chosen);
+      yield* store.noteLast;
+      return places.length;
+    }).pipe(atomically, quietly);
+    yield* stir;
+    return count;
+  });
+
+  const at = Effect.fn("Dreaming.at")(function* (place: NewPlace, chosen: DreamWork | null, newId?: string) {
+    return yield* Effect.gen(function* () {
+      const threadId = yield* work.begin({
+        title: "Dream",
+        place,
+        ...chosenOf(chosen),
+        asking: { text: DREAM_PROMPT, standing: null },
       });
-    }).pipe(Effect.scoped),
+      const { projectId } = yield* threads.get(threadId);
+      const reach = yield* projects.whereabouts(projectId);
+      const withMemories = new Set((yield* memories.find({})).map(({ scope }) => scopeKey(scope)));
+      const scopes = scopesOf(reach).filter(
+        (scope) => withMemories.has(scopeKey(scope)) || (scope._tag === "Project" && scope.projectId === projectId),
+      );
+      yield* store.noteBegun(scopes, { threadId, newId });
+      return threadId;
+    }).pipe(atomically, quietly);
+  });
+
+  const begunBy = Effect.fn("Dreaming.begunBy")((newId: string) => quietly(asked(store.begunBy(newId))));
+
+  const planInDreaming = Effect.fn("Dreaming.plan")(function* (plan: DreamPlan | null) {
+    yield* quietly(asked(store.setPlan(plan, plan === null ? null : nextNight(plan, yield* Clock.currentTimeMillis))));
+    yield* stir;
+  });
+
+  const workInDreaming = Effect.gen(function* () {
+    yield* Effect.forkScoped(Stream.runForEach(threads.settled, () => stir));
+    yield* Effect.forkScoped(Stream.runForEach(person.asked, () => stir));
+    return yield* keepLooking({
+      round,
+      news: Queue.take(stirred),
+      broken: "Dream did not look for what is to do",
+      afterBroken: LOOK_AGAIN,
+    });
+  }).pipe(Effect.scoped);
+
+  return Dreaming.of({
+    state: stateInDreaming,
+    changed,
+    everywhere,
+    at,
+    begunBy,
+    plan: planInDreaming,
+    work: workInDreaming,
   });
 });
 

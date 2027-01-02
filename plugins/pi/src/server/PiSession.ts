@@ -39,7 +39,7 @@ export const openSession = Effect.fn("PiSession.open")(function* ({
   let isOver = false;
   const steps = yield* makeSteps();
   const binding = yield* makeModelBinding(steps, native, sink.waitToRetry);
-  const history = yield* makeInitialHistory;
+  const history = yield* makeInitialHistory();
   const translate = makeTranslation(binding.counting);
   const storage = yield* storages.open({
     sessionId: native,

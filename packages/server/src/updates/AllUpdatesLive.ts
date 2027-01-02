@@ -2,6 +2,7 @@ import { throughOutages } from "@loft/database/statements";
 import { goesWithAll, HARNESSES, LOFT_ITSELF, updatableId } from "@loft/domain/Updatable";
 import type { Updatable, UpdatableId, UpdateDoing } from "@loft/domain/Updatable";
 import { autoUpdateAt, USUAL_MODE } from "@loft/domain/Update";
+import type { UpdateMode } from "@loft/domain/Update";
 import { NotFound, Rejected } from "@loft/domain/error";
 import { UpdateFailed } from "@loft/plugin/server/Updatables";
 import type { KindOfThings, UpdatableThing } from "@loft/plugin/server/Updatables";
@@ -187,95 +188,101 @@ export const makeAllUpdates = Effect.fn("makeAllUpdates")(function* () {
     Effect.forkScoped,
   );
 
-  return AllUpdates.of({
-    add: (kind) =>
-      Effect.acquireRelease(
-        kinds.has(kind.id)
-          ? Effect.die(new Error(`There are things of the kind ${kind.id} already`))
-          : Effect.sync(() => kinds.set(kind.id, kind)),
-        () => Effect.sync(() => kinds.delete(kind.id)),
-      ),
-    now: Effect.gen(function* () {
-      const items = yield* known;
-      const withThings = [...kinds.values()].filter((kind) => items.some((one) => one.kind === kind));
-      const available = yield* Effect.forEach(withThings, (kind) =>
-        Effect.map(modeOf(kind), (mode) => ({ ...Struct.pick(kind, ["id", "title", "isByHand"]), mode })),
-      );
-      const { updates } = yield* catalog.settings;
-      const now = yield* Clock.currentTimeMillis;
-      const things = items.map((one): Updatable => {
-        const item = shown(one);
-        const at = autoUpdateAt(updates, item.id, one.thing.release);
-        if (at === null) {
-          return Object.assign(item, { isPinned: true as const });
-        }
-        const automatic =
-          one.thing.updatesItself ?? available.some(({ id, mode }) => id === item.kind && mode === "itself");
-        return automatic &&
-          at > now &&
-          item.newer !== null &&
-          item.way._tag === "Press" &&
-          item.doing === null &&
-          item.problem === null
-          ? Object.assign(item, { waitMillis: at - now })
-          : item;
-      });
-      return { kinds: available, things };
-    }),
-    check: Effect.suspend(() =>
-      Effect.forEach(
-        [...kinds.values()],
-        ({ id, check = Effect.void }) =>
-          // BOUNDARY: A plugin check that crashes must not interrupt sibling checks.
-          Effect.catchCause(check, (cause) => Effect.logWarning("Nobody could look for newer versions", { id, cause })),
-        { concurrency: "unbounded", discard: true },
-      ),
+  const add = Effect.fn("AllUpdates.add")((kind: KindOfThings) =>
+    Effect.acquireRelease(
+      kinds.has(kind.id)
+        ? Effect.die(new Error(`There are things of the kind ${kind.id} already`))
+        : Effect.sync(() => kinds.set(kind.id, kind)),
+      () => Effect.sync(() => kinds.delete(kind.id)),
     ),
-    start: Effect.fn("AllUpdates.start")(function* (id, { isNow }) {
-      const one = (yield* known).find((other) => idOf(other) === id);
-      if (one === undefined) {
-        return yield* new NotFound({ entity: "Updatable", id });
+  );
+
+  const nowInUpdates = Effect.gen(function* () {
+    const items = yield* known;
+    const withThings = [...kinds.values()].filter((kind) => items.some((one) => one.kind === kind));
+    const available = yield* Effect.forEach(withThings, (kind) =>
+      Effect.map(modeOf(kind), (mode) => ({ ...Struct.pick(kind, ["id", "title", "isByHand"]), mode })),
+    );
+    const { updates } = yield* catalog.settings;
+    const now = yield* Clock.currentTimeMillis;
+    const things = items.map((one): Updatable => {
+      const item = shown(one);
+      const at = autoUpdateAt(updates, item.id, one.thing.release);
+      if (at === null) {
+        return Object.assign(item, { isPinned: true as const });
       }
-      if (one.thing.newer === undefined || typeof one.thing.update !== "function") {
-        return yield* new Rejected({
-          reason: { _tag: "Invalid" },
-          detail: `There is nothing to update of ${one.thing.name}`,
-        });
-      }
-      yield* begin(one, isNow);
-      return undefined;
-    }),
-    startAll: Effect.gen(function* () {
-      const { updates } = yield* catalog.settings;
-      const all = (yield* known).filter(
-        (one) => goesWithAll(shown(one)) && updates?.exceptions?.[idOf(one)] !== "manual",
-      );
-      const [itself, others] = [
-        all.filter(({ kind }) => kind.id === LOFT_ITSELF),
-        all.filter(({ kind }) => kind.id !== LOFT_ITSELF),
-      ];
-      yield* Effect.forEach(others, (one) => begin(one, false), { discard: true });
-      /** One that waits for agents may take days, and does not hold up the others. */
-      const goesOn = Effect.sync(() => [...doing.values()].some(({ state }) => state._tag === "Going"));
-      yield* goesOn.pipe(
-        Effect.delay("1 second"),
-        Effect.repeat({ while: (goes) => goes }),
-        Effect.andThen(Effect.forEach(itself, (one) => begin(one, false), { discard: true })),
-        Effect.forkIn(own),
-      );
-    }),
-    say: Effect.fn("AllUpdates.say")(function* (id, mode) {
-      const kind = kinds.get(id);
-      if (kind === undefined) {
-        return yield* new NotFound({ entity: "UpdatableKind", id });
-      }
-      if (kind.mode !== undefined) {
-        return yield* kind.mode.say(mode);
-      }
-      const { kinds: before } = (yield* catalog.settings).updates ?? {};
-      return yield* catalog.changeSettings({ updates: { kinds: { ...before, [id]: mode } } });
-    }),
+      const automatic =
+        one.thing.updatesItself ?? available.some(({ id, mode }) => id === item.kind && mode === "itself");
+      return automatic &&
+        at > now &&
+        item.newer !== null &&
+        item.way._tag === "Press" &&
+        item.doing === null &&
+        item.problem === null
+        ? Object.assign(item, { waitMillis: at - now })
+        : item;
+    });
+    return { kinds: available, things };
   });
+
+  const checkInUpdates = Effect.suspend(() =>
+    Effect.forEach(
+      [...kinds.values()],
+      ({ id, check = Effect.void }) =>
+        // BOUNDARY: A plugin check that crashes must not interrupt sibling checks.
+        Effect.catchCause(check, (cause) => Effect.logWarning("Nobody could look for newer versions", { id, cause })),
+      { concurrency: "unbounded", discard: true },
+    ),
+  );
+
+  const start: AllUpdates["Service"]["start"] = Effect.fn("AllUpdates.start")(function* (id, { isNow }) {
+    const one = (yield* known).find((other) => idOf(other) === id);
+    if (one === undefined) {
+      return yield* new NotFound({ entity: "Updatable", id });
+    }
+    if (one.thing.newer === undefined || typeof one.thing.update !== "function") {
+      return yield* new Rejected({
+        reason: { _tag: "Invalid" },
+        detail: `There is nothing to update of ${one.thing.name}`,
+      });
+    }
+    yield* begin(one, isNow);
+    return undefined;
+  });
+
+  const startAll = Effect.gen(function* () {
+    const { updates } = yield* catalog.settings;
+    const all = (yield* known).filter(
+      (one) => goesWithAll(shown(one)) && updates?.exceptions?.[idOf(one)] !== "manual",
+    );
+    const [itself, others] = [
+      all.filter(({ kind }) => kind.id === LOFT_ITSELF),
+      all.filter(({ kind }) => kind.id !== LOFT_ITSELF),
+    ];
+    yield* Effect.forEach(others, (one) => begin(one, false), { discard: true });
+    /** One that waits for agents may take days, and does not hold up the others. */
+    const goesOn = Effect.sync(() => [...doing.values()].some(({ state }) => state._tag === "Going"));
+    yield* goesOn.pipe(
+      Effect.delay("1 second"),
+      Effect.repeat({ while: (goes) => goes }),
+      Effect.andThen(Effect.forEach(itself, (one) => begin(one, false), { discard: true })),
+      Effect.forkIn(own),
+    );
+  });
+
+  const say = Effect.fn("AllUpdates.say")(function* (id: string, mode: UpdateMode) {
+    const kind = kinds.get(id);
+    if (kind === undefined) {
+      return yield* new NotFound({ entity: "UpdatableKind", id });
+    }
+    if (kind.mode !== undefined) {
+      return yield* kind.mode.say(mode);
+    }
+    const { kinds: before } = (yield* catalog.settings).updates ?? {};
+    return yield* catalog.changeSettings({ updates: { kinds: { ...before, [id]: mode } } });
+  });
+
+  return AllUpdates.of({ add, now: nowInUpdates, check: checkInUpdates, start, startAll, say });
 });
 
 export const AllUpdatesLive = Layer.effect(AllUpdates, makeAllUpdates());

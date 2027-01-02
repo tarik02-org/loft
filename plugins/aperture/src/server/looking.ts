@@ -9,7 +9,7 @@ import type { SessionRoutes } from "./session.ts";
 import { TabStore } from "./TabStore.ts";
 
 /** Looks at the tabs of browsers, and writes down which are there, which were closed, and closes those nobody wants. */
-export const makeLooking = Effect.gen(function* () {
+export const makeLooking = Effect.fn("makeLooking")(function* () {
   const store = yield* TabStore;
   const http = yield* HttpClient.HttpClient;
   const withHttp = Effect.provideService(HttpClient.HttpClient, http);
@@ -61,4 +61,4 @@ export const makeLooking = Effect.gen(function* () {
 
   return { look, closeIn };
 });
-export type Looking = Effect.Success<typeof makeLooking>;
+export type Looking = Effect.Success<ReturnType<typeof makeLooking>>;

@@ -29,7 +29,7 @@ const goesBy = (account: AccountHere, name: string): boolean => {
 };
 
 /** Finds the accounts that an agent can do something with, or those of them that it named. */
-export const makeUsable = Effect.gen(function* () {
+export const makeUsable = Effect.fn("makeUsable")(function* () {
   const accounts = yield* Accounts;
   const forges = yield* Forges;
 

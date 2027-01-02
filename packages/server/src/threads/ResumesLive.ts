@@ -2,6 +2,7 @@ import { makeDueRows } from "@loft/database/dueRows";
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
 import * as Thread from "@loft/domain/Thread";
+import type { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { flow } from "effect/Function";
@@ -27,7 +28,7 @@ export const makeResumes = Effect.fn("makeResumes")(function* () {
   const threads = yield* Threads;
   const history = yield* History;
   const projects = yield* Projects;
-  const transaction = flow(yield* makeAtomically, orDieAway);
+  const transaction = flow(yield* makeAtomically(), orDieAway);
 
   /** The limit that the last run ended at. */
   const limitOf = Effect.fnUntraced(function* (id: Thread.ThreadId) {
@@ -68,40 +69,43 @@ export const makeResumes = Effect.fn("makeResumes")(function* () {
     broken: { message: "Going on after a limit broke", fieldsOf: (id) => ({ threadId: id }) },
   });
 
-  return Resumes.of({
-    cancel: (id) => ask(store.cancelResume(id)),
-    set: Effect.fn("Resumes.set")(
-      function* (id) {
-        yield* ask(store.takePositions(id, 0));
-        const { parent, state } = yield* threads.meta(id);
-        if (parent !== null) {
-          return yield* new Rejected({
-            reason: { _tag: "Invalid" },
-            detail: "This subagent has already given its answer. Continue with the agent that started it.",
-          });
-        }
-        const limit = state === "failed" ? yield* limitOf(id) : undefined;
-        if (limit === undefined) {
-          return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The last run didn't stop at a limit." });
-        }
-        if (limit.resetsAt <= (yield* Clock.currentTimeMillis)) {
-          return yield* new Rejected({
-            reason: { _tag: "Invalid" },
-            detail: "The limit is reset already. Resume it now.",
-          });
-        }
-        yield* ask(store.setResume(id, limit.resetsAt + AFTER_RESET_MS));
-        return undefined;
-      },
-      transaction,
-      Effect.tap(stir),
-    ),
-    due: Effect.map(
-      look(() => Effect.void),
-      ({ done, next = null }): Resumed => ({ ids: done, next }),
-    ).pipe(Effect.withSpan("Resumes.due")),
-    work,
+  const cancel = Effect.fnUntraced(function* (id: ThreadId) {
+    return yield* ask(store.cancelResume(id));
   });
+
+  const set = Effect.fn("Resumes.set")(
+    function* (id: ThreadId) {
+      yield* ask(store.takePositions(id, 0));
+      const { parent, state } = yield* threads.meta(id);
+      if (parent !== null) {
+        return yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: "This subagent has already given its answer. Continue with the agent that started it.",
+        });
+      }
+      const limit = state === "failed" ? yield* limitOf(id) : undefined;
+      if (limit === undefined) {
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The last run didn't stop at a limit." });
+      }
+      if (limit.resetsAt <= (yield* Clock.currentTimeMillis)) {
+        return yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: "The limit is reset already. Resume it now.",
+        });
+      }
+      yield* ask(store.setResume(id, limit.resetsAt + AFTER_RESET_MS));
+      return undefined;
+    },
+    transaction,
+    Effect.tap(stir),
+  );
+
+  const due = Effect.map(
+    look(() => Effect.void),
+    ({ done, next = null }): Resumed => ({ ids: done, next }),
+  ).pipe(Effect.withSpan("Resumes.due"));
+
+  return Resumes.of({ cancel, set, due, work });
 });
 
 export const ResumesLive = Layer.effect(Resumes, makeResumes()).pipe(Layer.provide(ThreadStoreLive));

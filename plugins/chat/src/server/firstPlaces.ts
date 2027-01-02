@@ -55,7 +55,7 @@ export const makeFirstPlaces = Effect.fn("makeFirstPlaces")(function* ({ connect
   const store = yield* ChatStore;
   const projects = yield* Projects;
   const threads = yield* Threads;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { endOf } = yield* makeBringing();
 
   /** A project with those that it is inside of, and the zone that it is in. */

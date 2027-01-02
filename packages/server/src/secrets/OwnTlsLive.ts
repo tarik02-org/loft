@@ -41,13 +41,15 @@ const FOLLOWED = 6;
 const makeOwnTls = Effect.fn("makeOwnTls")(function* () {
   const { home } = yield* Site;
   if (home.startsWith("https:")) {
-    return OwnTls.of({
-      now: Effect.undefined,
-      each: Stream.make(undefined),
-      changedFrom: () => Effect.never,
-      offered: Effect.undefined,
-      newKey: Effect.void,
+    const nowInTls = Effect.undefined;
+    const each = Stream.make(undefined);
+    const changedFrom = Effect.fnUntraced(function* () {
+      return yield* Effect.never;
     });
+    const offered = Effect.undefined;
+    const newKey = Effect.void;
+
+    return OwnTls.of({ now: nowInTls, each, changedFrom, offered, newKey });
   }
   const sql = yield* SqlClient.SqlClient;
   const secrets = yield* Secrets;
@@ -133,17 +135,22 @@ const makeOwnTls = Effect.fn("makeOwnTls")(function* () {
     return found !== undefined && (yield* pinOf(found)) === (yield* SubscriptionRef.get(current)).pin;
   });
   const isKnownReached = yield* Effect.cachedWithTTL(isReached, Duration.minutes(1));
-  return OwnTls.of({
-    now: SubscriptionRef.get(current),
-    each: SubscriptionRef.changes(current),
-    changedFrom: (pin) => otherThan(SubscriptionRef.changes(current), pin),
-    offered: isThisComputer(new URL(home).hostname)
-      ? Effect.undefined
-      : Effect.gen(function* () {
-          return (yield* isKnownReached) ? (yield* SubscriptionRef.get(current)).pin : undefined;
-        }),
-    newKey: Effect.flatMap(read, follow),
+
+  const nowInTls = SubscriptionRef.get(current);
+  const each = SubscriptionRef.changes(current);
+  const changedFrom = Effect.fnUntraced(function* (pin: string | undefined) {
+    return yield* otherThan(SubscriptionRef.changes(current), pin);
   });
+
+  const offered = isThisComputer(new URL(home).hostname)
+    ? Effect.undefined
+    : Effect.gen(function* () {
+        return (yield* isKnownReached) ? (yield* SubscriptionRef.get(current)).pin : undefined;
+      });
+
+  const newKey = Effect.flatMap(read, follow);
+
+  return OwnTls.of({ now: nowInTls, each, changedFrom, offered, newKey });
 });
 
 export const OwnTlsLive = Layer.effect(OwnTls, makeOwnTls());

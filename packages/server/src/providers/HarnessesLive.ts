@@ -2,8 +2,9 @@ import { asked, makeAtomically, orDieAway } from "@loft/database/Store";
 import { passingOver, throughOutages } from "@loft/database/statements";
 import type { EngineId } from "@loft/domain/Engine";
 import type { Environment } from "@loft/domain/Environment";
-import type { Harness, HarnessKindId, HarnessRepository, HarnessState } from "@loft/domain/Harness";
+import type { Harness, HarnessKindId, HarnessRepository, HarnessState, SaveHarness } from "@loft/domain/Harness";
 import { partsOf } from "@loft/domain/Model";
+import type { ModelId } from "@loft/domain/Model";
 import { NotFound, Rejected } from "@loft/domain/error";
 import { PROVIDERS } from "@loft/domain/TurnedOff";
 import { HARNESSES } from "@loft/domain/Updatable";
@@ -64,7 +65,7 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
   const { tell } = yield* Changes;
   const turnedOff = yield* TurnedOff;
   const repositories = yield* RepositoryPrograms;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const running = new Map<HarnessKindId, { readonly program: HarnessProgram; readonly engine: EngineId }>();
 
   const described = ({ chosen: _chosen, ...one }: StoredHarness): Harness => ({
@@ -117,8 +118,9 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
       ),
       { onlyIfMissing: true },
     );
-  const lookNow = (name: string) =>
-    Effect.tap(look(name), ({ state }) => (state?._tag === "Getting" ? follow(name) : Effect.void));
+  const lookNow = Effect.fnUntraced(function* (name: string) {
+    return yield* Effect.tap(look(name), ({ state }) => (state?._tag === "Getting" ? follow(name) : Effect.void));
+  });
 
   const isOn = ({ name }: StoredHarness) =>
     Effect.map(turnedOff.has({ page: PROVIDERS, row: name }), (isOff) => !isOff);
@@ -188,150 +190,179 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     Effect.forkScoped,
   );
 
-  return Harnesses.of({
-    updates: newerOnes.all,
-    check: newerOnes.check,
-    list: orDieAway(Effect.map(asked(store.list), (all) => all.map(described))),
-    shell: Effect.fn("Harnesses.shell")(function* (name) {
-      const one = yield* find(name);
-      const kind = running.get(one.kind)?.program;
-      if (one.environmentId === null || kind === undefined) {
-        return yield* new NotFound({ entity: "Provider", id: name });
-      }
-      return {
-        environmentId: one.environmentId,
-        ...kind.shell({ folder: one.folder, ...programOf(repositories, kind, one, (yield* catalog.settings).updates) }),
-      };
-    }, orDieAway),
-    kinds: Effect.sync(() =>
-      [...running.values()].map(({ program }) => Struct.pick(program, ["id", "name", "version", "home", "mark"])),
-    ),
-    save: Effect.fn("Harnesses.save")(function* ({ name, kind, environmentId, folder: said, program, repository }) {
-      if (!running.has(kind)) {
-        return yield* new Rejected({
-          reason: { _tag: "Invalid" },
-          detail: "The plugin for this harness is turned off",
-        });
-      }
-      const problem = whyNoHost(yield* catalog.environment(environmentId));
-      if (problem !== undefined) {
-        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
-      }
-      const isOther = (one: { readonly name: string }) => one.name === name;
-      const taken = new Rejected({ reason: { _tag: "NameTaken" }, detail: `A provider called ${name} already exists` });
-      // One of a variable is in no table.
-      if ((yield* providers.list).some(isOther)) {
-        return yield* taken;
-      }
-      const folder = said ?? `~/.local/share/loft/harness/${name}`;
-      const before = (yield* asked(store.list)).find((one) => one.name === name);
-      const isSame =
-        before !== undefined &&
-        before.environmentId === environmentId &&
-        before.folder === folder &&
-        before.repository?.address === repository?.address &&
-        before.repository?.file === repository?.file;
-      // The person says no version: it is the newest that there is now.
-      const chosen = repository === null || isSame ? null : yield* newestOf(repository);
-      yield* atomically(
-        Effect.gen(function* () {
-          if ((yield* providerStore.locked).some(isOther)) {
-            return yield* taken;
-          }
-          yield* store.save({
-            name,
-            kind,
-            environmentId,
-            folder,
-            program: repository === null ? program : null,
-            repository,
-            chosen,
-          });
-          return undefined;
-        }),
-      );
-      return yield* lookNow(name);
-    }, orDieAway),
-    look: lookNow,
-    remove: Effect.fn("Harnesses.remove")((name) => orDieAway(asked(store.remove(name)))),
-    marks: Effect.gen(function* () {
-      const [own, zones, limits] = yield* Effect.all(
-        [asked(providerStore.marks), asked(providerStore.zones), asked(providerStore.turnLimits)],
-        { concurrency: 3 },
-      );
-      return (yield* asked(store.list)).map(({ name, kind }) => {
-        return {
-          name,
-          usual: running.get(kind)?.program.mark ?? null,
-          own: own.get(name) ?? null,
-          zones: zones.get(name) ?? ALL_ZONES,
-          turnLimits: limits.get(name) ?? NO_TURN_LIMITS,
-        };
+  const updatesInHarnesses = newerOnes.all;
+  const check = newerOnes.check;
+  const list = orDieAway(Effect.map(asked(store.list), (all) => all.map(described)));
+
+  const shell = Effect.fn("Harnesses.shell")(function* (name: string) {
+    const one = yield* find(name);
+    const kind = running.get(one.kind)?.program;
+    if (one.environmentId === null || kind === undefined) {
+      return yield* new NotFound({ entity: "Provider", id: name });
+    }
+    return {
+      environmentId: one.environmentId,
+      ...kind.shell({ folder: one.folder, ...programOf(repositories, kind, one, (yield* catalog.settings).updates) }),
+    };
+  }, orDieAway);
+
+  const kinds = Effect.sync(() =>
+    [...running.values()].map(({ program }) => Struct.pick(program, ["id", "name", "version", "home", "mark"])),
+  );
+
+  const save = Effect.fn("Harnesses.save")(function* ({
+    name,
+    kind,
+    environmentId,
+    folder: said,
+    program,
+    repository,
+  }: SaveHarness) {
+    if (!running.has(kind)) {
+      return yield* new Rejected({
+        reason: { _tag: "Invalid" },
+        detail: "The plugin for this harness is turned off",
       });
-    }).pipe(orDieAway),
-    offered: Effect.gen(function* () {
-      return yield* Effect.forEach(
-        yield* known,
-        Effect.fnUntraced(function* ({ one, engine }) {
-          const models = yield* Effect.forEach(
-            one.models,
-            Effect.fnUntraced(function* ({ id, name, made, efforts, fast }) {
-              const found = yield* providers.knownOf(made ?? id);
-              const model: SignedInModel = {
-                id,
-                // Only the program can say which model it is: one that is called alike may be another.
-                ...(made === undefined || found.made === null
-                  ? { name }
-                  : { name: found.name ?? name, made: found.made }),
-                ...found.facts,
-                efforts,
-                ...(fast ? { speeds: ["normal", "fast"] } : {}),
-                // It is paid for by the person's plan.
-                price: null,
-              };
-              return model;
-            }),
-          );
-          return { provider: one.name, engine, models };
-        }),
-      );
-    }).pipe(orDieAway),
-    behind: Effect.fn("Harnesses.behind")(function* (model) {
-      const { provider } = partsOf(model);
-      return (yield* asked(store.has(provider))) ? provider : null;
-    }, orDieAway),
-    there: Effect.gen(function* () {
-      const environments = yield* catalog.environments;
-      const { updates } = yield* catalog.settings;
-      return (yield* known).map(({ one, program }) =>
-        Object.assign(programOf(repositories, program, one, updates), {
-          ...Struct.pick(one, ["name", "kind", "folder", "models"]),
-          environment: environments.find(({ id }) => id === one.environmentId) ?? null,
-        }),
-      );
-    }).pipe(orDieAway),
-    know: (program, engine) => {
-      const changed = Effect.andThen(tell("providers"), tell("models"));
-      return Effect.acquireRelease(
+    }
+    const problem = whyNoHost(yield* catalog.environment(environmentId));
+    if (problem !== undefined) {
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
+    }
+    const isOther = (one: { readonly name: string }) => one.name === name;
+    const taken = new Rejected({ reason: { _tag: "NameTaken" }, detail: `A provider called ${name} already exists` });
+    // One of a variable is in no table.
+    if ((yield* providers.list).some(isOther)) {
+      return yield* taken;
+    }
+    const folder = said ?? `~/.local/share/loft/harness/${name}`;
+    const before = (yield* asked(store.list)).find((one) => one.name === name);
+    const isSame =
+      before !== undefined &&
+      before.environmentId === environmentId &&
+      before.folder === folder &&
+      before.repository?.address === repository?.address &&
+      before.repository?.file === repository?.file;
+    // The person says no version: it is the newest that there is now.
+    const chosen = repository === null || isSame ? null : yield* newestOf(repository);
+    yield* atomically(
+      Effect.gen(function* () {
+        if ((yield* providerStore.locked).some(isOther)) {
+          return yield* taken;
+        }
+        yield* store.save({
+          name,
+          kind,
+          environmentId,
+          folder,
+          program: repository === null ? program : null,
+          repository,
+          chosen,
+        });
+        return undefined;
+      }),
+    );
+    return yield* lookNow(name);
+  }, orDieAway);
+
+  const remove = Effect.fn("Harnesses.remove")((name: string) => orDieAway(asked(store.remove(name))));
+
+  const marks = Effect.gen(function* () {
+    const [own, zones, limits] = yield* Effect.all(
+      [asked(providerStore.marks), asked(providerStore.zones), asked(providerStore.turnLimits)],
+      { concurrency: 3 },
+    );
+    return (yield* asked(store.list)).map(({ name, kind }) => {
+      return {
+        name,
+        usual: running.get(kind)?.program.mark ?? null,
+        own: own.get(name) ?? null,
+        zones: zones.get(name) ?? ALL_ZONES,
+        turnLimits: limits.get(name) ?? NO_TURN_LIMITS,
+      };
+    });
+  }).pipe(orDieAway);
+
+  const offered = Effect.gen(function* () {
+    return yield* Effect.forEach(
+      yield* known,
+      Effect.fnUntraced(function* ({ one, engine }) {
+        const models = yield* Effect.forEach(
+          one.models,
+          Effect.fnUntraced(function* ({ id, name, made, efforts, fast }) {
+            const found = yield* providers.knownOf(made ?? id);
+            const model: SignedInModel = {
+              id,
+              // Only the program can say which model it is: one that is called alike may be another.
+              ...(made === undefined || found.made === null
+                ? { name }
+                : { name: found.name ?? name, made: found.made }),
+              ...found.facts,
+              efforts,
+              ...(fast ? { speeds: ["normal", "fast"] } : {}),
+              // It is paid for by the person's plan.
+              price: null,
+            };
+            return model;
+          }),
+        );
+        return { provider: one.name, engine, models };
+      }),
+    );
+  }).pipe(orDieAway);
+
+  const behind = Effect.fn("Harnesses.behind")(function* (model: ModelId) {
+    const { provider } = partsOf(model);
+    return (yield* asked(store.has(provider))) ? provider : null;
+  }, orDieAway);
+
+  const there = Effect.gen(function* () {
+    const environments = yield* catalog.environments;
+    const { updates } = yield* catalog.settings;
+    return (yield* known).map(({ one, program }) =>
+      Object.assign(programOf(repositories, program, one, updates), {
+        ...Struct.pick(one, ["name", "kind", "folder", "models"]),
+        environment: environments.find(({ id }) => id === one.environmentId) ?? null,
+      }),
+    );
+  }).pipe(orDieAway);
+
+  const know = Effect.fn("Harnesses.know")(function* (program: HarnessProgram, engine: EngineId) {
+    const changed = Effect.andThen(tell("providers"), tell("models"));
+    yield* Effect.acquireRelease(
+      Effect.suspend(() => {
+        if (running.has(program.id)) {
+          return Effect.die(new Error(`There is a program ${program.id} already`));
+        }
+        running.set(program.id, { program, engine });
+        return changed;
+      }),
+      () =>
         Effect.suspend(() => {
-          if (running.has(program.id)) {
-            return Effect.die(new Error(`There is a program ${program.id} already`));
-          }
-          running.set(program.id, { program, engine });
+          running.delete(program.id);
           return changed;
         }),
-        () =>
-          Effect.suspend(() => {
-            running.delete(program.id);
-            return changed;
-          }),
-      ).pipe(
-        // After an update of Loft, so that no agent has to wait for the program that came with it. One that was off
-        // meanwhile gets it once it is on.
-        Effect.andThen(Effect.forkScoped(Stream.runForEach(turnedOff.changes, () => lookAtOld(program)))),
-        Effect.asVoid,
-      );
-    },
+    ).pipe(
+      // After an update of Loft, so that no agent has to wait for the program that came with it. One that was off
+      // meanwhile gets it once it is on.
+      Effect.andThen(Effect.forkScoped(Stream.runForEach(turnedOff.changes, () => lookAtOld(program)))),
+      Effect.asVoid,
+    );
+  });
+
+  return Harnesses.of({
+    updates: updatesInHarnesses,
+    check,
+    list,
+    shell,
+    kinds,
+    save,
+    look: lookNow,
+    remove,
+    marks,
+    offered,
+    behind,
+    there,
+    know,
   });
 });
 

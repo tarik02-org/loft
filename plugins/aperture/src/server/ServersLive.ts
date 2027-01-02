@@ -6,6 +6,7 @@ import { WELL, signInAgain } from "@loft/domain/ConnectionStatus";
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { ThreadId } from "@loft/domain/Thread";
 import { isOffText } from "@loft/domain/TurnedOff";
+import type { ProjectId } from "@loft/domain/Project";
 import { Self } from "@loft/plugin/Self";
 import { Equipment, instanceName } from "@loft/plugin/server/Equipment";
 import { Keychain } from "@loft/plugin/server/Keychain";
@@ -18,7 +19,7 @@ import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
 
 import { ApertureProblem, ServerId } from "../Browser.ts";
-import type { Server } from "../Browser.ts";
+import type { Server, AddServer } from "../Browser.ts";
 import { PLUGIN } from "../mention.ts";
 import { Servers } from "./Servers.ts";
 import { ServerStore } from "./ServerStore.ts";
@@ -29,7 +30,7 @@ import { refusedAt } from "./sleeping.ts";
 
 export const makeServers = Effect.fn("makeServers")(function* () {
   const store = yield* ServerStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const http = yield* HttpClient.HttpClient;
   const credentials = yield* Keychain;
   const equipment = yield* Equipment;
@@ -102,84 +103,88 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     );
   });
 
-  return Servers.of({
-    list,
-    usableIn: Effect.fn("Servers.usableIn")(function* (projectId) {
-      const all = yield* list;
-      return (yield* equipment.within(projectId)).flatMap(({ row }) => all.filter(({ id }) => id === row));
-    }),
-    hereIn: Effect.fn("Servers.hereIn")(function* (projectId, threadId) {
-      const all = yield* list;
-      return (yield* equipment.here(projectId, threadId)).flatMap(({ row }) => all.filter(({ id }) => id === row));
-    }),
-    rename: Effect.fn("Servers.rename")(function* (id, name) {
-      yield* asked(store.rename(id, name));
-    }),
-    add: Effect.fn("Servers.add")(function* ({ credential, place, ...given }) {
-      const address = addressOf(given.address) ?? given.address;
-      const at = { address, token: yield* signIn(credential) };
-      const { name, scopes } = yield* callAt(at, Accounts.current({}));
-      if (!covers(scopes, "sessions:write")) {
-        return yield* new ApertureProblem({
-          reason: { _tag: "Forbidden" },
-          detail: "The token may not make sessions. Make one with the scope sessions:write.",
-        });
-      }
-      const places = place === null ? [] : yield* callAt(at, Workspaces.list.all({}));
-      const placeId = places.find((one) => one.name === place || one.id === place)?.id ?? null;
-      if (place !== null && placeId === null) {
-        return yield* new ApertureProblem({
-          reason: { _tag: "Missing" },
-          detail: `${name} is in no workspace "${place}" at ${address}. Admit the account there first.`,
-        });
-      }
-      const taken = (yield* list).map((server) => server.name);
-      const row = yield* asked(
-        store.add({ name: instanceName(name, taken), address, credential, account: name, place, placeId }),
-      );
-      return { ...row, address, credential, account: name, place };
-    }),
-    remove: Effect.fn("Servers.remove")(function* (id) {
-      // Together, or another one could have the name in between, and what is said of it would be forgotten.
-      yield* store.remove(id).pipe(
-        Effect.flatMap((name) => (name === undefined ? Effect.void : equipment.forget({ kind: PLUGIN, name }))),
-        atomically,
-        asked,
-      );
-      yield* turnedOff.forget(id);
-    }),
-    open,
-    ask,
-    statuses: Effect.map(list, (all) =>
-      all.map(({ id }) => {
-        const problem = refusing.get(id);
-        return {
-          key: id,
-          status: {
-            state: problem === undefined ? WELL : signInAgain(problem),
-            facts: liveness.factsOf(id, { up: ["Server", "Answers"], heard: "Last answer" }),
-          },
-        };
-      }),
-    ),
-    refusedSleep: Effect.fn("Servers.refusedSleep")(function* (seconds) {
-      const said = yield* Effect.forEach(
-        yield* list,
-        ({ id }) =>
-          open(id).pipe(
-            Effect.flatMap((server) => refusedAt(server, seconds)),
-            Effect.provideService(HttpClient.HttpClient, http),
-            // That it does not answer is said of the Aperture itself.
-            Effect.orElseSucceed(() => undefined),
-          ),
-        { concurrency: 4 },
-      );
-      return said.filter((why) => why !== undefined);
-    }),
-    look: Effect.fn("Servers.look")((id) =>
-      liveness.isKnown(id) ? Effect.void : Effect.ignore(ask(id, () => Accounts.current({}))),
-    ),
+  const usableIn = Effect.fn("Servers.usableIn")(function* (projectId: ProjectId) {
+    const all = yield* list;
+    return (yield* equipment.within(projectId)).flatMap(({ row }) => all.filter(({ id }) => id === row));
   });
+
+  const hereIn = Effect.fn("Servers.hereIn")(function* (projectId: ProjectId, threadId?: ThreadId) {
+    const all = yield* list;
+    return (yield* equipment.here(projectId, threadId)).flatMap(({ row }) => all.filter(({ id }) => id === row));
+  });
+
+  const rename = Effect.fn("Servers.rename")(function* (id: ServerId, name: string) {
+    yield* asked(store.rename(id, name));
+  });
+
+  const add = Effect.fn("Servers.add")(function* ({ credential, place, ...given }: AddServer) {
+    const address = addressOf(given.address) ?? given.address;
+    const at = { address, token: yield* signIn(credential) };
+    const { name, scopes } = yield* callAt(at, Accounts.current({}));
+    if (!covers(scopes, "sessions:write")) {
+      return yield* new ApertureProblem({
+        reason: { _tag: "Forbidden" },
+        detail: "The token may not make sessions. Make one with the scope sessions:write.",
+      });
+    }
+    const places = place === null ? [] : yield* callAt(at, Workspaces.list.all({}));
+    const placeId = places.find((one) => one.name === place || one.id === place)?.id ?? null;
+    if (place !== null && placeId === null) {
+      return yield* new ApertureProblem({
+        reason: { _tag: "Missing" },
+        detail: `${name} is in no workspace "${place}" at ${address}. Admit the account there first.`,
+      });
+    }
+    const taken = (yield* list).map((server) => server.name);
+    const row = yield* asked(
+      store.add({ name: instanceName(name, taken), address, credential, account: name, place, placeId }),
+    );
+    return { ...row, address, credential, account: name, place };
+  });
+
+  const remove = Effect.fn("Servers.remove")(function* (id: ServerId) {
+    // Together, or another one could have the name in between, and what is said of it would be forgotten.
+    yield* store.remove(id).pipe(
+      Effect.flatMap((name) => (name === undefined ? Effect.void : equipment.forget({ kind: PLUGIN, name }))),
+      atomically,
+      asked,
+    );
+    yield* turnedOff.forget(id);
+  });
+
+  const statuses = Effect.map(list, (all) =>
+    all.map(({ id }) => {
+      const problem = refusing.get(id);
+      return {
+        key: id,
+        status: {
+          state: problem === undefined ? WELL : signInAgain(problem),
+          facts: liveness.factsOf(id, { up: ["Server", "Answers"], heard: "Last answer" }),
+        },
+      };
+    }),
+  );
+
+  const refusedSleep = Effect.fn("Servers.refusedSleep")(function* (seconds: number | null) {
+    const said = yield* Effect.forEach(
+      yield* list,
+      ({ id }) =>
+        open(id).pipe(
+          Effect.flatMap((server) => refusedAt(server, seconds)),
+          Effect.provideService(HttpClient.HttpClient, http),
+          // That it does not answer is said of the Aperture itself.
+          Effect.orElseSucceed(() => undefined),
+        ),
+      { concurrency: 4 },
+    );
+    return said.filter((why) => why !== undefined);
+  });
+
+  const look = Effect.fn("Servers.look")((id: ServerId) =>
+    liveness.isKnown(id) ? Effect.void : Effect.ignore(ask(id, () => Accounts.current({}))),
+  );
+
+  return Servers.of({ list, usableIn, hereIn, rename, add, remove, open, ask, statuses, refusedSleep, look });
 });
 
 export const ServersLive = Layer.effect(Servers, makeServers());

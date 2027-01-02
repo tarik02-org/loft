@@ -24,14 +24,16 @@ export const makePrograms = Effect.fn("makePrograms")(function* (most: number) {
   let taken = 0;
   let waiting = 0;
 
-  const makeRoom = Effect.suspend(() => {
-    const [oldest] = resting.keys();
-    if (oldest === undefined) {
-      return Effect.void;
-    }
-    resting.delete(oldest);
-    return oldest;
-  });
+  const makeRoom = Effect.fn("makeRoom")(() =>
+    Effect.suspend(() => {
+      const [oldest] = resting.keys();
+      if (oldest === undefined) {
+        return Effect.void;
+      }
+      resting.delete(oldest);
+      return oldest;
+    }),
+  );
 
   yield* Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
@@ -45,7 +47,7 @@ export const makePrograms = Effect.fn("makePrograms")(function* (most: number) {
   const programs: Programs = {
     enter: Effect.gen(function* () {
       if (taken + waiting >= most) {
-        yield* makeRoom;
+        yield* makeRoom();
       }
       waiting += 1;
       yield* Effect.ensuring(
@@ -63,7 +65,7 @@ export const makePrograms = Effect.fn("makePrograms")(function* (most: number) {
     }),
     rests: Effect.fnUntraced(function* (end) {
       resting.set(end, yield* Clock.currentTimeMillis);
-      yield* waiting > 0 ? makeRoom : Effect.void;
+      yield* waiting > 0 ? makeRoom() : Effect.void;
     }),
     works: (end) => {
       resting.delete(end);

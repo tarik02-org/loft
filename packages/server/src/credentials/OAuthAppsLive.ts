@@ -2,6 +2,7 @@ import { atomically, query } from "@loft/database/statements";
 import { now } from "@loft/database/time";
 import { rows, uuid } from "@loft/database/Store";
 import { OAuthApp } from "@loft/domain/Connection";
+import type { ChangeOAuthApp, OAuthAppId } from "@loft/domain/Connection";
 import { NotFound, Rejected } from "@loft/domain/error";
 import * as PercentCode from "@loft/utils/PercentCode";
 import * as Effect from "effect/Effect";
@@ -52,55 +53,62 @@ export const makeOAuthApps = Effect.fn("makeOAuthApps")(function* () {
   const knownAs = (known: KnownAs) =>
     opened(sql`service = ${known.service} AND address = ${known.address} AND client_id = ${known.clientId}`);
 
-  return OAuthApps.of({
-    list: sql`
-      SELECT id::text, name, service, address, client_id AS "clientId", sealed IS NOT NULL AS "hasSecret", callback
-      FROM oauth_apps ORDER BY service, address, created_at, id
-    `.pipe(asApps, query),
-    get: (one) => opened(sql`id = ${uuid(one)}`),
-    knownAs: Effect.fn("OAuthApps.knownAs")(knownAs),
-    create: Effect.fn("OAuthApps.create")(
-      function* ({ name, secret, callback: comesTo = null, ...known }, newId) {
-        const sealed = secret === null ? null : yield* secrets.seal(secret, appPlace(known));
-        const [made] = yield* sql`
-          INSERT INTO oauth_apps (id, name, service, address, client_id, sealed, callback, created_at) VALUES (
-            ${newId ?? sql`DEFAULT`}, ${name}, ${known.service}, ${known.address}, ${known.clientId}, ${sealed},
-            ${comesTo}, ${yield* now}
-          )
-          ON CONFLICT (service, address, client_id) DO NOTHING RETURNING id::text
-        `.pipe(asIds, query);
-        if (made === undefined) {
-          return yield* new Rejected({
-            reason: { _tag: "NameTaken" },
-            detail: `An OAuth app with this client ID at ${new URL(known.address).host} already exists`,
-          });
-        }
-        return made.id;
-      },
-      atomically,
-      provideSql,
-    ),
-    change: Effect.fn("OAuthApps.change")(
-      function* ({ id: of, name, secret, callback: comesTo }) {
-        const [app] = yield* sql`
-          UPDATE oauth_apps SET name = ${name ?? sql`name`},
-            callback = ${comesTo === undefined ? sql`callback` : comesTo}
-          WHERE id = ${uuid(of)}
-          RETURNING service, address, client_id AS "clientId"
-        `.pipe(asKnown, query);
-        if (app === undefined) {
-          return yield* new NotFound({ entity: "App", id: of });
-        }
-        if (secret !== undefined) {
-          const sealed = yield* secrets.seal(secret, appPlace(app));
-          yield* query(sql`UPDATE oauth_apps SET sealed = ${sealed} WHERE id = ${uuid(of)}`);
-        }
-      },
-      atomically,
-      provideSql,
-    ),
-    remove: (of) => Effect.asVoid(query(sql`DELETE FROM oauth_apps WHERE id = ${uuid(of)}`)),
-  });
+  const list = sql`
+    SELECT id::text, name, service, address, client_id AS "clientId", sealed IS NOT NULL AS "hasSecret", callback
+    FROM oauth_apps ORDER BY service, address, created_at, id
+  `.pipe(asApps, query);
+
+  const get = Effect.fn("OAuthApps.get")((one: OAuthAppId) => opened(sql`id = ${uuid(one)}`));
+
+  const knownAsInApps = Effect.fn("OAuthApps.knownAs")(knownAs);
+
+  const create: OAuthApps["Service"]["create"] = Effect.fn("OAuthApps.create")(
+    function* ({ name, secret, callback: comesTo = null, ...known }, newId) {
+      const sealed = secret === null ? null : yield* secrets.seal(secret, appPlace(known));
+      const [made] = yield* sql`
+        INSERT INTO oauth_apps (id, name, service, address, client_id, sealed, callback, created_at) VALUES (
+          ${newId ?? sql`DEFAULT`}, ${name}, ${known.service}, ${known.address}, ${known.clientId}, ${sealed},
+          ${comesTo}, ${yield* now}
+        )
+        ON CONFLICT (service, address, client_id) DO NOTHING RETURNING id::text
+      `.pipe(asIds, query);
+      if (made === undefined) {
+        return yield* new Rejected({
+          reason: { _tag: "NameTaken" },
+          detail: `An OAuth app with this client ID at ${new URL(known.address).host} already exists`,
+        });
+      }
+      return made.id;
+    },
+    atomically,
+    provideSql,
+  );
+
+  const change = Effect.fn("OAuthApps.change")(
+    function* ({ id: of, name, secret, callback: comesTo }: ChangeOAuthApp) {
+      const [app] = yield* sql`
+        UPDATE oauth_apps SET name = ${name ?? sql`name`},
+          callback = ${comesTo === undefined ? sql`callback` : comesTo}
+        WHERE id = ${uuid(of)}
+        RETURNING service, address, client_id AS "clientId"
+      `.pipe(asKnown, query);
+      if (app === undefined) {
+        return yield* new NotFound({ entity: "App", id: of });
+      }
+      if (secret !== undefined) {
+        const sealed = yield* secrets.seal(secret, appPlace(app));
+        yield* query(sql`UPDATE oauth_apps SET sealed = ${sealed} WHERE id = ${uuid(of)}`);
+      }
+    },
+    atomically,
+    provideSql,
+  );
+
+  const remove = Effect.fn("OAuthApps.remove")((of: OAuthAppId) =>
+    Effect.asVoid(query(sql`DELETE FROM oauth_apps WHERE id = ${uuid(of)}`)),
+  );
+
+  return OAuthApps.of({ list, get, knownAs: knownAsInApps, create, change, remove });
 });
 
 export const OAuthAppsLive = Layer.effect(OAuthApps, makeOAuthApps());

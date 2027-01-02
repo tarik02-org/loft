@@ -16,7 +16,7 @@ import type { SentCallId } from "../mcp/SentCalls.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 
 /** A built-in call that may wait for permission or a machine, but must never repeat what comes next. */
-export const makeBeginOnce = (threadId: ThreadId) =>
+export const makeBeginOnce = Effect.fn("makeBeginOnce")((threadId: ThreadId) =>
   Effect.map(SentCalls, (calls) =>
     Effect.fnUntraced(function* (callId: CallId) {
       const id = { threadId, callId };
@@ -26,7 +26,8 @@ export const makeBeginOnce = (threadId: ThreadId) =>
       yield* yield* Tool.CallNeedsEnd;
       yield* calls.sent(id);
     }),
-  );
+  ),
+);
 
 /** Of the arguments of a call that a person is asked about. */
 const MAX_DETAIL = 20_000;

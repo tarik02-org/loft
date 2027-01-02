@@ -40,7 +40,7 @@ const saidOf = (name: string, to: ListensTo) =>
 /** Asks the person whom the bot listens to in a group into which others have brought it. The answer is a rule of the place. */
 export const makeGroups = Effect.fn("makeGroups")(function* () {
   const store = yield* ChatStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   /** One for each connection that this server follows. */
   const stirred = new Set<Queue.Queue<void>>();
   const stir = Effect.forEach(stirred, (one) => Queue.offer(one, undefined), { discard: true });

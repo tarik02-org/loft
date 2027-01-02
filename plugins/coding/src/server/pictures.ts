@@ -30,7 +30,7 @@ interface PictureOf extends RepositoryRef {
 }
 
 /** Gets what a text on a host shows, as the account there: nothing else than its pictures and videos. */
-export const makePictures = Effect.gen(function* () {
+export const makePictures = Effect.fn("makePictures")(function* () {
   const accounts = yield* Accounts;
   const forges = yield* Forges;
 
@@ -88,7 +88,7 @@ const Wanted = Schema.Struct({ account: AccountId, repository: RepositoryName, a
 
 /** Pictures that a page shows, for a person who is signed in: accounts are theirs. */
 export const requests = Requests.addMade(
-  Effect.map(makePictures, (get): AnsweredRequests => {
+  Effect.map(makePictures(), (get): AnsweredRequests => {
     const picture = Effect.gen(function* () {
       const { headers: asked } = yield* HttpServerRequest.HttpServerRequest;
       const { account, ...wanted } = yield* HttpServerRequest.schemaSearchParams(Wanted);

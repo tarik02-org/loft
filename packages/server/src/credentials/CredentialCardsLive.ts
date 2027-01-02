@@ -17,39 +17,46 @@ const asKept = rows(Schema.Struct({ threadId: ThreadId, shownAt: Schema.Finite, 
 
 export const CredentialCardsLive = Layer.effect(
   CredentialCards,
-  Effect.map(SqlClient.SqlClient, (sql) =>
-    CredentialCards.of({
-      show: Effect.fn("CredentialCards.show")(function* ({ threadId, callId }, shown) {
-        const json = yield* Effect.orDie(encodeShown(shown));
-        yield* query(sql`
-          INSERT INTO credential_cards (thread_id, call_id, shown, shown_at)
-          VALUES (${uuid(threadId)}, ${callId}, ${json}::text::jsonb, ${yield* now}) ON CONFLICT DO NOTHING
-        `);
-      }),
-      ofCall: ({ threadId, callId }) =>
-        sql`
-          SELECT id::text, shown FROM credential_cards
-          WHERE thread_id = ${uuid(threadId)} AND (call_id = ${callId} OR starts_with(call_id, ${`${callId}/`}))
-          ORDER BY shown_at, id
-        `.pipe(
-          asCards,
-          query,
-          Effect.map((cards) =>
-            cards.map(({ id, shown }) => ({
-              id,
-              credentials: shown.map(({ identity: _identity, ...credential }) => credential),
-            })),
-          ),
+  Effect.map(SqlClient.SqlClient, (sql) => {
+    const show: CredentialCards["Service"]["show"] = Effect.fn("CredentialCards.show")(function* (
+      { threadId, callId },
+      shown,
+    ) {
+      const json = yield* Effect.orDie(encodeShown(shown));
+      yield* query(sql`
+        INSERT INTO credential_cards (thread_id, call_id, shown, shown_at)
+        VALUES (${uuid(threadId)}, ${callId}, ${json}::text::jsonb, ${yield* now}) ON CONFLICT DO NOTHING
+      `);
+    });
+
+    const ofCall: CredentialCards["Service"]["ofCall"] = Effect.fn("CredentialCards.ofCall")(({ threadId, callId }) =>
+      sql`
+        SELECT id::text, shown FROM credential_cards
+        WHERE thread_id = ${uuid(threadId)} AND (call_id = ${callId} OR starts_with(call_id, ${`${callId}/`}))
+        ORDER BY shown_at, id
+      `.pipe(
+        asCards,
+        query,
+        Effect.map((cards) =>
+          cards.map(({ id, shown }) => ({
+            id,
+            credentials: shown.map(({ identity: _identity, ...credential }) => credential),
+          })),
         ),
-      get: (id) =>
-        sql`
-          SELECT thread_id::text AS "threadId", ${millisOf(sql, "shown_at")} AS "shownAt", shown
-          FROM credential_cards WHERE id = ${uuid(id)}
-        `.pipe(
-          asKept,
-          query,
-          Effect.map(([card]) => card),
-        ),
-    }),
-  ),
+      ),
+    );
+
+    const get = Effect.fn("CredentialCards.get")((id: CardId) =>
+      sql`
+        SELECT thread_id::text AS "threadId", ${millisOf(sql, "shown_at")} AS "shownAt", shown
+        FROM credential_cards WHERE id = ${uuid(id)}
+      `.pipe(
+        asKept,
+        query,
+        Effect.map(([card]) => card),
+      ),
+    );
+
+    return CredentialCards.of({ show, ofCall, get });
+  }),
 );

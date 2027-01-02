@@ -305,6 +305,22 @@ it.effect("ends calls with their agent: at once what it waits for, and what goes
   }),
 );
 
+it.effect("ends the calls there are as it is asked for that, and none that comes until then", () =>
+  Effect.gen(function* () {
+    const here = yield* makeBenchHere;
+    const { left, bench, slow, goesOn } = yield* here.server();
+    const ending = left.endAll(here.threadId, LATER);
+    const waited = yield* begin(slow, "a");
+    yield* here.show("a");
+    yield* bench.heard(ofPerson("m1"));
+    yield* Fiber.join(waited);
+    yield* ending;
+    expect(goesOn()).toBe(true);
+    yield* left.endAll(here.threadId, LATER);
+    expect(goesOn()).toBe(false);
+  }),
+);
+
 it.effect("sends nothing of a call that the thread does not show any more, and ends it", () =>
   Effect.gen(function* () {
     const here = yield* makeBenchHere;

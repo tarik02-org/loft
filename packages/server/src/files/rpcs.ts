@@ -18,7 +18,7 @@ export const fileRpcs = FileRpcs.toLayer(
     const attachments = yield* Attachments;
     const catalog = yield* Catalog;
     const machines = yield* Machines;
-    const linkInPlace = yield* makeLinkInPlace;
+    const linkInPlace = yield* makeLinkInPlace();
     return FileRpcs.of({
       "files.list": ({ projectId }) =>
         Effect.map(Effect.andThen(projects.get(projectId), files.all(projectId)), (all) =>

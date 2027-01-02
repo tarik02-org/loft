@@ -80,73 +80,82 @@ const makeCheckoutChanges = Effect.fn("makeCheckoutChanges")(function* () {
     Effect.orElseSucceed(() => new Map<string, number>()),
   );
 
-  return CheckoutChanges.of({
-    checkouts: Effect.fn("CheckoutChanges.checkouts")(function* (projectId: ProjectId) {
-      const all = yield* ofProject(projectId);
-      return yield* Effect.forEach(all, ({ id, path, environmentId }) =>
-        environments.get(environmentId).pipe(
-          Effect.map(({ name }) => [{ id, path, environmentId, environment: name }]),
-          // It was deleted just now.
-          Effect.catchTag("NotFound", () => Effect.succeed([])),
-        ),
-      ).pipe(Effect.map((found) => found.flat()));
-    }),
-    changes: Effect.fn("CheckoutChanges.changes")(function* (id, { since, counted }) {
-      const status = yield* statusOf(id);
-      const { name, commit } = yield* baseOf(id, since, status.hasCommits);
-      const diff = yield* git(id, [
-        "diff",
-        ...Git.PLAINLY,
-        ...Git.spaces(counted),
-        "--raw",
-        "--numstat",
-        "-z",
-        commit,
-        "--",
-      ]);
-      const lines = yield* linesOf(id, status.untracked.slice(0, Git.MOST_FILES));
-      const files = [
-        // Of one that is cut, the end is missing, where they are counted.
-        ...Git.parseDiff(diff.text, status.conflicted, { areAllCounted: counted === "real" && !diff.isCut }),
-        ...status.untracked.map((path) => {
-          const added = lines.get(path) ?? null;
-          return { path, from: null, kind: "Untracked" as const, added, removed: added === null ? null : 0 };
-        }),
-      ].toSorted((one, other) => (one.path < other.path ? -1 : 1));
-      const { branch, ahead, behind } = status;
-      return {
-        branch,
-        base: name,
-        ahead,
-        behind,
-        files: files.slice(0, Git.MOST_FILES),
-        isCut: status.isCut || diff.isCut || files.length > Git.MOST_FILES,
-      };
-    }),
-    patch: Effect.fn("CheckoutChanges.patch")(function* (id, { since, counted }, { path, from, isWhole = false }) {
-      const maxSize = isWhole ? LONGEST_WHOLE : LONGEST_PATCH;
-      const status = yield* statusOf(id);
-      const { text, isCut } = status.untracked.includes(path)
-        ? // It answers with 1 when there is a difference, as there always is.
-          yield* git(id, ["diff", ...Git.PLAINLY, "--no-index", "--", "/dev/null", path], [0, 1], { maxSize })
-        : yield* git(
-            id,
-            [
-              "diff",
-              ...Git.PLAINLY,
-              ...Git.spaces(counted),
-              ...(isWhole ? Git.WHOLE : []),
-              (yield* baseOf(id, since, status.hasCommits)).commit,
-              "--",
-              path,
-              ...(from === undefined ? [] : [from]),
-            ],
-            [0],
-            { maxSize },
-          );
-      return isCut ? { text: "", isTooLong: true } : { text, isTooLong: false };
-    }),
+  const checkouts = Effect.fn("CheckoutChanges.checkouts")(function* (projectId: ProjectId) {
+    const all = yield* ofProject(projectId);
+    return yield* Effect.forEach(all, ({ id, path, environmentId }) =>
+      environments.get(environmentId).pipe(
+        Effect.map(({ name }) => [{ id, path, environmentId, environment: name }]),
+        // It was deleted just now.
+        Effect.catchTag("NotFound", () => Effect.succeed([])),
+      ),
+    ).pipe(Effect.map((found) => found.flat()));
   });
+
+  const changes: CheckoutChanges["Service"]["changes"] = Effect.fn("CheckoutChanges.changes")(function* (
+    id,
+    { since, counted },
+  ) {
+    const status = yield* statusOf(id);
+    const { name, commit } = yield* baseOf(id, since, status.hasCommits);
+    const diff = yield* git(id, [
+      "diff",
+      ...Git.PLAINLY,
+      ...Git.spaces(counted),
+      "--raw",
+      "--numstat",
+      "-z",
+      commit,
+      "--",
+    ]);
+    const lines = yield* linesOf(id, status.untracked.slice(0, Git.MOST_FILES));
+    const files = [
+      // Of one that is cut, the end is missing, where they are counted.
+      ...Git.parseDiff(diff.text, status.conflicted, { areAllCounted: counted === "real" && !diff.isCut }),
+      ...status.untracked.map((path) => {
+        const added = lines.get(path) ?? null;
+        return { path, from: null, kind: "Untracked" as const, added, removed: added === null ? null : 0 };
+      }),
+    ].toSorted((one, other) => (one.path < other.path ? -1 : 1));
+    const { branch, ahead, behind } = status;
+    return {
+      branch,
+      base: name,
+      ahead,
+      behind,
+      files: files.slice(0, Git.MOST_FILES),
+      isCut: status.isCut || diff.isCut || files.length > Git.MOST_FILES,
+    };
+  });
+
+  const patch: CheckoutChanges["Service"]["patch"] = Effect.fn("CheckoutChanges.patch")(function* (
+    id,
+    { since, counted },
+    { path, from, isWhole = false },
+  ) {
+    const maxSize = isWhole ? LONGEST_WHOLE : LONGEST_PATCH;
+    const status = yield* statusOf(id);
+    const { text, isCut } = status.untracked.includes(path)
+      ? // It answers with 1 when there is a difference, as there always is.
+        yield* git(id, ["diff", ...Git.PLAINLY, "--no-index", "--", "/dev/null", path], [0, 1], { maxSize })
+      : yield* git(
+          id,
+          [
+            "diff",
+            ...Git.PLAINLY,
+            ...Git.spaces(counted),
+            ...(isWhole ? Git.WHOLE : []),
+            (yield* baseOf(id, since, status.hasCommits)).commit,
+            "--",
+            path,
+            ...(from === undefined ? [] : [from]),
+          ],
+          [0],
+          { maxSize },
+        );
+    return isCut ? { text: "", isTooLong: true } : { text, isTooLong: false };
+  });
+
+  return CheckoutChanges.of({ checkouts, changes, patch });
 });
 
 export const CheckoutChangesLive = Layer.effect(CheckoutChanges, makeCheckoutChanges());
