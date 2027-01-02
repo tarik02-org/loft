@@ -102,6 +102,12 @@ const notes = (callId: string, title: string): Thread.ToolCall => ({
   arguments: { title },
 });
 
+/** The steps that are in sight, and together those that one line stands for. */
+const standing = (turn: Thread.Turn, options: Options = {}) =>
+  timelineRows(inputOf([turn], options)).flatMap((row) =>
+    row.kind === "work" ? [row.id] : row.kind === "work-toggle" ? [row.holds.join(" ")] : [],
+  );
+
 const drawnRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> =>
   arranged(foldsIn(rows)).flatMap((part) => (part.kind === "row" ? [part.row] : []));
 
@@ -473,10 +479,6 @@ it("has a call stand by itself whose plugin says so, once it is done, whatever i
   ];
   const results = [resultAt(4, "n1"), resultAt(5, "n2"), resultAt(6, "r2"), resultAt(7, "r3")];
   const done = turnOf([...worked, ...results, itemAt(8, says("At six"))]);
-  const standing = (turn: Thread.Turn, options: Options = {}) =>
-    timelineRows(inputOf([turn], options)).flatMap((row) =>
-      row.kind === "work" ? [row.id] : row.kind === "work-toggle" ? [row.holds.join(" ")] : [],
-    );
 
   expect(standing(done)).toEqual(["n1"]);
   expect(standing(done, { expanded: new Set(["fold:1:end"]) })).toEqual(["r1", "n1", "n2 r2 r3"]);
