@@ -87,7 +87,8 @@ export const linesOf = (
           LONGEST_QUOTED,
         ),
         ...(content.lineComments ?? []).map(
-          (one) => `[of ${inLine(one.path)}, ${linesLabel(one)}]\n${setOff(withoutTitles(one.comment, content))}`,
+          (one) =>
+            `[of ${one._tag === "File" ? `the whole file ${inLine(one.path)}` : `${inLine(one.path)}, ${linesLabel(one)}`}]\n${setOff(withoutTitles(one.comment, content))}`,
         ),
         ...(content.folders ?? []).map(
           ({ path, environment }) => `[about the folder ${inLine(path)} at ${inLine(environment)}]`,

@@ -32,6 +32,15 @@ import { TerminalStore } from "../terminals/TerminalStore.ts";
 import { TerminalStoreLive } from "../terminals/TerminalStoreLive.ts";
 import { Mentioned } from "./Mentioned.ts";
 
+/** The code of a comment is left out if there is a secret in it. */
+const withoutSecrets = (comment: NewLineComment): NewLineComment => {
+  if (comment._tag === "File") {
+    return comment;
+  }
+  const all = [...comment.above, ...comment.lines, ...comment.below].map(({ text }) => text).join("\n");
+  return evidentSecret(all) === undefined ? comment : { ...comment, above: [], lines: [], below: [] };
+};
+
 export const makeMentioned = Effect.fn("makeMentioned")(function* () {
   const store = yield* ThreadStore;
   const computers = yield* ComputerStore;
@@ -180,13 +189,10 @@ export const makeMentioned = Effect.fn("makeMentioned")(function* () {
       folder?.projectId === projectId ? [folder] : [],
     );
     const environments = yield* catalog.environments;
-    return comments.map(({ comment, ...lines }): LineComment => {
-      const place = places.find(({ id }) => lines.of._tag === "Repository" && lines.of.id === id);
-      const all = [...lines.above, ...lines.lines, ...lines.below].map(({ text }) => text).join("\n");
+    return comments.map((one): LineComment => {
+      const place = places.find(({ id }) => one.of._tag === "Repository" && one.of.id === id);
       return {
-        ...lines,
-        ...(evidentSecret(all) === undefined ? {} : { above: [], lines: [], below: [] }),
-        comment,
+        ...withoutSecrets(one),
         environment: environments.find(({ id }) => id === place?.environmentId)?.name ?? null,
         repository: place?.path ?? null,
       };

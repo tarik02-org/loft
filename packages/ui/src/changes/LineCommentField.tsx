@@ -1,5 +1,5 @@
-import { linesLabel } from "@loft/domain/LineComment";
-import type { DiffLine } from "@loft/domain/LineComment";
+import { commentedLabel, linesLabel } from "@loft/domain/LineComment";
+import type { Commented, DiffLine } from "@loft/domain/LineComment";
 import { CheckIcon, XIcon } from "lucide-react";
 import { useContext } from "react";
 import type { ReactNode } from "react";
@@ -38,8 +38,7 @@ export function FewLines({ lines, count }: Pick<FileLines, "lines" | "count">) {
 }
 
 interface LineCommentFieldProps {
-  readonly path: string;
-  readonly lines: FileLines;
+  readonly commented: Commented;
   readonly comment: string;
   /** The lines are not in the diff any more. */
   readonly isChanged: boolean;
@@ -52,10 +51,9 @@ interface LineCommentFieldProps {
   readonly children?: ReactNode;
 }
 
-/** What a person says of lines in changes, right under them. */
+/** What a person says of lines in changes, right under them, or of a file, under its heading. */
 export function LineCommentField({
-  path,
-  lines,
+  commented,
   comment,
   isChanged,
   isFresh,
@@ -64,7 +62,7 @@ export function LineCommentField({
   onRemove,
   children,
 }: LineCommentFieldProps) {
-  const label = linesLabel(lines);
+  const label = commentedLabel(commented);
   const renderField = useContext(LineFieldContext);
   return (
     <div
@@ -79,15 +77,15 @@ export function LineCommentField({
         event.stopPropagation();
       }}
     >
-      {(isChanged || lines.count > 1) && (
+      {commented._tag === "Lines" && (isChanged || commented.count > 1) && (
         <p className="mb-1 text-xs text-muted-foreground tabular-nums">
-          {label}
+          {linesLabel(commented)}
           {isChanged && " · Changed since"}
         </p>
       )}
-      {isChanged && (
+      {commented._tag === "Lines" && isChanged && (
         <div className="mb-1 border-s-2 border-foreground/20 ps-3 text-muted-foreground">
-          <FewLines {...lines} />
+          <FewLines {...commented} />
         </div>
       )}
       <div
@@ -98,7 +96,7 @@ export function LineCommentField({
         }}
       >
         {renderField({
-          label: `Comment on ${path}, ${label}`,
+          label: `Comment on ${label}`,
           value: comment,
           isFresh,
           onChange,
@@ -114,7 +112,7 @@ export function LineCommentField({
         size="icon-xs"
         variant="ghost-muted"
         className="invisible absolute end-13 top-1.5 hidden group-focus-within/comment:visible pointer-coarse:inline-flex"
-        aria-label={`Done with the comment on ${path}, ${label}`}
+        aria-label={`Done with the comment on ${label}`}
         title="Done"
         onMouseDown={(event) => {
           event.preventDefault();
@@ -129,7 +127,7 @@ export function LineCommentField({
         size="icon-xs"
         variant="ghost-muted"
         className="absolute end-2 top-1.5"
-        aria-label={`Remove the comment on ${path}, ${label}`}
+        aria-label={`Remove the comment on ${label}`}
         title="Remove"
         onMouseDown={(event) => {
           event.preventDefault();

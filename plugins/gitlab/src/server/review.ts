@@ -5,34 +5,47 @@ import * as Notes from "@distilled.cloud/gitlab/notes";
 import * as Users from "@distilled.cloud/gitlab/users";
 import type { ItemAt, Review, ReviewDone } from "@loft/plugin-coding/contract/Adapters";
 import { ForgeProblem } from "@loft/plugin-coding/contract/Forge";
-import type { CodePlace } from "@loft/plugin-coding/contract/Forge";
+import type { CodeLines, CodePlace } from "@loft/plugin-coding/contract/Forge";
 import { answered } from "@loft/plugin-coding/contract/problem";
 import * as Effect from "effect/Effect";
 
-/** Begins a discussion about lines. Of several it is at the last one, as GitLab has it too. */
+const lineAt = ({ last }: CodeLines) =>
+  last.side === "old"
+    ? { old_line: last.number }
+    : { new_line: last.number, ...(last.before === null ? {} : { old_line: last.before }) };
+
+/**
+ * Begins a discussion about lines, or about a file. Of several lines it is at the last one, as GitLab has it too. Before
+ * 16.4 it has none about files, so there the file is named in a comment.
+ */
 export const discuss = Effect.fnUntraced(function* (
   { repository: id, number }: ItemAt,
   { diff_refs: refs }: Pick<MergeRequests.APIEntitiesMergeRequest, "diff_refs">,
-  { body, code: { commit, path, from, last } }: { readonly body: string; readonly code: CodePlace },
+  { body, code }: { readonly body: string; readonly code: CodePlace },
 ) {
   const { base_sha = null, start_sha = null } = refs ?? {};
-  const discussion = yield* Discussions.createProjectMergeRequestDiscussion({
+  const { commit, path, from } = code;
+  const beginning = Discussions.createProjectMergeRequestDiscussion({
     id,
     noteable_id: number,
     body,
     position: {
-      position_type: "text",
+      position_type: code._tag === "File" ? "file" : "text",
       base_sha,
       start_sha,
       head_sha: commit,
       old_path: from ?? path,
       new_path: path,
-      ...(last.side === "old"
-        ? { old_line: last.number }
-        : { new_line: last.number, ...(last.before === null ? {} : { old_line: last.before }) }),
+      ...(code._tag === "File" ? {} : lineAt(code)),
     },
-  });
-  return discussion.notes?.[0];
+  }).pipe(Effect.map(({ notes }) => notes?.[0]));
+  return yield* code._tag === "Lines"
+    ? beginning
+    : Effect.catchTag(beginning, "BadRequest", (error) =>
+        error.message.includes("position_type")
+          ? Notes.createProjectMergeRequestNote({ id, noteable_id: number, body: `\`${path}\`:\n\n${body}` })
+          : Effect.fail(error),
+      );
 });
 
 /**
@@ -82,9 +95,13 @@ export const review = Effect.fn("GitLab.review")(function* (at: ItemAt, { verdic
   yield* Effect.forEach(
     comments,
     (one, index) =>
-      say(`${one.code.path}:${one.code.last.number}`, discuss(at, read, one), () => {
-        left.comments.push(index);
-      }),
+      say(
+        `${one.code.path}${one.code._tag === "File" ? "" : `:${one.code.last.number}`}`,
+        discuss(at, read, one),
+        () => {
+          left.comments.push(index);
+        },
+      ),
     { discard: true },
   );
   ids.push(...notes.map(String));

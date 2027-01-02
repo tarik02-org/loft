@@ -16,7 +16,7 @@ interface SayAtLinesProps {
   readonly onDone: () => void;
 }
 
-/** Says a comment on lines where all who read the pull request see it: now, or with the review. */
+/** Says a comment on lines, or on a file, where all who read the pull request see it: now, or with the review. */
 export function SayAtLines({ pull: { ref, commit }, comment, from, onDone }: SayAtLinesProps) {
   const say = useSay();
   const { add } = useReviewDraft(ref);
