@@ -71,9 +71,11 @@ const Counted = Schema.Struct({
   output: Tokens,
   cacheRead: Tokens,
   cacheWrite: Tokens,
+  details: Schema.optionalKey(Schema.NullOr(Schema.Struct({ thinking_tokens: Tokens }))),
   written: Schema.optionalKey(Schema.NullOr(Written)),
 }).pipe(
   Schema.encodeKeys({
+    details: "output_tokens_details",
     written: "cache_creation",
     input: "input_tokens",
     output: "output_tokens",
@@ -100,6 +102,7 @@ const Assistant = Schema.Struct({
   uuid: Schema.String,
   message: Schema.Struct({
     id: Schema.String,
+    model: Schema.optionalKey(Schema.String),
     content: Schema.Array(Block),
     stop_reason: Schema.optionalKey(Schema.NullOr(Schema.String)),
     usage: Schema.optionalKey(Counted),

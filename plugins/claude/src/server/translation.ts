@@ -58,7 +58,7 @@ interface Told {
 }
 const NOTHING_TOLD: Told = { events: [] };
 
-const tokensIn = ({ written, ...tokens }: Partial<Counted> = {}) => ({
+const tokensIn = ({ written, details: _details, ...tokens }: Partial<Counted> = {}) => ({
   ...tokens,
   ...(typeof written?.ephemeral_1h_input_tokens === "number" ? { forHour: written.ephemeral_1h_input_tokens } : {}),
 });
@@ -99,7 +99,10 @@ export const makeTranslation = ({
 
   const assistant = (line: Assistant): ReadonlyArray<EngineEvent> => {
     if (line.error === undefined) {
-      return itemsOf(answer.line(line));
+      const finished = answer.line(line);
+      // One that was kept says it itself, and one that comes in says it after its last line.
+      const isOver = (line.message.stop_reason ?? null) !== null;
+      return itemsOf(isOver ? [...finished, ...answer.took(line.message.usage?.details?.thinking_tokens)] : finished);
     }
     const texts = line.message.content.flatMap((block) => (block.type === "text" ? [block.text] : []));
     trouble = { kind: line.error, status: trouble?.status ?? null, detail: texts.join("\n") };
@@ -149,24 +152,23 @@ export const makeTranslation = ({
   const streamed = ({ event }: Streamed): Told => {
     switch (event.type) {
       case "message_start":
-        answer.beginsAnew();
         ledger.asked(tokensIn(event.message.usage), keepsIn(event.message.usage));
-        return NOTHING_TOLD;
+        return { events: itemsOf(answer.beginsAnew()) };
       case "content_block_start":
         answer.blockEnded();
-        return NOTHING_TOLD;
+        return { events: itemsOf(answer.letGo()) };
       case "content_block_delta":
         answer.grows(event.delta);
         return NOTHING_TOLD;
       case "message_delta":
         ledger.answers(tokensIn(event.usage), event.delta.stop_reason);
-        return NOTHING_TOLD;
+        return { events: itemsOf(answer.took(event.usage?.details?.thinking_tokens)) };
       case "message_stop": {
         answer.blockEnded();
         const over = ledger.answered();
         return over === undefined
           ? NOTHING_TOLD
-          : { work: over.work, events: over.isWhole ? itemsOf(answer.finish()) : [] };
+          : { work: over.work, events: itemsOf(over.isWhole ? answer.finish() : answer.letGo()) };
       }
       case "other":
         return NOTHING_TOLD;
@@ -215,7 +217,7 @@ export const makeTranslation = ({
         case "assistant":
           return { events: assistant(message) };
         case "user":
-          return { events: user(message) };
+          return { events: [...itemsOf(answer.letGo()), ...user(message)] };
         case "stream_event":
           return streamed(message);
         case "system":
@@ -228,7 +230,7 @@ export const makeTranslation = ({
             trouble = { kind: message.error, status: message.error_status, detail: "" };
             resetsAt = message.usage_limit?.resets_at ?? resetsAt;
           }
-          return NOTHING_TOLD;
+          return { events: itemsOf(answer.letGo()) };
         case "rate_limit_event": {
           const { status, resetsAt: at } = message.rate_limit_info;
           resetsAt = status === "rejected" ? at : undefined;

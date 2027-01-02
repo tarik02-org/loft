@@ -117,6 +117,33 @@ describe.skipIf(!hasProgram)("tools", () => {
     }),
   );
 
+  it.live("has progress updates as words of the agent, and gives the model its blocks back as they were", () =>
+    Effect.gen(function* () {
+      const { said, blocks } = yield* run(
+        Effect.gen(function* () {
+          const kept = makeKept();
+          const { say } = yield* talk(yield* engineOf(), kept, { tools: [answering("look", "calm")] });
+          yield* say(
+            `% Hm.\n~ The tide is high. I look.\n${call("look")}\nthen ~ Calm so far. I look again.\n${call("look")}\nthen % Well.\n${call("look")}`,
+          );
+          return { said: kept.items(), blocks: yield* lastAsked };
+        }),
+      );
+      expect(
+        said.flatMap((one) => (one._tag === "Assistant" && one.toolCalls.length > 0 ? [[one.text, one.thinking]] : [])),
+      ).toEqual([
+        ["The tide is high. I look.", "Hm."],
+        ["Calm so far. I look again.", ""],
+        ["", "Well."],
+      ]);
+      expect(blocks.match(/"type":"thinking","thinking":"[^"]*"/g)).toEqual(
+        ["Hm.", "The tide is high. I look.", "Calm so far. I look again.", "Well."].map(
+          (words) => `"type":"thinking","thinking":"${words}"`,
+        ),
+      );
+    }),
+  );
+
   it.live("lets through as much as Loft allows, of what worked and of what failed", () =>
     Effect.gen(function* () {
       const long = "Привіт 你好 ".repeat(Tool.LONGEST_OUTPUT).slice(0, Tool.LONGEST_OUTPUT);

@@ -94,6 +94,15 @@ A person can also run it as a Claude Code they've signed in to, on a server of t
 
 **How much of the plan is left** comes from the program, in two ways. An event with an answer has all windows, as parts of one. `limitsSaid.ts` reads it, and a request that the SDK marks as experimental, which answers in percent. What neither says stays unknown. If no program runs for the sign-in, one is started for that request, and only when a person opens **Usage** or presses **Check**. Antigravity's program is always started for it, as `antigravity usage --json`: over ACP it says nothing of its limits. Google doesn't describe that answer, so `limitsSaid.ts` leaves out what it doesn't know.
 
+## What Claude says between calls
+
+Newer Claude models write notes to the person between calls, and the API returns them as thinking, summed up: [progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates/reference). `progressUpdates.ts` in `packages/engine` makes them words of the agent, for Claude Agent and Pi. Loft asks for thoughts as well, and then nothing in a block says which of the two it is. Two facts do:
+
+- **The last of two blocks** right before a call is an update.
+- **A block alone** is one only if the answer took no tokens for thinking. That number comes at the end, so Claude Agent's call waits for it, but never for another call.
+
+Anything else stays a thought. The model gets its blocks back unchanged. Right before `say` or `finish` an update stays a thought too, because the agent says it there in its own words.
+
 ## Pictures in a record
 
 Pi and the Claude Agent SDK write pictures as base64 into their records, and the SDK writes each twice. A fork copies them all. So `entryParts.ts` in `packages/database` keeps long base64 apart from the lines, for both:
