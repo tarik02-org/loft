@@ -40,6 +40,30 @@ it("has Electron register no key that the page hears itself", () => {
   });
 });
 
+it("leaves the check to what the page and the servers say, which Electron turns with each press", () => {
+  const command = { id: "sidebar.toggle", label: "Sidebar", key: null, isEnabled: true, isChecked: true } as const;
+  const parts = [
+    { _tag: "Command", ...command },
+    { _tag: "Own", own: "servers" },
+  ] as const;
+  const servers = [
+    { origin: "https://tides.example", name: "tides", isLocal: false, isCurrent: true, isPinned: false },
+  ];
+  const template = templateOf(
+    { menus: [{ name: "View", parts }], servers },
+    { platform: "mac", act: () => undefined, choose: () => undefined },
+  );
+  const checks = itemsOf(template).filter(({ type }) => type === "checkbox");
+  expect(checks).toHaveLength(2);
+
+  for (const { click } of checks) {
+    const turned = { checked: false };
+    // SAFETY: what is pressed looks at nothing else of an item.
+    (click as unknown as (item: typeof turned) => void)(turned);
+    expect(turned.checked).toBe(true);
+  }
+});
+
 it("follows what Apple wants of the first menu", () => {
   const options = { platform: "mac", act: () => undefined, choose: () => undefined } as const;
   const [first] = templateOf({ menus: appMenusOf("mac"), servers: [] }, options);

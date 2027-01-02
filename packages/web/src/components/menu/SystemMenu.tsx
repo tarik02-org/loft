@@ -124,7 +124,7 @@ function Told({ menu }: { readonly menu: HostAppMenu }) {
         if (news._tag === "Chosen") {
           run(news.id);
         }
-      }),
+      }, false),
     [menu],
   );
   return null;

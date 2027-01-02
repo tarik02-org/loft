@@ -623,6 +623,31 @@ it.live("shows the menu of the window in front, and has that one do what is chos
   ),
 );
 
+it.live("does nothing to an app behind the documentation, and shows the window in which it opens a server", () =>
+  running({ kept: { ...KNOWN, servers: [HOME, NAS], askOnLaunch: false }, isMac: true }, (electron) =>
+    Effect.gen(function* () {
+      const app = from(electron, HOME);
+      yield* electron.say(TELL, menuWith("Pin"), app);
+      yield* electron.happen(WindowEvent.Asked({ address: `${HOME}/docs/` }));
+      yield* shown(electron, ({ length }) => length === 2);
+      yield* electron.happen(WindowEvent.Arrived({ address: `${HOME}/docs/`, status: 200 }));
+      yield* electron.front(electron.windows[1]?.window.contents);
+      expect(shownMenu(electron)).toEqual([]);
+
+      yield* electron.front(app.contents);
+      expect(shownMenu(electron)).toEqual(["Pin"]);
+      const ups = () => electron.noted.filter((what) => what === "up").length;
+      const before = ups();
+      yield* electron.choose(MenuChosen.Server({ origin: NAS }));
+      yield* shown(electron, ([address]) => address?.startsWith(NAS) === true);
+      expect(ups()).toBe(before + 1);
+      yield* electron.front(electron.windows[0]?.window.contents);
+      yield* electron.choose(MenuChosen.OtherServer());
+      expect(ups()).toBe(before + 2);
+    }),
+  ),
+);
+
 it.live("has a page draw the menu that says so, and does only what the shell knows for it", () =>
   running({ kept: KNOWN }, (electron) =>
     Effect.gen(function* () {

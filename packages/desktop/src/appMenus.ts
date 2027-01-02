@@ -11,25 +11,21 @@ import type { OpenApp, OpenApps } from "./openApps.ts";
 /** What the Dock offers while no page says more. */
 const DOCK: ReadonlyArray<AppMenuEntry> = [{ _tag: "Own", own: "newWindow" }];
 
-interface AppMenusOptions {
-  /** Whether a window is there with these contents, and no app in it. */
-  readonly isOfShell: (contents: number) => Effect.Effect<boolean>;
-  /** The saved ones, as the page of `current` sees them. */
-  readonly serversFor: (current: Server | undefined) => Effect.Effect<ReadonlyArray<ShellServer>>;
-}
-
 /** Keeps the menu of the system as the page in front says it is. */
-export const makeAppMenus = Effect.fnUntraced(function* (apps: OpenApps, { isOfShell, serversFor }: AppMenusOptions) {
+export const makeAppMenus = Effect.fnUntraced(function* (
+  apps: OpenApps,
+  /** The saved ones, as the page of `current` sees them. */
+  serversFor: (current: Server | undefined) => Effect.Effect<ReadonlyArray<ShellServer>>,
+) {
   const { isMac } = yield* ElectronApp;
   const menu = yield* ElectronMenu;
   const last = yield* Ref.make<number | undefined>(undefined);
 
-  /** The app in front. Where its window has gone, the one opened last, which may only be put away. */
+  /** The app in front, and with no window there, the one opened last, which may only be put away. */
   const inFront = Effect.gen(function* () {
     const contents = yield* Ref.get(last);
     const open = (yield* apps.all).filter(({ isOfApp }) => isOfApp);
-    const front = open.find(({ window }) => window.contents === contents);
-    return front ?? (contents !== undefined && (yield* isOfShell(contents)) ? undefined : open.at(-1));
+    return contents === undefined ? open.at(-1) : open.find(({ window }) => window.contents === contents);
   });
 
   const show = Effect.gen(function* () {

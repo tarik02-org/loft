@@ -19,7 +19,7 @@ export const COMPUTER = "loft/computer";
 export const HEEDS_MENUS = "loft/heeds-menus";
 export const MENU = "loft/menu";
 
-/** Whether an app has a menu of its own, and what has become of that. */
+/** Whether an app opens a menu of its own by Alt, and what has become of that. */
 export const HEEDS_APP_MENU = "loft/heeds-app-menu";
 export const APP_MENU = "loft/app-menu";
 

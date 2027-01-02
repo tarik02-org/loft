@@ -6,7 +6,7 @@ import * as Scope from "effect/Scope";
 import { app, BaseWindow, dialog, nativeTheme, screen, systemPreferences, WebContentsView } from "electron";
 import type { BaseWindowConstructorOptions, WebPreferences } from "electron";
 
-import type { ShellChosen } from "@loft/domain/Shell";
+import type { ShellChosen, ShellDoing } from "@loft/domain/Shell";
 import { NO_SWIPE_ARGUMENT } from "../channels.ts";
 import { isCrash } from "../Crash.ts";
 import type { Question } from "../leaving.ts";
@@ -189,6 +189,23 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       /** Set while `askLeave` waits for `beforeunload` to either destroy the contents or be cancelled by Stay. */
       let onStay: (() => void) | undefined;
 
+      /** Whether the person has pressed something since the page last pasted: it may not read the clipboard by itself. */
+      let hasPressed = false;
+      webContents.on("before-input-event", (_event, { type }) => {
+        hasPressed ||= type === "keyDown";
+      });
+      webContents.on("before-mouse-event", (_event, { type }) => {
+        hasPressed ||= type === "mouseDown";
+      });
+      const mayDo = (doing: ShellDoing): boolean => {
+        if (doing !== "paste" && doing !== "pastePlain") {
+          return true;
+        }
+        const may = hasPressed;
+        hasPressed = false;
+        return may;
+      };
+
       const whileActive = (act: () => void) =>
         Effect.sync(() => {
           if (!isDetached && !window.isDestroyed() && !webContents.isDestroyed()) {
@@ -283,7 +300,10 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
           whileActive(() => {
             answerMenu(chosen);
           }),
-        act: (doing) => Effect.suspend(() => (isDetached || window.isDestroyed() ? Effect.void : actOn(doing, window))),
+        act: (doing) =>
+          Effect.suspend(() =>
+            isDetached || window.isDestroyed() || !mayDo(doing) ? Effect.void : actOn(doing, window),
+          ),
         close: Effect.sync(() => {
           if (!isDetached && !window.isDestroyed()) {
             going.add(window);

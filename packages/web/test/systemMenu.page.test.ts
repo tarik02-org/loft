@@ -3,11 +3,12 @@ import { bridge } from "./shell.ts";
 
 import type { ShellAppMenu, ShellBridge, ShellMenuNews } from "@loft/domain/Shell";
 import { flushSync } from "react-dom";
-import { expect, it, vi } from "vite-plus/test";
+import { beforeAll, expect, it, vi } from "vite-plus/test";
 
 // What the page has the system show on a Mac, and what it does as something is chosen there.
 
 const told: Array<ShellAppMenu | null> = [];
+const drawing: Array<boolean> = [];
 const heeding = new Set<(news: ShellMenuNews) => void>();
 const shell: ShellBridge = {
   ...bridge,
@@ -16,7 +17,8 @@ const shell: ShellBridge = {
       told.push(message.menu);
     }
   },
-  heedAppMenu: (heed) => {
+  heedAppMenu: (heed, draws) => {
+    drawing.push(draws);
     heeding.add(heed);
     return () => heeding.delete(heed);
   },
@@ -39,12 +41,19 @@ const choose = (id: string) => {
 };
 const sidebarButton = (name: string) => document.querySelector(`[aria-label='${name} the sidebar']`);
 
-it("tells how all stands, and runs what was chosen but for a key that the page has had", async () => {
-  const app = await openApp(["tides"]);
+let app: Awaited<ReturnType<typeof openApp>>;
+beforeAll(async () => {
+  app = await openApp(["tides"]);
   await app.open("tides");
+});
+
+it("tells how all stands, and runs what was chosen but for a key that the page has had", async () => {
   await app.until("the thread in the menu", () => entry("thread.pin")?.isEnabled === true);
   expect(entry("thread.pin")).toMatchObject({ label: "Pin" });
   expect(entry("sidebar.toggle")).toMatchObject({ isChecked: true });
+
+  // The page is asked to open one only where it has one.
+  expect(drawing).not.toContain(true);
 
   // Nothing is there to go on to, so the page leaves the key alone, and the system's menu gets it.
   app.key("g", { metaKey: true });

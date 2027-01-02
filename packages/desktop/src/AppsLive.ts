@@ -73,10 +73,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         isPinned: pinnedSet.has(origin),
       }));
     });
-  const menus = yield* makeAppMenus(apps, {
-    isOfShell: (contents) => Effect.map(page.windowFor(contents), (window) => window !== undefined),
-    serversFor,
-  });
+  const menus = yield* makeAppMenus(apps, serversFor);
   const open = yield* makeAppWindow(apps, menus.show);
 
   const tellOf = ({ window, server }: OpenApp) =>
@@ -343,6 +340,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
   const openSaved = Effect.fnUntraced(function* (origin: string) {
     const front = yield* menus.inFront;
     if (front !== undefined) {
+      yield* front.window.bringUp;
       yield* switchServer(origin, front);
       return;
     }
@@ -364,7 +362,12 @@ export const makeApps = Effect.fn("makeApps")(function* () {
             Effect.andThen(front.window.bringUp, front.window.tell(AppMenuNews, { _tag: "Chosen", id })),
       ),
     Server: ({ origin }) => openSaved(origin),
-    OtherServer: () => Effect.flatMap(menus.contents, offer),
+    OtherServer: () =>
+      Effect.flatMap(menus.inFront, (front) =>
+        front === undefined
+          ? Effect.flatMap(menus.contents, offer)
+          : Effect.andThen(front.window.bringUp, offer(front.window.contents)),
+      ),
     NewWindow: () => page.open(),
     Licenses: () => licenses.open,
   });

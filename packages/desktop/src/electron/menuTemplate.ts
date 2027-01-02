@@ -77,6 +77,11 @@ export const entriesOf = (
   options: TemplateOptions,
 ): Array<MenuItemConstructorOptions> => entries.map((entry) => itemOf(entry, [], options));
 
+/** Electron has turned a check as it is pressed. What comes of that, the page or the servers say. */
+const turnBack = (item: Pick<Electron.MenuItem, "checked">) => {
+  item.checked = !item.checked;
+};
+
 function itemOf(
   part: AppMenuPart,
   servers: SystemMenus["servers"],
@@ -100,7 +105,8 @@ function itemOf(
         ...(isChecked === null ? {} : { type: "checkbox", checked: isChecked }),
         // Elsewhere than on a Mac it is only shown: the page hears its keys itself.
         ...(accelerator === undefined ? {} : { accelerator, registerAccelerator: false }),
-        click: () => {
+        click: (pressed) => {
+          turnBack(pressed);
           choose(MenuChosen.Command({ id }));
         },
       };
@@ -129,7 +135,8 @@ function ownItem(
             label: literally(name),
             type: "checkbox",
             checked: isCurrent,
-            click: () => {
+            click: (pressed) => {
+              turnBack(pressed);
               choose(MenuChosen.Server({ origin }));
             },
           })),

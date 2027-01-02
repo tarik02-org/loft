@@ -59,8 +59,8 @@ export function useAppMenu() {
         if (news._tag === "Asked") {
           toggleNow();
         }
-      }),
-    [],
+      }, isDrawn),
+    [isDrawn],
   );
   useCommands({ "menu.open": isDrawn ? toggle : undefined }, { isInDialog: isOpen });
 

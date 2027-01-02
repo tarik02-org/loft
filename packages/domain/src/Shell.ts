@@ -253,8 +253,11 @@ export interface ShellBridge {
   readonly heedRefusals: (heed: (why: string) => void) => () => void;
   /** Draws the menus of fields itself, until what it answers is called. */
   readonly heedMenus: (heed: (menu: ShellMenu) => void) => () => void;
-  /** Hears of the menu of the app, until what it answers is called. A shell from before has none. */
-  readonly heedAppMenu?: (heed: (news: ShellMenuNews) => void) => () => void;
+  /**
+   * Hears of the menu of the app, until what it answers is called. With `draws`, the page opens its own by Alt, and else
+   * the shell does. A shell from before has none.
+   */
+  readonly heedAppMenu?: (heed: (news: ShellMenuNews) => void, draws: boolean) => () => void;
   /** Hears of the desktop shell's saved servers and local server status, until what it answers is called. */
   readonly heedDesktop: (heed: (now: ShellDesktop) => void) => () => void;
   /** Whether the page should turn two-finger trackpad swipes into history steps; `false` only when macOS turns it off. */

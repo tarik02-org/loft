@@ -33,12 +33,34 @@ class Events extends EventTarget {
 
 let made = 0;
 
+type HearInput = (event: Event, input: { readonly type: string }) => void;
+
 class Contents extends Events {
   readonly id = ++made;
   address = "";
   isGone = false;
   hasEdits = false;
   isWaiting = false;
+  pasted = 0;
+  readonly #hearInput: Array<HearInput> = [];
+
+  override on(name: string, listener: EventListener) {
+    if (name === "before-mouse-event") {
+      this.#hearInput.push(listener);
+      return;
+    }
+    super.on(name, listener);
+  }
+
+  press(type: string) {
+    for (const hear of this.#hearInput) {
+      hear(new Event("before-mouse-event"), { type });
+    }
+  }
+
+  paste() {
+    this.pasted += 1;
+  }
 
   setWindowOpenHandler() {}
 
@@ -125,9 +147,16 @@ class Host extends Events {
   isHidden = false;
   animated = false;
   readonly contentView = Object.assign(new Events(), {
+    children: [] as Array<Child>,
     getBounds: () => this.bounds,
-    addChildView: (child: Child) => this.children.add(child),
-    removeChildView: (child: Child) => this.children.delete(child),
+    addChildView: (child: Child) => {
+      this.children.add(child);
+      this.contentView.children = [...this.children];
+    },
+    removeChildView: (child: Child) => {
+      this.children.delete(child);
+      this.contentView.children = [...this.children];
+    },
   });
   bounds: Area;
 
@@ -274,6 +303,22 @@ it.live("reuses the native host and fits only the current child from launcher to
       expect(windows.map((host) => host.isClosed)).toEqual([true, false]);
     }).pipe(Effect.provide(electron.layer));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live("pastes for a page once for each time that the person has pressed something", () =>
+  Effect.gen(function* () {
+    const service = yield* ElectronWindow;
+    const options = { partition: OWN, width: 900, height: 700, isFrameless: true, mayGo: () => true };
+    const window = yield* service.open({ ...options, hear: () => Effect.void });
+    const contents = windows[0]?.children.values().next().value?.webContents;
+
+    yield* window.act("paste");
+    expect(contents?.pasted).toBe(0);
+    contents?.press("mouseDown");
+    yield* window.act("paste");
+    yield* window.act("paste");
+    expect(contents?.pasted).toBe(1);
+  }).pipe(Effect.scoped, Effect.provide(ElectronWindowLive.pipe(Layer.provide(NodeServices.layer)))),
 );
 
 it.live("resumes Quit after beforeunload, but not after Stay or an ordinary close", () =>

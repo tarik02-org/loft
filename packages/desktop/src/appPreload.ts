@@ -89,15 +89,19 @@ if (window.location.origin === server) {
         ipcRenderer.send(HEEDS_MENUS, false);
       };
     },
-    heedAppMenu: (heed) => {
+    heedAppMenu: (heed, draws) => {
       const hear = (_event: IpcRendererEvent, news: ShellMenuNews) => {
         heed(news);
       };
       ipcRenderer.on(APP_MENU, hear);
-      ipcRenderer.send(HEEDS_APP_MENU, true);
+      if (draws) {
+        ipcRenderer.send(HEEDS_APP_MENU, true);
+      }
       return () => {
         ipcRenderer.off(APP_MENU, hear);
-        ipcRenderer.send(HEEDS_APP_MENU, false);
+        if (draws) {
+          ipcRenderer.send(HEEDS_APP_MENU, false);
+        }
       };
     },
     heedDesktop: (heed) => {

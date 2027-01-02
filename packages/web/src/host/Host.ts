@@ -51,7 +51,8 @@ export interface TextMenus {
 export interface HostAppMenu {
   /** What the system shows while this window is in front; nothing for the default one. */
   readonly tell: (menu: ShellAppMenu | null) => void;
-  readonly heed: (heed: (news: ShellMenuNews) => void) => () => void;
+  /** With `draws`, the page is asked by Alt to open its own. */
+  readonly heed: (heed: (news: ShellMenuNews) => void, draws: boolean) => () => void;
   /** Does what the person has chosen where the page draws the menu. */
   readonly does: (doing: ShellDoing) => void;
 }
