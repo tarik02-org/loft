@@ -28,6 +28,8 @@ export interface PersonsWord {
   readonly quoting?: { readonly heard: string; readonly by: Speaker };
   /** What else they wrote this beside. */
   readonly on?: WrittenOn;
+  /** When it was said, or answered on a card, in milliseconds since the epoch. */
+  readonly at?: number;
   /** Set where the agent says that its request goes by this. */
   readonly isNamed?: true;
   /** Set where it was said in another work: what the thread is called, and when, in milliseconds since the epoch. */
@@ -61,6 +63,8 @@ export interface Heard {
   /** Who that is in a service, by their account, and what the person wrote of them. */
   readonly who?: string;
   readonly note?: string;
+  /** When it was said, in milliseconds since the epoch. */
+  readonly at?: number;
   readonly isNamed?: true;
   readonly elsewhere?: Elsewhere;
 }
@@ -74,6 +78,8 @@ export interface PassedOn {
   readonly passedOn: string;
   /** Whether it was sent at a time of its own, as a reminder is. */
   readonly isLater: boolean;
+  /** When it was sent, in milliseconds since the epoch. */
+  readonly at?: number;
 }
 /**
  * What the person has written in the settings for the approver itself. It is their own word, and may be the reason for a
@@ -107,7 +113,12 @@ export interface ToApprove {
    * What else the person is asked in this work and has not answered: no yes and no no. This may be a variant of one of
    * them.
    */
-  readonly unanswered: ReadonlyArray<{ readonly action: Action; readonly about?: string | undefined }>;
+  readonly unanswered: ReadonlyArray<{
+    readonly action: Action;
+    readonly about?: string | undefined;
+    /** When they were asked. */
+    readonly at?: number;
+  }>;
 }
 
 /** `reason` is for the person, and speaks to them: `you asked to merge #12`. */
@@ -132,6 +143,7 @@ export interface ToApproveForOthers extends Pick<
   readonly asked: ReadonlyArray<{
     readonly text: string;
     readonly by: number;
+    readonly at?: number;
     /** What was done for this message by such leave already. */
     readonly done: ReadonlyArray<Action>;
   }>;

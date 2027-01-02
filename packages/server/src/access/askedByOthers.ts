@@ -170,13 +170,14 @@ export const makeAskedByOthers = Effect.fn("makeAskedByOthers")(function* (
         isBot: who.isBot === true || known[index]?.isBot === true,
       })),
       leaves: leaves.map(({ leave: { words }, of }) => ({ words, of })),
-      asked: theirs.map(({ text, who, place }) => ({
+      asked: theirs.map(({ text, who, place, at }) => ({
+        at,
         text: Excerpt.start(text, LONGEST_ASKED),
         by: keys.indexOf(whoKey(who)),
         done: done.filter(({ message }) => isAt(message, place)).map((had) => forApprover(had.action)),
       })),
-      unanswered: open.map(({ action: other, about }) =>
-        Object.assign({ action: forApprover(other) }, about === null ? {} : { about }),
+      unanswered: open.map(({ action: other, about, createdAt: at }) =>
+        Object.assign({ action: forApprover(other), at }, about === null ? {} : { about }),
       ),
     });
     if (approval._tag === "Ask") {

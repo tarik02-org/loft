@@ -586,7 +586,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     return {
       projectIds: new Set([...line.map(({ projectId }) => projectId), ...elsewhere.values()]),
       steps: steps.map((one) => {
-        const { at: _at, id: _id, in: _in, place: _place, allowed: _allowed, corrected: _corrected, ...step } = one;
+        const { id: _id, in: _in, place: _place, allowed: _allowed, corrected: _corrected, ...step } = one;
         const pointed = isPointedAt(one) ? { isNamed: true as const } : {};
         return cut(step._tag === "PassedOn" ? step : { ...step, ...pointed, ...elsewhereOf(one) });
       }),
