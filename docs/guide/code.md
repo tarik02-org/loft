@@ -106,7 +106,15 @@ Issues of GitHub, GitLab and Jira open in tabs like pull requests. You can edit 
 
 GitHub sometimes doesn't finish a search, and no host lists more than 50 of a kind. The list then says which account may have more. Loft asks for issues only while you look at the list, once a minute.
 
-To have an agent work on one, mention it with `@` in a message or paste its link. To start a thread for each new issue that matches a search, use an [automation](automations.md).
+To have an agent work on one, [mention it with `#`](#mention-by-number) or paste its link. To start a thread for each new issue that matches a search, use an [automation](automations.md).
+
+## Mention by number
+
+Type `#` wherever you write a message, and Loft offers pull requests and issues: first those linked to the thread, then the open ones of the project's repositories, last changed first. Go on with a number, which also finds closed and merged ones, or with words from the title. For another repository, write it in front: `acme/app#12`. The agent can read what you choose, and a press opens it in a tab.
+
+Merge requests of GitLab are behind `#` too, though GitLab writes them `!12`. Issues of Jira are found by words of their title.
+
+What Loft knows already comes at once, and what it asks the hosts for comes below. You can send before that: what you typed then stays as it is. `Escape` closes the list.
 
 ## Thread links and watches
 

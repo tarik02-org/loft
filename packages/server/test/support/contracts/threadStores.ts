@@ -308,10 +308,10 @@ export const threadStoresContract = <E>(
         yield* store.stirIfWorking(id);
         yield* store.stir(id, "result");
         expect(yield* now).toEqual({ state: "running", isClosed: true, unread: false });
-        expect(yield* store.holdWoken(id)).toBe(projectId);
+        expect(yield* store.hold(id)).toEqual({ isAtRest: false, woken: projectId });
         yield* store.endQuietly(id);
         expect(yield* now).toEqual({ state: "idle", isClosed: true, unread: false });
-        expect(yield* store.holdWoken(id)).toBeUndefined();
+        expect(yield* store.hold(id)).toEqual({ isAtRest: true, woken: undefined });
 
         yield* store.stir(id, "woke");
         yield* store.setState(id, "idle");
@@ -319,17 +319,17 @@ export const threadStoresContract = <E>(
         yield* store.settle(id, true);
         yield* store.stir(id, "message");
         expect(yield* now).toMatchObject({ isClosed: false });
-        expect(yield* store.holdWoken(id)).toBeUndefined();
+        expect(yield* store.hold(id)).toEqual({ isAtRest: false, woken: undefined });
         // Who was at work for somebody else has an end to tell, whatever an agent asks meanwhile.
         yield* store.stir(id, "asked");
-        expect(yield* store.holdWoken(id)).toBeUndefined();
+        expect(yield* store.hold(id)).toEqual({ isAtRest: false, woken: undefined });
         yield* store.setState(id, "idle");
         yield* store.setUnread(id, false);
 
         yield* store.settle(id, true);
         yield* store.stir(id, "asked");
         expect(yield* now).toEqual({ state: "running", isClosed: false, unread: false });
-        expect(yield* store.holdWoken(id)).toBe(projectId);
+        expect(yield* store.hold(id)).toEqual({ isAtRest: false, woken: projectId });
         yield* store.endQuietly(id);
         expect(yield* now).toEqual({ state: "idle", isClosed: false, unread: false });
       }),
@@ -367,7 +367,7 @@ export const threadStoresContract = <E>(
         const id = yield* add();
         yield* store.stir(id, "message");
         yield* store.stir(id, "woke");
-        expect(yield* store.holdWoken(id)).toBeUndefined();
+        expect(yield* store.hold(id)).toEqual({ isAtRest: false, woken: undefined });
         yield* store.setState(id, "idle");
         expect(yield* store.get(id)).toMatchObject({ state: "idle", unread: true });
       }),

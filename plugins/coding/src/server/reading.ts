@@ -19,7 +19,7 @@ import type {
   PullItem,
   RepositoryRef,
 } from "../contract/Forge.ts";
-import type { HostFound, HostSearch } from "../contract/finding.ts";
+import type { FoundItem, HostFound, HostSearch } from "../contract/finding.ts";
 import type { LogWanted } from "../contract/jobLog.ts";
 import { Accounts } from "../contract/Accounts.ts";
 import { makeMarking } from "./marking.ts";
@@ -168,6 +168,21 @@ export const makeReading = Effect.fn("makeReading")(function* () {
           threadId,
         )
         .pipe(Effect.tap((read) => meet(ref.accountId, [...talking(read), ...read.assignees]))),
+    numbered: (of: RepositoryRef, number: number) =>
+      accounts
+        .askCode(of.accountId, (code, host) =>
+          Effect.map(code.numbered({ ...host, repository: of.repository, number }), (all) =>
+            all.map(({ kind, ...item }): FoundItem => ({ ...item, ref: { ...placeOf(of), kind, number } })),
+          ),
+        )
+        .pipe(
+          Effect.tap((all) =>
+            meet(
+              of.accountId,
+              all.map(({ author }) => author),
+            ),
+          ),
+        ),
     /** What a person finds on a whole host, also what is over or concerns others. */
     find: (accountId: AccountId, wanted: HostSearch) =>
       accounts

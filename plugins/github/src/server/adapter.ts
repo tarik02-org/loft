@@ -17,6 +17,7 @@ import {
   LISTED,
   MOST,
   asking as askingHost,
+  ifThere,
   logOf,
   pictureFrom,
   storedFrom,
@@ -38,7 +39,7 @@ import { editComment, readReactions, removeComment, setReaction } from "./commen
 import { compare, readFiles } from "./compare.ts";
 import { conditional } from "./conditional.ts";
 import { makeEvents } from "./events.ts";
-import { findAll, findWanted, findIssues, findPulls, searching, unlessSpent } from "./found.ts";
+import { findAll, findWanted, findIssues, findNumber, findPulls, searching, unlessSpent } from "./found.ts";
 import { meaningIn } from "./jobLog.ts";
 import { commentOf, fileOf, isOwnServer, isUser, issueOf, itemOf, namedOf, personOf, placeOf, time } from "./meant.ts";
 import { makeMerge, mergeLater, tellingMerges } from "./merge.ts";
@@ -252,6 +253,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
           asking(at),
         );
       },
+      numbered: (at) => ifThere(asking(at)(findNumber(at))),
       pull: (at, { isLook } = { isLook: false }) => asking(at)(readPull(at, isLook, threads.read, ways)),
       mine: (host) =>
         searching(quota, host).pipe(

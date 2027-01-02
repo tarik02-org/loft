@@ -1298,6 +1298,28 @@ it.live("finds for a person with a request for each combination, and has each on
   }),
 );
 
+it.live("finds the merge request and the issue of a number, which GitLab counts apart", () =>
+  Effect.gen(function* () {
+    const { head_pipeline: _pipeline, ...issue } = merge;
+    const { adapter, asked } = adapterFor({
+      "GET /merge_requests/5": merge,
+      "GET /issues/5": { ...issue, title: "Slow", state: "closed" },
+      "GET /issues/6": { ...issue, iid: 6, title: "Slower" },
+      "GET /issues": [],
+    });
+    expect(yield* adapter.code.numbered({ ...APP, number: 5 })).toMatchObject([
+      { kind: "pull", title: "Draft: Faster", state: "draft" },
+      { kind: "issue", title: "Slow", state: "closed" },
+    ]);
+    // Without the one, the other is still found.
+    expect(yield* adapter.code.numbered({ ...APP, number: 6 })).toMatchObject([{ kind: "issue", title: "Slower" }]);
+
+    const wanted = { kind: "issue", text: "slow", inTitle: true, repositories: [APP.repository], by: {} } as const;
+    yield* adapter.searches.find(APP, wanted);
+    expect(asked.at(-1)?.query).toMatchObject({ search: "slow", in: "title" });
+  }),
+);
+
 it.live("asks GitLab nothing for a search of too many combinations", () =>
   Effect.gen(function* () {
     const { adapter, asked } = adapterFor({});

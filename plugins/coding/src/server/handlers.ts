@@ -141,6 +141,7 @@ export const handlers = CodingRpcs.toLayer(
       projects: ({ accountId }) => accounts.askTracker(accountId, (tracker, host) => tracker.projects(host)),
       search: ({ accountId, ...wanted }) => reading.search(accountId, wanted),
       find: ({ accountId, ...wanted }) => reading.find(accountId, wanted),
+      numbered: ({ number, ...of }) => reading.numbered(of, number),
       move: ({ ref, to }) => Effect.asVoid(links.move(ref, to)),
       access: (ref) => repositories.access(ref),
       people: ({ ref, text }) =>

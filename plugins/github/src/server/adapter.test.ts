@@ -1351,6 +1351,35 @@ it.live("creates an issue at once, and finds some by words", () =>
   }),
 );
 
+it.live("says in one request what has a number, and searches titles alone if that is wanted", () =>
+  Effect.gen(function* () {
+    const common = { ...pull, labels: [], updated_at: "2026-01-02T10:00:00Z" };
+    const { adapter, asked } = adapterFor({
+      [`GET ${REPO}/issues/12`]: {
+        ...common,
+        number: 12,
+        state: "closed",
+        pull_request: { merged_at: "2026-01-02T10:00:00Z" },
+      },
+      [`GET ${REPO}/issues/13`]: { ...common, number: 13, state: "open" },
+      "GET api.github.com/search/issues": { total_count: 0, incomplete_results: false, items: [] },
+    });
+    expect(yield* adapter.code.numbered({ ...APP, number: 12 })).toMatchObject([{ kind: "pull", state: "merged" }]);
+    expect(yield* adapter.code.numbered({ ...APP, number: 13 })).toMatchObject([{ kind: "issue", state: "open" }]);
+    expect(yield* adapter.code.numbered({ ...APP, number: 14 })).toEqual([]);
+    expect(asked).toHaveLength(3);
+
+    yield* adapter.searches.find(APP, {
+      kind: "pull",
+      text: "login",
+      inTitle: true,
+      repositories: ["acme/app"],
+      by: {},
+    });
+    expect(asked[3]?.query["q"]).toBe('is:pr repo:"acme/app" in:title login');
+  }),
+);
+
 const WAITING = { id: 80, node_id: "PRR_80", user: user("ann"), body: "", state: "PENDING", html_url: "u" };
 const ON_FILE = {
   verdict: "approve",

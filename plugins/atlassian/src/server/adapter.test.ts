@@ -779,6 +779,8 @@ it.live("finds for a person by what Jira has, and says what it can't look for", 
       unused: ["checks", "assignee"],
       items: [{ repository: "ABC", number: 12 }],
     });
+    yield* adapter.searches.find(CLOUD, { kind: "issue", text: "gauge", inTitle: true, repositories: [], by: {} });
+    expect(asked.at(-1)?.query["jql"]).toBe('summary ~ "gauge*" ORDER BY updated DESC');
     const blank = { kind: "issue", text: "", repositories: [], by: { assignee: ["Ann Lee"] } } as const;
     expect(yield* problemOf(adapter.searches.find(CLOUD, blank))).toMatchObject({ reason: { _tag: "Refused" } });
     expect(
