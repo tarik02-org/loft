@@ -21,6 +21,7 @@ import {
 } from "@loft/domain/Profile";
 import { allTokens } from "@loft/domain/usageWords";
 import { enginesFor } from "@loft/domain/whoRuns";
+import { PAGES } from "@loft/domain/settingsPages";
 import { Things } from "@loft/ui/Things";
 import { FormDialog } from "@loft/ui/dialogs";
 import { Field, Labeled, text } from "@loft/ui/fields";
@@ -92,11 +93,8 @@ function Profiles() {
 }
 
 export const profilesPage: OwnPage = {
-  name: "profiles",
-  title: "Profiles",
+  ...PAGES.profiles,
   icon: SlidersHorizontalIcon,
-  words:
-    "model harness engine effort thinking speed fast ultrafast compact context steps options preset targets load balance failover fallback",
   Things: thingsOf(useProfiles, (profiles) =>
     profiles.map(({ id, name, model }) => ({ key: id, title: name, detail: model })),
   ),
