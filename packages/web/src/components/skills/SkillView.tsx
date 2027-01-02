@@ -461,7 +461,14 @@ function useWriting({ name, source, current }: Skill, read: ReadFiles | undefine
       setEdits({ of: digest, texts: new Map(), isSaved: false });
     },
     change: (path: string, text: string | null) => {
-      setEdits({ of: isChanged ? edits.of : digest, texts: new Map([...texts, [path, text]]), isSaved: false });
+      const others = [...texts].filter(([one]) => one !== path);
+      // One that was only added here is gone with that.
+      const isNothing = text === null && added.includes(path);
+      setEdits({
+        of: isChanged ? edits.of : digest,
+        texts: new Map(isNothing ? others : [...others, [path, text]]),
+        isSaved: false,
+      });
     },
     save,
     discard,
