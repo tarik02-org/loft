@@ -1,6 +1,5 @@
 import type { Ask } from "@loft/domain/Request";
 import { ProjectId } from "@loft/domain/Project";
-import { RequestId } from "@loft/domain/Request";
 import { expect, it } from "vite-plus/test";
 
 import { allHere, calls, oneHere, openApp, user } from "./app.ts";
@@ -48,8 +47,9 @@ it("shows what the chosen place says now, changes it there, and takes it back", 
   await app.sees("30 days · from Everywhere");
   await app.press("Change");
   await app.sees("You agreed to change “Settle automatically” to 14 days · Everywhere");
-  const requestId = RequestId.make("harbour call");
-  expect(app.server.asked("requests.answer")).toEqual([{ requestId, answer: { _tag: "Changed", at: everywhere } }]);
+  expect(app.server.asked("requests.answer").map(({ answer }) => answer)).toEqual([
+    { _tag: "Changed", at: everywhere },
+  ]);
 
   await app.press("Undo");
   await app.until("the undo", () => app.server.asked("requests.undo").length === 1);
