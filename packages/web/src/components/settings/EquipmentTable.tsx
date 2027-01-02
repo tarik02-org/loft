@@ -29,6 +29,8 @@ import { AS_THERE, LevelSelect } from "#/components/settings/LevelSelect.tsx";
 import type { usePlaceSettings } from "#/components/settings/place.tsx";
 import { useFoldedGroups } from "#/components/settings/foldedGroups.ts";
 
+type Spoken = ReturnType<typeof levelOf<Settings.Source>>;
+
 /** From so many on they are searched. */
 const MANY = 8;
 
@@ -56,6 +58,8 @@ interface LevelRowProps {
   readonly words?: string;
   readonly description?: string | undefined;
   readonly problem?: string | null;
+  /** Whether the place where an agent works has it Off, whatever the agent says. */
+  readonly isOffThere?: boolean;
   /** What is said here; nothing if it is from elsewhere. */
   readonly said: Level | undefined;
   readonly isChanged: boolean;
@@ -77,6 +81,7 @@ function LevelRow({
   words = "",
   description,
   problem = null,
+  isOffThere = false,
   said,
   isChanged,
   level,
@@ -100,7 +105,14 @@ function LevelRow({
       mark={fold && <FoldMark isOpen={fold.isOpen} />}
       onOpen={fold?.onToggle}
       isExpanded={fold?.isOpen}
-      state={problem === null ? undefined : <State tone="warning">Not working</State>}
+      state={
+        problem === null && !isOffThere ? undefined : (
+          <>
+            {problem !== null && <State tone="warning">Not working</State>}
+            {isOffThere && <State tone="quiet">Off where it works</State>}
+          </>
+        )
+      }
       {...fromOrReset(source?.enforced ? undefined : said, from, () => {
         onSay(undefined);
       })}
@@ -168,11 +180,20 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
   const isOfAgent = place.kind === "agent";
   /** An agent without a place above it knows only what it says itself. */
   const isAlone = isOfAgent && zoneId === undefined;
-  const known = ({ level, of, source }: ReturnType<typeof levelOf<Settings.Source>>) => ({
+  const known = ({ level, of, source }: Spoken) => ({
     level: isAlone && source === undefined ? undefined : level,
     of,
     source,
   });
+  /** How it is here. What the place above an agent has Off stays so, also where the agent says something else. */
+  const standing = (name: string, levelBy: (there: Settings.Resolved) => Spoken) => {
+    const here = known(levelBy(together));
+    const above = levelBy(inherited);
+    const isHeld = isOfAgent && above.level === "off" && above.source !== undefined;
+    return isHeld && own[name] === undefined
+      ? { ...above, isOffThere: false }
+      : { ...here, isOffThere: isHeld && here.level !== "off" };
+  };
 
   const equipment = useEquipment();
   const isSearched = useIsSearched();
@@ -200,9 +221,14 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
   );
   // One that somebody came for is shown whatever they have looked for before.
   const found = offered.filter((instance) => like.has(instance) || instance.ref === cameFor);
-  const refs = new Set<string>(equipment.map(({ ref }) => ref));
-  const strangers = Object.keys(own).filter((name) => !name.endsWith("*") && !refs.has(name));
-  const usual = known(levelOf(together.equipment, `${EVERYTHING}/${EVERYTHING}`));
+  const names = new Map<string, string>(equipment.map(({ ref, title }) => [ref, title ?? nameOf(ref)]));
+  const withRow = new Set<string>([
+    EVERYTHING,
+    ...offered.flatMap(({ ref, group }) => [ref, everyOf(kindOf(ref)), ...(group === undefined ? [] : [group.key])]),
+    ...equipment.flatMap(({ ref, isTemporary }) => (isTemporary ? [ref] : [])),
+  ]);
+  const strangers = Object.keys(own).filter((name) => !withRow.has(name));
+  const usual = standing(EVERYTHING, (there) => levelOf(there.equipment, `${EVERYTHING}/${EVERYTHING}`));
   /** What is looked for is shown wherever it is. */
   const isOpen = (group: string) => isSearched || query !== "" || !folded.has(group);
 
@@ -227,6 +253,7 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
           description={`${usual.level === undefined ? "" : `${LEVEL_HINTS[usual.level]}. `}Applies to everything not set below.`}
           {...choice(EVERYTHING)}
           level={usual.level}
+          isOffThere={usual.isOffThere}
           {...saidBy(usual.source, "instance", "")}
         />
       )}
@@ -237,7 +264,7 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
         }
         const several = severalOf(first);
         // As one of that kind is that nothing speaks of.
-        const ofKind = known(levelOf(together.equipment, `${kind}/${EVERYTHING}`));
+        const ofKind = standing(everyOf(kind), (there) => levelOf(there.equipment, `${kind}/${EVERYTHING}`));
         const above = inherited.mains.get(kind);
         const main = mains[kind] ?? above?.value;
         const chooseMain = (ref: Instance["ref"] | undefined) => {
@@ -251,6 +278,7 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
                 title={`All ${several}`}
                 {...choice(everyOf(kind))}
                 level={ofKind.level}
+                isOffThere={ofKind.isOffThere}
                 {...saidBy(ofKind.source, ofKind.of === "instance" ? "kind" : ofKind.of, several)}
               />
             </div>
@@ -282,7 +310,7 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
               {byGroup(all).map((instance) => {
                 if ("key" in instance) {
                   const { key, name, count } = instance;
-                  const { level, of, source } = known(levelOf(together.equipment, key));
+                  const { level, of, source, isOffThere } = standing(key, (there) => levelOf(there.equipment, key));
                   return (
                     <LevelRow
                       key={key}
@@ -299,6 +327,7 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
                       description={Plural.count(count, first.kindName.toLowerCase())}
                       {...choice(key)}
                       level={level}
+                      isOffThere={isOffThere}
                       {...saidBy(source, of, several)}
                     />
                   );
@@ -307,7 +336,7 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
                 if (instance.group !== undefined && !isOpen(instance.group.key) && ref !== cameFor) {
                   return null;
                 }
-                const { level, of, source } = known(levelIn(together, instance));
+                const { level, of, source, isOffThere } = standing(ref, (there) => levelIn(there, instance));
                 const row = (
                   <LevelRow
                     key={ref}
@@ -318,6 +347,7 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
                     problem={problem}
                     {...choice(ref)}
                     level={level}
+                    isOffThere={isOffThere}
                     // One that only follows its group says nothing that the row of that does not say.
                     {...(instance.group === undefined || of === "instance" || source?.kind === "preset"
                       ? saidBy(source, of, several)
@@ -348,8 +378,13 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
         strangers.map((name) => (
           <LevelRow
             key={name}
-            title={name}
-            description="Not available: its plugin is off, or it hasn't been added yet."
+            title={names.get(name) ?? name}
+            words={name}
+            description={
+              names.has(name) || name.endsWith(EVERYTHING)
+                ? "Not available here."
+                : "Not available: its plugin is off, or it hasn't been added yet."
+            }
             {...choice(name)}
             level={own[name] ?? "off"}
           />

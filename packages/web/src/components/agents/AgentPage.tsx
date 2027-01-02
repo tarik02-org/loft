@@ -6,7 +6,6 @@ import { AppPage } from "@loft/ui/AppPage";
 import { Button } from "@loft/ui/button";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
-import { OpenSource } from "@loft/ui/settingsLayout";
 import { ChangedContext, PageAroundContext, SearchedContext } from "@loft/ui/settingsSearch";
 import { useNavigate } from "@tanstack/react-router";
 import { EllipsisIcon, Trash2Icon } from "lucide-react";
@@ -19,7 +18,6 @@ import { Missing } from "#/components/frame/PageTrouble.tsx";
 import { SettingsLink, toSettings } from "#/components/frame/SettingsLink.tsx";
 import { ChangedButton, NoneFound, NOTHING_CHANGED } from "#/components/settings/onlyChanged.tsx";
 import { AgentPlace, EditingPlace } from "#/components/settings/place.tsx";
-import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 
 const AROUND = { words: "", isPart: true };
 /** Without words, sections that have nothing left are gone too. */
@@ -63,7 +61,6 @@ interface ShownProps {
 function Shown({ agent, onDelete }: ShownProps) {
   const [onlyChanged, setOnlyChanged] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const openSource = useOpenSource();
   const toggle = () => {
     setOnlyChanged(!onlyChanged);
   };
@@ -117,9 +114,7 @@ function Shown({ agent, onDelete }: ShownProps) {
         {!onlyChanged && <AboutAgent agent={agent} />}
         <ChangedContext value={onlyChanged}>
           <SearchedContext value={onlyChanged ? ONLY_CHANGED : undefined}>
-            <OpenSource value={openSource}>
-              {isNothing ? <NoneFound {...NOTHING_CHANGED} onAct={toggle} /> : <AgentFields />}
-            </OpenSource>
+            {isNothing ? <NoneFound {...NOTHING_CHANGED} onAct={toggle} /> : <AgentFields />}
           </SearchedContext>
         </ChangedContext>
       </PageAroundContext>

@@ -1,13 +1,21 @@
 import { allHere, calls, oneHere, openApp, user } from "./app.ts";
 
+import { queryClient } from "@loft/client/connection/client";
+import { KEYS } from "@loft/client/connection/keys";
 import type { Agent } from "@loft/domain/Agent";
 import { AgentId } from "@loft/domain/AgentId";
 import { CallId } from "@loft/domain/CallId";
+import { ProjectId } from "@loft/domain/Project";
+import type { Project } from "@loft/domain/Project";
+import { Rejected } from "@loft/domain/error";
+import type { Settings } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
+import { PLACE } from "@loft/domain/settingsPages";
 import { ThreadId } from "@loft/domain/Thread";
 import { expect, it } from "vite-plus/test";
 
 import { PHONE, sizePage, WIDE } from "./page.ts";
+import { Refused } from "./standInServer.ts";
 
 const REVIEWER: Agent = {
   id: AgentId.make("reviewer"),
@@ -29,9 +37,13 @@ const app = await openApp(["Tides", "Harbour", "Buoys"], (server) => {
     agents = [one];
     return one;
   });
-  server.answer("agents.update", ({ agentId, name, description }) => {
+  server.answer("agents.update", ({ agentId, name, description, uses }) => {
+    if (name === "Taken") {
+      throw new Refused(new Rejected({ reason: { _tag: "NameTaken" }, detail: "There is one." }));
+    }
     change(agentId, (one) => ({
       ...one,
+      ...(uses === undefined ? {} : { uses }),
       ...(name === undefined ? {} : { name }),
       ...(typeof description === "string" ? { description } : {}),
     }));
@@ -52,6 +64,8 @@ const goTo = (path: string) => {
 const isAt = (path: string) => app.until(path, () => window.location.pathname === path);
 const shown = () => document.querySelector("main")?.textContent ?? "";
 const rows = () => allHere("[role=option]");
+const linksToBuoys = () => allHere("main button").filter(({ textContent }) => textContent === "From project Buoys");
+const address = () => new URLSearchParams(window.location.search);
 const pick = async (name: string) => {
   await app.until(`the row ${name}`, () => rows().some(({ textContent }) => textContent.startsWith(name)));
   rows()
@@ -117,6 +131,58 @@ it("says nothing of what it leaves alone, shows only what it changes, and takes 
   await app.press("Permission level, at most");
   await pick("Read only");
   await app.button("Reset Permission level, at most");
+});
+
+it("sends each change once, and says of one that failed what was wrong also after the next", async () => {
+  goTo(PAGE);
+  await app.button("Can be used for");
+  const before = app.server.asked("agents.update").length;
+  app.server.withhold("agents.update");
+  await app.fill("Name", "Taken");
+  app.leaveField();
+  await app.press("Can be used for");
+  await pick("Subagents");
+  await app.until("the first one", () => app.server.asked("agents.update").length === before + 1);
+  app.server.giveNow("agents.update");
+
+  await app.until("the second one", () => agents[0]?.uses.length === 1);
+  // Without the name, which would be refused again, or said over what somebody else has said since.
+  expect(app.server.asked("agents.update").at(-1)).toEqual({ agentId: REVIEWER.id, uses: ["subagent"] });
+  await app.sees("There is one.");
+  expect(agents[0]?.name).toBe(REVIEWER.name);
+
+  await app.fill("Name", REVIEWER.name);
+  app.leaveField();
+  await app.press("Can be used for");
+  await pick("Threads and subagents");
+  await app.until("both again", () => agents[0]?.uses.length === 2);
+  await app.misses("There is one.");
+});
+
+it("takes its instructions back, and leads to the row of the project that a value is from", async () => {
+  goTo(PAGE);
+  await app.fill("Instructions", "Read the chart first.");
+  app.leaveField();
+  await app.until("them", () => agents[0]?.settings.instructions !== undefined);
+  await app.press("Changed");
+  await app.press("Reset Instructions");
+  await app.until("none", () => agents[0]?.settings.instructions === undefined);
+  await app.press("Changed");
+
+  const projectId = ProjectId.make("project of Buoys");
+  const settings: Settings = { equipment: { "*": "off" }, plugins: { clock: false } };
+  const projects = queryClient.getQueryData<ReadonlyArray<Project>>(KEYS.projects) ?? [];
+  app.server.answer("projects.list", () => projects.map((one) => (one.id === projectId ? { ...one, settings } : one)));
+  change(REVIEWER.id, (one) => ({ ...one, projectId }));
+  app.server.tell("changes.watch", [["projects", "agents"]]);
+  await app.until("where its values are from", () => linksToBuoys().length > 0);
+  linksToBuoys()[0]?.click();
+  await app.until("its settings", () => address().get("row") === PLACE.equipment.id);
+  expect(address().get("projectSettings")).toContain(projectId);
+
+  change(REVIEWER.id, ({ projectId: _projectId, ...one }) => one);
+  app.server.answer("projects.list", () => projects);
+  app.server.tell("changes.watch", [["projects", "agents"]]);
 });
 
 it("is chosen beside the model of a thread, which then offers no level that goes further", async () => {

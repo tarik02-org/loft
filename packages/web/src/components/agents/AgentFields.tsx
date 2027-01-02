@@ -2,7 +2,8 @@ import { withSaid } from "@loft/domain/SettingsChange";
 import { settingsParts } from "@loft/domain/SettingsPart";
 import { PLACE } from "@loft/domain/settingsPages";
 import { Problem } from "@loft/ui/notes";
-import { SettingsSection } from "@loft/ui/settingsLayout";
+import { OpenSource, SettingsSection } from "@loft/ui/settingsLayout";
+import type { ReactNode } from "react";
 
 import { LevelLimitRow } from "#/components/levels/LevelRow.tsx";
 import { EquipmentTable } from "#/components/settings/EquipmentTable.tsx";
@@ -10,6 +11,7 @@ import { AS_THERE } from "#/components/settings/LevelSelect.tsx";
 import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { switchedPlugins } from "#/components/settings/Plugins.tsx";
 import { InstructionsSection, StartingModelRow, Switches } from "#/components/settings/SettingsFields.tsx";
+import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
 
 const PARTS = {
@@ -32,23 +34,34 @@ const PARTS = {
   },
 };
 
+/** Leads to the same row of the place that a value is from. */
+function FromRow({ row, children }: { readonly row: string; readonly children: ReactNode }) {
+  const openSource = useOpenSource();
+  return <OpenSource value={(source) => openSource(source, row)}>{children}</OpenSource>;
+}
+
 /** What an agent says over the place where it works. Whatever it leaves alone is as it is there. */
 export function AgentFields() {
   const place = usePlaceSettings();
   const { settings, local, inherited, problem, change } = place;
   const { infos = [] } = usePlugins();
+  const openPlugins = useOpenSource("plugins");
 
   return (
     <>
       <Problem error={problem} />
-      <InstructionsSection
-        part={PARTS.instructions}
-        name="instructions"
-        prefix="Added to those from"
-        placeholder="What it does, how it works, what it answers with"
-      />
+      <FromRow row={PLACE.instructions.id}>
+        <InstructionsSection
+          part={PARTS.instructions}
+          name="instructions"
+          prefix="Added to those from"
+          placeholder="What it does, how it works, what it answers with"
+        />
+      </FromRow>
       <SettingsSection {...PARTS.work}>
-        <StartingModelRow part={PARTS.model} placeholder={AS_THERE} />
+        <FromRow row={PLACE.newThreads.id}>
+          <StartingModelRow part={PARTS.model} placeholder={AS_THERE} />
+        </FromRow>
         <LevelLimitRow
           part={PARTS.level}
           said={settings.level}
@@ -57,22 +70,26 @@ export function AgentFields() {
           }}
         />
       </SettingsSection>
-      <EquipmentTable part={PARTS.equipment} place={place} />
-      <Switches
-        part={PARTS.plugins}
-        things={switchedPlugins(infos, settings, inherited).map(({ id, name, description }) => ({
-          name: id,
-          title: name,
-          description,
-        }))}
-        own={local.plugins ?? {}}
-        inherited={inherited.plugins}
-        usual
-        left={AS_THERE}
-        onChange={(plugins) => {
-          change(withSaid(settings, { plugins }));
-        }}
-      />
+      <FromRow row={PLACE.equipment.id}>
+        <EquipmentTable part={PARTS.equipment} place={place} />
+      </FromRow>
+      <OpenSource value={openPlugins}>
+        <Switches
+          part={PARTS.plugins}
+          things={switchedPlugins(infos, settings, inherited).map(({ id, name, description }) => ({
+            name: id,
+            title: name,
+            description,
+          }))}
+          own={local.plugins ?? {}}
+          inherited={inherited.plugins}
+          usual
+          left={AS_THERE}
+          onChange={(plugins) => {
+            change(withSaid(settings, { plugins }));
+          }}
+        />
+      </OpenSource>
     </>
   );
 }

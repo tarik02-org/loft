@@ -1,5 +1,6 @@
 import type { Agent, AgentChange } from "@loft/domain/Agent";
 import type { AgentId } from "@loft/domain/AgentId";
+import { useState } from "react";
 
 import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
@@ -27,13 +28,26 @@ export function useAgentChange(agent: Agent) {
     reads: [KEYS.agents],
     scope: `agent ${agent.id}`,
   });
-  // What is still on its way goes along, or it would not be shown until the list is read.
-  const withPending = (change: AgentChange) => (save.isPending ? { ...save.variables, ...change } : change);
-  return {
-    shown: changed(agent, withPending({})),
-    change: (change: AgentChange) => save.mutateAsync(withPending(change)),
-    error: save.error,
+  const [onTheirWay, setOnTheirWay] = useState<ReadonlyArray<AgentChange>>([]);
+  // That of the library is only of the last one, and one before that may fail after it was begun.
+  const [error, setError] = useState<Error>();
+
+  const change = (next: AgentChange) => {
+    setError(undefined);
+    setOnTheirWay((those) => [...those, next]);
+    // Only what was changed now: with what is on its way it would be said again over what somebody else has said since.
+    return save
+      .mutateAsync(next)
+      .catch((reason: Error) => {
+        setError(reason);
+        throw reason;
+      })
+      .finally(() => {
+        setOnTheirWay((those) => those.filter((one) => one !== next));
+      });
   };
+
+  return { shown: onTheirWay.reduce(changed, agent), change, error };
 }
 
 export const useRemoveAgent = () =>

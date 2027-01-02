@@ -60,7 +60,7 @@ function NewAgent({ onClose }: { readonly onClose: () => void }) {
   return (
     <FormDialog
       title="New agent"
-      description="What it does, and how, you say on its page."
+      description="You set up the rest on its page."
       action="Create"
       onClose={onClose}
       onSubmit={(form) => add.mutateAsync(text(form, "name")).then(({ id }) => navigate(agentPage(id)))}

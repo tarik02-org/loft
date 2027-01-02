@@ -119,7 +119,13 @@ export const makeAgentStore = Effect.fn("makeAgentStore")(function* () {
     }
     yield* sql`
       UPDATE agents SET project_id = ${scope.projectId ?? null}, name = ${name}, description = ${description}
-        ${uses === undefined ? sql`` : sql`, uses = ${uses}::text[]`}
+        ${
+          uses === undefined
+            ? sql``
+            : sql`, uses = ${uses}::text[] || ARRAY(
+                SELECT kept FROM unnest(uses) AS kept WHERE NOT kept = ANY(${AgentUse.literals}::text[])
+              )`
+        }
       WHERE id = ${uuid(id)}
     `;
     yield* saveZones(id, scope);

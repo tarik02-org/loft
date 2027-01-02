@@ -99,16 +99,31 @@ export function InstructionsSection({
   readonly name: "instructions" | "approverInstructions";
   readonly prefix: string;
 } & Pick<InstructionsProps, "placeholder" | "rows">) {
-  const { local, kept, settings, inherited, changed } = usePlaceSettings();
+  const { local, kept, settings, inherited, change, changed } = usePlaceSettings();
   const above = inherited[name];
   const preset = above.findLast(({ source }) => source.kind === "preset")?.source;
+  const isSaid = local[name] !== undefined && preset?.enforced !== true;
   return (
     <SettingsSection
       {...part}
       plain
       isChanged={local[name] !== undefined}
       says={[settings[name] ?? ""]}
-      action={preset && <SectionSource title={part.title} from={preset} />}
+      action={
+        (isSaid || preset !== undefined) && (
+          <>
+            {preset && <SectionSource title={part.title} from={preset} />}
+            {isSaid && (
+              <SectionSource
+                title={part.title}
+                onReset={() => {
+                  change(withSaid(settings, { [name]: undefined }));
+                }}
+              />
+            )}
+          </>
+        )
+      }
       {...(preset?.enforced || above.length === 0
         ? {}
         : {

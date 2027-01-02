@@ -72,6 +72,9 @@ layer(MigratedDatabase)("the table of agents", (it) => {
       expect(yield* sql`SELECT settings, uses FROM agents WHERE id = ${id}::uuid`).toEqual([
         { settings: { level: "ask", voice: "calm" }, uses: ["thread", "chat"] },
       ]);
+
+      yield* change(id, { uses: ["subagent"] });
+      expect(yield* sql`SELECT uses FROM agents WHERE id = ${id}::uuid`).toEqual([{ uses: ["subagent", "chat"] }]);
     }),
   );
 

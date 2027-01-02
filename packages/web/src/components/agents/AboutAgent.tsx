@@ -78,7 +78,7 @@ export function AboutAgent({ agent }: { readonly agent: Agent }) {
           control={
             <Select
               aria-label={PARTS.uses.title}
-              className="w-52"
+              className="w-60"
               value={use[0]}
               options={USES.map(([id, title]) => [id, title] as const)}
               onChange={(next) => {
