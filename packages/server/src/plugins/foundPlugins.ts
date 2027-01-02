@@ -3,6 +3,7 @@ import { majorOf, writePluginSource } from "@loft/domain/PluginBuild";
 import type { FoundPlugin, PluginSource } from "@loft/domain/PluginBuild";
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import { SessionNeeded } from "@loft/domain/Secret";
+import { REPOSITORY } from "@loft/domain/ReleaseFiles";
 import { LOFT_KEYS } from "@loft/domain/Signed";
 import { PLUGINS, updatableId } from "@loft/domain/Updatable";
 import { autoUpdateAt, isNightly } from "@loft/domain/Update";
@@ -16,7 +17,6 @@ import * as Equal from "effect/Equal";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { Catalog } from "../catalog/Catalog.ts";
-import { REPOSITORY } from "../updates/releases.ts";
 import type { makePluginBuilds } from "./builds.ts";
 import { invalid } from "./filesIn.ts";
 import { isNewer } from "../site/isNewer.ts";

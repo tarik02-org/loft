@@ -23,9 +23,11 @@ const QUERY = `
   query ($projects: [String!], $numbers: [String!], $most: Int) {
     projects(fullPaths: $projects, first: $most) {
       nodes {
+        id
         fullPath
         mergeRequests(iids: $numbers, first: $most) {
           nodes {
+            id
             iid
             state
             draft
@@ -41,6 +43,7 @@ const QUERY = `
               status
               updatedAt
               jobs(statuses: [FAILED], retried: false, first: 20) { nodes { id } }
+              stages(first: 30) { nodes { id status } }
             }
           }
         }
@@ -55,7 +58,9 @@ const WITHOUT = Duration.toMillis(Duration.hours(1));
 
 const listOf = <Item extends Schema.Top>(item: Item) => Schema.Struct({ nodes: Schema.NullOr(Schema.Array(item)) });
 const Ids = Schema.NullOr(listOf(Schema.Struct({ id: Schema.String })));
+const Stages = Schema.NullOr(listOf(Schema.Struct({ id: Schema.String, status: Schema.NullOr(Schema.String) })));
 const Merge = Schema.Struct({
+  id: Schema.String,
   iid: Schema.String,
   state: Schema.String,
   draft: Schema.Boolean,
@@ -67,7 +72,7 @@ const Merge = Schema.Struct({
   approvedBy: Ids,
   userNotesCount: Schema.NullOr(Schema.Int),
   headPipeline: Schema.NullOr(
-    Schema.Struct({ id: Schema.String, status: Schema.String, updatedAt: Schema.String, jobs: Ids }),
+    Schema.Struct({ id: Schema.String, status: Schema.String, updatedAt: Schema.String, jobs: Ids, stages: Stages }),
   ),
 });
 type Merge = typeof Merge.Type;
@@ -76,7 +81,9 @@ const Answer = Schema.Struct({
     Schema.NullOr(
       Schema.Struct({
         projects: Schema.NullOr(
-          listOf(Schema.Struct({ fullPath: Schema.String, mergeRequests: Schema.NullOr(listOf(Merge)) })),
+          listOf(
+            Schema.Struct({ id: Schema.String, fullPath: Schema.String, mergeRequests: Schema.NullOr(listOf(Merge)) }),
+          ),
         ),
       }),
     ),
@@ -89,22 +96,45 @@ const readAnswer = HttpClientResponse.schemaBodyJson(Answer);
 const UNKNOWN = new Set([null, "UNCHECKED", "CHECKING", "PREPARING", "APPROVALS_SYNCING"]);
 
 const idsOf = (list: typeof Ids.Type) => (list?.nodes ?? []).map(({ id }) => id).toSorted();
-const markOf = ({ approvedBy, headPipeline, ...merge }: Merge): string | null =>
+const pipelineMark = ({ stages: _stages, jobs, ...pipeline }: NonNullable<Merge["headPipeline"]>) => ({
+  ...pipeline,
+  jobs: idsOf(jobs),
+});
+const markOf = ({ id: _id, approvedBy, headPipeline, ...merge }: Merge): string | null =>
   UNKNOWN.has(merge.detailedMergeStatus)
     ? null
     : JsonText.of({
         ...merge,
         approvedBy: idsOf(approvedBy),
-        pipeline: headPipeline === null ? null : { ...headPipeline, jobs: idsOf(headPipeline.jobs) },
+        pipeline: headPipeline === null ? null : pipelineMark(headPipeline),
       });
 
 type Marks = NonNullable<PullRequests["marks"]>;
 type Items = Parameters<Marks>[1];
 
-const keyOf = (repository: string, number: number | string) => `${repository.toLowerCase()}!${number}`;
+export const keyOf = (repository: string, number: number | string) => `${repository.toLowerCase()}!${number}`;
+
+/** What GitLab knows a merge request by, which its live events are asked with. */
+export interface Place {
+  readonly project: string;
+  readonly merge: string;
+  /** Those of its last pipeline that go on. */
+  readonly stages: ReadonlyArray<string>;
+}
+
+const placeOf = (project: string, { id: merge, headPipeline }: Merge): Place => ({
+  project,
+  merge,
+  stages: (headPipeline?.stages?.nodes ?? []).flatMap(({ id, status }) =>
+    jobState({ status: status?.toLowerCase() }) === "pending" ? [id] : [],
+  ),
+});
 
 /** Asks for many merge requests at once, wherever they are, how each is as far as a look would tell. */
-export const makeMarks = (http: HttpClient.HttpClient) => {
+export const makeMarks = (
+  http: HttpClient.HttpClient,
+  learn: (address: string, item: Items[number], place: Place) => Effect.Effect<void> = () => Effect.void,
+) => {
   /** Until when in milliseconds, by the server and the token. */
   const without = new Map<string, number>();
 
@@ -134,6 +164,11 @@ export const makeMarks = (http: HttpClient.HttpClient) => {
         reason: { _tag: "Refused" },
         detail: errors.map(({ message }) => message).join(" "),
       });
+    }
+    for (const { id, fullPath, mergeRequests } of projects) {
+      for (const merge of mergeRequests?.nodes ?? []) {
+        yield* learn(address, { repository: fullPath, number: Number(merge.iid) }, placeOf(id, merge));
+      }
     }
     // The same number may be in several of the projects, so there can be more than was asked for.
     const merges = new Map(

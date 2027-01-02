@@ -62,6 +62,7 @@ export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
   const accounts: Array<Account> = [];
   const usable = new Map<ProjectId, ReadonlyArray<AccountId>>();
   const off = new Set<AccountId>();
+  const scarce = new Map<AccountId, () => boolean>();
 
   /** Whom Loft is on hosts. None is ever asked too much, or not let in. */
   const AccountsHere = Layer.unwrap(
@@ -93,6 +94,7 @@ export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
             all.flatMap(({ row }) => accounts.filter((one) => one.id === row)),
           ),
         resting: Effect.sync(() => [...off].map((id) => ({ id, detail: "Off in Settings" }))),
+        scarce: Effect.sync(() => [...scarce].flatMap(([id, isLow]) => (isLow() ? [{ id, until: null }] : []))),
         ask,
         signIn: (id) => ask(id, (_, at) => Effect.succeed(at)),
         askIssues: (id, use) =>
@@ -123,6 +125,8 @@ export const makeCodingHost = Effect.fnUntraced(function* (first = adapter) {
       Layer.provideMerge(host.layer),
     ),
     turnOff: (id: AccountId) => off.add(id),
+    /** Its host says that little is left, while this is so. */
+    runLowAfter: (id: AccountId, isLow: () => boolean) => scarce.set(id, isLow),
     revoke: (project: ProjectId) => usable.delete(project),
     /** An account that threads of these projects have. */
     account: (

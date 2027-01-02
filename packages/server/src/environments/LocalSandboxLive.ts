@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 
 import { DataDirectory } from "../site/DataDirectory.ts";
@@ -38,9 +39,11 @@ export const makeLocalSandbox = Effect.fn("makeLocalSandbox")(function* () {
   );
 
   const checkProgram = Effect.fnUntraced(function* (environment: Environment, { os, arch }: Status) {
-    const program = yield* files.local("loft", { system: os, arch });
+    const found = yield* Effect.result(files.local("loft", { system: os, arch }));
+    const program = Result.getOrUndefined(found);
     if (program === undefined) {
-      return { _tag: "Unavailable" as const, reason: MISSING_PROGRAM, canTryBubblewrap: os === "linux" };
+      const reason = Result.isFailure(found) ? found.failure.detail : MISSING_PROGRAM;
+      return { _tag: "Unavailable" as const, reason, canTryBubblewrap: os === "linux" };
     }
     if (verifiedProgram === program) {
       return { _tag: "Ready" as const, program };

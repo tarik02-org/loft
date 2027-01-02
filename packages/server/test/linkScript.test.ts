@@ -4,17 +4,20 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { expect, it } from "@effect/vitest";
 
 import type { AddressInfo } from "node:net";
 import { overTls, scriptCommand } from "@loft/domain/ownTls";
+import { serveHere } from "@loft/utils/testing/serveHere";
 
 import * as NodeCertificates from "../src/adapters/NodeCertificates.ts";
 import { createServer } from "../src/adapters/NodeSharedPort.ts";
 import { Certificates } from "../src/secrets/Certificates.ts";
 import { freePort } from "./support/localServer.ts";
+import { programScript } from "../src/environments/linkScript.ts";
 import { PROGRAMS } from "../src/environments/ProgramFiles.ts";
 import { cookieOf, makeMachine, PASSWORD, setUpAsking } from "./support/loft/apiServer.ts";
 import { forFile } from "./support/forFile.ts";
@@ -54,7 +57,7 @@ const run = (script: string, who = "501") =>
       yield* fs.writeFileString(`${home}/script`, script);
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const code = yield* spawner.exitCode(
-        ChildProcess.make("sh", ["-c", 'PATH="$HOME/bin:$PATH" sh < "$HOME/script" > /dev/null 2>&1'], {
+        ChildProcess.make("sh", ["-c", 'PATH="$HOME/bin:$PATH" sh < "$HOME/script" > /dev/null 2> "$HOME/error"'], {
           env: { HOME: home, WHO: who },
           extendEnv: true,
         }),
@@ -78,6 +81,17 @@ it.live("gets the program and starts it with the word, and spends the word on no
     expect(yield* ask("computers.invitation")).toMatchObject({ _tag: "Waiting" });
     expect(yield* run(text)).toEqual({ code: 0, ran: `link connect http://${server.host} --invitation ${word}` });
   }),
+);
+
+it.live("passes on what Loft says if it couldn't get the program itself, and runs nothing", () =>
+  Effect.gen(function* () {
+    const why = "Your Loft couldn't download loft-cli-linux-x64. Its log says why, and what to do.";
+    const origin = yield* serveHere(Effect.succeed(HttpServerResponse.text(why, { status: 503 })));
+    const hashes = new Map(Object.values(PROGRAMS.loft.files).map((name) => [name, "ab".repeat(32)]));
+    const text = programScript("loft", "shell", { origin, pin: undefined, word: NOBODYS, hashes });
+    expect(yield* run(text)).toEqual({ code: 1, ran: undefined });
+    expect(yield* (yield* FileSystem.FileSystem).readFileString(`${home}/error`)).toBe(`${why}\n`);
+  }).pipe(Effect.scoped, Effect.provideContext(files)),
 );
 
 it.live("gets the program for who only signs in, and names no word", () =>

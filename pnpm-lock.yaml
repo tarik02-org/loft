@@ -641,7 +641,7 @@ overrides:
 
 patchedDependencies:
   '@dnd-kit/core@6.3.1': 9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e
-  '@earendil-works/pi-env@1.12.0': 861d26d375fbe37c0582ba9e916b4dde5f17cb6ca6766c4f9551de64ed6d2bbb
+  '@earendil-works/pi-env@1.12.0': 79662308ce2e4726b114c7ce8cc55d2db9f40978eead02097790999b3ec573b6
   '@peculiar/x509@3.1.1': c36f0273b8ef159f9ba4b037e845eb0f96fa777e049cc57121fcee058cc26419
   just-bash@3.6.5: 5d918ce3c4bb4e873d83f16a77df429919c796648b1bc0201913219a656dd2c8
 
@@ -1140,7 +1140,7 @@ importers:
         version: 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@7.2.0))(react@19.3.1)(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)
       '@earendil-works/pi-env':
         specifier: 'catalog:'
-        version: 1.12.0(patch_hash=861d26d375fbe37c0582ba9e916b4dde5f17cb6ca6766c4f9551de64ed6d2bbb)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@7.2.0))(react@19.3.1)(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)
+        version: 1.12.0(patch_hash=79662308ce2e4726b114c7ce8cc55d2db9f40978eead02097790999b3ec573b6)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@7.2.0))(react@19.3.1)(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.2(effect@4.2.2)
@@ -2419,6 +2419,9 @@ importers:
       '@distilled.cloud/gitlab':
         specifier: 'catalog:'
         version: 1.0.0-rc.25(effect@4.2.2)
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.2.2(effect@4.2.2)
       '@loft/domain':
         specifier: workspace:^
         version: link:../../packages/domain
@@ -8501,7 +8504,7 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-env@1.12.0(patch_hash=861d26d375fbe37c0582ba9e916b4dde5f17cb6ca6766c4f9551de64ed6d2bbb)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@7.2.0))(react@19.3.1)(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)':
+  '@earendil-works/pi-env@1.12.0(patch_hash=79662308ce2e4726b114c7ce8cc55d2db9f40978eead02097790999b3ec573b6)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@7.2.0))(react@19.3.1)(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)':
     dependencies:
       '@earendil-works/chord': 1.12.0(react@19.3.1)(ws@8.23.4)
       '@earendil-works/pi-durable': 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@7.2.0))(react@19.3.1)(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)

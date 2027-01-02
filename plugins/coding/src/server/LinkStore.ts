@@ -81,6 +81,10 @@ type Interval = `${number} ${"minute" | "second"}${"" | "s"}` & Duration.Input;
 export interface Pace {
   /** Those that a thread waits for. */
   readonly watched: Interval;
+  /** Those whose host tells a server of changes, and that only need a look in case something got lost. */
+  readonly heard: Interval;
+  /** One of these whose checks have just passed, which counts only if it is so at the next look too. */
+  readonly confirmed: Interval;
   /** Those that somebody may only be looking at. */
   readonly shown: Interval;
   /** More rarely where nothing has happened for a time, and no check runs: the longest first. */
@@ -166,6 +170,10 @@ export class LinkStore extends Context.Service<
       id: LinkId,
       found: { readonly glance: Glance; readonly isOver: boolean; readonly at: number },
     ) => Stored<void>;
+    /** Until when a server hears of each change of these, as far as all servers know; `null` if it no longer does. */
+    readonly hear: (refs: ReadonlyArray<ItemRef>, until: number | null) => Stored<void>;
+    /** How many pull requests threads wait for with an account, and how many of them a server hears of. */
+    readonly heard: (id: AccountId, at: number) => Stored<{ readonly watching: number; readonly streams: number }>;
     /** The host said to this account that nothing is new. */
     readonly still: (ref: ItemRef, at: number) => Stored<void>;
     /** The host did not say how it is, to this account. */

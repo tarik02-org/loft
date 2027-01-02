@@ -1,7 +1,7 @@
 import type { CredentialRef } from "@loft/domain/Credential";
 import { notesOf } from "@loft/domain/Updatable";
 import type { ReleaseNotes } from "@loft/domain/Updatable";
-import { withoutDownloads } from "@loft/domain/ReleaseFiles";
+import { REPOSITORY, withoutDownloads } from "@loft/domain/ReleaseFiles";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { Rejected } from "@loft/domain/error";
 import { GitHubRelease, publishedNightlies, releaseInfo, ReleaseInfo, type UpdateSource } from "@loft/domain/Update";
@@ -16,8 +16,6 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { makeTokenHeader } from "../credentials/tokenHeader.ts";
 
-/** Of Loft itself, at GitHub. */
-export const REPOSITORY = "tarik02-org/loft";
 const RELEASES = UrlPath.make`https://api.github.com/repos/${UrlPath.segments(REPOSITORY)}/releases`;
 const ABOUT = "bundle.json";
 const SIGNATURE = `${ABOUT}.sig`;
