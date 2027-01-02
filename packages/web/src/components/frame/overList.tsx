@@ -26,12 +26,13 @@ interface OverProps {
 
 /** In a dialog over its list, or over the page where somebody came upon it. It is beside the pages, at the root. */
 export function OpenedOver({ kind, children }: OverProps) {
-  const { [kind]: over, settings, projectSettings } = useSearch({ strict: false });
-  const { [kind]: listed } = useParams({ strict: false });
+  const search = useSearch({ strict: false });
+  const params = useParams({ strict: false });
   const { history } = useRouter();
   const navigate = useNavigate();
   const isPhone = useIsPhone();
-  const id = over ?? listed;
+  const over = search[kind];
+  const id = over ?? params[kind];
 
   if (isPhone && over !== undefined) {
     return <Navigate to={pathOf(kind, over)} search={toSettings(undefined)} replace />;
@@ -43,11 +44,11 @@ export function OpenedOver({ kind, children }: OverProps) {
     } else if (over === undefined) {
       void navigate({ to: LISTS[kind], search: toSettings(undefined), replace: true });
     } else {
-      void navigate({ to: ".", search: (search) => ({ ...search, [kind]: undefined }), replace: true });
+      void navigate({ to: ".", search: (now) => ({ ...now, [kind]: undefined }), replace: true });
     }
   };
   // Settings that are opened from it come in its place, and lead back to it.
-  const isCovered = settings !== undefined || projectSettings !== undefined;
+  const isCovered = search.settings !== undefined || search.projectSettings !== undefined;
   return (
     <DialogPresence>
       {isPhone || isCovered || id === undefined ? undefined : children({ id, isPage: false, onClose: close })}
@@ -61,7 +62,8 @@ interface ListOrOneProps extends OverProps {
 
 /** The page of the list, which stays as it is under what is open. On a phone, one thing of it has a page. */
 export function ListOrOne({ kind, list, children }: ListOrOneProps) {
-  const { [kind]: id } = useParams({ strict: false });
+  const params = useParams({ strict: false });
+  const id = params[kind];
   const navigate = useNavigate();
   const close = useGoBack(() => {
     void navigate({ to: LISTS[kind], search: toSettings(undefined), replace: true });
