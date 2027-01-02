@@ -7,6 +7,7 @@ import type { ItemAt, Review, ReviewDone } from "@loft/plugin-coding/contract/Ad
 import { ForgeProblem } from "@loft/plugin-coding/contract/Forge";
 import type { CodeLines, CodePlace } from "@loft/plugin-coding/contract/Forge";
 import { upTo } from "@loft/plugin-coding/contract/adapting";
+import { withPlace } from "@loft/plugin-coding/contract/placeWords";
 import { linesOfPatch } from "@loft/plugin-coding/contract/patchLines";
 import type { PatchLine } from "@loft/plugin-coding/contract/patchLines";
 import { answered } from "@loft/plugin-coding/contract/problem";
@@ -67,7 +68,11 @@ const linesAt = Effect.fnUntraced(function* <E, R>(code: CodeLines, changes: Eff
   return { old_line, new_line, line_range: { start, end } };
 });
 
-/** Begins a discussion about lines, or about a file. Before 16.4 GitLab has none about files, so there it is named in a comment. */
+/**
+ * Begins a discussion about lines, about a place in a picture, or about a file. Before 16.4 GitLab has none about files, so
+ * there it is named in a comment. In pictures it has places only as they are with the changes: in one as it was before,
+ * words say where.
+ */
 export const discuss = Effect.fnUntraced(function* <E, R>(
   { repository: id, number }: ItemAt,
   { diff_refs: refs }: Pick<MergeRequests.APIEntitiesMergeRequest, "diff_refs">,
@@ -76,26 +81,41 @@ export const discuss = Effect.fnUntraced(function* <E, R>(
 ) {
   const { base_sha = null, start_sha = null, head_sha = null } = refs ?? {};
   const { commit, path, from } = code;
-  const lines = code._tag === "File" ? {} : yield* linesAt(code, commit === head_sha ? changes : Effect.succeed([]));
+  const inWords = code._tag === "Place" ? withPlace(code.place, body) : body;
+  const isInPicture = code._tag === "Place" && code.place.side === "new";
+  const where =
+    code._tag === "Lines"
+      ? {
+          position_type: "text" as const,
+          ...(yield* linesAt(code, commit === head_sha ? changes : Effect.succeed([]))),
+        }
+      : isInPicture
+        ? {
+            position_type: "image" as const,
+            x: code.place.x,
+            y: code.place.y,
+            width: code.place.width,
+            height: code.place.height,
+          }
+        : { position_type: "file" as const };
   const beginning = Discussions.createProjectMergeRequestDiscussion({
     id,
     noteable_id: number,
-    body,
+    body: isInPicture ? body : inWords,
     position: {
-      position_type: code._tag === "File" ? "file" : "text",
       base_sha,
       start_sha,
       head_sha: commit,
       old_path: from ?? path,
       new_path: path,
-      ...lines,
+      ...where,
     },
   }).pipe(Effect.map(({ notes }) => notes?.[0]));
   return yield* code._tag === "Lines"
     ? beginning
     : Effect.catchTag(beginning, "BadRequest", (error) =>
         error.message.includes("position_type")
-          ? Notes.createProjectMergeRequestNote({ id, noteable_id: number, body: `\`${path}\`:\n\n${body}` })
+          ? Notes.createProjectMergeRequestNote({ id, noteable_id: number, body: `\`${path}\`:\n\n${inWords}` })
           : Effect.fail(error),
       );
 });
@@ -149,7 +169,7 @@ export const review = Effect.fn("GitLab.review")(function* (at: ItemAt, { verdic
     comments,
     (one, index) =>
       say(
-        `${one.code.path}${one.code._tag === "File" ? "" : `:${one.code.last.number}`}`,
+        `${one.code.path}${one.code._tag === "Lines" ? `:${one.code.last.number}` : ""}`,
         discuss(at, read, one, changes),
         () => {
           left.comments.push(index);

@@ -297,13 +297,19 @@ function LinesBlock({ lines, children }: { readonly lines: Commented; readonly c
         </Tip>
         <QuotedWords
           tip={
-            lines._tag === "File"
-              ? lines.path
-              : Excerpt.start(lines.lines.map(({ text }) => text).join("\n"), LONGEST_TIP)
+            lines._tag === "Lines"
+              ? Excerpt.start(lines.lines.map(({ text }) => text).join("\n"), LONGEST_TIP)
+              : lines.path
           }
           onOpen={open}
         >
-          {lines._tag === "File" ? "The whole file" : <FewLines {...lines} />}
+          {lines._tag === "Lines" ? (
+            <FewLines {...lines} />
+          ) : lines._tag === "Place" ? (
+            "A place in the picture"
+          ) : (
+            "The whole file"
+          )}
         </QuotedWords>
       </div>
     </Quoted>
