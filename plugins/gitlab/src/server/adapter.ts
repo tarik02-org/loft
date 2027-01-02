@@ -23,11 +23,13 @@ import {
 import { counting } from "@loft/plugin-coding/contract/counting";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { deleteBranch, headBranch, rebase, restoreBranch, revert } from "./branches.ts";
 import { dontMerge } from "./dontMerge.ts";
+import { makeEvents } from "./events.ts";
 import { find } from "./finding.ts";
 import { findAll } from "./found.ts";
 import { createIssue, listIssues, readIssue, readMyIssues, updateIssue } from "./issues.ts";
@@ -91,11 +93,26 @@ const PEOPLE = 20;
 /** As many branches are. */
 const BRANCHES = 30;
 
+/** The part of what an account may ask that is kept for agents and the person. */
+const RESERVE = 0.5;
+
 const count = counting("ratelimit", () => "API");
 
 export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
   const http = HttpClient.tap(yield* HttpClient.HttpClient, count);
-  const { marks, checks } = makeMarks(http);
+  const { listen, hears, learn } = yield* makeEvents();
+  const { marks, checks } = makeMarks(http, learn);
+
+  /** Whose tokens these are, which the lists ask for once a minute. */
+  const ids = new Map<string, number>();
+  const idOf = Effect.fnUntraced(function* ({ address, token }: Host) {
+    const key = `${address} ${Redacted.value(token)}`;
+    const id = ids.get(key) ?? (yield* Users.getUser2({})).id;
+    if (id !== undefined) {
+      ids.set(key, id);
+    }
+    return id;
+  });
 
   /** Runs what asks GitLab, as whom the host says. */
   const asking = ({ address, token }: Host) =>
@@ -200,8 +217,11 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
       review: (at, said) => asking(at)(review(at, said)),
       pull: (at) => asking(at)(readPull(at)),
       marks,
+      listen,
+      hears,
+      reserve: RESERVE,
       mine: Effect.fnUntraced(function* (host: Host) {
-        const list = yield* asking(host)(readMine);
+        const list = yield* asking(host)(Effect.flatMap(idOf(host), readMine));
         const results = yield* Effect.orElseSucceed(checks(host, list.items), () => undefined);
         const items = list.items.map((item, index) => {
           const checked = results?.[index];

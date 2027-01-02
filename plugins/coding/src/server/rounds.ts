@@ -17,13 +17,17 @@ import type { LinkId } from "../Link.ts";
 import { itemKey } from "../contract/Forge.ts";
 import type { AccountId, ItemRef } from "../contract/Forge.ts";
 import { Accounts } from "../contract/Accounts.ts";
+import type { PullRequests } from "../contract/Adapters.ts";
 import { Forges } from "./Forges.ts";
 import { LinkStore } from "./LinkStore.ts";
+import { listeningAt } from "./abilities.ts";
 import type { Pace, WatchedLink } from "./LinkStore.ts";
 import type { Finding } from "./finding.ts";
 
 const PACE: Pace = {
   watched: "45 seconds",
+  heard: "5 minutes",
+  confirmed: "10 seconds",
   shown: "2 minutes",
   quiet: [
     { after: "30 minutes", every: "5 minutes" },
@@ -31,6 +35,10 @@ const PACE: Pace = {
   ],
 };
 const ROUND = Duration.seconds(10);
+/** For how long the other servers may rely on what one hears, if it says no more. */
+const HEARD = Duration.toMillis(Duration.minutes(2));
+/** How long an account of which little is left is not asked at most, as that may be counted for hours. */
+const SPARED = Duration.toMillis(Duration.minutes(5));
 /** What an agent pushed last may not be known everywhere on its host yet. */
 const AFTERWARDS = Duration.seconds(2);
 /** How many are asked for at the same time, and in one round. */
@@ -104,25 +112,86 @@ export const makeRounds = Effect.fn("makeRounds")(function* (options: RoundsOpti
   const listening = yield* FiberMap.make<string>();
   const changed = new Set<string>();
 
+  /** What this server has written down of which pull requests it hears, and until when that holds. */
+  const heard = new Map<string, { readonly ref: ItemRef; readonly until: number }>();
+  const noteHeard = Effect.fnUntraced(function* (
+    hearing: ReadonlyMap<string, { readonly ref: ItemRef; readonly hears: PullRequests["hears"] }>,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+    const all = yield* Effect.filter(hearing, ([, { ref, hears }]) => hears?.(ref) ?? Effect.succeed(false));
+    const keys = new Set(all.map(([key]) => key));
+    const lost = [...heard].filter(([key]) => !keys.has(key));
+    const due = all.filter(([key]) => (heard.get(key)?.until ?? 0) < now + HEARD / 2);
+    const isOther = lost.length > 0 || due.some(([key]) => !heard.has(key));
+
+    if (lost.length > 0) {
+      yield* ask(
+        store.hear(
+          lost.map(([, { ref }]) => ref),
+          null,
+        ),
+      );
+    }
+    if (due.length > 0) {
+      yield* ask(
+        store.hear(
+          due.map(([, { ref }]) => ref),
+          now + HEARD,
+        ),
+      );
+    }
+    for (const [key] of lost) {
+      heard.delete(key);
+    }
+    for (const [key, { ref }] of due) {
+      heard.set(key, { ref, until: now + HEARD });
+    }
+    yield* isOther ? statusChanged : Effect.void;
+  });
+
+  /** Until when accounts of which little is left are not asked. */
+  const spared = new Map<AccountId, number>();
+  /** Those now: each gets a look from time to time, as it may take long until there is more. */
+  const sparing = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const scarce = new Map((yield* accounts.scarce).map(({ id, until }) => [id, until]));
+    for (const id of [...spared.keys()].filter((one) => !scarce.has(one))) {
+      spared.delete(id);
+    }
+    return new Set(
+      [...scarce].flatMap(([id, until]) => {
+        const end = spared.get(id);
+        const isNow = end === undefined || end > now;
+        spared.set(id, end !== undefined && end > now ? end : Math.min(until ?? Infinity, now + SPARED));
+        return isNow ? [id] : [];
+      }),
+    );
+  });
+
   /** One stream per pull request and account, however many threads wait for it. */
-  const listen = Effect.fnUntraced(function* (waited: ReadonlyArray<WatchedLink>, quiet: ReadonlySet<string>) {
-    if (waited.length === 0 && (yield* FiberMap.size(listening)) === 0) {
+  const listen = Effect.fnUntraced(function* (
+    waited: ReadonlyArray<WatchedLink>,
+    quiet: ReadonlySet<AccountId>,
+    scarce: ReadonlySet<AccountId>,
+  ) {
+    if (waited.length === 0 && heard.size === 0 && (yield* FiberMap.size(listening)) === 0) {
       return [];
     }
     const adapters = yield* forges.adapters;
     const byAccount = new Map(
       (yield* accounts.list).map(({ id, kind, address }) => {
-        const adapter = adapters.get(kind);
-        return [id, adapter?.forge.address === address ? adapter.code?.listen : undefined];
+        return [id, listeningAt(adapters.get(kind), address)];
       }),
     );
     const possible = waited.flatMap((link) => {
       const { ref } = link;
-      const hear = byAccount.get(ref.accountId);
-      return ref.kind === "pull" && hear !== undefined && !quiet.has(ref.accountId) ? [{ link, hear }] : [];
+      const code = byAccount.get(ref.accountId);
+      const hear = code?.listen;
+      const hears = code?.hears;
+      return ref.kind === "pull" && hear !== undefined && !quiet.has(ref.accountId) ? [{ link, hear, hears }] : [];
     });
     const allowed = yield* Effect.filter(possible, ({ link }) => allowedFor(link));
-    const wanted = new Map(allowed.map(({ link: { ref }, hear }) => [keyOf(ref), { ref, hear }]));
+    const wanted = new Map(allowed.map(({ link: { ref }, ...how }) => [keyOf(ref), { ref, ...how }]));
 
     const stopped = Array.from(listening, ([key]) => key).filter((key) => !wanted.has(key));
     yield* Effect.forEach(stopped, (key) => FiberMap.remove(listening, key), {
@@ -137,11 +206,17 @@ export const makeRounds = Effect.fn("makeRounds")(function* (options: RoundsOpti
       }
     }
 
-    const keys = [...changed].slice(0, MOST);
+    yield* noteHeard(wanted);
+
+    const ready = [...changed].filter((key) => {
+      const account = wanted.get(key)?.ref.accountId;
+      return account === undefined || !scarce.has(account);
+    });
+    const keys = ready.slice(0, MOST);
     for (const key of keys) {
       changed.delete(key);
     }
-    if (changed.size > 0) {
+    if (ready.length > keys.length) {
       yield* reconsider;
     }
     return keys.flatMap((key) => wanted.get(key) ?? []);
@@ -154,7 +229,8 @@ export const makeRounds = Effect.fn("makeRounds")(function* (options: RoundsOpti
     const paused = new Set(quiet.map(({ id }) => id));
     const { watched, scripts } = yield* options.watched(paused);
     const waited = watched.filter(({ threadId }) => !putAway.has(threadId));
-    const fresh = yield* listen(waited, paused);
+    const scarce = yield* sparing;
+    const fresh = yield* listen(waited, paused, scarce);
     const back = waited.filter(({ id }) => resting.has(id));
     resting = new Set(watched.flatMap(({ id, threadId }) => (putAway.has(threadId) ? [id] : [])));
     leave(resting);
@@ -163,7 +239,7 @@ export const makeRounds = Effect.fn("makeRounds")(function* (options: RoundsOpti
         at: yield* Clock.currentTimeMillis,
         isShown: viewers > 0,
         scripts,
-        resting: [...paused],
+        resting: [...paused, ...scarce],
         putAway,
         pace: PACE,
       }),

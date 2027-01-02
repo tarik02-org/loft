@@ -6,7 +6,6 @@ import * as Approvals from "@distilled.cloud/gitlab/merge_request_approvals";
 import * as Pipelines from "@distilled.cloud/gitlab/pipelines";
 import * as Projects from "@distilled.cloud/gitlab/projects";
 import * as Repositories from "@distilled.cloud/gitlab/repositories";
-import * as Users from "@distilled.cloud/gitlab/users";
 import type {
   CommitAt,
   ForgeAdapter,
@@ -186,8 +185,7 @@ const listed = (why: MyPull["why"], wanted: Pick<MergeRequests.GetMergeRequestsR
     ),
   );
 
-export const readMine = Effect.gen(function* () {
-  const { id } = yield* Users.getUser2({});
+export const readMine = Effect.fnUntraced(function* (id: number | undefined) {
   const all = yield* Effect.all(
     [
       ...(id === undefined ? [] : [listed("asked", { scope: "all", reviewer_id: id })]),

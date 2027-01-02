@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 
 import { Counting, Exhausted } from "../contract/Adapters.ts";
 import type { Counted, ForgeAdapter, Host } from "../contract/Adapters.ts";
+import { isScarce } from "../contract/counting.ts";
 import { ForgeProblem } from "../contract/Forge.ts";
 import type { Ability, Account, AccountId, AddAccount } from "../contract/Forge.ts";
 import { Accounts, NOT_READ } from "../contract/Accounts.ts";
@@ -199,6 +200,15 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
           ({ name, ...amount }) => ({ name, value: { _tag: "Amount", ...amount } }) as const,
         );
         return { key: id, status: { state, facts: [...limits, ...liveness.factsOf(id, { heard: "Last answer" })] } };
+      });
+    }),
+    scarce: Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      const adapters = yield* forges.adapters;
+      return (yield* list).flatMap(({ id, kind }) => {
+        const reserve = adapters.get(kind)?.code?.reserve ?? 0;
+        const low = [...(counted.get(id)?.values() ?? [])].find((one) => isScarce(one, reserve, now));
+        return low === undefined ? [] : [{ id, until: low.resetsAt }];
       });
     }),
     look: Effect.fn("Accounts.look")((id) =>

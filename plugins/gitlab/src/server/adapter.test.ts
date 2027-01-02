@@ -7,6 +7,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Redacted from "effect/Redacted";
+import * as Scope from "effect/Scope";
 import * as HttpClient from "effect/http/HttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
@@ -33,7 +34,11 @@ const adapterFor = (answers: Readonly<Record<string, unknown>>) => {
     missing: { message: "404 Not found" },
     addressOf: ({ pathname }) => pathname.replace("/api/v4/projects/acme%2Fweb%2Fapp", ""),
   });
-  return { asked, adapter: Effect.runSync(makeAdapter().pipe(Effect.provideService(HttpClient.HttpClient, http))) };
+  const making = makeAdapter().pipe(
+    Effect.provideService(HttpClient.HttpClient, http),
+    Effect.provideService(Scope.Scope, Scope.makeUnsafe()),
+  );
+  return { asked, adapter: Effect.runSync(making) };
 };
 
 const APP = {
