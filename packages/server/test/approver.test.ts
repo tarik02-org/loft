@@ -457,6 +457,42 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
       }),
     );
 
+    it.effect(
+      "hears the person's own words that a message takes along, with what they said since, and no agent's",
+      () =>
+        Effect.gen(function* () {
+          const [plans, works] = yield* siblings;
+          const tides = yield* thread();
+          yield* (yield* Threads).update(tides.id, { title: "Tide table" });
+          const order = "= Tell Tide table not to sail on Friday";
+          const items = yield* say(plans.id, order);
+          yield* say(plans.id, "= No, it may sail");
+          const tell = (position: number) =>
+            call("tell_thread", {
+              thread: tides.id,
+              message: "= Don't sail on Friday",
+              forward: [`loft:message/${plans.id}/${position}`],
+              wait: false,
+            });
+          const placeOf = (tag: "User" | "Assistant") =>
+            Effect.fromNullishOr(items.find(({ content }) => content._tag === tag)?.position);
+          yield* decides(Effect.succeed({ _tag: "Refuse", reason: "it may sail", by: 3 }));
+
+          yield* say(works.id, tell(yield* placeOf("User")));
+          const heard = seen[0]?.steps.flatMap((step) => (step._tag === "Said" ? [[step.text, step.isNamed]] : []));
+          expect(heard?.slice(2, 4)).toEqual([
+            [order, true],
+            ["= No, it may sail", undefined],
+          ]);
+          expect(seen[0]?.action).toMatchObject({ kind: "thread.send", thread: "Tide table" });
+
+          yield* decides(Effect.succeed({ _tag: "Refuse", reason: "nobody asked for it", by: 0 }));
+          yield* say(works.id, tell(yield* placeOf("Assistant")));
+          expect(seen).toHaveLength(1);
+          expect(seen[0]?.steps.map(textOf)).not.toContain(order);
+        }),
+    );
+
     it.effect("leaves cited words to the person when the approver is off where they were said", () =>
       Effect.gen(function* () {
         const [plans, works] = yield* siblings;
