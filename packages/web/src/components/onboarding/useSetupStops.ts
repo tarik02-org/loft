@@ -1,4 +1,4 @@
-import { knownNow } from "@loft/client/queries/together";
+import { startedHere, startingHere } from "@loft/client/drafts/starting";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { EnvironmentServers } from "@loft/plugin/web/EnvironmentServers";
 import { isCarrying } from "@loft/ui/flight";
@@ -19,20 +19,32 @@ import { useIsLocalLoft } from "#/components/onboarding/useIsLocalLoft.ts";
 import { hasPasskeys } from "#/connection/passkeys.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
 
-/** From the press that sends the first message until its thread is in sight. */
-const isStarting = (): boolean =>
-  SPOTS.composer.find()?.inert === true ||
-  isCarrying() ||
-  (isOnPage("/threads/") && (SPOTS.composer.find() !== undefined || !(isPhoneNow() || isThreadInSight())));
-
-/** Comes to its end once the person is in a thread that was not there before. */
-const startsThread = Effect.suspend(() => {
-  const before = new Set(knownNow().threads.map(({ id }) => `/threads/${id}`));
-  return until(() => isOnPage("/threads/") && !before.has(window.location.pathname) && !isStarting());
-});
 const isOnPage = (...paths: ReadonlyArray<string>) => paths.some((path) => window.location.pathname.startsWith(path));
 const said = (name: string) => new URLSearchParams(window.location.search).get(name);
 const isInSection = (...sections: ReadonlyArray<string>) => sections.includes(said("settings") ?? "");
+
+/** Whether a thread has taken the place of the page that it was started on. */
+const isInSight = () => SPOTS.composer.find() === undefined && !isCarrying() && (isPhoneNow() || isThreadInSight());
+
+/** From the press that sends the first message until its thread is in sight. */
+const isStarting = (): boolean => {
+  const { last } = startedHere.getState();
+  const { pathname } = window.location;
+  if (pathname === "/") {
+    const draft = said("draft");
+    return draft !== null && (startingHere.getState().has(draft) || last?.draft === draft);
+  }
+  return pathname === `/threads/${last?.threadId ?? ""}` && !isInSight();
+};
+
+/** Comes to its end once the person sees the thread that they have started there. */
+const startsThread = Effect.suspend(() => {
+  const { last: before } = startedHere.getState();
+  return until(() => {
+    const { last } = startedHere.getState();
+    return last !== before && window.location.pathname === `/threads/${last?.threadId ?? ""}` && !isStarting();
+  });
+});
 
 /** What is to be set up in a new Loft, by where it runs and by the plugins that are on. */
 export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {

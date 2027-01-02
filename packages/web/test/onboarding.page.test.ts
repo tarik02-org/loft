@@ -13,6 +13,8 @@ import { TelegramRpcs } from "@loft/plugin-telegram/TelegramRpcs";
 import { flushSync } from "react-dom";
 import { expect, it } from "vite-plus/test";
 
+import { MODEL, threadOf } from "./conversations.ts";
+
 const plugin = (
   id: string,
   name: string,
@@ -152,13 +154,28 @@ it("is left by who goes elsewhere", async () => {
   expect(window.location.pathname).toBe("/environments");
 });
 
-it("goes on around the first thread, and is over for good if that is skipped", async () => {
+it("is left by who opens a thread that they have not started there", async () => {
   reminder()?.click();
   await comesTo("Start your first thread");
   app.know("Other thread", {});
   await app.open("Other thread");
-  await comesTo("Your threads and projects");
-  await app.press("Skip tour");
+  await isOver();
+  await offersToResume();
+  expect(wordsOf(reminder() ?? document.body)).toContain("First thread");
+});
+
+it("is over for good once the first message is sent, also for who skips it while its thread opens", async () => {
+  app.server.answer("providers.models", () => [MODEL]);
+  app.server.tell("changes.watch", [["models"]]);
+  reminder()?.click();
+  await comesTo("Start your first thread");
+  app.know("first", {});
+  app.server.withhold("threads.events");
+  app.server.answer("threads.start", () => threadOf("first"));
+  await app.write("Look over the web app");
+  app.send();
+  await app.until("its page", () => window.location.pathname.startsWith("/threads/"));
+  document.querySelectorAll<HTMLElement>("[data-slot=spotlight] button")[0]?.click();
   await isOver();
   expect(reminder()).toBeUndefined();
 });

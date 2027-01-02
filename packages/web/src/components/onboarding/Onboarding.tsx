@@ -1,3 +1,4 @@
+import { startedHere } from "@loft/client/drafts/starting";
 import { useFork } from "@loft/plugin/client/effects";
 import { DialogPresence } from "@loft/ui/dialogs";
 import { makeSpotlightPlace } from "@loft/ui/spotlightPlace";
@@ -12,7 +13,7 @@ import { PluginsModal } from "#/components/onboarding/PluginsModal.tsx";
 import type { Progress } from "#/components/onboarding/progress.ts";
 import { SetupStop, begin, isThereNow, useBegun, useProgress, wasGoing } from "#/components/onboarding/progress.ts";
 import { Tour } from "#/components/onboarding/Tour.tsx";
-import { hide, runTour } from "#/components/onboarding/tour.ts";
+import { hide, runTour, until } from "#/components/onboarding/tour.ts";
 import type { Joined, Stop } from "#/components/onboarding/tour.ts";
 import { useIsFreshLoft } from "#/components/onboarding/useIsFreshLoft.ts";
 import { useLookAround } from "#/components/onboarding/useLookAround.ts";
@@ -40,6 +41,14 @@ interface SettingUp {
 /** Goes through the setup, and on from there to look around. */
 const setUp = Effect.fn("setUp")(function* ({ from, stops, stopsAfter, keep, look }: SettingUp) {
   const drawnAt = makeSpotlightPlace();
+  const { last: before } = startedHere.getState();
+  // Whoever skips the rest while the thread is opened has done it all the same.
+  const keepStarted = until(() => startedHere.getState().last !== before).pipe(
+    Effect.map(() => {
+      keep("done");
+    }),
+    Effect.andThen(Effect.never),
+  );
   const end = yield* runTour({
     stops,
     from,
@@ -48,7 +57,7 @@ const setUp = Effect.fn("setUp")(function* ({ from, stops, stopsAfter, keep, loo
     joined: { stopsBefore: 0, drawnAt },
     stopsAfter,
     onStop: keep,
-  });
+  }).pipe(Effect.raceFirst(keepStarted));
   if (end === "done") {
     keep("done");
     yield* look({ stopsBefore: stops().length, drawnAt });

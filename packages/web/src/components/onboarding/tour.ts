@@ -144,7 +144,7 @@ const visit = Effect.fn("visit")(function* (stop: Stop, { isThere, needs, ...whe
   const answered = yield* Deferred.make<Answer>();
   const isNeeded = () => needs().length > 0;
   const isGoingOn = () => stop.isGoingOn?.() === true;
-  const isAt = () => isNeeded() || isGoingOn() || stop.isAt?.() === true;
+  const isAt = () => isGoingOn() || (stop.isAt ?? isNeeded)();
   const find = () => (isNeeded() || isGoingOn() || stop.isAt?.() === false ? undefined : stop.spot.find());
   const rests = comesToRest(find, stop.opensPage);
 
@@ -170,8 +170,9 @@ const visit = Effect.fn("visit")(function* (stop: Stop, { isThere, needs, ...whe
   };
 
   /** What was open there when they left may be there again, in the place of what is pointed at. */
-  const isWithout =
-    stop.isAt === undefined ? Effect.never : Effect.andThen(until(isAt), Effect.sleep(COMES_BACK_WITHIN));
+  const isElse =
+    stop.isAt === undefined ? Effect.never : Effect.andThen(until(stop.isAt), Effect.sleep(COMES_BACK_WITHIN));
+  const isWithout = Effect.raceFirst(isElse, until(isNeeded));
   /** The words answer the press at once: with a target that is there already, and else before anything is opened. */
   const arrive = Effect.gen(function* () {
     const there = stop.opensPage === true ? undefined : look(find);
@@ -290,13 +291,13 @@ export const runTour = Effect.fn("runTour")(function* <Id extends string>({
       drawnAt,
     });
     isBegun = true;
-    for (const one of needs()) {
-      seen.add(one);
-    }
     if (end === "leave") {
       return "left" as const;
     }
     if (end !== "missing") {
+      for (const one of needs()) {
+        seen.add(one);
+      }
       step = end === "back" ? -1 : 1;
     }
     const now = placeOf(stop.id);

@@ -9,8 +9,6 @@ import type { PluginInfo } from "@loft/domain/Plugin";
 import { PluginId } from "@loft/domain/Plugin";
 import { ProviderName } from "@loft/domain/Provider";
 import type { Provider } from "@loft/domain/Provider";
-import { ProjectId } from "@loft/domain/Project";
-import { ThreadId } from "@loft/domain/Thread";
 import type { Thread } from "@loft/domain/Thread";
 import { stays } from "@loft/domain/testing/waiting";
 import { ALL_ZONES } from "@loft/domain/Zones";
@@ -19,7 +17,7 @@ import * as Effect from "effect/Effect";
 import { flushSync } from "react-dom";
 import { beforeAll, expect, it } from "vite-plus/test";
 
-import { MODEL } from "./conversations.ts";
+import { MODEL, threadOf } from "./conversations.ts";
 
 // What a stop asks for is done in the middle of the tour, which waits for it.
 
@@ -55,22 +53,7 @@ const FAILED: Harness = {
   models: [],
   hasPlugin: true,
 };
-const FIRST: Thread = {
-  id: ThreadId.make("first"),
-  projectId: ProjectId.make("project of first"),
-  title: "first",
-  model: MODEL.id,
-  engine: MODEL.engine,
-  effort: null,
-  state: "running",
-  unread: false,
-  parent: null,
-  forkedFrom: null,
-  startedBy: null,
-  closedAt: null,
-  createdAt: Date.now(),
-  updatedAt: Date.now(),
-};
+const FIRST = threadOf("first", { state: "running" });
 
 let providers: ReadonlyArray<Provider> = [];
 let harnesses: ReadonlyArray<Harness> = [];

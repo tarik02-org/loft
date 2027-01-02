@@ -1,10 +1,13 @@
 import { PHONE, sizePage } from "./page.ts";
 import { calls, openApp, user, wordsOf } from "./app.ts";
 
+import { offerOf } from "@loft/client/commands/offers";
 import type { PluginInfo } from "@loft/domain/Plugin";
 import { PluginId } from "@loft/domain/Plugin";
 import { TelegramRpcs } from "@loft/plugin-telegram/TelegramRpcs";
 import { beforeAll, expect, it } from "vite-plus/test";
+
+import { threadOf } from "./conversations.ts";
 
 const TELEGRAM: PluginInfo = {
   id: PluginId.make("telegram"),
@@ -54,7 +57,9 @@ it("goes on from the first message to where its thread is, and waits while that 
   await comesTo("Start your first thread");
   app.know("second", {});
   app.say("second", "running", [user("Look over the web app")]);
-  window.history.pushState(null, "", "/threads/second");
+  app.server.answer("threads.start", () => threadOf("second"));
+  await app.write("Look over the web app");
+  app.send();
   await comesTo("Your threads and projects");
   expect(window.location.pathname).toBe("/threads");
   expect(document.querySelector("[data-slot=spotlight]")?.textContent).toContain("Your agent is at work");
@@ -65,7 +70,8 @@ it("goes on from the first message to where its thread is, and waits while that 
     action: { kind: "tool.call", target: "harbor/publish", detail: "Version 2" },
   });
   await stepsAside("Your threads and projects");
-  await app.open("second");
+  document.querySelector<HTMLElement>('main a[href="/threads/second"]')?.click();
+  await app.comesTo("second");
   await app.sees("Allow");
   expect(aside()).toBe("Your threads and projects");
 
@@ -75,4 +81,13 @@ it("goes on from the first message to where its thread is, and waits while that 
   await app.press("Skip tour");
   await app.comesTo("second");
   expect([...document.querySelectorAll("button")].map(wordsOf).join()).not.toMatch(/Resume setup|Take a look/u);
+});
+
+it("is over once the person goes elsewhere, also while something still waits for them", async () => {
+  offerOf("tour.look", false)?.run();
+  await comesTo("Your threads and projects");
+  app.say("second", "failed", []);
+  await app.open("first");
+  await app.until("the tour to be gone", () => document.querySelector("[data-slot=spotlight]") === null);
+  expect(window.location.pathname).toBe("/threads/first");
 });
