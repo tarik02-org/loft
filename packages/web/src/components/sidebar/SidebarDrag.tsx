@@ -173,7 +173,7 @@ export function DragArea({ pins, shown, show, inSight, list, children }: DragAre
     const { projects } = knownNow();
     const named = (id: Id | null | undefined) => projects.find((one) => one.id === id);
     show(pins);
-    group({ project: going, from: named(going.parentId), to: named(goesInto(place)), pins });
+    group({ project: going, to: named(goesInto(place)), pins });
   };
   return (
     <DndContext

@@ -47,6 +47,7 @@ export const makeMarkStore = Effect.fn("makeMarkStore")(function* () {
   /** What the agent has or gets in this turn, and no turn shows yet. What waits to begin one of its own has no hand in it. */
   const comingTo = (threadId: ThreadId) => sql`
     thread_inbox m WHERE m.thread_id = ${uuid(threadId)} AND m.message IS NOT NULL AND m.position IS NULL
+      AND NOT (m.message->>'_tag' = 'Report' AND m.script IS NOT NULL)
       -- One that was handed over before another that a turn shows was lost on the way. If it comes again, it says so then.
       AND ((m.delivered_at IS NULL AND NOT m.throttled AND NOT m.held) OR (m.delivered_at IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM thread_inbox later

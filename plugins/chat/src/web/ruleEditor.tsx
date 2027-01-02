@@ -3,11 +3,11 @@ import { LevelId } from "@loft/domain/LevelId";
 import type { Project } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
-import { useProjects, useThreads } from "@loft/plugin/client/known";
+import { useProjects, useThreads, useVisibleLevels } from "@loft/plugin/client/known";
 import { ThreadField } from "@loft/plugin/kit/ThreadField";
 import { Choice } from "@loft/ui/Choice";
 import { FieldGroup } from "@loft/ui/fields";
-import { LevelIcon } from "@loft/ui/LevelIcon";
+import { LevelIcon, LevelName } from "@loft/ui/LevelIcon";
 import { Problem } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
 import type { SelectOption } from "@loft/ui/select";
@@ -120,6 +120,7 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
   // What is on its way counts already, or the next choice would undo it.
   const rules = save.isPending ? [save.variables, ...stored] : stored;
   const projects = useProjects();
+  const visible = useVisibleLevels();
   const own = rules.find((rule) => Equal.equals(rule.about, about))?.says ?? {};
   const said = saidOf(rules, about, hasGroups);
   const isEverywhere = about._tag === "Everywhere";
@@ -183,9 +184,11 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
         : field === "project"
           ? [["own", "Same as the workspace"], ...projects.map((one) => [one.id, one.name] as const)]
           : [
-              ...(field === "may" ? mayOptions(names).map(withLevel) : Object.entries(VALUES[field])),
+              ...(field === "may" ? mayOptions(visible).map(withLevel) : Object.entries(VALUES[field])),
               ...(field === "goesTo" && threads.length > 0 ? [[CHOSEN, CHOSEN_THREAD] as const] : []),
             ];
+  const may = isEverywhere ? said.may : own.may;
+  const chosen = isLevel(may) ? levelNamed(names.levels, may) : undefined;
   const valueOf = (field: keyof Fields): string => {
     const value = isEverywhere ? said[field] : own[field];
     return value === undefined
@@ -194,8 +197,8 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
         ? field === "project"
           ? "own"
           : AS_ELSEWHERE
-        : field === "may" && said.may !== undefined && said.may !== "nothing" && said.may !== "asOwner"
-          ? levelNamed(names.levels, said.may).id
+        : field === "may" && chosen !== undefined
+          ? chosen.id
           : typeof value === "object"
             ? value._tag === "Bundled"
               ? IN_BUNDLES
@@ -282,6 +285,7 @@ export function RuleCard({ connectionId, hasGroups, zoneId, title, about, rules:
                   aria-label={FIELD_NAMES[field]}
                   options={[...unsaidOf(field), ...optionsOf(field)]}
                   value={valueOf(field)}
+                  says={field === "may" && chosen !== undefined ? <LevelName level={chosen} /> : undefined}
                   onChange={(value) => {
                     change(field, value);
                   }}

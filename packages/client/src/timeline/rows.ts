@@ -313,6 +313,7 @@ const wokenRow = ({ id, at, happening, item, index }: Woken, expanded: Expanded)
 
 type View = Pick<TimelineInput, "expanded" | "look"> & {
   readonly now?: ThreadLook["now"];
+  readonly compact?: Pick<Shown, "first" | "quietAt">;
 };
 
 type Step = { readonly work: Work; readonly sight: Sight; readonly off: boolean };
@@ -353,10 +354,9 @@ function classify(entry: Entry, { view }: ThreadLook): Part {
       return { entry, id: entry.request.id, pinned: entry.request.answer === null || !isLeave(entry.request.ask) };
     case "Woken":
       return { entry, id: entry.woken.id, pinned: true };
-    case "Report":
-      return { entry, id: entry.id, pinned: entry.report.state !== "done" };
     case "Note":
       return { entry, id: entry.id, pinned: entry.folds !== true };
+    case "Report":
     case "Error":
     case "Steer":
     case "Plugin":
@@ -603,13 +603,30 @@ function bodyRows(
     );
   }
 
-  const folded = foldedIn(parts, live ? rested : parts.length, live ? rested : lastWord + 1, said);
+  // Without an answer or a turn line, only steps that save a row need a fold.
+  const compact =
+    finished &&
+    place === "hidden" &&
+    !turn.isStopped &&
+    turn.askedBy === undefined &&
+    answers.size === 0 &&
+    !parts.some((part) => part.beside) &&
+    parts.some((part) => !part.pinned || part.entry._tag === "Report");
+
+  const [wake, next] = parts;
+  if (compact && wake && isSilent(wake.entry) && next && off.has(next)) {
+    off.add(wake);
+  }
+
+  const folded = compact
+    ? NOTHING_HIDDEN
+    : foldedIn(parts, live ? rested : parts.length, live ? rested : lastWord + 1, said);
   const { header, hidden, isWhole } = foldFor(turn.first, expanded, folded, off, mode === "stopped" || !folds);
   const { holds, rest } = header;
   const visible = parts.filter(
     (part, index) => !hidden.has(part) && (!live || (index < live.start && part !== live.before)),
   );
-  const rows = rowsOf(visible, view, answers);
+  const rows = rowsOf(visible, compact ? { ...view, compact: turn } : view, answers);
 
   const id = RowId.fold(turn.first);
   let took: string | undefined;
@@ -621,13 +638,30 @@ function bodyRows(
   } else {
     const changed = changedRow(turn, hasFiles);
     const nothing = changed === undefined && (holds.length === 0 || (!isWhole && holds.length === off.size));
-    if (nothing && !parts.some((part) => part.isWork) && !turn.isStopped && !turn.saidNothing) {
+    const worked = parts.some((part) => part.isWork || part.entry._tag === "Report");
+    if (!compact && nothing && !worked && !turn.isStopped && !turn.saidNothing) {
       return rows;
     }
 
     if (changed !== undefined) {
       const answer = rows.findLastIndex(({ kind }) => kind === "assistant");
       rows.splice(answer === -1 ? rows.length : answer + 1, 0, changed);
+    }
+
+    if (compact) {
+      if (off.size > 0) {
+        rows.unshift({
+          kind: "turn-fold",
+          id,
+          at: turn.at,
+          place: "above",
+          compact: true,
+          label: `${off.size} hidden`,
+          activeAgents: 0,
+          ...header,
+        });
+      }
+      return rows;
     }
 
     const duration = Elapsed.exactly(turn.endedAt - turn.at);
@@ -650,13 +684,13 @@ function bodyRows(
       const work: WorkUnder = { id, toggles, expanded: header.expanded, rest, took, askedBy, activeAgents, steps };
       rows[index] = { ...answer, work };
     } else if (head?.kind === "turn-fold" && (holds.length > 0 || activeAgents > 0 || turn.isStopped)) {
-      const compact = tookOf({
+      const summary = tookOf({
         took: turn.isStopped ? "Stopped" : undefined,
         steps,
         activeAgents: header.expanded ? 0 : activeAgents,
         askedBy,
       });
-      const label = compact.length > 0 ? compact.join(" · ") : "Work";
+      const label = summary.length > 0 ? summary.join(" · ") : "Work";
       rows[0] = { ...head, label, activeAgents: 0, place: "above" };
     }
   }
@@ -830,7 +864,13 @@ function rowsOf(entries: ReadonlyArray<Part>, view: View, answers?: ReadonlyMap<
         break;
       }
       case "Report":
-        rows.push({ kind: "report", id: entry.id, at: entry.at, report: entry.report });
+        rows.push({
+          kind: "report",
+          id: entry.id,
+          at: entry.at,
+          report: entry.report,
+          ...(view.compact ? { standalone: true as const } : {}),
+        });
         break;
       case "Note": {
         const { id, at, label, text, item, choice } = entry;
@@ -875,7 +915,7 @@ function workRows(steps: ReadonlyArray<Step>, view: View): Row[] {
 
     const { work, sight } = step;
     const works = [work];
-    if (!standsAlone(step, view)) {
+    if (!view.compact && !standsAlone(step, view)) {
       for (let next = steps[index + 1]; next && !standsAlone(next, view); next = steps[index + 1]) {
         works.push(next.work);
         index += 1;
@@ -883,7 +923,13 @@ function workRows(steps: ReadonlyArray<Step>, view: View): Row[] {
     }
     if (works.length === 1) {
       const open = opensByItself(sight, work, now);
-      rows.push({ kind: "work", id: work.id, work, ...(open ? { isOpen: true as const } : {}) });
+      const row = { kind: "work", id: work.id, work, ...(open ? { isOpen: true as const } : {}) } as const;
+      if (view.compact) {
+        const joins = !standsAlone(step, view) && !sight.isOff && work.status === "done" && work.answered === undefined;
+        rows.push({ ...row, compact: { first: view.compact.first, joins, quiet: view.compact.quietAt !== undefined } });
+      } else {
+        rows.push(row);
+      }
       continue;
     }
 
@@ -905,4 +951,92 @@ function workRows(steps: ReadonlyArray<Step>, view: View): Row[] {
     }
   }
   return rows;
+}
+
+const isStop = ({ work: { content } }: RowOf<"work">) => {
+  if (content._tag !== "Call" || content.call.name !== "left_call") {
+    return false;
+  }
+  const own = ownCall(content.call.name, content.call.arguments);
+  return own?.tool === "left_call" && own.given.do === "stop";
+};
+
+/** Only after wake-ups have found their news do we know which steps stand next to each other. */
+export function compactRows(rows: ReadonlyArray<Row>, expanded: Expanded): ReadonlyArray<Row> {
+  const result: Row[] = [];
+  let run: Row[] = [];
+  let works: RowOf<"work">[] = [];
+
+  const flush = () => {
+    const first = works[0];
+    if (!first) {
+      return;
+    }
+
+    if (works.length === 1) {
+      // A silence that woke the agent belongs with the details of the step it led to.
+      result.push(...(expanded.has(first.id) || first.isOpen ? run : [first]));
+    } else {
+      const opens = RowId.group(first.id);
+      const shut = RowId.shut(opens);
+      const keep = !expanded.has(shut) && works.some(({ id }) => expanded.has(id));
+      const open = expanded.has(opens) || keep;
+      const stopped = works.filter(isStop).length;
+      const label = `${works.length} steps${stopped === 0 ? "" : ` · ${stopped} stopped`}`;
+      result.push({
+        kind: "turn-fold",
+        compact: true,
+        id: RowId.groupToggle(opens),
+        at: first.work.at,
+        place: "above",
+        label,
+        activeAgents: 0,
+        expanded: open,
+        holds: run.map((row) => row.id),
+        opens,
+        toggles: keep ? (expanded.has(opens) ? [opens, shut] : [shut]) : [opens],
+        rest: undefined,
+      });
+      if (open) {
+        result.push(...run);
+      }
+    }
+    works = [];
+    run = [];
+  };
+
+  for (const [index, row] of rows.entries()) {
+    const next = rows[index + 1];
+    if (
+      row.kind === "note" &&
+      row.item.content._tag === "Outcome" &&
+      row.item.content.state === "silent" &&
+      !row.expanded &&
+      next?.kind === "work" &&
+      next.compact?.quiet &&
+      next.compact.first === row.item.position &&
+      !expanded.has(RowId.whole(row.item.position))
+    ) {
+      if (!next.compact.joins) {
+        flush();
+      }
+      run.push(row);
+      continue;
+    }
+    if (row.kind === "work" && row.compact) {
+      if (!row.compact.joins || (!row.compact.quiet && works.at(-1)?.compact?.first !== row.compact.first)) {
+        flush();
+      }
+      run.push(row);
+      works.push(row);
+      if (!row.compact.joins) {
+        flush();
+      }
+      continue;
+    }
+    flush();
+    result.push(row);
+  }
+  flush();
+  return result;
 }

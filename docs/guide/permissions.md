@@ -12,7 +12,7 @@ Every thread has a level. Choose it beside the model, or with `/level`.
 | **Ask first**   | ask before almost everything, except reading files                                |
 | **Colleague**   | work on files and commands of an environment, and ask before using any other tool |
 | **Standard**    | work by themselves, and ask before anything risky                                 |
-| **Full access** | everything without asking                                                         |
+| **Full access** | allow ordinary actions, subject to the separate rules below                       |
 
 New threads start on **Standard**. There, an agent asks before it
 
@@ -26,6 +26,10 @@ It asks before it changes the size of a sandbox, except [as far as its template 
 
 You can choose another default in **Settings → Permissions**, also for a zone. A project has its own under **Permission level** on its page. To make a level of your own, copy one and change its rules.
 
+In **Settings → Permissions → Levels**, drag a level or use **Move up** and **Move down** in its menu. **Hide from pickers** takes a level out of the lists, including when you answer a request. It doesn't change any permissions or the default. Threads keep their level. Under **Hidden**, choose **Show in pickers** to bring it back, even if you've hidden every level.
+
+Built-in levels can't be edited. When you copy a level, you can hide the original and make the copy the global default. Neither happens unless you choose it. Changing the default also affects existing threads that inherit it.
+
 On every level except Full access, Loft also asks before it uses an SSH key on a host it doesn't know, even if you've allowed the key elsewhere.
 
 Even with Full access, it asks before it sends something in your name, unless you've allowed exactly that before.
@@ -36,9 +40,9 @@ Even with Full access, it asks before it sends something in your name, unless yo
 - **For longer…** lets you say what, where and until when: "Allow _create_issue_ in _Mission control_ until _tonight_".
 - **Decline…** takes a note for the agent. You can say what to do instead. If the agent makes that change, the Approver won't take your decline as a no to the new request. You can also say **Never** there.
 
-The thread shows at each call what was allowed, by whom and for how long, and you can revoke it there.
+Under **For longer…**, choose a name under **Permission levels** in the list of places to save **Allow** or, when declining, **Never**. Check the rule and level before you answer: it lasts until you change it in **Settings → Permissions** and applies to every thread on that level. For a built-in level, choose **Copy** and name the copy. You can hide the original or make the copy the global default. Threads that use that default switch to the copy.
 
-What you allowed for longer is also listed under **Your answers** in **Settings → Permissions**. Remove a line, and you are asked again.
+For answers saved to a place, the thread shows what was allowed, by whom and for how long. Revoke them there or under **Your answers** in **Settings → Permissions**. Remove a line, and you are asked again.
 
 ### When you don't answer
 
@@ -113,14 +117,9 @@ The row in the thread says who asked, and leads to their message and to your wor
 
 ### When another agent writes
 
-A subagent, or a thread that an agent starts, gets no further than the thread it came from. And when the agent of another thread writes, the turn goes no further than that agent's own level. **In this turn** then names the other thread and leads to it, and so does a question that is only asked because of its level. The cross takes that off, as above. In a chat, a question names the other thread only in your direct chat with the bot, as others may read along elsewhere.
+A subagent or a thread an agent starts is limited by the work it came from. Sending a message to an existing agent is different: **the recipient keeps its own permissions**. For example, if you let Standard ask Full access to do something, Full access can act on it without the questions Standard would ask.
 
-**A level that you choose in the thread itself counts for more.** Choose one while an agent holds the turn, and it holds from then on, also for what is being asked right now. Go back to the usual level, and the other agent's level counts again.
-
-An agent with a lesser level can't quietly lower a thread that you have set by hand. Its message isn't sent at first, and it has two ways to go on:
-
-- Send it all the same. The turn then goes no further than the agent that wrote, and you see that under **In this turn**.
-- Ask for the thread to keep its level with this message. You are asked, or the [Approver](#be-asked-less) if you had already told that agent to pass it on.
+There are four separate rules for [other threads](agents.md#other-threads-and-projects): searching beyond the family, reading outside it, sending work outside it, and asking a more powerful agent. All four start at **Ask**, even on Full access. Allowing messages doesn't allow an increase in permissions. Neither a link nor a search result opens the whole conversation.
 
 Whatever you choose, people in chats and apps get no further than you've let them, and your policies hold.
 

@@ -11,6 +11,8 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as TestClock from "effect/testing/TestClock";
 import * as GitHub from "./GitHub.ts";
+import * as Preview from "./Preview.ts";
+import * as Registry from "./Registry.ts";
 
 const api = "https://api.github.test";
 
@@ -287,6 +289,44 @@ describe("GitHub", () => {
 
   const releases = `${api}/repos/acme/widget/releases`;
   const uploads = "https://uploads.github.test/9";
+
+  it.effect(
+    "removes only unfinished previews of this pull across pages even without a published release or tag",
+    () => {
+      const draft = { tag_name: "pr-7", name: "Preview of #7", draft: true, prerelease: true };
+      const pending = new Set([1, 2]);
+      const remove = (id: number) => () => (pending.delete(id) ? new Response(null, { status: 204 }) : missing());
+      const { layer } = gitHubOver({
+        [`GET ${api}/repos/acme/widget/issues/7/comments?per_page=100`]: () => Response.json([]),
+        [`GET ${api}/orgs/acme/packages/container/widget/versions?per_page=100`]: () => Response.json([]),
+        [`GET ${releases}?per_page=100`]: () =>
+          Response.json(
+            [
+              ...(pending.has(1) ? [{ ...draft, id: 1 }] : []),
+              { ...draft, id: 3, tag_name: "pr-70" },
+              { ...draft, id: 4, name: "Manual" },
+              { ...draft, id: 5, prerelease: false },
+              { ...draft, id: 6, draft: false },
+              { ...draft, id: 7, tag_name: "nightly", name: "Nightly" },
+            ],
+            { headers: { link: `<${releases}?per_page=100&page=2>; rel="next"` } },
+          ),
+        [`GET ${releases}?per_page=100&page=2`]: () => Response.json(pending.has(2) ? [{ ...draft, id: 2 }] : []),
+        [`DELETE ${releases}/1`]: remove(1),
+        [`DELETE ${releases}/2`]: remove(2),
+      });
+
+      return Effect.gen(function* () {
+        yield* Preview.remove(7);
+        expect(pending.size).toBe(0);
+        yield* Preview.remove(7);
+      }).pipe(
+        Effect.provide(layer),
+        Effect.provideService(Registry.Registry, { childDigests: () => Effect.succeed([]) }),
+      );
+    },
+  );
+
   it.effect("lists only published nightly tags, newest first across pages", () => {
     const newest = "v0.1.0-nightly.20261226.0012345";
     const older = "v0.1.0-nightly.20261226.fffffff";

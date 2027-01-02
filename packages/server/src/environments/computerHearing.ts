@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 
 import type { ComputerDoor } from "./computerDoor.ts";
 import type { ComputerStore } from "./ComputerStore.ts";
-import { FILE, ProgramWord, unframed } from "./linkWords.ts";
+import { ProgramWord, unframed } from "./linkWords.ts";
 import type { NextKey } from "./linkWords.ts";
 import type { Known, Link } from "./openComputers.ts";
 
@@ -28,10 +28,12 @@ export const makeComputerHearing = (
   link: Link,
   {
     door,
+    sendFile,
     store,
     renew,
     tell,
   }: {
+    readonly sendFile: (bytes: Uint8Array) => Effect.Effect<void>;
     readonly door: ComputerDoor;
     readonly store: ComputerStore["Service"];
     /** Has it known by the next key, if that is really its own. */
@@ -42,7 +44,7 @@ export const makeComputerHearing = (
   let id: EnvironmentId | undefined;
 
   const handOver = Effect.fnUntraced(function* ({ sha256 }: Said<"need">) {
-    const { daemon, newer, say, send } = link;
+    const { daemon, newer, say } = link;
     const wanted =
       sha256 === newer?.sha256 ? newer : daemon !== undefined && sha256 === (yield* daemon.hash) ? daemon : undefined;
     if (wanted === undefined) {
@@ -51,7 +53,7 @@ export const makeComputerHearing = (
     const bytes = yield* wanted.bytes;
     say({ type: "file", sha256, size: bytes.length });
     for (let at = 0; at < bytes.length; at += PIECE) {
-      send(FILE, bytes.subarray(at, at + PIECE));
+      yield* sendFile(bytes.subarray(at, at + PIECE));
     }
   });
   const closed = Effect.fnUntraced(function* (word: Said<"closed">) {

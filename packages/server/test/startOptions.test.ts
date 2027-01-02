@@ -151,7 +151,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("finds a project by a word, says what is in it, and knows none that it does not reach", () =>
     Effect.gen(function* () {
       const { word, zoneId, project, ask } = yield* place(() => ({ repositories: ["https://github.com/acme/tides"] }));
-      const other = yield* projectIn(zoneId, { name: `Pier of ${word}`, settings: {} });
+      const other = yield* projectIn(zoneId, { parentId: project.id, name: `Pier of ${word}`, settings: {} });
       yield* projectIn((yield* zone).id, { name: `Vault of ${word}`, settings: {} });
       const both = yield* ask("start_options", { project: word });
       expect(both.text).toContain(mentionHref({ kind: "project", id: other.id }));

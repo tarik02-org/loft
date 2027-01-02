@@ -5,6 +5,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   answeredIn,
+  canJoin,
   countingIn,
   goingOnFrom,
   isOfSame,
@@ -58,6 +59,18 @@ it("has nobody limit it whose limit was taken off, until something new of theirs
 
 const sentAt = (time: number) => levelParty("work", "full", { threadId: thread, at: time }) ?? [];
 
+it("keeps new limits out of a turn, including those brought back by a new word", () => {
+  const lifted = withLimitOf([anna], anna.id, true);
+  expect(canJoin(null, [anna], undefined)).toBe(false);
+  expect(canJoin(lifted, [anna], undefined)).toBe(false);
+  expect(canJoin([anna], [anna, ...sentAt(5)], 6)).toBe(false);
+  expect(canJoin(sentAt(5), REPORTED, 6)).toBe(false);
+  expect(canJoin(sentAt(5), sentAt(7), 6)).toBe(false);
+  expect(canJoin(sentAt(5), sentAt(7), undefined)).toBe(true);
+  expect(canJoin(null, sentAt(5), 6)).toBe(true);
+  expect(canJoin(null, answeredIn(sentAt(7)), 6)).toBe(true);
+});
+
 it("counts the levels of other threads until the person chooses one by hand, and those that come later", () => {
   expect(countingIn([...sentAt(5), harbour], undefined)).toEqual([...sentAt(5), harbour]);
   expect(countingIn([...sentAt(5), harbour], 6)).toEqual([harbour]);
@@ -66,14 +79,13 @@ it("counts the levels of other threads until the person chooses one by hand, and
   // Written down before anybody knew when.
   const [{ at: _at, ...old } = anna] = sentAt(5);
   expect(countingIn([old], 6)).toBeNull();
-  expect(answeredIn(sentAt(7), 6)).toBeNull();
-  expect(answeredIn(sentAt(7), undefined)).toEqual(sentAt(7));
+  expect(answeredIn(sentAt(7))).toBeNull();
 });
 
 it("counts them all the same where others have a hand in it, or have reported it", () => {
   for (const others of [[anna], [{ ...anna, isLifted: true as const }], REPORTED]) {
     expect(countingIn([...sentAt(5), ...others], 6)).toEqual([...sentAt(5), ...others]);
-    expect(answeredIn([...sentAt(5), ...others], 6)).toEqual([...sentAt(5), ...others]);
+    expect(answeredIn([...sentAt(5), ...others])).toEqual([...sentAt(5), ...others]);
   }
   expect(limitingIn(REPORTED)).toBeNull();
   expect(isOfSame(REPORTED, null)).toBe(true);

@@ -199,23 +199,26 @@ layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an 
     }),
   );
 
-  it.effect("goes no further through another thread than its own level goes", () =>
+  it.effect("asks before handing a task to a thread that can run commands the sender cannot", () =>
     Effect.gen(function* () {
       const { id: zoneId } = yield* zone;
       const env = yield* environment(zoneId);
-      const [from, to] = [yield* thread([env]), yield* thread([env])];
+      const from = yield* thread([env]);
+      const to = yield* thread([env], from.projectId);
       yield* update(to.id, { level: "full" });
       const { id: level } = yield* levelOf("Talker", "work", ofOwn("commands", "never"));
       yield* update(from.id, { level });
+      expect(resultOf(yield* say(from.id, "$ echo hi"))?.text).toContain("(Talker) does not allow this");
+
       const position = yield* lastOf(to.id);
-      const told = yield* say(
-        from.id,
-        call("tell_thread", { thread: linkTo(to.id), message: "$ echo hi", wait: false }),
-      );
-      expect(resultOf(told)?.isError).toBe(false);
-      expect(resultOf(yield* settled(to.id, position))?.text).toContain("(Talker) does not allow this");
-      // The person's own word is free of it again.
-      expect(resultOf(yield* say(to.id, "$ echo hi"))?.text).toContain("hi");
+      const before = yield* lastOf(from.id);
+      yield* start(from.id, call("tell_thread", { thread: linkTo(to.id), message: "$ echo hi", wait: false }));
+      const request = yield* Effect.fromNullishOr((yield* askedBy(from.id))[0]);
+      expect(request.ask).toMatchObject({ action: { kind: "thread.escalate", target: to.id } });
+      expect(yield* lastOf(to.id)).toBe(position);
+      yield* (yield* Requests).answer(request.id, { _tag: "Approved" });
+      expect(resultOf(yield* settled(from.id, before))?.isError).toBe(false);
+      expect(resultOf(yield* settled(to.id, position))?.text).toContain("hi");
     }),
   );
 });

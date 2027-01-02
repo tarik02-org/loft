@@ -2,6 +2,7 @@ import type { Action } from "@loft/domain/Access";
 import type { CallId } from "@loft/domain/CallId";
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { KeyAsk, KeyUse } from "@loft/domain/KeyUse";
+import type { LevelId } from "@loft/domain/LevelId";
 import type { OfTool, Word } from "@loft/domain/Permission";
 import type { FolderAsk, Installed, Letter, PictureSent, SignUpAsk } from "@loft/domain/Request";
 import type * as Thread from "@loft/domain/Thread";
@@ -9,7 +10,13 @@ import type * as Tool from "@loft/engine/Tool";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
+import type { Lowering } from "../threads/Ceilings.ts";
 import type { KeyLeave } from "../credentials/KeyLeaves.ts";
+
+export interface StartingIn {
+  readonly projectId: Thread.Thread["projectId"];
+  readonly level: LevelId | undefined;
+}
 
 /** Identifies the call that is being decided for. */
 export interface AccessCall {
@@ -37,6 +44,9 @@ export interface Leave {
 
 /** An action with what is known of it. */
 export interface Intended extends Action {
+  /** Which placement and permissions a yes is for, also if the call resumes. */
+  readonly approvalScope?: string | undefined;
+  readonly authority?: string;
   /** What it is by itself, where nobody says anything of it, instead of what is usual for its kind. */
   readonly usual?: "allow" | "ask" | undefined;
   /** What it goes no further than: where that is allowed, so is this, unless somebody says something else of this itself. */
@@ -74,11 +84,6 @@ export interface Intended extends Action {
    * not by a level, nor by what is said of all that is like it. And an approver has no say.
    */
   readonly isForPerson?: boolean | undefined;
-  /**
-   * Set where it goes further than all else of its kind: what allows that says nothing of this, and a yes is for this
-   * once. An approver may give it.
-   */
-  readonly isFurther?: true | undefined;
   /**
    * Set for what goes to whom the agent answers anyway, as the words of an answer do. It is allowed on every level, and
    * whatever is said of all tools: only what names the tool, this very target or its set counts.
@@ -140,6 +145,10 @@ export class Access extends Context.Service<
      * decided by itself, and the person is asked once, about all that they have to decide. Without any, nobody is asked.
      */
     readonly checkAll: (call: AccessCall, actions: ReadonlyArray<Intended>) => Effect.Effect<Leave, Tool.ToolFailure>;
+    readonly escalation: (
+      call: AccessCall,
+      target: { readonly id: Thread.ThreadId; readonly queued?: true } | StartingIn,
+    ) => Effect.Effect<{ readonly lowering: Lowering | undefined; readonly fingerprint: string }>;
     /** Evaluates an action, a key use, or a credential policy without asking anybody. */
     readonly evaluate: (call: AccessCall, subject: Subject) => Effect.Effect<Evaluated>;
     /** Whether a key may sign this, however long the person takes. A call asks once for each thing that is signed. */

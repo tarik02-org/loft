@@ -26,6 +26,7 @@ export type TerminalEvent =
   | Terminal.TerminalEnded;
 
 export interface RunCommand {
+  readonly operation?: string;
   readonly thread: ThreadMeta;
   readonly callId: CallId;
   readonly environment: Environment.Environment;

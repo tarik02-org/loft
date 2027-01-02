@@ -4,7 +4,7 @@ import { CallId } from "@loft/domain/CallId";
 import { withoutNothing } from "@loft/domain/quietEnd";
 import { SILENT_TURNS } from "@loft/domain/testing/silentTurns";
 import type { SilentTurn } from "@loft/domain/testing/silentTurns";
-import type * as Thread from "@loft/domain/Thread";
+import * as Thread from "@loft/domain/Thread";
 import { makeItemKind } from "@loft/plugin/ItemKind";
 import * as Arr from "effect/Array";
 import * as Schema from "effect/Schema";
@@ -18,6 +18,7 @@ import { makeNames } from "#/timeline/names.ts";
 import { newsOf, showNewsOf } from "#/timeline/pluginNews.ts";
 import type { Row, TimelineInput } from "#/timeline/row.ts";
 import { lookWith } from "#/testing/looks.ts";
+import { wayToSee } from "#/timeline/wayToSee.ts";
 import { bash, itemAt, resultAt, says, turnOf, userAt } from "#/testing/turns.ts";
 
 const PULL = makeItemKind({
@@ -140,14 +141,14 @@ it("leaves what wakes the agent now below, until it has ended with nothing", () 
   expect(rows.slice(2)).toEqual(["news of a: 1", "plugin a: 2", "working", "thinking"]);
 });
 
-it("keeps its line for a turn that nothing in sight has woken, or that failed, and never says that there was nothing", () => {
+it("shows a lone call directly unless the turn has a line of its own, and never says that there was nothing", () => {
   const byPerson = turnOf([userAt(1, "any news?"), itemAt(2, says("", [bash("c")])), resultAt(3, "c"), nothing(4)]);
-  expect(rowsOf([byPerson])).toEqual(["any news?", "1 step"]);
+  expect(rowsOf([byPerson])).toEqual(["any news?", "work"]);
   expect(rowsWith({ line: "above" }, [byPerson])).toEqual(["any news?", "Worked for 3s"]);
   const empty = turnOf([userAt(1, "any news?"), nothing(2)]);
   expect(timelineRows(inputOf([empty])).find((row) => row.kind === "turn-fold")?.place).toBe("hidden");
   expect(rowsWith({ line: "above" }, [empty])).toEqual(["any news?", "Worked for 1s"]);
-  expect(rowsOf([looked(1)])).toEqual(["1 step"]);
+  expect(rowsOf([looked(1)])).toEqual(["work"]);
   expect(rowsWith({ line: "above" }, [looked(1)])).toEqual(["Worked for 3s"]);
   const failed = turnOf([woken(4), itemAt(5, { ...says(""), error: "No room" })], { state: "failed" });
   expect(rowsOf([asked(told(3, "a")), failed])).toEqual(["watch them", "I do", "plugin a: 1", "error"]);
@@ -161,7 +162,7 @@ it("opens a cached quiet turn with the current folds when its wake-up leaves the
 
   const open = inputOf([turn], "fold:4:end");
   expect(draw(open)).toEqual(timelineRows(open));
-  expect(draw(inputOf([turn])).map(({ id }) => id)).toEqual(["fold:4:end"]);
+  expect(draw(inputOf([turn])).map(({ id }) => id)).toEqual(["c4"]);
 });
 
 it("stands apart where nobody knows what an item is about", () => {
@@ -258,11 +259,105 @@ const BEFORE = ["serve it", "Worked for 3s", "work", "It runs"];
 const quietAfter = (call: Thread.ToolCall) => rowsOf(wokenBySilence(call, nothing(8)));
 it("leaves nothing where it muted the call or looked at it, and a line where it did more", () => {
   expect([quietAfter(leftCall("mute")), quietAfter(leftCall("look"))]).toEqual([BEFORE, BEFORE]);
-  const withLine = [...BEFORE, "1 step"];
+  const withLine = [...BEFORE, "work"];
+  const turns = wokenBySilence(bash("own"), nothing(8));
+  const view = { line: "hidden", "shows.commands": false } as const;
+  const hidden = (...open: string[]) => rowsWith(view, turns, ...open).slice(BEFORE.length);
+  expect(hidden()).toEqual(["2 hidden"]);
+  expect(hidden("unfolded:5")).toEqual(["2 hidden", "note", "work"]);
   expect([quietAfter(leftCall("stop")), quietAfter(bash("own"))]).toEqual([withLine, withLine]);
+  expect(rowsOf(wokenBySilence(leftCall("stop"), nothing(8)), "own")).toEqual([...BEFORE, "note", "work"]);
 });
 
 it("shows a silence of which the agent had something to tell", () => {
   const rows = rowsOf(wokenBySilence(bash("own"), itemAt(8, says("It waits for a password")))).slice(BEFORE.length);
   expect(rows).toEqual(expect.arrayContaining(["note", "It waits for a password"]));
+});
+
+const review = (position: number) =>
+  itemAt(position, {
+    _tag: "Report",
+    threadId: Thread.ThreadId.make("review"),
+    title: "Review #297 against master",
+    state: "done",
+    text: "All clear",
+  });
+const commands = (ids: string[], end: Thread.Item) => {
+  const calls = ids.map((id) => bash(id));
+  const results = ids.map((id, i) => resultAt(3 + i, id));
+  return turnOf([userAt(1), itemAt(2, says("", calls)), ...results, end]);
+};
+
+it("joins calls over an empty wake, but leaves the report and the next step apart", () => {
+  const calls = ["a", "b", "c", "d", "e"];
+  const first = commands(calls, nothing(8));
+  const stop = turnOf([
+    woken(9),
+    itemAt(10, says("", [leftCall("stop")])),
+    resultAt(11, "own", { name: "left_call" }),
+    nothing(12),
+  ]);
+  const report = turnOf([review(13), nothing(14)]);
+  const turns = [first, stop, report, looked(15)];
+
+  const draw = makeTimeline();
+  const input = inputOf(turns);
+  expect(draw(input).map(brief)).toEqual(["go", "6 steps · 1 stopped", "report", "work"]);
+  const ids = ["1", ...calls, "own", "13", "c15"];
+  expect(
+    timelineRows({ ...input, look: lookWith({ line: "hidden", isTogether: false }) }).map((row) => row.id),
+  ).toEqual(ids);
+
+  const expanded = openingsFor(input, "own", 10);
+  const open = draw({ ...input, expanded });
+  expect(open.filter((row) => row.kind !== "turn-fold").map((row) => row.id)).toEqual(ids);
+  expect(open).toEqual(timelineRows({ ...input, expanded }));
+});
+
+it("keeps a report outside the work folded under an answer", () => {
+  const answer = itemAt(4, says("Ready."));
+  const turn = turnOf([review(1), itemAt(2, says("", [bash("a")])), resultAt(3, "a"), answer]);
+  const direct = turnOf([review(1), answer]);
+  expect(rowsWith({ line: "below" }, [direct])).toEqual(["Worked for 3s", "report", "Ready."]);
+  const visible = (folds: boolean) => rowsWith({ line: "hidden", folds }, [turn]);
+  expect(visible(true)).toEqual(["Worked for 3s", "report", "Ready."]);
+  expect(visible(false)).toEqual(["Worked for 3s", "report", "work", "Ready."]);
+});
+
+it("does not put a failed or hidden call behind the compact line", () => {
+  const turn = turnOf([
+    userAt(1),
+    itemAt(2, says("", [bash("a"), bash("b"), bash("c")])),
+    resultAt(3, "a"),
+    resultAt(4, "b", { isError: true }),
+    resultAt(5, "c"),
+    nothing(6),
+  ]);
+  expect(rowsOf([turn])).toEqual(["go", "work", "work", "work"]);
+  const view = { line: "hidden", "shows.commands": false } as const;
+  expect(rowsWith(view, [turn])).toEqual(["go", "3 hidden"]);
+  expect(rowsWith(view, [turn], "unfolded:1")).toEqual(["go", "3 hidden", "work", "work", "work"]);
+});
+
+it("previews the steps switch even when neither turn has two steps on its own", () => {
+  const older = commands(["a", "b"], itemAt(5, says("Ready.")));
+  const input = inputOf([older, looked(6), looked(10)]);
+  const way = wayToSee(input, { ...input.look.view, isTogether: false }, new Set(), [10]);
+  expect(way?.outOf.get("c10")).toBe("group:c6:toggle");
+});
+
+it("keeps open output when another step arrives", () => {
+  const turns = [looked(1), looked(5)];
+  expect(rowsOf(turns, "c1")).toEqual(["2 steps", "work", "work"]);
+  const [header] = timelineRows(inputOf(turns, "group:c1", "c1"));
+  expect(header).toMatchObject({ toggles: ["group:c1", "group:c1:shut"] });
+});
+
+it("keeps agent mail between the steps it separates", () => {
+  const mail = userAt(5, "Use the eastern channel.", {
+    from: "agent",
+    by: { threadId: Thread.ThreadId.make("tides"), title: "Tide tables", isAwaited: false },
+  });
+  const turns = [looked(1), turnOf([mail, nothing(6)]), looked(7)];
+  expect(rowsOf(turns)).toEqual(["work", "Use the eastern channel.", "Worked for 1s", "work"]);
 });

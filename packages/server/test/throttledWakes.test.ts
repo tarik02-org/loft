@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import type { Settings } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
 import { waitUntil } from "@loft/domain/testing/waiting";
@@ -108,6 +109,30 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
       ]);
       expect(seen.all.wakesAt).toBeUndefined();
     }),
+  );
+
+  it.effect("opens only the delivered agent message named by a preview, in the thread that received it", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { one, two } = yield* neighbours(ONCE);
+        const message = `Look at the pier. ${"more ".repeat(2000)}after the cut`;
+        yield* say(one.id, tell(two, message));
+        yield* toldAll(two.id, 1);
+        yield* say(two.id, "not part of the message");
+        const rows = yield* ask((yield* ThreadInbox).all);
+        const inbox = rows.find(
+          (row) => row.threadId === two.id && row.message?._tag === "User" && row.message.from === "agent",
+        )?.id;
+        const read = call("read_thread", { inbox });
+        const found = resultOf(yield* say(two.id, read));
+        const wrong = resultOf(yield* say(one.id, read));
+        const around = resultOf(yield* say(two.id, call("read_thread", { inbox, around: 1 })));
+        expect(found?.text).toContain("after the cut");
+        expect(found?.text).not.toContain("not part of the message");
+        expect(wrong?.isError).toBe(true);
+        expect(around?.isError).toBe(true);
+      }),
+    ),
   );
 
   it.effect("gives a turn that goes on what comes meanwhile, which counts as no wake", () =>

@@ -53,7 +53,7 @@ export const makeSubscriptionStore = Effect.fn("makeSubscriptionStore")(function
       SELECT s.id::text, s.thread_id::text AS "threadId", t.project_id::text AS "projectId", s.server, s.event,
         s.arguments, s.note, ${until} AS until, ${millisOf(sql, "started_at")} AS "startedAt", s.cursor,
         s.hook_key::text AS "hookKey", s.hook_id AS "hookId", ${millisOf(sql, "hook_until")} AS "hookUntil",
-        s.ceiling
+        s.ceiling, s.call_id AS "callId"
       FROM subscriptions s JOIN threads t ON t.id = s.thread_id WHERE ${condition} ORDER BY s.created_at, s.id
     `;
 
@@ -81,6 +81,15 @@ export const makeSubscriptionStore = Effect.fn("makeSubscriptionStore")(function
       Effect.map(
         asKept(kept(sql`s.id = ${uuid(id)} AND ${isThere(sql, sql`t.project_id`)}`)),
         ([subscription]) => subscription,
+      ),
+    lockProject: ({ threadId, projectId }) =>
+      Effect.map(
+        sql`
+          SELECT 1 FROM projects p JOIN threads t ON t.project_id = p.id
+          WHERE t.id = ${uuid(threadId)} AND p.id = ${uuid(projectId)} AND p.deleted_at IS NULL
+          FOR SHARE OF p
+        `,
+        (found) => found.length > 0,
       ),
     ofHook: (key) =>
       Effect.map(
@@ -137,7 +146,11 @@ export const makeSubscriptionStore = Effect.fn("makeSubscriptionStore")(function
         ...(at === undefined ? [] : [sql`until_at = ${timeOf(at)}`]),
       ];
       const found = yield* sql`
-        UPDATE subscriptions SET ${sql.csv(set)} WHERE id = ${uuid(id)} AND state = 'active' RETURNING id
+        UPDATE subscriptions SET ${sql.csv(set)} WHERE id = ${uuid(id)} AND state = 'active'
+          AND (server <> ${LOFT} OR call_id IS NOT NULL OR (
+            (until_events IS NULL OR events + ${moreEvents ?? 0}::integer <= until_events)
+            AND (until_at IS NULL OR ${at === undefined ? sql`TRUE` : sql`${timeOf(at)} <= until_at`})
+          )) RETURNING id
       `;
       return found.length > 0;
     }),

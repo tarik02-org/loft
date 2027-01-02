@@ -467,19 +467,23 @@ it.live.each<readonly [number, string]>([
   }),
 );
 
-const TIMEOUT = {
+const gatewayFailure = (reason: string) => ({
   status: 503,
   body: JsonText.of({
     error: {
-      message:
-        "auth_unavailable: no auth available (last upstream error: upstream connect error or disconnect/reset before headers. reset reason: connection timeout)",
+      message: `auth_unavailable: no auth available (last upstream error: ${reason})`,
       type: "server_error",
       code: "internal_server_error",
     },
   }),
-};
+});
 
-it.live("asks again before Pi records a gateway timeout, even after Continue", () =>
+const TIMEOUT = gatewayFailure(
+  "upstream connect error or disconnect/reset before headers. reset reason: connection timeout",
+);
+const OVERLOAD = "server_is_overloaded: Busy";
+
+it.live.each([TIMEOUT, gatewayFailure(OVERLOAD)])("retries before recording a refusal: $body", (failure) =>
   Effect.gen(function* () {
     const { apis, talk } = yield* begun();
     const skipped: Array<number> = [];
@@ -489,12 +493,12 @@ it.live("asks again before Pi records a gateway timeout, even after Continue", (
       Effect.void,
       { waitToRetry: (delay) => Effect.sync(() => void skipped.push(delay)) },
     );
-    apis.failing.push(TIMEOUT, TIMEOUT, TIMEOUT);
+    apis.failing.push(failure, failure, failure);
     yield* say("hello");
     expect(apis.asked).toHaveLength(3);
-    expect(last()).toMatchObject({ failureKind: "transient", isUnable: true });
+    expect(last()).toMatchObject({ failureKind: "transient", isUnable: true, retriesHandled: true });
 
-    apis.failing.push(TIMEOUT, TIMEOUT);
+    apis.failing.push(failure, failure);
     yield* say("continue");
     expect(apis.asked).toHaveLength(6);
     expect(skipped).toEqual([1000, 2000, 1000, 2000]);
@@ -512,6 +516,30 @@ it.live("recognizes CLIProxyAPI without an available sign-in behind a 503", () =
     yield* say("hello");
     expect(apis.asked).toHaveLength(1);
     expect(last()).toMatchObject({ failureKind: "auth", isUnable: true });
+  }),
+);
+
+it.live("does not replay a gateway overload after the stream starts", () =>
+  Effect.gen(function* () {
+    const { apis, talk } = yield* begun();
+    const { last, say } = yield* talk("openai-responses", { managesRetries: true });
+    const error = {
+      type: "error",
+      code: "auth_unavailable",
+      message: `auth_unavailable: no auth available (last upstream error: ${OVERLOAD})`,
+    };
+    apis.failing.push({
+      status: 200,
+      body: `data: ${JsonText.of(error)}\n\n`,
+      headers: { "content-type": "text/event-stream" },
+    });
+    yield* say("hello");
+    expect(last()).toMatchObject({
+      error: expect.stringContaining(OVERLOAD),
+      failureKind: "transient",
+      retriesHandled: true,
+    });
+    expect(apis.asked).toHaveLength(1);
   }),
 );
 

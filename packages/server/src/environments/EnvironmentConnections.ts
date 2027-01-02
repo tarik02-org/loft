@@ -1,7 +1,12 @@
 import type { Connection, RemoteExecutionEnv, RemoteInfo, SshTarget } from "@earendil-works/pi-env";
 import type * as Environment from "@loft/domain/Environment";
 import * as Context from "effect/Context";
+import * as Equal from "effect/Equal";
 import type * as Effect from "effect/Effect";
+
+/** Naming a sandbox does not change the machine. */
+export const sameTarget = (one: Environment.Target, other: Environment.Target) =>
+  one._tag === "Made" && other._tag === "Made" ? one.templateId === other.templateId : Equal.equals(one, other);
 
 /** A connection, and where one is there. */
 export interface Opened extends Pick<RemoteInfo, "home" | "os"> {

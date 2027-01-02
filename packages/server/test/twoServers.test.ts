@@ -1,9 +1,10 @@
 // @module-tag database
-import { now } from "@loft/database/time";
+import { databaseNow, now } from "@loft/database/time";
 import type * as Thread from "@loft/domain/Thread";
 import { waitFor, waitUntil } from "@loft/domain/testing/waiting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -11,6 +12,8 @@ import { expect, layer } from "@effect/vitest";
 
 import { sendMessage } from "../src/actions/sendMessage.ts";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { AgentSessions } from "../src/agent/AgentSessions.ts";
+import { LiveThreads } from "../src/agent/LiveThreads.ts";
 import { Changes } from "../src/changes/Changes.ts";
 import { History } from "../src/history/History.ts";
 import { Stopping } from "../src/site/Stopping.ts";
@@ -54,6 +57,65 @@ layer(Layer.provideMerge(Layer.effect(Second, startAnother()), LoftThatStops()),
         const seen = yield* soon(id, "answered again", isAnswered(2));
         expect(seen.tags).toEqual(["User", "Assistant", "User", "Assistant"]);
         expect((yield* second.run(Effect.flatMap(Threads, (threads) => threads.get(id)))).result).toBe("done");
+      }),
+    ),
+  );
+
+  it.effect("picks up a second committed message on its own lease when the sender dies before waking it", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id } = yield* thread();
+        for (const count of [2, 3]) {
+          yield* second.run(
+            Effect.flatMap(Threads, (threads) => threads.enqueue(id, { source: "user", text: `message ${count}` })),
+          );
+          yield* soon(id, "recovered without a wake", isAnswered(count));
+        }
+      }),
+    ),
+  );
+
+  it.effect("skips a retry delay when asked by another server", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id } = yield* thread();
+        const live = yield* LiveThreads;
+        const waiting = yield* Effect.forkChild(live.waitToRetry(id, 120_000));
+        const retry = yield* (yield* ThreadEvents).after(id, null).pipe(
+          Stream.filter((event) => event._tag === "Live"),
+          Stream.map((event) => event.live.retry),
+          Stream.filter((one) => one !== undefined),
+          Stream.runHead,
+          Effect.flatMap(Effect.fromOption),
+        );
+        yield* second.run(Effect.flatMap(Changes, ({ signal }) => signal({ kind: "retry", id, wait: retry.id })));
+        yield* Fiber.join(waiting).pipe(waitFor("the other server to skip the delay"));
+      }),
+    ),
+  );
+
+  it.effect("retires a paused session and rejects its final write after another server takes over", () =>
+    onServer(
+      Effect.gen(function* () {
+        const { id } = yield* thread();
+        const threads = yield* Threads;
+        const sessions = yield* AgentSessions;
+        const previous = yield* Effect.scoped(sessions.get(id));
+        yield* second.run(
+          Effect.gen(function* () {
+            const sql = yield* SqlClient.SqlClient;
+            yield* sql`UPDATE thread_leases SET expires_at = ${databaseNow} WHERE thread_id = ${id}`;
+            yield* Effect.scoped((yield* AgentSessions).get(id));
+          }),
+        );
+        expect(yield* Effect.flip(previous.lease.guarded(threads.setState(id, "failed")))).toMatchObject({
+          _tag: "LeaseLost",
+        });
+        expect(yield* Effect.flip(previous.over)).toMatchObject({ _tag: "LeaseLost" });
+        expect((yield* threads.meta(id)).state).toBe("idle");
+        yield* Effect.scoped(sessions.held(id)).pipe(
+          waitUntil("the old session to close", (held) => held === undefined),
+        );
       }),
     ),
   );

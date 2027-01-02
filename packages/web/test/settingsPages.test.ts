@@ -140,7 +140,7 @@ const loft: Omit<LoftProviderProps, "projects" | "zones"> = {
   },
   threads: [],
   older: { inProjects: [], bring: () => Promise.resolve(), bringOf: () => Promise.resolve() },
-  levels: [],
+  levels: { made: [], visible: [] },
   models: [],
   environments: [],
   equipment: { equipmentIn: () => [], whereElse: () => undefined, bringIn: () => Effect.void },

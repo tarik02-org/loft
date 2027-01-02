@@ -1,4 +1,4 @@
-import { ask } from "@loft/database/Store";
+import { ask, asked } from "@loft/database/Store";
 import { WELL } from "@loft/domain/ConnectionStatus";
 import type { ConnectionFact, ConnectionState } from "@loft/domain/ConnectionStatus";
 import { areInOrder } from "@loft/domain/Room";
@@ -23,6 +23,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Signature from "effect/crypto/Signature";
@@ -41,6 +42,7 @@ import { makeProgramClient } from "./programClient.ts";
 import type { ProgramClient } from "./programClient.ts";
 import { providerAway, providerBy } from "./provider.ts";
 import { Runtimes } from "./Runtimes.ts";
+import { type LocalServers, routeServers } from "./routeServers.ts";
 import { Servers } from "./Servers.ts";
 
 /** As the program is called, in its address and in what it signs. */
@@ -156,12 +158,18 @@ export const makeServers = Effect.fn("makeServers")(function* () {
   /** Who had the last word that was spent, and where its script was. */
   let came: { readonly path: string; readonly id: ProviderId } | undefined;
 
+  // Each notification reads a full snapshot, so a slow runner only needs the latest.
+  const changes = yield* PubSub.sliding<void>({ capacity: 1, replay: 1 });
+  const changed = Effect.asVoid(PubSub.publish(changes, undefined));
+  yield* changed;
+
   const show = Effect.fnUntraced(function* (provider: EnvironmentProvider) {
     const before = shown.get(provider.id);
     const scope = yield* Scope.fork(own);
     // Its own scope first: that of the whole plugin is among what is around, and it would stay until that ends.
     yield* Environments.put(provider).pipe(Scope.provide(scope), Effect.provideContext(context));
     shown.set(provider.id, scope);
+    yield* changed;
     yield* before === undefined ? Effect.void : Scope.close(before, Exit.void);
   });
 
@@ -250,6 +258,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     yield* liveness.forget(id);
     const scope = shown.get(id);
     shown.delete(id);
+    yield* changed;
     yield* scope === undefined ? Effect.void : Scope.close(scope, Exit.void);
   });
 
@@ -312,9 +321,9 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         yield* client.limits(togetherOf(row));
       }
       const newKey = Effect.gen(function* () {
-        const asked = Hex.encode(yield* random.randomBytes(32));
-        const next = yield* client.nextKey({ server: origin, challenge: asked });
-        if (!(yield* renew({ origin, pin }, asked, key, next))) {
+        const nextChallenge = Hex.encode(yield* random.randomBytes(32));
+        const next = yield* client.nextKey({ server: origin, challenge: nextChallenge });
+        if (!(yield* renew({ origin, pin }, nextChallenge, key, next))) {
           return yield* new MachineProblem({ reason: "Refused", detail: "Its keys do not fit" });
         }
         ({ key } = next);
@@ -421,8 +430,9 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       ...standingOf(id, problem),
     };
   };
-  return Servers.of({
-    list: Effect.map(known, (all) => all.map(serverOf)),
+
+  const local: LocalServers = {
+    list: Effect.map(asked(store.all), (all) => all.map(serverOf)),
     statuses: Effect.flatMap(
       known,
       Effect.forEach(
@@ -571,7 +581,27 @@ export const makeServers = Effect.fn("makeServers")(function* () {
       return yield* called === undefined ? Effect.void : Effect.asVoid(Deferred.succeed(called.removed, undefined));
     }),
     hear,
-  });
+  };
+
+  return yield* routeServers(
+    local,
+    here,
+    changes,
+    (server, client, resizes) => {
+      const named = {
+        id: server.providerId,
+        name: `microsandbox on ${server.name}`,
+        most: server.most,
+        ...(server.room.isKept ? { keepsFree: server.room } : {}),
+      };
+      return show(
+        server.state === "Here"
+          ? providerBy(named, { client, resizes }, tell(STATUSES))
+          : providerAway(named, server.problem ?? "The sandbox server isn't responding"),
+      );
+    },
+    forget,
+  );
 });
 
 export const ServersLive = Layer.effect(Servers, makeServers());

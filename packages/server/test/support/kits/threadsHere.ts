@@ -1,4 +1,5 @@
 import { ZoneId } from "@loft/domain/Zone";
+import { ask } from "@loft/database/Store";
 import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
 import { CallId } from "@loft/domain/CallId";
 import { FINISH_TOOL } from "@loft/domain/OwnTool";
@@ -10,8 +11,10 @@ import { withoutNothing } from "@loft/domain/quietEnd";
 import type { News, Topic } from "@loft/domain/Change";
 import type * as Thread from "@loft/domain/Thread";
 import type { WaitsFor } from "@loft/domain/WaitsFor";
+import type { LeaseLost } from "@loft/engine/Engine";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -51,7 +54,7 @@ import { ThreadStoreTest } from "../../../src/history/ThreadStoreTest.ts";
 import { Profiles } from "../../../src/profiles/Profiles.ts";
 import { Projects } from "../../../src/projects/Projects.ts";
 import { Harnesses } from "../../../src/providers/Harnesses.ts";
-import { ProviderHealth } from "../../../src/providers/ProviderHealth.ts";
+import { ProviderHealthMemory } from "../../../src/providers/ProviderHealthLive.ts";
 import { Ceilings } from "../../../src/threads/Ceilings.ts";
 import { HappeningStore } from "../../../src/threads/HappeningStore.ts";
 import { HappeningStoreTest } from "../../../src/threads/HappeningStoreTest.ts";
@@ -103,13 +106,14 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
   ];
 
   const around = Layer.mergeAll(
-    ProviderHealth.layer,
+    ProviderHealthMemory,
     Layer.mock(Harnesses, { behind: () => Effect.succeed(null) }),
     Layer.succeedContext(stores),
     GoingCallsLive,
     Layer.mock(Attachments, { claim: () => Effect.succeed([]) }),
     Layer.mock(Changes, { threads: Stream.never, topics: Stream.fromPubSub(news), server: "here" }),
     Layer.mock(Access, {
+      escalation: () => Effect.succeed({ lowering: undefined, fingerprint: "" }),
       evaluate: (_call, subject) =>
         Effect.sync(() =>
           subject._tag === "Action" && forbidden.has(ProjectId.make(subject.action.target))
@@ -141,6 +145,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       forget: () => {},
     }),
     Layer.mock(MarkStore, {
+      going: (id) => Effect.sync(() => ({ mark: marks.get(id) ?? null, isRunning: turns.get(id) === "running" })),
       of: ({ threadId }) => Effect.sync(() => marks.get(threadId) ?? null),
       join: ({ threadId }, mark) =>
         Effect.sync(() => void marks.set(threadId, joined([marks.get(threadId) ?? null, mark]))),
@@ -167,6 +172,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
         }),
     }),
     Layer.mock(Projects, {
+      withTree: (effect) => effect,
       get: (id) => Effect.sync(() => projectOf(id, { name: id })),
       equipped: (id) =>
         Effect.sync(() => ({
@@ -240,7 +246,11 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       Context.get(context, Resumes),
       Context.get(context, Subagents),
     ];
-    const ends = yield* makeRunEnds(() => false).pipe(Effect.provideContext(context));
+    const lease = { guarded: ask, gone: yield* Deferred.make<never, LeaseLost>() };
+    const ends = yield* makeRunEnds(
+      () => false,
+      () => Effect.succeed(lease),
+    ).pipe(Effect.provideContext(context));
     const lookAgain = events.publish({ _tag: "Wakes" });
     const began: Array<Thread.ThreadId> = [];
     /** Begins to look for places that are free. Those that begin then are in `began`. */
@@ -305,7 +315,7 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       rests: (id: Thread.ThreadId, how: Exclude<Thread.TurnState, "running"> = "done") =>
         Effect.suspend(() => {
           turns.set(id, how);
-          return ends.end(id, how);
+          return ends.end(id, how, lease);
         }),
       end: Scope.close(scope, Exit.void),
     };

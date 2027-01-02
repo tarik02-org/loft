@@ -23,7 +23,7 @@ import { Button } from "@loft/ui/button";
 import { atStart } from "@loft/ui/titleBar";
 import { useNow } from "@loft/ui/useNow";
 import { cn } from "@loft/ui/utils";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useRouter, useRouterState } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import {
   ArrowLeftIcon,
@@ -34,10 +34,11 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Ref } from "react";
 
 import { ALL_SETTINGS, SettingsLink } from "#/components/frame/SettingsLink.tsx";
+import { isConnections, stepsOutOfConnections } from "#/components/phone/wayBack.ts";
 import { useSteps } from "#/components/frame/steps.ts";
 import { DragArea, DropPlace, PinnedEntry, PinnedPlace, Section, usePins } from "#/components/sidebar/SidebarDrag.tsx";
 import { DraftRow, useDraftHere } from "#/components/sidebar/DraftRows.tsx";
@@ -48,21 +49,42 @@ import type { Navigation } from "#/components/sidebar/BranchRows.tsx";
 import { DesktopRow, FoldButton } from "#/components/sidebar/rows.tsx";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
 import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
+import { SectionHead } from "#/components/sidebar/Section.tsx";
 import { ZoneSwitch } from "#/components/zones/ZoneSwitch.tsx";
 
 /** The sidebar, the button that hides it and brings it back, and the arrows. */
-export function Sidebar() {
-  const [isHidden, setIsHidden] = usePreference("sidebar/is-hidden", Schema.Boolean, false);
+export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
+  const router = useRouter();
+  const contextual = useRouterState({ select: ({ location }) => isConnections(location.pathname) });
+  const back = useRef<HTMLButtonElement>(null);
+  const [folded, fold] = useState(false);
+  const [hidden, hide] = usePreference("sidebar/is-hidden", Schema.Boolean, false);
   const { labelOf } = useShortcuts();
+  const isHidden = contextual ? folded : hidden;
   /** Whether the thread that is written here has a row of its own by now. */
   const isBegun = useHasThreadDraft(useDraftHere());
   const aside = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const toggle = () => {
-    setIsHidden(!isHidden);
+    if (contextual) {
+      fold(!folded);
+    } else {
+      hide(!hidden);
+    }
   };
   useCommands({ "sidebar.toggle": toggle });
+  useLayoutEffect(() => {
+    if (contextual) {
+      back.current?.focus({ preventScroll: true });
+      const corner = button.current;
+      return () => {
+        corner?.focus({ preventScroll: true });
+        fold(false);
+      };
+    }
+    return undefined;
+  }, [contextual]);
   useLayoutEffect(() => {
     // Whoever was in it is then at the button that brings it back.
     if (isHidden && aside.current?.contains(document.activeElement) === true) {
@@ -79,13 +101,38 @@ export function Sidebar() {
         ref={aside}
         data-app-sidebar=""
         className={cn(
-          "shrink-0 overflow-hidden border-sidebar-border bg-sidebar text-sidebar-foreground duration-(--fold-duration) ease-(--fold-ease) motion-reduce:transition-none",
+          "grid grid-rows-1 shrink-0 overflow-hidden border-sidebar-border bg-sidebar text-sidebar-foreground duration-(--fold-duration) ease-(--fold-ease) motion-reduce:transition-none",
           // It is there until it has gone, and out of reach from then on. As it comes, it is there at once.
           isHidden ? "invisible w-0 transition-[width,visibility]" : "w-(--sidebar-width) border-e transition-[width]",
         )}
       >
+        {contextual && (
+          <div className="col-start-1 row-start-1 flex h-full w-(--sidebar-width) flex-col transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none">
+            <SectionHead
+              ref={back}
+              onBack={() => {
+                const steps = stepsOutOfConnections();
+                if (steps !== undefined) {
+                  router.history.go(steps);
+                } else {
+                  router.history.push("/");
+                }
+              }}
+              onSearch={() => {
+                offerOf("search.open", false)?.run();
+              }}
+            />
+            <div className="flex min-h-0 flex-1 flex-col" ref={slot} />
+          </div>
+        )}
         {/* As wide as it is when open, so nothing in it moves with its border. */}
-        <div className="flex h-full w-(--sidebar-width) flex-col">
+        <div
+          inert={contextual}
+          className={cn(
+            "col-start-1 row-start-1 flex h-full w-(--sidebar-width) flex-col transition-opacity duration-150 motion-reduce:transition-none",
+            contextual && "invisible opacity-0",
+          )}
+        >
           {/* Beside what lies over it in the first corner. */}
           <div className="flex h-(--strip-height) shrink-0 items-center ps-[calc(var(--title-bar-start,0px)+var(--corner-start)+--spacing(20))] pe-1.5">
             <div className="@container flex min-w-0 flex-1">

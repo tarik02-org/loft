@@ -1,7 +1,8 @@
 import { turnOfRow } from "@loft/client/thread/find";
 import type { TimelineInput } from "@loft/client/timeline/row";
 import { changedKeys, idsAbout } from "@loft/client/timeline/rowsAbout";
-import { wayToSee } from "@loft/client/timeline/wayToSee";
+import { timelineRows } from "@loft/client/timeline/makeTimeline";
+import { linesIn, wayToSee } from "@loft/client/timeline/wayToSee";
 import type { Moves, Way } from "@loft/client/timeline/wayToSee";
 import type { ThreadView, ViewKey } from "@loft/domain/ThreadView";
 import { isCalm } from "@loft/ui/appearance";
@@ -278,7 +279,12 @@ export function useFollowedView(wanted: ThreadView, options: FollowedOptions): F
     now,
     here,
     point: (key) => {
-      const pointed = key === undefined ? NO_MARKS.pointed : idsAbout(options.inputNow().turns, [key], view);
+      let pointed = key === undefined ? NO_MARKS.pointed : idsAbout(options.inputNow().turns, [key], view);
+      if (key === "isTogether" && view.line === "hidden") {
+        const look = { view: { ...view, isTogether: true }, answers: "written" } as const;
+        const rows = timelineRows({ ...options.inputNow(), expanded: options.open.names, look });
+        pointed = new Set([...pointed, ...linesIn(rows).keys()]);
+      }
       here.setState({ pointed, nothing: key === undefined || pointed.size > 0 ? undefined : "none" });
     },
   };

@@ -5,7 +5,7 @@ import { CommitSettings } from "./CommitSettings.ts";
 import { FileSettings } from "./FileSettings.ts";
 import { ModelSettings } from "./ModelSettings.ts";
 import { MachineSettings } from "./Retention.ts";
-import { Failover, PICKERS, Settings, onlyGlobal, type GlobalSettings } from "./Settings.ts";
+import { Failover, PICKERS, Settings, onlyGlobal, GlobalSettings } from "./Settings.ts";
 import { UpdateSettings } from "./Update.ts";
 
 // What a person has changed of settings, and nothing of what they only saw: others may have changed that meanwhile.
@@ -132,6 +132,8 @@ export type SettingsChange = typeof SettingsChange.Type;
 export const GlobalSettingsChange = Schema.Struct({
   ...changes.fields,
   ...global,
+  levelOrder: said(GlobalSettings.fields.levelOrder),
+  hiddenLevels: said(GlobalSettings.fields.hiddenLevels),
 } satisfies Record<keyof GlobalSettings, unknown>);
 export type GlobalSettingsChange = typeof GlobalSettingsChange.Type;
 

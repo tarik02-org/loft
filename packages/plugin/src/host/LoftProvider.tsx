@@ -1,6 +1,5 @@
 import type { Connections } from "@loft/domain/Connection";
 import type { Environment } from "@loft/domain/Environment";
-import type { Level } from "@loft/domain/Level";
 import type { Model } from "@loft/domain/Model";
 import type { Project } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
@@ -28,7 +27,7 @@ import {
   ZoneForNewContext,
   ZonesContext,
 } from "./clientContexts.ts";
-import type { OlderThreads, TurningOff } from "./clientContexts.ts";
+import type { KnownLevels, OlderThreads, TurningOff } from "./clientContexts.ts";
 import { PlaceEntriesContext, UploadContext } from "./contexts.ts";
 import { CredentialsContext } from "./credentialsKit.ts";
 import type { CredentialsKit } from "./credentialsKit.ts";
@@ -43,7 +42,7 @@ export interface LoftProviderProps {
   readonly older: OlderThreads;
   readonly projects: ReadonlyArray<Project>;
   readonly zones: ReadonlyArray<Zone>;
-  readonly levels: ReadonlyArray<Level>;
+  readonly levels: KnownLevels;
   readonly models: ReadonlyArray<Model>;
   readonly environments: ReadonlyArray<Environment>;
   readonly equipment: KnownEquipment;

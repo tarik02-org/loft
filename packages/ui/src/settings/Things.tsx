@@ -1,7 +1,8 @@
 import type { Source } from "@loft/domain/Settings";
 import type { Answering } from "@loft/utils/answering";
 import * as SearchWords from "@loft/utils/SearchWords";
-import { CopyIcon, EllipsisIcon, EyeIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { useSorted } from "#/motion/dragging.tsx";
+import { GripVerticalIcon, CopyIcon, EllipsisIcon, EyeIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useContext, useState } from "react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
@@ -40,6 +41,8 @@ export interface Fold {
 }
 
 export interface ThingsProps<Thing> {
+  /** A flat list on a page of its own, with the arrows moving between rows. */
+  readonly compact?: boolean;
   /** `null` for what the page itself is about. */
   readonly id: string | null;
   readonly title: string;
@@ -70,6 +73,7 @@ export interface ThingsProps<Thing> {
   /** How it does: a `State`. */
   readonly state?: (thing: Thing) => ReactNode;
   /** What is done with it again and again, such as a switch. All else is in its menu. */
+  readonly isSortable?: boolean;
   readonly control?: (thing: Thing) => ReactNode;
   readonly entries?: (thing: Thing) => ReadonlyArray<MenuEntry>;
   /** In place of the button with the menu, for one that has a menu of its own. */
@@ -138,6 +142,7 @@ const headsOf = <Thing,>(
 export function Things<Thing>({
   id,
   title,
+  compact = false,
   words: otherWords = "",
   description,
   learnMore,
@@ -154,6 +159,7 @@ export function Things<Thing>({
   detail,
   from,
   state,
+  isSortable,
   control,
   entries,
   menu,
@@ -193,7 +199,7 @@ export function Things<Thing>({
   const words = SearchWords.of(query);
   const isLike = (thing: Thing) =>
     // Whoever came to see one sees it, whatever they have looked for before.
-    keyOf(thing) === shown.id || SearchWords.areIn(`${nameOf(thing)} ${detail(thing)}`, words);
+    words.length === 0 || keyOf(thing) === shown.id || SearchWords.areIn(`${nameOf(thing)} ${detail(thing)}`, words);
   const findingFor = (thing: Thing): Finding =>
     inside === undefined
       ? isLike(thing)
@@ -229,6 +235,9 @@ export function Things<Thing>({
   const left = all.length - listed.length;
   // The search of the settings counts what is drawn, and shows only a few anyway.
   const isLong = inside === undefined && listed.length > LONG;
+  const isCompact = compact && inside === undefined;
+  // Compact lists keep every keyboard stop, even where nothing is painted yet.
+  const deferredPaint = isLong && isCompact && "[contain-intrinsic-size:auto_4.5rem] [content-visibility:auto]";
   const watch = useWatch();
   const begun =
     inside === undefined
@@ -246,6 +255,7 @@ export function Things<Thing>({
       <SettingsSection
         id={id}
         title={title}
+        compact={isCompact}
         words={otherWords}
         description={description}
         more={learnMore}
@@ -300,7 +310,7 @@ export function Things<Thing>({
         {listed.map((thing, index) => {
           const [key, name] = [keyOf(thing), nameOf(thing)];
           const inset = isWithin?.(thing) === true && (foldOf === undefined ? "ps-6 sm:ps-8" : "ps-12 sm:ps-14");
-          const draw = () => {
+          const draw = (handle?: ReactNode) => {
             const fold = foldOf?.(thing);
             const does = dialog === undefined ? "nothing" : (opens?.(thing) ?? "change");
             const openIt =
@@ -342,10 +352,11 @@ export function Things<Thing>({
               },
             ];
             return (
-              <ContextMenu render={<div className={cn("group/thing", inset)} />} entries={menuOf}>
+              <ContextMenu render={<div className={cn("group/thing", inset, deferredPaint)} />} entries={menuOf}>
                 <SettingsRow
                   id={key}
                   title={name}
+                  compact={isCompact}
                   icon={iconOf?.(thing)}
                   mark={fold === undefined ? markOf?.(thing) : <FoldMark isOpen={fold.isOpen || isSearched} />}
                   description={detail(thing)}
@@ -359,6 +370,7 @@ export function Things<Thing>({
                   isExpanded={fold === undefined ? undefined : fold.isOpen || isSearched}
                   control={
                     <>
+                      {handle}
                       {control?.(thing)}
                       {menu?.(thing) ?? (
                         <MenuButton
@@ -381,11 +393,11 @@ export function Things<Thing>({
               key={key}
               id={key}
               title={name}
-              isAtOnce={!isLong || index < AT_ONCE}
+              isAtOnce={isCompact || !isLong || index < AT_ONCE}
               watch={watch}
               className={cn(inset)}
             >
-              {draw}
+              {isSortable && !isSearched ? () => <SortableThing id={key}>{draw}</SortableThing> : draw}
             </NearRow>
           );
         })}
@@ -428,5 +440,23 @@ export function Things<Thing>({
             )))}
       </DialogPresence>
     </>
+  );
+}
+
+function SortableThing({ id, children }: { readonly id: string; readonly children: (handle: ReactNode) => ReactNode }) {
+  const { setItem, style, setHandle, listeners } = useSorted(id);
+  return (
+    <div ref={setItem} style={style}>
+      {children(
+        <span
+          aria-hidden="true"
+          ref={setHandle}
+          {...listeners}
+          className="flex size-7 cursor-grab items-center justify-center text-muted-foreground"
+        >
+          <GripVerticalIcon className="size-4" />
+        </span>,
+      )}
+    </div>
   );
 }

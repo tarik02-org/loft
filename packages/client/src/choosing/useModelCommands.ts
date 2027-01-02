@@ -72,7 +72,7 @@ export function useModelCommands({
         !isOff && level !== undefined
           ? (called) => {
               const one = meant(choosable(levelNow.made), called?.text ?? "", ({ name: levelName }) => [levelName]);
-              if (one !== undefined && !level.above?.source.enforced) {
+              if (one !== undefined && levelNow.visible.includes(one) && !level.above?.source.enforced) {
                 level.onChange(one.id);
               } else {
                 setOpened(open ? undefined : { words: "", at: "level" });

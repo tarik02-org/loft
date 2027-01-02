@@ -1,4 +1,5 @@
 import type * as Thread from "@loft/domain/Thread";
+import type { LeaseLost } from "@loft/engine/Engine";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 
@@ -14,7 +15,7 @@ export const makePlanning = Effect.gen(function* () {
   /** Threads whose conversation is just handed over, with a way to stop that. */
   const handing = new Map<Thread.ThreadId, Deferred.Deferred<never, HandoverStopped>>();
   return {
-    plan: Effect.fnUntraced(function* (thread: ThreadMeta) {
+    plan: Effect.fnUntraced(function* (thread: ThreadMeta, guard: Effect.Effect<void, LeaseLost>) {
       const { id } = thread;
       const stopped = yield* Deferred.make<never, HandoverStopped>();
       const showing = (handover: Thread.Live["handover"]) =>
@@ -26,7 +27,7 @@ export const makePlanning = Effect.gen(function* () {
             live: { partial: null, tools: [], ...(handover === undefined ? {} : { handover }) },
           }),
         );
-      return yield* Effect.raceFirst(engineSessions.plan(thread, showing), Deferred.await(stopped));
+      return yield* Effect.raceFirst(engineSessions.plan(thread, showing, guard), Deferred.await(stopped));
     }),
     /** What stops the handing over of a thread, if it is at that. */
     stopOf: (id: Thread.ThreadId): Effect.Effect<void> | undefined => {

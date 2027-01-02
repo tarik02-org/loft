@@ -41,11 +41,12 @@ const resumeAt = Effect.fnUntraced(function* (id: Thread.ThreadId, at: number) {
 /** One that rests, with an environment, and a command there that goes on until `go` is made. */
 const withCommand = Effect.gen(function* () {
   const env = yield* environment((yield* zone).id);
-  const { id } = yield* thread([env]);
+  const { id, projectId } = yield* thread([env]);
   const [began, go] = [`${env.cwd}/began`, `${env.cwd}/go`];
   const command = `echo $$ >> ${began}; ${untilMade(go)}; echo tested`;
   return {
     id,
+    projectId,
     env,
     began,
     go,
@@ -117,7 +118,7 @@ layer(LoftTest({ plugins: [sea, kettlePlugin] }), { excludeTestServices: true, t
   it.effect("says which thread was asked, for as long as its answer is to come", () =>
     Effect.gen(function* () {
       const other = yield* withCommand;
-      const asker = yield* thread([other.env]);
+      const asker = yield* thread([other.env], other.projectId);
       yield* say(asker.id, call("tell_thread", { thread: linkTo(other.id), message: other.told }));
       yield* linesIn(other.began, 1);
       expect(yield* waitsOf(asker.id)).toMatchObject([{ _tag: "Thread", threadId: other.id, name: "test" }]);

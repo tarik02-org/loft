@@ -194,6 +194,8 @@ const AskedBy = Schema.Struct({
    * each time, whatever a person says.
    */
   steps: Schema.Array(Schema.Array(Thing)),
+  /** Includes broader rules that count but are not offered. Absent on older requests. */
+  chains: Schema.optionalKey(Schema.Array(Schema.NonEmptyArray(Thing))),
   /** Set where the thread itself may do it, and only the levels of these others have it asked, by their names. */
   because: Schema.optionalKey(Schema.Array(Schema.Struct({ threadId: Schema.NullOr(ThreadId), level: Schema.String }))),
   /** Why an approver left it to the person, in its words. */
@@ -245,6 +247,7 @@ export const InstallAsk = Schema.TaggedStruct("Install", {
 export const Ask = Schema.Union([
   /** Leave to do something. */
   Schema.TaggedStruct("Approval", {
+    approvalScope: Schema.optionalKey(Schema.String),
     action: Action,
     /** What it is about, in a line, where the action does not name it: the title of a pull request. */
     about: Schema.optionalKey(Schema.String),

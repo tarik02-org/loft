@@ -1,4 +1,5 @@
 import { throughOutages } from "@loft/database/statements";
+import * as Cluster from "@loft/plugin/server/Cluster";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -18,15 +19,22 @@ const again = (what: string, effect: Effect.Effect<void>, every: Duration.Durati
     Effect.catchDefect((defect) => Effect.logError(what, { defect })),
     Effect.repeat(Schedule.spaced(every)),
     Effect.delay(FIRST),
-    Effect.forkScoped,
   );
 
 /** What nobody asks for, for as long as the plugin runs. */
 export const rounds = Layer.effectDiscard(
   Effect.gen(function* () {
     const { meetMyself, joinByAddress, forgetUnkept } = yield* Contacts;
-    yield* again("It was not written down whom Loft is in services", meetMyself, MYSELF_EVERY);
-    yield* again("Addresses of people were not compared", joinByAddress, ADDRESSES_EVERY);
-    yield* again("People who were only seen long ago were not let go of", forgetUnkept, FORGET_EVERY);
+    const work = Effect.all(
+      [
+        again("It was not written down whom Loft is in services", meetMyself, MYSELF_EVERY),
+        again("Addresses of people were not compared", joinByAddress, ADDRESSES_EVERY),
+        again("People who were only seen long ago were not let go of", forgetUnkept, FORGET_EVERY),
+      ],
+      { concurrency: "unbounded", discard: true },
+    );
+
+    const singleton = yield* Cluster.singletons;
+    yield* singleton("LoftContacts", Effect.andThen(work, Effect.never)).pipe(Effect.forkScoped);
   }),
 );

@@ -7,6 +7,7 @@ import type { ComponentType, ReactNode } from "react";
 import { Button } from "#/base/button.tsx";
 import { Input } from "#/base/input.tsx";
 import { Popover, PopoverPopup, PopoverTrigger } from "#/base/popover.tsx";
+import { STEP, STEPS } from "#/base/stepAlong.ts";
 import { cn } from "#/base/utils.ts";
 import { ShownMark } from "#/settings/ShownThing.tsx";
 import {
@@ -54,6 +55,7 @@ export function Override({
 }
 
 interface SettingsSectionProps extends Omit<SettingsPart, "id" | "description"> {
+  readonly compact?: boolean;
   /** `null` for what the page itself is about: its title is on top already, unless the page has more such parts. */
   readonly id: string | null;
   readonly description?: ReactNode;
@@ -84,6 +86,7 @@ export function SettingsSection({
   action,
   filter,
   isChanged,
+  compact = false,
   plain = false,
   children,
 }: SettingsSectionProps) {
@@ -99,6 +102,7 @@ export function SettingsSection({
   return (
     <SearchedContext value={inside}>
       <section
+        {...(compact && STEPS)}
         aria-label={title}
         data-setting={id ?? undefined}
         data-found={finding === "found" ? "" : undefined}
@@ -140,9 +144,11 @@ export function SettingsSection({
           </div>
           {hasAction && <div className="flex min-h-7 max-w-full shrink-0 items-center gap-1.5">{action}</div>}
         </div>
-        {filter !== undefined && filter !== false && <div className="px-3 sm:px-4">{filter}</div>}
-        {plain ? (
-          !isPartly && children
+        {filter !== undefined && filter !== false && (
+          <div className={compact ? undefined : "px-3 sm:px-4"}>{filter}</div>
+        )}
+        {plain || compact ? (
+          !isPartly && (compact ? <div>{children}</div> : children)
         ) : (
           <div
             data-planned=""
@@ -176,6 +182,7 @@ export const fromOrReset = (
   said === undefined ? { from } : typeof from !== "string" && from?.enforced ? { from, isChanged: true } : { onReset };
 
 interface SettingsRowProps extends Omit<SettingsPart, "id" | "description"> {
+  readonly compact?: boolean;
   /** That of its part, or the key of the thing; `null` for what nobody looks for, such as a line of a history. */
   readonly id: string | null;
   readonly icon?: ComponentType<{ readonly className?: string; readonly "aria-hidden"?: true }> | undefined;
@@ -207,6 +214,7 @@ interface SettingsRowProps extends Omit<SettingsPart, "id" | "description"> {
 export function SettingsRow({
   id,
   title,
+  compact = false,
   icon: Icon,
   mark,
   description,
@@ -245,7 +253,9 @@ export function SettingsRow({
       data-found={finding === "found" ? "" : undefined}
       data-find=""
       className={cn(
-        "relative px-3 py-3 first:rounded-t-xl last:rounded-b-xl max-md:py-2 sm:px-4",
+        compact
+          ? "relative rounded-(--control-radius) px-2 py-2 md:py-1.5"
+          : "relative px-3 py-3 first:rounded-t-xl last:rounded-b-xl max-md:py-2 sm:px-4",
         onOpen !== undefined && "hover:bg-accent/40",
       )}
     >
@@ -270,6 +280,7 @@ export function SettingsRow({
               ) : (
                 <button
                   type="button"
+                  {...(compact && STEP)}
                   aria-expanded={isExpanded}
                   // It reaches over the whole row; the controls are above it.
                   className="cursor-pointer rounded-sm text-start outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"

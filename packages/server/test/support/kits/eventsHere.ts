@@ -256,8 +256,11 @@ export const makeEventsHere = Effect.fnUntraced(function* ({ home, isReached = (
         ),
     setSettings: (id: ProjectId, settings: Settings) =>
       Effect.map(Effect.orDie(project(id)), (own) => void projects.set(id, { ...own, settings })),
-    moveTo: (id: ProjectId, zoneId: ZoneId) =>
-      Effect.map(Effect.orDie(project(id)), (own) => void projects.set(id, { ...own, zoneId })),
+    moveTo: (id: ProjectId, zoneId: ZoneId, parentId?: ProjectId) =>
+      Effect.map(
+        Effect.orDie(project(id)),
+        (own) => void projects.set(id, { ...own, zoneId, parentId: parentId ?? own.parentId }),
+      ),
     /** It goes with its threads. */
     removeProject: (id: ProjectId) => Effect.sync(() => void projects.delete(id)),
     /** Its project is settled, or not any more. */

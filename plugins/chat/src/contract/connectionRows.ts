@@ -1,7 +1,8 @@
 import { makeHolding } from "@loft/database/holding";
 import { uuid } from "@loft/database/Store";
-import { query } from "@loft/database/statements";
+import { query, throughOutages } from "@loft/database/statements";
 import { keepLooking } from "@loft/utils/keepLooking";
+import * as Cluster from "@loft/plugin/server/Cluster";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -78,5 +79,14 @@ export const followConnections = Effect.fnUntraced(function* <One>({ list, broke
     changes: SubscriptionRef.changes(now),
     /** Does something with one, and has them looked for at once. */
     stirring: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.tap(effect, Queue.offer(stirred, undefined)),
+  };
+});
+
+/** Only the shard owner competes for the database lease. The registration lives as long as this listener. */
+export const makeListener = Effect.fnUntraced(function* (service: string, { whileHolding }: ConnectionRows) {
+  const singleton = yield* Cluster.singletons;
+  return <R>(id: string, work: Effect.Effect<never, never, R>) => {
+    const listen = whileHolding(id, work);
+    return singleton(`LoftChat:${service}:${id}`, throughOutages(listen), listen);
   };
 });

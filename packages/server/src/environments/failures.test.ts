@@ -6,7 +6,7 @@ import * as ErrorText from "@loft/utils/ErrorText";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { MachineClosed, reasonOfSsh, unavailable, unconnected } from "./failures.ts";
+import { MachineClosed, reasonOfSsh, unavailable, unconnected, wasCut } from "./failures.ts";
 
 const at = (target: Target): Environment => ({
   id: EnvironmentId.make("00000000-0000-4000-8000-000000000001"),
@@ -71,7 +71,9 @@ describe("what ssh says of a host's key", () => {
 
 it("is that of the machine where Loft itself kept the connection from starting", () => {
   const asleep = unavailable(here, "Asleep", "it is asleep");
-  expect(unconnected(here)(new MachineClosed(asleep))).toBe(asleep);
+  const stopped = unconnected(here)(new MachineClosed(asleep));
+  expect(stopped).toBe(asleep);
+  expect(wasCut(stopped)).toBe(false);
 });
 
 const encodeUnavailable = Schema.encodeSync(EnvironmentUnavailable);

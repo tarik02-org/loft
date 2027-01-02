@@ -12,6 +12,7 @@ import type * as Semaphore from "effect/Semaphore";
 import type { Part } from "../context/part.ts";
 import type { EngineMissing, EngineSessions, Untold } from "../engines/EngineSessions.ts";
 import type { CalledSkills } from "./calledSkills.ts";
+import type { KeptLease } from "./keptLeases.ts";
 import type { Bench } from "./LeftCalls.ts";
 import type { ThreadContext } from "./threadContext.ts";
 import type { ToldEquipment } from "./threadEquipment.ts";
@@ -53,6 +54,7 @@ export interface AgentSession extends Omit<EngineSession, "settled" | "stop"> {
   readonly engine: Engine;
   /** The program that somebody signed in to which has it, if Loft has it not. */
   readonly harness: string | null;
+  readonly lease: KeptLease;
   readonly over: Effect.Effect<never, Over>;
   readonly settled: Effect.Effect<void, EngineFailed | Over>;
   readonly stop: Effect.Effect<void, EngineFailed | Over>;
@@ -61,7 +63,7 @@ export interface AgentSession extends Omit<EngineSession, "settled" | "stop"> {
   /** Where its thread was as it was opened: its tools work there. */
   readonly projectId: ProjectId;
   readonly setHasEnvironments: (has: boolean) => void;
-  readonly choose: (choice: Parameters<EngineSessions["Service"]["choose"]>[1]) => Effect.Effect<void>;
+  readonly choose: (choice: Parameters<EngineSessions["Service"]["choose"]>[1]) => Effect.Effect<void, LeaseLost>;
   readonly missed: Effect.Effect<Untold | undefined>;
   readonly untold: Effect.Effect<Untold | undefined>;
   readonly context: ThreadContext;
@@ -90,6 +92,7 @@ export interface AgentSession extends Omit<EngineSession, "settled" | "stop"> {
 export class AgentSessions extends Context.Service<
   AgentSessions,
   {
+    readonly lease: (id: Thread.ThreadId) => Effect.Effect<KeptLease, LeaseLost, Scope.Scope>;
     /**
      * The one to work with, for as long as the scope is open. It is opened if need be, and stays open a while after. One
      * that is open is gone on with, unless something else was chosen since: then it comes to its end.

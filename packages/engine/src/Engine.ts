@@ -74,7 +74,10 @@ const kindOf = (
   const code = status ?? Number(STATUS.exec(error)?.[1]);
   const kind = BY_STATUS[code];
   if (kind !== "prompt" && /\bauth_unavailable\b/i.test(error)) {
-    // A gateway can run out of routes because none connected, not because it refused the key.
+    // A gateway can run out of routes without refusing the key, even within a successful stream.
+    if (kind === undefined && /\blast upstream error:\s*server_is_overloaded\b/i.test(error)) {
+      return "transient";
+    }
     return code === 503 &&
       /upstream connect error or disconnect\/reset before headers\. reset reason: connection timeout/i.test(error)
       ? "transient"

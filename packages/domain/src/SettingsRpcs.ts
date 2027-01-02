@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 
-import { Level, SaveLevel } from "./Level.ts";
+import { CreateLevel, Level, SaveLevel } from "./Level.ts";
 import { LevelId } from "./LevelId.ts";
 import { made } from "./newId.ts";
 import { NotFound, Rejected } from "./error.ts";
@@ -57,7 +57,7 @@ const PresetRpcs = RpcGroup.make(
 const LevelRpcs = RpcGroup.make(
   /** Those that a person has made, also what was removed since: things may still name it. */
   Rpc.make("list", { success: Schema.Array(Level) }),
-  Rpc.make("create", { payload: { ...made, ...SaveLevel.fields }, success: Level, error: Rejected }),
+  Rpc.make("create", { payload: { ...made, ...CreateLevel.fields }, success: Level, error: Rejected }),
   Rpc.make("update", {
     payload: { levelId: LevelId, ...SaveLevel.fields },
     success: Level,

@@ -1,8 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { isWithin, levelNamed } from "./Level.ts";
+import { MadeLevelId } from "./LevelId.ts";
+import { visibleLevels } from "./LevelList.ts";
+import { isWithin, levelNamed, problemWithLevel } from "./Level.ts";
 import type { Level } from "./Level.ts";
 import type { LevelId } from "./LevelId.ts";
+import { chainOf } from "./Permission.ts";
 import type { Line } from "./Permission.ts";
 
 it("finds what is there in the place of one that was removed, and the least for one that never was", () => {
@@ -28,4 +31,33 @@ it("knows which go no further than one of them", () => {
   expect(isWithin(made({ thing: writes, word: "allow" }), work)).toBe(false);
   expect(isWithin(made({ thing: writes, word: "never" }), work)).toBe(true);
   expect(isWithin(work, made({ thing: writes, word: "never" }))).toBe(false);
+});
+
+it("does not offer an Allow that loses to a final or more exact rule", () => {
+  const one = { _tag: "Tool", tool: "issues/create" } as const;
+  const all = { _tag: "Set", set: "issues" } as const;
+  const chains = [[one, all, { _tag: "Tools", category: "write" }]] as const;
+  expect(problemWithLevel(levelNamed([], "read"), [one], "allow", chains)).toBeDefined();
+  const blocked = made({ thing: all, word: "never" });
+  const specific = made({ thing: one, word: "ask" });
+
+  expect(problemWithLevel(blocked, [one], "allow", chains)).toBeDefined();
+  expect(problemWithLevel(specific, [all], "allow", chains)).toBeDefined();
+  expect(problemWithLevel(specific, [all], "never", chains)).toBeUndefined();
+  expect(problemWithLevel(made({ thing: all, word: "ask" }), [one], "allow", chains)).toBeUndefined();
+});
+
+it("lets an explicit rule for all equipment cover sandboxes on a copy of Colleague", () => {
+  const chain = chainOf({ kind: "environment.create", target: "node" });
+  const all = { _tag: "Own", what: "bring" } as const;
+  expect(problemWithLevel(levelNamed([], "colleague"), [all], "allow", [chain])).toBeUndefined();
+});
+
+it("orders visible choices without changing the level a thread has", () => {
+  const id = MadeLevelId.make("00000000-0000-4000-8000-000000000001");
+  const levels = [{ ...made(), id }];
+  const shown = visibleLevels(levels, { levelOrder: [id, "full", "work", id], hiddenLevels: ["work", "ask"] });
+  expect(shown.map((level) => level.name)).toEqual(["Night", "Full access", "Read only", "Colleague"]);
+  expect(levelNamed(levels, "work").name).toBe("Standard");
+  expect(visibleLevels(levels, { hiddenLevels: [...FOLLOWS, id] })).toEqual([]);
 });

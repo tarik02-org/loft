@@ -23,6 +23,7 @@ export const makeTerminalHolds = Effect.fn("makeTerminalHolds")(function* () {
   });
 
   return {
+    server,
     isHere: (id: TerminalId) => here.has(id),
     /** Adds a terminal that nobody but this server follows from the start. Answers whether it was added. */
     add: Effect.fnUntraced(function* (terminal: AddTerminal) {

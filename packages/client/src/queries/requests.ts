@@ -2,6 +2,7 @@ import type { ByHandId } from "@loft/domain/ByHand";
 import type { AttachmentId } from "@loft/domain/Attachment";
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { SentCredential } from "@loft/domain/MessageCredential";
+import type { LevelChoice } from "@loft/domain/Level";
 import type { GiveTag, MayAskId, SaveMayAsk, TakeTag } from "@loft/domain/MayAsk";
 import type { Thing } from "@loft/domain/Permission";
 import type { ProjectId } from "@loft/domain/Project";
@@ -34,6 +35,7 @@ export const readRequests = (threadId: Thread.ThreadId): Effect.Effect<void> =>
 
 export interface GivenAnswer {
   readonly answer: Request.Answer;
+  readonly level?: LevelChoice;
   /** Of the files that go with it. */
   readonly attachmentIds?: ReadonlyArray<AttachmentId>;
   /** What the agent gets with it. */
@@ -42,15 +44,23 @@ export interface GivenAnswer {
 
 export const useAnswer = (requestId: Request.RequestId) =>
   useChange(
-    ({ answer, attachmentIds = [], credentials = [] }: GivenAnswer) =>
-      loft["requests.answer"]({ requestId, answer, attachmentIds, credentials }).pipe(
+    ({ attachmentIds = [], credentials = [], ...given }: GivenAnswer) =>
+      loft["requests.answer"]({ requestId, ...given, attachmentIds, credentials }).pipe(
         // It may also be a file that goes with it.
         Effect.catchReason("NotFound", "Request", () =>
           Effect.die(new Error("The agent is no longer waiting for an answer")),
         ),
       ),
     // A new one may be in the keychain by now, and the thread has it.
-    { reads: [KEYS.requests, KEYS.keychain, KEYS.givenSecrets] },
+    {
+      reads: (_, { level }) => [
+        KEYS.requests,
+        KEYS.keychain,
+        KEYS.givenSecrets,
+        KEYS.levels,
+        ...(level?.hideOriginal !== undefined || level?.makeDefault ? [KEYS.settings] : []),
+      ],
+    },
   );
 
 /** That the person is there, where they see one. */

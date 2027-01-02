@@ -47,6 +47,16 @@ export class MachineClosed extends RemoteError {
   }
 }
 
+/** After a daemon has opened, a request may already have reached it. Keep Pi's lost marker for wasCut. */
+export class MachineCut extends RemoteError {
+  override readonly cause: EnvironmentUnavailable;
+
+  constructor(cause: EnvironmentUnavailable) {
+    super({ code: "connection_lost", message: cause.detail, lost: true });
+    this.cause = cause;
+  }
+}
+
 const reasonOf = ({ target }: Pick<Environment, "target">, error: unknown): Reason => {
   if (error instanceof HostKeyChangedError) {
     return "ChangedHostKey";

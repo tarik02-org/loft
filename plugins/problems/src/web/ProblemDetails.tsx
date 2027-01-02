@@ -13,7 +13,7 @@ import type { Problem } from "../Problem.ts";
 import { useUpdate } from "../client/problems.ts";
 import { SEVERITIES } from "./words.ts";
 
-const labelOf = (url: string): string => {
+export const labelOf = (url: string): string => {
   const { host, pathname } = new URL(url);
   const github = host === "github.com" && /^\/([^/]+\/[^/]+)\/(?:pull|issues)\/(\d+)\/?$/.exec(pathname);
   if (github) {

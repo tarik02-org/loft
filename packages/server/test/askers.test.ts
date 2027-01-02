@@ -1,3 +1,4 @@
+import { ask } from "@loft/database/Store";
 import { PluginId } from "@loft/domain/Plugin";
 import { CallId } from "@loft/domain/CallId";
 import { SubscriptionId } from "@loft/domain/Subscription";
@@ -179,7 +180,7 @@ it.effect("answers another agent only once it has read what its own subagent has
     expect(yield* rests(other)).toBe(false);
     // As where it comes after the end of a run has looked for messages.
     yield* here.waitsFor(other, { _tag: "Messages", name: "1 message", since: 0, count: 1 });
-    expect(yield* subagents.report(yield* threads.get(other), false)).toBe(false);
+    expect(yield* subagents.report(yield* threads.get(other), false, ask)).toBe(false);
     expect(yield* reports).toEqual([]);
     yield* here.waitsFor(other);
     yield* takes(other);
@@ -226,7 +227,7 @@ it.effect("gives a script the answers that it waits for, of which its agent is n
     yield* tell(asker, other, "Is the lamp lit?", { isAwaited: true });
     yield* takes(other);
     const answers = Effect.forEach([child.id, other], (id) =>
-      Effect.flatMap(threads.get(id), (thread) => threads.answerFor(SCRIPT, asker, thread)),
+      Effect.flatMap(threads.get(id), (thread) => threads.answerFor(SCRIPT, asker, thread, "take")),
     ).pipe(Effect.orDie);
     expect(yield* answers).toEqual(["open", "open"]);
     yield* finishes(child.id, "The tide is in");

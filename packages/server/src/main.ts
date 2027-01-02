@@ -19,6 +19,8 @@ import * as NodeCertificates from "./adapters/NodeCertificates.ts";
 import * as NodeRsaKeys from "./adapters/NodeRsaKeys.ts";
 import * as NodeSharedPort from "./adapters/NodeSharedPort.ts";
 import { AuthLive } from "./auth/AuthLive.ts";
+import { clustered } from "./cluster/config.ts";
+import { transport } from "./cluster/transport.ts";
 import { DatabaseLive } from "./database/Database.ts";
 import { served } from "./http/serving.ts";
 import { atRest, patientStop } from "./patientStop.ts";
@@ -37,10 +39,17 @@ const http = NodeSharedPort.createServer({ requestTimeout: 0, headersTimeout: 60
 /** So long those who still ask something have, once no agent is in the middle of a step. */
 const LAST_ANSWERS = Duration.seconds(20);
 
+class ClusterOnDesktop extends Schema.TaggedError<ClusterOnDesktop>()("ClusterOnDesktop", {}) {
+  override get message() {
+    return "LOFT_CLUSTER_PORT cannot be used with LOFT_SERVICE_DIR";
+  }
+}
+
 /** Its cause is in the log already, as JSON where that is wanted, which what `runMain` writes would not be. */
 class DidNotStart extends Schema.TaggedError<DidNotStart>()("DidNotStart", {
   /** Whether it only needs the server before it gone. */
   isNotAlone: Schema.Boolean,
+  cause: Schema.Defect(),
 }) {
   override readonly [Runtime.errorReported] = false;
   override readonly [Runtime.errorExitCode] = this.isNotAlone ? NOT_ALONE : 1;
@@ -80,6 +89,13 @@ const ServerLive = Layer.unwrap(
   Effect.gen(function* () {
     const port = yield* serverPort;
     const host = yield* Config.String("LOFT_HOST").pipe(Config.withDefault("127.0.0.1"));
+    const isClustered = yield* clustered;
+    if (isClustered) {
+      yield* Config.Redacted("LOFT_DATABASE_URL");
+      if (yield* isOnOwnComputer) {
+        return yield* new ClusterOnDesktop();
+      }
+    }
     return served().pipe(
       Layer.provide(
         NodeHttpServer.layer(() => http.server, {
@@ -92,6 +108,7 @@ const ServerLive = Layer.unwrap(
       Layer.provideMerge(ServicesLive()),
       Layer.provide(AuthLive()),
       Layer.provide(SiteLive),
+      Layer.provide(isClustered ? Layer.fresh(transport) : Layer.empty),
       // Whoever stops asks it for other servers.
       Layer.provideMerge(DatabaseLive),
       Layer.provide(SecretsLive),
@@ -108,14 +125,19 @@ Effect.gen(function* () {
     : () => false;
   // A span of the start alone: that of a layer goes on for as long as the layer.
   const services = yield* Layer.build(ServerLive).pipe(
-    Effect.tapCause((cause) =>
-      startsLater(cause)
-        ? Effect.logInfo("Loft starts once the server before has ended")
-        : Effect.logFatal("Loft did not start", cause),
-    ),
     Effect.withSpan("server start"),
-    // BOUNDARY: Startup has logged the entire cause above. The launcher needs only the exit status.
-    Effect.catchCause((cause) => Effect.fail(new DidNotStart({ isNotAlone: startsLater(cause) }))),
+    Effect.catchCauseIf(
+      (cause) => !Cause.hasInterruptsOnly(cause),
+      (cause) => {
+        const later = startsLater(cause);
+        return Effect.andThen(
+          later
+            ? Effect.logInfo("Loft starts once the server before has ended")
+            : Effect.logFatal("Loft did not start", cause),
+          Effect.fail(new DidNotStart({ isNotAlone: later, cause })),
+        );
+      },
+    ),
   );
   http.begin();
   const isHere = yield* isOnOwnComputer;

@@ -2,8 +2,8 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { BUILT_IN_IDS, LevelId } from "./LevelId.ts";
-import { BASICS, isAsStrict, isHard, Line, saying, wordOf } from "./Permission.ts";
-import type { Own, Said, Saying, Thing } from "./Permission.ts";
+import { BASICS, FREE_SANDBOXES, isAsStrict, isHard, Line, Thing, saying, wordOf } from "./Permission.ts";
+import type { Chain, Own, Said, Saying } from "./Permission.ts";
 import type { ThreadId } from "./Thread.ts";
 
 // A level is a policy that is chosen for a thread.
@@ -22,6 +22,14 @@ export const SaveLevel = Schema.Struct({
   lines: Schema.Array(Line),
 });
 export type SaveLevel = typeof SaveLevel.Type;
+
+const preferences = {
+  hideOriginal: Schema.optionalKey(LevelId),
+  makeDefault: Schema.optionalKey(Schema.Boolean),
+};
+
+export const CreateLevel = Schema.Struct({ ...SaveLevel.fields, ...preferences });
+export type CreateLevel = typeof CreateLevel.Type;
 
 const CREDENTIALS = ["credentials.use", "credentials.see", "credentials.add"] as const satisfies ReadonlyArray<Own>;
 const LINES: Readonly<Record<(typeof BUILT_IN_IDS)[number], ReadonlyArray<Line>>> = {
@@ -113,3 +121,52 @@ export const isWithin = (one: Level, other: Level): boolean => {
       one.lines.every((line) => line.word !== "allow" || ownWord(other, line.thing) === "allow"))
   );
 };
+
+/** The level as it was shown, not instructions for replacing it. */
+export const LevelChoice = Schema.Struct({
+  ...preferences,
+  source: Level,
+  copy: Schema.optionalKey(SaveLevel.fields.name),
+  things: Schema.Array(Thing),
+});
+export type LevelChoice = typeof LevelChoice.Type;
+
+// Unlike the built-in, a custom level gets free sandboxes unless it says otherwise.
+export function linesWithRule(
+  source: Level,
+  things: ReadonlyArray<Thing>,
+  word: "allow" | "never",
+): ReadonlyArray<Line> {
+  const keepAsking =
+    source.id === "colleague" &&
+    !things.some(
+      (thing) =>
+        Equal.equals(thing, FREE_SANDBOXES.thing) ||
+        (thing._tag === "Own" && thing.what === "bring" && thing.target === undefined),
+    );
+  return [
+    ...source.lines,
+    ...(keepAsking ? [{ thing: FREE_SANDBOXES.thing, word: "ask" } as const] : []),
+    ...things.map((thing) => ({ thing, word })),
+  ];
+}
+
+export function problemWithLevel(
+  source: Level,
+  things: ReadonlyArray<Thing>,
+  word: "allow" | "never",
+  chains: ReadonlyArray<Chain>,
+): string | undefined {
+  for (const thing of things) {
+    const existing = ownWord(source, thing);
+    if (existing !== undefined) {
+      return existing === word ? "This rule is already there." : "Change the existing rule in Settings → Permissions.";
+    }
+  }
+
+  const level = sayingOf({ ...source, lines: linesWithRule(source, things, word) });
+  if (chains.some((chain) => wordOf(chain, [[level]])?.word !== word)) {
+    return "Another rule on this level takes precedence.";
+  }
+  return undefined;
+}

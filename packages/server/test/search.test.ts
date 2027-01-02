@@ -1,5 +1,6 @@
 // @module-tag database
 import { CallId } from "@loft/domain/CallId";
+import { renderMention } from "@loft/domain/Mention";
 import type { SearchFor } from "@loft/domain/Search";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
@@ -9,13 +10,14 @@ import { now } from "@loft/database/time";
 
 import { Requests } from "../src/access/Requests.ts";
 import { CallNotes } from "../src/search/CallNotes.ts";
+import { Projects } from "../src/projects/Projects.ts";
 import { Search } from "../src/search/Search.ts";
 import { Threads } from "../src/threads/Threads.ts";
-import { environment, removeProject, say, thread, zone } from "./support/loft/acting.ts";
+import { askedFor, environment, removeProject, say, settled, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
-import { everywhereSays, ofTool } from "./support/policies.ts";
-import { itemsOf, lastPosition } from "./support/threads.ts";
+import { everywhereSays, ofOwn, ofTool, projectSays } from "./support/policies.ts";
+import { itemsOf, lastPosition, projectIn } from "./support/threads.ts";
 
 /** What is found in some threads, as `person: the [word] in it`. */
 const find = Effect.fnUntraced(function* (wanted: SearchFor, among: ReadonlyArray<Pick<Thread.Thread, "id">>) {
@@ -180,11 +182,73 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     }),
   );
 
+  it.effect("keeps search in the family and decides wider search separately from following a link", () =>
+    Effect.gen(function* () {
+      const { id } = yield* zone;
+      const root = yield* projectIn(id, { name: "unlisted grandparent" });
+      const parent = yield* projectIn(id, { parentId: root.id });
+      const mine = yield* thread([], parent.id);
+      const near = yield* thread([], parent.id);
+      const other = yield* thread([], root.id);
+      yield* say(near.id, "marigold beside");
+      yield* say(other.id, "marigold elsewhere");
+      yield* say(near.id, `Sunflower ${renderMention({ kind: "thread", id: other.id, label: "Private description" })}`);
+      const link = `loft:thread/${other.id}`;
+      const ask = (name: string, input: Record<string, unknown>) =>
+        Effect.map(say(mine.id, call(name, input)), (items) => resultOf(items));
+      const found = yield* ask("search_threads", { words: "marigold" });
+      expect(found?.text).toContain("marigold beside");
+      expect(found?.text).not.toContain("marigold elsewhere");
+      expect((yield* ask("search_threads", { words: "Sunflower" }))?.text).not.toContain("Private description");
+      expect((yield* ask("read_mention", { link: `loft:thread/${near.id}` }))?.text).not.toContain(other.id);
+      expect((yield* ask("search_threads", { words: "unlisted grandparent" }))?.text).not.toContain(near.id);
+      expect((yield* ask("start_options", { project: "unlisted" }))?.text).not.toContain(root.id);
+      expect((yield* ask("read_mention", { link: `loft:project/${parent.id}` }))?.text).not.toContain(root.name);
+
+      yield* projectSays(mine.projectId, ofOwn("thread.search", "allow"), ofOwn("thread.read", "never"));
+      const wide = { scope: "everywhere" };
+      expect((yield* ask("search_threads", { words: "marigold", ...wide }))?.text).toContain("marigold elsewhere");
+      expect((yield* ask("start_options", { project: "unlisted", ...wide }))?.text).toContain(root.name);
+      expect((yield* ask("read_thread", { thread: link, position: 1 }))?.isError).toBe(true);
+      expect((yield* ask("read_mention", { link }))?.isError).toBe(true);
+      expect((yield* ask("goes_by", { messages: [`loft:message/${other.id}/1`] }))?.isError).toBe(true);
+      yield* projectSays(mine.projectId, ofOwn("thread.search", "never"), ofOwn("thread.read", "allow"));
+      expect((yield* ask("search_threads", { words: "marigold", ...wide }))?.isError).toBe(true);
+      expect((yield* ask("read_mention", { link }))?.text).toContain("marigold elsewhere");
+    }),
+  );
+
+  it.effect("asks for wider search and discards leave to read a project that has moved", () =>
+    Effect.gen(function* () {
+      const requests = yield* Requests;
+      const { id } = yield* zone;
+      const mine = yield* thread([], null, id);
+      const other = yield* thread([], null, id);
+      const root = yield* projectIn(id);
+      yield* say(other.id, "tides at midnight");
+
+      const before = yield* lastPosition(mine.id);
+      const search = yield* askedFor(mine.id, call("search_threads", { words: "tides", scope: "everywhere" }));
+      expect(search.ask).toMatchObject({ action: { kind: "thread.search", target: id } });
+      yield* requests.answer(search.id, { _tag: "Declined" });
+      expect(resultOf(yield* settled(mine.id, before))?.isError).toBe(true);
+
+      const position = yield* lastPosition(mine.id);
+      const read = yield* askedFor(mine.id, call("read_mention", { link: `loft:thread/${other.id}` }));
+      expect(read.ask).toMatchObject({ action: { kind: "thread.read", target: other.id } });
+      yield* (yield* Projects).move(other.projectId, root.id);
+      yield* requests.answer(read.id, { _tag: "Approved" });
+      const result = resultOf(yield* settled(mine.id, position));
+      expect(result?.isError).toBe(true);
+      expect(result?.text).not.toContain("tides at midnight");
+    }),
+  );
+
   it.effect("lets an agent find and read threads of its zone, and none of another", () =>
     Effect.gen(function* () {
       const env = yield* environment((yield* zone).id);
       const mine = yield* thread([env]);
-      const near = yield* thread([env]);
+      const near = yield* thread([], mine.projectId);
       yield* say(near.id, "the okapi eats at noon");
       const far = yield* thread([yield* environment((yield* zone).id)]);
       yield* say(far.id, "the okapi sleeps at midnight");
@@ -223,7 +287,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const sql = yield* SqlClient.SqlClient;
       const one = yield* thread();
       // The demo model would take minutes to say as much.
-      const other = yield* thread();
+      const other = yield* thread([], one.projectId);
       const long = "word ".repeat(600);
       yield* sql`
         INSERT INTO items (branch_id, position, kind, head, created_at)

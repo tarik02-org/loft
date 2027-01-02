@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 import { answerRequest } from "../actions/answerRequest.ts";
+import type { Catalog } from "../catalog/Catalog.ts";
+import { answerWithLevel } from "./answerWithLevel.ts";
 import { Caller, partyOf } from "../auth/Auth.ts";
 import type { Attachments } from "../files/Attachments.ts";
 import { needsSession, SignedIn } from "../http/SignedIn.ts";
@@ -20,17 +22,21 @@ export const requestRpcs = RequestRpcs.middleware(SignedIn).toLayer(
     const byHand = yield* SaidByHand;
     const offers = yield* AllowOffers;
     const mayAsks = yield* MayAsks;
-    const services = yield* Effect.context<Attachments | GivenCredentials | Requests | SqlClient.SqlClient | Threads>();
+    const services = yield* Effect.context<
+      Catalog | Attachments | GivenCredentials | Requests | SqlClient.SqlClient | Threads
+    >();
     return RequestRpcs.of({
       "requests.open": () => store.open,
       "requests.ofThread": ({ threadId }) => store.ofThread(threadId),
-      "requests.answer": ({ requestId, answer, attachmentIds, credentials }) =>
-        Effect.flatMap(Caller, ({ identity }) =>
-          Effect.provideContext(
-            answerRequest(requestId, answer, { attachmentIds, credentials, through: partyOf(identity) }),
-            services,
-          ),
-        ),
+      "requests.answer": ({ requestId, answer, attachmentIds, credentials, level }) =>
+        level !== undefined
+          ? Effect.andThen(needsSession, Effect.provideContext(answerWithLevel(requestId, answer, level), services))
+          : Effect.flatMap(Caller, ({ identity }) =>
+              Effect.provideContext(
+                answerRequest(requestId, answer, { attachmentIds, credentials, through: partyOf(identity) }),
+                services,
+              ),
+            ),
       "requests.hold": ({ requestId }) => store.hold(requestId),
       "requests.givenBefore": ({ requestId }) => Effect.provideContext(givenBefore(requestId), services),
       "requests.byHand": () => byHand.list,

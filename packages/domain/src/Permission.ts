@@ -29,6 +29,11 @@ export const Own = Schema.Literals([
   "bring",
   /** Threads that are there or that it starts in a project there is. */
   "threads",
+  "thread.search",
+  "thread.read",
+  "thread.send",
+  "thread.escalate",
+
   "projects",
   "credentials.use",
   "credentials.see",
@@ -102,7 +107,7 @@ const own = (what: Own, at?: string): Chain =>
         { _tag: "Own", what, target: at },
         { _tag: "Own", what },
       ];
-const toolChain = (tool: string, category: Category, at?: string, group?: string): Chain => {
+export const toolChain = (tool: string, category: Category, at?: string, group?: string): Chain => {
   const [set = tool] = tool.split("/");
   const all: ReadonlyArray<Thing> = [
     { _tag: "Set", set, category },
@@ -171,6 +176,14 @@ export function chainOf({ kind, target: at }: Pick<Action, "kind" | "target">, o
       return own("credentials.add", at);
     case "project.start":
       return own("projects", at);
+    case "thread.search":
+      return own("thread.search", at);
+    case "thread.read":
+      return own("thread.read", at);
+    case "thread.send":
+      return own("thread.send", at);
+    case "thread.escalate":
+      return own("thread.escalate", at);
     case "thread.tell":
     case "thread.start":
     case "thread.stop":
@@ -275,13 +288,14 @@ export const saying = (word: Word, ...things: ReadonlyArray<Own | Category>): Re
   }));
 
 /** A sandbox reaches nothing of the person's, and how many are awake has a limit. */
-const FREE_SANDBOXES: Line = { thing: { _tag: "Own", what: "bring", target: everyOf(TEMPLATE) }, word: "allow" };
+export const FREE_SANDBOXES: Line = { thing: { _tag: "Own", what: "bring", target: everyOf(TEMPLATE) }, word: "allow" };
 
 /** What holds where nobody says anything. It is the farthest place, and always there. */
 export const BASICS: Saying = {
   by: { kind: "basics", name: "Basics" },
   lines: [
     ...saying("allow", "read", "write", "files.read", "files.change", "commands", "computers", "threads"),
+    ...saying("ask", "thread.search", "thread.read", "thread.send", "thread.escalate"),
     ...saying("ask", "dangerous", "bring", "projects", "credentials.use", "credentials.see", "credentials.add"),
     { thing: { _tag: "Own", what: "credentials.use", target: "commits" }, word: "allow" },
     FREE_SANDBOXES,

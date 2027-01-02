@@ -15,6 +15,7 @@ interface Printed extends Chunk {
   readonly printedAt: number;
 }
 export interface TerminalRows {
+  readonly claimed: Set<TerminalId>;
   readonly terminals: Map<TerminalId, TerminalInMemory>;
   readonly followers: Map<TerminalId, { readonly server: string; readonly until: number }>;
   readonly output: Map<TerminalId, ReadonlyArray<Printed>>;
@@ -22,6 +23,7 @@ export interface TerminalRows {
   readonly titles: Map<ThreadId, string>;
 }
 export const makeTerminalRows = (): TerminalRows => ({
+  claimed: new Set(),
   terminals: new Map(),
   followers: new Map(),
   output: new Map(),
@@ -35,7 +37,7 @@ const shown = ({ startedAt: _startedAt, ...terminal }: TerminalInMemory): Stored
 const chunkOf = ({ offset, bytes }: Printed): Chunk => ({ offset, bytes });
 
 /** `TerminalStore` over rows in memory. */
-export const terminalStoreTest = ({ terminals, followers, output, titles }: TerminalRows) => {
+export const terminalStoreTest = ({ claimed, terminals, followers, output, titles }: TerminalRows) => {
   const some = (isSo: (terminal: TerminalInMemory) => boolean) => [...terminals.values()].filter(isSo).map(shown);
   const printed = (id: TerminalId) => output.get(id) ?? [];
   const threadOf = ({ threadId }: Pick<Terminal, "threadId">) =>
@@ -59,6 +61,10 @@ export const terminalStoreTest = ({ terminals, followers, output, titles }: Term
       }
     });
 
+  const heldBy = (id: TerminalId, server: string, now: number) => {
+    const follower = followers.get(id);
+    return follower?.server === server && follower.until > now;
+  };
   return Layer.succeed(TerminalStore, {
     all: Effect.sync(() => ({
       terminals: some(() => true),
@@ -109,13 +115,44 @@ export const terminalStoreTest = ({ terminals, followers, output, titles }: Term
           return false;
         }
         const fresh = { state: "running", exitCode: null, keptId: null, startedAt: now } as const;
-        terminals.set(terminal.id, { ...terminal, ...fresh });
+        terminals.set(terminal.id, { ...terminal, operation: terminal.operation ?? null, ...fresh });
         followers.set(terminal.id, { server, until: now + HELD });
+        return true;
+      }),
+    claimLaunch: (id, server) =>
+      Effect.map(Clock.currentTimeMillis, (now) => {
+        const row = terminals.get(id);
+        if (
+          !row ||
+          row.operation === null ||
+          row.keptId !== null ||
+          row.state !== "running" ||
+          claimed.has(id) ||
+          !heldBy(id, server, now)
+        ) {
+          return false;
+        }
+        claimed.add(id);
+        return true;
+      }),
+    updateOperation: (id, server, step) =>
+      Effect.map(Clock.currentTimeMillis, (now) => {
+        const row = terminals.get(id);
+        if (
+          !row ||
+          row.operation === null ||
+          row.state !== "running" ||
+          (server !== null && !heldBy(id, server, now))
+        ) {
+          return false;
+        }
+        terminals.set(id, "keptId" in step ? { ...row, ...step } : { ...row, ...step, sealed: null });
         return true;
       }),
     change,
     remove: (id) =>
       Effect.sync(() => {
+        claimed.delete(id);
         for (const rows of [terminals, followers, output]) {
           rows.delete(id);
         }

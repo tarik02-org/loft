@@ -3,6 +3,7 @@ import type { KeptFor, MovePreview } from "@loft/domain/ProjectMove";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useState } from "react";
 
+import { movingFamily } from "#/projects/movingFamily.ts";
 import { keptInWords, listed } from "#/projects/keptInWords.ts";
 import { useProjects, useProjectsToPick } from "#/queries/lists.ts";
 import { useMovePreviews, useMoveProjects } from "#/queries/projects.ts";
@@ -52,6 +53,7 @@ export function useMoving(moved: ReadonlyArray<Project.Project>, wanted?: Projec
     call: (name: string) => {
       setTo({ parentId: target ?? null, name });
     },
+    family: to === undefined ? undefined : movingFamily(projects, moved, to),
     previews,
     isFetching: previews.some((one) => one.isFetching),
     problem:

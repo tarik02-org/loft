@@ -7,6 +7,10 @@ export interface Inside<Id> {
   readonly parentId: Id | null;
 }
 
+/** Current neighbours, not a subtree. Two projects at the root do not share a parent. */
+export const inFamily = <Id>(a: Inside<Id>, b: Inside<Id>): boolean =>
+  a.id === b.id || a.id === b.parentId || a.parentId === b.id || (a.parentId !== null && a.parentId === b.parentId);
+
 /** How many may be within each other. Each may add instructions, which agents read with every message. */
 export const DEEPEST = 20;
 

@@ -12,6 +12,7 @@ import { waitUntil } from "@loft/domain/testing/waiting";
 import { expect, layer } from "@effect/vitest";
 
 import { Requests } from "../src/access/Requests.ts";
+import { acquireLease } from "../src/agent/threadLease.ts";
 import { EngineSessions } from "../src/engines/EngineSessions.ts";
 import { SideModels } from "../src/asking/SideModels.ts";
 import { History } from "../src/history/History.ts";
@@ -53,6 +54,15 @@ const seenOf = (all: Readonly<Record<string, readonly [Act, before?: Act]>>) =>
     }
     return found;
   });
+
+const planSession = Effect.fnUntraced(function* (
+  sessions: EngineSessions["Service"],
+  threads: Threads["Service"],
+  { id }: Written,
+) {
+  const lease = yield* acquireLease(id, crypto.randomUUID());
+  return yield* sessions.plan(yield* threads.get(id), () => Effect.void, lease.check);
+}, Effect.scoped);
 
 const ASK = { _tag: "Visit", from: "tests", message: "Look", url: "https://example.com" } as const;
 
@@ -287,9 +297,7 @@ layer(LoftTest({ plugins: PLUGINS }), { excludeTestServices: true, timeout: "1 m
               text: "hello",
             }),
         ],
-        "a handover": [
-          ({ id }) => Effect.flatMap(threads.get(id), (thread) => sessions.plan(thread, () => Effect.void)),
-        ],
+        "a handover": [(thread) => planSession(sessions, threads, thread)],
       });
       expect(seen).toEqual({
         "the history": only({ last_position: 3 }),
@@ -387,7 +395,7 @@ layer(LoftTest({ plugins: PLUGINS }), { excludeTestServices: true, timeout: "1 m
         },
         { _tag: "Ended", state: "done" },
       ]);
-      const handOver = Effect.flatMap(threads.get(ofProfile.id), (thread) => sessions.plan(thread, () => Effect.void));
+      const handOver = planSession(sessions, threads, ofProfile);
       const seen = {
         message: yield* failingAt(["UPDATE", "projects"], threads.enqueue(id, { source: "user", text: "hello" })),
         start: yield* failingAt(["INSERT", "thread_inbox"], start),

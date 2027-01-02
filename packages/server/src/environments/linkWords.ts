@@ -23,7 +23,7 @@ const Size = wholeIn({ min: 1, max: Number.MAX_SAFE_INTEGER });
 const Protocol = wholeIn({ min: 0, max: MOST });
 
 /** What runs there now, for who asks at the computer. */
-const RunningWord = Schema.Struct({
+export const RunningWord = Schema.Struct({
   type: Schema.Literal("running"),
   commands: Schema.Array(Schema.Struct({ command: Schema.String, thread: Schema.String })),
 });
