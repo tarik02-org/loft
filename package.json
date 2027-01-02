@@ -10,6 +10,7 @@
     "test:all": "vp test run",
     "test:database": "vp test run --tagsFilter=!slow $(grep -rl 'module-tag database' packages/*/src packages/*/test plugins/*/src plugins/*/test)",
     "test:slow": "vp test run --tagsFilter=slow $(grep -rlE 'module-tag slow|\"slow\"' packages/*/test plugins/*/test)",
+    "stand": "node --experimental-import-text packages/server/test/stand/main.ts",
     "lint": "effect-tsgo vp lint",
     "fmt": "vp fmt --check",
     "fmt:fix": "vp fmt",

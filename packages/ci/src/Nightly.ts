@@ -1,7 +1,6 @@
 import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -12,10 +11,11 @@ import * as ImageVersions from "./ImageVersions.ts";
 import * as Release from "./Release.ts";
 import * as Workflow from "./Workflow.ts";
 
-/** `0.2.0-nightly.20261226.c0ffee1`, for the commit that the workflow runs for. */
-export const nameFor = Effect.fn("Nightly.nameFor")(function* (release: string) {
+/** `0.2.0-nightly.20261226.c0ffee1`, for the commit that the workflow runs for, or `0.2.0-edge.…` for that of an Edge build. */
+export const nameFor = Effect.fn("Nightly.nameFor")(function* (release: string, edge?: string) {
   const date = DateTime.formatIsoDateUtc(yield* DateTime.now).replaceAll("-", "");
-  return `${release}-nightly.${date}.${(yield* Workflow.commit).slice(0, 7)}`;
+  const commit = edge ?? (yield* Workflow.commit);
+  return `${release}-${edge === undefined ? "nightly" : "edge"}.${date}.${commit.slice(0, 7)}`;
 });
 
 /**
@@ -58,21 +58,24 @@ export const isNext = Effect.fn("Nightly.isNext")(function* (nightly: string) {
 
 /**
  * Its versions as the outputs `version`, `claude-version`, `link-version` and `microsandbox-version`, and `is-signed`: of the releases that
- * are to come, or that were last where nothing waits for one. The last two only move with the programs in `crates`.
+ * are to come, or that were last where nothing waits for one. The last two only move with the programs in `crates`, and are
+ * the same for an Edge build of the commit `edge`, so that it has the programs of the nightlies.
  */
-export const versions = Effect.gen(function* () {
+export const versions = Effect.fn("Nightly.versions")(function* (edge?: string) {
   const next = yield* Release.next;
   const releaseOf = Effect.fnUntraced(function* (one: Release.Versioned) {
     return next(one) ?? (yield* Workflow.versionOf(one.folder));
   });
   const release = yield* releaseOf(Release.LOFT);
-  const version = yield* nameFor(release);
+  const version = yield* nameFor(release, edge);
   const change = yield* linkChange;
-  yield* isNext(version);
+  if (edge === undefined) {
+    yield* isNext(version);
+  }
   yield* Workflow.setOutputs({
     version,
     "is-signed": Release.isSigned,
-    "claude-version": yield* nameFor(yield* releaseOf(Release.CLAUDE_AGENT)),
+    "claude-version": yield* nameFor(yield* releaseOf(Release.CLAUDE_AGENT), edge),
     "link-version": `${yield* releaseOf(Release.LINK)}-nightly.${change}`,
     "microsandbox-version": `${release}-nightly.${change}`,
   });
@@ -82,14 +85,8 @@ export const changes = Effect.fn("Nightly.changes")(function* (cwd: string) {
   const github = yield* GitHub.GitHub;
   const [previous] = yield* github.nightlies;
   const range = previous === undefined ? "HEAD" : `refs/tags/${previous}..HEAD`;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const log = yield* spawner.spawn(
-    ChildProcess.make("git", ["log", "--format=%h %s", "--abbrev=7", range, "--"], { cwd, stderr: "inherit" }),
-  );
-  const lines = yield* log.stdout.pipe(Stream.decodeText(), Stream.splitLines, Stream.runCollect);
-  const exitCode = yield* log.exitCode;
-  return exitCode === 0 ? lines : yield* ChildProcessUtils.broken("git", exitCode);
-}, Effect.scoped);
+  return yield* Workflow.log(cwd, ["--format=%h %s", "--abbrev=7", range]);
+});
 
 export const planIn = Effect.fn("Nightly.planIn")(function* (cwd: string) {
   const lines = yield* changes(cwd);

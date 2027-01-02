@@ -22,6 +22,7 @@ import {
   occurrenceAt,
   openingsFor,
   positionOf,
+  toldBeside,
   totalOf,
 } from "@loft/client/thread/find";
 import type { Occurrence } from "@loft/client/thread/find";
@@ -66,8 +67,11 @@ interface FindOptions {
   readonly root: RefObject<HTMLElement | null>;
 }
 
-const elementOf = (root: Element, id: string | undefined) =>
-  id === undefined ? null : root.querySelector(`[data-anchor="${CSS.escape(id)}"]`);
+/** All that shows an item: what it told other agents stands with what those asked. */
+const partsOf = (root: Element, id: string | undefined): ReadonlyArray<Element> =>
+  [id, toldBeside(id)].flatMap((one) =>
+    one === undefined ? [] : Array.from(root.querySelectorAll(`[data-anchor="${CSS.escape(one)}"]`)),
+  );
 
 /**
  * What is open in a thread, with what is found in it: a phrase, or what a search over all threads led to. The server
@@ -139,7 +143,13 @@ export function useFind({
   }, [thread, goalPosition]);
 
   /** The elements that have some. */
-  const matching = new Set([...matches.map(({ place }) => anchorOf(input, place)), ...leaveBeside(requests, matches)]);
+  const matching = new Set([
+    ...matches.flatMap(({ place }) => {
+      const id = anchorOf(input, place);
+      return [id, toldBeside(id)];
+    }),
+    ...leaveBeside(requests, matches),
+  ]);
   const goalKey = goal?.key;
   const open = useOpened(kept, openings, goalKey);
 
@@ -149,23 +159,21 @@ export function useFind({
       return;
     }
     if (wanted !== undefined) {
-      const row = reached.current === wanted ? elementOf(rows, goalId) : null;
-      marks.draw(row === null ? [] : wantedIn(row, wanted));
+      const parts = reached.current === wanted ? partsOf(rows, goalId) : [];
+      marks.draw(parts.flatMap((row) => wantedIn(row, wanted)));
       return;
     }
     // Only about what is in sight: a letter may be in all of a long thread, a hundred thousand times.
     const height = rows.clientHeight;
     const top = rows.getBoundingClientRect().top;
-    const seen = new Map(
-      [...rows.querySelectorAll<HTMLElement>("[data-anchor]")].flatMap((row) => {
-        const rect = row.getBoundingClientRect();
-        const isNear = rect.bottom > top - height && rect.top < top + 2 * height;
-        return isNear ? [[row.dataset["anchor"], row] as const] : [];
-      }),
-    );
-    const all = [...seen].flatMap(([id, row]) => (matching.has(id ?? "") ? rangesIn(row, [phrase]) : []));
-    const row = seen.get(goalId);
-    marks.draw(all, row === undefined ? undefined : rangesIn(row, [phrase])[current?.nth ?? 0]);
+    const seen = [...rows.querySelectorAll<HTMLElement>("[data-anchor]")].flatMap((row) => {
+      const rect = row.getBoundingClientRect();
+      const isNear = rect.bottom > top - height && rect.top < top + 2 * height;
+      return isNear ? [[row.dataset["anchor"], row] as const] : [];
+    });
+    const all = seen.flatMap(([id, row]) => (matching.has(id ?? "") ? rangesIn(row, [phrase]) : []));
+    const found = partsOf(rows, goalId).flatMap((row) => rangesIn(row, [phrase]));
+    marks.draw(all, found[current?.nth ?? 0]);
   };
 
   const endShowing = useEffectEvent((shown: WantedInThread) => {
@@ -177,15 +185,16 @@ export function useFind({
   });
   /** It may take some renders until the row is there, and a tab in the back waits until it is in front. */
   const reach = () => {
-    const row = root.current === null ? null : elementOf(root.current, goalId);
-    if (goal === undefined || reached.current === goal.key || row === null) {
+    const parts = root.current === null ? [] : partsOf(root.current, goalId);
+    const [row] = parts;
+    if (goal === undefined || reached.current === goal.key || row === undefined) {
       return;
     }
-    if (row.closest("[data-partial]") !== null || row.querySelector("[data-partial]") !== null) {
+    if (parts.some((one) => one.closest("[data-partial]") !== null || one.querySelector("[data-partial]") !== null)) {
       // The words may be in what is not here yet.
       return;
     }
-    if (scroll.current?.show(goal.ranges(row)[goal.nth] ?? row) !== true) {
+    if (scroll.current?.show(parts.flatMap(goal.ranges)[goal.nth] ?? row) !== true) {
       return;
     }
     reached.current = goal.key;

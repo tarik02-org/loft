@@ -12,13 +12,17 @@ const over = <Rpcs extends Rpc.Any>(group: RpcGroup.RpcGroup<Rpcs>, protocol: Rp
   RpcClient.make(group).pipe(Effect.provideService(RpcClient.Protocol, protocol));
 
 /** The one connection of a page, over which it asks Loft and each plugin. It ends with the scope. */
-export const openPage = Effect.fnUntraced(function* (address: string, headers: Readonly<Record<string, string>> = {}) {
+export const openPage = Effect.fnUntraced(function* (
+  address: string,
+  headers: Readonly<Record<string, string>> = {},
+  options: Parameters<typeof RpcClient.makeProtocolSocket>[0] = {},
+) {
   let connections = 0;
   const Connector = Layer.succeed(Socket.WebSocketConstructor, (url) => {
     connections += 1;
     return new WebSocket(url, { headers });
   });
-  const connection = yield* RpcClient.makeProtocolSocket().pipe(
+  const connection = yield* RpcClient.makeProtocolSocket(options).pipe(
     Effect.provide(Layer.merge(Layer.provide(Socket.layerWebSocket(address), Connector), RpcSerialization.layerJson)),
   );
   return {

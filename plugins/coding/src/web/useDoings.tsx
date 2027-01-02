@@ -5,10 +5,12 @@ import { useTabs } from "@loft/plugin/client/Tabs";
 import { MenuItem } from "@loft/ui/menu";
 import * as Listed from "@loft/utils/Listed";
 import * as Effect from "effect/Effect";
+import { Fragment } from "react";
 import {
   CircleCheckIcon,
   CircleDotIcon,
   ClockIcon,
+  ExternalLinkIcon,
   GitBranchIcon,
   GitMergeIcon,
   GitPullRequestArrowIcon,
@@ -42,7 +44,7 @@ import { useMethod } from "../client/merging.ts";
 import { obstaclesOf } from "../client/standing.ts";
 import { ITEM } from "../client/tabs.ts";
 import { AccountId, hasFailed, isOver, isPull, shortNameOf } from "../contract/Forge.ts";
-import type { Issue, ItemChange, MergeMethod, Pull, UpdateWay } from "../contract/Forge.ts";
+import type { Issue, ItemChange, MergeMethod, Pull, PullTerms, UpdateWay } from "../contract/Forge.ts";
 
 /** Something that can be done now with a pull request or an issue as a whole. */
 export interface Doing {
@@ -52,6 +54,14 @@ export interface Doing {
   /** What else it does, that one has to know before. */
   readonly detail?: string;
   readonly run: () => void;
+}
+/** One that its host would refuse. */
+export interface NotNow extends Omit<Doing, "detail" | "run"> {
+  /** Why it would. */
+  readonly detail: string;
+  readonly run?: undefined;
+  /** What changes that, and the page of the host where it is done. */
+  readonly remedy?: { readonly label: string; readonly url: string };
 }
 
 /** Whether the branch of one that is over is there, with what makes it otherwise; nothing while that is not known. */
@@ -210,6 +220,34 @@ export function useTurn(item: Pull | Issue) {
   };
 }
 
+const WAIT = { id: "wait", label: "Merge when ready", icon: ClockIcon } as const;
+
+/** Why its host would not merge it later, and where that is changed. */
+function whyNotLater(
+  terms: Exclude<PullTerms, { _tag: "CanWait" }>,
+  base: string,
+  host = "Its host",
+): Pick<NotNow, "detail" | "remedy"> {
+  switch (terms._tag) {
+    case "TurnedOff":
+      return {
+        detail: "The repository doesn't allow it",
+        ...(terms.settings === undefined
+          ? {}
+          : { remedy: { label: `Allow it in the settings on ${host}`, url: terms.settings } }),
+      };
+    case "NothingMissing":
+      return {
+        detail: `Nothing that ${base} requires is missing`,
+        ...(terms.settings === undefined
+          ? {}
+          : { remedy: { label: `Change what it requires on ${host}`, url: terms.settings } }),
+      };
+    case "NotNow":
+      return { detail: `${host} doesn't allow it now` };
+  }
+}
+
 interface DoingsOptions {
   readonly shown: boolean;
   readonly onEdit: () => void;
@@ -218,7 +256,10 @@ interface DoingsOptions {
 }
 
 /** What can be done with it, by what its host has and the account may do: for its menu, and the list of commands. */
-export function useDoings(item: Pull | Issue, { shown, onEdit, onReview }: DoingsOptions): ReadonlyArray<Doing> {
+export function useDoings(
+  item: Pull | Issue,
+  { shown, onEdit, onReview }: DoingsOptions,
+): ReadonlyArray<Doing | NotNow> {
   const { ref, state } = item;
   const { forge } = useForgeOf(ref);
   const { mayEdit, mayManage } = useRights(item);
@@ -235,14 +276,14 @@ export function useDoings(item: Pull | Issue, { shown, onEdit, onReview }: Doing
   const mayUpdate = pull !== undefined && !isOver(state) && (mayManage || mayEdit) && pull.merging !== "conflicts";
   const isHeld = pull !== undefined && obstaclesOf(pull).length > 0;
   // Without anything in the way it can be merged now, and nobody needs to know.
-  const terms = useTerms(ref, shown && isHeld && state === "open" && mayManage);
-  const allowed = terms.data?.methods ?? [];
+  const mayWait = isHeld && state === "open" && mayManage && pull.methods.length > 0 && pull.mergesBy === undefined;
+  const terms = useTerms(pull ?? { ref, commit: "", merging: "unknown" }, shown && mayWait);
   const isOpen = state === "open" || state === "draft";
   const kind = pull === undefined ? "issue" : (forge?.pull?.name ?? "pull request");
   // One that goes through a workflow is closed by its status.
   const hasState = pull !== undefined || forge?.can.includes("tracker") === false;
   const failed = pull?.checks.filter((check) => hasFailed(check) && check.canRunAgain === true) ?? [];
-  const all: ReadonlyArray<Doing | false> = [
+  const all: ReadonlyArray<Doing | NotNow | false> = [
     mayEdit && { id: "edit", label: "Edit title and description", icon: PencilIcon, run: onEdit },
     onReview !== undefined &&
       isOpen &&
@@ -282,18 +323,18 @@ export function useDoings(item: Pull | Issue, { shown, onEdit, onReview }: Doing
           updating.by("rebase");
         },
       },
-    pull !== undefined &&
-      state === "open" &&
-      mayManage &&
-      pull.mergesBy === undefined &&
-      isHeld &&
-      terms.data?.canWait === true && {
-        id: "wait",
-        label: "Merge when ready",
-        icon: ClockIcon,
-        run: () => {
-          waiting.begin(allowed.includes(method) ? method : (allowed[0] ?? method));
-        },
+    mayWait &&
+      (terms.data !== undefined || terms.error !== null) && {
+        ...WAIT,
+        ...(terms.data === undefined
+          ? { detail: terms.error.message }
+          : terms.data._tag === "CanWait"
+            ? {
+                run: () => {
+                  waiting.begin(method);
+                },
+              }
+            : whyNotLater(terms.data, pull.base, forge?.name)),
       },
     pull?.mergesBy !== undefined &&
       !isOver(state) &&
@@ -337,17 +378,35 @@ export function useDoings(item: Pull | Issue, { shown, onEdit, onReview }: Doing
       },
   ];
   const doings = all.filter((one) => one !== false);
-  useOffers(Object.fromEntries(shown ? doings.map(({ id, run }) => [DO[id].id, run]) : []));
+  useOffers(
+    Object.fromEntries(shown ? doings.flatMap(({ id, run }) => (run === undefined ? [] : [[DO[id].id, run]])) : []),
+  );
   return doings;
 }
 
-export const DoingRows = ({ doings }: { readonly doings: ReadonlyArray<Doing> }) =>
-  doings.map(({ id, label, detail, icon: Icon, run }) => (
-    <MenuItem key={id} onClick={run}>
-      <Icon />
-      <span className="min-w-0">
-        {label}
-        {detail !== undefined && <span className="block text-xs text-muted-foreground">{detail}</span>}
-      </span>
-    </MenuItem>
-  ));
+export const DoingRows = ({ doings }: { readonly doings: ReadonlyArray<Doing | NotNow> }) =>
+  doings.map((doing) => {
+    const { id, label, detail, icon: Icon, run } = doing;
+    const remedy = doing.run === undefined ? doing.remedy : undefined;
+    return (
+      <Fragment key={id}>
+        <MenuItem disabled={run === undefined} onClick={run}>
+          <Icon />
+          <span className="min-w-0">
+            {label}
+            {detail !== undefined && <span className="block text-xs text-muted-foreground">{detail}</span>}
+          </span>
+        </MenuItem>
+        {remedy !== undefined && (
+          <MenuItem
+            onClick={() => {
+              window.open(remedy.url, "_blank", "noopener,noreferrer");
+            }}
+          >
+            <ExternalLinkIcon />
+            {remedy.label}
+          </MenuItem>
+        )}
+      </Fragment>
+    );
+  });

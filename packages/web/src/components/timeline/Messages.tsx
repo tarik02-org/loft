@@ -45,6 +45,7 @@ import { WrittenBy } from "#/components/timeline/WrittenBy.tsx";
 import { PART, TEXT } from "@loft/ui/flight";
 import { useReferring } from "#/components/timeline/useReferring.ts";
 import {
+  answerTo,
   isCut,
   textOf,
   useBefore,
@@ -78,6 +79,7 @@ import { onResize } from "@loft/ui/onResize";
 import { Tip } from "@loft/ui/Tip";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Iso from "@loft/utils/Iso";
+import type { AgentAnswer } from "@loft/client/timeline/mail";
 import { requestIn } from "@loft/client/timeline/rows";
 import type { RowOf } from "@loft/client/timeline/row";
 import * as RowId from "@loft/client/timeline/rowId";
@@ -99,19 +101,31 @@ const wholeOf = (threadId: ReturnType<typeof useThreadId>, position: number | un
   ),
 });
 
+/** What there is to cite and forward: of a message that has more for others only what stands here. */
+const partsOf = (whole: ReturnType<typeof wholeOf>, parts: ReadonlyArray<string> | undefined) =>
+  parts?.map((words) => ({
+    ...whole,
+    selected: { words, nth: 0 },
+    text: Effect.succeed(withPlainMentions(words)),
+  })) ?? [whole];
+
 function ReferenceActions({
   position,
   long,
+  parts,
   isOwn,
 }: {
   readonly position: number;
   readonly long: LongText;
+  readonly parts?: ReadonlyArray<string> | undefined;
   readonly isOwn: boolean;
 }) {
   const threadId = useThreadId();
   const refer = useReferring();
   const { changes } = useContext(TimelineContext);
-  const { cite, forward, link, more } = refer([wholeOf(threadId, position, long)]);
+  const whole = wholeOf(threadId, position, long);
+  const { link } = refer([whole]);
+  const { cite, forward, more } = refer(partsOf(whole, parts));
   return (
     <>
       <Action label="Reply" icon={ReplyIcon} onClick={cite.onSelect} />
@@ -145,6 +159,7 @@ function ReferenceActions({
 function MessageMenu({
   position,
   long,
+  parts: beside,
   more,
   part,
   className,
@@ -153,6 +168,7 @@ function MessageMenu({
   /** None for what is still being said. */
   readonly position: number | undefined;
   readonly long: LongText;
+  readonly parts?: ReadonlyArray<string> | undefined;
   /** Asked when it opens. */
   readonly more?: () => ReadonlyArray<MenuEntry>;
   /** Of the message, for its way there. */
@@ -171,7 +187,8 @@ function MessageMenu({
         const selected = selectionIn(element.current);
         const whole = wholeOf(threadId, position, long);
         const parts = selected === "" ? [] : selectedParts();
-        const { cite, forward, link, more: further } = refer(parts.length === 0 ? [whole] : parts);
+        const { link } = refer(parts.length === 0 ? [whole] : parts);
+        const { cite, forward, more: further } = refer(parts.length === 0 ? partsOf(whole, beside) : parts);
         return [
           selected !== "" && {
             label: "Copy selection",
@@ -202,7 +219,7 @@ function MessageMenu({
 }
 
 const NOTHING_CITED: ReadonlyArray<Citation> = [];
-const citedIn = ({ item }: RowOf<"assistant" | "user">): ReadonlyArray<Citation> =>
+const citedIn = ({ item }: Pick<RowOf<"assistant" | "user">, "item">): ReadonlyArray<Citation> =>
   (item !== undefined && "citations" in item.content ? item.content.citations : undefined) ?? NOTHING_CITED;
 
 function OwnMessage({ row }: { readonly row: RowOf<"user"> }) {
@@ -609,7 +626,8 @@ function AgentSender({ row }: { readonly row: RowOf<"user"> }) {
   return (
     <>
       <MailIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <h3 className="shrink-0 font-medium">Agent</h3>
+      {/* A phone has room for the beginning of the question instead. */}
+      <h3 className={cn("shrink-0 font-medium", row.mail?.state !== undefined && "max-sm:sr-only")}>Agent</h3>
       {from !== undefined && (
         <Tip whenCut says={from.title}>
           <button
@@ -624,7 +642,54 @@ function AgentSender({ row }: { readonly row: RowOf<"user"> }) {
           </button>
         </Tip>
       )}
+      {row.by !== undefined && (
+        <span className="shrink-0 text-muted-foreground max-sm:sr-only">{row.by.isAwaited ? "asked" : "wrote"}</span>
+      )}
     </>
+  );
+}
+
+const STATES = { open: "Not answered yet", answered: "Answered" } as const;
+
+/** What the agent told the one that asked, below its question. */
+function AnswerToAgent({ answer }: { readonly answer: AgentAnswer }) {
+  const { open, changes } = useContext(TimelineContext);
+  const threadId = useThreadId();
+  const long = answerTo(answer);
+  const { text, parts, isPartial } = useLongText(long, true);
+  const position = answer.item?.position;
+
+  return (
+    <div
+      data-anchor={answer.id}
+      data-partial={isPartial ? "" : undefined}
+      className="group/assistant border-t border-border/60 pt-2 pb-1"
+    >
+      <p className="mb-1 text-xs text-muted-foreground select-none">Answer</p>
+      <MessageMenu
+        position={position}
+        long={long}
+        parts={parts}
+        more={() => (position === undefined ? [] : changeEntries(changes, { position, isOwn: false }))}
+      >
+        <ItemReply isOff={position === undefined}>
+          <CitedContext value={citedIn(answer)}>
+            <Markdown text={text} streaming={position === undefined && "written"} wraps={within(open, answer.id)} />
+          </CitedContext>
+        </ItemReply>
+      </MessageMenu>
+      {position !== undefined && (
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums select-none">
+          <div className="flex items-center gap-0.5">
+            <CopyButton text={() => wholeText(threadId, long)} label="Copy answer" />
+            <MessageActions position={position} isOwn={false} />
+            <ReferenceActions position={position} long={long} parts={parts} isOwn={false} />
+          </div>
+          <Timestamp at={answer.at} />
+          <MessageMarks position={position} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -648,7 +713,8 @@ function OutsideSender({ row: { writer, access, isReport } }: { readonly row: Ro
 function ReceivedMessage({ row }: { readonly row: RowOf<"user"> }) {
   const { open } = useContext(TimelineContext);
   const threadId = useThreadId();
-  const { fromAgent } = row;
+  const { fromAgent, mail } = row;
+  const answers = mail?.answers ?? [];
   const expanded = open.has(row.id);
   const long = textOf(row.item, row.text);
   const { text, isPartial } = useLongText(long, expanded);
@@ -689,6 +755,9 @@ function ReceivedMessage({ row }: { readonly row: RowOf<"user"> }) {
               {Excerpt.line(withPlainMentions(row.text))}
             </span>
             <Waits row={row} />
+            {row.mail?.state !== undefined && (
+              <span className="shrink-0 text-xs text-muted-foreground">{STATES[row.mail.state]}</span>
+            )}
             <FoldChevron isOpen={expanded} points="down" className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
         </div>
@@ -722,6 +791,14 @@ function ReceivedMessage({ row }: { readonly row: RowOf<"user"> }) {
           </div>
         </Fold>
       </MessageMenu>
+      {answers.length > 0 && (
+        <Fold open={expanded} className="-mt-1 border-s-2 border-border ps-2">
+          {answers.map((answer, index) => (
+            // oxlint-disable-next-line react/no-array-index-key -- One that is being written has no other name yet.
+            <AnswerToAgent key={index} answer={answer} />
+          ))}
+        </Fold>
+      )}
     </div>
   );
 }
@@ -733,9 +810,9 @@ const POINTED_AT =
 export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) {
   const { changes } = useContext(TimelineContext);
   const threadId = useThreadId();
-  const long = textOf(row.item, row.text);
+  const long = textOf(row.item, row.text, row.told);
   // It is shown with all that it says, so it is read as soon as it is near.
-  const { text, isPartial } = useLongText(long, true);
+  const { text, parts, isPartial } = useLongText(long, true);
   // What is still being said has no place yet.
   const position = row.item?.position;
   const said = row.item?.content;
@@ -751,6 +828,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
       <MessageMenu
         position={position}
         long={long}
+        parts={parts}
         more={() => (position === undefined ? [] : changeEntries(changes, { position, isOwn: false }))}
       >
         <ItemReply isOff={position === undefined}>
@@ -779,7 +857,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
           <div className={cn("peer/actions flex items-center gap-0.5 focus-within:opacity-100", POINTED_AT)}>
             <CopyButton text={() => wholeAnswer(threadId, row.answer)} label="Copy message" />
             {position !== undefined && <MessageActions position={position} isOwn={false} />}
-            {position !== undefined && <ReferenceActions position={position} long={long} isOwn={false} />}
+            {position !== undefined && <ReferenceActions position={position} long={long} parts={parts} isOwn={false} />}
           </div>
           <Timestamp at={row.at} className={cn("peer-focus-within/actions:opacity-100", POINTED_AT)} />
           {row.spent !== undefined && <TurnCost {...row.spent} />}
