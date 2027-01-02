@@ -42,6 +42,7 @@ export function ChangesPane(props: ChangesPaneProps) {
     before,
     canHideSpaces = false,
     onOpen,
+    pictures,
     opensDeleted = false,
     onCarry,
     seen,
@@ -96,6 +97,7 @@ export function ChangesPane(props: ChangesPaneProps) {
             whole={whole}
             opensDeleted={opensDeleted}
             {...(onOpen === undefined ? {} : { onOpen })}
+            {...(pictures === undefined ? {} : { pictures })}
             commenting={commenting}
             {...(notes === undefined ? {} : { notes })}
             {...(seen === undefined ? {} : { seen: marking(seen, folded.forget) })}

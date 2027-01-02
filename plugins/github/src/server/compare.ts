@@ -1,8 +1,9 @@
 import * as Git from "@distilled.cloud/github/git";
+import * as Pulls from "@distilled.cloud/github/pulls";
 import * as Repos from "@distilled.cloud/github/repos";
 import type { ItemAt, PullRequests } from "@loft/plugin-coding/contract/Adapters";
 import type { CommitRange, PullFile } from "@loft/plugin-coding/contract/Forge";
-import { LARGEST_FILE } from "@loft/plugin-coding/contract/adapting";
+import { LARGEST_FILE, upTo } from "@loft/plugin-coding/contract/adapting";
 import { createPatch, OMIT_HEADERS } from "diff";
 import * as Effect from "effect/Effect";
 
@@ -31,6 +32,32 @@ const changes = (path: string, before: string | null, after: string | null) => {
     : { patch: patch || null, added: patch.match(/^\+/gm)?.length ?? 0, removed: patch.match(/^-/gm)?.length ?? 0 };
 };
 
+/**
+ * Where two branches parted; nothing if GitHub does not have one of them any more. It is asked for a page past the
+ * files, which are not wanted.
+ */
+export const forkOf = (at: ItemAt, base: string, head: string) =>
+  Repos.compareCommits({ ...placeOf(at), basehead: `${base}...${head}`, per_page: 1, page: 2 }).pipe(
+    Effect.map((compared): string | undefined => compared.merge_base_commit.sha),
+    Effect.catchTag(["NotFound", "UnprocessableEntity"], () => Effect.undefined),
+  );
+
+/** Where a pull request begins, if the account may read code too: its files are there without that. */
+const beginOf = (at: ItemAt) =>
+  Pulls.get({ ...placeOf(at), pull_number: at.number }).pipe(
+    Effect.flatMap(({ base, head }) => forkOf(at, base.sha, head.sha)),
+    Effect.orElseSucceed(() => undefined),
+  );
+
+export const readFiles = Effect.fn("GitHub.files")(function* (at: ItemAt) {
+  const [files, before] = yield* Effect.all(
+    [upTo(Pulls.listFiles.items({ ...placeOf(at), pull_number: at.number, per_page: 100 })), beginOf(at)],
+    { concurrency: 2 },
+  );
+
+  return files.map((file) => fileOf(file, before));
+});
+
 export const compare = Effect.fn("GitHub.compare")(function* (
   at: ItemAt,
   { before, after }: CommitRange,
@@ -41,7 +68,10 @@ export const compare = Effect.fn("GitHub.compare")(function* (
   );
   if (result && result.merge_base_commit.sha === before && result.files !== undefined) {
     return {
-      files: result.files.map((file) => ({ ...fileOf(file), commit: file.status === "removed" ? before : after })),
+      files: result.files.map((file) => ({
+        ...fileOf(file, before),
+        commit: file.status === "removed" ? before : after,
+      })),
       isCut: result.files.length >= FILES,
     };
   }
@@ -80,6 +110,7 @@ export const compare = Effect.fn("GitHub.compare")(function* (
           from: null,
           kind: !one ? "Added" : !two ? "Deleted" : "Modified",
           commit: two ? after : before,
+          before,
           ...changes(path, left, right),
         } satisfies PullFile;
       }),

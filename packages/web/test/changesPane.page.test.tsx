@@ -110,7 +110,7 @@ it("folds a file that was seen until the person opens it, and shows one that has
   const folding = (seen: ReadonlyArray<string>) => {
     let now: ReturnType<typeof useFolding> | undefined;
     const Folding = () => {
-      now = useFolding(useViewSet("folded"), ["a.ts", "b.ts"], (path) => seen.includes(path));
+      now = useFolding(useViewSet("folded"), [{ path: "a.ts" }, { path: "b.ts" }], (path) => seen.includes(path));
       return null;
     };
     draw(

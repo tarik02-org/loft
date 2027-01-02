@@ -14,7 +14,9 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { pictureFrom } from "../src/contract/adapting.ts";
-import { requests, LARGEST } from "../src/server/pictures.ts";
+import { CheckoutChanges } from "../src/server/CheckoutChanges.ts";
+import { LARGEST } from "../src/server/pictures.ts";
+import { requests } from "../src/server/requests.ts";
 import {
   FORGE_ADDRESS,
   TRACKER_ADDRESS,
@@ -37,7 +39,11 @@ const makeShown = Effect.gen(function* () {
   const host = yield* makeCodingHost();
   const added = yield* makeAdded<AnsweredRequests>();
   yield* Layer.build(
-    requests.pipe(Layer.provide(Layer.succeed(Requests, { add: added.add })), Layer.provide(host.layer)),
+    requests.pipe(
+      Layer.provide(Layer.succeed(Requests, { add: added.add })),
+      Layer.provide(Layer.mock(CheckoutChanges, {})),
+      Layer.provide(host.layer),
+    ),
   );
   const account = yield* host.account([]);
   return Effect.fnUntraced(function* (address: string, range?: string, by: string = account.id) {

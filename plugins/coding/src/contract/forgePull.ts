@@ -1,4 +1,5 @@
 import { onlyWritten } from "@loft/domain/LineComment";
+import { Folds } from "@loft/domain/Repository";
 import * as Listed from "@loft/utils/Listed";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Schema from "effect/Schema";
@@ -147,6 +148,9 @@ export const PullFile = Schema.Struct({
   commit: Schema.optionalKey(Schema.String),
   /** By which its host knows what is in it, or was in one that is deleted. Not all hosts say it. */
   blob: Schema.optionalKey(Schema.String),
+  /** The commit that the changes begin at, if the host says it. */
+  before: Schema.optionalKey(Schema.String),
+  folds: Schema.optionalKey(Folds),
 });
 export type PullFile = typeof PullFile.Type;
 

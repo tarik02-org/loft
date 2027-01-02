@@ -509,7 +509,7 @@ it.live("reads the very file that changes are of, or the one that is there with 
 
 it.live("says of each file which commit has it, whichever was the last one as somebody looked", () =>
   Effect.gen(function* () {
-    const { adapter } = adapterFor({
+    const listed = {
       [`GET ${REPO}/pulls/12/files`]: ["added", "removed"].map((status, index) => ({
         filename: "a b.ts",
         status,
@@ -518,10 +518,22 @@ it.live("says of each file which commit has it, whichever was the last one as so
         sha: `b10b${index}`,
         contents_url: `https://${REPO}/contents/a%20b.ts?ref=c0ffee${index}`,
       })),
+      [`GET ${REPO}/pulls/12`]: { ...pull, base: { ...pull.base, sha: "main" } },
+    };
+    const { adapter } = adapterFor({
+      ...listed,
+      [`GET ${REPO}/compare/main...${pull.head.sha}`]: { merge_base_commit: { sha: "f02c" } },
     });
     expect(yield* adapter.code.files({ ...APP, number: 12 })).toMatchObject([
-      { commit: "c0ffee0", blob: "b10b0" },
-      { commit: "c0ffee1", blob: "b10b1" },
+      { commit: "c0ffee0", blob: "b10b0", before: "f02c" },
+      { commit: "c0ffee1", blob: "b10b1", before: "f02c" },
+    ]);
+    // A token can be for pull requests alone.
+    const closed = adapterFor({ ...listed, [`GET ${REPO}/compare/main...${pull.head.sha}`]: reply(403, {}) });
+    const files = yield* closed.adapter.code.files({ ...APP, number: 12 });
+    expect(files.map(({ commit, before }) => [commit, before])).toEqual([
+      ["c0ffee0", undefined],
+      ["c0ffee1", undefined],
     ]);
   }),
 );

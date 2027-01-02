@@ -180,14 +180,21 @@ it.live("counts the lines of files, and says of a long one only that it is there
       "GET /merge_requests/5/diffs": [
         { new_path: "b.ts", old_path: "a.ts", renamed_file: true, diff: "@@ -1,2 +1,2 @@\n-one\n+two\n+three\n same" },
         { new_path: "big.ts", old_path: "big.ts", new_file: true, too_large: true, diff: "" },
-        { new_path: "old.ts", old_path: "old.ts", deleted_file: true, diff: "@@ -1 +0,0 @@\n-one" },
+        {
+          new_path: "old.ts",
+          old_path: "old.ts",
+          deleted_file: true,
+          diff: "@@ -1 +0,0 @@\n-one",
+          generated_file: true,
+        },
       ],
     });
+    const before = "ba5e";
     expect(yield* adapter.code.files({ ...APP, number: 5 })).toEqual([
-      expect.objectContaining({ path: "b.ts", from: "a.ts", kind: "Renamed", added: 2, removed: 1 }),
-      { path: "big.ts", from: null, kind: "Added", added: null, removed: null, patch: null, commit: "4ead" },
+      expect.objectContaining({ path: "b.ts", from: "a.ts", kind: "Renamed", added: 2, removed: 1, before }),
+      { path: "big.ts", from: null, kind: "Added", added: null, removed: null, patch: null, commit: "4ead", before },
       // That of the merge base still has it.
-      expect.objectContaining({ path: "old.ts", kind: "Deleted", commit: "ba5e" }),
+      expect.objectContaining({ path: "old.ts", kind: "Deleted", commit: "ba5e", folds: "generated" }),
     ]);
   }),
 );

@@ -200,6 +200,8 @@ export const fileOf = (diff: MergeRequests.APIEntitiesDiff, { before, now }: Bet
     removed: isLeftOut ? null : lines("-"),
     patch: patch === "" ? null : patch,
     ...(commit === undefined ? {} : { commit }),
+    ...(before === undefined ? {} : { before }),
+    ...(diff.generated_file === true ? { folds: "generated" } : {}),
   };
 };
 

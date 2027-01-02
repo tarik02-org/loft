@@ -3,6 +3,7 @@ import type { Changes } from "@loft/plugin-coding/Changes";
 import { CheckoutChanges } from "@loft/plugin-coding/server/CheckoutChanges";
 import { codingPlugin } from "@loft/plugin-coding/server/plugin";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import { expect, layer } from "@effect/vitest";
 
 import { add, machine } from "./support/kits/checkouts.ts";
@@ -174,6 +175,70 @@ layer(LoftTest({ plugins: [codingPlugin, app.plugin] }), { excludeTestServices: 
       expect(kinds(seen.fresh)).toEqual(["Added a.txt +1 -0"]);
       expect(seen.detached.branch).toBeNull();
       expect([seen.noMain, seen.gone].map(({ _tag }) => _tag)).toEqual(["RepositoryProblem", "RepositoryProblem"]);
+    }),
+  );
+
+  it.effect("says which files nobody has to read, as Git reads the attributes there", () =>
+    Effect.gen(function* () {
+      const { env, git, write, repository, fs } = yield* machine;
+      const site = yield* repository("site");
+      yield* fs.makeDirectory(`${site}/vendor`);
+      yield* write("site/.gitattributes", "*.gen.ts linguist-generated\n*.csv -diff\n");
+      yield* write("site/vendor/.gitattributes", "* linguist-vendored\n");
+      yield* write("site/two\nlines.gen.ts", "new\n");
+      yield* write("site/data.csv", "1\n");
+      yield* write("site/vendor/a.c", "new\n");
+      yield* write("site/yarn.lock", "new\n");
+      const { projectId } = yield* thread([env]);
+      const { id } = yield* add(projectId, env, site);
+      const { changes } = yield* app.services;
+      const folded = (all: Changes) => all.files.flatMap(({ path, folds }) => (folds ? [`${path}: ${folds}`] : []));
+      expect(folded(yield* changes(id, commit))).toEqual([
+        "data.csv: noDiff",
+        "two\nlines.gen.ts: generated",
+        "vendor/.gitattributes: vendored",
+        "vendor/a.c: vendored",
+        "yarn.lock: generated",
+      ]);
+      // Somebody has to settle it.
+      yield* git(site, "add", "-A");
+      yield* git(site, "commit", "-qm", "ours");
+      yield* git(site, "checkout", "-qb", "theirs", "HEAD~1");
+      yield* write("site/yarn.lock", "theirs\n");
+      yield* git(site, "add", "-A");
+      yield* git(site, "commit", "-qm", "theirs");
+      yield* Effect.exit(git(site, "merge", "main"));
+      const { files } = yield* changes(id, commit);
+      expect(files.find(({ path }) => path === "yarn.lock")).toEqual(
+        expect.not.objectContaining({ folds: expect.anything() }),
+      );
+      expect(files.find(({ path }) => path === "yarn.lock")?.kind).toBe("Conflicted");
+    }),
+  );
+
+  it.effect("gives what a file was before its changes, byte by byte, as its patch names it", () =>
+    Effect.gen(function* () {
+      const { env, git, write, repository, fs } = yield* machine;
+      const site = yield* repository("site");
+      // More than is read at once, and with all that is no text.
+      const before = Uint8Array.from({ length: 1024 * 1024 + 700 }, (_, index) => (index * 31) % 256);
+      yield* fs.writeFile(`${site}/map.png`, before);
+      yield* git(site, "add", "map.png");
+      yield* git(site, "commit", "-qm", "map");
+      yield* write("site/map.png", "\0other");
+      const { projectId } = yield* thread([env]);
+      const { id } = yield* add(projectId, env, site);
+      const { patch, blob } = yield* app.services;
+      const { text } = yield* patch(id, commit, { path: "map.png" });
+      const [, was = "", now = ""] = /^index (\w+)\.\.(\w+)/m.exec(text) ?? [];
+      const there = yield* blob(id, was);
+      const read = (from: number, size: number) => Stream.mkUint8Array(there.read(from, size));
+      expect(text).toContain("Binary files");
+      expect(now).toMatch(/[1-9a-f]/);
+      expect(there.size).toBe(before.length);
+      expect(Buffer.compare(yield* read(0, there.size), before)).toBe(0);
+      expect(yield* read(1000, 3)).toEqual(before.slice(1000, 1003));
+      expect(yield* Effect.flip(blob(id, "0123456789abcdef"))).toMatchObject({ _tag: "RepositoryProblem" });
     }),
   );
 

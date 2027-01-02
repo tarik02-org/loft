@@ -38,8 +38,9 @@ const inBoth = Effect.fnUntraced(function* (
 
   return {
     line_code: `${file}_${at.old}_${at.new}`,
-    ...(changed?.old === null ? { type: "new" } : { old_line: at.old }),
-    ...(changed?.new === null ? { type: "old" } : { new_line: at.new }),
+    type: changed?.old === null ? "new" : changed?.new === null ? "old" : undefined,
+    old_line: changed?.old === null ? undefined : at.old,
+    new_line: changed?.new === null ? undefined : at.new,
   };
 }, Effect.provide(Digest.layerWebCrypto));
 

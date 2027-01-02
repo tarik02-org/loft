@@ -1,5 +1,3 @@
-import { Requests, requestsOf } from "@loft/plugin/server/Requests";
-import type { AnsweredRequests } from "@loft/plugin/server/Requests";
 import * as PercentCode from "@loft/utils/PercentCode";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -12,7 +10,6 @@ import { Accounts } from "../contract/Accounts.ts";
 import { AccountId, ForgeProblem, RepositoryName } from "../contract/Forge.ts";
 import type { RepositoryRef } from "../contract/Forge.ts";
 import { fileNameOf, nameInAddress, pictureOnHost, shownTypeOf } from "../contract/pictures.ts";
-import { PICTURE, PLUGIN } from "../topics.ts";
 import { Forges } from "./Forges.ts";
 import { refused } from "./usable.ts";
 
@@ -86,48 +83,40 @@ export const makePictures = Effect.gen(function* () {
 
 const Wanted = Schema.Struct({ account: AccountId, repository: RepositoryName, address: Schema.String });
 
-/** Pictures that a page shows, for a person who is signed in: accounts are theirs. */
-export const requests = Requests.addMade(
-  Effect.map(makePictures, (get): AnsweredRequests => {
-    const picture = Effect.gen(function* () {
-      const { headers: asked } = yield* HttpServerRequest.HttpServerRequest;
-      const { account, ...wanted } = yield* HttpServerRequest.schemaSearchParams(Wanted);
-      const { name, type, size, range, bytes } = yield* get(
-        { accountId: account, ...wanted },
-        { range: asked["range"], most: LARGEST },
-      );
-      return HttpServerResponse.stream(
-        Stream.tapError(bytes, (error) => Effect.logWarning("A picture broke off", { error })),
-        {
-          status: range === undefined ? 200 : 206,
-          contentType: type,
-          ...(size === undefined ? {} : { contentLength: size }),
-          headers: {
-            ...(range === undefined ? {} : { "content-range": range, "accept-ranges": "bytes" }),
-            // A drawing can have scripts in it. As a picture it runs none, and by itself it is only saved.
-            "content-disposition": `${type === "image/svg+xml" ? "attachment" : "inline"}; filename*=UTF-8''${PercentCode.encodeStrict(name)}`,
-            "content-security-policy": "default-src 'none'; sandbox",
-            "x-content-type-options": "nosniff",
-            "cache-control": "private, max-age=3600",
-          },
+/** Answers with a picture that a page shows, for a person who is signed in: accounts are theirs. */
+export const answerPicture = Effect.fn("Pictures.answer")(
+  function* (get: Effect.Success<typeof makePictures>) {
+    const { headers: asked } = yield* HttpServerRequest.HttpServerRequest;
+    const { account, ...wanted } = yield* HttpServerRequest.schemaSearchParams(Wanted);
+    const { name, type, size, range, bytes } = yield* get(
+      { accountId: account, ...wanted },
+      { range: asked["range"], most: LARGEST },
+    );
+    return HttpServerResponse.stream(
+      Stream.tapError(bytes, (error) => Effect.logWarning("A picture broke off", { error })),
+      {
+        status: range === undefined ? 200 : 206,
+        contentType: type,
+        ...(size === undefined ? {} : { contentLength: size }),
+        headers: {
+          ...(range === undefined ? {} : { "content-range": range, "accept-ranges": "bytes" }),
+          // A drawing can have scripts in it. As a picture it runs none, and by itself it is only saved.
+          "content-disposition": `${type === "image/svg+xml" ? "attachment" : "inline"}; filename*=UTF-8''${PercentCode.encodeStrict(name)}`,
+          "content-security-policy": "default-src 'none'; sandbox",
+          "x-content-type-options": "nosniff",
+          "cache-control": "private, max-age=3600",
         },
-      );
-    }).pipe(
-      Effect.catchTags({
-        ForgeProblem: ({ reason, message }) =>
-          Effect.succeed(
-            HttpServerResponse.text(message, {
-              status: reason._tag === "Unavailable" || reason._tag === "Busy" ? 502 : 404,
-              headers: { "cache-control": "no-store" },
-            }),
-          ),
-        SchemaError: () => Effect.succeed(HttpServerResponse.empty({ status: 400 })),
-      }),
+      },
     );
-    return Effect.flatMap(HttpServerRequest.HttpServerRequest, ({ url, method }) =>
-      url.split("?")[0] === `${requestsOf(PLUGIN)}/${PICTURE}` && method === "GET"
-        ? picture
-        : Effect.succeed(HttpServerResponse.empty({ status: 404 })),
-    );
+  },
+  Effect.catchTags({
+    ForgeProblem: ({ reason, message }) =>
+      Effect.succeed(
+        HttpServerResponse.text(message, {
+          status: reason._tag === "Unavailable" || reason._tag === "Busy" ? 502 : 404,
+          headers: { "cache-control": "no-store" },
+        }),
+      ),
+    SchemaError: () => Effect.succeed(HttpServerResponse.empty({ status: 400 })),
   }),
 );
