@@ -6,7 +6,7 @@ import type { MachineSpec } from "@loft/domain/Template";
 import { ALL_ZONES } from "@loft/domain/Zones";
 import { expect, it } from "vite-plus/test";
 
-import { isThere, lossesOf, makesSense, meaningOf, takenBy } from "#/equipment/manySandboxes.ts";
+import { isThere, lossesOf, makesSense, meaningOf, takenBy, whyWaiting } from "#/equipment/manySandboxes.ts";
 import type { ManyTo } from "#/equipment/manySandboxes.ts";
 import { inOrder, sandboxesOf } from "#/equipment/sandboxes.ts";
 import { box } from "../testing/machineKit.ts";
@@ -58,6 +58,19 @@ it("offers for each only what changes something of it", () => {
   expect(those("kept")).toEqual(["archived", "asleep", "awake", "away", "older", "refused", "waiting"]);
   expect(those("renewed")).toEqual(["older"]);
   expect(those("deleted")).toHaveLength(9);
+});
+
+it("says what those wait for that go one at a time", () => {
+  const { archived, deleted } = {
+    archived: made({ one: { ...ASLEEP, queued: { to: "archived", refused: null } } }),
+    deleted: made({ one: { ...ASLEEP, queued: { to: "deleted", refused: null } } }),
+  };
+  const room = { since: 0, until: null, archived: 3, bytes: 0, stuck: null };
+  const server = { id: SPEC.provider, name: "pier" };
+  expect(whyWaiting(archived, [{ ...server, room }])).toBe("one at a time while the disk of pier is almost full");
+  expect(whyWaiting(deleted, [{ ...server, room }])).toBeUndefined();
+  expect(whyWaiting(archived, [{ ...server, room: { ...room, until: 1 } }])).toBeUndefined();
+  expect(whyWaiting(archived, [server])).toBeUndefined();
 });
 
 it("names what would be lost, and whose", () => {
