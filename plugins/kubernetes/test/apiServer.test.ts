@@ -41,7 +41,8 @@ layer(ClustersHere.pipe(Layer.provideMerge(NodeServices.layer)), { excludeTestSe
       Effect.gen(function* () {
         const { value, use } = yield* agentAt("real-reads");
         const { problems } = (yield* value("diagnose", inShop)) as Diagnosis;
-        expect(problems).toMatchObject([
+        // Another run may have left more there.
+        expect(problems.filter(({ resource }) => resource === "shop/Pod/web-5d4-a")).toMatchObject([
           {
             resource: "shop/Pod/web-5d4-a",
             reason: "CrashLoopBackOff",
@@ -66,7 +67,9 @@ layer(ClustersHere.pipe(Layer.provideMerge(NodeServices.layer)), { excludeTestSe
         expect(yield* intended("apply", forced)).toMatchObject([
           {
             detail: expect.stringContaining("-  level: info\n+  level: debug"),
-            doubt: expect.stringContaining("somebody"),
+            doubt: expect.stringMatching(
+              /^It takes over fields of shop\/ConfigMap\/level that are set by "somebody".*: \.data\.level$/,
+            ),
           },
         ]);
         const late = yield* agreed("apply", forced, admin("somebody", settings("level", "warn")));

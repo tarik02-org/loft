@@ -39,7 +39,7 @@ export function useStatusOf() {
 export const KUBECONFIG = "kubeconfig";
 
 const OFFERED: ReadonlyArray<Connectable> = [
-  { key: "cluster", title: "Cluster", icon: ShipWheelIcon },
+  { key: "cluster", title: "Kubernetes cluster", icon: ShipWheelIcon },
   { key: KUBECONFIG, title: "From a kubeconfig", icon: FileTextIcon },
 ];
 

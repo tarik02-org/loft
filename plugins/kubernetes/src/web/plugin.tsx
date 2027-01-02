@@ -65,7 +65,7 @@ export const kubernetesWebPlugin = WebPlugin.drawn(kubernetesClient, {
           title: "Kubernetes",
           icon: ShipWheelIcon,
           words: "clusters k8s kubectl kubeconfig flux helm",
-          for: "hosts",
+          for: "clusters",
           Known: (props) => inKubernetes(<ClustersKnown {...props} />),
           Add: (props) => inKubernetes(<AddCluster {...props} />),
           body: () => inKubernetes(<ClustersPage />),

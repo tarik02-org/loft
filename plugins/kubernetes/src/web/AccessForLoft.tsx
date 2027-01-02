@@ -26,7 +26,7 @@ export function AccessForLoft({ isOpen: isOpenAtFirst }: { readonly isOpen: bool
       <div className="rounded-lg border">
         <DisclosureTrigger className="flex min-h-9 w-full items-center gap-2 px-3 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11">
           <span className="flex-1">Access for Loft</span>
-          <FoldChevron isOpen={isOpen} />
+          <FoldChevron isOpen={isOpen} className="size-3 shrink-0" />
         </DisclosureTrigger>
         <DisclosurePanel>
           <div className="grid gap-4 border-t p-3">

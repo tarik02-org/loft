@@ -41,6 +41,18 @@ interface How {
   readonly despiteFlux: boolean;
 }
 
+/** A cluster says it as a failure: `Apply failed with 1 conflict: conflict with "flux": .spec.replicas`. */
+const takenOver = (name: string, conflict: string): string => {
+  const said = /^Apply failed with \d+ conflicts?: ([\s\S]*)$/.exec(conflict)?.[1];
+  return said === undefined
+    ? `It takes over fields of ${name} that others set. ${conflict}`
+    : `It takes over fields of ${name} that are ${said
+        .replaceAll(/conflicts? with /g, "set by ")
+        .replaceAll(":\n- ", ": ")
+        .replaceAll("\n- ", ", ")
+        .replaceAll("\n", "; ")}`;
+};
+
 const planOne = Effect.fnUntraced(function* (
   reached: Reached,
   differences: Differences,
@@ -84,7 +96,7 @@ const planOne = Effect.fnUntraced(function* (
     isManaged: managed !== undefined,
     doubts: [
       ...(managed === undefined ? [] : [managed.doubt]),
-      ...(taken === undefined ? [] : [`It takes over fields of ${name} that others set. ${taken}`]),
+      ...(taken === undefined ? [] : [takenOver(name, taken)]),
     ],
   } satisfies Planned;
 });
