@@ -207,6 +207,7 @@ it.live("lets agents work in one browser, which the person is shown once", () =>
       ],
     });
     expect(second.browser).toBe(first.browser);
+    expect([first.said, second.said]).toEqual([expect.stringContaining('api("aperture")'), undefined]);
     expect(asked("execute").at(-1)).toEqual({ code: "return 1", tab: 2, timeoutMs: 5000 });
     expect(seen.executed).toMatchObject({ isError: false, text: "called execute" });
     expect(seen.shot).toMatchObject({ isError: false });

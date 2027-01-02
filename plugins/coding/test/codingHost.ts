@@ -224,6 +224,11 @@ export const makeCoding = Effect.fnUntraced(function* (
       path.startsWith("/tmp/")
         ? Effect.fail(Tool.failed(`${path} is in no folder of this project`))
         : Effect.succeed({ place: null, path }),
+    stat: (_, { path }) =>
+      Effect.sync(() => {
+        const size = files.get(path)?.length;
+        return size === undefined ? undefined : { size, modifiedAt: 0 };
+      }),
     put: ({ path }, content) =>
       Effect.map(Stream.mkUint8Array(ByteSource.content(content)), (bytes) => void files.set(path, bytes)),
   });

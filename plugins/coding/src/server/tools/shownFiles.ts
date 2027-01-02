@@ -13,6 +13,7 @@ interface Place {
   readonly start: number;
 }
 
+const IMG = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 /** What HTML shows or leads to, as in a `<picture>` with one for the dark. */
 const IN_HTML = /\b(?:src|srcset|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 
@@ -35,6 +36,8 @@ const placesIn = (text: string, node: Nodes): ReadonlyArray<Place> => {
   return at === -1 ? inside : [...inside, { address: node.url, start: from + at }];
 };
 
+const decoded = (address: string) => Option.getOrElse(PercentCode.decode(address), () => address);
+
 /**
  * A text in Markdown with other addresses, where `addressOf` has one for what stands there. What is written as code stays
  * as it is.
@@ -44,7 +47,7 @@ export function withAddresses(text: string, addressOf: (path: string) => string 
   for (const { address, start } of placesIn(text, parser.parse(text)).toSorted(
     (one, other) => one.start - other.start,
   )) {
-    const other = addressOf(address) ?? addressOf(Option.getOrElse(PercentCode.decode(address), () => address));
+    const other = addressOf(address) ?? addressOf(decoded(address));
     if (other !== undefined) {
       result += text.slice(at, start) + other;
       at = start + address.length;
@@ -52,6 +55,19 @@ export function withAddresses(text: string, addressOf: (path: string) => string 
   }
   return result + text.slice(at);
 }
+
+const picturesOf = (node: Nodes): ReadonlyArray<string> => {
+  if (node.type === "image") {
+    return [node.url];
+  }
+  if (node.type === "html") {
+    return Array.from(node.value.matchAll(IMG), ({ 1: double, 2: single }) => double ?? single ?? "");
+  }
+  return node.type !== "blockquote" && "children" in node ? node.children.flatMap(picturesOf) : [];
+};
+
+/** The addresses of pictures that a text shows itself, and not in what it quotes or has as code. */
+export const picturesIn = (text: string): ReadonlyArray<string> => picturesOf(parser.parse(text)).map(decoded);
 
 /** Those of these paths that a text shows or leads to. */
 export function pathsIn(text: string, paths: ReadonlyArray<string>): ReadonlySet<string> {

@@ -107,6 +107,23 @@ it.effect("tells the agent what the page lacks, and why one cannot be shown", ()
   }),
 );
 
+it.effect("names variables that neither Loft nor the page has, as what takes them has no color", () =>
+  Effect.gen(function* () {
+    const { write, show } = yield* makeHere();
+    write(
+      "look.css",
+      "p { color: var(--muted) } b { color: var(--accent, red) } i { border: 1px solid var(--border) }",
+    );
+    write(
+      "a.html",
+      `<link rel="stylesheet" href="look.css"><style>:root { --sea: teal } h1 { color: var( --sea ); background: var(--panel) }</style>
+      <h1 style="--high: 3px; margin: var(--high)">one</h1><script>root.style.setProperty("--tide", 1); draw("var(--tide)", "var(--step-" + 1 + ")")</script>`,
+    );
+    const { text } = yield* show();
+    expect(text).toMatch(/^Shown as version 1\. Not defined: --panel, --muted\. Loft has --background, .*--radius\.$/);
+  }),
+);
+
 it.effect("shows a change of the file, and of what is beside it, without a word of the agent", () =>
   Effect.gen(function* () {
     const { write, show, looking } = yield* makeHere();

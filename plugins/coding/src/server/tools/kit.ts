@@ -154,9 +154,20 @@ export const makeKit = Effect.fn("makeKit")(function* () {
     return account === undefined ? text : yield* people.written(text, { service: account.kind, key: accountId });
   });
 
+  /** The link of the thread to this one. */
+  const linkOf = Effect.fnUntraced(function* (ref: ItemRef) {
+    const { threadId } = yield* Caller;
+    const all = yield* accounts.list;
+    const keyOf = (one: ItemRef) => itemKey(all.find(({ id }) => id === one.accountId)?.address, one);
+
+    // Another account may stand in for that of the link, and the repository be written in other letters.
+    return (yield* links.ofThread(threadId)).find((one) => keyOf(one.ref) === keyOf(ref));
+  });
+
   return {
     accounts,
     links,
+    linkOf,
     using,
     reading,
     meet,
@@ -274,13 +285,8 @@ export const makeKit = Effect.fn("makeKit")(function* () {
       };
     }),
     stopWatching: Effect.fnUntraced(function* (kind: ItemRef["kind"], name: string | undefined) {
-      const { threadId } = yield* Caller;
       // One that is linked is meant with the account of the link.
-      const ref = yield* meant.item(name, kind, undefined);
-      const all = yield* accounts.list;
-      const keyOf = (one: ItemRef) => itemKey(all.find(({ id }) => id === one.accountId)?.address, one);
-      // Another account may stand in for that of the link, and the repository be written in other letters.
-      const link = (yield* links.ofThread(threadId)).find((one) => keyOf(one.ref) === keyOf(ref));
+      const link = yield* linkOf(yield* meant.item(name, kind, undefined));
       if (link === undefined || !link.isWatched) {
         return "It was not watched";
       }

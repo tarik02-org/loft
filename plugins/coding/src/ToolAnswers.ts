@@ -47,6 +47,7 @@ const Reviewers = Schema.Array(Schema.String).annotate({ description: "Who are a
 export const PullRead = Schema.Struct({
   pull,
   url: Schema.String,
+  said: Schema.optionalKey(Schema.String),
   title: Schema.String,
   state: PullItem.fields.state,
   by: By,
@@ -153,7 +154,13 @@ export const IssueUpdated = Schema.Struct({
 const refused = Schema.optionalKey(
   Schema.Array(Schema.String).annotate({ description: "What was not done, while the rest is" }),
 );
-export const PullOpened = Schema.Struct({ pull, url: Schema.String, stack: Schema.optionalKey(StackPlace), refused });
+export const PullOpened = Schema.Struct({
+  pull,
+  url: Schema.String,
+  said: Schema.optionalKey(Schema.String),
+  stack: Schema.optionalKey(StackPlace),
+  refused,
+});
 export const IssueCreated = Schema.Struct({ issue, url: Schema.String, refused });
 export const Commented = Schema.Struct({ url: Schema.NullOr(Schema.String), refused });
 export const Moved = Schema.Struct({ status: Schema.String });

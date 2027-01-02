@@ -175,7 +175,7 @@ export const repoTools = Tools.addMade(
         Effect.catchTag("ForgeProblem", () => Effect.succeed([])),
       ),
       instructions:
-        "To clone, fetch or pull, or push, use `repos__clone`, `repos__pull` and `repos__push`, and commit with `git` as always. The other `repos__` tools make or fork a repository, make a release, or run a workflow (on GitLab a pipeline), cancel a run, and get what it has left. Loft is signed in for all of them: do not ask for a token or a login for Git, and do not look for `gh` or `glab`.",
+        "To clone, fetch or pull, or push, use `repos__clone`, `repos__pull` and `repos__push`, not raw `git`, and commit with `git` as always. Loft is signed in for them: do not ask for a token or a login, and do not look for `gh` or `glab`.",
       tools: [
         ...gitTools,
         tool({

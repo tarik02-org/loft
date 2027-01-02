@@ -1,5 +1,6 @@
 import { IMAGE_BEGIN, imageTypeOf } from "@loft/domain/Attachment";
 import type { CallId } from "@loft/domain/CallId";
+import { ATTACHMENTS, HOME, WORKSPACE } from "@loft/domain/WorkspaceFile";
 import { Caller } from "@loft/plugin/server/Caller";
 import type { Shown } from "@loft/plugin/server/PluginTool";
 import { ProjectFiles } from "@loft/plugin/server/ProjectFiles";
@@ -21,7 +22,7 @@ import { nameFor } from "../putting.ts";
 import { Forges } from "../Forges.ts";
 import { Repositories } from "../Repositories.ts";
 import { refused } from "../usable.ts";
-import { pathsIn, withAddresses } from "./shownFiles.ts";
+import { pathsIn, picturesIn, withAddresses } from "./shownFiles.ts";
 
 const MOST = 10;
 
@@ -35,8 +36,7 @@ export const Files = {
 };
 type Files = typeof Files.files.Type;
 /** What agents are told of it once for all tools of a set. */
-export const SHOWING =
-  "To show a picture from an environment or `workspace` in a text that you write there, name it in `files`, and put `![what it is](path)` with the same path where it is to be.";
+export const SHOWING = "`files` are pictures from here that your text shows by `![what it is](path)`.";
 
 /** Where a text goes. It has no number before it is there. */
 export type Goal = RepositoryRef & Partial<Pick<ItemRef, "number">>;
@@ -80,6 +80,29 @@ export const makePicturing = Effect.fn("makePicturing")(function* () {
       threadId,
     );
   });
+
+  /** Refuses a text that shows a file of the project which does not go along, as only a broken picture would be there. */
+  const needAll = Effect.fnUntraced(function* ({ files = [], texts }: Wanted, callId: CallId) {
+    const { projectId } = yield* Caller;
+    const left = new Set(texts.flatMap((text) => picturesIn(text ?? "")).filter((path) => /^(?:~?\/)/.test(path)));
+    for (const { path } of files) {
+      left.delete(path);
+    }
+
+    for (const path of left) {
+      const isKept = PosixPath.isWithin(path, HOME) || PosixPath.isWithin(path, ATTACHMENTS);
+      const file = { at: isKept ? WORKSPACE : undefined, path };
+      const found = yield* project.named(file, callId).pipe(
+        Effect.flatMap((address) => project.stat(projectId, address)),
+        Effect.orElseSucceed(() => undefined),
+      );
+      if (found !== undefined) {
+        return yield* refused(
+          `${path} is a file here, which nobody sees there. Name it in \`files\` with the same path, and it goes along.`,
+        );
+      }
+    }
+  }, Effect.scoped);
 
   /** What can be found wrong before anything goes out, so that nothing is left there that no text shows. */
   const lookAt = Effect.fnUntraced(function* (goal: Goal, { files = [], texts }: Wanted, callId: CallId) {
@@ -140,6 +163,7 @@ export const makePicturing = Effect.fn("makePicturing")(function* () {
       callId: CallId,
     ): Effect.fn.Return<Shown, ForgeProblem, Caller> {
       const { files = [] } = wanted;
+      yield* needAll(wanted, callId);
       if (files.length === 0) {
         return {};
       }
@@ -174,10 +198,11 @@ export const makePicturing = Effect.fn("makePicturing")(function* () {
         : Effect.map(uploadsOf(at), ({ uploads }) => uploads?.areOfItem === true),
     /** The same checks as before a person is asked, for what is written in two steps. */
     check: (goal: Goal, wanted: Wanted, callId: CallId) =>
-      Effect.asVoid(lookAt(goal, wanted, callId)).pipe(Effect.scoped),
+      needAll(wanted, callId).pipe(Effect.andThen(lookAt(goal, wanted, callId)), Effect.asVoid, Effect.scoped),
     /** Puts them there, and answers with what makes of each text the one that shows them. */
     put: Effect.fn("Picturing.put")(function* (goal: Goal, wanted: Wanted, callId: CallId) {
       const { files = [] } = wanted;
+      yield* needAll(wanted, callId);
       if (files.length === 0) {
         return (text: string) => text;
       }
