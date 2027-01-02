@@ -1,7 +1,7 @@
 import type { CallId } from "@loft/domain/CallId";
 import { addressOf, OtherService, pageAt } from "@loft/domain/Connection";
 import type { Service, SignInMethod } from "@loft/domain/Connection";
-import { credentialRefOf, plainRef, refInProject } from "@loft/domain/Credential";
+import { credentialRefOf, OWN_STORE, plainRef, refInProject } from "@loft/domain/Credential";
 import type { CredentialRef } from "@loft/domain/Credential";
 import { isHidden } from "@loft/domain/OwnTool";
 import type * as Thread from "@loft/domain/Thread";
@@ -39,6 +39,8 @@ import {
 } from "./addedCredential.ts";
 import type { KeptFor } from "./addedCredential.ts";
 import { usesOf } from "./credentialWords.ts";
+import { makePutting } from "./puttingCredential.ts";
+import { sitesFrom, sitesSaid } from "./sitesGiven.ts";
 
 const WAYS: Readonly<Record<SignInMethod["_tag"], string>> = {
   OAuth: "an app",
@@ -77,6 +79,7 @@ const addressFor = (service: Service, method: SignInMethod, given: string | unde
 export const makeConnectingTools = Effect.fnUntraced(function* (
   { id: threadId, projectId }: Pick<Thread.Thread, "id" | "projectId">,
   offered: Effect.Effect<ReadonlyArray<OfferedCredential>>,
+  find: (name: string) => Effect.Effect<OfferedCredential, Tool.ToolFailure>,
 ) {
   const access = yield* Access;
   const catalog = yield* Catalog;
@@ -88,6 +91,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
   const threads = yield* Threads;
   const { home } = yield* Site;
   const meant = yield* makeProjectMeant(projectId);
+  const put = yield* makePutting({ id: threadId, projectId }, find);
 
   const newIdOf = (callId: CallId) => Effect.provideService(newIdFor(threadId, callId), Digest.Digest, digest);
 
@@ -238,7 +242,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
       name: "save_credential",
       rareFor: "sign-ins and secrets",
       description:
-        "Keep a token, a login, or an app that you made at a service for `sign_in`. Do it in `codemode`: take the secret from the tool that shows it and pass it on, without returning or printing it, so it stays out of this conversation. It is hidden in the script from then on.",
+        "Keep a token, a login, or an app that you made at a service for `sign_in`. Do it in `codemode`: take the secret from the tool that shows it and pass it on, without returning or printing it, so it stays out of this conversation. It is hidden in the script from then on. With `from` it copies a credential to another place, such as from Loft to Bitwarden, and nobody sees the value. With `replaces` it gives a login that is there another password.",
       input: Schema.Struct({
         service: Schema.optionalKey(
           Schema.NonEmptyString.annotate({ description: "Of `list_services`; without it, any other secret" }),
@@ -249,24 +253,61 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
         callback: Schema.optionalKey(
           Schema.NonEmptyString.annotate({ description: "Of an app that does not come back to Loft itself" }),
         ),
-        username: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "Of a login" })),
+        username: Schema.optionalKey(
+          Schema.NonEmptyString.annotate({ description: "Of a login. With it, a token that is copied becomes one" }),
+        ),
+        sites: Schema.optionalKey(
+          Schema.Array(Schema.NonEmptyString).annotate({
+            description: "Of a login, where it may be filled in: `example.com`, or `*.example.com` for all below it",
+          }),
+        ),
         secret: Schema.optionalKey(
           Schema.RedactedFromValue(Schema.NonEmptyString).annotate({
             description: "The client secret, the token or the password",
           }),
         ),
+        from: Schema.optionalKey(
+          Schema.NonEmptyString.annotate({
+            description:
+              "In place of `secret`: the token or login to copy, by its name in `list_credentials`. It stays where it is. Keys and accounts of services cannot be copied",
+          }),
+        ),
+        replaces: Schema.optionalKey(
+          Schema.NonEmptyString.annotate({
+            description:
+              "The login that gets this as its password, by its name, such as `bitwarden/figma`. Its user name, sites, codes and passkey stay, and the password from before is kept there for a while. Takes `secret` or `from`, and nothing else",
+          }),
+        ),
         name: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "Such as `figma-token`" })),
-        description: Schema.optionalKey(Schema.String.annotate({ description: "What it is for" })),
+        description: Schema.optionalKey(
+          Schema.String.annotate({ description: "What it is for. In a vault, the title of its entry" }),
+        ),
+        kept_in: Schema.optionalKey(
+          Schema.NonEmptyString.annotate({
+            description: "`loft`, as without it, or a vault that Loft may write to, such as `bitwarden`",
+          }),
+        ),
         kept_for: keptFor,
       }),
       resumable: true,
       run: Effect.fnUntraced(function* (input, call) {
         const { callId } = call;
         const { kept_for: whose } = input;
-        if (whose !== undefined && (input.service !== undefined || input.client_id !== undefined)) {
+        const isOfService = input.service !== undefined || input.client_id !== undefined;
+        if (whose !== undefined && isOfService) {
           return yield* Tool.failed(
             `Only a token or a login without a \`service\` can be kept for this ${whose} alone.`,
           );
+        }
+        const isPut =
+          input.from !== undefined ||
+          input.replaces !== undefined ||
+          (input.kept_in !== undefined && input.kept_in !== OWN_STORE);
+        if (isPut && isOfService) {
+          return yield* Tool.failed("What is of a `service` stays in Loft, which signs in with it.");
+        }
+        if (input.from !== undefined && input.secret !== undefined) {
+          return yield* Tool.failed("Give either `secret` or `from`.");
         }
         /** What a call that goes on after a restart has of its secret is only stars. */
         const secret = Effect.suspend(() =>
@@ -275,6 +316,19 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
             : Effect.succeed(input.secret),
         );
         const needed = Effect.filterOrFail(secret, Predicate.isNotUndefined, () => Tool.failed("`secret` is missing."));
+
+        if (isPut) {
+          const {
+            service: _service,
+            address: _address,
+            other: _other,
+            client_id: _app,
+            callback: _callback,
+            secret: _secret,
+            ...given
+          } = input;
+          return yield* put(given, call, yield* newIdOf(callId), needed);
+        }
 
         if (input.client_id !== undefined) {
           const { client_id: clientId, callback, name: called = null } = input;
@@ -345,6 +399,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
           return yield* Tool.failed("Give it a `name`, or say of which `service` it is.");
         }
         const called = yield* nameFrom(input.name);
+        const sites = yield* sitesFrom(input, username);
         const ref = whose === "project" ? refInProject(called, (yield* meant()).id) : credentialRefOf(called);
         return yield* keptOnceAgreed(
           call,
@@ -353,7 +408,13 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
               Effect.as(
                 Effect.catchTag(
                   credentials.create(
-                    { ref, description, zones: NO_ZONE, madeAs: newId },
+                    {
+                      ref,
+                      description,
+                      zones: NO_ZONE,
+                      madeAs: newId,
+                      login: sites === undefined ? undefined : { sites },
+                    },
                     username === undefined ? { _tag: "Secret", value } : { _tag: "Login", username, password: value },
                   ),
                   ["NotFound", "Rejected"],
@@ -362,7 +423,7 @@ export const makeConnectingTools = Effect.fnUntraced(function* (
                 ref,
               ),
             ),
-          { "What for": description, "User name": username ?? null },
+          { "What for": description, "User name": username ?? null, Sites: sitesSaid(sites ?? [], []) },
           whose,
         );
       }),

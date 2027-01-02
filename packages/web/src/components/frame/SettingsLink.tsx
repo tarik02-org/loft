@@ -1,4 +1,5 @@
 import { useShownZoneId } from "@loft/client/finding/shownZone";
+import type { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
 import type { SettingsTarget } from "@loft/domain/settingsLinks";
 import type { SettingsPageId, SettingsPageName } from "@loft/domain/SettingsPlace";
@@ -67,6 +68,10 @@ export const toProjectSettings = (projectSettings: ProjectId, projectPage?: Sect
 
 export const projectWork = (projectId: ProjectId, row?: string) =>
   ({ to: "/projects/$projectId", params: { projectId }, search: toProjectSettings(projectId, "events", row) }) as const;
+
+/** To something on the page that a plugin has in the app. */
+export const toRow = (plugin: PluginId, row: string) =>
+  ({ to: "/pages/$plugin", params: { plugin }, search: { ...toSettings(undefined), row } }) as const;
 
 export function useOpenProjectSettings() {
   const navigate = useNavigate();

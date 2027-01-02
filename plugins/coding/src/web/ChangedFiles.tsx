@@ -9,7 +9,8 @@ import type { ComponentProps } from "react";
 
 import type { PullFile } from "../contract/Forge.ts";
 import { Unread } from "./listParts.tsx";
-import { useCoding, useReadWhole } from "../client/coding.ts";
+import { picturesOnHost } from "../client/changedPictures.ts";
+import { useCoding, useForgeOf, useReadWhole } from "../client/coding.ts";
 import { FILE_TAB } from "../client/tabs.ts";
 import { fileAt, loadedOf } from "./pullFiles.ts";
 import type { FilesAt } from "./pullFiles.ts";
@@ -34,12 +35,13 @@ const NO_FILES: ReadonlyArray<PullFile> = [];
 export function ChangedFiles({ read, error, of, at, isCut = false, ...pane }: ChangedFilesProps) {
   const isAway = useIsAway();
   const files = useMemo(
-    () => read?.map(({ patch: _patch, blob: _blob, commit: _commit, ...file }): ChangedFile => file),
+    () => read?.map(({ patch: _patch, blob: _blob, commit: _commit, before: _before, ...file }): ChangedFile => file),
     [read],
   );
   const loaded = useMemo(() => loadedOf(read ?? NO_FILES, at.commit), [read, at.commit]);
   const readWhole = useReadWhole();
   const open = useOpenFile();
+  const { account, forge } = useForgeOf(at);
   const fileOf = (path: string) => read?.find((file) => file.path === path);
   if (read === undefined && isAway) {
     return <Unread error={error} what="These changes" />;
@@ -53,6 +55,12 @@ export function ChangedFiles({ read, error, of, at, isCut = false, ...pane }: Ch
       nothing="No files are changed."
       isCut={isCut}
       readWhole={(path) => readWhole(fileAt(at, path, fileOf(path)))}
+      pictures={(path) => {
+        const file = fileOf(path);
+        return file === undefined || account === undefined || forge === undefined
+          ? undefined
+          : picturesOnHost({ ref: at, account, forge, commit: at.commit }, file);
+      }}
       opensDeleted
       onOpen={(path, line) => {
         const file = fileOf(path);

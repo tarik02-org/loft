@@ -2,7 +2,6 @@ import { rows, uuid } from "@loft/database/Store";
 import { ServiceId } from "@loft/domain/Connection";
 import { credentialRefOf } from "@loft/domain/Credential";
 import { ProjectId } from "@loft/domain/Project";
-import { compat } from "@loft/utils/Compat";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -155,18 +154,8 @@ const resealLegacy = Effect.gen(function* () {
   }
 });
 
-export const resealLegacyUpgrades = compat(
-  {
-    since: "0.1.0-nightly.20261231",
-    kind: "upgrade",
-    description:
-      "Bind workspace_keys to projects and convert flat OAuth credentials from all 20261231 nightlies through 3109037a",
-    removeWhen:
-      "All supported databases and backups have been converted or have a separate converter, and no old writer can return",
-  },
-  [
-    { name: "reseal-legacy-v2", kind: "upgrade", run: resealLegacy },
-    // On rollback, a615ff52 must not run its old converter over fields it would discard.
-    { name: "reseal-legacy", kind: "upgrade", run: Effect.void },
-  ],
-);
+/**
+ * Binds workspace keys to their projects, and brings OAuth credentials to the shape with `renewal`. Databases that the
+ * first `reseal-legacy` has marked may still have some of the old shape.
+ */
+export const resealLegacyUpgrade = { name: "reseal-legacy-v2", kind: "upgrade", run: resealLegacy } as const;

@@ -1,4 +1,3 @@
-import { compat } from "@loft/utils/Compat";
 import * as Schema from "effect/Schema";
 
 import { AttachmentId } from "./Attachment.ts";
@@ -14,16 +13,8 @@ const MAX_ID = 200;
  * agents get it as data.
  */
 export const Capture = Schema.Struct({
-  /** By which the text of its message speaks of it. Older ones have none. */
-  id: compat(
-    {
-      since: "2026-12-31",
-      kind: "schema",
-      description: "Captures in saved messages can lack IDs; the timeline and draft editor supply local keys",
-      removeWhen: "All senders supply IDs and all retained message versions have them",
-    },
-    Schema.optionalKey(Schema.String),
-  ),
+  /** By which the text of its message speaks of it. */
+  id: Schema.String,
   title: Schema.NonEmptyString,
   /** What it was taken from and can be looked at again, as a message has it: `[@Shop](loft:…)`. */
   source: Schema.NullOr(Schema.String),
@@ -38,7 +29,7 @@ export type Capture = typeof Capture.Type;
 /** One as it is sent. Kept ones may be longer, as hidden characters are written out in them. */
 export const NewCapture = Capture.check(
   Schema.makeFilter(
-    ({ id = "", title, source, url, text }) =>
+    ({ id, title, source, url, text }) =>
       (id.length <= MAX_ID &&
         title.length <= MAX_CAPTURE_TITLE &&
         text.length <= MAX_CAPTURE_TEXT &&

@@ -242,6 +242,7 @@ export const known = [
       tool: "change_environment",
       blocked: [],
       count: 2,
+      reports: ["8e1f7c52-93a4-4d0e-8a57-1f6b2c9d3e40", "c4a95d18-6b2f-4e73-9d81-7a3e5f0b2c64"],
     },
   ]),
   kept(["automation", "automations", "list"], Schema.Array(Automation), [

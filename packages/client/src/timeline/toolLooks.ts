@@ -133,6 +133,13 @@ const SIGNING_IN: Words = {
   stopped: "Stopped signing in to a service",
 };
 
+const NEW_PASSWORD = words(
+  "Replacing the password of",
+  "Replaced the password of",
+  "Didn't replace the password of",
+  "replacing the password of",
+);
+
 const FOLDER_VERBS: Readonly<Record<ReadArguments["folder"]["do"], Words>> = {
   add: words("Adding the folder", "Added the folder", "Didn't add the folder", "adding the folder"),
   main: words("Choosing the default folder", "Works mainly in", "Didn't choose", "choosing"),
@@ -351,13 +358,20 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
         : `how to sign in to ${lineOf("service")(call)}`,
     ),
   ),
-  save_credential: other(
-    did(words("Adding", "Added", "Didn't add", "adding"), (call) => {
+  save_credential: other((labelled) => {
+    const { call } = labelled;
+    if (textIn(call, "replaces") !== undefined) {
+      return did(NEW_PASSWORD, the("replaces"))(labelled);
+    }
+    if (textIn(call, "from") !== undefined) {
+      return did(words("Copying", "Copied", "Didn't copy", "copying"), the("from"))(labelled);
+    }
+    return did(words("Adding", "Added", "Didn't add", "adding"), () => {
       const [service, name] = [lineOf("service")(call), lineOf("name")(call)];
       const what = textIn(call, "client_id") === undefined ? "a credential" : "an OAuth app";
       return name === undefined ? `${what}${service === undefined ? "" : ` of ${service}`}` : `${what}: ${name}`;
-    }),
-  ),
+    })(labelled);
+  }),
   sign_in: other((labelled) =>
     textIn(labelled.call, "came_to") === undefined
       ? did(

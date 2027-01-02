@@ -25,7 +25,7 @@ import { linked } from "./linked.ts";
 import { mentions } from "./mentions.ts";
 import { outcomes } from "./outcomes.ts";
 import { migrations, topics } from "./migrations.ts";
-import { requests } from "./pictures.ts";
+import { requests } from "./requests.ts";
 import { searching } from "./searching.ts";
 import { spokenProjection } from "./spokenProjection.ts";
 import { tools } from "./tools.ts";

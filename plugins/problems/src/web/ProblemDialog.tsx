@@ -16,6 +16,7 @@ import type { Problem, ProblemId, ProblemState, Report, ReportId } from "../Prob
 import { useAnswer, useDeleteReport, useProblem } from "../client/problems.ts";
 import { Comments } from "./Comments.tsx";
 import { ProblemDetails } from "./ProblemDetails.tsx";
+import { Said } from "./Said.tsx";
 import { SEVERITIES, STATES } from "./words.ts";
 
 interface ProblemDialogProps {
@@ -179,12 +180,6 @@ function ReportCard({ report, onLeave, onDelete }: ReportCardProps) {
   const goTo = useGoTo();
   const start = useStart();
   const { name, tone } = SEVERITIES[severity];
-  const parts: ReadonlyArray<readonly [name: string, text: string | null]> = [
-    ["Wanted", wanted],
-    ["Happened", happened],
-    ["Instead", instead],
-    ["Would help", wouldHelp],
-  ];
   return (
     <article className="grid min-w-0 gap-2 rounded-lg border border-border/60 px-3 py-2.5">
       <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -208,17 +203,14 @@ function ReportCard({ report, onLeave, onDelete }: ReportCardProps) {
         )}
         <Timestamp at={at} />
       </header>
-      <dl className="grid gap-1.5">
-        {parts.map(
-          ([label, said]) =>
-            said !== null && (
-              <div key={label} className="grid gap-x-3 sm:grid-cols-[4.5rem_1fr]">
-                <dt className="text-xs leading-5 text-muted-foreground">{label}</dt>
-                <dd className="min-w-0 wrap-anywhere whitespace-pre-wrap">{said}</dd>
-              </div>
-            ),
-        )}
-      </dl>
+      <Said
+        parts={[
+          ["Wanted", wanted],
+          ["Happened", happened],
+          ["Instead", instead],
+          ["Would help", wouldHelp],
+        ]}
+      />
       <footer className="flex min-w-0 items-center justify-between gap-2">
         <p className="min-w-0 text-xs wrap-anywhere text-faint-foreground">{factsOf(report)}</p>
         {onDelete !== undefined && (

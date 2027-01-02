@@ -2,8 +2,9 @@ import { BranchId, ThreadId } from "./Thread.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { Author, Step } from "./Citation.ts";
+import { Step } from "./Citation.ts";
 import { ItemPlace } from "./Search.ts";
+import { Speaker } from "./Speaker.ts";
 
 /**
  * Some of a text in a thread. Items never change and a position names one of them, so it is the same for good,
@@ -28,7 +29,7 @@ export const Reference = Schema.Struct({
   ...Fragment.fields,
   /** As they are shown, so without the signs of Markdown. */
   words: Schema.String,
-  who: Author,
+  who: Speaker,
   /** When they were said, in milliseconds since the epoch. */
   at: Schema.Finite,
   /** Of words that a message there quotes: as a `Citation` has it. */

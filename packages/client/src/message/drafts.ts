@@ -13,10 +13,10 @@ import * as Schema from "effect/Schema";
 
 import { ModelChoice } from "#/models/modelChoice.ts";
 
-const { id: _id, attachmentIds: _attachmentIds, ...captured } = Capture.fields;
+const { attachmentIds: _attachmentIds, ...captured } = Capture.fields;
 
 /** What was captured for the message. The server has its files already, as those of the message itself. */
-export const DraftCapture = Schema.Struct({ id: Schema.String, ...captured, files: Schema.Array(Attachment) });
+export const DraftCapture = Schema.Struct({ ...captured, files: Schema.Array(Attachment) });
 export type DraftCapture = typeof DraftCapture.Type;
 
 /** Words from a thread that the message cites, below what is written. */

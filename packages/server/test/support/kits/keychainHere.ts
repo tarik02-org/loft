@@ -25,7 +25,10 @@ export const makeKeychainHere = Effect.gen(function* () {
         Layer.mergeAll(
           SiteHere,
           Layer.mock(Attachments, { claim: () => Effect.succeed([]) }),
-          Layer.mock(Catalog, { environments: Effect.succeed([]) }),
+          Layer.mock(Catalog, {
+            environments: Effect.succeed([]),
+            zones: Effect.sync(() => [...access.zones].map((id) => ({ id, name: id, isUsual: false, settings: {} }))),
+          }),
         ),
       ),
       Layer.provideMerge(Layer.succeedContext(access.context)),

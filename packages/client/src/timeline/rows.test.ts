@@ -2,17 +2,19 @@ import { AttachmentId } from "@loft/domain/Attachment";
 import { CallId } from "@loft/domain/CallId";
 import { ModelId } from "@loft/domain/Model";
 import { ProjectId } from "@loft/domain/Project";
+import { PluginId } from "@loft/domain/Plugin";
 import { withoutNothing } from "@loft/domain/quietEnd";
 import { RequestId } from "@loft/domain/Request";
 import type { Request } from "@loft/domain/Request";
 import * as Thread from "@loft/domain/Thread";
 import { USUAL_LOOK } from "@loft/domain/ThreadView";
-import { expect, it } from "vite-plus/test";
+import { expect, it, onTestFinished } from "vite-plus/test";
 
 import { lookWith } from "#/testing/looks.ts";
 import { bash, itemAt, resultAt, says, turnOf, userAt } from "#/testing/turns.ts";
 import { arranged, foldsIn } from "#/timeline/folds.ts";
 import { makeTimeline, timelineRows } from "#/timeline/makeTimeline.ts";
+import { showCallsOf } from "#/timeline/pluginCalls.ts";
 import type { Row, TimelineInput } from "#/timeline/row.ts";
 import { withoutAdjacentOutcomes } from "#/timeline/rows.ts";
 
@@ -93,6 +95,18 @@ const inputOf = (turns: ReadonlyArray<Thread.Turn>, options: Options = {}): Time
   expanded: new Set(),
   ...options,
 });
+
+const notes = (callId: string, title: string): Thread.ToolCall => ({
+  callId: CallId.make(callId),
+  name: "notes_add",
+  arguments: { title },
+});
+
+/** The steps that are in sight, and together those that one line stands for. */
+const standing = (turn: Thread.Turn, options: Options = {}) =>
+  timelineRows(inputOf([turn], options)).flatMap((row) =>
+    row.kind === "work" ? [row.id] : row.kind === "work-toggle" ? [row.holds.join(" ")] : [],
+  );
 
 const drawnRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> =>
   arranged(foldsIn(rows)).flatMap((part) => (part.kind === "row" ? [part.row] : []));
@@ -438,4 +452,41 @@ it("keeps delivered instructions notes pinned outside turn folds", () => {
     text: "No custom instructions any more.",
     expanded: false,
   });
+});
+
+it("has a call stand by itself whose plugin says so, once it is done, whatever is folded around it", () => {
+  showCallsOf([
+    {
+      plugin: PluginId.make("notes"),
+      thing: {
+        icon: "book",
+        kind: "knowledge",
+        together: () => "Used its notes",
+        byItself: { notes_add: ({ arguments: { title } }) => title === "Ebb" },
+        labels: { notes_add: () => "Wrote it down" },
+      },
+    },
+  ]);
+  onTestFinished(() => showCallsOf([]));
+
+  const worked = [
+    userAt(1, "when is low water?"),
+    itemAt(
+      2,
+      says("", [bash("r1", "ls"), notes("n1", "Ebb"), notes("n2", "Tide"), bash("r2", "ls"), bash("r3", "ls")]),
+    ),
+    resultAt(3, "r1"),
+  ];
+  const results = [resultAt(4, "n1"), resultAt(5, "n2"), resultAt(6, "r2"), resultAt(7, "r3")];
+  const done = turnOf([...worked, ...results, itemAt(8, says("At six"))]);
+
+  expect(standing(done)).toEqual(["n1"]);
+  expect(standing(done, { expanded: new Set(["fold:1:end"]) })).toEqual(["r1", "n1", "n2 r2 r3"]);
+  // Also for somebody who has turned off all that is of its kind.
+  expect(standing(done, { look: lookWith({ "only.knowledge": "folded" }) })).toEqual(["n1"]);
+
+  const running = turnOf([...worked, ...results.slice(0, 3)], { state: "running", endedAt: null });
+  expect(standing(running, { running: true })).toEqual(["r1", "n1"]);
+  const before = turnOf(worked, { state: "running", endedAt: null });
+  expect(standing(before, { running: true })).not.toContain("n1");
 });

@@ -12,6 +12,10 @@ export type RepositoryId = FolderId;
 export const Since = Schema.Literals(["commit", "branch"]);
 export type Since = typeof Since.Type;
 
+/** Why a file is folded until somebody opens it: a program made it, others did, or `.gitattributes` wants no diff of it. */
+export const Folds = Schema.Literals(["generated", "vendored", "noDiff"]);
+export type Folds = typeof Folds.Type;
+
 export const ChangedFile = Schema.Struct({
   path: Schema.String,
   /** What it was called. */
@@ -20,6 +24,7 @@ export const ChangedFile = Schema.Struct({
   /** Lines; none for what is not text, is very large, or was not counted. */
   added: Schema.NullOr(Schema.Int),
   removed: Schema.NullOr(Schema.Int),
+  folds: Schema.optionalKey(Folds),
 });
 export type ChangedFile = typeof ChangedFile.Type;
 
