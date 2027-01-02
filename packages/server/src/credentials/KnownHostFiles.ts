@@ -16,4 +16,4 @@ export class KnownHostFiles extends Context.Service<
     /** One that `git` may add hosts to until the scope closes, if need be in this folder. */
     readonly forGit: (folder: string) => Effect.Effect<string, never, Scope.Scope>;
   }
->()("@loft/server/environments/KnownHostFiles") {}
+>()("@loft/server/credentials/KnownHostFiles") {}

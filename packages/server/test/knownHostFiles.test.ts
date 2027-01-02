@@ -9,11 +9,12 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { ChangesLive } from "../src/changes/ChangesLive.ts";
-import { KnownHostFiles } from "../src/environments/KnownHostFiles.ts";
-import { KnownHostFilesLive } from "../src/environments/KnownHostFilesLive.ts";
+import { KnownHostFiles } from "../src/credentials/KnownHostFiles.ts";
+import { KnownHostFilesLive } from "../src/credentials/KnownHostFilesLive.ts";
 import { DataDirectory } from "../src/site/DataDirectory.ts";
 import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 
@@ -22,6 +23,8 @@ import { MigratedDatabase } from "./support/loft/migratedDatabase.ts";
 const [ONE, OTHER] = ["AAAAone", "AAAAother"];
 const lineOf = (host: string, key = ONE) => `${host} ssh-ed25519 ${key}`;
 const nameOf = () => `loft-${crypto.randomUUID()}`;
+
+class NotTrusted extends Schema.TaggedError<NotTrusted>()("NotTrusted", { isChanged: Schema.Boolean }) {}
 
 /** A server, which had these lines in its files before it was one of several. */
 const server = Effect.fnUntraced(function* (before: { readonly environments?: string; readonly git?: string } = {}) {
@@ -48,7 +51,7 @@ const server = Effect.fnUntraced(function* (before: { readonly environments?: st
         Effect.tryPromise({
           try: () =>
             acceptHostKey({ host, hostKeyAlias: host, knownHostsFile: `${path}/known_hosts` }, [lineOf(host, key)]),
-          catch: (error) => error,
+          catch: (cause) => new NotTrusted({ isChanged: cause instanceof HostKeyChangedError }),
         }),
       ),
     /** As `git` does it: a host that it does not know is believed, and written down. */
@@ -73,7 +76,7 @@ layer(Layer.mergeAll(MigratedDatabase, NodeServices.layer, NodeCrypto.layer), { 
       const host = nameOf();
       yield* first.trust(host);
       expect(yield* second.known).toContain(lineOf(host));
-      expect(yield* Effect.flip(second.trust(host, OTHER))).toBeInstanceOf(HostKeyChangedError);
+      expect(yield* Effect.flip(second.trust(host, OTHER))).toMatchObject({ isChanged: true });
       expect(yield* first.known).not.toContain(OTHER);
       // For a connection that begins again by itself.
       const next = nameOf();

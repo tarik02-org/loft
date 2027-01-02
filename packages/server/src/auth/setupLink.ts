@@ -28,7 +28,7 @@ const linkFile = Effect.map(DataDirectory, ({ path }) => `${path}/setup-link`);
 
 /** Makes a link, which replaces the one before. */
 export const issueSetupLink = Effect.fn("issueSetupLink")(function* (
-  /** Without it, the link works until the server starts again. */
+  /** Without it, the link works until there is a password, or the server starts again. */
   lasts?: Duration.Duration,
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -45,7 +45,7 @@ export const dropSetupLink = Effect.fn("dropSetupLink")(function* () {
 });
 
 /** Whether the secret is of the link there is, which is gone from then on. */
-export const redeemSetupLink = Effect.fn("redeemSetupLink")(function* (secret: string) {
+export const redeemSetupLink = Effect.fn("redeemSetupLink")(function* (secret: string, hasPassword: boolean) {
   const fs = yield* FileSystem.FileSystem;
   const text = yield* fs.readFileString(yield* linkFile).pipe(Effect.option);
   const stored = Option.flatMap(text, decodeStored);
@@ -53,6 +53,10 @@ export const redeemSetupLink = Effect.fn("redeemSetupLink")(function* (secret: s
     return false;
   }
   const { hash, expiresAt } = stored.value;
+  // Several servers have started without a password, each with a link, and one of these was used.
+  if (expiresAt === null && hasPassword) {
+    return false;
+  }
   const utf8 = new TextEncoder();
   const same = Mac.timingSafeEqual(utf8.encode(yield* hashSecret(secret)), utf8.encode(hash));
   if (!same || (expiresAt !== null && expiresAt <= (yield* Clock.currentTimeMillis))) {

@@ -10,7 +10,7 @@ import { CredentialPlaces } from "../credentials/CredentialPlaces.ts";
 import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { agentIn, ONLY_SIGNING_IN, serveAgent } from "../credentials/SshAgent.ts";
 import type { CredentialValue } from "../credentials/value.ts";
-import { KnownHostFiles } from "../environments/KnownHostFiles.ts";
+import { KnownHostFiles } from "../credentials/KnownHostFiles.ts";
 import { CredentialUnfit, RepositoryFailed } from "./error.ts";
 import { failedFor } from "./gitFailures.ts";
 import type { Remote } from "./GitRemotes.ts";

@@ -23,7 +23,7 @@ import { generateKey } from "../src/credentials/sshKeys.ts";
 import type { CredentialValue } from "../src/credentials/value.ts";
 import { GitRemotes } from "../src/git/GitRemotes.ts";
 import type { CommitTree, Remote } from "../src/git/GitRemotes.ts";
-import { KnownHostFilesAlone } from "../src/environments/KnownHostFilesLive.ts";
+import { KnownHostFilesAlone } from "../src/credentials/KnownHostFilesLive.ts";
 import { GitRemotesLive } from "../src/git/GitRemotesLive.ts";
 import { DataDirectory } from "../src/site/DataDirectory.ts";
 import { PlaceClosed } from "@loft/plugin/server/PasswordPlaces";

@@ -1,11 +1,18 @@
 import { ask } from "@loft/database/Store";
+import { passingOver, throughOutages } from "@loft/database/statements";
+import * as Cluster from "@loft/plugin/server/Cluster";
 import { Hosts } from "@loft/plugin/server/Hosts";
+import { Keychain } from "@loft/plugin/server/Keychain";
 import * as ErrorText from "@loft/utils/ErrorText";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import * as Base64Url from "effect/encoding/Base64Url";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -18,6 +25,13 @@ import { PortalStore } from "./PortalStore.ts";
 import { makeSecrets } from "./secrets.ts";
 
 const PATIENCE = "10 seconds";
+/** How often one of several servers looks whether there is another domain. */
+const LOOKS = "5 seconds";
+
+/** What the host begins with by which Loft asks itself. That of a portal has fewer letters behind its name. */
+const CHECK = "check";
+const CHECK_LETTERS = 24;
+const IS_CHECK = new RegExp(`^${CHECK}-[a-z]{${CHECK_LETTERS}}$`);
 
 /** By what the system and Node.js say of a connection that was not made. */
 const CAUSES: ReadonlyArray<readonly [RegExp, (hosts: string) => string]> = [
@@ -37,22 +51,31 @@ export const makeDomain = Effect.fn("makeDomain")(function* () {
   const store = yield* PortalStore;
   const hosts = yield* Hosts;
   const self = yield* Self;
+  const keychain = yield* Keychain;
   const http = yield* HttpClient.HttpClient;
   const secrets = yield* makeSecrets;
   const answering = yield* makeAnswering;
   const around = yield* Effect.scope;
   const inTurn = yield* Semaphore.make(1);
 
-  /** What Loft asks itself by the domain, and what it answers then. */
-  const probes = new Map<string, string>();
+  /** What Loft says as it asks itself by the domain. Whichever server answers, they all have the key that opens it. */
+  const proofOf = (label: string) => Effect.map(keychain.seal(CHECK, Redacted.make(label)), Base64Url.encode);
+  const proves = (text: string, label: string) =>
+    Result.match(Base64Url.decode(text), {
+      onFailure: () => Effect.succeed(false),
+      onSuccess: (sealed) =>
+        Effect.map(keychain.open(CHECK, sealed), (opened) =>
+          Option.exists(opened, (said) => Redacted.value(said) === label),
+        ),
+    });
 
   let held = yield* Scope.fork(around);
-  let hasOne = false;
+  let current: string | null = null;
   /** Has requests for hosts below it come here, and for no other domain any more. */
   const hold = Effect.fnUntraced(function* (domain: string | null) {
     yield* Scope.close(held, Exit.void);
     held = yield* Scope.fork(around);
-    hasOne = domain !== null;
+    current = domain;
     if (domain === null) {
       return;
     }
@@ -60,32 +83,41 @@ export const makeDomain = Effect.fn("makeDomain")(function* () {
       const { headers } = yield* HttpServerRequest.HttpServerRequest;
       const host = (headers["host"] ?? "").toLowerCase().replace(/:\d+$/, "");
       const label = host.slice(0, -domain.length - 1);
-      const probe = probes.get(label);
-      return yield* probe === undefined ? answering(host, label) : Effect.succeed(HttpServerResponse.text(probe));
+      return yield* IS_CHECK.test(label)
+        ? Effect.map(proofOf(label), (proof) => HttpServerResponse.text(proof))
+        : answering(host, label);
     });
     yield* hosts.add({ domain, answer }, self).pipe(Scope.provide(held));
   });
   yield* Effect.flatMap(ask(store.domain), hold);
+  if ((yield* Cluster.runner) !== undefined) {
+    // A person says it at one server, and requests for it come to all.
+    yield* Effect.flatMap(throughOutages(ask(store.domain)), (domain) =>
+      domain === current ? Effect.void : hold(domain),
+    ).pipe(
+      Semaphore.withPermits(inTurn, 1),
+      passingOver("The domain of portals was not looked up"),
+      Effect.delay(LOOKS),
+      Effect.forever,
+      Effect.forkScoped,
+    );
+  }
 
   const askItself = Effect.fnUntraced(function* (domain: string) {
-    const [label, word] = [`check-${yield* secrets.letters(12)}`, yield* secrets.fresh];
-    const answered = Effect.flatMap(http.get(`${hosts.originOf(`${label}.${domain}`)}/`), ({ text }) => text).pipe(
+    const label = `${CHECK}-${yield* secrets.letters(CHECK_LETTERS)}`;
+    return yield* Effect.flatMap(http.get(`${hosts.originOf(`${label}.${domain}`)}/`), ({ text }) => text).pipe(
+      Effect.flatMap((text) => proves(text, label)),
       Effect.timeout(PATIENCE),
       Effect.match({
-        onSuccess: (text) => (text === word ? null : `Something else than this Loft answers at *.${domain}`),
+        onSuccess: (isLoft) => (isLoft ? null : `Something else than this Loft answers at *.${domain}`),
         onFailure: (error) => whyNot(error, `*.${domain}`),
       }),
-    );
-    return yield* Effect.acquireUseRelease(
-      Effect.sync(() => probes.set(label, word)),
-      () => answered,
-      () => Effect.sync(() => probes.delete(label)),
     );
   });
 
   return Domain.of({
     now: ask(store.domain),
-    isThere: Effect.sync(() => hasOne),
+    isThere: Effect.sync(() => current !== null),
     set: Effect.fn("Domain.set")(
       function* (wanted) {
         const domain = wanted === null ? null : readDomain(wanted);

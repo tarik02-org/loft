@@ -2,13 +2,13 @@
 
 Back up the data folder and, if you use it, PostgreSQL. [On your own computer](#on-your-own-computer) you also need the system keychain.
 
-| What                             | Where                                          | Without it                                                                                |
-| -------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| The database                     | PostgreSQL, or `pglite` in the data folder     | threads, projects and settings are gone                                                   |
-| `secrets.key`                    | the data folder                                | credentials, files and archives can never be opened again                                 |
-| `blobs`                          | the data folder, or your [S3 bucket](files.md) | files in threads and archives of sandboxes are gone                                       |
-| `known_hosts`, `git_known_hosts` | the data folder                                | you confirm the keys of your servers again                                                |
-| `/home/node`                     | its own volume                                 | what agents made [on the server itself](sandboxes.md#agents-on-the-server-itself) is gone |
+| What                             | Where                                          | Without it                                                                                 |
+| -------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| The database                     | PostgreSQL, or `pglite` in the data folder     | threads, projects and settings are gone                                                    |
+| `secrets.key`                    | the data folder                                | credentials, files and archives can never be opened again                                  |
+| `blobs`                          | the data folder, or your [S3 bucket](files.md) | files in threads and archives of sandboxes are gone                                        |
+| `known_hosts`, `git_known_hosts` | the data folder                                | you confirm the keys of your servers again. With several servers, they are in the database |
+| `/home/node`                     | its own volume                                 | what agents made [on the server itself](sandboxes.md#agents-on-the-server-itself) is gone  |
 
 **Keep the key apart from the database.** Whoever has both can read your credentials.
 

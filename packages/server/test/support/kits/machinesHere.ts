@@ -31,7 +31,7 @@ import {
 } from "../../../src/environments/ComputerStoreTest.ts";
 import type { ComputerRows } from "../../../src/environments/ComputerStoreTest.ts";
 import { EnvironmentConnectionsLive } from "../../../src/environments/EnvironmentConnectionsLive.ts";
-import { KnownHostFilesAlone } from "../../../src/environments/KnownHostFilesLive.ts";
+import { KnownHostFilesAlone } from "../../../src/credentials/KnownHostFilesLive.ts";
 import { EnvironmentProgramsLive } from "../../../src/environments/EnvironmentProgramsLive.ts";
 import { EnvironmentShellsLive } from "../../../src/environments/EnvironmentShellsLive.ts";
 import { EnvironmentProvidersLive } from "../../../src/environments/EnvironmentProvidersLive.ts";

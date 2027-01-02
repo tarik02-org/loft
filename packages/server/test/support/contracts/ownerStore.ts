@@ -48,7 +48,7 @@ export const ownerStoreContract = <E>(where: Layer.Layer<OwnerStore, E>) => {
         const store = yield* OwnerStore;
         const use = store.useChallenge(crypto.randomUUID(), (yield* Clock.currentTimeMillis) + HOUR);
         const both = yield* Effect.all([use, use], { concurrency: "unbounded" });
-        expect(both.toSorted()).toEqual([false, true]);
+        expect(both.filter(Boolean)).toHaveLength(1);
       }),
     );
 

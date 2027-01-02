@@ -52,7 +52,7 @@ export const makeAuth = Effect.fn("makeAuth")(function* () {
 
     setUp: Effect.fn("Auth.setUp")(function* ({ secret, password: wanted }, visitor) {
       const right = yield* redeeming
-        .withPermit(redeemSetupLink(secret))
+        .withPermit(redeemSetupLink(secret, (yield* store.password) !== undefined))
         .pipe(Effect.provideContext(services), Effect.orDie);
       if (!right) {
         return yield* new Domain.SignInRefused({ reason: "SetupLink" });

@@ -26,7 +26,7 @@ import { makeDaemons } from "./daemons.ts";
 import { EnvironmentConnections, sameTarget } from "./EnvironmentConnections.ts";
 import type { Opened } from "./EnvironmentConnections.ts";
 import { HOST_KEY_ALIAS } from "./hostKeyAlias.ts";
-import { KnownHostFiles } from "./KnownHostFiles.ts";
+import { KnownHostFiles } from "../credentials/KnownHostFiles.ts";
 import { mayBeUsed } from "./mayBeUsed.ts";
 import { makeMadeMachine } from "./madeMachine.ts";
 import { SshIdentities } from "./SshIdentities.ts";

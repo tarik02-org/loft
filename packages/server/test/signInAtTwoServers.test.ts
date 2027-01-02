@@ -1,4 +1,5 @@
 // @module-tag database
+import { databaseNow } from "@loft/database/time";
 import * as Domain from "@loft/domain/Auth";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
@@ -28,6 +29,9 @@ const setUp = await forFile(
 const second = await forFile(machine.start({ LOFT_ORIGIN: ORIGIN }, { isElsewhere: true }));
 const owner = { ...PAGE, cookie: cookieOf(setUp) };
 
+const countOf = (wanted: number, all: ReadonlyArray<{ readonly status: number }>) =>
+  all.filter(({ status }) => status === wanted).length;
+
 const decodeChallenge = Schema.decodeUnknownSync(Schema.fromJsonString(Domain.Challenge));
 const challengeOf = (server: Server) =>
   Effect.map(
@@ -50,7 +54,8 @@ it.live("takes a passkey's answer to a challenge of the other server, and once a
     const all = yield* Effect.all([give(first), give(second), give(first), give(second)], {
       concurrency: "unbounded",
     });
-    expect(all.map(({ status }) => status).toSorted()).toEqual([204, 403, 403, 403]);
+    expect(countOf(204, all)).toBe(1);
+    expect(countOf(403, all)).toBe(3);
   }),
 );
 
@@ -97,7 +102,7 @@ it.live("lets a program in at the server that it did not ask, once", () =>
     const letIn = (server: Server, name: string) =>
       server.request("POST /api/auth/programs/let-in", { headers: owner, body: { code, name } });
     const both = yield* Effect.all([letIn(first, "one"), letIn(second, "two")], { concurrency: "unbounded" });
-    expect(both.map(({ status }) => status).toSorted()).toEqual([204, 409]);
+    expect([countOf(204, both), countOf(409, both)]).toEqual([1, 1]);
     expect(yield* waitingSeenAt(first)).toEqual([]);
 
     expect(yield* ask(second)).toMatchObject({ access_token: expect.any(String) });
@@ -120,7 +125,7 @@ it.live("has as many programs wait at both servers as at one", () =>
     yield* machine.sql(
       (sql) => sql`
         INSERT INTO waiting_programs (code, name, secret, client, resource, until, heard_at)
-        SELECT 'code ' || n, 'loft', 'secret ' || n, '', '', statement_timestamp() + interval '1 minute', statement_timestamp()
+        SELECT 'code ' || n, 'loft', 'secret ' || n, '', '', ${databaseNow} + interval '1 minute', ${databaseNow}
         FROM generate_series(1, 19) n
       `,
     );
@@ -138,9 +143,10 @@ it.live("has as many programs wait at both servers as at one", () =>
   }),
 );
 
+const guess = (server: Server) => Effect.map(signIn(server, "a guess", PAGE), ({ status }) => status);
+
 it.live("gives no more guesses at the password where there are more servers", () =>
   Effect.gen(function* () {
-    const guess = (server: Server) => Effect.map(signIn(server, "a guess", PAGE), ({ status }) => status);
     const all = yield* Effect.forEach([first, second, first, second, first, second, first], guess);
     expect(all).toEqual([403, 403, 403, 403, 403, 429, 429]);
   }),

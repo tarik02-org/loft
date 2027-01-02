@@ -3,11 +3,12 @@ import * as Layer from "effect/Layer";
 
 import { AttemptStore } from "./AttemptStore.ts";
 
+const keyOf = (at: string, who: string) => `${at} ${who}`;
+
 /** `AttemptStore` in memory. */
 export const AttemptStoreTest = Layer.sync(AttemptStore, () => {
   const own = new Map<string, number>();
   const all = new Map<string, number>();
-  const keyOf = (at: string, who: string) => `${at} ${who}`;
 
   return AttemptStore.of({
     change: (at, who, next) =>

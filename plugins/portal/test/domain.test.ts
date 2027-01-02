@@ -1,6 +1,9 @@
+/* oxlint-disable effecttsgo/unstable-api-usage -- Stands for a cluster. */
 import { expect, layer } from "@effect/vitest";
+import { ask } from "@loft/database/Store";
 import { PluginId } from "@loft/domain/Plugin";
 import { Self } from "@loft/plugin/Self";
+import * as Sharding from "effect/cluster/Sharding";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as HttpClient from "effect/http/HttpClient";
@@ -8,9 +11,11 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as TestClock from "effect/testing/TestClock";
 
 import { Domain } from "../src/server/Domain.ts";
 import { DomainLive } from "../src/server/DomainLive.ts";
+import { PortalStore } from "../src/server/PortalStore.ts";
 import { PortalsHere, taken } from "./portalHost.ts";
 
 /** Who answers at the domain, or why nobody does. */
@@ -90,6 +95,33 @@ layer(
         "There is no good certificate for *.pages.example.com",
         "Nobody answers at *.pages.example.com",
       ]);
+    }),
+  );
+});
+
+layer(
+  DomainLive.pipe(
+    Layer.provideMerge(PortalsHere),
+    Layer.provide(Net),
+    Layer.provide(Layer.succeed(Self, { id: PluginId.make("portal"), name: "Portal", tell: () => Effect.void })),
+    Layer.provide(
+      Layer.mock(Sharding.Sharding, {
+        hasShardId: () => false,
+        getShardId: () => {
+          throw new Error("Nothing is asked of the cluster");
+        },
+      }),
+    ),
+  ),
+)("the domain at one of several servers", (it) => {
+  it.effect("is taken from Loft also where a person has said it at another one", () =>
+    Effect.gen(function* () {
+      yield* ask((yield* PortalStore).setDomain("pages.example.com"));
+      yield* TestClock.adjust("5 seconds");
+      expect([...taken.keys()]).toEqual(["pages.example.com"]);
+      yield* ask((yield* PortalStore).setDomain(null));
+      yield* TestClock.adjust("5 seconds");
+      expect([...taken.keys()]).toEqual([]);
     }),
   );
 });
