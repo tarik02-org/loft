@@ -57,6 +57,12 @@ export class NotFound extends Schema.TaggedError<NotFound>()(
 }
 
 /**
+ * As many sandboxes are awake as may be. `costs` is what comes of it if a person wakes one all the same, which nobody can
+ * without it.
+ */
+const AtLimit = Schema.TaggedStruct("AtLimit", { costs: Schema.optionalKey(Schema.String) });
+
+/**
  * What was asked for cannot be: a name is taken, things are of different zones, still in use, or turned off; a request
  * was answered before; a value or an answer is not what it should be, or the store it goes to does not answer.
  */
@@ -67,6 +73,7 @@ export class Rejected extends Schema.TaggedError<Rejected>()(
       taggedReason("NameTaken"),
       taggedReason("OutsideZone"),
       taggedReason("InUse"),
+      AtLimit,
       taggedReason("TurnedOff"),
       taggedReason("Answered"),
       taggedReason("Invalid"),

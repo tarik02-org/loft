@@ -28,6 +28,7 @@ import { machineStoreTest } from "../src/environments/MachineStoreTest.ts";
 import { ThreadStore } from "../src/history/ThreadStore.ts";
 import { AskedBy } from "../src/machines/AskedBy.ts";
 import { makeMachineLimits } from "../src/machines/machineLimits.ts";
+import { MachineTemplates } from "../src/machines/MachineTemplates.ts";
 import { makeMachineTurns } from "../src/events/MachineTurnsLive.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { HappeningStore } from "../src/threads/HappeningStore.ts";
@@ -53,7 +54,7 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
   const gone = new Set<ThreadId>();
   const detached = new Set<EnvironmentId>();
   const told: Array<string> = [];
-  const settings = { machines: { atOnce } };
+  const SIZE = { provider: FOLDERS, cpus: 1, memoryMb: 512 };
 
   const services = Layer.mergeAll(
     WithoutDatabase,
@@ -61,11 +62,11 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
     Layer.mock(Catalog, {}),
     Layer.mock(EnvironmentProviders, {
       // SAFETY: only what is said here is asked of it.
-      all: Effect.sync(() => [{ id: FOLDERS, ...provider } as EnvironmentProvider]),
+      all: Effect.sync(() => [{ id: FOLDERS, together: { sandboxes: atOnce }, ...provider } as EnvironmentProvider]),
       changes: Stream.fromPubSub(came),
     }),
     Layer.mock(Projects, {
-      settingsIn: () => Effect.sync(() => Settings.resolve(Settings.layersOf(settings, undefined, []))),
+      settingsIn: () => Effect.sync(() => Settings.resolve(Settings.layersOf({}, undefined, []))),
       equipped: () =>
         Effect.sync(() =>
           equippedOf(PIER, {
@@ -73,6 +74,7 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
           }),
         ),
     }),
+    Layer.mock(MachineTemplates, {}),
     Layer.mock(Threads, {
       get: (id) =>
         gone.has(id)
@@ -132,7 +134,7 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
     waits: Effect.map(store.waits, (all) => all.map(({ threadId }) => threadId)),
     /** Whether an agent gets one more now, or a person. */
     mayHave: (name?: string) =>
-      checkLimit(atOnce).pipe(
+      checkLimit({ projectId: PIER, zones: NO_ZONE, spec: SIZE }).pipe(
         Effect.provideService(
           AskedBy,
           name === undefined ? undefined : { threadId: ThreadId.make(name), callId: CallId.make("a") },

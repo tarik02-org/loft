@@ -4,10 +4,11 @@ import { CPUS, DISK_GB, MEMORY_MB } from "@loft/domain/Template";
 import { VitalsContext } from "@loft/plugin/kit/Vitals";
 import { FormDialog } from "@loft/ui/dialogs";
 import { Field, FieldGroup, SwitchField, text } from "@loft/ui/fields";
+import { cn } from "@loft/ui/utils";
 import { useContext, useState } from "react";
 import type { ReactNode } from "react";
 
-import { PLUGIN } from "../Server.ts";
+import { AWAKE, PLUGIN } from "../Server.ts";
 import type { Server } from "../Server.ts";
 import type { ServersProps } from "./useServers.ts";
 
@@ -45,7 +46,7 @@ export function LimitsDialog({ client, server, onClose }: LimitsDialogProps) {
   return (
     <FormDialog
       title={`Limits on ${name}`}
-      {...(together === null
+      {...(together?.isComputer !== true
         ? {}
         : { description: "What sandboxes may have of this computer. The rest stays free for you." })}
       onClose={onClose}
@@ -72,6 +73,7 @@ export function LimitsDialog({ client, server, onClose }: LimitsDialogProps) {
             together === null
               ? null
               : {
+                  awake: numberIn(form, "together-awake") ?? null,
                   cpus: numberIn(form, "together-cpus") ?? null,
                   memoryMb: numberIn(form, "together-memory", 1024) ?? null,
                   diskGb: numberIn(form, "together-disk") ?? null,
@@ -82,16 +84,23 @@ export function LimitsDialog({ client, server, onClose }: LimitsDialogProps) {
       {together !== null && (
         <FieldGroup
           label="All sandboxes together"
-          hint="CPU and memory count for those that are awake. If there isn't enough left, no other one wakes up. Those that are awake stay awake."
+          hint={`These count for those that are awake${together.isComputer ? ", but the disk for all" : ""}. Agents wait until there is room. You can still wake one past ${together.isComputer ? "the number of sandboxes" : "what you leave empty here, or past the number of sandboxes"}, but not past the rest.`}
         >
-          <Row>
+          <div className={cn("grid gap-3", together.isComputer ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
+            <Field
+              label="Sandboxes"
+              name="together-awake"
+              type="number"
+              {...AWAKE}
+              placeholder="Any"
+              defaultValue={together.said.awake ?? undefined}
+            />
             <Field
               label="CPU"
               name="together-cpus"
               type="number"
               min={1}
-              max={CPUS.max}
-              placeholder={`${together.usual.cpus ?? "All"}`}
+              placeholder={`${together.usual.cpus ?? "Any"}`}
               defaultValue={together.said.cpus ?? undefined}
             />
             <Field
@@ -99,20 +108,21 @@ export function LimitsDialog({ client, server, onClose }: LimitsDialogProps) {
               name="together-memory"
               type="number"
               min={1}
-              max={MEMORY_MB.max / 1024}
               step={0.25}
-              placeholder={`${gigabytes(together.usual.memoryMb) ?? "All"}`}
+              placeholder={`${gigabytes(together.usual.memoryMb) ?? "Any"}`}
               defaultValue={gigabytes(together.said.memoryMb)}
             />
-            <Field
-              label="Disk, GB"
-              name="together-disk"
-              type="number"
-              min={1}
-              placeholder={`${together.usual.diskGb ?? "Any"}`}
-              defaultValue={together.said.diskGb ?? undefined}
-            />
-          </Row>
+            {together.isComputer && (
+              <Field
+                label="Disk, GB"
+                name="together-disk"
+                type="number"
+                min={1}
+                placeholder="Any"
+                defaultValue={together.said.diskGb ?? undefined}
+              />
+            )}
+          </div>
         </FieldGroup>
       )}
       <FieldGroup label="Each sandbox" hint="Those that have more keep it.">

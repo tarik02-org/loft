@@ -200,6 +200,8 @@ export const sourceName = ({ kind, name }: Source): string =>
 export interface Layer {
   readonly source: Source;
   readonly settings: PlaceSettings;
+  /** The place that a preset is used in. */
+  readonly at?: Source;
 }
 
 /** A place that has settings. */
@@ -254,11 +256,13 @@ export function layersOf(
     }
 
     const source = { kind: "preset", id, name } as const;
+    const held = places[index];
+    const used = { settings, ...(held === undefined ? {} : { at: held.source }) };
     if (mode === "enforced") {
-      enforced.push({ source: { ...source, enforced: true }, settings });
+      enforced.push({ source: { ...source, enforced: true }, ...used });
     } else {
       const at = defaults.get(index) ?? [];
-      at.push({ source, settings });
+      at.push({ source, ...used });
       defaults.set(index, at);
     }
   }
@@ -346,6 +350,24 @@ function picker<K extends keyof Settings>(layers: ReadonlyArray<Layer>, keys: re
   return { source: from, at };
 }
 
+/** How many sandboxes of a zone or a project may be awake at once. */
+export interface AwakeShare {
+  readonly place: Source;
+  readonly most: number;
+}
+
+/** Each zone and project has a share of its own, so what one says takes nothing from what another does. */
+const awakeSharesIn = (layers: ReadonlyArray<Layer>): ReadonlyArray<AwakeShare> => {
+  const shares = new Map<string, AwakeShare>();
+  for (const { source, at: place = source, settings } of layers) {
+    const most = settings.machines?.atOnce;
+    if (most !== undefined && place.id !== null && (place.kind === "zone" || place.kind === "project")) {
+      shares.set(place.id, { place, most });
+    }
+  }
+  return [...shares.values()];
+};
+
 /** What the layers say together. A new setting is a field above and its rule here. */
 export function resolve(layers: ReadonlyArray<Layer>) {
   const said = <Key extends keyof Settings>(key: Key): ReadonlyArray<Said<NonNullable<Settings[Key]>>> =>
@@ -423,6 +445,7 @@ export function resolve(layers: ReadonlyArray<Layer>) {
   return {
     ...values,
     failoverFrom,
+    awakeShares: awakeSharesIn(layers),
     pickerFrom: { model: model.source, handover: handover.source, settle: settle.source },
     /** The zone that this is in; none for what holds everywhere. */
     zone: layers.find(({ source }) => source.kind === "zone")?.source,
@@ -497,10 +520,10 @@ export const USUALLY_STARTED_AT_ONCE = 5;
 export const startedAtOnceIn = ({ startedAtOnce }: Pick<Resolved, "startedAtOnce">): number =>
   startedAtOnce?.value ?? USUALLY_STARTED_AT_ONCE;
 
-/** What holds for environments that Loft made: each number on its own, a template's before that of any place. */
-export const machineSettings = ({ machines }: Resolved, own: Retention = {}): Required<MachineSettings> => ({
+/** How long environments stay that Loft made: each number on its own, a template's before that of any place. */
+export const machineSettings = ({ machines }: Resolved, own: Retention = {}): Required<Retention> => ({
   ...USUAL,
-  ...Object.fromEntries([...machines].map(([name, { value }]) => [name, value])),
+  ...Object.fromEntries([...machines].flatMap(([name, { value }]) => (name === "atOnce" ? [] : [[name, value]]))),
   ...own,
 });
 

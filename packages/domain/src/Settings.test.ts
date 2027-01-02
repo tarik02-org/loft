@@ -1,5 +1,8 @@
 import { ModelId } from "@loft/domain/Model";
+import { PresetId } from "@loft/domain/Preset";
+import type { Preset } from "@loft/domain/Preset";
 import { ProfileId } from "@loft/domain/Profile";
+import { ProjectId } from "@loft/domain/Project";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
@@ -141,4 +144,37 @@ const accepts = (delaySeconds: number) => isSettings({ failover: { delaySeconds 
 it("accepts a failover delay of up to an hour in whole seconds", () => {
   expect([0, 15, 3600].every(accepts)).toBe(true);
   expect([-1, 0.5, 3601].some(accepts)).toBe(false);
+});
+
+const atOnce = (number: number) => ({ machines: { atOnce: number } });
+
+it("gives each zone and project a share of its own, also by a preset that is used there", () => {
+  const preset = (mode: "default" | "enforced", hold: Preset["holds"][number], number: number): Preset => ({
+    id: PresetId.make(`${mode}-${number}`),
+    name: mode,
+    mode,
+    priority: 0,
+    holds: [hold],
+    settings: atOnce(number),
+  });
+  const shares = (presets: ReadonlyArray<Preset>, inner: Settings = {}) =>
+    resolve(
+      layersOf(atOnce(20), place("Work", atOnce(3)), [place("Site", atOnce(10)), place("Page", inner)], presets),
+    ).awakeShares.map(({ place: { id }, most }) => [id, most]);
+  expect(shares([])).toEqual([
+    ["work", 3],
+    ["site", 10],
+  ]);
+  const onPage = { _tag: "Project", projectId: ProjectId.make("page") } as const;
+  expect(shares([preset("default", onPage, 2)])).toEqual([
+    ["work", 3],
+    ["site", 10],
+    ["page", 2],
+  ]);
+  expect(shares([preset("default", onPage, 2)], atOnce(4))).toContainEqual(["page", 4]);
+  expect(shares([preset("enforced", onPage, 2)], atOnce(4))).toContainEqual(["page", 2]);
+  expect(shares([preset("default", { _tag: "Everywhere" }, 1)])).toEqual([
+    ["work", 3],
+    ["site", 10],
+  ]);
 });

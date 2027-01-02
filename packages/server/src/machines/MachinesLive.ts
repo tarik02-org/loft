@@ -151,7 +151,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     const asker = yield* AskedBy;
     const { provider } = spec;
     const isAway = (yield* providers.all).some(({ id, away }) => id === provider && away !== undefined);
-    if (asker === undefined || ((typeof reason === "string" || reason._tag !== "InUse") && !isAway)) {
+    if (asker === undefined || ((typeof reason === "string" || reason._tag !== "AtLimit") && !isAway)) {
       return detail;
     }
     const { threadId } = asker;
@@ -190,12 +190,13 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
   const wake = Effect.fnUntraced(function* (
     record: MachineRecord,
     more: Pick<MachineChange, "kept" | "heldUntil" | "since"> = {},
+    anyway = false,
   ) {
     yield* providerOf(record.spec);
     yield* Effect.gen(function* () {
       // One that did not start is not counted among those that are awake.
       if (record.wanted !== "hot" || record.problem !== null) {
-        yield* limits.checkLimit((yield* limits.settingsOf(record)).atOnce, record.id);
+        yield* limits.checkLimit(record, { id: record.id, anyway });
       }
       yield* records.change(record.id, (now) => transition(now, "hot", more));
     }).pipe(atomically, orDieAway);
@@ -204,12 +205,12 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     yield* keeper.stir;
   });
 
-  const resizing = yield* makeResizing(keeper);
-  const renewing = yield* makeRenewing(keeper, resizing);
+  const resizing = yield* makeResizing(keeper, limits);
+  const renewing = yield* makeRenewing(keeper, resizing, limits);
 
   const update = Effect.fn("Machines.update")(function* (
     id: EnvironmentId,
-    { wanted, kept, heldUntil }: Machine.UpdateMachine,
+    { wanted, kept, heldUntil, anyway }: Machine.UpdateMachine,
     isStill?: StillWaits,
   ) {
     const record = yield* find(id);
@@ -229,7 +230,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     };
     // All of it or nothing: whoever is refused one thing has changed none.
     if (wanted === "hot") {
-      yield* wake(record, said);
+      yield* wake(record, said, anyway);
     } else if (wanted === undefined) {
       yield* records.change(id, () => said);
     } else {
@@ -278,7 +279,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
   );
 
   const create = Effect.fn("Machines.create")(function* (
-    { templateId, projectId, threadId }: Machine.NewMachine,
+    { templateId, projectId, threadId, anyway }: Machine.NewMachine,
     by?: MachineCall,
     newId?: string,
   ) {
@@ -312,7 +313,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
           return made;
         }
       }
-      yield* limits.checkLimit((yield* limits.settingsOf({ projectId, zones, spec })).atOnce);
+      yield* limits.checkLimit({ projectId, zones, spec }, { anyway: anyway ?? false });
       const created = yield* Effect.gen(function* () {
         const suffix = (yield* random.uuidV4()).slice(0, 4);
         const target = { _tag: "Made", templateId } as const;
@@ -352,7 +353,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       return yield* Effect.gen(function* () {
         turns.set(key, turn);
         for (;;) {
-          const made = create(input, by).pipe(Effect.catchReason("Rejected", "InUse", () => Effect.undefined));
+          const made = create(input, by).pipe(Effect.catchReason("Rejected", "AtLimit", () => Effect.undefined));
           const result = yield* queued ? made : made.pipe(Effect.catchTag("Rejected", refusal(input)));
           if (result !== undefined) {
             yield* hasIt(null);

@@ -5,7 +5,7 @@ import { useCreateMachine } from "@loft/client/queries/machines";
 import { useOpenShell, useShells } from "@loft/client/queries/terminals";
 import { useAttached, useBranch } from "@loft/client/queries/together";
 import { shellTitle } from "@loft/domain/CommandShell";
-import type { Machine } from "@loft/domain/Machine";
+import type { Machine, NewMachine } from "@loft/domain/Machine";
 import type { Project } from "@loft/domain/Project";
 import type { OpenTerminal } from "@loft/domain/Terminal";
 import { TabKinds } from "@loft/plugin/web/Tab";
@@ -24,7 +24,8 @@ import type { Source } from "#/components/addTab/Asked.tsx";
 import { makeFileChoices } from "#/components/addTab/FileChoices.tsx";
 import { FILES, SETTLED, TERMINAL, oneOrAll } from "#/components/addTab/kinds.ts";
 import { ICON } from "#/components/addTab/looks.ts";
-import { NEW_WAYS, OF_TEMPLATE, useOfferedTemplates, WAYS } from "#/components/environments/newWays.ts";
+import { NEW_WAYS, NOT_MADE, OF_TEMPLATE, useOfferedTemplates, WAYS } from "#/components/environments/newWays.ts";
+import { CREATE, useAskSandbox } from "#/components/environments/pastLimit.ts";
 import { usePlaces } from "@loft/client/files/usePlaces";
 import { useAsk } from "#/components/projects/ProjectDialogs.tsx";
 import { useNewProject } from "#/components/projects/useNewProject.ts";
@@ -207,6 +208,7 @@ export function useSources(opening: Opening) {
   const newProject = useNewProject();
   const templates = useOfferedTemplates(project.zoneId);
   const making = useCreateMachine();
+  const askSandbox = useAskSandbox();
   // It makes a component: another one would lose what the person has typed.
   const FileChoices = useMemo(
     () =>
@@ -263,10 +265,17 @@ export function useSources(opening: Opening) {
           detail: OF_TEMPLATE.detail,
           icon: <OF_TEMPLATE.icon className={ICON} />,
           words: "new environment",
-          run: Effect.map(making.run({ templateId: id, projectId: project.id }), (made) => {
-            // Nothing of it is seen here.
-            showToast({ says: `Creating ${made.name}` });
-          }),
+          run: askSandbox(
+            (input: NewMachine) =>
+              Effect.tap(making.run(input), (made) =>
+                Effect.sync(() => {
+                  // Nothing of it is seen here.
+                  showToast({ says: `Creating ${made.name}` });
+                }),
+              ),
+            { templateId: id, projectId: project.id },
+            { failed: NOT_MADE, again: CREATE },
+          ),
         })),
         ...WAYS.map((way): Offered => {
           const { title, icon: Icon } = NEW_WAYS[way];

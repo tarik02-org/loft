@@ -8,6 +8,7 @@ import { snoozeOptions } from "@loft/client/waking/snooze";
 import { ENVIRONMENT_NAME } from "@loft/domain/Environment";
 import type { Environment } from "@loft/domain/Environment";
 import type { Machine, UpdateMachine } from "@loft/domain/Machine";
+import { useStart } from "@loft/plugin/client/start";
 import { usePlaceEntries } from "@loft/plugin/web/Entries";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import type { MenuEntry, Opening } from "@loft/ui/ContextMenu";
@@ -34,6 +35,7 @@ import { useContext, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { ProjectContext } from "#/components/dock/DockContext.tsx";
+import { useAskSandbox, WAKE } from "#/components/environments/pastLimit.ts";
 import { RenewDialog } from "#/components/environments/RenewDialog.tsx";
 import { SizeDialog } from "#/components/environments/SizeDialog.tsx";
 
@@ -89,6 +91,11 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
     // The menu closes with the press.
     update.mutate({ environmentId, ...wanted }, { failed: `Couldn't change ${name}` });
   };
+  const start = useStart();
+  const askSandbox = useAskSandbox();
+  const wake = () => {
+    start(askSandbox(update.run, { environmentId, wanted: "hot" }, { failed: `Couldn't wake ${name}`, again: WAKE }));
+  };
   const remove = useRemoveMachine();
   const [removing, setRemoving] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -109,9 +116,7 @@ export function EnvironmentMenu({ machine, render, children, ...opening }: Envir
     ways.wake !== undefined && {
       label: ways.wake.label,
       icon: ways.wake.isAgain ? RotateCcwIcon : SunIcon,
-      onSelect: () => {
-        change({ wanted: "hot" });
-      },
+      onSelect: wake,
     },
     ways.sleep !== undefined && {
       label: "Put to sleep",

@@ -10,6 +10,7 @@ import { useCreateMachine, useSleepTimes } from "@loft/client/queries/machines";
 import { ENV, refOf } from "@loft/domain/Equipment";
 import { EnvironmentId } from "@loft/domain/Environment";
 import { facetOf, fits, groupsOf, stillThere } from "@loft/plugin/client/facets";
+import { useStart } from "@loft/plugin/client/start";
 import { ListSearch } from "@loft/plugin/kit/ListSearch";
 import { VitalsContext } from "@loft/plugin/kit/Vitals";
 import { AddButton } from "@loft/ui/AddButton";
@@ -29,6 +30,7 @@ import { MadeDialog } from "#/components/environments/MadeDialog.tsx";
 import { ManyBar } from "#/components/environments/ManyBar.tsx";
 import { ManyDialog } from "#/components/environments/ManyDialog.tsx";
 import { NOT_MADE, templateEntries, useOfferedTemplates } from "#/components/environments/newWays.ts";
+import { CREATE, useAskSandbox } from "#/components/environments/pastLimit.ts";
 import { useSandboxFilter } from "#/components/environments/sandboxFilter.ts";
 import { SandboxRow } from "#/components/environments/SandboxRow.tsx";
 import { useSandboxes, useSandboxFacets, useShownSandboxes } from "#/components/environments/useSandboxes.ts";
@@ -40,8 +42,10 @@ import { toSettings } from "#/components/frame/SettingsLink.tsx";
 export function useNewSandboxes() {
   const offered = useOfferedTemplates(useShownZone()?.id);
   const making = useCreateMachine();
+  const start = useStart();
+  const askSandbox = useAskSandbox();
   return templateEntries(offered, ({ id }) => {
-    making.mutate({ templateId: id, projectId: null }, { failed: NOT_MADE });
+    start(askSandbox(making.run, { templateId: id, projectId: null }, { failed: NOT_MADE, again: CREATE }));
   });
 }
 
