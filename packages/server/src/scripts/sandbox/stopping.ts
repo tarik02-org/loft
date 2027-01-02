@@ -85,6 +85,13 @@ export function installStopping({ now, install }: Given) {
   /** The tools, whose calls take how they are stopped after their arguments. Without that they are the calls they were. */
   const stoppableTools = (real: object, callStoppable: Called, stop: Called) => {
     let calls = 0;
+
+    /** Its own for a tool that is called as Claude Agent, Antigravity or OpenCode shows it to the model. */
+    const ownName = (name: string | symbol) => {
+      const own = typeof name === "string" ? name.replace(/^(?:mcp__loft__|mcp_loft_tools_|loft_)/, "") : name;
+      return !Reflect.has(real, name) && Reflect.has(real, own) ? own : name;
+    };
+
     const wrap = (made: unknown, path: ReadonlyArray<string>): unknown =>
       typeof made !== "function"
         ? made
@@ -136,11 +143,12 @@ export function installStopping({ now, install }: Given) {
     return new Proxy(
       {},
       {
-        get: (_, name) => {
+        get: (_, written) => {
+          const name = ownName(written);
           const found: unknown = Reflect.get(real, name);
           return typeof name === "string" ? wrap(found, [name]) : found;
         },
-        has: (_, name) => Reflect.has(real, name),
+        has: (_, name) => Reflect.has(real, ownName(name)),
         ownKeys: () => Reflect.ownKeys(real),
         getOwnPropertyDescriptor: (_, name) =>
           Reflect.has(real, name)
