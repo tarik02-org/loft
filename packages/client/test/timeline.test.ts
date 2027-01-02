@@ -614,6 +614,51 @@ it("shows what an agent finished with as its answer, and the call only if it was
   expect(rows.map(brief).at(-1)).toBe("answer: I wait.");
 });
 
+const answersIn = (rows: ReadonlyArray<Row>) => rows.flatMap((row) => (row.kind === "assistant" ? [row] : []));
+
+it("keeps what an agent says to a message at work in sight, without a row for the call, whatever follows", () => {
+  const say = { callId: CallId.make("s"), name: "say", arguments: {} };
+  const items = [
+    userAt(1, "go"),
+    itemAt(2, says("", [bash("a")])),
+    resultAt(3, "a"),
+    userAt(4, "which database?"),
+    itemAt(5, says("Postgres. I go on.", [say])),
+  ];
+  const working = rowsFor(items, { running: true });
+  expect(working.map(brief)).toEqual([
+    "user: go",
+    "working",
+    "work",
+    "steer: which database?",
+    "text: Postgres. I go on.",
+    "thinking: Thinking",
+  ]);
+  const said = resultAt(6, "s");
+  const again = [itemAt(7, says("", [bash("b")])), resultAt(8, "b"), itemAt(9, says("Done."))];
+  const ends = ["steer: which database?", "answer: Postgres. I go on.", "work", "answer: Done."];
+  const rows = rowsFor([...items, said, ...again]);
+  expect(rows.map(brief).slice(-4)).toEqual(ends);
+  expect(answersIn(rows).map(({ isBetween }) => isBetween)).toEqual([true, undefined]);
+  // Neither what a call came to nor another message makes it the end of an answer.
+  const call = { callId: CallId.make("a"), call: "call-1", name: "bash" };
+  const outcome = itemAt(7, { _tag: "Outcome", ...call, state: "done", text: "so far" });
+  for (const comes of [outcome, userAt(7, "and the cache?")]) {
+    const [first] = answersIn(rowsFor([...items, said, comes, itemAt(8, says("Done."))]));
+    expect(first).toMatchObject({ text: "Postgres. I go on.", final: true, isBetween: true });
+  }
+  // Nothing may come between it and the end but a thought.
+  for (const thinking of ["", "Is that all?"]) {
+    const answers = answersIn(rowsFor([...items, said, itemAt(7, says("Done.", [], thinking))]));
+    expect(answers.map(({ text, final }) => [text, final])).toEqual([
+      ["Postgres. I go on.", true],
+      ["Done.", true],
+    ]);
+  }
+  const refused = itemAt(6, { _tag: "ToolResult", callId: say.callId, name: "say", text: "No", isError: true });
+  expect(rowsFor([...items, refused, ...again]).map(brief)).toContain("group: Used 1 tool and ran 1 command");
+});
+
 it("shows subagents that a script started beside it, and their answers in them", () => {
   const script = { callId: CallId.make("s"), name: "codemode", arguments: { code: "" } };
   const items = [userAt(1, "go"), itemAt(2, says("", [script])), resultAt(3, "s"), report(4), itemAt(5, says("Done."))];

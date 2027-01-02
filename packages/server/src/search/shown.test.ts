@@ -44,3 +44,18 @@ it.effect("counts only the message visible in a provider error", () =>
     expect(yield* thread.matches("internal_server_error")).toEqual([]);
   }),
 );
+
+it.effect("finds what an agent said with a call as its words, and nothing of the call, which has no row", () =>
+  Effect.gen(function* () {
+    const callId = CallId.make("s");
+    const say = { callId, name: "say", arguments: {} };
+    const said = { _tag: "Assistant", toolCalls: [say], text: "It is high tide", thinking: "", error: null } as const;
+    const answered = { _tag: "ToolResult", callId, name: "say", text: "It is said", isError: false } as const;
+    const items = [
+      { position: 1, content: said },
+      { position: 2, content: answered },
+    ];
+    const thread = yield* makeShownThread((after) => Effect.succeed(items.filter(({ position }) => position > after)));
+    expect(yield* thread.matches("it is")).toEqual([{ place: { _tag: "Text", position: 1 }, count: 1 }]);
+  }),
+);
