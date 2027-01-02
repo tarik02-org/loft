@@ -44,7 +44,7 @@ interface TabBodyProps {
 
 /** All of a tab, from its bar down. */
 export const TabBody = ({ isTerminal = false, children }: TabBodyProps) => (
-  <div className={cn("flex size-full flex-col text-sm", isTerminal ? "bg-(--terminal-background)" : "bg-background")}>
+  <div className={cn("flex size-full flex-col", isTerminal ? "bg-(--terminal-background)" : "bg-background text-sm")}>
     {children}
   </div>
 );

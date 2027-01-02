@@ -4,7 +4,7 @@ import type { TabAddress } from "@loft/plugin/client/Tab";
 import { useView, useViewRef, useViewSet } from "@loft/plugin/client/view";
 import { useUpload } from "@loft/plugin/web/upload";
 import { Anchor } from "@loft/ui/anchor";
-import { chooseFiles } from "@loft/ui/choosing";
+import { useChooseFiles } from "@loft/ui/choosing";
 import type { MenuEntry } from "@loft/ui/ContextMenu";
 import { copyText } from "@loft/ui/copying";
 import { DialogPresence } from "@loft/ui/dialogs";
@@ -141,11 +141,7 @@ function Files({ hostId, home, shown, onOpen }: HostFilesProps & { readonly home
       setAsking({ _tag: "Replace", folder, files, names });
     }
   };
-  const pick = (folder: string) => {
-    chooseFiles((files) => {
-      add(folder, files);
-    });
-  };
+  const pick = useChooseFiles(add);
 
   /** Of the row that somebody has pointed at, which need not be the one that is chosen. */
   const entriesOf = (row: string): ReadonlyArray<MenuEntry> => {
