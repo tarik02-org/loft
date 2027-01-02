@@ -1,6 +1,7 @@
 import { ask } from "@loft/database/Store";
 import { PluginId } from "@loft/domain/Plugin";
 import { CallId } from "@loft/domain/CallId";
+import type { ProjectId } from "@loft/domain/Project";
 import { agentName } from "@loft/domain/replies";
 import { SubscriptionId } from "@loft/domain/Subscription";
 import type { ThreadId } from "@loft/domain/Thread";
@@ -8,6 +9,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
+import type { Threads } from "../src/threads/Threads.ts";
 import { makeThreadsHere } from "./support/kits/threadsHere.ts";
 
 // Who asked an agent for something, and hears what came of it. How agents ask and answer is in `finish.test.ts` and
@@ -210,16 +212,40 @@ it.effect("gives the last message to who asked where it is not addressed, withou
   }),
 );
 
-it.effect("keeps what is finished with as the answer, whatever was told before", () =>
+/** A thread that an agent has begun beside its own, and waits for. */
+const begunBy = ({ threads }: { readonly threads: Threads["Service"] }, by: ThreadId, projectId: ProjectId) =>
+  threads.start("beside", {
+    by: { threadId: by, callId: CallId.make("start"), isAwaited: true },
+    title: "Lamp",
+    task: "Light the lamp",
+    projectId,
+  });
+
+it.effect("gives who began a thread what it finished with, and another one that asked what it was told", () =>
   Effect.gen(function* () {
-    const { here, tell, takes, says, finishes, rests, asker, reports } = yield* asking;
-    const other = yield* here.thread();
-    yield* tell(asker, other, "Is the lamp lit?", { isAwaited: true });
-    yield* takes(other);
-    yield* says(other, toldTo(asker, "I look"));
-    yield* finishes(other, "I need the key", "blocked");
-    yield* rests(other);
+    const server = yield* asking;
+    const { here, threads, tell, takes, says, finishes, rests, pending, asker, reports } = server;
+    const second = yield* here.thread();
+    const { id } = yield* begunBy(server, asker, (yield* threads.get(asker)).projectId);
+    yield* tell(second, id, "When is high water?", { isAwaited: true });
+    yield* takes(id);
+    yield* says(id, `${toldTo(asker, "I look")}\n${toldTo(second, "At six")}`);
+    yield* finishes(id, "I need the key", "blocked");
+    yield* rests(id);
     expect(yield* reports).toMatchObject([{ state: "blocked", text: "I need the key" }]);
+    expect((yield* pending(second)).map(({ message }) => "text" in message && message.text)).toEqual(["At six"]);
+  }),
+);
+
+it.effect("has nothing unread in a thread that an agent has begun where only that one was answered", () =>
+  Effect.gen(function* () {
+    const server = yield* asking;
+    const { threads, takes, says, rests, asker } = server;
+    const { id } = yield* begunBy(server, asker, (yield* threads.get(asker)).projectId);
+    yield* takes(id);
+    yield* says(id, toldTo(asker, "It is lit"));
+    yield* rests(id);
+    expect(yield* threads.get(id)).toMatchObject({ state: "idle", unread: false });
   }),
 );
 

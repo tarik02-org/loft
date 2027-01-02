@@ -88,12 +88,23 @@ export function toAgentsIn(text: string, isWhole = true): AssistantItem["toAgent
 export const toAgentsOf = ({ toAgents, text, stopped }: AssistantItem): AssistantItem["toAgents"] =>
   toAgents ?? toAgentsIn(text, stopped !== true);
 
-/** What an agent is told there, by its name. Of what was cut off it is what had an end. */
-export const answerIn = (text: string, name: string, { isWhole = true, isCutOff = false } = {}): string =>
+interface HowWritten {
+  readonly isWhole?: boolean;
+  readonly isCutOff?: boolean;
+}
+
+/** All that an agent is told there, by its name. Of what was cut off it is what had an end. */
+export const partsFor = (
+  text: string,
+  name: string,
+  { isWhole = true, isCutOff = false }: HowWritten = {},
+): ReadonlyArray<string> =>
   repliesIn(text, isWhole)
     .flatMap((one) => (one._tag === "Reply" && one.to === name && (one.isClosed || !isCutOff) ? [one.text] : []))
-    .filter((words) => words !== "")
-    .join("\n\n");
+    .filter((words) => words !== "");
+
+export const answerIn = (text: string, name: string, how?: HowWritten): string =>
+  partsFor(text, name, how).join("\n\n");
 
 /** In no text that is stored. */
 const CUT = "\0";

@@ -74,7 +74,6 @@ import { within } from "@loft/ui/kept";
 import { OPENS } from "@loft/ui/opens";
 import { cn } from "@loft/ui/utils";
 import { Fold } from "@loft/ui/Fold";
-import { partsBeside } from "@loft/domain/replies";
 import { spentDetails, spentLabel } from "@loft/domain/usageWords";
 import { onResize } from "@loft/ui/onResize";
 import { Tip } from "@loft/ui/Tip";
@@ -627,7 +626,8 @@ function AgentSender({ row }: { readonly row: RowOf<"user"> }) {
   return (
     <>
       <MailIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <h3 className="shrink-0 font-medium">Agent</h3>
+      {/* A phone has room for the beginning of the question instead. */}
+      <h3 className={cn("shrink-0 font-medium", row.mail?.state !== undefined && "max-sm:sr-only")}>Agent</h3>
       {from !== undefined && (
         <Tip whenCut says={from.title}>
           <button
@@ -656,7 +656,7 @@ function AnswerToAgent({ answer }: { readonly answer: AgentAnswer }) {
   const { open, changes } = useContext(TimelineContext);
   const threadId = useThreadId();
   const long = answerTo(answer);
-  const { text, isPartial } = useLongText(long, true);
+  const { text, parts, isPartial } = useLongText(long, true);
   const position = answer.item?.position;
 
   return (
@@ -669,7 +669,7 @@ function AnswerToAgent({ answer }: { readonly answer: AgentAnswer }) {
       <MessageMenu
         position={position}
         long={long}
-        parts={[text]}
+        parts={parts}
         more={() => (position === undefined ? [] : changeEntries(changes, { position, isOwn: false }))}
       >
         <ItemReply isOff={position === undefined}>
@@ -683,7 +683,7 @@ function AnswerToAgent({ answer }: { readonly answer: AgentAnswer }) {
           <div className="flex items-center gap-0.5">
             <CopyButton text={() => wholeText(threadId, long)} label="Copy answer" />
             <MessageActions position={position} isOwn={false} />
-            <ReferenceActions position={position} long={long} parts={[text]} isOwn={false} />
+            <ReferenceActions position={position} long={long} parts={parts} isOwn={false} />
           </div>
           <Timestamp at={answer.at} />
           <MessageMarks position={position} />
@@ -812,12 +812,11 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
   const threadId = useThreadId();
   const long = textOf(row.item, row.text, row.told);
   // It is shown with all that it says, so it is read as soon as it is near.
-  const { text, isPartial } = useLongText(long, true);
+  const { text, parts, isPartial } = useLongText(long, true);
   // What is still being said has no place yet.
   const position = row.item?.position;
   const said = row.item?.content;
   const isBrokenOff = said?._tag === "Assistant" && (said.stopped === true || said.error !== null);
-  const parts = row.told && (said?._tag === "Assistant" && !isCut(long) ? partsBeside(said.text, row.told) : [text]);
   return (
     <div
       className="relative min-w-0 px-1 py-0.5"

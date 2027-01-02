@@ -77,7 +77,7 @@ it("finds and cites in an answer to two agents only what one of them was told", 
     user("Is the red one lit?", { from: "agent", by: asked[0] }),
     user("Which one drifts?", { from: "agent", by: asked[1] }),
     agent(
-      `They need paint.\n\n<reply to="${pier}">It is.</reply>\n<reply to="${crane}">The green anchor slips.</reply>`,
+      `They need paint.\n\n<reply to="${pier}">It is.</reply>\n<reply to="${crane}">The green anchor slips.</reply>\n\nI buy it.`,
     ),
   ]);
   await app.open("buoys");
@@ -104,6 +104,6 @@ it("finds and cites in an answer to two agents only what one of them was told", 
   reply("The green anchor slips.");
   await app.until("the answer", () => wanted().at(-1) === "The green anchor slips.");
   reply("They need paint.");
-  await app.until("the words for the person", () => wanted().length === 2);
-  expect(wanted()).toEqual(["The green anchor slips.", "They need paint."]);
+  await app.until("the words for the person", () => wanted().length === 3);
+  expect(wanted()).toEqual(["The green anchor slips.", "They need paint.", "I buy it."]);
 });

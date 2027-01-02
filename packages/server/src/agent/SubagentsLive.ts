@@ -401,11 +401,12 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
       }
       const heard = failed ? [] : yield* history.heardInLastTurn(id);
       const addressed = new Map(
-        // What it finished with is its answer, whatever it said before.
-        failed || isFinished
+        failed
           ? []
           : due.flatMap((one) => {
-              const said = one.isTask ? undefined : answerTo(items, one.askedBy, askedAt(one.askedBy, heard, items));
+              // What it finished with is its answer to who gave it the work, whatever it said before.
+              const isGiver = one.isTask || (isFinished && one.askedBy === thread.startedBy?.threadId);
+              const said = isGiver ? undefined : answerTo(items, one.askedBy, askedAt(one.askedBy, heard, items));
               return said === undefined ? [] : [[one.id, said] as const];
             }),
       );

@@ -5,7 +5,7 @@ import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
 import type * as Thread from "@loft/domain/Thread";
 import { ItemContent } from "@loft/domain/Thread";
-import { answerIn, withoutAnswers } from "@loft/domain/replies";
+import { partsBeside, partsFor } from "@loft/domain/replies";
 import { putParts } from "@loft/domain/itemParts";
 import { ask } from "@loft/plugin/host/ask";
 import { queryOptions, useQueries } from "@tanstack/react-query";
@@ -183,14 +183,21 @@ export interface LongText {
   /** What there is of it here. */
   readonly text: string;
   readonly pick: (content: Thread.ItemContent) => string | undefined;
+  /** Where others stand between them there: its parts, each as it is in the item. */
+  readonly parts?: (content: Thread.ItemContent) => ReadonlyArray<string>;
 }
 
 export const isCut = ({ item, path }: LongText): boolean =>
   item !== undefined && (isBriefAt(item, path) || partsUnder(item, path).length > 0);
 
-export function useLongText({ item, path, text, pick }: LongText, isWanted: boolean) {
+export function useLongText({ item, path, text, pick, parts }: LongText, isWanted: boolean) {
   const { content, isPartial } = useWhole(useThreadId(), item, path, isWanted);
-  return { text: (content === undefined ? undefined : pick(content)) ?? text, isPartial };
+  const here = content ?? item?.content;
+  return {
+    text: (content === undefined ? undefined : pick(content)) ?? text,
+    parts: here && parts?.(here),
+    isPartial,
+  };
 }
 
 /** What stood above a message in a service, of which a row has only the first ones if there are many. */
@@ -209,23 +216,25 @@ export function wholeText(threadId: Thread.ThreadId, long: LongText): string | P
 }
 
 const saidText = (content: Thread.ItemContent) => ("text" in content ? content.text : undefined);
+const inParts = (item: Thread.ItemHead | undefined, text: string, parts: NonNullable<LongText["parts"]>): LongText => ({
+  item,
+  path: "/text",
+  text,
+  pick: (content) => parts(content).join("\n\n"),
+  parts,
+});
 /** The text that is all that somebody said, but for what stands with the questions of other agents. */
-export const textOf = (item: Thread.ItemHead | undefined, text: string, told?: ReadonlyArray<string>): LongText => ({
-  item,
-  path: "/text",
-  text,
-  pick: told === undefined ? saidText : (content) => withoutAnswers(saidText(content) ?? "", told),
-});
+export const textOf = (item: Thread.ItemHead | undefined, text: string, told?: ReadonlyArray<string>): LongText =>
+  told === undefined
+    ? { item, path: "/text", text, pick: saidText }
+    : inParts(item, text, (content) => partsBeside(saidText(content) ?? "", told));
 /** What one of those was told. */
-export const answerTo = ({ item, text, name }: AgentAnswer): LongText => ({
-  item,
-  path: "/text",
-  text,
-  pick: (content) =>
+export const answerTo = ({ item, text, name }: AgentAnswer): LongText =>
+  inParts(item, text, (content) =>
     content._tag === "Assistant"
-      ? answerIn(content.text, name, { isWhole: content.stopped !== true && content.error === null })
-      : undefined,
-});
+      ? partsFor(content.text, name, { isWhole: content.stopped !== true && content.error === null })
+      : [],
+  );
 
 /** All that an answer says, of which each part may be long. */
 export function wholeAnswer(threadId: Thread.ThreadId, answer: ReadonlyArray<Said>): string | Promise<string> {
