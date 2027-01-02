@@ -9,8 +9,10 @@ import * as Workflow from "./Workflow.ts";
 
 // An Edge build is the bundle of a commit of `master`, without the other files of a nightly.
 
-/** How many commits are looked at for one that has passed, and how many of the newest changes are told. */
+/** How many commits are looked at for one that has passed. */
 const MOST_COMMITS = 100;
+/** How many of the newest changes are told: those of some days, for a Loft that was not updated for as long. */
+const MOST_CHANGES = 500;
 
 /** Those of `master` that are not in the Edge build that is shown, the newest first. */
 const commitsSince = Effect.fnUntraced(function* (cwd: string, shown: string | undefined) {
@@ -74,7 +76,7 @@ export const publish = Effect.fn("Edge.publish")(function* (version: string, fol
   const summed = yield* Effect.forEach(files, (file) =>
     Effect.map(digest.digestHex(Digest.sha256, file.bytes), (sha256) => ({ ...file, sha256 })),
   );
-  const changes = yield* Workflow.log(".", ["--first-parent", `--max-count=${MOST_COMMITS}`, "--format=%H %s"]);
+  const changes = yield* Workflow.log(".", ["--first-parent", `--max-count=${MOST_CHANGES}`, "--format=%H %s"]);
   const notes = edgeNotes(
     yield* Repository.page,
     changes.map((line) => ({ commit: line.slice(0, 7), title: line.slice(line.indexOf(" ") + 1) })),

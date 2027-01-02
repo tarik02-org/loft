@@ -31,6 +31,7 @@ Going back to an older nightly works for as long as no newer one has taken anyth
 The **Edge** channel has each change to Loft minutes after it's merged and its tests have passed. Choose it under **Settings → Updates**. Several changes in a row may come as one version. It has the same guarantees as Nightly, which are [none](compatibility.md#nightlies), and nobody has run an Edge version for hours before you.
 
 - **Only Loft's own update** comes this way, with the programs it needs for your computers and sandbox servers. It works the same in a container, from a single file and with the desktop app. Images, single files and the desktop app itself are made only for nightlies.
+- **Loft has to reach GitHub.** For a [mirror or files put there by hand](install.md#without-the-internet), use a nightly.
 - **If you go back to Nightly**, you keep the version you have until there is a nightly with newer changes.
 
 ## When there are stable releases

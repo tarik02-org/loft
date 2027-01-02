@@ -6,7 +6,7 @@ import { SessionNeeded } from "@loft/domain/Secret";
 import { REPOSITORY } from "@loft/domain/ReleaseFiles";
 import { LOFT_KEYS } from "@loft/domain/Signed";
 import { PLUGINS, updatableId } from "@loft/domain/Updatable";
-import { autoUpdateAt, isFromMaster } from "@loft/domain/Update";
+import { autoUpdateAt, isEdge, isFromMaster, isNightly } from "@loft/domain/Update";
 import type { ReleaseInfo } from "@loft/domain/Update";
 import { NotFound } from "@loft/domain/error";
 import { CONTRACT_VERSION } from "@loft/plugin/contract";
@@ -20,6 +20,7 @@ import { Catalog } from "../catalog/Catalog.ts";
 import type { makePluginBuilds } from "./builds.ts";
 import { invalid } from "./filesIn.ts";
 import { isNewer } from "../site/isNewer.ts";
+import { loftVersion } from "../site/version.ts";
 import { makePluginPlaces } from "./pluginPlaces.ts";
 import type { Plugins } from "./Plugins.ts";
 import { PluginStore } from "./PluginStore.ts";
@@ -45,6 +46,7 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
   const store = yield* PluginStore;
   const catalog = yield* Catalog;
   const fetch = yield* makePluginPlaces();
+  const isOnEdge = isEdge(yield* Effect.orDie(loftVersion));
   const { signers } = builds;
   const inOne = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     atomically(effect).pipe(Effect.provideService(SqlClient.SqlClient, sql));
@@ -140,7 +142,10 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
       now.contract === manifest.contract &&
       isSignedSo(now) &&
       Equal.equals(yield* builds.codeOf(now.file), yield* builds.codeOf(file));
-    const isSame = isNothingNew || known.some((before) => before.hash === hash && isSignedSo(before));
+    // An Edge build brings its own, and the last nightly is mostly older than that.
+    const isBefore =
+      isOnEdge && now !== undefined && isNightly(manifest.version) && !isNewer(manifest.version, now.version);
+    const isSame = isNothingNew || isBefore || known.some((before) => before.hash === hash && isSignedSo(before));
     if (isSame || manifest.id !== id) {
       yield* query(store.forgetFound(hash));
       return false;
@@ -224,7 +229,11 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
       if (followed === undefined || isThere) {
         return false;
       }
-      if (!versions.every((version) => isNewer(manifest.version, version))) {
+      // Of one day nobody can say which is newer, but what an Edge build brings is as new as the Loft that runs.
+      const isNewest = versions.every((version) =>
+        isOnEdge ? !isNewer(version, manifest.version) : isNewer(manifest.version, version),
+      );
+      if (!isNewest) {
         const waiting = (yield* query(store.found)).findLast((one) => one.manifest.id === manifest.id);
         if (
           waiting?.hash !== hash ||

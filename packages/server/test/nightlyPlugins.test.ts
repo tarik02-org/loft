@@ -18,13 +18,16 @@ import { makePluginBuilds } from "../src/plugins/builds.ts";
 import { makeFoundPlugins } from "../src/plugins/foundPlugins.ts";
 import { PluginStore } from "../src/plugins/PluginStore.ts";
 import { PluginStoreTest } from "../src/plugins/PluginStoreTest.ts";
-import { makePublisher, pluginFile } from "./support/kits/pluginFiles.ts";
+import { codeOf, makePublisher, pluginFile } from "./support/kits/pluginFiles.ts";
 
 const SAILS = PluginId.make("sails");
 const API = "https://api.github.com/repos/mira/sails";
 const SOURCE = { _tag: "Repository", repository: "mira/sails", credential: null } as const;
 
 const fileOf = (version: string, code: string) => pluginFile({ id: SAILS, version, code });
+
+/** Code that starts: of one that doesn't, Loft takes what it brings at once. */
+const running = (description: string) => codeOf("Layer.empty", description).replace("tides", SAILS);
 
 /** The releases of a repository, the newest first, each with one file. */
 const repositoryWith = Effect.fnUntraced(function* (
@@ -53,6 +56,9 @@ const repositoryWith = Effect.fnUntraced(function* (
     return file === undefined ? Response.json(listed) : new Response(file);
   };
 });
+
+/** Each of the same day. */
+const edgeOf = (commit: string) => `0.2.0-edge.20261226.${commit}`;
 
 const nightlyOf = (day: number, code: string) =>
   repositoryWith({
@@ -137,5 +143,36 @@ layer(Layer.mergeAll(PluginStoreTest, WithoutDatabase, NodeServices.layer, NodeC
       const [newest] = yield* store.buildsOf(SAILS);
       expect(newest?.version).toBe("0.2.0-nightly.20261228.c0ffee8");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect("has an Edge build of Loft bring its plugin, and not go back to that of a nightly before it", () =>
+    Effect.gen(function* () {
+      const store = yield* PluginStore;
+      const world = { answers: yield* nightlyOf(6, running("nightly")) };
+      const on = (version: string) => findingAs(version, world);
+      const newerOf = (found: Effect.Success<ReturnType<typeof findingAs>>) =>
+        Effect.map(found.said, (said) => said.get(SAILS)?.newer?.version);
+
+      const nightly = yield* on("0.2.0-nightly.20261226.c0ffee6");
+      yield* nightly.take((yield* nightly.find(SOURCE)).hash, { isPerson: true, isUntrusted: true });
+
+      for (const commit of ["aaaaaa1", "aaaaaa2"]) {
+        const loft = yield* on(edgeOf(commit));
+        expect(yield* loft.bring(yield* fileOf(edgeOf(commit), running(commit)))).toBe(true);
+        expect(yield* newerOf(loft)).toBe(edgeOf(commit));
+        const waiting = (yield* store.found).find(({ manifest }) => manifest.version === edgeOf(commit));
+        yield* loft.take(waiting?.hash ?? "", { isPerson: true, isUntrusted: true });
+      }
+
+      // Another commit than the one that was there, so that its file is not known.
+      world.answers = yield* nightlyOf(6, running("an older one"));
+      const loft = yield* on(edgeOf("aaaaaa2"));
+      yield* loft.lookNow;
+      expect(yield* newerOf(loft)).toBeUndefined();
+
+      world.answers = yield* nightlyOf(7, running("the next day"));
+      yield* loft.lookNow;
+      expect(yield* newerOf(loft)).toBe("0.2.0-nightly.20261227.c0ffee7");
+    }).pipe(Effect.scoped, Effect.provide(Layer.fresh(PluginStoreTest))),
   );
 });
