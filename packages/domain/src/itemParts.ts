@@ -9,6 +9,9 @@ import type { PartContent } from "./Thread.ts";
 export const isList = (value: Schema.Json): value is ReadonlyArray<Schema.Json> => Array.isArray(value);
 export const isObject = (value: Schema.Json): value is Schema.JsonObject => Predicate.isReadonlyObject(value);
 
+/** How much the head has of a text that is kept apart: none that is whole is likely to be just as long. */
+export const KEPT_TEXT = 1000;
+
 /** One step further in a JSON Pointer. */
 export const under = (path: string, key: string | number): string => `${path}/${JsonPointer.escapeToken(String(key))}`;
 

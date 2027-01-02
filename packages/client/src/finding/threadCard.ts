@@ -36,7 +36,7 @@ import {
   useZones,
 } from "#/queries/lists.ts";
 import { asked as titleOf } from "#/requests/requests.ts";
-import { callLabel } from "#/timeline/toolLabels.ts";
+import { rowCallLabel } from "#/timeline/toolLabels.ts";
 
 /** How often the card of a thread at work asks, in milliseconds, while somebody looks at it. */
 const EACH_STEP = 2000;
@@ -160,7 +160,7 @@ interface Says {
 
 const stepIn = ({ call, isDone }: ThreadCard["calls"][number]) => ({
   id: call.callId,
-  label: callLabel({ call, status: isDone ? "done" : "running" }),
+  label: rowCallLabel({ call, status: isDone ? "done" : "running" }),
   isDone,
 });
 
