@@ -242,7 +242,7 @@ it("shows the state only for the latest of two scripts with the same compact lab
     outcome(8, "c2", "failed"),
   ]);
   const rows = timelineRows(inputOf([turn]));
-  expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Failed · python …"]);
+  expect(rows.flatMap((row) => (row.kind === "note" ? [row.label] : []))).toEqual(["Failed · python … · pnpm test"]);
 });
 
 it("keeps outcome rows when another row or message stands between the call and its outcome", () => {

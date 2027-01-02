@@ -38,6 +38,7 @@ export const checkOf = ({ duration, started_at: startedAt, ...job }: Pipelines.A
   took: (duration ?? null) === null ? null : Math.round((duration ?? 0) * 1000),
   canRunAgain: true,
   hasLog: (startedAt ?? null) !== null,
+  ...(job.pipeline?.id === undefined ? {} : { run: job.pipeline.id }),
 });
 
 export interface PipelineAt extends Pick<Host, "address" | "token"> {

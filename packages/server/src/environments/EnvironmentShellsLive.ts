@@ -105,7 +105,7 @@ export const makeEnvironmentShells = Effect.fn("makeEnvironmentShells")(function
     named: Effect.fn("EnvironmentShells.named")(function* (environment, choice) {
       const opened = yield* connections.opened(environment);
       if (isFull(choice)) {
-        const path = PosixPath.expandHome(choice, opened.home);
+        const path = PosixPath.expandHome(choice, opened.personHome);
         return (yield* isThere(environment, opened, path))
           ? { name: shellAt(path), path }
           : yield* new NoShell({

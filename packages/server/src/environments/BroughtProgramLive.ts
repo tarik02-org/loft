@@ -34,7 +34,9 @@ export const makeBroughtProgram = Effect.fn("makeBroughtProgram")(function* () {
 
   const bring = <E>(environment: Environment, begins: Effect.Effect<void, E>) =>
     Effect.gen(function* () {
-      const { os, arch, home } = yield* connections.status(environment);
+      const { os, arch } = yield* connections.status(environment);
+      // Nothing may be written in the home folder of a person.
+      const { home } = yield* connections.opened(environment);
       const name = FILES.get(`${os} ${arch}`);
       const hash = name === undefined ? undefined : (yield* own.hashes("loft"))?.get(name);
       if (name === undefined || hash === undefined) {

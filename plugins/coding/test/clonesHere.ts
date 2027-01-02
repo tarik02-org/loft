@@ -24,6 +24,8 @@ export const makeHomeHere = Effect.fnUntraced(function* () {
   const folder = `${home}/work`;
   yield* fs.makeDirectory(folder);
   const started: Array<ProgramStart> = [];
+  /** What `~` is in a path: another one than that of programs on a computer of a person. */
+  const person = { home };
 
   const environments = Layer.effect(
     Environments,
@@ -34,6 +36,7 @@ export const makeHomeHere = Effect.fnUntraced(function* () {
           ...here,
           get: () => Effect.succeed(BOAT),
           ofProject: () => Effect.succeed({ main: BOAT, all: [BOAT] }),
+          home: () => Effect.sync(() => person.home),
           open: (environment, start, on) => {
             started.push(start);
             return here.open(
@@ -52,6 +55,7 @@ export const makeHomeHere = Effect.fnUntraced(function* () {
   return {
     environments,
     folder,
+    person,
     /** What programs were started with, for the arguments that anybody there can list. */
     started,
     text: (path: string) => fs.readFileString(`${home}/${path}`),
