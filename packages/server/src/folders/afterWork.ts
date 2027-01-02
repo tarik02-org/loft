@@ -37,9 +37,20 @@ export const makeAfterWork = Effect.fn("makeAfterWork")(function* ({ environment
   const placeOf = Effect.fnUntraced(function* (
     environment: Environment,
     { path, kind }: Deed,
-    { home, from, kept }: { readonly home: string; readonly from: string; readonly kept: ReadonlyArray<StoredFolder> },
+    {
+      personHome,
+      ownHome,
+      from,
+      kept,
+    }: {
+      readonly personHome: string;
+      readonly ownHome: string;
+      readonly from: string;
+      readonly kept: ReadonlyArray<StoredFolder>;
+    },
   ) {
-    const full = PosixPath.resolve(from, home, path);
+    const full = PosixPath.resolve(from, personHome, path);
+    const home = PosixPath.isWithin(full, ownHome) ? ownHome : personHome;
     const within = kept.filter((one) => PosixPath.isWithin(full, one.path));
     // A worktree is often made inside of its repository, and is a folder of its own all the same.
     if ((within.length > 0 && kind !== "worktree") || isNoWork(full, home)) {
@@ -58,9 +69,9 @@ export const makeAfterWork = Effect.fn("makeAfterWork")(function* ({ environment
     if (environment === undefined) {
       return [];
     }
-    const { home } = yield* connections.status(environment);
+    const { home: ownHome, personHome } = yield* connections.opened(environment);
     const usual = yield* knownTo({ id: threadId, projectId }, environment);
-    const from = usual === undefined ? home : PosixPath.resolve(home, home, usual.path);
+    const from = usual === undefined ? ownHome : PosixPath.resolve(ownHome, personHome, usual.path);
     const kept = yield* ask(store.ofProjectAt(projectId, environment.id));
     const hasNone = kept.every(({ isHidden }) => isHidden);
     const said: Array<string> = [];
@@ -68,14 +79,14 @@ export const makeAfterWork = Effect.fn("makeAfterWork")(function* ({ environment
     const about = new Set<string>();
     for (const deed of deeds) {
       if (deed.kind === "gone") {
-        const gone = PosixPath.resolve(from, home, deed.path);
+        const gone = PosixPath.resolve(from, personHome, deed.path);
         if (kept.some(({ path, isHidden }) => path === gone && !isHidden)) {
           about.add(gone);
           said.push(`${code(gone)} is still one of the folders of this project. Take it away with \`${FOLDER_TOOL}\`.`);
         }
         continue;
       }
-      const place = yield* placeOf(environment, deed, { home, from, kept });
+      const place = yield* placeOf(environment, deed, { personHome, ownHome, from, kept });
       if (place === undefined || about.has(place.folder)) {
         continue;
       }

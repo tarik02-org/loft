@@ -136,6 +136,7 @@ it.live("reads a merge request with its pipeline and discussions, without what G
       merging: "blocked",
       files: 3,
     });
+    expect(read.checks.at(-1)).toMatchObject({ name: "Pipeline", run: 70 });
     expect(read.checks.map(({ name, state, took, hasLog }) => [name, state, took, hasLog])).toEqual([
       ["job 1", "success", 1500, true],
       // It may fail.

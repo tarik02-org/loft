@@ -64,6 +64,18 @@ it.effect("tells the agent once how a project comes to its first folder, and beg
   }),
 );
 
+it.effect("takes what is written without a folder for where it is, also where what runs has a home of its own", () =>
+  Effect.gen(function* () {
+    const here = yield* makeFoldersHere();
+    const ownHome = `${HOME}/.loft/link/home`;
+    const { environment } = yield* here.machine("studio", { ownHome });
+    const { hears } = yield* here.agent(yield* here.project([environment]));
+    expect(yield* hears("write", write("a.md"))).toBe("");
+    expect(yield* hears("write", write("~/plans/a.md"))).toContain(`If your task is in \`${HOME}/plans\``);
+    expect(yield* hears("write", write("notes/a.md"))).toContain(`If your task is in \`${ownHome}/notes\``);
+  }),
+);
+
 it.effect("begins where the agent was told, whatever a person changes, until it is told anew", () =>
   Effect.gen(function* () {
     const here = yield* makeFoldersHere();

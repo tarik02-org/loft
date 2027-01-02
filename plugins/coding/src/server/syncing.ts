@@ -127,10 +127,10 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
     function* (environment: Environment, path: string) {
       const program = yield* environments.open(
         environment,
-        { argv: ["test", "-d", path] },
+        { argv: ["git", "-C", path, "--version"] },
         { stdout: () => {}, stderr: () => {} },
       );
-      return (yield* program.exited) === 1;
+      return (yield* program.exited) === 128;
     },
     Effect.scoped,
     Effect.catchTag("EnvironmentUnavailable", () => Effect.succeed(false)),
@@ -166,13 +166,9 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
       return found;
     }
 
-    const meantAt = at ?? main?.name;
-    const folders = (yield* checkouts.ofProject(projectId)).filter(({ isMain }) => isMain);
-    const own = fitting.find(
-      ({ environment, path }) =>
-        environment.name === meantAt &&
-        folders.some((folder) => folder.environmentId === environment.id && folder.path === path),
-    );
+    const meantAt = at === undefined ? main : all.find(({ name }) => name === at);
+    const begin = meantAt === undefined ? undefined : yield* checkouts.beginOf({ threadId, projectId }, meantAt);
+    const own = fitting.find(({ environment, path }) => environment.id === meantAt?.id && path === begin);
     if (own === undefined) {
       const places = fitting.map(({ environment, path }) => `${path} at ${environment.name}`).join(", ");
       return yield* refused(`Several checkouts could be meant: ${places}. Say one in \`path\`, and \`at\`.`);

@@ -2,8 +2,6 @@ import { CredentialRef } from "@loft/domain/Credential";
 import { EnvironmentId } from "@loft/domain/Environment";
 import { PluginId } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
-import { FolderId } from "@loft/domain/ProjectFolder";
-import type { ProjectFolder } from "@loft/domain/ProjectFolder";
 import { ThreadId } from "@loft/domain/Thread";
 import type { Thread } from "@loft/domain/Thread";
 import { passing, waitUntil } from "@loft/domain/testing/waiting";
@@ -208,8 +206,8 @@ export const makeCoding = Effect.fnUntraced(function* (
   const sources = yield* makeAdded<Source>();
   /** The files of all projects, by their paths. Those in `/tmp` are in none of their folders. */
   const files = new Map<string, Uint8Array>();
-  /** The folders that commands begin in, of all projects. */
-  const mainFolders: Array<ProjectFolder> = [];
+  /** The folders that commands begin in, of all threads. */
+  const begins = new Map<EnvironmentId, string>();
   /** What is spoken of in all threads. */
   const spoken: Array<Subject> = [];
   /** The thread of an agent that nobody else may read. */
@@ -238,7 +236,9 @@ export const makeCoding = Effect.fnUntraced(function* (
         RepositoriesHere,
         Layer.succeed(Sources, { add: sources.add, all: Effect.succeed([]) }),
         Layer.mock(CheckoutChanges, {}),
-        Layer.mock(Checkouts, { ofProject: () => Effect.sync(() => [...mainFolders]) }),
+        Layer.mock(Checkouts, {
+          beginOf: (_, environment) => Effect.sync(() => begins.get(environment.id)),
+        }),
         Layer.mock(Mine, { note: () => Effect.void, changed: () => Effect.void }),
         Layer.mock(Projects, {}),
         ProjectFilesHere,
@@ -272,8 +272,7 @@ export const makeCoding = Effect.fnUntraced(function* (
     /** Has commands begin in this checkout. */
     beginIn: (environmentId: EnvironmentId, path: string) =>
       Effect.sync(() => {
-        const id = FolderId.make(crypto.randomUUID());
-        mainFolders.splice(0, 1, { id, environmentId, path, isRepository: true, remote: null, isMain: true });
+        begins.set(environmentId, path);
       }),
     /** What automations may look at. */
     sources: Effect.map(sources.all, (all) => all.map(({ thing }) => thing)),
