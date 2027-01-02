@@ -20,7 +20,7 @@ You can also drag tabs, files, [threads of a project](workspace.md#the-threads-o
 
 **Pictures and videos** open over the page when you press them, and the arrow keys go through all of them in the thread. Zoom with the wheel, two fingers, a double click or `+` and `-`. On a phone, swipe sideways for the next one and down to close. From there you can copy, download or open one in a tab, or go to its message. `Mod`+click or the middle button opens a picture in a tab right away.
 
-**Diagrams** written in [Mermaid](https://mermaid.js.org) are drawn wherever Loft shows Markdown: in threads, files, pull requests and issues. Press one to see it large, `</>` above it for its source. If Loft can't draw one, it says so and shows the source.
+**Diagrams** written in [Mermaid](https://mermaid.js.org) are drawn wherever Loft shows Markdown: in threads, files, pull requests and issues. Press one to see it large, `</>` above it for its source. While an answer is written, an outline stands in the place of a diagram until all of it is there. If Loft can't draw one, it says so and shows the source.
 
 **Videos** play right in the thread, too. While the player has the focus, `Space` plays, the arrows go 5 seconds or change the volume, `,` and `.` go by a frame, `L` loops, `M` mutes and `F` goes full screen. If your browser can't play one, download it with the arrow below.
 
