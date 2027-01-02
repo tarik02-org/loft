@@ -137,8 +137,9 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
       });
       const chosen = next?.going?.id;
       if (chosen !== undefined) {
+        const isDue = found.sleeping.some((one) => one.record.id === chosen && one.isDue);
         const changed = yield* store.change(chosen, (record) =>
-          phase(record).asleep && !record.kept ? { ...AFRESH, wanted: "archived", archivedEarly: true } : undefined,
+          phase(record).asleep && !record.kept ? { ...AFRESH, wanted: "archived", archivedEarly: !isDue } : undefined,
         );
         if (!changed) {
           return { pace: known?._tag === "Stuck" ? "one" : "wait", chosen: undefined } as const;

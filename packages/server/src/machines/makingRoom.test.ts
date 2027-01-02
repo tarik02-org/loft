@@ -359,8 +359,38 @@ it("leaves out one that could not be archived, and stops for an hour at the seco
   // Those that failed are not to keep it from the others for ever.
   expect(look(42, 10 * MINUTE)).toBe("e");
   archived("e", 44);
-  expect(look(44)).toBeUndefined();
-  expect(look(44, 60 * MINUTE)).toBe("a");
+  // The storage is there again, as one got through.
+  expect(look(44)).toBe("a");
+});
+
+it("stops for an hour at the second one that fails while it is in vain, also if that is over by then", () => {
+  const { look, archived, failed, isDue, room } = server(["a", "b", "c", "d", "e", "f"]);
+  for (const name of ["a", "b", "c"]) {
+    look(40);
+    archived(name, 40);
+  }
+  look(40);
+  expect(room()?.stuck?.why).toBe("vain");
+  isDue("d");
+  isDue("e");
+  expect(look(40)).toBe("d");
+  failed("d", 40);
+  expect(look(40)).toBe("e");
+  failed("e", 40);
+  expect(look(40, 60 * MINUTE)).toBeUndefined();
+  expect(room()?.stuck?.why).toBe("failed");
+});
+
+it("counts what was freed though others take less meanwhile", () => {
+  const { look, archived, othersTake } = server(["a", "b", "c", "d"]);
+  let free = 30;
+  for (const name of ["a", "b", "c"]) {
+    expect(look(free)).toBe(name);
+    free += 2;
+    archived(name, free);
+  }
+  othersTake(-10);
+  expect(look(free)).toBe("d");
 });
 
 it("says why the only one that could go was not archived, and tries it again after an hour", () => {

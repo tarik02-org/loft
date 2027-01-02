@@ -159,12 +159,12 @@ export function nextForRoom(input: Now): MakingRoom | undefined {
 
   // Those whose time is over would go anyway. Nothing else is archived in vain.
   const eligible = inTurn(sleeping).filter(({ isDue }) => isDue || !isPaused);
-  // What failed is tried again behind all others, or a few that are broken would keep those from it for ever.
   const isAgain = again !== null && !isPaused;
+  const failures = isAgain && stuck?.why === "failed" ? 0 : known.failures;
+  // What failed is tried again behind all others, or a few that are broken would keep those from it for ever.
   const untried = eligible.filter(({ record }) => !known.failed.includes(record.id));
-  const startsOver = isAgain && !untried.some(({ bytes }) => fits(bytes, toWake));
+  const startsOver = failures === 0 && !untried.some(({ bytes }) => fits(bytes, toWake));
   const all = startsOver ? eligible : untried;
-  const failures = isAgain ? 0 : known.failures;
   const failed = startsOver
     ? []
     : // One that turned out to have work is left out for that, not as a failure.
@@ -194,7 +194,7 @@ export function nextForRoom(input: Now): MakingRoom | undefined {
     return stop("failed", known.failure, AFTER_FAILURES);
   }
   // What others take since then, as they go to sleep or are worked in, was made free as well.
-  const grown = taken - (tried.taken - tried.bytes);
+  const grown = Math.max(0, taken - (tried.taken - tried.bytes));
   if (!isPaused && tried.archived >= FEW && free - tried.free + grown < tried.bytes * HELPS) {
     return stop("vain", null, AFTER_VAIN);
   }

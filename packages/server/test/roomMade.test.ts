@@ -225,8 +225,20 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
 
   it.effect("goes on with those whose time is over, one by one, while archiving frees nothing", () =>
     Effect.gen(function* () {
-      const { disk, asleep, room } = yield* onDisk;
+      const { of, disk, asleep, room } = yield* onDisk;
       const all = [yield* asleep, yield* asleep, yield* asleep, yield* asleep, yield* asleep];
+      const { update, list } = yield* Machines;
+      const { box: working, projectId } = yield* awake(of);
+      const path = yield* inside(
+        of,
+        working,
+        "git init -q --bare o && git clone -q o app 2>/dev/null && cd app && pwd -P",
+      );
+      yield* seesCheckout(projectId, working.id, path);
+      yield* update(working.id, { wanted: "cold" });
+      yield* arrived(working.id, "cold");
+      // As a program does that ran while it went to sleep.
+      yield* (yield* FileSystem.FileSystem).writeFileString(`${path}/file`, "here");
       // An hour before their three days are over.
       let passed = 71 * 60;
       const goes = Effect.fnUntraced(function* (index: number) {
@@ -253,8 +265,16 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
       yield* goes(3);
       yield* goes(4);
       expect(yield* room).toMatchObject({ archived: 5, stuck: { why: "vain" } });
-      expect(disk.woken).toBe(2);
-      expect(disk.mostAtOnce).toBe(1);
+      yield* recordOf(working.id).pipe(
+        waitUntil("it to sleep on", (one) => disk.woken === 3 && one?.wanted === "cold" && one.leaving === null),
+      );
+      expect(yield* recordOf(working.id)).toMatchObject({
+        state: "cold",
+        archive: null,
+        checkouts: [{ hasChanges: true }],
+      });
+      const early = new Set((yield* list).filter(({ isEarly }) => isEarly).map(({ environmentId }) => environmentId));
+      expect(all.map(({ box }) => early.has(box.id))).toEqual([true, true, true, false, false]);
     }),
   );
 
