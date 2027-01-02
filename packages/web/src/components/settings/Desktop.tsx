@@ -1,5 +1,5 @@
-import { settingsParts } from "@loft/domain/SettingsPart";
 import type { ShellLocalServer } from "@loft/domain/Shell";
+import { DESKTOP as PARTS, PAGES } from "@loft/domain/settingsPages";
 import { Button } from "@loft/ui/button";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuSeparator, MenuTrigger } from "@loft/ui/menu";
 import { Note } from "@loft/ui/notes";
@@ -12,11 +12,6 @@ import { LocalServerState } from "#/components/frame/LocalServerState.tsx";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { host } from "#/host/here.ts";
 import { useDesktop } from "#/host/useDesktop.ts";
-
-const PARTS = settingsParts({
-  local: { title: "This computer", words: "local server service start stop restart uninstall remove log" },
-  servers: { title: "Saved servers", words: "profiles switch server launch picker startup add open" },
-});
 
 function Location({ title, value }: { readonly title: string; readonly value: string | null }) {
   if (value === null) {
@@ -172,10 +167,8 @@ function DesktopSettings() {
 }
 
 export const desktopPage: OwnPage = {
-  name: "desktop",
-  title: "Desktop app",
+  ...PAGES.desktop,
   icon: LaptopIcon,
-  words: "desktop local this computer server switch uninstall remove startup picker",
   parts: [PARTS.local, PARTS.servers],
   body: DesktopSettings,
 };

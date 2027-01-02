@@ -14,6 +14,7 @@ import type { Approvers } from "./Approvers.ts";
 import type { Origins } from "./Origins.ts";
 import type { NotificationChannels } from "./NotificationChannels.ts";
 import type { Asked } from "./Asker.ts";
+import type { Balancers } from "./Balancers.ts";
 import type { Belongings } from "./Belongings.ts";
 import type { Engines } from "./Engines.ts";
 import type { Environments } from "./Environments.ts";
@@ -65,6 +66,7 @@ import type { Work } from "./Work.ts";
 /** Where plugins add to the server. Some of these say something too. */
 export type ServerOpenings =
   | AboutThreads
+  | Balancers
   | Belongings
   | Engines
   | Environments

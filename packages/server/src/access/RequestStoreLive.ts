@@ -241,6 +241,13 @@ export const makeRequestStore = Effect.fn("makeRequestStore")(function* () {
     return same.length > 0 ? "same" : "late";
   });
 
+  const amend = Effect.fn("RequestStore.amend")(function* (id: RequestId, answer: Ending) {
+    yield* sql`
+      UPDATE requests SET answer = ${yield* endingJson(answer)}::text::jsonb
+      WHERE id = ${uuid(id)} AND answer IS NOT NULL
+    `;
+  });
+
   const withdraw = Effect.fn("RequestStore.withdraw")(function* (which: Unwanted, by: Withdrawn["by"]) {
     const condition = conditionOf(which);
     yield* sql`
@@ -322,6 +329,7 @@ export const makeRequestStore = Effect.fn("makeRequestStore")(function* () {
     untold,
     setTold,
     answer: answerInStore,
+    amend,
     withdraw,
     credentialsAsked,
     open,

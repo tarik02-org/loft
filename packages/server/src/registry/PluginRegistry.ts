@@ -1,4 +1,5 @@
 import { isOwnName } from "@loft/domain/McpServer";
+import type { ModelId } from "@loft/domain/Model";
 import type { PluginId, PluginItemKind } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
 import { pluginOfKind } from "@loft/domain/Storage";
@@ -143,6 +144,7 @@ export const makePluginRegistry = Effect.fn("makePluginRegistry")(function* () {
       returning: ScopedRegistry.set<Hook<Return, boolean>>(),
       about: ScopedRegistry.set<Hook<Thread, ReadonlyArray<string>>>(),
     },
+    balancers: ScopedRegistry.set<Hook<ReadonlyArray<ModelId>, number | undefined>>(),
     channels: yield* makeAdded<NotificationChannel>(),
     wants: yield* makeWants(),
   };

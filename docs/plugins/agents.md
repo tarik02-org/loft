@@ -292,6 +292,7 @@ const { answer } = yield * models.ask({ of: { threadId }, task: TASK, instructio
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `Rests`                         | runs an effect while a thread rests, until it continues. `plugins/compaction` compacts just before the provider's cache ends |
 | `Returns`                       | decides whether to compact when a person comes back later                                                                    |
+| `Balancers`                     | picks the model of a new thread, for a profile that goes by limits. `plugins/usage` does                                     |
 | `begun`, `settled` of `Threads` | streams of threads that begin and end                                                                                        |
 | `ended` of `Threads`            | what the person asked last and what the agent answered, for suggesting the next step                                         |
 | `Spending`                      | is told of all tokens and costs, as `plugins/usage` needs them                                                               |

@@ -94,6 +94,7 @@ const wordsOf: (ask: Ask) => string = Match.valueTags({
     `a credential${[service, address].map((one) => (one === undefined ? "" : ` · ${one}`)).join("")}`,
   Install: ({ of, what }) =>
     `leave to ${of._tag === "Build" ? "run its build of Loft" : `add its plugin ${of.name} ${of.version}`}: ${what}`,
+  Change: ({ of, why }) => `to have “${of.title}” changed to ${of.value}: ${why}`,
   Questions: ({ questions }) => questions.map(({ question }) => question).join("\n"),
 });
 

@@ -18,6 +18,7 @@ import { Engines } from "../engines/Engines.ts";
 import { StoredSpeed } from "../history/StoredSpeed.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
+import { makeBalancing } from "./balancing.ts";
 import { overlap } from "./places.ts";
 import { Profiles } from "./Profiles.ts";
 import type { PlainChoice } from "./Profiles.ts";
@@ -71,6 +72,8 @@ const profileOf = ({
 
 const columns = Effect.fnUntraced(function* (input: Profile.SaveProfile) {
   return {
+    strategy: input.strategy === "mostLeft" ? "balance" : (input.strategy ?? null),
+    byWhatIsLeft: input.strategy === "mostLeft",
     compactAt: yield* encodeCompactAt(input.compactAt),
     options: yield* encodeOptions(input.options),
     targets: yield* encodeTargets(input.targets ?? null),
@@ -83,7 +86,8 @@ const scopeOfRow = (sql: SqlClient.SqlClient) =>
 
 const profileRows = (sql: SqlClient.SqlClient, condition: Statement.Fragment) => sql`
   SELECT id::text, name, purpose, engine, model, effort, speed, compact_at AS "compactAt", max_steps AS "maxSteps",
-    handover, options, targets, strategy, next, ${scopeOfRow(sql)}
+    handover, options, targets, next, ${scopeOfRow(sql)},
+    CASE WHEN strategy = 'balance' AND by_what_is_left THEN 'mostLeft' ELSE strategy END AS strategy
   FROM profiles WHERE ${condition} ORDER BY lower(name), id
 `;
 
@@ -143,16 +147,16 @@ export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
     get: (id: string) =>
       Effect.map(profileRows(sql, sql`id = ${uuid(id)}`).pipe(asProfiles), ([one]) => one && profileOf(one)),
     add: Effect.fn("Profiles.add")(function* (input: Profile.SaveProfile, newId?: string) {
-      const { compactAt, options, targets, next } = yield* columns(input);
+      const { compactAt, options, targets, strategy, byWhatIsLeft, next } = yield* columns(input);
       const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
       yield* checkName(input);
       const { id } = yield* sql`
         INSERT INTO profiles (
-          id, project_id, name, purpose, engine, model, effort, speed, compact_at, max_steps, handover, options, targets, strategy, next
+          id, project_id, name, purpose, engine, model, effort, speed, compact_at, max_steps, handover, options, targets, strategy, by_what_is_left, next
         ) VALUES (
           ${newId ?? sql`DEFAULT`}, ${input.projectId ?? null}, ${name}, ${purpose}, ${engine}, ${model}, ${effort}, ${speed},
           nullif(${compactAt}::text::jsonb, 'null'), ${maxSteps}, ${handover}, ${options}::text::jsonb,
-          nullif(${targets}::text::jsonb, 'null'), ${input.strategy ?? null}, nullif(${next}::text::jsonb, 'null')
+          nullif(${targets}::text::jsonb, 'null'), ${strategy}, ${byWhatIsLeft}, nullif(${next}::text::jsonb, 'null')
         ) RETURNING id::text
       `.pipe(asIds, inserted);
       yield* saveZones(id, input);
@@ -160,14 +164,14 @@ export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
     }, write),
     /** Changes nothing where there is none. */
     change: Effect.fn("Profiles.change")(function* (id: string, input: Profile.SaveProfile) {
-      const { compactAt, options, targets, next } = yield* columns(input);
+      const { compactAt, options, targets, strategy, byWhatIsLeft, next } = yield* columns(input);
       const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
       yield* checkName(input, id);
       const changed = yield* sql`
         UPDATE profiles SET project_id = ${input.projectId ?? null}, name = ${name}, purpose = ${purpose}, engine = ${engine}, model = ${model}, effort = ${effort}, speed = ${speed},
           compact_at = nullif(${compactAt}::text::jsonb, 'null'), max_steps = ${maxSteps}, handover = ${handover},
-          options = ${options}::text::jsonb, targets = nullif(${targets}::text::jsonb, 'null'), strategy = ${input.strategy ?? null},
-          next = nullif(${next}::text::jsonb, 'null')
+          options = ${options}::text::jsonb, targets = nullif(${targets}::text::jsonb, 'null'), strategy = ${strategy},
+          by_what_is_left = ${byWhatIsLeft}, next = nullif(${next}::text::jsonb, 'null')
         WHERE id = ${uuid(id)} RETURNING id
       `;
       if (changed.length > 0) {
@@ -183,7 +187,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
   const engines = yield* Engines;
   const threads = yield* ThreadStore;
   const eligibility = yield* makeEligibility();
-  const cursors = new Map<Profile.ProfileId, number>();
+  const balancing = yield* makeBalancing();
   const provideSql = Effect.provideService(SqlClient.SqlClient, yield* SqlClient.SqlClient);
 
   const get = Effect.fnUntraced(function* (id: string) {
@@ -245,7 +249,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
 
   const remove = Effect.fn("Profiles.remove")(function* (id: ProfileId) {
     yield* query(store.remove(id));
-    cursors.delete(id);
+    yield* balancing.forget(id);
   });
 
   const choose = Effect.fn("Profiles.choose")(function* (
@@ -286,13 +290,8 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
       known,
     );
     const healthy = yield* Effect.filter(order, (one) => Effect.map(eligible(one), (result) => result !== undefined));
-    if (!starting || fallback.strategy !== "balance" || healthy.length < 2) {
-      return healthy[0] ?? first;
-    }
-
-    const index = (cursors.get(profile.id) ?? 0) % healthy.length;
-    cursors.set(profile.id, index + 1);
-    return healthy[index] ?? first;
+    const picked = starting ? yield* balancing.pick(profile.id, fallback.strategy, healthy) : healthy[0];
+    return picked ?? first;
   });
 
   return Profiles.of({ list, create, update, remove, choose });

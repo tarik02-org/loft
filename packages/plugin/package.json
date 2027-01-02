@@ -108,6 +108,7 @@
     "./Self": "./src/Self.ts",
     "./statuses": "./src/statuses.ts",
     "./server/Asker": "./src/server/Asker.ts",
+    "./server/Balancers": "./src/server/Balancers.ts",
     "./server/Belongings": "./src/server/Belongings.ts",
     "./server/Engines": "./src/server/Engines.ts",
     "./server/Environments": "./src/server/Environments.ts",

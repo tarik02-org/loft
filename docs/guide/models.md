@@ -72,6 +72,9 @@ Use **Add target** to add another model or the model and settings of another pro
 
 - **Failover** starts with the first available target.
 - **Load balance** gives each available target a turn. A thread keeps its model between messages so the provider can reuse its cache.
+- **By limits** starts where your account has the most left of its limits. Of each account, the limit that is used the most counts. If two targets are about equal, the one that resets sooner goes first.
+
+**By limits** uses what providers last told Loft, and asks them nothing. If a provider hasn’t told its limits in the last hour, or never does, that target takes turns with the best of the others.
 
 If a provider fails, Loft tries another target of that profile first. For example, give “Careful” two powerful models and “Cheap and quick” two small ones. Neither uses the backups for the whole project unless both its models are unavailable.
 

@@ -19,7 +19,7 @@ import { Ceilings } from "../threads/Ceilings.ts";
 import { RequestStore } from "./RequestStore.ts";
 import type { Unwanted, RequestPlace } from "./RequestStore.ts";
 import { RequestStoreLive } from "./RequestStoreLive.ts";
-import { Requests } from "./Requests.ts";
+import { ONLY_SIGNED_IN, Requests } from "./Requests.ts";
 import type { Before, NewRequest, LeaveRequest } from "./Requests.ts";
 import { HELD_FOR, LATE_YES_LASTS } from "./patience.ts";
 import { SaidByHand } from "./SaidByHand.ts";
@@ -161,6 +161,15 @@ export const makeRequests = Effect.fn("makeRequests")(function* () {
     return ending._tag === "Left" ? yield* Effect.die(new Error("It was left without patience")) : ending;
   });
 
+  /** Within a transaction: who waits is told once that is over. */
+  const write = Effect.fnUntraced(function* (id: Request.RequestId, answer: Request.Answer) {
+    const { threadId } = yield* get(id);
+    const came = yield* query(store.answer(id, answer));
+    yield* came === "first" ? projects.comeBack(threadId) : Effect.void;
+    yield* sql.afterCommit(look);
+    return came;
+  });
+
   const askInRequests = Effect.fnUntraced(function* (request: NewRequest<Exclude<Ask, QuestionsAsk>>, before?: Before) {
     return yield* asking(request, before).pipe(
       Effect.flatMap(notLeft),
@@ -240,6 +249,14 @@ export const makeRequests = Effect.fn("makeRequests")(function* () {
     query(store.allowedOnce(ids, since, most)),
   );
 
+  const conclude: Requests["Service"]["conclude"] = Effect.fn("Requests.conclude")(
+    function* (id, ending) {
+      const { answer: before } = yield* get(id);
+      yield* before === null ? write(id, ending) : query(store.amend(id, ending));
+    },
+    (effect) => orDieAway(atomically(effect)),
+  );
+
   const answerInRequests = Effect.fn("Requests.answer")(
     function* (id: RequestId, answer: Answer) {
       const request = yield* get(id);
@@ -247,9 +264,10 @@ export const makeRequests = Effect.fn("makeRequests")(function* () {
       if (problem !== undefined) {
         return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
       }
-      const came = yield* store.answer(id, answer);
-      yield* came === "first" ? projects.comeBack(request.threadId) : Effect.void;
-      yield* sql.afterCommit(look);
+      if (request.ask._tag === "Change" && answer._tag !== "Declined") {
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: ONLY_SIGNED_IN });
+      }
+      const came = yield* write(id, answer);
       // Only once it counts itself: a late yes changes nothing for the others. Those look again at what they ask.
       if (came === "first" && (answer._tag === "Approved" || answer._tag === "Declined") && answer.longer) {
         yield* byHand.say(request, answer.longer, answer._tag === "Approved" ? "allow" : "never");
@@ -296,6 +314,7 @@ export const makeRequests = Effect.fn("makeRequests")(function* () {
     ofThread,
     declined,
     allowedOnce,
+    conclude,
     answer: answerInRequests,
     hold,
     settle,
