@@ -31,6 +31,7 @@ jobs:
       - name: Take them again, and compare
         run: |
           cp -r docs/images /tmp/first
+          rm -rf /home/spaceport
           pnpm --dir packages/pictures take
           sha256sum /tmp/first/* docs/images/*
           diff -r /tmp/first docs/images && echo "both the same"
