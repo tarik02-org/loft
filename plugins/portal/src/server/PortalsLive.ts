@@ -210,7 +210,7 @@ export const makePortals = Effect.fn("makePortals")(function* () {
     Effect.map(secrets.hashOf(shown), (hash) => hash === portal.hash),
   );
 
-  const over = (portal: StoredPortal) => {
+  const over = Effect.fnUntraced(function* (portal: StoredPortal) {
     const isClosed = Stream.fromPubSub(closed).pipe(
       Stream.filter((id) => id === portal.id),
       Stream.take(1),
@@ -221,8 +221,8 @@ export const makePortals = Effect.fn("makePortals")(function* () {
       Effect.delay(LOOKS_AGAIN),
       Effect.repeat({ while: (still) => still !== undefined }),
     );
-    return Effect.asVoid(Effect.raceFirst(isClosed, isGone));
-  };
+    yield* Effect.raceFirst(isClosed, isGone);
+  });
 
   return Portals.of({ list, open, close, listening, enter, at, admit, knows, over });
 });

@@ -45,7 +45,7 @@ export const makeThreadPlugins = Effect.fn("makeThreadPlugins")(function* (
   const isSubagent = parent !== null;
 
   const caller = Caller.of({ threadId, projectId, isSubagent });
-  const calling = Caller.of({ ...caller, refreshTools });
+  const calling = Caller.of({ threadId, projectId, isSubagent, refreshTools });
 
   const mustBeUsed = Effect.fnUntraced(function* (plugin: PluginId, name: string) {
     if (!(yield* plugins.isUsedIn(plugin, projectId))) {

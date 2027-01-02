@@ -83,6 +83,8 @@ export const makeService = <StartError, StartNeeds>(
       const at = yield* place;
       const files = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
+      const brought = { version: about.version, built: about.built };
+      const { program } = NodeBinary;
       const unpack = Effect.fn("Brought.unpack")((to: string) =>
         unpackBundle(Stream.succeed(NodeBinary.bytesOf("bundle.zip")), to).pipe(
           Effect.provideContext(files),
@@ -95,12 +97,7 @@ export const makeService = <StartError, StartNeeds>(
 
       return layerOwnServer(at).pipe(
         Layer.provide(Layer.effect(ServiceManager, managerOf(at))),
-        Layer.provide(
-          Layer.succeed(
-            Brought,
-            Brought.of({ about: { version: about.version, built: about.built }, program: NodeBinary.program, unpack }),
-          ),
-        ),
+        Layer.provide(Layer.succeed(Brought, Brought.of({ about: brought, program, unpack }))),
       );
     }),
   ).pipe(Layer.provide(NodeCrypto.layer));

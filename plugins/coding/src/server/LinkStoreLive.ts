@@ -100,20 +100,20 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
 
   const withAccount = Effect.fn("LinkStore.withAccount")((ref: ItemRef) => shown(isOf(ref)));
 
-  const due: LinkStore["Service"]["due"] = ({
+  const due: LinkStore["Service"]["due"] = Effect.fn("LinkStore.due")(function* ({
     at,
     isShown,
     scripts = [],
     resting,
     putAway,
     pace: { watched, heard, confirmed, shown: others, quiet },
-  }) => {
+  }) {
     const [rarely, less] = quiet;
     const isAmong = (ids: Iterable<ThreadId>) => sql`thread_id = ANY(${uuids([...ids])}::text[]::uuid[])`;
     const settled = [...putAway].flatMap(([id, by]) => (by === "project" ? [id] : []));
     const isWaited = sql`((watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT ${isAmong(putAway.keys())})`;
     const isUnconfirmed = sql`(seen->>'isPassing' = 'true' AND seen->>'checked' IS DISTINCT FROM 'passing')`;
-    return shown(sql`
+    return yield* shown(sql`
       (${isWaited} OR (
         ${isOpen} AND ${isShown}::boolean AND (NOT ${isAmong(settled)} OR looked_at IS NULL OR looked_at < stirred_at)
       )) AND NOT account_id = ANY(${uuids(resting)}::text[]::uuid[])
@@ -127,7 +127,7 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
             WHEN stirred_at < ${timeOf(at)} - ${less.after}::interval THEN ${less.every}::interval END
         ) END)
     `);
-  };
+  });
 
   const isKnown = Effect.fn("LinkStore.isKnown")(function* (id: ProjectId, ref: ItemRef) {
     const known = yield* sql`SELECT 1 FROM plugin_coding.links WHERE ${isSame(ref)} AND ${inProject(id)} LIMIT 1`;

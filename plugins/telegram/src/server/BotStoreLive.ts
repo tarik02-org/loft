@@ -18,7 +18,7 @@ const asIds = rows(Schema.Struct({ id: BotId }));
 
 const make = Effect.fn("make")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const { change, ...connections } = yield* makeConnectionRows("plugin_telegram.bots");
+  const { change, heard, notHeard, remove, whileHolding } = yield* makeConnectionRows("plugin_telegram.bots");
 
   const stored = (condition: Statement.Fragment) =>
     sql`
@@ -69,7 +69,9 @@ const make = Effect.fn("make")(function* () {
       ),
   );
 
-  return BotStore.of({ ...connections, list: stored(sql`true`), write, setAccount });
+  const list = stored(sql`true`);
+
+  return BotStore.of({ heard, notHeard, remove, whileHolding, list, write, setAccount });
 });
 
 export const BotStoreLive = Layer.effect(BotStore, make());

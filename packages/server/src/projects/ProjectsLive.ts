@@ -41,8 +41,9 @@ export const makeProjects = Effect.fn("makeProjects")(function* () {
   const atomically = yield* makeAtomically();
   const { cross, mustFit, zoneFor } = yield* makeZoneRules();
   /** What changes the tree or a zone, one after another. */
-  const alone = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.andThen(store.lockTree, effect).pipe(atomically, orDieAway);
+  const alone = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
+    return yield* Effect.andThen(store.lockTree, effect).pipe(atomically, orDieAway);
+  });
 
   const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) => orDieAway(atomically(effect));
 

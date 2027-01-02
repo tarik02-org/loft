@@ -18,7 +18,7 @@ const asSealed = rows(Schema.Struct({ name: Schema.String, sealed: Schema.Uint8A
 
 const make = Effect.fn("make")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const { change, ...connections } = yield* makeConnectionRows("plugin_slack.workspaces");
+  const { change, heard, notHeard, remove, whileHolding } = yield* makeConnectionRows("plugin_slack.workspaces");
 
   const stored = (condition: Statement.Fragment) =>
     sql`
@@ -87,13 +87,19 @@ const make = Effect.fn("make")(function* () {
     change(id, sql`token_problem = ${problem}`, sql`token_problem IS NOT DISTINCT FROM ${problem}`),
   );
 
+  const list = stored(sql`true`);
+  const secrets = sealed(sql`true`);
+
   return WorkspaceStore.of({
-    ...connections,
-    list: stored(sql`true`),
+    heard,
+    notHeard,
+    remove,
+    whileHolding,
+    list,
     at,
     write,
     secretOf,
-    secrets: sealed(sql`true`),
+    secrets,
     setTokenProblem,
   });
 });

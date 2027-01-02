@@ -208,16 +208,14 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
       ),
   );
 
-  const actInLinks: Links["Service"]["act"] = (ref, act) =>
+  const actInLinks: Links["Service"]["act"] = Effect.fn("Links.act")((ref, act) =>
     inTurn(ref)(
       Effect.tap(
         accounts.askCode(ref.accountId, (code, host) => act(code, { ...host, ...ref })),
         () => stir({ ref }),
       ),
-    ).pipe(
-      Effect.tap(() => lookEverywhere(ref)),
-      Effect.withSpan("Links.act"),
-    );
+    ).pipe(Effect.tap(() => lookEverywhere(ref))),
+  );
 
   const move = Effect.fn("Links.move")((ref: ItemRef, to: string, threadId?: ThreadId) =>
     change(

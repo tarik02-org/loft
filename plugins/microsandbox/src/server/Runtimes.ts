@@ -102,7 +102,9 @@ export const makeRuntimes = Effect.fn("makeRuntimes")(function* (runtime: Runtim
     files.set(fileOf(runtime, target), (yield* of(target)).file);
   }
 
-  const file: Runtimes["Service"]["file"] = (name) => files.get(name) ?? Effect.undefined;
+  const file: Runtimes["Service"]["file"] = Effect.fnUntraced(function* (name) {
+    return yield* files.get(name) ?? Effect.undefined;
+  });
   const troubleOf = (target: string) => (isTarget(target) ? troubles.get(target) : undefined);
 
   return Runtimes.of({ version, file, troubleOf });

@@ -287,9 +287,9 @@ export const makeProviders = Effect.fn("makeProviders")(function* () {
     return yield* Effect.sync(() => findKnown("", name));
   });
 
-  const know = (catalog: ModelCatalog) => {
+  const know = Effect.fn("Providers.know")(function* (catalog: ModelCatalog) {
     const changed = Effect.andThen(Effect.sync(catalogs.lookAgain), Effect.andThen(tell("providers"), tell("models")));
-    return Effect.acquireRelease(
+    yield* Effect.acquireRelease(
       Effect.andThen(
         Effect.sync(() => catalogs.add(catalog)),
         changed,
@@ -300,7 +300,7 @@ export const makeProviders = Effect.fn("makeProviders")(function* () {
           changed,
         ),
     ).pipe(Effect.andThen(Effect.forkScoped(Stream.runForEach(catalog.changes, () => changed))), Effect.asVoid);
-  };
+  });
 
   return Providers.of({
     list,

@@ -183,9 +183,9 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     `.pipe(asQuestions),
   );
 
-  const unanswered = (id?: ThreadId) => {
+  const unanswered = Effect.fn("ThreadInbox.unanswered")(function* (id?: ThreadId) {
     const those = id === undefined ? sql`t.state <> 'running'` : sql`t.id = ${uuid(id)}`;
-    return sql`
+    return yield* sql`
       WITH latest_task AS (
         SELECT m.id, m.thread_id, coalesce(t.parent_id, t.started_by) AS asker,
           m.created_at, m.delivered_at, m.seq, m.script, r.created_at AS reported_at
@@ -235,7 +235,7 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
         WHERE ${those} AND m.asked_by IS NOT NULL
       ) a ORDER BY a.is_task DESC, a.seq
     `.pipe(asUnanswered);
-  };
+  });
 
   const settle = Effect.fn("ThreadInbox.settle")(function* (messageId: string) {
     yield* sql`UPDATE thread_inbox SET asked_by = NULL WHERE id = ${uuid(messageId)}`;

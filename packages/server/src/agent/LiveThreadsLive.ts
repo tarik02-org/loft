@@ -108,10 +108,10 @@ export const makeLiveThreads = Effect.fn("makeLiveThreads")(function* () {
     });
   });
 
-  const told: LiveThreads["Service"]["told"] = (id, live) => {
+  const told: LiveThreads["Service"]["told"] = Effect.fnUntraced(function* (id, live) {
     lives.set(id, live);
-    return show(id);
-  };
+    yield* show(id);
+  });
 
   const waitToRetry: LiveThreads["Service"]["waitToRetry"] = Effect.fnUntraced(function* (id, delay) {
     const skip = yield* Deferred.make<void>();

@@ -44,7 +44,7 @@ export const keeping: Effect.Effect<void> = Effect.gen(function* () {
     ),
     (stop) => Effect.sync(stop),
   );
-  run(makeRoom);
+  run(makeRoom());
   for (;;) {
     yield* some.await;
     yield* Effect.sleep(PAUSE);

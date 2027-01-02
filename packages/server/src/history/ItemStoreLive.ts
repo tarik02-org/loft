@@ -78,7 +78,10 @@ export const makeItemStore = Effect.fn("makeItemStore")(function* () {
     });
   });
 
-  const read = (of: Shown | { readonly writtenOn: BranchId }, { after, before, at, kinds, most }: Wanted) => {
+  const read = Effect.fn("ItemStore.read")(function* (
+    of: Shown | { readonly writtenOn: BranchId },
+    { after, before, at, kinds, most }: Wanted,
+  ) {
     const condition = sql.and([
       "writtenOn" in of ? sql`o.branch_id = ${of.writtenOn}` : sql`true`,
       ...(after === undefined ? [] : [sql`o.position > ${after}`]),
@@ -95,15 +98,13 @@ export const makeItemStore = Effect.fn("makeItemStore")(function* () {
         : most.from === "end"
           ? sql`ORDER BY o.position DESC LIMIT ${most.count}`
           : sql`ORDER BY o.position LIMIT ${most.count}`;
-    return Effect.map(
-      whole(
-        "writtenOn" in of
-          ? sql`wanted AS (SELECT o.branch_id, o.position FROM items o WHERE ${condition} ${limit})`
-          : sql`${lineOf(of)}, wanted AS (SELECT o.branch_id, o.position FROM ${shownItems} WHERE ${condition} ${limit})`,
-      ),
-      (items) => items.map(({ branchId: _branchId, ...item }) => item),
+    const items = yield* whole(
+      "writtenOn" in of
+        ? sql`wanted AS (SELECT o.branch_id, o.position FROM items o WHERE ${condition} ${limit})`
+        : sql`${lineOf(of)}, wanted AS (SELECT o.branch_id, o.position FROM ${shownItems} WHERE ${condition} ${limit})`,
     );
-  };
+    return items.map(({ branchId: _branchId, ...item }) => item);
+  });
 
   const headsWhere = (branchId: BranchId, condition: Statement.Fragment) =>
     sql`

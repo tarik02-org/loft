@@ -198,7 +198,7 @@ export const servePluginRpcs = Effect.fn("servePluginRpcs")(function* <Rpcs exte
   of: OfPlugin,
 ) {
   const answering = serverOf(group, of);
-  const { protocol, end } = yield* makePluginEnd;
+  const { protocol, end } = yield* makePluginEnd();
   yield* answering(protocol);
   /** One that has much to do takes no turns of others. */
   const turns = new Map<number, Semaphore.Semaphore>();

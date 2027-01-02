@@ -105,12 +105,15 @@ export const SiteLive = Layer.effect(
   Site,
   Effect.gen(function* () {
     const origin = yield* Config.option(Config.schema(Origin, "LOFT_ORIGIN"));
-    const site = makeSite({
+    const { isReached: isReachedNow, ...site } = makeSite({
       origin: Option.getOrUndefined(origin),
       port: yield* serverPort,
       servesApp: Option.isSome(yield* webDirectory),
     });
-    return Site.of({ ...site, isReached: yield* Effect.cachedWithTTL(site.isReached, Duration.hours(1)) });
+    const isReached = yield* Effect.cachedWithTTL(isReachedNow, Duration.hours(1));
+    const { home, publicHome, originOf, calledAt, isOwn, besides, visitorOf, cookie } = site;
+
+    return Site.of({ home, publicHome, isReached, originOf, calledAt, isOwn, besides, visitorOf, cookie });
   }),
 );
 

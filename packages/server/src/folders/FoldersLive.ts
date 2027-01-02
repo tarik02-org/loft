@@ -38,7 +38,7 @@ export const makeFolders = Effect.fn("makeFolders")(function* () {
   const projects = yield* Projects;
   const atomically = yield* makeAtomically();
   const { begin, knownTo, beginOf, beginAnew, beginAll } = yield* makeFolderBegins();
-  const choices = yield* makeFolderChoices();
+  const { known: knownInFolders, lookIn, make } = yield* makeFolderChoices();
   const look = yield* makeLook();
   const wantedBy = yield* makeWanted({ look });
   const { told, tell } = yield* makeToldFolders({ begin, beginAll });
@@ -168,7 +168,9 @@ export const makeFolders = Effect.fn("makeFolders")(function* () {
     list,
     look,
     wanted: wantedBy,
-    ...choices,
+    known: knownInFolders,
+    lookIn,
+    make,
     beginIn,
     add,
     begin,

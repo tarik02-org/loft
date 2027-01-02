@@ -38,8 +38,8 @@ export const makeContacts = Effect.fn("makeContacts")(function* () {
     return { contacts, handles, uses, services: yield* people.services };
   });
   const listed = (to: For) => quietly(Effect.map(kept, (all) => assembled(all, to)));
-  const matching = yield* makeMatching(store, joining);
-  const proposing = yield* makeProposing(store, joining, listed("person"));
+  const { joinByAddress, meetMyself } = yield* makeMatching(store, joining);
+  const { propose, proposals, decide } = yield* makeProposing(store, joining, listed("person"));
 
   const nameNow = Effect.fnUntraced(function* ({ handles }: ContactLine, zoneId: ZoneId | null | undefined) {
     for (const { who, zoneIds } of handles) {
@@ -54,7 +54,7 @@ export const makeContacts = Effect.fn("makeContacts")(function* () {
     return undefined;
   });
 
-  const list = (to: For) => listed(to).pipe(Effect.withSpan("Contacts.list"));
+  const list = Effect.fn("Contacts.list")((to: For) => listed(to));
 
   const linesInContacts = Effect.fn("Contacts.lines")(function* (ids: ReadonlyArray<ContactId>, to: For) {
     const all = yield* kept;
@@ -171,9 +171,14 @@ export const makeContacts = Effect.fn("makeContacts")(function* () {
     return undefined;
   }, quietly);
 
+  const forgetUnkept = quietly(Effect.asVoid(asked(store.contacts.forgetUnkept)));
+
   return Contacts.of({
-    ...matching,
-    ...proposing,
+    joinByAddress,
+    meetMyself,
+    propose,
+    proposals,
+    decide,
     list,
     lines: linesInContacts,
     get,
@@ -187,7 +192,7 @@ export const makeContacts = Effect.fn("makeContacts")(function* () {
     undoJoin,
     separate,
     remove,
-    forgetUnkept: quietly(Effect.asVoid(asked(store.contacts.forgetUnkept))),
+    forgetUnkept,
   });
 });
 

@@ -77,18 +77,12 @@ const keyAt = Effect.fn("Certificates.keyAt")(({ hostname, port }: Pick<URL, "ho
   }).pipe(Effect.timeoutOrElse({ duration: PATIENCE, orElse: () => Effect.undefined })),
 );
 
-export const layer = Layer.succeed(
-  Certificates,
-  Certificates.of({
-    make: Effect.gen(function* () {
-      const keys = yield* newKeys;
-      const certificate = yield* Effect.promise(() =>
-        X509CertificateGenerator.createSelfSigned({ name: NAME, keys, ...LASTING }),
-      );
-      return yield* keptOf(keys, certificate);
-    }),
-    makeAfter,
-    keyOf,
-    keyAt,
-  }),
-);
+const selfSigned = Effect.gen(function* () {
+  const keys = yield* newKeys;
+  const certificate = yield* Effect.promise(() =>
+    X509CertificateGenerator.createSelfSigned({ name: NAME, keys, ...LASTING }),
+  );
+  return yield* keptOf(keys, certificate);
+});
+
+export const layer = Layer.succeed(Certificates, Certificates.of({ make: selfSigned, makeAfter, keyOf, keyAt }));

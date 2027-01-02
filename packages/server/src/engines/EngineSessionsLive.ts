@@ -94,34 +94,39 @@ export const makeEngineSessions = Effect.fn("makeEngineSessions")(function* () {
     yield* contexts.lost(sessionId, yield* orDieAway(atomically(sessions.tellAgain(sessionId))));
   });
 
+  const { plan, need } = yield* makeSessionPlanning();
+
+  const forgetGone = Effect.gen(function* () {
+    const gone = yield* ask(sessions.gone);
+    yield* Effect.forEach(
+      gone,
+      Effect.fnUntraced(
+        function* ({ id, engine, native }) {
+          const running = yield* engines.find(engine);
+          if (native !== null) {
+            if (running === undefined) {
+              return;
+            }
+            yield* running.engine.forget(native);
+          }
+          yield* ask(sessions.forgotten(id));
+        },
+        Effect.ignore({ log: "Warn", message: "An engine did not forget a session" }),
+      ),
+      { discard: true },
+    );
+  });
+
   return EngineSessions.of({
-    ...(yield* makeSessionPlanning()),
+    plan,
+    need,
     missed,
     cached,
     lost,
     choose,
     untold,
     tellAgain,
-    forgetGone: Effect.gen(function* () {
-      const gone = yield* ask(sessions.gone);
-      yield* Effect.forEach(
-        gone,
-        Effect.fnUntraced(
-          function* ({ id, engine, native }) {
-            const running = yield* engines.find(engine);
-            if (native !== null) {
-              if (running === undefined) {
-                return;
-              }
-              yield* running.engine.forget(native);
-            }
-            yield* ask(sessions.forgotten(id));
-          },
-          Effect.ignore({ log: "Warn", message: "An engine did not forget a session" }),
-        ),
-        { discard: true },
-      );
-    }),
+    forgetGone,
   });
 });
 

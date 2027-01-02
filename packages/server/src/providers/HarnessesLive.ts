@@ -326,9 +326,9 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     );
   }).pipe(orDieAway);
 
-  const know = (program: HarnessProgram, engine: EngineId) => {
+  const know = Effect.fn("Harnesses.know")(function* (program: HarnessProgram, engine: EngineId) {
     const changed = Effect.andThen(tell("providers"), tell("models"));
-    return Effect.acquireRelease(
+    yield* Effect.acquireRelease(
       Effect.suspend(() => {
         if (running.has(program.id)) {
           return Effect.die(new Error(`There is a program ${program.id} already`));
@@ -347,7 +347,7 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
       Effect.andThen(Effect.forkScoped(Stream.runForEach(turnedOff.changes, () => lookAtOld(program)))),
       Effect.asVoid,
     );
-  };
+  });
 
   return Harnesses.of({
     updates: updatesInHarnesses,

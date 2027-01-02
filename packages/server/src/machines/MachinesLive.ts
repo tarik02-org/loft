@@ -628,6 +628,10 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     yield* orDieAway(asked(store.endWait(id)));
   });
 
+  const { restOnSettle, inUseOnSettle, checkOnSettle } = yield* makeRestOnSettle(holds, keeper);
+  const { touch } = holds;
+  const look = Effect.andThen(keeper.look, queue.stir);
+
   return Machines.of({
     waitToCreate,
     giveTurn,
@@ -640,9 +644,11 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     mayBeReached,
     gives,
     copies: copiesInMachines,
-    ...(yield* makeRestOnSettle(holds, keeper)),
+    restOnSettle,
+    inUseOnSettle,
+    checkOnSettle,
     watch,
-    touch: holds.touch,
+    touch,
     slept,
     rested,
     update: updateInMachines,
@@ -653,7 +659,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     stopMany,
     isDeleted,
     needsNone,
-    look: Effect.andThen(keeper.look, queue.stir),
+    look,
   });
 });
 

@@ -242,6 +242,23 @@ const handlers = (holder: Registration["Service"]) => {
   });
 };
 
+const servedHere = ({
+  statuses,
+  invite,
+  uninvite,
+  calledBy,
+  newKey,
+  updating,
+  limit,
+  remove,
+  hear,
+  list: found,
+}: LocalServers) => {
+  const list = orDieAway(found);
+
+  return Servers.of({ statuses, invite, uninvite, calledBy, newKey, updating, limit, remove, hear, list });
+};
+
 export const routeServers = Effect.fn("routeServers")(function* (
   local: LocalServers,
   here: Local["here"],
@@ -249,7 +266,7 @@ export const routeServers = Effect.fn("routeServers")(function* (
   mirror: (server: Server, client: MachineClient, resizes: boolean) => Effect.Effect<void>,
   forget: (id: ProviderId) => Effect.Effect<void>,
 ) {
-  const servers = Servers.of({ ...local, list: orDieAway(local.list) });
+  const servers = servedHere(local);
   const cluster = yield* Cluster.runner;
   const host = yield* Cluster.ProgramHost;
   if (!cluster || host === undefined) {

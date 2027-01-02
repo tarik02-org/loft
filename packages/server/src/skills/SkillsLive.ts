@@ -267,6 +267,8 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
 
   const removeInSkills = Effect.fn("Skills.remove")(remove, atomically, orDieAway);
 
+  const { offered, offeredFiles } = yield* makeOfferedSkills(list);
+
   return Skills.of({
     list,
     credentialUsers,
@@ -288,7 +290,8 @@ export const makeSkills = Effect.fn("makeSkills")(function* () {
     checkDue,
     choose: chooseInSkills,
     remove: removeInSkills,
-    ...(yield* makeOfferedSkills(list)),
+    offered,
+    offeredFiles,
   });
 });
 
