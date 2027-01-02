@@ -37,6 +37,7 @@ The shell treats the server's page like any other page:
 
 - **No Node, and a sandbox.** The preload adds one object, `loftShell`, only on the origin of the connected server. The shell checks each sender again and reads messages by a schema.
 - **A window stays on its origin.** Web pages, mail addresses and links to an editor open outside, and anything else not at all. Signing in to a service has a window of its own.
+- **The clipboard and fullscreen are all it may ask the system for**, and only the page itself, not a frame in it.
 - **Each server has its own partition**, with its cookie.
 - **`http` only for private networks** and this machine.
 - **`loft://` links** can be written by anybody. So `link.ts` rebuilds the path from the few forms it knows, and an unknown server is only offered, never opened.
