@@ -11,7 +11,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { Requests } from "../access/Requests.ts";
 import { changeSettings } from "../catalog/changeSettings.ts";
-import { isAsShown, makeSettingsAt, placeIn } from "../starting/settingsAt.ts";
+import { isAsShown, makeSettingsAt, placeIn, whyNotIn } from "../starting/settingsAt.ts";
 
 const invalid = (detail: string) => new Rejected({ reason: { _tag: "Invalid" }, detail });
 
@@ -57,13 +57,16 @@ export const changeProposed = Effect.fn("changeProposed")(function* (
 
   const { of } = ask;
   const settings = yield* makeSettingsAt();
-  const layers = yield* Effect.catchTag(settings.layers(shown.at), "NotFound", () => Effect.undefined);
-  const named = yield* settings.named;
-  const isMade =
-    layers !== undefined &&
-    (yield* changeSettings(settingsOf(shown.at), (own) =>
-      isAsShown(shown, placeIn(shown, of, layers, named, own)) ? of.change : undefined,
-    ));
+  // What counts there is read once its row is locked, or a change that it waits for would be written over.
+  const isMade = yield* changeSettings(settingsOf(shown.at), () =>
+    Effect.gen(function* () {
+      const layers = yield* settings.layers(shown.at);
+      const named = yield* settings.named(layers);
+      const isStill =
+        isAsShown(shown, placeIn(shown, of, layers, named)) && whyNotIn(shown, of, layers, named) === undefined;
+      return isStill ? of.change : undefined;
+    }).pipe(Effect.catchTag("NotFound", () => Effect.undefined)),
+  );
   return yield* requests.conclude(id, { _tag: isMade ? "Changed" : "Outdated", at: shown.at });
 }, atomically);
 
@@ -79,7 +82,7 @@ export const undoProposed = Effect.fn("undoProposed")(function* (id: RequestId) 
     return undefined;
   }
   const isBack = yield* changeSettings(settingsOf(shown.at), (own) =>
-    saysAlready(own, ask.of.change) ? shown.before : undefined,
+    Effect.succeed(saysAlready(own, ask.of.change) ? shown.before : undefined),
   );
   return isBack
     ? yield* requests.conclude(id, { ...answer, isUndone: true })

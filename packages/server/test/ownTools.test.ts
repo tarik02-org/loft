@@ -158,6 +158,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         "end_subscription",
         "list_events",
         "list_subscriptions",
+        "propose_setting",
         "run_build",
         "show_credentials",
         "start_options",

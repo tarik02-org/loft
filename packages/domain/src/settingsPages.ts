@@ -432,7 +432,7 @@ export const PROJECT = settingsParts({
   },
 });
 
-interface PageLook {
+export interface PageLook {
   readonly title: string;
   readonly words?: string;
   /** Whether zones have settings of their own there. */
@@ -510,7 +510,10 @@ export type KnownPageName = keyof typeof PAGES;
 
 /** What stands on each of them. */
 export const PARTS_ON: Readonly<Record<KnownPageName, ReadonlyArray<SettingsPart>>> = {
-  general: [...Object.values(PLACE), ...Object.values(COMMITS)],
+  general: [
+    ...Object.values(PLACE).filter((part) => part !== PLACE.level && part !== PLACE.atOnce),
+    ...Object.values(COMMITS),
+  ],
   notifications: Object.values(NOTIFICATIONS),
   models: [],
   apis: Object.values(HEALTH),

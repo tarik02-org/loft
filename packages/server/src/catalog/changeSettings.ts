@@ -32,7 +32,7 @@ type Whose =
  */
 export const changeSettings = Effect.fn("changeSettings")(function* (
   [place, id]: Whose,
-  change: GlobalSettingsChange | ((settings: GlobalSettings) => GlobalSettingsChange | undefined),
+  change: GlobalSettingsChange | ((settings: GlobalSettings) => Effect.Effect<GlobalSettingsChange | undefined>),
 ) {
   const sql = yield* SqlClient.SqlClient;
   const { read, encode } = place === "global_settings" ? global : local;
@@ -41,7 +41,7 @@ export const changeSettings = Effect.fn("changeSettings")(function* (
   if (row === undefined) {
     return false;
   }
-  const patch = typeof change === "function" ? change(row.settings) : change;
+  const patch = typeof change === "function" ? yield* change(row.settings) : change;
   if (patch === undefined) {
     return false;
   }

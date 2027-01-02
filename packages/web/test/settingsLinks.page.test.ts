@@ -6,6 +6,7 @@ import { agent, allHere, oneHere, openApp, user } from "./app.ts";
 
 const LINKS = {
   "the small model": `${window.location.origin}/?settings=tasks&row=part:small`,
+  "another thread": `${window.location.origin}/threads/tides?settings=tasks&row=part:small`,
   "the tasks": "loft:settings/tasks/part:small",
 };
 

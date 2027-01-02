@@ -2,7 +2,7 @@ import { parseMentionLink } from "@loft/domain/Mention";
 import { Effort } from "@loft/domain/Model";
 import { answererOf, placeWanted } from "@loft/domain/Request";
 import type { Answer, ChangeAsk, ChangePlace, SettingWanted } from "@loft/domain/Request";
-import { layersOf, resolve, sourceName } from "@loft/domain/Settings";
+import { layersOf, resolve } from "@loft/domain/Settings";
 import { changedBy } from "@loft/domain/SettingsChange";
 import { parseSettingsId } from "@loft/domain/settingsLinks";
 import { knownSetting } from "@loft/domain/settingValues";
@@ -15,7 +15,7 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { Requests } from "../access/Requests.ts";
-import { makeSettingsAt, placeIn, withOwn } from "../starting/settingsAt.ts";
+import { makeSettingsAt, placeIn, whyNotIn } from "../starting/settingsAt.ts";
 import { makeStarting } from "../starting/starting.ts";
 import { FOR_SETTINGS } from "./findSettings.ts";
 import { makeSettingsToRead } from "./settingsToRead.ts";
@@ -115,15 +115,11 @@ export const makeProposeSetting = Effect.fn("makeProposeSetting")(function* ({
   /** One where the change would say something new that counts there, or why there is none. */
   const offer = Effect.fnUntraced(function* (place: PlaceInReach, setting: SettingWanted) {
     const layers = yield* settingsAt.layers(place.at);
-    const named = yield* settingsAt.named;
+    const named = yield* settingsAt.named(layers);
     const now = placeIn(place, setting, layers, named);
-    if (now.value === setting.value || Equal.equals(now.before, setting.change)) {
-      return `It is ${setting.value} in ${place.name} already.`;
-    }
-    const then = placeIn(place, setting, withOwn(layers, place.at, setting.change), named);
-    return then.value === setting.value && (then.source === null || then.source.enforced !== true)
-      ? now
-      : `${then.source === null ? "Something else" : sourceName(then.source)} decides it in ${place.name}, so nothing would change there. Only the person can change that.`;
+    return now.value === setting.value || Equal.equals(now.before, setting.change)
+      ? `It is ${setting.value} in ${place.name} already.`
+      : (whyNotIn(place, setting, layers, named) ?? now);
   });
 
   const proposed = Effect.fnUntraced(function* (input: typeof Input.Type, call: Pick<Tool.ToolCall, "callId">) {
@@ -148,7 +144,7 @@ export const makeProposeSetting = Effect.fn("makeProposeSetting")(function* ({
     if (first === undefined) {
       return yield* Tool.failed("You can't reach the settings of that place from here.");
     }
-    const named = yield* settingsAt.named;
+    const named = yield* settingsAt.named(yield* settingsAt.layers({ _tag: "Project", projectId }));
     const value = known.value(resolve(layersOf(changedBy({}, change), undefined, [])), named).words;
     const of: SettingWanted = {
       _tag: "Setting",

@@ -1,6 +1,6 @@
 import { useTemplates } from "@loft/client/queries/lists";
 import { withSaid } from "@loft/domain/SettingsChange";
-import { COMMITS, PAGES, PLACE, PROJECT } from "@loft/domain/settingsPages";
+import { PAGES, PARTS_ON, PROJECT } from "@loft/domain/settingsPages";
 import { Problem } from "@loft/ui/notes";
 import { OpenSource, SettingsSection } from "@loft/ui/settingsLayout";
 import { Settings2Icon } from "lucide-react";
@@ -46,9 +46,6 @@ function General() {
 export const generalPage: OwnPage = {
   ...PAGES.general,
   icon: Settings2Icon,
-  parts: [
-    ...Object.values(PLACE).filter((part) => part !== PLACE.level && part !== PLACE.atOnce),
-    ...Object.values(COMMITS),
-  ],
+  parts: PARTS_ON.general,
   body: General,
 };

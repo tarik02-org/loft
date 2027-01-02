@@ -5,7 +5,8 @@ import type { ProjectId } from "@loft/domain/Project";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { settingsId } from "@loft/domain/settingsLinks";
 import type { SettingsTarget } from "@loft/domain/settingsLinks";
-import { PAGES, pageLinked, partLinked, settingsTitle } from "@loft/domain/settingsPages";
+import { pageLinked, partLinked, settingsTitle } from "@loft/domain/settingsPages";
+import type { KnownPageName, PAGES } from "@loft/domain/settingsPages";
 import { knownSetting } from "@loft/domain/settingValues";
 import { resolve, sourceName } from "@loft/domain/Settings";
 import type { Layer, Source } from "@loft/domain/Settings";
@@ -63,7 +64,7 @@ export const makeSettingsToRead = Effect.fn("makeSettingsToRead")(function* (pro
     near: ReadonlyArray<PlaceInReach>,
   ) {
     const known = knownSetting(page, row);
-    const { words, source } = known?.value(resolve(within), yield* named) ?? {};
+    const { words, source } = known?.value(resolve(within), yield* named(within)) ?? {};
     // Somebody outside is not told what a project is called that they do not reach.
     const by =
       source === undefined
@@ -71,7 +72,8 @@ export const makeSettingsToRead = Effect.fn("makeSettingsToRead")(function* (pro
         : source.kind === "preset" || placeOf(source, near) !== undefined
           ? `from ${sourceName(source)}`
           : "from a place above";
-    const at = source === undefined ? undefined : placeOf(source, near);
+    // What a preset says, or a place out of reach, is seen in the project.
+    const at = source === undefined ? undefined : (placeOf(source, near) ?? near[0]?.at);
     return {
       link: renderMention({
         kind: "settings",
@@ -125,10 +127,6 @@ export const makeSettingsToRead = Effect.fn("makeSettingsToRead")(function* (pro
   };
 });
 
-/** All pages that have a name of their own, for who looks without words. */
-export const pagesInWords = Object.values(PAGES)
-  .map(
-    ({ name, title }) =>
-      `- ${renderMention({ kind: "settings", id: settingsId({ at: { _tag: "Everywhere" }, page: name }), label: title })}`,
-  )
-  .join("\n");
+/** A page by itself, in a line. */
+export const pageLine = ({ name, title }: (typeof PAGES)[KnownPageName]) =>
+  `- ${renderMention({ kind: "settings", id: settingsId({ at: { _tag: "Everywhere" }, page: name }), label: title })}`;

@@ -18,10 +18,10 @@ export function ownPath(address: string, origin: string): string | undefined {
     : undefined;
 }
 
-/** Whether such a path is of the settings alone, which open over any page. */
+/** Whether such a path has settings open, whatever page is behind them: they open over any. */
 export function isOfSettings(path: string): boolean {
   const url = URL.parse(path, "http://loft");
-  return url?.pathname === "/" && (url.searchParams.has("settings") || url.searchParams.has("projectSettings"));
+  return url !== null && (url.searchParams.has("settings") || url.searchParams.has("projectSettings"));
 }
 
 /** The setting that such a path shows. */

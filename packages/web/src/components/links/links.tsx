@@ -32,8 +32,8 @@ function OwnPage({ path, children }: { readonly path: string; readonly children:
   const { thread } = useThread(threadId);
   const setting = settingsOfPath(path);
   const isSetting = isOfSettings(path);
-  const Icon = threadId !== undefined ? MENTION_ICONS.thread : isSetting ? MENTION_ICONS.settings : AppWindowIcon;
-  const name = setting === undefined ? thread?.title : settingsTitle(setting);
+  const Icon = isSetting ? MENTION_ICONS.settings : threadId !== undefined ? MENTION_ICONS.thread : AppWindowIcon;
+  const name = isSetting ? setting && settingsTitle(setting) : thread?.title;
   return children({
     icon: <Icon className="text-icon-muted" />,
     name,
@@ -43,8 +43,13 @@ function OwnPage({ path, children }: { readonly path: string; readonly children:
         router.history.push(path);
         return;
       }
-      const said = router.options.parseSearch(new URL(path, "http://loft").search);
-      unheard(router.navigate({ to: ".", search: (now) => ({ ...now, ...toSettings(undefined), ...said }) }));
+      const none = toSettings(undefined);
+      const said = Object.fromEntries(
+        Object.entries(router.options.parseSearch(new URL(path, "http://loft").search)).filter(([key]) =>
+          Object.hasOwn(none, key),
+        ),
+      );
+      unheard(router.navigate({ to: ".", search: (now) => ({ ...now, ...none, ...said }) }));
     },
   });
 }

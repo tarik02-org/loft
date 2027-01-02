@@ -1,5 +1,7 @@
 // @module-tag database
+import { EngineId } from "@loft/domain/Engine";
 import { ModelId } from "@loft/domain/Model";
+import type { ProjectId } from "@loft/domain/Project";
 import type { LevelId } from "@loft/domain/LevelId";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { expect, it } from "@effect/vitest";
@@ -14,11 +16,26 @@ import { call, resultOf } from "./support/plain.ts";
 const { owner, server, token } = await forFile(makeOutside);
 const SETTLE = "loft:settings/general/part:settle";
 const WHY = "Your threads settle while you are away";
+const NEW_THREADS = "loft:settings/general/part:newThreads";
+const CALM = {
+  name: "Slow and careful",
+  engine: EngineId.make("pi"),
+  model: ModelId.make("demo/echo"),
+  effort: null,
+  compactAt: null,
+  maxSteps: null,
+  options: {},
+};
 const proposal = { setting: SETTLE, value: 14, place: "project", why: WHY };
 
-const asAgent = Effect.fnUntraced(function* (tool: string, input: object, level: LevelId = "full") {
+const asAgent = Effect.fnUntraced(function* (
+  tool: string,
+  input: object,
+  level: LevelId = "full",
+  parentId: ProjectId | null = null,
+) {
   const { id: threadId, projectId } = yield* owner["threads.start"]({
-    place: { parentId: null, environmentIds: [] },
+    place: { parentId, environmentIds: [] },
     model: ModelId.make("demo/echo"),
     effort: null,
     level,
@@ -122,6 +139,55 @@ it.live("writes nothing once the place, or one above it, says something else", (
   }),
 );
 
+it.live("writes nothing where it would not count any more", () =>
+  Effect.gen(function* () {
+    const preset = yield* owner["presets.create"]({
+      name: "Loud",
+      description: "",
+      mode: "default",
+      priority: 0,
+      holds: [{ _tag: "Everywhere" }],
+      settings: { isQuiet: true },
+    });
+    const muted = yield* proposing({ ...proposal, setting: "loft:settings/general/part:quiet", value: false });
+    const { id: presetId, ...same } = preset;
+    yield* owner["presets.update"]({ ...same, presetId, mode: "enforced" });
+    yield* muted.accept();
+    expect([yield* muted.said, (yield* muted.answer)?._tag]).toEqual([{}, "Outdated"]);
+    yield* owner["presets.remove"]({ presetId });
+
+    const profile = yield* owner["profiles.create"](CALM);
+    const chosen = yield* proposing({ ...proposal, setting: NEW_THREADS, value: undefined, profile: CALM.name });
+    yield* owner["profiles.remove"]({ profileId: profile.id });
+    yield* chosen.accept();
+    expect([yield* chosen.said, (yield* chosen.answer)?._tag]).toEqual([{}, "Outdated"]);
+  }),
+);
+
+it.live("keeps a profile, and what it is called, where it can be chosen", () =>
+  Effect.gen(function* () {
+    const [zone] = yield* owner["zones.list"]();
+    const { id: zoneId } = yield* Effect.fromNullishOr(zone);
+    const profile = yield* owner["profiles.create"]({ ...CALM, zones: { _tag: "Only", zoneIds: [zoneId] } });
+    const { ask } = yield* proposing({ ...proposal, setting: NEW_THREADS, value: undefined, profile: CALM.name });
+    expect(ask.places.map(({ at }) => at._tag)).toEqual(["Project", "Zone"]);
+
+    const other = yield* owner["zones.create"]({ name: "Quay", settings: {} });
+    const { id: parentId } = yield* owner["projects.create"]({
+      parentId: null,
+      name: "Pier",
+      zoneId: other.id,
+      settings: {},
+    });
+    yield* owner["settings.change"]({ model: { profile: profile.id } });
+    const { heard } = yield* asAgent("find_settings", { words: "new threads" }, "full", parentId);
+    expect(yield* heard).toContain("loft:settings/general/part:newThreads");
+    expect(yield* heard).not.toContain(CALM.name);
+    yield* owner["settings.change"]({ model: null });
+    yield* owner["profiles.remove"]({ profileId: profile.id });
+  }),
+);
+
 it.live("takes a yes from nobody but who is signed in", () =>
   Effect.gen(function* () {
     const program = yield* server.loft((yield* token(null)).bearer);
@@ -135,9 +201,13 @@ it.live("takes a yes from nobody but who is signed in", () =>
     expect([yield* said, yield* answer]).toEqual([{}, null]);
 
     yield* owner["requests.answer"]({ requestId, answer: { _tag: "Declined", note: "Ask me in May" } });
-    yield* Effect.flip(program["requests.undo"]({ requestId }));
     expect(yield* heard).toContain("Ask me in May");
     expect(yield* said).toEqual({});
+
+    const other = yield* proposing();
+    yield* other.accept();
+    yield* Effect.flip(program["requests.undo"]({ requestId: other.requestId }));
+    expect(yield* other.said).toEqual({ settleAfterDays: 14 });
   }),
 );
 
@@ -152,7 +222,7 @@ it.live("proposes nothing that only the person changes, that is so already, or t
       settings: { isQuiet: true },
     });
     for (const [input, why] of [
-      [{ setting: "loft:settings/general/part:level", value: "full" }, "You can't propose a change to this"],
+      [{ setting: "loft:settings/permissions/part:level", value: "full" }, "You can't propose a change to this"],
       [{ value: 7 }, "already"],
       [{ value: 7.5 }, "takes a whole number of days"],
       [{ setting: "loft:settings/general/part:quiet", value: false }, "decides it"],
@@ -180,5 +250,32 @@ it.live("finds a setting by words, and reads what a link leads to as far as the 
       expect(yield* (yield* asAgent("read_mention", { link })).heard).toContain(says);
     }
     yield* owner["settings.change"]({ settleAfterDays: null });
+  }),
+);
+
+it.live("links to where the value is that it tells, and to pages by their names", () =>
+  Effect.gen(function* () {
+    const [zone] = yield* owner["zones.list"]();
+    const { id: zoneId } = yield* Effect.fromNullishOr(zone);
+    const preset = yield* owner["presets.create"]({
+      name: "Long",
+      description: "",
+      mode: "default",
+      priority: 0,
+      holds: [{ _tag: "Zone", zoneId }],
+      settings: { settleAfterDays: 30 },
+    });
+    const found = yield* asAgent("find_settings", { words: "settle automatically" });
+    const [line = ""] = (yield* found.heard).split("\n");
+    expect(line).toContain(`loft:settings/project/${found.projectId}/general/part:settle`);
+    expect(line).toContain("Now: 30 days");
+    yield* owner["presets.remove"]({ presetId: preset.id });
+
+    for (const [words, link] of [
+      ["Keychain", "[@Keychain](loft:settings/keychain)"],
+      ["permission level", "(loft:settings/permissions/part:level)"],
+    ] as const) {
+      expect(yield* (yield* asAgent("find_settings", { words })).heard).toContain(link);
+    }
   }),
 );

@@ -115,9 +115,9 @@ With `propose_setting` an agent shows the person a card (`ChangeAsk`), and `find
 
 - **What can be proposed is a list**: what has `proposable` in `settingValues.ts` of the domain. A new setting isn't on it until somebody adds it, and nothing that widens what agents may do ever is. For all else the agent has the link.
 - **Only who is signed in makes the change**, with the answer `Changed` (`actions/changeProposed.ts`). `Requests.answer` takes nothing but a "no" for such a card, so a chat, a plugin or a token can't.
-- **What is stored is what the card showed.** Each place on the card has its value, where that came from, and what the place itself said (`before`). They are compared under the lock of the row. If anything differs, nothing is written and the answer is `Outdated`.
+- **What is stored is what the card showed.** Each place on the card has its value, where that came from, and what the place itself said (`before`). They are read anew under the lock of the row. If anything differs, or the new value wouldn't count there any more, nothing is written and the answer is `Outdated`.
 - **Undo** has the place say `before` again, if it still says what was changed. The request keeps the thread, the place and both values.
-- **Places** are those whose settings count for the project, as far as everybody who has a hand in the turn reaches them. One where a nearer or an enforced value would win isn't offered.
+- **Places** are those whose settings count for the project, as far as everybody who has a hand in the turn reaches them. One where an enforced value would win, or where the profile can't be chosen, isn't offered.
 
 `of` of the card says what kind of thing changes. Another kind is one more member of that union: the card, the choice of the place and these rules stay.
 

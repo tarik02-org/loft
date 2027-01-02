@@ -1,52 +1,43 @@
 import { expect, it } from "vite-plus/test";
 
-import type { LevelId } from "./LevelId.ts";
 import { ModelId } from "./Model.ts";
 import { ProfileId } from "./Profile.ts";
-import { layersOf, resolve } from "./Settings.ts";
 import type { Settings } from "./Settings.ts";
 import { changedBy } from "./SettingsChange.ts";
+import type { SettingsChange } from "./SettingsChange.ts";
 import { parseSettingsId, settingsId } from "./settingsLinks.ts";
 import { ProjectId } from "./Project.ts";
 import { KNOWN_SETTINGS, saidBefore, saysAlready } from "./settingValues.ts";
 import type { WantedValue } from "./settingValues.ts";
 
-const named = { model: String, profile: String, level: (id: LevelId) => id };
 const model = ModelId.make("demo/echo");
 
-/** What says something else by these than where nobody has said anything. */
-const unusual = (settings: Settings) =>
-  KNOWN_SETTINGS.filter(({ value }) => {
-    const [now, usual] = [settings, {}].map((said) => value(resolve(layersOf(said, undefined, [])), named));
-    return now?.words !== usual?.words;
-  }).map(({ part }) => part);
-
-it("lets agents propose these, and nothing that widens what they may do", () => {
-  const wanted: Readonly<Record<string, WantedValue>> = {
-    "general/part:newThreads": { model, effort: "low" },
-    "general/part:subagents": { model },
-    "general/part:settle": 14,
-    "general/part:settleWhenDone": 2,
-    "general/part:quiet": true,
-    "general/part:coolAfterMinutes": 30,
-    "notifications/part:asks": false,
-    "notifications/part:failed": false,
-    "notifications/part:done": false,
-    "notifications/part:names": false,
-    "agents/part:waitMinutes": 9,
-    "agents/part:switchAfterWait": false,
-    "agents/part:maxFailoversPerTurn": 7,
-    "agents/part:delaySeconds": 7,
-    "tasks/part:small": { model },
+it("lets agents propose these changes, and nothing beside them", () => {
+  const wanted: Readonly<Record<string, readonly [WantedValue, SettingsChange]>> = {
+    "general/part:newThreads": [
+      { model, effort: "low" },
+      { model, effort: "low", speed: null },
+    ],
+    "general/part:subagents": [{ model }, { subagentModel: model }],
+    "general/part:settle": [14, { settleAfterDays: 14 }],
+    "general/part:settleWhenDone": [2, { settleWhenDone: true, settleDoneAfterHours: 2 }],
+    "general/part:quiet": [true, { isQuiet: true }],
+    "general/part:coolAfterMinutes": [30, { machines: { coolAfterMinutes: 30 } }],
+    "notifications/part:asks": [false, { notifications: { asks: false } }],
+    "notifications/part:failed": [false, { notifications: { failed: false } }],
+    "notifications/part:done": [false, { notifications: { done: false } }],
+    "notifications/part:names": [false, { notifications: { names: false } }],
+    "agents/part:waitMinutes": [9, { failover: { waitMinutes: 9 } }],
+    "agents/part:switchAfterWait": [false, { failover: { switchAfterWait: false } }],
+    "agents/part:maxFailoversPerTurn": [7, { failover: { maxFailoversPerTurn: 7 } }],
+    "agents/part:delaySeconds": [7, { failover: { delaySeconds: 7 } }],
   };
-  const proposable = KNOWN_SETTINGS.flatMap((one) =>
-    one.proposable === undefined ? [] : [{ ...one, key: `${one.page}/${one.part.id}`, ...one.proposable }],
+  const proposable = KNOWN_SETTINGS.flatMap(({ page, part, proposable: known }) =>
+    known === undefined ? [] : [[`${page}/${part.id}`, known.change] as const],
   );
-  expect(proposable.map(({ key }) => key)).toEqual(Object.keys(wanted));
-
-  for (const { key, part, change } of proposable) {
-    expect(unusual(changedBy({}, change(wanted[key] ?? false) ?? {}))).toEqual([part]);
-  }
+  expect(Object.fromEntries(proposable.map(([key, change]) => [key, change(wanted[key]?.[0] ?? true)]))).toStrictEqual(
+    Object.fromEntries(Object.entries(wanted).map(([key, [, change]]) => [key, change])),
+  );
 });
 
 it("leads back to what was said before, also in settings that have names", () => {

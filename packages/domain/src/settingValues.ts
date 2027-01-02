@@ -151,8 +151,8 @@ export const KNOWN_SETTINGS: ReadonlyArray<KnownSetting> = [
     proposable: choosing((subagentModel) => ({ subagentModel })),
   },
   {
-    page: "general",
-    part: PLACE.level,
+    page: "permissions",
+    part: PERMISSIONS.level,
     value: (said, { level }) => ({ words: level(levelIn(said)), source: said.level?.source }),
   },
   {
@@ -242,8 +242,8 @@ export const KNOWN_SETTINGS: ReadonlyArray<KnownSetting> = [
   {
     page: "tasks",
     part: TASKS.small,
+    // Only the person changes it: the approver may have this model.
     value: ({ smallModel }, named) => modelValue(smallModel, named, "The provider's cheapest"),
-    proposable: choosing((smallModel) => ({ smallModel })),
   },
   {
     page: "permissions",
