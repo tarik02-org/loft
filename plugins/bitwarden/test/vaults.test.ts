@@ -283,16 +283,20 @@ it.live("keeps a new key as a key of Bitwarden, and a new secret as a note, by t
 
 it.live("changes a password there, and may write only where a person has said so", () =>
   Effect.gen(function* () {
-    const { vaults, chosen, place, itemThere } = yield* open;
+    const { vaults, chosen, place, id, saveThere, itemThere } = yield* open;
+    const [figma] = withPasskeys(THERE);
+    const before = { ...(yield* Effect.fromNullishOr(figma?.login)), totp: "SEED" };
+    yield* saveThere({ items: [{ id: "1", name: "Figma", folderId: FOLDER.id, type: 1, login: before }, ...OTHERS] });
+    yield* vaults.sync(id);
     const writing = yield* Effect.fromNullishOr(place.writing);
     expect(yield* writing.isAllowed).toBe(false);
     yield* vaults.change({ ...chosen, mayWrite: true });
     expect(yield* writing.isAllowed).toBe(true);
     yield* writing.change(FIGMA, Redacted.make("fresh-pw"));
     // All else of it stays.
-    expect(yield* itemThere(({ id }) => id === "1")).toMatchObject({
+    expect(yield* itemThere((one) => one.id === "1")).toMatchObject({
       name: "Figma",
-      login: { username: "mira@harbour.example", password: "fresh-pw" },
+      login: { ...before, password: "fresh-pw" },
     });
   }),
 );

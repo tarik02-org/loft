@@ -84,7 +84,7 @@ Connect a Bitwarden or Vaultwarden account in **Connections → Passwords**, and
 
 - **Choose one folder or collection**, and Loft reads nothing else.
 - **It locks again** after the time you choose. If an agent needs something then, it asks you to unlock it.
-- **Loft only reads**, unless you allow it to add and change entries too.
+- **Loft only reads**, unless you allow it to add and change entries too. Agents can then put new secrets there, copy those you have in Loft, and replace a password. You are asked each time a secret is copied or a password replaced, and Bitwarden keeps the old password in the history of the entry.
 
 ## Keep it tidy
 

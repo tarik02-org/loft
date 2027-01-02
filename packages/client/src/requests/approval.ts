@@ -33,7 +33,7 @@ export function detailOf(
       : isCode
         ? "Command"
         : action.kind === "credential.add"
-          ? "What is added"
+          ? "What is kept"
           : "In the agent's words";
   return { title, format: isCode ? "code" : "words" };
 }

@@ -1,7 +1,7 @@
 import { OWN_STORE, storeOf } from "@loft/domain/Credential";
 import type { CredentialRef, StoreName } from "@loft/domain/Credential";
 import { NotFound } from "@loft/domain/error";
-import { isIn } from "@loft/domain/Zones";
+import { isIn, NO_ZONE } from "@loft/domain/Zones";
 import { PlaceClosed } from "@loft/plugin/server/PasswordPlaces";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -129,6 +129,20 @@ export const makeCredentialPlaces = Effect.fn("makeCredentialPlaces")(function* 
       return yield* place.writing !== undefined && (yield* place.writing.isAllowed)
         ? place.writing.keepPasskey(ref, passkey)
         : new PlaceClosed({ detail: `Loft may only read ${ref}` });
+    }),
+    changePassword: Effect.fn("CredentialPlaces.changePassword")(function* (ref, password) {
+      const place = placeOf(ref);
+      if (place !== undefined) {
+        return yield* place.writing !== undefined && (yield* place.writing.isAllowed)
+          ? place.writing.change(ref, password)
+          : new PlaceClosed({ detail: `Loft may only read ${ref}` });
+      }
+      const value = yield* credentials.read(ref);
+      if (value._tag !== "Login") {
+        return yield* new NotFound({ entity: "Credential", id: ref });
+      }
+      const { description = "", zones = NO_ZONE } = (yield* credentials.list).find((one) => one.ref === ref) ?? {};
+      return yield* credentials.write({ ref, description, zones }, { ...value, password });
     }),
     codeNow: Effect.fn("CredentialPlaces.codeNow")(function* (ref) {
       const place = placeOf(ref);

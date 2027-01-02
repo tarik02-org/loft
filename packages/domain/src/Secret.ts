@@ -65,6 +65,8 @@ export const UsedBy = Schema.Literals([
   "page",
   /** An agent read the value. */
   "reveal",
+  /** An agent had it copied to another place, or be the password of another login. */
+  "copiedTo",
   /** For a connection of the server to an environment, whether that came about or not. */
   "environment",
   "mcpServer",
