@@ -485,12 +485,29 @@ it.effect(
       const { text } = yield* listOf(at);
       expect(listed(text)).toContain("z-own");
       expect(text).toContain(`- [repository ${APP}] z-own`);
-      expect(text).toContain(`- [repository ${SITE}] beside-1`);
+      expect(text).toContain("- [repository] beside-1");
+      expect(text).toContain(`\`[repository]\` is ${SITE}`);
 
       const alone = (yield* listOf(yield* threadIn(zoneId, works(APP)))).text;
       expect(alone).toContain("- [repository] z-own");
       expect(alone).toContain(`\`[repository]\` is ${APP}`);
     }),
+);
+
+it.effect("finds the nearest where none has all the words, and nothing where none has any", () =>
+  Effect.gen(function* () {
+    const { zone, threadIn, apply, textOf } = yield* makeMemoryHost();
+    const at = yield* threadIn(yield* zone);
+    yield* apply("All", ...NOTES.map(([name, description]) => created(name, GLOBAL, { description })));
+    const search = (query: string, more: object = {}) => textOf(at, "search", { query, ...more });
+    const near = yield* search("webhook of partner Nordsee, resend, delivery log");
+    expect(listed(near)[0]).toBe("webhook-signatures");
+    expect(listed(near).length).toBeLessThanOrEqual(6);
+    expect(near).toContain("None has all of these words");
+    expect(yield* search("webhook of partner Nordsee", { type: "feedback" })).toBe("No memory.");
+    expect(yield* search("zzz qqq")).toBe("No memory.");
+    expect(yield* search("webhook signatures")).not.toContain("None has");
+  }),
 );
 
 it.effect("has a limit for what the person wants, and room for the nearest beside it", () =>

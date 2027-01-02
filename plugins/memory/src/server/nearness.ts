@@ -43,11 +43,8 @@ export const inOrder = (a: MemoryLine, b: MemoryLine): number =>
   a.name.localeCompare(b.name, "en") ||
   a.id.localeCompare(b.id, "en");
 
-/**
- * The most useful first, for a thread that begins with such a text: those that have its words, where a word counts more
- * the fewer memories have it, and those that agents read often, as what every task needs is in no message.
- */
-export function nearestFirst(memories: ReadonlyArray<MemoryLine>, text: string, here: Here): ReadonlyArray<MemoryLine> {
+/** How much each has of the words of a text, where a word counts more the fewer memories have it. */
+const withWords = (memories: ReadonlyArray<MemoryLine>, text: string) => {
   const wanted = stemsOf(Latin.written(text.slice(0, LONGEST)).text);
   const all = memories.map((memory) => ({ memory, stems: stemsOf(Latin.of(`${memory.name} ${memory.description}`)) }));
 
@@ -56,12 +53,27 @@ export function nearestFirst(memories: ReadonlyArray<MemoryLine>, text: string, 
     having.set(stem, (having.get(stem) ?? 0) + 1);
   }
 
-  const alike = all.map(({ memory, stems }) => ({
+  return all.map(({ memory, stems }) => ({
     memory,
     words: [...stems]
       .filter((stem) => wanted.has(stem))
       .reduce((sum, stem) => sum + Math.log(1 + all.length / (having.get(stem) ?? 1)), 0),
   }));
+};
+
+/** Those with at least one of the words, the likest first. */
+export const likest = (memories: ReadonlyArray<MemoryLine>, text: string): ReadonlyArray<MemoryLine> =>
+  withWords(memories, text)
+    .filter(({ words }) => words > 0)
+    .toSorted((one, other) => other.words - one.words || inOrder(one.memory, other.memory))
+    .map(({ memory }) => memory);
+
+/**
+ * The most useful first, for a thread that begins with such a text: those that have its words, and those that agents
+ * read often, as what every task needs is in no message.
+ */
+export function nearestFirst(memories: ReadonlyArray<MemoryLine>, text: string, here: Here): ReadonlyArray<MemoryLine> {
+  const alike = withWords(memories, text);
   const most = Math.max(1, ...alike.map(({ words }) => words));
 
   return alike
