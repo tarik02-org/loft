@@ -211,11 +211,12 @@ export const providerBy = (
     list: client.list().pipe(
       Effect.catchTag(["MachineProblem", "RpcClientError"], failed),
       Effect.map(({ machines }) =>
-        machines.map(({ id, state, takes }) => ({
+        machines.map(({ id, state, takes, toWake }) => ({
           ref: id,
           label: EnvironmentId.make(id),
           state: state === "awake" ? ("hot" as const) : ("cold" as const),
           ...(typeof takes === "number" ? { takes } : {}),
+          ...(typeof toWake === "number" ? { toWake } : {}),
         })),
       ),
     ),

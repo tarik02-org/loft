@@ -4,6 +4,7 @@ pub mod folders;
 pub mod given;
 pub mod library;
 pub mod machines;
+pub mod packed;
 pub mod runtime;
 pub mod system;
 pub mod update;

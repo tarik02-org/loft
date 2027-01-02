@@ -259,7 +259,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("many ma
       const of = yield* folders();
       yield* bringProvider(of, (provider) => ({
         ...provider,
-        list: Effect.map(provider.list, (all) => all.map((one) => ({ ...one, takes: 1234 }))),
+        list: Effect.map(provider.list, (all) => all.map((one) => ({ ...one, takes: 1234, toWake: 5678 }))),
       }));
       const { box, projectId } = yield* awake(of);
       const { look, update } = yield* Machines;
@@ -276,7 +276,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("many ma
       yield* seesCheckout(projectId, box.id, broken);
       yield* look;
       const before = yield* machine(box.id);
-      expect(before).toMatchObject({ takes: 1234 });
+      expect(before).toMatchObject({ takes: 1234, toWake: 5678 });
       expect(before).not.toHaveProperty("unsaved");
       yield* update(box.id, { wanted: "cold" });
       expect(yield* arrived(box.id, "cold")).toMatchObject({
