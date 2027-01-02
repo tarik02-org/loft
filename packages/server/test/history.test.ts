@@ -1199,6 +1199,12 @@ it.live("has an agent go on once after its server ended in an answer, and again 
       ]);
       yield* cutOff;
       expect((yield* shown).slice(5)).toEqual(["Restart", "Assistant", "ToolResult", true]);
+
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO thread_orders (thread_id, what, created_at) VALUES (${id}, '{"_tag":"Stopped"}', ${yield* now})`;
+      yield* history.record(session, [yield* sent(id, { _tag: "User", text: "more" })]);
+      yield* cutOff;
+      expect((yield* shown).slice(9)).toEqual(["User", "Assistant", "waits"]);
     }),
   ),
 );

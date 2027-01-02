@@ -24,6 +24,7 @@ import {
   StoredMessage,
   TakenMessage,
   ThreadInbox,
+  triedKey,
   Unanswered,
   WaitingMessage,
 } from "./ThreadInbox.ts";
@@ -499,6 +500,17 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     `;
   });
 
+  const retry = Effect.fn("ThreadInbox.retry")((id: ThreadId) =>
+    sql`
+      UPDATE thread_inbox SET delivered_at = NULL
+      WHERE thread_id = ${uuid(id)} AND message->>'_tag' = 'Restart' AND position IS NULL AND EXISTS (
+        SELECT 1 FROM thread_inbox tried
+        WHERE tried.thread_id = thread_inbox.thread_id AND tried.key = ${triedKey("")} || thread_inbox.id::text
+      )
+      RETURNING id::text
+    `.pipe(asIds, Effect.map(idsOf)),
+  );
+
   const take = Effect.fn("ThreadInbox.take")((id: ThreadId, messageId: string, position: number) =>
     Effect.flatMap(now, (time) =>
       sql`
@@ -559,6 +571,7 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
     setInstructions,
     setDelivered,
     giveBack,
+    retry,
     take,
     place,
   });

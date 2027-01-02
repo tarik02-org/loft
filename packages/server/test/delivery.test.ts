@@ -14,7 +14,6 @@ import type { Delivery } from "../src/agent/delivery.ts";
 import { Attachments } from "../src/files/Attachments.ts";
 import { History } from "../src/history/History.ts";
 import { UNDECODABLE_IMAGE_NOTE } from "../src/history/render/attachments.ts";
-import { History } from "../src/history/History.ts";
 import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { NOTHING_TOLD } from "./support/nothingTold.ts";
 import { Projects } from "../src/projects/Projects.ts";

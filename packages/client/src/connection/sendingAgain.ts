@@ -27,7 +27,7 @@ interface Asked {
   where: "waiting" | "handed" | "sent" | "resting";
   /** How often it was sent. */
   times: number;
-  /** When the server first said so of its database, in milliseconds since the epoch. */
+  /** When the server first said so of its database, or of that for one before this, in milliseconds since the epoch. */
   awaySince?: number;
 }
 
@@ -132,6 +132,22 @@ export const sendingAgain = Effect.fnUntraced(function* (
   );
 
   const scope = yield* Effect.scope;
+  const nextResting = () => [...asked.values()].find(({ where }) => where === "resting");
+  /** One that was told of its database, and has no other answer yet: what changes something waits for that. */
+  const isHoldingUp = (one: Asked) => one.awaySince !== undefined && one.where !== "resting";
+  /** Sends the first of those that rest. The others follow one by one, as a later change is not to be undone by it. */
+  const wakeNext = Effect.suspend(() => {
+    const next = nextResting();
+    if (next === undefined || [...asked.values()].some(isHoldingUp)) {
+      return Effect.void;
+    }
+    next.where = "waiting";
+    // If its connection is gone since, it is sent over the next one.
+    return Effect.catchTag(sendWaiting, "RpcClientError", (error) => Queue.offer(losses, error));
+  });
+  const wakeNextSoon = Effect.suspend(() =>
+    nextResting() === undefined ? Effect.void : Effect.asVoid(Effect.forkIn(wakeNext, scope)),
+  );
   /** Has it sent again in a moment, unless it has waited for too long already. */
   const restAWhile = Effect.fnUntraced(function* (one: Asked) {
     const now = yield* Clock.currentTimeMillis;
@@ -140,18 +156,7 @@ export const sendingAgain = Effect.fnUntraced(function* (
       return false;
     }
     one.where = "resting";
-    yield* Effect.sync(() => {
-      // All in their order, with what came behind this one.
-      for (const resting of [...asked.values()].filter(({ where }) => where === "resting")) {
-        resting.where = "waiting";
-      }
-    }).pipe(
-      Effect.andThen(sendWaiting),
-      // Its connection is gone since, which sends it over the next one.
-      Effect.catchTag("RpcClientError", (error) => Queue.offer(losses, error)),
-      Effect.delay(REST),
-      Effect.forkIn(scope),
-    );
+    yield* Effect.forkIn(Effect.delay(wakeNext, REST), scope);
     return true;
   });
 
@@ -183,6 +188,7 @@ export const sendingAgain = Effect.fnUntraced(function* (
         own.forEach(([key]) => {
           asked.delete(key);
         });
+        yield* wakeNextSoon;
       }
       if (message._tag !== "Exit") {
         return yield* take(message);
@@ -194,6 +200,7 @@ export const sendingAgain = Effect.fnUntraced(function* (
         return undefined;
       }
       asked.delete(key);
+      yield* wakeNextSoon;
       const isDone = one?.kind === "gone" && one.times > 1 && isNotFound(message);
       return yield* take(isDone ? { ...message, exit: { _tag: "Success", value: null } } : message);
     });
@@ -212,7 +219,7 @@ export const sendingAgain = Effect.fnUntraced(function* (
         const wasWaiting = where === "waiting" || where === "resting";
         asked.delete(key);
         once.delete(message.requestId);
-        return wasWaiting ? Effect.void : protocol.send(clientId, message, transferables);
+        return Effect.andThen(wakeNextSoon, wasWaiting ? Effect.void : protocol.send(clientId, message, transferables));
       }
       if (message._tag !== "Request") {
         return protocol.send(clientId, message, transferables);
@@ -226,14 +233,24 @@ export const sendingAgain = Effect.fnUntraced(function* (
       }
       const request = kind === "once" ? named(message) : message;
       // Behind what waits already.
-      const others = [...asked.values()].map(({ where }) => where);
-      const where = others.some((one) => one === "waiting" || one === "handed")
-        ? "waiting"
-        : others.includes("resting") && kind !== "read"
+      const others = [...asked.values()];
+      const away =
+        kind === "read" ? undefined : others.find((one) => one.awaySince !== undefined && one.where !== "waiting");
+      const where =
+        away !== undefined
           ? "resting"
-          : "sent";
+          : others.some((one) => one.where === "waiting" || one.where === "handed")
+            ? "waiting"
+            : "sent";
       const isBehind = where !== "sent";
-      const one: Asked = { clientId, request, kind, where, times: isBehind ? 0 : 1 };
+      const one: Asked = {
+        clientId,
+        request,
+        kind,
+        where,
+        times: isBehind ? 0 : 1,
+        ...(where === "resting" && away?.awaySince !== undefined ? { awaySince: away.awaySince } : {}),
+      };
       asked.set(keyOf(clientId, message.id), one);
       return isBehind
         ? Effect.void

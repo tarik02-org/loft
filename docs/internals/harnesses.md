@@ -79,7 +79,7 @@ A request can be what ends the server, and each one costs money. So Loft asks fo
 
 - **Pi** ends such a run with `isCutOff`. `goesOnFrom` in `history/recording.ts` writes `goesOn` on that failure, and leaves the cut-off text out. `threads/fallingBack.ts` posts the `Restart`.
 - **Other harnesses** go through `agent/recovery.ts`. They may say late that they took a message in. So `agent/delivery.ts` notes each `Restart` before it submits it, and a second server that finds the note gives up.
-- **Stop** counts, also if the server died before it could obey: `history/leftStops.ts`.
+- **Stop** counts, also if the server died before it could obey: `agent/leftStops.ts`.
 - What may have run isn't run again. The table above holds for the turn that goes on, too.
 
 ### A planned stop

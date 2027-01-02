@@ -34,11 +34,12 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
 
   /**
    * Whether the agent goes on by itself where its server ended in the middle of an answer. Once, until it gets any
-   * further: a request that ends each server would be paid for again and again.
+   * further: a request that ends each server would be paid for again and again. Nor if a person has stopped it: the
+   * order for that may be gone before the thread is at rest.
    */
   const goesOnFrom = Effect.fnUntraced(function* (threadId: Thread.ThreadId) {
     const [last] = yield* items.read({ threadId }, { kinds: STEPS, most: { count: 1, from: "end" } });
-    return !isAfterEnd(last?.content);
+    return !isAfterEnd(last?.content) && !(yield* threads.hasLeftStop(threadId));
   });
 
   return Effect.fnUntraced(function* (sessionId: EngineSessionId, events: ReadonlyArray<EngineEvent>) {

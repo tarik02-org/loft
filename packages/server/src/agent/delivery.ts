@@ -24,7 +24,7 @@ import { canJoin, isOfSame, placesIn, outsidersIn, saidTo } from "../history/Mar
 import type { Mark } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import type { WaitingMessage } from "../history/ThreadInbox.ts";
-import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
+import { pending, ThreadInbox, triedKey } from "../history/ThreadInbox.ts";
 import { aroundMessage, canWake, isFromOutside, isNewWord } from "../history/throttled.ts";
 import { renderSayFirst } from "../history/render/automation.ts";
 import { boundaryOf, renderMessage } from "../history/render/message.ts";
@@ -341,7 +341,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
           askedHere.add(messageId);
           // Some engines say only after the model was asked that they have a message. Without this nobody would know of a
           // request that has ended the server by then, and it would be made again and again.
-          if (!(yield* write(inbox.withhold(id, `asked:${messageId}`)))) {
+          if (!(yield* write(inbox.withhold(id, triedKey(messageId))))) {
             yield* write(
               Effect.andThen(
                 inbox.setDelivered(messageId),

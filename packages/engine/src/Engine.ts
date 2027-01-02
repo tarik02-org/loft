@@ -303,9 +303,14 @@ export interface OpenOptions {
     | { readonly _tag: "Fork"; readonly native: string; readonly at: string };
   /**
    * What Loft cannot know of an earlier process: whether it took these messages, by their IDs, and whether it kept
-   * these items, by their native IDs, which it told in a turn that did not end.
+   * these items, by their native IDs, which it told in a turn that did not end. It must not go on by itself with those of
+   * the messages that were `tried`, unless its agent has them: Loft submits them again, or gives up.
    */
-  readonly unsure: { readonly messages: ReadonlyArray<string>; readonly items: ReadonlyArray<string> };
+  readonly unsure: {
+    readonly messages: ReadonlyArray<string>;
+    readonly items: ReadonlyArray<string>;
+    readonly tried?: ReadonlyArray<string>;
+  };
   readonly tools: ReadonlyArray<Tool>;
   /** Those at first. `offer` replaces them. */
   readonly toolsets: ReadonlyArray<Toolset>;

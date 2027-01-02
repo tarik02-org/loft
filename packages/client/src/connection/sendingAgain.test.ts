@@ -224,7 +224,7 @@ const exitsIn = (heard: ReadonlyArray<FromServerEncoded>) =>
   heard.flatMap((one) => (one._tag === "Exit" ? [{ id: one.requestId, tag: one.exit._tag }] : []));
 
 it.effect(
-  "sends a message again in a moment where the server did not reach its database, before what came behind it",
+  "sends a message again in a moment where the server did not reach its database, and only then what came behind it",
   () =>
     Effect.gen(function* () {
       const at = yield* setting;
@@ -237,10 +237,22 @@ it.effect(
       expect(tagsIn(connections[0])).toEqual(["threads.send", "threads.list"]);
       yield* TestClock.adjust("1 second");
       yield* at.settle;
-      const [asked, , again, next] = connections[0] ?? [];
-      expect(again).toEqual(asked);
-      expect(next?.payload).toMatchObject(message("two"));
+      // Else the later one could be done as the database is back, and then undone by the one before it.
+      yield* at.answer(first, AWAY);
+      yield* at.ask("threads.send", message("three"));
+      yield* TestClock.adjust("1 second");
+      yield* at.settle;
+      const [asked, , ...again] = connections[0] ?? [];
+      expect(again).toEqual([asked, asked]);
       yield* at.answer(first, DONE);
+      yield* at.settle;
+      expect(connections[0]).toHaveLength(5);
+      expect(connections[0]?.at(-1)?.payload).toMatchObject(message("two"));
+      yield* at.answer(String(connections[0]?.at(-1)?.id), DONE);
+      yield* at.settle;
+      expect(connections[0]?.at(-1)?.payload).toMatchObject(message("three"));
+      expect(exitsIn(heard)).toHaveLength(2);
+      heard.splice(1);
       expect(exitsIn(heard)).toEqual([{ id: first, tag: "Success" }]);
     }),
 );

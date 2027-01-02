@@ -13,7 +13,7 @@ import * as Statement from "effect/sql/Statement";
 
 import { acquireLease } from "../src/agent/threadLease.ts";
 import { placeParty } from "../src/history/Mark.ts";
-import { answeredKey, reportKey } from "../src/history/ThreadInbox.ts";
+import { answeredKey, reportKey, triedKey } from "../src/history/ThreadInbox.ts";
 import { makeThreadInbox, ThreadInboxLive } from "../src/history/ThreadInboxLive.ts";
 import { ThreadStoreLive } from "../src/history/ThreadStoreLive.ts";
 import { HappeningStore } from "../src/threads/HappeningStore.ts";
@@ -122,6 +122,24 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
       yield* reopened.giveBack(id, second);
       expect((yield* reopened.take(id, first, 1))?.instructions).toEqual({ _tag: "Instructions", text: "Use tabs." });
       expect((yield* reopened.take(id, second, 2))?.instructions).toBeNull();
+    }),
+  );
+
+  it.effect("has what was tried once wait again, unless an agent has taken it", () =>
+    Effect.gen(function* () {
+      const { inbox, id } = yield* here;
+      const restart = Effect.gen(function* () {
+        yield* inbox.add(id, { _tag: "Restart", calls: [], said: [] }, null, { ceiling: null });
+        const message = (yield* inbox.idsWaiting(id)).at(-1) ?? "";
+        yield* inbox.setDelivered(message);
+        return message;
+      });
+      const [taken, tried] = [yield* restart, yield* restart, yield* restart];
+      yield* inbox.withhold(id, triedKey(taken));
+      yield* inbox.withhold(id, triedKey(tried));
+      yield* inbox.take(id, taken, 1);
+      expect(yield* inbox.retry(id)).toEqual([tried]);
+      expect(yield* inbox.idsWaiting(id)).toEqual([tried]);
     }),
   );
 

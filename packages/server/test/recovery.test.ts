@@ -7,6 +7,7 @@ import type { Engine, EngineEvent, EngineSession, LateResult } from "@loft/engin
 import * as Tool from "@loft/engine/Tool";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
+import { ModelId } from "@loft/domain/Model";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -271,6 +272,13 @@ it.effect("asks once more only if the agent has got further, and three times in 
     const session = { carryOn: Effect.succeed(true), finish: () => Effect.succeed(true) };
     const second = yield* begun([says("m", "tea"), RESTART, ...further]);
     const stuck = yield* begun([says("m", "tea"), ...further, RESTART], { session });
+    // A person asked for it, or another model took over: that was no server's end.
+    for (const more of [{ after: "failed" as const }, { insteadOf: ModelId.make("demo/other") }]) {
+      const begins = { ...RESTART, content: { _tag: "Restart", calls: [], said: [], ...more } } as const;
+      const once = yield* begun([begins]);
+      yield* once.recovery;
+      expect(once.asked).toHaveLength(1);
+    }
     const fourth = yield* begun(
       [says("m", "tea"), RESTART, ...further, RESTART, ...further, RESTART, calls(["c1", "boil"])],
       { session },
