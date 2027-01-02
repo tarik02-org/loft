@@ -104,6 +104,20 @@ A shard is not permission to write. A lease identifies the holder and epoch. Gua
 
 Loft Link and Microsandbox connections enter through either HTTP server. Each service has a separate entity that pairs programs and owns the active links. Threads on other nodes use sequenced RPCs for commands, port data and program output. Moving those shards cancels open pairing invitations and can interrupt connections; the programs reconnect. Contacts uses a singleton for periodic lookups. The chat receivers, automation and notification senders keep their existing database claims.
 
+### What a request leaves for the next one
+
+The next request may come to another server. So nothing that it needs is in memory: a sign-in that has begun, a challenge, a program that waits to be let in, attempts, a rest of a code host or an upload. What a process does keep is for itself, and a miss only asks again:
+
+- lists that a person was just shown, such as the skills found in a repository. Another server says that the list has expired.
+- how far an update, a clone or a plugin's download is, and when a service answered last.
+- permissions for one thread that were given a moment ago.
+
+`known_hosts` and `git_known_hosts` are files, as `ssh` reads them. In a cluster the table `known_hosts` has their lines, and `credentials/KnownHostFilesLive.ts` writes the files before they are used and after each change.
+
+Builds of plugins are in the database. Each server loads the newest that fits it, and takes an update once **its own** agents have nothing to lose.
+
+Loft doesn't start another version of itself in a cluster. The launcher starts that beside the old one, and both would answer at the same address of the cluster, as processes of one launcher share their ports.
+
 ### Choosing how servers coordinate
 
 Use Effect Cluster to find the running code. Use PostgreSQL to decide which changes can commit. A feature can need both.

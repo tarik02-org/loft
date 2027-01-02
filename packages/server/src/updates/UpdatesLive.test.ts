@@ -68,17 +68,22 @@ const inside = (dataDir: string, settings: () => UpdateSettings) =>
     }),
   );
 /** Notes what the launcher is told to start. */
-const successorOf = (started: Array<string>, build: UpdateState["build"] = null, isSigned = false) =>
+const successorOf = (
+  started: Array<string>,
+  build: UpdateState["build"] = null,
+  isSigned = false,
+  isClustered = false,
+) =>
   Layer.mergeAll(
     // It is on in all of these: that changes nothing for what comes by itself.
     Layer.mock(DeveloperMode, { isOn: Effect.succeed(true) }),
     Layer.effect(
       Successor,
-      makeSuccessor({ isLaunched: true, own: { ...OWN, isSigned } }, (version) =>
+      makeSuccessor({ isLaunched: true, isClustered, own: { ...OWN, isSigned } }, (version) =>
         Effect.sync(() => void started.push(version)),
       ),
     ),
-    Layer.mock(OwnBuilds, { canRun: () => true, running: Effect.succeed(build) }),
+    Layer.mock(OwnBuilds, { whyNot: () => undefined, running: Effect.succeed(build) }),
   );
 const OWN = {
   branch: null,
@@ -97,6 +102,7 @@ const machineWith = Effect.fnUntraced(function* (
   runs: string,
   signedBy?: ReadonlyArray<string>,
   canHardRestart = false,
+  isClustered = false,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const digest = yield* Digest.Digest;
@@ -130,7 +136,7 @@ const machineWith = Effect.fnUntraced(function* (
   );
   const messages: Array<unknown> = [];
   const updates = yield* makeUpdates(signedBy, (message) => Effect.sync(() => void messages.push(message))).pipe(
-    Effect.provide(successorOf(started, build, signedBy !== undefined)),
+    Effect.provide(successorOf(started, build, signedBy !== undefined, isClustered)),
     Effect.provide([Layer.succeed(HttpClient.HttpClient, http), inside(dataDir, () => settings)]),
     Effect.provideService(Stopping, stopping),
     Effect.provideService(
@@ -285,6 +291,29 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       expect(yield* Effect.flip(updates.restart("this one", "hard"))).toMatchObject({
         reason: { _tag: "Unavailable" },
       });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("neither takes nor looks for another version as one of several servers, and does not restart itself", () =>
+    Effect.gen(function* () {
+      const { updates, started, messages, asked, set, release } = yield* machineWith(
+        null,
+        OWN.version,
+        undefined,
+        true,
+        true,
+      );
+      yield* release("two", 11);
+      set({ mode: "itself", from: { _tag: "Nightly" }, minimumReleaseAgeDays: 0 });
+      yield* updates.look;
+      yield* updates.update;
+      for (const mode of ["soft", "hard"] as const) {
+        expect(yield* Effect.flip(updates.restart("this one", mode))).toMatchObject({ _tag: "Rejected" });
+      }
+      expect({ started, messages, asked }).toEqual({ started: [], messages: [], asked: [] });
+      const state = yield* updates.state;
+      expect(state).toMatchObject({ canUpdate: false, canHardRestart: false, isClustered: true, newer: null });
+      expect(state.restartableServer).toBeUndefined();
     }).pipe(Effect.scoped),
   );
 

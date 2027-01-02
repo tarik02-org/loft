@@ -23,6 +23,7 @@ import { generateKey } from "../src/credentials/sshKeys.ts";
 import type { CredentialValue } from "../src/credentials/value.ts";
 import { GitRemotes } from "../src/git/GitRemotes.ts";
 import type { CommitTree, Remote } from "../src/git/GitRemotes.ts";
+import { KnownHostFilesAlone } from "../src/credentials/KnownHostFilesLive.ts";
 import { GitRemotesLive } from "../src/git/GitRemotesLive.ts";
 import { DataDirectory } from "../src/site/DataDirectory.ts";
 import { PlaceClosed } from "@loft/plugin/server/PasswordPlaces";
@@ -63,7 +64,7 @@ const makeReading = Effect.fnUntraced(function* (credentials: Readonly<Record<st
       },
     }),
     Layer.mock(CredentialUses, { record: () => Effect.void }),
-    Layer.succeed(DataDirectory, { path }),
+    Layer.provide(KnownHostFilesAlone, Layer.succeed(DataDirectory, { path })),
   );
   return Context.get(yield* Layer.build(Layer.provide(GitRemotesLive, around)), GitRemotes);
 });

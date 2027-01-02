@@ -39,6 +39,7 @@ export function PluginsOfThread(props: PluginControlsProps) {
   const here = useMemo(
     (): CommandOffers | undefined =>
       commands && {
+        ...commands,
         offer: (id, offer) =>
           commands.offer(id, () => {
             const one = offer();

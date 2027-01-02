@@ -42,6 +42,7 @@ export const browser: Host = {
   computer: undefined,
   desktop: undefined,
   textMenus: undefined,
+  appMenu: undefined,
   showUnread: (count) => {
     document.title = count === 0 ? "Loft" : `(${count}) Loft`;
   },

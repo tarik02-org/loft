@@ -72,7 +72,11 @@ export function Sign({ stand }: { readonly stand: Stand | undefined }) {
           ) : shown.state === "stopped" ? (
             <CircleStopIcon role="img" aria-label={label} className="size-4 text-muted-foreground" />
           ) : (
-            <CircleCheckIcon role="img" aria-label={label} className="size-4 text-success-foreground" />
+            <CircleCheckIcon
+              role="img"
+              aria-label={label}
+              className={cn("size-4", shown.unread ? "text-success-foreground" : "text-faint-foreground")}
+            />
           )}
         </Tip>
       )}

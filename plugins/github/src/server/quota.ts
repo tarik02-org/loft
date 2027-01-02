@@ -1,4 +1,4 @@
-import { Exhausted } from "@loft/plugin-coding/contract/Adapters";
+import { Exhausted, Spending } from "@loft/plugin-coding/contract/Adapters";
 import { counting } from "@loft/plugin-coding/contract/counting";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -23,15 +23,14 @@ const count = counting("x-ratelimit", (headers) => SEEN.get(headers["x-ratelimit
 
 /** Knows for how long GitHub answers nothing more, by what it says with each answer. */
 export const makeQuota = () => {
-  /** In milliseconds, by what is counted and the authorization that it was asked with. */
+  /** What was heard here, in milliseconds, by what is counted and the authorization that it was asked with. */
   const spent = new Map<string, number>();
 
   return {
-    isSpent: (what: Apart, token: Redacted.Redacted) =>
-      Effect.map(
-        Clock.currentTimeMillis,
-        (now) => (spent.get(keyOf(what, `Bearer ${Redacted.value(token)}`)) ?? 0) > now,
-      ),
+    isSpent: Effect.fnUntraced(function* (what: Apart, token: Redacted.Redacted) {
+      const until = spent.get(keyOf(what, `Bearer ${Redacted.value(token)}`)) ?? 0;
+      return until > (yield* Clock.currentTimeMillis) || (yield* (yield* Spending).isSpent(what));
+    }),
     note: Effect.fnUntraced(function* (response: HttpClientResponse) {
       yield* count(response);
       const { headers, request } = response;
@@ -44,6 +43,7 @@ export const makeQuota = () => {
         yield* (yield* Exhausted)(until);
       } else {
         spent.set(keyOf(what, request.headers["authorization"] ?? ""), until);
+        yield* (yield* Spending).spend(what, until);
       }
     }),
   };

@@ -1,15 +1,24 @@
-import type { ShellBridge, ShellComputer, ShellDesktop, ShellMenu, ShellWindow } from "@loft/domain/Shell";
+import type {
+  ShellBridge,
+  ShellComputer,
+  ShellDesktop,
+  ShellMenu,
+  ShellMenuNews,
+  ShellWindow,
+} from "@loft/domain/Shell";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { IpcRendererEvent } from "electron";
 
 import {
   ADDRESS_ARGUMENT,
+  APP_MENU,
   asks,
   COMPUTER,
   DESKTOP,
   FOLLOWS,
   GIVE,
   GO,
+  HEEDS_APP_MENU,
   HEEDS_COMPUTER,
   HEEDS_DESKTOP,
   HEEDS_MENUS,
@@ -78,6 +87,21 @@ if (window.location.origin === server) {
       return () => {
         ipcRenderer.off(MENU, hear);
         ipcRenderer.send(HEEDS_MENUS, false);
+      };
+    },
+    heedAppMenu: (heed, draws) => {
+      const hear = (_event: IpcRendererEvent, news: ShellMenuNews) => {
+        heed(news);
+      };
+      ipcRenderer.on(APP_MENU, hear);
+      if (draws) {
+        ipcRenderer.send(HEEDS_APP_MENU, true);
+      }
+      return () => {
+        ipcRenderer.off(APP_MENU, hear);
+        if (draws) {
+          ipcRenderer.send(HEEDS_APP_MENU, false);
+        }
       };
     },
     heedDesktop: (heed) => {

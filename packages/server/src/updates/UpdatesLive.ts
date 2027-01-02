@@ -50,11 +50,12 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
   const stopping = yield* Stopping;
   const builds = yield* OwnBuilds;
   const { isOn: isDeveloperMode } = yield* DeveloperMode;
-  const { isLaunched, own, folder, inTurn, start, going, failed } = yield* Successor;
+  const { isLaunched, isClustered, own, folder, inTurn, start, going, failed } = yield* Successor;
+  const canStart = isLaunched && !isClustered;
   const newest = yield* makeReleases();
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof getWhole>>>();
   const version = yield* Effect.orDie(loftVersion);
-  const canRestart = isLaunched && (yield* Effect.orDie(Config.Boolean(RESTARTABLE).pipe(Config.withDefault(false))));
+  const canRestart = canStart && (yield* Effect.orDie(Config.Boolean(RESTARTABLE).pipe(Config.withDefault(false))));
   const canHardRestart =
     canRestart && (yield* Effect.orDie(Config.Boolean(HARD_RESTARTABLE).pipe(Config.withDefault(false))));
   const hardRestart = yield* Effect.cached(tell({ _tag: "HardRestart" }));
@@ -144,7 +145,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
         checkedAt = null;
         problem = null;
       }
-      if (!isLaunched || own === undefined || (mode === "off" && !isAsked) || stopping.isStopping()) {
+      if (!canStart || own === undefined || (mode === "off" && !isAsked) || stopping.isStopping()) {
         return;
       }
       // Developer mode changes nothing here: what is not signed is what somebody has put in.
@@ -241,7 +242,8 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
         version,
         restartableServer: canRestart ? changes.server : undefined,
         canHardRestart,
-        canUpdate: isLaunched && own !== undefined,
+        canUpdate: canStart && own !== undefined,
+        ...(isClustered ? { isClustered } : {}),
         newer: newer?.version ?? null,
         release: newer?.release,
         notes: newer?.notes,

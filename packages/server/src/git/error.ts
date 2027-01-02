@@ -24,7 +24,7 @@ export class RepositoryFailed extends Schema.TaggedError<RepositoryFailed>()("Re
       case "Refused":
         return "The repository doesn't accept this credential.";
       case "HostKeyChanged":
-        return "The host's SSH key has changed, so someone may be intercepting the connection. If the change is expected, remove its line from git_known_hosts in the data directory.";
+        return "The host's SSH key has changed, so someone may be intercepting the connection. If the change is expected, remove its line from git_known_hosts in the data directory. Several servers on one database have it in the table known_hosts instead.";
       case "NoRef":
         return this.detail === null
           ? "The repository is empty."

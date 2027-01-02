@@ -541,6 +541,17 @@ export const Exhausted = Context.Reference<(until: number) => Effect.Effect<void
   { defaultValue: () => () => Effect.void },
 );
 
+/**
+ * What a host counts apart from the rest, for an adapter while it answers: whether its account has used up something, by
+ * its name, and a word that it has until a time in milliseconds. All servers know it then.
+ */
+export const Spending = Context.Reference<{
+  readonly isSpent: (what: string) => Effect.Effect<boolean>;
+  readonly spend: (what: string, until: number) => Effect.Effect<void>;
+}>("@loft/plugin-coding/contract/Spending", {
+  defaultValue: () => ({ isSpent: () => Effect.succeed(false), spend: () => Effect.void }),
+});
+
 /** What a host says with an answer of how much its account may still ask of something. */
 export interface Counted {
   /** For people: "GraphQL". */

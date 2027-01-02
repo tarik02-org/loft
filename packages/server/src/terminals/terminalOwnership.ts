@@ -67,6 +67,7 @@ export const makeTerminalOwnership = Effect.fn("makeTerminalOwnership")(function
         case "signedOut":
         case "limited":
         case "pluginTurned":
+        case "pluginUpdated":
           return Effect.void;
       }
     }),

@@ -13,7 +13,7 @@ export const makePasskeys = Effect.fn("makePasskeys")(function* () {
   const challenges = yield* makeChallenges();
 
   return {
-    challenge: challenges.issue,
+    challenge: challenges.issue(),
     add: Effect.fn("Auth.addPasskey")(function* ({ name, credential }: Domain.NewPasskey, origin: string) {
       const host = new URL(origin).hostname;
       let challenge = "";

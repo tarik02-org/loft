@@ -10,7 +10,7 @@ import { CredentialPlaces } from "../credentials/CredentialPlaces.ts";
 import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { agentIn, ONLY_SIGNING_IN, serveAgent } from "../credentials/SshAgent.ts";
 import type { CredentialValue } from "../credentials/value.ts";
-import { DataDirectory } from "../site/DataDirectory.ts";
+import { KnownHostFiles } from "../credentials/KnownHostFiles.ts";
 import { CredentialUnfit, RepositoryFailed } from "./error.ts";
 import { failedFor } from "./gitFailures.ts";
 import type { Remote } from "./GitRemotes.ts";
@@ -46,7 +46,7 @@ export const makeGitSignIn = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const places = yield* CredentialPlaces;
   const uses = yield* CredentialUses;
-  const { path: dataDir } = yield* DataDirectory;
+  const hosts = yield* KnownHostFiles;
 
   const readCredential = Effect.fnUntraced(function* (ref: CredentialRef, { url, by }: Omit<Remote, "ref">) {
     const value = yield* places.current(ref).pipe(
@@ -86,7 +86,7 @@ export const makeGitSignIn = Effect.gen(function* () {
       // A host is believed the first time. What it sends is shown before anyone takes it, and it cannot use a signature
       // that is given to it anywhere else.
       "StrictHostKeyChecking=accept-new",
-      `UserKnownHostsFile="${dataDir}/git_known_hosts"`,
+      `UserKnownHostsFile="${yield* hosts.forGit(folder)}"`,
       "GlobalKnownHostsFile=none",
       "IdentitiesOnly=yes",
       ...identity,

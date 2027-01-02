@@ -1,96 +1,125 @@
-import type { WaitingProgram } from "@loft/domain/Auth";
-import * as Clock from "effect/Clock";
+import { databaseNow } from "@loft/database/time";
+import { oneAtATime } from "@loft/database/oneAtATime";
+import { passingOver, query, throughOutages } from "@loft/database/statements";
+import { rows } from "@loft/database/Store";
+import { WaitingProgram } from "@loft/domain/Auth";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import * as SqlClient from "effect/sql/SqlClient";
 
-/** Anybody may ask. More than so many that nobody has answered are sent away, or strangers could fill the memory. */
+/** Anybody may ask. More than so many that nobody has answered are sent away, or strangers could fill the table. */
 const MOST_WAITING = 20;
 /** It asks every two seconds what has come of it. Whoever says nothing for so long has gone. */
 const SILENCE = Duration.seconds(15);
+/** That it was heard is written only so often. */
+const NOTED = Duration.seconds(5);
 /** Long enough to find another device, and to sign in there. */
 export const WAITS = Duration.minutes(10);
 
-interface Waiting extends WaitingProgram {
+const Waiting = Schema.Struct({
+  ...WaitingProgram.fields,
   /** The hash of what only the program knows. */
-  readonly secret: string;
-  readonly client: string;
-  readonly resource: string;
-  readonly until: number;
-  heardAt: number;
-  isRefused: boolean;
-}
-export type AskingToWait = Pick<Waiting, "code" | "name" | "secret" | "client" | "resource">;
+  secret: Schema.String,
+  client: Schema.String,
+  resource: Schema.String,
+});
+export type Waiting = typeof Waiting.Type;
+
+const asWaiting = rows(Waiting);
+const asShown = rows(WaitingProgram);
+const asCounted = rows(Schema.Struct({ count: Schema.Int }));
+const asHeard = rows(Schema.Struct({ isRefused: Schema.Boolean, isNoted: Schema.Boolean }));
 
 /**
- * Programs that ask to sign in where no browser is, each for as long as it is there. A person knows the one in front of
- * them by its code. They are in the memory of this server alone, as computers are that wait to be allowed.
+ * The table `waiting_programs`: those that ask to sign in where no browser is, each for as long as it is there. A person
+ * knows the one in front of them by its code.
  */
-export const makeWaitingPrograms = Effect.fn("makeWaitingPrograms")(function* (tell: Effect.Effect<void>) {
+export const makeWaitingPrograms = Effect.fn("makeWaitingPrograms")(function* () {
+  const sql = yield* SqlClient.SqlClient;
   const scope = yield* Effect.scope;
-  const waiting = new Map<string, Waiting>();
-  const isThere = (one: Waiting, now: number) =>
-    one.until > now && one.heardAt > now - Duration.toMillis(SILENCE) && waiting.get(one.code) === one;
-  const forget = (one: Waiting) =>
-    Effect.suspend(() => {
-      waiting.delete(one.code);
-      return tell;
-    });
-  /** Those who look at the list are to see that one has gone. */
-  const watch = (one: Waiting): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      do {
-        yield* Effect.sleep(SILENCE);
-      } while (isThere(one, yield* Clock.currentTimeMillis));
-      if (waiting.get(one.code) === one) {
-        yield* forget(one);
-      }
-    });
+  const seconds = (duration: Duration.Duration) => sql`make_interval(secs => ${Duration.toSeconds(duration)}::float8)`;
+  const isThere = sql`(until > ${databaseNow} AND heard_at > ${databaseNow} - ${seconds(SILENCE)})`;
 
-  return {
-    /** Whether there is room for it. */
-    add: Effect.fnUntraced(function* (asking: AskingToWait) {
-      if (waiting.size >= MOST_WAITING) {
-        yield* Effect.logWarning("Too many programs wait to be let in, and another one was sent away");
+  /** Those who look at the list are to see that one has gone. */
+  const forgetOnceGone = Effect.fnUntraced(
+    function* (code: string) {
+      yield* Effect.sleep(SILENCE);
+      yield* query(sql`DELETE FROM waiting_programs WHERE code = ${code} AND NOT ${isThere}`);
+      return yield* query(sql`SELECT 1 FROM waiting_programs WHERE code = ${code}`);
+    },
+    Effect.repeat({ while: (left) => left.length > 0 }),
+    throughOutages,
+    passingOver("A program that waited was not looked after"),
+  );
+
+  const insert = Effect.fnUntraced(
+    function* ({ code, name, secret, client, resource }: Waiting) {
+      yield* sql`DELETE FROM waiting_programs WHERE NOT ${isThere}`;
+      const [waiting] = yield* asCounted(sql`SELECT count(*)::int AS count FROM waiting_programs`);
+      if (waiting === undefined || waiting.count >= MOST_WAITING) {
         return false;
       }
-      const now = yield* Clock.currentTimeMillis;
-      const one = { ...asking, until: now + Duration.toMillis(WAITS), heardAt: now, isRefused: false };
-      waiting.set(one.code, one);
-      yield* Effect.forkIn(watch(one), scope);
-      yield* tell;
+
+      yield* sql`
+        INSERT INTO waiting_programs (code, name, secret, client, resource, until, heard_at)
+        VALUES (${code}, ${name}, ${secret}, ${client}, ${resource}, ${databaseNow} + ${seconds(WAITS)}, ${databaseNow})
+      `;
       return true;
-    }),
-    /** What to say to the program that knows this secret. It is there still, as it asks. */
-    heard: Effect.fnUntraced(function* (secret: string) {
-      const now = yield* Clock.currentTimeMillis;
-      const one = [...waiting.values()].find((other) => other.secret === secret);
-      if (one === undefined || !isThere(one, now)) {
-        return "gone" as const;
-      }
-      one.heardAt = now;
-      if (one.isRefused) {
-        yield* forget(one);
-        return "refused" as const;
-      }
-      return "waits" as const;
-    }),
-    list: Effect.map(Clock.currentTimeMillis, (now): ReadonlyArray<WaitingProgram> =>
-      [...waiting.values()]
-        .filter((one) => !one.isRefused && isThere(one, now))
-        .map(({ code, name }) => ({ code, name })),
-    ),
-    /** One that has this code and that nobody has answered. */
-    find: (code: string) =>
-      Effect.map(Clock.currentTimeMillis, (now) => {
-        const one = waiting.get(code);
-        return one === undefined || one.isRefused || !isThere(one, now) ? undefined : one;
-      }),
-    forget,
-    refuse: (one: Waiting) =>
-      Effect.suspend(() => {
-        one.isRefused = true;
-        return tell;
-      }),
-  };
-}) satisfies (tell: Effect.Effect<void>) => Effect.Effect<unknown, never, Scope.Scope>;
+    },
+    oneAtATime("loft: waiting programs"),
+    Effect.provideService(SqlClient.SqlClient, sql),
+    query,
+  );
+
+  /** Whether there is room for it. */
+  const add = Effect.fn("WaitingPrograms.add")(function* (one: Waiting) {
+    const hasRoom = yield* insert(one);
+    yield* hasRoom
+      ? Effect.forkIn(forgetOnceGone(one.code), scope)
+      : Effect.logWarning("Too many programs wait to be let in, and another one was sent away");
+    return hasRoom;
+  });
+
+  /** What to say to the program that knows this secret. It is there still, as it asks. */
+  const heard = Effect.fn("WaitingPrograms.heard")(function* (secret: string) {
+    const [one] = yield* sql`
+      SELECT is_refused AS "isRefused", heard_at > ${databaseNow} - ${seconds(NOTED)} AS "isNoted"
+      FROM waiting_programs WHERE secret = ${secret} AND ${isThere}
+    `.pipe(asHeard, query);
+    if (one === undefined) {
+      return "gone" as const;
+    }
+    if (one.isRefused) {
+      yield* query(sql`DELETE FROM waiting_programs WHERE secret = ${secret}`);
+      return "refused" as const;
+    }
+
+    if (!one.isNoted) {
+      yield* query(sql`UPDATE waiting_programs SET heard_at = ${databaseNow} WHERE secret = ${secret}`);
+    }
+    return "waits" as const;
+  });
+
+  const list = Effect.fn("WaitingPrograms.list")(function* () {
+    return yield* sql`
+      SELECT code, name FROM waiting_programs WHERE ${isThere} AND NOT is_refused ORDER BY until
+    `.pipe(asShown, query);
+  });
+
+  /** One that has this code and that nobody has answered. It waits no more then, unless the transaction fails. */
+  const take = Effect.fn("WaitingPrograms.take")(function* (code: string) {
+    const [one] = yield* sql`
+      DELETE FROM waiting_programs WHERE code = ${code} AND ${isThere} AND NOT is_refused
+      RETURNING code, name, secret, client, resource
+    `.pipe(asWaiting, query);
+    return one;
+  });
+
+  const refuse = Effect.fn("WaitingPrograms.refuse")(function* (code: string) {
+    yield* query(sql`UPDATE waiting_programs SET is_refused = true WHERE code = ${code}`);
+  });
+
+  return { add, heard, list, take, refuse };
+}) satisfies () => Effect.Effect<unknown, never, Scope.Scope | SqlClient.SqlClient>;

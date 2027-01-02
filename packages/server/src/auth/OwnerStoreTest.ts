@@ -18,6 +18,7 @@ export const OwnerStoreTest = Layer.sync(OwnerStore, () => {
   let developerMode: boolean | undefined;
   let sessions: ReadonlyArray<KeptSession> = [];
   let passkeys: ReadonlyArray<KeptPasskey> = [];
+  const used = new Set<string>();
   const good = Effect.map(Clock.currentTimeMillis, (now) => sessions.filter(({ expiresAt }) => expiresAt > now));
   const isAmong = (isIt: (session: KeptSession) => boolean) => Effect.map(good, (all) => all.some(isIt));
 
@@ -109,6 +110,12 @@ export const OwnerStoreTest = Layer.sync(OwnerStore, () => {
         }
         passkeys = passkeys.map((one) => (one === found ? Object.assign({}, one, { counter, usedAt }) : one));
         return true;
+      }),
+    useChallenge: (hash) =>
+      Effect.sync(() => {
+        const isNew = !used.has(hash);
+        used.add(hash);
+        return isNew;
       }),
   });
 });
