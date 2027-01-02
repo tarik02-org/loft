@@ -36,7 +36,7 @@ import {
 } from "./mapping.ts";
 import { checkOf, jobsOf, time } from "./pipelines.ts";
 import type { JobsOnce } from "./pipelines.ts";
-import { discuss } from "./review.ts";
+import { diffsOf, discuss } from "./review.ts";
 
 /** What makes a merge request a draft, at the beginning of its title. */
 const DRAFT = /^(?:\s*(?:\[draft\]|\(draft\)|draft:))+\s*/i;
@@ -241,7 +241,7 @@ export const readFiles = (at: ItemAt) => {
 
   return Effect.all(
     [
-      upTo(MergeRequests.getProjectMergeRequestDiffs.items({ ...of, per_page: 100 })),
+      diffsOf(at),
       // Only this says between which commits they are.
       MergeRequests.getProjectMergeRequest(of),
     ],
@@ -337,7 +337,7 @@ export const discussOnPull = Effect.fnUntraced(function* (
   said: { readonly body: string; readonly code: CodePlace },
 ) {
   const pull = yield* MergeRequests.getProjectMergeRequest({ id: at.repository, merge_request_iid: at.number });
-  const note = yield* discuss(at, pull, said);
+  const note = yield* discuss(at, pull, said, diffsOf(at));
 
   return note === undefined
     ? yield* new ForgeProblem({
