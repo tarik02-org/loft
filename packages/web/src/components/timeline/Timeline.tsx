@@ -641,8 +641,13 @@ export function TimelineRow({ row, continues }: { readonly row: Row; readonly co
       );
     case "assistant":
       return (
-        // One within the turn has room for its actions already.
-        <div className={cn("group/assistant", row.isWithin ? "pb-0.5" : row.final ? "pb-4" : "pb-2")}>
+        // One within the turn has room for its actions already, and one that the agent went straight on after needs none.
+        <div
+          className={cn(
+            "group/assistant",
+            row.isBetween === true ? "pb-2" : row.isWithin ? "pb-0.5" : row.final ? "pb-4" : "pb-2",
+          )}
+        >
           <AssistantMessage row={row} />
         </div>
       );

@@ -1,7 +1,7 @@
 import { outermost } from "@loft/domain/CallId";
 import type { CallId } from "@loft/domain/CallId";
 import { isByApprover, isLeave, isYesOrNo } from "@loft/domain/Request";
-import { ASK_TOOL, FINISH_TOOL } from "@loft/domain/OwnTool";
+import { ASK_TOOL, SPOKEN_ARGUMENTS } from "@loft/domain/OwnTool";
 import { isAtWork } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 
@@ -85,8 +85,8 @@ export function makeCallEntries(
       // The questions say all that a row for the call would.
       return asked;
     }
-    if (call.name === FINISH_TOOL && result?.isError !== true) {
-      // Its answer stands there as what the agent says.
+    if (SPOKEN_ARGUMENTS.has(call.name) && result?.isError !== true) {
+      // It stands there as what the agent says.
       return [];
     }
     const row: Entry = {

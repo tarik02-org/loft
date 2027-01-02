@@ -1,7 +1,7 @@
 import type { CallId } from "@loft/domain/CallId";
 import { showHidden } from "@loft/domain/hiddenText";
 import { inWords } from "@loft/domain/providerWords";
-import { ownCall } from "@loft/domain/OwnTool";
+import { FINISH_TOOL, ownCall } from "@loft/domain/OwnTool";
 import { isSentOut } from "@loft/domain/replies";
 import { looseFiles } from "@loft/domain/Citation";
 import { byUrgency, isByApprover, isLeave } from "@loft/domain/Request";
@@ -387,10 +387,16 @@ const asksAnew = (entry: Entry) =>
   entry._tag === "Woken" ||
   (entry._tag === "Note" && entry.item.content._tag === "Outcome");
 
-type Answer = Pick<RowOf<"assistant">, "final" | "isWithin" | "spent" | "answer">;
+type Answer = Pick<RowOf<"assistant">, "final" | "isWithin" | "isBetween" | "spent" | "answer">;
 const NO_ANSWER: Answer = { final: false, isWithin: false, spent: undefined, answer: [] };
 
-/** Before a new question, or a call after a person's question, the latest words are an answer. */
+/** One that came with a call, unless that ends its work, is between what the agent does, whatever else comes first. */
+const goesStraightOn = (messages: ReadonlyArray<Message>) => {
+  const content = messages.at(-1)?.item?.content;
+  return content?._tag === "Assistant" && content.toolCalls.some(({ name }) => name !== FINISH_TOOL);
+};
+
+/** Before a new question, or whatever the agent does or says next after a person's, the latest words are an answer. */
 function answersWithin(parts: ReadonlyArray<Part>) {
   const answers = new Map<Message, Answer>();
   const said = new Set<Entry>();
@@ -400,11 +406,14 @@ function answersWithin(parts: ReadonlyArray<Part>) {
   let asked = false;
   let pending = 0;
 
-  const take = (messages: ReadonlyArray<Message>, isWithin = true, spent?: Shown["spent"]) => {
+  const take = (
+    messages: ReadonlyArray<Message>,
+    { isWithin = true, ...rest }: Partial<Pick<Answer, "isWithin" | "isBetween" | "spent">> = {},
+  ) => {
     const tail = messages.at(-1);
     if (tail !== undefined) {
       const answer = messages.map(({ text, item, told }) => ({ text, item, ...(told && { told }) }));
-      answers.set(tail, { answer, final: true, isWithin, spent });
+      answers.set(tail, { answer, final: true, isWithin, spent: undefined, ...rest });
       for (const message of messages) {
         said.add(message);
       }
@@ -414,6 +423,11 @@ function answersWithin(parts: ReadonlyArray<Part>) {
   for (const [index, { entry, isWork }] of parts.entries()) {
     if (entry._tag === "Message") {
       if (!entry.goesOn || lastWord !== index - 1) {
+        // A call with which it speaks has no row, so that its next words may be all that follows.
+        if (asked && pending < last.length) {
+          take(last.slice(pending), { isBetween: true });
+          asked = false;
+        }
         last = [];
         pending = 0;
       }
@@ -427,7 +441,7 @@ function answersWithin(parts: ReadonlyArray<Part>) {
     }
 
     if (pending < last.length && (!isWork || asked)) {
-      take(last.slice(pending));
+      take(last.slice(pending), isWork || goesStraightOn(last) ? { isBetween: true } : {});
       if (!isWork) {
         rested = rests ? index + 1 : index;
       }
@@ -593,11 +607,10 @@ function bodyRows(
   const view = finished && look.now?.turn === turn.first ? { ...given, now: look.now } : given;
   const { now } = view;
   if (finished && !turn.saidNothing && turn.quietAt === undefined) {
-    take(
-      last,
-      parts.some((part) => part.beside),
-      hasPrice ? turn.spent : undefined,
-    );
+    take(last, {
+      isWithin: parts.some((part) => part.beside),
+      spent: hasPrice ? turn.spent : undefined,
+    });
   }
 
   const foldsWords = now !== undefined && look.view["content.words"] === "active";
