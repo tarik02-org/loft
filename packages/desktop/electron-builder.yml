@@ -44,7 +44,7 @@ win:
       to: server/loft.exe
   target: nsis
 nsis:
-  artifactName: Loft-${version}-win-${arch}-setup.${ext}
+  artifactName: loft-desktop-windows-${arch}-setup.${ext}
 linux:
   extraResources:
     - from: ../../crates/cli/dist/loft-cli-linux-${arch}

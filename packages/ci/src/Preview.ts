@@ -1,4 +1,5 @@
-import * as Config from "effect/Config";
+import * as ReleaseFiles from "@loft/domain/ReleaseFiles";
+import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
 
 import * as GitHub from "./GitHub.ts";
@@ -24,10 +25,10 @@ const wordsOf = ({ pull, commit }: Tried, releases: string, image: string) => {
   const tag = tagOf(pull);
   return `### Preview of \`${commit.slice(0, 7)}\`
 
-As a [single file or the desktop app](${releases}/tag/${tag}), such as this one for Linux and Macs:
+As [the desktop app or a server](${releases}/tag/${tag}), such as this server for Linux and Macs:
 
 \`\`\`sh
-curl -fsSL ${releases}/download/${tag}/loft-$(uname -sm | tr ' ' -).tar.gz | tar xz loft
+curl -fsSL ${releases}/download/${tag}/loft-server-$(uname -sm | sed 's/Darwin/macos/;s/Linux/linux/;s/ /-/').tar.gz | tar xz loft
 LOFT_DEMO=true LOFT_DATA_DIR=$(mktemp -d) ./loft
 \`\`\`
 
@@ -57,17 +58,20 @@ export const publish = Effect.fn("Preview.publish")(function* (
   yield* Image.join(images, [tag, `${tag}-${commit}`]);
 
   const title = titleOf(pull);
+  const page = yield* Repository.page;
+  const how = UrlPath.make`${UrlPath.raw(page)}/pull/${pull}`;
+  const downloads = ReleaseFiles.downloadsOf(page, tag, { isSigned: false });
   yield* github.deletePrereleaseDrafts(tag, title);
   yield* github.renewPrerelease({
     tag,
     files: yield* Release.summedFilesIn(folder),
     owns: () => true,
-    notes: () => `${version}, built from ${commit}. It is not signed.`,
+    notes: () => `${downloads}\n\n${version}, built from ${commit}. It is not signed. [How to try it](${how}).`,
     moved: { commit: base, title },
   });
   const repository = yield* Repository.config;
-  const page = `${yield* Config.String("GITHUB_SERVER_URL")}/${repository.owner}/${repository.name}/releases`;
-  yield* github.renewComment(pull, MARK, wordsOf(tried, page, `ghcr.io/${Repository.imageName(repository)}`));
+  const image = `ghcr.io/${Repository.imageName(repository)}`;
+  yield* github.renewComment(pull, MARK, wordsOf(tried, `${page}/releases`, image));
 });
 
 /** Takes all of it away again. */

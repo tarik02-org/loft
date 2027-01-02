@@ -47,7 +47,7 @@ jobs:
       - name: Unpack the bundle
         run: |
           mkdir --parents packages/server/dist
-          unzip -q server/loft-bundle-*.zip -d packages/server/dist/loft
+          unzip -q server/loft-update-*.zip -d packages/server/dist/loft
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 

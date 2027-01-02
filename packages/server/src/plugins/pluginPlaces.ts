@@ -1,5 +1,6 @@
 import type { PluginSource } from "@loft/domain/PluginBuild";
 import type { PluginId } from "@loft/domain/Plugin";
+import { withoutDownloads } from "@loft/domain/ReleaseFiles";
 import { isNightly, isNightlyTag } from "@loft/domain/Update";
 import type { ReleaseInfo } from "@loft/domain/Update";
 import { Rejected } from "@loft/domain/error";
@@ -77,7 +78,8 @@ export const makePluginPlaces = Effect.fn("makePluginPlaces")(function* () {
       files.find((candidate) => id !== undefined && isNamedFor(candidate.asset.name, id)) ?? newest;
     const { body, page, release } = one;
     const file = yield* Effect.flatMap(ask(asset.request, "GitHub"), (response) => bytesOf(response, "GitHub"));
-    const fetched: Fetched = { file, changes: body === null || body.trim() === "" ? null : body, page, release };
+    const changes = body === null ? "" : withoutDownloads(body);
+    const fetched: Fetched = { file, changes: changes.trim() === "" ? null : changes, page, release };
     return fetched;
   });
 

@@ -3,6 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
 import { PluginId } from "@loft/domain/Plugin";
+import { downloadsOf } from "@loft/domain/ReleaseFiles";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,17 +28,22 @@ const fileOf = (version: string, code: string) => pluginFile({ id: SAILS, versio
 
 /** The releases of a repository, the newest first, each with one file. */
 const repositoryWith = Effect.fnUntraced(function* (
-  ...releases: ReadonlyArray<{ readonly tag: string; readonly version: string; readonly code: string }>
+  ...releases: ReadonlyArray<{
+    readonly tag: string;
+    readonly version: string;
+    readonly code: string;
+    readonly body?: string;
+  }>
 ) {
   const files = new Map<string, Uint8Array<ArrayBuffer>>(
     yield* Effect.forEach(releases, ({ version, code }) =>
       Effect.map(fileOf(version, code), (file) => [`${API}/assets/${version}`, new Uint8Array(file)] as const),
     ),
   );
-  const listed = releases.map(({ tag, version }) => ({
+  const listed = releases.map(({ tag, version, body = null }) => ({
     html_url: `https://github.com/mira/sails/releases/tag/${tag}`,
     tag_name: tag,
-    body: null,
+    body,
     draft: false,
     prerelease: tag.includes("-nightly."),
     assets: [{ name: `sails-${version}.loft`, url: `${API}/assets/${version}` }],
@@ -91,6 +97,16 @@ layer(Layer.mergeAll(PluginStoreTest, WithoutDatabase, NodeServices.layer, NodeC
       expect(yield* versionFor("0.1.0", both)).toBe(RELEASE);
       expect(yield* versionFor("0.1.0", alone)).toBe(NIGHTLY);
       expect(yield* versionFor("dev", alone)).toBe(NIGHTLY);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("says what is new in a plugin, and not what else its release has to download", () =>
+    Effect.gen(function* () {
+      const tag = `v${NIGHTLY}`;
+      const body = `${downloadsOf("https://github.com/mira/sails", tag, { isSigned: true })}\n\n### Changes`;
+      const answers = yield* repositoryWith({ tag, version: NIGHTLY, code: "new", body });
+      const { find } = yield* findingAs(NIGHTLY, { answers });
+      expect((yield* find(SOURCE)).changes).toBe("### Changes");
     }).pipe(Effect.scoped),
   );
 
