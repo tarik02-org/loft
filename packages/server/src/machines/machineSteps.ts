@@ -152,7 +152,7 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
   const roomFor = Effect.fnUntraced(function* ({ id, spec, wanted }: MachineRecord) {
     const room =
       wanted === "archived" ? (yield* ask(machines.rooms)).find((one) => one.provider === spec.provider) : undefined;
-    return room?._tag === "Archiving" && room.going?.id === id ? room.going : undefined;
+    return room !== undefined && room._tag !== "Idle" && room.going?.id === id ? room.going : undefined;
   });
 
   /** One that is woken takes more room for a while, and its programs end: nothing of that is to be in vain. */

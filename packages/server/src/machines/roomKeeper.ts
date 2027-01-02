@@ -1,6 +1,7 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { ProviderId } from "@loft/domain/Template";
 import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
+import * as Arr from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -17,6 +18,7 @@ import type { MachineLimits } from "./machineLimits.ts";
 import { AFRESH, phase } from "./machinePhase.ts";
 import { nextForRoom } from "./makingRoom.ts";
 import type { Sleeping } from "./makingRoom.ts";
+import { nextOf } from "./retention.ts";
 import { roomOf } from "./room.ts";
 
 const PACE = { Idle: "free", Archiving: "wait", Stuck: "one" } as const;
@@ -49,30 +51,39 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
   });
 
   /** Nothing if it does not say how much room they take, as a program from before there was this. */
-  const sleepingOn = Effect.fnUntraced(function* (provider: EnvironmentProvider, own: ReadonlyArray<MachineRecord>) {
-    const seen = (yield* provider.list).filter(({ state }) => state === "cold");
+  const sleepingOn = Effect.fnUntraced(function* (
+    provider: EnvironmentProvider,
+    own: ReadonlyArray<MachineRecord>,
+    { isShared, now }: { readonly isShared: boolean; readonly now: number },
+  ) {
+    const there = yield* provider.list;
+    const seen = there.filter(({ state }) => state === "cold");
     if (seen.some(({ takes }) => takes === undefined)) {
       return undefined;
     }
+    const taken = Arr.reduce(isShared ? there : seen, 0, (sum, { takes = 0 }) => sum + takes);
     const sizes = new Map(seen.map(({ label, takes = 0 }) => [label, takes]));
     const isSpared = yield* spared;
     const asleep = own.filter((record) => phase(record).asleep && sizes.has(record.id));
     // Git said nothing of some, and others came to be known since.
     const known = Map.groupBy(yield* ask(checkouts.at(asleep.map(({ id }) => id))), (one) => one.environmentId);
-    return yield* Effect.forEach(
+    const sleeping = yield* Effect.forEach(
       asleep,
       Effect.fnUntraced(function* (record): Effect.fn.Return<Sleeping> {
-        const { archiveAfterDays } = yield* limits.settingsOf(record);
+        const settings = yield* limits.settingsOf(record);
+        const next = nextOf(record, settings, provider.can);
         return {
           record,
           bytes: sizes.get(record.id) ?? 0,
+          isDue: next?.state === "archived" && next.at <= now,
           isUnseen:
             known.get(record.id)?.some(({ path }) => !record.checkouts?.some((one) => one.path === path)) ?? false,
           // Somebody has said that it is never to be archived.
-          isSpared: archiveAfterDays === 0 || isSpared(record),
+          isSpared: settings.archiveAfterDays === 0 || isSpared(record),
         };
       }),
     );
+    return { taken, sleeping };
   });
 
   const lookAt = Effect.fnUntraced(function* (
@@ -91,8 +102,8 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
       return;
     }
     const own = (yield* alive).filter(({ spec }) => spec.provider === id);
-    const sleeping = yield* sleepingOn(provider, own);
-    if (!sleeping) {
+    const found = yield* sleepingOn(provider, own, { isShared: room.isShared, now });
+    if (!found) {
       pace.set(id, "free");
       return;
     }
@@ -116,9 +127,10 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
         provider: id,
         now,
         ...room,
+        taken: found.taken,
         room: known,
         records: latest,
-        sleeping: sleeping.flatMap((one) => {
+        sleeping: found.sleeping.flatMap((one) => {
           const record = byId.get(one.record.id);
           return record === undefined ? [] : [{ ...one, record }];
         }),

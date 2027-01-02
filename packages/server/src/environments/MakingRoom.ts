@@ -1,6 +1,7 @@
 import { EnvironmentId } from "@loft/domain/Environment";
 import { ShownRoom, Stuck } from "@loft/domain/Room";
 import { ProviderId } from "@loft/domain/Template";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 const Blocked = Schema.Struct({
@@ -16,7 +17,13 @@ const progress = {
   going: Schema.NullOr(Schema.Struct({ id: EnvironmentId, bytes: Schema.Finite })),
   endedAt: Schema.Finite,
   /** Only the last batch counts towards deciding if archiving helps. */
-  tried: Schema.Struct({ free: Schema.Finite, archived: Schema.Int, bytes: Schema.Finite }),
+  tried: Schema.Struct({
+    free: Schema.Finite,
+    /** What all machines there took then. Without it, as in rows from before, the batch counts as one that helped. */
+    taken: Schema.Finite.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+    archived: Schema.Int,
+    bytes: Schema.Finite,
+  }),
   /** A success resets consecutive failures, but does not make failed machines eligible again. */
   failed: Schema.Array(EnvironmentId),
   failures: Schema.Int,
@@ -33,8 +40,8 @@ export const MakingRoom = Schema.Union([
     ...progress,
     _tag: Schema.tagDefaultOmit("Stuck"),
     until: Schema.Null,
+    /** While archiving for the room is in vain, those go on whose time is over. */
     stuck: Blocked,
-    going: Schema.Null,
   }),
 ]);
 export type MakingRoom = typeof MakingRoom.Type;

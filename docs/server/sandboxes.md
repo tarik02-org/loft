@@ -147,7 +147,7 @@ To archive a sandbox, Loft has to wake it, and for a moment that takes about as 
 The server's row says when Loft makes room, and when it needs you. You're also notified, once:
 
 - for half an hour, nothing was left that may go, or that fits into the room there is. If all that is left would lose work, the notification says how many sandboxes that are,
-- three sandboxes were archived, and there is hardly more room than before. Something else fills the disk, or keeps what was deleted, as snapshots of ZFS do. Loft tries again after a day,
+- three sandboxes were archived, and there is hardly more room than before. Something else fills the disk, or keeps what was deleted, as snapshots of ZFS do. Loft tries again after an hour. Until then, only those whose time is over go on into the archive,
 - sandboxes couldn't be archived, for example because the storage for archives is full. They sleep on, and Loft tries again after an hour.
 
 The program on the server has to be of this version or newer.

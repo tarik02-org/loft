@@ -223,6 +223,41 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
     }),
   );
 
+  it.effect("goes on with those whose time is over, one by one, while archiving frees nothing", () =>
+    Effect.gen(function* () {
+      const { disk, asleep, room } = yield* onDisk;
+      const all = [yield* asleep, yield* asleep, yield* asleep, yield* asleep, yield* asleep];
+      // An hour before their three days are over.
+      let passed = 71 * 60;
+      const goes = Effect.fnUntraced(function* (index: number) {
+        const { box } = all[index] ?? expect.fail();
+        yield* arrived(box.id, "archived");
+        // Something else took what it had.
+        disk.free = 40;
+        passed += 3;
+        yield* later(Duration.minutes(passed));
+        passed += 3;
+        yield* later(Duration.minutes(passed));
+      });
+      disk.free = 40;
+      yield* later(Duration.minutes(passed));
+      yield* goes(0);
+      yield* goes(1);
+      yield* goes(2);
+      expect(yield* room).toMatchObject({ archived: 3, stuck: { why: "vain" } });
+      expect(yield* statesOf(...all)).toEqual(["archived", "archived", "archived", "cold", "cold"]);
+
+      disk.woken = 0;
+      passed = 72 * 60 + 5;
+      yield* later(Duration.minutes(passed));
+      yield* goes(3);
+      yield* goes(4);
+      expect(yield* room).toMatchObject({ archived: 5, stuck: { why: "vain" } });
+      expect(disk.woken).toBe(2);
+      expect(disk.mostAtOnce).toBe(1);
+    }),
+  );
+
   it.effect("is not made with one that has a checkout nobody looked at, or whose work its archive would not have", () =>
     Effect.gen(function* () {
       const { of, disk, asleep, looks, room } = yield* onDisk;
