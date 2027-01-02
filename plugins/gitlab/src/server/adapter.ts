@@ -15,6 +15,7 @@ import {
   LABELS,
   asSeen,
   asking as askingHost,
+  ifThere,
   logOf,
   pictureFrom,
   storedFrom,
@@ -35,7 +36,7 @@ import { find } from "./finding.ts";
 import { findAll } from "./found.ts";
 import { createIssue, listIssues, readIssue, readMyIssues, updateIssue } from "./issues.ts";
 import { makeMeaning } from "./jobLog.ts";
-import { commentOf, foundOf, listedFound, namedOf, personOf } from "./mapping.ts";
+import { commentOf, foundOf, issueOf, listedFound, namedOf, numberedOf, personOf, pullOf } from "./mapping.ts";
 import type { Note } from "./mapping.ts";
 import { makeMarks } from "./marks.ts";
 import { placesOfPicture } from "./pictures.ts";
@@ -220,6 +221,25 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
           asking(at),
         ),
       review: (at, said) => asking(at)(review(at, said)),
+      numbered: (at) =>
+        Effect.map(
+          Effect.all(
+            [
+              MergeRequests.getProjectMergeRequest({ id: at.repository, merge_request_iid: at.number }).pipe(
+                Effect.map((merge) => numberedOf(pullOf(merge), "pull")),
+                asking(at),
+                ifThere,
+              ),
+              Projects.getProjectIssue({ id: at.repository, issue_iid: at.number }).pipe(
+                Effect.map((issue) => numberedOf(issueOf(issue), "issue")),
+                asking(at),
+                ifThere,
+              ),
+            ],
+            { concurrency: 2 },
+          ),
+          (all) => all.flat(),
+        ),
       pull: (at: ItemAt, options?: { readonly isLook: boolean }) =>
         Effect.andThen(options?.isLook === true ? read(at) : Effect.void, asking(at)(readPull(at, jobsOnce, ways))),
       marks,

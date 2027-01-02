@@ -25,6 +25,8 @@ const Values = Schema.Array(Schema.NonEmptyString);
 export const HostSearch = Schema.Struct({
   kind: ItemRef.fields.kind,
   text: Schema.String,
+  /** Whether the words have to be in the title, and not only somewhere in it. */
+  inTitle: Schema.optionalKey(Schema.Boolean),
   /** What is merged is closed as well. Both without it. */
   state: Schema.optionalKey(ItemList),
   /** In any of these, or anywhere. */
@@ -46,6 +48,9 @@ export const FoundItem = Schema.Struct({
   status: Schema.optionalKey(Status),
 });
 export type FoundItem = typeof FoundItem.Type;
+
+/** The same as its adapter says it, where the kind is known only from the answer. */
+export type Numbered = Omit<FoundItem, "ref"> & Pick<ItemRef, "kind">;
 
 const answer = {
   /** How many there are; none where the host does not count them. */

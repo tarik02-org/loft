@@ -10,7 +10,7 @@ What the web half can add: pages, tabs, menus, commands, and the looks of its th
 | `Commands`                                                          | a command with keys, and a `/word`                                       |
 | `Blocks`                                                            | something drawn beside a thread, in Project settings or over the app     |
 | `Items`, `Calls`                                                    | how the plugin's items and tool calls look                               |
-| `Mentions`, `Suggestions`                                           | things people can mention with `@`                                       |
+| `Mentions`, `Suggestions`                                           | things people can mention with `@` or `#`                                |
 | `Connections`                                                       | an account or server on the **Connections** page                         |
 | `Listed`, `Abouts`, `Hints`, `Looks`, `FolderChanges`, `FolderWays` | smaller places, explained in their files                                 |
 | `CardFacts`, `ModelLimits`, `ModelTasks`, `PlaceOptions`            | words and settings, from `client/`                                       |
@@ -196,7 +196,7 @@ A tool can link its row to a mention with `call.linkTo?.({ plugin, kind, id })` 
 
 ## Mentions
 
-A mention is a link `loft:launches/pad/<id>`. The server half says what agents read of it, with `Mentions` there. The web half says how it looks and which tab it opens. `Suggestions` offers things behind `@`.
+A mention is a link `loft:launches/pad/<id>`. The server half says what agents read of it, with `Mentions` there. The web half says how it looks and which tab it opens. `Suggestions` offers things behind the `sign` that it names, `@` or `#`. `#` is a sign only while a plugin offers for it.
 
 Anybody can write a link. So check in the server whether the thread may read what it points to.
 
