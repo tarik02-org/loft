@@ -541,7 +541,7 @@ it.live("sends text and nothing beside it, and starts threads only in projects t
     const sent = yield* Effect.map(owner["threads.turns"]({ threadId: mine.id, before: 1000 }), ({ turns }) =>
       turns.flatMap(({ items }) => items).find(({ content }) => content._tag === "User" && content.text === quoting),
     ).pipe(waitUntil("the message of the access", (item) => item !== undefined));
-    expect(sent?.content).not.toHaveProperty("citations");
+    expect(sent.content).not.toHaveProperty("citations");
     const begun = yield* rpcs["threads.start"]({
       place: { projectId: mine.projectId },
       model: ModelId.make("demo/echo"),

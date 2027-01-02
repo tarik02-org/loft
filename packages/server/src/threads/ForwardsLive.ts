@@ -175,17 +175,17 @@ export const makeForwards = Effect.fn("makeForwards")(function* () {
   });
   type Found = Effect.Success<ReturnType<typeof lookAt>>;
 
-  const lineOf = ({ citation, label }: Found["citations"][number]): CitedWords => ({
+  const lineOf = ({ citation, label }: Found["citations"][number], comment: string): CitedWords => ({
     kind: "message",
     id: citation.id,
     label,
-    comment: "",
+    comment,
   });
 
   const handedOf = (found: ReadonlyArray<Found>): HandedOn => {
     const all = new Map(found.flatMap(({ citations }) => citations.map((one) => [one.citation.id, one] as const)));
     return {
-      lines: [...all.values()].map(lineOf),
+      lines: [...all.values()].map((one) => lineOf(one, "")),
       citations: [...all.values()].map(({ citation }) => citation),
       attachments: [...new Map(found.flatMap((one) => one.attachments.map((file) => [file.id, file]))).values()],
       captures: found.flatMap(({ captures }) => captures),
@@ -236,8 +236,8 @@ export const makeForwards = Effect.fn("makeForwards")(function* () {
     const said = new Set<string>();
     const lines = citations
       .flatMap((line) => {
-        const [first, ...more] = (found.get(line.id)?.citations ?? []).map(lineOf);
-        return first === undefined ? [line] : [{ ...first, comment: line.comment }, ...more];
+        const parts = found.get(line.id)?.citations ?? [];
+        return parts.length === 0 ? [line] : parts.map((one, nth) => lineOf(one, nth === 0 ? line.comment : ""));
       })
       .filter(({ id, comment }) => {
         const isNew = !said.has(id);

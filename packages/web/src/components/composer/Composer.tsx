@@ -209,10 +209,12 @@ function Fields({
   }, [panel]);
   const isInFront = useInFront();
   const wanted = useStore(wantedComment.store, (all) => citations.findLast(({ key }) => all.has(key))?.key);
+  if (wanted !== undefined && isInFront && fresh !== wanted) {
+    setFresh(wanted);
+  }
   useLayoutEffect(() => {
     if (wanted !== undefined && isInFront) {
       lastComment.current = wanted;
-      setFresh(wanted);
       wantedComment.done(wanted);
     }
   }, [wanted, isInFront]);

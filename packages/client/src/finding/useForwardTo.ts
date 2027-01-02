@@ -47,30 +47,29 @@ export function useForwardTo(thread: Thread) {
     /** To say what one is inside of. */
     all: projects,
     /** `tabOf` names the tab that a thread is in. */
-    put: (
-      parts: ReadonlyArray<CitedPart>,
-      where: Where,
-      tabOf: (id: ThreadId) => string,
-    ): Effect.Effect<Put, Reason> =>
-      Effect.flatMap(Effect.forEach(parts, quoteOf(thread.id), { concurrency: "unbounded" }), (mentions): Effect.Effect<Put, Reason> => {
-        const citations = citationsOf(mentions);
-        const last = citations.at(-1)?.key;
-        if (last !== undefined) {
-          wantedComment.want(last, {});
-        }
-        if (where.kind === "project") {
-          return Effect.succeed({
-            _tag: "NewThread",
-            projectId: where.id,
-            draft: beginQuoting(drafts, where.id, citations),
-          });
-        }
-        const target = others.find(({ id }) => id === where.id);
-        if (target === undefined) {
-          return notDone("The thread was deleted");
-        }
-        addToMessage(target, tabOf(target.id), { document: null, files: [], citations });
-        return Effect.succeed({ _tag: "Thread", id: target.id });
-      }),
+    put: (parts: ReadonlyArray<CitedPart>, where: Where, tabOf: (id: ThreadId) => string): Effect.Effect<Put, Reason> =>
+      Effect.flatMap(
+        Effect.forEach(parts, quoteOf(thread.id), { concurrency: "unbounded" }),
+        (mentions): Effect.Effect<Put, Reason> => {
+          const citations = citationsOf(mentions);
+          const last = citations.at(-1)?.key;
+          if (last !== undefined) {
+            wantedComment.want(last, {});
+          }
+          if (where.kind === "project") {
+            return Effect.succeed({
+              _tag: "NewThread",
+              projectId: where.id,
+              draft: beginQuoting(drafts, where.id, citations),
+            });
+          }
+          const target = others.find(({ id }) => id === where.id);
+          if (target === undefined) {
+            return notDone("The thread was deleted");
+          }
+          addToMessage(target, tabOf(target.id), { document: null, files: [], citations });
+          return Effect.succeed({ _tag: "Thread", id: target.id });
+        },
+      ),
   };
 }

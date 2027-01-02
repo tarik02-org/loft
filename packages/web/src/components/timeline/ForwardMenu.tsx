@@ -1,5 +1,5 @@
 import type { CitedPart } from "@loft/client/conversation/citing";
-import { useForwardTo } from "@loft/client/conversation/useForwardTo";
+import { useForwardTo } from "@loft/client/finding/useForwardTo";
 import type { Where } from "@loft/client/projects/projectChoices";
 import type { Thread } from "@loft/domain/Thread";
 import { useStart } from "@loft/plugin/client/start";
@@ -8,6 +8,7 @@ import { PICKER_LIST, PICKER_ROWS, PickerSheet } from "@loft/ui/PickerField";
 import { Popover, PopoverPopup } from "@loft/ui/popover";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { useNavigate } from "@tanstack/react-router";
+import { unheard } from "@loft/utils/answering";
 import * as Effect from "effect/Effect";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -78,13 +79,15 @@ function ForwardMenu({ thread, parts, from: { anchor }, isOpen, onClose }: Forwa
     start(
       put(parts, where, threadTabId).pipe(
         Effect.map((there) => {
-          void (there._tag === "Thread"
-            ? navigate({ to: "/threads/$threadId", params: { threadId: there.id }, search: { settings: undefined } })
-            : navigate({
-                to: "/projects/$projectId",
-                params: { projectId: there.projectId },
-                search: { draft: there.draft, settings: undefined },
-              }));
+          unheard(
+            there._tag === "Thread"
+              ? navigate({ to: "/threads/$threadId", params: { threadId: there.id }, search: { settings: undefined } })
+              : navigate({
+                  to: "/projects/$projectId",
+                  params: { projectId: there.projectId },
+                  search: { draft: there.draft, settings: undefined },
+                }),
+          );
         }),
         orTell("Couldn't forward this"),
       ),

@@ -312,7 +312,7 @@ function OwnMessage({ row }: { readonly row: RowOf<"user"> }) {
             !row.steer && "w-full",
           )}
         >
-          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
             {row.steer && (
               <Tip says="Sent while the agent worked">
                 <span className="flex items-center gap-1 text-muted-foreground">
@@ -810,7 +810,7 @@ function ReceivedMessage({ row }: { readonly row: RowOf<"user"> }) {
 
 /** Each part of the row under an answer by itself, so that a narrow page has whole ones in a second line. */
 const POINTED_AT =
-  "opacity-0 transition-opacity duration-200 group-hover/assistant:opacity-100 pointer-coarse:opacity-100";
+  "opacity-0 transition-opacity duration-200 group-hover/assistant:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100";
 
 export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) {
   const { changes } = useContext(TimelineContext);

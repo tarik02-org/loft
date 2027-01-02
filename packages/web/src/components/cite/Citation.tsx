@@ -27,7 +27,7 @@ import type { Quotation, Said, SaidBy } from "@loft/client/thread/quotations";
 import { Files } from "#/components/timeline/Files.tsx";
 import { CITED } from "@loft/ui/flight";
 import { showReference } from "@loft/client/thread/showReference";
-import { useZoneLeft } from "@loft/client/timeline/useZoneLeft";
+import { useZoneLeft } from "@loft/client/thread/useZoneLeft";
 
 /** A tip is to be read, not to be scrolled. */
 const LONGEST_TIP = 700;

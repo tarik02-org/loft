@@ -71,8 +71,7 @@ for (const [thread, words] of [
 it("adds to what is written in the thread and quoted there, and sends all of it once the person does", async () => {
   // Both quotes of the tests before are there, and what is written above them stays.
   await app.write("What do you say?");
-  const quotes = () => allHere('main [aria-label="Citations"] > li').length;
-  expect(quotes()).toBe(2);
+  expect(allHere('main [aria-label="Citations"] > li')).toHaveLength(2);
   app.send();
   await app.until("the message", () => app.server.asked("threads.send").length === 1);
   const { threadId, message } = app.server.asked("threads.send")[0] ?? {};
@@ -85,16 +84,20 @@ it("adds to what is written in the thread and quoted there, and sends all of it 
 });
 
 it("begins a thread in a project with what is forwarded", async () => {
+  app.moveUnder("harbour", "pier");
   await app.open("tides");
   await app.press("Forward…");
   await app.until("the projects", () => allHere('[role=group][aria-label="New thread in"] [role=option]').length > 0);
   flushSync(() => allHere('[role=group][aria-label="New thread in"] [role=option]')[0]?.click());
   await app.sees("What else?");
   await app.until("the quote", () => isSayingOf(answer));
+  expect(app.server.asked("threads.start")).toEqual([]);
 });
 
 it("takes the choice back with Escape, and goes on from the button that was pressed", async () => {
   await app.open("tides");
+  // The page that was opened takes the focus once it is in sight.
+  await app.until("the field", () => document.activeElement?.getAttribute("aria-label") === "Message");
   const button = await app.button("Forward…");
   button.focus();
   flushSync(() => {
