@@ -17,7 +17,7 @@ import type { ReactNode } from "react";
 import { usePaneSize } from "../client/view.tsx";
 import { ChangesLookRows, ChangesLooks, Look } from "./ChangesLooks.tsx";
 import { ChangedPicture } from "./ChangedPicture.tsx";
-import { LeftOutLine } from "./LeftOutLine.tsx";
+import { LeftOutButton, LeftOutLine } from "./LeftOutLine.tsx";
 import { CHANGES_LINE } from "./changesView.ts";
 import { useChangesPane } from "./useChangesPane.ts";
 import type { ChangesPaneProps } from "./useChangesPane.ts";
@@ -49,7 +49,7 @@ export function ChangesPane(props: ChangesPaneProps) {
     seen,
   } = props;
   const shown = useChangesPane(props);
-  const { all, files, leftOut, isMostLeftOut, hasFiles, hasBar, isTreeShown, looks, folded, scroll, treeView, viewer } =
+  const { all, files, leftOut, warning, hasFiles, hasBar, isTreeShown, looks, folded, scroll, treeView, viewer } =
     shown;
   const { isPhone, loaded, whole, near, goTo, commenting, notice } = shown;
   const { split, wrap, tree } = looks;
@@ -81,10 +81,17 @@ export function ChangesPane(props: ChangesPaneProps) {
       )}
       {files !== undefined && problem !== undefined && <Line isError>{problem}</Line>}
       {isCut && <Line>There are more files than are shown here.</Line>}
-      {isMostLeftOut && count > 0 && (
-        <div className={cn(CHANGES_LINE, "flex flex-wrap items-center gap-x-3 bg-warning/10 py-0.5 text-xs")}>
-          <span className="font-medium">Most of these changes aren’t shown</span>
-          <LeftOutLine {...leftOut} className="text-foreground" />
+      {warning !== undefined && count > 0 && (
+        <div className={cn(CHANGES_LINE, "flex items-center gap-1.5 bg-warning/10 py-0.5 text-xs font-medium")}>
+          <span className="min-w-0 truncate">{warning}</span>
+          <LeftOutButton
+            onClick={() => {
+              leftOut.showHidden();
+              leftOut.unfold();
+            }}
+          >
+            Show all
+          </LeftOutButton>
         </div>
       )}
       {files === undefined && problem !== undefined ? (

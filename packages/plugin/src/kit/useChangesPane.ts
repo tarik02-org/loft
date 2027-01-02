@@ -125,7 +125,7 @@ export function useChangesPane({
     }
   });
 
-  const { isMost, ...leftOut } = leftOutOf({
+  const { warning, ...leftOut } = leftOutOf({
     all: all ?? NO_FILES,
     shown: files ?? NO_FILES,
     folded: (files ?? NO_FILES).filter(({ path }) => folded.isUnread(path)),
@@ -171,7 +171,7 @@ export function useChangesPane({
     whole,
     all,
     files,
-    isMostLeftOut: isMost,
+    warning,
     leftOut: {
       ...leftOut,
       showHidden: () => {

@@ -179,18 +179,14 @@ it("says above all files when most of the change is left out, and shows it with 
     { ...FILE, path: "yarn.lock", added: 400, removed: 2, folds: "generated" as const },
   ];
   const { place, button } = drawn({ files });
-  const press = (name: string) => {
-    flushSync(() => {
-      button(name)?.click();
-    });
-  };
-  press("Hide tests");
-  expect(place.textContent).toContain("Most of these changes aren’t shown");
-  expect(place.textContent).toContain("1 test hidden·+30");
-  expect(place.textContent).toContain("1 generated file folded·+400-2");
-  press("Expand: 1 generated file folded");
-  // The test is a large part of what is left, but not nearly all of it.
-  expect(place.textContent).not.toContain("Most of");
-  press("Hide tests");
-  expect(place.textContent).not.toContain("hidden");
+  expect(place.textContent).toContain("Only 32 of 434 changed lines are shown");
+  flushSync(() => {
+    button("Hide tests")?.click();
+  });
+  expect(place.textContent).toContain("Only 2 of 434 changed lines are shown");
+  flushSync(() => {
+    [...place.querySelectorAll("button")].find(({ textContent }) => textContent === "Show all")?.click();
+  });
+  expect(place.textContent).not.toContain("changed lines are shown");
+  expect(button("Hide tests")?.getAttribute("aria-pressed")).toBe("false");
 });

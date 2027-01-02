@@ -18,11 +18,13 @@ it("counts what is left out, and says so where less than a tenth is shown", () =
   expect(even).toEqual({
     hidden: { says: "1 test hidden", lines: { added: 90, removed: 0 } },
     folded: undefined,
-    isMost: false,
+    warning: undefined,
   });
   const more = [code, test, fileOf("b.test.ts", 1)];
-  expect(leftOutOf({ all: more, shown: [code], folded: [], loaded: NONE }).isMost).toBe(true);
-  expect(leftOutOf({ all: more, shown: more, folded: [], loaded: NONE }).isMost).toBe(false);
+  expect(leftOutOf({ all: more, shown: [code], folded: [], loaded: NONE }).warning).toBe(
+    "Only 10 of 101 changed lines are shown",
+  );
+  expect(leftOutOf({ all: more, shown: more, folded: [], loaded: NONE }).warning).toBeUndefined();
 });
 
 it("names folded files by why they are, if that is one reason, and no lines that nobody counted", () => {

@@ -2,6 +2,7 @@ import { DiffStat } from "@loft/ui/DiffStat";
 import { Button } from "@loft/ui/button";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { cn } from "@loft/ui/utils";
+import type { ComponentProps } from "react";
 
 import type { LeftOut } from "../client/leftOut.ts";
 
@@ -29,7 +30,6 @@ interface PartProps extends LeftOut {
 }
 
 function Part({ says, lines, action, onPress }: PartProps) {
-  const isPhone = useIsPhone();
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <span>{says}</span>
@@ -39,15 +39,21 @@ function Part({ says, lines, action, onPress }: PartProps) {
           <DiffStat {...lines} inline omitZero />
         </>
       )}
-      <Button
-        size={isPhone ? "default" : "xs"}
-        variant="ghost"
-        className={cn("px-1.5 text-link", isPhone && "h-10")}
-        aria-label={`${action}: ${says}`}
-        onClick={onPress}
-      >
+      <LeftOutButton aria-label={`${action}: ${says}`} onClick={onPress}>
         {action}
-      </Button>
+      </LeftOutButton>
     </span>
+  );
+}
+
+export function LeftOutButton(props: Pick<ComponentProps<typeof Button>, "aria-label" | "children" | "onClick">) {
+  const isPhone = useIsPhone();
+  return (
+    <Button
+      size={isPhone ? "default" : "xs"}
+      variant="ghost"
+      className={cn("shrink-0 px-1.5 text-link", isPhone && "h-10 text-sm")}
+      {...props}
+    />
   );
 }

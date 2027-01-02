@@ -45,11 +45,17 @@ export const leftOutOf = ({ all, shown, folded, loaded }: Given) => {
   const hidden = all.filter(({ path }) => !paths.has(path));
   const say = (files: ReadonlyArray<ChangedFile>, says: string): LeftOut | undefined =>
     files.length === 0 ? undefined : { says, lines: sumOf(files, loaded) };
-  const [total, left] = [sizeOf(sumOf(all, loaded)), sizeOf(sumOf([...hidden, ...folded], loaded))];
+  const total = sizeOf(sumOf(all, loaded));
+  const seen = total - sizeOf(sumOf([...hidden, ...folded], loaded));
   return {
     hidden: say(hidden, testsHidden(hidden.length)),
     folded: say(folded, foldedAs(folded)),
-    /** Less than a tenth of the change is to be seen. */
-    isMost: (total - left) * 10 < total,
+    /** Set where less than a tenth of the change is to be seen. */
+    warning:
+      seen * 10 >= total
+        ? undefined
+        : seen === 0
+          ? "No changed lines are shown"
+          : `Only ${seen} of ${total} changed lines are shown`,
   };
 };
