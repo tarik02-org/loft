@@ -41,6 +41,8 @@ const MOST_ASKED = 2;
 const GO_ON =
   "Your turn has ended, but another agent still waits for your answer, and Loft knows of nothing to come that this answer waits for. If the work is not done, go on with it now. If it is, or if you cannot go on without something, call `finish` with all that was asked for.";
 const UNSAID = "[It did not say whether it is done.]";
+/** What comes of one that was stopped while it waited to begin. */
+const NOT_BEGUN = { state: "stopped", text: "It was stopped before it began." } as const;
 /** For so long nothing has happened in a thread that waits, and somebody for it. In milliseconds. */
 const TOO_LONG = 2 * 3_600_000;
 
@@ -360,6 +362,11 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   return Subagents.of({
     tools,
     sayLimit,
+    sayNotBegun: Effect.fn("subagents.sayNotBegun")(function* (thread, guarded) {
+      const due = (yield* ask(inbox.unanswered(thread.id))).filter(({ isDelivered }) => !isDelivered);
+      const { save } = yield* prepareAnswers(thread, due, NOT_BEGUN);
+      yield* Effect.all(yield* guarded(save), { discard: true });
+    }),
     report: Effect.fn("subagents.report")(function* (
       thread: ThreadMeta,
       failed: boolean,
