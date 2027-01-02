@@ -201,7 +201,7 @@ export const providerBy = (
     cool: by(client.sleep),
     endPrograms: (ref) =>
       Effect.asVoid(
-        runToEnd(run(MachineId.make(ref), ["sh", "-c", END_PROGRAMS], { stdout: () => {}, stderr: () => {} }), {
+        runToEnd(run(MachineId.make(ref), ["bash", "-c", END_PROGRAMS], { stdout: () => {}, stderr: () => {} }), {
           timeout: Duration.minutes(1),
           late: (time) =>
             new ProviderError({ reason: "Unavailable", detail: `Its programs didn't end within ${time}` }),

@@ -330,7 +330,7 @@ impl Library for Microsandbox {
         let letting_go = async {
             let machine = Sandbox::get(name).await?;
             machine
-                .exec_with("sh", |sh| sh.args(["-c", LET_GO]).user("root").stdin_null())
+                .exec_with("bash", |bash| bash.args(["-c", LET_GO]).user("root").stdin_null())
                 .await
         };
         let said = tokio::time::timeout(CHANGING, letting_go)

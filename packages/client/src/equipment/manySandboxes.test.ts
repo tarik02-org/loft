@@ -60,16 +60,15 @@ it("offers for each only what changes something of it", () => {
   expect(those("deleted")).toHaveLength(9);
 });
 
-it("says what those wait for that go one at a time", () => {
+it("says what those wait for that the disk of their server holds up", () => {
   const { archived, deleted } = {
     archived: made({ one: { ...ASLEEP, queued: { to: "archived", refused: null } } }),
     deleted: made({ one: { ...ASLEEP, queued: { to: "deleted", refused: null } } }),
   };
-  const room = { since: 0, until: null, archived: 3, bytes: 0, stuck: null };
   const server = { id: SPEC.provider, name: "pier" };
-  expect(whyWaiting(archived, [{ ...server, room }])).toBe("one at a time while the disk of pier is almost full");
-  expect(whyWaiting(deleted, [{ ...server, room }])).toBeUndefined();
-  expect(whyWaiting(archived, [{ ...server, room: { ...room, until: 1 } }])).toBeUndefined();
+  expect(whyWaiting(archived, [{ ...server, queue: "one" }])).toBe("one at a time, as the disk of pier is almost full");
+  expect(whyWaiting(archived, [{ ...server, queue: "wait" }])).toBe("until there is more room on the disk of pier");
+  expect(whyWaiting(deleted, [{ ...server, queue: "one" }])).toBeUndefined();
   expect(whyWaiting(archived, [server])).toBeUndefined();
 });
 

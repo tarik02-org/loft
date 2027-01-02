@@ -54,24 +54,25 @@ export const MANY_NAMES: Readonly<Record<ManyTo, string>> = {
   deleted: "Delete",
 };
 
+const HELD = {
+  one: "one at a time, as the disk of {} is almost full",
+  wait: "until there is more room on the disk of {}",
+} as const;
 /** Why those that wait for their turn may do so for long, if it is for the disk of a server. */
 export function whyWaiting(
   waiting: ReadonlyArray<Sandbox>,
-  providers: ReadonlyArray<Pick<ShownProvider, "id" | "name" | "room">>,
+  providers: ReadonlyArray<Pick<ShownProvider, "id" | "name" | "queue">>,
 ): string | undefined {
-  const names = providers
-    .filter(
-      ({ id, room }) =>
-        room?.until === null &&
-        waiting.some(
-          ({ machine }) =>
-            machine?.spec.provider === id &&
-            machine.state === "cold" &&
-            (machine.queued?.to === "archived" || machine.queued?.to === "renewed"),
-        ),
-    )
-    .map(({ name }) => name);
-  return names.length === 0 ? undefined : `one at a time while the disk of ${names.join(" and ")} is almost full`;
+  const reasons = providers.flatMap(({ id, name, queue }) => {
+    const isHeld = waiting.some(
+      ({ machine }) =>
+        machine?.spec.provider === id &&
+        machine.state === "cold" &&
+        (machine.queued?.to === "archived" || machine.queued?.to === "renewed"),
+    );
+    return queue === undefined || !isHeld ? [] : [HELD[queue].replace("{}", () => name)];
+  });
+  return reasons.length === 0 ? undefined : reasons.join("; ");
 }
 
 /** What the disk of their servers has less of without them, and whether some do not say it. */

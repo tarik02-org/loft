@@ -204,6 +204,7 @@ export const makeMachineKeeper = Effect.fn("makeMachineKeeper")(function* (holds
     standingOf: comparing.standingOf,
     takenBy: comparing.takenBy,
     queuePace: room.queuePace,
+    queueHeldBy: room.queueHeldBy,
     alone: work.alone,
     checkOnSettle: (id: EnvironmentId) => work.alone(id, check).pipe(Effect.ensuring(stir)),
   };

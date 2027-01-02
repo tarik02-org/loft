@@ -1,4 +1,5 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
+import type { ShownProvider } from "@loft/domain/Machine";
 import type { ProviderId } from "@loft/domain/Template";
 import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
 import * as Arr from "effect/Array";
@@ -16,7 +17,8 @@ import { CheckoutStore } from "../repositories/CheckoutStore.ts";
 import type { Snapshot } from "./machineKeeper.ts";
 import type { MachineLimits } from "./machineLimits.ts";
 import { AFRESH, phase } from "./machinePhase.ts";
-import { nextForRoom } from "./makingRoom.ts";
+import { AT_ONCE } from "./machineQueue.ts";
+import { fits, nextForRoom } from "./makingRoom.ts";
 import type { Sleeping } from "./makingRoom.ts";
 import { nextOf } from "./retention.ts";
 import { roomOf } from "./room.ts";
@@ -40,9 +42,14 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
   const pace = new Map<ProviderId, Pace>();
   const paceOf = ({ id, keepsFree }: EnvironmentProvider): Pace =>
     keepsFree === undefined ? "free" : (pace.get(id) ?? "wait");
-  /** Those above the lower mark. Loft may still make more room there, or have given up, but a few can be woken at once. */
+  /** Those where a few can be woken together, though Loft still makes more room there or has given up. */
   const roomy = new Set<ProviderId>();
   const queuePace = (provider: EnvironmentProvider): Pace => (roomy.has(provider.id) ? "free" : paceOf(provider));
+  /** What holds up the queue of a person there, once that is known. */
+  const queueHeldBy = (provider: EnvironmentProvider): ShownProvider["queue"] => {
+    const held = pace.has(provider.id) ? queuePace(provider) : "free";
+    return held === "free" ? undefined : held;
+  };
 
   /** Those that somebody may need soon. */
   const spared = Effect.gen(function* () {
@@ -66,6 +73,12 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
     }
     const taken = Arr.reduce(isShared ? there : seen, 0, (sum, { takes = 0 }) => sum + takes);
     const sizes = new Map(seen.map(({ label, takes = 0 }) => [label, takes]));
+    // As much as the queue wakes together, with one that is archived for the room.
+    const largest = Arr.reduce(
+      [...sizes.values()].toSorted((one, other) => other - one).slice(0, AT_ONCE + 1),
+      0,
+      (sum, bytes) => sum + bytes,
+    );
     const isSpared = yield* spared;
     const asleep = own.filter((record) => phase(record).asleep && sizes.has(record.id));
     // Git said nothing of some, and others came to be known since.
@@ -86,7 +99,7 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
         };
       }),
     );
-    return { taken, sleeping };
+    return { taken, largest, sleeping };
   });
 
   const lookAt = Effect.fnUntraced(function* (
@@ -97,11 +110,6 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
     const { id } = provider;
     const room = yield* roomOf(provider);
     const now = yield* Clock.currentTimeMillis;
-    if (room && Math.min(room.free, room.toWake) >= room.marks.below) {
-      roomy.add(id);
-    } else {
-      roomy.delete(id);
-    }
     if (!room || (!isOpen && room.free >= room.marks.below)) {
       pace.set(id, "free");
       if (isOpen) {
@@ -114,6 +122,11 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
     if (!found) {
       pace.set(id, "free");
       return;
+    }
+    if (room.free >= room.marks.below && fits(found.largest, room.toWake)) {
+      roomy.add(id);
+    } else {
+      roomy.delete(id);
     }
     if (pace.get(id) === "free") {
       pace.delete(id);
@@ -191,5 +204,5 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
     );
   });
 
-  return { look, queuePace, isTight: (provider: EnvironmentProvider) => paceOf(provider) !== "free" };
+  return { look, queuePace, queueHeldBy, isTight: (provider: EnvironmentProvider) => paceOf(provider) !== "free" };
 });
