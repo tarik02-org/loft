@@ -67,6 +67,7 @@ const shown = () => dialogs()[0]?.textContent ?? "";
 const rows = () => allHere("[role=option]");
 const linksToBuoys = () =>
   allHere("[role=dialog] button").filter(({ textContent }) => textContent === "From project Buoys");
+const menuItem = (name: string) => allHere("[role=menuitem]").find(({ textContent }) => textContent === name);
 const address = () => new URLSearchParams(window.location.search);
 const pick = async (name: string) => {
   await app.until(`the row ${name}`, () => rows().some(({ textContent }) => textContent.startsWith(name)));
@@ -210,14 +211,16 @@ it("is chosen beside the model of a thread, which then offers no level that goes
 it("goes along with a new thread, found and chosen with the keys", async () => {
   await app.open("Harbour");
   await app.pressNew();
-  await app.write("Look over the chart");
   const shows = (name: string) => () => pickers()[0]?.getAttribute("aria-label") === `Agent: ${name}`;
   await app.until("the choice", shows("none"));
   pickers()[0]?.click();
+  await app.until("its field", () => document.activeElement?.getAttribute("aria-label") === "Search agents");
   await app.fill("Search agents", "charts");
+  await app.until("one that Enter takes", () => rows().length === 1 && rows()[0]?.dataset["highlighted"] !== undefined);
   app.key("Enter");
   await app.until("who was found", shows("Reviewer"));
   expect(oneHere('main [aria-label^="Model: "]')?.getAttribute("aria-label")).toContain("Read only");
+  await app.write("Look over the chart");
   app.send();
   await app.until("the start", () => app.server.asked("threads.start").length === 1);
   expect(app.server.asked("threads.start")[0]).toMatchObject({ agentId: REVIEWER.id });
@@ -300,7 +303,8 @@ it("is gone from the list once it is deleted in its dialog", async () => {
   goTo(PAGE);
   await app.button("Reset Permission level, at most");
   oneHere("[role=dialog] [aria-label='More for Reviewer']")?.click();
-  await app.touch("Delete…");
+  await app.until("its menu", () => menuItem("Delete…") !== undefined);
+  menuItem("Delete…")?.click();
   await app.press("Delete");
   await isAt("/agents");
   await app.sees("No agents yet.");
