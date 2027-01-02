@@ -1,7 +1,7 @@
 import { canChooseArea, comesUpAs, kindAs, withPanel } from "@loft/client/tabs/panelSettings";
 import { ComesUp, PanelArea } from "@loft/domain/Panels";
 import type { Panel, Panels as PanelSettings } from "@loft/domain/Panels";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { PAGES, PANELS as PARTS } from "@loft/domain/settingsPages";
 import { Problem } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
 import { Override, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
@@ -16,15 +16,6 @@ import type { OwnPage } from "#/components/frame/page.ts";
 import { knownKinds } from "#/dock/tabKinds.ts";
 import type { KnownKind } from "#/dock/tabKinds.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
-
-const PARTS = settingsParts({
-  offered: {
-    title: "Open automatically",
-    description: "Show what an agent opens or uses without a click.",
-    words: "proactive automatic agent pop up quiet",
-  },
-  kinds: { title: "Each panel", words: "where opens in main side bottom maximized full tabs" },
-});
 
 const AREAS: Readonly<Record<PanelArea, string>> = { main: "Main", side: "Side", bottom: "Bottom" };
 const WAYS: Readonly<Record<ComesUp, string>> = { off: "Off", behind: "Behind", front: "In front" };
@@ -194,11 +185,8 @@ function Panels() {
 }
 
 export const panelsPage: OwnPage = {
-  name: "panels",
-  isByPlace: true,
-  title: "Panels",
+  ...PAGES.panels,
   icon: PanelsTopLeftIcon,
-  words: "tabs layout workspace dock maximize",
   parts: Object.values(PARTS),
   Things: thingsOf(usePlugins, ({ contributed }) =>
     knownKinds(contributed).map(({ title, kind }) => ({

@@ -11,7 +11,7 @@ import type { Channel, ChannelId, ChannelTells, Device } from "@loft/domain/Noti
 import type { NotificationChoice } from "@loft/domain/NotificationChoice";
 import { changedBy, withSaid } from "@loft/domain/SettingsChange";
 import { pluginPageId } from "@loft/domain/SettingsPlace";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { NOTIFICATIONS as PARTS, PAGES } from "@loft/domain/settingsPages";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import type { SettingsThingsProps } from "@loft/plugin/web/SettingsPage";
 import { Button } from "@loft/ui/button";
@@ -36,31 +36,6 @@ import { deviceName } from "@loft/client/settings/deviceName";
 import type { PushHere } from "#/connection/push.ts";
 import { host } from "#/host/here.ts";
 import { useAddThisBrowser, usePushHere, useRemoveDevice, useTurnApp } from "#/queries/notificationsHere.ts";
-
-const PARTS = settingsParts({
-  devices: { title: "Devices", words: "push browser phone desktop turn on allow" },
-  channels: { title: "Channel setup", words: "other ways telegram slack ntfy plugin chat" },
-  delivery: { title: "Channels" },
-  active: {
-    title: "Active channels",
-    description: "Only channels turned on in Everywhere can send notifications.",
-    words: "telegram slack ntfy chat",
-  },
-  when: { title: "When" },
-  asks: {
-    title: "An agent needs you",
-    description: "To answer a question, approve something or give a credential.",
-    words: "asks request permission",
-  },
-  failed: { title: "A turn failed", words: "error broke" },
-  done: { title: "A turn you started is done", words: "finished ready complete" },
-  shown: { title: "What they show" },
-  names: {
-    title: "Thread title",
-    description: "If off, notifications only say that Loft needs you.",
-    words: "privacy private lock screen names",
-  },
-});
 
 const WHEN = ["asks", "failed", "done"] as const satisfies ReadonlyArray<NotificationChoice>;
 
@@ -422,11 +397,8 @@ function Notified({ children }: SettingsThingsProps) {
 }
 
 export const notificationsPage: OwnPage = {
-  name: "notifications",
-  title: "Notifications",
-  isByPlace: true,
+  ...PAGES.notifications,
   icon: BellIcon,
-  words: "push alerts sound mute quiet",
   parts: Object.values(PARTS),
   Things: Notified,
   body: Notifications,

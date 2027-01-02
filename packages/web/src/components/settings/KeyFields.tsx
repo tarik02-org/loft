@@ -11,6 +11,7 @@ import { settingsParts } from "@loft/domain/SettingsPart";
 import type { ProjectId } from "@loft/domain/Project";
 import type { ZoneId } from "@loft/domain/Zone";
 import { isIn } from "@loft/domain/Zones";
+import { COMMITS } from "@loft/domain/settingsPages";
 import { usePublicKey } from "@loft/client/queries/credentials";
 import { useCredentials, usePolicies } from "@loft/client/queries/lists";
 import { KeptInput } from "@loft/ui/KeptInput";
@@ -23,13 +24,6 @@ import { PublicKeyText } from "#/components/settings/CredentialDialog.tsx";
 
 const PARTS = settingsParts({
   signedWith: { title: "Signed with", words: "commits key signature git" },
-});
-
-/** What each place can say of commits. What signs them is a key, and only a zone has some. */
-export const COMMITS = settingsParts({
-  commits: { title: "Agents' commits", words: "git signed signature verified key" },
-  name: { title: "Name", words: "author user.name git" },
-  email: { title: "Email", words: "author address email user.email git" },
 });
 
 /** The keys that can sign commits: those of a zone, and those that belong to one of these projects. */

@@ -192,6 +192,8 @@ const outputOf = (
     case "Filled":
     case "Visited":
     case "Given":
+    case "Changed":
+    case "Outdated":
       return {
         text: `${answererOf(ending)} leaves this to you. ${otherwise === undefined ? "Decide it" : "Take what you think best"}, and say what you took.`,
         ...by(ending, []),

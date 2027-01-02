@@ -6,6 +6,7 @@ import { settingsParts } from "@loft/domain/SettingsPart";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { PALETTE_RANGES, ROLES, SHAPE_RANGES } from "@loft/domain/Theme";
 import type { Appearance as State, Look, Mode, Palette } from "@loft/domain/Theme";
+import { APPEARANCE as PARTS, PAGES } from "@loft/domain/settingsPages";
 import { Choice } from "@loft/ui/Choice";
 import { ColorField } from "@loft/ui/ColorField";
 import { Fold } from "@loft/ui/Fold";
@@ -37,38 +38,6 @@ import { useWholeSetting } from "#/components/settings/useWholeSetting.tsx";
 import { BlockChoices } from "#/components/glance/ArrangeList.tsx";
 import { RowSettings } from "#/components/settings/appearance/RowSettings.tsx";
 import { ThemeList, themesOf } from "#/components/settings/appearance/ThemeList.tsx";
-
-const PARTS = settingsParts({
-  mode: { title: "Mode", words: "dark light night day system" },
-  theme: { title: "Theme", words: "colors skin style" },
-  commands: { title: "Colored command output", words: "terminal ansi bash thread" },
-  motion: { title: "Motion", words: "animation reduce smooth transitions" },
-  closeButtons: {
-    title: "Close buttons",
-    words: "left right side x tabs dialogs windows mac in place of the tab's icon",
-  },
-  rows: {
-    title: "Rows & cards",
-    description: "Drag a field to move it, or press it for options.",
-    words:
-      "desktop sidebar mobile home phone project thread layout compact balanced rich card status title truncate wrap time outcome pull request environment threads subagents model zone spacer hidden keep empty lines",
-  },
-  values: { title: "Colors, fonts and sizes", words: "customize change theme" },
-  accent: { title: "Accent", words: "color primary highlight" },
-  font: { title: "Font", words: "typeface letters family" },
-  size: { title: "Size", words: "zoom scale font size bigger smaller" },
-  density: { title: "Density", words: "spacing compact roomy distances rows" },
-  text: { title: "Text", words: "font size monospace mono line height weight code font messages" },
-  space: { title: "Widths and corners", words: "radius rounded column width sidebar" },
-  colors: {
-    title: "Colors",
-    words: "background contrast lines borders cards sidebar text links good warning danger info success error hue tint",
-  },
-  code: { title: "Code", words: "syntax highlight diff" },
-  terminal: { title: "Terminal", words: "ansi console palette colors" },
-  glance: { title: GLANCE, words: "thread details card blocks order hide show arrange move" },
-  themes: { title: "Themes", words: "import export json duplicate rename share" },
-});
 
 /** Below "Close buttons", which the search finds in its place: it is there only while things are closed on the left. */
 const { closeOnIcon: ON_ICON } = settingsParts({
@@ -749,11 +718,8 @@ export const glancePage: OwnPage = {
 };
 
 export const appearancePage: OwnPage = {
-  name: "appearance",
-  isByPlace: true,
-  title: "Appearance",
+  ...PAGES.appearance,
   icon: PaletteIcon,
-  words: "theme colors dark mode font look design style customize",
   parts: Object.values(PARTS),
   Things: function ThemesFound({ children }) {
     const now = useAppearance();
