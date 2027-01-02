@@ -4,6 +4,7 @@ import { recordingEnding } from "@loft/domain/speech";
 import { NotMade } from "@loft/plugin/server/Generators";
 import type { MadeTranscript, WantedTranscript } from "@loft/plugin/server/Generators";
 import { makePaidOnce, signedIn } from "@loft/plugin/server/paidOnce";
+import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -85,7 +86,7 @@ const WAYS: Readonly<Record<Hearing, Way>> = {
   "openai-responses": {
     request: ({ provider, model, recording, ...hints }, audio) => {
       const effort = effortFor(model.efforts);
-      return HttpClientRequest.post(`${model.baseUrl}/responses`).pipe(
+      return HttpClientRequest.post(UrlPath.make`${UrlPath.raw(model.baseUrl)}/responses`).pipe(
         signedIn(provider),
         HttpClientRequest.bodyJsonUnsafe({
           model: model.id,
@@ -113,7 +114,7 @@ const WAYS: Readonly<Record<Hearing, Way>> = {
   },
   "openai-completions": {
     request: ({ provider, model, recording, ...hints }, audio) =>
-      HttpClientRequest.post(`${model.baseUrl}/chat/completions`).pipe(
+      HttpClientRequest.post(UrlPath.make`${UrlPath.raw(model.baseUrl)}/chat/completions`).pipe(
         signedIn(provider),
         HttpClientRequest.bodyJsonUnsafe({
           model: model.id,

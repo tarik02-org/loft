@@ -2,6 +2,7 @@ import { recordingEnding } from "@loft/domain/speech";
 import { NotMade } from "@loft/plugin/server/Generators";
 import type { MadeTranscript, WantedTranscript } from "@loft/plugin/server/Generators";
 import { makePaidOnce, signedIn } from "@loft/plugin/server/paidOnce";
+import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Option from "effect/Option";
@@ -37,7 +38,7 @@ const requestFor = ({ provider, model, recording, names, instructions, before }:
   if (prompt !== "") {
     form.append("prompt", prompt);
   }
-  return HttpClientRequest.post(`${model.baseUrl}/audio/transcriptions`).pipe(
+  return HttpClientRequest.post(UrlPath.make`${UrlPath.raw(model.baseUrl)}/audio/transcriptions`).pipe(
     signedIn(provider),
     HttpClientRequest.bodyFormData(form),
   );
