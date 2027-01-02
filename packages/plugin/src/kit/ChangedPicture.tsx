@@ -159,7 +159,7 @@ function Side({ url, path, label, stored }: SideProps) {
           ) : as !== "picture" ? (
             <Video
               media={{ ...media, kind: "video" }}
-              className={as === "sound" ? "h-12 w-full rounded-sm" : "h-full w-full rounded-sm"}
+              className={as === "sound" ? "h-12 w-full rounded-sm bg-transparent" : "h-full w-full rounded-sm"}
               onError={() => {
                 setIsBroken(true);
               }}
