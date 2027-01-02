@@ -1,4 +1,5 @@
 import type { ProjectId } from "@loft/domain/Project";
+import type { ThreadId } from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import type { ToolOutput } from "@loft/engine/Tool";
 import type { JsonObject } from "@loft/mcp/McpContent";
@@ -85,6 +86,7 @@ export const makePageTools = Effect.fn("makePageTools")(function* () {
   const { usable, chosen, working } = yield* makeKit();
   const keep = yield* makeKeeping();
   const withHttp = Effect.provideService(HttpClient.HttpClient, http);
+  const knowOfMore = new Set<ThreadId>();
 
   const waysOf = Effect.fnUntraced(function* ({ id }: Browser) {
     const said = yield* ways.ofBrowser(id);
@@ -251,11 +253,14 @@ export const makePageTools = Effect.fn("makePageTools")(function* () {
           ...(isGone ? { note: `${last.label} is gone. This is a new one, without its tabs and sign-ins.` } : {}),
           ...(yield* placeOf(browser)),
           ...(yield* waysOf(browser)),
-          ...(browser === last
+          ...(knowOfMore.has(threadId)
             ? {}
             : { said: 'In a script, `api("aperture")` finds more for it, such as recordings.' }),
           tabs: tabsOf(yield* tabs.look(browser, routes)),
         };
+        if (!call.inScript) {
+          knowOfMore.add(threadId);
+        }
         yield* (yield* Caller).refreshTools ?? Effect.void;
         const said = [encodeAnswer(value), ...(opened === undefined ? [] : [opened.text])];
         return { value, text: cut(said.join("\n")) };

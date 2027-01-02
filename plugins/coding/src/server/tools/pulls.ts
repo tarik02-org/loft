@@ -5,7 +5,7 @@ import * as Iso from "@loft/utils/Iso";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Checked, PullState, MergeMethod, Verdict, mergesToo, unstacksToo } from "../../contract/Forge.ts";
+import { Checked, PullState, MergeMethod, Verdict, isOver, mergesToo, unstacksToo } from "../../contract/Forge.ts";
 import type { ItemRef, PullItem } from "../../contract/Forge.ts";
 import { PullEvent } from "../news.ts";
 import { refused } from "../usable.ts";
@@ -67,13 +67,16 @@ export const pullTools = Tools.addMade(
     const telling = yield* makeTelling();
 
     const knowHowToWait = new Set<ThreadId>();
-    const tellHowToWait = Effect.fnUntraced(function* () {
+    /** Once in a thread. What a script is told, its agent may never see. */
+    const tellHowToWait = Effect.fnUntraced(function* (inScript: boolean) {
       const { threadId, isSubagent } = yield* Caller;
-      if (isSubagent) {
+      if (isSubagent || knowHowToWait.has(threadId)) {
         return {};
       }
 
-      knowHowToWait.add(threadId);
+      if (!inScript) {
+        knowHowToWait.add(threadId);
+      }
       return { said: HOW_TO_WAIT };
     });
 
@@ -115,10 +118,9 @@ export const pullTools = Tools.addMade(
               meant.item(pull, "pull", account),
               Effect.fnUntraced(function* (ref) {
                 const { pull: name, url, ...read } = yield* telling.pull(ref, threadId);
-                const isRunning = read.checks.some(({ state }) => state === "pending");
-                const mayPoll = isRunning && !inScript && !knowHowToWait.has(threadId);
-                const isWatched = mayPoll && (yield* linkOf(ref))?.isWatched === true;
-                return { pull: name, url, ...(mayPoll && !isWatched ? yield* tellHowToWait() : {}), ...read };
+                const isRunning = !isOver(read.state) && read.checks.some(({ state }) => state === "pending");
+                const mayPoll = isRunning && (yield* linkOf(ref))?.isWatched !== true;
+                return { pull: name, url, ...(mayPoll ? yield* tellHowToWait(inScript) : {}), ...read };
               }),
             );
           }),
@@ -199,7 +201,7 @@ export const pullTools = Tools.addMade(
             ),
           run: Effect.fnUntraced(function* (
             { repository, account, title, body, head, base, isDraft = false, stack: isStacked = true, files, ...more },
-            { callId },
+            { callId, inScript },
           ) {
             const { threadId } = yield* Caller;
             const {
@@ -244,7 +246,7 @@ export const pullTools = Tools.addMade(
             return {
               pull: yield* named(ref),
               url,
-              ...(yield* tellHowToWait()),
+              ...(yield* tellHowToWait(inScript)),
               ...(stack === undefined ? {} : { stack }),
               ...(missing.length === 0 ? {} : { refused: missing }),
             };

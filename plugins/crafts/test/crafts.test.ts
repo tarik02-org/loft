@@ -14,6 +14,7 @@ import type { Sight } from "../src/Craft.ts";
 import { Crafts, CraftsLive } from "../src/server/Crafts.ts";
 import { CraftStoreTest } from "../src/server/CraftStoreTest.ts";
 import { tools } from "../src/server/tools.ts";
+import { undefinedIn } from "../src/server/variables.ts";
 
 const at = (name: string): FileAddress => ({ place: null, path: `/workspace/${name}` });
 
@@ -123,6 +124,13 @@ it.effect("names variables that neither Loft nor the page has, as what takes the
     expect(text).toMatch(/^Shown as version 1\. Not defined: --panel, --muted\. Loft has --background, .*--radius\.$/);
   }),
 );
+
+it("looks for variables in a page of many hyphens in no time", () => {
+  const text = "-".repeat(1_000_000);
+  const start = performance.now();
+  expect(undefinedIn([text, `${text}a`, "--a".repeat(300_000)])).toEqual([]);
+  expect(performance.now() - start).toBeLessThan(2000);
+});
 
 it.effect("shows a change of the file, and of what is beside it, without a word of the agent", () =>
   Effect.gen(function* () {

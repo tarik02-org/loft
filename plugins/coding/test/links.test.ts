@@ -267,6 +267,7 @@ it.effect("says once how to wait for checks: to who opens a pull request, or rea
     pulls.set(7, aPull(7, running));
     pulls.set(8, aPull(8, running));
     pulls.set(9, aPull(9, { checks: [checkOf("test", "success")] }));
+    pulls.set(10, aPull(10, { ...running, state: "merged" }));
     const coding = yield* makeCoding();
     const { thread } = yield* coding.working("feature");
     const reader = yield* coding.thread({ projectId: thread.projectId });
@@ -280,11 +281,13 @@ it.effect("says once how to wait for checks: to who opens a pull request, or rea
     const waits = expect.stringContaining("`pulls__watch`");
 
     expect(yield* saidBy(thread, "pulls__open", opens)).toEqual(waits);
+    expect(yield* saidBy(thread, "pulls__open", opens)).toBeUndefined();
     expect(yield* saidBy(thread, "pulls__read", { pull: "acme/app#7" })).toBeUndefined();
 
     yield* coding.use(reader, "pulls__watch", { pull: "acme/app#8", note: "Fix what fails" });
     expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#8" })).toBeUndefined();
     expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#9" })).toBeUndefined();
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#10" })).toBeUndefined();
     expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#7" })).toEqual(waits);
     expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#7" })).toBeUndefined();
 
