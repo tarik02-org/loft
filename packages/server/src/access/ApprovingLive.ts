@@ -4,9 +4,10 @@ import type { ProjectId } from "@loft/domain/Project";
 import { isSameAction } from "@loft/domain/Request";
 import { NO_APPROVER } from "@loft/domain/Settings";
 import type { ThreadId } from "@loft/domain/Thread";
-import type { Approver, ToApprove } from "@loft/plugin/server/Approvers";
+import type { Approver } from "@loft/plugin/server/Approvers";
 import type { OriginsOfPlugin } from "@loft/plugin/server/Origins";
 import type { WhoIsOfPlugin } from "@loft/plugin/server/WhoIs";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -19,7 +20,7 @@ import { makeAskedByOthers } from "./askedByOthers.ts";
 import { makeRecent } from "./recent.ts";
 import { Requests } from "./Requests.ts";
 import { standingIn } from "./standing.ts";
-import { makeStepsBack, nameOf, placeOfCited } from "./stepsBack.ts";
+import { makeStepsBack, MOST_BROUGHT, nameOf, placeOfCited, placeOfPersons } from "./stepsBack.ts";
 
 const LONGEST = "10 seconds";
 const ASK = { _tag: "Ask" } as const;
@@ -118,6 +119,12 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     return { plugin, approver, standing };
   });
 
+  const hearing = Effect.fnUntraced(function* (...[threadId, places]: Parameters<typeof stepsBack>) {
+    const back = yield* stepsBack(threadId, places);
+    const found = back === undefined ? undefined : yield* chosenFor(back.projectIds);
+    return back === undefined || found === undefined ? undefined : { back, ...found };
+  });
+
   const register = Effect.fn("Approving.register")((plugin: PluginId, approver: Approver) =>
     putIn(approvers, plugin, approver),
   );
@@ -134,26 +141,32 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
 
   const titleOf = (plugin: PluginId) => approvers.get(plugin)?.title;
 
-  const decideInApproving = Effect.fn("Approving.decide")(function* (one: Omit<ToApprove, "steps" | "unanswered">) {
+  const decideInApproving: Approving["Service"]["decide"] = Effect.fn("Approving.decide")(function* ({
+    forwards = [],
+    ...one
+  }) {
     if (approvers.size === 0) {
       return undefined;
     }
 
     const said = yield* goesBy(one.threadId);
-    const back = yield* stepsBack(one.threadId, said.flatMap(placeOfCited));
-    if (back === undefined) {
-      return undefined;
-    }
-
-    const found = yield* chosenFor(back.projectIds);
-    if (found === undefined) {
+    const cited = said.flatMap(placeOfCited);
+    const handed = Arr.dedupe(forwards.flatMap(placeOfPersons));
+    const heard =
+      (handed.length === 0 || handed.length > MOST_BROUGHT
+        ? undefined
+        : yield* hearing(one.threadId, [...cited, ...handed])) ??
+      // What goes along is no reason to ask nobody: then it counts for nothing, as any words of an agent.
+      (yield* hearing(one.threadId, cited));
+    if (heard === undefined) {
       return undefined;
     }
     const {
+      back,
       plugin,
       approver: { title, decide },
       standing,
-    } = found;
+    } = heard;
 
     const before = (yield* requests.declined(one.threadId)).findLast(({ action }) => isSameAction(action, one.action));
     // A no stands until they have said something else since, whatever a model would make of what they said before.

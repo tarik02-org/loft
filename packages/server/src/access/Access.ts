@@ -1,5 +1,6 @@
 import type { Action } from "@loft/domain/Access";
 import type { CallId } from "@loft/domain/CallId";
+import type { Citation } from "@loft/domain/Citation";
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { KeyAsk, KeyUse } from "@loft/domain/KeyUse";
 import type { LevelId } from "@loft/domain/LevelId";
@@ -68,6 +69,8 @@ export interface Intended extends Action {
   readonly during?: { readonly callId: CallId; readonly about: string } | undefined;
   /** What the person should know before they decide. */
   readonly doubt?: string | undefined;
+  /** What was said before and goes out with it. Where that is the person's, an approver hears it as their word. */
+  readonly forwards?: ReadonlyArray<Citation> | undefined;
   /** What goes out with it, for them to look at. */
   readonly pictures?: ReadonlyArray<PictureSent> | undefined;
   /** Set for what the person is asked about each time, whatever anybody allows. */

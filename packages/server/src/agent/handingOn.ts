@@ -53,9 +53,12 @@ interface Looked extends Pick<HandedOn, "citations" | "lines"> {
 export const shownWith = (message: string, { lines, citations, attachments }: Looked): string =>
   [
     message,
-    ...citations.map(({ words }, index) => {
+    ...citations.map(({ words, way = [] }, index) => {
       const shown = words === "" ? (lines[index]?.label ?? "") : Excerpt.counted(words, LONGEST_SHOWN);
-      return `Forwarded: “${shown}”`;
+      const comments = way.flatMap(({ comment = "" }) =>
+        comment === "" ? [] : [`, and beside it: “${Excerpt.counted(comment, LONGEST_SHOWN)}”`],
+      );
+      return `Forwarded: “${shown}”${comments.join("")}`;
     }),
     ...(attachments.length === 0 ? [] : [`Files: ${attachments.map(({ name }) => name).join(", ")}`]),
   ].join("\n\n");
