@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # A sleeping sandbox as a plain file and as a compressed one, with microsandbox as Loft uses it. Not for master.
 set -uo pipefail
-sudo chmod 666 /dev/kvm
 sudo apt-get update -qq >/dev/null 2>&1; sudo apt-get install -qq -y zstd lz4 zfsutils-linux btrfs-progs btrfs-compsize time >/dev/null 2>&1
+ls -l /dev/kvm; sudo udevadm settle; sudo chmod 666 /dev/kvm; ls -l /dev/kvm
 nproc; free -m; df -hT / /mnt; uname -r
 W=$HOME/w; mkdir -p $W; cd $W
 curl -sSfL https://github.com/superradcompany/microsandbox/releases/download/v0.8.7/microsandbox-linux-x86_64.tar.gz | tar xz
@@ -43,7 +43,7 @@ round() {
 }
 
 echo "== work in it, as an agent does"
-took msb create $IMAGE --name one -c 2 -m 4G --max-memory 12G --root-disk 32G -q || exit 1
+took msb create $IMAGE --name one -c 2 -m 4G --max-memory 12G --root-disk 32G -q || { msb logs --source system one | tail -40; ls -l /dev/kvm; exit 1; }
 took user one 'cd ~ && git clone -q https://github.com/tarik02-org/loft && cd loft && (pnpm install --frozen-lockfile 2>&1 | tail -1)'
 took user one 'cd ~/loft && (pnpm typecheck 2>&1 | tail -1)'
 took user one 'cd ~/loft && (pnpm exec vp test run packages/utils 2>&1 | tail -3)'
