@@ -75,7 +75,7 @@ Point at a row and press the circle in front of it. On a phone, hold the row. Th
 
 You can archive the sandboxes, put them to sleep, update them to their templates, delete them, and turn **Keep for good** on or off. "Archive 14 of 20" means that it makes sense only for 14 of them. Before anything is done, Loft names the sandboxes with work that isn't committed or pushed, those where it couldn't look for that, before deleting also those with repositories that have no remote, those whose projects are at work, and those that are awake.
 
-Loft then changes three at a time, also when you leave the page. **Stop** keeps those that haven't begun as they are. If a sandbox can't be changed, its row says why, and the others go on. A sandbox that is woken before its turn is left alone.
+Loft then changes three at a time, also when you leave the page. If the disk of a server is almost full, those that sleep there are archived one at a time, or wait until there is more room. The list says so. **Stop** keeps those that haven't begun as they are. If a sandbox can't be changed, its row says why, and the others go on. A sandbox that is woken before its turn is left alone.
 
 ## Open one from your terminal or editor
 

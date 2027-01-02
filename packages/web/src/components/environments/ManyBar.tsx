@@ -1,7 +1,8 @@
 import { sizeText } from "@loft/client/equipment/machines";
-import { isThere, makesSense, MANY_NAMES, takenBy } from "@loft/client/equipment/manySandboxes";
+import { isThere, makesSense, MANY_NAMES, takenBy, whyWaiting } from "@loft/client/equipment/manySandboxes";
 import type { Chosen, ManyTo } from "@loft/client/equipment/manySandboxes";
 import type { Sandbox } from "@loft/client/equipment/sandboxes";
+import { useEnvironmentProviders } from "@loft/client/queries/lists";
 import { useStopMany } from "@loft/client/queries/machines";
 import { ListActions, SelectionToolbar } from "@loft/plugin/kit/ListSelection";
 import { Button } from "@loft/ui/button";
@@ -43,6 +44,7 @@ export function ManyBar({ shown, chosen, onAll, onNone, onDo }: ManyBarProps) {
 function Waiting({ queued }: { readonly queued: ReadonlyArray<Sandbox> }) {
   const stop = useStopMany();
   const waiting = queued.filter(({ machine }) => machine?.queued?.refused === null);
+  const why = whyWaiting(waiting, useEnvironmentProviders());
   const refused = queued.filter((one) => !waiting.includes(one));
   const forget = (those: ReadonlyArray<Sandbox>, failed: string) => {
     stop.mutate(
@@ -54,7 +56,10 @@ function Waiting({ queued }: { readonly queued: ReadonlyArray<Sandbox> }) {
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-2 py-1.5 ps-3">
       {waiting.length > 0 && (
         <span className="flex items-center gap-2 tabular-nums">
-          {waiting.length} waiting
+          <span>
+            {waiting.length} waiting
+            {why !== undefined && <span className="text-muted-foreground">, {why}</span>}
+          </span>
           <Button
             size="xs"
             variant="outline"

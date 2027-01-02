@@ -3,7 +3,7 @@ import { ProjectId } from "@loft/domain/Project";
 import { resolve } from "@loft/domain/Settings";
 import { threadOf } from "@loft/domain/testing/threads";
 import { ThreadId } from "@loft/domain/Thread";
-import type { Approval } from "@loft/plugin/server/Approvers";
+import type { Approval, ToApprove } from "@loft/plugin/server/Approvers";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -21,33 +21,55 @@ const ACTION = { kind: "tool.call", target: "pulls/merge", detail: "#12" } as co
 const quoted = (position: number) =>
   ({ id: `${ID}/${position}/text/0-5`, words: "Merge", who: "person", at: 1, thread: null }) as const;
 
+/** A work of one thread, whose first message goes before as many others. */
+const aroundWork = ({
+  turn = () => "one",
+  asks = [],
+  since = [],
+}: {
+  readonly turn?: () => string;
+  readonly asks?: ReadonlyArray<typeof ACTION>;
+  readonly since?: ReadonlyArray<string>;
+}) => {
+  const all = ["Merge #12", ...since].map((text, position) => ({
+    position,
+    createdAt: position + 1,
+    content: { _tag: "User", text } as const,
+  }));
+  return Layer.mergeAll(
+    Layer.mock(Ceilings, {}),
+    Layer.mock(History, {
+      openTurn: () => Effect.sync(() => ({ key: turn(), items: [] })),
+      exchanges: (_id, { isOfAgents = false }) =>
+        Effect.succeed(
+          isOfAgents
+            ? []
+            : all.map((said) => ({ said, sentAt: said.createdAt, key: null, after: [], isAfterOthers: false })),
+        ),
+      itemsAround: () => Effect.succeed(all.slice(0, 1)),
+    }),
+    Layer.mock(MayAsks, {}),
+    Layer.mock(Projects, { settingsIn: () => Effect.succeed(resolve([])) }),
+    Layer.mock(Requests, {
+      ofThread: () => Effect.succeed([]),
+      declined: () => Effect.succeed([]),
+      allowedOnce: () => Effect.succeed([]),
+      openInWork: () =>
+        Effect.succeed(asks.map((action) => ({ threadId: ID, action, about: null, isLeft: true, createdAt: 5 }))),
+    }),
+    Layer.mock(Threads, {
+      get: () => Effect.succeed(threadOf(ID)),
+      meta: () => Effect.succeed(threadOf(ID)),
+      workFrom: () => Effect.succeed([threadOf(ID)]),
+    }),
+  );
+};
+
 it.effect("asks an approver again about what is left open only once the agent names something else for it", () =>
   Effect.gen(function* () {
     let turn = "one";
     let asked = 0;
-    const said = { position: 0, createdAt: 1, content: { _tag: "User", text: "Merge #12" } } as const;
-    const around = Layer.mergeAll(
-      Layer.mock(Ceilings, {}),
-      Layer.mock(History, {
-        openTurn: () => Effect.sync(() => ({ key: turn, items: [] })),
-        exchanges: (_id, { isOfAgents = false }) =>
-          Effect.succeed(isOfAgents ? [] : [{ said, sentAt: 1, key: null, after: [], isAfterOthers: false }]),
-        itemsAround: () => Effect.succeed([said]),
-      }),
-      Layer.mock(MayAsks, {}),
-      Layer.mock(Projects, { settingsIn: () => Effect.succeed(resolve([])) }),
-      Layer.mock(Requests, {
-        ofThread: () => Effect.succeed([]),
-        declined: () => Effect.succeed([]),
-        allowedOnce: () => Effect.succeed([]),
-        openInWork: () => Effect.succeed([{ threadId: ID, action: ACTION, about: null, isLeft: true, createdAt: 5 }]),
-      }),
-      Layer.mock(Threads, {
-        get: () => Effect.succeed(threadOf(ID)),
-        meta: () => Effect.succeed(threadOf(ID)),
-        workFrom: () => Effect.succeed([threadOf(ID)]),
-      }),
-    );
+    const around = aroundWork({ turn: () => turn, asks: [ACTION] });
     yield* Effect.gen(function* () {
       const approving = yield* makeApproving();
       yield* approving.register(PluginId.make("judge"), {
@@ -80,5 +102,44 @@ it.effect("asks an approver again about what is left open only once the agent na
       turn = "two";
       expect(yield* approving.goesBy(ID)).toEqual([]);
     }).pipe(Effect.provide(around), Effect.scoped);
+  }),
+);
+
+it.effect("asks an approver without the words that go along where not all that the person said since fits", () =>
+  Effect.gen(function* () {
+    const heard: Array<ToApprove> = [];
+    const asking = Effect.fnUntraced(
+      function* ({ count, forwards = [0] }: { readonly count: number; readonly forwards?: ReadonlyArray<number> }) {
+        const approving = yield* makeApproving();
+        yield* approving.register(PluginId.make("judge"), {
+          title: "The judge",
+          decide: (one) => Effect.sync((): Approval => (heard.push(one), { _tag: "Ask" })),
+        });
+        yield* approving.decide({
+          threadId: ID,
+          projectId: ProjectId.make("p"),
+          action: ACTION,
+          category: "dangerous",
+          forwards: forwards.map(quoted),
+        });
+        const said = heard
+          .splice(0)
+          .map(({ steps }) => steps.flatMap((step) => (step._tag === "Said" ? [step.text] : [])));
+        expect(said).toHaveLength(1);
+        expect(said[0]?.at(-1)).toBe(`Word ${count - 1}`);
+        return said[0]?.includes("Merge #12");
+      },
+      (effect, { count }) =>
+        effect.pipe(
+          Effect.provide(aroundWork({ since: Array.from({ length: count }, (_, index) => `Word ${index}`) })),
+          Effect.scoped,
+        ),
+    );
+
+    expect(yield* asking({ count: 30 })).toBe(true);
+    expect(yield* asking({ count: 80 })).toBe(false);
+    // Nor is it for the order of an agent which of many are left out: one may take back another.
+    expect(yield* asking({ count: 30, forwards: [0, 0, 0, 0, 0, 0] })).toBe(true);
+    expect(yield* asking({ count: 30, forwards: [1, 2, 3, 4, 5, 0] })).toBe(false);
   }),
 );
