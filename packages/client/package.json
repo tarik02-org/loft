@@ -101,6 +101,7 @@
     "./files/usePlaces": "./src/files/usePlaces.ts",
     "./files/shown": "./src/files/shown.ts",
     "./finding/changing": "./src/finding/changing.ts",
+    "./finding/choices": "./src/finding/choices.ts",
     "./finding/choosing": "./src/finding/choosing.ts",
     "./finding/deleting": "./src/finding/deleting.ts",
     "./finding/folds": "./src/finding/folds.ts",

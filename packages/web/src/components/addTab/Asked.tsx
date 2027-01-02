@@ -1,8 +1,8 @@
+import type { Kind } from "@loft/client/finding/choices";
 import type { PluginId } from "@loft/domain/Plugin";
 import type { ChoicesProps } from "@loft/plugin/web/Choice";
 import type { ComponentType, ReactNode } from "react";
 
-import type { Kind } from "#/components/addTab/choices.ts";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 
 /** A kind whose choices are asked for, if they are. */

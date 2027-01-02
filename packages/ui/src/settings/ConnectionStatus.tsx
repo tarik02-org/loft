@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 
 import { ViewDialog } from "#/base/dialogs.tsx";
 import { Note, State } from "#/base/notes.tsx";
-import { ElapsedTime, exactly } from "#/base/parts.tsx";
+import { ElapsedTime } from "#/base/parts.tsx";
+import { exactly } from "#/page/dayTime.ts";
 import { Tip } from "#/base/Tip.tsx";
 import { cn } from "#/base/utils.ts";
 import { useNow } from "#/page/useNow.ts";

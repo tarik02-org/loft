@@ -1,3 +1,5 @@
+import { hasPage, rowsOf } from "@loft/client/finding/choices";
+import type { Row } from "@loft/client/finding/choices";
 import { Button } from "@loft/ui/button";
 import { useClosedByBack } from "@loft/ui/closing";
 import { Sheet, SHEET_ROW } from "@loft/ui/Sheet";
@@ -8,8 +10,6 @@ import { ChevronLeftIcon, ChevronRightIcon, LayersIcon, SearchIcon, XIcon } from
 import { Fragment, useState } from "react";
 
 import { Kinds } from "#/components/addTab/Asked.tsx";
-import { hasPage, rowsOf } from "#/components/addTab/choices.ts";
-import type { Row } from "#/components/addTab/choices.ts";
 import { TERMINAL } from "#/components/addTab/kinds.ts";
 import { useRunning } from "#/components/addTab/useRunning.ts";
 import { useSources } from "#/components/addTab/useSources.tsx";

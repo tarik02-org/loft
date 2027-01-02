@@ -1,3 +1,5 @@
+import { rowsOf } from "@loft/client/finding/choices";
+import type { Kind, Offered, Row } from "@loft/client/finding/choices";
 import type { Project } from "@loft/domain/Project";
 import {
   MenuFilter,
@@ -16,8 +18,6 @@ import { ChevronRightIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
-import { rowsOf } from "#/components/addTab/choices.ts";
-import type { Kind, Offered, Row } from "#/components/addTab/choices.ts";
 import { Asked } from "#/components/addTab/Asked.tsx";
 import type { Source } from "#/components/addTab/Asked.tsx";
 import { WIDTH } from "#/components/addTab/looks.ts";

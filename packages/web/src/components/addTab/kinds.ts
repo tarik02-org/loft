@@ -1,4 +1,5 @@
-import type { Kind, Offered } from "#/components/addTab/choices.ts";
+import type { Kind, Offered } from "@loft/client/finding/choices";
+
 import type { Source } from "#/components/addTab/Asked.tsx";
 
 /** Those that commands open the menu with. */
