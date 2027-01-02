@@ -59,9 +59,9 @@ export const makeMemories = Effect.fn("makeMemories")(function* () {
     quietly(foresee(input, reach)),
   );
 
-  const applyInMemories = Effect.fn("Memories.apply")((input: ApplyMemories, by?: MemoryAuthor, newId?: string) =>
-    quietly(apply(input, by, newId)),
-  );
+  const applyInMemories = Effect.fnUntraced(function* (input: ApplyMemories, by?: MemoryAuthor, newId?: string) {
+    return yield* quietly(apply(input, by, newId));
+  });
 
   const madeBy = Effect.fn("Memories.madeBy")((call: MemoryCall) => quietly(asked(store.batchOf(call))));
 
@@ -73,7 +73,9 @@ export const makeMemories = Effect.fn("makeMemories")(function* () {
 
   const batchInMemories = Effect.fn("Memories.batch")((id: MemoryBatchId) => quietly(batch(id)));
 
-  const undoInMemories = Effect.fn("Memories.undo")((id: MemoryBatchId, newId?: string) => quietly(undo(id, newId)));
+  const undoInMemories = Effect.fnUntraced(function* (id: MemoryBatchId, newId?: string) {
+    return yield* quietly(undo(id, newId));
+  });
 
   const ofThread: Memories["Service"]["ofThread"] = Effect.fn("Memories.ofThread")(function* (id) {
     const all = yield* asked(store.placed);

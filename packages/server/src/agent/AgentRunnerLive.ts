@@ -231,13 +231,13 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
     ).pipe(Effect.ensuring(goOn), Effect.uninterruptible),
   );
 
-  const rest: AgentRunner["Service"]["rest"] = Effect.fn("AgentRunner.rest")((id) =>
-    orders.ask(id, { _tag: "Rest" }, endings.rest(id)),
-  );
+  const rest: AgentRunner["Service"]["rest"] = Effect.fnUntraced(function* (id) {
+    return yield* orders.ask(id, { _tag: "Rest" }, endings.rest(id));
+  });
 
-  const giveUp: AgentRunner["Service"]["giveUp"] = Effect.fn("AgentRunner.giveUp")((id) =>
-    orders.ask(id, { _tag: "GiveUp" }, endings.giveUp(id)),
-  );
+  const giveUp: AgentRunner["Service"]["giveUp"] = Effect.fnUntraced(function* (id) {
+    return yield* orders.ask(id, { _tag: "GiveUp" }, endings.giveUp(id));
+  });
 
   const endStraysInRunner: AgentRunner["Service"]["endStrays"] = Effect.fn("AgentRunner.endStrays")((id) =>
     orders.ask(id, { _tag: "EndStrays" }, endStrays(id)),

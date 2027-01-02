@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
 import type { Transport, TransportEvents } from "@earendil-works/pi-env";
 import { Computer, Invitation, WaitingComputer } from "@loft/domain/Computer";
 import type { Environment } from "@loft/domain/Environment";
@@ -492,18 +491,17 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
     ask(environment, "computer.traceless", client.traceless(environment)),
   );
 
-  const connectInLinks = Effect.fn("ComputerLinks.connect")(
-    (environment: Pick<Environment, "id" | "name">, port: number) =>
-      connect<PortClosed>(environment, (session) =>
-        remote("computer.connect", client.connect({ session, environment, port })),
-      ),
-  );
+  const connectInLinks = Effect.fnUntraced(function* (environment: Pick<Environment, "id" | "name">, port: number) {
+    return yield* connect<PortClosed>(environment, (session) =>
+      remote("computer.connect", client.connect({ session, environment, port })),
+    );
+  });
 
-  const reach = Effect.fn("ComputerLinks.reach")((environment: Pick<Environment, "id" | "name">, to: HostPort) =>
-    connect<HostClosed>(environment, (session) =>
+  const reach = Effect.fnUntraced(function* (environment: Pick<Environment, "id" | "name">, to: HostPort) {
+    return yield* connect<HostClosed>(environment, (session) =>
       remote("computer.reach", client.reach({ session, environment, ...to })),
-    ),
-  );
+    );
+  });
 
   const transport: ComputerLinks["Service"]["transport"] = (environment, options) => (token, events, signal) =>
     run(daemon(environment, token, options?.beside === true, events), { signal });

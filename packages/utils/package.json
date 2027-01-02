@@ -41,6 +41,7 @@
     "./moveFolder": "./src/moveFolder.ts",
     "./adapters/NodeHttp": "./src/adapters/NodeHttp.ts",
     "./adapters/NodePortSocket": "./src/adapters/NodePortSocket.ts",
+    "./adapters/NodeTlsOver": "./src/adapters/NodeTlsOver.ts",
     "./testing/gitServer": "./src/testing/gitServer.ts",
     "./testing/serveHere": "./src/testing/serveHere.ts",
     "./steady": "./src/steady.ts",

@@ -112,17 +112,19 @@ export const makeFolders = Effect.fn("makeFolders")(function* () {
     ).pipe(atomically, orDieAway);
   });
 
-  const toldInFolders = Effect.fn("Folders.told")((id: ProjectId) => told(id));
+  const toldInFolders = Effect.fnUntraced(function* (id: ProjectId) {
+    return yield* told(id);
+  });
 
   // It is a word beside what the call did, and must not be in its way.
-  const afterWorkInFolders = Effect.fn("Folders.afterWork")((thread: OfThread, work: Work) =>
-    afterWork(thread, work).pipe(
+  const afterWorkInFolders = Effect.fnUntraced(function* (thread: OfThread, work: Work) {
+    return yield* afterWork(thread, work).pipe(
       Effect.catchTag("EnvironmentUnavailable", () => Effect.succeed<ReadonlyArray<string>>([])),
       Effect.catchDefect((defect) =>
         Effect.as(Effect.logError("It was not looked where an agent has worked", { defect }), []),
       ),
-    ),
-  );
+    );
+  });
 
   const setMain = Effect.fn("Folders.setMain")(function* (id: FolderId) {
     const isMain = yield* Effect.gen(function* () {

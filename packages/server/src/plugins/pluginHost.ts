@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Expose Effect Cluster to server plugins when configured. */
 import * as PgliteClient from "@effect/sql-pglite/PgliteClient";
 import { runMigrations } from "@loft/database/migrating";
 import { oneAtATime } from "@loft/database/oneAtATime";

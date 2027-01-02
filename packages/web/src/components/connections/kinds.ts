@@ -1,7 +1,15 @@
 import type { SettingsPageName } from "@loft/domain/SettingsPlace";
 import type { ConnectedFor } from "@loft/plugin/web/Connections";
 import type { Icon } from "@loft/plugin/web/Tab";
-import { ApertureIcon, CableIcon, GitBranchIcon, LockIcon, MessagesSquareIcon, ServerIcon } from "lucide-react";
+import {
+  ApertureIcon,
+  CableIcon,
+  GitBranchIcon,
+  LockIcon,
+  MessagesSquareIcon,
+  ServerIcon,
+  ShipWheelIcon,
+} from "lucide-react";
 
 import { MCP_MARK } from "@loft/ui/mcpMark";
 
@@ -31,5 +39,6 @@ export const KINDS: ReadonlyArray<Kind> = [
   { for: "mcp", name: "mcp", title: "MCP", icon: MCP_MARK, words: "servers tools" },
   // By the name of the only one there is.
   { for: "hosts", name: "hosts", title: "SSH", icon: ServerIcon, words: "ssh servers machines sftp jump bastion" },
+  { for: "clusters", name: "clusters", title: "Kubernetes", icon: ShipWheelIcon, words: "clusters k8s kubectl flux" },
   { for: "other", name: "other", title: "Other", icon: CableIcon, words: "services" },
 ];

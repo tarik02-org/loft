@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
 import { type DatabaseAway, orDieAway } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
 import { ProviderId } from "@loft/domain/Template";
@@ -454,19 +453,23 @@ export const routeServers = Effect.fn("routeServers")(function* (
     required("microsandbox.calledBy", route.calledBy(invitation)),
   );
 
-  const newKey = Effect.fn("Servers.newKey")((providerId: ProviderId) =>
-    remote("microsandbox.newKey", route.newKey({ providerId }), "30 seconds").pipe(
+  const newKey = Effect.fnUntraced(function* (providerId: ProviderId) {
+    return yield* remote("microsandbox.newKey", route.newKey({ providerId }), "30 seconds").pipe(
       Effect.catchTag(runnerFailures, refusal),
-    ),
-  );
+    );
+  });
 
-  const limit: Servers["Service"]["limit"] = Effect.fn("Servers.limit")((providerId, said) =>
-    remote("microsandbox.limit", route.limit({ providerId, ...said })).pipe(Effect.catchTag(runnerFailures, refusal)),
-  );
+  const limit: Servers["Service"]["limit"] = Effect.fnUntraced(function* (providerId, said) {
+    return yield* remote("microsandbox.limit", route.limit({ providerId, ...said })).pipe(
+      Effect.catchTag(runnerFailures, refusal),
+    );
+  });
 
-  const remove = Effect.fn("Servers.remove")((providerId: ProviderId) =>
-    remote("microsandbox.remove", route.remove({ providerId })).pipe(Effect.catchTag(runnerFailures, refusal)),
-  );
+  const remove = Effect.fnUntraced(function* (providerId: ProviderId) {
+    return yield* remote("microsandbox.remove", route.remove({ providerId })).pipe(
+      Effect.catchTag(runnerFailures, refusal),
+    );
+  });
 
   const updating: Servers["Service"]["updating"] = Effect.fn("Servers.updating")((providerId) =>
     Effect.map(required("microsandbox.updating", route.updating({ providerId })), (available) =>

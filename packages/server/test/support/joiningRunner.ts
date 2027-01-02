@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Exercise a real shard move. */
 import { waitUntil } from "@loft/domain/testing/waiting";
 import * as EntityId from "effect/cluster/EntityId";
 import * as RunnerAddress from "effect/cluster/RunnerAddress";

@@ -1,6 +1,7 @@
 import { makeFitting, millisOf, rows, uuid, uuids } from "@loft/database/Store";
 import { inserted } from "@loft/database/statements";
 import { now, timeOf } from "@loft/database/time";
+import { together } from "@loft/database/together";
 import type { ProjectId } from "@loft/domain/Project";
 import { ThreadId } from "@loft/domain/Thread";
 import * as JsonText from "@loft/utils/JsonText";
@@ -71,16 +72,20 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
     )`),
   );
 
+  // Asked for each message, with what other plugins have.
   const watchedInStore = Effect.fn("LinkStore.watched")(
     (threads: ReadonlyArray<ThreadId> | undefined, scripts: ReadonlyArray<LinkId> = []) =>
-      sql`
+      together(
+        sql,
+        sql`
       SELECT id::text, thread_id::text AS "threadId", ${refOf} AS ref, passive,
         ${millisOf(sql, sql`coalesce(watched_at, created_at)`)} AS since
       FROM plugin_coding.links
       WHERE (watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT hidden
         AND ${threads === undefined ? sql`true` : sql`thread_id = ANY(${uuids(threads)}::text[]::uuid[])`}
       ORDER BY created_at, number
-    `.pipe(asWatched),
+    `,
+      ).pipe(asWatched),
   );
 
   const threads =

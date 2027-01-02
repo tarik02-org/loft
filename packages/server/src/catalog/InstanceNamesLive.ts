@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { InstanceNames } from "./InstanceNames.ts";
+import type { Forgetting } from "./InstanceNames.ts";
 
 const encodeThing = Schema.encodeSync(Schema.fromJsonString(Thing));
 /** As lines of policies speak of it. */
@@ -26,7 +27,20 @@ export const makeInstanceNames = Effect.fn("makeInstanceNames")(function* () {
     AND starts_with(${sql.literal(of)}->>'tool', ${`${kindOf(ref)}/`})
   )`;
 
-  const forget = Effect.fn("InstanceNames.forget")(function* (ref: InstanceRef) {
+  /** Lines for its tools that are for all in it, or for something there. */
+  const isInside = (of: string, ref: InstanceRef) => {
+    const [thingOf, within] = [sql.literal(of), `${nameOf(ref)}/`];
+    return sql`(
+      ${thingOf}->>'_tag' = 'Tool' AND starts_with(${thingOf}->>'tool', ${`${kindOf(ref)}/`})
+      AND (
+        ${thingOf}->>'group' = ${nameOf(ref)}
+        OR starts_with(${thingOf}->>'group', ${within})
+        OR starts_with(${thingOf}->>'target', ${within})
+      )
+    )`;
+  };
+
+  const forget = Effect.fn("InstanceNames.forget")(function* (ref: InstanceRef, { hasParts }: Forgetting = {}) {
     for (const place of PLACES) {
       yield* sql`
         UPDATE ${sql(place)} SET settings = settings #- ARRAY['equipment', ${ref}::text]
@@ -41,6 +55,9 @@ export const makeInstanceNames = Effect.fn("makeInstanceNames")(function* () {
     yield* sql`DELETE FROM thread_equipment WHERE ref = ${ref}`;
     yield* sql`DELETE FROM equipment_declined WHERE ref = ${ref}`;
     yield* sql`DELETE FROM said_by_hand WHERE thing @> ${thing(ref)}::text::jsonb OR ${isForOne("thing", ref)}`;
+    if (hasParts === true) {
+      yield* sql`DELETE FROM said_by_hand WHERE ${isInside("thing", ref)}`;
+    }
   });
 
   const forgetGroup = Effect.fn("InstanceNames.forgetGroup")(function* (key: string) {
