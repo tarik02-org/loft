@@ -38,8 +38,11 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
   const atomically = yield* makeAtomically();
 
   const pace = new Map<ProviderId, Pace>();
-  const queuePace = ({ id, keepsFree }: EnvironmentProvider): Pace =>
+  const paceOf = ({ id, keepsFree }: EnvironmentProvider): Pace =>
     keepsFree === undefined ? "free" : (pace.get(id) ?? "wait");
+  /** Those above the lower mark. Loft may still make more room there, or have given up, but a few can be woken at once. */
+  const roomy = new Set<ProviderId>();
+  const queuePace = (provider: EnvironmentProvider): Pace => (roomy.has(provider.id) ? "free" : paceOf(provider));
 
   /** Those that somebody may need soon. */
   const spared = Effect.gen(function* () {
@@ -94,6 +97,11 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
     const { id } = provider;
     const room = yield* roomOf(provider);
     const now = yield* Clock.currentTimeMillis;
+    if (room && Math.min(room.free, room.toWake) >= room.marks.below) {
+      roomy.add(id);
+    } else {
+      roomy.delete(id);
+    }
     if (!room || (!isOpen && room.free >= room.marks.below)) {
       pace.set(id, "free");
       if (isOpen) {
@@ -161,9 +169,10 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
   const look = Effect.fnUntraced(function* ({ all, alive }: Snapshot) {
     const present = all.filter(({ away }) => away === undefined);
     // One that was away may be full by now.
-    for (const id of pace.keys()) {
+    for (const id of [...pace.keys(), ...roomy]) {
       if (!present.some((provider) => provider.id === id)) {
         pace.delete(id);
+        roomy.delete(id);
       }
     }
     const open = new Set(
@@ -182,5 +191,5 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
     );
   });
 
-  return { look, queuePace, isTight: (provider: EnvironmentProvider) => queuePace(provider) !== "free" };
+  return { look, queuePace, isTight: (provider: EnvironmentProvider) => paceOf(provider) !== "free" };
 });
