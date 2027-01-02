@@ -536,11 +536,14 @@ export function makeConversations(names: ReadonlyArray<string>) {
               ],
       };
     },
-    "threads.events": ({ threadId, from }) => {
+    "threads.events": ({ threadId, from, after, mayBeginAnew }) => {
       if (isDeleted(of(threadId).thread)) {
         throw new Refused(new NotFound({ entity: "Thread", id: threadId }));
       }
-      return eventsOf(threadId, from);
+      const [turns, ...more] = eventsOf(threadId, from);
+      const isTooMuch =
+        mayBeginAnew === true && after !== null && turns?._tag === "Turns" && turns.after > after.position;
+      return isTooMuch ? [{ ...turns, isAnew: true as const }, ...more] : eventsOf(threadId, from);
     },
     "threads.turns": ({ threadId, before, from }) => pageOf(of(threadId), before, from),
     "threads.window": ({ threadId, ...where }) => windowOf(of(threadId), where),

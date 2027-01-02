@@ -167,6 +167,8 @@ export class History extends Context.Service<
     ) => Effect.Effect<Thread.Window>;
     /** All that a branch shows after a position. The turn that the position is in is there also with nothing new. */
     readonly turnsSince: (branchId: BranchId, after: number) => Effect.Effect<Thread.Page>;
+    /** Whether a branch shows no more after a position than a page takes, without reading all of it. */
+    readonly isWithin: (branchId: BranchId, after: number, size: PageSize) => Effect.Effect<boolean>;
     /** The last position that two branches of a thread both show. */
     readonly parting: (id: Thread.ThreadId, one: BranchId, other: BranchId) => Effect.Effect<number>;
     /** What the head of an item has only the beginning of. */

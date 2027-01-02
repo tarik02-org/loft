@@ -109,8 +109,12 @@ function useKeptPlace(thread: OpenThread): Kept<Anchor | undefined> {
     () => ({
       read: place.read,
       write: (anchor) => {
+        const { turns } = thread.view.getState();
+        const at = startOf(turns, anchor);
         place.write(anchor);
-        start.write(startOf(thread.view.getState().turns, anchor));
+        start.write(at);
+        // What is still being written has no position, and is behind all that do.
+        thread.stayAt(at ?? (anchor?._tag === "Row" ? turns.at(-1)?.items.at(-1)?.position : undefined));
       },
     }),
     [thread, place, start],
@@ -150,6 +154,8 @@ export function Timeline({ isStill, bar, outline, root, handle, hasMissed, ...ro
     }),
     [],
   );
+
+  useEffect(() => thread.onPlaceGone(() => scroll.current?.toEnd(true)), [thread]);
 
   /** Fills the rows that are near by now. They get their heights, which may bring others near. */
   const look = useCallback(() => {
