@@ -42,21 +42,21 @@ export const makeSecrets = Effect.fn("makeSecrets")(function* () {
     };
   }).pipe(Effect.orElseSucceed(() => ({ path, file: "missing" as const, writtenAt: null })));
 
-  const seal: Secrets["Service"]["seal"] = Effect.fn("Secrets.seal")((secret, place) =>
-    sealing.seal(key, new TextEncoder().encode(Redacted.value(secret)), place),
-  );
+  const seal: Secrets["Service"]["seal"] = Effect.fnUntraced(function* (secret, place) {
+    return yield* sealing.seal(key, new TextEncoder().encode(Redacted.value(secret)), place);
+  });
 
-  const open = Effect.fn("Secrets.open")((sealed: Uint8Array, place: string) =>
-    sealing.open(key, sealed, place).pipe(
+  const open = Effect.fnUntraced(function* (sealed: Uint8Array, place: string) {
+    return yield* sealing.open(key, sealed, place).pipe(
       Effect.map((bytes) => Redacted.make(new TextDecoder().decode(bytes))),
       // Why is not told, on purpose: it would help whoever tries to forge one.
       Effect.catchTag("CryptoError", () => new SealBroken()),
-    ),
-  );
+    );
+  });
 
-  const fingerprint = Effect.fn("Secrets.fingerprint")((bytes: Uint8Array) =>
-    Effect.orDie(Effect.map(mac.sign(marking, bytes), Hex.encode)),
-  );
+  const fingerprint = Effect.fnUntraced(function* (bytes: Uint8Array) {
+    return yield* Effect.orDie(Effect.map(mac.sign(marking, bytes), Hex.encode));
+  });
 
   return Secrets.of({ file: fileInSecrets, seal, open, fingerprint });
 });

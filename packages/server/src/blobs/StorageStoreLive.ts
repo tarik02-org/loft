@@ -165,8 +165,8 @@ export const makeStorageStore = Effect.fn("makeStorageStore")(function* () {
     ),
   );
 
-  const renew = Effect.fn("StorageStore.renew")(({ from, to, run }: MoveRun) =>
-    sql`
+  const renew = Effect.fnUntraced(function* ({ from, to, run }: MoveRun) {
+    return yield* sql`
       UPDATE storages SET held_until = ${databaseNow} + ${RUN_HELD}::interval
       WHERE id = ${uuid(from)} AND moves_to = ${uuid(to)} AND move_problem IS NULL
         AND move_run = ${uuid(run)} AND held_until > ${databaseNow}
@@ -174,8 +174,8 @@ export const makeStorageStore = Effect.fn("makeStorageStore")(function* () {
     `.pipe(
       asIds,
       Effect.map(({ length }) => length > 0),
-    ),
-  );
+    );
+  });
 
   const stir = Effect.fn("StorageStore.stir")(function* (id: StorageId) {
     yield* sql`UPDATE storages SET stirred_at = ${yield* now} WHERE id = ${uuid(id)}`;

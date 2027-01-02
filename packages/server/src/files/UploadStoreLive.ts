@@ -38,14 +38,14 @@ export const makeUploadStore = Effect.fn("makeUploadStore")(function* () {
     yield* sql`INSERT INTO uploads (id, name, size, file_id, used_at) VALUES (${id}, ${name}, ${size}, ${fileId}, ${yield* now})`;
   });
 
-  const advance: UploadStore["Service"]["advance"] = Effect.fn("UploadStore.advance")((id, { from, at, hash }) =>
-    Effect.flatMap(now, (time) =>
+  const advance: UploadStore["Service"]["advance"] = Effect.fnUntraced(function* (id, { from, at, hash }) {
+    return yield* Effect.flatMap(now, (time) =>
       sql`
         UPDATE uploads SET at = ${at}, hashes = hashes || ${hash}::bytea, rest = NULL, used_at = ${time}
         WHERE id = ${uuid(id)} AND at = ${from} RETURNING id::text
       `.pipe(asIds, isDone),
-    ),
-  );
+    );
+  });
 
   const hold: UploadStore["Service"]["hold"] = Effect.fn("UploadStore.hold")((id, { from, at, rest }) =>
     Effect.flatMap(now, (time) =>

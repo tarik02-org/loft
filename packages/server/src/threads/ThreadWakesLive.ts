@@ -8,11 +8,15 @@ import type { ThreadId } from "@loft/domain/Thread";
 const makeThreadWakes = () => {
   let agents: AgentsRun | undefined;
 
-  const wake = Effect.fn("ThreadWakes.wake")((id: ThreadId) => Effect.suspend(() => agents?.wake(id) ?? Effect.void));
-  const stop = Effect.fn("ThreadWakes.stop")((id: ThreadId) => Effect.suspend(() => agents?.stop(id) ?? Effect.void));
-  const stopAll = Effect.fn("ThreadWakes.stopAll")((id: ThreadId) =>
-    Effect.suspend(() => agents?.stopAll(id) ?? Effect.void),
-  );
+  const wake = Effect.fnUntraced(function* (id: ThreadId) {
+    return yield* Effect.suspend(() => agents?.wake(id) ?? Effect.void);
+  });
+  const stop = Effect.fnUntraced(function* (id: ThreadId) {
+    return yield* Effect.suspend(() => agents?.stop(id) ?? Effect.void);
+  });
+  const stopAll = Effect.fnUntraced(function* (id: ThreadId) {
+    return yield* Effect.suspend(() => agents?.stopAll(id) ?? Effect.void);
+  });
 
   const serve = Effect.fnUntraced(function* (who: AgentsRun) {
     return yield* Effect.sync(() => {

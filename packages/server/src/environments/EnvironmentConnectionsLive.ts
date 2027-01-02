@@ -328,20 +328,19 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
     Effect.forkScoped,
   );
 
-  const isOpen: EnvironmentConnections["Service"]["isOpen"] = Effect.fn("EnvironmentConnections.isOpen")(
-    (environment) =>
-      Effect.suspend(() => {
-        const session = sessions.get(environment.id);
-        const kept = connections.get(environment.id)?.find(isFor(environment));
-        return session === undefined || kept === undefined
-          ? Effect.succeed(false)
-          : // Asked within a session, a connection that is lost is not made again. Any answer will do.
-            Effect.tryPromise(() => kept.connection.request("lstat", { path: "/" }, { session })).pipe(
-              Effect.as(true),
-              Effect.catchTag("UnknownError", ({ cause }) => Effect.succeed(!isConnectionLost(cause))),
-            );
-      }),
-  );
+  const isOpen: EnvironmentConnections["Service"]["isOpen"] = Effect.fnUntraced(function* (environment) {
+    return yield* Effect.suspend(() => {
+      const session = sessions.get(environment.id);
+      const kept = connections.get(environment.id)?.find(isFor(environment));
+      return session === undefined || kept === undefined
+        ? Effect.succeed(false)
+        : // Asked within a session, a connection that is lost is not made again. Any answer will do.
+          Effect.tryPromise(() => kept.connection.request("lstat", { path: "/" }, { session })).pipe(
+            Effect.as(true),
+            Effect.catchTag("UnknownError", ({ cause }) => Effect.succeed(!isConnectionLost(cause))),
+          );
+    });
+  });
 
   const status: EnvironmentConnections["Service"]["status"] = Effect.fn("EnvironmentConnections.status")(
     function* (environment) {

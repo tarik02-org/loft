@@ -444,9 +444,13 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
   );
   const deny = Effect.fn("ComputerLinks.deny")((key: string) => required("computer.deny", client.deny({ key })));
 
-  const check: ComputerLinks["Service"]["check"] = Effect.fn("ComputerLinks.check")((environment, options) =>
-    ask(environment, "computer.check", client.check({ environment, evenIfPaused: options?.evenIfPaused === true })),
-  );
+  const check: ComputerLinks["Service"]["check"] = Effect.fnUntraced(function* (environment, options) {
+    return yield* ask(
+      environment,
+      "computer.check",
+      client.check({ environment, evenIfPaused: options?.evenIfPaused === true }),
+    );
+  });
 
   const say = Effect.fn("ComputerLinks.say")((id: EnvironmentId, word: "pause" | "resume" | "stop" | "newKey") =>
     required("computer.say", client.say({ id, word })),

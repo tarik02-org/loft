@@ -33,9 +33,8 @@ export const makeLeftCalls = Effect.fn("makeLeftCalls")(function* (options: Benc
       ),
   );
 
-  const endAllInCalls: LeftCalls["Service"]["endAll"] = Effect.fn("LeftCalls.endAll")((id, ending) =>
-    endAll(going.of(id), ending),
-  );
+  // Those that go on as this is called: what is taken over from another server until it runs goes on.
+  const endAllInCalls: LeftCalls["Service"]["endAll"] = (id, ending) => endAll(going.of(id), ending);
 
   const endOne: LeftCalls["Service"]["endOne"] = Effect.fnUntraced(function* (id, callId, ending) {
     const one = going.find(id, callId);
