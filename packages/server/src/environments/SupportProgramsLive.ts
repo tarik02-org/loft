@@ -66,17 +66,19 @@ export const makeSupportPrograms = Effect.fn("makeSupportPrograms")(function* ()
   const makeWhole = Effect.fnUntraced(
     function* (release: string, name: string, one: Program) {
       const { file, packed } = one;
+      // Windows starts nothing without its ending.
+      const program = path.basename(placeInBundle(name));
       const download = yield* makeDownload({
         folder: ready,
         version: versionOf(name, one),
-        file: name,
+        file: program,
         what: file,
         address: addressOf(release, file),
         byHand: path.join(folder, file),
         integrity: bySha256(packed),
         unpack: (archive, into) =>
           gunzipped(fs.stream(archive), () => new SetupFailed({ detail: `${file} can't be unpacked.` })).pipe(
-            Stream.run(fs.sink(path.join(into, name), { mode: 0o755 })),
+            Stream.run(fs.sink(path.join(into, program), { mode: 0o755 })),
           ),
       });
       const whole = download.ready.pipe(
@@ -119,12 +121,17 @@ export const makeSupportPrograms = Effect.fn("makeSupportPrograms")(function* ()
     Effect.ignore({ log: "Warn", message: "Programs that this version doesn't use were not deleted" }),
   );
   const came = new Map<string, Effect.Success<ReturnType<typeof downloadOf>>>();
+  /** What was asked for since this version is here, and so has to be there for the next one too. */
+  const inUse = new Set<string>();
   if (own !== undefined) {
     for (const [name, one] of all) {
       const download = yield* downloadOf(own.release, name, one);
       came.set(name, download);
       // What is there already is not to be tidied away while this server runs.
-      yield* download.there;
+      if (Option.isSome(yield* download.there)) {
+        // Whoever needs it may not have connected again yet.
+        inUse.add(name);
+      }
     }
   }
 
@@ -155,8 +162,6 @@ export const makeSupportPrograms = Effect.fn("makeSupportPrograms")(function* ()
     return hash;
   });
 
-  /** What was asked for since this server started, and so has to be there for the next version too. */
-  const inUse = new Set<string>();
   const here = NEEDED_HERE.get(`${process.platform}-${process.arch}`) ?? [];
   const isHere = yield* Effect.orDie(allowsLocal);
 

@@ -432,7 +432,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
 
   it.effect("doesn't start a version before its programs for other systems are here", () =>
     Effect.gen(function* () {
-      const { updates, started, release, there, support } = yield* machine;
+      const { updates, started, release, there, support, files } = yield* machine;
       yield* release("0.1.0-nightly.20261226.1234567", 11);
       yield* support.fail("GitHub can't be reached.");
       expect(yield* Effect.flip(updates.update)).toMatchObject({
@@ -444,12 +444,17 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         problem: "Downloading failed. GitHub can't be reached.",
       });
 
+      // One that never ran doesn't stay beside the next.
+      yield* release("0.1.0-nightly.20261226.2345678", 12);
+      yield* Effect.flip(updates.update);
+      expect(yield* files).toEqual(["0.1.0-nightly.20261226.2345678"]);
+
       // The bundle itself is here by now.
-      there.delete(`${download}/loft-update-0.1.0-nightly.20261226.1234567.zip`);
+      there.delete(`${download}/loft-update-0.1.0-nightly.20261226.2345678.zip`);
       yield* support.mend;
       yield* updates.update;
-      expect(support.prepared).toEqual([expect.stringMatching(/versions\/0\.1\.0-nightly\.20261226\.1234567$/)]);
-      expect(started).toEqual(["0.1.0-nightly.20261226.1234567"]);
+      expect(support.prepared).toEqual([expect.stringMatching(/versions\/0\.1\.0-nightly\.20261226\.2345678$/)]);
+      expect(started).toEqual(["0.1.0-nightly.20261226.2345678"]);
     }).pipe(Effect.scoped),
   );
 

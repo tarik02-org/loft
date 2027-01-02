@@ -58,8 +58,6 @@ export const makeBroughtProgram = Effect.fn("makeBroughtProgram")(function* () {
           Effect.catchTag("FileFailed", () => Effect.succeed(false)),
         );
       if (yield* isThere) {
-        // For the next sandbox, and the next version of Loft.
-        yield* own.ahead("loft", { system: os, arch });
         return path;
       }
       yield* begins;

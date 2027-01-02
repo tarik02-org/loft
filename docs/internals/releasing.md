@@ -105,7 +105,7 @@ Loft puts programs on other machines: Loft Link, Loft Microsandbox and Pi's daem
 
 - **`link/support.json`** in the bundle has the release, and the hash of each file. As the signature of `bundle.json` and `SHA256SUMS` cover the bundle, they cover these hashes too. Nothing is unpacked before its hash was compared.
 - **`SupportPrograms`** gets them with `makeDownload`, as plugins get theirs, and keeps them in `support/ready` of the data folder by their hashes. So a program that hasn't changed isn't downloaded again with the next version.
-- **When:** as soon as a computer or sandbox server connects, or else with the first use. Before an update starts the next version, `prepare` gets for that one all that was used since this one started. If that fails, the update doesn't go on.
+- **When:** as soon as a computer or sandbox server connects, or else with the first use. Before an update starts the next version, `prepare` gets for that one all that this version has downloaded or used. If that fails, the update doesn't go on.
 - **Cleaned up** a day after the last server that has them in its `support.json`, so the version before finds its own if it comes back.
 - **Without `LOFT_RELEASE`**, as `pnpm bundle` runs on your computer, nothing is taken out and nothing is downloaded. Only `server.yml` sets it.
 

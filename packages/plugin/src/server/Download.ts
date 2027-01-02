@@ -89,7 +89,8 @@ export const tidyUnused = Effect.fn("Download.tidyUnused")(function* (folder: st
 export const getWhole = Effect.fn("Download.get")(
   function* (
     { folder: versions, version, file, what, integrity, unpack, byHand }: Omit<DownloadOptions, "address">,
-    { request, name }: { readonly request: HttpClientRequest.HttpClientRequest; readonly name: string },
+    /** Only asked if nobody has put it there by hand. */
+    from: Effect.Effect<{ readonly request: HttpClientRequest.HttpClientRequest; readonly name: string }, SetupFailed>,
     tell: (part: number) => Effect.Effect<void>,
   ) {
     const fs = yield* FileSystem.FileSystem;
@@ -111,6 +112,7 @@ export const getWhole = Effect.fn("Download.get")(
       );
 
     const fetched = Effect.gen(function* () {
+      const { request, name } = yield* from;
       const response = yield* http.execute(request).pipe(
         Effect.catchTag("HttpClientError", () => Effect.fail(failed(`${name} can't be reached.`))),
         Effect.flatMap(
@@ -190,8 +192,11 @@ export const makeDownload = Effect.fn("makeDownload")(function* ({ address, ...o
   });
 
   const get = Effect.fnUntraced(function* (tell: (part: number) => Effect.Effect<void>) {
-    const { url, name, sign = (request) => request } = yield* address;
-    yield* getWhole(options, { request: sign(HttpClientRequest.get(url)), name }, tell);
+    const from = Effect.map(address, ({ url, name, sign }) => {
+      const request = HttpClientRequest.get(url);
+      return { request: sign === undefined ? request : sign(request), name };
+    });
+    yield* getWhole(options, from, tell);
   }, Effect.provideContext(services));
 
   const there = Effect.flatMap(Effect.orDie(fs.exists(wanted)), (isThere) =>

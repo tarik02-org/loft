@@ -12,6 +12,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
+import { SetupFailed } from "@loft/plugin/server/Setup";
+
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { Support } from "../site/Support.ts";
 import { ReleaseAddress } from "./ReleaseAddress.ts";
@@ -34,7 +36,7 @@ const makePlace = Effect.gen(function* () {
   const root = yield* fs.makeTempDirectoryScoped();
   const there = new Map<string, Uint8Array>();
   const asked: Array<string> = [];
-  let address: Effect.Success<ReleaseAddress["Service"]["now"]>;
+  let address: ReleaseAddress["Service"]["now"] = Effect.undefined;
 
   const http = HttpClient.make((request, url) =>
     Effect.sync(() => {
@@ -74,7 +76,7 @@ const makePlace = Effect.gen(function* () {
         Effect.provide([
           Layer.succeed(HttpClient.HttpClient, http),
           Layer.succeed(DataDirectory, { path: `${root}/data` }),
-          Layer.succeed(ReleaseAddress, { now: Effect.sync(() => address) }),
+          Layer.succeed(ReleaseAddress, { now: Effect.suspend(() => address) }),
           ConfigProvider.layer(ConfigProvider.fromUnknown({ LOFT_LINK_DIR: `${bundle}/link` })),
         ]),
       ),
@@ -101,10 +103,21 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("programs for other sys
     }).pipe(Effect.scoped),
   );
 
+  it.effect("are called on Windows as it wants programs to be", () =>
+    Effect.gen(function* () {
+      const { bundle, start, there } = yield* makePlace;
+      // One that the package of Pi's daemon doesn't have.
+      const name = "pi-env-windows-tide";
+      there.set(`${GITHUB}/v1/${name}.gz`, yield* packed("for Windows"));
+      const { path } = yield* start(yield* bundle("v1", { [name]: "for Windows" }));
+      expect(yield* path(name)).toMatch(/\/pi-env\.exe$/);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("are not taken if they are others than the bundle says, and a person hears what to do", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const { bundle, data, start, there } = yield* makePlace;
+      const { at, bundle, data, start, there } = yield* makePlace;
       const { path } = yield* start(yield* bundle("v1", { [MAC]: "for a Mac" }));
       const { detail } = yield* Effect.flip(path(MAC));
       expect(detail).toBe(
@@ -119,6 +132,8 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("programs for other sys
       yield* fs.writeFile(`${data}/support/${MAC}.gz`, yield* packed("by somebody else"));
       expect((yield* Effect.flip(path(MAC))).detail).toMatch(/^GitHub answered 404/);
       yield* fs.writeFile(`${data}/support/${MAC}.gz`, yield* packed("for a Mac"));
+      // Nobody is asked then, so it doesn't matter that the mirror's credential can't be read.
+      at(Effect.fail(new SetupFailed({ detail: "The vault is locked." })));
       expect(yield* fs.readFileString(yield* path(MAC))).toBe("for a Mac");
     }).pipe(Effect.scoped),
   );
@@ -126,7 +141,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("programs for other sys
   it.effect("come from the address that a person has set for updates, which sees its credential", () =>
     Effect.gen(function* () {
       const { asked, at, bundle, start, there } = yield* makePlace;
-      at({ url: "https://files.example.com/loft/", sign: HttpClientRequest.bearerToken("a-token") });
+      at(Effect.succeed({ url: "https://files.example.com/loft/", sign: HttpClientRequest.bearerToken("a-token") }));
       there.set(`https://files.example.com/loft/${MAC}.gz`, yield* packed("for a Mac"));
       const { path } = yield* start(yield* bundle("v1", { [MAC]: "for a Mac" }));
       yield* path(MAC);
@@ -152,11 +167,17 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("programs for other sys
       expect(asked).toEqual([`${GITHUB}/v2/${MAC}.gz`, `${GITHUB}/v2/${MAC}.gz`]);
 
       there.clear();
+      // Also by a server that has just started, before anybody has connected.
+      const restarted = yield* start(yield* bundle("v1", { [MAC]: "one for a Mac", [WINDOWS]: "one for Windows" }));
+      const missing = yield* bundle("v4", { [MAC]: "four for a Mac", [WINDOWS]: "four for Windows" });
+      expect((yield* Effect.flip(restarted.prepare(missing))).detail).toMatch(/release v4/);
+      asked.length = 0;
+
       const after = yield* start(next);
       yield* after.path(MAC);
       // The same program in the next version is here already.
       yield* after.prepare(yield* bundle("v3", { [MAC]: "two for a Mac" }));
-      expect(asked).toHaveLength(2);
+      expect(asked).toEqual([]);
     }).pipe(Effect.scoped),
   );
 

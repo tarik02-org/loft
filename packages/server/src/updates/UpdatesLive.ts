@@ -66,6 +66,8 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
   let newer: Found | undefined;
   let lookedAt: UpdateSource | undefined;
   let checkedAt: number | null = null;
+  /** One that is here whole, and waits for its programs for other systems. */
+  let unprepared: string | undefined;
   /** Until the launcher has it. */
   let getting: UpdateStep | undefined;
   let problem: string | null = null;
@@ -95,7 +97,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
             ),
           ),
       },
-      { request: found.request, name: "The release" },
+      Effect.succeed({ request: found.request, name: "The release" }),
       (part) =>
         Effect.sync(() => {
           getting = part < 1 ? { step: "Downloading", part } : { step: "Checking", part: null };
@@ -110,10 +112,17 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
     }
     getting = { step: "Downloading", part: null };
     yield* Effect.logInfo("Loft gets a newer version of itself", { version: found.version });
+    if (unprepared !== undefined && unprepared !== found.version) {
+      // The launcher only tidies after a version that has run.
+      yield* fs.remove(path.join(folder, unprepared), { recursive: true, force: true });
+      unprepared = undefined;
+    }
     yield* get(found);
     // Or computers that work with this version would wait for a download once the next one runs.
     getting = { step: "Downloading", part: null };
+    unprepared = found.version;
     yield* support.prepare(path.join(folder, found.version));
+    unprepared = undefined;
     problem = null;
     yield* start(found.version);
   }).pipe(
