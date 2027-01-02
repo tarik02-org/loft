@@ -1,0 +1,57 @@
+# Temporary: what is in the packages of both. Goes before the pull request is ready.
+name: try-compare
+
+on:
+  push:
+    branches: [windows-package-on-windows]
+    paths: [.github/workflows/try-compare.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: 53280131756
+          github-token: ${{ github.token }}
+          path: got
+
+      - name: Compare them
+        run: |
+          ls -l got/*/*
+          for one in wine-1 wine-2 win2025-1 win2025-2; do
+            7z x -y -o"out/$one/setup" got/try-$one/*.exe > /dev/null
+            7z x -y -o"out/$one/app" "$(find "out/$one/setup" -name 'app-64.7z')" > /dev/null
+            (cd "out/$one" && find . -type f ! -name app-64.7z -printf '%P\n' | sort > ../$one.names && find . -type f ! -name app-64.7z -print0 | sort -z | xargs -0 sha256sum > ../$one.sums)
+            wc -l out/$one.names
+          done
+          echo "== names, wine and windows"; diff out/wine-1.names out/win2025-1.names && echo same
+          echo "== contents, wine and wine"; diff out/wine-1.sums out/wine-2.sums && echo same
+          echo "== contents, windows and windows"; diff out/win2025-1.sums out/win2025-2.sums && echo same
+          echo "== contents, wine and windows"; diff out/wine-1.sums out/win2025-1.sums && echo same
+          cat > pe.py <<'P'
+          import struct, sys, glob
+          for f in sys.argv[1:]:
+              b = open(f, "rb").read(4096)
+              pe = struct.unpack_from("<I", b, 60)[0]
+              magic = struct.unpack_from("<H", b, pe + 24)[0]
+              at = pe + 24 + (112 if magic == 0x20B else 96) + 4 * 8
+              print(f, "machine", hex(struct.unpack_from("<H", b, pe + 4)[0]), "signature bytes", struct.unpack_from("<II", b, at)[1])
+          P
+          for one in wine-1 win2025-1; do
+            python3 pe.py got/try-$one/*.exe "out/$one/app/Loft.exe"
+            7z l "got/try-$one"/*.exe | sed -n '/^Path/,/^---/p' | head -40
+            exiftool "out/$one/app/Loft.exe" 2>/dev/null | grep -E 'Version|Name|Copyright|Description' || strings -el "out/$one/app/Loft.exe" | grep -A1 -E '^(FileVersion|ProductVersion|ProductName|CompanyName|FileDescription|LegalCopyright|InternalName|OriginalFilename)$'
+          done || true
+
+      - name: Show the app
+        run: |
+          convert got/shot-2/app.png -resize 900x -quality 45 app.jpg
+          ls -l app.jpg
+          base64 -w 2000 app.jpg | sed 's/^/PIC:/'
