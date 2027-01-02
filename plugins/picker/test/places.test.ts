@@ -72,7 +72,7 @@ layer(NodeServices.layer)("where components are in the code", (it) => {
   it.effect("is found from a built page, by the names that they have there", () =>
     Effect.gen(function* () {
       const { Pier, Buoy, crane } = yield* openHarbour;
-      const { placeOf } = yield* makePlaces;
+      const { placeOf } = yield* makePlaces();
       expect(yield* placeOf(Pier)).toEqual({ name: "Pier", file: "packages/harbour/src/pier.js", line: 3 });
       expect(yield* placeOf(Buoy)).toEqual({ name: "Buoy", file: "packages/harbour/src/pier.js", line: 6 });
       // Of a library, and of nothing that the page has loaded.
@@ -89,7 +89,7 @@ layer(NodeServices.layer)("where components are in the code", (it) => {
         performance.mark("https://loft.example/assets/gone.js"),
         ...(there === undefined ? [] : [there]),
       ]);
-      const { placeOf } = yield* makePlaces;
+      const { placeOf } = yield* makePlaces();
       expect(yield* placeOf(Pier)).toMatchObject({ name: "Pier", line: 3 });
     }),
   );

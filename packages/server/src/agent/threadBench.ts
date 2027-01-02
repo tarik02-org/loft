@@ -83,7 +83,7 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
   const threads = yield* Threads;
   const events = yield* ThreadEvents;
   const going = yield* GoingCalls;
-  const images = yield* makeImages;
+  const images = yield* makeImages();
   const { isOn: isDeveloperMode } = yield* DeveloperMode;
 
   /**
@@ -152,7 +152,7 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
     });
     const waiting = outlasting(knowing(yield* makeWaitForThreads({ id, projectId })));
     /** Calls print, and scripts tell of theirs, more often than anybody can read. */
-    const { changed, tellBy } = yield* makeNowAndThen;
+    const { changed, tellBy } = yield* makeNowAndThen();
     const scripts: Scripts = yield* makeScripts({
       threadId: id,
       // What it asks a person is for the agent to think about, and may take longer than a script should. Nor is it the

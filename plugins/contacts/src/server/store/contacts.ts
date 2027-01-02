@@ -23,7 +23,7 @@ export type ContactRow = typeof ContactRow.Type;
 const asContacts = rows(ContactRow);
 
 /** Who there is, by the person's word, and who is a part of whom. */
-export const makeContactRows = Effect.gen(function* () {
+export const makeContactRows = Effect.fn("makeContactRows")(function* () {
   const sql = yield* SqlClient.SqlClient;
 
   const contacts = (condition: Statement.Fragment, locking: Statement.Fragment = sql``) =>

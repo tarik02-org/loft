@@ -15,11 +15,17 @@ import type { SearchPlace } from "../ContactRpcs.ts";
 import { TOPICS } from "../topics.ts";
 
 /** Asks the server's half. */
-export const makeContacts = Effect.map(clientOf(ContactRpcs, SENT_AGAIN), (client) => ({ client }));
+export const makeContacts = Effect.fn("makeContacts")(function* () {
+  const client = yield* clientOf(ContactRpcs, SENT_AGAIN);
+
+  return { client };
+});
 
 /** What the plugin knows here, for whatever draws it. */
-export class Client extends Context.Service<Client, Effect.Success<typeof makeContacts>>()("contacts/Client") {}
-export const { within, useShared } = makePluginContext<Effect.Success<typeof makeContacts>>();
+export class Client extends Context.Service<Client, Effect.Success<ReturnType<typeof makeContacts>>>()(
+  "contacts/Client",
+) {}
+export const { within, useShared } = makePluginContext<Effect.Success<ReturnType<typeof makeContacts>>>();
 const useClient = () => useShared().client;
 
 /** The server tells when these are to be read again. */

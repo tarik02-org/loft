@@ -6,7 +6,7 @@ import { makeStopCounts } from "./stopCounts.ts";
 
 it.effect("keeps stops only until the last run or compaction that could see them ends", () =>
   Effect.gen(function* () {
-    const counts = yield* makeStopCounts;
+    const counts = yield* makeStopCounts();
     const id = ThreadId.make("one");
 
     yield* Effect.scoped(

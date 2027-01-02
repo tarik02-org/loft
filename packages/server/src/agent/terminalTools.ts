@@ -84,8 +84,8 @@ export const makeTerminalTools = Effect.fn("makeTerminalTools")(function* (threa
   const catalog = yield* Catalog;
   const access = yield* Access;
   const { named } = yield* Places;
-  const typings = yield* makeWorkspaceCommands;
-  const { see, type } = makeDriving(yield* makeScreens);
+  const typings = yield* makeWorkspaceCommands();
+  const { see, type } = makeDriving(yield* makeScreens());
 
   /** Those that run, and which of them may be meant. */
   const running = Effect.fnUntraced(function* (terminal: string | undefined) {

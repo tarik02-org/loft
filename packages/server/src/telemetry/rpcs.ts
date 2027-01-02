@@ -9,7 +9,7 @@ import { Telemetry } from "./Telemetry.ts";
 export const diagnosticsRpcs = DiagnosticsRpcs.middleware(SignedIn).toLayer(
   Effect.gen(function* () {
     const { diagnostics, take } = yield* Telemetry;
-    const named = yield* makeAppTraces;
+    const named = yield* makeAppTraces();
     return DiagnosticsRpcs.of({
       "diagnostics.watch": () => diagnostics,
       "diagnostics.report": Effect.fnUntraced(function* (report) {

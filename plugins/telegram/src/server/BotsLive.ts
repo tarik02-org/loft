@@ -13,8 +13,9 @@ import { Bots } from "./Bots.ts";
 import { BotStore } from "./BotStore.ts";
 import type { StoredBot } from "./BotStore.ts";
 import { telegramWith, webhookOf, whoIsBot } from "./telegram.ts";
-import type { TelegramAddress } from "./telegram.ts";
+import type { TelegramAddress, BotAccount } from "./telegram.ts";
 import { sentElsewhere, troubleOf } from "./trouble.ts";
+import type { Trouble } from "./trouble.ts";
 
 const problem = (detail: string) => new TelegramProblem({ detail });
 
@@ -76,20 +77,21 @@ export const makeBots = Effect.fn("makeBots")(function* () {
       : shownOf(saved);
   }, Effect.provideContext(services));
 
-  return Bots.of({
-    list,
-    changes,
-    shown: Effect.map(list, (all) => all.map(shownOf)),
-    save,
-    remove: Effect.fn("Bots.remove")(function* (id: BotId) {
-      const gone = (yield* list).find((one) => one.id === id);
-      yield* stirring(store.remove(id));
-      yield* gone === undefined ? Effect.void : turnedOff.forget(connectionOf(gone));
-    }),
-    heard: (id) => stirring(store.heard(id)),
-    notHeard: (id, why) => stirring(store.notHeard(id, why)),
-    isNow: (id, account) => stirring(store.setAccount(id, account)),
+  const shown = Effect.map(list, (all) => all.map(shownOf));
+
+  const remove = Effect.fn("Bots.remove")(function* (id: BotId) {
+    const gone = (yield* list).find((one) => one.id === id);
+    yield* stirring(store.remove(id));
+    yield* gone === undefined ? Effect.void : turnedOff.forget(connectionOf(gone));
   });
+
+  const heard = Effect.fn("Bots.heard")((id: BotId) => stirring(store.heard(id)));
+
+  const notHeard = Effect.fn("Bots.notHeard")((id: BotId, why: Trouble) => stirring(store.notHeard(id, why)));
+
+  const isNow = Effect.fn("Bots.isNow")((id: BotId, account: BotAccount) => stirring(store.setAccount(id, account)));
+
+  return Bots.of({ list, changes, shown, save, remove, heard, notHeard, isNow });
 });
 
 export const BotsLive = Layer.effect(Bots, makeBots());

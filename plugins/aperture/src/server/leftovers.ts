@@ -17,7 +17,7 @@ const UNMADE = Duration.minutes(3);
 export const TAG = "loft";
 
 /** Lets go of browsers with their sessions, also of those that nobody asked to be deleted, for as long as the scope is there. */
-export const makeLeftovers = Effect.gen(function* () {
+export const makeLeftovers = Effect.fn("makeLeftovers")(function* () {
   const store = yield* BrowserStore;
   const servers = yield* Servers;
 

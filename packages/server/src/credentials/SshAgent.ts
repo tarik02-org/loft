@@ -240,8 +240,9 @@ export const serveAgent = Effect.fn("serveAgent")(function* (path: string, offer
 }, Effect.provide(NodeCrypto.layerSignature));
 
 /** A folder for such a socket, until the scope closes. */
-export const makeAgentFolder = (fs: FileSystem.FileSystem) =>
-  Effect.orDie(fs.makeTempDirectoryScoped({ prefix: "loft-" }));
+export const makeAgentFolder = Effect.fn("makeAgentFolder")((fs: FileSystem.FileSystem) =>
+  Effect.orDie(fs.makeTempDirectoryScoped({ prefix: "loft-" })),
+);
 
 /** What `ssh` needs to sign in with a key: where the agent listens, and the public key beside it, which says which one. */
 export const agentIn = (folder: string) => {

@@ -28,9 +28,9 @@ const served = (tool: Tool.Tool): McpServedTool => ({
  * have. It gets only those that a level of its access goes as far as somewhere.
  */
 export const makeOutsideTools = Effect.fn("makeOutsideTools")(function* () {
-  const readingTools = yield* makeReadingTools;
-  const waitTool = yield* makeWaitTool;
-  const actingTools = yield* makeActingTools;
+  const readingTools = yield* makeReadingTools();
+  const waitTool = yield* makeWaitTool();
+  const actingTools = yield* makeActingTools();
   const { mayAct } = yield* Outside;
 
   return Effect.fnUntraced(function* (who: Outsider): Effect.fn.Return<ReadonlyArray<McpServedTool>> {

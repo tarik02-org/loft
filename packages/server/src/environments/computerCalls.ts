@@ -65,7 +65,7 @@ export const makeComputerCalls = Effect.fn("makeComputerCalls")(function* (
   tell: Effect.Effect<void>,
 ) {
   const store = yield* ComputerStore;
-  const daemonOf = yield* makeDaemonOf;
+  const daemonOf = yield* makeDaemonOf();
   const files = yield* ProgramFiles;
   const stopping = yield* Stopping;
   const ownTls = yield* OwnTls;

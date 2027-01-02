@@ -32,7 +32,7 @@ export const makeLoader = Effect.fn("makeLoader")(function* (modules: string) {
   const services = yield* Effect.context<FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner>();
   let made: string | undefined;
   /** At the first plugin: a disk that is full keeps nobody else from starting. */
-  const makeFolder = Effect.gen(function* () {
+  const makeFolder = Effect.fn("makeFolder")(function* () {
     const folder = yield* Scope.provide(fs.makeTempDirectoryScoped({ prefix: "loft-plugins-" }), scope);
     yield* linkFolder(modules, path.join(folder, "node_modules")).pipe(Effect.provideContext(services));
     made = folder;
@@ -44,7 +44,7 @@ export const makeLoader = Effect.fn("makeLoader")(function* (modules: string) {
    * nothing of the build.
    */
   return Effect.fn("loadBuild")(function* (build: string, server: Uint8Array) {
-    const at = path.join(made ?? (yield* makeFolder), build);
+    const at = path.join(made ?? (yield* makeFolder()), build);
     yield* fs.makeDirectory(at, { recursive: true });
     const file = path.join(at, FILES.server);
     yield* fs.writeFile(file, server);

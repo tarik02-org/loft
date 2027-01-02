@@ -64,30 +64,32 @@ export const makeLocalSandbox = Effect.fn("makeLocalSandbox")(function* () {
     return { _tag: "Ready" as const, program };
   });
 
-  return LocalSandbox.of({
-    isLocalMode,
-    command: Effect.fn("LocalSandbox.command")(function* (environment, { readOnly, folders, cwd }) {
-      const computer = yield* connections.status(environment);
-      const status = yield* checkProgram(environment, computer);
-      if (status._tag === "Unavailable") {
-        return status;
-      }
-      const { home, os } = computer;
-      const expand = (folder: string) => PosixPath.expandHome(folder, home);
-      const tmp = readOnly ? undefined : yield* ensureTmp;
-      const argv = localSandboxArgs({
-        program: status.program,
-        os,
-        readOnly,
-        write: folders.map(expand),
-        read: os === "windows" ? [] : [home],
-        deny: [dataDir, ...(serviceDir === undefined ? [] : [serviceDir])],
-        cwd: cwd === undefined ? undefined : expand(cwd),
-        tmp,
-      });
-      return { _tag: "Ready", argv };
-    }),
+  const command: LocalSandbox["Service"]["command"] = Effect.fn("LocalSandbox.command")(function* (
+    environment,
+    { readOnly, folders, cwd },
+  ) {
+    const computer = yield* connections.status(environment);
+    const status = yield* checkProgram(environment, computer);
+    if (status._tag === "Unavailable") {
+      return status;
+    }
+    const { home, os } = computer;
+    const expand = (folder: string) => PosixPath.expandHome(folder, home);
+    const tmp = readOnly ? undefined : yield* ensureTmp;
+    const argv = localSandboxArgs({
+      program: status.program,
+      os,
+      readOnly,
+      write: folders.map(expand),
+      read: os === "windows" ? [] : [home],
+      deny: [dataDir, ...(serviceDir === undefined ? [] : [serviceDir])],
+      cwd: cwd === undefined ? undefined : expand(cwd),
+      tmp,
+    });
+    return { _tag: "Ready", argv };
   });
+
+  return LocalSandbox.of({ isLocalMode, command });
 });
 
 export const LocalSandboxLive = Layer.effect(LocalSandbox, makeLocalSandbox());

@@ -28,11 +28,11 @@ export interface CameTo extends Pick<Thread.OutcomeItem, "state" | "text">, Tool
  * All that is written down of calls that an agent goes on without, each with what it is told of that. Only who still runs
  * the thread writes any of it: whoever has it now runs the calls too, and tells of them.
  */
-export const makeLeftCallWrites = Effect.gen(function* () {
+export const makeLeftCallWrites = Effect.fn("makeLeftCallWrites")(function* () {
   const store = yield* LeftCallStore;
   const history = yield* History;
   const threads = yield* Threads;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   return ({ threadId, guard, completed }: Pick<BenchOptions, "threadId" | "guard" | "completed">) => {
     const guarded = <A, E, R>(write: Effect.Effect<A, E, R>) =>
@@ -144,4 +144,4 @@ export const makeLeftCallWrites = Effect.gen(function* () {
     };
   };
 });
-export type LeftCallWrites = ReturnType<Effect.Success<typeof makeLeftCallWrites>>;
+export type LeftCallWrites = ReturnType<Effect.Success<ReturnType<typeof makeLeftCallWrites>>>;

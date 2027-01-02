@@ -38,9 +38,9 @@ const asWords = rows(Schema.Struct({ messageId: Schema.String, words: Schema.Str
 const encodeAway = Schema.encodeEffect(Schema.fromJsonString(TurnedAway));
 
 /** What Loft has written to the owner itself, and of whom. */
-export const makeLines = Effect.gen(function* () {
+export const makeLines = Effect.fn("makeLines")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("lines", Told);
+  const fitting = (yield* makeFitting())("lines", Told);
   const away = sql`
     l.id::text, l.connection_id AS "connectionId", ${millisOf(sql, "l.made_at")} AS at, l.turned_away->'who' AS who, l.turned_away->>'place' AS place,
     l.turned_away->>'called' AS called, l.turned_away->>'text' AS text

@@ -22,7 +22,7 @@ export const makeStopThread = Effect.fn("makeStopThread")(function* (
   { id: threadId, projectId }: Pick<Thread.Thread, "id" | "projectId">,
   { stopFor }: Pick<Subagents["Service"], "stopFor">,
 ) {
-  const sending = yield* makeSendingWork;
+  const sending = yield* makeSendingWork();
   const beginOnce = yield* makeBeginOnce(threadId);
   const going = yield* GoingCalls;
   const projects = yield* Projects;

@@ -42,7 +42,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const started = yield* startWith(here, "hello", { projectId: child.id });
       expect(started.profile?.id).toBe(local.id);
       yield* startWith(model, "hello", elsewhere);
-      const usual = yield* makeUsualModel;
+      const usual = yield* makeUsualModel();
       expect((yield* usual(other.id)).model).toEqual(model);
 
       yield* profile({ name: "local", model, ...elsewhere });

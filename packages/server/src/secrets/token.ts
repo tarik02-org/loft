@@ -13,7 +13,7 @@ export const hashSecret = Effect.fnUntraced(function* (secret: string) {
 });
 
 /** Both for a service, which asks nobody else for what they need. */
-export const makeSecretMaking = Effect.gen(function* () {
+export const makeSecretMaking = Effect.fn("makeSecretMaking")(function* () {
   const services = yield* Effect.context<Digest.Digest | SecureRandom.SecureRandom>();
   return {
     fresh: Effect.provideContext(newSecret, services),

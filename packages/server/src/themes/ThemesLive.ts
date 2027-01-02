@@ -2,7 +2,7 @@ import { rows, uuid } from "@loft/database/Store";
 import { now } from "@loft/database/time";
 import { atomically, query } from "@loft/database/statements";
 import { Appearance, BuiltInId, Look, USUAL } from "@loft/domain/Theme";
-import type { Chosen, OwnThemeId, Theme, ThemeId } from "@loft/domain/Theme";
+import type { Chosen, OwnThemeId, Theme, ThemeId, AppearanceChange } from "@loft/domain/Theme";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -61,23 +61,22 @@ export const makeThemes = Effect.fn("makeThemes")(function* () {
     `);
   });
 
-  return Themes.of({
-    appearance,
-    change: Effect.fn("Themes.change")(
-      function* (change) {
-        // Counted first: another change waits for this one, and its answer has both.
-        yield* query(sql`UPDATE appearance SET revision = revision + 1`);
-        yield* Effect.forEach(change.save, save, { discard: true });
-        if (change.chosen !== undefined) {
-          yield* choose(change.chosen);
-        }
-        yield* Effect.forEach(change.remove, remove, { discard: true });
-        return yield* appearance;
-      },
-      atomically,
-      provideSql,
-    ),
-  });
+  const changeInThemes = Effect.fn("Themes.change")(
+    function* (change: AppearanceChange) {
+      // Counted first: another change waits for this one, and its answer has both.
+      yield* query(sql`UPDATE appearance SET revision = revision + 1`);
+      yield* Effect.forEach(change.save, save, { discard: true });
+      if (change.chosen !== undefined) {
+        yield* choose(change.chosen);
+      }
+      yield* Effect.forEach(change.remove, remove, { discard: true });
+      return yield* appearance;
+    },
+    atomically,
+    provideSql,
+  );
+
+  return Themes.of({ appearance, change: changeInThemes });
 });
 
 export const ThemesLive = Layer.effect(Themes, makeThemes());

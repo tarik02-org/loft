@@ -35,42 +35,63 @@ const makeStopping = () => {
   const free = Latch.makeUnsafe(true);
   const begun = Latch.makeUnsafe(false);
   const away = Latch.makeUnsafe(false);
+
+  const isStopping = () => begun.isOpen();
+
+  const begin = Effect.suspend(() => {
+    isReplaced = false;
+    return Effect.asVoid(begun.open);
+  });
+
+  const giveOver = Effect.suspend(() => {
+    isReplaced = true;
+    return Effect.asVoid(begun.open);
+  });
+
+  const isReplacedInStopping = () => isReplaced;
+
+  const begunInStopping = begun.await;
+
+  const lead = Effect.fn("Stopping.lead")((isAway: boolean) => Effect.asVoid(isAway ? away.open : away.close));
+
+  const leadsAway = () => away.isOpen();
+
+  const ledAway = away.await;
+
+  const hold = Effect.suspend(() => {
+    if (isTooLate) {
+      return Effect.never;
+    }
+    const own = Symbol("hold");
+    holds.add(own);
+    free.closeUnsafe();
+    return Effect.succeed(() => {
+      holds.delete(own);
+      if (holds.size === 0) {
+        free.openUnsafe();
+      }
+    });
+  });
+
+  const freeInStopping = Effect.gen(function* () {
+    // Another one may begin between the last end and this fiber's turn.
+    while (holds.size > 0) {
+      yield* free.await;
+    }
+    isTooLate = true;
+  });
+
   return Stopping.of({
-    isStopping: () => begun.isOpen(),
-    begin: Effect.suspend(() => {
-      isReplaced = false;
-      return Effect.asVoid(begun.open);
-    }),
-    giveOver: Effect.suspend(() => {
-      isReplaced = true;
-      return Effect.asVoid(begun.open);
-    }),
-    isReplaced: () => isReplaced,
-    begun: begun.await,
-    lead: (isAway) => Effect.asVoid(isAway ? away.open : away.close),
-    leadsAway: () => away.isOpen(),
-    ledAway: away.await,
-    hold: Effect.suspend(() => {
-      if (isTooLate) {
-        return Effect.never;
-      }
-      const own = Symbol("hold");
-      holds.add(own);
-      free.closeUnsafe();
-      return Effect.succeed(() => {
-        holds.delete(own);
-        if (holds.size === 0) {
-          free.openUnsafe();
-        }
-      });
-    }),
-    free: Effect.gen(function* () {
-      // Another one may begin between the last end and this fiber's turn.
-      while (holds.size > 0) {
-        yield* free.await;
-      }
-      isTooLate = true;
-    }),
+    isStopping,
+    begin,
+    giveOver,
+    isReplaced: isReplacedInStopping,
+    begun: begunInStopping,
+    lead,
+    leadsAway,
+    ledAway,
+    hold,
+    free: freeInStopping,
   });
 };
 

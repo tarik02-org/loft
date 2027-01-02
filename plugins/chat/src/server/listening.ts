@@ -58,7 +58,7 @@ export const makeListening = Effect.fn("makeListening")(function* ({
 }: Hearing) {
   const { add, all, changes: added } = yield* makeAdded<ChatConnection>();
   const turnedOff = yield* TurnedOff;
-  const isOff = yield* makeIsOff;
+  const isOff = yield* makeIsOff();
   const thoseOn = (there: ReadonlyArray<Added<ChatConnection>>) =>
     Effect.filter(there, ({ thing }) => Effect.map(isOff(thing.id), (off) => !off));
   const changes = Stream.zipLatestWith(added, turnedOff.changes, (there) => there).pipe(Stream.mapEffect(thoseOn));
@@ -69,13 +69,25 @@ export const makeListening = Effect.fn("makeListening")(function* ({
     const incoming = yield* Layer.build(
       ChatHandler.layer((event) => Effect.provideContext(heard(connection, event), outgoing)),
     );
-    const pressing = ChatInteraction.Handler.of({
-      // Nothing here opens a form, so a press needs no other answer.
-      click: (event) => Effect.as(Effect.provideContext(pressed(connection, event), outgoing), ChatInteraction.ack),
-      submit: () => Effect.succeed(ChatInteraction.close),
-      command: () => Effect.succeed(ChatInteraction.ack),
-      refused: (_event, error) => Effect.logWarning("A service refused the answer to a press", { error }),
+
+    // Nothing here opens a form, so a press needs no other answer.
+    const click: ChatInteraction.Handler["Service"]["click"] = Effect.fn("Handler.click")((event) =>
+      Effect.as(Effect.provideContext(pressed(connection, event), outgoing), ChatInteraction.ack),
+    );
+
+    const submit = Effect.fnUntraced(function* () {
+      return yield* Effect.succeed(ChatInteraction.close);
     });
+
+    const command = Effect.fnUntraced(function* () {
+      return yield* Effect.succeed(ChatInteraction.ack);
+    });
+
+    const refused: ChatInteraction.Handler["Service"]["refused"] = Effect.fn("Handler.refused")((_event, error) =>
+      Effect.logWarning("A service refused the answer to a press", { error }),
+    );
+
+    const pressing = ChatInteraction.Handler.of({ click, submit, command, refused });
     yield* Effect.forkScoped(beside(connection));
     return yield* connection.listen.pipe(
       Effect.scoped,

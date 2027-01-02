@@ -73,7 +73,7 @@ const makeHere = Effect.fnUntraced(function* (hearing: Effect.Effect<void> = Eff
     open: (id) => Effect.succeed({ ...ByteSource.fromBytes(id === BROKEN.id ? BROKEN_BYTES : PIXEL), version: "1" }),
   });
   const requests = Context.get(access.context, Requests);
-  const images = yield* makeImages;
+  const images = yield* makeImages();
   const tool = yield* makeAskPerson({ id: threadId, projectId }, images).pipe(
     Effect.provideService(Requests, {
       ...requests,

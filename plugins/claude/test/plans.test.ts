@@ -62,7 +62,7 @@ const begun = Effect.gen(function* () {
     add: (source) => Effect.sync(() => void sources.push(source)),
     told: (provider, all) => Effect.sync(() => void told.push([provider, all])),
   });
-  const { plans, telling } = yield* makePlans;
+  const { plans, telling } = yield* makePlans();
   const others = Others.of({
     // SAFETY: nothing else is followed here.
     follow: (_tag, follower) => follower(limits as never),

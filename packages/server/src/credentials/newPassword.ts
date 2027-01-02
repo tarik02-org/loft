@@ -32,7 +32,7 @@ export const makePassword = Effect.fnUntraced(function* ({ length = USUAL_LENGTH
 }, Effect.provide(NodeCrypto.layerSecureRandom));
 
 /** 32 bytes by chance, in letters that mean nothing anywhere. */
-export const makeToken = Effect.gen(function* () {
+export const makeToken = Effect.fn("makeToken")(function* () {
   const random = yield* SecureRandom.SecureRandom;
   return Redacted.make(Base64Url.encode(yield* random.randomBytes(32)));
-}).pipe(Effect.provide(NodeCrypto.layerSecureRandom));
+}, Effect.provide(NodeCrypto.layerSecureRandom));

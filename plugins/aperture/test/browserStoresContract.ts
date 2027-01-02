@@ -315,7 +315,7 @@ export const browserStoresContract = <E>(stores: Layer.Layer<Stores, E>) => {
         const last = yield* browserIn({ projectId: from, label: "Mail" });
         yield* ways.say(first.id, "*", WayId.make("proxy/tides"));
         yield* ports.lead({ projectId: from, environmentId, port: 3000 }, "http://quay.localhost");
-        yield* Effect.flatMap(makeSharing, (share) => share({ from, to }));
+        yield* Effect.flatMap(makeSharing(), (share) => share({ from, to }));
         const [before, shared] = [yield* browsers.ofProject(from), yield* browsers.ofProject(to)];
         expect(ids(before)).toEqual([last.id, first.id]);
         expect(shared.map(({ sessionId, label, goes }) => ({ sessionId, label, goes }))).toEqual(

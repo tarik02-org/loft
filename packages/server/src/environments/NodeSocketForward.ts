@@ -37,7 +37,7 @@ export const makeSocketForward = Effect.fn("makeSocketForward")(function* <E>(
   connect: Effect.Effect<PortConnection, E, Scope.Scope>,
   { socket, local }: { readonly socket: string; readonly local: string },
 ) {
-  const sock = yield* (yield* makePortSockets)(connect);
+  const sock = yield* (yield* makePortSockets())(connect);
   const run = yield* FiberSet.makeRuntime();
   const ended = yield* Deferred.make<void>();
   let open = 0;

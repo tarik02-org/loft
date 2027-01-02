@@ -21,7 +21,7 @@ const NOTHING_KNOWN = {
 /** A gateway, and what is made there of a wish. */
 const gateway = Effect.gen(function* () {
   const apis = yield* serveModelApis;
-  const make = yield* makeAsking;
+  const make = yield* makeAsking();
   return {
     apis,
     make: (wanted: Partial<WantedImage> = {}) =>

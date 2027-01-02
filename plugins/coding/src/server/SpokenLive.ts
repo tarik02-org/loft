@@ -2,6 +2,7 @@ import { millisOf, rows, uuid } from "@loft/database/Store";
 import { query } from "@loft/database/statements";
 import { parseMentionHref } from "@loft/domain/Mention";
 import { ThreadId } from "@loft/domain/Thread";
+import type { ProjectId } from "@loft/domain/Project";
 import { Threads } from "@loft/plugin/server/Threads";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -11,7 +12,7 @@ import type * as Statement from "effect/sql/Statement";
 
 import type { ForgeAdapter } from "../contract/Adapters.ts";
 import { itemKey } from "../contract/Forge.ts";
-import type { Account, ForgeKind } from "../contract/Forge.ts";
+import type { Account, ForgeKind, ItemRef } from "../contract/Forge.ts";
 import { refOfMention } from "../mention.ts";
 import { itemAt } from "../pages.ts";
 import { Accounts } from "../contract/Accounts.ts";
@@ -69,68 +70,68 @@ export const makeSpoken = Effect.fn("makeSpoken")(function* () {
       WHERE ${condition} GROUP BY l.thread_id, s.link ORDER BY max(s.said_at) DESC, s.link
     `.pipe(asSpoken, query);
 
-  return Spoken.of({
-    speakers: Effect.fn("Spoken.speakers")(function* (ref) {
-      const all = yield* accounts.list;
-      const adapters = yield* forges.adapters;
-      const address = all.find(({ id }) => id === ref.accountId)?.address;
-      if (address === undefined) {
-        return [];
-      }
-      const wanted = keyOf({ ...ref, address });
-      // The database cannot read a link, but every one that is meant has the number in it.
-      const found = (yield* spoken(undefined, sql`strpos(s.link, ${String(ref.number)}) > 0`)).filter(({ link }) => {
-        const subject = subjectOf(link, all, adapters);
-        return subject !== undefined && keyOf(subject) === wanted;
-      });
-      const last = new Map<ThreadId, number>();
-      for (const { threadId, at } of found) {
-        last.set(threadId, Math.max(at, last.get(threadId) ?? 0));
-      }
-      return [...last].map(([threadId, at]) => ({ threadId, at })).toSorted((one, other) => other.at - one.at);
-    }),
-    ofThread: Effect.fn("Spoken.ofThread")(function* (id) {
-      const all = yield* accounts.list;
-      const adapters = yield* forges.adapters;
-      return (yield* spoken([id], sql`true`))
-        .slice(0, MOST)
-        .flatMap(({ link }) => subjectOf(link, all, adapters) ?? []);
-    }),
-    inProject: Effect.fn("Spoken.inProject")(function* (id) {
-      const usable = yield* accounts.usableIn(id);
-      const threads = yield* sql`SELECT id::text FROM threads WHERE project_id = ${uuid(id)}`.pipe(asThreads, query);
-      if (usable.length === 0 || threads.length === 0) {
-        return [];
-      }
-      const all = yield* accounts.list;
-      const adapters = yield* forges.adapters;
-      const subjects = new Map<string, Omit<Row, "link"> & { readonly subject: Subject }>();
-      for (const { threadId, link, at } of yield* spoken(
-        threads.map((thread) => thread.id),
-        sql`true`,
-      )) {
-        const subject = subjectOf(link, all, adapters);
-        const key = subject === undefined ? undefined : `${threadId} ${keyOf(subject)}`;
-        if (subject !== undefined && key !== undefined && !subjects.has(key)) {
-          subjects.set(key, { threadId, at, subject });
-        }
-      }
-      const items = yield* Effect.forEach(
-        [...subjects.values()].slice(0, MOST),
-        Effect.fnUntraced(function* ({ threadId, at, subject: { address, ...item } }) {
-          const [first, ...others] = usable.filter((account) => account.address === address);
-          // Only where there are several is it looked which one can see it.
-          const accountId =
-            others.length === 0
-              ? first?.id
-              : (yield* repositories.choice({ address, repository: item.repository }, usable)).accountId;
-          return accountId === undefined || accountId === null ? [] : [{ threadId, at, ref: { ...item, accountId } }];
-        }),
-        { concurrency: AT_ONCE },
-      );
-      return items.flat();
-    }),
+  const speakers = Effect.fn("Spoken.speakers")(function* (ref: ItemRef) {
+    const all = yield* accounts.list;
+    const adapters = yield* forges.adapters;
+    const address = all.find(({ id }) => id === ref.accountId)?.address;
+    if (address === undefined) {
+      return [];
+    }
+    const wanted = keyOf({ ...ref, address });
+    // The database cannot read a link, but every one that is meant has the number in it.
+    const found = (yield* spoken(undefined, sql`strpos(s.link, ${String(ref.number)}) > 0`)).filter(({ link }) => {
+      const subject = subjectOf(link, all, adapters);
+      return subject !== undefined && keyOf(subject) === wanted;
+    });
+    const last = new Map<ThreadId, number>();
+    for (const { threadId, at } of found) {
+      last.set(threadId, Math.max(at, last.get(threadId) ?? 0));
+    }
+    return [...last].map(([threadId, at]) => ({ threadId, at })).toSorted((one, other) => other.at - one.at);
   });
+
+  const ofThread = Effect.fn("Spoken.ofThread")(function* (id: ThreadId) {
+    const all = yield* accounts.list;
+    const adapters = yield* forges.adapters;
+    return (yield* spoken([id], sql`true`)).slice(0, MOST).flatMap(({ link }) => subjectOf(link, all, adapters) ?? []);
+  });
+
+  const inProject = Effect.fn("Spoken.inProject")(function* (id: ProjectId) {
+    const usable = yield* accounts.usableIn(id);
+    const threads = yield* sql`SELECT id::text FROM threads WHERE project_id = ${uuid(id)}`.pipe(asThreads, query);
+    if (usable.length === 0 || threads.length === 0) {
+      return [];
+    }
+    const all = yield* accounts.list;
+    const adapters = yield* forges.adapters;
+    const subjects = new Map<string, Omit<Row, "link"> & { readonly subject: Subject }>();
+    for (const { threadId, link, at } of yield* spoken(
+      threads.map((thread) => thread.id),
+      sql`true`,
+    )) {
+      const subject = subjectOf(link, all, adapters);
+      const key = subject === undefined ? undefined : `${threadId} ${keyOf(subject)}`;
+      if (subject !== undefined && key !== undefined && !subjects.has(key)) {
+        subjects.set(key, { threadId, at, subject });
+      }
+    }
+    const items = yield* Effect.forEach(
+      [...subjects.values()].slice(0, MOST),
+      Effect.fnUntraced(function* ({ threadId, at, subject: { address, ...item } }) {
+        const [first, ...others] = usable.filter((account) => account.address === address);
+        // Only where there are several is it looked which one can see it.
+        const accountId =
+          others.length === 0
+            ? first?.id
+            : (yield* repositories.choice({ address, repository: item.repository }, usable)).accountId;
+        return accountId === undefined || accountId === null ? [] : [{ threadId, at, ref: { ...item, accountId } }];
+      }),
+      { concurrency: AT_ONCE },
+    );
+    return items.flat();
+  });
+
+  return Spoken.of({ speakers, ofThread, inProject });
 });
 
 export const SpokenLive = Layer.effect(Spoken, makeSpoken());

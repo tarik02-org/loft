@@ -30,7 +30,7 @@ const targets = Config.String("SEA_TARGETS").pipe(Config.withDefault("linux-x64,
 /** The same files make the same archive. */
 const mtime = DateTime.toDate(DateTime.makeUnsafe("2000-01-01T00:00:00Z"));
 
-const make = Effect.gen(function* () {
+const make = Effect.fn("make")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const digest = yield* Digest.Digest;
@@ -80,4 +80,4 @@ const make = Effect.gen(function* () {
   }
 });
 
-make.pipe(Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)), NodeRuntime.runMain);
+make().pipe(Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)), NodeRuntime.runMain);

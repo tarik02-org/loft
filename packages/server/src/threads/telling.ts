@@ -16,14 +16,14 @@ import { makePosting } from "./posting.ts";
 import type { Threads } from "./Threads.ts";
 
 /** What comes to a thread that is there, and what of its answer goes back to the agent or the script that asked. */
-export const makeTelling = Effect.gen(function* () {
+export const makeTelling = Effect.fn("makeTelling")(function* () {
   const store = yield* ThreadStore;
   const marks = yield* MarkStore;
   const inbox = yield* ThreadInbox;
-  const transaction = flow(yield* makeAtomically, orDieAway);
-  const { meta, turn } = yield* makeOneThread;
-  const { checkThread } = yield* makeModelChoice;
-  const { post, reportFor, answered, isForOutside } = yield* makePosting;
+  const transaction = flow(yield* makeAtomically(), orDieAway);
+  const { meta, turn } = yield* makeOneThread();
+  const { checkThread } = yield* makeModelChoice();
+  const { post, reportFor, answered, isForOutside } = yield* makePosting();
 
   const compatible = Effect.fnUntraced(function* (asker: ThreadId, script: CallId, mark: Mark | null) {
     if (mark === null) {

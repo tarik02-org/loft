@@ -21,7 +21,7 @@ const asOwners = rows(StoredOwner);
 const asCodes = rows(Schema.Struct({ code: Schema.String, wrong: Schema.Int }));
 
 /** Whose account is that of the person who uses Loft, and the codes by which that is found out. */
-export const makeOwners = Effect.gen(function* () {
+export const makeOwners = Effect.fn("makeOwners")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const owner = sql`o.connection_id AS "connectionId", o.user_id AS "userId", o.name, o.direct`;
   return {

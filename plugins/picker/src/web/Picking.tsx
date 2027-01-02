@@ -60,7 +60,7 @@ export function Picking({ onEnd }: { readonly onEnd: () => void }) {
   const label = useRef<HTMLDivElement>(null);
   const target = taken ?? outOf(aim.at, aim.out);
 
-  useFork(() => Effect.tap(makePlaces, (made) => Effect.sync(() => setPlaces(made))), []);
+  useFork(() => Effect.tap(makePlaces(), (made) => Effect.sync(() => setPlaces(made))), []);
   useFork(
     () =>
       taken &&

@@ -2,7 +2,7 @@ import { query } from "@loft/database/statements";
 import { makeAtomically, orDieAway, rows, uuid, uuids } from "@loft/database/Store";
 import { now } from "@loft/database/time";
 import { DraftId, DraftKind } from "@loft/domain/Draft";
-import type { DraftValue } from "@loft/domain/Draft";
+import type { DraftValue, SaveDraftValue } from "@loft/domain/Draft";
 import type { PluginId } from "@loft/domain/Plugin";
 import type { PageId } from "@loft/domain/View";
 import * as Duration from "effect/Duration";
@@ -94,7 +94,7 @@ export const makeDraftQueries = Effect.fn("makeDraftQueries")(function* () {
 export type DraftQueries = Effect.Success<ReturnType<typeof makeDraftQueries>>;
 
 export const makeDrafts = Effect.fn("makeDrafts")(function* (store: DraftQueries) {
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const saved = makeBoard<Saved>();
   const numbers = makeNumbers();
   // A page may send a value again before the last one is stored, and the later one has to win.
@@ -102,49 +102,59 @@ export const makeDrafts = Effect.fn("makeDrafts")(function* (store: DraftQueries
 
   const all = Effect.map(query(store.all), (found) => found.flatMap((one) => changesOf(one, NOTHING, one)));
 
-  return Drafts.of({
-    watch: (page) => watchValues(saved, numbers, all, idOf, (news) => (news.page === page ? [] : news.values)),
-    save: Effect.fn("Drafts.save")(function* (page, values, isLast = false) {
-      const said = new Map<DraftId, { readonly named: Named; said: Said }>();
-      for (const { id, kind, isOthers, ...one } of values) {
-        const before = said.get(id)?.said;
-        said.set(id, { named: { id, kind }, said: { ...before, [isOthers ? "others" : "value"]: one } });
-      }
-      const settle = Effect.gen(function* () {
-        const found = yield* store.locked([...said.keys()]);
-        const there = new Map(found.map((one) => [one.id, one]));
-        const news: Array<DraftValue> = [];
-        const otherwise: Array<DraftValue> = [];
-        for (const [id, one] of said) {
-          const current = there.get(id) ?? NOTHING;
-          const next = settled(current, one.said, isLast);
-          const changes = changesOf(one.named, current, next);
-          if (changes.length > 0) {
-            yield* next.value === null
-              ? store.remove(id)
-              : store.put({ ...one.named, value: next.value, others: next.others });
-          }
-          news.push(...changes);
-          const sent = {
-            value: one.said.value === undefined ? current.value : one.said.value.value,
-            others: one.said.others === undefined ? current.others : one.said.others.value,
-          };
-          otherwise.push(...changesOf(one.named, sent, next));
+  const watch = (page: PageId) =>
+    watchValues(saved, numbers, all, idOf, (news) => (news.page === page ? [] : news.values));
+
+  const save = Effect.fn("Drafts.save")(function* (
+    page: PageId,
+    values: ReadonlyArray<SaveDraftValue>,
+    isLast = false,
+  ) {
+    const said = new Map<DraftId, { readonly named: Named; said: Said }>();
+    for (const { id, kind, isOthers, ...one } of values) {
+      const before = said.get(id)?.said;
+      said.set(id, { named: { id, kind }, said: { ...before, [isOthers ? "others" : "value"]: one } });
+    }
+    const settle = Effect.gen(function* () {
+      const found = yield* store.locked([...said.keys()]);
+      const there = new Map(found.map((one) => [one.id, one]));
+      const news: Array<DraftValue> = [];
+      const otherwise: Array<DraftValue> = [];
+      for (const [id, one] of said) {
+        const current = there.get(id) ?? NOTHING;
+        const next = settled(current, one.said, isLast);
+        const changes = changesOf(one.named, current, next);
+        if (changes.length > 0) {
+          yield* next.value === null
+            ? store.remove(id)
+            : store.put({ ...one.named, value: next.value, others: next.others });
         }
-        return { news, otherwise };
-      });
-      return yield* settle.pipe(
-        atomically,
-        orDieAway,
-        Effect.zip(numbers.next),
-        Effect.tap(([{ news }, at]) => saved.tell({ at, page, values: news })),
-        Effect.map(([{ otherwise }, at]) => ({ at, otherwise })),
-        inTurn.withPermits(1),
-      );
-    }),
-    forgetPlugin: (id) => query(store.forgetPlugin(id)),
-    tidy: query(store.forgetRemoved(KEPT_REMOVED)),
+        news.push(...changes);
+        const sent = {
+          value: one.said.value === undefined ? current.value : one.said.value.value,
+          others: one.said.others === undefined ? current.others : one.said.others.value,
+        };
+        otherwise.push(...changesOf(one.named, sent, next));
+      }
+      return { news, otherwise };
+    });
+    return yield* settle.pipe(
+      atomically,
+      orDieAway,
+      Effect.zip(numbers.next),
+      Effect.tap(([{ news }, at]) => saved.tell({ at, page, values: news })),
+      Effect.map(([{ otherwise }, at]) => ({ at, otherwise })),
+      inTurn.withPermits(1),
+    );
   });
+
+  const forgetPlugin = Effect.fnUntraced(function* (id: PluginId) {
+    return yield* query(store.forgetPlugin(id));
+  });
+
+  const tidy = query(store.forgetRemoved(KEPT_REMOVED));
+
+  return Drafts.of({ watch, save, forgetPlugin, tidy });
 });
 
 /** With a look for what can be forgotten, at the start and then every hour. */

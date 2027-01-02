@@ -17,50 +17,52 @@ const NO_WAY_OUT = "nothing can go out through it yet";
 
 export const makeEnvironmentPorts = Effect.fn("makeEnvironmentPorts")(function* () {
   const computers = yield* ComputerLinks;
-  const madeMachine = yield* makeMadeMachine;
+  const madeMachine = yield* makeMadeMachine();
   const ssh = yield* makeSshPorts();
-  return EnvironmentPorts.of({
-    connect: Effect.fn("EnvironmentPorts.connect")(function* (environment: Environment, port: number) {
-      const { target } = environment;
-      yield* mayBeUsed(environment);
-      switch (target._tag) {
-        case "Local":
-          return yield* Effect.catchTag(connectLocally(port), "SocketError", () => new PortClosed({ port }));
-        case "Ssh":
-          return yield* ssh.ofServer({ ...environment, target }, port);
-        case "Made": {
-          const { provider, ref } = yield* madeMachine(environment);
-          return yield* provider.connect === undefined
-            ? unavailable(environment, "Unreachable", NOT_YET)
-            : Effect.catchTag(provider.connect(ref, port), "ProviderError", (error) =>
-                Effect.fail(unreachable(environment)(error)),
-              );
-        }
-        case "Computer":
-          return yield* computers.connect(environment, port);
+
+  const connect = Effect.fn("EnvironmentPorts.connect")(function* (environment: Environment, port: number) {
+    const { target } = environment;
+    yield* mayBeUsed(environment);
+    switch (target._tag) {
+      case "Local":
+        return yield* Effect.catchTag(connectLocally(port), "SocketError", () => new PortClosed({ port }));
+      case "Ssh":
+        return yield* ssh.ofServer({ ...environment, target }, port);
+      case "Made": {
+        const { provider, ref } = yield* madeMachine(environment);
+        return yield* provider.connect === undefined
+          ? unavailable(environment, "Unreachable", NOT_YET)
+          : Effect.catchTag(provider.connect(ref, port), "ProviderError", (error) =>
+              Effect.fail(unreachable(environment)(error)),
+            );
       }
-    }),
-    reach: Effect.fn("EnvironmentPorts.reach")(function* (environment: Environment, to: HostPort) {
-      const { target } = environment;
-      yield* mayBeUsed(environment);
-      switch (target._tag) {
-        case "Local":
-          return yield* reachLocally(to);
-        case "Ssh":
-          return yield* ssh.through({ ...environment, target }, to);
-        case "Made": {
-          const { provider, ref } = yield* madeMachine(environment);
-          return yield* provider.reach === undefined
-            ? unavailable(environment, "Unreachable", NO_WAY_OUT)
-            : Effect.catchTag(provider.reach(ref, to), "ProviderError", (error) =>
-                Effect.fail(unreachable(environment)(error)),
-              );
-        }
-        case "Computer":
-          return yield* computers.reach(environment, to);
-      }
-    }),
+      case "Computer":
+        return yield* computers.connect(environment, port);
+    }
   });
+
+  const reach = Effect.fn("EnvironmentPorts.reach")(function* (environment: Environment, to: HostPort) {
+    const { target } = environment;
+    yield* mayBeUsed(environment);
+    switch (target._tag) {
+      case "Local":
+        return yield* reachLocally(to);
+      case "Ssh":
+        return yield* ssh.through({ ...environment, target }, to);
+      case "Made": {
+        const { provider, ref } = yield* madeMachine(environment);
+        return yield* provider.reach === undefined
+          ? unavailable(environment, "Unreachable", NO_WAY_OUT)
+          : Effect.catchTag(provider.reach(ref, to), "ProviderError", (error) =>
+              Effect.fail(unreachable(environment)(error)),
+            );
+      }
+      case "Computer":
+        return yield* computers.reach(environment, to);
+    }
+  });
+
+  return EnvironmentPorts.of({ connect, reach });
 });
 
 export const EnvironmentPortsLive = Layer.effect(EnvironmentPorts, makeEnvironmentPorts());

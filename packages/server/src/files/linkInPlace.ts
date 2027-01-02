@@ -32,7 +32,7 @@ interface Dropped {
  * Links to a file that somebody dropped on the computer where it is, if agents have it there and it is too large to be
  * copied. Whatever stands in the way, nothing is lost: it is uploaded then.
  */
-export const makeLinkInPlace = Effect.gen(function* () {
+export const makeLinkInPlace = Effect.fn("makeLinkInPlace")(function* () {
   const attachments = yield* Attachments;
   const catalog = yield* Catalog;
   const computers = yield* ComputerLinks;

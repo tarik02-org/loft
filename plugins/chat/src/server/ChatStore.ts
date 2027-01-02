@@ -21,27 +21,31 @@ import { makeTies } from "./store/ties.ts";
 import { makeWorkspaces } from "./store/workspaces.ts";
 import { makeWritten } from "./store/written.ts";
 
-const makeChatStore = Effect.all({
-  asks: makeAsks,
-  bundles: makeBundles,
-  channels: makeChannels,
-  groups: makeGroups,
-  lines: makeLines,
-  marks: makeMarks,
-  messages: makeMessages,
-  moves: makeMoves,
-  openings: makeOpenings,
-  owners: makeOwners,
-  reactions: makeReactions,
-  replies: makeReplies,
-  reports: makeReports,
-  rules: makeRules,
-  talks: makeTalks,
-  ties: makeTies,
-  workspaces: makeWorkspaces,
-  written: makeWritten,
-});
+const makeChatStore = Effect.fn("makeChatStore")(() =>
+  Effect.all({
+    asks: makeAsks(),
+    bundles: makeBundles(),
+    channels: makeChannels(),
+    groups: makeGroups(),
+    lines: makeLines(),
+    marks: makeMarks(),
+    messages: makeMessages(),
+    moves: makeMoves(),
+    openings: makeOpenings(),
+    owners: makeOwners(),
+    reactions: makeReactions(),
+    replies: makeReplies(),
+    reports: makeReports(),
+    rules: makeRules(),
+    talks: makeTalks(),
+    ties: makeTies(),
+    workspaces: makeWorkspaces(),
+    written: makeWritten(),
+  }),
+);
 
 /** The tables of the plugin, by what they are about. */
-export class ChatStore extends Context.Service<ChatStore, Effect.Success<typeof makeChatStore>>()("chat/ChatStore") {}
-export const ChatStoreLive = Layer.effect(ChatStore, makeChatStore);
+export class ChatStore extends Context.Service<ChatStore, Effect.Success<ReturnType<typeof makeChatStore>>>()(
+  "chat/ChatStore",
+) {}
+export const ChatStoreLive = Layer.effect(ChatStore, makeChatStore());
