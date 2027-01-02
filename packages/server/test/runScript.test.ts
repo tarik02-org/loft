@@ -141,6 +141,21 @@ it.live.each([
   }),
 );
 
+it.live.each(["mcp__loft__work", "mcp_loft_tools_work", "loft_work"])(
+  "calls a tool by the name that a harness shows its model: %s",
+  (name) =>
+    Effect.gen(function* () {
+      const kept = makeKept();
+      const code = `await tools.${name}("a"); await tools.${name}("b", { timeout: 60_000 }); return "${name}" in tools;`;
+      const { end } = yield* runWith(processOf(kept, code, []));
+      expect(end).toMatchObject({ isError: false, text: "true" });
+      expect(kept.made.map(({ name: made, input }) => [made, Array.isArray(input) ? input[1] : input])).toEqual([
+        ["work", "a"],
+        ["stoppable", "work"],
+      ]);
+    }),
+);
+
 it.live("ends a script that takes too much memory, and the server goes on", () =>
   Effect.gen(function* () {
     const end = yield* once("const all = []; for (;;) all.push('x'.repeat(1000) + all.length);");
