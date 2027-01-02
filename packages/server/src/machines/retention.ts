@@ -1,6 +1,6 @@
 import * as Duration from "effect/Duration";
 import type { Abilities, Machine } from "@loft/domain/Machine";
-import type { MachineSettings } from "@loft/domain/Retention";
+import type { Retention } from "@loft/domain/Retention";
 
 import type { MachineRecord } from "../environments/MachineStore.ts";
 
@@ -13,7 +13,7 @@ export const restOf = (can: Abilities) => (can.suspend || can.keepsDisk ? "cold"
 /** What becomes of a machine by itself, and when. Nothing does of one that is on its way to something else. */
 export function nextOf(
   record: Pick<MachineRecord, "state" | "wanted" | "leaving" | "kept" | "since" | "lastActiveAt" | "heldUntil">,
-  settings: Required<MachineSettings>,
+  settings: Required<Retention>,
   can: Abilities,
 ): Machine["next"] {
   const after = (state: "cold" | "archived" | "deleted", from: number, time: number) =>

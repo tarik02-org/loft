@@ -19,7 +19,7 @@ import { Machines } from "../src/machines/Machines.ts";
 import { ThreadEvents } from "../src/threads/ThreadEvents.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { arrived, endMachines, folders, bringProvider, template } from "./support/kits/machinery.ts";
-import { LoftWithMachines } from "./support/loft/loftWithMachines.ts";
+import { LoftTest } from "./support/loft/loftTest.ts";
 import { askedBy, environment, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { configure } from "./support/saidSettings.ts";
@@ -62,7 +62,7 @@ const write = Effect.fnUntraced(function* ({ id, projectId }: Thread.Thread, lev
 });
 // What levels allow is in `levelsAsked.test.ts` and `holding.test.ts`. Here is what needs a sandbox, what tells of a
 // change, and how the word of others comes to a turn and to another thread.
-layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })("an agent that works for others", (it) => {
+layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent that works for others", (it) => {
   /** A thread with a machine, and a repository there with a file that Git has and one that it has not. */
   const workplace = Effect.gen(function* () {
     const of = yield* folders();

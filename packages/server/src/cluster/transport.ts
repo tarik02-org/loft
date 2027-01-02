@@ -59,7 +59,7 @@ const clientProtocol = (credentials: Credentials) =>
     }),
   );
 
-const computerReads = new Set([
+const computerRepeatable = new Set([
   "list",
   "waiting",
   "check",
@@ -69,15 +69,28 @@ const computerReads = new Set([
   "whyNoWay",
   "measure",
   "traceless",
+  "readFrames",
+  "writeFrames",
+  "closeFrames",
 ]);
-const sandboxReads = new Set(["servers", "statuses", "calledBy", "updating", "list", "vitals"]);
+const sandboxRepeatable = new Set([
+  "servers",
+  "statuses",
+  "calledBy",
+  "updating",
+  "list",
+  "vitals",
+  "streamWrite",
+  "streamRead",
+  "streamClose",
+]);
 
 const safeToRepeat = (entity: string, method: string) => {
   switch (entity) {
     case "LoftComputerLinks":
-      return computerReads.has(method);
+      return computerRepeatable.has(method);
     case "LoftMicrosandbox":
-      return sandboxReads.has(method);
+      return sandboxRepeatable.has(method);
     case "LoftThread":
       return method === "wake";
     default:
@@ -87,7 +100,7 @@ const safeToRepeat = (entity: string, method: string) => {
 
 // Sharding.sendOutgoing retries the same message on RunnerUnavailable and on
 // pre-dispatch rejection. Let it re-resolve the owner, but never replay a lost
-// write or stream. PersistenceError is its terminal, cause-preserving channel.
+// unsequenced write or a stream. PersistenceError is its terminal, cause-preserving channel.
 const sharding = Sharding.layer.pipe(
   Layer.updateService(Runners.Runners, (runners) => {
     const attempts = new WeakMap<Envelope.Any, number>();

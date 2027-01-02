@@ -103,17 +103,21 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
   it.effect("tells a computer that somebody works at what all of its sandboxes may have, before it asks for one", () =>
     Effect.gen(function* () {
       const { program, first, id } = yield* added;
-      const nothing = { cpus: null, memoryMb: null, diskGb: null };
-      expect(yield* serverOf(id)).toMatchObject({ system: "linux", together: null });
+      const nothing = { awake: null, cpus: null, memoryMb: null, diskGb: null };
       yield* first.gone;
       const usual = { cpus: 8, memoryMb: 48 * 1024, diskGb: null };
       const pc = yield* program.stay({ system: "windows", usual });
       expect([yield* pc.word, yield* pc.word]).toEqual(["welcome", "limits null null null"]);
       yield* isHere(id);
-      expect(yield* serverOf(id)).toMatchObject({ system: "windows", together: { said: nothing, usual } });
-      const said = { cpus: 4, memoryMb: 16 * 1024, diskGb: 100 };
+      expect(yield* serverOf(id)).toMatchObject({
+        system: "windows",
+        together: { said: nothing, usual, isComputer: true },
+      });
+      const said = { awake: 5, cpus: 4, memoryMb: 16 * 1024, diskGb: 100 };
       yield* (yield* Servers).limit(id, { most: {}, together: said, room: USUAL_ROOM });
       expect(yield* pc.word).toBe("limits 4 16384 100");
+      const together = Effect.map((yield* EnvironmentProviders).get(id), (provider) => provider.together);
+      expect(yield* together).toEqual({ sandboxes: 5, cpus: 4, memoryMb: 16 * 1024 });
       yield* pc.gone;
       // One that knows nothing of them takes nothing away.
       yield* (yield* Servers).limit(id, { most: { cpus: 2 }, together: null, room: USUAL_ROOM });
@@ -121,6 +125,25 @@ layer(MicrosandboxHere, { excludeTestServices: true, timeout: "1 minute" })((it)
       expect([yield* again.word, yield* again.word]).toEqual(["welcome", "limits 4 16384 100"]);
       yield* isHere(id);
       expect((yield* statusOf(id))?.state).toMatchObject({ says: "Needs attention", why: "Its drive is almost full" });
+      yield* again.gone;
+    }),
+  );
+
+  it.effect("lets sandboxes of a server have three quarters of its memory, or what a person says", () =>
+    Effect.gen(function* () {
+      const { program, first, id } = yield* added;
+      const together = Effect.map((yield* EnvironmentProviders).get(id), (provider) => provider.together);
+      // It has 4 GB, of which 2 GB stay for Loft and whatever else is there.
+      expect(yield* together).toEqual({ usualMemoryMb: 2048 });
+      expect(yield* serverOf(id)).toMatchObject({ together: { usual: { memoryMb: 2048 }, isComputer: false } });
+      const said = { awake: 12, cpus: null, memoryMb: 3072, diskGb: null };
+      yield* (yield* Servers).limit(id, { most: {}, together: said, room: USUAL_ROOM });
+      expect(yield* together).toEqual({ sandboxes: 12, memoryMb: 3072 });
+      yield* first.gone;
+      const again = yield* program.stay();
+      yield* again.word;
+      yield* isHere(id);
+      expect(yield* together).toEqual({ sandboxes: 12, memoryMb: 3072 });
       yield* again.gone;
     }),
   );

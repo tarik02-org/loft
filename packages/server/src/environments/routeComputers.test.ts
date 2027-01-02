@@ -7,13 +7,17 @@ import { PortLost } from "@loft/plugin/server/PortConnection";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Sink from "effect/Sink";
+import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 
+import { makeDropConnection } from "../../test/support/dropConnection.ts";
 import { joiningRunner, type RunnerServices } from "../../test/support/joiningRunner.ts";
 import { makeComputerInvitation } from "./computerInvitation.ts";
-import { ComputerLinks } from "./ComputerLinks.ts";
+import { ComputerLinks, type ComputerCall } from "./ComputerLinks.ts";
 import { unconnected, wasCut } from "./failures.ts";
 import { routeComputers } from "./routeComputers.ts";
 
@@ -163,9 +167,58 @@ layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, SecureRandom.layerWebCryp
       }),
     );
 
-    it.effect("routes daemon bytes and lets a port answer after input ends on a different runner", () =>
+    it.effect("keeps the same Link socket in both directions when runners reconnect", () =>
       Effect.gen(function* () {
-        const { before, after } = yield* joiningRunner("computers");
+        const { transport, drop } = yield* makeDropConnection;
+        const { before, after } = yield* joiningRunner("computers", transport);
+        const heard = yield* Queue.bounded<string | Uint8Array>(4);
+        const replies = yield* Queue.bounded<string | Uint8Array>(4);
+        const released = yield* Deferred.make<void>();
+        const local = yield* ComputerLinks.pipe(
+          Effect.provide(
+            Layer.mock(ComputerLinks, {
+              uninvite: Effect.void,
+              transport: () => expect.unreachable("unrouted daemon"),
+              serve: Effect.fnUntraced(function* ({ socket }: ComputerCall) {
+                yield* Effect.addFinalizer(() => Deferred.succeed(released, undefined));
+                const { pull } = yield* socket.reader;
+                const { writeAll } = yield* socket.writer;
+                yield* writeAll(["challenge"]);
+                for (;;) {
+                  yield* writeAll(yield* pull);
+                }
+              }),
+            }),
+          ),
+        );
+        const start = (services: RunnerServices) =>
+          routeComputers(local, { open: () => expect.unreachable("unused") }).pipe(Effect.provideContext(services));
+        const links = yield* start(yield* before);
+        yield* start(yield* after);
+        const socket = Socket.make({
+          reader: Effect.succeed({ pull: Queue.takeAll(heard), upgrade: Socket.SocketUpgradeError.unsupported }),
+          writer: Effect.succeed({
+            write: () => expect.unreachable("batch only"),
+            writeAll: (frames) => Effect.asVoid(Queue.offerAll(replies, frames)),
+          }),
+        });
+        const call = yield* Effect.forkScoped(
+          Effect.scoped(links.serve({ socket, origin: "https://example.test", pin: null, address: "127.0.0.1" })),
+        );
+        expect(yield* Queue.take(replies)).toBe("challenge");
+        yield* drop;
+        const frames = ["hello", new Uint8Array([0, 1]), "still here"];
+        yield* Queue.offerAll(heard, frames);
+        expect(yield* Effect.forEach(frames, () => Queue.take(replies))).toEqual(frames);
+        yield* Fiber.interrupt(call);
+        yield* Deferred.await(released);
+      }),
+    );
+
+    it.effect("resumes daemon bytes and acknowledges a flushed port EOF after losing its reply", () =>
+      Effect.gen(function* () {
+        const { transport, drop } = yield* makeDropConnection;
+        const { before, after } = yield* joiningRunner("computers", transport);
         const start = Effect.fnUntraced(function* (name: string, services: RunnerServices) {
           const answer = yield* Deferred.make<Uint8Array>();
           const local = yield* ComputerLinks.pipe(
@@ -178,7 +231,10 @@ layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, SecureRandom.layerWebCryp
                   Effect.succeed({
                     input: Sink.collect<Uint8Array>().pipe(
                       Sink.mapEffect((parts) =>
-                        Effect.asVoid(Deferred.succeed(answer, new Uint8Array(parts.flatMap((part) => [...part])))),
+                        Effect.andThen(
+                          drop,
+                          Effect.asVoid(Deferred.succeed(answer, new Uint8Array(parts.flatMap((part) => [...part])))),
+                        ),
                       ),
                     ),
                     output: Stream.fromEffect(Deferred.await(answer)),
@@ -212,6 +268,7 @@ layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, SecureRandom.layerWebCryp
           ),
         );
         const bytes = new Uint8Array([0, 255, 1]);
+        yield* drop;
         daemon.write(bytes);
         expect(yield* Deferred.await(reply)).toEqual(bytes);
         yield* Effect.promise(() => Promise.resolve(daemon.close()));

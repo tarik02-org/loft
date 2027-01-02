@@ -78,7 +78,7 @@ const setUpHere = (
     [...environments.values()].some((one) => one.name === name && one.isRetired !== true)
       ? Effect.fail(new Rejected({ reason: { _tag: "NameTaken" }, detail: `There is an environment ${name} already` }))
       : Effect.void;
-  let settings: Settings.Settings = { machines: { atOnce: 100 } };
+  let settings: Settings.Settings = {};
   const zones = new Map<ZoneId, Zone>();
   const projects = new Map<ProjectId, ReturnType<typeof projectOf>>();
   const templates = new Map<TemplateId, Template>();

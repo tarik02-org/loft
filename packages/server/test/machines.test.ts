@@ -1,6 +1,8 @@
 import { waitFor, waitUntil } from "@loft/domain/testing/waiting";
 import { EnvironmentId } from "@loft/domain/Environment";
 import type { Environment } from "@loft/domain/Environment";
+import { CallId } from "@loft/domain/CallId";
+import { ThreadId } from "@loft/domain/Thread";
 import { PluginId } from "@loft/domain/Plugin";
 import { NO_ZONE, onlyIn } from "@loft/domain/Zones";
 import { ProviderError } from "@loft/plugin/server/EnvironmentProvider";
@@ -24,6 +26,7 @@ import { makeMachineSteps } from "../src/machines/machineSteps.ts";
 import { makeMachineWork } from "../src/machines/machineWork.ts";
 import { makeMachineHolds } from "../src/machines/machineHolds.ts";
 import { makeMachineKeeper } from "../src/machines/machineKeeper.ts";
+import { AskedBy } from "../src/machines/AskedBy.ts";
 import { makeMachineLimits } from "../src/machines/machineLimits.ts";
 import { Stopping } from "../src/site/Stopping.ts";
 import { Machines } from "../src/machines/Machines.ts";
@@ -101,6 +104,66 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
     }),
   );
 
+  it.effect("counts each server and project alone, so that one which is full keeps nobody from the others", () =>
+    Effect.gen(function* () {
+      const [of, other] = [yield* folders(), yield* folders()];
+      yield* bringProvider(of, (provider) => ({ ...provider, together: { memoryMb: 1024 } }));
+      yield* bringProvider(other);
+      const machines = yield* Machines;
+      const { projectId, templateId, zoneId } = yield* awake(of);
+      const { id: larger } = yield* template(of, [zoneId], { memoryMb: 1024 });
+      const { id: elsewhere } = yield* template(other, [zoneId]);
+      expect(yield* Effect.flip(machines.create({ templateId: larger, projectId }))).toMatchObject({
+        detail: expect.stringContaining("would have 1.5 GB of memory together, and the limit is 1 GB"),
+      });
+      yield* machines.create({ templateId, projectId });
+      expect(yield* Effect.flip(machines.create({ templateId, projectId }))).toMatchObject({
+        reason: { _tag: "AtLimit" },
+      });
+
+      const { id: small } = yield* projectIn(zoneId, { settings: { machines: { atOnce: 1 } } });
+      yield* machines.create({ templateId: elsewhere, projectId: small });
+      expect(yield* Effect.flip(machines.create({ templateId: elsewhere, projectId: small }))).toMatchObject({
+        detail: expect.stringMatching(/^One sandbox is awake in project .*, and the limit is 1/),
+      });
+      yield* machines.create({ templateId: elsewhere, projectId });
+    }),
+  );
+
+  it.effect("lets a person go past a limit who says so, but no agent, and nobody past one that is firm", () =>
+    Effect.gen(function* () {
+      const [of, firm] = [yield* folders(), yield* folders()];
+      yield* bringProvider(of, (provider) => ({ ...provider, together: { sandboxes: 1, usualMemoryMb: 512 } }));
+      yield* bringProvider(firm, (provider) => ({ ...provider, together: { sandboxes: 1, memoryMb: 512 } }));
+      const machines = yield* Machines;
+      const { box, projectId, templateId, zoneId } = yield* awake(of);
+      const past = { templateId, projectId, anyway: true } as const;
+      const byAgent = Effect.provideService(AskedBy, { threadId: ThreadId.make("t"), callId: CallId.make("c") });
+      expect(yield* Effect.flip(machines.create({ templateId, projectId }))).toMatchObject({
+        reason: { _tag: "AtLimit", costs: expect.any(String) },
+      });
+      const refused = yield* Effect.flip(byAgent(machines.create(past)));
+      expect(refused).toMatchObject({ reason: { _tag: "AtLimit" } });
+      expect(refused.reason).not.toHaveProperty("costs");
+
+      const second = yield* machines.create(past);
+      yield* arrived(second.id, "hot");
+      yield* machines.update(box.id, { wanted: "cold" });
+      yield* arrived(box.id, "cold");
+      expect(yield* Effect.flip(machines.update(box.id, { wanted: "hot" }))).toMatchObject({
+        reason: { _tag: "AtLimit" },
+      });
+      yield* machines.update(box.id, { wanted: "hot", anyway: true });
+      expect(yield* arrived(box.id, "hot")).toMatchObject({ state: "hot" });
+
+      const { id: ofFirm } = yield* template(firm, [zoneId]);
+      yield* machines.create({ templateId: ofFirm, projectId });
+      const held = yield* Effect.flip(machines.create({ templateId: ofFirm, projectId, anyway: true }));
+      expect(held).toMatchObject({ reason: { _tag: "AtLimit" } });
+      expect(held.reason).not.toHaveProperty("costs");
+    }),
+  );
+
   it.effect("counts none whose provider is away, as nobody could put it to sleep", () =>
     Effect.gen(function* () {
       const [of, other] = [yield* folders(), yield* folders()];
@@ -113,7 +176,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("machine
       yield* saveZone(zoneId, { name: `one ${zoneId}`, settings: { machines: { atOnce: 1 } } });
       const { id: templateId } = yield* template(other, [zoneId]);
       expect(yield* Effect.flip(machines.create({ templateId, projectId }))).toMatchObject({
-        reason: { _tag: "InUse" },
+        reason: { _tag: "AtLimit" },
       });
       yield* Scope.close(scope, Exit.void);
       yield* arrived((yield* machines.create({ templateId, projectId })).id, "hot");

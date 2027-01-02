@@ -14,7 +14,7 @@ import { makeKeychain } from "../src/keychain/keychain.ts";
 import { Machines } from "../src/machines/Machines.ts";
 import { MachineTemplates } from "../src/machines/MachineTemplates.ts";
 import { arrived, bringProvider, endMachines, folders, template } from "./support/kits/machinery.ts";
-import { LoftWithMachines } from "./support/loft/loftWithMachines.ts";
+import { LoftTest } from "./support/loft/loftTest.ts";
 import { zone } from "./support/loft/acting.ts";
 
 endMachines();
@@ -56,7 +56,7 @@ const made = Effect.fnUntraced(function* (zoneId: ZoneId, said: Partial<SaveTemp
 });
 const IMAGE = "ghcr.io/kim/box:1";
 
-layer(LoftWithMachines, { excludeTestServices: true, timeout: "1 minute" })((it) => {
+layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("gets an image by the login of its zone whose site is the registry", () =>
     Effect.gen(function* () {
       const [own, other] = [(yield* zone).id, (yield* zone).id];

@@ -82,9 +82,12 @@ function SubagentLabel({ title, text, failed }: SubagentLabelProps) {
         {title}
       </span>
       {line !== "" && (
-        <span className={cn("min-w-0 flex-1 truncate", failed && "text-destructive-foreground")} data-find="">
-          {line}
-        </span>
+        <>
+          <span aria-hidden>·</span>
+          <span className={cn("min-w-0 flex-1 truncate", failed && "text-destructive-foreground")} data-find="">
+            {line}
+          </span>
+        </>
       )}
     </span>
   );

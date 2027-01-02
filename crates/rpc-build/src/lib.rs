@@ -8,9 +8,9 @@ use std::{env, fs};
 use heck::{ToSnakeCase, ToUpperCamelCase};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use schemars::schema::Schema;
+use schemars::Schema;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use typify::{TypeId, TypeSpace, TypeSpaceSettings};
 
 #[derive(Deserialize)]
@@ -26,12 +26,12 @@ struct Method {
 
 #[derive(Deserialize)]
 struct Parts {
-    params: Value,
+    params: Schema,
     /// Of a call that is no stream.
-    success: Option<Value>,
+    success: Option<Schema>,
     /// Of a stream.
-    item: Option<Value>,
-    error: Value,
+    item: Option<Schema>,
+    error: Schema,
 }
 
 /// Writes `protocol.rs` into `OUT_DIR`: the types, the trait `Rpcs` with a method for each call, and `answer`, which
@@ -45,15 +45,21 @@ pub fn generate(document: &str) -> Result<(), Box<dyn Error>> {
     settings.with_replacement("Bytes", "loft_rpc::Bytes", std::iter::empty());
     settings.with_replacement("Secret", "loft_rpc::Secret", std::iter::empty());
     let mut types = TypeSpace::new(&settings);
-    types.add_ref_types(document.definitions)?;
+    // Typify still takes schemars 0.8 schemas. Pass the original JSON across that boundary.
+    let definitions = document
+        .definitions
+        .into_iter()
+        .map(|(name, schema)| serde_json::from_value(schema.into()).map(|schema| (name, schema)))
+        .collect::<Result<Vec<_>, _>>()?;
+    types.add_ref_types(definitions)?;
 
     let mut calls = Vec::new();
     for (name, Method { properties: parts }) in document.properties {
-        let mut add = |part: &str, schema: Value| -> Result<TypeId, Box<dyn Error>> {
+        let mut add = |part: &str, schema: Schema| -> Result<TypeId, Box<dyn Error>> {
             let name = format!("{}{part}", name.to_upper_camel_case());
-            Ok(types.add_type_with_name(&serde_json::from_value(schema)?, Some(name))?)
+            Ok(types.add_type_with_name(&serde_json::from_value(schema.into())?, Some(name))?)
         };
-        let params = if parts.params == json!({ "type": "null" }) {
+        let params = if parts.params.as_value() == &json!({ "type": "null" }) {
             None
         } else {
             Some(add("Params", parts.params)?)

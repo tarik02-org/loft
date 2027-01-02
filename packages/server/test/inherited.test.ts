@@ -76,7 +76,7 @@ layer(LoftTest({ plugins: WITH_MEMORY }), { excludeTestServices: true, timeout: 
         parentId: null,
         zoneId,
         name: "Boxed",
-        settings: { machines: { atOnce: 50 } },
+        settings: {},
       });
       yield* projectSays(parent.id, ...EVERYTHING);
       const create = call("create_environment", { reason: "To run the tests" });

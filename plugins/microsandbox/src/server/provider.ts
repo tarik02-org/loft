@@ -9,6 +9,7 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
@@ -46,6 +47,7 @@ interface Named {
   readonly name: string;
   readonly most: MostSize;
   readonly keepsFree?: NonNullable<EnvironmentProvider["keepsFree"]>;
+  readonly together?: NonNullable<EnvironmentProvider["together"]>;
 }
 const CAN = { suspend: true, keepsDisk: true } as const;
 const COMMON = { can: CAN, gives: ["environment"] } as const;
@@ -105,15 +107,26 @@ export const providerBy = (
   ) {
     const stream = newStream();
     const { write, end } = yield* makeWriting(client, stream);
-    const pull = yield* Stream.toPull(open(stream));
-    const [, ...first] = yield* pull.pipe(
-      Effect.catchTags({
-        Done: () => Effect.fail(CUT_OFF),
-        MachineProblem: (problem) => Effect.fail(problem.reason === "Refused" ? refused(problem) : failed(problem)),
-        RpcClientError: (error) => Effect.fail(failed(error)),
-      }),
+    const attempt = yield* Scope.fork(yield* Effect.scope);
+    const opened = yield* Effect.gen(function* () {
+      const pull = yield* Stream.toPull(open(stream));
+      const [, ...first] = yield* pull.pipe(
+        Effect.catchTags({
+          Done: () => Effect.fail(CUT_OFF),
+          MachineProblem: (problem) => Effect.fail(problem.reason === "Refused" ? refused(problem) : failed(problem)),
+          RpcClientError: (error) => Effect.fail(failed(error)),
+        }),
+      );
+      return { pull, first };
+    }).pipe(
+      Scope.provide(attempt),
+      Effect.onError(() => Scope.close(attempt, Exit.void)),
     );
-    const items = Stream.concat(Stream.fromIterable<Received>(first), Stream.fromPull(Effect.succeed(pull)));
+
+    const items = Stream.concat(
+      Stream.fromIterable<Received>(opened.first),
+      Stream.fromPull(Effect.succeed(opened.pull)),
+    );
     const connection: PortConnection = {
       output: reading(client, stream, items).pipe(
         Stream.filter((item) => item._tag === "Bytes"),

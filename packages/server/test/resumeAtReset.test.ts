@@ -1,6 +1,10 @@
 // @module-tag database
 import { now } from "@loft/database/time";
+import { partsOf } from "@loft/domain/Model";
+import type { ModelId } from "@loft/domain/Model";
+import type { Chosen } from "@loft/domain/Profile";
 import type { Protocol } from "@loft/domain/Provider";
+import { waitUntil } from "@loft/domain/testing/waiting";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
@@ -17,8 +21,8 @@ import { Threads } from "../src/threads/Threads.ts";
 import { settled, thread } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart, runOutside, stopServer } from "./support/loft/loftTest.ts";
 import { texts } from "./support/plain.ts";
-import { profile, provide, startWith } from "./support/kits/modelKit.ts";
-import { lastPosition } from "./support/threads.ts";
+import { profile, provide } from "./support/kits/modelKit.ts";
+import { itemsOf, lastPosition } from "./support/threads.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -30,13 +34,39 @@ const refusal = (resetsAt: number) => ({
   body: JSON.stringify({ error: { message: "No more for now", resets_at: resetsAt / 1000 } }),
 });
 
-/** A thread whose first run ended at a limit, and that nobody has to look at any more. */
+const untilItWaits = (id: Thread.ThreadId) =>
+  Effect.flatMap(Threads, ({ get }) => get(id)).pipe(
+    waitUntil("the wait for the limit", ({ pendingFailover }) => pendingFailover?.phase === "waiting"),
+  );
+
+/** One that has met the limit as often as it waits for that, and so ends at it. */
+const endingAt = Effect.fnUntraced(function* (chosen: Chosen, model: ModelId) {
+  const threads = yield* Threads;
+  const sql = yield* SqlClient.SqlClient;
+  const created = yield* threads.start("user", {
+    place: { parentId: null, environmentIds: [] },
+    model: chosen,
+    effort: null,
+    title: "made here",
+    message: { text: "hello", attachmentIds: [] },
+  });
+  yield* (yield* AgentRunner).wake(created.id);
+  yield* untilItWaits(created.id);
+  yield* sql`
+    UPDATE threads SET pending_failover = jsonb_set(pending_failover, '{waits}', '10') WHERE id = ${created.id}::uuid
+  `;
+  yield* threads.resetHealth({ provider: partsOf(model).provider, model });
+  const items = yield* settled(created.id, 2);
+  return { ...created, items };
+});
+
+/** A thread whose run ended at a limit, and that nobody has to look at any more. */
 const limited = Effect.gen(function* () {
   const resetsAt = Math.ceil(Date.now() / 1000) * 1000 + 3 * HOUR;
   const { apis, model } = yield* provide({ one: { protocol: PROTOCOL }, other: { protocol: PROTOCOL } });
   const saved = yield* profile({ model: model("one"), options: { retries: 0 } });
-  apis.failing.push(refusal(resetsAt));
-  const { id, projectId, items } = yield* startWith({ profile: saved.id });
+  apis.failing.push(refusal(resetsAt), refusal(resetsAt));
+  const { id, projectId, items } = yield* endingAt({ profile: saved.id }, model("one"));
   yield* (yield* Threads).update(id, { unread: false });
   return { id, projectId, resetsAt, apis, model, profile: saved, position: items.at(-1)?.position ?? 0 };
 });
@@ -54,8 +84,8 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
     onServer(
       Effect.gen(function* () {
         const { id: first, apis, profile: saved, resetsAt } = yield* limited;
-        const { id } = yield* startWith({ profile: saved.id });
-        expect(apis.asked).toHaveLength(1);
+        apis.failing.push(refusal(resetsAt));
+        const { id } = yield* endingAt({ profile: saved.id }, saved.model);
         const resumes = yield* Resumes;
         yield* resumes.set(id);
         yield* resumes.set(first);
@@ -78,10 +108,9 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
     ),
   );
 
-  it.effect("goes on once, a little after the reset, and not again when that ends at a limit too", () =>
+  it.effect("goes on once, a little after the reset, and waits by itself when that meets a limit too", () =>
     onServer(
       Effect.gen(function* () {
-        const threads = yield* Threads;
         const resumes = yield* Resumes;
         const { id, resetsAt, apis, position, profile: saved } = yield* limited;
         const unasked = yield* dueAt(resetsAt + HOUR);
@@ -96,8 +125,9 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         yield* health.reset(issue);
         apis.failing.push(refusal(resetsAt + 5 * HOUR));
         yield* (yield* AgentRunner).wake(id);
-        const items = yield* settled(id, position);
-        const after = { state: (yield* threads.get(id)).state, at: yield* resumesAt(id) };
+        const { pendingFailover } = yield* untilItWaits(id);
+        const items = yield* itemsOf(id, position);
+        const after = { until: pendingFailover?.until, at: yield* resumesAt(id) };
         const seen = {
           id,
           resetsAt,
@@ -119,7 +149,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
         expect(seen.items[0]?.content).toMatchObject({ _tag: "Restart", after: "failed" });
         expect(seen.told).toContain("An error cut off what you were doing");
         expect(seen.items.at(-1)?.content).toMatchObject({ limit: { resetsAt: seen.resetsAt + 5 * HOUR } });
-        expect(seen.after).toEqual({ state: "failed", at: undefined });
+        expect(seen.after).toEqual({ until: seen.resetsAt + 5 * HOUR + MINUTE, at: undefined });
         expect(seen.again.ids).toEqual([]);
       }),
     ),

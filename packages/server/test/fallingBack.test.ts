@@ -1,8 +1,10 @@
 import { EngineId } from "@loft/domain/Engine";
 import { ModelId } from "@loft/domain/Model";
 import type { Chosen } from "@loft/domain/Profile";
+import type { Settings } from "@loft/domain/Settings";
 import { onlyIn } from "@loft/domain/Zones";
 import { ZoneId } from "@loft/domain/Zone";
+import { ThreadId } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -18,6 +20,7 @@ const [FIRST, SECOND, THIRD, OTHER] = ["one", "two", "three"]
   .concat("four/gpt-6-sol")
   .map((id) => ModelId.make(id)) as [ModelId, ModelId, ModelId, ModelId];
 const MINUTE = 60_000;
+const NAMED: Settings = { engines: { Claude: { engine: ROWING, providers: ["one", "two"] } } };
 
 /** An answer that did not come, as the provider cannot now, for so long if it says so. */
 const unable = (limit?: number): Thread.AssistantItem => ({
@@ -40,7 +43,7 @@ const begun = Effect.gen(function* () {
     providing("four", { "gpt-6-sol": {} }),
   ];
   yield* here.engines.register(engineNamed("rowing", ["anthropic-messages"]));
-  here.says.settings = { engines: { Claude: { engine: ROWING, providers: ["one", "two"] } } };
+  here.says.settings = NAMED;
   const give = Effect.fnUntraced(function* (chosen: Chosen) {
     here.thread.choice = yield* here.profiles.choose(chosen, { settings: yield* here.settings, effort: null });
     here.thread.insteadOf = null;
@@ -53,6 +56,7 @@ const begun = Effect.gen(function* () {
     /** Its last run failed so, and whether something else goes on. */
     failed: (last: Thread.ItemContent, isAtWork = false) => {
       here.thread.last = last;
+      here.thread.pending = null;
       return Effect.gen(function* () {
         const { model } = here.thread.choice;
         const reservation = yield* here.health.reserve(model, THREAD);
@@ -60,9 +64,10 @@ const begun = Effect.gen(function* () {
           model,
           reservation,
           trace: [],
+          waits: 0,
           retried: false,
         });
-        return result === "gone" ? result : typeof result !== "string";
+        return result === "gone" ? result : typeof result !== "string" && result._tag === "Next";
       });
     },
     goBack: goBack(THREAD),
@@ -349,8 +354,100 @@ it.effect("retries the original if a blocked attempt reached failover after its 
       model: FIRST,
       reservation,
       trace: [],
+      waits: 0,
       retried: false,
     });
-    expect(next).toEqual({ _tag: "Next", model: FIRST, trace: [] });
+    expect(next).toEqual({ _tag: "Next", model: FIRST, trace: [], waits: 0 });
+  }),
+);
+
+/** What it does by itself from a failure on, as a run goes through it. */
+const waitingOne = Effect.gen(function* () {
+  const here = yield* begun;
+  const { fallBack, finishFailover } = here.fallingBack;
+  return {
+    ...here,
+    /** Its model refuses, after it has waited so often. */
+    refused: Effect.fnUntraced(function* (waits: number, last: Thread.ItemContent = unable()) {
+      here.thread.last = last;
+      const { model } = here.thread.choice;
+      const reservation = yield* here.health.reserve(model, THREAD);
+      return yield* fallBack(THREAD, () => "ready", { model, reservation, trace: [], waits, retried: false });
+    }, Effect.scoped),
+    finish: Effect.suspend(() => finishFailover(THREAD, here.thread.pending?.id ?? "none")),
+  };
+});
+
+it.effect("waits for a limit without a backup until a minute after the reset, and then asks the same model", () =>
+  Effect.gen(function* () {
+    const { refused, finish, give, thread, threadNow } = yield* waitingOne;
+    yield* give(OTHER);
+    const days = 60 * 60 * MINUTE;
+    expect(yield* refused(0, unable(days))).toMatchObject({
+      _tag: "Waiting",
+      pending: { phase: "waiting", until: days + MINUTE, waits: 1, model: OTHER, target: OTHER },
+    });
+    yield* TestClock.setTime(days);
+    expect(yield* finish).toBe("pending");
+    expect(thread.sent).toEqual([]);
+    yield* TestClock.adjust("1 minute");
+    expect(yield* finish).toMatchObject({ _tag: "Next", model: OTHER, waits: 1 });
+    expect((yield* threadNow).pendingFailover).toBeUndefined();
+  }),
+);
+
+it.effect("waits through a short pause with a backup at hand, and switches if that was in vain", () =>
+  Effect.gen(function* () {
+    const { refused, finish, says, threadNow } = yield* waitingOne;
+    says.settings = { ...NAMED, failover: { waitMinutes: 10 } };
+    // Nobody said for how long, so it's the first pause of five minutes.
+    expect(yield* refused(0)).toMatchObject({ pending: { phase: "waiting", until: 5 * MINUTE, target: SECOND } });
+    yield* TestClock.adjust("5 minutes");
+    expect(yield* finish).toMatchObject({ _tag: "Next", model: FIRST, waits: 1 });
+    expect(yield* refused(1)).toMatchObject({ _tag: "Next", model: SECOND, waits: 0 });
+    expect((yield* threadNow).model).toBe(SECOND);
+  }),
+);
+
+it.effect("has all that wait leave the first try to one of them", () =>
+  Effect.gen(function* () {
+    const { refused, finish, give, health } = yield* waitingOne;
+    yield* give(OTHER);
+    yield* refused(0);
+    yield* TestClock.adjust("5 minutes");
+    const probe = yield* health.reserve(OTHER, ThreadId.make("another"));
+    expect(probe._tag).toBe("Reserved");
+    expect(yield* finish).toBe("pending");
+    yield* health.answered(ThreadId.make("another"));
+    expect(yield* finish).toMatchObject({ _tag: "Next", model: OTHER });
+  }),
+);
+
+it.effect("ends after ten waits in a row, and counts anew once its model has answered", () =>
+  Effect.gen(function* () {
+    const { refused, give, thread } = yield* waitingOne;
+    yield* give(OTHER);
+    thread.before = { ...unable(), error: null, text: "The tide turns at noon." };
+    expect(yield* refused(10)).toMatchObject({ pending: { waits: 1 } });
+    thread.pending = null;
+    thread.before = undefined;
+    yield* TestClock.adjust("5 minutes");
+    expect(yield* refused(10)).toBe("end");
+  }),
+);
+
+it.effect("does not go on with a model that was forbidden there while it waited for it", () =>
+  Effect.gen(function* () {
+    const { refused, finish, give, says, thread, threadNow } = yield* waitingOne;
+    yield* give(OTHER);
+    yield* refused(0);
+    yield* TestClock.adjust("5 minutes");
+    says.settings = { providers: { four: false } };
+    expect(yield* finish).toBe("failed");
+    expect(thread.sent).toEqual([]);
+    expect(thread.notes).toMatchObject([
+      { _tag: "Failure", text: expect.stringContaining("Models of four are turned off") },
+    ]);
+    expect((yield* threadNow).pendingFailover).toBeUndefined();
   }),
 );

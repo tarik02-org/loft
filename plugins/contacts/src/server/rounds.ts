@@ -1,10 +1,8 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
 import { throughOutages } from "@loft/database/statements";
-import * as Sharding from "effect/cluster/Sharding";
+import * as Cluster from "@loft/plugin/server/Cluster";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 
 import { Contacts } from "./Contacts.ts";
@@ -36,7 +34,7 @@ export const rounds = Layer.effectDiscard(
       { concurrency: "unbounded", discard: true },
     );
 
-    const cluster = yield* Effect.serviceOption(Sharding.Sharding);
-    yield* Option.isSome(cluster) ? cluster.value.registerSingleton("LoftContacts", work) : Effect.forkScoped(work);
+    const singleton = yield* Cluster.singletons;
+    yield* singleton("LoftContacts", Effect.andThen(work, Effect.never)).pipe(Effect.forkScoped);
   }),
 );

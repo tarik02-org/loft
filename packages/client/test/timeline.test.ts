@@ -175,11 +175,10 @@ it("has the work under the answer also where the turn failed after it", () => {
   expect(workIn(rowsFor([...finished, failed], { look: NO_LINE }))).toMatchObject(["hidden", { took: "7s", steps: 3 }]);
 });
 
-it("keeps a compact fold without Worked-for on a turn without an answer when hidden", () => {
+it("shows the only step of a turn without an answer unless it has a line of its own", () => {
   const silent = [userAt(1, "go"), itemAt(2, says("", [bash("a")])), resultAt(3, "a")];
   const hiddenRows = rowsFor(silent, { look: NO_LINE });
-  expect(workIn(hiddenRows)).toEqual(["above"]);
-  expect(hiddenRows.find((row) => row.kind === "turn-fold")?.label).toBe("1 step");
+  expect(hiddenRows.map(brief)).toEqual(["user: go", "work"]);
 
   const belowRows = rowsFor(silent, { look: lookWith({ line: "below" }) });
   expect(workIn(belowRows)).toEqual(["below"]);
@@ -556,7 +555,7 @@ it("leaves a stopped turn open until the next one", () => {
 it("shows an error of the model outside the fold", () => {
   const items = [userAt(1, "go"), itemAt(2, { ...says("", [bash("a")]), error: null }), resultAt(3, "a")];
   const failed = itemAt(4, { ...says(""), error: "overloaded" });
-  expect(rowsFor([...items, failed]).map(brief)).toEqual(["user: go", "fold: 1 step", "error"]);
+  expect(rowsFor([...items, failed]).map(brief)).toEqual(["user: go", "work", "error"]);
   expect(rowsFor([...items, failed], { look: lookWith({ line: "above" }) }).map(brief)).toEqual([
     "user: go",
     "fold: Worked for 3s",

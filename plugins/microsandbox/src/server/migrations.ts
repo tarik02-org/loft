@@ -49,11 +49,42 @@ const Room = Effect.gen(function* () {
   `;
 });
 
+/** How many sandboxes of a server may be awake, and how much memory it has, as it said last. */
+const Awake = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    ALTER TABLE plugin_microsandbox.programs ADD COLUMN together_awake integer, ADD COLUMN memory_mb integer
+  `;
+});
+
+/**
+ * One number counted the sandboxes of all servers, and a zone or project with a larger one went past it. So the largest
+ * of them is what could really be awake. Zones and projects keep theirs as a share. Where nobody had said one for
+ * everywhere, memory decides from now on.
+ */
+const AwakeBefore = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    WITH said (is_everywhere, at_once) AS (
+      SELECT true, (settings->'machines'->>'atOnce')::integer FROM global_settings
+      UNION ALL
+      SELECT p.zone_id IS NULL AND p.project_id IS NULL, (s.settings->'machines'->>'atOnce')::integer
+      FROM settings_presets s JOIN settings_preset_places p ON p.preset_id = s.id
+      UNION ALL SELECT false, (settings->'machines'->>'atOnce')::integer FROM zones
+      UNION ALL SELECT false, (settings->'machines'->>'atOnce')::integer FROM projects
+    )
+    UPDATE plugin_microsandbox.programs SET together_awake = (SELECT max(at_once) FROM said)
+    WHERE EXISTS (SELECT 1 FROM said WHERE is_everywhere AND at_once IS NOT NULL)
+  `;
+});
+
 export const migrations = {
   "0001_Tables": Tables,
   "0002_Limits": Limits,
   "0003_Together": Together,
   "0004_Room": Room,
+  "0005_Awake": Awake,
+  "0006_AwakeBefore": AwakeBefore,
 };
 
 export const topics = { servers: { programs: ["key", "seen_at"] }, statuses: {} } satisfies Record<

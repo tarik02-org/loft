@@ -1,12 +1,15 @@
+import { CallId } from "@loft/domain/CallId";
 import type { ResizeCost } from "@loft/domain/Machine";
 import { sizeOf } from "@loft/domain/Template";
 import type { MachineSize, MostSize } from "@loft/domain/Template";
+import { ThreadId } from "@loft/domain/Thread";
 import { ProviderError } from "@loft/plugin/server/EnvironmentProvider";
-import type { CreateMachine, EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
+import type { AwakeLimits, CreateMachine, EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
 import { MachineStore } from "../src/environments/MachineStore.ts";
+import { AskedBy } from "../src/machines/AskedBy.ts";
 import { Machines } from "../src/machines/Machines.ts";
 import { arrived, awake, bringProvider, endMachines, folders, machine, template } from "./support/kits/machinery.ts";
 import { MachinesHere } from "./support/kits/machinesHere.ts";
@@ -18,12 +21,13 @@ const SMALL: MachineSize = { cpus: 1, memoryMb: 512, diskGb: 32 };
 
 interface Sized {
   readonly most?: MostSize;
+  readonly together?: AwakeLimits;
   /** What its server has. */
   readonly has?: { readonly threads: number; readonly memory: number };
 }
 
 /** A provider that can change sizes, and what it was told. `is.costly` has all but a disk cost a restart. */
-const sized = Effect.fnUntraced(function* ({ most, has }: Sized = {}) {
+const sized = Effect.fnUntraced(function* ({ most, together, has }: Sized = {}) {
   const of = yield* folders({ suspend: true, keepsDisk: true, resize: PARTS });
   const is = { costly: false, broken: false };
   const told: Array<Partial<MachineSize>> = [];
@@ -31,6 +35,7 @@ const sized = Effect.fnUntraced(function* ({ most, has }: Sized = {}) {
   const change = (provider: EnvironmentProvider): EnvironmentProvider => ({
     ...provider,
     ...(most === undefined ? {} : { most }),
+    ...(together === undefined ? {} : { together }),
     ...(has === undefined
       ? {}
       : {
@@ -81,6 +86,27 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("the siz
       expect(told).toHaveLength(1);
       const record = yield* (yield* MachineStore).get(box.id);
       expect(record?.fromTemplate).toMatchObject({ memoryMb: 512 });
+    }),
+  );
+
+  it.effect("is no way for an agent past what all may have together, nor for a person past what one has set", () =>
+    Effect.gen(function* () {
+      const { of, told } = yield* sized({ together: { cpus: 4, usualMemoryMb: 1024 } });
+      const { box, projectId, templateId } = yield* awake(of);
+      const { create, resize } = yield* Machines;
+      yield* arrived((yield* create({ templateId, projectId })).id, "hot");
+      const byAgent = Effect.provideService(AskedBy, { threadId: ThreadId.make("t"), callId: CallId.make("c") });
+      const more = { size: { ...SMALL, memoryMb: 1024 }, may: "ask" } as const;
+      expect(yield* Effect.flip(byAgent(resize(box.id, more)))).toMatchObject({
+        reason: { _tag: "AtLimit" },
+        detail: expect.stringContaining("would have 1.5 GB of memory together, and the limit is 1 GB"),
+      });
+      expect(yield* byAgent(resize(box.id, { size: { ...SMALL, cpus: 2 }, may: "ask" }))).toBe("live");
+      expect(yield* resize(box.id, { ...more, may: "live" })).toBe("live");
+      expect(yield* Effect.flip(resize(box.id, { size: { ...SMALL, cpus: 4 }, may: "live" }))).toMatchObject({
+        detail: expect.stringContaining("5 CPUs together"),
+      });
+      expect(told).toEqual([{ memoryMb: 1024 }]);
     }),
   );
 

@@ -8,7 +8,7 @@ export function waitsOf(
   more: Readonly<Record<string, ReadonlyArray<WaitsFor>>> = {},
 ): ReadonlyArray<ThreadWaits> {
   const all = waitsAmong(
-    threads.map(({ id, state, leftCalls = [], resumesAt }) => ({
+    threads.map(({ id, state, leftCalls = [], resumesAt, pendingFailover }) => ({
       id,
       isWorking: state === "running",
       own: [
@@ -16,6 +16,9 @@ export function waitsOf(
         ...(resumesAt === undefined
           ? []
           : [{ _tag: "Limit", name: "Reset of the usage limit", since: 0, at: resumesAt } as const]),
+        ...(pendingFailover?.phase === "waiting"
+          ? [{ _tag: "Limit", name: "a model", model: pendingFailover.model, since: 0 } as const]
+          : []),
         ...(more[id] ?? []),
       ],
       owed: threads

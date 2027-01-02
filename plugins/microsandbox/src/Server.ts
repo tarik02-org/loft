@@ -2,6 +2,7 @@ import { PluginId } from "@loft/domain/Plugin";
 import { SaidRoom } from "@loft/domain/Room";
 import { MostSize, ProviderId } from "@loft/domain/Template";
 import type { Variables } from "@loft/domain/ownTls";
+import { wholeIn } from "@loft/domain/limits";
 import * as Schema from "effect/Schema";
 
 export const PLUGIN = PluginId.make("microsandbox");
@@ -15,6 +16,9 @@ export const PLUGIN = PluginId.make("microsandbox");
 export const ServerState = Schema.Literals(["Here", "Away", "Unfit"]);
 export type ServerState = typeof ServerState.Type;
 
+/** How many sandboxes may be awake on a server. */
+export const AWAKE = { min: 1, max: 1000 } as const;
+
 /** What all sandboxes of a server may have together. `null` is what the program goes by itself then. */
 export const Together = Schema.Struct({
   /** Of those that are awake, as is the memory. */
@@ -23,6 +27,14 @@ export const Together = Schema.Struct({
   diskGb: Schema.NullOr(Schema.Int),
 }).annotate({ identifier: "Together" });
 export type Together = typeof Together.Type;
+
+/** What a person lets all sandboxes of a server have together. */
+export const Allowed = Schema.Struct({
+  /** How many may be awake. Loft alone goes by it. */
+  awake: Schema.NullOr(wholeIn(AWAKE)),
+  ...Together.fields,
+});
+export type Allowed = typeof Allowed.Type;
 
 /** A server that Loft makes environments on. */
 export const Server = Schema.Struct({
@@ -40,8 +52,15 @@ export const Server = Schema.Struct({
   most: MostSize,
   /** `linux`, `macos` or `windows`, or `null` where it has not called since Loft started. */
   system: Schema.NullOr(Schema.String),
-  /** What a person lets all of them have together, and what it goes by where they have said nothing; `null` for one that has no such limits. */
-  together: Schema.NullOr(Schema.Struct({ said: Together, usual: Together })),
+  /** What a person lets all of them have together, and what it goes by where they have said nothing; `null` while that is not known. */
+  together: Schema.NullOr(
+    Schema.Struct({
+      said: Allowed,
+      usual: Together,
+      /** Somebody works at it, and its program keeps to these itself. Nobody gets past them, also not past what is usual. */
+      isComputer: Schema.Boolean,
+    }),
+  ),
   /** What a person says of how much of its disk stays free. */
   room: SaidRoom,
 });

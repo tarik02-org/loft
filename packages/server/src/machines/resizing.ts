@@ -9,6 +9,7 @@ import { EnvironmentConnections } from "../environments/EnvironmentConnections.t
 import { MachineRecords } from "../environments/MachineRecords.ts";
 import type { MachineRecord } from "../environments/MachineStore.ts";
 import type { MachineKeeper } from "./machineKeeper.ts";
+import type { MachineLimits } from "./machineLimits.ts";
 import { checkRoom } from "./room.ts";
 
 const PARTS = ["cpus", "memoryMb", "diskGb"] as const;
@@ -22,7 +23,10 @@ const sized = ({ spec }: MachineRecord, size: Partial<MachineSize>) => ({
 });
 
 /** Makes machines larger and smaller. What a provider was told is only written down once it has done it. */
-export const makeResizing = Effect.fn("makeResizing")(function* ({ alone, stir }: MachineKeeper) {
+export const makeResizing = Effect.fn("makeResizing")(function* (
+  { alone, stir }: MachineKeeper,
+  { checkGrowth }: MachineLimits,
+) {
   const records = yield* MachineRecords;
   const connections = yield* EnvironmentConnections;
 
@@ -43,6 +47,7 @@ export const makeResizing = Effect.fn("makeResizing")(function* ({ alone, stir }
       return yield* invalid(`${provider.name} can't change that`);
     }
     yield* checkRoom(provider, change, before);
+    yield* checkGrowth(record, { ...record.spec, ...change });
     if (ref === null) {
       // It is made with its new size, once somebody needs it.
       const isDone =

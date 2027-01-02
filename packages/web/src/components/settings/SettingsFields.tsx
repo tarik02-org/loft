@@ -150,9 +150,9 @@ export const PLACE = settingsParts({
     words: "timeout environment",
   },
   atOnce: {
-    title: "Awake at once",
-    description: "The most sandboxes that can be awake together.",
-    words: "limit most parallel environments",
+    title: "Sandboxes awake at once",
+    description: "How many sandboxes from here can be awake together. The limits of their server hold as well.",
+    words: "limit most parallel environments share",
   },
   providers: { title: "Providers", description: "Threads can use models from these.", words: "allow turn off models" },
   equipment: {
@@ -438,6 +438,8 @@ export function SettingsFields({ section = "all", projectIds }: SettingsFieldsPr
   );
   const times = (
     <EnvironmentTimes
+      hasShare={kind !== "global"}
+      share={place.share}
       own={local.machines ?? {}}
       inherited={inherited.machines}
       onChange={(machines) => keep({ machines })}
@@ -489,33 +491,50 @@ export function SettingsFields({ section = "all", projectIds }: SettingsFieldsPr
   }
 }
 
-const TIMES = ["coolAfterMinutes", "archiveAfterDays", "deleteAfterDays", "longestRunHours", "atOnce"] as const;
+const TIMES = ["coolAfterMinutes", "archiveAfterDays", "deleteAfterDays", "longestRunHours"] as const;
 
 type Times = NonNullable<Settings.Settings["machines"]>;
 
 interface EnvironmentTimesProps {
+  /** Of everywhere, each server has limits of its own. */
+  readonly hasShare: boolean;
+  /** Shares of the places around it hold beside its own, and not in its place. Only a preset that is used here does. */
+  readonly share: Settings.Said<number> | undefined;
   readonly own: Times;
   readonly inherited: Settings.Resolved["machines"];
   readonly onChange: (own: Times) => Promise<unknown> | void;
 }
 
 /** How long environments that Loft makes stay as they are. */
-const EnvironmentTimes = ({ own, inherited, onChange }: EnvironmentTimesProps) => (
-  <SettingsSection {...PLACE.templates}>
-    {TIMES.map((key) => (
-      <NumberSetting
-        isKept
-        key={key}
-        part={PLACE[key]}
-        said={own[key]}
-        above={inherited.get(key)}
-        usual={USUAL[key]}
-        {...MACHINE_SPANS[key]}
-        onSay={(value) => onChange(withSaid(own, { [key]: value }))}
-      />
-    ))}
-  </SettingsSection>
-);
+const EnvironmentTimes = ({ hasShare, share, own, inherited, onChange }: EnvironmentTimesProps) => {
+  return (
+    <SettingsSection {...PLACE.templates}>
+      {TIMES.map((key) => (
+        <NumberSetting
+          isKept
+          key={key}
+          part={PLACE[key]}
+          said={own[key]}
+          above={inherited.get(key)}
+          usual={USUAL[key]}
+          {...MACHINE_SPANS[key]}
+          onSay={(value) => onChange(withSaid(own, { [key]: value }))}
+        />
+      ))}
+      {hasShare && (
+        <NumberSetting
+          isKept
+          part={PLACE.atOnce}
+          said={own.atOnce}
+          above={share}
+          placeholder="Any"
+          {...MACHINE_SPANS.atOnce}
+          onSay={(atOnce) => onChange(withSaid(own, { atOnce }))}
+        />
+      )}
+    </SettingsSection>
+  );
+};
 
 interface SwitchesProps {
   readonly part: SettingsPart;

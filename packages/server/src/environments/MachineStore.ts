@@ -138,6 +138,8 @@ export const MachineWait = Schema.Struct({
   /** That of a new one, whose settings say how many may be awake. */
   projectId: Schema.NullOr(ProjectId),
   provider: ProviderId,
+  /** Of a new one that is made as soon as it can be: how large it is to be. */
+  templateId: Schema.optionalKey(TemplateId),
   /** Whose word from outside stands behind the call that was refused. */
   ceiling: MarkColumn,
   since: Schema.Finite,

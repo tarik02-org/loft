@@ -35,6 +35,7 @@ const template = (name: string): Template => ({
 let templates: ReadonlyArray<Template> = [];
 let made: ReadonlyArray<{ readonly environment: Environment; readonly machine: Machine }> = [];
 let refusal: string | undefined;
+let isFull = false;
 let app: Awaited<ReturnType<typeof openApp>>;
 
 beforeAll(async () => {
@@ -55,7 +56,11 @@ beforeAll(async () => {
     ]);
     loft.answer("environments.list", () => made.map(({ environment }) => environment));
     loft.answer("machines.list", () => made.map(({ machine }) => machine));
-    loft.answer("machines.create", ({ templateId, projectId }) => {
+    loft.answer("machines.create", ({ templateId, projectId, anyway }) => {
+      if (isFull && anyway !== true) {
+        const reason = { _tag: "AtLimit", costs: "The others may become slower" } as const;
+        throw new Refused(new Rejected({ reason, detail: "3 sandboxes are awake, and the limit is 3" }));
+      }
       if (refusal !== undefined) {
         throw new Refused(new Rejected({ reason: { _tag: "Unavailable" }, detail: refusal }));
       }
@@ -89,6 +94,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   refusal = undefined;
+  isFull = false;
 });
 
 const popup = () => document.querySelector("[data-slot=popover-popup]");
@@ -141,6 +147,23 @@ it("says in the row why none could be made, and lets one try again", async () =>
   await app.until("the sandbox", () => rowOf("python")?.textContent.startsWith("pythonCreating python-") === true);
   expect(makings()).toHaveLength(3);
   await closePicker();
+});
+
+it("makes one past the limit only after a second press, which says what that costs", async () => {
+  templates = [template("deno")];
+  app.server.tell("changes.watch", [["machineTemplates"]]);
+  isFull = true;
+  await openPicker();
+  await app.until("the template", () => rowOf("deno") !== undefined);
+  press(rowOf("deno"));
+  await app.until("the way past it", () => rowOf("Create anyway") !== undefined);
+  expect(rowOf("deno")?.textContent).toContain("the limit is 3. The others may become slower.");
+  press(rowOf("Create anyway"));
+  await app.until("the sandbox", () => rowOf("deno")?.textContent.startsWith("denoCreating deno-") === true);
+  expect(makings().at(-1)).toMatchObject({ templateId: "deno", threadId: "harbor", anyway: true });
+  await closePicker();
+  made = made.slice(0, -1);
+  app.server.tell("changes.watch", [["environments", "machines"]]);
 });
 
 it("searches many templates with the environments", async () => {
