@@ -66,6 +66,8 @@ export default defineConfig({
       "effecttsgo/prefer-schema-tagged-error": "error",
       "effecttsgo/prefer-schema-type-property": "error",
       "effecttsgo/unsafe-effect-type-assertion": "error",
+      // Most of Effect that Loft is built on is unstable. Its version is exact, and the types say what a new one breaks.
+      "effecttsgo/unstable-api-usage": "off",
       curly: ["error", "all"],
       // All of them: each says itself where it holds.
       ...Object.fromEntries(Object.keys(loft.rules).map((name) => [`loft/${name}`, "error"] as const)),
@@ -182,18 +184,6 @@ export default defineConfig({
           "effecttsgo/global-timers": "error",
           "effecttsgo/process-env": "error",
         },
-      },
-      {
-        // What a device keeps is in Effect's store of keys and values, which may be another one with its next version. It
-        // is held by a contract, `testing/keepingContract.ts`.
-        files: [
-          "packages/client/src/connection/{keeping,kept,place}.ts",
-          "packages/client/src/testing/{keepingContract,place}.ts",
-          "packages/client/test/{keeping,keptThread}.test.ts",
-          "packages/web/src/connection/keptHere.ts",
-          "packages/web/test/{closed,keptHere.test}.ts",
-        ],
-        rules: { "effecttsgo/unstable-api-usage": "off" },
       },
       {
         files: ["{packages,plugins}/*/src/testing/**"],

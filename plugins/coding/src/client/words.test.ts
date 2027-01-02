@@ -23,6 +23,14 @@ it("keeps words apart where a tag was between them, and leaves no space where th
   expect(readable("<p> Begins\n<sub> so</sub></p> and ends")).toBe("Begins\nso and ends");
 });
 
+it("leaves blocks of code as they are written, but for those in a comment", () => {
+  const diagram = '```mermaid\r\nflowchart TB\r\n  a["Ship<br/>order"] --> b\r\n```';
+  expect(readable(`<b>So:</b>\r\n\r\n${diagram}\r\n\r\n<sub>Then</sub>`)).toBe(`So:\r\n\r\n${diagram}\r\n\r\nThen`);
+  expect(readable(`Now\n<!--\n~~~\nls\n~~~\n-->\n> ~~~\n> <!-- a -->\n> ~~~`)).toBe(
+    "Now\n\n> ~~~\n> <!-- a -->\n> ~~~",
+  );
+});
+
 it("reads the size that a picture had in HTML, and nothing else for one", () => {
   expect(sizeIn(`${OWN}#width=220&height=40`)).toEqual({ width: "220", height: "40" });
   expect(sizeIn(`${OWN}#width=50%25`)).toEqual({ width: "50%" });
