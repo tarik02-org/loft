@@ -141,8 +141,6 @@ interface ServicesOptions {
   readonly eventQuiet?: Duration.Input;
   /** How long after an agent was told that it can have a sandbox the next one is. */
   readonly sandboxPace?: Duration.Input;
-  /** How long the calls of an agent may take before its turn gives up its slot, for tests. */
-  readonly longCall?: Duration.Duration;
   readonly notifications?: NotificationOptions;
 }
 
@@ -189,8 +187,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
     Layer.provideMerge(RoomToldLive, NotificationsLive(options.notifications)),
     Layer.provideMerge(OwnThingsLive, UpdatesLive),
   ).pipe(
-    Layer.provideMerge(AgentsLive),
-    Layer.provideMerge(TurnSlotsLive(options.longCall)),
+    Layer.provideMerge(Layer.provideMerge(AgentsLive, TurnSlotsLive)),
     // Before the runner: it goes on at once with threads that need plugins and providers.
     Layer.provideMerge(
       Layer.unwrap(

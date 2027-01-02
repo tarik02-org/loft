@@ -20,7 +20,7 @@ export default Effect.gen(function* () {
       state text NOT NULL,
       turn_for text NOT NULL,
       since timestamptz NOT NULL,
-      server text NOT NULL
+      server uuid NOT NULL
     )
   `;
 });

@@ -154,6 +154,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         .pipe(deciding.during(id));
       if (taken._tag === "Left") {
         yield* lease.guarded(inbox.hold(id));
+        yield* sayNotBegun(id, lease);
         return "stopped" as const;
       }
     }

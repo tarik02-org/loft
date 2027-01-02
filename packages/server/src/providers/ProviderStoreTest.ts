@@ -1,4 +1,5 @@
 import * as Provider from "@loft/domain/Provider";
+import type { TurnLimits } from "@loft/domain/TurnSlot";
 import type { Zones } from "@loft/domain/Zones";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -82,6 +83,7 @@ export const providerStoreTest = ({ providers, models, marks, zones: places, lim
         models.delete(name);
         marks.delete(name);
         places.delete(name);
+        limits.delete(name);
       }),
     sayOfModels: (name, said) =>
       Effect.sync(() => {

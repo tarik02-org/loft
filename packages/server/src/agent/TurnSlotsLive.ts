@@ -44,7 +44,7 @@ interface Held {
   timer: Fiber.Fiber<void> | undefined;
 }
 
-export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* (longCall: Duration.Duration = LONG_CALL) {
+export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { server, topics } = yield* Changes;
   const transaction = flow(yield* makeAtomically, orDieAway);
@@ -56,7 +56,9 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* (longCall: Dur
   /** Gives what is free to those in line, whoever asks: all servers do it one after another. */
   const settle = Effect.gen(function* () {
     yield* sql`SELECT pg_advisory_xact_lock(hashtext('loft: turn slots'))`;
-    const limits = new Map((yield* asLimits(sql`SELECT provider, limits FROM provider_limits`)).map((one) => [one.provider, one.limits]));
+    const limits = new Map(
+      (yield* asLimits(sql`SELECT provider, limits FROM provider_limits`)).map((one) => [one.provider, one.limits]),
+    );
     const all = yield* asSlots(sql`
       SELECT s.thread_id::text AS id, t.parent_id::text AS "parentId", s.model, s.state, s.turn_for AS "turnFor",
         ${millisOf(sql, "s.since")} AS since
@@ -78,7 +80,9 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* (longCall: Dur
     const changed = yield* Queue.sliding<void>(1);
     yield* topics.pipe(
       Stream.filter((news) =>
-        news.some((one) => (typeof one === "string" ? one === "threads" || one === "providers" : one.topic === "threads")),
+        news.some((one) =>
+          typeof one === "string" ? one === "threads" || one === "providers" : one.topic === "threads",
+        ),
       ),
       Stream.runForEach(() => Queue.offer(changed, undefined)),
       Effect.forkScoped({ startImmediately: true }),
@@ -186,7 +190,7 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* (longCall: Dur
           Effect.gen(function* () {
             one.calls += 1;
             if (one.calls === 1) {
-              const resting = Effect.andThen(Effect.sleep(longCall), rest(id, one));
+              const resting = Effect.andThen(Effect.sleep(LONG_CALL), rest(id, one));
               one.timer = yield* Effect.forkIn(Effect.interruptible(resting), scope);
             }
           }),
@@ -200,20 +204,27 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* (longCall: Dur
       }),
     startNow: Effect.fn("TurnSlots.startNow")(function* (id) {
       const started = yield* ask(
-        asStates(sql`UPDATE turn_slots SET state = 'works' WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING state`),
+        asStates(
+          sql`UPDATE turn_slots SET state = 'works' WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING state`,
+        ),
       );
       if (started.length === 0) {
-        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "This thread no longer waits for its turn." });
+        return yield* new Rejected({
+          reason: { _tag: "Invalid" },
+          detail: "This thread no longer waits for its turn.",
+        });
       }
       return undefined;
     }),
     leave: Effect.fn("TurnSlots.leave")(function* (id) {
       const [left] = yield* ask(
-        asLeft(sql`DELETE FROM turn_slots WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING turn_for AS "turnFor"`),
+        asLeft(
+          sql`DELETE FROM turn_slots WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING turn_for AS "turnFor"`,
+        ),
       );
       return left !== undefined && left.turnFor !== "back";
     }),
   });
 });
 
-export const TurnSlotsLive = (longCall?: Duration.Duration) => Layer.effect(TurnSlots, makeTurnSlots(longCall));
+export const TurnSlotsLive = Layer.effect(TurnSlots, makeTurnSlots());

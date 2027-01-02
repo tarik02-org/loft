@@ -32,6 +32,7 @@ const NEW = {
   levelChosenAt: null,
   insteadOf: null,
   pendingFailover: null,
+  slot: null,
   lastPosition: 0,
   isWoken: false,
 } satisfies Partial<StoredThread>;
@@ -63,6 +64,7 @@ const meta = ({
   lastPosition: _position,
   isWoken: _isWoken,
   queuedFor: _for,
+  slot: _slot,
   ...row
 }: StoredThread) =>
   metaOf({
