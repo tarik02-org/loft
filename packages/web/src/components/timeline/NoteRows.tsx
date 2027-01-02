@@ -185,7 +185,14 @@ export function Note({ row }: { readonly row: RowOf<"note"> }) {
         }
         trailing={
           <>
-            {isPending && <span className="shrink-0 text-xs text-muted-foreground">With your next message</span>}
+            {item === undefined && (
+              <span
+                aria-hidden={!isPending}
+                className={cn("shrink-0 text-xs text-muted-foreground", TAKEN, isPending ? PENDING : "opacity-0")}
+              >
+                With your next message
+              </span>
+            )}
             {item !== undefined && <RowTimestamp at={at} />}
             <RowChevron isOpen={expanded} />
           </>

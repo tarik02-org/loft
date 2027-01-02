@@ -98,14 +98,14 @@ it("keeps the row, open as it was, from before a message until the agent has it"
 
   await app.write("go on");
   await app.press("Send");
-  await app.misses("With your next message");
+  await app.sees("Waits");
   expect(app.count("Instructions updated")).toBe(1);
   expect(note()?.querySelector("[role=button]")).toBe(line);
 
   app.takeAll("Harbour", "running", { _tag: "Instructions", text: "Use the Coast style." });
   pending = null;
   notifyProjectChange();
-  await app.until("the message to be taken", () => app.count("Waits") === 0);
+  await app.misses("With your next message");
   expect(app.count("Instructions updated")).toBe(1);
   expect(app.count("Use the Coast style.")).toBe(1);
   expect(note()?.querySelector("[role=button]")).toBe(line);
