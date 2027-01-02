@@ -58,9 +58,9 @@ const waitingOne = Effect.fnUntraced(function* (key: string) {
   return all.find((one: { readonly key: string }) => one.key === key);
 });
 /** Called, allowed and let in. */
-const allowed = Effect.fnUntraced(function* (name: string) {
+const allowed = Effect.fnUntraced(function* (name: string, options: { readonly home?: string } = {}) {
   const computer = yield* ownComputer(name);
-  const call = yield* computer.call();
+  const call = yield* computer.call(options);
   yield* waitingOne(computer.key);
   const { id } = yield* ask("computers.allow", { key: computer.key, name, zones: onlyIn(zone.id) });
   yield* call.word("welcome");
@@ -240,6 +240,47 @@ it.live("has large files stay where they are, and the project of a message work 
       { zoneId: zone.id },
     ]);
   }),
+);
+
+it.live("takes ~ at the beginning of a path for the home folder of the person, and leaves what runs its own", () =>
+  Effect.gen(function* () {
+    const fs = yield* Effect.provideContext(FileSystem.FileSystem, files);
+    const home = yield* fs.realPath(yield* Effect.provideContext(fs.makeTempDirectoryScoped(), files));
+    const app = `${home}/work/app`;
+    yield* fs.makeDirectory(app, { recursive: true });
+    const { id } = yield* allowed("homely", { home });
+    expect(yield* ask("environments.status", { environmentId: id })).toMatchObject({ home });
+
+    const steps = [
+      ["write", { path: "~/work/app/note.txt", content: "tides" }],
+      ["edit", { path: "~/work/app/note.txt", edits: [{ oldText: "tides", newText: "high tides" }] }],
+      ["bash", { cwd: "~/work/app", command: 'cp note.txt copied.txt; echo "$PWD $HOME" > ran.txt' }],
+      ["copy", { from: { at: "homely", path: "~/work/app/note.txt" }, to: { at: "workspace", path: "got.txt" } }],
+      ["copy", { from: { at: "workspace", path: "got.txt" }, to: { at: "homely", path: "~/work/app/back/" } }],
+      ["bash", { command: `pwd > ${app}/begun.txt` }],
+      ["folder", { do: "add", path: "~/work/app" }],
+    ] as const;
+    const thread = yield* ask("threads.start", {
+      place: { parentId: null, environmentIds: [id] },
+      model: "demo/echo",
+      effort: null,
+      message: {
+        text: steps.map(([name, given]) => `! ${name} ${JSON.stringify(given)}`).join("\nthen "),
+        attachmentIds: [],
+      },
+    });
+    const folders = yield* until(
+      "the folder",
+      () => ask("folders.list", { projectId: thread.projectId }),
+      (all) => all.length > 0,
+    );
+    expect(folders).toMatchObject([{ environmentId: id, path: app }]);
+    const said = yield* Effect.forEach(["copied.txt", "back/got.txt", "ran.txt", "begun.txt"], (name) =>
+      fs.readFileString(`${app}/${name}`),
+    );
+    const own = process.env["HOME"];
+    expect(said).toEqual(["high tides", "high tides", `${app} ${own}\n`, `${own}\n`]);
+  }).pipe(Effect.scoped),
 );
 
 it.live("reads what was dropped beside what runs, and has it taken back once each of its threads is settled", () =>

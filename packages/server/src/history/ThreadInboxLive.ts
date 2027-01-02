@@ -183,8 +183,16 @@ export const makeThreadInbox = Effect.fn("makeThreadInbox")(function* () {
           ${millisOf(sql, "a.created_at")} AS at, a.is_task AS "isTask", a.delivered_at IS NOT NULL AS "isDelivered",
           EXISTS (SELECT 1 FROM scripts s WHERE s.thread_id = a.asker AND s.call_id = a.script) AS "isForScript"
         FROM (
-          SELECT lt.id, lt.thread_id, lt.asker, lt.created_at, lt.delivered_at, lt.seq, lt.script, true AS is_task
+          SELECT lt.id, lt.thread_id, lt.asker, first.created_at, lt.delivered_at, lt.seq, lt.script, true AS is_task
           FROM latest_task lt
+          CROSS JOIN LATERAL (
+            SELECT min(i.created_at) AS created_at FROM thread_inbox i
+            WHERE i.thread_id = lt.thread_id AND ${isAgentTask(sql, sql`i.message`)} AND i.seq > coalesce((
+              SELECT max(d.seq) FROM thread_inbox d
+              JOIN thread_inbox r ON r.thread_id = lt.asker AND r.key = ${reportKey("")}::text || d.id
+              WHERE d.thread_id = lt.thread_id
+            ), 0)
+          ) first
           WHERE lt.reported_at IS NULL
           UNION ALL
           SELECT l.id, l.thread_id, lt.asker, l.created_at, l.delivered_at, l.seq, l.script, true AS is_task

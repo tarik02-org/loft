@@ -17,7 +17,7 @@ import {
   uploadFolder,
 } from "#/files/fileRows.ts";
 
-const studio = { id: EnvironmentId.make("studio"), name: "studio" };
+const studio = { id: EnvironmentId.make("studio"), name: "studio", target: { _tag: "Local" } } as const;
 const folder = (id: string, path: string, isMain = false) => ({
   id: FolderId.make(id),
   environmentId: studio.id,
@@ -78,6 +78,9 @@ it("opens files and no folders, by the path that they have where they are", () =
   expect(addressOf(shared, row("loft/src/"))).toBeUndefined();
   expect(fullPath(shared, row("loft/src/a.ts"))).toBe("/a/loft/src/a.ts");
   expect(fullPath(shared, row("Shared files/"))).toBe("/workspace");
+  expect(fullPath(shared, row("Home folder/notes/"))).toBe("~/notes");
+  const [home] = placesOf([], [{ ...studio, target: { _tag: "Computer" } }]);
+  expect(home && fullPath(shared, { place: home, path: "notes", isFolder: true })).toBe("~/.loft/link/home/notes");
 });
 
 it("deletes only what the server keeps for the project, and nothing that came with a message", () => {

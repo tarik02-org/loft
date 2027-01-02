@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import { Catalog } from "../catalog/Catalog.ts";
 import { ComputerLinks } from "../environments/ComputerLinks.ts";
 import { closedBecause } from "../environments/door.ts";
+import { EnvironmentConnections } from "../environments/EnvironmentConnections.ts";
 import { EnvironmentPorts } from "../environments/EnvironmentPorts.ts";
 import { EnvironmentPrograms } from "../environments/EnvironmentPrograms.ts";
 import { EnvironmentTerminals } from "../environments/EnvironmentTerminals.ts";
@@ -26,6 +27,7 @@ const LOOKING = { cwd: "~", timeout: Duration.seconds(10), maxSize: 4_000_000 };
 
 export const makePluginEnvironments = Effect.fn("makePluginEnvironments")(function* () {
   const catalog = yield* Catalog;
+  const connections = yield* EnvironmentConnections;
   const programs = yield* EnvironmentPrograms;
   const ports = yield* EnvironmentPorts;
   const computers = yield* ComputerLinks;
@@ -62,6 +64,7 @@ export const makePluginEnvironments = Effect.fn("makePluginEnvironments")(functi
       })),
     inUseOnSettle: machines.inUseOnSettle,
     use: machines.use,
+    home: (environment) => Effect.map(connections.status(environment), ({ home }) => home),
     open: programs.open,
     connect: (environment, port) =>
       Effect.map(ports.connect(environment, port), ({ input, output }) => {

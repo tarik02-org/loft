@@ -19,6 +19,7 @@ import { LinkStoreLive } from "./LinkStoreLive.ts";
 import { MineLive } from "./MineLive.ts";
 import { RepositoriesLive } from "./RepositoriesLive.ts";
 import { SpokenLive } from "./SpokenLive.ts";
+import { StartedRunsLive } from "./StartedRunsLive.ts";
 import { handlers } from "./handlers.ts";
 import { linked } from "./linked.ts";
 import { mentions } from "./mentions.ts";
@@ -50,7 +51,7 @@ export const codingPlugin = ServerPlugin.make({
     spokenProjection,
     searching,
     requests,
-    Layer.provide(Layer.mergeAll(tools, waits, aboutThreads, outcomes, linked), LinkStoreLive),
+    Layer.provide(Layer.mergeAll(tools, waits, aboutThreads, outcomes, linked), [LinkStoreLive, StartedRunsLive]),
     Layer.provide(answers(CodingRpcs), handlers),
   ).pipe(
     Layer.provideMerge(CheckoutChangesLive),

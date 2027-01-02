@@ -132,13 +132,13 @@ export const makePlaceFiles = Effect.fn("makePlaceFiles")(function* () {
   ) {
     const isWhole = /^(?:[A-Za-z]:)?[/\\]/.test(name);
     const look = Effect.gen(function* () {
-      const { home } = yield* connections.status(environment);
+      const { home, personHome } = yield* connections.opened(environment);
       const starts = [
-        ...(from === undefined ? [] : [PosixPath.resolve(home, home, from)]),
+        ...(from === undefined ? [] : [PosixPath.resolve(home, personHome, from)]),
         ...there.map((one) => one.path),
         home,
       ];
-      for (const path of new Set(starts.map((folder) => PosixPath.resolve(folder, home, name)))) {
+      for (const path of new Set(starts.map((folder) => PosixPath.resolve(folder, personHome, name)))) {
         const address = addressIn(environment, home, there, path);
         const found = address === undefined ? undefined : yield* files.entry(environment, path);
         if (address !== undefined && found?.kind === "file") {
@@ -258,9 +258,9 @@ export const makePlaceFiles = Effect.fn("makePlaceFiles")(function* () {
       return leadsOut(file.name) ? null : ((yield* calledSo(id, there, file.name.replace(/^\.\//, ""))) ?? null);
     }),
     addressOf: Effect.fn("PlaceFiles.addressOf")(function* (id, environment, path) {
-      const { home } = yield* connections.status(environment);
+      const { home, personHome } = yield* connections.opened(environment);
       const there = (yield* folders.list(id)).filter(({ environmentId }) => environmentId === environment.id);
-      return addressIn(environment, home, there, PosixPath.resolve(home, home, path));
+      return addressIn(environment, home, there, PosixPath.resolve(home, personHome, path));
     }),
     find: Effect.fn("PlaceFiles.find")(search),
   });

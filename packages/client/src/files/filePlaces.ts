@@ -10,6 +10,9 @@ import * as FreeName from "@loft/utils/FreeName";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as SearchWords from "@loft/utils/SearchWords";
 
+/** On a computer, the home folder of what runs there: `~` is that of its person. */
+const HOME_OF_LINK = "~/.loft/link/home";
+
 /** A top row of the tree of files. */
 export interface Place {
   /** Stays the same while its label may change with what is beside it. */
@@ -58,7 +61,7 @@ function withLabels(places: ReadonlyArray<Unnamed>): ReadonlyArray<Place> {
  */
 export function placesOf(
   folders: ReadonlyArray<ProjectFolder>,
-  attached: ReadonlyArray<Pick<Environment, "id" | "name">>,
+  attached: ReadonlyArray<Pick<Environment, "id" | "name" | "target">>,
 ): ReadonlyArray<Place> {
   const nameOfEnvironment = new Map(attached.map(({ id, name }) => [id, name]));
   return withLabels([
@@ -78,14 +81,14 @@ export function placesOf(
         names: [name, `${name} (${where})`, `${name} (${where}, ${PosixPath.name(PosixPath.parent(path))})`],
       };
     }),
-    ...attached.map(({ id, name }): Unnamed => {
+    ...attached.map(({ id, name, target }): Unnamed => {
       const at: FilePlace = { _tag: "Environment", environmentId: id };
       return {
         key: placeKey(at),
         at,
         environmentId: id,
         environment: name,
-        folder: "~",
+        folder: target._tag === "Computer" ? HOME_OF_LINK : "~",
         own: undefined,
         names: ["Home folder", `Home folder (${name})`],
       };

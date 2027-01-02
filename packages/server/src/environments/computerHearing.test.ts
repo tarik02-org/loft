@@ -26,6 +26,7 @@ it.effect("ends what waits for a daemon that Loft can't get, and sends that once
       ports: undefined,
       reaches: false,
       traceless: undefined,
+      home: undefined,
       vitals: undefined,
       daemon: {
         hash: HASH,

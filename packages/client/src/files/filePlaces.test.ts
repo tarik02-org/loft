@@ -20,7 +20,7 @@ import {
   unfoldedTo,
 } from "#/files/filePlaces.ts";
 
-const environment = (name: string) => ({ id: EnvironmentId.make(name), name });
+const environment = (name: string) => ({ id: EnvironmentId.make(name), name, target: { _tag: "Local" } as const });
 const repository = (id: string, at: string, path: string) => ({
   id: RepositoryId.make(id),
   environmentId: EnvironmentId.make(at),
