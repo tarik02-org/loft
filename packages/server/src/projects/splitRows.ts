@@ -76,7 +76,7 @@ const Found = Schema.Struct({
 });
 const asFound = rows(Found);
 
-export const makeSplitRows = Effect.gen(function* () {
+export const makeSplitRows = Effect.fn("makeSplitRows")(function* () {
   const sql = yield* SqlClient.SqlClient;
 
   const copy = Effect.fnUntraced(function* (table: (typeof COPIED)[number], { from, to }: Split) {

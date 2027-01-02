@@ -12,12 +12,12 @@ import { makeOneThread } from "./oneThread.ts";
 import type { Threads } from "./Threads.ts";
 
 /** What an agent hears of calls that it does not wait for any more: what scripts hand out, and what stopped ones came to. */
-export const makeHandingOut = Effect.gen(function* () {
+export const makeHandingOut = Effect.fn("makeHandingOut")(function* () {
   const marks = yield* MarkStore;
   const inbox = yield* ThreadInbox;
   const happenings = yield* HappeningStore;
-  const transaction = flow(yield* makeAtomically, orDieAway);
-  const { turn } = yield* makeOneThread;
+  const transaction = flow(yield* makeAtomically(), orDieAway);
+  const { turn } = yield* makeOneThread();
 
   return {
     handOut: Effect.fn("Threads.handOut")(function* (id, { callId, call }, emitted) {

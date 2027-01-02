@@ -21,8 +21,8 @@ export const makeMeaning = Effect.fn("makeMeaning")(function* () {
   const forges = yield* Forges;
   const links = yield* Links;
   const repositories = yield* Repositories;
-  const usable = yield* makeUsable;
-  const repository = yield* makeMeantRepository;
+  const usable = yield* makeUsable();
+  const repository = yield* makeMeantRepository();
 
   /** One that the thread is about goes on with the account it was linked with, if agents there have that. */
   const linked = Effect.fnUntraced(function* (isMeant: (ref: ItemRef, address: string | undefined) => boolean) {

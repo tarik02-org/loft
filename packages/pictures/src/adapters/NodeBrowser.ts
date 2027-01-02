@@ -9,7 +9,7 @@ export class NotShown extends Schema.TaggedError<NotShown>()("NotShown", { cause
 const LONGEST = 15_000;
 
 /** One headless browser, until the scope closes. */
-export const makeBrowser = Effect.gen(function* () {
+export const makeBrowser = Effect.fn("makeBrowser")(function* () {
   const browser = yield* Effect.acquireRelease(
     // Letters have the same edges on each machine.
     Effect.promise(() => chromium.launch({ args: ["--font-render-hinting=none", "--disable-lcd-text"] })),
@@ -29,4 +29,4 @@ export const makeBrowser = Effect.gen(function* () {
     }),
   };
 });
-export type Browser = Effect.Success<typeof makeBrowser>;
+export type Browser = Effect.Success<ReturnType<typeof makeBrowser>>;

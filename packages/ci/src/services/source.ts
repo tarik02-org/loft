@@ -63,3 +63,7 @@ export const isEffect = (type: Type | undefined): boolean => type?.getProperty("
 
 /** Where a file is that a project knows by the types that were made of it. */
 export const sourceOf = (path: string): string => path.replace("/dist/types/", "/").replace(/\.d\.ts$/, ".ts");
+
+/** What is only for tests, as lint has it: it may be written in the short form, and only calls makers as all do. */
+export const isForTests = (file: string): boolean =>
+  /\/(?:packages|plugins)\/[^/]+\/(?:test|src\/testing)\/|\.test\.tsx?$|\/[A-Z]\w*Test\.ts$/.test(file);

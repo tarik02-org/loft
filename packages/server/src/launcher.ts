@@ -69,7 +69,7 @@ const launcher = Effect.gen(function* () {
     { name, file: yield* path.fromFileUrl(SERVER), env: isSource ? {} : { LOFT_VERSION: name } },
     { keepsNewer: isService },
   );
-  const desk = yield* makeDesk;
+  const desk = yield* makeDesk();
   if (!isService) {
     ended = yield* launching({ start: NodeCluster.start, versions, signals, desk });
     return;

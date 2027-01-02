@@ -48,7 +48,7 @@ const isSame = (one: ThreadChoice, other: ThreadChoice) =>
   one.model === other.model && one.engine === other.engine && one.profileId === other.profileId;
 
 /** Another provider, model or profile for a thread while its own cannot: `docs/internals/models.md`. */
-export const makeFallingBack = Effect.gen(function* () {
+export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
   const store = yield* ThreadStore;
   const inbox = yield* ThreadInbox;
   const engines = yield* Engines;
@@ -56,11 +56,11 @@ export const makeFallingBack = Effect.gen(function* () {
   const profiles = yield* Profiles;
   const projects = yield* Projects;
   const health = yield* ProviderHealth;
-  const eligibility = yield* makeEligibility;
-  const transaction = flow(yield* makeAtomically, orDieAway);
-  const { meta, turn } = yield* makeOneThread;
-  const { post } = yield* makePosting;
-  const { checkThread } = yield* makeModelChoice;
+  const eligibility = yield* makeEligibility();
+  const transaction = flow(yield* makeAtomically(), orDieAway);
+  const { meta, turn } = yield* makeOneThread();
+  const { post } = yield* makePosting();
+  const { checkThread } = yield* makeModelChoice();
 
   /** What runs one after the other cannot, that first which the thread was given. What is gone is left out. */
   const orderFrom = Effect.fnUntraced(function* (first: ThreadChoice, known: Known, all: ReadonlyArray<Profile>) {

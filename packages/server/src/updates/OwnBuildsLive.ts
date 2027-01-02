@@ -65,89 +65,97 @@ export const makeOwnBuilds = Effect.fn("makeOwnBuilds")(function* () {
       .pipe(Effect.ignore({ log: "Info", message: "An agent was not told that its build of Loft did not last" }));
   }
 
-  return OwnBuilds.of({
-    whyNot: ({ isApp }) => (isClustered ? "Clustered" : isApp || isLaunched ? undefined : "NotLaunched"),
-    of: Effect.fn("OwnBuilds.of")(function* (place: BuildPlace) {
-      const name = yield* nameOf(place);
-      return name !== undefined && isOwnBuild(name) ? yield* asBuild(name) : yield* apps.of(place);
-    }),
-    bring: Effect.fn("OwnBuilds.bring")(
-      function* <E>(place: BuildPlace, what: string, unpack: (into: string) => Effect.Effect<void, E>) {
-        yield* unwritten(fs.makeDirectory(folder, { recursive: true }));
-        const into = yield* unwritten(fs.makeTempDirectoryScoped({ directory: folder, prefix: COMING }));
-        const first = path.join(into, "first");
-        yield* unwritten(fs.makeDirectory(first));
-        yield* unpack(first);
-        // An archive may have the folder itself, or only what is in it.
-        const [only = "", ...others] = yield* unwritten(fs.readDirectory(first));
-        const whole = others.length === 0 ? path.join(first, only) : first;
-        const brought = { ...place, what, isTold: false, isOverSigned };
-        const app = yield* apps.take(whole, brought);
-        if (app !== undefined) {
-          return app;
-        }
-        const about = yield* read(path.join(whole, NAME), (text) => decodeAbout(text));
-        if (about === undefined || !(yield* unwritten(fs.exists(path.join(whole, SERVER_FILE))))) {
-          return yield* new Rejected({
-            reason: { _tag: "Invalid" },
-            detail: `This is no build of Loft: \`pnpm bundle\` makes one, with ${NAME} and ${SERVER_FILE} in it, and \`pnpm build\` one of the app alone, with index.html`,
-          });
-        }
-        const wanted = `${about.version.replace(/\+.*$/, "")}+${nameOfSource(about)}`;
-        const build = yield* asBuild(yield* take(whole, { ...brought, wanted, taken: [version] }));
-        return yield* Effect.orDie(Effect.fromNullishOr(build));
-      },
-      Effect.scoped,
-      Semaphore.withPermits(inTurn, 1),
-    ),
-    wasRun: ({ isApp, name }) =>
-      isApp
-        ? Effect.sync(() => apps.name() === name)
-        : Effect.map(failed, (one) => name === version || one?.version === name),
-    remove: ({ isApp, name }) => (isApp ? apps.remove(name) : remove(name)),
-    run: Effect.fn("OwnBuilds.run")(function* ({ isApp, name }) {
-      if (isApp) {
-        yield* apps.show(name);
-        return undefined;
+  const whyNot = ({ isApp }: OwnBuild) => (isClustered ? "Clustered" : isApp || isLaunched ? undefined : "NotLaunched");
+
+  const of = Effect.fn("OwnBuilds.of")(function* (place: BuildPlace) {
+    const name = yield* nameOf(place);
+    return name !== undefined && isOwnBuild(name) ? yield* asBuild(name) : yield* apps.of(place);
+  });
+
+  const bring = Effect.fn("OwnBuilds.bring")(
+    function* <E>(place: BuildPlace, what: string, unpack: (into: string) => Effect.Effect<void, E>) {
+      yield* unwritten(fs.makeDirectory(folder, { recursive: true }));
+      const into = yield* unwritten(fs.makeTempDirectoryScoped({ directory: folder, prefix: COMING }));
+      const first = path.join(into, "first");
+      yield* unwritten(fs.makeDirectory(first));
+      yield* unpack(first);
+      // An archive may have the folder itself, or only what is in it.
+      const [only = "", ...others] = yield* unwritten(fs.readDirectory(first));
+      const whole = others.length === 0 ? path.join(first, only) : first;
+      const brought = { ...place, what, isTold: false, isOverSigned };
+      const app = yield* apps.take(whole, brought);
+      if (app !== undefined) {
+        return app;
       }
-      if (name === version) {
-        yield* setTold(name);
-        return undefined;
-      }
-      const failure = Effect.map(failed, (one) => (one?.version === name ? one : undefined));
-      const before = yield* failure;
-      if (before !== undefined) {
-        return before;
-      }
-      const other = yield* going;
-      if (other !== undefined && other !== name) {
+      const about = yield* read(path.join(whole, NAME), (text) => decodeAbout(text));
+      if (about === undefined || !(yield* unwritten(fs.exists(path.join(whole, SERVER_FILE))))) {
         return yield* new Rejected({
-          reason: { _tag: "Unavailable" },
-          detail: `Loft is about to go over to ${other}. Try again once that runs`,
+          reason: { _tag: "Invalid" },
+          detail: `This is no build of Loft: \`pnpm bundle\` makes one, with ${NAME} and ${SERVER_FILE} in it, and \`pnpm build\` one of the app alone, with index.html`,
         });
       }
-      if (other === undefined) {
-        yield* start(name);
-      }
-      // If it gets well, this server ends, and whoever asks does so again on the next one.
-      return yield* failure.pipe(
-        Effect.repeat({ schedule: Schedule.spaced(LOOKS), until: (one) => one !== undefined }),
-      );
-    }),
-    running: Effect.gen(function* () {
-      const app = yield* apps.running;
-      if (app !== null || published === undefined) {
-        return app && { ...app, isOverSigned };
-      }
-      const [brought, build] = yield* Effect.all([broughtOf(version), asBuild(version)]);
-      return brought === undefined || build === undefined
-        ? null
-        : { ...build.source, isApp: false, threadId: brought.threadId, what: brought.what, published, isOverSigned };
-    }),
-    goBack: Effect.suspend(() =>
-      apps.name() !== undefined ? apps.goBack : published === undefined ? Effect.void : start(published),
-    ),
+      const wanted = `${about.version.replace(/\+.*$/, "")}+${nameOfSource(about)}`;
+      const build = yield* asBuild(yield* take(whole, { ...brought, wanted, taken: [version] }));
+      return yield* Effect.orDie(Effect.fromNullishOr(build));
+    },
+    Effect.scoped,
+    Semaphore.withPermits(inTurn, 1),
+  );
+
+  const wasRun = Effect.fn("OwnBuilds.wasRun")(({ isApp, name }: OwnBuild) =>
+    isApp
+      ? Effect.sync(() => apps.name() === name)
+      : Effect.map(failed, (one) => name === version || one?.version === name),
+  );
+
+  const removeInBuilds = Effect.fn("OwnBuilds.remove")(({ isApp, name }: OwnBuild) =>
+    isApp ? apps.remove(name) : remove(name),
+  );
+
+  const run = Effect.fn("OwnBuilds.run")(function* ({ isApp, name }: OwnBuild) {
+    if (isApp) {
+      yield* apps.show(name);
+      return undefined;
+    }
+    if (name === version) {
+      yield* setTold(name);
+      return undefined;
+    }
+    const failure = Effect.map(failed, (one) => (one?.version === name ? one : undefined));
+    const before = yield* failure;
+    if (before !== undefined) {
+      return before;
+    }
+    const other = yield* going;
+    if (other !== undefined && other !== name) {
+      return yield* new Rejected({
+        reason: { _tag: "Unavailable" },
+        detail: `Loft is about to go over to ${other}. Try again once that runs`,
+      });
+    }
+    if (other === undefined) {
+      yield* start(name);
+    }
+    // If it gets well, this server ends, and whoever asks does so again on the next one.
+    return yield* failure.pipe(Effect.repeat({ schedule: Schedule.spaced(LOOKS), until: (one) => one !== undefined }));
   });
+
+  const running = Effect.gen(function* () {
+    const app = yield* apps.running;
+    if (app !== null || published === undefined) {
+      return app && { ...app, isOverSigned };
+    }
+    const [brought, build] = yield* Effect.all([broughtOf(version), asBuild(version)]);
+    return brought === undefined || build === undefined
+      ? null
+      : { ...build.source, isApp: false, threadId: brought.threadId, what: brought.what, published, isOverSigned };
+  });
+
+  const goBack = Effect.suspend(() =>
+    apps.name() !== undefined ? apps.goBack : published === undefined ? Effect.void : start(published),
+  );
+
+  return OwnBuilds.of({ whyNot, of, bring, wasRun, remove: removeInBuilds, run, running, goBack });
 });
 
 export const OwnBuildsLive = Layer.effect(OwnBuilds, makeOwnBuilds());

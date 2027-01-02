@@ -52,7 +52,7 @@ export const apertureWebPlugin = WebPlugin.make({
         ),
         Effect.forkScoped,
       );
-      const aperture = yield* makeAperture;
+      const aperture = yield* makeAperture();
       const { inAperture, kinds, mentions } = makeTabs(aperture);
       return Layer.mergeAll(
         Layer.succeed(PortEntries, { add }),

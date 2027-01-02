@@ -64,7 +64,7 @@ function prepareWhileHeld(link: Element, from: PointerEvent, address: DockAddres
  * mostly scrolls. It goes on for as long as the scope is there.
  */
 export const followPointing = Effect.fnUntraced(function* (threads: OpenThreads["Service"]) {
-  const run = yield* makeRunning;
+  const run = yield* makeRunning();
   const onDown = (event: PointerEvent) => {
     const { target, button } = event;
     const link = target instanceof Element ? target.closest<HTMLAnchorElement>(LINK) : null;

@@ -1,6 +1,6 @@
 import { credentialNameOf } from "@loft/domain/Credential";
 import type { CredentialRef } from "@loft/domain/Credential";
-import type { Environment, EnvironmentUnavailable } from "@loft/domain/Environment";
+import type { Environment, EnvironmentUnavailable, EnvironmentId } from "@loft/domain/Environment";
 import { remotePlace, repositoryOf } from "@loft/domain/Repository";
 import type { NotFound } from "@loft/domain/error";
 import { printedText, runToEnd } from "@loft/plugin/server/EnvironmentProvider";
@@ -17,7 +17,7 @@ import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 
 import { CloneProblem, hostOf, isOverSsh } from "../Clone.ts";
-import type { CloneStep, Cloneables, NewClone } from "../Clone.ts";
+import type { CloneStep, Cloneables, NewClone, BranchesOf } from "../Clone.ts";
 import { Accounts } from "../contract/Accounts.ts";
 import { isFor } from "../contract/Forge.ts";
 import type { Account } from "../contract/Forge.ts";
@@ -234,72 +234,75 @@ export const makeClones = Effect.fn("makeClones")(function* () {
     return fresh;
   });
 
-  return Clones.of({
-    cloneable: Effect.gen(function* () {
-      const read = yield* Effect.forEach(
-        yield* usable,
-        ({ id }) =>
-          accounts
-            .askRepos(id, (repos, host) => repos.own(host))
-            .pipe(
-              Effect.map((all) => ({
-                repositories: all.map(({ repository, clone, isPublic, changedAt }) => ({
-                  accountId: id,
-                  repository,
-                  remote: clone,
-                  isPublic,
-                  changedAt,
-                })),
-                problems: [],
+  const cloneable = Effect.gen(function* () {
+    const read = yield* Effect.forEach(
+      yield* usable,
+      ({ id }) =>
+        accounts
+          .askRepos(id, (repos, host) => repos.own(host))
+          .pipe(
+            Effect.map((all) => ({
+              repositories: all.map(({ repository, clone, isPublic, changedAt }) => ({
+                accountId: id,
+                repository,
+                remote: clone,
+                isPublic,
+                changedAt,
               })),
-              Effect.catchTag("ForgeProblem", ({ message }) =>
-                Effect.succeed({ repositories: [], problems: [{ accountId: id, detail: message }] }),
-              ),
+              problems: [],
+            })),
+            Effect.catchTag("ForgeProblem", ({ message }) =>
+              Effect.succeed({ repositories: [], problems: [{ accountId: id, detail: message }] }),
             ),
-        { concurrency: "unbounded" },
-      );
-      // Several accounts may see the same.
-      const byRemote = new Map(read.flatMap((one) => one.repositories).map((one) => [one.remote, one]));
-      return {
-        repositories: [...byRemote.values()].toSorted((one, other) => other.changedAt - one.changedAt),
-        problems: read.flatMap(({ problems }) => problems),
-      } satisfies Cloneables;
-    }).pipe(Effect.withSpan("Clones.cloneable")),
-    keysThere: Effect.fn("Clones.keysThere")(function* (id) {
-      const keys = yield* keychain.keysFor(yield* environments.get(id));
-      return { canBeGiven: keys !== undefined, keys: keys ?? [] };
-    }),
-    branches: Effect.fn("Clones.branches")(function* ({ environmentId, remote, ...rest }) {
-      const of = { environment: yield* environments.get(environmentId), remote, ...rest };
-      const account = yield* loginFor(remote);
-      const ended = yield* withKey(
-        of,
-        Effect.fnUntraced(function* (agent) {
-          const printed = printedText({ most: MOST_LISTED });
-          const progress = makeProgress(() => {});
-          const exitCode = yield* runToEnd(
-            environments.open(of.environment, listing({ remote, login: account.login, agent }), {
-              stdout: printed.take,
-              stderr: progress.take,
-            }),
-            { timeout: PATIENCE, late: (time) => problem("Failed", `The host did not answer in ${time}`) },
-          );
-          return { exitCode, text: printed.whole().text, why: progress.why() };
-        }),
-      );
-      return ended.exitCode === 0 ? { ...branchesIn(ended.text), tags: [] } : yield* failed(of, account, ended);
-    }),
-    clone: (wanted, among) =>
-      Stream.unwrap(
-        Effect.map(begin(wanted, among), ({ steps, end }) =>
-          // One after the other: of two that are merged, a step that waits to be heard comes after the end.
-          Stream.fromPubSub(steps).pipe(
-            Stream.interruptWhen(Deferred.await(end)),
-            Stream.concat(Stream.fromEffect(Deferred.await(end))),
           ),
+      { concurrency: "unbounded" },
+    );
+    // Several accounts may see the same.
+    const byRemote = new Map(read.flatMap((one) => one.repositories).map((one) => [one.remote, one]));
+    return {
+      repositories: [...byRemote.values()].toSorted((one, other) => other.changedAt - one.changedAt),
+      problems: read.flatMap(({ problems }) => problems),
+    } satisfies Cloneables;
+  }).pipe(Effect.withSpan("Clones.cloneable"));
+
+  const keysThere = Effect.fn("Clones.keysThere")(function* (id: EnvironmentId) {
+    const keys = yield* keychain.keysFor(yield* environments.get(id));
+    return { canBeGiven: keys !== undefined, keys: keys ?? [] };
+  });
+
+  const branches = Effect.fn("Clones.branches")(function* ({ environmentId, remote, ...rest }: BranchesOf) {
+    const of = { environment: yield* environments.get(environmentId), remote, ...rest };
+    const account = yield* loginFor(remote);
+    const ended = yield* withKey(
+      of,
+      Effect.fnUntraced(function* (agent) {
+        const printed = printedText({ most: MOST_LISTED });
+        const progress = makeProgress(() => {});
+        const exitCode = yield* runToEnd(
+          environments.open(of.environment, listing({ remote, login: account.login, agent }), {
+            stdout: printed.take,
+            stderr: progress.take,
+          }),
+          { timeout: PATIENCE, late: (time) => problem("Failed", `The host did not answer in ${time}`) },
+        );
+        return { exitCode, text: printed.whole().text, why: progress.why() };
+      }),
+    );
+    return ended.exitCode === 0 ? { ...branchesIn(ended.text), tags: [] } : yield* failed(of, account, ended);
+  });
+
+  const clone = (wanted: NewClone, among?: ReadonlyArray<Account>) =>
+    Stream.unwrap(
+      Effect.map(begin(wanted, among), ({ steps, end }) =>
+        // One after the other: of two that are merged, a step that waits to be heard comes after the end.
+        Stream.fromPubSub(steps).pipe(
+          Stream.interruptWhen(Deferred.await(end)),
+          Stream.concat(Stream.fromEffect(Deferred.await(end))),
         ),
       ),
-  });
+    );
+
+  return Clones.of({ cloneable, keysThere, branches, clone });
 });
 
 export const ClonesLive = Layer.effect(Clones, makeClones());

@@ -64,7 +64,7 @@ const outage = new SqlError.SqlError({ reason: new SqlError.ConnectionError({ ca
 const refusedStore = (refusals: number, refusal: SqlError.SqlError, how: "alone" | "together" | "nested") =>
   Effect.provideContext(
     Effect.gen(function* () {
-      const together = yield* makeAtomically;
+      const together = yield* makeAtomically();
       let runs = 0;
       const store = Effect.suspend(() => {
         runs += 1;
@@ -101,7 +101,7 @@ it.live("starts again after a conflict whose words are left out, and says none o
     const shells = (refusals: number) =>
       Effect.provideContext(
         Effect.gen(function* () {
-          const together = yield* makeAtomically;
+          const together = yield* makeAtomically();
           let runs = 0;
           const store = Effect.suspend(() => {
             runs += 1;
@@ -174,7 +174,7 @@ it.live("goes on past a row that is not as its schema says where it must, and sa
         const sql = yield* SqlClient.SqlClient;
         const Row = Schema.Struct({ id: Schema.String, kind: Schema.Literals(["known"]) });
         const all = sql`SELECT * FROM (VALUES ('a', 'known'), ('b', 'A PRIVATE matter'), ('c', 'known')) AS t (id, kind)`;
-        const fitting = (yield* makeFitting)("things", Row)(all);
+        const fitting = (yield* makeFitting())("things", Row)(all);
         return {
           strict: Exit.isFailure(yield* Effect.exit(rows(Row)(all))),
           first: yield* fitting,

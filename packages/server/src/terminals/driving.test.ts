@@ -22,7 +22,7 @@ const terminal = Effect.fnUntraced(function* (before: string) {
   const typed: Array<string> = [];
   let isHiding = false;
   let looks = 0;
-  const { see, type } = makeDriving(yield* makeScreens);
+  const { see, type } = makeDriving(yield* makeScreens());
   const driven = {
     cols: 40,
     rows: 5,

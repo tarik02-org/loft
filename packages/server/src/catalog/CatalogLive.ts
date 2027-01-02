@@ -6,12 +6,15 @@ import { ENV, refOf } from "@loft/domain/Equipment";
 import { NotFound, Rejected } from "@loft/domain/error";
 import { CopyRule } from "@loft/domain/FileSettings";
 import { Level, levelNamed } from "@loft/domain/Level";
+import type { LevelId } from "@loft/domain/LevelId";
 import { Line } from "@loft/domain/Permission";
 import { Policy } from "@loft/domain/Policy";
 import { Preset } from "@loft/domain/Preset";
 import { ENVIRONMENTS } from "@loft/domain/TurnedOff";
 import * as Settings from "@loft/domain/Settings";
+import type { GlobalSettingsChange } from "@loft/domain/SettingsChange";
 import { ToolWords, wordsAfter } from "@loft/domain/ToolWords";
+import type { SayOfTools } from "@loft/domain/ToolWords";
 import { WORKSPACE } from "@loft/domain/WorkspaceFile";
 import * as Zone from "@loft/domain/Zone";
 import { NO_ZONE } from "@loft/domain/Zones";
@@ -115,7 +118,7 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
       ? { isTurnedOff: true }
       : {}),
   });
-  const fitting = (yield* makeFitting)("environments", EnvironmentRow);
+  const fitting = (yield* makeFitting())("environments", EnvironmentRow);
   const environmentRows = (condition: Statement.Fragment) =>
     Effect.map(environments(condition).pipe(asEnvironments, query), (all) => all.map(environmentOf));
 
@@ -168,267 +171,346 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
       return yield* written(ids, read);
     }).pipe(sql.withTransaction, rejectable);
 
-  return Catalog.of({
-    zones: zoneRows(sql`true`),
-    usualZone: Effect.flatMap(zoneRows(sql`o.is_usual`), ([zone]) =>
-      zone === undefined ? Effect.die(new Error("No zone is the usual one")) : Effect.succeed(zone),
-    ),
-    createZone: Effect.fn("Catalog.createZone")(function* (input, newId) {
-      const settings = yield* Effect.orDie(encodeSettings(input.settings));
-      const row = asIds(sql`
-        INSERT INTO zones (id, name, settings, created_at)
-        VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${settings}::text::jsonb, ${yield* now}) RETURNING id::text
-      `);
-      return yield* Effect.flatMap(written(yield* row.pipe(rejectable), zoneRows), mustBeThere());
-    }),
-    updateZone: Effect.fn("Catalog.updateZone")(
-      function* (id, { name, isUsual, settings = {} }) {
-        if (!(yield* changeSettings(["zones", id], settings))) {
-          return yield* new NotFound({ entity: "Zone", id });
-        }
-        if (name !== undefined) {
-          yield* rejectable(sql`UPDATE zones SET name = ${name} WHERE id = ${uuid(id)}`);
-        }
-        if (isUsual === true) {
-          // One after the other, as there is never more than one.
-          yield* sql`UPDATE zones SET is_usual = false WHERE is_usual AND id <> ${uuid(id)}`;
-          yield* sql`UPDATE zones SET is_usual = true WHERE id = ${uuid(id)}`;
-        }
-        return yield* Effect.flatMap(written([{ id }], zoneRows), mustBeThere());
-      },
-      atomically,
-      provideSql,
-    ),
-    removeZone: Effect.fn("Catalog.removeZone")(function* (id) {
-      const [zone] = yield* zoneRows(sql`o.id = ${uuid(id)} AND o.is_usual`);
-      if (zone !== undefined) {
-        return yield* new Rejected({
-          reason: { _tag: "InUse" },
-          detail: `New projects are in ${zone.name}. Use another zone for them first`,
-        });
+  const zones = zoneRows(sql`true`);
+
+  const usualZone = Effect.flatMap(zoneRows(sql`o.is_usual`), ([zone]) =>
+    zone === undefined ? Effect.die(new Error("No zone is the usual one")) : Effect.succeed(zone),
+  );
+
+  const createZone: Catalog["Service"]["createZone"] = Effect.fn("Catalog.createZone")(function* (input, newId) {
+    const settings = yield* Effect.orDie(encodeSettings(input.settings));
+    const row = asIds(sql`
+      INSERT INTO zones (id, name, settings, created_at)
+      VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${settings}::text::jsonb, ${yield* now}) RETURNING id::text
+    `);
+    return yield* Effect.flatMap(written(yield* row.pipe(rejectable), zoneRows), mustBeThere());
+  });
+
+  const updateZone: Catalog["Service"]["updateZone"] = Effect.fn("Catalog.updateZone")(
+    function* (id, { name, isUsual, settings = {} }) {
+      if (!(yield* changeSettings(["zones", id], settings))) {
+        return yield* new NotFound({ entity: "Zone", id });
       }
-      yield* sql`DELETE FROM zones WHERE id = ${uuid(id)}`.pipe(
-        rejectable,
-        Effect.catchTag(
-          "Rejected",
-          ({ reason }) =>
-            new Rejected({
-              reason,
-              detail:
-                "Projects, also recently deleted ones, or things of a plugin, such as memories, still belong to this zone",
-            }),
-        ),
-      );
-      return undefined;
-    }),
-    settings: Effect.map(
-      sql`SELECT settings FROM global_settings`.pipe(asSettings, query),
-      ([row]) => row?.settings ?? {},
-    ),
-    defaults: oncePerMoment(() =>
-      sql`
-        SELECT coalesce((SELECT settings FROM global_settings), '{}') AS settings,
-          (SELECT coalesce(jsonb_agg(p), '[]') FROM (${presets(sql`true`)}) p) AS presets
-      `.pipe(
-        asDefaults,
-        inserted,
-        query,
-        Effect.map(({ settings, presets: all }) => ({ settings, presets: all.map(presetOf) })),
+      if (name !== undefined) {
+        yield* rejectable(sql`UPDATE zones SET name = ${name} WHERE id = ${uuid(id)}`);
+      }
+      if (isUsual === true) {
+        // One after the other, as there is never more than one.
+        yield* sql`UPDATE zones SET is_usual = false WHERE is_usual AND id <> ${uuid(id)}`;
+        yield* sql`UPDATE zones SET is_usual = true WHERE id = ${uuid(id)}`;
+      }
+      return yield* Effect.flatMap(written([{ id }], zoneRows), mustBeThere());
+    },
+    atomically,
+    provideSql,
+  );
+
+  const removeZone: Catalog["Service"]["removeZone"] = Effect.fn("Catalog.removeZone")(function* (id) {
+    const [zone] = yield* zoneRows(sql`o.id = ${uuid(id)} AND o.is_usual`);
+    if (zone !== undefined) {
+      return yield* new Rejected({
+        reason: { _tag: "InUse" },
+        detail: `New projects are in ${zone.name}. Use another zone for them first`,
+      });
+    }
+    yield* sql`DELETE FROM zones WHERE id = ${uuid(id)}`.pipe(
+      rejectable,
+      Effect.catchTag(
+        "Rejected",
+        ({ reason }) =>
+          new Rejected({
+            reason,
+            detail:
+              "Projects, also recently deleted ones, or things of a plugin, such as memories, still belong to this zone",
+          }),
       ),
-    )(undefined),
-    changeSettings: Effect.fn("Catalog.changeSettings")(
-      (change) => Effect.asVoid(changeSettings(["global_settings"], change)),
-      atomically,
-      provideSql,
-    ),
-    policies: policyRows(sql`true`),
-    createPolicy: Effect.fn("Catalog.createPolicy")(function* (input, newId) {
-      const json = yield* Effect.orDie(encodeLines(input.lines));
-      const row = asIds(sql`
-        INSERT INTO policies (id, name, lines, is_level)
-        VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${json}::text::jsonb, false) RETURNING id::text
-      `);
-      return yield* Effect.flatMap(save(row, policyPlaces.set, input, policyRows), mustBeThere());
-    }),
-    updatePolicy: Effect.fn("Catalog.updatePolicy")(function* (id, input) {
-      const json = yield* Effect.orDie(encodeLines(input.lines));
-      const row = asIds(sql`
-        UPDATE policies SET name = ${input.name}, lines = ${json}::text::jsonb
-        WHERE id = ${uuid(id)} AND NOT is_level RETURNING id::text
-      `);
-      return yield* Effect.flatMap(save(row, policyPlaces.set, input, policyRows), updated("Policy", id));
-    }),
-    removePolicy: (id) => sql`DELETE FROM policies WHERE id = ${uuid(id)} AND NOT is_level`.pipe(query, Effect.asVoid),
-    presets: oncePerMoment(() => presetRows(sql`true`))(undefined),
-    createPreset: Effect.fn("Catalog.createPreset")(function* (input, newId) {
-      const settings = yield* Effect.orDie(encodeSettings(input.settings));
-      const time = yield* now;
-      const row = asIds(sql`
-        INSERT INTO settings_presets (id, name, description, mode, priority, settings, created_at, updated_at)
-        VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${input.description ?? null}, ${input.mode},
-          ${input.priority}, ${settings}::text::jsonb, ${time}, ${time}) RETURNING id::text
-      `);
-      return yield* Effect.flatMap(save(row, presetPlaces.set, input, presetRows), mustBeThere());
-    }),
-    updatePreset: Effect.fn("Catalog.updatePreset")(function* (id, input) {
-      const row = asIds(sql`
-        UPDATE settings_presets SET name = ${input.name}, description = ${input.description ?? null},
-          mode = ${input.mode}, priority = ${input.priority}, updated_at = ${yield* now}
-        WHERE id = ${uuid(id)} RETURNING id::text
-      `);
-      return yield* Effect.flatMap(save(row, presetPlaces.set, input, presetRows), updated("Preset", id));
-    }),
-    configurePreset: Effect.fn("Catalog.configurePreset")(
-      function* (id, change) {
-        if (!(yield* changeSettings(["settings_presets", id], change))) {
-          return yield* new NotFound({ entity: "Preset", id });
-        }
-        return yield* Effect.flatMap(written([{ id }], presetRows), mustBeThere());
-      },
-      atomically,
-      provideSql,
-    ),
-    removePreset: (id) => sql`DELETE FROM settings_presets WHERE id = ${uuid(id)}`.pipe(query, Effect.asVoid),
-    toolWords: sql`SELECT words || jsonb_build_object('set', name) AS words FROM tool_words ORDER BY name`.pipe(
-      asToolWords,
+    );
+    return undefined;
+  });
+
+  const settingsInCatalog = Effect.map(
+    sql`SELECT settings FROM global_settings`.pipe(asSettings, query),
+    ([row]) => row?.settings ?? {},
+  );
+
+  const defaults = oncePerMoment(() =>
+    sql`
+      SELECT coalesce((SELECT settings FROM global_settings), '{}') AS settings,
+        (SELECT coalesce(jsonb_agg(p), '[]') FROM (${presets(sql`true`)}) p) AS presets
+    `.pipe(
+      asDefaults,
+      inserted,
       query,
-      Effect.map((all) => all.map(({ words }) => words)),
+      Effect.map(({ settings, presets: all }) => ({ settings, presets: all.map(presetOf) })),
     ),
-    sayOfTools: Effect.fn("Catalog.sayOfTools")(
-      function* (change) {
-        const { set } = change;
-        yield* query(
-          sql`INSERT INTO tool_words (name, words) VALUES (${set}, '{"categories":{},"tools":{}}') ON CONFLICT DO NOTHING`,
-        );
-        const [row] = yield* sql`
-          SELECT words || jsonb_build_object('set', name) AS words FROM tool_words WHERE name = ${set} FOR UPDATE
-        `.pipe(asToolWords, query);
-        const before = row?.words ?? { categories: {}, tools: {} };
-        const json = yield* Effect.orDie(encodeToolWords({ ...wordsAfter(before, change), set }));
-        yield* query(sql`UPDATE tool_words SET words = ${json}::text::jsonb - 'set' WHERE name = ${set}`);
-      },
-      atomically,
-      provideSql,
-    ),
-    levels: levelRows(sql`true`),
-    createLevel: Effect.fn("Catalog.createLevel")(
-      function* ({ name, lines, hideOriginal, makeDefault }, newId) {
-        const json = yield* Effect.orDie(encodeLines(lines));
-        const ids = yield* sql`
-          INSERT INTO policies (id, name, lines, is_level)
-          VALUES (${newId ?? sql`DEFAULT`}, ${name}, ${json}::text::jsonb, true) RETURNING id::text
-        `.pipe(asIds, rejectable);
+  )(undefined);
 
-        const level = yield* Effect.flatMap(written(ids, levelRows), mustBeThere());
-        if (hideOriginal !== undefined || makeDefault) {
-          yield* changeSettings(["global_settings"], ({ hiddenLevels = [] }) =>
-            Effect.succeed({
-              ...(makeDefault ? { level: level.id } : {}),
-              ...(hideOriginal !== undefined && !hiddenLevels.includes(hideOriginal)
-                ? { hiddenLevels: [...hiddenLevels, hideOriginal] }
-                : {}),
-            }),
-          );
-        }
+  const changeSettingsInCatalog = Effect.fn("Catalog.changeSettings")(
+    (change: GlobalSettingsChange) => Effect.asVoid(changeSettings(["global_settings"], change)),
+    atomically,
+    provideSql,
+  );
 
-        return level;
-      },
-      atomically,
-      provideSql,
-    ),
-    updateLevel: Effect.fn("Catalog.updateLevel")(function* (id, { name, lines }) {
+  const policies = policyRows(sql`true`);
+
+  const createPolicy: Catalog["Service"]["createPolicy"] = Effect.fn("Catalog.createPolicy")(function* (input, newId) {
+    const json = yield* Effect.orDie(encodeLines(input.lines));
+    const row = asIds(sql`
+      INSERT INTO policies (id, name, lines, is_level)
+      VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${json}::text::jsonb, false) RETURNING id::text
+    `);
+    return yield* Effect.flatMap(save(row, policyPlaces.set, input, policyRows), mustBeThere());
+  });
+
+  const updatePolicy: Catalog["Service"]["updatePolicy"] = Effect.fn("Catalog.updatePolicy")(function* (id, input) {
+    const json = yield* Effect.orDie(encodeLines(input.lines));
+    const row = asIds(sql`
+      UPDATE policies SET name = ${input.name}, lines = ${json}::text::jsonb
+      WHERE id = ${uuid(id)} AND NOT is_level RETURNING id::text
+    `);
+    return yield* Effect.flatMap(save(row, policyPlaces.set, input, policyRows), updated("Policy", id));
+  });
+
+  const removePolicy: Catalog["Service"]["removePolicy"] = Effect.fn("Catalog.removePolicy")((id) =>
+    sql`DELETE FROM policies WHERE id = ${uuid(id)} AND NOT is_level`.pipe(query, Effect.asVoid),
+  );
+
+  const presetsInCatalog = oncePerMoment(() => presetRows(sql`true`))(undefined);
+
+  const createPreset: Catalog["Service"]["createPreset"] = Effect.fn("Catalog.createPreset")(function* (input, newId) {
+    const settings = yield* Effect.orDie(encodeSettings(input.settings));
+    const time = yield* now;
+    const row = asIds(sql`
+      INSERT INTO settings_presets (id, name, description, mode, priority, settings, created_at, updated_at)
+      VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${input.description ?? null}, ${input.mode},
+        ${input.priority}, ${settings}::text::jsonb, ${time}, ${time}) RETURNING id::text
+    `);
+    return yield* Effect.flatMap(save(row, presetPlaces.set, input, presetRows), mustBeThere());
+  });
+
+  const updatePreset: Catalog["Service"]["updatePreset"] = Effect.fn("Catalog.updatePreset")(function* (id, input) {
+    const row = asIds(sql`
+      UPDATE settings_presets SET name = ${input.name}, description = ${input.description ?? null},
+        mode = ${input.mode}, priority = ${input.priority}, updated_at = ${yield* now}
+      WHERE id = ${uuid(id)} RETURNING id::text
+    `);
+    return yield* Effect.flatMap(save(row, presetPlaces.set, input, presetRows), updated("Preset", id));
+  });
+
+  const configurePreset: Catalog["Service"]["configurePreset"] = Effect.fn("Catalog.configurePreset")(
+    function* (id, change) {
+      if (!(yield* changeSettings(["settings_presets", id], change))) {
+        return yield* new NotFound({ entity: "Preset", id });
+      }
+      return yield* Effect.flatMap(written([{ id }], presetRows), mustBeThere());
+    },
+    atomically,
+    provideSql,
+  );
+
+  const removePreset: Catalog["Service"]["removePreset"] = Effect.fn("Catalog.removePreset")((id) =>
+    sql`DELETE FROM settings_presets WHERE id = ${uuid(id)}`.pipe(query, Effect.asVoid),
+  );
+
+  const toolWords = sql`SELECT words || jsonb_build_object('set', name) AS words FROM tool_words ORDER BY name`.pipe(
+    asToolWords,
+    query,
+    Effect.map((all) => all.map(({ words }) => words)),
+  );
+
+  const sayOfTools = Effect.fn("Catalog.sayOfTools")(
+    function* (change: SayOfTools) {
+      const { set } = change;
+      yield* query(
+        sql`INSERT INTO tool_words (name, words) VALUES (${set}, '{"categories":{},"tools":{}}') ON CONFLICT DO NOTHING`,
+      );
+      const [row] = yield* sql`
+        SELECT words || jsonb_build_object('set', name) AS words FROM tool_words WHERE name = ${set} FOR UPDATE
+      `.pipe(asToolWords, query);
+      const before = row?.words ?? { categories: {}, tools: {} };
+      const json = yield* Effect.orDie(encodeToolWords({ ...wordsAfter(before, change), set }));
+      yield* query(sql`UPDATE tool_words SET words = ${json}::text::jsonb - 'set' WHERE name = ${set}`);
+    },
+    atomically,
+    provideSql,
+  );
+
+  const levels = levelRows(sql`true`);
+
+  const createLevel: Catalog["Service"]["createLevel"] = Effect.fn("Catalog.createLevel")(
+    function* ({ name, lines, hideOriginal, makeDefault }, newId) {
       const json = yield* Effect.orDie(encodeLines(lines));
       const ids = yield* sql`
-        UPDATE policies SET name = ${name}, lines = ${json}::text::jsonb
-        WHERE id = ${uuid(id)} AND is_level AND replaced_by IS NULL RETURNING id::text
+        INSERT INTO policies (id, name, lines, is_level)
+        VALUES (${newId ?? sql`DEFAULT`}, ${name}, ${json}::text::jsonb, true) RETURNING id::text
       `.pipe(asIds, rejectable);
-      return yield* Effect.flatMap(written(ids, levelRows), updated("Level", id));
-    }),
-    removeLevel: Effect.fn("Catalog.removeLevel")(function* (id, replacedBy) {
-      const left = (yield* levelRows(sql`true`)).filter((level) => level.id !== id);
-      if (levelNamed(left, replacedBy).id !== replacedBy) {
-        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "Name another level that is there" });
+
+      const level = yield* Effect.flatMap(written(ids, levelRows), mustBeThere());
+      if (hideOriginal !== undefined || makeDefault) {
+        yield* changeSettings(["global_settings"], ({ hiddenLevels = [] }) =>
+          Effect.succeed({
+            ...(makeDefault ? { level: level.id } : {}),
+            ...(hideOriginal !== undefined && !hiddenLevels.includes(hideOriginal)
+              ? { hiddenLevels: [...hiddenLevels, hideOriginal] }
+              : {}),
+          }),
+        );
       }
-      yield* query(sql`UPDATE policies SET replaced_by = ${replacedBy} WHERE id = ${uuid(id)} AND is_level`);
-      return undefined;
-    }),
-    // Every run of an agent reads them.
-    environments: oncePerMoment(() =>
-      Effect.map(environments(sql`o.removed_at IS NULL`).pipe(fitting, query), (all) => all.map(environmentOf)),
-    )(undefined),
-    environment: Effect.fn("Catalog.environment")(function* (id) {
-      const [found] = yield* environmentRows(sql`o.id = ${uuid(id)}`);
-      return found ?? (yield* new NotFound({ entity: "Environment", id }));
-    }),
-    createEnvironment: Effect.fn("Catalog.createEnvironment")(function* (input, newId) {
+
+      return level;
+    },
+    atomically,
+    provideSql,
+  );
+
+  const updateLevel: Catalog["Service"]["updateLevel"] = Effect.fn("Catalog.updateLevel")(function* (
+    id,
+    { name, lines },
+  ) {
+    const json = yield* Effect.orDie(encodeLines(lines));
+    const ids = yield* sql`
+      UPDATE policies SET name = ${name}, lines = ${json}::text::jsonb
+      WHERE id = ${uuid(id)} AND is_level AND replaced_by IS NULL RETURNING id::text
+    `.pipe(asIds, rejectable);
+    return yield* Effect.flatMap(written(ids, levelRows), updated("Level", id));
+  });
+
+  const removeLevel = Effect.fn("Catalog.removeLevel")(function* (id: LevelId, replacedBy: LevelId) {
+    const left = (yield* levelRows(sql`true`)).filter((level) => level.id !== id);
+    if (levelNamed(left, replacedBy).id !== replacedBy) {
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "Name another level that is there" });
+    }
+    yield* query(sql`UPDATE policies SET replaced_by = ${replacedBy} WHERE id = ${uuid(id)} AND is_level`);
+    return undefined;
+  });
+
+  // Every run of an agent reads them.
+  const environmentsInCatalog = oncePerMoment(() =>
+    Effect.map(environments(sql`o.removed_at IS NULL`).pipe(fitting, query), (all) => all.map(environmentOf)),
+  )(undefined);
+
+  const environment: Catalog["Service"]["environment"] = Effect.fn("Catalog.environment")(function* (id) {
+    const [found] = yield* environmentRows(sql`o.id = ${uuid(id)}`);
+    return found ?? (yield* new NotFound({ entity: "Environment", id }));
+  });
+
+  const createEnvironment: Catalog["Service"]["createEnvironment"] = Effect.fn("Catalog.createEnvironment")(
+    function* (input, newId) {
       yield* checkName(input.name);
       const target = yield* Effect.orDie(encodeTarget(input.target));
       const row = asIds(sql`
-        INSERT INTO environments (id, name, target, copies, folder, shell)
-        VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${target}::text::jsonb, ${input.copies ?? null}, ${input.folder ?? null},
-          ${input.shell ?? null}) RETURNING id::text
-      `);
+      INSERT INTO environments (id, name, target, copies, folder, shell)
+      VALUES (${newId ?? sql`DEFAULT`}, ${input.name}, ${target}::text::jsonb, ${input.copies ?? null}, ${input.folder ?? null},
+        ${input.shell ?? null}) RETURNING id::text
+    `);
       return yield* Effect.flatMap(save(row, setEnvironmentZones, input, environmentRows), mustBeThere());
-    }),
-    updateEnvironment: Effect.fn("Catalog.updateEnvironment")(function* (id, input) {
+    },
+  );
+
+  const updateEnvironment: Catalog["Service"]["updateEnvironment"] = Effect.fn("Catalog.updateEnvironment")(
+    function* (id, input) {
       yield* checkName(input.name);
       const target = yield* Effect.orDie(encodeTarget(input.target));
       const row = Effect.gen(function* () {
         const [before] = yield* asNames(sql`SELECT name FROM environments WHERE id = ${uuid(id)} FOR UPDATE`);
         const ids = yield* asIds(sql`
-          UPDATE environments SET name = ${input.name}, target = ${target}::text::jsonb,
-            copies = ${input.copies ?? null}, folder = ${input.folder ?? null}, shell = ${input.shell ?? null}
-          WHERE id = ${uuid(id)} RETURNING id::text
-        `);
+        UPDATE environments SET name = ${input.name}, target = ${target}::text::jsonb,
+          copies = ${input.copies ?? null}, folder = ${input.folder ?? null}, shell = ${input.shell ?? null}
+        WHERE id = ${uuid(id)} RETURNING id::text
+      `);
         if (before !== undefined) {
           yield* names.rename(refOf(ENV, before.name), refOf(ENV, input.name));
         }
         return ids;
       });
       return yield* Effect.flatMap(save(row, setEnvironmentZones, input, environmentRows), updated("Environment", id));
-    }),
-    noteShells: Effect.fn("Catalog.noteShells")(function* (id, shells) {
-      const json = yield* Effect.orDie(encodeShells(shells));
-      yield* query(sql`
-        UPDATE environments SET shells = ${json}::text::jsonb
-        WHERE id = ${uuid(id)} AND shells IS DISTINCT FROM ${json}::text::jsonb
-      `);
-    }),
-    leadEnvironment: Effect.fn("Catalog.leadEnvironment")(function* (id, wanted) {
+    },
+  );
+
+  const noteShells: Catalog["Service"]["noteShells"] = Effect.fn("Catalog.noteShells")(function* (id, shells) {
+    const json = yield* Effect.orDie(encodeShells(shells));
+    yield* query(sql`
+      UPDATE environments SET shells = ${json}::text::jsonb
+      WHERE id = ${uuid(id)} AND shells IS DISTINCT FROM ${json}::text::jsonb
+    `);
+  });
+
+  const leadEnvironment: Catalog["Service"]["leadEnvironment"] = Effect.fn("Catalog.leadEnvironment")(
+    function* (id, wanted) {
       const target = yield* Effect.orDie(encodeTarget(wanted));
       yield* query(sql`UPDATE environments SET target = ${target}::text::jsonb WHERE id = ${uuid(id)}`);
-    }),
-    retireEnvironment: (id) =>
-      Effect.gen(function* () {
-        const gone = yield* asNames(sql`
-          UPDATE environments SET removed_at = ${yield* now} WHERE id = ${id} RETURNING name
-        `);
-        yield* Effect.forEach(gone, ({ name }) => names.forget(refOf(ENV, name)), { discard: true });
-        yield* sql`DELETE FROM project_environments WHERE environment_id = ${id}`;
-        yield* provideSql(Effect.orDie(setZones(ENVIRONMENT_ZONES, id, NO_ZONE)));
-      }).pipe(sql.withTransaction, query),
-    credentialUsers: sql`
-      SELECT o.id::text, o.name, o.target->>'credential' AS ref, ${zonesOf(sql, ENVIRONMENT_ZONES, "o")} AS zones
-      FROM environments o WHERE o.removed_at IS NULL AND o.target->>'credential' IS NOT NULL ORDER BY o.name
-    `.pipe(asCredentialUsers, query),
-    removeEnvironment: (id) =>
-      Effect.gen(function* () {
-        const gone = yield* asNames(sql`DELETE FROM environments WHERE id = ${uuid(id)} RETURNING name`);
-        yield* Effect.forEach(gone, ({ name }) => names.forget(refOf(ENV, name)), { discard: true });
-        yield* sql`DELETE FROM turned_off WHERE page = ${ENVIRONMENTS} AND row = ${id}`;
-      }).pipe(
-        sql.withTransaction,
-        rejectable,
-        Effect.catchTag(
-          "Rejected",
-          ({ reason }) =>
-            new Rejected({
-              reason,
-              detail: "Loft makes environments there. Remove it from the sandbox providers first",
-            }),
-        ),
-        Effect.asVoid,
+    },
+  );
+
+  const retireEnvironment: Catalog["Service"]["retireEnvironment"] = Effect.fn("Catalog.retireEnvironment")((id) =>
+    Effect.gen(function* () {
+      const gone = yield* asNames(sql`
+        UPDATE environments SET removed_at = ${yield* now} WHERE id = ${id} RETURNING name
+      `);
+      yield* Effect.forEach(gone, ({ name }) => names.forget(refOf(ENV, name)), { discard: true });
+      yield* sql`DELETE FROM project_environments WHERE environment_id = ${id}`;
+      yield* provideSql(Effect.orDie(setZones(ENVIRONMENT_ZONES, id, NO_ZONE)));
+    }).pipe(sql.withTransaction, query),
+  );
+
+  const credentialUsers = sql`
+    SELECT o.id::text, o.name, o.target->>'credential' AS ref, ${zonesOf(sql, ENVIRONMENT_ZONES, "o")} AS zones
+    FROM environments o WHERE o.removed_at IS NULL AND o.target->>'credential' IS NOT NULL ORDER BY o.name
+  `.pipe(asCredentialUsers, query);
+
+  const removeEnvironment: Catalog["Service"]["removeEnvironment"] = Effect.fn("Catalog.removeEnvironment")((id) =>
+    Effect.gen(function* () {
+      const gone = yield* asNames(sql`DELETE FROM environments WHERE id = ${uuid(id)} RETURNING name`);
+      yield* Effect.forEach(gone, ({ name }) => names.forget(refOf(ENV, name)), { discard: true });
+      yield* sql`DELETE FROM turned_off WHERE page = ${ENVIRONMENTS} AND row = ${id}`;
+    }).pipe(
+      sql.withTransaction,
+      rejectable,
+      Effect.catchTag(
+        "Rejected",
+        ({ reason }) =>
+          new Rejected({
+            reason,
+            detail: "Loft makes environments there. Remove it from the sandbox providers first",
+          }),
       ),
+      Effect.asVoid,
+    ),
+  );
+
+  return Catalog.of({
+    zones,
+    usualZone,
+    createZone,
+    updateZone,
+    removeZone,
+    settings: settingsInCatalog,
+    defaults,
+    changeSettings: changeSettingsInCatalog,
+    policies,
+    createPolicy,
+    updatePolicy,
+    removePolicy,
+    presets: presetsInCatalog,
+    createPreset,
+    updatePreset,
+    configurePreset,
+    removePreset,
+    toolWords,
+    sayOfTools,
+    levels,
+    createLevel,
+    updateLevel,
+    removeLevel,
+    environments: environmentsInCatalog,
+    environment,
+    createEnvironment,
+    updateEnvironment,
+    noteShells,
+    leadEnvironment,
+    retireEnvironment,
+    credentialUsers,
+    removeEnvironment,
   });
 });
 

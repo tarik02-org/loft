@@ -35,7 +35,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         opened = true;
         return env;
       });
-      const tools = fileTools(open, yield* makeImages, yield* makeBeginOnce(id));
+      const tools = fileTools(open, yield* makeImages(), yield* makeBeginOnce(id));
       const edit = yield* Effect.fromNullishOr(tools.find(({ name }) => name === "edit"));
       const run = edit.run({ path, edits: [{ oldText: "high", newText: "very high" }] }, callOf("s/c1", true));
       const atHandover: Array<string> = [];

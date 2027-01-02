@@ -45,8 +45,10 @@ export interface Meant {
 }
 
 /** Finds out whom an agent means by a tag, and holds the border: only who has written in a place is called there. */
-export const makeMeaning = Effect.map(ChatStore, (store) =>
-  Effect.fnUntraced(function* ({ id: connectionId, who }: ChatConnection, { tie, place }: Goes, id: string) {
+export const makeMeaning = Effect.fn("makeMeaning")(function* () {
+  const store = yield* ChatStore;
+
+  return Effect.fnUntraced(function* ({ id: connectionId, who }: ChatConnection, { tie, place }: Goes, id: string) {
     const owner = id === OWNER ? yield* ask(store.owners.of(connectionId)) : undefined;
     const userId = owner?.userId ?? id;
     const known = yield* who(userId).pipe(
@@ -60,8 +62,8 @@ export const makeMeaning = Effect.map(ChatStore, (store) =>
       known: hasWritten ? known : undefined,
     };
     return meant;
-  }),
-);
+  });
+});
 
 export interface Calling {
   /** With all of its links as the service names people, or as words. */
@@ -74,7 +76,7 @@ export interface Calling {
 export const makeCalling = Effect.fn("makeCalling")(function* () {
   const people = yield* People;
   const threads = yield* Threads;
-  const meaning = yield* makeMeaning;
+  const meaning = yield* makeMeaning();
 
   const byTag = Effect.fnUntraced(function* (connection: ChatConnection, goes: Goes, id: string) {
     const { name, known } = yield* meaning(connection, goes, id);

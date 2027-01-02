@@ -11,6 +11,7 @@ import {
   withOther,
 } from "@loft/domain/View";
 import type { PageId, SaveViewValue, ViewOwner } from "@loft/domain/View";
+import type { PluginId } from "@loft/domain/Plugin";
 import { atomically, query } from "@loft/database/statements";
 import { now } from "@loft/database/time";
 import { rows, uuid } from "@loft/database/Store";
@@ -129,42 +130,50 @@ export const makeViews = Effect.fn("makeViews")(function* () {
     `);
   });
 
-  return Views.of({
-    watch: (owner, page) =>
-      watchValues(saved, numbers, read(owner), idOf, (news) =>
-        news.owner === owner && news.page !== page ? news.values : [],
-      ),
-    save: Effect.fn("Views.save")(function* (owner, page, values, isLast = false) {
-      const last = [...new Map(values.map((value) => [idOf(value), value])).values()];
-      return yield* settle(owner, last, isLast).pipe(
-        Effect.tap(({ stored }) => write(owner, stored)),
-        atomically,
-        Effect.provideService(SqlClient.SqlClient, sql),
-        Effect.zip(numbers.next),
-        Effect.tap(([{ stored }, at]) => saved.tell({ at, owner, page, values: stored })),
-        Effect.map(([{ changed }, at]) => ({ at, otherwise: changed })),
-        inTurn.withPermits(1),
-      );
-    }),
-    forgetPlugin: Effect.fn("Views.forgetPlugin")(function* (id) {
-      yield* query(sql`DELETE FROM views WHERE project_id IS NULL AND starts_with(key, ${`${id}/`})`);
-    }),
-    tidy: Effect.gen(function* () {
-      const time = yield* now;
-      // The app's layout has its tabs in `panels`, by their IDs: `Arranged` sees to it.
-      yield* query(sql`
-        UPDATE views v SET left_at = CASE WHEN o.is_open THEN NULL ELSE ${time} END
-        FROM (
-          SELECT v.id, coalesce(w.layout -> 'panels' ? v.tab, false) AS is_open
-          FROM views v JOIN projects w ON w.id = v.project_id WHERE v.tab <> ''
-        ) AS o
-        WHERE o.id = v.id AND o.is_open <> (v.left_at IS NULL)
-      `);
-      yield* query(sql`
-        DELETE FROM views WHERE left_at < ${time} - make_interval(secs => ${Duration.toSeconds(KEPT_CLOSED)})
-      `);
-    }),
+  const watch = (owner: ViewOwner, page: PageId) =>
+    watchValues(saved, numbers, read(owner), idOf, (news) =>
+      news.owner === owner && news.page !== page ? news.values : [],
+    );
+
+  const save = Effect.fn("Views.save")(function* (
+    owner: ViewOwner,
+    page: PageId,
+    values: ReadonlyArray<SaveViewValue>,
+    isLast = false,
+  ) {
+    const last = [...new Map(values.map((value) => [idOf(value), value])).values()];
+    return yield* settle(owner, last, isLast).pipe(
+      Effect.tap(({ stored }) => write(owner, stored)),
+      atomically,
+      Effect.provideService(SqlClient.SqlClient, sql),
+      Effect.zip(numbers.next),
+      Effect.tap(([{ stored }, at]) => saved.tell({ at, owner, page, values: stored })),
+      Effect.map(([{ changed }, at]) => ({ at, otherwise: changed })),
+      inTurn.withPermits(1),
+    );
   });
+
+  const forgetPlugin = Effect.fn("Views.forgetPlugin")(function* (id: PluginId) {
+    yield* query(sql`DELETE FROM views WHERE project_id IS NULL AND starts_with(key, ${`${id}/`})`);
+  });
+
+  const tidy = Effect.gen(function* () {
+    const time = yield* now;
+    // The app's layout has its tabs in `panels`, by their IDs: `Arranged` sees to it.
+    yield* query(sql`
+      UPDATE views v SET left_at = CASE WHEN o.is_open THEN NULL ELSE ${time} END
+      FROM (
+        SELECT v.id, coalesce(w.layout -> 'panels' ? v.tab, false) AS is_open
+        FROM views v JOIN projects w ON w.id = v.project_id WHERE v.tab <> ''
+      ) AS o
+      WHERE o.id = v.id AND o.is_open <> (v.left_at IS NULL)
+    `);
+    yield* query(sql`
+      DELETE FROM views WHERE left_at < ${time} - make_interval(secs => ${Duration.toSeconds(KEPT_CLOSED)})
+    `);
+  });
+
+  return Views.of({ watch, save, forgetPlugin, tidy });
 });
 
 /** With a look for what can be forgotten, at the start and then every hour. */

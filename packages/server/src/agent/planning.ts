@@ -9,7 +9,7 @@ import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { HandoverStopped } from "./AgentSessions.ts";
 
 /** Plans sessions. What that asks of a model, to hand a conversation over, is shown, and ends with a stop. */
-export const makePlanning = Effect.gen(function* () {
+export const makePlanning = Effect.fn("makePlanning")(function* () {
   const engineSessions = yield* EngineSessions;
   const events = yield* ThreadEvents;
   /** Threads whose conversation is just handed over, with a way to stop that. */
@@ -36,4 +36,4 @@ export const makePlanning = Effect.gen(function* () {
     },
   };
 });
-export type Planning = Effect.Success<typeof makePlanning>;
+export type Planning = Effect.Success<ReturnType<typeof makePlanning>>;

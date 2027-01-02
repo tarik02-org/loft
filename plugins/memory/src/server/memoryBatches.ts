@@ -52,7 +52,7 @@ const undoing = (message: string): string =>
 /** Changes memories, all of a batch or nothing of it, and takes batches back. */
 export const makeMemoryBatches = Effect.fn("makeMemoryBatches")(function* () {
   const store = yield* MemoryStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const environments = yield* Environments;
   const projects = yield* Projects;
   const references = yield* Threads;

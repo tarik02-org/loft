@@ -11,7 +11,7 @@ import type { Sent } from "./store/replies.ts";
  * Has the thread of the chat with the owner know what other threads have sent there: it stands in that thread, above the
  * message with which the owner may mean it. It wakes nobody. Within a transaction.
  */
-export const makeTellingOthers = Effect.gen(function* () {
+export const makeTellingOthers = Effect.fn("makeTellingOthers")(function* () {
   const store = yield* ChatStore;
   const threads = yield* Threads;
   return Effect.fnUntraced(function* (

@@ -41,7 +41,7 @@ export const makePluginPerson = Effect.fn("makePluginPerson")(function* (
   const site = yield* Site;
   const threads = yield* Threads;
   const inbox = yield* ThreadInbox;
-  const usualModel = yield* makeUsualModel;
+  const usualModel = yield* makeUsualModel();
   const wakes = yield* ThreadWakes;
 
   /** Followers get the beginning of a long text, as the app asks for the rest when somebody looks at it. */

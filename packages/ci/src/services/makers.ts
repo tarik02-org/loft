@@ -1,9 +1,9 @@
 import * as ts from "typescript/ast";
 import { SymbolFlags } from "typescript/sync";
-import type { Checker } from "typescript/sync";
+import type { Checker, Signature } from "typescript/sync";
 
 import { bodyOfFn, effectApi, everyNode, isEffect, isInline, sourceOf } from "./source.ts";
-import type { Edit, Left } from "./source.ts";
+import type { Edit, Inline, Left } from "./source.ts";
 
 /** What of `Effect` answers with no effect. */
 const NO_EFFECT = /^(?:fn|fnUntraced|run\w*|is[A-Z]\w*|context\w*With)$/;
@@ -124,6 +124,19 @@ export const asFn = (
   ];
 };
 
+/** `(id) => store.get(id)`, without a span. */
+export const asUntraced = (source: ts.SourceFile, made: Inline): ReadonlyArray<Edit> => {
+  if (!ts.isArrowFunction(made)) {
+    return [];
+  }
+  const start = made.getStart(source);
+  return [
+    { from: start, to: start, text: "Effect.fnUntraced(function* " },
+    { from: made.equalsGreaterThanToken.pos, to: made.body.getStart(source), text: " { return yield* " },
+    { from: made.end, to: made.end, text: "; })" },
+  ];
+};
+
 export interface Changed {
   readonly name: string;
   readonly declaration: Maker;
@@ -195,7 +208,12 @@ export const callsOf = (
       return;
     }
     const { parent } = node;
+    // In a file that was written anew for it already.
+    const isCalled =
+      (ts.isCallExpression(parent) && parent.expression === node) ||
+      (ts.isTypeQueryNode(parent) && parent.parent.getText(source).startsWith("ReturnType<"));
     if (
+      isCalled ||
       ts.isImportSpecifier(parent) ||
       ts.isExportSpecifier(parent) ||
       (ts.isVariableDeclaration(parent) && parent.name === node) ||
@@ -212,6 +230,36 @@ export const callsOf = (
         { from: query.end, to: query.end, text: ">" },
       );
     } else {
+      edits.push({ from: node.end, to: node.end, text: "()" });
+    }
+  });
+  return edits;
+};
+
+/** Where only an effect can stand: a function there is a maker that was one as this was written. */
+const isMeantAsEffect = ({ parent }: ts.Identifier, node: ts.Identifier): boolean =>
+  ts.isYieldExpression(parent) ||
+  (ts.isPropertyAccessExpression(parent) && parent.expression === node && parent.name.text === "pipe") ||
+  (ts.isCallExpression(parent) &&
+    parent.expression !== node &&
+    /^(?:Effect|Layer)\./.test(parent.expression.getText()));
+
+/** `() => …`, and `(...args: []) => …` as `Effect.fn` has it. */
+const takesNothing = (checker: Checker, signature: Signature): boolean =>
+  signature.getParameters().every((one) => checker.typeToString(checker.getTypeOfSymbol(one)) === "[]");
+
+/** Calls makers that are functions already, in a file that comes from before that. */
+export const lateCallsOf = (checker: Checker, source: ts.SourceFile): ReadonlyArray<Edit> => {
+  const edits: Array<Edit> = [];
+  everyNode(source, (node) => {
+    if (!ts.isIdentifier(node) || !/^make(?:[A-Z]|$)/.test(node.text) || !isMeantAsEffect(node, node)) {
+      return;
+    }
+    const symbol = checker.getSymbolAtLocation(node);
+    const origin =
+      symbol !== undefined && (symbol.flags & SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(symbol) : symbol;
+    const [signature] = origin === undefined ? [] : checker.getTypeOfSymbol(origin).getCallSignatures();
+    if (signature !== undefined && takesNothing(checker, signature) && isEffect(signature.getReturnType())) {
       edits.push({ from: node.end, to: node.end, text: "()" });
     }
   });

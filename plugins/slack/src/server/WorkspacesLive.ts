@@ -85,26 +85,46 @@ export const makeWorkspaces = Effect.fn("makeWorkspaces")(function* () {
     return found === undefined ? Option.none() : yield* keychain.open(id, found);
   });
 
+  const shown = Effect.map(list, (all) => all.map(shownOf));
+
+  const draft = Effect.map(random.uuidV4(), (hookKey) => ({
+    hookKey,
+    address: addressOf(PLUGIN, hookKey).url,
+  }));
+
+  const remove = Effect.fn("Workspaces.remove")(function* (id: WorkspaceId) {
+    const gone = (yield* list).find((one) => one.id === id);
+    yield* stirring(store.remove(id));
+    yield* gone === undefined ? Effect.void : turnedOff.forget(connectionOf(gone));
+  });
+
+  const at = store.at;
+
+  const sealed = store.secrets;
+
+  const heard = Effect.fn("Workspaces.heard")((id: WorkspaceId) => stirring(store.heard(id)));
+
+  const notHeard: Workspaces["Service"]["notHeard"] = Effect.fn("Workspaces.notHeard")((id, why) =>
+    stirring(store.notHeard(id, why)),
+  );
+
+  const setTokenProblem = Effect.fn("Workspaces.setTokenProblem")((id: WorkspaceId, problem: string | null) =>
+    stirring(store.setTokenProblem(id, problem)),
+  );
+
   return Workspaces.of({
     list,
     changes,
-    shown: Effect.map(list, (all) => all.map(shownOf)),
-    draft: Effect.map(random.uuidV4(), (hookKey) => ({
-      hookKey,
-      address: addressOf(PLUGIN, hookKey).url,
-    })),
+    shown,
+    draft,
     save,
-    remove: Effect.fn("Workspaces.remove")(function* (id: WorkspaceId) {
-      const gone = (yield* list).find((one) => one.id === id);
-      yield* stirring(store.remove(id));
-      yield* gone === undefined ? Effect.void : turnedOff.forget(connectionOf(gone));
-    }),
-    at: store.at,
+    remove,
+    at,
     signingSecret,
-    sealed: store.secrets,
-    heard: (id) => stirring(store.heard(id)),
-    notHeard: (id, why) => stirring(store.notHeard(id, why)),
-    setTokenProblem: (id, problem) => stirring(store.setTokenProblem(id, problem)),
+    sealed,
+    heard,
+    notHeard,
+    setTokenProblem,
   });
 });
 

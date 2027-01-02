@@ -17,7 +17,7 @@ const encodeTickets = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Com
 
 export const makeComputerStore = Effect.fn("makeComputerStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("computers", ComputerRecord, "key");
+  const fitting = (yield* makeFitting())("computers", ComputerRecord, "key");
   const records = (condition: Statement.Fragment) => sql`
     SELECT key, environment_id::text AS "environmentId", system, arch, ${millisOf(sql, "seen_at")} AS "seenAt",
       paused, trouble, rules, tickets, version, updates, ${millisOf(sql, "update_asked_at")} AS "updateAskedAt",
@@ -26,61 +26,91 @@ export const makeComputerStore = Effect.fn("makeComputerStore")(function* () {
   `;
   const one = (condition: Statement.Fragment) => Effect.map(asRecords(records(condition)), ([record]) => record);
 
-  return ComputerStore.of({
-    all: asRecords(records(sql`true`)),
-    present: fitting(records(sql`environment_id IS NOT NULL`)),
-    byKey: (key) => one(sql`key = ${key}`),
-    get: (id) => one(sql`environment_id = ${uuid(id)}`),
-    still: Effect.fnUntraced(function* (ids) {
-      const found = yield* asIds(sql`
-        SELECT environment_id::text AS id FROM computers WHERE environment_id = ANY(${uuids(ids)}::text[]::uuid[])
-      `);
-      return new Set(found.map(({ id }) => id));
-    }),
-    add: ({ key, environmentId, system, arch }) =>
-      Effect.flatMap(now, (time) =>
-        Effect.asVoid(sql`
-          INSERT INTO computers (key, environment_id, system, arch, seen_at)
-          VALUES (${key}, ${environmentId}, ${system}, ${arch}, ${time})
-        `),
-      ),
-    renew: Effect.fnUntraced(function* (key, next) {
-      yield* sql`
-        UPDATE computers SET key = ${next}
-        WHERE key = ${key} AND NOT EXISTS (SELECT 1 FROM computers WHERE key = ${next})
-      `;
-      return (yield* one(sql`key = ${next}`)) !== undefined;
-    }),
-    say: Effect.fnUntraced(function* (key, { paused, trouble, rules, tickets }) {
-      const json = rules === null ? null : yield* Effect.orDie(encodeRules(rules));
-      const given = yield* Effect.orDie(encodeTickets(tickets));
-      yield* sql`
-        UPDATE computers SET paused = ${paused}, trouble = ${trouble}, rules = ${json}::text::jsonb,
-          tickets = ${given}::text::jsonb, seen_at = ${yield* now}
-        WHERE key = ${key}
-      `;
-    }),
-    runs: (key, { version, updates, notUpdated = null }) =>
+  const all = asRecords(records(sql`true`));
+  const present = fitting(records(sql`environment_id IS NOT NULL`));
+  const byKey = Effect.fn("ComputerStore.byKey")((key: string) => one(sql`key = ${key}`));
+  const get = Effect.fn("ComputerStore.get")((id: EnvironmentId) => one(sql`environment_id = ${uuid(id)}`));
+
+  const still = Effect.fnUntraced(function* (ids: ReadonlyArray<EnvironmentId>) {
+    const found = yield* asIds(sql`
+      SELECT environment_id::text AS id FROM computers WHERE environment_id = ANY(${uuids(ids)}::text[]::uuid[])
+    `);
+    return new Set(found.map(({ id }) => id));
+  });
+
+  const add: ComputerStore["Service"]["add"] = Effect.fn("ComputerStore.add")(({ key, environmentId, system, arch }) =>
+    Effect.flatMap(now, (time) =>
       Effect.asVoid(sql`
-        UPDATE computers SET version = ${version}, updates = ${updates},
-          update_asked_at = CASE WHEN version = ${version} AND ${notUpdated}::text IS NULL THEN update_asked_at END,
-          update_problem = coalesce(${notUpdated}, CASE WHEN version = ${version} THEN update_problem END)
-        WHERE key = ${key}
+        INSERT INTO computers (key, environment_id, system, arch, seen_at)
+        VALUES (${key}, ${environmentId}, ${system}, ${arch}, ${time})
       `),
-    askUpdate: (id) =>
-      Effect.flatMap(now, (time) =>
-        Effect.asVoid(sql`
-          UPDATE computers SET update_asked_at = ${time}, update_problem = NULL WHERE environment_id = ${uuid(id)}
-        `),
-      ),
-    notUpdated: (key, problem) =>
-      Effect.asVoid(sql`UPDATE computers SET update_asked_at = NULL, update_problem = ${problem} WHERE key = ${key}`),
-    seen: (key) =>
-      Effect.flatMap(now, (time) => Effect.asVoid(sql`UPDATE computers SET seen_at = ${time} WHERE key = ${key}`)),
-    leave: (key) =>
-      Effect.flatMap(now, (time) =>
-        Effect.asVoid(sql`UPDATE computers SET left_at = ${time}, seen_at = ${time} WHERE key = ${key}`),
-      ),
+    ),
+  );
+
+  const renew = Effect.fnUntraced(function* (key: string, next: string) {
+    yield* sql`
+      UPDATE computers SET key = ${next}
+      WHERE key = ${key} AND NOT EXISTS (SELECT 1 FROM computers WHERE key = ${next})
+    `;
+    return (yield* one(sql`key = ${next}`)) !== undefined;
+  });
+
+  const say: ComputerStore["Service"]["say"] = Effect.fnUntraced(function* (key, { paused, trouble, rules, tickets }) {
+    const json = rules === null ? null : yield* Effect.orDie(encodeRules(rules));
+    const given = yield* Effect.orDie(encodeTickets(tickets));
+    yield* sql`
+      UPDATE computers SET paused = ${paused}, trouble = ${trouble}, rules = ${json}::text::jsonb,
+        tickets = ${given}::text::jsonb, seen_at = ${yield* now}
+      WHERE key = ${key}
+    `;
+  });
+
+  const runs: ComputerStore["Service"]["runs"] = Effect.fn("ComputerStore.runs")(
+    (key, { version, updates, notUpdated = null }) =>
+      Effect.asVoid(sql`
+      UPDATE computers SET version = ${version}, updates = ${updates},
+        update_asked_at = CASE WHEN version = ${version} AND ${notUpdated}::text IS NULL THEN update_asked_at END,
+        update_problem = coalesce(${notUpdated}, CASE WHEN version = ${version} THEN update_problem END)
+      WHERE key = ${key}
+    `),
+  );
+
+  const askUpdate = Effect.fn("ComputerStore.askUpdate")((id: EnvironmentId) =>
+    Effect.flatMap(now, (time) =>
+      Effect.asVoid(sql`
+        UPDATE computers SET update_asked_at = ${time}, update_problem = NULL WHERE environment_id = ${uuid(id)}
+      `),
+    ),
+  );
+
+  const notUpdated = Effect.fn("ComputerStore.notUpdated")((key: string, problem: string) =>
+    Effect.asVoid(sql`UPDATE computers SET update_asked_at = NULL, update_problem = ${problem} WHERE key = ${key}`),
+  );
+
+  const seen = Effect.fn("ComputerStore.seen")((key: string) =>
+    Effect.flatMap(now, (time) => Effect.asVoid(sql`UPDATE computers SET seen_at = ${time} WHERE key = ${key}`)),
+  );
+
+  const leave = Effect.fn("ComputerStore.leave")((key: string) =>
+    Effect.flatMap(now, (time) =>
+      Effect.asVoid(sql`UPDATE computers SET left_at = ${time}, seen_at = ${time} WHERE key = ${key}`),
+    ),
+  );
+
+  return ComputerStore.of({
+    all,
+    present,
+    byKey,
+    get,
+    still,
+    add,
+    renew,
+    say,
+    runs,
+    askUpdate,
+    notUpdated,
+    seen,
+    leave,
   });
 });
 

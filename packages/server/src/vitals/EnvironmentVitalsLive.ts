@@ -122,26 +122,27 @@ export const makeEnvironmentVitals = Effect.fn("makeEnvironmentVitals")(function
       }),
   );
 
-  return EnvironmentVitals.of({
-    follow: Stream.unwrap(
-      Effect.gen(function* () {
-        const subscription = yield* PubSub.subscribe(news);
-        yield* following;
-        return Stream.concat(
-          Stream.succeed([...known.values()]),
-          Stream.map(Stream.fromSubscription(subscription), (seen) => [seen]),
-        );
-      }),
-    ),
-    of: Effect.fn("EnvironmentVitals.of")(function* (environment) {
-      const { id } = environment;
-      const at = known.get(id)?.at ?? 0;
-      if (environment.isTurnedOff !== true && (yield* Clock.currentTimeMillis) - at > Duration.toMillis(FOR_AGENTS)) {
-        yield* Effect.timeoutOption(measure(id, inside(environment, false)), FOR_AGENTS);
-      }
-      return known.get(id);
+  const follow = Stream.unwrap(
+    Effect.gen(function* () {
+      const subscription = yield* PubSub.subscribe(news);
+      yield* following;
+      return Stream.concat(
+        Stream.succeed([...known.values()]),
+        Stream.map(Stream.fromSubscription(subscription), (seen) => [seen]),
+      );
     }),
+  );
+
+  const of = Effect.fn("EnvironmentVitals.of")(function* (environment: Environment) {
+    const { id } = environment;
+    const at = known.get(id)?.at ?? 0;
+    if (environment.isTurnedOff !== true && (yield* Clock.currentTimeMillis) - at > Duration.toMillis(FOR_AGENTS)) {
+      yield* Effect.timeoutOption(measure(id, inside(environment, false)), FOR_AGENTS);
+    }
+    return known.get(id);
   });
+
+  return EnvironmentVitals.of({ follow, of });
 });
 
 export const EnvironmentVitalsLive = Layer.effect(EnvironmentVitals, makeEnvironmentVitals());

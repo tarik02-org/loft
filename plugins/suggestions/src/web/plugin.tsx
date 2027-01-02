@@ -16,7 +16,7 @@ export const suggestionsWebPlugin = WebPlugin.make({
     ModelTasks.add(TASK),
     PlaceOptions.add({ name: NEXT, section: PARTS.suggestions, part: PARTS.suggestionsNext, choices: CHOICES }),
     Hints.addMade(
-      Effect.map(makeShared, (shared) => {
+      Effect.map(makeShared(), (shared) => {
         const inSuggestions = within(shared);
         return [(props) => inSuggestions(<Next {...props} />)];
       }),

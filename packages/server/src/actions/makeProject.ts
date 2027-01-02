@@ -14,7 +14,7 @@ import { Threads } from "../threads/Threads.ts";
 
 /** What there is to know of a thread that is to be a project of its own, with the subagents that go along. */
 const look = Effect.fnUntraced(function* (id: Thread.ThreadId) {
-  const rows = yield* makeSplitRows;
+  const rows = yield* makeSplitRows();
   const { parent, projectId: from } = yield* (yield* Threads).meta(id);
   const { hasOthers, ...found } = yield* ask(rows.about(id, from));
   const moved = yield* ask(rows.hold(id));
@@ -54,8 +54,8 @@ export const makeProject = Effect.fn("makeProject")(function* (id: Thread.Thread
   const files = yield* WorkspaceFiles;
   const attachments = yield* Attachments;
   const splits = (yield* PluginRegistry).splits;
-  const rows = yield* makeSplitRows;
-  const atomically = yield* makeAtomically;
+  const rows = yield* makeSplitRows();
+  const atomically = yield* makeAtomically();
 
   const closed = new Set((yield* lookToSplit(id)).threadIds);
   const split = Effect.gen(function* () {

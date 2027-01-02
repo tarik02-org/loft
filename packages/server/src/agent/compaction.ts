@@ -16,12 +16,12 @@ const NOT_COMPACTED = "Couldn't compact the thread.";
 
 /** Has the conversation of a thread summed up because a person asks. Engines do it by themselves too. */
 export const makeCompaction = Effect.fn("makeCompaction")(function* ({ prepare }: Pick<Delivery, "prepare">) {
-  const withFreshSession = yield* makeWithFreshSession;
+  const withFreshSession = yield* makeWithFreshSession();
   const threads = yield* Threads;
   const history = yield* History;
   const sessions = yield* AgentSessions;
   const liveThreads = yield* LiveThreads;
-  const leftStops = yield* makeLeftStops;
+  const leftStops = yield* makeLeftStops();
 
   return Effect.fn("AgentRunner.compact")(function* (id: Thread.ThreadId, keep?: string) {
     yield* threads.meta(id);

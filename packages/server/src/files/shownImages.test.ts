@@ -44,7 +44,7 @@ const storeOf = (entries: ReadonlyArray<readonly [AttachmentId, ByteSource.ByteS
 describe("validateImage", () => {
   it.effect("accepts valid PNG, JPEG, GIF, and WebP images", () =>
     Effect.gen(function* () {
-      const images = yield* makeImages;
+      const images = yield* makeImages();
       const png8x8 = yield* makePng({ varied: true });
       expect(yield* validateImage(images, PIXEL)).toBe("image/png");
       expect(yield* validateImage(images, png8x8)).toBe("image/png");
@@ -56,7 +56,7 @@ describe("validateImage", () => {
 
   it.effect("rejects PNGs with valid 8x8 IHDR but truncated or corrupt pixel data", () =>
     Effect.gen(function* () {
-      const images = yield* makeImages;
+      const images = yield* makeImages();
       const truncatedZlib = yield* makePng({ varied: true, sliceIdat: 6 });
       const truncatedTrailer = yield* makePng({ varied: true, sliceIdat: -5 });
       const badAdler32 = yield* makePng({ varied: true, corruptAdler32: true });
@@ -85,7 +85,7 @@ describe("validateImage", () => {
 
   it.effect("rejects truncated JPEG, GIF, WebP, empty files, non-images, and oversized bomb headers", () =>
     Effect.gen(function* () {
-      const images = yield* makeImages;
+      const images = yield* makeImages();
       const bombIhdr = yield* makePng({ width: 50_000, height: 50_000, rawRows: new Uint8Array(10) });
       const cases = [
         VALID_JPEG.subarray(0, VALID_JPEG.length - 2),
@@ -144,7 +144,7 @@ describe("validateImage", () => {
 describe("shownImages", () => {
   it.effect("omits corrupt images into undecodable while keeping valid ones and correcting mismatched MIME types", () =>
     Effect.gen(function* () {
-      const images = yield* makeImages;
+      const images = yield* makeImages();
       const truncatedPng = yield* makePng({ varied: true, sliceIdat: 6 });
       const bad = attachmentOf("bad", "corrupt.png", "image/png", truncatedPng);
       const good = attachmentOf("good", "pixel.png", "image/png", PIXEL);

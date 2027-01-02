@@ -6,6 +6,7 @@ import type { McpProblem, McpServer, McpServerName } from "@loft/domain/McpServe
 import { isSkill, mentionsIn } from "@loft/domain/Mention";
 import { calledSkillOf, isSkillName, MANIFEST } from "@loft/domain/Skill";
 import type * as Skill from "@loft/domain/Skill";
+import type { ProjectId } from "@loft/domain/Project";
 import type { McpSkill } from "@loft/mcp/McpSkills";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Cache from "effect/Cache";
@@ -142,38 +143,40 @@ export const makeServerSkills = Effect.fn("makeServerSkills")(function* () {
     return { server, name, version: found };
   });
 
-  return ServerSkills.of({
-    of: Effect.fn("ServerSkills.of")(function* (name) {
-      return yield* Cache.get(lists, yield* serverCalled(name));
-    }),
-    read: Effect.fn("ServerSkills.read")(function* (message) {
-      const ids = new Set(mentionsIn(message).flatMap((mention) => (isSkill(mention) ? [mention.id] : [])));
-      const called = [...ids]
-        .map(calledSkillOf)
-        .flatMap(({ server, name }) => (server === null ? [] : [{ server, name }]));
-      return yield* Effect.forEach(called, ({ server, name }) => readOne(server, name), { concurrency: 4 });
-    }),
-    keep: Effect.fn("ServerSkills.keep")(function* (id, skills) {
-      if (skills.length === 0) {
-        return;
-      }
-      const { view } = yield* projects.equipped(id);
-      for (const skill of skills) {
-        const server = yield* serverCalled(skill.server);
-        // One that may be brought in comes with the message.
-        if (
-          (yield* servers.isOff(server.name)) ||
-          ["off", "outside"].includes(standingIn(view, instanceOf(server)).standing)
-        ) {
-          return yield* new Rejected({
-            reason: { _tag: "TurnedOff" },
-            detail: `The skill ${skill.name} is of the MCP server ${skill.server}, which is turned off here.`,
-          });
-        }
-        yield* ask(store.put(id, skill));
-      }
-    }),
+  const of = Effect.fn("ServerSkills.of")(function* (name: McpServerName) {
+    return yield* Cache.get(lists, yield* serverCalled(name));
   });
+
+  const read = Effect.fn("ServerSkills.read")(function* (message: string) {
+    const ids = new Set(mentionsIn(message).flatMap((mention) => (isSkill(mention) ? [mention.id] : [])));
+    const called = [...ids]
+      .map(calledSkillOf)
+      .flatMap(({ server, name }) => (server === null ? [] : [{ server, name }]));
+    return yield* Effect.forEach(called, ({ server, name }) => readOne(server, name), { concurrency: 4 });
+  });
+
+  const keep = Effect.fn("ServerSkills.keep")(function* (id: ProjectId, skills: ReadonlyArray<ReadSkill>) {
+    if (skills.length === 0) {
+      return;
+    }
+    const { view } = yield* projects.equipped(id);
+    for (const skill of skills) {
+      const server = yield* serverCalled(skill.server);
+      // One that may be brought in comes with the message.
+      if (
+        (yield* servers.isOff(server.name)) ||
+        ["off", "outside"].includes(standingIn(view, instanceOf(server)).standing)
+      ) {
+        return yield* new Rejected({
+          reason: { _tag: "TurnedOff" },
+          detail: `The skill ${skill.name} is of the MCP server ${skill.server}, which is turned off here.`,
+        });
+      }
+      yield* ask(store.put(id, skill));
+    }
+  });
+
+  return ServerSkills.of({ of, read, keep });
 });
 
 export const ServerSkillsLive = Layer.effect(ServerSkills, makeServerSkills()).pipe(

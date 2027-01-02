@@ -164,15 +164,14 @@ export const makeTemplateImages = Effect.fn("makeTemplateImages")(function* () {
     };
   };
 
-  return TemplateImages.of({
-    pinned,
-    updates: {
-      id: TEMPLATES,
-      title: "Sandbox templates",
-      all: Effect.map(templates.list, (all) => all.filter(isFollower).map(thingOf)),
-      check,
-    },
-  });
+  const updates = {
+    id: TEMPLATES,
+    title: "Sandbox templates",
+    all: Effect.map(templates.list, (all) => all.filter(isFollower).map(thingOf)),
+    check,
+  };
+
+  return TemplateImages.of({ pinned, updates });
 });
 
 export const TemplateImagesLive = Layer.effect(TemplateImages, makeTemplateImages()).pipe(Layer.provide(NoRedirects));
