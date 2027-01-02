@@ -66,6 +66,8 @@ export const FROZEN: Readonly<Record<string, string>> = {
   "contacts/0001_Tables": "945cb2ba1039",
   "cpa/0001_Tables": "b29aa00a8793",
   "crafts/0001_Tables": "d3c9a4294b8e",
+  "kubernetes/0001_Clusters": "516a8f019bd2",
+  "kubernetes/0002_Watches": "c16e4deea098",
   "memory/0001_Tables": "b7e502efd911",
   "microsandbox/0001_Tables": "c77dcbe63e5a",
   "microsandbox/0002_Limits": "5ae7a19359de",

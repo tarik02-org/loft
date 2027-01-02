@@ -117,7 +117,7 @@ const someRows = Effect.gen(function* () {
   };
 });
 /** The first of plugins that got tables only later: no database has them as `asBefore` says. */
-const LATER: ReadonlySet<string> = new Set(["problems/0001_Tables", "s3/0001_Connections"]);
+const LATER: ReadonlySet<string> = new Set(["kubernetes/0001_Clusters", "problems/0001_Tables", "s3/0001_Connections"]);
 /** What databases still have that were made before anything was frozen. */
 const asBefore = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
