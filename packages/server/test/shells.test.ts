@@ -73,7 +73,7 @@ const computer = (os: "linux" | "windows", programs: Programs) =>
           Layer.mock(EnvironmentConnections, {
             files: () => Effect.succeed(new RemoteExecutionEnv({ connection, id: PC.id, cwd: folder })),
             renewed: () => Effect.undefined,
-            opened: () => Effect.succeed({ connection, home: folder, os }),
+            opened: () => Effect.succeed({ connection, home: folder, personHome: folder, os }),
           }),
         ),
       );

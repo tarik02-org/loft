@@ -63,6 +63,10 @@ export const profileStoreContract = <E, R>(
         });
         const id = yield* add(pool);
         expect(yield* get(id)).toEqual({ ...pool, id });
+        for (const strategy of ["mostLeft", "failover", "mostLeft", "balance"] as const) {
+          yield* change(id, { ...pool, strategy });
+          expect(yield* get(id)).toEqual({ ...pool, strategy, id });
+        }
         const plain = profileOf();
         yield* change(id, plain);
         expect(yield* get(id)).toEqual({ ...plain, id });

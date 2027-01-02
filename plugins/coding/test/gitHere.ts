@@ -59,8 +59,18 @@ export const makeGitHere = Effect.gen(function* () {
       }
     }),
     /** What the thread works in, by the address that the checkout has. */
-    works: (remote = host.url, path = checkout) =>
-      coding.checkOut(thread.projectId, [{ environmentId: BOAT.id, path, remote, branch: null }]),
+    works: (remote = host.url, ...paths: ReadonlyArray<string>) =>
+      coding.checkOut(
+        thread.projectId,
+        (paths.length === 0 ? [checkout] : paths).map((path) => ({
+          environmentId: BOAT.id,
+          path,
+          remote,
+          branch: null,
+        })),
+      ),
+    /** Has commands begin in this checkout. */
+    beginsIn: (path: string) => coding.beginIn(BOAT.id, path),
     use: (name: string, input: object = {}) => Effect.map(coding.use(thread, `repos__${name}`, input), answerOf),
     intended: (input: object = {}) => coding.intended(thread, "repos__push", input),
     /** Pushes with a yes of the person, once this has happened. */

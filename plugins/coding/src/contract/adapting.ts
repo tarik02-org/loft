@@ -127,7 +127,7 @@ const nextOf = (address: string, response: HttpClientResponse.HttpClientResponse
   });
 };
 
-interface PictureAt {
+interface StoredAt {
   readonly http: HttpClient.HttpClient;
   /** Of the host, for people. */
   readonly name: string;
@@ -136,19 +136,22 @@ interface PictureAt {
   readonly range: string | undefined;
   /** Where the host may have it: the next one is asked if there is nothing. */
   readonly places: ReadonlyArray<HttpClientRequest.HttpClientRequest>;
+  /** What is wanted, for people. */
+  readonly what: string;
 }
 
 /**
- * Gets a picture from a host. The token goes to the addresses of the host itself, and to none that these lead to: files are
+ * Gets a file that a host keeps. The token goes to the addresses of the host itself, and to none that these lead to: files are
  * mostly in a storage of somebody else, whose address says by itself that one may.
  */
-export const pictureFrom = ({
+export const storedFrom = ({
   http,
   name,
   token,
   range,
   places,
-}: PictureAt): Effect.Effect<HttpClientResponse.HttpClientResponse, ForgeProblem> => {
+  what,
+}: StoredAt): Effect.Effect<HttpClientResponse.HttpClientResponse, ForgeProblem> => {
   const ask = (request: HttpClientRequest.HttpClientRequest) =>
     http
       .execute(range === undefined ? request : HttpClientRequest.setHeader(request, "range", range))
@@ -171,9 +174,10 @@ export const pictureFrom = ({
         return found;
       }
     }
-    return yield* new ForgeProblem({ reason: { _tag: "Missing" }, detail: `${name} has no such picture.` });
+    return yield* new ForgeProblem({ reason: { _tag: "Missing" }, detail: `${name} has no such ${what}.` });
   }).pipe(answered(name));
 };
+export const pictureFrom = (at: Omit<StoredAt, "what">) => storedFrom({ ...at, what: "picture" });
 
 /** The most parts that the name of a branch is taken to have. */
 const PARTS = 4;
@@ -192,7 +196,7 @@ export function fileInRepository(rest: string): ReadonlyArray<{ readonly ref: st
 /** The largest file that is read of a host, in bytes: the app shows no longer one of an environment either. */
 export const LARGEST_FILE = 512 * 1024;
 
-interface WholeAt extends Pick<PictureAt, "http" | "name"> {
+interface WholeAt extends Pick<StoredAt, "http" | "name"> {
   readonly token: Redacted.Redacted;
   /** Answers with the file as it is. */
   readonly at: HttpClientRequest.HttpClientRequest;

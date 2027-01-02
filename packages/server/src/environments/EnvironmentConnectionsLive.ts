@@ -21,6 +21,7 @@ import * as Stream from "effect/Stream";
 
 import { TurnedOff } from "../equipment/TurnedOff.ts";
 import { ComputerLinks } from "./ComputerLinks.ts";
+import { ComputerConnection } from "./ComputerConnection.ts";
 import { makeDaemons } from "./daemons.ts";
 import { EnvironmentConnections, sameTarget } from "./EnvironmentConnections.ts";
 import type { Opened } from "./EnvironmentConnections.ts";
@@ -31,6 +32,7 @@ import { makeMadeMachine } from "./madeMachine.ts";
 import { SshIdentities } from "./SshIdentities.ts";
 import { makeSshWays } from "./sshWays.ts";
 import { unconnected, unreachable } from "./failures.ts";
+import { beginsIn } from "./paths.ts";
 import { FilesBeside } from "./FilesBeside.ts";
 import { ProgramFiles } from "./ProgramFiles.ts";
 import { daemonHere, daemonName, SupportPrograms } from "./SupportPrograms.ts";
@@ -76,7 +78,7 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
       discard: true,
     });
   /** Those that read beside the sandboxes of computers. */
-  const besides = new Map<Environment.EnvironmentId, Connection>();
+  const besides = new Map<Environment.EnvironmentId, ComputerConnection>();
   yield* Effect.addFinalizer(() =>
     Effect.andThen(
       close([...connections.values()].flat()),
@@ -144,7 +146,7 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
       case "Made":
         return new Connection({ transport: daemons.transport(madeMachine(environment)) });
       case "Computer":
-        return new Connection({ transport: links.transport(environment) });
+        return new ComputerConnection({ transport: links.transport(environment) });
     }
   });
 
@@ -163,11 +165,13 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
       }
       const all = connections.get(id) ?? NONE;
       const kept = all.find(isFor(environment));
-      if (kept !== undefined) {
-        return kept.connection;
+      const connection = kept?.connection ?? (yield* connect(environment));
+      if (connection instanceof ComputerConnection) {
+        connection.personHome = yield* links.home(id);
       }
-      const connection = yield* connect(environment);
-      connections.set(id, [...all, { target, connection }]);
+      if (kept === undefined) {
+        connections.set(id, [...all, { target, connection }]);
+      }
       return connection;
     }).pipe(inTurn(environment.id));
 
@@ -237,8 +241,12 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
     Effect.flatMap(connectionTo(environment), (connection) => on(environment, connection, use));
   const opened = Effect.fnUntraced(function* (environment: Environment.Environment) {
     const connection = yield* connectionTo(environment);
-    const { home, os } = yield* on(environment, connection, () => connection.info());
-    return { connection, home, os };
+    const { home: personHome, os } = yield* on(environment, connection, () => connection.info());
+    const home =
+      connection instanceof ComputerConnection
+        ? yield* on(environment, connection, () => connection.ownHome())
+        : personHome;
+    return { connection, home, personHome, os };
   });
 
   const renewed = Effect.fnUntraced(function* (environment: Environment.Environment, before: Opened) {
@@ -255,23 +263,26 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
     return yield* opened(environment);
   });
 
-  const besideOf = (environment: Environment.Environment) => {
+  const besideOf = (environment: Environment.Environment, personHome: string) => {
     const connection =
-      besides.get(environment.id) ?? new Connection({ transport: links.transport(environment, { beside: true }) });
+      besides.get(environment.id) ??
+      new ComputerConnection({ transport: links.transport(environment, { beside: true }) });
+    connection.personHome = personHome;
     besides.set(environment.id, connection);
     return connection;
   };
 
-  const files = Effect.fnUntraced(function* (environment: Environment.Environment, folder = "~") {
-    const { connection, home } = yield* opened(environment);
-    const of = { connection, id: `loft:${environment.id}`, cwd: PosixPath.expandHome(folder, home) };
+  const files = Effect.fnUntraced(function* (environment: Environment.Environment, folder?: string) {
+    const { connection, home, personHome } = yield* opened(environment);
+    const cwd = beginsIn(folder ?? "~", { home, personHome });
+    const of = { connection, id: `loft:${environment.id}`, cwd };
     const waiting = (yield* links.besides(environment.id)).map((path) => ({ path }));
     return waiting.length === 0
       ? new RemoteExecutionEnv(of)
       : new FilesBeside({
           ...of,
-          beside: besideOf(environment),
-          isBeside: (path) => ticketOf(waiting, PosixPath.resolve(of.cwd, home, path)) !== undefined,
+          beside: besideOf(environment, personHome),
+          isBeside: (path) => ticketOf(waiting, PosixPath.resolve(cwd, personHome, path)) !== undefined,
         });
   });
 

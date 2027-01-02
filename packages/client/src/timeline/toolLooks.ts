@@ -97,7 +97,7 @@ const messageIn = (call: ToolCall): string | undefined => {
 };
 
 /** Before words of the agent's own. */
-const DESCRIBED: Words = { running: "Running · ", done: "", failed: "Failed · ", stopped: "Stopped · " };
+export const DESCRIBED: Words = { running: "Running · ", done: "", failed: "Failed · ", stopped: "Stopped · " };
 
 const READ: Words = { running: "Reading", done: "Read", failed: "Read", stopped: "Read" };
 
@@ -291,6 +291,10 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
   add_plugin: other(did(words("Asking to add", "Added", "Didn't add", "asking to add"), () => "its plugin to Loft")),
   run_build: other(did(words("Asking to run", "Runs", "Didn't run", "asking to run"), () => "its build of Loft")),
   read_docs: other(always("Looked into the documentation of Loft")),
+  find_settings: other(always("Looked at the settings of Loft")),
+  propose_setting: other(
+    did(words("Proposing", "Proposed", "Didn't propose", "proposing"), () => "a change to settings"),
+  ),
   goes_by: other(always("Said what its requests go by")),
   start_options: other(always("Looked at what it can start"), "thread"),
   start_project: {

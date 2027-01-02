@@ -1,7 +1,6 @@
 import { attachTerminal, closeTerminal, listTerminals, openTerminal, RemoteError } from "@earendil-works/pi-env";
 import type { RemoteTerminal as PiTerminal } from "@earendil-works/pi-env";
 import type * as Environment from "@loft/domain/Environment";
-import * as PosixPath from "@loft/utils/PosixPath";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -16,6 +15,7 @@ import { EnvironmentShells } from "./EnvironmentShells.ts";
 import { EnvironmentTerminals, FIRST_SIZE, TerminalGone } from "./EnvironmentTerminals.ts";
 import type { RemoteTerminal, StartTerminal, TerminalEnd } from "./EnvironmentTerminals.ts";
 import { unconnected } from "./failures.ts";
+import { beginsIn } from "./paths.ts";
 
 /** By which the daemon knows terminals of Loft. */
 export const SCOPE = "loft";
@@ -85,12 +85,12 @@ export const makeEnvironmentTerminals = Effect.fn("makeEnvironmentTerminals")(fu
     environment: Environment.Environment,
     terminal: StartTerminal,
   ) {
-    const { connection, home, os } = opened;
+    const { connection, os } = opened;
     const isMarked = terminal.command !== null && canMark(os);
     const run = yield* shells.start(environment, opened, terminal);
     const start = (onData: StartTerminal["onOutput"]) =>
       openTerminal(connection, {
-        cwd: PosixPath.expandHome(terminal.cwd ?? "~", home),
+        cwd: beginsIn(terminal.cwd ?? "~", opened),
         ...(run?.argv === undefined ? {} : { argv: isMarked ? withEndMark(terminal.tag, run.argv) : run.argv }),
         // Nobody turns the pages of an agent's command.
         env: {

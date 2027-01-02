@@ -4,8 +4,8 @@ import { showHidden } from "@loft/domain/hiddenText";
 import { forEachChild, parse } from "unbash";
 import type { AndOr, Command, CommandNode, PipelineNode, SyntaxNode } from "unbash";
 
-// What a command of an agent is called. While it runs that is a word: its program, past what only leads up to that. This
-// need not say it of all: where no single program tells what a command does, there is none.
+// The program of a command of an agent, past what only leads up to that. Where no single one tells what a command does,
+// there is none.
 
 /** One of several commands after each other. */
 interface Step {
@@ -32,7 +32,7 @@ function stepsIn(text: string): ReadonlyArray<Step> {
 /** What a command is made of, without quotes, from its program on. */
 const wordsOf = ({ name, args }: Command): ReadonlyArray<string> =>
   name === undefined ? [] : [name.value, ...args.map((one) => (one.type === "Word" ? one.value : one.text))];
-const nameIn = (word = ""): string => word.split("/").at(-1) ?? "";
+export const nameIn = (word = ""): string => word.split("/").at(-1) ?? "";
 
 /** Whether another command says something of it, as in `$(…)`. */
 function asksOther(node: SyntaxNode): boolean {
@@ -75,8 +75,17 @@ function unwrapped(words: ReadonlyArray<string>): ReadonlyArray<string> {
   return unwrapped(own.slice(name === "timeout" ? at + 1 : at));
 }
 
+/** A command from its program on, without what only runs that, as it is written and without quotes. */
+export function aboutOf(node: Command) {
+  const all = wordsOf(node);
+  // `command -v` runs nothing.
+  const words = all[0] === "command" && /^-[vV]$/.test(all[1] ?? "") ? all : unwrapped(all);
+  const args = node.name === undefined ? [] : [node.name, ...node.args];
+  return { words, args: args.slice(args.length - words.length) };
+}
+
 /** They say where or how the next one runs, or whether it does. */
-const LEADS_UP = new Set(
+export const LEADS_UP = new Set(
   ": . [ alias cd export popd pushd read set shopt source test trap true type ulimit umask unset wait".split(" "),
 );
 /** They do little, and what follows says more. */
@@ -86,7 +95,9 @@ const SHELLS = new Set(["bash", "dash", "sh", "zsh"]);
 const DEEPEST = 3;
 
 /** The script that a shell is given as a word, and whether it gets anything more. */
-function scriptOf(words: ReadonlyArray<string>): { readonly script: string; readonly isAll: boolean } | undefined {
+export function scriptOf(
+  words: ReadonlyArray<string>,
+): { readonly script: string; readonly isAll: boolean } | undefined {
   const at = SHELLS.has(nameIn(words[0])) ? words.findIndex((word) => /^-\w*c$/.test(word)) : -1;
   const script = at === -1 ? undefined : words[at + 1];
   return script === undefined ? undefined : { script, isAll: at + 2 === words.length };

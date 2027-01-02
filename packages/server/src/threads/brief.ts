@@ -37,10 +37,14 @@ function cut(value: Schema.Json, most: number): Schema.Json {
   return value;
 }
 
-const cutArguments = (given: Schema.JsonObject): Schema.JsonObject => {
-  const entries = Object.entries(given).map(([name, one]) => [name, cut(one, LINE)] as const);
+function cutArguments({ name: tool, arguments: given }: Thread.ToolCall): Schema.JsonObject {
+  // Without a description its row says what all of the command is about, so that nothing it changes is left out.
+  const isNamedByCommand = tool === "bash" && given["description"] === undefined;
+  const entries = Object.entries(given).map(
+    ([name, one]) => [name, isNamedByCommand && name === "command" ? one : cut(one, LINE)] as const,
+  );
   return entries.every(([name, one]) => one === given[name]) ? given : Object.fromEntries(entries);
-};
+}
 
 /** An item as its rows need it; the same one if there is no more of it. */
 function brief(item: Thread.ItemHead): Thread.ItemHead {
@@ -72,7 +76,7 @@ function brief(item: Thread.ItemHead): Thread.ItemHead {
   if (content._tag === "Assistant") {
     const thinking = cutText(content.thinking, LINE);
     const toolCalls = content.toolCalls.map((call) => {
-      const given = cutArguments(call.arguments);
+      const given = cutArguments(call);
       if (given === call.arguments) {
         return call;
       }

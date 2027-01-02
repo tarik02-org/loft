@@ -32,6 +32,11 @@ export class RequestRpcs extends RpcGroup.make(
     },
     error: Schema.Union([NotFound, Rejected, SessionNeeded]),
   }),
+  /** Takes back what was changed by a yes to it, unless it is something else by now. */
+  Rpc.make("undo", {
+    payload: { requestId: RequestId },
+    error: Schema.Union([NotFound, Rejected, SessionNeeded]),
+  }),
   /** The person is there, where they see it: its agent does not go on without them for now. */
   Rpc.make("hold", { payload: { requestId: RequestId } }),
   /** Credentials that were given before to agents who asked for the same. */

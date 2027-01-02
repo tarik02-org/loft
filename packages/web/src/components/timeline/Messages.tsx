@@ -33,9 +33,9 @@ import { Files, MeantFolders } from "#/components/timeline/Files.tsx";
 import { WithAttached } from "#/components/timeline/WithAttached.tsx";
 import { GivenSecrets } from "#/components/composer/MessageSecrets.tsx";
 import { probableHeight } from "#/components/timeline/nearRows.ts";
-import { citedBlocks } from "#/components/cite/Citation.tsx";
+import { citedBlocks, QuotationBlock } from "#/components/cite/Citation.tsx";
 import { CaptureOf } from "#/components/cite/HandedOn.tsx";
-import { CitedContext, OfPersonContext } from "@loft/client/thread/cited";
+import { CitedContext, OfPersonContext, useQuotations } from "@loft/client/thread/cited";
 import { ItemReply } from "#/components/cite/ItemReply.tsx";
 import { TimelineContext } from "#/components/timeline/context.ts";
 import { SaidBefore } from "@loft/ui/SaidBefore";
@@ -576,12 +576,15 @@ function Quotations({
   readonly lineComments?: RowOf<"user">["lineComments"];
   readonly hasText: boolean;
 }) {
+  const together = useQuotations(citations);
   // By their order, as the same place may be there twice.
-  const blocks = citedBlocks(citations, lineComments).map(({ comment, draw }, index) => ({
-    key: `${index}`,
-    comment,
-    draw,
-  }));
+  const blocks = [
+    ...(together ?? []).map((quotation) => ({
+      comment: "",
+      draw: () => <QuotationBlock quotation={quotation} />,
+    })),
+    ...citedBlocks(together === undefined ? citations : [], lineComments),
+  ].map(({ comment, draw }, index) => ({ key: `${index}`, comment, draw }));
   return (
     blocks.length > 0 && (
       <ul aria-label="Citations" className={cn("grid gap-3", hasText && "mt-2")}>

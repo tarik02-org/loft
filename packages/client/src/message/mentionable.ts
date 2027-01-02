@@ -5,6 +5,8 @@ import type * as Settings from "@loft/domain/Settings";
 import type * as Terminal from "@loft/domain/Terminal";
 import type * as Project from "@loft/domain/Project";
 import { byId, insideOf, lineTo } from "@loft/domain/projectTree";
+import { parseSettingsId } from "@loft/domain/settingsLinks";
+import { settingsTitle } from "@loft/domain/settingsPages";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as SearchWords from "@loft/utils/SearchWords";
 
@@ -157,6 +159,10 @@ export function isCalledSo(
       return label === "files";
     case "file":
       return label === nameOfFile(id);
+    case "settings": {
+      const target = parseSettingsId(id);
+      return target !== undefined && label === settingsTitle(target);
+    }
     case "terminal":
     case "message":
     case "attachment":

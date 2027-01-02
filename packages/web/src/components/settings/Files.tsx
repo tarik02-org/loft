@@ -5,8 +5,8 @@ import type * as Settings from "@loft/domain/FileSettings";
 import { CLEAN_DAYS, COPY_MB, COPY_UP_TO_MB, KEEP_DAYS } from "@loft/domain/FileSettings";
 import { withSaid } from "@loft/domain/SettingsChange";
 import type { Saying } from "@loft/domain/SettingsChange";
-import { settingsParts } from "@loft/domain/SettingsPart";
 import type { Storage } from "@loft/domain/Storage";
+import { FILES as PARTS, PAGES } from "@loft/domain/settingsPages";
 import { NumberSetting } from "@loft/ui/NumberSetting";
 import { Problem } from "@loft/ui/notes";
 import { Select } from "@loft/ui/select";
@@ -15,26 +15,7 @@ import { FilesIcon } from "lucide-react";
 
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { STORAGES, Storages } from "#/components/settings/storages/Storages.tsx";
-
-const PARTS = settingsParts({
-  files: { title: "Files", words: "attachments uploads images archives" },
-  copyUpToMb: {
-    title: "Copy up to, MB",
-    description: "Files that agents show, up to this size. Larger ones stay in their environment, except images.",
-    words: "link threshold size limit large",
-  },
-  keepDays: {
-    title: "Delete files",
-    description: "After this many days, except in pinned projects. 0 means never.",
-    words: "retention old age remove clean up attachments",
-  },
-  cleanThreadsAfterDays: {
-    title: "Clean up old threads",
-    description: "Deletes the output of tools in settled projects. Messages stay.",
-    words: "retention delete remove space database sessions commands terminals",
-  },
-});
+import { Storages } from "#/components/settings/storages/Storages.tsx";
 
 const NEVER = "never";
 const CLEANINGS = [
@@ -90,14 +71,12 @@ function FileSettings() {
 }
 
 export const filesPage: OwnPage = {
-  name: "files",
-  title: "Storage",
+  ...PAGES.files,
   icon: FilesIcon,
-  words: "attachments files server",
   Things: thingsOf(
     () => useStorages().data ?? NONE,
     (all) => all.map(({ id, name }) => ({ key: id, title: name })),
   ),
-  parts: [...Object.values(PARTS), STORAGES],
+  parts: Object.values(PARTS),
   body: FileSettings,
 };

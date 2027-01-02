@@ -46,6 +46,8 @@ Choose **Changed** to see just what you set in a preset, zone or project. You ca
 
 Higher priority wins between defaults at the same place, and between enforced presets wherever they apply. Choose different numbers if the order matters.
 
+**Agents can suggest settings.** Ask for one, such as "stop settling my threads so soon". The agent gives you a link that opens the setting over the thread, or shows a card with the value now and the new one. On the card you choose where it counts, then **Change** or **Decline**. Nothing changes without you, on any permission level. **Undo** in the thread takes it back. Permissions, sign-in, credentials and plugins are never on a card: for those you get only the link.
+
 ## Folders
 
 Choose which folders a project works in, under the message, in **Files** or in **Project settings → Where it works**. A project can have several, on several environments.

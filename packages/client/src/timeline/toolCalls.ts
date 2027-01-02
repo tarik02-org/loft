@@ -27,6 +27,16 @@ export function textInJson(json: string, name: string): string | undefined {
   return value?.replace(/\\[nt]/g, " ").replace(/\\(.)/g, "$1");
 }
 
+/** The command in such arguments, and whether only its beginning is there. */
+export function commandInJson(json: string): { readonly command: string; readonly isCut: boolean } | undefined {
+  const found = /"command":"(?<value>(?:[^"\\]|\\.)*)(?<end>"?)/.exec(json)?.groups;
+  const written = found?.["value"]?.replace(/\\(.)/g, (_, sign: string) =>
+    sign === "n" ? "\n" : sign === "t" ? "\t" : sign,
+  );
+  const isCut = found?.["end"] === "";
+  return written === undefined ? undefined : { command: isCut ? written.replace(/…$/, "") : written, isCut };
+}
+
 /**
  * Whether a call is of the files kept here, and of no environment, by what it says in `at`. One that does not say it is
  * of an environment wherever the project has any: `named` in the server's `PlacesLive.ts`.

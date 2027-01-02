@@ -29,7 +29,8 @@
     "traceless": ["/home/kim/.loft/bin/loft", "link", "traceless", "/home/kim/.loft/link/out/traceless", "--"],
     "vitals": true,
     "updates": true,
-    "notUpdated": "loft 0.3.0 didn't start, so 0.2.0 is back"
+    "notUpdated": "loft 0.3.0 didn't start, so 0.2.0 is back",
+    "home": "/home/kim"
   },
   { "type": "notUpdated", "reason": "The version that Loft sent isn't signed with Loft's key" },
   { "type": "beat" },

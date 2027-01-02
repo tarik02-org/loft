@@ -222,6 +222,12 @@ export const makeRequestStore = Effect.fn("makeRequestStore")(function* () {
       const same = yield* sql`SELECT 1 FROM requests WHERE id = ${uuid(id)} AND answer = ${json}::text::jsonb`;
       return same.length > 0 ? "same" : "late";
     }),
+    amend: Effect.fn("RequestStore.amend")(function* (id, answer) {
+      yield* sql`
+        UPDATE requests SET answer = ${yield* endingJson(answer)}::text::jsonb
+        WHERE id = ${uuid(id)} AND answer IS NOT NULL
+      `;
+    }),
     withdraw: Effect.fn("RequestStore.withdraw")(function* (which, by) {
       const condition = conditionOf(which);
       yield* sql`

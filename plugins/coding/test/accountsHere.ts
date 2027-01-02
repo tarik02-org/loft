@@ -3,6 +3,7 @@ import { PluginId } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
 import type { Thread } from "@loft/domain/Thread";
 import { makeAdded } from "@loft/plugin/Opening";
+import { Checkouts } from "@loft/plugin/server/Checkouts";
 import { Environments } from "@loft/plugin/server/Environments";
 import { CredentialMissing, Keychain } from "@loft/plugin/server/Keychain";
 import type { KeychainUses } from "@loft/plugin/server/Keychain";
@@ -24,6 +25,7 @@ import { Clones } from "../src/server/Clones.ts";
 import { Forges } from "../src/server/Forges.ts";
 import { ForgesLive } from "../src/server/ForgesLive.ts";
 import { LinkStoreTest } from "../src/server/LinkStoreTest.ts";
+import { StartedRunsTest } from "../src/server/StartedRunsTest.ts";
 import { Links } from "../src/server/Links.ts";
 import { Mine } from "../src/server/Mine.ts";
 import { makeLinks } from "../src/server/LinksLive.ts";
@@ -47,6 +49,8 @@ export const makeAccountsHere = Effect.fn("makeAccountsHere")(function* (credent
   const off = new Set<string>();
 
   const Around = Layer.mergeAll(
+    Layer.mock(Checkouts, {}),
+    StartedRunsTest,
     Layer.mock(Keychain, {
       add: uses.add,
       read: (ref) =>

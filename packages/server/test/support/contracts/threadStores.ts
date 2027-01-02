@@ -10,6 +10,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 
 import { answeredKey, reportKey, ThreadInbox } from "../../../src/history/ThreadInbox.ts";
 import { ThreadStore } from "../../../src/history/ThreadStore.ts";
@@ -707,6 +708,28 @@ export const threadStoresContract = <E>(
         expect([resting.has(last), resting.has(ofProject)]).toEqual([false, true]);
         yield* inbox.add(asker, answerOf(child, "done"), reportKey(last), OWN);
         expect(yield* open(child)).toEqual([[asked, false]]);
+      }),
+    );
+
+    it.effect("have a task open since the first that its agent has not answered yet", () =>
+      Effect.gen(function* () {
+        const { store, inbox, add, send } = yield* all;
+        const asker = yield* add();
+        const child = yield* store
+          .addChild({ parentId: asker, callId: CallId.make("since"), title: "helper", choice: undefined })
+          .pipe(Effect.flatMap(Effect.fromNullishOr));
+        const give = Effect.fnUntraced(function* (text: string) {
+          yield* TestClock.adjust("1 minute");
+          const id = yield* send(child, task(text));
+          return { id, at: (yield* inbox.waiting(child)).fitting.at(-1)?.at };
+        });
+        const open = Effect.map(inbox.unanswered(child), (found) => found.map(({ id, at }) => ({ id, at })));
+        const first = yield* give("first");
+        const last = yield* give("one word more");
+        expect(yield* open).toEqual([{ id: last.id, at: first.at }]);
+        yield* inbox.add(asker, answerOf(child, "done"), reportKey(last.id), OWN);
+        const next = yield* give("next");
+        expect(yield* open).toEqual([next]);
       }),
     );
 

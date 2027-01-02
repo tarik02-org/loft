@@ -119,10 +119,10 @@ Loft can't take a picture back. Changing the text later doesn't delete the file 
 
 ## What agents can do
 
-|                                       |                                                                                                                                                  |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Without asking**, on level Standard | read and search, clone, pull, push to a branch, open and change pull requests and issues, comment, review, run failed checks again               |
-| **After asking you**                  | push to the main or a protected branch, replace commits, delete a branch, merge, create a public repository, publish a release, start a workflow |
+|                                       |                                                                                                                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Without asking**, on level Standard | read and search, clone, pull, push to a branch, open and change pull requests and issues, comment, review, run failed checks again, get what a run has left, cancel a run that the conversation started |
+| **After asking you**                  | push to the main or a protected branch, replace commits, delete a branch, merge, create a public repository, publish a release, start a workflow, cancel any other run                                  |
 
 [Permissions](permissions.md) can change both.
 

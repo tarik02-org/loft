@@ -5,6 +5,7 @@ import { CheckState, Checked, Entry, IssueItem, Pull, PullItem, StackPlace, Stat
 
 // What the tools answer, as agents read it and scripts work with it.
 
+const run = Schema.Int.annotate({ description: "For `repos__read_run`" });
 const By = Schema.NullOr(Schema.String).annotate({ description: "A login" });
 const At = Schema.String.annotate({ description: "ISO 8601" });
 const Markdown = Schema.String.annotate({ description: "Markdown" });
@@ -73,6 +74,7 @@ export const PullRead = Schema.Struct({
       check: Schema.optionalKey(
         Schema.String.annotate({ description: "For `pulls__read_check_log` and `pulls__rerun_checks`" }),
       ),
+      run: Schema.optionalKey(run),
     }),
   ),
   conversation: Schema.Array(Said),
@@ -196,7 +198,6 @@ export const ReleaseRead = Schema.Struct({
   notes: Markdown,
 });
 
-const run = Schema.Int.annotate({ description: "For `repos__read_run`" });
 const runOf = {
   run,
   url: Schema.String,
@@ -204,6 +205,12 @@ const runOf = {
   commit: Schema.optionalKey(Schema.String),
 };
 export const RunStarted = Schema.Struct(runOf);
+export const RunListed = Schema.Struct({
+  ...runOf,
+  workflow: Schema.optionalKey(Schema.String),
+  state: CheckState,
+});
+export type RunListed = typeof RunListed.Type;
 export const RunRead = Schema.Struct({
   ...runOf,
   state: CheckState,
@@ -212,6 +219,13 @@ export const RunRead = Schema.Struct({
       name: Schema.String,
       state: CheckState,
       job: Schema.optionalKey(Schema.String.annotate({ description: "For `repos__read_run_log`" })),
+    }),
+  ),
+  artifacts: Schema.Array(
+    Schema.Struct({
+      artifact: Schema.String.annotate({ description: "For `repos__download_artifact`" }),
+      name: Schema.String,
+      size: Schema.optionalKey(Schema.Finite.annotate({ description: "In bytes" })),
     }),
   ),
 });
