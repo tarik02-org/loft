@@ -295,3 +295,20 @@ it("keeps the zone chosen in Settings when opening a plugin's connections", asyn
   expect(place()).toBe(WORK.id);
   await lists(["both", "work"].map(rowOf));
 });
+
+it("finds a connection by category and service across the Add menu", async () => {
+  look("browsers");
+  await lists(["both", "work", "home"].map(rowOf));
+  await app.press("Add");
+  const field = document.querySelector<HTMLInputElement>('input[aria-label="Search connections"]');
+  if (field === null) {
+    throw new Error("Missing connection search");
+  }
+  expect(document.querySelector("[role=menu]")?.textContent?.match(/Aperture/g)).toHaveLength(1);
+  typeInto(field, "chats tele");
+  await app.until("only Telegram", () => document.querySelectorAll("[role=menuitem]").length === 1);
+  expect(document.querySelector("[role=menuitem]")?.textContent).toBe("Telegram");
+  expect(document.querySelector("[role=menu]")?.textContent).toContain("Chats");
+  app.key("Escape", { on: field });
+  await app.until("menu closed", () => document.querySelector("[role=menu]") === null);
+});
