@@ -156,7 +156,7 @@ On a Mac or a computer with Windows, the same dialog also says how much of the d
 
 ## Update or remove a server
 
-The program works with newer versions of Loft for as long as both understand each other. **Settings → Updates** says when there is a newer one, and **Update** installs it. If the new one doesn't start, or can't connect within a minute, the one before is back, and the row says why. Sandboxes and the commands in them keep running meanwhile.
+Update the program after Loft itself: [which versions work together](compatibility.md). **Settings → Updates** says when there is a newer one, and **Update** installs it. If the new one doesn't start, or can't connect within a minute, the one before is back, and the row says why. Sandboxes and the commands in them keep running meanwhile.
 
 An older program that can't do that yet, or one that Loft has no signature for, has the command to run on the server there instead.
 
