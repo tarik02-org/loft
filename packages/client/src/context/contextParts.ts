@@ -1,10 +1,5 @@
 import { estimatedTokens, tokensIn } from "@loft/domain/ThreadContext";
-import type {
-  ContextPart,
-  ConversationKind,
-  PendingInstructions,
-  ThreadContext,
-} from "@loft/domain/ThreadContext";
+import type { ContextPart, ConversationKind, PendingInstructions, ThreadContext } from "@loft/domain/ThreadContext";
 
 import { shortTokens } from "@loft/domain/usageWords";
 

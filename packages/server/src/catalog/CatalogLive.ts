@@ -41,7 +41,9 @@ const asZones = rows(Zone.Zone);
 const asPolicies = rows(Policy);
 const PresetRow = Schema.Struct({ ...Preset.fields, description: Schema.NullOr(Schema.String) });
 const asPresets = rows(PresetRow);
-const asDefaults = rows(Schema.Struct({ settings: Settings.GlobalSettings, presets: Schema.Array(PresetRow), hasAgents: Schema.Boolean }));
+const asDefaults = rows(
+  Schema.Struct({ settings: Settings.GlobalSettings, presets: Schema.Array(PresetRow), hasAgents: Schema.Boolean }),
+);
 const asLevels = rows(Level);
 const Shells = Schema.Array(CommandShell);
 const EnvironmentRow = Schema.Struct({

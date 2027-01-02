@@ -116,7 +116,10 @@ const Nothing = Layer.mergeAll(
     Layer.mock(Requests, {}),
     Layer.mock(SideModels, {}),
     Layer.mock(ImageModels, { register: () => Effect.void }),
-    Layer.mock(Catalog, { defaults: Effect.succeed({ settings: {}, presets: [], hasAgents: false }), settings: Effect.succeed({}) }),
+    Layer.mock(Catalog, {
+      defaults: Effect.succeed({ settings: {}, presets: [], hasAgents: false }),
+      settings: Effect.succeed({}),
+    }),
     Layer.mock(InstanceNames, {}),
     Layer.mock(Connections, {}),
     Layer.mock(CredentialPlaces, { place: () => undefined }),
