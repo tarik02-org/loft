@@ -13,6 +13,7 @@ import { expect, it } from "vite-plus/test";
 
 const PROJECT = ProjectId.make("project of Harbour");
 let pending: PendingInstructions | null = null;
+let questions = 0;
 const contextParts: ThreadContext["parts"] = [
   {
     place: "instructions",
@@ -28,7 +29,10 @@ const contextParts: ThreadContext["parts"] = [
 ];
 
 const app = await openApp(["Harbour", "Coast", "Docks"], (server) => {
-  server.answer("context.pendingInstructions", () => pending);
+  server.answer("context.pendingInstructions", () => {
+    questions += 1;
+    return pending;
+  });
   server.answer("context.follow", () => [{ branchId: BranchId.make("first"), position: 1 }]);
   server.answer("context.thread", () => ({
     parts: contextParts,
@@ -102,10 +106,15 @@ it("keeps the row, open as it was, from before a message until the agent has it"
   expect(app.count("Instructions updated")).toBe(1);
   expect(note()?.querySelector("[role=button]")).toBe(line);
 
-  app.takeAll("Harbour", "running", { _tag: "Instructions", text: "Use the Coast style." });
+  // The server may say that nothing is pending any more before the thread has the note of it.
+  const asked = questions;
   pending = null;
   notifyProjectChange();
-  await app.misses("With your next message");
+  await app.until("the answer that nothing is pending", () => questions > asked);
+  expect(app.count("Use the Coast style.")).toBe(1);
+
+  app.takeAll("Harbour", "running", { _tag: "Instructions", text: "Use the Coast style." });
+  await app.misses("Waits");
   expect(app.count("Instructions updated")).toBe(1);
   expect(app.count("Use the Coast style.")).toBe(1);
   expect(note()?.querySelector("[role=button]")).toBe(line);

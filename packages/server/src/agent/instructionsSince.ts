@@ -121,8 +121,8 @@ export const pendingInstructionsOf: (
   const inbox = yield* ThreadInbox;
   const carrier = (yield* ask(inbox.untaken(threadId))).find(({ hasInstructions }) => hasInstructions);
   const handedOver = carrier && (yield* ask(inbox.instructionsWith(carrier.id)));
-  if (handedOver !== undefined) {
-    return { text: handedOver.text, cleared: handedOver.cleared === true };
+  if (carrier !== undefined && handedOver !== undefined) {
+    return { text: handedOver.text, cleared: handedOver.cleared === true, carrier: carrier.id };
   }
 
   const contexts = yield* Contexts;

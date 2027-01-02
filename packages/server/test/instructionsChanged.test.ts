@@ -411,11 +411,17 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
           yield* start(stopThread.id, "And this?");
           yield* handedOver;
           // The engine has it, and the agent not yet.
-          expect((yield* pendingInstructionsOf(stopThread.id))?.text).toContain("Rule 2.");
+          const waiting = yield* threads.waiting(stopThread.id);
+          const onItsWay = yield* pendingInstructionsOf(stopThread.id);
+          expect(onItsWay?.text).toContain("Rule 2.");
+          expect(onItsWay?.carrier).toBeDefined();
+          expect(onItsWay?.carrier).toBe(waiting.at(-1)?.id);
           yield* runner.stop(stopThread.id);
           yield* threads.get(stopThread.id).pipe(waitUntil("its end", ({ state }) => state !== "running"));
 
-          expect((yield* pendingInstructionsOf(stopThread.id))?.text).toContain("Rule 2.");
+          const afterStop = yield* pendingInstructionsOf(stopThread.id);
+          expect(afterStop?.text).toContain("Rule 2.");
+          expect(afterStop?.carrier).toBeUndefined();
           expect(yield* instructionNotes(stopThread.id)).toEqual([]);
 
           yield* say(stopThread.id, "?");

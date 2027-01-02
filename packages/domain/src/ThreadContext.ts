@@ -155,6 +155,8 @@ export const PendingInstructions = Schema.Struct({
   text: Schema.String,
   /** Set when all custom instructions were cleared. */
   cleared: Schema.Boolean,
+  /** The ID of the waiting message that an engine has with them, and the agent not yet. */
+  carrier: Schema.optionalKey(Schema.String),
 });
 export type PendingInstructions = typeof PendingInstructions.Type;
 

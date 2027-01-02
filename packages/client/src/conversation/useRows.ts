@@ -5,9 +5,9 @@ import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
-import { usePendingNote } from "#/conversation/usePendingNote.ts";
 import { rowOf, sentHere, takenOf, useSent } from "#/message/sent.ts";
 import { useUnsent } from "#/message/unsent.ts";
+import { instructionsRevision, usePendingInstructions } from "#/queries/context.ts";
 import { useHandoverPreview } from "#/queries/handover.ts";
 import { useWaits, useWaitsOf, useMcpServers, useModels } from "#/queries/lists.ts";
 import { useThreadId } from "#/thread/longParts.ts";
@@ -16,12 +16,13 @@ import type { OpenThread } from "#/thread/openThread.ts";
 import { isReadAfter } from "#/thread/threadView.ts";
 import { makeJoined } from "#/timeline/gapRooms.ts";
 import { makeTimeline } from "#/timeline/makeTimeline.ts";
-import { makeNames, makePlaces, renamed } from "#/timeline/names.ts";
+import { makeNames, makePlaces, makeStored, renamed } from "#/timeline/names.ts";
 import { pendingHandover } from "#/timeline/pendingHandover.ts";
+import { makePendingNote } from "#/timeline/pendingInstructions.ts";
 import { usePluginCalls } from "#/timeline/pluginCalls.ts";
 import { usePluginNews } from "#/timeline/pluginNews.ts";
 import * as RowId from "#/timeline/rowId.ts";
-import { askedRows, eachReasonOnce, isOnItsWay, waitingRows, withAsked, withPending } from "#/timeline/rows.ts";
+import { askedRows, eachReasonOnce, waitingRows, withAsked, withPending } from "#/timeline/rows.ts";
 
 /** How long a message is shown that no agent takes. */
 const LONGEST_WAIT = "10 seconds";
@@ -61,7 +62,9 @@ export function useRows(
   const { rowsOf } = useMemo(() => ({ calls, servers, news, rowsOf: makeTimeline() }), [calls, servers, news]);
   const [namesOf] = useState(makeNames);
   const [placesOf] = useState(makePlaces);
+  const [storedOf] = useState(makeStored);
   const [joinedOf] = useState(makeJoined);
+  const [instructionsOf] = useState(makePendingNote);
   const threadId = useThreadId();
   const sent = useSent(threadId);
   const told = useThreadView(thread, (view) => view.waiting);
@@ -89,7 +92,13 @@ export function useRows(
   const preview = useHandoverPreview(threadId);
   // By hand: a row that is another one is measured again.
   const handover = useMemo(() => pendingHandover(preview, live, turns), [preview, live, turns]);
-  const instructions = usePendingNote({ threadId, turns, running, expanded, isSent: notTaken.some(isOnItsWay) });
+  const hasTurn = turns.some(({ ordinal }) => ordinal > 0);
+  const said = usePendingInstructions(threadId, hasTurn ? [instructionsRevision(turns), String(running)] : undefined);
+  const instructions = instructionsOf(said, {
+    turns,
+    sent: notTaken,
+    expanded: expanded.has(RowId.PENDING_INSTRUCTIONS),
+  });
   const waits = useWaits().map(({ threadId: id }) => id);
   const ownWaits = useWaitsOf(threadId);
   const asked = useMemo(() => askedRows(requests, subagents), [requests, subagents]);
@@ -125,7 +134,7 @@ export function useRows(
   const names = namesOf(found, () => isNews() && isInSight());
   const gone = placesOf(names.gone);
   // What somebody opened while it was live is open when it is stored.
-  const moved = renamed(expanded, names.stored).filter(([, to]) => !expanded.has(to));
+  const moved = renamed(expanded, storedOf.withThose(names.stored)).filter(([, to]) => !expanded.has(to));
   // What somebody reads of a turn stays open when the rest of it is here too.
   const joined = joinedOf(turns)
     .map(RowId.fold)
@@ -137,6 +146,7 @@ export function useRows(
     for (const name of [...moved.flat(), ...joined]) {
       toggle(name);
     }
+    storedOf.onShown();
   });
   useEffect(() => {
     sentHere.forget(threadId, known);

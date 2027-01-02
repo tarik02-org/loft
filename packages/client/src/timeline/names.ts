@@ -48,6 +48,20 @@ function movedIn(before: ReadonlyArray<Row>, rows: ReadonlyArray<Row>): Readonly
   );
 }
 
+/** All that was stored since the page last showed the rows: React may drop a render, and what only that one was told. */
+export function makeStored() {
+  let all: Names["stored"] = [];
+  return {
+    withThose: (stored: Names["stored"]): Names["stored"] => {
+      all = [...all.filter(([was]) => !stored.some(([now]) => now === was)), ...stored];
+      return all;
+    },
+    onShown: () => {
+      all = [];
+    },
+  };
+}
+
 /** The names that are open of what was live, each with the one it has once that is stored. */
 export const renamed = (open: ReadonlySet<string>, stored: Names["stored"]) =>
   stored.length === 0
@@ -109,7 +123,8 @@ export function makeNames() {
       } else if (row.kind === "note" && row.item?.content._tag === "Handover") {
         give(row.id, names.get(RowId.HANDING_OVER));
       } else if (row.kind === "note" && row.item?.content._tag === "Instructions") {
-        if (give(row.id, names.get(RowId.PENDING_INSTRUCTIONS))) {
+        // One that is only read now, of long ago, is no heir of what is still to come.
+        if (!now.has(RowId.PENDING_INSTRUCTIONS) && give(row.id, names.get(RowId.PENDING_INSTRUCTIONS))) {
           stored.push([RowId.PENDING_INSTRUCTIONS, row.id]);
         }
       } else if (row === rows.at(-1) && row.kind === "note" && row.item?.content._tag === "Compaction") {

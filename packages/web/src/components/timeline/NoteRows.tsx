@@ -166,7 +166,7 @@ export function Note({ row }: { readonly row: RowOf<"note"> }) {
       <LogRow
         expanded={expanded}
         onPress={() => {
-          if (item === undefined) {
+          if (isPending) {
             opens();
           }
           open.toggle(id);
