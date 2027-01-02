@@ -1,6 +1,8 @@
+import { CallId } from "@loft/domain/CallId";
 import { FolderId } from "@loft/domain/ProjectFolder";
 import type { FilePlace } from "@loft/domain/FilePlace";
 import { markOfText } from "@loft/domain/FilePlace";
+import { clockWith } from "@loft/domain/testing/clockWith";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { ENVIRONMENTS } from "@loft/domain/TurnedOff";
 import { programHere } from "@loft/domain/testing/programHere";
@@ -36,7 +38,7 @@ import {
   TerminalsHere,
   TerminalsPlace,
 } from "./support/kits/terminalsHere.ts";
-import { linesIn, make, untilMade } from "./support/plain.ts";
+import { linesIn, make, programEnd, untilMade } from "./support/plain.ts";
 import { echoes, throughPort } from "./support/ports.ts";
 
 // What an agent makes of a machine that it reaches so is in `sshMachine.test.ts`.
@@ -330,6 +332,56 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("keys t
       expect((yield* run(machine, look, { cwd })).text.trim()).toBe("same");
     }),
   );
+});
+
+// Without a server beside these, which would take up what they leave.
+layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })("a restart whose machine is away", (it) => {
+  for (const isNamed of [true, false]) {
+    it.effect.skipIf(!hasSshd)(
+      `ends a kept command once its machine answers, its name ${isNamed ? "" : "not "}stored`,
+      () =>
+        Effect.gen(function* () {
+          const { rows, stopAtStart } = yield* keptHere;
+          const scope = yield* Effect.scope;
+          const { job, cwd, listen, stop } = yield* Effect.gen(function* () {
+            const { machine, ...machineHere } = yield* Scope.provide(overSsh(), scope);
+            const { thread } = yield* agentHere();
+            const options = {
+              thread,
+              environment: machine,
+              cwd: machineHere.cwd,
+              command: "echo $$ > program; exec sleep 300",
+              operation: "sleep",
+              callId: CallId.make("kept"),
+              timeoutSeconds: 60,
+              isInteractive: false,
+              given: NOTHING_GIVEN,
+              output: () => undefined,
+              resumes: () => true,
+            };
+            const { reached, resume } = yield* stopAtStart("after");
+            yield* Effect.forkScoped((yield* Terminals).run(options));
+            yield* reached;
+            yield* linesIn(`${machineHere.cwd}/program`, 1);
+            if (isNamed) {
+              yield* resume;
+              yield* Effect.sync(() =>
+                [...rows.terminals.values()].some(({ threadId, keptId }) => threadId === thread.id && keptId !== null),
+              ).pipe(waitUntil("the name of the command", Boolean));
+            }
+            return { job: options, ...machineHere };
+          }).pipe(inTerminals);
+          yield* stop;
+          const clock = yield* Clock.Clock;
+          const later = clockWith(clock, { now: () => clock.currentTimeMillisUnsafe() + 120_000 });
+          yield* Effect.gen(function* () {
+            expect((yield* Effect.flip((yield* Terminals).run(job))).message).toContain("still be running");
+            yield* listen;
+            expect(yield* programEnd(`${cwd}/program`)).toBe(true);
+          }).pipe(inTerminals, Effect.provideService(Clock.Clock, later));
+        }).pipe(soon),
+    );
+  }
 });
 
 layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })("an agent of SSH", (it) => {

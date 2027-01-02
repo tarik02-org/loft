@@ -31,6 +31,9 @@ const placeIn = ({ pathOf }: Workplace) => {
 const removed = ({ files }: Workplace, path: string) =>
   onFiles((context) => files.remove(path, { force: true }, context));
 
+/** Others, such as those of BSD and BusyBox, take other options, and end with 1 for every error. */
+const isGnuTar = ({ run }: Workplace) => Effect.map(run(["tar", "--version"]), ({ text }) => text.includes("GNU"));
+
 /** Its template may name one by now that it was not made with. */
 export const isThere = ({ files, pathOf }: Workplace, folder: string) =>
   onFiles((context) => files.exists(pathOf(folder), context)).pipe(
@@ -49,10 +52,8 @@ export const packFolder = Effect.fn("packFolder")(
     const own = archive.replace(dir, yield* onFiles((context) => files.canonicalPath(dir, context)));
     const without = own.startsWith(`${top}/`) ? [`--exclude=.${own.slice(top.length)}`] : [];
     const packed = yield* run(["tar", "-czf", archive, ...without, "-C", target, "."], LONG);
-    // GNU's `tar` ends with 1 if something changed while it read, which is no reason to keep nothing. Others, such as
-    // those of BSD and BusyBox, end with 1 for every error.
-    const isPacked =
-      packed.exitCode === 0 || (packed.exitCode === 1 && (yield* run(["tar", "--version"])).text.includes("GNU"));
+    // GNU's `tar` ends with 1 if something changed while it read, which is no reason to keep nothing.
+    const isPacked = packed.exitCode === 0 || (packed.exitCode === 1 && (yield* isGnuTar(at)));
     // It reads all of it, and prints nothing.
     const checks = [
       ["gzip", "-t", archive],
@@ -97,7 +98,10 @@ export const unpackFolder = Effect.fn("unpackFolder")(
       onFiles((context) => files.appendFile(archive, bytes, context)),
     );
     yield* run(["mkdir", "-p", "--", target]);
-    const unpacked = yield* run(["tar", "-xzf", archive, "-C", target], LONG);
+    // Without `P`, GNU's puts off links with `..`, and then compares the inode of each folder before it gives it its mode
+    // and owner. OverlayFS changes these numbers, so large archives failed. Without `p`, it takes some modes away.
+    const options = (yield* isGnuTar(at)) ? "-xzpPf" : "-xzf";
+    const unpacked = yield* run(["tar", options, archive, "-C", target], LONG);
     if (unpacked.exitCode !== 0) {
       return yield* notBack(unpacked.error);
     }
