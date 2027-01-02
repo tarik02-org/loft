@@ -1,9 +1,12 @@
 import { afterwards, draw } from "./draw.ts";
+import { views } from "./keptViews.ts";
 
 import { waitUntil } from "@loft/domain/testing/waiting";
+import { ViewsContext } from "@loft/plugin/host/clientContexts";
 import { ChangedPicture } from "@loft/plugin/kit/ChangedPicture";
 import * as Effect from "effect/Effect";
 import type { ComponentProps } from "react";
+import { flushSync } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
 
 type Props = ComponentProps<typeof ChangedPicture>;
@@ -16,7 +19,7 @@ const until = (what: string, isSo: () => boolean) =>
   );
 
 /** Draws one that somebody comes to later, with a server that answers so. */
-function drawn(props: Props, answers: (path: string) => Response) {
+function drawn(props: Props, answers: (path: string) => Response, person = views()) {
   const near: Array<() => void> = [];
   const asked: Array<string> = [];
   vi.stubGlobal(
@@ -41,7 +44,11 @@ function drawn(props: Props, answers: (path: string) => Response) {
   afterwards(() => {
     vi.unstubAllGlobals();
   });
-  const { place } = draw(<ChangedPicture {...props} />);
+  const { place } = draw(
+    <ViewsContext value={{ place: views(), person, tab: "one", path: [] }}>
+      <ChangedPicture {...props} />
+    </ViewsContext>,
+  );
   return {
     place,
     asked,
@@ -57,9 +64,21 @@ function drawn(props: Props, answers: (path: string) => Response) {
 const ofSize = (bytes: number) =>
   new Response("x", { status: 206, headers: { "content-range": `bytes 0-0/${bytes}` } });
 
-it("loads both sides only as somebody comes near, and says how large each is", async () => {
+/** How a PNG of this size begins. */
+const begun = (width: number, height: number, bytes = 2048) => {
+  const header = new DataView(new ArrayBuffer(33));
+  [0x89504e47, 0x0d0a1a0a, 13, 0x49484452, width, height].forEach((word, place) => {
+    header.setUint32(place * 4, word);
+  });
+  return new Response(header.buffer, { status: 206, headers: { "content-range": `bytes 0-32/${bytes}` } });
+};
+
+/** The one before is narrower and higher. */
+const ofTwoSizes = (path: string) => (path === "/low" ? begun(100, 300) : begun(200, 150));
+
+it("loads both sides only as somebody comes near, in the room that each takes", async () => {
   const shown = drawn({ file: FILE, pictures: { before: "/was", now: "/is" } }, (path) =>
-    path === "/was" ? ofSize(2048) : new Response("x", { headers: { "content-length": "3000000" } }),
+    path === "/was" ? begun(64, 48) : begun(2100, 1449, 3_000_000),
   );
   expect(shown.asked).toEqual([]);
   expect(shown.place.querySelector("img")).toBeNull();
@@ -67,13 +86,58 @@ it("loads both sides only as somebody comes near, and says how large each is", a
 
   shown.come();
   await until("both pictures", () => shown.place.querySelectorAll("img").length === 2);
-  expect(shown.asked.toSorted()).toEqual(["/is bytes=0-0", "/was bytes=0-0"]);
-  for (const image of shown.place.querySelectorAll("img")) {
-    Object.defineProperties(image, { naturalWidth: { value: 64 }, naturalHeight: { value: 48 } });
-    image.dispatchEvent(new Event("load"));
-  }
-  await until("their sizes", () => shown.captions()[0] !== "Before2.0 KB");
-  expect(shown.captions()).toEqual(["Before64 × 48 · 2.0 KB", "After64 × 48 · 2.9 MB"]);
+  expect(shown.asked.toSorted()).toEqual(["/is bytes=0-65535", "/was bytes=0-65535"]);
+  expect(shown.captions()).toEqual(["Before64 × 48 · 2.0 KB", "After2100 × 1449 · 2.9 MB"]);
+  const rooms = [...shown.place.querySelectorAll("img")].map((image) => image.closest("button")?.style.aspectRatio);
+  expect(rooms).toEqual(["64 / 48", "2100 / 1449"]);
+});
+
+it("compares two pictures in the way that was chosen for another one, in one scale", async () => {
+  const person = views();
+  const pictures = { before: "/low", now: "/wide" };
+  const first = drawn({ file: FILE, pictures }, ofTwoSizes, person);
+  const press = (label: string) => {
+    flushSync(() => {
+      first.place.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click();
+    });
+  };
+  first.come();
+  await until("the ways", () => first.place.querySelector('[aria-label="Swipe"]') !== null);
+  expect(first.place.querySelector("[role=slider]")).toBeNull();
+
+  press("Swipe");
+  const second = drawn({ file: FILE, pictures }, ofTwoSizes, person);
+  const divider = second.place.querySelector<HTMLElement>("[role=slider]");
+  expect(divider?.getAttribute("aria-valuenow")).toBe("50");
+  const sizes = [...second.place.querySelectorAll("img")].map(({ style }) => [style.width, style.height]);
+  expect(sizes).toEqual([
+    ["50%", "100%"],
+    ["100%", "50%"],
+  ]);
+  flushSync(() => {
+    divider?.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+  });
+  expect(divider?.getAttribute("aria-valuenow")).toBe("0");
+});
+
+it("gives a photo that was saved on its side the room that it takes when it is turned", async () => {
+  const exif = "ffe10022 45786966 0000 49492a0008000000 0100 1201 0300 01000000 06000000 00000000";
+  const frame = "ffc00011 08 0064 00c8 03 012200 021101 031101";
+  const photo = Uint8Array.from(`ffd8 ${exif} ${frame} ffd9`.replaceAll(" ", "").match(/../g) ?? [], (byte) =>
+    Number.parseInt(byte, 16),
+  );
+  const shown = drawn({ file: { ...FILE, kind: "Added" }, pictures: { now: "/photo" } }, () => new Response(photo));
+  shown.come();
+  await until("the picture", () => shown.place.querySelector("img") !== null);
+  expect(shown.captions()).toEqual(["Added100 × 200"]);
+});
+
+it("offers no way to compare what is there on one side alone", async () => {
+  const person = views();
+  const shown = drawn({ file: { ...FILE, kind: "Added" }, pictures: { now: "/new" } }, () => begun(64, 48), person);
+  shown.come();
+  await until("the picture", () => shown.place.querySelector("img") !== null);
+  expect(shown.place.querySelector('[aria-label="Swipe"]')).toBeNull();
 });
 
 it("loads none that is too large, and says why one is not there", async () => {
@@ -123,7 +187,7 @@ it("plays a sound, and has any other file be saved, with its size", async () => 
 
 it("doesn't take the pointer of Git LFS for the picture", async () => {
   const stored = { now: { oid: "1".repeat(64), size: 4096 } };
-  const shown = drawn({ file: FILE, pictures: { now: "/map" }, stored }, () => ofSize(129));
+  const shown = drawn({ file: FILE, pictures: { now: "/pointer" }, stored }, () => ofSize(129));
   shown.come();
   await until("the words", () => shown.place.querySelector("figure p") !== null);
   expect(shown.place.querySelector("figure p")?.textContent).toBe("Only its Git LFS pointer is there");

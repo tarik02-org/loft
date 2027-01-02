@@ -29,6 +29,9 @@ export interface Lines {
 
 /** As git counted them, or else what can be counted here; nothing while that is not known. */
 export function linesOf({ added, removed }: ChangedFile, loaded: Loaded | undefined): Lines | undefined {
+  if (loaded?.isBinary === true) {
+    return undefined;
+  }
   if (added !== null && removed !== null) {
     return { added, removed };
   }

@@ -4,6 +4,7 @@ import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { dialogLater, DialogPresence } from "#/base/dialogs.tsx";
 import { focused } from "#/base/standIn.ts";
 import { cn } from "#/base/utils.ts";
+import type { Pair, Way } from "#/media/Comparison.tsx";
 import { withDrawn } from "#/media/inOrder.ts";
 import { GroupContext, useMedia } from "#/media/useMedia.ts";
 import type { VideoPlayerProps } from "#/media/VideoPlayer.tsx";
@@ -34,8 +35,17 @@ export interface Media {
   /** Leads to the message that it came with. */
   readonly goTo?: (() => void) | undefined;
   readonly download?: (() => void) | undefined;
+  /** Two pictures over each other, in place of the one at `url`. */
+  readonly compared?: Compared | undefined;
   /** Tells why it can't be shown, once that is so. */
   readonly why?: ((tell: (words: string) => void) => void) | undefined;
+}
+
+export interface Compared {
+  readonly pair: Pair;
+  /** How, as it is opened. */
+  readonly way: Way;
+  readonly onWay: (way: Way) => void;
 }
 
 /** Tells of all that there are, also of those that are not drawn. It may take a while, and may not be known at all. */

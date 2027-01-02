@@ -39,6 +39,8 @@ import type { WholeFiles } from "#/changes/wholeFiles.ts";
 import { CODE_THEMES } from "#/text/codeTheme.ts";
 import { emptyDiff } from "@loft/domain/patch";
 import type { Kept } from "#/page/kept.ts";
+import { onResize } from "#/page/onResize.ts";
+import { onNear as tellNear } from "#/page/near.ts";
 import { OPENS } from "#/text/opens.ts";
 import { CopyButton } from "#/base/parts.tsx";
 import { Button } from "#/base/button.tsx";
@@ -122,6 +124,28 @@ const reveal = (view: CodeViewHandle<Under, undefined> | null, path: string, { s
     item.instance.revealLine(number, VIEW_SIDES[side]);
   }
 };
+
+/** Marks what changes the height of files as it is pressed: the file that it is in stays where it is. */
+const STAYS = "[data-file-stays]";
+/** By itself the view keeps the first file in place whose heading is in sight. */
+function stayAt(target: EventTarget | null, view: CodeViewHandle<Under, undefined> | null) {
+  const drawn = view?.getInstance();
+  const scroller = drawn?.getContainerElement();
+  if (!(target instanceof Element) || target.closest(STAYS) === null || scroller === undefined) {
+    return;
+  }
+  const file = drawn?.getRenderedItems().find(({ element }) => element.contains(target));
+  if (file === undefined) {
+    return;
+  }
+  const viewportOffset = file.element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  // The view hears of the other height first, and both are before anything is painted.
+  const stop = onResize([file.element], () => {
+    stop();
+    view?.scrollToAnchor({ type: "item", id: file.id, viewportOffset });
+    drawn?.render(true);
+  });
+}
 
 /** As the view has it for what stands over all lines. */
 const HEADING = 0;
@@ -401,6 +425,7 @@ export function ChangesView({
       }}
       onClickCapture={({ currentTarget, nativeEvent }) => {
         held.current = placeToHold(nativeEvent, view.current?.getInstance());
+        stayAt(nativeEvent.target, view.current);
         const path = headerUnder(nativeEvent);
         const { target } = nativeEvent;
         if (path !== undefined || (target instanceof Element && target.closest("[data-changed-path]") !== null)) {
@@ -553,9 +578,8 @@ export function ChangesView({
         )}
         renderHeaderMetadata={({ id }) => {
           const file = byPath.get(id);
-          const lines =
-            file === undefined || loaded.get(id)?.isBinary === true ? undefined : linesOf(file, loaded.get(id));
           const its = loaded.get(id);
+          const lines = file === undefined ? undefined : linesOf(file, its);
           // It is no remark on a file that is shown, or whose lines are left out on purpose.
           const isExplained =
             its?.stored === undefined && (shownPictures(id) !== undefined || file?.folds === "noDiff");
@@ -676,18 +700,9 @@ function FoldButton({ path, folded, waits, onNear, onToggle }: FoldButtonProps) 
         if (button === null || !waits) {
           return undefined;
         }
-        const observer = new IntersectionObserver(
-          (entries) => {
-            if (entries.some(({ isIntersecting }) => isIntersecting)) {
-              onNear(path);
-            }
-          },
-          { rootMargin: "600px" },
-        );
-        observer.observe(button);
-        return () => {
-          observer.disconnect();
-        };
+        return tellNear(button, 600, () => {
+          onNear(path);
+        });
       }}
       size="icon-micro"
       variant="ghost"
