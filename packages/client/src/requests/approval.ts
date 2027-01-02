@@ -1,4 +1,5 @@
 import { signerName } from "@loft/domain/PluginSigner";
+import type { PluginAction } from "@loft/domain/Access";
 import type { Installed } from "@loft/domain/Request";
 import { BACK_PATH, describeSource } from "@loft/domain/Update";
 
@@ -7,11 +8,22 @@ import type { AskOf } from "#/requests/requests.ts";
 /** What these say is how a server is reached. */
 const SERVER_KINDS: ReadonlySet<string> = new Set(["server.connect", "server.reach", "server.add"]);
 
-/** What stands over the words of an action, and whether they are written as code is. */
-export function detailOf({ action, key }: Pick<AskOf<"Approval">, "action" | "key">): {
-  readonly title: string;
-  readonly isCode: boolean;
-} {
+/** How the words of an action are written. A diff is as Git writes one. */
+export type DetailFormat = "words" | "code" | "diff";
+
+/** What stands over the words of an action, and how these are written. */
+export function detailOf(
+  { action, key }: Pick<AskOf<"Approval">, "action" | "key">,
+  actions: ReadonlyArray<PluginAction> = [],
+): { readonly title: string; readonly format: DetailFormat } {
+  switch (actions.find(({ kind }) => kind === action.kind)?.detailAs) {
+    case "diff":
+      return { title: "What changes", format: "diff" };
+    case "command":
+      return { title: "Command", format: "code" };
+    case undefined:
+      break;
+  }
   const isServer = SERVER_KINDS.has(action.kind);
   // A login is filled in by a tool, which says what for.
   const isCode = (key !== undefined && key.use._tag !== "Filling") || isServer || action.kind === "command.run";
@@ -23,7 +35,7 @@ export function detailOf({ action, key }: Pick<AskOf<"Approval">, "action" | "ke
         : action.kind === "credential.add"
           ? "What is added"
           : "In the agent's words";
-  return { title, isCode };
+  return { title, format: isCode ? "code" : "words" };
 }
 
 type Facts = ReadonlyArray<readonly [name: string, value: string]>;

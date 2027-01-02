@@ -11,6 +11,7 @@ import { NO_ZONE, onlyIn } from "@loft/domain/Zones";
 import * as Tool from "@loft/engine/Tool";
 import * as ByteSource from "@loft/utils/ByteSource";
 import { WithoutDatabase } from "@loft/database/testing/WithoutDatabase";
+import { makeAdded } from "@loft/plugin/Opening";
 import { Environments } from "@loft/plugin/server/Environments";
 import type { ListenedPort } from "@loft/plugin/server/Environments";
 import { Equipment } from "@loft/plugin/server/Equipment";
@@ -21,6 +22,8 @@ import { Passwords } from "@loft/plugin/server/Passwords";
 import { ProjectFiles } from "@loft/plugin/server/ProjectFiles";
 import { Projects } from "@loft/plugin/server/Projects";
 import { TurnedOff } from "@loft/plugin/server/TurnedOff";
+import { WaysOut } from "@loft/plugin/server/WaysOut";
+import type { PluginWaysOut } from "@loft/plugin/server/WaysOut";
 import { makePluginHost } from "@loft/plugin/testing/pluginHost";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -36,8 +39,6 @@ import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import type { BrowserId, Server, ServerId } from "../src/Browser.ts";
-import { WaysOut } from "../src/contract/WaysOut.ts";
-import type { PluginWaysOut } from "../src/contract/WaysOut.ts";
 import { PLUGIN } from "../src/mention.ts";
 import { Browsers } from "../src/server/Browsers.ts";
 import { BrowsersLive } from "../src/server/BrowsersLive.ts";
@@ -55,7 +56,6 @@ import { tools } from "../src/server/tools.ts";
 import { Tunnels } from "../src/server/Tunnels.ts";
 import { TunnelsLive } from "../src/server/TunnelsLive.ts";
 import { Ways } from "../src/server/Ways.ts";
-import { WaysAddedLive } from "../src/server/WaysAdded.ts";
 import { WaysLive } from "../src/server/WaysLive.ts";
 import { APERTURE_TOKEN, startAperture } from "../src/testing/fakeAperture.ts";
 
@@ -227,7 +227,7 @@ export const makeBrowsersHere = Effect.gen(function* () {
       Layer.provideMerge(PortsLive),
       Layer.provideMerge(BrowsersLive),
       Layer.provideMerge(WaysLive),
-      Layer.provideMerge(WaysAddedLive),
+      Layer.provideMerge(Layer.effect(WaysOut, makeAdded<PluginWaysOut>())),
       Layer.provideMerge(ServersLive),
       Layer.provide(around),
       Layer.provide(Layer.succeed(Clock.Clock, SOON)),

@@ -65,6 +65,10 @@ The request says what would be replaced or deleted, and whether the bucket keeps
 
 A file from an environment can have up to 2 GB.
 
+## Kubernetes clusters
+
+A cluster in **Connections → Kubernetes** is equipment too. [Kubernetes clusters](kubernetes.md) says what agents do with one.
+
 ## Turn a connection off
 
 **Turn off**, in the menu of its row in Connections, stops all use of an account, server or bot, and keeps everything about it. Turn it on again, and it is as it was.

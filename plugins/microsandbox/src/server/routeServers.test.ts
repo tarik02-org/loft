@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Exercise the cluster RPC wire codecs. */
 import { expect, it } from "@effect/vitest";
 import { DatabaseAway } from "@loft/database/Store";
 import { makeProgramHost, ProgramHost } from "@loft/plugin/server/Cluster";
