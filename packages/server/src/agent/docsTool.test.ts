@@ -27,7 +27,7 @@ const reading = Effect.fnUntraced(function* (docs: Readonly<Record<string, strin
     yield* fs.makeDirectory(`${folder}/docs/guide`, { recursive: true });
     yield* fs.writeFileString(`${folder}/docs/${name}`, text);
   }
-  const tool = yield* makeDocsTool.pipe(
+  const tool = yield* makeDocsTool().pipe(
     Effect.provide([
       Layer.mock(OwnApp, { root: () => (docs === undefined ? undefined : folder), name: () => undefined }),
       Layer.succeed(Site, makeSite({ origin: "https://loft.example", port: 4400 })),

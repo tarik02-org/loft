@@ -8,12 +8,14 @@ import { makeHandleRows } from "./store/handles.ts";
 import { makeJoinRows } from "./store/joins.ts";
 import { makeProposalRows } from "./store/proposals.ts";
 
-export const makeContactStore = Effect.all({
-  appeared: makeAppearedRows,
-  contacts: makeContactRows,
-  handles: makeHandleRows,
-  joins: makeJoinRows,
-  proposals: makeProposalRows,
-});
+export const makeContactStore = Effect.fn("makeContactStore")(() =>
+  Effect.all({
+    appeared: makeAppearedRows(),
+    contacts: makeContactRows(),
+    handles: makeHandleRows(),
+    joins: makeJoinRows(),
+    proposals: makeProposalRows(),
+  }),
+);
 
-export const ContactStoreLive = Layer.effect(ContactStore, makeContactStore);
+export const ContactStoreLive = Layer.effect(ContactStore, makeContactStore());

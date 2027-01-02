@@ -68,17 +68,17 @@ const wordsOf = ({ name, port, why }: Missed): string => {
 };
 
 /** Opens browsers and pages, and works in them. */
-export const makePageTools = Effect.gen(function* () {
+export const makePageTools = Effect.fn("makePageTools")(function* () {
   const servers = yield* Servers;
   const browsers = yield* Browsers;
   const tabs = yield* Tabs;
   const ports = yield* Ports;
   const tunnels = yield* Tunnels;
   const ways = yield* Ways;
-  const { tabSize } = yield* makeChosen;
+  const { tabSize } = yield* makeChosen();
   const http = yield* HttpClient.HttpClient;
-  const { usable, chosen, working } = yield* makeKit;
-  const keep = yield* makeKeeping;
+  const { usable, chosen, working } = yield* makeKit();
+  const keep = yield* makeKeeping();
   const withHttp = Effect.provideService(HttpClient.HttpClient, http);
 
   const waysOf = Effect.fnUntraced(function* ({ id }: Browser) {

@@ -126,7 +126,7 @@ export const claudePlugin = ServerPlugin.make({
       const version = yield* Config.String("LOFT_VERSION").pipe(Config.withDefault("dev"), Effect.orDie);
       const registry = (yield* Addresses).get(REGISTRY_OPTION);
       const claudeCode = yield* makeClaudeCode(registry);
-      const { plans, telling } = yield* makePlans;
+      const { plans, telling } = yield* makePlans();
       const installed = yield* installedProgram;
       const { there, get } = yield* makeProgram({
         folder: yield* (yield* Folder).path,

@@ -9,7 +9,7 @@ export const openaiImagesPlugin = ServerPlugin.make({
   name: "OpenAI images",
   description: "Has models of your providers make images, where these are asked for as at OpenAI.",
   layer: Generators.addMade(
-    Effect.map(makeAsking, (make) => ({ makes: "image" as const, protocols: ["openai-images" as const], make })),
+    Effect.map(makeAsking(), (make) => ({ makes: "image" as const, protocols: ["openai-images" as const], make })),
   ),
 });
 

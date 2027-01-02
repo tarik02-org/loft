@@ -12,5 +12,5 @@ export const memoryClient = ClientPlugin.make({
   id: MEMORY,
   name: "Memory",
   description: "What agents remember between threads.",
-  layer: Layer.mergeAll(Layer.effect(Client, makeMemory), Calls.add(CALLS), ModelTasks.add(DREAM)),
+  layer: Layer.mergeAll(Layer.effect(Client, makeMemory()), Calls.add(CALLS), ModelTasks.add(DREAM)),
 });

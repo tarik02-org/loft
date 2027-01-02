@@ -13,7 +13,7 @@ import { nameOfLeft } from "./outcomes.ts";
  * What becomes of subagents and of calls that were left when a thread shows another branch, which may not have asked them
  * anything, or is a fork: `docs/internals/harnesses.md`.
  */
-export const makeMissed = Effect.gen(function* () {
+export const makeMissed = Effect.fn("makeMissed")(function* () {
   const inbox = yield* ThreadInbox;
   const marks = yield* MarkStore;
   const missed = yield* MissedStore;

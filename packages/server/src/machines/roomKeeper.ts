@@ -33,7 +33,7 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
   const projects = yield* Projects;
   const atWork = yield* AtWork;
   const checkouts = yield* CheckoutStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   const pace = new Map<ProviderId, Pace>();
   const queuePace = ({ id, keepsFree }: EnvironmentProvider): Pace =>

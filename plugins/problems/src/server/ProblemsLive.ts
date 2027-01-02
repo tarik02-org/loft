@@ -7,6 +7,7 @@ import { inLine } from "@loft/domain/setOff";
 import { AT_HAND } from "@loft/domain/Thread";
 import type { Thread, ThreadId } from "@loft/domain/Thread";
 import type { ZoneId } from "@loft/domain/Zone";
+import type { ProjectId } from "@loft/domain/Project";
 import { Projects } from "@loft/plugin/server/Projects";
 import { Threads } from "@loft/plugin/server/Threads";
 import { Wants } from "@loft/plugin/server/Wants";
@@ -27,7 +28,7 @@ import {
   ReportId,
   worstOf,
 } from "../Problem.ts";
-import type { Severity } from "../Problem.ts";
+import type { Severity, ProblemUpdate } from "../Problem.ts";
 import { ProblemGone } from "../ProblemRpcs.ts";
 import { quietly } from "./discreetly.ts";
 import { isSameError, likelyAmong, signatureOf } from "./likeness.ts";
@@ -66,7 +67,7 @@ const isMine =
 
 export const makeProblems = Effect.fn("makeProblems")(function* () {
   const store = yield* ProblemStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const random = yield* SecureRandom.SecureRandom;
   const projects = yield* Projects;
   const threads = yield* Threads;
@@ -239,179 +240,198 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
     return blocked.length;
   });
 
-  return Problems.of({
-    report: Effect.fn("Problems.report")(function* (by, given) {
-      const { title, wanted, happened, instead, wouldHelp } = given;
-      const secret = secretIn([title, wanted, happened, instead, wouldHelp]);
-      if (secret !== undefined) {
-        return yield* refused(`There is a secret in it: ${secret}. Report it without that.`);
-      }
-      const told = yield* atomically(
-        report(by, {
-          ...given,
-          title: cleaned(Excerpt.line(title), LONGEST_TITLE),
-          wanted: cleaned(wanted, LONGEST_TEXT),
-          happened: cleaned(happened, LONGEST_TEXT),
-          instead: cleanedOr(instead),
-          wouldHelp: cleanedOr(wouldHelp),
-        }),
-      );
-      yield* told.problem.wanted?.by === told.report.id ? wants.changed(by.threadId) : Effect.void;
-      return told;
-    }, quietly),
-    amend: Effect.fn("Problems.amend")(function* (by, id, { sameAs, instead = null, wouldHelp = null }) {
-      const secret = secretIn([instead, wouldHelp]);
-      if (secret !== undefined) {
-        return yield* refused(`There is a secret in it: ${secret}. Say it without that.`);
-      }
-      const told = yield* atomically(
-        amend(by, id, { sameAs, instead: cleanedOr(instead), wouldHelp: cleanedOr(wouldHelp) }),
-      );
-      yield* wants.changed(by.threadId);
-      return told;
-    }, quietly),
+  const reportInProblems = Effect.fn("Problems.report")(function* (by: Reporter, given: Given) {
+    const { title, wanted, happened, instead, wouldHelp } = given;
+    const secret = secretIn([title, wanted, happened, instead, wouldHelp]);
+    if (secret !== undefined) {
+      return yield* refused(`There is a secret in it: ${secret}. Report it without that.`);
+    }
+    const told = yield* atomically(
+      report(by, {
+        ...given,
+        title: cleaned(Excerpt.line(title), LONGEST_TITLE),
+        wanted: cleaned(wanted, LONGEST_TEXT),
+        happened: cleaned(happened, LONGEST_TEXT),
+        instead: cleanedOr(instead),
+        wouldHelp: cleanedOr(wouldHelp),
+      }),
+    );
+    yield* told.problem.wanted?.by === told.report.id ? wants.changed(by.threadId) : Effect.void;
+    return told;
+  }, quietly);
 
-    list: Effect.gen(function* () {
-      const all = yield* ask(store.all());
-      const roots = yield* rootsOf(all.filter(isWaiting).flatMap(({ reports }) => blockedBy(reports)));
-      return all.map(({ reports, wanted: _wanted, comments: _comments, ...line }) =>
-        Object.assign(line, {
-          tool: reports.find(({ tool }) => tool !== null)?.tool ?? null,
-          count: reports.length,
-          reports: reports.map(({ id }) => id),
-          blocked: isWaiting(line) ? roots(blockedBy(reports)).map((thread) => thread.id) : [],
-        }),
-      );
-    }).pipe(quietly),
-    ofZone: (id) => quietly(ask(store.all(id))),
-    get: Effect.fn("Problems.get")(function* (id) {
-      const { wanted: _wanted, reports, ...problem } = yield* found(id);
-      return {
-        ...problem,
-        reports: reports.map(({ signature: _signature, ...one }) => one),
-        waiting: (yield* waitingFor({ ...problem, reports })).length,
-      };
-    }, quietly),
-    update: Effect.fn("Problems.update")(function* (id, change) {
-      yield* atomically(
-        Effect.gen(function* () {
-          const { links } = yield* changing(id);
-          yield* store.update(id, yield* checkedUpdate(change, links));
-        }),
-      );
-    }, quietly),
-    comment: Effect.fn("Problems.comment")(function* (id, said, { by, newId }) {
-      const text = yield* checkedText(said);
-      const commentId = CommentId.make(newId ?? (yield* random.uuidV4()));
-      yield* atomically(
-        Effect.gen(function* () {
-          yield* changing(id);
-          yield* store.comment(id, {
-            id: commentId,
-            text,
-            byAgent: by !== undefined,
-            threadId: by ?? null,
-          });
-        }),
-      );
-    }, quietly),
-    editComment: Effect.fn("Problems.editComment")(function* (id, commentId, said) {
-      const text = yield* checkedText(said);
-      yield* atomically(
-        Effect.gen(function* () {
-          const { comments } = yield* changing(id);
-          const before = comments.find((one) => one.id === commentId);
-          if (before === undefined) {
-            return yield* invalid("This comment is no longer there.");
-          }
-          if (before.text !== text) {
-            yield* store.editComment(id, commentId, text);
-          }
-        }),
-      );
-    }, quietly),
-    deleteComment: Effect.fn("Problems.deleteComment")(function* (id, commentId) {
-      yield* atomically(Effect.andThen(changing(id), store.deleteComment(id, commentId)));
-    }, quietly),
-    deleteReport: Effect.fn("Problems.deleteReport")(function* (id, reportId) {
-      const transfer = yield* atomically(
-        Effect.gen(function* () {
-          const problem = yield* changing(id);
-          const remaining = problem.reports.filter((one) => one.id !== reportId);
-          if (remaining.length === problem.reports.length) {
-            return;
-          }
-          if (!remaining.length) {
-            return yield* invalid("This is the only report. Delete the problem instead.");
-          }
-          yield* store.deleteReport(id, reportId);
-          if (problem.wanted?.by !== reportId) {
-            return;
-          }
-          const next = remaining.find((one) => one.severity === "blocked" && one.threadId !== null);
-          yield* store.want(id, next === undefined ? null : { by: next.id, since: next.at });
-          return { problem, next: next?.threadId };
-        }),
-      );
-      if (transfer !== undefined) {
-        yield* wantIsOver(transfer.problem);
-        if (transfer.next) {
-          yield* wants.changed(transfer.next);
-        }
-      }
-    }, quietly),
-    deleteProblem: Effect.fn("Problems.deleteProblem")(function* (id) {
-      const before = yield* atomically(Effect.tap(changing(id), () => store.deleteProblem(id)));
-      yield* wantIsOver(before);
-    }, quietly),
-    answer: Effect.fn("Problems.answer")(function* (id, { state, answer: said, by }) {
-      const answer = said.trim() === "" ? null : withoutHidden(said.trim());
-      const secret = secretIn([answer]);
-      if (secret !== undefined) {
-        return yield* new Rejected({
-          reason: { _tag: "Invalid" },
-          detail: `The answer contains a secret: ${secret}. Add it to the keychain and write its name instead.`,
+  const amendInProblems: Problems["Service"]["amend"] = Effect.fn("Problems.amend")(function* (
+    by,
+    id,
+    { sameAs, instead = null, wouldHelp = null },
+  ) {
+    const secret = secretIn([instead, wouldHelp]);
+    if (secret !== undefined) {
+      return yield* refused(`There is a secret in it: ${secret}. Say it without that.`);
+    }
+    const told = yield* atomically(
+      amend(by, id, { sameAs, instead: cleanedOr(instead), wouldHelp: cleanedOr(wouldHelp) }),
+    );
+    yield* wants.changed(by.threadId);
+    return told;
+  }, quietly);
+
+  const list = Effect.gen(function* () {
+    const all = yield* ask(store.all());
+    const roots = yield* rootsOf(all.filter(isWaiting).flatMap(({ reports }) => blockedBy(reports)));
+    return all.map(({ reports, wanted: _wanted, comments: _comments, ...line }) =>
+      Object.assign(line, {
+        tool: reports.find(({ tool }) => tool !== null)?.tool ?? null,
+        count: reports.length,
+        reports: reports.map(({ id }) => id),
+        blocked: isWaiting(line) ? roots(blockedBy(reports)).map((thread) => thread.id) : [],
+      }),
+    );
+  }).pipe(quietly);
+
+  const ofZone = Effect.fn("Problems.ofZone")((id: ZoneId) => quietly(ask(store.all(id))));
+
+  const get = Effect.fn("Problems.get")(function* (id: ProblemId) {
+    const { wanted: _wanted, reports, ...problem } = yield* found(id);
+    return {
+      ...problem,
+      reports: reports.map(({ signature: _signature, ...one }) => one),
+      waiting: (yield* waitingFor({ ...problem, reports })).length,
+    };
+  }, quietly);
+
+  const update = Effect.fn("Problems.update")(function* (id: ProblemId, change: ProblemUpdate) {
+    yield* atomically(
+      Effect.gen(function* () {
+        const { links } = yield* changing(id);
+        yield* store.update(id, yield* checkedUpdate(change, links));
+      }),
+    );
+  }, quietly);
+
+  const comment: Problems["Service"]["comment"] = Effect.fn("Problems.comment")(function* (id, said, { by, newId }) {
+    const text = yield* checkedText(said);
+    const commentId = CommentId.make(newId ?? (yield* random.uuidV4()));
+    yield* atomically(
+      Effect.gen(function* () {
+        yield* changing(id);
+        yield* store.comment(id, {
+          id: commentId,
+          text,
+          byAgent: by !== undefined,
+          threadId: by ?? null,
         });
+      }),
+    );
+  }, quietly);
+
+  const editComment = Effect.fn("Problems.editComment")(function* (id: ProblemId, commentId: CommentId, said: string) {
+    const text = yield* checkedText(said);
+    yield* atomically(
+      Effect.gen(function* () {
+        const { comments } = yield* changing(id);
+        const before = comments.find((one) => one.id === commentId);
+        if (before === undefined) {
+          return yield* invalid("This comment is no longer there.");
+        }
+        if (before.text !== text) {
+          yield* store.editComment(id, commentId, text);
+        }
+      }),
+    );
+  }, quietly);
+
+  const deleteComment = Effect.fn("Problems.deleteComment")(function* (id: ProblemId, commentId: CommentId) {
+    yield* atomically(Effect.andThen(changing(id), store.deleteComment(id, commentId)));
+  }, quietly);
+
+  const deleteReport = Effect.fn("Problems.deleteReport")(function* (id: ProblemId, reportId: ReportId) {
+    const transfer = yield* atomically(
+      Effect.gen(function* () {
+        const problem = yield* changing(id);
+        const remaining = problem.reports.filter((one) => one.id !== reportId);
+        if (remaining.length === problem.reports.length) {
+          return;
+        }
+        if (!remaining.length) {
+          return yield* invalid("This is the only report. Delete the problem instead.");
+        }
+        yield* store.deleteReport(id, reportId);
+        if (problem.wanted?.by !== reportId) {
+          return;
+        }
+        const next = remaining.find((one) => one.severity === "blocked" && one.threadId !== null);
+        yield* store.want(id, next === undefined ? null : { by: next.id, since: next.at });
+        return { problem, next: next?.threadId };
+      }),
+    );
+    if (transfer !== undefined) {
+      yield* wantIsOver(transfer.problem);
+      if (transfer.next) {
+        yield* wants.changed(transfer.next);
       }
-      const isByAgent = by !== undefined;
-      const before = yield* atomically(
-        Effect.gen(function* () {
-          const problem = yield* changing(id);
-          yield* store.answer(id, { state, answer, isByAgent });
-          yield* store.want(id, null);
-          return problem;
-        }),
-      );
-      yield* wantIsOver(before);
-      const isSame = before.state === state && before.answer === answer;
-      const saysNothing = state === "open" && answer === null;
-      return isSame || saysNothing ? 0 : yield* tellAll({ ...before, state, answer, isByAgent }, by);
-    }, quietly),
-    join: Effect.fn("Problems.join")(function* (id, into) {
-      if (id === into) {
-        return;
-      }
-      const { from, to } = yield* atomically(
-        Effect.gen(function* () {
-          yield* store.alone;
-          const [one, other] = [yield* found(id), yield* found(into)];
-          if (one.zoneId !== other.zoneId) {
-            return yield* new Rejected({
-              reason: { _tag: "OutsideZone" },
-              detail: "These problems are in different zones",
-            });
-          }
-          yield* Effect.forEach(one.reports, ({ id: moved }) => store.move(moved, into), { discard: true });
-          // It is the same report still, so the person is not notified of it again.
-          yield* isWaiting(other) && other.wanted === null ? store.want(into, one.wanted) : Effect.void;
-          return { from: one, to: other };
-        }),
-      );
-      yield* wantIsOver(from);
-      // Those that come to it hear what the others have heard.
-      yield* isWaiting(to) ? Effect.void : tellAll({ ...to, reports: from.reports });
-    }, quietly),
-    begin: ({ problemId, text, environmentIds, work: chosen, standing, newId }) =>
+    }
+  }, quietly);
+
+  const deleteProblem = Effect.fn("Problems.deleteProblem")(function* (id: ProblemId) {
+    const before = yield* atomically(Effect.tap(changing(id), () => store.deleteProblem(id)));
+    yield* wantIsOver(before);
+  }, quietly);
+
+  const answerInProblems: Problems["Service"]["answer"] = Effect.fn("Problems.answer")(function* (
+    id,
+    { state, answer: said, by },
+  ) {
+    const answer = said.trim() === "" ? null : withoutHidden(said.trim());
+    const secret = secretIn([answer]);
+    if (secret !== undefined) {
+      return yield* new Rejected({
+        reason: { _tag: "Invalid" },
+        detail: `The answer contains a secret: ${secret}. Add it to the keychain and write its name instead.`,
+      });
+    }
+    const isByAgent = by !== undefined;
+    const before = yield* atomically(
+      Effect.gen(function* () {
+        const problem = yield* changing(id);
+        yield* store.answer(id, { state, answer, isByAgent });
+        yield* store.want(id, null);
+        return problem;
+      }),
+    );
+    yield* wantIsOver(before);
+    const isSame = before.state === state && before.answer === answer;
+    const saysNothing = state === "open" && answer === null;
+    return isSame || saysNothing ? 0 : yield* tellAll({ ...before, state, answer, isByAgent }, by);
+  }, quietly);
+
+  const join = Effect.fn("Problems.join")(function* (id: ProblemId, into: ProblemId) {
+    if (id === into) {
+      return;
+    }
+    const { from, to } = yield* atomically(
+      Effect.gen(function* () {
+        yield* store.alone;
+        const [one, other] = [yield* found(id), yield* found(into)];
+        if (one.zoneId !== other.zoneId) {
+          return yield* new Rejected({
+            reason: { _tag: "OutsideZone" },
+            detail: "These problems are in different zones",
+          });
+        }
+        yield* Effect.forEach(one.reports, ({ id: moved }) => store.move(moved, into), { discard: true });
+        // It is the same report still, so the person is not notified of it again.
+        yield* isWaiting(other) && other.wanted === null ? store.want(into, one.wanted) : Effect.void;
+        return { from: one, to: other };
+      }),
+    );
+    yield* wantIsOver(from);
+    // Those that come to it hear what the others have heard.
+    yield* isWaiting(to) ? Effect.void : tellAll({ ...to, reports: from.reports });
+  }, quietly);
+
+  const begin: Problems["Service"]["begin"] = Effect.fn("Problems.begin")(
+    ({ problemId, text, environmentIds, work: chosen, standing, newId }) =>
       once(
         newId,
         (request) => ask(store.begunBy(request)),
@@ -430,14 +450,37 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
           }),
         ),
       ).pipe(quietly),
+  );
 
-    wantsIn: (id) =>
-      quietly(
-        Effect.map(ask(store.wantsIn(id)), (all) =>
-          all.map(({ by, since }) => ({ id: by, since, says: "Reported a problem that blocks it" })),
-        ),
+  const wantsIn = Effect.fn("Problems.wantsIn")((id: ThreadId) =>
+    quietly(
+      Effect.map(ask(store.wantsIn(id)), (all) =>
+        all.map(({ by, since }) => ({ id: by, since, says: "Reported a problem that blocks it" })),
       ),
-    ofProjects: (ids) => quietly(ask(store.ofProjects(ids))),
+    ),
+  );
+
+  const ofProjects = Effect.fn("Problems.ofProjects")((ids: ReadonlyArray<ProjectId>) =>
+    quietly(ask(store.ofProjects(ids))),
+  );
+
+  return Problems.of({
+    report: reportInProblems,
+    amend: amendInProblems,
+    list,
+    ofZone,
+    get,
+    update,
+    comment,
+    editComment,
+    deleteComment,
+    deleteReport,
+    deleteProblem,
+    answer: answerInProblems,
+    join,
+    begin,
+    wantsIn,
+    ofProjects,
   });
 });
 

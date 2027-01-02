@@ -52,40 +52,44 @@ export const makeLaunchd = Effect.fn("makeLaunchd")(function* (place: Place, uid
   const enable = ChildProcess.make(LAUNCHCTL, ["enable", own], options);
   const enableService = spawner.spawn(enable).pipe(checked("launchctl", enable));
   const unwritten = unchanged(file);
-  return ServiceManager.of({
-    put: Effect.gen(function* () {
-      const before = yield* Effect.option(fs.readFileString(file));
-      const text = agentOf(label, place);
-      if (Option.isSome(before) && before.value === text) {
-        return false;
-      }
-      yield* fs.makeDirectory(folder, { recursive: true });
-      yield* fs.writeFileString(file, text);
-      return true;
-    }).pipe(unwritten),
-    start: Effect.gen(function* () {
-      yield* enableService;
-      const start = ChildProcess.make(
-        LAUNCHCTL,
-        (yield* isLoaded) ? ["kickstart", own] : ["bootstrap", user, file],
-        options,
-      );
-      yield* spawner.spawn(start).pipe(checked("launchctl", start));
-    }),
-    halt: Effect.gen(function* () {
-      const disable = ChildProcess.make(LAUNCHCTL, ["disable", own], options);
-      yield* spawner.spawn(disable).pipe(checked("launchctl", disable));
-      if (yield* isLoaded) {
-        // It says that this is still going on, for as long as the server takes to end.
-        const bootout = ChildProcess.make(LAUNCHCTL, ["bootout", own], options);
-        yield* spawner.spawn(bootout).pipe(checked("launchctl", bootout), Effect.ignore);
-      }
-      return true;
-    }),
-    remove: Effect.gen(function* () {
-      yield* fs.remove(file, { force: true });
-      // Else another one of this name would never start.
-      yield* enableService;
-    }).pipe(unwritten),
+
+  const put = Effect.gen(function* () {
+    const before = yield* Effect.option(fs.readFileString(file));
+    const text = agentOf(label, place);
+    if (Option.isSome(before) && before.value === text) {
+      return false;
+    }
+    yield* fs.makeDirectory(folder, { recursive: true });
+    yield* fs.writeFileString(file, text);
+    return true;
+  }).pipe(unwritten);
+
+  const startInManager = Effect.gen(function* () {
+    yield* enableService;
+    const start = ChildProcess.make(
+      LAUNCHCTL,
+      (yield* isLoaded) ? ["kickstart", own] : ["bootstrap", user, file],
+      options,
+    );
+    yield* spawner.spawn(start).pipe(checked("launchctl", start));
   });
+
+  const halt = Effect.gen(function* () {
+    const disable = ChildProcess.make(LAUNCHCTL, ["disable", own], options);
+    yield* spawner.spawn(disable).pipe(checked("launchctl", disable));
+    if (yield* isLoaded) {
+      // It says that this is still going on, for as long as the server takes to end.
+      const bootout = ChildProcess.make(LAUNCHCTL, ["bootout", own], options);
+      yield* spawner.spawn(bootout).pipe(checked("launchctl", bootout), Effect.ignore);
+    }
+    return true;
+  });
+
+  const remove = Effect.gen(function* () {
+    yield* fs.remove(file, { force: true });
+    // Else another one of this name would never start.
+    yield* enableService;
+  }).pipe(unwritten);
+
+  return ServiceManager.of({ put, start: startInManager, halt, remove });
 });

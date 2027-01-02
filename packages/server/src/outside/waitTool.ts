@@ -45,12 +45,12 @@ const WAIT = Tool.describe({
 });
 
 /** With which a program outside waits for what agents have to say. */
-export const makeWaitTool = Effect.gen(function* () {
+export const makeWaitTool = Effect.fn("makeWaitTool")(function* () {
   const outside = yield* Outside;
   const inbox = yield* ThreadInbox;
   const history = yield* History;
-  const isAtWork = yield* makeIsAtWork;
-  const finding = yield* makeFinding;
+  const isAtWork = yield* makeIsAtWork();
+  const finding = yield* makeFinding();
   return (who: Outsider): Tool.Tool => {
     const { found, named } = finding(who);
     return WAIT(

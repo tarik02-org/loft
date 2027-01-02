@@ -18,7 +18,7 @@ const asGroups = rows(StoredGroup);
 const ASKS_SECONDS = 60;
 
 /** The groups that bots are in, as far as others can bring them there. */
-export const makeGroups = Effect.gen(function* () {
+export const makeGroups = Effect.fn("makeGroups")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const at = (id: ConnectionId, place: string) => sql`connection_id = ${id} AND place = ${place}`;
   return {

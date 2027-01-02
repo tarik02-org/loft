@@ -49,7 +49,7 @@ const encodeZones = Schema.encodeEffect(Schema.fromJsonString(Zones));
 
 export const makeProjectStore = Effect.fn("makeProjectStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("projects", Project.Project);
+  const fitting = (yield* makeFitting())("projects", Project.Project);
 
   const statement = (condition: Statement.Fragment) => sql`
     SELECT o.id::text, o.parent_id::text AS "parentId", o.zone_id::text AS "zoneId", o.name, o.is_named AS "isNamed",
@@ -162,290 +162,421 @@ export const makeProjectStore = Effect.fn("makeProjectStore")(function* () {
     { discard: true },
   );
 
-  return ProjectStore.of({
-    all: Effect.all({
-      projects: asProjects(statement(sql`true`)),
-      layouts: sql`SELECT id::text, layout FROM projects ORDER BY created_at, id`.pipe(asLayouts),
-    }),
-    list: fitting(there(sql`true`)),
-    whole: projects(sql`true`),
-    some: (ids) => projects(sql`o.id = ANY(${uuids(ids)}::text[]::uuid[])`),
-    get: (id) => Effect.map(projects(sql`o.id = ${uuid(id)}`), ([project]) => project),
-    upFrom: (id) => projects(sql`o.id IN (${upFrom(id)})`),
-    branches: sql`SELECT id::text, parent_id::text AS "parentId" FROM projects WHERE deleted_at IS NULL`.pipe(
-      asBranches,
-    ),
+  const all = Effect.all({
+    projects: asProjects(statement(sql`true`)),
+    layouts: sql`SELECT id::text, layout FROM projects ORDER BY created_at, id`.pipe(asLayouts),
+  });
 
-    lockTree: Effect.asVoid(sql`SELECT pg_advisory_xact_lock(hashtext(${TREE_LOCK}))`),
-    add: Effect.fn("ProjectStore.add")(function* ({ parentId, zoneId, name }, newId) {
-      const time = yield* now;
-      const { id } = yield* sql`
-        INSERT INTO projects (id, parent_id, zone_id, name, is_named, created_at, touched_at) VALUES (
-          ${newId ?? sql`DEFAULT`}, ${parentId}, ${zoneId}, ${name ?? sql`DEFAULT`}, ${name !== undefined},
-          ${time}, ${time}
-        ) RETURNING id::text
-      `.pipe(asIds, inserted);
-      return id;
-    }),
-    setSettings: Effect.fn("ProjectStore.setSettings")(function* (id, settings) {
+  const list = fitting(there(sql`true`));
+
+  const whole = projects(sql`true`);
+
+  const some: ProjectStore["Service"]["some"] = Effect.fn("ProjectStore.some")((ids) =>
+    projects(sql`o.id = ANY(${uuids(ids)}::text[]::uuid[])`),
+  );
+
+  const get: ProjectStore["Service"]["get"] = Effect.fn("ProjectStore.get")((id) =>
+    Effect.map(projects(sql`o.id = ${uuid(id)}`), ([project]) => project),
+  );
+
+  const upFromInStore: ProjectStore["Service"]["upFrom"] = Effect.fn("ProjectStore.upFrom")((id) =>
+    projects(sql`o.id IN (${upFrom(id)})`),
+  );
+
+  const branches = sql`SELECT id::text, parent_id::text AS "parentId" FROM projects WHERE deleted_at IS NULL`.pipe(
+    asBranches,
+  );
+
+  const lockTree = Effect.asVoid(sql`SELECT pg_advisory_xact_lock(hashtext(${TREE_LOCK}))`);
+
+  const add: ProjectStore["Service"]["add"] = Effect.fn("ProjectStore.add")(function* (
+    { parentId, zoneId, name },
+    newId,
+  ) {
+    const time = yield* now;
+    const { id } = yield* sql`
+      INSERT INTO projects (id, parent_id, zone_id, name, is_named, created_at, touched_at) VALUES (
+        ${newId ?? sql`DEFAULT`}, ${parentId}, ${zoneId}, ${name ?? sql`DEFAULT`}, ${name !== undefined},
+        ${time}, ${time}
+      ) RETURNING id::text
+    `.pipe(asIds, inserted);
+    return id;
+  });
+
+  const setSettings: ProjectStore["Service"]["setSettings"] = Effect.fn("ProjectStore.setSettings")(
+    function* (id, settings) {
       const json = yield* Effect.orDie(encodeSettings(settings));
       yield* sql`UPDATE projects SET settings = ${json}::text::jsonb WHERE id = ${id}`;
-    }),
-    setParent: Effect.fn("ProjectStore.setParent")(function* (id, parentId) {
-      yield* sql`UPDATE projects SET parent_id = ${parentId} WHERE id = ${id}`;
-    }),
-    lift: Effect.fn("ProjectStore.lift")(function* (id) {
-      const parent = sql`(SELECT parent_id FROM projects WHERE id = ${uuid(id)})`;
-      yield* sql`UPDATE projects SET parent_id = ${parent} WHERE parent_id = ${uuid(id)}`;
-    }),
-    setName: (id, name) =>
-      sql`
-        UPDATE projects SET name = coalesce(${name}, name), is_named = ${name !== null} WHERE id = ${uuid(id)}
-      `.pipe(renaming(id)),
-    followTitle: (id) =>
-      sql`
-        UPDATE projects w SET name = first.title FROM (
-          SELECT title FROM threads WHERE project_id = ${uuid(id)} AND parent_id IS NULL ORDER BY created_at, id LIMIT 1
-        ) AS first WHERE w.id = ${uuid(id)} AND NOT w.is_named AND w.name <> first.title
-      `.pipe(renaming(id)),
-    setPinned: Effect.fn("ProjectStore.setPinned")(function* (id, isPinned) {
-      yield* sql`
-        UPDATE projects SET pin = CASE WHEN ${isPinned}::boolean
-          THEN coalesce(pin, (SELECT coalesce(max(pin), 0) + 1 FROM projects)) END
-        WHERE id = ${uuid(id)}
-      `;
-    }),
-    pinOnly: Effect.fn("ProjectStore.pinOnly")(function* (ids) {
-      yield* sql`UPDATE projects SET pin = array_position(${ids}::text[], id::text) WHERE deleted_at IS NULL`;
-    }),
-    settle: Effect.fn("ProjectStore.settle")(function* (id, isSettled) {
-      yield* sql`
-        UPDATE projects w SET settled = ${isSettled}${isSettled ? sql`` : sql`, reopened_at = ${yield* now}`} WHERE w.id = ${uuid(id)} OR (
-          ${isSettled}::boolean AND w.id IN (${downFrom(id)}) AND NOT EXISTS (
-            SELECT 1 FROM threads t WHERE t.project_id = w.id AND (
-              t.state = 'running' OR t.queued_at IS NOT NULL OR EXISTS (
-                SELECT 1 FROM requests r WHERE r.thread_id = t.id AND r.answer IS NULL
-                  AND coalesce(r.ask->>'isAwaited', 'true') = 'true'
-              )
+    },
+  );
+
+  const setParent: ProjectStore["Service"]["setParent"] = Effect.fn("ProjectStore.setParent")(function* (id, parentId) {
+    yield* sql`UPDATE projects SET parent_id = ${parentId} WHERE id = ${id}`;
+  });
+
+  const lift: ProjectStore["Service"]["lift"] = Effect.fn("ProjectStore.lift")(function* (id) {
+    const parent = sql`(SELECT parent_id FROM projects WHERE id = ${uuid(id)})`;
+    yield* sql`UPDATE projects SET parent_id = ${parent} WHERE parent_id = ${uuid(id)}`;
+  });
+
+  const setName: ProjectStore["Service"]["setName"] = Effect.fn("ProjectStore.setName")((id, name) =>
+    sql`
+      UPDATE projects SET name = coalesce(${name}, name), is_named = ${name !== null} WHERE id = ${uuid(id)}
+    `.pipe(renaming(id)),
+  );
+
+  const followTitle: ProjectStore["Service"]["followTitle"] = Effect.fn("ProjectStore.followTitle")((id) =>
+    sql`
+      UPDATE projects w SET name = first.title FROM (
+        SELECT title FROM threads WHERE project_id = ${uuid(id)} AND parent_id IS NULL ORDER BY created_at, id LIMIT 1
+      ) AS first WHERE w.id = ${uuid(id)} AND NOT w.is_named AND w.name <> first.title
+    `.pipe(renaming(id)),
+  );
+
+  const setPinned: ProjectStore["Service"]["setPinned"] = Effect.fn("ProjectStore.setPinned")(function* (id, isPinned) {
+    yield* sql`
+      UPDATE projects SET pin = CASE WHEN ${isPinned}::boolean
+        THEN coalesce(pin, (SELECT coalesce(max(pin), 0) + 1 FROM projects)) END
+      WHERE id = ${uuid(id)}
+    `;
+  });
+
+  const pinOnly: ProjectStore["Service"]["pinOnly"] = Effect.fn("ProjectStore.pinOnly")(function* (ids) {
+    yield* sql`UPDATE projects SET pin = array_position(${ids}::text[], id::text) WHERE deleted_at IS NULL`;
+  });
+
+  const settle: ProjectStore["Service"]["settle"] = Effect.fn("ProjectStore.settle")(function* (id, isSettled) {
+    yield* sql`
+      UPDATE projects w SET settled = ${isSettled}${isSettled ? sql`` : sql`, reopened_at = ${yield* now}`} WHERE w.id = ${uuid(id)} OR (
+        ${isSettled}::boolean AND w.id IN (${downFrom(id)}) AND NOT EXISTS (
+          SELECT 1 FROM threads t WHERE t.project_id = w.id AND (
+            t.state = 'running' OR t.queued_at IS NOT NULL OR EXISTS (
+              SELECT 1 FROM requests r WHERE r.thread_id = t.id AND r.answer IS NULL
+                AND coalesce(r.ask->>'isAwaited', 'true') = 'true'
             )
           )
         )
-      `;
-    }),
-    settledIn: (id) =>
-      Effect.map(asIds(sql`SELECT w.id::text FROM projects w WHERE w.settled AND w.id IN (${downFrom(id)})`), (found) =>
-        found.map((one) => one.id),
-      ),
-    setSettlesOnlyByHand: Effect.fn("ProjectStore.setSettlesOnlyByHand")(function* (id, isSo) {
-      yield* sql`UPDATE projects SET settles_only_by_hand = ${isSo} WHERE id = ${uuid(id)}`;
-    }),
-    snooze: Effect.fn("ProjectStore.snooze")(function* (id, until) {
-      yield* sql`
-        UPDATE projects SET
-          touched_at = greatest(touched_at, CASE WHEN snoozed_until <= ${yield* now} THEN snoozed_until END),
-          snoozed_until = ${timeOf(until)}
-        WHERE id = ${uuid(id)}
-      `;
-    }),
-    reopen: Effect.fn("ProjectStore.reopen")(function* (id, { isFirst }) {
-      yield* sql`
-        UPDATE projects SET ${isFirst ? sql`touched_at = ${yield* now},` : sql``} snoozed_until = NULL,
-          settled = CASE WHEN id = ${uuid(id)} THEN NULL ELSE settled END,
-          reopened_at = CASE WHEN ${isFirst}::boolean AND id = ${uuid(id)} THEN ${yield* now} ELSE reopened_at END
-        WHERE id IN (${upFrom(id)})
-      `;
-    }),
-    comeBack: Effect.fn("ProjectStore.comeBack")(function* (threadId) {
-      yield* sql`
-        UPDATE projects SET settled = NULL
-        WHERE settled AND id = (SELECT project_id FROM threads WHERE id = ${uuid(threadId)})
-      `;
-    }),
-    setAside: Effect.fn("ProjectStore.setAside")(function* (ids) {
-      const these = sql`${uuids(ids)}::text[]::uuid[]`;
-      const gone = yield* sql`
-        UPDATE projects SET deleted_at = ${yield* now} WHERE deleted_at IS NULL AND id = ANY(${these}) AND NOT EXISTS (
-          SELECT 1 FROM projects i WHERE i.parent_id = ANY(${these}) AND i.deleted_at IS NULL AND NOT i.id = ANY(${these})
-        ) RETURNING id
-      `;
-      yield* tellOfOthers;
-      return gone.length > 0;
-    }),
-    asideWith: (id) =>
-      Effect.map(asIds(sql`SELECT id::text FROM (${asideWith(id)}) AS found`), (found) => found.map((one) => one.id)),
-    aside: deleted(sql`true`),
-    asideOf: (id) =>
-      Effect.map(
-        deleted(sql`EXISTS (
-          SELECT 1 FROM projects m WHERE m.id = ANY(top.ids) AND (
-            m.id = ${uuid(id)} OR EXISTS (SELECT 1 FROM threads t WHERE t.project_id = m.id AND t.id = ${uuid(id)})
-          )
-        )`),
-        ([found]) => found,
-      ),
-    asideBefore: (time) =>
-      Effect.map(deleted(sql`top.deleted_at < ${timeOf(time)}`), (found) => found.map(({ id }) => id)),
-    restore: Effect.fn("ProjectStore.restore")(function* (id) {
-      const ids = yield* asIds(asideWith(id));
-      const back = sql`${uuids(ids.map((one) => one.id))}::text[]::uuid[]`;
-      yield* sql`
-        UPDATE projects w SET deleted_at = NULL, parent_id = CASE WHEN w.parent_id = ANY(${back}) THEN w.parent_id
-          ELSE (SELECT p.id FROM projects p WHERE p.id = w.parent_id AND p.deleted_at IS NULL) END
-        WHERE w.id = ANY(${back})
-      `;
-      // What came meanwhile is not made up for: an event is heard of from now on.
-      yield* sql`
-        UPDATE subscriptions SET cursor = NULL
-        WHERE thread_id IN (SELECT t.id FROM threads t WHERE t.project_id = ANY(${back}))
-      `;
-      yield* tellOfOthers;
-      return ids.length > 0;
-    }),
-    remove: Effect.fn("ProjectStore.remove")(function* (ids) {
-      // It would hold nowhere then.
-      yield* sql`DELETE FROM policies p WHERE ${holdsOnlyIn(ids)}`;
-      // One inside that was deleted before may still be restored, to the top.
-      yield* sql`
-        UPDATE projects SET parent_id = NULL WHERE deleted_at IS NOT NULL
-          AND parent_id = ANY(${uuids(ids)}::text[]::uuid[]) AND NOT id = ANY(${uuids(ids)}::text[]::uuid[])
-      `;
-      return (yield* sql`DELETE FROM projects WHERE id = ANY(${uuids(ids)}::text[]::uuid[]) RETURNING id`).length > 0;
-    }),
-    above: (ids) =>
-      Effect.map(
-        sql`
-          SELECT parent_id::text AS id FROM projects WHERE id = ANY(${uuids(ids)}::text[]::uuid[])
-            AND parent_id IS NOT NULL AND NOT parent_id = ANY(${uuids(ids)}::text[]::uuid[]) LIMIT 1
-        `.pipe(asIds),
-        ([found]) => found?.id,
-      ),
-    forgetUsesOfOwn: Effect.fn("ProjectStore.forgetUsesOfOwn")(function* (ids) {
+      )
+    `;
+  });
+
+  const settledIn: ProjectStore["Service"]["settledIn"] = Effect.fn("ProjectStore.settledIn")((id) =>
+    Effect.map(asIds(sql`SELECT w.id::text FROM projects w WHERE w.settled AND w.id IN (${downFrom(id)})`), (found) =>
+      found.map((one) => one.id),
+    ),
+  );
+
+  const setSettlesOnlyByHand: ProjectStore["Service"]["setSettlesOnlyByHand"] = Effect.fn(
+    "ProjectStore.setSettlesOnlyByHand",
+  )(function* (id, isSo) {
+    yield* sql`UPDATE projects SET settles_only_by_hand = ${isSo} WHERE id = ${uuid(id)}`;
+  });
+
+  const snooze: ProjectStore["Service"]["snooze"] = Effect.fn("ProjectStore.snooze")(function* (id, until) {
+    yield* sql`
+      UPDATE projects SET
+        touched_at = greatest(touched_at, CASE WHEN snoozed_until <= ${yield* now} THEN snoozed_until END),
+        snoozed_until = ${timeOf(until)}
+      WHERE id = ${uuid(id)}
+    `;
+  });
+
+  const reopen: ProjectStore["Service"]["reopen"] = Effect.fn("ProjectStore.reopen")(function* (id, { isFirst }) {
+    yield* sql`
+      UPDATE projects SET ${isFirst ? sql`touched_at = ${yield* now},` : sql``} snoozed_until = NULL,
+        settled = CASE WHEN id = ${uuid(id)} THEN NULL ELSE settled END,
+        reopened_at = CASE WHEN ${isFirst}::boolean AND id = ${uuid(id)} THEN ${yield* now} ELSE reopened_at END
+      WHERE id IN (${upFrom(id)})
+    `;
+  });
+
+  const comeBack = Effect.fn("ProjectStore.comeBack")(function* (threadId: ThreadId) {
+    yield* sql`
+      UPDATE projects SET settled = NULL
+      WHERE settled AND id = (SELECT project_id FROM threads WHERE id = ${uuid(threadId)})
+    `;
+  });
+
+  const setAside: ProjectStore["Service"]["setAside"] = Effect.fn("ProjectStore.setAside")(function* (ids) {
+    const these = sql`${uuids(ids)}::text[]::uuid[]`;
+    const gone = yield* sql`
+      UPDATE projects SET deleted_at = ${yield* now} WHERE deleted_at IS NULL AND id = ANY(${these}) AND NOT EXISTS (
+        SELECT 1 FROM projects i WHERE i.parent_id = ANY(${these}) AND i.deleted_at IS NULL AND NOT i.id = ANY(${these})
+      ) RETURNING id
+    `;
+    yield* tellOfOthers;
+    return gone.length > 0;
+  });
+
+  const asideWithInStore: ProjectStore["Service"]["asideWith"] = Effect.fn("ProjectStore.asideWith")((id) =>
+    Effect.map(asIds(sql`SELECT id::text FROM (${asideWith(id)}) AS found`), (found) => found.map((one) => one.id)),
+  );
+
+  const aside = deleted(sql`true`);
+
+  const asideOf = Effect.fn("ProjectStore.asideOf")((id: string) =>
+    Effect.map(
+      deleted(sql`EXISTS (
+        SELECT 1 FROM projects m WHERE m.id = ANY(top.ids) AND (
+          m.id = ${uuid(id)} OR EXISTS (SELECT 1 FROM threads t WHERE t.project_id = m.id AND t.id = ${uuid(id)})
+        )
+      )`),
+      ([found]) => found,
+    ),
+  );
+
+  const asideBefore = Effect.fn("ProjectStore.asideBefore")((time: number) =>
+    Effect.map(deleted(sql`top.deleted_at < ${timeOf(time)}`), (found) => found.map(({ id }) => id)),
+  );
+
+  const restore: ProjectStore["Service"]["restore"] = Effect.fn("ProjectStore.restore")(function* (id) {
+    const ids = yield* asIds(asideWith(id));
+    const back = sql`${uuids(ids.map((one) => one.id))}::text[]::uuid[]`;
+    yield* sql`
+      UPDATE projects w SET deleted_at = NULL, parent_id = CASE WHEN w.parent_id = ANY(${back}) THEN w.parent_id
+        ELSE (SELECT p.id FROM projects p WHERE p.id = w.parent_id AND p.deleted_at IS NULL) END
+      WHERE w.id = ANY(${back})
+    `;
+    // What came meanwhile is not made up for: an event is heard of from now on.
+    yield* sql`
+      UPDATE subscriptions SET cursor = NULL
+      WHERE thread_id IN (SELECT t.id FROM threads t WHERE t.project_id = ANY(${back}))
+    `;
+    yield* tellOfOthers;
+    return ids.length > 0;
+  });
+
+  const remove: ProjectStore["Service"]["remove"] = Effect.fn("ProjectStore.remove")(function* (ids) {
+    // It would hold nowhere then.
+    yield* sql`DELETE FROM policies p WHERE ${holdsOnlyIn(ids)}`;
+    // One inside that was deleted before may still be restored, to the top.
+    yield* sql`
+      UPDATE projects SET parent_id = NULL WHERE deleted_at IS NOT NULL
+        AND parent_id = ANY(${uuids(ids)}::text[]::uuid[]) AND NOT id = ANY(${uuids(ids)}::text[]::uuid[])
+    `;
+    return (yield* sql`DELETE FROM projects WHERE id = ANY(${uuids(ids)}::text[]::uuid[]) RETURNING id`).length > 0;
+  });
+
+  const above: ProjectStore["Service"]["above"] = Effect.fn("ProjectStore.above")((ids) =>
+    Effect.map(
+      sql`
+        SELECT parent_id::text AS id FROM projects WHERE id = ANY(${uuids(ids)}::text[]::uuid[])
+          AND parent_id IS NOT NULL AND NOT parent_id = ANY(${uuids(ids)}::text[]::uuid[]) LIMIT 1
+      `.pipe(asIds),
+      ([found]) => found?.id,
+    ),
+  );
+
+  const forgetUsesOfOwn: ProjectStore["Service"]["forgetUsesOfOwn"] = Effect.fn("ProjectStore.forgetUsesOfOwn")(
+    function* (ids) {
       // Here and not in `credentials`, which is in a layer above: once the threads are gone, nobody knows whose they were.
       yield* sql`
-        DELETE FROM credential_uses u USING credentials c LEFT JOIN threads t ON t.id = c.thread_id
-        WHERE u.secret = ${`${OWN_STORE}/`} || c.name
-          AND coalesce(c.project_id, t.project_id) = ANY(${uuids(ids)}::text[]::uuid[])
-      `;
-    }),
+      DELETE FROM credential_uses u USING credentials c LEFT JOIN threads t ON t.id = c.thread_id
+      WHERE u.secret = ${`${OWN_STORE}/`} || c.name
+        AND coalesce(c.project_id, t.project_id) = ANY(${uuids(ids)}::text[]::uuid[])
+    `;
+    },
+  );
 
-    layout: (id) =>
-      Effect.map(
-        asLayouts(sql`SELECT id::text, layout FROM projects WHERE id = ${uuid(id)} AND deleted_at IS NULL`),
-        ([found]) => found,
-      ),
-    setLayout: Effect.fn("ProjectStore.setLayout")(function* (id, layout) {
-      const json = yield* Effect.orDie(encodeLayout(layout));
-      const saved = yield* sql`
-        UPDATE projects SET layout = ${json}::text::jsonb WHERE id = ${uuid(id)} AND deleted_at IS NULL RETURNING id
-      `;
-      return saved.length > 0;
-    }),
+  const layoutInStore: ProjectStore["Service"]["layout"] = Effect.fn("ProjectStore.layout")((id) =>
+    Effect.map(
+      asLayouts(sql`SELECT id::text, layout FROM projects WHERE id = ${uuid(id)} AND deleted_at IS NULL`),
+      ([found]) => found,
+    ),
+  );
 
-    setEnvironments: Effect.fn("ProjectStore.setEnvironments")(function* (id, environmentIds) {
+  const setLayout: ProjectStore["Service"]["setLayout"] = Effect.fn("ProjectStore.setLayout")(function* (id, layout) {
+    const json = yield* Effect.orDie(encodeLayout(layout));
+    const saved = yield* sql`
+      UPDATE projects SET layout = ${json}::text::jsonb WHERE id = ${uuid(id)} AND deleted_at IS NULL RETURNING id
+    `;
+    return saved.length > 0;
+  });
+
+  const setEnvironments: ProjectStore["Service"]["setEnvironments"] = Effect.fn("ProjectStore.setEnvironments")(
+    function* (id, environmentIds) {
       yield* sql`DELETE FROM project_environments WHERE project_id = ${id}`;
       for (const environmentId of new Set(environmentIds)) {
         yield* sql`INSERT INTO project_environments (project_id, environment_id) VALUES (${id}, ${environmentId})`;
       }
-    }, sql.withTransaction),
-    detach: Effect.fn("ProjectStore.detach")(function* (id, name) {
-      yield* sql`
-        DELETE FROM project_environments w USING environments e
-        WHERE w.project_id = ${uuid(id)} AND e.id = w.environment_id AND e.name = ${name}
-      `;
-    }),
-    madeForOther: (id, environmentIds) =>
+    },
+    sql.withTransaction,
+  );
+
+  const detach: ProjectStore["Service"]["detach"] = Effect.fn("ProjectStore.detach")(function* (id, name) {
+    yield* sql`
+      DELETE FROM project_environments w USING environments e
+      WHERE w.project_id = ${uuid(id)} AND e.id = w.environment_id AND e.name = ${name}
+    `;
+  });
+
+  const madeForOther: ProjectStore["Service"]["madeForOther"] = Effect.fn("ProjectStore.madeForOther")(
+    (id, environmentIds) =>
       Effect.map(
         sql`
-          SELECT e.name FROM machines m JOIN environments e ON e.id = m.environment_id
-          WHERE NOT m.kept AND m.project_id IS DISTINCT FROM ${id}::uuid
-            AND m.environment_id = ANY(${uuids(environmentIds)}::text[]::uuid[])
-        `.pipe(asNames),
+        SELECT e.name FROM machines m JOIN environments e ON e.id = m.environment_id
+        WHERE NOT m.kept AND m.project_id IS DISTINCT FROM ${id}::uuid
+          AND m.environment_id = ANY(${uuids(environmentIds)}::text[]::uuid[])
+      `.pipe(asNames),
         ([strange]) => strange?.name,
       ),
-    say: Effect.fn("ProjectStore.say")(function* (id, { ref, isHere, by }, zones) {
-      const json = zones === null ? null : yield* Effect.orDie(encodeZones(zones));
-      yield* sql`
-        INSERT INTO project_equipment (project_id, ref, is_here, by, zones)
-        VALUES (${id}, ${ref}, ${isHere}, ${by}, ${json}::text::jsonb)
-        ON CONFLICT (project_id, ref) DO UPDATE SET is_here = excluded.is_here, zones = excluded.zones,
-          -- What a person brought in stays theirs.
-          by = CASE WHEN project_equipment.is_here AND excluded.is_here AND project_equipment.by = 'person'
-            THEN 'person' ELSE excluded.by END
-      `;
-    }),
-    broughtOften: (parentId, often) =>
+  );
+
+  const say: ProjectStore["Service"]["say"] = Effect.fn("ProjectStore.say")(function* (id, { ref, isHere, by }, zones) {
+    const json = zones === null ? null : yield* Effect.orDie(encodeZones(zones));
+    yield* sql`
+      INSERT INTO project_equipment (project_id, ref, is_here, by, zones)
+      VALUES (${id}, ${ref}, ${isHere}, ${by}, ${json}::text::jsonb)
+      ON CONFLICT (project_id, ref) DO UPDATE SET is_here = excluded.is_here, zones = excluded.zones,
+        -- What a person brought in stays theirs.
+        by = CASE WHEN project_equipment.is_here AND excluded.is_here AND project_equipment.by = 'person'
+          THEN 'person' ELSE excluded.by END
+    `;
+  });
+
+  const broughtOften: ProjectStore["Service"]["broughtOften"] = Effect.fn("ProjectStore.broughtOften")(
+    (parentId, often) =>
       Effect.map(
         sql`
-          SELECT e.ref FROM (
-            SELECT project_id, ref FROM project_equipment WHERE is_here AND by = 'person'
-            UNION
-            SELECT t.project_id, a.ref FROM thread_equipment a JOIN threads t ON t.id = a.thread_id
-            WHERE a.is_here AND a.by = 'person'
-          ) e JOIN projects w ON w.id = e.project_id
-          WHERE w.parent_id = ${uuid(parentId)} AND w.deleted_at IS NULL
-            AND NOT EXISTS (SELECT 1 FROM equipment_declined d WHERE d.project_id = w.parent_id AND d.ref = e.ref)
-          GROUP BY e.ref HAVING count(*) >= ${often} ORDER BY e.ref
-        `.pipe(asRefs),
+        SELECT e.ref FROM (
+          SELECT project_id, ref FROM project_equipment WHERE is_here AND by = 'person'
+          UNION
+          SELECT t.project_id, a.ref FROM thread_equipment a JOIN threads t ON t.id = a.thread_id
+          WHERE a.is_here AND a.by = 'person'
+        ) e JOIN projects w ON w.id = e.project_id
+        WHERE w.parent_id = ${uuid(parentId)} AND w.deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM equipment_declined d WHERE d.project_id = w.parent_id AND d.ref = e.ref)
+        GROUP BY e.ref HAVING count(*) >= ${often} ORDER BY e.ref
+      `.pipe(asRefs),
         (found) => found.map(({ ref }) => ref),
       ),
-    decline: Effect.fn("ProjectStore.decline")(function* (id, ref) {
-      yield* sql`
-        INSERT INTO equipment_declined (project_id, ref) SELECT id, ${ref} FROM projects WHERE id = ${uuid(id)}
-        ON CONFLICT DO NOTHING
-      `;
-    }),
+  );
 
-    wordsOf: (id) =>
-      asWork(sql`
-        WITH RECURSIVE ${workFrom(sql, id)}
-        SELECT w.project_id::text AS "projectId", coalesce((
-          SELECT json_agg(json_build_object('ref', a.ref, 'isHere', a.is_here, 'by', a.by) ORDER BY a.ref)
-          FROM thread_equipment a WHERE a.thread_id = w.id
-        ), '[]') AS words, coalesce((
-          SELECT json_agg(json_build_object('ref', p.ref, 'isHere', p.is_here, 'by', p.by) ORDER BY p.ref) FROM (
-            ${wordsOfProject(sql, sql`w.project_id`)}
-          ) p
-        ), '[]') AS "ofProject"
-        FROM work w WHERE w.parent_id IS NULL ORDER BY w.far
-      `),
-    wordsWithin: (id) =>
-      asWords(sql`SELECT w.ref, w.is_here AS "isHere", w.by FROM (${wordsWithin(sql, id)}) w ORDER BY w.ref`),
-    sayFor: Effect.fn("ProjectStore.sayFor")(function* (id, { ref, isHere, by }, zones) {
-      const json = zones === null ? null : yield* Effect.orDie(encodeZones(zones));
-      yield* sql`
-        INSERT INTO thread_equipment (thread_id, ref, is_here, by, zones)
-        VALUES ((${rootOf(id)}), ${ref}, ${isHere}, ${by}, ${json}::text::jsonb)
-        ON CONFLICT (thread_id, ref) DO UPDATE SET is_here = excluded.is_here, zones = excluded.zones,
-          -- What a person brought in stays theirs.
-          by = CASE WHEN thread_equipment.is_here AND excluded.is_here AND thread_equipment.by = 'person'
-            THEN 'person' ELSE excluded.by END
-      `;
-    }),
-    forgetFor: Effect.fn("ProjectStore.forgetFor")(function* (id, ref) {
-      yield* sql`DELETE FROM thread_equipment WHERE thread_id = (${rootOf(id)}) AND ref = ${ref}`;
-    }),
-    copyWords: Effect.fn("ProjectStore.copyWords")(function* (from, to) {
-      yield* sql`
-        INSERT INTO thread_equipment (thread_id, ref, is_here, by, zones)
-        SELECT ${to}::uuid, a.ref, a.is_here, a.by, a.zones FROM thread_equipment a WHERE a.thread_id = (${rootOf(from)})
-      `;
-    }),
+  const decline: ProjectStore["Service"]["decline"] = Effect.fn("ProjectStore.decline")(function* (id, ref) {
+    yield* sql`
+      INSERT INTO equipment_declined (project_id, ref) SELECT id, ${ref} FROM projects WHERE id = ${uuid(id)}
+      ON CONFLICT DO NOTHING
+    `;
+  });
 
-    downFrom: (id) => idsIn(downFrom(id)),
-    obstacles: (ids, zoneId) =>
-      sql`
-        SELECT DISTINCT w.name, k.ref AS what FROM (${kept(each(ids))}) k JOIN projects w ON w.id = k.project_id
-        WHERE NOT ${hasZone(sql, sql`k.zones`, zoneId)} ORDER BY 1, 2
-      `.pipe(asObstacles),
-    sandboxes: (ids) =>
-      sql`
-        SELECT w.name, 'env/' || e.name AS what FROM machines m JOIN environments e ON e.id = m.environment_id
-        JOIN projects w ON w.id = m.project_id
-        WHERE m.project_id = ANY(${uuids(ids)}::text[]::uuid[]) AND NOT m.kept AND m.state <> 'deleted' ORDER BY 1, 2
-      `.pipe(asObstacles),
-    enter: Effect.fn("ProjectStore.enter")(function* (ids, zoneId) {
-      yield* sql`UPDATE projects SET zone_id = ${zoneId} WHERE id = ANY(${uuids(ids)}::text[]::uuid[])`;
-    }),
+  const wordsOf = Effect.fn("ProjectStore.wordsOf")((id: ThreadId) =>
+    asWork(sql`
+      WITH RECURSIVE ${workFrom(sql, id)}
+      SELECT w.project_id::text AS "projectId", coalesce((
+        SELECT json_agg(json_build_object('ref', a.ref, 'isHere', a.is_here, 'by', a.by) ORDER BY a.ref)
+        FROM thread_equipment a WHERE a.thread_id = w.id
+      ), '[]') AS words, coalesce((
+        SELECT json_agg(json_build_object('ref', p.ref, 'isHere', p.is_here, 'by', p.by) ORDER BY p.ref) FROM (
+          ${wordsOfProject(sql, sql`w.project_id`)}
+        ) p
+      ), '[]') AS "ofProject"
+      FROM work w WHERE w.parent_id IS NULL ORDER BY w.far
+    `),
+  );
+
+  const wordsWithinInStore: ProjectStore["Service"]["wordsWithin"] = Effect.fn("ProjectStore.wordsWithin")((id) =>
+    asWords(sql`SELECT w.ref, w.is_here AS "isHere", w.by FROM (${wordsWithin(sql, id)}) w ORDER BY w.ref`),
+  );
+
+  const sayFor = Effect.fn("ProjectStore.sayFor")(function* (
+    id: ThreadId,
+    { ref, isHere, by }: EquipmentWord,
+    zones: Zones | null,
+  ) {
+    const json = zones === null ? null : yield* Effect.orDie(encodeZones(zones));
+    yield* sql`
+      INSERT INTO thread_equipment (thread_id, ref, is_here, by, zones)
+      VALUES ((${rootOf(id)}), ${ref}, ${isHere}, ${by}, ${json}::text::jsonb)
+      ON CONFLICT (thread_id, ref) DO UPDATE SET is_here = excluded.is_here, zones = excluded.zones,
+        -- What a person brought in stays theirs.
+        by = CASE WHEN thread_equipment.is_here AND excluded.is_here AND thread_equipment.by = 'person'
+          THEN 'person' ELSE excluded.by END
+    `;
+  });
+
+  const forgetFor = Effect.fn("ProjectStore.forgetFor")(function* (id: ThreadId, ref: InstanceRef) {
+    yield* sql`DELETE FROM thread_equipment WHERE thread_id = (${rootOf(id)}) AND ref = ${ref}`;
+  });
+
+  const copyWords = Effect.fn("ProjectStore.copyWords")(function* (from: ThreadId, to: ThreadId) {
+    yield* sql`
+      INSERT INTO thread_equipment (thread_id, ref, is_here, by, zones)
+      SELECT ${to}::uuid, a.ref, a.is_here, a.by, a.zones FROM thread_equipment a WHERE a.thread_id = (${rootOf(from)})
+    `;
+  });
+
+  const downFromInStore: ProjectStore["Service"]["downFrom"] = Effect.fn("ProjectStore.downFrom")((id) =>
+    idsIn(downFrom(id)),
+  );
+
+  const obstacles: ProjectStore["Service"]["obstacles"] = Effect.fn("ProjectStore.obstacles")((ids, zoneId) =>
+    sql`
+      SELECT DISTINCT w.name, k.ref AS what FROM (${kept(each(ids))}) k JOIN projects w ON w.id = k.project_id
+      WHERE NOT ${hasZone(sql, sql`k.zones`, zoneId)} ORDER BY 1, 2
+    `.pipe(asObstacles),
+  );
+
+  const sandboxes: ProjectStore["Service"]["sandboxes"] = Effect.fn("ProjectStore.sandboxes")((ids) =>
+    sql`
+      SELECT w.name, 'env/' || e.name AS what FROM machines m JOIN environments e ON e.id = m.environment_id
+      JOIN projects w ON w.id = m.project_id
+      WHERE m.project_id = ANY(${uuids(ids)}::text[]::uuid[]) AND NOT m.kept AND m.state <> 'deleted' ORDER BY 1, 2
+    `.pipe(asObstacles),
+  );
+
+  const enter: ProjectStore["Service"]["enter"] = Effect.fn("ProjectStore.enter")(function* (ids, zoneId) {
+    yield* sql`UPDATE projects SET zone_id = ${zoneId} WHERE id = ANY(${uuids(ids)}::text[]::uuid[])`;
+  });
+
+  return ProjectStore.of({
+    all,
+    list,
+    whole,
+    some,
+    get,
+    upFrom: upFromInStore,
+    branches,
+    lockTree,
+    add,
+    setSettings,
+    setParent,
+    lift,
+    setName,
+    followTitle,
+    setPinned,
+    pinOnly,
+    settle,
+    settledIn,
+    setSettlesOnlyByHand,
+    snooze,
+    reopen,
+    comeBack,
+    setAside,
+    asideWith: asideWithInStore,
+    aside,
+    asideOf,
+    asideBefore,
+    restore,
+    remove,
+    above,
+    forgetUsesOfOwn,
+    layout: layoutInStore,
+    setLayout,
+    setEnvironments,
+    detach,
+    madeForOther,
+    say,
+    broughtOften,
+    decline,
+    wordsOf,
+    wordsWithin: wordsWithinInStore,
+    sayFor,
+    forgetFor,
+    copyWords,
+    downFrom: downFromInStore,
+    obstacles,
+    sandboxes,
+    enter,
   });
 });
 

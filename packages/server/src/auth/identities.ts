@@ -46,7 +46,7 @@ export const makeIdentities = Effect.fn("makeIdentities")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const store = yield* OwnerStore;
   const { secrets } = yield* makeAccesses();
-  const { hashOf } = yield* makeSecretMaking;
+  const { hashOf } = yield* makeSecretMaking();
   /** Says that something was revoked. */
   const revoked = yield* PubSub.unbounded<void>();
 

@@ -44,13 +44,17 @@ export const makeProgram = Effect.fn("makeProgram")(function* ({
 }: { readonly platform?: string; readonly builds?: typeof BUILDS } = {}) {
   const named = yield* Effect.orDie(Config.option(Config.String("LOFT_BITWARDEN_CLI")));
   if (Option.isSome(named)) {
-    return Program.of({ path: Effect.succeed(named.value) });
+    const pathInProgram = Effect.succeed(named.value);
+
+    return Program.of({ path: pathInProgram });
   }
   const build = builds[platform];
   if (build === undefined) {
-    return Program.of({
-      path: Effect.fail(problem(`Bitwarden has no program for ${platform}. Name one with LOFT_BITWARDEN_CLI.`)),
-    });
+    const pathInProgram = Effect.fail(
+      problem(`Bitwarden has no program for ${platform}. Name one with LOFT_BITWARDEN_CLI.`),
+    );
+
+    return Program.of({ path: pathInProgram });
   }
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -81,7 +85,10 @@ export const makeProgram = Effect.fn("makeProgram")(function* ({
   });
   // What is there already is not to be tidied away while this server runs.
   yield* there;
-  return Program.of({ path: Effect.catchTag(ready, "SetupFailed", ({ detail }) => problem(detail)) });
+
+  const pathInProgram = Effect.catchTag(ready, "SetupFailed", ({ detail }) => problem(detail));
+
+  return Program.of({ path: pathInProgram });
 });
 
 export const ProgramLive = Layer.effect(Program, makeProgram()).pipe(

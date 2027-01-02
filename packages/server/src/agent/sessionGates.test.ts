@@ -10,7 +10,7 @@ const id = ThreadId.make("00000000-0000-4000-8000-000000000001");
 
 it.effect("keeps a new message behind the last step and the change, even if the change fails", () =>
   Effect.gen(function* () {
-    const gates = yield* makeSessionGates;
+    const gates = yield* makeSessionGates();
     const step = yield* Deferred.make<void>();
     const pausing = yield* Deferred.make<void>();
     let file = "before";

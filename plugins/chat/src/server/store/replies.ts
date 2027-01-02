@@ -95,7 +95,7 @@ const encodeIds = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.
 export const TOLD_DAYS = 2;
 
 /** What agents have said to places and what became of it, and which messages they answered with silence. */
-export const makeReplies = Effect.gen(function* () {
+export const makeReplies = Effect.fn("makeReplies")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const mark = sql`json_build_object(
     'id', m.id::text, 'tieId', m.tie_id, 'messageId', m.message_id, 'authorId', m.author_id

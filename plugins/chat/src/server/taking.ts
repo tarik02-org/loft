@@ -45,14 +45,14 @@ interface TakingOptions {
 /** Gives messages that were heard to their threads: each once, in the order in which they were written. */
 export const makeTaking = Effect.fn("makeTaking")(function* ({ connections, deciding, tell }: TakingOptions) {
   const store = yield* ChatStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { contentOf, quotesOf, above, endOf, bring } = yield* makeBringing();
   const placing = yield* makePlacing();
-  const { isThere, openTieAt, wholeTieAt, openedAt, threadOf } = yield* makeOpenTies;
-  const { waitedIn } = yield* makeWaited;
+  const { isThere, openTieAt, wholeTieAt, openedAt, threadOf } = yield* makeOpenTies();
+  const { waitedIn } = yield* makeWaited();
   const tellOwner = yield* makeTurnedAway();
-  const tellOthers = yield* makeTellingOthers;
-  const tellAway = yield* makeTellingAway;
+  const tellOthers = yield* makeTellingOthers();
+  const tellAway = yield* makeTellingAway();
   const stirred = yield* Queue.sliding<void>(1);
 
   /** What waits in the channel for its time, if that goes to the same thread. It goes in with the message then. */

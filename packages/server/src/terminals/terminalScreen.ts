@@ -50,7 +50,7 @@ const rowOf = (core: GhosttyCore, row: number): string => {
 };
 
 /** Draws terminals as the app does, with the same core, and without a page. */
-export const makeScreens = Effect.gen(function* () {
+export const makeScreens = Effect.fn("makeScreens")(function* () {
   const files = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   // The core fetches its code, and Node fetches no files.
@@ -91,4 +91,4 @@ export const makeScreens = Effect.gen(function* () {
     };
   });
 });
-export type Screens = Effect.Success<typeof makeScreens>;
+export type Screens = Effect.Success<ReturnType<typeof makeScreens>>;

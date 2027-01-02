@@ -34,58 +34,55 @@ const keptOf = (keys: Effect.Success<typeof newKeys>, certificate: X509Certifica
     }),
   );
 
-export const layer = Layer.succeed(
-  Certificates,
-  Certificates.of({
-    make: Effect.gen(function* () {
-      const keys = yield* newKeys;
-      const certificate = yield* Effect.promise(() =>
-        X509CertificateGenerator.createSelfSigned({ name: NAME, keys, ...LASTING }),
-      );
-      return yield* keptOf(keys, certificate);
-    }),
-    makeAfter: Effect.fnUntraced(function* (before) {
-      const keys = yield* newKeys;
-      const former = PemConverter.decodeFirst(Redacted.value(before));
-      const signingKey = yield* Effect.promise(() =>
-        crypto.subtle.importKey("pkcs8", former, ALGORITHM, false, ["sign"]),
-      );
-      const signedBy = (extensions: Array<BasicConstraintsExtension>) =>
-        Effect.promise(() =>
-          X509CertificateGenerator.create({
-            subject: NAME,
-            issuer: NAME,
-            publicKey: keys.publicKey,
-            signingKey,
-            extensions,
-            ...LASTING,
-          }),
-        );
-      const kept = yield* keptOf(keys, yield* signedBy([]));
-      // One that may sign for others is not taken from who answers with it, so there are two.
-      const signer = yield* signedBy([new BasicConstraintsExtension(true, undefined, true)]);
-      return { ...kept, signer: signer.toString("pem") };
-    }),
-    keyOf,
-    keyAt: ({ hostname, port }) =>
-      Effect.callback<Uint8Array | undefined>((resume) => {
-        const socket = connect({
-          host: hostname.replaceAll(/^\[|\]$/g, ""),
-          port: Number(port),
-          // Who it is, is what is asked here.
-          rejectUnauthorized: false,
-        });
-        socket.once("secureConnect", () => {
-          const certificate = socket.getPeerX509Certificate()?.toString();
-          socket.destroy();
-          resume(Effect.succeed(certificate === undefined ? undefined : keyOf(certificate)));
-        });
-        socket.on("error", () => {
-          resume(Effect.undefined);
-        });
-        return Effect.sync(() => {
-          socket.destroy();
-        });
-      }).pipe(Effect.timeoutOrElse({ duration: PATIENCE, orElse: () => Effect.undefined })),
-  }),
+const makeAfter: Certificates["Service"]["makeAfter"] = Effect.fnUntraced(function* (before) {
+  const keys = yield* newKeys;
+  const former = PemConverter.decodeFirst(Redacted.value(before));
+  const signingKey = yield* Effect.promise(() => crypto.subtle.importKey("pkcs8", former, ALGORITHM, false, ["sign"]));
+  const signedBy = (extensions: Array<BasicConstraintsExtension>) =>
+    Effect.promise(() =>
+      X509CertificateGenerator.create({
+        subject: NAME,
+        issuer: NAME,
+        publicKey: keys.publicKey,
+        signingKey,
+        extensions,
+        ...LASTING,
+      }),
+    );
+  const kept = yield* keptOf(keys, yield* signedBy([]));
+  // One that may sign for others is not taken from who answers with it, so there are two.
+  const signer = yield* signedBy([new BasicConstraintsExtension(true, undefined, true)]);
+  return { ...kept, signer: signer.toString("pem") };
+});
+
+const keyAt = Effect.fn("Certificates.keyAt")(({ hostname, port }: Pick<URL, "hostname" | "port">) =>
+  Effect.callback<Uint8Array | undefined>((resume) => {
+    const socket = connect({
+      host: hostname.replaceAll(/^\[|\]$/g, ""),
+      port: Number(port),
+      // Who it is, is what is asked here.
+      rejectUnauthorized: false,
+    });
+    socket.once("secureConnect", () => {
+      const certificate = socket.getPeerX509Certificate()?.toString();
+      socket.destroy();
+      resume(Effect.succeed(certificate === undefined ? undefined : keyOf(certificate)));
+    });
+    socket.on("error", () => {
+      resume(Effect.undefined);
+    });
+    return Effect.sync(() => {
+      socket.destroy();
+    });
+  }).pipe(Effect.timeoutOrElse({ duration: PATIENCE, orElse: () => Effect.undefined })),
 );
+
+const selfSigned = Effect.gen(function* () {
+  const keys = yield* newKeys;
+  const certificate = yield* Effect.promise(() =>
+    X509CertificateGenerator.createSelfSigned({ name: NAME, keys, ...LASTING }),
+  );
+  return yield* keptOf(keys, certificate);
+});
+
+export const layer = Layer.succeed(Certificates, Certificates.of({ make: selfSigned, makeAfter, keyOf, keyAt }));

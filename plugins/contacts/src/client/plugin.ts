@@ -11,5 +11,5 @@ export const contactsClient = ClientPlugin.make({
   id: CONTACTS,
   name: "Contacts",
   description: "People and bots from all your services, for mentions with @ and in tabs.",
-  layer: Layer.mergeAll(Layer.effect(Client, makeContacts), Calls.add(CALLS)),
+  layer: Layer.mergeAll(Layer.effect(Client, makeContacts()), Calls.add(CALLS)),
 });

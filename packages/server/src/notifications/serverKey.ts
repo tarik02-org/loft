@@ -21,9 +21,9 @@ export const makeServerKey = Effect.fn("makeServerKey")(function* () {
   const store = yield* NotificationStore;
   const secrets = yield* Secrets;
   const signature = yield* Signature.Signature;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
-  const make = Effect.gen(function* () {
+  const make = Effect.fn("make")(function* () {
     const { publicKey, privateKey } = yield* Effect.orDie(signature.generateKeyPair(Signature.ecdsaP256));
     const kept = Base64.encode(yield* Effect.orDie(KeyFormat.encode(KeyFormat.pkcs8, privateKey)));
     yield* ask(
@@ -60,7 +60,7 @@ export const makeServerKey = Effect.fn("makeServerKey")(function* () {
   const pair: Effect.Effect<ServerPair> = Effect.gen(function* () {
     let found = yield* open;
     while (found === undefined) {
-      yield* make;
+      yield* make();
       found = yield* open;
     }
     return found;

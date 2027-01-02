@@ -19,19 +19,19 @@ export const makeAccessLimits = Effect.fn("makeAccessLimits")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { all } = yield* makeAccesses();
 
-  return AccessLimits.of({
-    of: Effect.fn("AccessLimits.of")(function* (ids) {
-      const { fitting } = yield* query(
-        heldApart(sql`
-          SELECT id::text, limits FROM ${all}
-          WHERE id = ANY(${uuids(ids)}::text[]::uuid[]) AND (expires_at IS NULL OR expires_at > ${yield* now})
-            AND NOT ${isOffIn(sql)}
-        `),
-      );
-      const known = new Map(fitting.map(({ id, limits }) => [id, limits]));
-      return ids.map((id) => known.get(id) ?? (known.has(id) ? null : NOWHERE));
-    }),
+  const of = Effect.fn("AccessLimits.of")(function* (ids: ReadonlyArray<TokenId>) {
+    const { fitting } = yield* query(
+      heldApart(sql`
+        SELECT id::text, limits FROM ${all}
+        WHERE id = ANY(${uuids(ids)}::text[]::uuid[]) AND (expires_at IS NULL OR expires_at > ${yield* now})
+          AND NOT ${isOffIn(sql)}
+      `),
+    );
+    const known = new Map(fitting.map(({ id, limits }) => [id, limits]));
+    return ids.map((id) => known.get(id) ?? (known.has(id) ? null : NOWHERE));
   });
+
+  return AccessLimits.of({ of });
 });
 
 export const AccessLimitsLive = Layer.effect(AccessLimits, makeAccessLimits());

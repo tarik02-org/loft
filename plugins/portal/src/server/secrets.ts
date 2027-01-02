@@ -6,7 +6,7 @@ import * as Hex from "effect/encoding/Hex";
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
 
 /** What nobody can guess. */
-export const makeSecrets = Effect.gen(function* () {
+export const makeSecrets = Effect.fn("makeSecrets")(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
   return {

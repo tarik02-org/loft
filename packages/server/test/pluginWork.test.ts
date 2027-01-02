@@ -192,7 +192,7 @@ layer(
   it.effect("asks a thread once for each key, and nothing is left of what its plugin undoes", () =>
     Effect.gen(function* () {
       const { work } = yield* has.services;
-      const atomically = yield* makeAtomically;
+      const atomically = yield* makeAtomically();
       const { id, projectId } = yield* thread();
       const asking = { text: "Is it noon?", standing: NOBODY };
       const undone = yield* Effect.exit(

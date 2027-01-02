@@ -44,18 +44,18 @@ const makePlaces = Effect.fn("makePlaces")(function* () {
       },
     };
   });
-  return Places.of({
-    of,
-    repositories: Effect.map(repositories.remotes(), (found) => {
-      const known = found.flatMap(({ zoneId, remote }) => {
-        const repository = repositoryOf(remote);
-        return repository === undefined ? [] : [{ zoneId, repository }];
-      });
-      return [...new Map(known.map((one) => [`${one.zoneId} ${one.repository}`, one])).values()].toSorted(
-        (one, other) => (one.repository < other.repository ? -1 : 1),
-      );
-    }),
+
+  const repositoriesInPlaces = Effect.map(repositories.remotes(), (found) => {
+    const known = found.flatMap(({ zoneId, remote }) => {
+      const repository = repositoryOf(remote);
+      return repository === undefined ? [] : [{ zoneId, repository }];
+    });
+    return [...new Map(known.map((one) => [`${one.zoneId} ${one.repository}`, one])).values()].toSorted((one, other) =>
+      one.repository < other.repository ? -1 : 1,
+    );
   });
+
+  return Places.of({ of, repositories: repositoriesInPlaces });
 });
 
 export const PlacesLive = Layer.effect(Places, makePlaces());

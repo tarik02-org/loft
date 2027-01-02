@@ -20,7 +20,7 @@ export interface Now {
 }
 
 /** Where the launcher is told what is wanted, and tells what runs. */
-export const makeDesk = Effect.gen(function* () {
+export const makeDesk = Effect.fn("makeDesk")(function* () {
   return {
     wanted: yield* Queue.unbounded<Wanted>(),
     /** Those of them that nobody has started yet, and those on their way into the folder of versions. */
@@ -28,4 +28,4 @@ export const makeDesk = Effect.gen(function* () {
     now: yield* Ref.make<Now | undefined>(undefined),
   };
 });
-export type Desk = Effect.Success<typeof makeDesk>;
+export type Desk = Effect.Success<ReturnType<typeof makeDesk>>;

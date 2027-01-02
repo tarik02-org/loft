@@ -108,8 +108,8 @@ export const makeEnvironmentTerminals = Effect.fn("makeEnvironmentTerminals")(fu
     );
   });
 
-  return EnvironmentTerminals.of({
-    start: Effect.fn("EnvironmentTerminals.start")(function* (environment, terminal) {
+  const start: EnvironmentTerminals["Service"]["start"] = Effect.fn("EnvironmentTerminals.start")(
+    function* (environment, terminal) {
       const opened = yield* connections.opened(environment);
       const launch = startOver(opened, environment, terminal);
       if (terminal.once) {
@@ -122,23 +122,30 @@ export const makeEnvironmentTerminals = Effect.fn("makeEnvironmentTerminals")(fu
           ),
         ),
       );
-    }),
-    find: (environment, tag) =>
-      Effect.map(
-        connections.ask(environment, (connection) => listTerminals(connection, SCOPE)),
-        (terminals) => terminals.find((terminal) => terminal.tag === tag)?.id,
-      ),
-    running: (environment) =>
-      Effect.map(
-        connections.ask(environment, (connection) => listTerminals(connection, SCOPE)),
-        (terminals) =>
-          new Map(
-            terminals.flatMap(({ id, pid, cols, rows, exitCode }) =>
-              exitCode === null ? [[id, { pid, cols, rows }]] : [],
-            ),
+    },
+  );
+
+  const find: EnvironmentTerminals["Service"]["find"] = Effect.fn("EnvironmentTerminals.find")((environment, tag) =>
+    Effect.map(
+      connections.ask(environment, (connection) => listTerminals(connection, SCOPE)),
+      (terminals) => terminals.find((terminal) => terminal.tag === tag)?.id,
+    ),
+  );
+
+  const running: EnvironmentTerminals["Service"]["running"] = Effect.fn("EnvironmentTerminals.running")((environment) =>
+    Effect.map(
+      connections.ask(environment, (connection) => listTerminals(connection, SCOPE)),
+      (terminals) =>
+        new Map(
+          terminals.flatMap(({ id, pid, cols, rows, exitCode }) =>
+            exitCode === null ? [[id, { pid, cols, rows }]] : [],
           ),
-      ),
-    attach: Effect.fn("EnvironmentTerminals.attach")(function* (environment, terminal) {
+        ),
+    ),
+  );
+
+  const attach: EnvironmentTerminals["Service"]["attach"] = Effect.fn("EnvironmentTerminals.attach")(
+    function* (environment, terminal) {
       const { keptId, from } = terminal;
       const { connection, os } = yield* connections.opened(environment);
       return yield* attached(
@@ -148,17 +155,20 @@ export const makeEnvironmentTerminals = Effect.fn("makeEnvironmentTerminals")(fu
         (onData) => attachTerminal(connection, { scope: SCOPE, id: keptId, from, onData }),
         keptId,
       );
-    }),
-    kill: Effect.fn("EnvironmentTerminals.kill")((environment, keptId) =>
-      connections.ask(environment, (connection) =>
-        closeTerminal(connection, SCOPE, keptId).catch((error: unknown) => {
-          if (!isGone(error)) {
-            throw error;
-          }
-        }),
-      ),
+    },
+  );
+
+  const kill: EnvironmentTerminals["Service"]["kill"] = Effect.fn("EnvironmentTerminals.kill")((environment, keptId) =>
+    connections.ask(environment, (connection) =>
+      closeTerminal(connection, SCOPE, keptId).catch((error: unknown) => {
+        if (!isGone(error)) {
+          throw error;
+        }
+      }),
     ),
-  });
+  );
+
+  return EnvironmentTerminals.of({ start, find, running, attach, kill });
 });
 
 export const EnvironmentTerminalsLive = Layer.effect(EnvironmentTerminals, makeEnvironmentTerminals());

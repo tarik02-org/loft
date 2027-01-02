@@ -33,11 +33,13 @@ export const makeEnvironmentPrograms = Effect.fn("makeEnvironmentPrograms")(func
   });
 
   /** What a program printed that is there on most systems; nothing if it is not, or did not do it. */
-  const printedBy = (environment: Environment.Environment, argv: ReadonlyArray<string>) =>
-    Effect.map(
-      printed(environment, argv, { cwd: "~", timeout: Duration.infinity, maxSize: Number.MAX_SAFE_INTEGER }),
-      ({ exitCode, text }) => (exitCode === 0 ? text : undefined),
-    );
+  const printedBy = Effect.fn("EnvironmentPrograms.printedBy")(
+    (environment: Environment.Environment, argv: ReadonlyArray<string>) =>
+      Effect.map(
+        printed(environment, argv, { cwd: "~", timeout: Duration.infinity, maxSize: Number.MAX_SAFE_INTEGER }),
+        ({ exitCode, text }) => (exitCode === 0 ? text : undefined),
+      ),
+  );
 
   const openIn = (
     environment: Environment.Environment,
@@ -54,24 +56,30 @@ export const makeEnvironmentPrograms = Effect.fn("makeEnvironmentPrograms")(func
         ),
       );
 
-  return EnvironmentPrograms.of({
-    print: Effect.fn("EnvironmentPrograms.print")(function* (environment, argv, asked) {
+  const print: EnvironmentPrograms["Service"]["print"] = Effect.fn("EnvironmentPrograms.print")(
+    function* (environment, argv, asked) {
       const ran = yield* printed(environment, argv, asked);
       const [program = ""] = argv;
       return ran.exitCode === NOT_FOUND || ran.exitCode === NOT_RUNNABLE
         ? yield* new FileFailed({ message: `${program} did not run: ${ran.error.trim()}` })
         : ran;
-    }),
-    printedBy,
-    open: Effect.fn("EnvironmentPrograms.open")((environment, start, on, options) =>
+    },
+  );
+
+  const open: EnvironmentPrograms["Service"]["open"] = Effect.fn("EnvironmentPrograms.open")(
+    (environment, start, on, options) =>
       Effect.flatMap(connections.opened(environment), (opened) => openIn(environment, opened, start, on, options)),
-    ),
-    openCommand: Effect.fn("EnvironmentPrograms.openCommand")(function* (environment, { command, ...start }, on) {
+  );
+
+  const openCommand: EnvironmentPrograms["Service"]["openCommand"] = Effect.fn("EnvironmentPrograms.openCommand")(
+    function* (environment, { command, ...start }, on) {
       const opened = yield* connections.opened(environment);
       const { argv = [], env } = yield* startInBash(environment, opened, command);
       return yield* openIn(environment, opened, { ...start, argv, env: { ...start.env, ...env } }, on);
-    }),
-  });
+    },
+  );
+
+  return EnvironmentPrograms.of({ print, printedBy, open, openCommand });
 });
 
 export const EnvironmentProgramsLive = Layer.effect(EnvironmentPrograms, makeEnvironmentPrograms());

@@ -90,7 +90,7 @@ export const makeOutbox = Effect.fn("makeOutbox")(function* ({
   places,
 }: OutboxOptions) {
   const store = yield* ChatStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { write, post, forward, react, hasFailedIn } = yield* makeWriting(statuses, lineOf);
   const pending = yield* makePending({ threadId, lineOf, post, forward, react, missed });
   /** By their numbers in the message. */

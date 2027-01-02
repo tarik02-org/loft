@@ -19,7 +19,7 @@ import { SkillStore } from "./SkillStore.ts";
 export const makeSkillUpdates = Effect.fn("makeSkillUpdates")(function* () {
   const store = yield* SkillStore;
   const git = yield* GitRemotes;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const services = yield* Effect.context<Digest.Digest | McpServers>();
 
   /** What a place has now for the skills that are from there, or nothing if it is as it was. */

@@ -52,25 +52,29 @@ export const makeSystemd = Effect.fn("makeSystemd")(function* (place: Place) {
   const disable = ChildProcess.make("systemctl", ["--user", "disable", unit], options);
   const stop = ChildProcess.make("systemctl", ["--user", "stop", "--no-block", unit], options);
   const unwritten = unchanged(file);
-  return ServiceManager.of({
-    put: Effect.gen(function* () {
-      const before = yield* Effect.option(fs.readFileString(file));
-      const text = unitOf(place);
-      const isOther = Option.isNone(before) || before.value !== text;
-      if (isOther) {
-        yield* fs.makeDirectory(folder, { recursive: true });
-        yield* fs.writeFileString(file, text);
-      }
-      // Also if nothing has changed: the last time it may have come to its end before this.
-      yield* reloadUnits;
-      return isOther;
-    }).pipe(unwritten),
-    start: spawner.spawn(enable).pipe(checked("systemctl", enable), Effect.asVoid),
-    halt: Effect.gen(function* () {
-      yield* spawner.spawn(disable).pipe(checked("systemctl", disable));
-      yield* spawner.spawn(stop).pipe(checked("systemctl", stop));
-      return true;
-    }),
-    remove: Effect.andThen(fs.remove(file, { force: true }), reloadUnits).pipe(Effect.asVoid, unwritten),
+
+  const put = Effect.gen(function* () {
+    const before = yield* Effect.option(fs.readFileString(file));
+    const text = unitOf(place);
+    const isOther = Option.isNone(before) || before.value !== text;
+    if (isOther) {
+      yield* fs.makeDirectory(folder, { recursive: true });
+      yield* fs.writeFileString(file, text);
+    }
+    // Also if nothing has changed: the last time it may have come to its end before this.
+    yield* reloadUnits;
+    return isOther;
+  }).pipe(unwritten);
+
+  const start = spawner.spawn(enable).pipe(checked("systemctl", enable), Effect.asVoid);
+
+  const halt = Effect.gen(function* () {
+    yield* spawner.spawn(disable).pipe(checked("systemctl", disable));
+    yield* spawner.spawn(stop).pipe(checked("systemctl", stop));
+    return true;
   });
+
+  const remove = Effect.andThen(fs.remove(file, { force: true }), reloadUnits).pipe(Effect.asVoid, unwritten);
+
+  return ServiceManager.of({ put, start, halt, remove });
 });

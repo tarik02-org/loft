@@ -56,21 +56,23 @@ export const apart = <Row extends Schema.Constraint>(row: Row, id = "id") => {
  * `rows` for a list that is read by what must go on, such as a queue or a round, and that so must not stop at one row.
  * What is not as the schema says is left out, and said in the log by its ID, once by each store.
  */
-export const makeFitting = Effect.sync(() => {
-  const said = new Set<string>();
-  return <Row extends Schema.Constraint>(table: string, row: Row, id?: string) => {
-    const split = apart(row, id);
-    return <R>(statement: Effect.Effect<ReadonlyArray<object>, SqlError.SqlError, R>) =>
-      Effect.gen(function* () {
-        const { fitting, broken } = yield* split(statement);
-        for (const one of broken.filter((name) => !said.has(`${table} ${name}`))) {
-          said.add(`${table} ${one}`);
-          yield* Effect.logError("A row is not as this version of Loft has it, and is left out", { table, row: one });
-        }
-        return fitting;
-      });
-  };
-});
+export const makeFitting = Effect.fn("makeFitting")(() =>
+  Effect.sync(() => {
+    const said = new Set<string>();
+    return <Row extends Schema.Constraint>(table: string, row: Row, id?: string) => {
+      const split = apart(row, id);
+      return <R>(statement: Effect.Effect<ReadonlyArray<object>, SqlError.SqlError, R>) =>
+        Effect.gen(function* () {
+          const { fitting, broken } = yield* split(statement);
+          for (const one of broken.filter((name) => !said.has(`${table} ${name}`))) {
+            said.add(`${table} ${one}`);
+            yield* Effect.logError("A row is not as this version of Loft has it, and is left out", { table, row: one });
+          }
+          return fitting;
+        });
+    };
+  }),
+);
 
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
 
@@ -120,12 +122,12 @@ export const asked = <A, E, R>(
  * What several stores do together: all of it or nothing, and again from the start if others were in the way. It may run
  * several times, so it does nothing but ask stores. Those who have rules get it once, and need no SQL for it.
  */
-export const makeAtomically = Effect.map(
-  SqlClient.SqlClient,
-  (sql) =>
-    <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      Effect.provideService(asked(transaction(effect)), SqlClient.SqlClient, sql),
-);
+export const makeAtomically = Effect.fn("makeAtomically")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  return <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.provideService(asked(transaction(effect)), SqlClient.SqlClient, sql);
+});
 
 /**
  * For a service whose callers can do nothing about it: it goes by them as a defect, by which `throughOutages` still
