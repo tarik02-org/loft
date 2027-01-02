@@ -69,8 +69,9 @@ const SYSTEMS: ReadonlyMap<string, string> = new Map([
 const fileFor = (program: ProgramName, { system, arch }: Computer) => {
   const files: ReadonlyMap<string, string> = new Map(Object.entries(PROGRAMS[program].files));
   const name = SYSTEMS.get(system);
-  // One for Windows runs on each of its processors, and calls itself by the one that it is for.
-  return files.get(`${name} ${name === "Darwin" && arch === "aarch64" ? "arm64" : arch}`);
+  // One for Windows runs on each of its processors.
+  const machine = name === "Windows" ? "x86_64" : name === "Darwin" && arch === "aarch64" ? "arm64" : arch;
+  return files.get(`${name} ${machine}`);
 };
 
 /** A program for one system, with a signature by a key of Loft. */
@@ -166,7 +167,7 @@ export const makeProgramFiles = Effect.fn("makeProgramFiles")(function* () {
   });
 
   const local = Effect.fn("ProgramFiles.local")(function* (program: ProgramName, computer: Computer) {
-    const name = fileFor(program, computer.system === "windows" ? { system: "windows", arch: "x86_64" } : computer);
+    const name = fileFor(program, computer);
     if (name === undefined || (yield* support.sha256(name)) === undefined) {
       return undefined;
     }
