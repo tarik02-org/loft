@@ -7,6 +7,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import { readFileSync } from "node:fs";
+import { EnvironmentProviders } from "../src/environments/EnvironmentProviders.ts";
 import { EnvironmentPrograms } from "../src/environments/EnvironmentPrograms.ts";
 import { makeWorkplaces } from "../src/environments/workplaces.ts";
 import type { Workplace } from "../src/environments/workplaces.ts";
@@ -33,9 +34,11 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "60 minutes" })("in mi
           Effect.catchTag("EnvironmentUnavailable", unavailableBy),
         ),
     } as unknown as EnvironmentProvider;
-    const box = Effect.fnUntraced(function* (image: string, more: ReadonlyArray<string> = []) {
+    // One that is not registered counts as gone.
+    yield* (yield* EnvironmentProviders).register(provider);
+    const box = Effect.fnUntraced(function* (image: string, size: ReadonlyArray<string> = ["-m", "4G", "--root-disk", "16G"]) {
       const ref = `t${(boxes += 1)}`;
-      const made = yield* host([MSB, "create", image, "--name", ref, "-c", "2", "-m", "4G", "--root-disk", "16G", "-q", ...more]);
+      const made = yield* host([MSB, "create", image, "--name", ref, "-c", "2", "-q", ...size]);
       if (made.exitCode !== 0) return yield* Effect.die(new Error(made.error + made.text));
       yield* Effect.addFinalizer(() => Effect.ignore(host([MSB, "remove", "-f", ref])));
       return yield* workIn({ provider, ref }, { id: EnvironmentId.make(ref), name: ref });
@@ -94,7 +97,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "60 minutes" })("in mi
   it.effect("on a disk that is full, and with little memory", () =>
     Effect.scoped(Effect.gen(function* () {
       const { box, sh, timed, old, now } = yield* setUp;
-      const at = yield* box("python:3-slim", ["--root-disk", "2G", "-m", "512M"]);
+      const at = yield* box("python:3-slim", ["-m", "512M", "--root-disk", "2G"]);
       console.log(yield* sh(at, "mkdir -p ~/work; head -c 600000000 /dev/urandom > ~/work/a; sync; df -h / | tail -1"));
       const id = EnvironmentId.make("full");
       // Has the program be there, as it is where somebody has worked.
@@ -102,7 +105,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "60 minutes" })("in mi
       console.log(yield* sh(at, "dd if=/dev/zero of=~/fill bs=1M 2>/dev/null; echo more >> ~/fill; df -h / | tail -1; free -m | sed -n 2p"));
       yield* Effect.exit(timed("full, by old", old.save(id, at, ["~/work"])));
       const kept = yield* timed("full, by new", now.save(id, at, ["~/work"]));
-      const to = yield* box("python:3-slim", ["-m", "512M"]);
+      const to = yield* box("python:3-slim", ["-m", "512M", "--root-disk", "2G"]);
       yield* timed("  unpacked by new", now.restore(id, to, kept));
       console.log("  SAME", (yield* sh(at, "sha256sum < ~/work/a")) === (yield* sh(to, "sha256sum < ~/work/a")));
     })), 1_200_000);

@@ -21,3 +21,7 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
+
+# All archives of sandboxes go through it.
+[profile.release.package.zlib-rs]
+opt-level = 3

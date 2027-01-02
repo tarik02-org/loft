@@ -40,10 +40,21 @@ const server = new ssh2.Server({ hostKeys: [ssh2.utils.generateKeyPairSync("ed25
 process.stdin.on("end", () => process.exit());
 server.injectSocket(Duplex.from({ readable: process.stdin, writable: process.stdout }));
 `;
-/** `loft archive`, as far as Loft goes: what becomes of it where `tar` fails is tested with the program itself. */
-const ARCHIVE = `
+/**
+ * `loft archive`, as far as Loft goes: what becomes of it where `tar` fails is tested with the program itself. With
+ * `SAYS_pack` or `SAYS_unpack` in its environment it only says that, in hex digits, once it is told something.
+ */
+const ARCHIVE = `(() => {
 const { spawn } = require("node:child_process");
 const [, , , what, folder] = process.argv;
+process.stdin.on("end", () => process.exit());
+const says = process.env["SAYS_" + what];
+if (says) {
+  if (what === "unpack") process.stdout.write(Buffer.from(says, "hex"));
+  else process.stdin.once("data", () => process.stdout.write(Buffer.from(says, "hex")));
+  process.stdin.resume();
+  return;
+}
 const PART = 8 * 1024 * 1024, [MORE, PACKED, END, FAILED] = [0, 1, 2, 3];
 const send = (kind, bytes = Buffer.alloc(0)) => {
   const head = Buffer.alloc(5);
@@ -89,9 +100,8 @@ process.stdin.on("data", (bytes) => {
     came = came.subarray(end);
   }
 });
-process.stdin.on("end", () => process.exit());
 if (!isPacking) send(MORE);
-`;
+})();`;
 const STAND_IN = `#!/bin/sh
 case "$3" in
   --check) case "$0" in *"$4"*) exit 0 ;; *) exit 1 ;; esac ;;

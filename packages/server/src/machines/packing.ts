@@ -26,8 +26,10 @@ const PACKED = 1;
 const END = 2;
 const FAILED = 3;
 const HEAD = 5;
-/** More than that was not asked for, and the program in the sandbox may be another one than ours. */
-const MOST_WAITING = 2 * PART;
+/** Parts that it may ask for before it has the first one. */
+const MOST_AHEAD = 2;
+
+const UNKNOWN = "the program loft said something unknown";
 
 interface Frame {
   readonly kind: number;
@@ -57,12 +59,16 @@ const frame = (kind: number, bytes: Uint8Array = new Uint8Array()) => {
   return Bytes.concat([head, bytes]);
 };
 
-/** Puts frames together from what comes of them, and says nothing once one is too large. */
-const makeFrames = (on: { readonly frame: (frame: Frame) => void; readonly tooLarge: () => void }) => {
+/** Puts frames together from what comes of them, until `on` wants no more. One that is too large it never gets. */
+const makeFrames = (on: { readonly frame: (frame: Frame) => boolean; readonly tooLarge: () => void }) => {
   let kept: Array<Uint8Array> = [];
   let size = 0;
   let needed = HEAD;
+  let isOver = false;
   return (bytes: Uint8Array) => {
+    if (isOver) {
+      return;
+    }
     kept.push(bytes);
     size += bytes.length;
     while (size >= needed) {
@@ -70,6 +76,7 @@ const makeFrames = (on: { readonly frame: (frame: Frame) => void; readonly tooLa
       const length = new DataView(all.buffer, all.byteOffset).getUint32(1);
       needed = HEAD + length;
       if (length > PART) {
+        isOver = true;
         on.tooLarge();
         return;
       }
@@ -77,7 +84,10 @@ const makeFrames = (on: { readonly frame: (frame: Frame) => void; readonly tooLa
         kept = [all];
         return;
       }
-      on.frame({ kind: all[0] ?? FAILED, bytes: all.slice(HEAD, needed) });
+      if (!on.frame({ kind: all[0] ?? FAILED, bytes: all.slice(HEAD, needed) })) {
+        isOver = true;
+        return;
+      }
       kept = [all.subarray(needed)];
       size -= needed;
       needed = HEAD;
@@ -120,22 +130,26 @@ export const makePacking = Effect.fn("makePacking")(function* () {
     );
   };
 
-  /** The program `loft` in a machine, at work with one of its folders until the scope closes. */
+  /**
+   * The program `loft` in a machine, at work with one of its folders until the scope closes. It may be another one than
+   * ours, so it is held to one frame for each that it is told, but for what it may say at first.
+   */
   const begin = Effect.fnUntraced(function* (at: Workplace, what: "pack" | "unpack", folder: string, because: Failed) {
     const program = yield* bring(at, because);
     const said = yield* Queue.unbounded<Frame, ProviderError>();
-    let waiting = 0;
+    let expected = what === "unpack" ? MOST_AHEAD : 0;
     const tooMuch = () => {
       Queue.failCauseUnsafe(said, Cause.fail(because("it sent more than it was asked for")));
     };
     const take = makeFrames({
       frame: (one) => {
-        waiting += one.bytes.length;
-        if (waiting > MOST_WAITING) {
+        if (one.kind !== FAILED && expected === 0) {
           tooMuch();
-        } else {
-          Queue.offerUnsafe(said, one);
+          return false;
         }
+        expected -= 1;
+        Queue.offerUnsafe(said, one);
+        return one.kind !== FAILED;
       },
       tooLarge: tooMuch,
     });
@@ -158,12 +172,16 @@ export const makePacking = Effect.fn("makePacking")(function* () {
         duration: LONG,
         orElse: () => Effect.fail(because(`it took longer than ${Duration.format(LONG)}`)),
       }),
-      Effect.flatMap((one) => {
-        waiting -= one.bytes.length;
-        return one.kind === FAILED ? Effect.fail(because(new TextDecoder().decode(one.bytes))) : Effect.succeed(one);
-      }),
+      Effect.flatMap((one) =>
+        one.kind === FAILED ? Effect.fail(because(new TextDecoder().decode(one.bytes))) : Effect.succeed(one),
+      ),
     );
-    return { next, tell: (kind: number, bytes?: Uint8Array) => running.write(frame(kind, bytes)) };
+    const tell = (kind: number, bytes?: Uint8Array) =>
+      Effect.suspend(() => {
+        expected += 1;
+        return running.write(frame(kind, bytes));
+      });
+    return { next, tell };
   });
 
   /** A folder of a machine in parts, each packed once it is asked for. It fails at its end if they are not all of it. */
@@ -171,11 +189,15 @@ export const makePacking = Effect.fn("makePacking")(function* () {
     Stream.unwrap(
       Effect.map(begin(at, "pack", folder, notStored), ({ next, tell }) =>
         Stream.paginate(
-          undefined,
-          Effect.fnUntraced(function* () {
+          0,
+          Effect.fnUntraced(function* (number) {
             yield* tell(MORE);
             const { kind, bytes } = yield* next;
-            return kind === PACKED ? [[bytes], Option.some(undefined)] : [[], Option.none()];
+            if (kind === PACKED && bytes.length > 0) {
+              return [[bytes], Option.some(number + 1)];
+            }
+            // Even of an empty folder there is something.
+            return kind === END && number > 0 ? [[], Option.none()] : yield* notStored(UNKNOWN);
           }),
         ),
       ),
@@ -188,7 +210,15 @@ export const makePacking = Effect.fn("makePacking")(function* () {
     content: Stream.Stream<Uint8Array, ProviderError>,
   ) {
     const { next, tell } = yield* begin(at, "unpack", folder, notBack);
-    yield* Stream.runForEach(content, (bytes) => Effect.andThen(next, tell(PACKED, bytes)));
+    yield* Stream.runForEach(
+      content,
+      Effect.fnUntraced(function* (bytes) {
+        if ((yield* next).kind !== MORE) {
+          return yield* notBack(UNKNOWN);
+        }
+        return yield* tell(PACKED, bytes);
+      }),
+    );
     yield* tell(END);
     // It asked for more before it knew that there is none.
     yield* Effect.repeat(next, { until: ({ kind }) => kind === END });

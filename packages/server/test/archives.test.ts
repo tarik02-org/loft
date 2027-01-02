@@ -209,6 +209,44 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a machi
     }),
   );
 
+  it.effect("makes room for an archive by what a server left that was killed in the middle of one", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const seen: Array<ReadonlyArray<string>> = [];
+      const blobs = yield* Blobs;
+      const store = blobs.at(yield* blobs.fresh);
+      const { promise: known, resolve } = Promise.withResolvers<Environment>();
+      let isArchiving = false;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        start: (ref) =>
+          Effect.gen(function* () {
+            if (isArchiving) {
+              const { id } = yield* Effect.promise(() => known);
+              seen.push(yield* Effect.orDie(store.list(`machines/${id}/`)));
+            }
+            yield* provider.start(ref);
+          }),
+      }));
+      const { box } = yield* awake(of);
+      resolve(box);
+      const archive = Effect.gen(function* () {
+        yield* store.put(`machines/${box.id}/never-done/0-0`, new Uint8Array(8));
+        isArchiving = true;
+        yield* (yield* Machines).update(box.id, { wanted: "archived" });
+        yield* arrived(box.id, "archived");
+        isArchiving = false;
+        return yield* storedOf(box);
+      });
+      const first = yield* archive;
+      yield* using(box, inside(of, box, "echo more > ~/work/more"));
+      const second = yield* archive;
+      // The one that is known stays until there is another.
+      expect(seen).toEqual([[], first]);
+      expect(second).not.toEqual(first);
+    }),
+  );
+
   it.effect("does not give up a machine whose archive cannot be read back, and goes on when it can", () =>
     Effect.gen(function* () {
       let isBroken = false;
@@ -258,6 +296,49 @@ exec tar "$@"
       });
       expect(yield* made(of)).toHaveLength(1);
       expect(yield* storedOf(box)).toEqual([]);
+    }),
+  );
+
+  it.effect.skipIf(!isStandIn)("holds the program in a machine to what it was asked for", () =>
+    Effect.gen(function* () {
+      const [more, part, end] = ["0000000000", "0100000001aa", "0200000000"];
+      const of = yield* folders();
+      let says = "";
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        open: (ref, argv, on) => provider.open(ref, says === "" ? argv : ["env", says, ...argv], on),
+      }));
+      const machines = yield* Machines;
+      for (const [said, why] of [
+        [end, "something unknown"],
+        [more, "something unknown"],
+        ["0100000000", "something unknown"],
+        [part + part, "more than it was asked for"],
+      ] as const) {
+        const { box } = yield* awake(of);
+        says = `SAYS_pack=${said}`;
+        yield* machines.update(box.id, { wanted: "archived" });
+        expect(yield* arrived(box.id, "archived")).toMatchObject({
+          state: "hot",
+          problem: expect.stringContaining(why),
+        });
+        expect(yield* storedOf(box)).toEqual([]);
+        says = "";
+        yield* machines.remove(box.id);
+        yield* arrived(box.id, "deleted");
+      }
+
+      const { box } = yield* awake(of);
+      yield* machines.update(box.id, { wanted: "archived" });
+      yield* arrived(box.id, "archived");
+      for (const [said, why] of [
+        [part, "something unknown"],
+        [more.repeat(4), "more than it was asked for"],
+      ] as const) {
+        says = `SAYS_unpack=${said}`;
+        const refused = yield* Effect.flip(using(box, Effect.void));
+        expect(refused).toMatchObject({ detail: expect.stringContaining(why) });
+      }
     }),
   );
 

@@ -32,8 +32,8 @@ const BLOCK_SIZE: usize = 1024 * 1024;
 const MOST_WORKERS: usize = 4;
 /// On their way while another one is unpacked.
 const PARTS_AHEAD: usize = 2;
-/// A `tar` ends with two blocks of zeros.
-const ZEROS_AT_END: usize = 1024;
+/// Of a `tar`, which has one for each file before what is in it, and ends with two of zeros.
+const TAR_BLOCK: usize = 512;
 const LONGEST_COMPLAINT: u64 = 4000;
 
 #[derive(Subcommand)]
@@ -137,23 +137,114 @@ fn is_gnu(tar: &OsStr) -> bool {
         .is_ok_and(|said| String::from_utf8_lossy(&said.stdout).contains("GNU"))
 }
 
-/// How many zeros there are at the end of what came so far.
+/// Goes from file to file of a `tar`, to know whether it came to its end: one that was cut off between two files looks
+/// whole to another `tar`, and zeros at the end may be those of a file.
 #[derive(Default)]
-struct Ending(usize);
+struct Ending {
+    block: Vec<u8>,
+    /// What is still to come of a file, with what fills its last block.
+    left: u64,
+    /// What `pax` says of the next file, with how much of it counts.
+    words: Option<(Vec<u8>, usize)>,
+    size_by_words: Option<u64>,
+    /// Of a file with holes, whose list of them goes on in the next block.
+    after_list: Option<u64>,
+    empty_blocks: u8,
+}
 
 impl Ending {
-    fn take(&mut self, bytes: &[u8]) {
-        let zeros = bytes.iter().rev().take_while(|one| **one == 0).count();
-        self.0 = if zeros == bytes.len() { self.0 + zeros } else { zeros };
+    fn take(&mut self, mut bytes: &[u8]) {
+        while !bytes.is_empty() && self.empty_blocks < 2 {
+            if self.left > 0 {
+                let (now, rest) = bytes.split_at(bytes.len().min(usize::try_from(self.left).unwrap_or(usize::MAX)));
+                if let Some((words, _)) = &mut self.words {
+                    words.extend(now);
+                }
+                self.left -= now.len() as u64;
+                bytes = rest;
+            } else {
+                let (now, rest) = bytes.split_at(bytes.len().min(TAR_BLOCK - self.block.len()));
+                self.block.extend(now);
+                bytes = rest;
+                if self.block.len() == TAR_BLOCK {
+                    let block = std::mem::take(&mut self.block);
+                    self.begin(&block);
+                }
+            }
+            if self.left == 0
+                && let Some((words, length)) = self.words.take()
+            {
+                self.size_by_words = size_in(words.get(..length).unwrap_or(&words)).or(self.size_by_words);
+            }
+        }
     }
 
-    /// A `tar` that was cut off between two files looks whole otherwise, also to another `tar`.
+    fn begin(&mut self, block: &[u8]) {
+        if let Some(size) = self.after_list.take() {
+            self.pass(size, block[504] != 0);
+            return;
+        }
+        if block.iter().all(|one| *one == 0) {
+            self.empty_blocks += 1;
+            return;
+        }
+        self.empty_blocks = 0;
+        let size = number(&block[124..136]);
+        match block[156] {
+            b'x' => {
+                self.words = Some((Vec::new(), usize::try_from(size).unwrap_or(usize::MAX)));
+                self.pass(size, false);
+            }
+            b'g' | b'K' | b'L' => self.pass(size, false),
+            kind => {
+                let size = self.size_by_words.take().unwrap_or(size);
+                // Links, folders and devices have nothing in them, whatever is said.
+                let size = if (b'1'..=b'6').contains(&kind) { 0 } else { size };
+                self.pass(size, kind == b'S' && block[482] != 0);
+            }
+        }
+    }
+
+    fn pass(&mut self, size: u64, has_more_of_list: bool) {
+        if has_more_of_list {
+            self.after_list = Some(size);
+        } else {
+            self.left = size.div_ceil(TAR_BLOCK as u64).saturating_mul(TAR_BLOCK as u64);
+        }
+    }
+
     fn check(&self) -> Result<()> {
-        if self.0 < ZEROS_AT_END {
+        if self.empty_blocks < 2 {
             return Err(Problem::said("The archive ends too early"));
         }
         Ok(())
     }
+}
+
+/// In octal digits, or in bytes if it is too large for them.
+fn number(field: &[u8]) -> u64 {
+    if field[0] & 0x80 != 0 {
+        return field[4..].iter().fold(0, |all, one| (all << 8) | u64::from(*one));
+    }
+    field
+        .iter()
+        .skip_while(|one| **one == b' ')
+        .take_while(|one| (b'0'..=b'7').contains(one))
+        .fold(0, |all, one| (all << 3) | u64::from(one - b'0'))
+}
+
+/// Of records such as `19 size=9000000000`, each with its own length, as a value may have any bytes.
+fn size_in(mut words: &[u8]) -> Option<u64> {
+    let mut size = None;
+    while let Some(space) = words.iter().position(|one| *one == b' ') {
+        let length: usize = std::str::from_utf8(&words[..space]).ok()?.parse().ok()?;
+        let record = words.get(space + 1..length)?;
+        if let Some(value) = record.strip_prefix(b"size=") {
+            size = std::str::from_utf8(value.trim_ascii_end()).ok()?.parse().ok();
+        }
+        words = &words[length..];
+    }
+    size
 }
 
 type Packed = std::io::Result<Vec<u8>>;
@@ -417,7 +508,9 @@ mod tests {
         assert_eq!(std::fs::read_link(to.join("link")).unwrap(), Path::new("../from/large"));
         let of = |name: &str| std::fs::metadata(to.join(name)).unwrap();
         assert_eq!(of("-odd name").ino(), of("the same").ino());
-        assert_eq!(of("shared").mode() & 0o7777, 0o3775);
+        if is_gnu(OsStr::new(TAR)) {
+            assert_eq!(of("shared").mode() & 0o7777, 0o3775);
+        }
     }
 
     #[test]
@@ -426,7 +519,10 @@ mod tests {
         let (from, to) = (place.path().join("from"), place.path().join("to"));
         create_dir(&from).unwrap();
         write(from.join("file"), noise(300_000)).unwrap();
-        let archive = Command::new(TAR).args(["-czf", "-", "-C"]).arg(&from).arg(".").output();
+        let archive = Command::new("sh")
+            .args(["-c", "tar -cf - -C \"$1\" . | gzip", "sh"])
+            .arg(&from)
+            .output();
         let parts: Vec<Vec<u8>> = archive.unwrap().stdout.chunks(70_000).map(Vec::from).collect();
         unpacked(&parts, &to).unwrap();
         assert!(read(to.join("file")).unwrap() == noise(300_000));
@@ -448,6 +544,7 @@ mod tests {
         let folder = place.path().join("from");
         create_dir(&folder).unwrap();
         write(folder.join("file"), "precious").unwrap();
+        write(folder.join("zeros"), vec![0; 100_000]).unwrap();
         let of = |version: &str, packing: &str| {
             let tar = script(
                 place.path(),
@@ -463,10 +560,58 @@ mod tests {
             (gnu, "tar \"$@\"; echo no room >&2; exit 2", "no room"),
             (gnu, "tar \"$@\"; kill -9 $$", "signal"),
             (gnu, "tar \"$@\" | head -c 1536", "too early"),
+            (gnu, "tar \"$@\" zeros | head -c 20480", "too early"),
             (gnu, ":", "too early"),
         ] {
             let words = of(version, packing).unwrap_err().to_string();
             assert!(words.contains(says), "{packing}: {words}");
+        }
+    }
+
+    fn header(kind: u8, size: &[u8], at_482: u8) -> Vec<u8> {
+        let mut block = vec![b'n'; 1];
+        block.resize(TAR_BLOCK, 0);
+        block[124..124 + size.len()].copy_from_slice(size);
+        block[156] = kind;
+        block[482] = at_482;
+        block
+    }
+
+    #[test]
+    fn knows_the_end_of_a_tar_from_zeros_in_its_files() {
+        const MANY: u64 = 9_000_000_000;
+        let zeros = vec![0; BLOCK_SIZE];
+        let mut in_bytes = [0; 12];
+        in_bytes[0] = 0x80;
+        in_bytes[4..].copy_from_slice(&MANY.to_be_bytes());
+        let mut by_words = header(b'x', b"00000000042\0", 0);
+        by_words.extend(b"15 path=size=7\n19 size=9000000000\n");
+        by_words.resize(2 * TAR_BLOCK, 0);
+        by_words.extend(header(b'0', b"00000000000\0", 0));
+        let mut with_list = header(b'S', &in_bytes, 1);
+        with_list.extend([0; 504]);
+        with_list.push(1);
+        with_list.extend([0; 7 + TAR_BLOCK]);
+        for (name, file) in [
+            ("in bytes", header(b'0', &in_bytes, 0)),
+            ("by words", by_words),
+            ("with a list", with_list),
+        ] {
+            let mut ending = Ending::default();
+            // However it comes.
+            file.chunks(100).for_each(|some| ending.take(some));
+            let mut left = usize::try_from(MANY.next_multiple_of(TAR_BLOCK as u64)).unwrap();
+            while left > 0 {
+                let size = left.min(zeros.len());
+                ending.take(&zeros[..size]);
+                left -= size;
+            }
+            assert!(ending.check().is_err(), "{name}");
+            ending.take(&header(b'5', b"00000010000\0", 0));
+            ending.take(&zeros[..TAR_BLOCK]);
+            assert!(ending.check().is_err(), "{name}");
+            ending.take(&zeros[..TAR_BLOCK]);
+            assert_eq!(ending.check(), Ok(()), "{name}");
         }
     }
 
@@ -483,7 +628,13 @@ mod tests {
             .args(["-c", "tar -cf - -C \"$1\" b | head -c 1024 | gzip", "sh"])
             .arg(&from)
             .output();
+        write(from.join("c"), vec![0; 4096]).unwrap();
+        let after_zeros = Command::new("sh")
+            .args(["-c", "tar -cf - -C \"$1\" c | head -c 4608 | gzip", "sh"])
+            .arg(&from)
+            .output();
         for (parts, name) in [
+            (vec![after_zeros.unwrap().stdout], "a file of zeros"),
             (vec![], "nothing"),
             (whole[..1].to_vec(), "the first part"),
             (vec![between.unwrap().stdout], "a file"),
