@@ -135,7 +135,7 @@ const OWN = {
     slash: { word: "compact", also: "sum-up", takes: "what to keep" },
   },
   "thread.context": { title: "See what is in the context", group: MESSAGES, keys: [], slash: { word: "context" } },
-  "agent.stop": { title: "Stop the agent", group: MESSAGES, keys: ["Escape"] },
+  "agent.stop": { title: "Stop the agent", group: MESSAGES, keys: [] },
   "agent.goOn": { title: "Let the agent continue", group: MESSAGES, keys: [] },
   "request.allow": { title: "Allow the agent's request", group: MESSAGES, keys: ["Mod+Shift+Y"] },
   "request.decline": { title: "Decline the agent's request…", group: MESSAGES, keys: ["Mod+Shift+X"] },

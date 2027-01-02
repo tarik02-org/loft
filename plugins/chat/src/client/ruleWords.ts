@@ -96,6 +96,9 @@ export const meansOf = (
       ? "The agent also sees messages from the other chats that go to this thread."
       : undefined;
   }
+  if (field === "project" && typeof goesTo === "object") {
+    return "Only for new threads. An existing thread keeps its own project.";
+  }
   if (field === "may") {
     return may === "nothing" ? "The agent does nothing. You are told who wrote to it." : undefined;
   }
@@ -153,14 +156,16 @@ export const fieldsOf = (about: About, hasGroups: boolean): ReadonlyArray<keyof 
       ];
 };
 
+export const usesProject = (about: About, says: Says) => about._tag !== "Place" || typeof says.goesTo !== "object";
+
 /** In a line, what a rule says. */
-export const saysInWords = (says: Says, names: Names): string =>
+export const saysInWords = (about: About, says: Says, names: Names): string =>
   [
     ...(says.listensTo === undefined ? [] : [VALUES.listensTo[says.listensTo]]),
     ...(says.may === undefined ? [] : [mayInWords(says.may, names)]),
     ...(says.hears === undefined ? [] : [hearsInWords(says.hears)]),
     ...(says.goesTo === undefined ? [] : [goesToInWords(says.goesTo, names)]),
-    ...(says.project === undefined ? [] : [projectOf(says.project, names)]),
+    ...(says.project === undefined || !usesProject(about, says) ? [] : [projectOf(says.project, names)]),
     ...(says.approvals === undefined ? [] : [`Approvals: ${VALUES.approvals[says.approvals]}`]),
     ...(says.always === undefined ? [] : [`${FIELD_NAMES.always}: ${VALUES.always[says.always]}`]),
     ...(says.writesFirst === undefined || says.writesFirst === null

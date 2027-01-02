@@ -25,8 +25,8 @@ export function useDescribing(hosts: ReadonlyArray<Host>) {
 export const CONFIG = "config";
 
 const OFFERED: ReadonlyArray<Connectable> = [
-  { key: "host", title: "Host", icon: ServerIcon },
-  { key: CONFIG, title: "From ~/.ssh/config", icon: FileTextIcon },
+  { key: "host", title: "SSH host", icon: ServerIcon },
+  { key: CONFIG, title: "Import from ~/.ssh/config", icon: FileTextIcon },
 ];
 
 export function HostsKnown({ children }: ConnectionsKnownProps) {

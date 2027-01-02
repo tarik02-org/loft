@@ -53,7 +53,7 @@ A migration is a file in `packages/server/src/database/migrations`, or an entry 
 - Don't drop, rename or retype a column. A new one may be null, or has a default.
 - Add no rule that the older version might break: no check, `NOT NULL` or unique index on existing columns.
 - Add no new word to a column that the older version reads by a fixed list. It would lose the whole list for one row. No test sees this. Write a word it knows, and put the new one into a new column.
-- To move something, write both places for one version. The next one stops writing the old place, and a later migration drops it.
+- To move something, write both places for one version. The next one stops writing the old place, and a later migration drops it. From the first stable release, each of these steps needs [a minor version](releasing.md#compatibility) of its own.
 
 `addingMigrations.test.ts` compares each step with its predecessor as well as the final tables with the baseline. A column added after the baseline can itself be dropped or made stricter later. `UNUSED_SINCE` records a published version that stopped using something. `EXISTING_WRITERS` covers a different case: an existing writer already satisfies the new rule. Check the actual writer before recording either.
 
@@ -77,10 +77,10 @@ Rolling-update decoders and dual-read adapters stay strictly at boundaries (stor
 
 Mark each temporary boundary shim with `compat({ since, kind, description, removeWhen }, shim)` from `Compat.ts` (`@loft/utils/Compat`). `pnpm compat-audit` lists registered adapters and both kinds of schema exceptions. It warns about missing retirement conditions. It cannot find unmarked reads or prove an adapter is safe to remove.
 
-Check the [upgrade path](../server/updates.md#when-there-are-stable-releases) separately from rolling operation and rollback. Test a direct upgrade, a new database and a restart. In particular:
+Check the [upgrade path](../server/compatibility.md) separately from rolling operation and rollback. Test a direct upgrade, a new database and a restart. In particular:
 
 - The last nightly needing the literal coding link key (`3109037`) cannot run past core 0029. Both `0ee80d6` and `a615ff5` insert with untargeted `ON CONFLICT`, so the index on `lower(repository)` suffices. By contrast `a615ff5` still clears `hosts.jump_id` when deleting an SSH host. Keep that column until a published writer no longer touches it and incompatible writers cannot run alongside or return.
-- The [client policy](releasing.md#client-compatibility) is separate. External APIs such as MCP and GitHub have their own compatibility rules.
+- What [connects to Loft](releasing.md#compatibility) is separate. External APIs such as MCP and GitHub have their own compatibility rules.
 - Old messages, access marks and sign-ins may never acquire capture IDs, a source thread or known scopes. Don't invent authorship or permissions. A command in a disconnected environment can still need its saved credential settings when it resumes. Keep its missing-field defaults until all such commands have finished or been converted.
 
 ## Try old data

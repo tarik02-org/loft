@@ -118,11 +118,12 @@ describe("what a key means", () => {
 describe("where a key counts", () => {
   const escape = { key: "Escape", code: "Escape" };
   const help = { key: "?", code: "Slash", held: "shift" };
+  const stopping = { "agent.stop": ["Escape"] };
 
   it("leaves a field what writes and ends there", () => {
     expect(meant(help, { place: "field" })).toEqual([]);
     expect(meant(help, { place: "message" })).toEqual([]);
-    expect(meant(escape, { place: "field" })).toEqual([]);
+    expect(meant(escape, { place: "field", changed: stopping })).toEqual([]);
     expect(meant({ ...K, held: "cmd" }, { place: "field" })).toEqual(["search.open"]);
   });
 
@@ -145,7 +146,7 @@ describe("where a key counts", () => {
   it("leaves the editor of files what it finds and marks with, and saves from there", () => {
     expect(meant({ key: "f", code: "KeyF", held: "cmd" }, { place: "code" })).toEqual([]);
     expect(meant({ key: "d", code: "KeyD", held: "cmd" }, { place: "code" })).toEqual([]);
-    expect(meant(escape, { place: "code" })).toEqual([]);
+    expect(meant(escape, { place: "code", changed: stopping })).toEqual([]);
     expect(meant({ key: "s", code: "KeyS", held: "cmd" }, { place: "code" })).toEqual(["file.save"]);
     expect(meant({ ...K, held: "cmd" }, { place: "code" })).toEqual(["search.open"]);
     expect(meant({ key: "s", code: "KeyS", held: "cmd" }, { place: "file" })).toEqual(["file.save"]);
@@ -159,10 +160,15 @@ describe("where a key counts", () => {
     expect(meant(up, { place: "field" })).toEqual([]);
   });
 
-  it("stops the agent with Escape on the page and in a message that is empty", () => {
-    expect(meant(escape)).toEqual(["agent.stop"]);
-    expect(meant(escape, { place: "message" })).toEqual(["agent.stop"]);
-    expect(meant(escape, { place: "terminal" })).toEqual([]);
+  it("leaves the agent at work with Escape on the page and in a message that is empty", () => {
+    expect(meant(escape)).toEqual([]);
+    expect(meant(escape, { place: "message" })).toEqual([]);
+  });
+
+  it("stops the agent with Escape in the same places for who has set that", () => {
+    expect(meant(escape, { changed: stopping })).toEqual(["agent.stop"]);
+    expect(meant(escape, { place: "message", changed: stopping })).toEqual(["agent.stop"]);
+    expect(meant(escape, { place: "terminal", changed: stopping })).toEqual([]);
   });
 
   it("leaves a terminal all with Ctrl alone, whatever a person binds", () => {
@@ -194,7 +200,7 @@ describe("where a key counts", () => {
 
   it("leaves everything to what needs all keys", () => {
     expect(meant({ ...K, held: "cmd" }, { place: "own" })).toEqual([]);
-    expect(meant(escape, { place: "own" })).toEqual([]);
+    expect(meant(escape, { place: "own", changed: stopping })).toEqual([]);
   });
 });
 

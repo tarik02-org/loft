@@ -43,7 +43,7 @@ Each file says for which version of the contract it was built: `CONTRACT_VERSION
 
 **It is 0 until the first release of Loft.** The contract can then change with every build of Loft. So build your plugin against the version of Loft you use. Loft can't tell whether one with the number 0 fits, and it may break.
 
-From 1 on, the number goes up when something in the contract is removed or changed. A plugin runs only on a Loft with the same number, and any other says why it doesn't start.
+From 1 on, the number goes up when something in the contract is removed or changed. That only comes with a new [minor version](../server/compatibility.md) of Loft, never with a patch. A plugin runs only on a Loft with the same number, and any other says why it doesn't start.
 
 ## Sign it
 
