@@ -150,6 +150,8 @@ The server's row says when Loft makes room, and when it needs you. You're also n
 - three sandboxes were archived, and there is hardly more room than before. Something else fills the disk, or keeps what was deleted, as snapshots of ZFS do. Loft tries again after an hour. Until then, only those whose time is over go on into the archive,
 - sandboxes couldn't be archived, for example because the storage for archives is full. They sleep on, and Loft tries again after an hour.
 
+Archives in the data folder of Loft's own server leave a tenth of its disk free, at most 5 GB. When only 1 GB more is left than that, Loft archives nothing until you [add an S3 bucket](files.md) and use it for new files, or make that disk larger.
+
 The program on the server has to be of this version or newer.
 
 On a Mac or a computer with Windows, the same dialog also says how much of the disk all sandboxes may have together. When the drive or that share is almost full, the server's row says so.

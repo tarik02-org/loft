@@ -11,7 +11,14 @@ import * as FileSystem from "effect/FileSystem";
 import { MachineRecords } from "../src/environments/MachineRecords.ts";
 import { Machines } from "../src/machines/Machines.ts";
 import { arrived, awake, bringProvider, endMachines, folders, inside, later, using } from "./support/kits/machinery.ts";
-import { anotherHere, bucketHere, busyHere, MachinesHere, seesCheckout } from "./support/kits/machinesHere.ts";
+import {
+  anotherHere,
+  bucketHere,
+  busyHere,
+  MachinesHere,
+  ownDiskHere,
+  seesCheckout,
+} from "./support/kits/machinesHere.ts";
 import { keepIn } from "./support/kits/storageKit.ts";
 
 endMachines();
@@ -156,6 +163,59 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
       expect(yield* early).not.toContain(first.box.id);
       expect(yield* using(fourth.box, inside(of, fourth.box, "cat ~/work/file"))).toBe("here");
     }),
+  );
+
+  it.effect(
+    "is not made with what the server of Loft needs itself: none is woken for it, also of those that are due",
+    () =>
+      Effect.gen(function* () {
+        const { disk, asleep, looks, room } = yield* onDisk;
+        const all = [yield* asleep, yield* asleep] as const;
+        const ownDisk = yield* ownDiskHere;
+        const roomy = ownDisk.free;
+        yield* Effect.addFinalizer(() => Effect.sync(() => void (ownDisk.free = roomy)));
+        const isLeft = (one: (typeof all)[number]) =>
+          recordOf(one.box.id).pipe(
+            waitUntil("it to sleep on", (record) => record?.wanted === "cold" && record.leaving === null),
+          );
+        // Of 100 GB, 5 are left for it.
+        ownDisk.free = () => 5.5 * GB;
+        disk.woken = 0;
+        disk.free = 40;
+        for (const one of all) {
+          yield* looks;
+          yield* isLeft(one);
+          yield* looks;
+        }
+        yield* looks;
+        expect(yield* room).toMatchObject({
+          archived: 0,
+          stuck: { why: "failed", detail: expect.stringMatching(/only 5\.5 GB free.*Settings → Storage/) },
+        });
+
+        disk.free = 1000;
+        yield* looks;
+        yield* later("4 days");
+        yield* recordOf(all[0].box.id).pipe(waitUntil("it to fail", (record) => record?.problem !== null));
+        expect(yield* recordOf(all[0].box.id)).toMatchObject({
+          state: "cold",
+          problem: expect.stringContaining("only 5.5 GB free"),
+        });
+        expect(disk.woken).toBe(0);
+
+        // It is used up once one is awake.
+        ownDisk.free = () => (disk.woken === 0 ? 50 : 5) * GB;
+        yield* later("5 days");
+        yield* recordOf(all[0].box.id).pipe(
+          waitUntil("it to fail again", (record) => record?.problem?.includes("only 5 GB free") === true),
+        );
+        expect(yield* recordOf(all[0].box.id)).toMatchObject({ state: "cold", archive: null });
+
+        ownDisk.free = roomy;
+        yield* later("6 days");
+        yield* arrived(all[0].box.id, "archived");
+        yield* arrived(all[1].box.id, "archived");
+      }),
   );
 
   it.effect("is not made with what is kept or of a project at work, and then says that a person is needed", () =>

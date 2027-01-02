@@ -1,5 +1,6 @@
 import { ask } from "@loft/database/Store";
 import { Rejected } from "@loft/domain/error";
+import { roomText } from "@loft/domain/Vitals";
 import type { PluginPlace, StorageId } from "@loft/domain/Storage";
 import * as Bytes from "effect/Bytes";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { isTellable, secretOf } from "../credentials/value.ts";
 import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
+import { DiskRoom } from "../site/NodeDiskRoom.ts";
 import { BlobProblem } from "@loft/plugin/server/StorageKinds";
 import { Blobs } from "./Blobs.ts";
 import type { BlobStore } from "@loft/plugin/server/StorageKinds";
@@ -20,6 +22,10 @@ import { StorageStore } from "./StorageStore.ts";
 import type { StorageRow } from "./StorageStore.ts";
 import { StorageStoreLive } from "./StorageStoreLive.ts";
 
+const GB = 1024 ** 3;
+/** What archives leave free on the disk of the server: a tenth, but not more than this. */
+const SPARE = 5 * GB;
+
 const unavailable = (detail: string, cause?: unknown) =>
   new BlobProblem({ reason: { _tag: "Unavailable" }, detail, ...(cause === undefined ? {} : { cause }) });
 
@@ -27,6 +33,7 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
   const storages = yield* StorageStore;
   const fs = yield* FileSystem.FileSystem;
   const { path: dataDir } = yield* DataDirectory;
+  const roomAt = yield* DiskRoom;
   const random = yield* SecureRandom.SecureRandom;
   const kinds = (yield* PluginRegistry).storageKinds;
   const credentials = yield* Credentials;
@@ -60,6 +67,18 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
       remove: (name) => Effect.flatMap(store, ({ remove }) => remove(name)),
     };
   };
+
+  const hasRoom = Effect.fn("Blobs.hasRoom")(function* (id: StorageId, bytes: number) {
+    if ((yield* ask(storages.get(id)))?.place._tag !== "Folder") {
+      return;
+    }
+    const room = yield* roomAt(dataDir);
+    if (room !== undefined && room.free - bytes < Math.min(SPARE, room.size / 10)) {
+      return yield* unavailable(
+        `The disk of Loft's own server has only ${roomText(room.free)} free, and archives go there. Add an S3 bucket in Settings → Storage and use it for new files, or make that disk larger`,
+      );
+    }
+  });
 
   /** All that is ever done there, with a blob that nobody misses. */
   const check = Effect.fnUntraced(function* (store: BlobStore) {
@@ -117,7 +136,7 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
       );
   });
 
-  return Blobs.of({ at, fresh, check: checkInBlobs, areThere, isSame });
+  return Blobs.of({ at, fresh, hasRoom, check: checkInBlobs, areThere, isSame });
 });
 
 export const BlobsLive = Layer.effect(Blobs, makeBlobs()).pipe(Layer.provideMerge(StorageStoreLive));

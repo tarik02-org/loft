@@ -1,6 +1,6 @@
 # Files and storage
 
-Files from threads and archives of sandboxes are kept in a storage. At first that is the server's data folder. You can use S3 buckets instead, in **Settings → Storage**.
+Files from threads and archives of sandboxes are kept in a storage. At first that is the server's data folder. You can use S3 buckets instead, in **Settings → Storage**. An archive takes about 0.1 GB or more, so many sandboxes need a bucket or a large disk.
 
 Everything in a storage is encrypted with a key that only your `secrets.key` opens, in any storage. The names of the objects say nothing about the files.
 

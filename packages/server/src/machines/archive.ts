@@ -20,6 +20,9 @@ import { ProviderError } from "@loft/plugin/server/EnvironmentProvider";
 const folderOf = (id: EnvironmentId) => `machines/${id}/`;
 export const archivePlace = (id: EnvironmentId) => `machine-archive:${id}`;
 
+/** Hardly one is larger. How large one becomes is known only once its machine is awake, which ends its programs. */
+const LARGE = 1024 ** 3;
+
 const inFolder = (id: EnvironmentId, archive: Pick<Archive, "id">) => `${folderOf(id)}${archive.id}/`;
 const nameOf = (id: EnvironmentId, archive: Pick<Archive, "id">, folder: number, part: number) =>
   `${inFolder(id, archive)}${folder}-${part}`;
@@ -75,7 +78,9 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
     /** Whether something can be stored now. */
     check: Effect.fn("Archives.check")(
       function* (id: EnvironmentId) {
-        const store = blobs.at(yield* blobs.fresh);
+        const storage = yield* blobs.fresh;
+        yield* blobs.hasRoom(storage, LARGE);
+        const store = blobs.at(storage);
         const name = `${folderOf(id)}check-${yield* random.uuidV4()}`;
         yield* Effect.andThen(store.put(name, yield* random.randomBytes(32)), store.remove(name));
       },
@@ -107,8 +112,8 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
               const bytes = yield* read(offset, length);
               const hash = yield* sha256(bytes);
               const name = nameOf(id, made, index, number);
-              yield* Effect.catchTag(store.put(name, bytes), "BlobProblem", (problem: BlobProblem) =>
-                notStored(problem.detail, problem),
+              yield* Effect.andThen(blobs.hasRoom(storage, size - offset), store.put(name, bytes)).pipe(
+                Effect.catchTag("BlobProblem", (problem: BlobProblem) => notStored(problem.detail, problem)),
               );
               return { size: length, sha256: hash };
             }),
