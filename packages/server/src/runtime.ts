@@ -61,6 +61,8 @@ import { HandoversLive } from "./engines/HandoversLive.ts";
 import { FoldersLive } from "./folders/FoldersLive.ts";
 import { HistoryLive } from "./history/HistoryLive.ts";
 import { ImageModelsLive } from "./images/ImageModelsLive.ts";
+import { SpeechLive } from "./speech/SpeechLive.ts";
+import { SpeechModelsLive } from "./speech/SpeechModelsLive.ts";
 import { ForgetDeletedLive } from "./actions/ForgetDeletedLive.ts";
 import { PluginRegistryLive } from "./registry/PluginRegistry.ts";
 import { SettleMachinesLive } from "./threads/SettleMachinesLive.ts";
@@ -201,7 +203,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
     ),
     Layer.provideMerge(Layer.mergeAll(ViewsLive, DraftsLive, ProjectionsLive)),
     Layer.provideMerge(Layer.mergeAll(PlacesLive, CommandFilesLive, FoundServersLive)),
-    Layer.provideMerge(Layer.mergeAll(SearchLive, LeaveNotesLive, AllowOffersLive)),
+    Layer.provideMerge(Layer.mergeAll(SearchLive, LeaveNotesLive, AllowOffersLive, SpeechLive)),
     Layer.provideMerge(
       Layer.provideMerge(
         Layer.merge(ToldComputersLive, KeptShellsLive),
@@ -260,7 +262,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
         Layer.mergeAll(ThreadsLive, ForwardsLive),
         Layer.provideMerge(
           Layer.mergeAll(ProfilesLive, ReferencesLive, ContextsLive, GivenCredentialsLive),
-          Layer.mergeAll(HistoryLive, EnginesLive, ImageModelsLive, ProviderHealthLive),
+          Layer.mergeAll(HistoryLive, EnginesLive, ImageModelsLive, SpeechModelsLive, ProviderHealthLive),
         ),
       ),
     ),
