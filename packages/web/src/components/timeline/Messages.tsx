@@ -323,7 +323,12 @@ function OwnMessage({ row }: { readonly row: RowOf<"user"> }) {
             )}
             <Timestamp at={row.at} />
             <div className="flex items-center gap-0.5">
-              {position !== undefined && !hasText && <ForwardAction position={position} />}
+              {position !== undefined && !hasText && (
+                <ForwardAction
+                  position={position}
+                  names={[...row.captures.map(({ title }) => title), ...row.files.map(({ name }) => name)]}
+                />
+              )}
               {place !== undefined && <MessageActions {...place} />}
               {held !== undefined && <Action {...TAKE_BACK} onClick={takeBack} />}
               <CopyButton text={() => wholeText(threadId, long)} label="Copy message" />

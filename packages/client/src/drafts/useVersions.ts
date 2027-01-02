@@ -167,8 +167,10 @@ export function useVersions({ thread, open, working, isInSight, onOpenThread, on
     takeMessageBack(message, {
       failed: SHOWN_HERE,
       onSuccess: () => {
-        const back = draftOf({ threadId, position: message.id }, message.content, givenHere);
-        changeMessage({ store, name: draftIn(threadId) }, (since) => withWritten(back, since));
+        const { files, ...back } = draftOf({ threadId, position: message.id }, message.content, givenHere);
+        // What came with a quote comes again as it is sent.
+        const quoted = new Set((message.content.citations ?? []).flatMap((one) => (one.files ?? []).map(({ id }) => id)));
+        changeMessage({ store, name: draftIn(threadId) }, (since) => withWritten({ ...back, files: files.filter(({ id }) => !quoted.has(id)) }, since));
         sentHere.forget(threadId, new Set([message.content.sentAs ?? ""]));
       },
     });

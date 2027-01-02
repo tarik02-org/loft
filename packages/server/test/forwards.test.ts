@@ -1,6 +1,7 @@
 // @module-tag database
+import { TokenId } from "@loft/domain/Auth";
 import { ModelId } from "@loft/domain/Model";
-import { citedBelow, mentionHref, renderMention } from "@loft/domain/Mention";
+import { citedBelow, mentionHref, renderMention, withCitations } from "@loft/domain/Mention";
 import { fragmentId, parseFragmentId } from "@loft/domain/Reference";
 import type * as Thread from "@loft/domain/Thread";
 import { waitUntil } from "@loft/domain/testing/waiting";
@@ -33,14 +34,21 @@ const placeIn = Effect.fnUntraced(function* (
   const { find } = yield* References;
   return fragmentId(yield* find({ threadId, place: { _tag: "Text", position }, path: "/text", ...part }));
 });
+/** A message that quotes places, each with what is said of it. */
+const quoting = (places: ReadonlyArray<string>, text = "", comment = "") =>
+  withCitations(
+    text,
+    places.map((id) => ({ kind: "message", id, label: "as the page has it", comment })),
+  );
 /** Forwards places to a thread as a person does, and answers with the message as it is there. */
 const forward = Effect.fnUntraced(function* (
   to: Pick<Thread.Thread, "id">,
-  forwards: ReadonlyArray<string>,
+  places: ReadonlyArray<string>,
   text = "",
+  comment = "",
 ) {
   const last = (yield* itemsOf(to.id)).at(-1)?.position ?? 0;
-  yield* sendMessage(to.id, { text, attachmentIds: [], forwards });
+  yield* sendMessage(to.id, { text: quoting(places, text, comment), attachmentIds: [] });
   const items = yield* settled(to.id, last);
   return yield* Effect.fromNullishOr(messagesIn(items)[0]);
 });
@@ -107,6 +115,31 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(seen.thrice.citations?.[1]?.at).toBe(seen.once.citations?.[0]?.at);
       expect(citedBelow(seen.thrice.text).body).toBe("");
       expect(seen.told).toContain('"way":[{"by":"the person, earlier"');
+    }),
+  );
+
+  it.effect("says of the first words of a message what is said of all of it, and keeps the label of what is gone", () =>
+    Effect.gen(function* () {
+      const named = yield* naming;
+      const [first, second, third] = yield* Effect.all([named("First"), named("Second"), named("Third")], {
+        concurrency: "unbounded",
+      });
+      yield* say(first.id, "Take the second database");
+      yield* forward(second, [yield* placeIn(first)], "Is it empty?");
+      const all = yield* forward(third, [yield* placeIn(second)], "Look", "Which one?");
+      const gone = yield* forward(third, [
+        yield* placeIn(second, {}).pipe(Effect.map((id) => id.replace(/\/\d+\//, "/99999/"))),
+      ]);
+      const seen = { all: citedBelow(all.text), gone };
+      expect(seen.all).toMatchObject({
+        body: "Look",
+        citations: [
+          { label: "Is it empty?", comment: "Which one?" },
+          { label: "Take the second database", comment: "" },
+        ],
+      });
+      expect(seen.gone).not.toHaveProperty("citations");
+      expect(citedBelow(seen.gone.text).citations).toMatchObject([{ label: "as the page has it" }]);
     }),
   );
 
@@ -318,15 +351,21 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const usual = yield* thread();
       const { get } = yield* Projects;
       const before = (yield* get(elsewhere.projectId)).zoneId;
+      const program = { id: TokenId.make("a token"), name: "Script" };
+      const byProgram = yield* Effect.flip(
+        sendMessage(elsewhere.id, { text: quoting([open]), attachmentIds: [] }, { through: program }),
+      );
       const there = yield* forward(elsewhere, [open]);
       yield* forward(usual, [open, hidden]);
       const on = yield* forward(elsewhere, [yield* placeIn(usual)]);
       const seen = {
+        byProgram,
         there,
         on,
         told: given(yield* say(elsewhere.id, "?")),
         zones: [before, (yield* get(elsewhere.projectId)).zoneId, (yield* get(usual.projectId)).zoneId],
       };
+      expect(seen.byProgram).toMatchObject({ reason: { _tag: "OutsideZone" } });
       expect(seen.there.citations).toMatchObject([{ words: "The tide is high" }]);
       expect(seen.zones).toEqual([seen.zones[0], seen.zones[0], (yield* (yield* Catalog).usualZone).id]);
       expect(seen.on.citations).toMatchObject([{ words: "The tide is high" }, { words: "" }]);
@@ -377,19 +416,17 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         place: { projectId: beside.projectId },
         model: ModelId.make("demo/echo"),
         effort: null,
-        message: { text: "", attachmentIds: [], forwards: [yield* placeIn(first)] },
+        message: { text: quoting([yield* placeIn(first)]), attachmentIds: [] },
       });
       const sent = yield* Effect.fromNullishOr(messagesIn(yield* settled(id, 0))[0]);
       yield* (yield* Projects).remove([first.projectId]);
       const text = `Is it empty?\n\n${sent.text}`;
       yield* editMessage(id, { position: sent.position, message: { text, attachmentIds: [] } });
       const edited = yield* lastIn(id).pipe(waitUntil("the edited message", (message) => message?.text === text));
-      const gone = yield* Effect.flip(sendMessage(id, { text: "", attachmentIds: [], forwards: ["no place"] }));
-      const seen = { sent, edited, title: (yield* (yield* Threads).get(id)).title, gone };
+      const seen = { sent, edited, title: (yield* (yield* Threads).get(id)).title };
       expect(seen.title).toContain("Take the second database");
       expect(seen.sent.citations).toMatchObject([{ words: "Take the second database", thread: "First" }]);
       expect(seen.edited?.citations).toEqual(seen.sent.citations);
-      expect(seen.gone).toMatchObject({ _tag: "NotFound" });
     }),
   );
 

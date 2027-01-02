@@ -1,7 +1,9 @@
 import { PHONE, sizePage } from "./page.ts";
-import { agent, oneHere, openApp, user } from "./app.ts";
+import { agent, allHere, oneHere, openApp, user } from "./app.ts";
 
-import type { ThreadId } from "@loft/domain/Thread";
+import { citedBelow } from "@loft/domain/Mention";
+import { fragmentId } from "@loft/domain/Reference";
+import { ThreadId } from "@loft/domain/Thread";
 import { flushSync } from "react-dom";
 import { expect, it } from "vite-plus/test";
 
@@ -32,11 +34,17 @@ const app = await openApp(["tides", "harbour", "pier"], (server) => {
   }));
 });
 
+const SEARCH = "Find a thread or a project";
+const choices = () => allHere("[role=dialog] [role=option]").map(({ textContent }) => textContent);
+/** Whether the person writes what they say of these words next. */
+const isSayingOf = (words: string) =>
+  oneHere(`main [aria-label="Comment on: ${words}"]`)?.contains(document.activeElement) === true;
+
 for (const [thread, words] of [
   ["tides", question],
   ["harbour", answer],
 ] as const) {
-  it(`replies to and forwards the whole message under “${words}”`, async () => {
+  it(`replies to the whole message under “${words}”, and quotes it in the thread that it is forwarded to`, async () => {
     app.say(thread, "idle", [user(question), agent(answer)]);
     await app.open(thread);
     await app.sees(answer);
@@ -49,13 +57,54 @@ for (const [thread, words] of [
     flushSync(() => reply?.click());
     await app.until("the comment on the whole message", () => oneHere(`[aria-label="Comment on: ${words}"]`) !== null);
     flushSync(() => forward?.click());
-    await app.until(
-      "the message to forward",
-      () => oneHere('[role=dialog] [aria-label="What is forwarded"]')?.textContent.includes(words) === true,
-    );
-    await app.press("Cancel");
+    await app.until("the search", () => document.activeElement?.getAttribute("aria-label") === SEARCH);
+    expect(choices().every((one) => !one.startsWith(thread))).toBe(true);
+    await app.fill(SEARCH, "pier");
+    await app.until("what was found", () => choices()[0]?.startsWith("pier") === true);
+    app.key("Enter");
+    await app.comesTo("pier");
+    await app.until("the quote, with room for a comment", () => isSayingOf(words));
+    expect(app.server.asked("threads.send")).toEqual([]);
   });
 }
+
+it("adds to what is written in the thread and quoted there, and sends all of it once the person does", async () => {
+  // Both quotes of the tests before are there, and what is written above them stays.
+  await app.write("What do you say?");
+  const quotes = () => allHere('main [aria-label="Citations"] > li').length;
+  expect(quotes()).toBe(2);
+  app.send();
+  await app.until("the message", () => app.server.asked("threads.send").length === 1);
+  const { threadId, message } = app.server.asked("threads.send")[0] ?? {};
+  const { body, citations } = citedBelow(message?.text ?? "");
+  expect([threadId, body]).toEqual(["pier", "What do you say?"]);
+  expect(citations.map(({ id, label }) => [id, label])).toEqual([
+    [fragmentId(reference(ThreadId.make("tides"), 1)), question],
+    [fragmentId(reference(ThreadId.make("harbour"), 2)), answer],
+  ]);
+});
+
+it("begins a thread in a project with what is forwarded", async () => {
+  await app.open("tides");
+  await app.press("Forward…");
+  await app.until("the projects", () => allHere('[role=group][aria-label="New thread in"] [role=option]').length > 0);
+  flushSync(() => allHere('[role=group][aria-label="New thread in"] [role=option]')[0]?.click());
+  await app.sees("What else?");
+  await app.until("the quote", () => isSayingOf(answer));
+});
+
+it("takes the choice back with Escape, and goes on from the button that was pressed", async () => {
+  await app.open("tides");
+  const button = await app.button("Forward…");
+  button.focus();
+  flushSync(() => {
+    button.click();
+  });
+  await app.until("the search", () => document.activeElement?.getAttribute("aria-label") === SEARCH);
+  app.key("Escape");
+  await app.until("no list", () => !app.asksSomething());
+  expect(document.activeElement).toBe(button);
+});
 
 it("focuses the message during a tap on Cite on a phone and keeps focus as the menu closes", async () => {
   sizePage(PHONE);

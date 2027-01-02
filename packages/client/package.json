@@ -314,6 +314,7 @@
     "./timeline/toolCalls": "./src/timeline/toolCalls.ts",
     "./timeline/toolLabels": "./src/timeline/toolLabels.ts",
     "./timeline/toolLooks": "./src/timeline/toolLooks.ts",
+    "./timeline/useZoneLeft": "./src/timeline/useZoneLeft.ts",
     "./unsaved/unsaved": "./src/unsaved/unsaved.ts",
     "./views/ownedViews": "./src/views/ownedViews.ts",
     "./views/provided": "./src/views/provided.tsx",
