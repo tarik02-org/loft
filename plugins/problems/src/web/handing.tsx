@@ -80,7 +80,7 @@ export function HandingButtons({ problem, isSmall = false }: HandingButtonsProps
           send(problem);
         }}
       >
-        <MessageSquareShareIcon />
+        <MessageSquareShareIcon {...(isSmall ? { className: "size-3" } : {})} />
         {!isSmall && SEND}
       </Button>
     </>

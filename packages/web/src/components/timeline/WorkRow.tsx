@@ -255,8 +255,12 @@ function OneWork({ work, isOpen = false, look }: WorkRowProps & { readonly look?
             <RowTimestamp at={work.at} className={cn("leading-6", preview !== undefined && "pointer-events-none!")} />
             {button}
             {look?.actions !== undefined && (
-              // A press on one is none on the row.
-              <span role="presentation" className="flex shrink-0 items-center" onClick={stop}>
+              // A press on one is none on the row, and a finger meets the one it aims at.
+              <span
+                role="presentation"
+                className="flex shrink-0 items-center pointer-coarse:gap-2 *:pointer-coarse:after:min-w-9"
+                onClick={stop}
+              >
                 {look.actions}
               </span>
             )}

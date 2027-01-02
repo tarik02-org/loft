@@ -5,6 +5,7 @@ import type { TabLabel } from "@loft/plugin/web/Tab";
 import { useCarriedRow } from "@loft/ui/dragging";
 import { MentionChip, OpenMentionContext } from "@loft/ui/MentionChip";
 import { OPENS } from "@loft/ui/opens";
+import { cn } from "@loft/ui/utils";
 import * as Excerpt from "@loft/utils/Excerpt";
 import { MessageSquareWarningIcon } from "lucide-react";
 import { useContext } from "react";
@@ -38,6 +39,8 @@ export function ReportedRow({ call, answer, children }: CallRowProps) {
   });
 }
 
+const UNFOLDED = "ps-6 pe-2 pt-1 text-sm";
+
 /** What the agent said of it, once that row is opened. */
 export function ReportedView({ call, answer, isError, fallback }: CallViewProps) {
   const { problem, isIt } = useReported(answer);
@@ -47,7 +50,9 @@ export function ReportedView({ call, answer, isError, fallback }: CallViewProps)
   }
   const said = { happened, instead: textIn(call, "instead") ?? null };
   return problem === undefined ? (
-    <Said parts={partsOf(said)} />
+    <div className={UNFOLDED}>
+      <Said parts={partsOf(said)} />
+    </div>
   ) : (
     <OfProblem problem={problem} said={said} isIt={isIt} />
   );
@@ -73,7 +78,7 @@ function OfProblem({ problem, said, isIt }: OfProblemProps) {
   const openMention = useContext(OpenMentionContext);
   const carried = useCarriedRow(carrying(mention));
   return (
-    <div className="grid justify-items-start gap-2">
+    <div className={cn(UNFOLDED, "grid justify-items-start gap-2")}>
       {/* An agent may have added to it later. */}
       <Said parts={partsOf(data?.reports.find(({ id }) => isIt(id)) ?? said)} />
       <span {...carried}>
