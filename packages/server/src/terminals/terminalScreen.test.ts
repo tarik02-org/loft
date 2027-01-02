@@ -6,7 +6,7 @@ import { makeScreens } from "./terminalScreen.ts";
 
 const pictureOf = (printed: string, size = { cols: 20, rows: 4 }) =>
   Effect.gen(function* () {
-    const screen = yield* (yield* makeScreens)(size);
+    const screen = yield* (yield* makeScreens())(size);
     screen.take(new TextEncoder().encode(printed));
     return { ...screen.picture(), ...screen.wants() };
   }).pipe(Effect.scoped);

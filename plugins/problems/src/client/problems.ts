@@ -17,11 +17,17 @@ import type { WorkWith } from "../ProblemRpcs.ts";
 import { TOPICS } from "../topics.ts";
 
 /** Asks the server's half. */
-export const makeProblems = Effect.map(clientOf(ProblemRpcs, SENT_AGAIN), (client) => ({ client }));
+export const makeProblems = Effect.fn("makeProblems")(function* () {
+  const client = yield* clientOf(ProblemRpcs, SENT_AGAIN);
+
+  return { client };
+});
 
 /** What the plugin knows here, for whatever draws it. */
-export class Client extends Context.Service<Client, Effect.Success<typeof makeProblems>>()("problems/Client") {}
-export const { within, useShared } = makePluginContext<Effect.Success<typeof makeProblems>>();
+export class Client extends Context.Service<Client, Effect.Success<ReturnType<typeof makeProblems>>>()(
+  "problems/Client",
+) {}
+export const { within, useShared } = makePluginContext<Effect.Success<ReturnType<typeof makeProblems>>>();
 const useClient = () => useShared().client;
 
 /** The server tells when these are to be read again. */

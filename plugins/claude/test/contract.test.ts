@@ -47,7 +47,7 @@ describe.skipIf(!hasProgram).each([
           yield* makeClaudeEngine({
             command: Effect.succeed(command),
             claudeCode: yield* makeClaudeCode(NO_REGISTRY),
-            plans: (yield* makePlans).plans,
+            plans: (yield* makePlans()).plans,
             mostPrograms: 4,
             wall: "http://127.0.0.1:9",
             app: "loft/of-the-test",

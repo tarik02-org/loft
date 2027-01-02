@@ -10,7 +10,7 @@ import type { ConnectionId } from "../../contract/Chat.ts";
 const asWorkspaces = rows(Schema.Struct({ projectId: Schema.NullOr(ProjectId), inboxId: Schema.NullOr(ThreadId) }));
 
 /** What Loft has made for a workspace: its project, and the thread for all that has none of its own. */
-export const makeWorkspaces = Effect.gen(function* () {
+export const makeWorkspaces = Effect.fn("makeWorkspaces")(function* () {
   const sql = yield* SqlClient.SqlClient;
   return {
     /** Nobody else makes any of it until the transaction ends. */

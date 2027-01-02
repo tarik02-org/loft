@@ -27,7 +27,7 @@ export const SearchScope = Schema.optionalKey(
 const gone = Tool.failed("The project or thread is no longer in reach. Try again.");
 const scopeOf = (one: Project) => [one.zoneId, one.id, one.parentId];
 
-export const makeFamilySearch = Effect.gen(function* () {
+export const makeFamilySearch = Effect.fn("makeFamilySearch")(function* () {
   const catalog = yield* Catalog;
   const access = yield* Access;
   const projects = yield* Projects;
@@ -68,7 +68,7 @@ export const makeFamilySearch = Effect.gen(function* () {
 });
 
 /** A link names one project or thread. A quotation in an answer has no call that could ask. */
-export const makeFamilyRead = Effect.gen(function* () {
+export const makeFamilyRead = Effect.fn("makeFamilyRead")(function* () {
   const access = yield* Access;
   const projects = yield* Projects;
   const threads = yield* Threads;

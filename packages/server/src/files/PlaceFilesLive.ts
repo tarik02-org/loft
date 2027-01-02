@@ -1,6 +1,6 @@
 import { NotFound } from "@loft/domain/error";
 import { FileUnreadable } from "@loft/domain/FilePlace";
-import type { FileAddress, FileEntry, FilePlace, NamedFile } from "@loft/domain/FilePlace";
+import type { FileAddress, FileEntry, FilePlace, NamedFile, EditedText } from "@loft/domain/FilePlace";
 import { EnvironmentId } from "@loft/domain/Environment";
 import type { Environment } from "@loft/domain/Environment";
 import type { ProjectId } from "@loft/domain/Project";
@@ -181,89 +181,99 @@ export const makePlaceFiles = Effect.fn("makePlaceFiles")(function* () {
     return others.length === 0 ? only : undefined;
   });
 
-  return PlaceFiles.of({
-    folder: Effect.fn("PlaceFiles.folder")(function* (id, place, path) {
-      const at = yield* locate(id, place, path);
-      const { entries, isCut } = yield* Effect.catchTag(
-        files.folder(at.environment, at.path, MOST_ENTRIES),
-        "FileFailed",
-        unreadable,
+  const folder = Effect.fn("PlaceFiles.folder")(function* (id: ProjectId, place: FilePlace, path: string) {
+    const at = yield* locate(id, place, path);
+    const { entries, isCut } = yield* Effect.catchTag(
+      files.folder(at.environment, at.path, MOST_ENTRIES),
+      "FileFailed",
+      unreadable,
+    );
+    if (place._tag === "Environment" || !at.isRepository) {
+      return { entries: entries.map((entry) => told(entry, false)), isCut };
+    }
+    const inside = (name: string) => (path === "" ? name : `${path}/${name}`);
+    const shown = path === "" ? entries.filter(({ name }) => name !== ".git") : entries;
+    const ignored = yield* repositories
+      .ignored(
+        place.repositoryId,
+        shown.map(({ name }) => inside(name)),
+      )
+      .pipe(
+        // The files are there, whatever git says of them.
+        Effect.catchTag("RepositoryProblem", () => Effect.succeed(new Set<string>())),
       );
-      if (place._tag === "Environment" || !at.isRepository) {
-        return { entries: entries.map((entry) => told(entry, false)), isCut };
-      }
-      const inside = (name: string) => (path === "" ? name : `${path}/${name}`);
-      const shown = path === "" ? entries.filter(({ name }) => name !== ".git") : entries;
-      const ignored = yield* repositories
-        .ignored(
-          place.repositoryId,
-          shown.map(({ name }) => inside(name)),
-        )
-        .pipe(
-          // The files are there, whatever git says of them.
-          Effect.catchTag("RepositoryProblem", () => Effect.succeed(new Set<string>())),
-        );
-      return { entries: shown.map((entry) => told(entry, ignored.has(inside(entry.name)))), isCut };
-    }),
-    stat: Effect.fn("PlaceFiles.stat")(function* (id, place, path) {
-      const at = yield* locate(id, place, path);
-      const found = yield* Effect.catchTag(files.entry(at.environment, at.path), "FileFailed", unreadable);
-      return found ?? null;
-    }),
-    open: Effect.fn("PlaceFiles.open")(function* (id, place, path) {
-      const at = yield* locate(id, place, path);
-      const file = yield* Effect.catchTag(fileThere(files, at.environment, at.path), "FileFailed", unreadable);
-      return file ?? (yield* new FileUnreadable({ detail: "This file doesn't exist" }));
-    }),
-    save: Effect.fn("PlaceFiles.save")(
-      function* (id, place, path, edited) {
-        const at = yield* locate(id, place, path);
-        const file = yield* fileThere(files, at.environment, at.path);
-        const now = file === undefined ? undefined : yield* Stream.mkUint8Array(ByteSource.content(file));
-        const bytes = yield* editedBytes(now, edited);
-        if (bytes !== undefined) {
-          yield* files.writeFile(at.environment, at.path, ByteSource.fromBytes(bytes));
-        }
-      },
-      Effect.catchTag("FileFailed", unreadable),
-    ),
-    named: Effect.fn("PlaceFiles.named")(function* (id, file) {
-      const { environmentIds } = yield* projects.get(id);
-      const attached = (yield* catalog.environments).filter(
-        (one) => environmentIds.includes(one.id) && (file.at === undefined || file.at === one.name),
-      );
-      const known = yield* folders.list(id);
-      const there = known.filter(({ environmentId }) => attached.some((one) => one.id === environmentId));
-      const answers = yield* Effect.forEach(
-        attached,
-        (environment) =>
-          namedIn(
-            environment,
-            there.filter(({ environmentId }) => environmentId === environment.id),
-            file,
-          ),
-        { concurrency: "unbounded" },
-      );
-      const found = answers.find((address) => address !== undefined);
-      if (found !== undefined) {
-        return found;
-      }
-      if (file.at === undefined || file.at === WORKSPACE) {
-        const path = PosixPath.resolve(file.from ?? SHARED_HOME, SHARED_HOME, file.name);
-        const kept = yield* Effect.option(shared.stat(id, path));
-        if (kept._tag === "Some" && kept.value.kind === "file") {
-          return { place: null, path };
-        }
-      }
-      return leadsOut(file.name) ? null : ((yield* calledSo(id, there, file.name.replace(/^\.\//, ""))) ?? null);
-    }),
-    addressOf: Effect.fn("PlaceFiles.addressOf")(function* (id, environment, path) {
-      const { home, personHome } = yield* connections.opened(environment);
-      const there = (yield* folders.list(id)).filter(({ environmentId }) => environmentId === environment.id);
-      return addressIn(environment, home, there, PosixPath.resolve(home, personHome, path));
-    }),
-    find: Effect.fn("PlaceFiles.find")(search),
+    return { entries: shown.map((entry) => told(entry, ignored.has(inside(entry.name)))), isCut };
   });
+
+  const stat = Effect.fn("PlaceFiles.stat")(function* (id: ProjectId, place: FilePlace, path: string) {
+    const at = yield* locate(id, place, path);
+    const found = yield* Effect.catchTag(files.entry(at.environment, at.path), "FileFailed", unreadable);
+    return found ?? null;
+  });
+
+  const open = Effect.fn("PlaceFiles.open")(function* (id: ProjectId, place: FilePlace, path: string) {
+    const at = yield* locate(id, place, path);
+    const file = yield* Effect.catchTag(fileThere(files, at.environment, at.path), "FileFailed", unreadable);
+    return file ?? (yield* new FileUnreadable({ detail: "This file doesn't exist" }));
+  });
+
+  const save = Effect.fn("PlaceFiles.save")(
+    function* (id: ProjectId, place: FilePlace, path: string, edited: EditedText) {
+      const at = yield* locate(id, place, path);
+      const file = yield* fileThere(files, at.environment, at.path);
+      const now = file === undefined ? undefined : yield* Stream.mkUint8Array(ByteSource.content(file));
+      const bytes = yield* editedBytes(now, edited);
+      if (bytes !== undefined) {
+        yield* files.writeFile(at.environment, at.path, ByteSource.fromBytes(bytes));
+      }
+    },
+    Effect.catchTag("FileFailed", unreadable),
+  );
+
+  const named = Effect.fn("PlaceFiles.named")(function* (id: ProjectId, file: NamedFile) {
+    const { environmentIds } = yield* projects.get(id);
+    const attached = (yield* catalog.environments).filter(
+      (one) => environmentIds.includes(one.id) && (file.at === undefined || file.at === one.name),
+    );
+    const known = yield* folders.list(id);
+    const there = known.filter(({ environmentId }) => attached.some((one) => one.id === environmentId));
+    const answers = yield* Effect.forEach(
+      attached,
+      (environment) =>
+        namedIn(
+          environment,
+          there.filter(({ environmentId }) => environmentId === environment.id),
+          file,
+        ),
+      { concurrency: "unbounded" },
+    );
+    const found = answers.find((address) => address !== undefined);
+    if (found !== undefined) {
+      return found;
+    }
+    if (file.at === undefined || file.at === WORKSPACE) {
+      const path = PosixPath.resolve(file.from ?? SHARED_HOME, SHARED_HOME, file.name);
+      const kept = yield* Effect.option(shared.stat(id, path));
+      if (kept._tag === "Some" && kept.value.kind === "file") {
+        return { place: null, path };
+      }
+    }
+    return leadsOut(file.name) ? null : ((yield* calledSo(id, there, file.name.replace(/^\.\//, ""))) ?? null);
+  });
+
+  const addressOf = Effect.fn("PlaceFiles.addressOf")(function* (
+    id: ProjectId,
+    environment: Environment,
+    path: string,
+  ) {
+    const { home, personHome } = yield* connections.opened(environment);
+    const there = (yield* folders.list(id)).filter(({ environmentId }) => environmentId === environment.id);
+    return addressIn(environment, home, there, PosixPath.resolve(home, personHome, path));
+  });
+
+  const find = Effect.fn("PlaceFiles.find")(search);
+
+  return PlaceFiles.of({ folder, stat, open, save, named, addressOf, find });
 });
 
 export const PlaceFilesLive = Layer.effect(PlaceFiles, makePlaceFiles());

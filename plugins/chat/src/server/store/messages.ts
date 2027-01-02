@@ -44,9 +44,9 @@ export const againKey = (key: string, at: string): string => `${key}/edited/${at
 export const KNOWN_DAYS = 30;
 
 /** What was heard: kept until a thread has it, and known again for a while. */
-export const makeMessages = Effect.gen(function* () {
+export const makeMessages = Effect.fn("makeMessages")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("messages", HeardMessage);
+  const fitting = (yield* makeFitting())("messages", HeardMessage);
 
   /** By the key that it was heard with first. */
   const isOne = (id: ConnectionId, key: string) =>

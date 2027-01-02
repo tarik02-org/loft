@@ -31,11 +31,11 @@ const READ_MENTION = Tool.describe({
 });
 
 /** With which a program outside finds and reads what was said. */
-export const makeReadingTools = Effect.gen(function* () {
+export const makeReadingTools = Effect.fn("makeReadingTools")(function* () {
   const outside = yield* Outside;
-  const finding = yield* makeFinding;
-  const lookingTools = yield* makeLookingTools;
-  const readerOf = yield* makeConversationReader;
+  const finding = yield* makeFinding();
+  const lookingTools = yield* makeLookingTools();
+  const readerOf = yield* makeConversationReader();
 
   return (who: Outsider): ReadonlyArray<Tool.Tool> => {
     const { found, named } = finding(who);

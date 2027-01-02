@@ -22,7 +22,7 @@ const isOurs = ({ kind }: Account) => kind === FORGE.kind;
 const isOpen = ({ opens }: Account) => opens.includes(CONFLUENCE);
 
 /** Which account opens a site, or a page of it. They are those of `coding`: one sign-in is for Jira too. */
-export const makeConfluenceAccounts = Effect.gen(function* () {
+export const makeConfluenceAccounts = Effect.fn("makeConfluenceAccounts")(function* () {
   const accounts = yield* Accounts;
 
   /** What agents of the thread have, the main one first. */

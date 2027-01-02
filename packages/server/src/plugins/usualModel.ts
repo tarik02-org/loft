@@ -13,8 +13,8 @@ import { makeSettingsAt } from "./settingsAt.ts";
  * What the app shows as chosen for a new thread: what settings say, for this option of a plugin first, or else what the
  * person had last.
  */
-export const makeUsualModel = Effect.gen(function* () {
-  const settingsAt = yield* makeSettingsAt;
+export const makeUsualModel = Effect.fn("makeUsualModel")(function* () {
+  const settingsAt = yield* makeSettingsAt();
   const profiles = yield* Profiles;
   const threadStore = yield* ThreadStore;
   return Effect.fnUntraced(function* (id: ProjectId | null, option?: string) {

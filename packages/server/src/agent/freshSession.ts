@@ -5,7 +5,7 @@ import { AgentSessions } from "./AgentSessions.ts";
 import type { AgentSession } from "./AgentSessions.ts";
 
 /** Does something with the session of a thread, for as long as anybody has to wait for that session. */
-export const makeWithFreshSession = Effect.gen(function* () {
+export const makeWithFreshSession = Effect.fn("makeWithFreshSession")(function* () {
   const sessions = yield* AgentSessions;
   /**
    * `use` answers whether the session cannot work as the thread is set now, and has done nothing then. It is opened again

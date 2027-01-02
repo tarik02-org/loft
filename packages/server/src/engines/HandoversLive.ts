@@ -32,7 +32,7 @@ import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Engines } from "./Engines.ts";
 import { Handovers } from "./Handovers.ts";
-import type { Handed, Need } from "./Handovers.ts";
+import type { Handed, Need, Showing } from "./Handovers.ts";
 import { firstRequest, fitRecordInBytes, recordOf, shrinkHandoverInBytes, utf8Bytes } from "./handoverRecord.ts";
 import { byRecord, byReturn, recordRoom } from "./handoverWays.ts";
 
@@ -196,215 +196,219 @@ export const makeHandovers = Effect.fn("makeHandovers")(function* () {
     return undefined;
   });
 
-  return Handovers.of({
-    register: (id, strategy) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          ways.set(id, strategy);
-        }),
-        () => Effect.sync(() => ways.delete(id)),
-      ),
-    ways: Effect.sync(() => [...ways].map(([id, { name }]) => ({ id, name }))),
-    preview: Effect.fn("Handovers.preview")(function* (thread, need) {
-      const models = yield* engines.models;
-      const { request, target, room, reading } = yield* requestOf(thread, need, models);
-      const whole = request.recordOf(request.items);
-      if (whole === undefined || (whole.isWhole && whole.text.length <= SHORT)) {
-        return null;
-      }
-      const compactPreview =
-        utf8Bytes(whole.text) > INLINE_RECORD_BYTES
-          ? fitRecordInBytes(request.items, reading, {
-              characters: recordRoom(room),
-              maxBytes: INLINE_RECORD_BYTES,
-            })
-          : undefined;
-      const said = yield* saidFor(thread);
-      const chosen = yield* choose(said, request);
-      const all = yield* Effect.forEach([...ways.keys()], (id) => able(id, request, said.optionsOf(id)));
-      const options = all.flatMap((one): ReadonlyArray<HandoverOption> => {
-        if (one === undefined) {
-          return [];
-        }
-        const takes =
-          one.id === RECORD && compactPreview !== undefined
-            ? {
-                ...one.takes,
-                reads: tokensIn(compactPreview.text),
-                details: { isWhole: false },
-              }
-            : one.takes;
-        const { reads, asks = [], details } = takes;
-        return [
-          {
-            id: one.id,
-            name: one.strategy.name,
-            tokens: asks.reduce((sum, { input, output }) => sum + input + output, reads),
-            cost: costOf(takes, target, models),
-            options: one.options,
-            ...(details === undefined ? {} : { details }),
-          },
-        ];
-      });
-      return {
-        engine: need.engine.name,
-        because: need.because,
-        from: need.from ?? null,
-        upTo: request.items.at(-1)?.position ?? 0,
-        options,
-        way: chosen?.id ?? RECORD,
-        said: said.said,
-        missing: said.wanted === AUTOMATIC || ways.has(said.wanted) ? null : said.wanted,
-      };
-    }),
-    make: Effect.fn("Handovers.make")(function* (thread, need, showing) {
-      const { request, room, reading, recordedByText } = yield* requestOf(thread, need, yield* engines.models);
-      const chosen = yield* choose(yield* saidFor(thread), request);
-      if (chosen === undefined) {
-        return undefined;
-      }
-      const { id, strategy, options, takes } = chosen;
-      const making = Effect.suspend(() => strategy.make(request, options)).pipe(
-        Effect.timeoutOption(PATIENCE),
-        Effect.flatMap(
-          Option.match({
-            onNone: () => Effect.fail(new ModelFailed({ model: null, detail: "it took too long", used: NOTHING_USED })),
-            onSome: Effect.succeed,
-          }),
-        ),
-        Effect.catchDefect((cause) =>
-          Effect.andThen(
-            Effect.logError("A way to hand over broke", { way: id, cause }),
-            Effect.fail(new ModelFailed({ model: null, detail: "it broke", used: NOTHING_USED })),
-          ),
-        ),
-      );
-      const { asks = [], details } = takes;
-      const shown =
-        asks.length === 0
-          ? making
-          : Effect.acquireUseRelease(
-              Effect.flatMap(Clock.currentTimeMillis, (since) =>
-                showing({
-                  engine: need.engine.name,
-                  how: strategy.name,
-                  way: id,
-                  since,
-                  ...(need.from === undefined ? {} : { from: need.from.name }),
-                  ...(details === undefined ? {} : { details }),
-                }),
-              ),
-              () => making,
-              () => showing(undefined),
-            );
-      const made = yield* shown.pipe(
-        Effect.map((beginning) => ({
-          beginning,
-          way: { id, name: strategy.name },
-          instead: undefined,
-          why: undefined,
-          used: beginning.used ?? NOTHING_USED,
-        })),
-        Effect.catchTag("ModelFailed", (error) =>
-          Effect.gen(function* () {
-            yield* Effect.logWarning("A conversation is handed over as a record instead", { way: id, error });
-            // It asks nobody, so it does not fail.
-            const beginning = yield* Effect.orDie(byRecord.make(request, {}));
-            return {
-              beginning,
-              way: { id: RECORD, name: byRecord.name },
-              instead: strategy.name,
-              why: error.detail,
-              used: error.used,
-            };
-          }),
-        ),
-      );
-      const upTo = request.items.at(-1)?.position ?? 0;
-      const compactRecord = Effect.fnUntraced(function* (text: string, fileName: string) {
-        const direct = recordedByText.get(text);
-        const embedded =
-          direct !== undefined
-            ? undefined
-            : [...recordedByText.entries()].find(([recordedText]) => text.includes(recordedText));
-        const source = direct ?? embedded?.[1];
-        const readingOfSource =
-          source === undefined
-            ? undefined
-            : {
-                readingOf: reading.readingOf,
-                paths: reading.paths,
-                boundary: reading.boundary,
-                first: source.withFirst ? reading.first : undefined,
-              };
-        const fullText =
-          direct === undefined || readingOfSource === undefined
-            ? text
-            : (recordOf(direct.items, readingOfSource, {
-                characters: Infinity,
-                ...(direct.about === undefined ? {} : { about: direct.about }),
-              })?.text ?? text);
-        const keptAt = yield* saveFullRecord(thread.projectId, fileName, fullText);
-        if (source === undefined || readingOfSource === undefined) {
-          return shrinkHandoverInBytes(text, INLINE_RECORD_BYTES, keptAt);
-        }
-        if (embedded !== undefined) {
-          const [recordedText] = embedded;
-          const wrapperBytes = utf8Bytes(text) - utf8Bytes(recordedText);
-          const nestedBudget = INLINE_RECORD_BYTES - wrapperBytes;
-          if (nestedBudget >= 1024) {
-            const nested = fitRecordInBytes(source.items, readingOfSource, {
-              characters: recordRoom(room),
-              maxBytes: nestedBudget,
-              keptAt,
-              ...(source.about === undefined ? {} : { about: source.about }),
-            });
-            if (nested !== undefined) {
-              const wrapped = text.replace(recordedText, () => nested.text);
-              if (utf8Bytes(wrapped) <= INLINE_RECORD_BYTES) {
-                return wrapped;
-              }
-            }
-          }
-          return shrinkHandoverInBytes(text, INLINE_RECORD_BYTES, keptAt);
-        }
-        return (
-          fitRecordInBytes(source.items, readingOfSource, {
+  const register = Effect.fn("Handovers.register")((id: string, strategy: HandoverStrategy<Conversation>) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        ways.set(id, strategy);
+      }),
+      () => Effect.sync(() => ways.delete(id)),
+    ),
+  );
+
+  const waysInHandovers = Effect.sync(() => [...ways].map(([id, { name }]) => ({ id, name })));
+
+  const preview = Effect.fn("Handovers.preview")(function* (thread: Handed, need: Need) {
+    const models = yield* engines.models;
+    const { request, target, room, reading } = yield* requestOf(thread, need, models);
+    const whole = request.recordOf(request.items);
+    if (whole === undefined || (whole.isWhole && whole.text.length <= SHORT)) {
+      return null;
+    }
+    const compactPreview =
+      utf8Bytes(whole.text) > INLINE_RECORD_BYTES
+        ? fitRecordInBytes(request.items, reading, {
             characters: recordRoom(room),
             maxBytes: INLINE_RECORD_BYTES,
+          })
+        : undefined;
+    const said = yield* saidFor(thread);
+    const chosen = yield* choose(said, request);
+    const all = yield* Effect.forEach([...ways.keys()], (id) => able(id, request, said.optionsOf(id)));
+    const options = all.flatMap((one): ReadonlyArray<HandoverOption> => {
+      if (one === undefined) {
+        return [];
+      }
+      const takes =
+        one.id === RECORD && compactPreview !== undefined
+          ? {
+              ...one.takes,
+              reads: tokensIn(compactPreview.text),
+              details: { isWhole: false },
+            }
+          : one.takes;
+      const { reads, asks = [], details } = takes;
+      return [
+        {
+          id: one.id,
+          name: one.strategy.name,
+          tokens: asks.reduce((sum, { input, output }) => sum + input + output, reads),
+          cost: costOf(takes, target, models),
+          options: one.options,
+          ...(details === undefined ? {} : { details }),
+        },
+      ];
+    });
+    return {
+      engine: need.engine.name,
+      because: need.because,
+      from: need.from ?? null,
+      upTo: request.items.at(-1)?.position ?? 0,
+      options,
+      way: chosen?.id ?? RECORD,
+      said: said.said,
+      missing: said.wanted === AUTOMATIC || ways.has(said.wanted) ? null : said.wanted,
+    };
+  });
+
+  const make = Effect.fn("Handovers.make")(function* (thread: Handed, need: Need, showing: Showing) {
+    const { request, room, reading, recordedByText } = yield* requestOf(thread, need, yield* engines.models);
+    const chosen = yield* choose(yield* saidFor(thread), request);
+    if (chosen === undefined) {
+      return undefined;
+    }
+    const { id, strategy, options, takes } = chosen;
+    const making = Effect.suspend(() => strategy.make(request, options)).pipe(
+      Effect.timeoutOption(PATIENCE),
+      Effect.flatMap(
+        Option.match({
+          onNone: () => Effect.fail(new ModelFailed({ model: null, detail: "it took too long", used: NOTHING_USED })),
+          onSome: Effect.succeed,
+        }),
+      ),
+      Effect.catchDefect((cause) =>
+        Effect.andThen(
+          Effect.logError("A way to hand over broke", { way: id, cause }),
+          Effect.fail(new ModelFailed({ model: null, detail: "it broke", used: NOTHING_USED })),
+        ),
+      ),
+    );
+    const { asks = [], details } = takes;
+    const shown =
+      asks.length === 0
+        ? making
+        : Effect.acquireUseRelease(
+            Effect.flatMap(Clock.currentTimeMillis, (since) =>
+              showing({
+                engine: need.engine.name,
+                how: strategy.name,
+                way: id,
+                since,
+                ...(need.from === undefined ? {} : { from: need.from.name }),
+                ...(details === undefined ? {} : { details }),
+              }),
+            ),
+            () => making,
+            () => showing(undefined),
+          );
+    const made = yield* shown.pipe(
+      Effect.map((beginning) => ({
+        beginning,
+        way: { id, name: strategy.name },
+        instead: undefined,
+        why: undefined,
+        used: beginning.used ?? NOTHING_USED,
+      })),
+      Effect.catchTag("ModelFailed", (error) =>
+        Effect.gen(function* () {
+          yield* Effect.logWarning("A conversation is handed over as a record instead", { way: id, error });
+          // It asks nobody, so it does not fail.
+          const beginning = yield* Effect.orDie(byRecord.make(request, {}));
+          return {
+            beginning,
+            way: { id: RECORD, name: byRecord.name },
+            instead: strategy.name,
+            why: error.detail,
+            used: error.used,
+          };
+        }),
+      ),
+    );
+    const upTo = request.items.at(-1)?.position ?? 0;
+    const compactRecord = Effect.fnUntraced(function* (text: string, fileName: string) {
+      const direct = recordedByText.get(text);
+      const embedded =
+        direct !== undefined
+          ? undefined
+          : [...recordedByText.entries()].find(([recordedText]) => text.includes(recordedText));
+      const source = direct ?? embedded?.[1];
+      const readingOfSource =
+        source === undefined
+          ? undefined
+          : {
+              readingOf: reading.readingOf,
+              paths: reading.paths,
+              boundary: reading.boundary,
+              first: source.withFirst ? reading.first : undefined,
+            };
+      const fullText =
+        direct === undefined || readingOfSource === undefined
+          ? text
+          : (recordOf(direct.items, readingOfSource, {
+              characters: Infinity,
+              ...(direct.about === undefined ? {} : { about: direct.about }),
+            })?.text ?? text);
+      const keptAt = yield* saveFullRecord(thread.projectId, fileName, fullText);
+      if (source === undefined || readingOfSource === undefined) {
+        return shrinkHandoverInBytes(text, INLINE_RECORD_BYTES, keptAt);
+      }
+      if (embedded !== undefined) {
+        const [recordedText] = embedded;
+        const wrapperBytes = utf8Bytes(text) - utf8Bytes(recordedText);
+        const nestedBudget = INLINE_RECORD_BYTES - wrapperBytes;
+        if (nestedBudget >= 1024) {
+          const nested = fitRecordInBytes(source.items, readingOfSource, {
+            characters: recordRoom(room),
+            maxBytes: nestedBudget,
             keptAt,
             ...(source.about === undefined ? {} : { about: source.about }),
-          })?.text ?? shrinkHandoverInBytes(text, INLINE_RECORD_BYTES, keptAt)
-        );
-      });
+          });
+          if (nested !== undefined) {
+            const wrapped = text.replace(recordedText, () => nested.text);
+            if (utf8Bytes(wrapped) <= INLINE_RECORD_BYTES) {
+              return wrapped;
+            }
+          }
+        }
+        return shrinkHandoverInBytes(text, INLINE_RECORD_BYTES, keptAt);
+      }
+      return (
+        fitRecordInBytes(source.items, readingOfSource, {
+          characters: recordRoom(room),
+          maxBytes: INLINE_RECORD_BYTES,
+          keptAt,
+          ...(source.about === undefined ? {} : { about: source.about }),
+        })?.text ?? shrinkHandoverInBytes(text, INLINE_RECORD_BYTES, keptAt)
+      );
+    });
 
-      const { beginning } = made;
-      if (beginning._tag === "Text" && utf8Bytes(beginning.text) > INLINE_RECORD_BYTES) {
-        const inlineText = yield* compactRecord(beginning.text, `${plainName(thread.id)}-${upTo}.md`);
-        return {
-          ...made,
-          beginning: {
-            ...beginning,
-            text: inlineText,
-            ...(made.way.id === RECORD ? { details: { isWhole: false } } : {}),
-          },
-          upTo,
-        };
-      }
-      if (
-        beginning._tag === "Return" &&
-        beginning.missed !== undefined &&
-        utf8Bytes(beginning.missed) > INLINE_RECORD_BYTES
-      ) {
-        const inlineMissed = yield* compactRecord(
-          beginning.missed,
-          `${plainName(thread.id)}-${plainName(beginning.sessionId)}-${upTo}-missed.md`,
-        );
-        return { ...made, beginning: { ...beginning, missed: inlineMissed }, upTo };
-      }
-      return { ...made, upTo };
-    }),
+    const { beginning } = made;
+    if (beginning._tag === "Text" && utf8Bytes(beginning.text) > INLINE_RECORD_BYTES) {
+      const inlineText = yield* compactRecord(beginning.text, `${plainName(thread.id)}-${upTo}.md`);
+      return {
+        ...made,
+        beginning: {
+          ...beginning,
+          text: inlineText,
+          ...(made.way.id === RECORD ? { details: { isWhole: false } } : {}),
+        },
+        upTo,
+      };
+    }
+    if (
+      beginning._tag === "Return" &&
+      beginning.missed !== undefined &&
+      utf8Bytes(beginning.missed) > INLINE_RECORD_BYTES
+    ) {
+      const inlineMissed = yield* compactRecord(
+        beginning.missed,
+        `${plainName(thread.id)}-${plainName(beginning.sessionId)}-${upTo}-missed.md`,
+      );
+      return { ...made, beginning: { ...beginning, missed: inlineMissed }, upTo };
+    }
+    return { ...made, upTo };
   });
+
+  return Handovers.of({ register, ways: waysInHandovers, preview, make });
 });
 
 export const HandoversLive = Layer.effect(Handovers, makeHandovers()).pipe(

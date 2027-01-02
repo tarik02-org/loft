@@ -12,7 +12,7 @@ const SIZE = 32;
 
 export const makeElectronTray = Effect.fn("makeElectronTray")(function* () {
   const path = yield* Path.Path;
-  const run = yield* makeRunning;
+  const run = yield* makeRunning();
   let tray: Tray | undefined;
   const hide = Effect.sync(() => {
     tray?.destroy();
@@ -37,23 +37,23 @@ export const makeElectronTray = Effect.fn("makeElectronTray")(function* () {
       },
     ]);
 
-  return ElectronTray.of({
-    show: ({ onOpen, onQuit }) =>
-      Effect.sync(() => {
-        if (tray !== undefined) {
-          return;
-        }
-        const image = nativeImage.createFromPath(path.join(import.meta.dirname, "icon-512.png"));
-        tray = new Tray(image.resize({ width: SIZE, height: SIZE }));
-        tray.setToolTip("Loft");
-        // Some of Linux has only the menu.
-        tray.on("click", () => {
-          run(onOpen);
-        });
-        tray.setContextMenu(menuOf({ onOpen, onQuit }));
-      }),
-    hide,
+  const show = Effect.fnUntraced(function* ({ onOpen, onQuit }: TrayOptions) {
+    return yield* Effect.sync(() => {
+      if (tray !== undefined) {
+        return;
+      }
+      const image = nativeImage.createFromPath(path.join(import.meta.dirname, "icon-512.png"));
+      tray = new Tray(image.resize({ width: SIZE, height: SIZE }));
+      tray.setToolTip("Loft");
+      // Some of Linux has only the menu.
+      tray.on("click", () => {
+        run(onOpen);
+      });
+      tray.setContextMenu(menuOf({ onOpen, onQuit }));
+    });
   });
+
+  return ElectronTray.of({ show, hide });
 });
 
 export const ElectronTrayLive = Layer.effect(ElectronTray, makeElectronTray());

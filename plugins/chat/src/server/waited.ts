@@ -16,8 +16,8 @@ const MOST_MESSAGES = 200;
 const at = ({ timestamp }: ChatMessage) => DateTime.toEpochMillis(timestamp);
 
 /** What of a channel is told together, and what of it waits for that. */
-export const makeWaited = Effect.gen(function* () {
-  const { openTieAt, openedAt } = yield* makeOpenTies;
+export const makeWaited = Effect.fn("makeWaited")(function* () {
+  const { openTieAt, openedAt } = yield* makeOpenTies();
 
   /** Whether what is said in a place goes to a thread by itself, and not with all else of its channel. */
   const isApart = Effect.fnUntraced(function* ({ id }: Pick<ChatConnection, "id">, place: string) {

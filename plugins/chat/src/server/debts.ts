@@ -31,7 +31,7 @@ export const makeDebts = Effect.fn("makeDebts")(function* ({ threadId, noting, s
   const store = yield* ChatStore;
   const threads = yield* Threads;
   const work = yield* Work;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const ties = ask(store.ties.ofThread(threadId));
 
   const fallSilent = ({ reached }: Tie) =>

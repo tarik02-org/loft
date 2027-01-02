@@ -1,4 +1,5 @@
 import type { Environment } from "@loft/domain/Environment";
+import type { ProjectId } from "@loft/domain/Project";
 import * as ByteSource from "@loft/utils/ByteSource";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
@@ -41,29 +42,29 @@ export const CommandFilesLive = Layer.effect(
       return all.filter((one) => one !== undefined);
     });
 
-    return CommandFiles.of({
-      of: Effect.fn("CommandFiles.of")(function* (projectId) {
-        const found = yield* Effect.forEach(
-          yield* folders.list(projectId),
-          Effect.fnUntraced(function* ({ environmentId, path }) {
-            const environment = yield* Effect.orDie(catalog.environment(environmentId));
-            return yield* Effect.forEach(
-              KINDS,
-              (kind) =>
-                within(environment, path, kind).pipe(
-                  Effect.timeout(PATIENCE),
-                  // Most folders have none, and one that sleeps is left alone.
-                  Effect.orElseSucceed(() => []),
-                ),
-              { concurrency: "unbounded" },
-            );
-          }),
-          { concurrency: 4 },
-        );
-        const all = found.flat(2);
-        // Of two that are called the same the first one counts, as in a list of what is typed there can be only one.
-        return all.filter(({ word }, at) => all.findIndex((one) => one.word === word) === at);
-      }),
+    const of = Effect.fn("CommandFiles.of")(function* (projectId: ProjectId) {
+      const found = yield* Effect.forEach(
+        yield* folders.list(projectId),
+        Effect.fnUntraced(function* ({ environmentId, path }) {
+          const environment = yield* Effect.orDie(catalog.environment(environmentId));
+          return yield* Effect.forEach(
+            KINDS,
+            (kind) =>
+              within(environment, path, kind).pipe(
+                Effect.timeout(PATIENCE),
+                // Most folders have none, and one that sleeps is left alone.
+                Effect.orElseSucceed(() => []),
+              ),
+            { concurrency: "unbounded" },
+          );
+        }),
+        { concurrency: 4 },
+      );
+      const all = found.flat(2);
+      // Of two that are called the same the first one counts, as in a list of what is typed there can be only one.
+      return all.filter(({ word }, at) => all.findIndex((one) => one.word === word) === at);
     });
+
+    return CommandFiles.of({ of });
   }),
 );

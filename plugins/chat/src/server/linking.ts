@@ -32,7 +32,7 @@ const codeIn = (text: string): string | undefined => {
 export const makeLinking = Effect.fn("makeLinking")(function* () {
   const store = yield* ChatStore;
   const random = yield* SecureRandom.SecureRandom;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   return {
     begin: Effect.fn("Chat.link")(function* (id: ConnectionId) {

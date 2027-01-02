@@ -78,7 +78,7 @@ it.effect(
       here.says.settings = { providers: { pier: true } };
       yield* here.engines.register(engineNamed("rowing", ["anthropic-messages"]));
       const profile = yield* here.profiles.create(profileOf({ name: "Careful", model, engine: ROWING }));
-      const { checkModel, usableChoice } = yield* Effect.provideContext(makeModelChoice, here.context);
+      const { checkModel, usableChoice } = yield* Effect.provideContext(makeModelChoice(), here.context);
       const settings = yield* here.settings;
       const of = { model, engine: ROWING };
       yield* checkModel(settings, of);

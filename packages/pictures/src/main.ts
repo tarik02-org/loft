@@ -18,7 +18,7 @@ Effect.gen(function* () {
   yield* fs.makeDirectory(out, { recursive: true });
   yield* fs.makeDirectory(folder, { recursive: true });
 
-  const browser = yield* makeBrowser;
+  const browser = yield* makeBrowser();
   const told = yield* tellStory(yield* draw(browser, new URL("stage/made/shuttles.html", import.meta.url).href));
   yield* Effect.forEach(SHOTS, (shot) => takeShot({ browser, folder, told }, shot), { discard: true });
 

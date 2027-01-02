@@ -27,7 +27,7 @@ const unavailable = ({ message }: EnvironmentUnavailable) =>
   new Rejected({ reason: { _tag: "Unavailable" }, detail: message });
 
 /** Makes a server of an environment that Loft reaches: what a person would do there, once a person has asked for it. */
-export const makeOnEnvironments = Effect.gen(function* () {
+export const makeOnEnvironments = Effect.fn("makeOnEnvironments")(function* () {
   const environments = yield* Environments;
   const servers = yield* Servers;
 

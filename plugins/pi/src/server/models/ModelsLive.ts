@@ -40,30 +40,32 @@ export const ModelsLive = Layer.effect(
     const onHeaders = yield* OnHeaders;
     const isDemo = yield* Config.Boolean("LOFT_DEMO").pipe(Config.withDefault(false));
     const pace = yield* Config.Number("LOFT_DEMO_PACE").pipe(Config.withDefault(60));
-    return Models.of({
-      own: isDemo ? [demoModel] : [],
-      get: Effect.fn("Models.get")(function* ({ chosen, window, options, onAnswered }) {
-        if (isDemo && chosen.id === DEMO) {
-          return demoProvider(window, pace);
+
+    const own = isDemo ? [demoModel] : [];
+
+    const get: Models["Service"]["get"] = Effect.fn("Models.get")(function* ({ chosen, window, options, onAnswered }) {
+      if (isDemo && chosen.id === DEMO) {
+        return demoProvider(window, pace);
+      }
+      const found = findModel(yield* list, chosen.id);
+      if (found === undefined) {
+        return undefined;
+      }
+      const { provider } = found;
+      const { protocol } = found.model;
+      if (!isAgentProtocol(protocol)) {
+        return undefined;
+      }
+      const model = piModel(provider.name, { ...found.model, protocol }, chosen, window);
+      const heard: OnAnswered = (response) => {
+        onAnswered(response);
+        if (response !== undefined) {
+          onHeaders({ provider: provider.name, model: found.model.id, headers: response.headers });
         }
-        const found = findModel(yield* list, chosen.id);
-        if (found === undefined) {
-          return undefined;
-        }
-        const { provider } = found;
-        const { protocol } = found.model;
-        if (!isAgentProtocol(protocol)) {
-          return undefined;
-        }
-        const model = piModel(provider.name, { ...found.model, protocol }, chosen, window);
-        const heard: OnAnswered = (response) => {
-          onAnswered(response);
-          if (response !== undefined) {
-            onHeaders({ provider: provider.name, model: found.model.id, headers: response.headers });
-          }
-        };
-        return { provider: piProvider(provider, model, chosen, options, heard), model };
-      }),
+      };
+      return { provider: piProvider(provider, model, chosen, options, heard), model };
     });
+
+    return Models.of({ own, get });
   }),
 );

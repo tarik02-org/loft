@@ -23,7 +23,7 @@ export const makeFinishTool = Effect.fn("makeFinishTool")(function* (
   const handing = yield* makeHandingOn(thread);
   const machines = yield* Machines;
   const going = yield* GoingCalls;
-  const holdsOf = yield* makeHolds;
+  const holdsOf = yield* makeHolds();
   return Tool.own({
     name: FINISH_TOOL,
     description:

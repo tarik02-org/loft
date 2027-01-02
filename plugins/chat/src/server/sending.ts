@@ -74,7 +74,7 @@ export const makeSending = Effect.fn("makeSending")(function* ({ placesFor, ...o
   const project = yield* ProjectFiles;
   const threads = yield* Threads;
   const callingIn = yield* makeCalling();
-  const turnOf = yield* makeTurnNow;
+  const turnOf = yield* makeTurnNow();
 
   const placeFor = Effect.fnUntraced(function* (threadId: ThreadId, to: string) {
     const turn = yield* Effect.catchTag(turnOf(threadId), "NotFound", () => Tool.failed("The thread is gone."));

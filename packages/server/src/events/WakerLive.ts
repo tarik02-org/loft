@@ -2,6 +2,7 @@ import { passingOver } from "@loft/database/statements";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import { wakeLimitsIn } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
+import type { ThreadId } from "@loft/domain/Thread";
 import { hindranceOf } from "@loft/domain/whoRuns";
 import * as Arr from "effect/Array";
 import * as Clock from "effect/Clock";
@@ -79,7 +80,7 @@ export const makeWaker = Effect.fn("makeWaker")(function* (quiet: Duration.Input
   const store = yield* HappeningStore;
   const threadStore = yield* ThreadStore;
   const inbox = yield* ThreadInbox;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const threads = yield* Threads;
   const projects = yield* Projects;
   const engines = yield* Engines;
@@ -249,14 +250,14 @@ export const makeWaker = Effect.fn("makeWaker")(function* (quiet: Duration.Input
     afterBroken: quiet,
   }).pipe(Effect.forkScoped);
 
-  return Waker.of({
-    wakeNow: Effect.fn("Waker.wakeNow")(function* (id) {
-      const told = yield* tell(id, true).pipe(atomically, orDieAway, Effect.catchTag("Rejected", Effect.die));
-      if (told._tag === "Told") {
-        yield* wake(id);
-      }
-    }),
+  const wakeNow = Effect.fn("Waker.wakeNow")(function* (id: ThreadId) {
+    const told = yield* tell(id, true).pipe(atomically, orDieAway, Effect.catchTag("Rejected", Effect.die));
+    if (told._tag === "Told") {
+      yield* wake(id);
+    }
   });
+
+  return Waker.of({ wakeNow });
 });
 
 export const WakerLive = (quiet?: Duration.Input) =>

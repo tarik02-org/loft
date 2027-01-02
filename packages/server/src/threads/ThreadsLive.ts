@@ -28,38 +28,85 @@ import { makeUpdate } from "./updating.ts";
 export const makeThreads = Effect.fn("makeThreads")(function* () {
   const store = yield* ThreadStore;
   const marks = yield* MarkStore;
-  const { get, meta } = yield* makeOneThread;
-  const sentMark = yield* makeSentMark;
-  const { queueIfFull: _within, ...queueing } = yield* makeQueueing;
+  const { get, meta } = yield* makeOneThread();
+  const sentMark = yield* makeSentMark();
+  const { placesOf, queued, beginQueued, dropQueued } = yield* makeQueueing();
   /** As an agent is told of its places and is given its tools. What it then does is decided by `MarkStore.of`. */
   const turnOnce = oncePerMoment((id: ThreadId) => Effect.map(ask(marks.next(id)), (mark) => ({ mark })));
+
+  const workFrom: Threads["Service"]["workFrom"] = Effect.fn("Threads.workFrom")(function* (id) {
+    let last = yield* meta(id);
+    const all = [last];
+    for (let next = last.parent ?? last.startedBy; next !== null; next = last.parent ?? last.startedBy) {
+      last = yield* meta(next.threadId);
+      all.push(last);
+    }
+    return all;
+  });
+
+  const markOfTurn: Threads["Service"]["markOfTurn"] = Effect.fn("Threads.markOfTurn")((id) =>
+    Effect.map(turnOnce(id), ({ mark }) => mark),
+  );
+
+  const markSent: Threads["Service"]["markSent"] = Effect.fn("Threads.markSent")((sender, to) => sentMark(sender, to));
+
+  const setup: Threads["Service"]["setup"] = Effect.fn("Threads.setup")(function* (id) {
+    return (yield* ask(store.setup(id)))?.setup ?? null;
+  });
+
+  const { retitle, update } = yield* makeUpdate();
+  const { fallBack, goBack, resumeFailover, decideFailover, finishFailover, cancelFailover, resetHealth } =
+    yield* makeFallingBack();
+  const { start, createChild } = yield* makeBeginning();
+  const { fork, edit, choose, goOnFromWhole, versions } = yield* makeBranching();
+  const { setState, waiting, takeOut, lift, change, goOn, rest } = yield* makeResting();
+  const { enqueue, tell, report, answerFor } = yield* makeTelling();
+  const { handOut, untoldOf, tellLater, outcomeLater } = yield* makeHandingOut();
+  const begunWork = yield* makeBegunWork();
 
   return Threads.of({
     get,
     meta,
-    workFrom: Effect.fn("Threads.workFrom")(function* (id) {
-      let last = yield* meta(id);
-      const all = [last];
-      for (let next = last.parent ?? last.startedBy; next !== null; next = last.parent ?? last.startedBy) {
-        last = yield* meta(next.threadId);
-        all.push(last);
-      }
-      return all;
-    }),
-    ...(yield* makeUpdate),
-    ...(yield* makeFallingBack),
-    ...(yield* makeBeginning),
-    ...(yield* makeBranching),
-    ...(yield* makeResting),
-    ...queueing,
-    ...(yield* makeTelling),
-    ...(yield* makeHandingOut),
-    begunWork: yield* makeBegunWork,
-    markOfTurn: (id) => Effect.map(turnOnce(id), ({ mark }) => mark),
-    markSent: (sender, to) => sentMark(sender, to),
-    setup: Effect.fn("Threads.setup")(function* (id) {
-      return (yield* ask(store.setup(id)))?.setup ?? null;
-    }),
+    workFrom,
+    retitle,
+    update,
+    fallBack,
+    goBack,
+    resumeFailover,
+    decideFailover,
+    finishFailover,
+    cancelFailover,
+    resetHealth,
+    start,
+    createChild,
+    fork,
+    edit,
+    choose,
+    goOnFromWhole,
+    versions,
+    setState,
+    waiting,
+    takeOut,
+    lift,
+    change,
+    goOn,
+    rest,
+    placesOf,
+    queued,
+    beginQueued,
+    dropQueued,
+    enqueue,
+    tell,
+    report,
+    answerFor,
+    handOut,
+    untoldOf,
+    tellLater,
+    outcomeLater,
+    begunWork,
+    markOfTurn,
+    markSent,
+    setup,
   });
 });
 

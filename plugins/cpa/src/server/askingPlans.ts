@@ -71,7 +71,7 @@ interface Trouble {
 }
 
 /** Asks the makers of plans for limits, each with the sign-in of one account, which only CLIProxyAPI has. */
-export const makeAskingPlans = Effect.gen(function* () {
+export const makeAskingPlans = Effect.fn("makeAskingPlans")(function* () {
   const http = yield* HttpClient.HttpClient;
   const troubles = new Map<string, Trouble>();
 

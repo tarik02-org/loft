@@ -19,13 +19,13 @@ import { makeWorkplace } from "./workplace.ts";
 const PATIENCE = Duration.seconds(3);
 
 /** How a thread stands, in a few lines above what was said in it. */
-export const makeThreadStanding = Effect.gen(function* () {
+export const makeThreadStanding = Effect.fn("makeThreadStanding")(function* () {
   const { about } = (yield* PluginRegistry).restHooks;
   const history = yield* History;
   const requests = yield* Requests;
   const waiting = yield* Waiting;
   const putAway = yield* PutAway;
-  const workplace = yield* makeWorkplace;
+  const workplace = yield* makeWorkplace();
 
   const ofPlugins = (thread: Thread.Thread) =>
     Effect.forEach(

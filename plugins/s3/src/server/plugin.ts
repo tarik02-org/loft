@@ -18,7 +18,7 @@ export const s3Plugin = ServerPlugin.make({
   ...ABOUT,
   tables: { migrations, topics },
   layer: Layer.mergeAll(
-    StorageKinds.addMade(makeBuckets),
+    StorageKinds.addMade(makeBuckets()),
     equipment,
     tools,
     Layer.provide(answers(S3Rpcs), handlers),

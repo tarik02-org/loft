@@ -14,7 +14,7 @@ import { Ceilings } from "../threads/Ceilings.ts";
 
 const changed = Tool.failed("The threads or their permissions have changed. Check them before trying again.");
 
-export const makeSendingWork = Effect.gen(function* () {
+export const makeSendingWork = Effect.fn("makeSendingWork")(function* () {
   const access = yield* Access;
   const ceilings = yield* Ceilings;
   const projects = yield* Projects;

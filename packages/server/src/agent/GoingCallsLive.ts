@@ -30,18 +30,24 @@ const makeCalls = () => {
 
 const makeGoingCalls = () => {
   const [going, running] = [makeCalls(), makeCalls()];
-  return GoingCalls.of({
-    of: going.of,
-    find: going.find,
-    hasSome: going.has,
-    // It has done already what it does without an answer.
-    isAwaited: (id) => going.of(id).some((call) => !isAside(call) && awaitsOutcome(call)),
-    add: going.add,
-    remove: going.remove,
-    awaited: (id) => running.of(id).filter((call) => !isLeft(call)),
-    runs: running.add,
-    over: running.remove,
-  });
+
+  const of = going.of;
+  const find = going.find;
+  const hasSome = going.has;
+  // It has done already what it does without an answer.
+  const isAwaited = (id: ThreadId) => going.of(id).some((call) => !isAside(call) && awaitsOutcome(call));
+
+  const add = going.add;
+
+  const remove = going.remove;
+
+  const awaited = (id: ThreadId) => running.of(id).filter((call) => !isLeft(call));
+
+  const runs = running.add;
+
+  const over = running.remove;
+
+  return GoingCalls.of({ of, find, hasSome, isAwaited, add, remove, awaited, runs, over });
 };
 
 export const GoingCallsLive = Layer.sync(GoingCalls, makeGoingCalls);

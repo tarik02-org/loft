@@ -20,7 +20,7 @@ interface At {
 }
 
 /** Knows what listens in environments, as it was a moment ago. Of one that does not answer nothing is known. */
-export const makeListeners = Effect.gen(function* () {
+export const makeListeners = Effect.fn("makeListeners")(function* () {
   const environments = yield* Environments;
   const looks = yield* Cache.make({
     capacity: 200,

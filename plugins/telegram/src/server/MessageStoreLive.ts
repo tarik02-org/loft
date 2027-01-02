@@ -157,5 +157,9 @@ const messagesOf = (sql: SqlClient.SqlClient, { id: bot, keptDays }: Pick<Stored
 
 export const MessageStoreLive = Layer.effect(
   MessageStore,
-  Effect.map(SqlClient.SqlClient, (sql) => MessageStore.of({ of: (bot) => messagesOf(sql, bot) })),
+  Effect.map(SqlClient.SqlClient, (sql) => {
+    const of = (bot: Pick<StoredBot, "id" | "keptDays">) => messagesOf(sql, bot);
+
+    return MessageStore.of({ of });
+  }),
 );

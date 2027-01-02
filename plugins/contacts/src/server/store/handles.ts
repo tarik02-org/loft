@@ -20,10 +20,10 @@ export type HandleRow = typeof HandleRow.Type;
 const asHandles = rows(HandleRow);
 
 /** As whom each is known in services, and in which zones. */
-export const makeHandleRows = Effect.gen(function* () {
+export const makeHandleRows = Effect.fn("makeHandleRows")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { zones } = yield* Threads;
-  const fitting = (yield* makeFitting)("handles", HandleRow);
+  const fitting = (yield* makeFitting())("handles", HandleRow);
   const handlesWhere = (condition: Statement.Fragment) =>
     sql`
       WITH chosen AS (SELECT * FROM plugin_contacts.handles h WHERE ${condition}),
