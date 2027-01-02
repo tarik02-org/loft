@@ -22,13 +22,16 @@ pub const KEEPS_FREE: Option<u64> = None;
 const EXT4: u64 = 0xef53;
 const XFS: u64 = 0x5846_5342;
 const BTRFS: u64 = 0x9123_683e;
+const ZFS: u64 = 0x2fc1_2fc1;
 
-/// ZFS does unless somebody has turned that off, which only its own tools tell.
-pub fn compresses(folder: &Path) -> bool {
+/// Nothing of a drive that is not known here.
+pub fn compresses(folder: &Path) -> Option<bool> {
     match statfs(folder).map(|drive| u64::try_from(drive.f_type)) {
-        Ok(Ok(EXT4 | XFS)) => false,
-        Ok(Ok(BTRFS)) => btrfs_compresses(folder).unwrap_or(true),
-        _ => true,
+        Ok(Ok(EXT4 | XFS)) => Some(false),
+        Ok(Ok(BTRFS)) => btrfs_compresses(folder),
+        // Unless somebody has turned that off, which only its own tools tell.
+        Ok(Ok(ZFS)) => Some(true),
+        _ => None,
     }
 }
 
@@ -106,8 +109,8 @@ mod tests {
     }
 
     #[test]
-    fn takes_a_drive_that_it_does_not_know_for_one_that_compresses() {
-        assert!(compresses(Path::new("/proc")));
-        assert!(compresses(Path::new("/none/such")));
+    fn says_nothing_of_a_drive_that_it_does_not_know() {
+        assert_eq!(compresses(Path::new("/proc")), None);
+        assert_eq!(compresses(Path::new("/none/such")), None);
     }
 }

@@ -77,8 +77,8 @@ pub trait Library: Send + Sync + 'static {
     fn grows_disk_live(&self) -> bool {
         system::GROWS_LIVE
     }
-    /// Whether the drive of a folder makes files smaller by itself. Where nobody can tell, it counts as one that does.
-    fn compresses(&self, folder: &Path) -> bool {
+    /// Whether the drive of a folder makes files smaller by itself. Nothing where nobody can tell.
+    fn compresses(&self, folder: &Path) -> Option<bool> {
         system::compresses(folder)
     }
     /// What is wrong with machines though they run, as a person is to read it.

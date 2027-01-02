@@ -17,12 +17,10 @@ pub const ENVIRONMENT: &[(&str, &str)] = &[];
 pub const KEEPS_FREE: Option<u64> = Some(KEEPS_FREE_FOR_A_PERSON);
 
 /// What Apple's own systems compress, they do only for who asks for it.
-pub fn compresses(folder: &Path) -> bool {
-    let Ok(drive) = rustix::fs::statfs(folder) else {
-        return true;
-    };
+pub fn compresses(folder: &Path) -> Option<bool> {
+    let drive = rustix::fs::statfs(folder).ok()?;
     let name = drive.f_fstypename.map(i8::cast_unsigned);
-    !(name.starts_with(b"apfs\0") || name.starts_with(b"hfs\0"))
+    (name.starts_with(b"apfs\0") || name.starts_with(b"hfs\0")).then_some(false)
 }
 
 /// Why no machine can run here.
@@ -83,7 +81,7 @@ mod tests {
 
     #[test]
     fn knows_a_drive_that_does_not_compress() {
-        assert!(!compresses(&std::env::temp_dir()));
-        assert!(compresses(Path::new("/dev")));
+        assert_eq!(compresses(&std::env::temp_dir()), Some(false));
+        assert_eq!(compresses(Path::new("/dev")), None);
     }
 }

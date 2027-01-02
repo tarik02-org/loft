@@ -211,11 +211,11 @@ fn file_system(folder: &Path) -> windows::core::Result<String> {
 }
 
 /// NTFS does in folders that are marked so, which new files in them get.
-pub fn compresses(folder: &Path) -> bool {
-    let is_marked = folder
-        .metadata()
-        .map_or(true, |about| about.file_attributes() & FILE_ATTRIBUTE_COMPRESSED.0 != 0);
-    is_marked || !file_system(folder).is_ok_and(|name| name == "NTFS")
+pub fn compresses(folder: &Path) -> Option<bool> {
+    if file_system(folder).ok()? != "NTFS" {
+        return None;
+    }
+    Some(folder.metadata().ok()?.file_attributes() & FILE_ATTRIBUTE_COMPRESSED.0 != 0)
 }
 
 type Does = Box<dyn Fn(bool) + Send + Sync>;
@@ -296,9 +296,9 @@ mod tests {
     #[test]
     fn knows_whether_a_folder_is_compressed() {
         let folder = tempfile::tempdir().unwrap();
-        assert!(!compresses(folder.path()));
+        assert_eq!(compresses(folder.path()), Some(false));
         done(tool("compact.exe").arg("/c").arg(folder.path())).unwrap();
-        assert!(compresses(folder.path()));
-        assert!(compresses(Path::new("Z:\\none\\such")));
+        assert_eq!(compresses(folder.path()), Some(true));
+        assert_eq!(compresses(Path::new("Z:\\none\\such")), None);
     }
 }
