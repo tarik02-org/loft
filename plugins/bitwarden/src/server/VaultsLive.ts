@@ -278,6 +278,7 @@ export const makeVaults = Effect.fn("makeVaults")(function* () {
     );
   });
 
+  // Bitwarden's program puts the one before into the history of the entry itself.
   const setPassword: Vaults["Service"]["setPassword"] = Effect.fn("Vaults.setPassword")((id, ref, password) =>
     changing(id, ref, (login) => Effect.succeed({ ...login, password: Redacted.value(password) })),
   );

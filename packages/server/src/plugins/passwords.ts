@@ -5,7 +5,7 @@ import type { Passkey } from "@loft/domain/Passkey";
 import type { ProjectId } from "@loft/domain/Project";
 import { isForPage, WebSite } from "@loft/domain/Site";
 import type { PagePlace, Site } from "@loft/domain/Site";
-import { NO_ZONE, onlyIn } from "@loft/domain/Zones";
+import { onlyIn } from "@loft/domain/Zones";
 import * as Tool from "@loft/engine/Tool";
 import type { LoginToFill, PasswordCall, Passwords } from "@loft/plugin/server/Passwords";
 import * as FreeName from "@loft/utils/FreeName";
@@ -241,24 +241,20 @@ export const makePluginPasswords = Effect.fn("makePluginPasswords")(function* ()
       if ((yield* access.evaluate(call, { _tag: "Key", ref, use })).word === "never") {
         return yield* Tool.failed(`The person's settings do not allow ${ref} to be used on pages. Go on without it.`);
       }
-      const write = Effect.fnUntraced(
-        function* (username: string, password: Redacted.Redacted) {
-          if (place !== undefined) {
-            return yield* place.writing.change(ref, password);
-          }
-          const { description = "", zones = NO_ZONE } = (yield* places.all).find((one) => one.ref === ref) ?? {};
-          yield* credentials.write({ ref, description, zones }, { _tag: "Login", username, password });
-        },
-        Effect.catchTag(["NotFound", "PlaceClosed"], Tool.toFailure),
-      );
+      const write = (password: Redacted.Redacted) =>
+        Effect.catchTag(
+          places.changePassword(ref, password),
+          ["NotFound", "StoreUnavailable", "PlaceClosed"],
+          Tool.toFailure,
+        );
       if (isBack) {
-        const { username, before } = yield* opened(call, ref);
+        const { before } = yield* opened(call, ref);
         if (before === undefined) {
           return yield* Tool.failed(
             `${ref} got no new password within the last hour. The person finds the one before in the keychain, for 30 days.`,
           );
         }
-        yield* write(username, before);
+        yield* write(before);
         changing.delete(ref);
         return;
       }
@@ -271,9 +267,9 @@ export const makePluginPasswords = Effect.fn("makePluginPasswords")(function* ()
           of: { tool, category: "dangerous" },
         },
       ]);
-      const { username, password } = yield* opened(call, ref);
+      const { password } = yield* opened(call, ref);
       yield* stillFitting(call, ref, page);
-      yield* write(username, yield* makePassword({ length }));
+      yield* write(yield* makePassword({ length }));
       changing.set(ref, { before: password, at: yield* Clock.currentTimeMillis });
       agreed.add(placeOf(call, ref, use.site));
     }),
