@@ -13,7 +13,7 @@ async fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (what, id) = (args[1].as_str(), args[2].as_str());
     let home = PathBuf::from(std::env::var("MSB_HOME").unwrap());
-    let machines = Machines::new(Microsandbox::default(), home.clone().into(), None).await.unwrap();
+    let machines = Machines::new(Microsandbox::default(), home.as_path().into(), None).await.unwrap();
     let name = format!("loft-{id}");
     let start = Instant::now();
     match what {

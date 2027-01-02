@@ -57,3 +57,4 @@ trial new one; size $A
 echo "== the same one again, woken, without this change"
 rm -f $A light.msb; ln now.msb $A; trial wake one; trial old one; size $A
 df -h /
+# again
