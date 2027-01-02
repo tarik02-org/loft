@@ -580,6 +580,14 @@ it.live("tells of the files that a thread shows, in their order, and of none tha
             ],
             images: [file("five.png")],
           }),
+          item("3", {
+            _tag: "ToolResult",
+            callId: CallId.make("end"),
+            name: "finish",
+            text: "",
+            isError: false,
+            along: { attachments: [file("six.png")] },
+          }),
           done,
         ]);
         const kept = yield* lastPosition(id);
@@ -597,6 +605,7 @@ it.live("tells of the files that a thread shows, in their order, and of none tha
       ["three.png", "shot"],
       ["four.png", "shot"],
       ["five.png", "shot"],
+      ["six.png", "end"],
     ]);
   }),
 );

@@ -136,8 +136,9 @@ function Leading({ href = "", title, "aria-label": label, children }: ComponentP
   }
   const mention = parseMentionHref(href);
   const file = mention === undefined ? fileLinked(href) : undefined;
+  const within = <InLinkContext value>{children}</InLinkContext>;
   if (file !== undefined) {
-    return <FileName file={place?.linked(file) ?? file}>{children}</FileName>;
+    return <FileName file={place?.linked(file) ?? file}>{within}</FileName>;
   }
   if (place !== undefined && href.startsWith("#")) {
     return (
@@ -150,13 +151,13 @@ function Leading({ href = "", title, "aria-label": label, children }: ComponentP
           });
         }}
       >
-        {children}
+        {within}
       </a>
     );
   }
   return mention === undefined ? (
     <TextLink address={href} text={textOf(children)} title={title}>
-      <InLinkContext value>{children}</InLinkContext>
+      {within}
     </TextLink>
   ) : (
     <MentionLink mention={{ ...mention, label: withoutSign(textOf(children)) }} />

@@ -231,6 +231,8 @@ export const makeItemStore = Effect.fn("makeItemStore")(function* () {
           SELECT 2, a.nth, a.file FROM jsonb_path_query(o.head, '$.calls[*].images[*]') WITH ORDINALITY AS a (file, nth)
           UNION ALL
           SELECT 3, a.nth, a.file FROM jsonb_path_query(o.head, '$.images[*]') WITH ORDINALITY AS a (file, nth)
+          UNION ALL
+          SELECT 4, a.nth, a.file FROM jsonb_path_query(o.head, '$.along.attachments[*]') WITH ORDINALITY AS a (file, nth)
         ) f
         WHERE o.kind IN ('User', 'ToolResult', 'Outcome', 'Report')
         ORDER BY o.position, f.part, f.nth

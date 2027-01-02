@@ -39,7 +39,6 @@ import {
 import { useState } from "react";
 
 import { useAttachedMedia, useFileWays } from "#/components/timeline/useAttachedMedia.ts";
-import { useInFront } from "#/dock/panel.ts";
 import { pressNow } from "#/dock/press.ts";
 import { TakeAway } from "#/components/environments/TakeAway.tsx";
 import { saysOf, useTickets } from "#/components/environments/useTickets.ts";
@@ -200,7 +199,6 @@ export function FileInText({ file, now }: FileItemProps) {
 const NOT_WOKEN = "Couldn't wake the sandbox";
 
 function FileItem({ file, now }: FileItemProps) {
-  const inFront = useInFront();
   const machines = useMachines();
   const start = useStart();
   const keep = useKeepFile();
@@ -297,7 +295,6 @@ function FileItem({ file, now }: FileItemProps) {
         <div className="w-112 max-w-full overflow-hidden rounded-xl border bg-card">
           <Video
             media={media}
-            isSeen={inFront}
             className="aspect-video w-full"
             onError={() => {
               start(look(() => undefined));

@@ -6,6 +6,8 @@ import { focused } from "#/base/standIn.ts";
 import { cn } from "#/base/utils.ts";
 import { withDrawn } from "#/media/inOrder.ts";
 import type { VideoPlayerProps } from "#/media/VideoPlayer.tsx";
+import { InFrontContext, useIsHere } from "#/page/here.tsx";
+import { savePicture } from "#/page/pictures.ts";
 import { OPENS } from "#/text/opens.ts";
 import { Boundary } from "#/trouble/Boundary.tsx";
 import { later } from "#/trouble/later.ts";
@@ -167,7 +169,7 @@ export const MediaButton = (props: MediaButtonProps) => (
   </LooseMedia>
 );
 
-interface VideoProps extends Omit<VideoPlayerProps, "src" | "name" | "onOpen" | "ref"> {
+interface VideoProps extends Pick<VideoPlayerProps, "className" | "onError"> {
   readonly media: Media;
 }
 
@@ -188,19 +190,31 @@ const BareVideo = ({ media, className, onError, controls }: VideoProps & { reado
 function InPlace({ media, ...props }: VideoProps) {
   const element = useRef<HTMLSpanElement>(null);
   const show = useMedia(element, media);
+  const isSeen = [useContext(InFrontContext), useIsHere()].every(Boolean);
+  const { url, name } = media;
+  const download = () => {
+    savePicture({ url, name });
+  };
   return (
     <span ref={element} className="contents">
       {/* Where the player can't be loaded, the browser has one. */}
       <Boundary instead={() => <BareVideo media={media} {...props} controls />}>
         <Suspense fallback={<BareVideo media={media} {...props} controls={false} />}>
-          <Player {...props} src={media.url} name={media.name} download={media.download} onOpen={show} />
+          <Player
+            {...props}
+            src={url}
+            name={name}
+            isSeen={isSeen}
+            download={media.download ?? download}
+            onOpen={show}
+          />
         </Suspense>
       </Boundary>
     </span>
   );
 }
 
-/** A video with our own controls, wherever one is shown. */
+/** A video with our own controls, wherever one is shown. It stops as its tab goes behind another one. */
 export const Video = (props: VideoProps) => (
   <LooseMedia>
     <InPlace {...props} />

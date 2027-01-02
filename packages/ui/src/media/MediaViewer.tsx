@@ -282,6 +282,8 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
         if (event.cancelable) {
           event.preventDefault();
         }
+        // One finger may have begun to swipe before the other came.
+        setDragged(undefined);
         const to = pointAt(x, y);
         const start: { readonly before: View; readonly from: Point } =
           begins || memo === undefined ? { before: view, from: to } : memo;

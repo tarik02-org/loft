@@ -440,6 +440,12 @@ export function VideoPlayer({
               step={0.05}
               value={volume}
               className="h-1 w-14 cursor-pointer accent-primary @max-[30rem]/player:hidden pointer-coarse:hidden"
+              onKeyDown={(event) => {
+                // These are its own, and would go through the video or the pictures.
+                if (event.key.startsWith("Arrow") || event.key === "Home" || event.key === "End") {
+                  event.stopPropagation();
+                }
+              }}
               onChange={({ target }) => {
                 on((element) => {
                   setVolume(element, target.valueAsNumber);
