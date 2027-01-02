@@ -37,7 +37,7 @@ A session closes after five quiet minutes, but not while the provider still keep
 A harness places a message after the calls of a step. It would then have to wait for the slowest of them. So a call that may take long is **left**: the agent is told right away that it continues as `call-1`, and reads the message with its next step. The result arrives later as an `Outcome`, which wakes the agent if it rests.
 
 - **Only a person's message** does this at once, and what an agent tells its own subagent. Events, reports and other agents wait for up to two minutes.
-- **The agent answers at once.** Behind what a person writes in the middle of a turn, `delivery.ts` asks for a sentence or two with the tool `say` before the work goes on. A message from a chat has no such line, because there only replies arrive. Text that a model writes beside a call isn't enough: of some Claude models [only a summary comes](#what-claude-says-between-calls). Like the answer of `finish`, what is said moves out of the call and into the text of the item as it's recorded (`SPOKEN_ARGUMENTS`), so history, search and handoffs have it as the agent's words. Because the item has a call, it's never taken for the answer that ends the turn, and it notifies nobody.
+- **The agent answers at once.** Behind what a person writes in the middle of a turn, `delivery.ts` asks for a sentence or two with the tool `say` before the work goes on. A message from a chat has no such line, because there only replies arrive. Text that a model writes beside a call isn't enough: of some Claude models [only a summary comes](#claude-agent). Like the answer of `finish`, what is said moves out of the call and into the text of the item as it's recorded (`SPOKEN_ARGUMENTS`), so history, search and handoffs have it as the agent's words. Because the item has a call, it's never taken for the answer that ends the turn, and it notifies nobody.
 - **After ten minutes**, every long call is left, even without a message. Otherwise an agent would wait forever for a `tail -f`.
 - **A silent command** is left after ten minutes without output. It may be waiting for a password, so the agent is told what it printed last. Loft never ends it for silence alone, because a build can be silent, too. An agent says of a server or a watcher that it is meant to be silent: with `silent: true` as it starts it, or with `left_call` afterwards. Then it is only told if the command waits for what a person types.
 - **A message to its parent** can wait for the very answer a subagent is giving. `finish` ignores that wait, not those for other threads.
@@ -89,17 +89,12 @@ An answer that ended with an error or was stopped goes to no model again, so its
 - **It says who it is.** The SDK names itself in every request, and Loft adds its own name. Nothing pretends to be another program.
 - **Its record** is stored line by line in `plugin_claude.entries`. A program can end at any time while it rests, and the next one gets the lines back, exactly as it wrote them.
 - **Loft writes some lines itself**, for results that came late. That form isn't public, so the SDK's version is pinned. To take another one, change it in `pnpm-workspace.yaml`, `plugins/claude/program` and `builds.ts`, and run the plugin's tests with the real program.
+- **Notes between calls are words of the agent.** The API sends a summary of them as thinking, and nothing in the block says so ([progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates/reference)). But they come behind the thoughts, right before a call. So `answerBuffer.ts` takes the last of two blocks of thinking there for a note. A block alone may be either, and stays a thought.
 - **Tools keep a prefix**, `mcp__loft__bash`. Without it, Anthropic takes the requests for those of another app.
 
 A person can also run it as a Claude Code they've signed in to, on a server of theirs. Then the record stays in its folder there, and Loft keeps only the names of the lines. The program tells the model a few facts about its own machine, which can't be turned off. So Loft adds that its tools work elsewhere.
 
 **How much of the plan is left** comes from the program, in two ways. An event with an answer has all windows, as parts of one. `limitsSaid.ts` reads it, and a request that the SDK marks as experimental, which answers in percent. What neither says stays unknown. If no program runs for the sign-in, one is started for that request, and only when a person opens **Usage** or presses **Check**. Antigravity's program is always started for it, as `antigravity usage --json`: over ACP it says nothing of its limits. Google doesn't describe that answer, so `limitsSaid.ts` leaves out what it doesn't know.
-
-## What Claude says between calls
-
-Claude writes notes to the person while it works, and Anthropic's API sends a summary of them as thinking: [progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates/reference). Loft shows them as words of the agent, with Claude Agent and with Pi.
-
-Nothing in a block says that it's a note. But the API puts it behind the thoughts, right before the call that it introduces. So of two blocks of thinking before a call, the last is a note (`progressUpdates.ts` in `packages/engine`). A block alone may be either, and stays a thought. The model gets its blocks back unchanged.
 
 ## Pictures in a record
 

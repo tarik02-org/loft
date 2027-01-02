@@ -92,7 +92,7 @@ export const CONTRACT = {
     "Zones",
   ],
   /** What runs agents, and what a tool is. */
-  engine: ["Engine", "progressUpdates", "Tool"],
+  engine: ["Engine", "Tool"],
   /** For a plugin that is a server of tools, or talks to one. */
   mcp: ["connect", "McpContent", "modelSchema", "toolSlug"],
   /** What is drawn as the app draws it. */

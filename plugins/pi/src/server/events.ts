@@ -10,8 +10,6 @@ import type * as Thread from "@loft/domain/Thread";
 import { ToolFacts } from "@loft/domain/ToolFacts";
 import { MODEL_GONE } from "@loft/engine/Engine";
 import type { EngineEvent, EngineLive, Used } from "@loft/engine/Engine";
-import { wordsIn } from "@loft/engine/progressUpdates";
-import type { Block } from "@loft/engine/progressUpdates";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -27,26 +25,16 @@ const textsOf = (content: string | ReadonlyArray<{ readonly type: string }>): Re
     ? [content]
     : content.flatMap((part) => ("text" in part && typeof part.text === "string" ? [part.text] : []));
 
-const blocksOf = ({ api, content }: Pick<AssistantMessage, "api" | "content">): ReadonlyArray<Block> =>
-  content.flatMap((part): ReadonlyArray<Block> => {
-    switch (part.type) {
-      case "text":
-        return [{ type: "text", words: part.text }];
-      case "thinking":
-        // In the place of one that nobody may read there are words of the library.
-        return part.redacted === true ? [] : [{ type: "thinking", words: part.thinking }];
-      case "toolCall":
-        // Others send one thought in several blocks. Without the call behind them, none is taken for a progress update.
-        return api === "anthropic-messages" ? [{ type: "call", words: part.name }] : [];
-    }
-  });
-
 const assistantItem = (
-  message: Pick<AssistantMessage, "api" | "content" | "errorMessage" | "stopReason">,
+  message: Pick<AssistantMessage, "content" | "errorMessage" | "stopReason">,
   failing: Counting["failing"] = () => ({}),
 ): Thread.AssistantItem => ({
   _tag: "Assistant",
-  ...wordsIn(blocksOf(message)),
+  text: message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(""),
+  // In the place of one that nobody may read there are words of the library.
+  thinking: message.content
+    .flatMap((part) => (part.type === "thinking" && part.redacted !== true ? [part.thinking] : []))
+    .join(""),
   toolCalls: message.content.flatMap((part) =>
     part.type === "toolCall" ? [{ callId: CallId.make(part.id), name: part.name, arguments: part.arguments }] : [],
   ),

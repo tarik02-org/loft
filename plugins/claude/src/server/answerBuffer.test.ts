@@ -91,3 +91,17 @@ it("has a progress update as words of the agent once its call has come, and as a
     { uuid: "3", content: { text: "I look.", thinking: "Hm." } },
   ]);
 });
+
+const saying = (id: string): Block => ({ type: "tool_use", id, name: "mcp__loft__say", input: { text: "I look." } });
+
+it.each([
+  ["after a thought that came empty", [thinking(""), thinking("I look."), call("c1")], "I look.", ""],
+  ["beside text", [text("On"), text("e."), thinking("Hm."), thinking("Two."), call("c1")], "One.\n\nTwo.", "Hm."],
+  ["not in a block alone", [thinking("I look."), call("c1")], "", "I look."],
+  ["not in one behind text", [thinking("Hm."), text("One."), thinking("Two."), call("c1")], "One.", "Hm.Two."],
+  ["not where the agent says it itself", [thinking("Hm."), thinking("I look."), saying("c1")], "", "Hm.I look."],
+])("finds a progress update %s", (_, blocks, words, thoughts) => {
+  expect(makeAnswerBuffer().line(line("1", "a", blocks))).toMatchObject([
+    { content: { text: words, thinking: thoughts } },
+  ]);
+});
