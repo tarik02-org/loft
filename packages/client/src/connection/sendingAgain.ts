@@ -176,7 +176,7 @@ export const sendingAgain = Effect.fnUntraced(function* (
         return protocol.send(clientId, message, transferables);
       }
       const kind = kinds[message.tag];
-      if (kind === undefined || kind === "stream") {
+      if (kind === undefined || kind === "stream" || kind === "sight") {
         once.add(message.id);
         return Effect.tapError(protocol.send(clientId, message, transferables), () =>
           Effect.sync(() => once.delete(message.id)),

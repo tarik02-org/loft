@@ -102,8 +102,15 @@ export function useRows(
   };
   const found = rowsWith(expanded);
   // What was there when it was opened does not come any more, unless it was started a moment ago.
-  const [isStarted] = useState(() => sentHere.to(threadId).length > 0);
-  const names = namesOf(found, () => (thread.isUpToDate() || isStarted) && isInSight());
+  const [isNews] = useState(() => {
+    let isStarted = sentHere.to(threadId).length > 0;
+    return () => {
+      const isUpToDate = thread.isUpToDate();
+      isStarted &&= !isUpToDate;
+      return isUpToDate || isStarted;
+    };
+  });
+  const names = namesOf(found, () => isNews() && isInSight());
   const gone = placesOf(names.gone);
   // What somebody opened while it was live is open when it is stored.
   const moved = renamed(expanded, names.stored).filter(([, to]) => !expanded.has(to));

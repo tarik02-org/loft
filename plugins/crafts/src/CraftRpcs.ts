@@ -22,4 +22,4 @@ export class CraftRpcs extends RpcGroup.make(
 ) {}
 
 /** What it means to send one a second time. */
-export const SENT_AGAIN = { list: "read", follow: "stream", page: "read" } as const satisfies Record<string, SentAgain>;
+export const SENT_AGAIN = { list: "read", follow: "sight", page: "read" } as const satisfies Record<string, SentAgain>;

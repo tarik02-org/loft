@@ -9,6 +9,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("says whether it can be seen, at once and each time that this changes, whatever has the focus", () => {
+  const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const told: Array<boolean> = [];
+  afterwards(
+    makePage().followSight((isSeen) => {
+      told.push(isSeen);
+    }),
+  );
+  window.dispatchEvent(new Event("blur"));
+  state.mockReturnValue("hidden");
+  document.dispatchEvent(new Event("visibilitychange"));
+  state.mockReturnValue("visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(told).toEqual([true, false, true]);
+});
+
 it("says where the server is, and whether there is a network, at once and each time that this changes", () => {
   const page = makePage();
   expect(page.address).toBe(`http://${HOST}`);
