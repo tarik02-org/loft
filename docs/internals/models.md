@@ -79,7 +79,7 @@ the turn ends         the row is gone
 - **All servers count together.** They give slots one after another under an advisory lock. A row counts only while its server has the lease of the thread, so a slot of a server that died is free within 30 seconds. A server that is told to stop keeps the slot of a turn until its step is done, and hands a waiting agent what its call came to at once. One in line keeps the time since when it waits over a restart. But the first one that is taken up again can get a free slot before the others are back.
 - **Subagents** use the same line for their five at once, also where no limit is set.
 - **Questions beside threads don't count.** Titles and approvals are one short request each. An approval also lets a turn go on that has a slot: if it waited, the two could hold each other up.
-- **A model that is paused takes no slot.** The thread waits for the reset first, and then for its turn. While another thread tries the model again, it is in line already.
+- **A model that is paused takes no slot.** The thread waits for the reset first, and then for its turn. It has no slot either while another thread tries the model again, as that one may need it.
 - **Another model for a thread in line** moves it to the line of that one, with the time that it has waited.
 - **Where no provider has a limit, nothing more is asked or written** for a thread that is no subagent: `workOf` says so with what a run reads anyway. A turn that was at work before a limit was set isn't counted until its next run.
 

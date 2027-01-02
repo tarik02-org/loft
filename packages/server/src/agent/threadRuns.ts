@@ -146,8 +146,9 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     const stops = yield* sessions.stops(id);
     const before = stops();
     let model = chosen;
-    // A model that is paused needs no slot to be found so. One that another thread tries again is waited for with one.
-    if (mayWait && ((yield* health.blocked(model))?.state ?? "half_open") === "half_open") {
+    let hasSlot = false;
+    // A model that is paused needs no slot to be found so, and the thread that tries it again may need that one.
+    if (mayWait && (yield* health.blocked(model)) === undefined) {
       const isPersons = (yield* pending(inbox, id)).some(
         (one) => beginsTurn(one) && one.message._tag === "User" && writerOf(one.message) === "person",
       );
@@ -160,6 +161,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         return "stopped" as const;
       }
       ({ model } = taken);
+      hasSlot = true;
     }
     let reservation = yield* health.reserve(model, id);
     // Wait for a simultaneous reset or for this thread’s probe on its previous server to expire.
@@ -168,11 +170,14 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       reservation.issue.state === "half_open" &&
       (reservation.previousOwner || reservation.issue.resetsAt !== undefined)
     ) {
-      yield* Effect.sleep("1 second");
+      yield* hasSlot ? Effect.void : Effect.sleep("1 second");
       if (stops() !== before) {
         return "stopped" as const;
       }
-      if ((yield* health.blocked(model))?.state !== "half_open") {
+      if (hasSlot || (yield* health.blocked(model))?.state !== "half_open") {
+        if (mayWait) {
+          return { _tag: "Next", model: (yield* threads.meta(id)).model, trace, waits } as const;
+        }
         reservation = yield* health.reserve(model, id);
       }
     }

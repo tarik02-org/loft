@@ -2,7 +2,7 @@
 import { databaseNow } from "@loft/database/time";
 import { ModelId } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
-import { waitUntil } from "@loft/domain/testing/waiting";
+import { stays, waitUntil } from "@loft/domain/testing/waiting";
 import { modern } from "@loft/mcp/testing/servers";
 import { letGo, makeWorkshop, makeWorkshopServer } from "@loft/mcp/testing/workshop";
 import * as JsonText from "@loft/utils/JsonText";
@@ -257,10 +257,11 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
           yield* health.blocked(ECHO).pipe(waitUntil("the model to be tried again", (issue) => issue === undefined));
           const probe = yield* health.reserve(ECHO, probing.id);
           yield* start(next.id, "and now");
-          yield* until(next.id, "waits");
+          yield* get(next.id).pipe(stays(({ slot }) => slot === undefined));
           if (probe._tag === "Reserved") {
             yield* probe.healthy;
           }
+          yield* until(next.id, "waits");
           yield* (yield* AgentRunner).stop(busy.id);
           yield* slotsLeft.pipe(waitUntil("no slot taken", (all) => all.length === 0));
         }).pipe(Effect.scoped),
@@ -305,7 +306,6 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
             const before = yield* lastPosition(next.id);
             yield* start(busy.id, TALKS);
             yield* until(busy.id, "works");
-            // It has its message, and its model answers.
             yield* lastPosition(busy.id).pipe(waitUntil("the turn to begin", (position) => position > before));
             yield* other.run(start(next.id, "and now"));
             yield* until(next.id, "waits");
