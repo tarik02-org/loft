@@ -239,6 +239,7 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
       yield* own.install(yield* freePort);
       yield* fs.writeFileString(`${place.root}/notes`, "mine");
       yield* fs.writeFileString(`${place.bin}/other`, "mine");
+      yield* fs.writeFileString(`${place.root}/deleting`, "mine");
       yield* fs.writeFileString(`${place.data}/secrets.key`, "key");
       yield* fs.writeFileString(place.log, "log");
       yield* own.remove(false);
@@ -248,6 +249,7 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
       expect(yield* fs.exists(place.data)).toBe(false);
       expect(yield* fs.exists(place.log)).toBe(false);
       expect(yield* fs.readFileString(`${place.root}/notes`)).toBe("mine");
+      expect(yield* fs.readFileString(`${place.root}/deleting`)).toBe("mine");
       expect(yield* fs.readFileString(`${place.bin}/other`)).toBe("mine");
     }),
   );

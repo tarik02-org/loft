@@ -325,6 +325,13 @@ it.live(
             expect(desktopNotes().at(-1).local.state).toBe("stopped");
             yield* electron.say(TELL, '{"_tag":"LocalAction","action":"start"}', remote);
             expect(desktopNotes().at(-1).local.state).toBe("running");
+
+            // Why something failed may name the person's folders, which are nothing for another server.
+            electron.local.answers.set("start", () => [{ type: "problem", words: "Can't read /home/kim/loft" }]);
+            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"start"}', remote);
+            expect(desktopNotes().at(-1).local.problem).toBe(null);
+            electron.local.answers.set("start", () => [STATE]);
+
             yield* electron.say(TELL, '{"_tag":"LocalAction","action":"restart"}', remote);
             expect(electron.local.asked.slice(-3)).toEqual(["stop", "start", "status"]);
             yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', remote);
@@ -508,6 +515,34 @@ it.live("deletes the data of the server on this computer, after which that is as
         }),
       );
       expect(yield* kept).toMatchObject({ servers: [], local: null, pins: [] });
+    }),
+  ),
+);
+
+it.live("forgets the server on this computer whose data was deleted at a terminal, but not while some is left", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, kept } = yield* makeComputer;
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(`${root}/.DS_Store`, "Finder's");
+      yield* fs.makeDirectory(`${root}/.loft-deleting`);
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          yield* electron.say("onboarding/where", '"here"', from(electron));
+          yield* electron.say("local/open", "null", from(electron));
+          yield* electron.newWindow;
+          electron.local.answers.set("status", () => [
+            { ...STATE, state: "none", version: null, address: null, data: `${root}/data` },
+          ]);
+          electron.local.answers.set("remove", () => [{ type: "problem", words: "Loft isn't installed" }]);
+          expect(yield* electron.say("local/delete", "null", from(electron))).toContain("isn't installed");
+
+          yield* fs.remove(`${root}/.loft-deleting`, { recursive: true });
+          expect(yield* electron.say("local/delete", "null", from(electron))).toBe("null");
+        }).pipe(Effect.orDie),
+      );
+      expect(yield* kept).toMatchObject({ servers: [], local: null });
     }),
   ),
 );

@@ -211,8 +211,14 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
 
   /** Whether nothing of it is on this computer, as after `loft service remove --delete-data` at a terminal. */
   const isGone = state.pipe(
-    Effect.flatMap((now) =>
-      now.state === "none" ? Effect.map(fs.exists(path.dirname(now.data)), (is) => !is) : Effect.succeed(false),
+    Effect.flatMap(({ state: is, data }) =>
+      is === "none"
+        ? fs.readDirectory(path.dirname(data)).pipe(
+            Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed([])),
+            // Something else may lie there, such as what Finder leaves.
+            Effect.map((files) => !files.some((name) => name === path.basename(data) || name.startsWith(".loft-"))),
+          )
+        : Effect.succeed(false),
     ),
     Effect.orElseSucceed(() => false),
   );

@@ -93,7 +93,8 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     const now = yield* kept.now;
     const isAvailable = yield* local.isThere;
     const status = isAvailable ? yield* local.status : null;
-    const { problem } = yield* local.now;
+    // It may name folders of the person.
+    const problem = current === now.local ? (yield* local.now).problem : null;
     return {
       servers: yield* serversFor(current),
       local: {

@@ -82,7 +82,7 @@ The Loft menu in the sidebar and **Settings → Desktop app** share one `ShellDe
 
 **Stopping the local server on purpose leaves it.** `Apps.stopLocal` has each of its windows show the picker before the service stops, so that a page can still send what it has. If the person stays in one of them, nothing is stopped. It is the same from the sidebar, the settings and the picker, and doesn't go by `askOnLaunch`, which would lead straight back. A server that ends by itself, restarts or updates keeps its pages. `LocalServer.now` has what the person is having it do and why that failed, and each picker asks again when the shell tells `ShownChanged`.
 
-**Only the picker deletes its data**, as the page of a server isn't trusted with that. The program does it (`loft service remove --delete-data`): it stops the service, moves the data folder to `deleting`, and then deletes that. So if a part can't be deleted, no new Loft takes the rest for its own, and doing it again deletes what was left.
+**Only the picker deletes its data**, as the page of a server isn't trusted with that. The program does it (`loft service remove --delete-data`): it stops the service, moves the data folder to `.loft-deleting`, and then deletes that. So if a part can't be deleted, no new Loft takes the rest for its own, and doing it again deletes what was left.
 
 ## The first start
 
