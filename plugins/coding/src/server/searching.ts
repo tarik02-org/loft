@@ -22,7 +22,7 @@ const toRejected = ({ reason, detail }: ForgeProblem) =>
   new Rejected({ reason: { _tag: reason._tag === "Refused" ? "Invalid" : "Unavailable" }, detail });
 
 /** What automations may look at: a search of a host. */
-export const makeSearch = Effect.gen(function* () {
+export const makeSearch = Effect.fn("makeSearch")(function* () {
   const accounts = yield* Accounts;
   const forges = yield* Forges;
   const links = yield* Links;
@@ -97,4 +97,4 @@ export const makeSearch = Effect.gen(function* () {
 });
 
 /** Lets automations begin with what comes into a search. */
-export const searching = Sources.addMadeWhileThere(makeSearch);
+export const searching = Sources.addMadeWhileThere(makeSearch());

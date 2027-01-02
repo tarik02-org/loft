@@ -61,7 +61,7 @@ function foundIn(parts: ReadonlyArray<Part>, query: string): ReadonlyArray<strin
 }
 
 /** Lets an agent read what `/docs` of this Loft shows, from its files. */
-export const makeDocsTool = Effect.gen(function* () {
+export const makeDocsTool = Effect.fn("makeDocsTool")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { home } = yield* Site;

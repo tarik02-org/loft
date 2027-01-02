@@ -73,6 +73,17 @@ interface Renewal {
   readonly moved?: { readonly commit: string; readonly title: string };
 }
 
+interface Advance {
+  readonly tag: string;
+  /** What the tag is made at, if it isn't there. It stays there. */
+  readonly commit: string;
+  readonly title: string;
+  readonly notes: string;
+  readonly files: ReadonlyArray<ReleaseFile & { readonly sha256: string }>;
+  /** Of all its files, the newest first, the names of those that nobody needs any more. */
+  readonly stale: (names: ReadonlyArray<string>) => ReadonlyArray<string>;
+}
+
 /** The repository's container package, which is an organization's, pull requests and releases, through GitHub's REST API. */
 export class GitHub extends Context.Service<
   GitHub,
@@ -109,6 +120,13 @@ export class GitHub extends Context.Service<
      * other workflows than the commit by now, all stays as it was. It may be asked again.
      */
     readonly renewPrerelease: (renewal: Renewal) => Effect.Effect<boolean, GitHubError>;
+    /** What the prerelease of a tag is called, if it is there. */
+    readonly titleOf: (tag: string) => Effect.Effect<string | undefined, GitHubError>;
+    /**
+     * Puts files beside those that the prerelease of a tag has, and gives it this title once they are all there. So whoever
+     * goes by the title finds whole builds at any time. Nobody who watches the repository gets a mail for it.
+     */
+    readonly advancePrerelease: (advance: Advance) => Effect.Effect<void, GitHubError>;
     readonly deletePrereleaseDrafts: (tag: string, title: string) => Effect.Effect<void, GitHubError>;
     /** Deletes the release of a tag, and the tag, as far as they are there. */
     readonly deleteRelease: (tag: string) => Effect.Effect<void, GitHubError>;
@@ -181,21 +199,25 @@ export const make = Effect.fn("GitHub.make")(function* () {
     );
   });
 
-  const deletePackageVersion = (id: number) =>
+  const deletePackageVersion = Effect.fn("GitHub.deletePackageVersion")((id: number) =>
     Effect.asVoid(
       ask(`delete version ${id}`, Packages.deletePackageVersionForOrg({ ...image, package_version_id: id })),
-    );
+    ),
+  );
 
-  const hasTag = (tag: string) =>
+  const hasTag = Effect.fn("GitHub.hasTag")((tag: string) =>
     ask(
       `say whether there is the tag ${tag}`,
       Git.getRef({ ...here, ref: `tags/${tag}` }).pipe(
         Effect.as(true),
         Effect.catchTag("NotFound", () => Effect.succeed(false)),
       ),
-    );
+    ),
+  );
   const newTag = (tag: string, commit: string) => Git.createRef({ ...here, ref: `refs/tags/${tag}`, sha: commit });
-  const createTag = (tag: string, commit: string) => Effect.asVoid(ask(`make the tag ${tag}`, newTag(tag, commit)));
+  const createTag = Effect.fn("GitHub.createTag")((tag: string, commit: string) =>
+    Effect.asVoid(ask(`make the tag ${tag}`, newTag(tag, commit))),
+  );
 
   /** The library has this one without what is in the file. `address` ends with a template, as `{?name,label}`. */
   const upload = (address: string, { name, bytes }: ReleaseFile) =>
@@ -270,10 +292,12 @@ export const make = Effect.fn("GitHub.make")(function* () {
       ),
     );
 
-  const createRelease = (tag: string, notes: string, files: ReadonlyArray<ReleaseFile>, isLatest: boolean) =>
-    Effect.flatMap(draftRelease({ tag_name: tag, name: tag, body: notes, prerelease: false }, files), (draft) =>
-      publishDraft(draft, isLatest),
-    );
+  const createRelease = Effect.fn("GitHub.createRelease")(
+    (tag: string, notes: string, files: ReadonlyArray<ReleaseFile>, isLatest: boolean) =>
+      Effect.flatMap(draftRelease({ tag_name: tag, name: tag, body: notes, prerelease: false }, files), (draft) =>
+        publishDraft(draft, isLatest),
+      ),
+  );
 
   const releases = ask(
     "list the releases",
@@ -307,9 +331,9 @@ export const make = Effect.fn("GitHub.make")(function* () {
       files,
     );
   });
-  const publishNightly = (id: number) => publishDraft(id, false);
+  const publishNightly = Effect.fn("GitHub.publishNightly")((id: number) => publishDraft(id, false));
 
-  const releaseDigests = (owner: string, repo: string, tag: string) =>
+  const releaseDigests = Effect.fn("GitHub.releaseDigests")((owner: string, repo: string, tag: string) =>
     ask(`read ${owner}/${repo} ${tag}`, Repos.getReleaseByTag({ owner, repo, tag })).pipe(
       Effect.map(({ assets }) => {
         const digests = new Map<string, string>();
@@ -320,7 +344,8 @@ export const make = Effect.fn("GitHub.make")(function* () {
         }
         return digests;
       }),
-    );
+    ),
+  );
 
   const shownRelease = (tag: string) =>
     ask(
@@ -405,6 +430,44 @@ export const make = Effect.fn("GitHub.make")(function* () {
     return true;
   });
 
+  const titleOf = Effect.fn("GitHub.titleOf")((tag: string) =>
+    Effect.map(shownRelease(tag), (shown) => shown?.name ?? undefined),
+  );
+
+  const advancePrerelease = Effect.fnUntraced(function* ({ tag, commit, title, notes, files, stale }: Advance) {
+    const said = { tag_name: tag, name: title, body: notes };
+    const shown = yield* shownRelease(tag);
+    if (shown === undefined) {
+      yield* deletePrereleaseDrafts(tag);
+      const draft = yield* draftRelease({ ...said, target_commitish: commit, prerelease: true }, files);
+      yield* publishDraft(draft, false);
+      return;
+    }
+    const { id, upload_url: address } = shown;
+    const before = yield* filesOf(id);
+    yield* Effect.forEach(
+      files,
+      Effect.fnUntraced(function* (file) {
+        const same = before.filter(({ name }) => name === file.name);
+        if (same.some(({ digest }) => digest === `sha256:${file.sha256}`)) {
+          return;
+        }
+        // Of a run that did not get as far as the title.
+        yield* Effect.forEach(same, deleteFile, { discard: true });
+        yield* uploadTo(id, address, file);
+      }),
+      { discard: true },
+    );
+    yield* ask(`call the release ${title}`, Repos.updateRelease({ ...here, release_id: id, ...said }));
+    const there = (yield* filesOf(id)).toSorted((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    const old = new Set(stale(there.map(({ name }) => name)));
+    yield* Effect.forEach(
+      there.filter(({ name }) => old.has(name)),
+      deleteFile,
+      { discard: true },
+    );
+  });
+
   const deleteRelease = Effect.fnUntraced(function* (tag: string) {
     const shown = yield* shownRelease(tag);
     if (shown !== undefined) {
@@ -437,7 +500,7 @@ export const make = Effect.fn("GitHub.make")(function* () {
     });
   });
 
-  const hasPassedCheck = (commit: string, name: string) =>
+  const hasPassedCheck = Effect.fn("GitHub.hasPassedCheck")((commit: string, name: string) =>
     ask(
       `list the check runs for ${commit}`,
       Checks.listForRef.items({ ...here, ref: commit, check_name: name, per_page: 100 }).pipe(
@@ -447,7 +510,8 @@ export const make = Effect.fn("GitHub.make")(function* () {
         ),
         Stream.runHead,
       ),
-    ).pipe(Effect.map(Option.isSome));
+    ).pipe(Effect.map(Option.isSome)),
+  );
 
   return GitHub.of({
     packageVersions,
@@ -460,6 +524,8 @@ export const make = Effect.fn("GitHub.make")(function* () {
     draftNightly,
     publishNightly,
     renewPrerelease,
+    titleOf,
+    advancePrerelease,
     deletePrereleaseDrafts,
     deleteRelease,
     renewComment,

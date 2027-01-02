@@ -693,16 +693,23 @@ it.live("finds by a branch only what comes from the repository itself, and not f
   }),
 );
 
-it.live("merges first as the settings of the project say", () =>
+it.live("lets one choose to squash only where the project does, and first as its settings say", () =>
   Effect.gen(function* () {
-    const first = Effect.fnUntraced(function* (squashes: boolean) {
+    const allowed = Effect.fnUntraced(function* (project: unknown, squashes: boolean) {
       const { adapter } = adapterFor({
         ...answers,
+        "GET ": project,
         "GET /merge_requests/5": { ...merge, squash_on_merge: squashes },
       });
-      return (yield* adapter.code.pull({ ...APP, number: 5 })).methods[0];
+      const { methods, areMethodsGuessed = false } = yield* adapter.code.pull({ ...APP, number: 5 });
+      return areMethodsGuessed ? [...methods, "?"] : methods;
     });
-    expect([yield* first(true), yield* first(false)]).toEqual(["squash", "merge"]);
+    expect(yield* allowed({ squash_option: "always" }, true)).toEqual(["squash"]);
+    expect(yield* allowed({ squash_option: "never" }, false)).toEqual(["merge"]);
+    expect(yield* allowed({ squash_option: "default_on" }, true)).toEqual(["squash", "merge"]);
+    expect(yield* allowed({ squash_option: "default_off" }, false)).toEqual(["merge", "squash"]);
+    expect(yield* allowed({}, false)).toEqual(["merge", "squash", "?"]);
+    expect(yield* allowed(refusal(403), false)).toEqual(["merge", "squash", "?"]);
   }),
 );
 
@@ -1317,10 +1324,9 @@ it.live("rebases a merge request at the commit that was seen, and has it merged 
       "PUT /merge_requests/5/rebase": reply(202, { rebase_in_progress: true }),
       "PUT /merge_requests/5/merge": merge,
       "POST /merge_requests/5/cancel_merge_when_pipeline_succeeds": reply(201, {}),
-      "GET ": { squash_option: "never" },
     });
     expect(yield* adapter.code.pull(AT)).toMatchObject({ isBehind: true, mergesBy: "merge", isFromFork: false });
-    expect(yield* adapter.code.terms(APP)).toEqual({ methods: ["merge"], canWait: true });
+    expect(yield* adapter.code.terms()).toEqual({ _tag: "CanWait" });
     expect(yield* outcomeOf(adapter.code.updateBranch(AT, { way: "rebase", commit: "old" }))).toBe("Changed");
     expect(writesIn(asked)).toEqual([]);
     yield* adapter.code.updateBranch(AT, { way: "rebase", commit: "abc" });

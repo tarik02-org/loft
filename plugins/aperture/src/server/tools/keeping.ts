@@ -25,8 +25,10 @@ const numbered = (path: string, index: number): string => {
 };
 
 /** Puts the pictures of an answer into files, and says into which. */
-export const makeKeeping = Effect.map(ProjectFiles, ({ put }) =>
-  Effect.fnUntraced(function* (
+export const makeKeeping = Effect.fn("makeKeeping")(function* () {
+  const { put } = yield* ProjectFiles;
+
+  return Effect.fnUntraced(function* (
     images: ReadonlyArray<Tool.Image>,
     { at, path }: Place,
     { callId }: Pick<Tool.ToolCall, "callId">,
@@ -35,5 +37,5 @@ export const makeKeeping = Effect.map(ProjectFiles, ({ put }) =>
       const file = { at, path: numbered(path, index) };
       return Effect.as(put(file, ByteSource.fromBytes(bytes), callId), file.path);
     });
-  }),
-);
+  });
+});

@@ -23,7 +23,7 @@ export interface CraftEntriesHere {
 }
 
 /** Takes what other plugins add, for as long as this one runs. */
-export const makeEntries = Effect.gen(function* () {
+export const makeEntries = Effect.fn("makeEntries")(function* () {
   const { add, changes } = yield* makeAdded<CraftEntry>();
   const here: CraftEntriesHere = { entries: createStore(() => []), asked: createStore(() => null) };
   yield* changes.pipe(

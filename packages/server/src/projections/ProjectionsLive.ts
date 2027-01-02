@@ -195,32 +195,34 @@ export const makeProjections = Effect.fn("makeProjections")(function* () {
     }
   }, Effect.scoped);
 
-  return Projections.of({
-    problems: SubscriptionRef.changes(problems),
-    forgetPlugin: Effect.fn("Projections.forgetPlugin")(function* (plugin) {
-      yield* query(sql`DELETE FROM projections WHERE plugin = ${plugin}`);
-    }),
-    register: Effect.fn("Projections.register")(function* (plugin, projection) {
-      const { name, topic } = projection;
-      if (topic !== undefined) {
-        yield* changes.turns.pipe(
-          Stream.runForEach(() => changes.tellOf(plugin, topic)),
-          Effect.forkScoped({ startImmediately: true }),
-        );
-      }
-      yield* Effect.addFinalizer(() => forget(plugin, name));
-      yield* follow(plugin, projection).pipe(
-        Effect.catchTag("ProjectionFailed", (error) =>
-          Effect.andThen(
-            Effect.logError("A projection has stopped", { projection: name, error }),
-            stopped(plugin, name, messageOf(error.cause)),
-          ),
-        ),
-        Effect.annotateLogs({ plugin }),
-        Effect.forkScoped,
-      );
-    }),
+  const problemsInProjections = SubscriptionRef.changes(problems);
+
+  const forgetPlugin = Effect.fn("Projections.forgetPlugin")(function* (plugin: PluginId) {
+    yield* query(sql`DELETE FROM projections WHERE plugin = ${plugin}`);
   });
+
+  const register = Effect.fn("Projections.register")(function* (plugin: PluginId, projection: Projection) {
+    const { name, topic } = projection;
+    if (topic !== undefined) {
+      yield* changes.turns.pipe(
+        Stream.runForEach(() => changes.tellOf(plugin, topic)),
+        Effect.forkScoped({ startImmediately: true }),
+      );
+    }
+    yield* Effect.addFinalizer(() => forget(plugin, name));
+    yield* follow(plugin, projection).pipe(
+      Effect.catchTag("ProjectionFailed", (error) =>
+        Effect.andThen(
+          Effect.logError("A projection has stopped", { projection: name, error }),
+          stopped(plugin, name, messageOf(error.cause)),
+        ),
+      ),
+      Effect.annotateLogs({ plugin }),
+      Effect.forkScoped,
+    );
+  });
+
+  return Projections.of({ problems: problemsInProjections, forgetPlugin, register });
 });
 
 export const ProjectionsLive = Layer.effect(Projections, makeProjections());

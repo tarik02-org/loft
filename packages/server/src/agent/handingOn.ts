@@ -69,7 +69,7 @@ export const makeHandingOn = Effect.fn("makeHandingOn")(function* ({
   const forwards = yield* Forwards;
   const places = yield* Places;
   const references = yield* References;
-  const authorize = yield* makeFamilyRead;
+  const authorize = yield* makeFamilyRead();
   const readable = yield* makeReadable(projectId);
 
   type Checks = Array<Effect.Effect<void, Tool.ToolFailure>>;

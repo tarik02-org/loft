@@ -4,6 +4,7 @@ import type { CredentialCard } from "@loft/domain/CredentialCard";
 import type { Request } from "@loft/domain/Request";
 import type * as Thread from "@loft/domain/Thread";
 
+import type { Mail } from "#/timeline/mail.ts";
 import type { Answered, Said, Subagent, Work } from "#/timeline/row.ts";
 
 // What went on in a turn, one after the other, before anything of it is folded or put together.
@@ -37,7 +38,13 @@ export type Entry =
   | { readonly _tag: "Subagent"; readonly subagent: Subagent }
   /** A subagent's answer that no card in the turn shows. */
   | { readonly _tag: "Report"; readonly id: string; readonly at: number; readonly report: Thread.ReportItem }
-  | { readonly _tag: "Steer"; readonly id: string; readonly at: number; readonly message: Thread.ItemHead }
+  | {
+      readonly _tag: "Steer";
+      readonly id: string;
+      readonly at: number;
+      readonly message: Thread.ItemHead;
+      readonly mail: Mail | undefined;
+    }
   /** What came while the agent worked. */
   | { readonly _tag: "Woken"; readonly woken: Woken }
   /** What a call, or a subagent, asks of the person. */
@@ -88,6 +95,8 @@ export interface Shown {
   readonly first: number;
   readonly at: number;
   readonly prompt: Thread.ItemHead | undefined;
+  /** What was answered to that, where an agent asked it. */
+  readonly mail: Mail | undefined;
   readonly woken: ReadonlyArray<Woken>;
   readonly entries: ReadonlyArray<Entry>;
   readonly isWorking: boolean;

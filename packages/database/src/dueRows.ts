@@ -37,7 +37,7 @@ export const makeDueRows = Effect.fn("makeDueRows")(function* <Id, Done>({
   passOver,
   broken: { message, fieldsOf },
 }: DueRows<Id, Done>) {
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   /** Says that something may be due earlier than was known. */
   const stirred = yield* Queue.sliding<void>(1);
 

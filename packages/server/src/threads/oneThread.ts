@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { ThreadStore } from "../history/ThreadStore.ts";
 
 /** What each change of a thread begins with. */
-export const makeOneThread = Effect.gen(function* () {
+export const makeOneThread = Effect.fn("makeOneThread")(function* () {
   const store = yield* ThreadStore;
   return {
     get: Effect.fn("Threads.get")(function* (id: Thread.ThreadId) {

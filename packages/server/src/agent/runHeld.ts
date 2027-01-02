@@ -35,7 +35,7 @@ interface Around {
 }
 
 /** Runs the tool of a call, and notes in the call what it prints, what it waits for and what of it is silent. */
-export const makeRunHeld = Effect.gen(function* () {
+export const makeRunHeld = Effect.fn("makeRunHeld")(function* () {
   const { hide } = yield* KnownSecrets;
   const stopping = yield* Stopping;
   return Effect.fnUntraced(function* (

@@ -71,84 +71,87 @@ export const makeSums = Effect.fn("makeSums")(function* () {
     ON CONFLICT (thread_id) DO UPDATE SET tokens = c.tokens + excluded.tokens
   `;
 
-  return Sums.of({
-    used: Effect.fn("Sums.used")(function* ({ threadId, projectId, models }) {
-      const json = yield* Effect.orDie(encodeUsed(models));
-      // In one order, so that two threads do not wait for each other.
-      yield* query(sql`
-        WITH used AS (${eachModel(sql`${json}::text::jsonb`)}), counted AS (${remember(sql`
-          SELECT ${threadId}::uuid, sum(tokens) FROM used WHERE ${threadId}::uuid IS NOT NULL HAVING count(*) > 0
-        `)})
-        ${add(sql`
-          SELECT date_bin('15 minutes', ${yield* now}, 'epoch'), ${projectId}::uuid, model, input, output, cache_read,
-            cache_write, cost, CASE WHEN cost IS NULL THEN tokens ELSE 0 END
-          FROM used ORDER BY model
-        `)}
-      `);
-    }),
-    passedOn: Effect.fn("Sums.passedOn")(function* (from, to) {
-      yield* query(sql`
-        WITH gone AS (
-          DELETE FROM plugin_usage.by_quarter WHERE project_id = ANY(${uuids(from)}::text[]::uuid[]) RETURNING *
-        )
-        ${add(sql`
-          SELECT quarter, ${to}::uuid, model, sum(input), sum(output), sum(cache_read), sum(cache_write), sum(cost),
-            sum(unpriced)
-          FROM gone GROUP BY quarter, model ORDER BY quarter, model
-        `)}
-      `);
-    }),
-    catchUp: Effect.gen(function* () {
-      // Another server may be about to do the same.
-      yield* query(sql`LOCK TABLE plugin_usage.counted IN SHARE ROW EXCLUSIVE MODE`);
-      // What is missing of a thread is what it used last. Of a turn that began before that, it is a share.
-      yield* query(sql`
-        WITH used AS (
-          SELECT t.thread_id, t.project_id, coalesce(t.at, ${yield* now}) AS at, u.* FROM ${ofThreads} t CROSS JOIN LATERAL (${eachModel(sql`t.used`)}) u
-          WHERE u.tokens > 0
-        ), missing AS (
-          SELECT u.thread_id, sum(u.tokens) - coalesce(max(c.tokens), 0) AS tokens
-          FROM used u LEFT JOIN plugin_usage.counted c ON c.thread_id = u.thread_id
-          GROUP BY u.thread_id HAVING sum(u.tokens) > coalesce(max(c.tokens), 0)
-        ), later AS (
-          SELECT u.*, m.tokens AS missing, coalesce(sum(u.tokens) OVER (
-            PARTITION BY u.thread_id ORDER BY u.at DESC, u.model ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
-          ), 0) AS after
-          FROM used u JOIN missing m ON m.thread_id = u.thread_id
-        ), uncounted AS (
-          SELECT *, least(1, (missing - after) / tokens) AS share FROM later WHERE after < missing
-        ), counted AS (${remember(sql`SELECT thread_id, tokens FROM missing`)})
-        ${add(sql`
-          SELECT date_bin('15 minutes', at, 'epoch') AS quarter, project_id, model, round(sum(input * share)),
-            round(sum(output * share)), round(sum(cache_read * share)), round(sum(cache_write * share)),
-            sum(cost * share), round(coalesce(sum(tokens * share) FILTER (WHERE cost IS NULL), 0))
-          FROM uncounted GROUP BY 1, 2, 3
-        `)}
-      `);
-    }).pipe(atomically, Effect.provideService(SqlClient.SqlClient, sql), Effect.withSpan("Sums.catchUp")),
-    days: Effect.fn("Sums.days")(function* (days, timeZone) {
-      const all = yield* projects.list;
-      const known = byId(all);
-      const parents = new Set(all.map(({ parentId }) => parentId));
-      const topOf = (id: ProjectId) => lineTo(known, id)[0]?.id ?? null;
-      // One by itself is a single piece of work, of which there are too many to be told apart.
-      const shared = all.flatMap(({ id }) => (parents.has(topOf(id)) ? [id] : []));
-      // The database may not know the name of the zone: it lacks the old ones, which browsers still say.
-      const last = yield* lastDays(days, timeZone);
-      return yield* sql`
-        SELECT (${last.map(DateTime.formatIsoDate)}::text[])[nth] AS day, "projectId", model, input, output, "cacheRead",
-          "cacheWrite", cost, unpriced
-        FROM (
-          SELECT width_bucket(quarter, ${last.map(DateTime.formatIso)}::text[]::timestamptz[]) AS nth,
-            CASE WHEN project_id = ANY(${uuids(shared)}::text[]::uuid[]) THEN project_id::text END AS "projectId", model,
-            sum(input)::float8 AS input, sum(output)::float8 AS output, sum(cache_read)::float8 AS "cacheRead",
-            sum(cache_write)::float8 AS "cacheWrite", sum(cost) AS cost, sum(unpriced)::float8 AS unpriced
-          FROM plugin_usage.by_quarter WHERE quarter >= ${timeOf(DateTime.toEpochMillis(last[0]))}
-          GROUP BY 1, 2, 3
-        ) AS spent ORDER BY 1, 2, 3
-      `.pipe(asDays, query);
-    }),
+  const used: Sums["Service"]["used"] = Effect.fn("Sums.used")(function* ({ threadId, projectId, models }) {
+    const json = yield* Effect.orDie(encodeUsed(models));
+    // In one order, so that two threads do not wait for each other.
+    yield* query(sql`
+      WITH used AS (${eachModel(sql`${json}::text::jsonb`)}), counted AS (${remember(sql`
+        SELECT ${threadId}::uuid, sum(tokens) FROM used WHERE ${threadId}::uuid IS NOT NULL HAVING count(*) > 0
+      `)})
+      ${add(sql`
+        SELECT date_bin('15 minutes', ${yield* now}, 'epoch'), ${projectId}::uuid, model, input, output, cache_read,
+          cache_write, cost, CASE WHEN cost IS NULL THEN tokens ELSE 0 END
+        FROM used ORDER BY model
+      `)}
+    `);
   });
+
+  const passedOn: Sums["Service"]["passedOn"] = Effect.fn("Sums.passedOn")(function* (from, to) {
+    yield* query(sql`
+      WITH gone AS (
+        DELETE FROM plugin_usage.by_quarter WHERE project_id = ANY(${uuids(from)}::text[]::uuid[]) RETURNING *
+      )
+      ${add(sql`
+        SELECT quarter, ${to}::uuid, model, sum(input), sum(output), sum(cache_read), sum(cache_write), sum(cost),
+          sum(unpriced)
+        FROM gone GROUP BY quarter, model ORDER BY quarter, model
+      `)}
+    `);
+  });
+
+  const catchUp = Effect.gen(function* () {
+    // Another server may be about to do the same.
+    yield* query(sql`LOCK TABLE plugin_usage.counted IN SHARE ROW EXCLUSIVE MODE`);
+    // What is missing of a thread is what it used last. Of a turn that began before that, it is a share.
+    yield* query(sql`
+      WITH used AS (
+        SELECT t.thread_id, t.project_id, coalesce(t.at, ${yield* now}) AS at, u.* FROM ${ofThreads} t CROSS JOIN LATERAL (${eachModel(sql`t.used`)}) u
+        WHERE u.tokens > 0
+      ), missing AS (
+        SELECT u.thread_id, sum(u.tokens) - coalesce(max(c.tokens), 0) AS tokens
+        FROM used u LEFT JOIN plugin_usage.counted c ON c.thread_id = u.thread_id
+        GROUP BY u.thread_id HAVING sum(u.tokens) > coalesce(max(c.tokens), 0)
+      ), later AS (
+        SELECT u.*, m.tokens AS missing, coalesce(sum(u.tokens) OVER (
+          PARTITION BY u.thread_id ORDER BY u.at DESC, u.model ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+        ), 0) AS after
+        FROM used u JOIN missing m ON m.thread_id = u.thread_id
+      ), uncounted AS (
+        SELECT *, least(1, (missing - after) / tokens) AS share FROM later WHERE after < missing
+      ), counted AS (${remember(sql`SELECT thread_id, tokens FROM missing`)})
+      ${add(sql`
+        SELECT date_bin('15 minutes', at, 'epoch') AS quarter, project_id, model, round(sum(input * share)),
+          round(sum(output * share)), round(sum(cache_read * share)), round(sum(cache_write * share)),
+          sum(cost * share), round(coalesce(sum(tokens * share) FILTER (WHERE cost IS NULL), 0))
+        FROM uncounted GROUP BY 1, 2, 3
+      `)}
+    `);
+  }).pipe(atomically, Effect.provideService(SqlClient.SqlClient, sql), Effect.withSpan("Sums.catchUp"));
+
+  const daysInSums = Effect.fn("Sums.days")(function* (days: number, timeZone: string) {
+    const all = yield* projects.list;
+    const known = byId(all);
+    const parents = new Set(all.map(({ parentId }) => parentId));
+    const topOf = (id: ProjectId) => lineTo(known, id)[0]?.id ?? null;
+    // One by itself is a single piece of work, of which there are too many to be told apart.
+    const shared = all.flatMap(({ id }) => (parents.has(topOf(id)) ? [id] : []));
+    // The database may not know the name of the zone: it lacks the old ones, which browsers still say.
+    const last = yield* lastDays(days, timeZone);
+    return yield* sql`
+      SELECT (${last.map(DateTime.formatIsoDate)}::text[])[nth] AS day, "projectId", model, input, output, "cacheRead",
+        "cacheWrite", cost, unpriced
+      FROM (
+        SELECT width_bucket(quarter, ${last.map(DateTime.formatIso)}::text[]::timestamptz[]) AS nth,
+          CASE WHEN project_id = ANY(${uuids(shared)}::text[]::uuid[]) THEN project_id::text END AS "projectId", model,
+          sum(input)::float8 AS input, sum(output)::float8 AS output, sum(cache_read)::float8 AS "cacheRead",
+          sum(cache_write)::float8 AS "cacheWrite", sum(cost) AS cost, sum(unpriced)::float8 AS unpriced
+        FROM plugin_usage.by_quarter WHERE quarter >= ${timeOf(DateTime.toEpochMillis(last[0]))}
+        GROUP BY 1, 2, 3
+      ) AS spent ORDER BY 1, 2, 3
+    `.pipe(asDays, query);
+  });
+
+  return Sums.of({ used, passedOn, catchUp, days: daysInSums });
 });
 
 export const SumsLive = Layer.effect(Sums, makeSums());

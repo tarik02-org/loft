@@ -100,7 +100,7 @@ export const confluence = (atlassian: Atlassian) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const { askingConfluence } = yield* makeSites(atlassian);
-      const { accounts, areThere, one, page: meant, spokenPage } = yield* makeConfluenceAccounts;
+      const { accounts, areThere, one, page: meant, spokenPage } = yield* makeConfluenceAccounts();
       const people = yield* People;
 
       const ask = Effect.fnUntraced(function* <A, E extends { readonly _tag: string; readonly message: string }>(

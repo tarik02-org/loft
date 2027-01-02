@@ -88,6 +88,8 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
   const unreadable = new Set<Thread.ThreadId>();
   const items = new Map<Thread.ThreadId, ReadonlyArray<Thread.Item>>();
   const turns = new Map<Thread.ThreadId, Thread.TurnState>();
+  /** The position of the first item of the last turn. */
+  const begun = new Map<Thread.ThreadId, number>();
   const marks = new Map<Thread.ThreadId, Mark | null>();
   const waits = new Map<Thread.ThreadId, ReadonlyArray<WaitsFor>>();
   const forbidden = new Set<ProjectId>();
@@ -129,6 +131,10 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       giveUp: () => Effect.void,
       note: write,
       lastTurn: (id) => Effect.sync(() => turns.get(id)),
+      heardInLastTurn: (id) =>
+        Effect.sync(() =>
+          itemsOf(id).filter(({ position, content }) => position >= (begun.get(id) ?? 1) && content._tag === "User"),
+        ),
       itemsAfter: (id, position) => Effect.sync(() => itemsOf(id).filter((one) => one.position > position)),
       itemsBefore: (id, position, { kinds, most }) =>
         Effect.sync(() =>
@@ -286,6 +292,9 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
       /** Its agent gets all that waits for it, as with the next step of its turn. Answers with what that was. */
       takes: Effect.fnUntraced(function* (id: Thread.ThreadId) {
         const taken: Array<string> = [];
+        if (turns.get(id) !== "running") {
+          begun.set(id, itemsOf(id).length + 1);
+        }
         for (const { id: messageId, message } of yield* pending(inbox, id)) {
           for (const one of [
             message,
@@ -299,8 +308,8 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
         turns.set(id, "running");
         return taken;
       }),
-      says: (id: Thread.ThreadId, text: string) =>
-        write(id, withoutNothing({ _tag: "Assistant", text, thinking: "", toolCalls: [], error: null })),
+      says: (id: Thread.ThreadId, text: string, more: Partial<Thread.AssistantItem> = {}) =>
+        write(id, withoutNothing({ _tag: "Assistant", text, thinking: "", toolCalls: [], error: null, ...more })),
       finishes: Effect.fnUntraced(function* (
         id: Thread.ThreadId,
         text: string,

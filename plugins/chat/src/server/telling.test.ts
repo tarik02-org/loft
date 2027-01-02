@@ -124,6 +124,11 @@ it("tells each place what is for it, also between the calls of the agent", () =>
   ).toEqual(["here: I look.", "here: The tide turns at six.", "pier: Mind the tide."]);
 });
 
+it("leaves to Loft what is for the agent of another thread, and counts on without it", () => {
+  const all = told(turns("done", asked, [2, answer(`<reply to="agent:3f2a9c1e">It is lit.</reply>\n${SIX}`)]), rests);
+  expect(all.flatMap((one) => (one._tag === "Begins" ? [[one.nth, one.reply.to]] : []))).toEqual([[0, "here"]]);
+});
+
 it("tells the first of several while the second is written", () => {
   const all = told(turns("running", asked), live(`${SIX}\n<reply to="pier">Mind`));
   expect(all.slice(2).map(({ _tag }) => _tag)).toEqual(["Begins", "Text", "Ends", "Begins", "Text"]);

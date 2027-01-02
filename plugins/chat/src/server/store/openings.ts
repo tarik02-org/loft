@@ -9,7 +9,7 @@ import type { ConnectionId } from "../../contract/Chat.ts";
 const asOpenings = rows(Schema.Struct({ threadId: ThreadId }));
 
 /** Places below what threads wrote first, and so where an answer to that goes, before there is one. */
-export const makeOpenings = Effect.gen(function* () {
+export const makeOpenings = Effect.fn("makeOpenings")(function* () {
   const sql = yield* SqlClient.SqlClient;
   return {
     add: Effect.fn("Openings.add")(function* (id: ConnectionId, place: string, threadId: ThreadId) {

@@ -16,7 +16,7 @@ const ARCHITECTURES: ReadonlyMap<string, "x64" | "arm64"> = new Map([
 ]);
 
 /** Finds Pi's daemon for a computer, and its hash. Nothing if there is none for such a one. */
-export const makeDaemonOf = Effect.gen(function* () {
+export const makeDaemonOf = Effect.fn("makeDaemonOf")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const support = yield* SupportPrograms;
   return Effect.fnUntraced(function* ({ system, arch }: Pick<Hello, "system" | "arch">) {
@@ -30,4 +30,4 @@ export const makeDaemonOf = Effect.gen(function* () {
     return hash === undefined ? undefined : { hash, bytes, ahead: support.ahead(name) };
   });
 });
-export type ComputerDaemon = NonNullable<Effect.Success<ReturnType<Effect.Success<typeof makeDaemonOf>>>>;
+export type ComputerDaemon = NonNullable<Effect.Success<ReturnType<Effect.Success<ReturnType<typeof makeDaemonOf>>>>>;

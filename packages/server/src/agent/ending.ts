@@ -28,7 +28,7 @@ export const serveEnded = Effect.gen(function* () {
   const sessions = yield* AgentSessions;
   const threads = yield* Threads;
   const threadStore = yield* ThreadStore;
-  const { isAtRest } = yield* makeLeftAlone;
+  const { isAtRest } = yield* makeLeftAlone();
 
   const lastOf = (id: Thread.ThreadId, kind: "User" | "Assistant", most: number) =>
     history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: [kind], most });

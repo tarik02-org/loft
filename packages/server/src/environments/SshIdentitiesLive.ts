@@ -53,14 +53,16 @@ export const makeSshIdentities = Effect.fn("makeSshIdentities")(function* () {
     ),
   );
 
-  return SshIdentities.of({
-    agentOf,
-    signIn: Effect.fn("SshIdentities.signIn")(function* (environment: Environment.Environment, ref: CredentialRef) {
-      const found = yield* Effect.catchTag(agentOf(ref), "NotSigning", unreachable(environment));
-      yield* uses.record(ref, { by: "environment", at: environment.name });
-      return found;
-    }),
+  const signIn = Effect.fn("SshIdentities.signIn")(function* (
+    environment: Environment.Environment,
+    ref: CredentialRef,
+  ) {
+    const found = yield* Effect.catchTag(agentOf(ref), "NotSigning", unreachable(environment));
+    yield* uses.record(ref, { by: "environment", at: environment.name });
+    return found;
   });
+
+  return SshIdentities.of({ agentOf, signIn });
 });
 
 export const SshIdentitiesLive = Layer.effect(SshIdentities, makeSshIdentities());

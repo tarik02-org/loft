@@ -16,7 +16,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpClient from "effect/http/HttpClient";
 
 import { BucketId, ConnectionId, S3Problem, SaveBucket } from "../Connection.ts";
-import type { OpenBucket, S3Connection } from "../Connection.ts";
+import type { OpenBucket, S3Connection, SaveConnection } from "../Connection.ts";
 import { PLUGIN } from "../topics.ts";
 import { closedBy, isClosed } from "./closed.ts";
 import type { Closed } from "./closed.ts";
@@ -58,7 +58,7 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
   const storages = yield* StorageKinds;
   const random = yield* SecureRandom.SecureRandom;
   const http = yield* HttpClient.HttpClient;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   const closed = Effect.flatMap(storages.places, closedBy);
 
@@ -146,164 +146,175 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
 
   const forget = (name: string) => equipment.forget({ kind: PLUGIN, name });
 
-  return Connections.of({
-    list: ask(store.all),
-    save: Effect.fn("Connections.save")(function* ({ id: known, ...said }, newId) {
-      const id = known ?? ConnectionId.make(newId ?? (yield* random.uuidV4()));
-      const last = (yield* ask(store.all)).find((one) => one.id === id);
-      const isTried =
-        last?.hasAll === true &&
-        last.credential === said.credential &&
-        last.endpoint === said.endpoint &&
-        last.region === said.region;
-      if (said.hasAll && !isTried) {
-        yield* Effect.catchTag(listed(said), "S3Refusal", ({ detail }) =>
-          Effect.fail(problem(`For all buckets, the access key has to be allowed to list them. ${detail}`)),
-        );
-      }
-      yield* Effect.gen(function* () {
-        const all = yield* store.all;
-        const before = all.find((one) => one.id === id);
-        if (known !== null && before === undefined) {
-          return yield* GONE;
-        }
-        if (before !== undefined && before.name !== said.name) {
-          return yield* problem(`${before.name} can't be renamed, as policies speak of its buckets by that name`);
-        }
-        yield* mustBeFree(said.name, namesOf(all, id));
-        yield* mustSign(said.credential, said.zones, said.name);
-        for (const bucket of before?.buckets ?? []) {
-          yield* bucket.credential === null ? Effect.void : mustSign(bucket.credential, said.zones, bucket.name);
-        }
-        return yield* store.put({ ...said, id });
-      }).pipe(atomically, orDieAway);
-      return yield* byId(yield* ask(store.all), id);
-    }),
-    remove: Effect.fn("Connections.remove")(function* (id) {
-      yield* Effect.gen(function* () {
-        const connection = (yield* store.all).find((one) => one.id === id);
-        if (connection === undefined) {
-          return;
-        }
-        yield* store.remove(id);
-        // Together, or another one could have the name in between, and what is said of it would be forgotten.
-        yield* Effect.forEach([connection, ...connection.buckets], ({ name }) => forget(name), { discard: true });
-      }).pipe(atomically, orDieAway);
-    }),
-    find: Effect.fn("Connections.find")(function* (id) {
-      const connection = yield* byId(yield* ask(store.all), id);
-      const all = yield* closed;
-      const found = yield* Effect.result(listed(connection));
-      if (Result.isFailure(found)) {
-        return { names: [], own: [], whyNot: found.failure.detail };
-      }
-      const [names, own] = [false, true].map((isOwn) =>
-        found.success.filter((bucket) => isClosed(all, bucket, "") === isOwn),
+  const list = ask(store.all);
+
+  const save = Effect.fn("Connections.save")(function* ({ id: known, ...said }: SaveConnection, newId?: string) {
+    const id = known ?? ConnectionId.make(newId ?? (yield* random.uuidV4()));
+    const last = (yield* ask(store.all)).find((one) => one.id === id);
+    const isTried =
+      last?.hasAll === true &&
+      last.credential === said.credential &&
+      last.endpoint === said.endpoint &&
+      last.region === said.region;
+    if (said.hasAll && !isTried) {
+      yield* Effect.catchTag(listed(said), "S3Refusal", ({ detail }) =>
+        Effect.fail(problem(`For all buckets, the access key has to be allowed to list them. ${detail}`)),
       );
-      return { names: names ?? [], own: own ?? [], whyNot: null };
-    }),
-    add: Effect.fn("Connections.add")(function* (id, buckets) {
-      const all = yield* closed;
-      const own = buckets.find((bucket) => isClosed(all, bucket, ""));
-      if (own !== undefined) {
-        return yield* problem(closedTo(own));
+    }
+    yield* Effect.gen(function* () {
+      const all = yield* store.all;
+      const before = all.find((one) => one.id === id);
+      if (known !== null && before === undefined) {
+        return yield* GONE;
       }
-      const ids = yield* Effect.forEach(new Set(buckets), (bucket) =>
-        Effect.map(random.uuidV4(), (uuid) => ({ bucket, id: BucketId.make(uuid) })),
-      );
-      return yield* Effect.gen(function* () {
-        const before = yield* store.all;
-        const connection = yield* byId(before, id);
-        const taken = [...namesOf(before)];
-        for (const { bucket, id: bucketId } of ids) {
-          if (connection.buckets.some((one) => one.bucket === bucket && one.prefix === "")) {
-            continue;
-          }
-          const name = instanceName(bucket, taken);
-          taken.push(name);
-          yield* store.putBucket(id, { id: bucketId, name, bucket, prefix: "", credential: null, about: "" });
-        }
-      }).pipe(atomically, orDieAway);
-    }),
-    saveBucket: Effect.fn("Connections.saveBucket")(function* ({ id: known, connectionId, ...said }, newId) {
-      const id = known ?? BucketId.make(newId ?? (yield* random.uuidV4()));
-      const connection = yield* byId(yield* ask(store.all), connectionId);
-      if (isClosed(yield* closed, said.bucket, said.prefix)) {
-        return yield* problem(closedTo(said.prefix === "" ? said.bucket : `${said.bucket}/${said.prefix}`));
+      if (before !== undefined && before.name !== said.name) {
+        return yield* problem(`${before.name} can't be renamed, as policies speak of its buckets by that name`);
       }
-      const last = connection.buckets.find((one) => one.id === id);
-      if (last?.bucket !== said.bucket || last.prefix !== said.prefix || last.credential !== said.credential) {
-        const way = { ...connection, name: said.name, credential: said.credential ?? connection.credential };
-        yield* askAt(way)(Api.listObjectsV2({ Bucket: said.bucket, Prefix: said.prefix, MaxKeys: 1 })).pipe(
-          Effect.asVoid,
-          // A key may be for writing alone.
-          Effect.catchReason("S3Refusal", "Forbidden", () => Effect.void),
-          Effect.catchTag("S3Refusal", ({ detail }) => Effect.fail(problem(detail))),
-        );
+      yield* mustBeFree(said.name, namesOf(all, id));
+      yield* mustSign(said.credential, said.zones, said.name);
+      for (const bucket of before?.buckets ?? []) {
+        yield* bucket.credential === null ? Effect.void : mustSign(bucket.credential, said.zones, bucket.name);
       }
-      return yield* Effect.gen(function* () {
-        const all = yield* store.all;
-        const { zones, buckets } = yield* byId(all, connectionId);
-        const before = buckets.find((one) => one.id === id);
-        if (known !== null && before === undefined) {
-          return yield* problem("The bucket is no longer in the list");
-        }
-        yield* mustBeFree(said.name, namesOf(all, id));
-        yield* said.credential === null ? Effect.void : mustSign(said.credential, zones, said.name);
-        yield* store.putBucket(connectionId, { ...said, id });
-        return yield* before === undefined || before.name === said.name
-          ? Effect.void
-          : equipment.renamed({ kind: PLUGIN, name: before.name }, said.name);
-      }).pipe(atomically, orDieAway);
-    }),
-    removeBucket: Effect.fn("Connections.removeBucket")(function* (id) {
-      yield* Effect.gen(function* () {
-        const bucket = (yield* store.all).flatMap(({ buckets }) => buckets).find((one) => one.id === id);
-        if (bucket !== undefined) {
-          yield* store.removeBucket(id);
-          yield* forget(bucket.name);
-        }
-      }).pipe(atomically, orDieAway);
-    }),
-    reachable: Effect.fn("Connections.reachable")(function* (by) {
-      const [connections, all] = [yield* ask(store.all), yield* closed];
-      const own = connections.flatMap((connection) =>
-        connection.buckets
-          .filter(({ id, bucket, prefix }) => by.rows.has(id) && !isClosed(all, bucket, prefix))
-          .map((open) => reachedIn(connection, open, by, all)),
-      );
-      const others = yield* Effect.forEach(
-        connections.filter(({ id, hasAll }) => hasAll && by.rows.has(id)),
-        (connection) => Effect.result(othersOf(connection, by, all)),
-        { concurrency: 4 },
-      );
-      return {
-        buckets: [...own, ...others.flatMap((one) => (Result.isSuccess(one) ? one.success : []))],
-        troubles: others.flatMap((one) => (Result.isFailure(one) ? [one.failure.detail] : [])),
-      };
-    }),
-    reach: Effect.fn("Connections.reach")(function* (name, by) {
-      const [connections, all] = [yield* ask(store.all), yield* closed];
-      for (const connection of connections) {
-        const open = connection.buckets.find((one) => one.name === name && by.rows.has(one.id));
-        if (open !== undefined) {
-          return isClosed(all, open.bucket, open.prefix)
-            ? yield* new S3Refusal({ reason: { _tag: "Forbidden" }, detail: closedTo(name) })
-            : reachedIn(connection, open, by, all);
-        }
-        if (connection.hasAll && by.rows.has(connection.id) && name.startsWith(`${connection.name}/`)) {
-          const found = (yield* othersOf(connection, by, all)).find((one) => one.name === name);
-          if (found !== undefined) {
-            return found;
-          }
-        }
-      }
-      return yield* new S3Refusal({
-        reason: { _tag: "NoBucket" },
-        detail: `There is no bucket ${name} here. \`s3__buckets\` names those that you can use.`,
-      });
-    }),
+      return yield* store.put({ ...said, id });
+    }).pipe(atomically, orDieAway);
+    return yield* byId(yield* ask(store.all), id);
   });
+
+  const remove = Effect.fn("Connections.remove")(function* (id: ConnectionId) {
+    yield* Effect.gen(function* () {
+      const connection = (yield* store.all).find((one) => one.id === id);
+      if (connection === undefined) {
+        return;
+      }
+      yield* store.remove(id);
+      // Together, or another one could have the name in between, and what is said of it would be forgotten.
+      yield* Effect.forEach([connection, ...connection.buckets], ({ name }) => forget(name), { discard: true });
+    }).pipe(atomically, orDieAway);
+  });
+
+  const find = Effect.fn("Connections.find")(function* (id: ConnectionId) {
+    const connection = yield* byId(yield* ask(store.all), id);
+    const all = yield* closed;
+    const found = yield* Effect.result(listed(connection));
+    if (Result.isFailure(found)) {
+      return { names: [], own: [], whyNot: found.failure.detail };
+    }
+    const [names, own] = [false, true].map((isOwn) =>
+      found.success.filter((bucket) => isClosed(all, bucket, "") === isOwn),
+    );
+    return { names: names ?? [], own: own ?? [], whyNot: null };
+  });
+
+  const add = Effect.fn("Connections.add")(function* (id: ConnectionId, buckets: ReadonlyArray<string>) {
+    const all = yield* closed;
+    const own = buckets.find((bucket) => isClosed(all, bucket, ""));
+    if (own !== undefined) {
+      return yield* problem(closedTo(own));
+    }
+    const ids = yield* Effect.forEach(new Set(buckets), (bucket) =>
+      Effect.map(random.uuidV4(), (uuid) => ({ bucket, id: BucketId.make(uuid) })),
+    );
+    return yield* Effect.gen(function* () {
+      const before = yield* store.all;
+      const connection = yield* byId(before, id);
+      const taken = [...namesOf(before)];
+      for (const { bucket, id: bucketId } of ids) {
+        if (connection.buckets.some((one) => one.bucket === bucket && one.prefix === "")) {
+          continue;
+        }
+        const name = instanceName(bucket, taken);
+        taken.push(name);
+        yield* store.putBucket(id, { id: bucketId, name, bucket, prefix: "", credential: null, about: "" });
+      }
+    }).pipe(atomically, orDieAway);
+  });
+
+  const saveBucket = Effect.fn("Connections.saveBucket")(function* (
+    { id: known, connectionId, ...said }: SaveBucket,
+    newId?: string,
+  ) {
+    const id = known ?? BucketId.make(newId ?? (yield* random.uuidV4()));
+    const connection = yield* byId(yield* ask(store.all), connectionId);
+    if (isClosed(yield* closed, said.bucket, said.prefix)) {
+      return yield* problem(closedTo(said.prefix === "" ? said.bucket : `${said.bucket}/${said.prefix}`));
+    }
+    const last = connection.buckets.find((one) => one.id === id);
+    if (last?.bucket !== said.bucket || last.prefix !== said.prefix || last.credential !== said.credential) {
+      const way = { ...connection, name: said.name, credential: said.credential ?? connection.credential };
+      yield* askAt(way)(Api.listObjectsV2({ Bucket: said.bucket, Prefix: said.prefix, MaxKeys: 1 })).pipe(
+        Effect.asVoid,
+        // A key may be for writing alone.
+        Effect.catchReason("S3Refusal", "Forbidden", () => Effect.void),
+        Effect.catchTag("S3Refusal", ({ detail }) => Effect.fail(problem(detail))),
+      );
+    }
+    return yield* Effect.gen(function* () {
+      const all = yield* store.all;
+      const { zones, buckets } = yield* byId(all, connectionId);
+      const before = buckets.find((one) => one.id === id);
+      if (known !== null && before === undefined) {
+        return yield* problem("The bucket is no longer in the list");
+      }
+      yield* mustBeFree(said.name, namesOf(all, id));
+      yield* said.credential === null ? Effect.void : mustSign(said.credential, zones, said.name);
+      yield* store.putBucket(connectionId, { ...said, id });
+      return yield* before === undefined || before.name === said.name
+        ? Effect.void
+        : equipment.renamed({ kind: PLUGIN, name: before.name }, said.name);
+    }).pipe(atomically, orDieAway);
+  });
+
+  const removeBucket = Effect.fn("Connections.removeBucket")(function* (id: BucketId) {
+    yield* Effect.gen(function* () {
+      const bucket = (yield* store.all).flatMap(({ buckets }) => buckets).find((one) => one.id === id);
+      if (bucket !== undefined) {
+        yield* store.removeBucket(id);
+        yield* forget(bucket.name);
+      }
+    }).pipe(atomically, orDieAway);
+  });
+
+  const reachable = Effect.fn("Connections.reachable")(function* (by: For) {
+    const [connections, all] = [yield* ask(store.all), yield* closed];
+    const own = connections.flatMap((connection) =>
+      connection.buckets
+        .filter(({ id, bucket, prefix }) => by.rows.has(id) && !isClosed(all, bucket, prefix))
+        .map((open) => reachedIn(connection, open, by, all)),
+    );
+    const others = yield* Effect.forEach(
+      connections.filter(({ id, hasAll }) => hasAll && by.rows.has(id)),
+      (connection) => Effect.result(othersOf(connection, by, all)),
+      { concurrency: 4 },
+    );
+    return {
+      buckets: [...own, ...others.flatMap((one) => (Result.isSuccess(one) ? one.success : []))],
+      troubles: others.flatMap((one) => (Result.isFailure(one) ? [one.failure.detail] : [])),
+    };
+  });
+
+  const reach = Effect.fn("Connections.reach")(function* (name: string, by: For) {
+    const [connections, all] = [yield* ask(store.all), yield* closed];
+    for (const connection of connections) {
+      const open = connection.buckets.find((one) => one.name === name && by.rows.has(one.id));
+      if (open !== undefined) {
+        return isClosed(all, open.bucket, open.prefix)
+          ? yield* new S3Refusal({ reason: { _tag: "Forbidden" }, detail: closedTo(name) })
+          : reachedIn(connection, open, by, all);
+      }
+      if (connection.hasAll && by.rows.has(connection.id) && name.startsWith(`${connection.name}/`)) {
+        const found = (yield* othersOf(connection, by, all)).find((one) => one.name === name);
+        if (found !== undefined) {
+          return found;
+        }
+      }
+    }
+    return yield* new S3Refusal({
+      reason: { _tag: "NoBucket" },
+      detail: `There is no bucket ${name} here. \`s3__buckets\` names those that you can use.`,
+    });
+  });
+
+  return Connections.of({ list, save, remove, find, add, saveBucket, removeBucket, reachable, reach });
 });
 
 export const ConnectionsLive = Layer.effect(Connections, makeConnections());

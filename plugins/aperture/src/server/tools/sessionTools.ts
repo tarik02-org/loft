@@ -25,7 +25,7 @@ const isObject = Schema.is(JsonObject);
 const Input = Schema.StructWithRest(Schema.Struct(Chosen), [JsonObject]);
 
 export const makeSessionTools = Effect.fnUntraced(function* (own: ReadonlyArray<PluginTool.PluginTool>) {
-  const { chosen, working, usable } = yield* makeKit;
+  const { chosen, working, usable } = yield* makeKit();
   const browsers = yield* Browsers;
   const files = yield* ProjectFiles;
   const http = yield* HttpClient.HttpClient;

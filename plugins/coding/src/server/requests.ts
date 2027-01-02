@@ -40,7 +40,7 @@ const answerBlob = Effect.fn("Blobs.answer")(
 );
 
 const answerWith =
-  (pictures: Effect.Success<typeof makePictures>) =>
+  (pictures: Effect.Success<ReturnType<typeof makePictures>>) =>
   (changes: CheckoutChanges["Service"]): AnsweredRequests =>
     Effect.flatMap(HttpServerRequest.HttpServerRequest, ({ url, method }) => {
       const isFor = (what: string) => method === "GET" && url.split("?")[0] === `${requestsOf(PLUGIN)}/${what}`;
@@ -54,5 +54,5 @@ const answerWith =
 
 /** Files that a page shows, each of which would be too much for an answer of `CodingRpcs`. */
 export const requests = Requests.addMade(
-  Effect.flatMap(makePictures, (pictures) => Effect.map(CheckoutChanges, answerWith(pictures))),
+  Effect.flatMap(makePictures(), (pictures) => Effect.map(CheckoutChanges, answerWith(pictures))),
 );

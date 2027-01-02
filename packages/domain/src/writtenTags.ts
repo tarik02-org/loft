@@ -244,3 +244,29 @@ export function replaceTags(
   }
   return all + text.slice(from, end);
 }
+
+/** The text with something else in the place of tags of these names and what they stand around. Without that one stays. */
+export function replaceWritten(
+  text: string,
+  names: ReadonlyArray<string>,
+  write: (attributes: ReadonlyMap<string, string>, inside: string) => string | undefined,
+): string {
+  const { tags } = tagsIn(text, names, { isWhole: true, isInline: false });
+  let all = "";
+  let from = 0;
+  for (const [index, tag] of tags.entries()) {
+    if (tag._tag === "Closes") {
+      continue;
+    }
+    const begins = tag.at + tag.length;
+    const next = tag.isEmpty ? undefined : tags[index + 1];
+    const ends = tag.isEmpty ? begins : (next?.at ?? text.length);
+    const written = write(attributesIn(tag.said), text.slice(begins, ends).trim());
+
+    if (written !== undefined) {
+      all += text.slice(from, tag.at) + written;
+      from = ends + (next?._tag === "Closes" ? next.length : 0);
+    }
+  }
+  return all + text.slice(from);
+}

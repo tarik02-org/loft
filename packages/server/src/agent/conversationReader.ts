@@ -25,11 +25,11 @@ export interface View<E> {
 }
 
 /** Reads what a link to a conversation points to, as far as somebody may see it. */
-export const makeConversationReader = Effect.gen(function* () {
+export const makeConversationReader = Effect.fn("makeConversationReader")(function* () {
   const { readingOf } = (yield* PluginRegistry).kinds;
   const references = yield* References;
   const history = yield* History;
-  const standingOf = yield* makeThreadStanding;
+  const standingOf = yield* makeThreadStanding();
   return <E>(view: View<E>) => ({
     thread: Effect.fnUntraced(function* (id: Thread.ThreadId) {
       const thread = yield* view.thread(id);

@@ -12,6 +12,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { Secrets } from "../secrets/Secrets.ts";
 import { OWN_PATH, ProgramSignIns } from "./ProgramSignIns.ts";
+import type { NewProgram } from "./ProgramSignIns.ts";
 import { makeWaitingPrograms, WAITS } from "./waitingPrograms.ts";
 import { makeProgramGrants } from "./programGrants.ts";
 import { backTo, decodeProgram, encodeProgram, invalid, mayLeadTo, readRequest } from "./programRequest.ts";
@@ -41,70 +42,80 @@ const makeProgramSignIns = Effect.fn("makeProgramSignIns")(function* () {
         : yield* Effect.flatMap(secrets.open(sealed, SEALED_FOR), (opened) => decodeProgram(Redacted.value(opened)));
     }).pipe(Effect.orElseSucceed(() => undefined));
 
-  return ProgramSignIns.of({
-    register: Effect.fn("ProgramSignIns.register")(function* (program) {
-      if (program.redirectUris.length === 0 || !program.redirectUris.every(mayLeadTo)) {
-        return undefined;
-      }
-      const text = yield* Effect.orDie(encodeProgram(program));
-      return Base64Url.encode(yield* secrets.seal(Redacted.make(text), SEALED_FOR));
-    }),
-    look: Effect.fn("ProgramSignIns.look")(function* (text, origin) {
-      const { program, redirectUri, isOwn } = yield* readRequest(text, origin, programOf);
-      return { name: strangersName(program.name), leadsTo: redirectUri, isOwn };
-    }),
-    agree: Effect.fn("ProgramSignIns.agree")(function* ({ query: text, name, limits, days }, origin) {
-      const { clientId, redirectUri, challenge, resource, state, isOwn } = yield* readRequest(text, origin, programOf);
-      const chosen = isOwn ? OWN_LIMITS : limits;
-      if (chosen === null) {
-        return yield* invalid("Say what it reaches");
-      }
-      const code = yield* fresh;
-      yield* give({
-        name,
-        limits: chosen,
-        days,
-        secret: yield* hashOf(code),
-        client: yield* hashOf(clientId),
-        browser: { redirectUri, challenge },
-        resource,
-      });
-      return backTo(redirectUri, state, origin, { code });
-    }),
-    wait: Effect.fn("ProgramSignIns.wait")(function* ({ clientId, resource }, address) {
-      const program = yield* programOf(clientId);
-      if (program === undefined || resource !== `${address}${OWN_PATH}`) {
-        return undefined;
-      }
-      const secret = yield* fresh;
-      const letters = Array.from(yield* Effect.orDie(random.randomBytes(8)), (byte) => LETTERS.charAt(byte % 32)).join(
-        "",
-      );
-      const code = `${letters.slice(0, 4)}-${letters.slice(4)}`;
-      const hasRoom = yield* waiting.add({
-        code,
-        name: strangersName(program.name),
-        secret: yield* hashOf(secret),
-        client: yield* hashOf(clientId),
-        resource,
-      });
-      return hasRoom ? { secret: Redacted.make(secret), code, lasts: Duration.toSeconds(WAITS) } : undefined;
-    }),
-    waiting: waiting.list(),
-    letIn: Effect.fn("ProgramSignIns.letIn")(function* ({ code, name }) {
-      const one = yield* waiting.take(code);
-      if (one === undefined) {
-        return yield* invalid("This app is no longer waiting. Start the sign-in again in the app.");
-      }
-      const { secret, client, resource } = one;
-      // Together, so that it still waits where the name is taken.
-      yield* give({ name, limits: OWN_LIMITS, days: null, secret, client, resource });
+  const register = Effect.fn("ProgramSignIns.register")(function* (program: NewProgram) {
+    if (program.redirectUris.length === 0 || !program.redirectUris.every(mayLeadTo)) {
       return undefined;
-    }, inOne),
-    refuse: Effect.fn("ProgramSignIns.refuse")(waiting.refuse),
-    exchange,
-    revoke,
+    }
+    const text = yield* Effect.orDie(encodeProgram(program));
+    return Base64Url.encode(yield* secrets.seal(Redacted.make(text), SEALED_FOR));
   });
+
+  const look = Effect.fn("ProgramSignIns.look")(function* (text: string, origin: string) {
+    const { program, redirectUri, isOwn } = yield* readRequest(text, origin, programOf);
+    return { name: strangersName(program.name), leadsTo: redirectUri, isOwn };
+  });
+
+  const agree: ProgramSignIns["Service"]["agree"] = Effect.fn("ProgramSignIns.agree")(function* (
+    { query: text, name, limits, days },
+    origin,
+  ) {
+    const { clientId, redirectUri, challenge, resource, state, isOwn } = yield* readRequest(text, origin, programOf);
+    const chosen = isOwn ? OWN_LIMITS : limits;
+    if (chosen === null) {
+      return yield* invalid("Say what it reaches");
+    }
+    const code = yield* fresh;
+    yield* give({
+      name,
+      limits: chosen,
+      days,
+      secret: yield* hashOf(code),
+      client: yield* hashOf(clientId),
+      browser: { redirectUri, challenge },
+      resource,
+    });
+    return backTo(redirectUri, state, origin, { code });
+  });
+
+  const wait: ProgramSignIns["Service"]["wait"] = Effect.fn("ProgramSignIns.wait")(function* (
+    { clientId, resource },
+    address,
+  ) {
+    const program = yield* programOf(clientId);
+    if (program === undefined || resource !== `${address}${OWN_PATH}`) {
+      return undefined;
+    }
+    const secret = yield* fresh;
+    const letters = Array.from(yield* Effect.orDie(random.randomBytes(8)), (byte) => LETTERS.charAt(byte % 32)).join(
+      "",
+    );
+    const code = `${letters.slice(0, 4)}-${letters.slice(4)}`;
+    const hasRoom = yield* waiting.add({
+      code,
+      name: strangersName(program.name),
+      secret: yield* hashOf(secret),
+      client: yield* hashOf(clientId),
+      resource,
+    });
+    return hasRoom ? { secret: Redacted.make(secret), code, lasts: Duration.toSeconds(WAITS) } : undefined;
+  });
+
+  const waitingInIns = waiting.list();
+
+  const letIn: ProgramSignIns["Service"]["letIn"] = Effect.fn("ProgramSignIns.letIn")(function* ({ code, name }) {
+    const one = yield* waiting.take(code);
+    if (one === undefined) {
+      return yield* invalid("This app is no longer waiting. Start the sign-in again in the app.");
+    }
+    const { secret, client, resource } = one;
+    // Together, so that it still waits where the name is taken.
+    yield* give({ name, limits: OWN_LIMITS, days: null, secret, client, resource });
+    return undefined;
+  }, inOne);
+
+  const refuse = Effect.fn("ProgramSignIns.refuse")(waiting.refuse);
+
+  return ProgramSignIns.of({ register, look, agree, wait, waiting: waitingInIns, letIn, refuse, exchange, revoke });
 });
 
 export const ProgramSignInsLive = Layer.effect(ProgramSignIns, makeProgramSignIns());

@@ -100,33 +100,41 @@ export const makeRepositoryPrograms = Effect.fn("makeRepositoryPrograms")(functi
     };
   });
 
-  return RepositoryPrograms.of({
-    newest: Effect.fn("RepositoryPrograms.newest")(function* (repository) {
-      const releases = yield* all(yield* placeOf(repository), repository.credential);
-      const newest = releases.find(({ isPrerelease }) => !isPrerelease) ?? releases[0];
-      return newest === undefined
-        ? yield* new Rejected({ reason: { _tag: "Unavailable" }, detail: `${repository.address} has no release yet` })
-        : {
-            tag: newest.tag,
-            notes: notesOf(newest.body, newest.page),
-            release: newest.release,
-            names: newest.files.map(({ name }) => name),
-          };
-    }),
-    get: (repository, tag, name, tell) =>
-      fetched(repository, tag, name, tell).pipe(
-        Effect.catchTags({
-          NotFound: () => failed(`${repository.address} has no release ${tag} any more, or needs a login.`),
-          Rejected: ({ detail }) => failed(detail),
-          // What the system says, such as that the disk is full.
-          PlatformError: (error) =>
-            failed(`It could not be written: ${ErrorText.of(ErrorText.causesOf(error).at(-1))}`),
-        }),
-        // One by one: the scope of who asks is to stay, as its end clears the folder.
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, path),
-      ),
+  const newestInPrograms = Effect.fn("RepositoryPrograms.newest")(function* (
+    repository: Pick<HarnessRepository, "address" | "credential">,
+  ) {
+    const releases = yield* all(yield* placeOf(repository), repository.credential);
+    const newest = releases.find(({ isPrerelease }) => !isPrerelease) ?? releases[0];
+    return newest === undefined
+      ? yield* new Rejected({ reason: { _tag: "Unavailable" }, detail: `${repository.address} has no release yet` })
+      : {
+          tag: newest.tag,
+          notes: notesOf(newest.body, newest.page),
+          release: newest.release,
+          names: newest.files.map(({ name }) => name),
+        };
   });
+
+  const get = Effect.fnUntraced(function* (
+    repository: HarnessRepository,
+    tag: string,
+    name: string,
+    tell: (part: number) => void,
+  ) {
+    return yield* fetched(repository, tag, name, tell).pipe(
+      Effect.catchTags({
+        NotFound: () => failed(`${repository.address} has no release ${tag} any more, or needs a login.`),
+        Rejected: ({ detail }) => failed(detail),
+        // What the system says, such as that the disk is full.
+        PlatformError: (error) => failed(`It could not be written: ${ErrorText.of(ErrorText.causesOf(error).at(-1))}`),
+      }),
+      // One by one: the scope of who asks is to stay, as its end clears the folder.
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    );
+  });
+
+  return RepositoryPrograms.of({ newest: newestInPrograms, get });
 });
 
 export const RepositoryProgramsLive = Layer.effect(RepositoryPrograms, makeRepositoryPrograms()).pipe(

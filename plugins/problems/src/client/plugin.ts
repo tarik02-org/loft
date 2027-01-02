@@ -11,5 +11,5 @@ export const problemsClient = ClientPlugin.make({
   id: PROBLEMS,
   name: "Problems",
   description: "Agents report what hinders them in Loft, and learn what you or other agents did about it.",
-  layer: Layer.mergeAll(Layer.effect(Client, makeProblems), Calls.add(CALLS)),
+  layer: Layer.mergeAll(Layer.effect(Client, makeProblems()), Calls.add(CALLS)),
 });

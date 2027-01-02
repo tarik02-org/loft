@@ -5,6 +5,7 @@ import type { Request } from "@loft/domain/Request";
 import type { ItemPlace, Match } from "@loft/domain/Search";
 import type * as Thread from "@loft/domain/Thread";
 
+import { questionsOf } from "#/timeline/mail.ts";
 import { callsIn } from "#/timeline/turnIndex.ts";
 import { timelineRows } from "#/timeline/makeTimeline.ts";
 import type { Row, TimelineInput } from "#/timeline/row.ts";
@@ -57,6 +58,12 @@ export function anchorOf(input: TimelineInput, place: ItemPlace): string | undef
   }
 }
 
+/** What goes along with the words of an answer, where what it told another agent stands apart from them. */
+export function toldBeside(id: string | undefined): string | undefined {
+  const name = id === undefined ? undefined : RowId.parse(id);
+  return name?._tag === "Item" && name.part === "text" ? RowId.part(RowId.item(name.position), "told") : undefined;
+}
+
 /**
  * What has to be open besides, by the names of `TimelineContext`, so that all of what has the ID is on the page. It is
  * in the turn of a place, or in the one before that started a subagent.
@@ -65,13 +72,15 @@ export function openingsFor(input: TimelineInput, id: string, position: number):
   const ask = input.requests.find((one) => one.id === id)?.ask;
   const questions = ask?._tag === "Questions" ? ask.questions.map((_, index) => RowId.question(id, index)) : [];
   // Itself, a long message, a long command, and long questions. Names that nothing goes by do no harm.
-  const opened = new Set([id, RowId.full(id), RowId.command(id), ...questions]);
+  const asked = questionsOf(input.turns, position);
+  const opened = new Set([id, RowId.full(id), RowId.command(id), ...questions, ...asked]);
   const expanded = { has: (name: string) => opened.has(name) || input.expanded.has(name) };
   const turn = turnAt(input.turns, position);
   const isThere = (row: Row) =>
     row.id === id ||
     ("holds" in row && row.holds.includes(id)) ||
-    (row.kind === "subagents" && row.subagents.some((one) => one.id === id));
+    (row.kind === "subagents" && row.subagents.some((one) => one.id === id)) ||
+    (row.kind === "user" && row.mail?.answers.some((one) => one.id === id) === true);
   const own = turn === undefined ? [] : [turn];
   const { hasEvents } = input.look.view;
   const withEvents = (one: TimelineInput): TimelineInput =>
@@ -134,7 +143,7 @@ export interface Source {
   readonly path?: string;
 }
 
-const PLACES = { text: "Text", thought: "Thought", error: "Error" } as const;
+const PLACES = { text: "Text", told: "Text", thought: "Thought", error: "Error" } as const;
 
 /** The other way than `anchorOf`: where the texts of a row are from; nothing for what is not stored yet. */
 export function sourceOf(turns: ReadonlyArray<Thread.Turn>, id: string, isAnswer: boolean): Source | undefined {
