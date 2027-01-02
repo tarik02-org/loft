@@ -66,6 +66,9 @@ export function useFileWays() {
   };
 }
 
+/** The viewer asks by itself why it can't show one. */
+const nobody = () => undefined;
+
 /** Files of a conversation as the viewer has them; nothing for one that is no picture and no video. */
 export function useAttachedMedia() {
   const waysOf = useFileWays();
@@ -76,7 +79,6 @@ export function useAttachedMedia() {
     if (kind === undefined) {
       return undefined;
     }
-    const nobody = () => undefined;
     const { url, isShown, save } = waysOf(file, now, nobody);
     return {
       id: file.id,
