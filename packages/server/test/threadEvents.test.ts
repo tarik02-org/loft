@@ -168,6 +168,46 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     }),
   );
 
+  it.effect("begins anew for who may have that and has missed more than a page, and tells all others everything", () =>
+    Effect.gen(function* () {
+      const events = yield* ThreadEvents;
+      const { id } = yield* thread();
+      const early = cursorOf(yield* heard(id, null, hasEnded));
+      const edited = (yield* say(id, "to be edited"))[0]?.position ?? 0;
+      const old = cursorOf(yield* heard(id, null, hasEnded));
+      yield* edit(id, edited, "edited");
+      yield* (yield* AgentRunner).wake(id);
+      for (let count = 1; count <= 10; count += 1) {
+        yield* say(id, `more ${count}`);
+      }
+      const firstOf = (known: Thread.Cursor, mayBeginAnew?: boolean) =>
+        events.after(id, known, undefined, mayBeginAnew).pipe(
+          Stream.filter((event) => event._tag === "Turns"),
+          Stream.take(1),
+          Stream.runCollect,
+          waitFor("the first page"),
+          Effect.map(([event]) => event),
+        );
+      const anew = yield* firstOf(early, true);
+      const ofOther = yield* firstOf(old, true);
+      const whole = yield* firstOf(early);
+      const late =
+        anew === undefined ? early : { branchId: anew.branchId, position: itemsIn([anew])[1]?.position ?? 0 };
+      const few = yield* firstOf(late, true);
+
+      expect(anew).toMatchObject({ isAnew: true });
+      expect(anew?.turns).toHaveLength(10);
+      expect(textsIn(anew === undefined ? [] : [anew])[0]).toBe("more 1");
+      // Also who had a version that the thread does not show any more.
+      expect(ofOther).toEqual(anew);
+      expect(whole).toMatchObject({ after: early.position });
+      expect(whole?.isAnew).toBeUndefined();
+      expect(textsIn(whole === undefined ? [] : [whole])[0]).toBe("edited");
+      expect(few).toMatchObject({ after: late.position });
+      expect(few?.isAnew).toBeUndefined();
+    }),
+  );
+
   it.effect(
     "begins with all that is live for who comes in the middle of an answer, and tells the others only what is new",
     () =>

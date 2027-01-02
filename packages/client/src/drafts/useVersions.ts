@@ -33,7 +33,7 @@ import { draftOf, lastWritten, summaryAtEnd, versionsByMessage } from "#/drafts/
 import { wantedInThread } from "#/thread/wanted.ts";
 import { useWholeItem } from "#/thread/longParts.ts";
 import { useThreadView } from "#/thread/openThread.ts";
-import { isReadAfter } from "#/thread/threadView.ts";
+import { gapAt, isReadAfter } from "#/thread/threadView.ts";
 import type { OpenThread } from "#/thread/openThread.ts";
 
 /** Where the message is that is being written anew. */
@@ -134,12 +134,13 @@ export function useVersions({ thread, open, working, isInSight, onOpenThread, on
     thread.id,
     items.find(({ position }) => position === editedAt),
   );
-  // It may be further up than the thread is read.
+  // It may be further up than the thread is read, also once that begins anew.
+  const isInGap = useThreadView(open, (view) => editedAt !== null && gapAt(view, editedAt) !== undefined);
   useEffect(() => {
-    if (editedAt !== null) {
+    if (editedAt !== null && isInGap) {
       open.goTo(editedAt);
     }
-  }, [open, editedAt]);
+  }, [open, editedAt, isInGap]);
 
   const { mutate: chooseVersion } = choose;
   const { mutate: forkFrom } = fork;

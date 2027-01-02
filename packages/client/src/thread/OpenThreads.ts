@@ -112,13 +112,18 @@ export class OpenThreads extends Context.Service<
         });
 
       return OpenThreads.of({
-        open: (threadId, from) =>
-          ahead?.threadId === threadId &&
-          !had.has(ahead) &&
-          // It begins with the last turns, and somebody may have been reading further up.
-          (from === undefined || gapAt(ahead.lastKnown(), from) === undefined)
-            ? ahead
-            : make(threadId, from),
+        open: (threadId, from) => {
+          if (
+            ahead?.threadId === threadId &&
+            !had.has(ahead) &&
+            // It begins with the last turns, and somebody may have been reading further up.
+            (from === undefined || gapAt(ahead.lastKnown(), from) === undefined)
+          ) {
+            ahead.stayAt(from);
+            return ahead;
+          }
+          return make(threadId, from);
+        },
         show: Effect.fnUntraced(function* (thread) {
           had.add(thread);
           yield* thread.follow;

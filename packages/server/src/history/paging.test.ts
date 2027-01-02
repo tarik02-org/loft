@@ -1,12 +1,46 @@
 import { expect, it } from "vite-plus/test";
 
-import { endOf } from "./paging.ts";
+import { beginOf, endOf, isWithin } from "./paging.ts";
 
 const SIZE = { turns: 2, items: 10 };
 /** Items at these positions, where something is said at some of them. */
 const itemsAt = (positions: ReadonlyArray<number>, said: ReadonlyArray<number> = []) =>
-  positions.map((position) => ({ position, isBreak: said.includes(position) }));
+  positions.map((position) => ({ position, isBreak: said.includes(position), size: 1 }));
 const from = (first: number, count: number) => Array.from({ length: count }, (_, index) => first + index);
+
+/** The same, the last one first and with so much in each. */
+const behind = (sizes: ReadonlyArray<number>, turns: ReadonlyArray<number>) => ({
+  items: sizes.map((size, index) => ({ position: 20 - index, isBreak: false, size })),
+  turns,
+});
+
+it("ends a page by how much is in it too, before a turn that would not be whole", () => {
+  const size = { ...SIZE, size: 100 };
+  expect(beginOf(behind([30, 30, 30, 30, 30], [19, 17]), size)).toBe(18);
+  expect(beginOf(behind([30, 30, 30], [18]), size)).toBe(0);
+});
+
+it("has one that is larger than a page all the same, and nothing else with it", () => {
+  const size = { ...SIZE, size: 100 };
+  expect(beginOf(behind([500, 10, 10], [10]), size)).toBe(19);
+  expect(beginOf(behind([500], [20]), size)).toBe(0);
+});
+
+it("knows what is more than a page by its number, its turns or how much is in it", () => {
+  const size = { ...SIZE, size: 100 };
+  expect(isWithin(behind([10, 10], [20, 19]), size)).toBe(true);
+  expect(isWithin(behind([60, 60], [20]), size)).toBe(false);
+  expect(isWithin(behind([1, 1, 1], [20, 19, 18]), size)).toBe(false);
+  expect(
+    isWithin(
+      behind(
+        from(1, 11).map(() => 1),
+        [20],
+      ),
+      size,
+    ),
+  ).toBe(false);
+});
 
 it("ends a page that has all there is nowhere", () => {
   expect(endOf({ items: itemsAt(from(5, 10)), turns: [5, 9] }, SIZE)).toBeUndefined();

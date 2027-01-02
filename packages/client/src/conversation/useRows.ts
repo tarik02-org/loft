@@ -12,6 +12,7 @@ import { useWaits, useMcpServers, useModels } from "#/queries/lists.ts";
 import { useThreadId } from "#/thread/longParts.ts";
 import { useThreadView } from "#/thread/openThread.ts";
 import type { OpenThread } from "#/thread/openThread.ts";
+import { isReadAfter } from "#/thread/threadView.ts";
 import { makeJoined } from "#/timeline/gapRooms.ts";
 import { makeTimeline } from "#/timeline/makeTimeline.ts";
 import { makeNames, makePlaces, renamed } from "#/timeline/names.ts";
@@ -72,8 +73,15 @@ export function useRows(
   const kept = useMemo(() => waitingRows(told, isAtWork).filter(({ id }) => !taken.has(id)), [told, isAtWork, taken]);
   /** Those that the server has told of, in either way: it says what becomes of them, and this page keeps them no more. */
   const known = useMemo(() => new Set([...taken, ...kept.map(({ id }) => id)]), [taken, kept]);
-  const waiting = useMemo(() => sent.filter(({ id }) => !known.has(id)).map(rowOf), [sent, known]);
   const unsent = useUnsent();
+  const waiting = useMemo(
+    () =>
+      sent
+        // What the server took in a part of the thread that is not read is there, and does not wait.
+        .filter(({ id, after }) => !known.has(id) && (unsent.has(id) || isReadAfter({ gaps }, after)))
+        .map(rowOf),
+    [sent, known, unsent, gaps],
+  );
   /** Whether the server took something that it does not tell of. */
   const isLeft = waiting.some(({ id }) => !unsent.has(id));
   const notTaken = [...kept, ...waiting];

@@ -3,6 +3,7 @@ import type * as Thread from "@loft/domain/Thread";
 import { byItself } from "@loft/utils/byItself";
 import { onEnded } from "@loft/utils/ending";
 import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { useRef } from "react";
@@ -13,7 +14,7 @@ import { forgetParts, keepSaid } from "#/thread/longParts.ts";
 import { isAwayNow } from "#/connection/connection.ts";
 import { keepLast } from "#/connection/lastRead.ts";
 import { here } from "#/connection/place.ts";
-import { following, loft } from "#/connection/rpc.ts";
+import { following, isLost, loft } from "#/connection/rpc.ts";
 import { isResting } from "#/connection/sight.ts";
 import { showAsked } from "#/queries/lastLists.ts";
 import { readRequests } from "#/queries/requests.ts";
@@ -34,6 +35,10 @@ export interface OpenThread {
   readonly goTo: (position: number) => void;
   /** Says where somebody is by now: what is near is read first. */
   readonly moveTo: (position: () => number) => void;
+  /** Says where somebody reads it, or nothing for who is at its end: they see the same once it begins anew. */
+  readonly stayAt: (position: number | undefined) => void;
+  /** Calls it once that place is not in the thread any more, until what it answers is called. */
+  readonly onPlaceGone: (go: () => void) => () => void;
   /** Hears of it for as long as the scope is there. For several who want that, the server is asked once. */
   readonly follow: Effect.Effect<void, never, Scope.Scope>;
   /** Whether all that was there when it was opened is here and was seen, so that what comes is new. */
@@ -48,6 +53,8 @@ const MISSED: ThreadView = { ...EMPTY, isMissed: true };
 const LONGEST_WAIT = 400;
 /** So long after that, in milliseconds, what comes was there before too: some of it is asked for beside the thread. */
 const OPENING = 400;
+/** Between two tries to read what is around somebody. */
+const PAUSE = "1 second";
 /** Begins within the call, as whatever follows a press does. */
 const AT_ONCE = { startImmediately: true } as const;
 
@@ -75,6 +82,8 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
   /** Where somebody wants to go while something else is read. */
   let wanted: number | undefined;
   let isReading = false;
+  let readAt = from;
+  const placeGone = new Set<() => void>();
   /** Since when all is here that the server had. */
   let upToDateAt: number | undefined;
   /** What this device has, where more has happened since: it is shown only if the server takes long to say what. */
@@ -202,17 +211,17 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
           view.setState({ isKept: true });
         }
       }
-      return loft["threads.events"]({ threadId, after: cursorOf(lastKnown()) });
+      return loft["threads.events"]({ threadId, after: cursorOf(lastKnown()), mayBeginAnew: true });
     };
-    /** What is around the place where somebody was: the thread is shown once that is here too, or it would jump there. */
-    let place: Thread.Window | undefined;
+    /** What is around the place where somebody is: the thread is shown once that is here too, or it would jump there. */
+    let place: { readonly at: number; readonly window: Thread.Window } | undefined;
     let isPlaced = from === undefined || lastKnown().branchId !== undefined;
     /** Whether what was asked in it is here too, or takes long: its cards are to come with the rest. */
     let isAskedKnown = false;
     const heard = (known: ThreadView, event: Thread.ThreadEvent): ThreadView => {
       const next = advance(known, event);
-      const gap = place === undefined || from === undefined ? undefined : gapAt(next, from);
-      const placed = place === undefined || gap === undefined ? next : withWindow(next, gap, place);
+      const gap = place === undefined ? undefined : gapAt(next, place.at);
+      const placed = place === undefined || gap === undefined ? next : withWindow(next, gap, place.window);
       place = event._tag === "Turns" ? undefined : place;
       return placed;
     };
@@ -240,11 +249,21 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
           measure("openThread", performance.now() - askedAt);
         });
       }
+      const anew = events.find((event) => event._tag === "Turns" && event.isAnew === true);
+      const isGone = anew?._tag === "Turns" && place === undefined && readAt !== undefined && readAt <= anew.after;
+      if (anew !== undefined) {
+        kept.letGo();
+      }
       const known = lastKnown();
       older = undefined;
       isLive = true;
       upToDateAt ??= performance.now();
       view.setState(events.reduce(heard, known), true);
+      if (isGone) {
+        placeGone.forEach((go) => {
+          go();
+        });
+      }
       if (events.some(({ _tag }) => _tag !== "Live")) {
         keep();
       }
@@ -268,7 +287,7 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
     const findPlace = (position: number) =>
       loft["threads.window"]({ threadId, around: position }).pipe(
         Effect.map((window) => {
-          place = window;
+          place = { at: position, window };
         }),
         Effect.ignore,
         onEnded(() => {
@@ -276,6 +295,23 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
           tell();
         }),
       );
+    /**
+     * Reads what is around the place where somebody is by then, for a thread that begins anew after a position. What they
+     * read stays until that is here. Nothing for who is at the end, or reads what the thread does not show any more.
+     */
+    const findReader = Effect.fnUntraced(function* (after: number) {
+      for (let at = readAt; at !== undefined && at <= after; at = readAt) {
+        const window = yield* loft["threads.window"]({ threadId, around: at }).pipe(
+          Effect.retry({ while: isLost, schedule: Schedule.spaced(PAUSE) }),
+          Effect.orElseSucceed(() => undefined),
+        );
+        const isThere = window?.turns.some(({ items }) => items.some(({ position }) => position === at)) === true;
+        if (readAt === at || !isThere) {
+          return isThere ? { at, window } : undefined;
+        }
+      }
+      return undefined;
+    });
     /** It is at once as it was last read here, and the server is asked for what is new since. */
     const beginHere = Effect.flatMap(ofDevice, (last) => {
       if (lastKnown().branchId !== undefined) {
@@ -313,12 +349,14 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
             return Stream.die(missed);
           }),
         ),
-      (event) =>
-        Effect.sync(() => {
-          untold = [...untold, event];
-          isWhole ||= event._tag === "Live";
-          tell();
-        }),
+      Effect.fnUntraced(function* (event) {
+        if (event._tag === "Turns" && event.isAnew === true) {
+          place = yield* findReader(event.after);
+        }
+        untold = [...untold, event];
+        isWhole ||= event._tag === "Live";
+        tell();
+      }),
     );
     yield* Effect.forkScoped(byItself(events), AT_ONCE);
   });
@@ -329,6 +367,15 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
     fill,
     goTo,
     moveTo: rest.moveTo,
+    stayAt: (position: number | undefined) => {
+      readAt = position;
+    },
+    onPlaceGone: (go: () => void) => {
+      placeGone.add(go);
+      return () => {
+        placeGone.delete(go);
+      };
+    },
     isUpToDate: () => upToDateAt !== undefined && performance.now() - upToDateAt > OPENING,
     live,
     /** All that is known of it, also where that is not shown yet. */

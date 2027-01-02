@@ -11,7 +11,7 @@ import { BranchStoreLive } from "./BranchStoreLive.ts";
 import { History } from "./History.ts";
 import { ItemStore } from "./ItemStore.ts";
 import { ItemStoreLive } from "./ItemStoreLive.ts";
-import { ABOVE, beginOf, BELOW, endOf, OLDER } from "./paging.ts";
+import { ABOVE, beginOf, BELOW, endOf, isWithin, OLDER } from "./paging.ts";
 import type { PageSize } from "./paging.ts";
 import { textOf } from "./parts.ts";
 import { makeRecording } from "./recording.ts";
@@ -64,14 +64,15 @@ export const makeHistory = Effect.fn("makeHistory")(function* () {
     return beginOf(behind, size);
   });
 
-  /** Where a page ends that begins after a position; nothing if it reaches the end. */
-  const endAfter = Effect.fnUntraced(function* (branchId: BranchId, after: number, size: PageSize) {
-    const ahead = {
+  const aheadOf = Effect.fnUntraced(function* (branchId: BranchId, after: number, size: PageSize) {
+    return {
       items: yield* items.ahead(branchId, after, size.items + 1),
       turns: yield* turns.ahead(branchId, after, size.turns + 1),
     };
-    return endOf(ahead, size);
   });
+  /** Where a page ends that begins after a position; nothing if it reaches the end. */
+  const endAfter = (branchId: BranchId, after: number, size: PageSize) =>
+    Effect.map(aheadOf(branchId, after, size), (ahead) => endOf(ahead, size));
 
   /** The end of what is before a position: a turn goes on behind it unless one begins there. */
   const endBefore = Effect.fnUntraced(function* (branchId: BranchId, before: number) {
@@ -277,6 +278,9 @@ export const makeHistory = Effect.fn("makeHistory")(function* () {
     }, ask),
     turnsSince: Effect.fn("History.turnsSince")(function* (branchId, after) {
       return { after, turns: yield* turnsBetween(branchId, after, Number.MAX_SAFE_INTEGER) };
+    }, ask),
+    isWithin: Effect.fn("History.isWithin")(function* (branchId, after, size) {
+      return isWithin(yield* aheadOf(branchId, after, size), size);
     }, ask),
     parting: Effect.fn("History.parting")(function* (id, one, other) {
       const steps = yield* ask(branches.steps(id));
