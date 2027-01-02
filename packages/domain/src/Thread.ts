@@ -221,6 +221,14 @@ export const OlderInProject = Schema.Struct({
 });
 export type OlderInProject = typeof OlderInProject.Type;
 
+/** What a person said in place of writing it, or beside that. */
+export const MessageRecording = Schema.Struct({
+  attachmentId: AttachmentId,
+  /** How long it is. */
+  seconds: Schema.Finite,
+});
+export type MessageRecording = typeof MessageRecording.Type;
+
 export const SendMessage = Schema.Struct({
   text: Schema.String,
   attachmentIds: Schema.Array(AttachmentId),
@@ -235,10 +243,22 @@ export const SendMessage = Schema.Struct({
   sumUpFirst: Schema.optionalKey(Schema.Literal(true)),
   /** Places in threads, as `fragmentId` writes them, whose words it hands on with the files there. */
   forwards: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Its file is not among `attachmentIds`. The agent gets the message once its words are written down. */
+  recording: Schema.optionalKey(MessageRecording),
 }).check(
   Schema.makeFilter(
-    ({ text, attachmentIds, captures = [], lineComments = [], folders = [], credentials = [], forwards = [] }) =>
+    ({
+      text,
+      attachmentIds,
+      captures = [],
+      lineComments = [],
+      folders = [],
+      credentials = [],
+      forwards = [],
+      recording,
+    }) =>
       text.trim() !== "" ||
+      recording !== undefined ||
       attachmentIds.length > 0 ||
       captures.length > 0 ||
       lineComments.length > 0 ||
@@ -517,8 +537,17 @@ export const UserItem = Schema.TaggedStruct("User", {
   credentials: Schema.optionalKey(Schema.Array(MessageCredential)),
   /** The person had the conversation summed up before it. */
   sumUpFirst: Schema.optionalKey(Schema.Literal(true)),
+  /** What the person said. A model wrote it down in the text, and the file is among `attachments`. */
+  recording: Schema.optionalKey(MessageRecording),
 });
 export type UserItem = typeof UserItem.Type;
+/** Why the words of a recording are not in the text of its message yet. */
+export const Unwritten = Schema.Union([
+  Schema.TaggedStruct("Writing", {}),
+  Schema.TaggedStruct("Failed", { detail: Schema.String }),
+]);
+export type Unwritten = typeof Unwritten.Type;
+
 /** What people wrote that no agent has taken yet, or what another agent gave a thread to do that has not begun. */
 export const WaitingMessage = Schema.Struct({
   id: Schema.String,
@@ -527,6 +556,8 @@ export const WaitingMessage = Schema.Struct({
   content: UserItem,
   /** The agent was stopped before it had it: it goes there with the next message, and can be taken back until then. */
   isHeld: Schema.optionalKey(Schema.Literal(true)),
+  /** Set where no agent gets it before its recording is written down. Until then it can be taken back too. */
+  unwritten: Schema.optionalKey(Unwritten),
 });
 export type WaitingMessage = typeof WaitingMessage.Type;
 /** What the provider said when it would not do more for now. Without a time it is a failure like any other. */
