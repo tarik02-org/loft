@@ -1,6 +1,6 @@
 // Markdown while it is written: what is finished stays as it is, and what is half written shows what it will be.
 
-const FENCE = /^\s*(?:[-+*>]\s+|\d+[.)]\s+)*(?<mark>`{3,}|~{3,})(?<rest>.*)$/;
+const FENCE = /^\s*(?:>\s*|[-+*]\s+|\d+[.)]\s+)*(?<mark>`{3,}|~{3,})(?<rest>.*)\r?$/;
 
 /** Which fence is open after each line; one with something behind it does not close another. */
 function fenceAfter(open: string | undefined, line: string): string | undefined {

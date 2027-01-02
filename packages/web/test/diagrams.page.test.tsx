@@ -2,6 +2,7 @@ import { afterwards, draw } from "./draw.ts";
 
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { diagramOf, prepare } from "@loft/ui/diagramOf";
+import { makeMarks, rangesWithin } from "@loft/ui/findRanges";
 import { Markdown } from "@loft/ui/Markdown";
 import { Tips } from "@loft/ui/Tip";
 import * as Effect from "effect/Effect";
@@ -95,6 +96,41 @@ it("shows a diagram in the place of its source, and that by a press", async () =
 
   press("Show diagram");
   expect(pictureIn(place)).not.toBeNull();
+});
+
+it("shows which diagram has the words that somebody looks for", async () => {
+  vi.stubGlobal("Highlight", Set);
+  vi.stubGlobal("CSS", { highlights: new Map() });
+  const { place } = read(fenced(`${GATE}\n  %% the keeper knows`));
+  await until("the diagram", () => pictureIn(place) !== null);
+  const marks = makeMarks();
+  const [found] = rangesWithin(place, ["keeper"]);
+  marks.draw([], found);
+  expect(place.querySelector("[data-has-mark] img")).not.toBeNull();
+  marks.clear();
+  expect(place.querySelector("[data-has-mark]")).toBeNull();
+});
+
+it("goes on with the next one after one whose files never come", async () => {
+  vi.useFakeTimers();
+  afterwards(() => vi.useRealTimers());
+  const ended = vi.fn<() => void>();
+  vi.stubGlobal(
+    "Worker",
+    class extends EventTarget {
+      postMessage() {}
+      terminate() {
+        ended();
+      }
+    },
+  );
+  const { place } = read(fenced(`${GATE}\n  tide --> storm`));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(ended).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(ended).toHaveBeenCalledOnce();
+  vi.useRealTimers();
+  await until("the word", () => place.textContent.includes("Couldn't draw this diagram"));
 });
 
 it("has nothing of a diagram on the page but a picture", async () => {

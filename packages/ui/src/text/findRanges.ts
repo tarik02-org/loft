@@ -221,7 +221,10 @@ function tellStyles(): void {
 /** Marks of one owner, as several threads may be on the page and a name has one highlight for all of it. */
 export function makeMarks() {
   let mine: ReadonlyArray<readonly [Highlight, Range]> = [];
+  /** What lies over the current one, as a diagram does over its source, and is marked in its place. */
+  let over: Element | null | undefined;
   const takeAway = () => {
+    over?.removeAttribute("data-has-mark");
     for (const [highlight, range] of mine) {
       highlight.delete(range);
     }
@@ -239,6 +242,8 @@ export function makeMarks() {
       for (const [highlight, range] of mine) {
         highlight.add(range);
       }
+      over = current?.startContainer.parentElement?.closest("[data-covered]");
+      over?.setAttribute("data-has-mark", "");
       tellStyles();
     },
     clear: () => {

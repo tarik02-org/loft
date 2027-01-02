@@ -10,6 +10,8 @@ import { fontFilesOf } from "#/text/fontFaces.ts";
 
 /** One that takes longer is not drawn. */
 const LONGEST = "4 seconds";
+/** Nor one for which so long nothing has come of what draws it. */
+const LONGEST_TO_COME = "30 seconds";
 /** So many of the last ones are there at once when they come into sight again. */
 const KEPT = 100;
 /** So many are drawn at a time. */
@@ -58,7 +60,12 @@ const draw = Effect.fnUntraced(
       Effect.andThen(Effect.sleep(LONGEST)),
       Effect.as<Outcome>({ _tag: "Refused" }),
     );
-    return yield* Effect.raceFirst(Deferred.await(ended), tooLong);
+    return yield* Effect.raceFirst(Deferred.await(ended), tooLong).pipe(
+      Effect.timeoutOrElse({
+        duration: LONGEST_TO_COME,
+        orElse: () => new DrawingFailed({ message: "What draws it did not come" }),
+      }),
+    );
   },
   Effect.scoped,
   Semaphore.withPermits(turns, 1),

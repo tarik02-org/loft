@@ -121,5 +121,8 @@ it("knows from where on a fence is open", () => {
   const closed = "Look:\n\n```mermaid\nflowchart TB\n```\n";
   expect(openFenceIn(closed)).toBe(Number.POSITIVE_INFINITY);
   expect(openFenceIn(`${closed}\n\`\`\`mermaid\npie\n\`\``)).toBe(closed.length + 1);
+  expect(openFenceIn("```mermaid\r\nflowchart TB\r\n")).toBe(0);
+  expect(openFenceIn(closed.replaceAll("\n", "\r\n"))).toBe(Number.POSITIVE_INFINITY);
+  expect(openFenceIn(">```mermaid\n>flowchart TB\n")).toBe(0);
   expect(openFenceIn("Look:\n\n````md\n```mermaid\n```\n")).toBe("Look:\n\n".length);
 });

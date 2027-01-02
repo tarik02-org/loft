@@ -45,6 +45,8 @@ import { useWords } from "#/text/usePaced.ts";
 const DiagramBlock = later(() => import("#/text/DiagramBlock.tsx").then((part) => part.DiagramBlock));
 /** A diagram that begins here or later is shown as its source: its end is not here, or somebody decides by the text. */
 const SourceFromContext = createContext(Number.POSITIVE_INFINITY);
+/** Whether the text comes while somebody looks. */
+const WrittenContext = createContext(false);
 
 /** Links to things of Loft stay as they are; the rest goes as the library has it. */
 const keepMentions = (url: string) => (parseMentionHref(url) === undefined ? defaultUrlTransform(url) : url);
@@ -376,6 +378,7 @@ const Code = ({ className, children }: ComponentProps<"code">) =>
 
 function Preformatted({ node, children, "data-anchor": line }: ComponentProps<"pre"> & ExtraProps & Numbered) {
   const sourceFrom = useContext(SourceFromContext);
+  const isWritten = useContext(WrittenContext);
   const [first, ...more] = node?.children ?? [];
   // In HTML there may be anything.
   if (
@@ -401,7 +404,7 @@ function Preformatted({ node, children, "data-anchor": line }: ComponentProps<"p
   return language.toLowerCase() === "mermaid" ? (
     <Boundary instead={() => plain}>
       <Suspense fallback={plain}>
-        <DiagramBlock {...block} isWhole={start < sourceFrom} />
+        <DiagramBlock {...block} isWhole={start < sourceFrom} isWritten={isWritten} />
       </Suspense>
     </Boundary>
   ) : (
@@ -636,13 +639,15 @@ export function Markdown({
         <HostPicturesContext value={pictures}>
           <LooseMedia>
             {isWritten && !externalOnly ? (
-              <Written
-                text={text}
-                streaming={streaming}
-                isBrokenOff={isBrokenOff}
-                lineBreaks={lineBreaks}
-                comes={comes}
-              />
+              <WrittenContext value>
+                <Written
+                  text={text}
+                  streaming={streaming}
+                  isBrokenOff={isBrokenOff}
+                  lineBreaks={lineBreaks}
+                  comes={comes}
+                />
+              </WrittenContext>
             ) : (
               <SourceFromContext value={showsHidden ? 0 : openFenceIn(text)}>
                 <Parsed

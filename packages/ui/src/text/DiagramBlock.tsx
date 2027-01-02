@@ -1,5 +1,5 @@
 import { CodeXmlIcon, WorkflowIcon } from "lucide-react";
-import { useContext, useId, useState } from "react";
+import { useContext, useId } from "react";
 
 import { Button } from "#/base/button.tsx";
 import { cn } from "#/base/utils.ts";
@@ -17,20 +17,21 @@ const SMALLEST = 0.7;
 export interface DiagramBlockProps extends CodeBlockProps {
   /** Whether nothing more of it comes. Until then there is the source. */
   readonly isWhole: boolean;
+  /** Whether it comes while somebody looks, so that they have seen its source. */
+  readonly isWritten: boolean;
 }
 
 /** A diagram in the place of its source, which a press brings back. */
-export function DiagramBlock({ isWhole, ...block }: DiagramBlockProps) {
+export function DiagramBlock({ isWhole, isWritten, ...block }: DiagramBlockProps) {
   const { code, start } = block;
   const choices = useContext(WrapsContext);
   const choice = `${useContext(StartContext) + start} source`;
   const wantsSource = choices.has(choice);
   const id = useId();
-  const [wasWritten] = useState(!isWhole);
   const { element, shown } = useDiagram(code, isWhole);
   const picture = shown._tag === "Picture" ? shown : undefined;
   const isDrawn = picture !== undefined && !wantsSource;
-  const eased = useEasedHeight(wasWritten && picture !== undefined);
+  const eased = useEasedHeight(isWritten && picture !== undefined);
   return (
     <CodeFrame
       {...block}
@@ -53,20 +54,20 @@ export function DiagramBlock({ isWhole, ...block }: DiagramBlockProps) {
     >
       {(source) => (
         <div ref={eased}>
-          <div className="relative">
+          <div className="relative" data-covered={isDrawn ? "" : undefined}>
             <div ref={element} className="mx-3" />
             {/* It stays under the diagram, for a search, for who selects it with the text around it, and for who hears the page. */}
             <div
               className={cn(
                 isDrawn && "pointer-events-none absolute inset-0 overflow-hidden opacity-0 *:overflow-hidden",
                 // What was there from the beginning is not seen as code first, unless the diagram is long in coming.
-                shown._tag === "Waiting" && !wasWritten && "wait",
+                shown._tag === "Waiting" && !isWritten && "wait",
               )}
             >
               {source}
             </div>
             {isDrawn && (
-              <div className="relative overflow-x-auto overscroll-x-contain px-3 pt-1 pb-3">
+              <div className="relative rounded-md in-data-has-mark:ring-2 in-data-has-mark:ring-(--found-now) in-data-has-mark:ring-inset overflow-x-auto overscroll-x-contain px-3 pt-1 pb-3">
                 <MediaButton
                   media={{ id, kind: "picture", url: picture.url, name: NAME, says: picture.says }}
                   aria-label={`Open ${picture.says.toLowerCase()}`}
