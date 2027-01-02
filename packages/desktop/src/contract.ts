@@ -27,6 +27,7 @@ import {
   LOCAL_STEP,
   MENU,
   REFUSED,
+  SHOWN_CHANGED,
   TAKE_BACK,
   TELL,
 } from "./channels.ts";
@@ -89,6 +90,12 @@ export type Ask<Input, Answer> = ReturnType<typeof makeAsk<Input, Schema.Json, A
 export const Give = makeAsk(GIVE, Schema.String, ShellGiven);
 export const TakeBack = makeAsk(TAKE_BACK, Schema.Struct({ path: Schema.String, mayEnd: Schema.Boolean }), ShellTaken);
 
+export const LocalState = Schema.Union([
+  LocalServerState.fields.state,
+  Schema.Literals(["stopping", "restarting", "deleting"]),
+]);
+export type LocalState = typeof LocalState.Type;
+
 export const Shown = Schema.Struct({
   /** Their origins, the last one first. */
   servers: Schema.Array(Server),
@@ -108,8 +115,10 @@ export const Shown = Schema.Struct({
   local: Schema.NullOr(Server),
   /** Whether this desktop app brings a local server along. */
   hasLocal: Schema.Boolean,
-  /** Current state of the local server service. */
-  localState: LocalServerState.fields.state,
+  /** Current state of the local server service, or what the person has it do. */
+  localState: LocalState,
+  /** Why it needs attention; nothing if it does not. */
+  localProblem: Schema.NullOr(Schema.String),
   /** Whether that one is wanted, and has to be started first. */
   isBringing: Schema.Boolean,
   /** What the person is at who starts the app for the first time; nothing for others. */
@@ -148,6 +157,23 @@ export const OpenLocal = makeAsk("local/open", Schema.Null, Schema.NullOr(Proble
 export const CancelLocal = makeAsk("local/cancel", Schema.Null, Schema.Null);
 /** Told by the shell meanwhile. */
 export const LocalStep = makeNews(LOCAL_STEP, LocalProgressStep);
+/** What to know before the one on this computer is stopped, or its data deleted. */
+export const LookAtLocal = makeAsk(
+  "local/look",
+  Schema.Null,
+  Schema.Struct({
+    /** The folder with all that it keeps; nothing if that can't be said. */
+    data: Schema.NullOr(Schema.String),
+    /** How many agents are at work there. */
+    agents: Schema.Int,
+  }),
+);
+/** Answers once it is done. How it goes, and why it failed, is in what the page shows. */
+export const RunLocal = makeAsk("local/run", Schema.Literals(["start", "stop", "restart"]), Schema.Null);
+/** Deletes it with all that it keeps; or answers why not. */
+export const DeleteLocal = makeAsk("local/delete", Schema.Null, Schema.NullOr(Schema.String));
+/** Told by the shell: what the page shows is to be asked for again. */
+export const ShownChanged = makeNews(SHOWN_CHANGED, Schema.Null);
 /** Opens the file with what the one on this computer says. */
 export const ShowLocalLog = makeAsk("local/log", Schema.Null, Schema.Null);
 
