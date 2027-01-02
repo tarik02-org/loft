@@ -229,6 +229,7 @@ it("sends what the text speaks of by the ID that it has at the server, and opens
   expect(app.written()).toBe("");
   await app.until("it in the message", () => inMessage().length === 1);
   act(() => inMessage()[0]?.click());
+  await app.press("Open in a tab");
   await app.until("its tab", () => app.tabs().some((tab) => tab.includes("id-a-png.png")));
 });
 

@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { CredentialRef } from "@loft/domain/Credential";
+import { downloadsOf } from "@loft/domain/ReleaseFiles";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { ThreadId } from "@loft/domain/Thread";
 import type { UpdateSettings } from "@loft/domain/Update";
@@ -168,7 +169,7 @@ const machineWith = Effect.fnUntraced(function* (
     /** Has a nightly of that hour there. */
     release: Effect.fnUntraced(function* (version: string, hour: number, sum?: string) {
       const archive = yield* archiveOf({ "server/server.mjs": version, "bin/pi": "" });
-      const file = `loft-bundle-${version}.zip`;
+      const file = `loft-update-${version}.zip`;
       const sha256 = sum ?? (yield* digest.digestHex(Digest.sha256, archive));
       there.set(`${API}/assets/1`, { version, built: DateTime.formatIso(at(hour)), file, sha256 });
       there.set(`${API}/assets/2`, archive);
@@ -364,7 +365,11 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         { ...other, tag_name: "v0.1.0-nightly.20261226.aaaaaaa", draft: true, published_at: null },
         { ...other, tag_name: "v0.1.0", prerelease: false },
         { ...other, tag_name: "v0.1.0-nightly.20261226.fffffff", published_at: DateTime.formatIso(at(10)) },
-        { ...latest, body: "## New boats", html_url: "https://github.com/boats" },
+        {
+          ...latest,
+          body: `${downloadsOf("https://github.com/boats", TAG, { isSigned: true })}\n\n## New boats`,
+          html_url: "https://github.com/boats",
+        },
       ]);
       yield* updates.look;
       expect(yield* updates.state).toMatchObject({ newer: TAG.slice(1), problem: null });
@@ -517,7 +522,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       yield* isRefused;
       // Nor is any of it fetched.
       expect(asked).toContain(`${download}/bundle.json.sig`);
-      expect(asked).not.toContain(`${download}/loft-bundle-two.zip`);
+      expect(asked).not.toContain(`${download}/loft-update-two.zip`);
 
       there.set(`${download}/bundle.json`, Object(said));
       yield* second.sign(there);

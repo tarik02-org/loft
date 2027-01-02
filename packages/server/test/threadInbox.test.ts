@@ -2,7 +2,7 @@
 import { CallId } from "@loft/domain/CallId";
 import { PluginId } from "@loft/domain/Plugin";
 import { LOFT } from "@loft/domain/Subscription";
-import type { MessageItem } from "@loft/domain/Thread";
+import type { MessageItem, ThreadState } from "@loft/domain/Thread";
 import { expect, layer } from "@effect/vitest";
 import { databaseNow, now } from "@loft/database/time";
 import * as Effect from "effect/Effect";
@@ -154,6 +154,26 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
         ["second", "beside"],
       ]);
       expect(yield* untaken).toEqual([]);
+    }),
+  );
+
+  it.effect("is no work that was left behind once the thread has failed, until something sets it running again", () =>
+    Effect.gen(function* () {
+      const { inbox, store, id } = yield* here;
+      const server = crypto.randomUUID();
+      yield* acquireLease(id, server);
+      yield* inbox.add(id, { _tag: "User", text: "Light the lamp" }, null, { ceiling: null });
+      const isLeft = Effect.map(store.leftBehind(server), (all) => all.some((one) => one.id === id));
+      const seen: Array<readonly [ThreadState, boolean]> = [];
+      for (const state of ["running", "failed", "running"] as const) {
+        yield* store.setState(id, state);
+        seen.push([state, yield* isLeft]);
+      }
+      expect(seen).toEqual([
+        ["running", true],
+        ["failed", false],
+        ["running", true],
+      ]);
     }),
   );
 

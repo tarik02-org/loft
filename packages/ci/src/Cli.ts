@@ -114,9 +114,9 @@ const packageDesktop = Command.make(
   ({ platform, version }) => Desktop.make(platform, version, RELEASE_FILES),
 ).pipe(Command.withDescription("Make the package of the desktop app: for Macs on Linux, for Windows on Windows"));
 
-const tryInstaller = Command.make("try-installer", { version: Argument.String("version") }, ({ version }) =>
-  Desktop.tryInstaller(version, RELEASE_FILES),
-).pipe(Command.withDescription("Install the package of the desktop app on Windows, and try the server in it"));
+const tryInstaller = Command.make("try-installer", {}, () => Desktop.tryInstaller(RELEASE_FILES)).pipe(
+  Command.withDescription("Install the package of the desktop app on Windows, and try the server in it"),
+);
 
 const signRelease = Command.make("sign-release", {}, () => Signing.sign(RELEASE_FILES, SIGNED_FILES, LOFT_KEYS)).pipe(
   Command.withDescription(
