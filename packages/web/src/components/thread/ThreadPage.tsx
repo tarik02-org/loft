@@ -334,7 +334,7 @@ function Page({ thread, project, words }: PageProps) {
         sheet={setViewSheet}
       />
       <TimelineContext value={actions}>
-        <SightContext value={{ report, asked: asked?.id, under, isOpening: () => !open.isUpToDate() }}>
+        <SightContext value={{ report, asked: asked?.id, under, isOpening: () => !open.isUpToDate(), isKept }}>
           <ThreadIdContext value={thread.id}>
             {isRead ? (
               <ThumbContext value={isPhone}>

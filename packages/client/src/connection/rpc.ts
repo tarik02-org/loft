@@ -26,6 +26,7 @@ import { connection } from "#/connection/connection.ts";
 import { countOutliving, fitsOutliving } from "#/connection/outliving.ts";
 import { tellUnread } from "#/connection/place.ts";
 import { sendingAgain } from "#/connection/sendingAgain.ts";
+import { restingUnseen } from "#/connection/sight.ts";
 import { addressOf, again, Connector } from "#/connection/socket.ts";
 import { log, measure } from "#/telemetry/log.ts";
 import { watched } from "#/telemetry/requests.ts";
@@ -100,7 +101,8 @@ export const partOf = (plugin: PluginId) => tellingUnread(watched(pluginLine(soc
 /** Asks the server. It lasts as long as the page. */
 export const loft = Effect.runSync(
   Effect.gen(function* () {
-    const protocol = yield* sendingAgain(tellingUnread(watched(socket), tellUnread), connected.await, SENT_AGAIN);
+    const line = yield* sendingAgain(tellingUnread(watched(socket), tellUnread), connected.await, SENT_AGAIN);
+    const protocol = yield* restingUnseen(line, SENT_AGAIN);
     return yield* RpcClient.make(LoftRpcs).pipe(Effect.provideService(RpcClient.Protocol, protocol));
   }).pipe(Effect.provideService(Scope.Scope, Scope.makeUnsafe())),
 );
