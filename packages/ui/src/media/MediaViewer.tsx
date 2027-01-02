@@ -32,6 +32,7 @@ import { WhileHere } from "#/page/here.tsx";
 import { isLineGood } from "#/page/line.ts";
 import { onResize } from "#/page/onResize.ts";
 import { copyPicture, savePicture } from "#/page/pictures.ts";
+import { isAnythingFull } from "#/page/useFullscreen.ts";
 import { useIsOneColumn } from "#/page/useIsPhone.ts";
 
 /** Between one and the next, in pixels. */
@@ -102,9 +103,8 @@ export function MediaViewer({ all, first, opener, elementOf, onClose }: MediaVie
     <Dialog
       open={open}
       onOpenChange={() => {
-        // Escape leaves the fullscreen of a video first. An iPhone knows of none.
-        const { fullscreenElement }: Partial<Document> = document;
-        if ((fullscreenElement ?? null) === null) {
+        // Escape leaves the fullscreen of a video first.
+        if (!isAnythingFull()) {
           onClose();
         }
       }}

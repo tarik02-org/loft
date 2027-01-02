@@ -1,10 +1,11 @@
-import { createContext, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
-import type { ComponentProps, MouseEvent, ReactNode, RefObject } from "react";
+import { Suspense, useContext, useRef, useState } from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 
 import { dialogLater, DialogPresence } from "#/base/dialogs.tsx";
 import { focused } from "#/base/standIn.ts";
 import { cn } from "#/base/utils.ts";
 import { withDrawn } from "#/media/inOrder.ts";
+import { GroupContext, useMedia } from "#/media/useMedia.ts";
 import type { VideoPlayerProps } from "#/media/VideoPlayer.tsx";
 import { InFrontContext, useIsHere } from "#/page/here.tsx";
 import { savePicture } from "#/page/pictures.ts";
@@ -39,13 +40,6 @@ export interface Media {
 
 /** Tells of all that there are, also of those that are not drawn. It may take a while, and may not be known at all. */
 export type AllMedia = (tell: (all: ReadonlyArray<Media>) => void) => void;
-
-interface Group {
-  /** Has it be one of them, for as long as it is drawn. */
-  readonly join: (element: HTMLElement, media: Media) => () => void;
-  readonly show: (pressed: Media) => void;
-}
-const GroupContext = createContext<Group | undefined>(undefined);
 
 interface Shown {
   readonly all: ReadonlyArray<Media>;
@@ -107,20 +101,6 @@ export function MediaGroup({ all, children }: MediaGroupProps) {
 /** The same, unless something around it holds them together already, as a thread does. */
 export const LooseMedia = ({ children }: Pick<MediaGroupProps, "children">) =>
   useContext(GroupContext) === undefined ? <MediaGroup>{children}</MediaGroup> : children;
-
-/** Has what is drawn be one of its group. What it answers opens that in the viewer. */
-function useMedia(element: RefObject<HTMLElement | null>, media: Media): () => void {
-  const group = useContext(GroupContext);
-  const join = group?.join;
-  useLayoutEffect(
-    // Of some it is only known once they are there where they are from.
-    () => (element.current === null || media.url === "" ? undefined : join?.(element.current, media)),
-    [element, join, media],
-  );
-  return () => {
-    group?.show(media);
-  };
-}
 
 interface MediaButtonProps extends Omit<ComponentProps<"button">, "type" | "onClick" | "ref"> {
   readonly media: Media;
