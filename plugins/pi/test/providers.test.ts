@@ -177,8 +177,11 @@ it.live("keeps the beginning of a refusal that says the whole request back", () 
         apis.failing.push({ status: 400, body: JsonText.of({ type: "error", error }) });
         yield* say("hello");
         const said = last()?.error ?? "";
-        expect(said).toContain("No such tool");
-        expect(said.length, protocol).toBeLessThan(5100);
+        expect({ protocol, isSaid: said.includes("No such tool"), isShort: said.length < 5100 }).toEqual({
+          protocol,
+          isSaid: true,
+          isShort: true,
+        });
       }),
     );
   }),

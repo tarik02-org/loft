@@ -139,13 +139,7 @@ export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
         )
         ON CONFLICT (session_id, subpath, uuid) DO NOTHING RETURNING n
       `;
-      const more = isApart
-        ? sql`, ${entryParts.write(
-            id,
-            taken.parts.map((part) => ({ ...part, line: 0 })),
-            sql`(SELECT n FROM line)`,
-          )}`
-        : sql``;
+      const more = isApart ? sql`, ${entryParts.write(id, taken.parts, sql`(SELECT n FROM line)`)}` : sql``;
       const [row] = yield* sql`WITH line AS (${written})${more} SELECT n::float8 AS n FROM line`.pipe(asNumbers);
       last = row?.n ?? last;
     }

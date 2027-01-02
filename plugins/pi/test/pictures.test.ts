@@ -1,6 +1,4 @@
 // @module-tag database
-import { randomBytes } from "node:crypto";
-
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { fauxAssistantMessage, fauxThinking } from "@earendil-works/pi-ai/providers/faux";
 import type { StorageWrite } from "@earendil-works/pi-durable";
@@ -10,6 +8,7 @@ import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { forFile } from "@loft/domain/testing/forFile";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -35,7 +34,11 @@ const root = {
   value: { id: 1 },
 } as unknown as StorageWrite;
 
-const picture = () => ({ type: "image", data: randomBytes(30_000).toString("base64"), mimeType: "image/png" });
+const picture = () => ({
+  type: "image",
+  data: Base64.encode(globalThis.crypto.getRandomValues(new Uint8Array(30_000))),
+  mimeType: "image/png",
+});
 const answered = (id: number, ...content: ReadonlyArray<object>) =>
   entry(id, "pi.tool-result", { role: "toolResult", toolCallId: "🖼", toolName: "look", content, isError: false });
 

@@ -1,13 +1,13 @@
 // @module-tag database
-import { randomBytes } from "node:crypto";
-
 import type { SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
-import { rows } from "@loft/database/Store";
+import { rows as rowsOf } from "@loft/database/Store";
 import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { forFile } from "@loft/domain/testing/forFile";
+import { waitUntil } from "@loft/domain/testing/waiting";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -19,11 +19,11 @@ import { migrateTables } from "./kit.ts";
 const runtime = await forFile(Layer.build(Layer.provideMerge(Layer.effectDiscard(migrateTables), DatabaseTest)));
 const run = <A, E>(effect: Effect.Effect<A, E, SqlClient.SqlClient>) => Effect.provideContext(effect, runtime);
 
-const picture = () => randomBytes(30_000).toString("base64");
+const picture = () => Base64.encode(globalThis.crypto.getRandomValues(new Uint8Array(30_000)));
 const uuid = () => globalThis.crypto.randomUUID();
 /** What a tool answered, as the program writes it: with each picture twice. */
-const answered = (...pictures: ReadonlyArray<string>): SessionStoreEntry => {
-  const content = pictures.map((data) => ({
+const answered = (...shown: ReadonlyArray<string>): SessionStoreEntry => {
+  const content = shown.map((data) => ({
     type: "image",
     source: { type: "base64", media_type: "image/png", data },
   }));
@@ -64,7 +64,9 @@ const old = Effect.fnUntraced(function* (...entries: ReadonlyArray<SessionStoreE
   return { session, lines: [...lines, ...whole] };
 });
 
-const asSizes = rows(Schema.Struct({ size: Schema.Int }));
+const pictures = (all: ReadonlyArray<string>) => all.flatMap((text) => text.match(/"data":"[^"]+"/g) ?? []);
+
+const asSizes = rowsOf(Schema.Struct({ size: Schema.Int }));
 const sizes = (session: string) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     sql`
@@ -156,7 +158,9 @@ it.live("keeps bytes that another session takes up while the last one that had t
       );
       yield* Deferred.await(isWritten);
       const forgetting = yield* Effect.forkChild(first.forget);
-      yield* Effect.sleep("100 millis");
+      yield* sql`
+        SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
+      `.pipe(waitUntil("it waits for the bytes", (waiting) => waiting.length > 0));
       yield* Deferred.succeed(mayEnd, undefined);
       yield* Fiber.join(writing);
       yield* Fiber.join(forgetting);
@@ -181,7 +185,6 @@ it.live("shortens old lines one by one, and goes on where somebody stopped", () 
       const at: unknown = JSON.parse(lines[2] ?? "").uuid;
       const fork = uuid();
       expect(yield* forkRows({ native: session, at: String(at) }, fork)).toBe(true);
-      const pictures = (all: ReadonlyArray<string>) => all.flatMap((text) => text.match(/"data":"[^"]+"/g) ?? []);
       expect(pictures(yield* linesOf(fork))).toEqual(pictures(lines));
       expect(Math.max(...(yield* sizes(fork)))).toBeLessThan(2000);
 

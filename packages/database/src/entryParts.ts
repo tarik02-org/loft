@@ -45,10 +45,13 @@ export const makeEntryParts = (
 ) => {
   const table = (name: string) => sql(`${schema}.${name}`);
 
-  /** Queries for the `WITH` of the statement that writes lines. `entry` has the number of one, by what is given as `line`. */
+  /**
+   * Queries for the `WITH` of the statement that writes lines. `entry` has the number of one. Where there are several, it
+   * goes by the `line` that each part is given with.
+   */
   const write = (
     session: string,
-    given: ReadonlyArray<BinaryParts.BinaryPart & { readonly line: number }>,
+    given: ReadonlyArray<BinaryParts.BinaryPart & { readonly line?: number }>,
     entry: Statement.Fragment,
   ) => sql`
     given_parts AS MATERIALIZED (
@@ -86,11 +89,7 @@ export const makeEntryParts = (
       const { rest, parts } = BinaryParts.takeOut(kept(whole));
       yield* sql`DELETE FROM ${table("whole_entries")} WHERE session_id = ${session} AND entry = ${entry}`;
       if (rest !== whole) {
-        const apart = write(
-          session,
-          parts.map((part) => ({ ...part, line: 0 })),
-          sql`(SELECT number FROM shortened)`,
-        );
+        const apart = write(session, parts, sql`(SELECT number FROM shortened)`);
         yield* sql`
           WITH shortened AS (
             UPDATE ${table("entries")} SET ${sql(line)} = ${rest}::text::${sql.literal(type)}
@@ -106,19 +105,18 @@ export const makeEntryParts = (
       discreetly,
       throughOutages,
       // BOUNDARY: One line that cannot be read or written must not keep the others from it.
-      Effect.catchCause((cause) =>
-        listed === undefined || Cause.hasInterrupts(cause)
-          ? Effect.failCause(cause)
-          : Effect.logError("An old line keeps its pictures", { ...listed, schema, cause }).pipe(
-              Effect.andThen(
-                throughOutages(
-                  query(sql`
-                    DELETE FROM ${table("whole_entries")} WHERE session_id = ${listed.session} AND entry = ${listed.entry}
-                  `),
-                ),
-              ),
-              Effect.as({ taken: 0 }),
+      Effect.catchCauseIf(
+        (cause) => listed !== undefined && !Cause.hasInterrupts(cause),
+        (cause) =>
+          Effect.logError("An old line keeps its pictures", { ...listed, schema, cause }).pipe(
+            Effect.andThen(
+              sql`
+                DELETE FROM ${table("whole_entries")}
+                WHERE session_id = ${listed?.session ?? null} AND entry = ${listed?.entry ?? null}
+              `.pipe(query, throughOutages),
             ),
+            Effect.as({ taken: 0 }),
+          ),
       ),
     );
   }).pipe(Effect.provideService(SqlClient.SqlClient, sql));

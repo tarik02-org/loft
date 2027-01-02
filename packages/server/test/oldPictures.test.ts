@@ -1,6 +1,4 @@
 // @module-tag database
-import { randomBytes } from "node:crypto";
-
 import * as PgliteClient from "@effect/sql-pglite/PgliteClient";
 import { makeEntryParts, StoredParts } from "@loft/database/entryParts";
 import { runMigrations } from "@loft/database/migrating";
@@ -9,8 +7,10 @@ import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { claudePlugin } from "@loft/plugin-claude/server/plugin";
 import { piPlugin } from "@loft/plugin-pi/server/plugin";
 import { schemaOf } from "@loft/plugin/server/Tables";
+import { passing, waitUntil } from "@loft/domain/testing/waiting";
 import * as BinaryParts from "@loft/utils/BinaryParts";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -44,9 +44,12 @@ const updated = Effect.fnUntraced(function* (id: keyof typeof PLUGINS) {
   yield* sql`CREATE SCHEMA ${sql(schema)}`;
   yield* migrated((key) => key < from);
   yield* sql`INSERT INTO ${sql(`${schema}.sessions`)} (id) VALUES ('old')`;
-  const shared = randomBytes(30_000).toString("base64");
+  const shared = Base64.encode(globalThis.crypto.getRandomValues(new Uint8Array(30_000)));
   const lines = Array.from({ length: 3 }, (_, nth) =>
-    JSON.stringify({ text: "🖼".repeat(nth), pictures: [randomBytes(20_000).toString("base64"), shared, shared] }),
+    JSON.stringify({
+      text: "🖼".repeat(nth),
+      pictures: [Base64.encode(globalThis.crypto.getRandomValues(new Uint8Array(20_000))), shared, shared],
+    }),
   );
   for (const [nth, line] of [...lines, '{"text":"short"}'].entries()) {
     yield* id === "pi"
@@ -95,10 +98,11 @@ for (const [name, database] of DATABASES) {
           expect((yield* read).lines).toEqual(lines);
 
           yield* TestClock.adjust("1 minute");
-          while (working.pollUnsafe() === undefined) {
-            yield* TestClock.adjust("1 second");
-            yield* Effect.promise(() => new Promise((done) => setImmediate(done)));
-          }
+          yield* counts.pipe(
+            passing("1 second"),
+            waitUntil("all are shortened", (found) => found?.listed === 0),
+          );
+          yield* TestClock.adjust("1 second");
           yield* Fiber.join(working);
           expect(yield* counts).toEqual({ listed: 0, contents: 4 });
           const after = yield* read;

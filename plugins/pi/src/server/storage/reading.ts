@@ -64,12 +64,12 @@ const pageOf = <T extends { readonly id: Id<string> }>(values: readonly T[], lim
 export const StoredRecord = Schema.Struct({ record: Schema.String, parts: Schema.optionalKey(StoredParts) });
 const asRecords = rows(StoredRecord);
 /** The record as Pi wrote it. */
-export const recordOf = <T>({ record, parts = [] }: typeof StoredRecord.Type): T =>
-  parseRecord<T>(BinaryParts.putBack(record, parts));
+export const recordOf = ({ record, parts = [] }: typeof StoredRecord.Type): string =>
+  BinaryParts.putBack(record, parts);
 
 /** The first that a statement finds. */
 const one = <T>(statement: Sql<ReadonlyArray<unknown>>): Sql<T | undefined> =>
-  Effect.map(asRecords(statement), ([row]) => (row === undefined ? undefined : recordOf<T>(row)));
+  Effect.map(asRecords(statement), ([row]) => (row === undefined ? undefined : parseRecord<T>(recordOf(row))));
 
 /** Of the records of one session. */
 export const makeReading = (sql: SqlClient.SqlClient, session: string) => {
@@ -100,7 +100,7 @@ export const makeReading = (sql: SqlClient.SqlClient, session: string) => {
         asRecords,
         Effect.map((found) =>
           pageOf(
-            found.map((row) => recordOf<T>(row)),
+            found.map((row) => parseRecord<T>(recordOf(row))),
             limit,
             from.order,
           ),

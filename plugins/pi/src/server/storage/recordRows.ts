@@ -20,6 +20,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import { brandSeq } from "./brands.ts";
 import { ENTRIES, recordOf, RequestInvalid, scanFrom, StoredRecord } from "./reading.ts";
 import type { Condition, Reading } from "./reading.ts";
+import { parseRecord } from "./records.ts";
 
 type StoredTask = TaskRecord<JsonValue, JsonValue, JsonValue>;
 
@@ -71,7 +72,9 @@ export const makeRecordRows = (sql: SqlClient.SqlClient, session: string, readin
     const [row] = yield* asEntries(sql`
       SELECT ${reading.columns(ENTRIES)}, commit_seq::text FROM plugin_pi.entries WHERE ${scope} AND id = ${id}
     `);
-    return row === undefined ? undefined : { entry: recordOf<EntryRecord>(row), commitSeq: brandSeq(row.commit_seq) };
+    return row === undefined
+      ? undefined
+      : { entry: parseRecord<EntryRecord>(recordOf(row)), commitSeq: brandSeq(row.commit_seq) };
   });
 
   return {
