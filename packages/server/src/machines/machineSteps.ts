@@ -188,6 +188,9 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     yield* connections.forget(id);
     yield* provider.start(ref);
     const { archive, left } = yield* Effect.gen(function* () {
+      if (provider.endPrograms !== undefined) {
+        yield* Effect.ignore(provider.endPrograms(ref), { log: "Warn", message: "Programs ran on beside an archive" });
+      }
       const at = yield* workIn({ provider, ref }, record);
       // What still writes would leave halves of files in it.
       yield* at.endTerminals;
