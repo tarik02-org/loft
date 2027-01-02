@@ -148,7 +148,7 @@ export function useFindBar<One>(
         onChange: (next) => {
           looking.write(next, at);
         },
-        onStep: step,
+        onStep: isSearching && waitsFor === "answer" ? undefined : step,
         onClose: () => {
           onClose?.();
           looking.end();

@@ -171,6 +171,7 @@ it("says that it is still looking, and takes no count and no press for other wor
   await app.until("the sign that it is looking", isSearching);
   expect(countShown()).toBe(false);
   expect(app.marked()).toEqual([]);
+  expect(oneHere("[role=search] [aria-label='Next match']:disabled")).not.toBeNull();
   app.key("Enter", { on: field });
   app.server.giveNow("search.inThread");
   await app.sees("1/1");

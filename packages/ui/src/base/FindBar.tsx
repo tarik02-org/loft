@@ -21,7 +21,8 @@ export interface FindBarProps {
   /** Grows each time it is asked for, also when it is open. */
   readonly asked: number;
   readonly onChange: (words: string) => void;
-  readonly onStep: (step: 1 | -1) => void;
+  /** Nothing once it has looked for long, and those it has are of other words. */
+  readonly onStep: ((by: 1 | -1) => void) | undefined;
   readonly onClose: () => void;
 }
 
@@ -58,7 +59,7 @@ export function FindBar({
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- asked for again, it takes the focus again
   }, [asked]);
   const isMissing = count?.total === 0 && !isSearching;
-  const canStep = count !== undefined && count.total > 0;
+  const step = count !== undefined && count.total > 0 ? onStep : undefined;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) {
       return;
@@ -68,9 +69,7 @@ export function FindBar({
       onClose();
     } else if (event.key === "Enter" && event.target === input.current) {
       event.preventDefault();
-      if (canStep) {
-        onStep(event.shiftKey ? -1 : 1);
-      }
+      step?.(event.shiftKey ? -1 : 1);
     }
   };
   return (
@@ -127,9 +126,9 @@ export function FindBar({
             size="icon-xs"
             variant="ghost"
             aria-label="Previous match"
-            disabled={!canStep}
+            disabled={step === undefined}
             onClick={() => {
-              onStep(-1);
+              step?.(-1);
             }}
           >
             <ChevronUpIcon />
@@ -138,9 +137,9 @@ export function FindBar({
             size="icon-xs"
             variant="ghost"
             aria-label="Next match"
-            disabled={!canStep}
+            disabled={step === undefined}
             onClick={() => {
-              onStep(1);
+              step?.(1);
             }}
           >
             <ChevronDownIcon />
