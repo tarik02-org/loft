@@ -1,8 +1,10 @@
 import type * as Schema from "effect/Schema";
 import { CallId } from "@loft/domain/CallId";
+import { KEPT_TEXT } from "@loft/domain/itemParts";
 import type { ScriptCall } from "@loft/domain/Thread";
 import { expect, it } from "vite-plus/test";
 
+import { outcomeLabel } from "#/timeline/outcomes.ts";
 import type { Work } from "#/timeline/row.ts";
 import { serverCall } from "#/timeline/toolCalls.ts";
 import {
@@ -216,11 +218,20 @@ it("names what a tool does that it does not know, or that is only in threads fro
   expect(workLabel(call("tell_subagent", { message: "Go on" }))).toBe("Told a subagent: Go on");
 });
 
-it("marks a command of which its item has only the beginning", () => {
-  const work = call("bash", { command: "cat a.ts\ncat b.ts" });
-  const part = { path: "/toolCalls/0/arguments/command", mediaType: "text/plain", size: 9000, count: null };
-  const item = { position: 1, createdAt: 0, content: { _tag: "User", text: "" }, parts: [part] } as const;
-  expect(workLabel({ ...work, item })).toBe("Read a.ts, b.ts …");
+it("marks a command of which its item has only the beginning, wherever it is named", () => {
+  const command = `cat ${"src/a.ts ".repeat(200)}`.slice(0, KEPT_TEXT);
+  const work = call("bash", { command });
+  const ended = {
+    _tag: "Outcome",
+    callId: CallId.make("c"),
+    call: "call-1",
+    name: "bash",
+    state: "done",
+    text: "",
+  } as const;
+  const own = work.content._tag === "Call" ? work.content.call : undefined;
+  expect(outcomeLabel(ended, own)).toMatch(/^Done · Read .+ …$/);
+  expect(workLabel(work)).toMatch(/^Read .+ …$/);
 });
 
 const made = (input: string) => ({ name: "bash", input });

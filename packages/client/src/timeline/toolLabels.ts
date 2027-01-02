@@ -1,3 +1,4 @@
+import { KEPT_TEXT } from "@loft/domain/itemParts";
 import type * as Thread from "@loft/domain/Thread";
 import type { CallKind } from "@loft/domain/ThreadView";
 import * as Excerpt from "@loft/utils/Excerpt";
@@ -84,8 +85,6 @@ interface Labelled {
   /** How many calls a script has made. */
   readonly made?: number;
   readonly thread?: string | undefined;
-  /** Whether only the beginning of its command is here. */
-  readonly isCut?: boolean;
 }
 /** What a call is called, also one that is no row. */
 export const callLabel = ({ call, status, made = 0, thread }: Labelled): string =>
@@ -94,23 +93,20 @@ export const callLabel = ({ call, status, made = 0, thread }: Labelled): string 
 const commandLabels = new WeakMap<Thread.ToolCall, string>();
 
 /** What a command is about whose agent did not say it. */
-function undescribed(call: Thread.ToolCall, isCut = false): string | undefined {
+function undescribed(call: Thread.ToolCall): string | undefined {
   const command = textIn(call, "command");
   if (call.name !== "bash" || textIn(call, "description")?.trim() || !command?.trim()) {
     return undefined;
   }
-  const label = commandLabels.get(call) ?? commandLabel(command, { shell: textIn(call, "shell"), isCut });
+  const label =
+    commandLabels.get(call) ??
+    commandLabel(command, { shell: textIn(call, "shell"), isCut: command.length === KEPT_TEXT });
   commandLabels.set(call, label);
   return label;
 }
 
 /** Only the collapsed rows, not what a person is asked to approve. */
-export const rowCallLabel = (one: Labelled): string => undescribed(one.call, one.isCut) ?? callLabel(one);
-
-/** Whether the command of a call is so long that its item has only the beginning. */
-const isCutCommand = ({ item, content }: Work): boolean =>
-  content._tag === "Call" &&
-  item?.parts.some(({ path }) => path === `/toolCalls/${content.index ?? 0}/arguments/command`) === true;
+export const rowCallLabel = (one: Labelled): string => undescribed(one.call) ?? callLabel(one);
 
 /** The same as done, for what is said of a call elsewhere, also of one that a script made. */
 export const calledLabel = (call: Thread.ToolCall | Thread.ScriptCall, thread?: string): string =>
@@ -125,7 +121,6 @@ const wasNotRun = (content: Work["content"]): boolean => content._tag === "Call"
 /** A row's label. `thread` is the title of the thread that it is about, `threadOf` in `toolCalls.ts`. */
 export function workLabel(work: Work, thread?: string): string {
   const { content, status } = work;
-  const isCut = isCutCommand(work);
   if (content._tag === "Thought") {
     const headlines = headlinesOf(content.text);
     return headlines.length > 0
@@ -134,13 +129,13 @@ export function workLabel(work: Work, thread?: string): string {
   }
   if (wasNotRun(content)) {
     // The words of one that was stopped say what it was about, and nobody has stopped this one.
-    const about = rowCallLabel({ call: content.call, status: "stopped", thread, isCut }).replace(/^Stopped · ?/, "");
+    const about = rowCallLabel({ call: content.call, status: "stopped", thread }).replace(/^Stopped · ?/, "");
     return `Not run · ${about}`;
   }
   // Of all others, the words for a failure say that it was not done.
   return isRefused(content) && lookOf(content.call.name).action === "command"
-    ? `Refused · ${rowCallLabel({ call: content.call, status: "done", isCut })}`
-    : rowCallLabel({ call: content.call, status, made: callCount(content), thread, isCut });
+    ? `Refused · ${rowCallLabel({ call: content.call, status: "done" })}`
+    : rowCallLabel({ call: content.call, status, made: callCount(content), thread });
 }
 
 const PROGRAM = { running: "Running", done: "Ran", failed: "Failed", stopped: "Stopped" } as const;

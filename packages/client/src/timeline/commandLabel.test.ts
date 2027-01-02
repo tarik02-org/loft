@@ -36,6 +36,8 @@ const SEARCHES: Cases = [
   ["cat src/a.ts | grep -n 'export const'", "grep “export const” in src/a.ts"],
   // It looks for what has no match, which the short form would not say.
   ["grep -L license src/*.ts", "grep -L license src/*.ts"],
+  ['grep -vE "warn|debug" log', 'grep -vE "warn|debug" log'],
+  ["git grep -vi warning -- src", "git grep -vi warning -- src"],
 ];
 
 const OTHERS: Cases = [
@@ -84,7 +86,12 @@ const CHANGES: Cases = [
   ["{ cat a; cat b; } > c", "Write c · read a, b"],
   ["cat a | tee b", "cat a | tee b"],
   ["cat a | sort -o a", "cat a | sort -o a"],
+  ["cat names.txt | sort -uo names.txt", "cat names.txt | sort -uo names.txt"],
+  ["cat all.txt | uniq - names.txt", "cat all.txt | uniq - names.txt"],
   ["cat a; : > b", ": > b · read a"],
+  ["cat results.log 2>errors.log", "cat results.log 2> errors.log"],
+  ["cat results.log 2>/dev/null", "Read results.log"],
+  ['echo "*.log" >> .gitignore', 'echo "*.log" >> .gitignore'],
   ["sed -n 's/a/b/w out' a.ts", "sed -n 's/a/b/w out' a.ts"],
   ["sed -i 's/a/b/' a.ts && cat a.ts", "sed -i 's/a/b/' a.ts · read a.ts"],
   ["cat a.md; X=$(curl -s https://example.com)", "curl -s https://example.com · read a.md"],
@@ -94,6 +101,9 @@ const CHANGES: Cases = [
   ["grep -rl old src | xargs sed -i 's/old/new/g'", "grep old in src | xargs sed -i 's/old/new/g'"],
   ["bash -c 'cat a' > b", "bash -c 'cat a' > b"],
   ["# Look around\nls\ngit push", "Look around · git push"],
+  ["# Read defaults\ncat defaults.json > settings.json", "Read defaults · cat defaults.json > settings.json"],
+  ["# Note it\ncat > a.md <<'EOF'\nx\nEOF", "Note it · write a.md"],
+  ["# Compare\ngit fetch origin\ngit diff HEAD..origin/master", "Compare · git fetch origin"],
   [
     `cd app && git add -A && git commit -m "$(${heredoc("cat", "say more", "", "It said little.")}\n)" && git push`,
     'git add -A · git commit -m "say more …" · git push',

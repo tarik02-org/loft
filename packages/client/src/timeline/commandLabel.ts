@@ -46,10 +46,16 @@ const INTERPRETER = /^(?:bun|deno|node|perl|php|python[\d.]*|ruby)$/;
 const INLINE = /^(?:-\w*[ce]|-p|--eval|--print)$/;
 /** What cannot be taken back, or goes over the network. */
 const GRAVE =
-  /(?:^|\| |xargs (?:-\S+ )*)(?:curl|dd|docker|gh|glab|helm|kill|killall|kubectl|mv|pkill|rm|rmdir|rsync|scp|sed (?:-\S+ )*-\w*i\S*|sh|bash|ssh|truncate|wget|git (?:\S+ )*?(?:branch -D|checkout|clean|push|rebase|reset|restore|stash)|\S+ (?:\S+ )*?(?:deploy|publish))(?: |$)|^find .*-(?:delete|exec)/;
+  /(?:^|\| |xargs (?:-\S+ )*)(?:curl|dd|docker|gh|glab|helm|kill|killall|kubectl|mv|pkill|rm|rmdir|rsync|scp|sed (?:-\S+ )*-\w*i\S*|sh|bash|ssh|truncate|wget|git (?:\S+ )*?(?:branch -D|checkout|clean|clone|fetch|pull|push|rebase|reset|restore|stash)|\S+ (?:\S+ )*?(?:deploy|publish))(?: |$)|^find .*-(?:delete|exec)/;
 
 const CHANGES =
   /(?:^|\| )(?:chmod|chown|cp|install|ln|patch|tee|git (?:-\S+ )*(?:add|am|apply|cherry-pick|commit|merge|revert|tag)) |> /;
+
+interface Written {
+  readonly path: string;
+  /** As in `>>` or `2>`. */
+  readonly sign: string;
+}
 
 interface Simple {
   readonly node: Command;
@@ -58,19 +64,23 @@ interface Simple {
   readonly words: ReadonlyArray<string>;
   readonly name: string;
   /** The files that its output goes to. */
-  readonly into: ReadonlyArray<string>;
+  readonly into: ReadonlyArray<Written>;
   readonly heredoc: HereDoc | undefined;
 }
 
-/** The files that output goes to. What is only an error is no result of a command. */
-const writtenBy = (redirects: ReadonlyArray<Redirection>): ReadonlyArray<string> =>
+/** The files that output goes to. */
+const writtenBy = (redirects: ReadonlyArray<Redirection>): ReadonlyArray<Written> =>
   redirects.flatMap((one) =>
     one.type === "Redirect" &&
     one.operator.includes(">") &&
-    !(one.descriptor?.type === "FileDescriptor" && one.descriptor.value === 2) &&
     one.target !== undefined &&
     !/^(?:\/dev\/(?:null|stdout|stderr|tty)|-|\d+)$/.test(one.target.value)
-      ? [one.target.value]
+      ? [
+          {
+            path: one.target.value,
+            sign: `${one.descriptor?.type === "FileDescriptor" ? one.descriptor.value : ""}${one.operator}`,
+          },
+        ]
       : [],
   );
 
@@ -148,7 +158,9 @@ function searchIn({ name, words }: Simple): Search | undefined {
   }
   const given = words.slice(isGit ? 2 : 1);
   if (
-    given.some((word) => /^(?:-[a-zA-Z]*[vL]|--invert-match|--files\S*|--type-list|--replace\S*|--pre\S*)$/.test(word))
+    given.some((word) =>
+      /^(?:-[a-zA-Z]*[vL][a-zA-Z]*|--invert-match|--files\S*|--type-list|--replace\S*|--pre\S*)$/.test(word),
+    )
   ) {
     return undefined;
   }
@@ -254,7 +266,7 @@ function commandShown(one: Simple): string {
       : [],
   );
   const own = search === undefined ? (inlineProgram(one) ?? one.args.map(wordShown).join(" ")) : searchWords(search);
-  return [own, ...from, ...one.into.map((path) => `> ${path}`)].join(" ");
+  return [own, ...from, ...one.into.map(({ sign, path }) => `${sign} ${path}`)].join(" ");
 }
 
 function weightOf({ name, words, into }: Simple): Extract<Step, { readonly _tag: "Runs" }>["weight"] {
@@ -264,10 +276,16 @@ function weightOf({ name, words, into }: Simple): Extract<Step, { readonly _tag:
   return SAYS.has(name) ? "says" : PREPARES.has(name) ? "prepares" : LOOKS.has(name) ? "looks" : "does";
 }
 
+/** Whether it has a file to write to among its arguments. */
+const hasOutput = ({ name, words }: Simple): boolean =>
+  name === "sort"
+    ? words.some((word) => /^(?:-[a-zA-Z]*o|--output)/.test(word))
+    : name === "uniq" && operands(words.slice(1), /^-[fsw]$/).length > 1;
+
 /** Whether it only makes the output of the one before it shorter. */
 const isTrimming = (one: Simple, isOfLook: boolean): boolean =>
   one.into.length === 0 &&
-  !(one.name === "sort" && one.words.some((word) => /^(?:-o|--output)/.test(word))) &&
+  !hasOutput(one) &&
   ((TRIMMERS.has(one.name) && filesRead(one) === undefined) ||
     printedBy(one)?.files.length === 0 ||
     (SEARCHERS.has(one.name) && (!isOfLook || searchIn(one) === undefined)));
@@ -308,8 +326,8 @@ function pipelineStep(all: ReadonlyArray<Simple>): Step | undefined {
   }
   const isTee = first.name === "tee" && isFed;
   if (then === undefined && ((first.name === "cat" && first.words.length === 1 && first.into.length > 0) || isTee)) {
-    const files = isTee ? operands(first.words.slice(1), NONE) : first.into;
-    return { _tag: "Writes", files: files.map((path) => ({ path })) };
+    const files = isTee ? operands(first.words.slice(1), NONE).map((path) => ({ path })) : first.into;
+    return { _tag: "Writes", files };
   }
   const shown = [first, ...rest];
   const weights = shown.map(weightOf);
@@ -416,7 +434,7 @@ function stepsIn(root: SyntaxNode, depth = 0, variables: Variables = new Map()):
       );
     }
 
-    const files = node.type === "Redirected" ? writtenBy(node.redirects).map((path) => ({ path })) : [];
+    const files = node.type === "Redirected" ? writtenBy(node.redirects) : [];
     return [...within(node), ...(files.length === 0 ? [] : [{ _tag: "Writes", files } as const])];
   };
 
@@ -434,9 +452,8 @@ const together = (steps: ReadonlyArray<Step>, tag: "Reads" | "Writes"): Readonly
   );
 };
 
-const isGrave = (step: Step): boolean => step._tag === "Runs" && GRAVE.test(step.words);
 const isChange = (step: Step): boolean =>
-  isGrave(step) || step._tag === "Writes" || (step._tag === "Runs" && CHANGES.test(step.words));
+  step._tag === "Writes" || (step._tag === "Runs" && (GRAVE.test(step.words) || CHANGES.test(step.words)));
 
 /** What changes something first, and what is only looked at last. */
 function told(all: ReadonlyArray<Step>): ReadonlyArray<Step> {
@@ -450,19 +467,19 @@ function told(all: ReadonlyArray<Step>): ReadonlyArray<Step> {
   return together(together(steps.length > 0 ? steps : all.filter(has("says")), "Reads"), "Writes");
 }
 
-function stepShown(step: Step, index: number, isAlone: boolean): string {
+function stepShown(step: Step, isFirst: boolean, isAlone: boolean): string {
   if (step._tag === "Runs") {
     return isAlone ? step.words : Excerpt.start(step.words, LONGEST_STEP);
   }
   const verb = step._tag === "Reads" ? "read" : "write";
-  return `${index === 0 ? verb.charAt(0).toUpperCase() + verb.slice(1) : verb} ${listed(step.files)}`;
+  return `${isFirst ? verb.charAt(0).toUpperCase() + verb.slice(1) : verb} ${listed(step.files)}`;
 }
 
-function allShown(steps: ReadonlyArray<Step>): string {
+function allShown(steps: ReadonlyArray<Step>, isBehind = false): string {
   const shown = steps.slice(0, MOST_STEPS);
   const more = steps.length - shown.length;
   return [
-    ...new Set(shown.map((step, index) => stepShown(step, index, steps.length === 1))),
+    ...new Set(shown.map((step, index) => stepShown(step, index === 0 && !isBehind, steps.length === 1))),
     ...(more === 0 ? [] : [`+${more} more`]),
   ].join(" · ");
 }
@@ -514,6 +531,6 @@ function inBash(text: string, isCut: boolean): string {
   const label =
     purpose === undefined
       ? allShown(steps) || firstLine(text, Infinity)
-      : [purpose, allShown(steps.filter(isGrave))].filter((part) => part !== "").join(" · ");
+      : [purpose, allShown(steps.filter(isChange), true)].filter((part) => part !== "").join(" · ");
   return (isOpen || isOpenIn(script)) && !label.endsWith("…") ? `${label} …` : label;
 }
