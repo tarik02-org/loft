@@ -66,7 +66,9 @@ interface MediaViewerProps {
 
 /** What is seen of one on the page below, if a person could find it there. */
 function thumbnailOf(element: HTMLElement | undefined): DOMRect | undefined {
-  const seen = element?.querySelector("img, video") ?? undefined;
+  // What opens it may stand in the caption.
+  const seen =
+    element?.querySelector("img, video") ?? element?.closest("figure")?.querySelector("img, video") ?? undefined;
   const box = seen?.getBoundingClientRect();
   return box === undefined ||
     box.width === 0 ||

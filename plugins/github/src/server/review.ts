@@ -3,6 +3,7 @@ import { GitHub } from "@distilled.cloud/github/GraphQL";
 import * as Pulls from "@distilled.cloud/github/pulls";
 import type { ItemAt, Review, ReviewDone } from "@loft/plugin-coding/contract/Adapters";
 import type { CodeLines, CodePlace, Verdict } from "@loft/plugin-coding/contract/Forge";
+import { withPlace } from "@loft/plugin-coding/contract/placeWords";
 import { upTo } from "@loft/plugin-coding/contract/adapting";
 import * as Effect from "effect/Effect";
 
@@ -19,8 +20,14 @@ const linesAt = ({ path, first, last }: CodeLines) => ({
     : { start_line: first.number, start_side: SIDES[first.side] }),
 });
 
-export const placeIn = (code: CodePlace) =>
-  code._tag === "File" ? { path: code.path, subject_type: "file" as const } : linesAt(code);
+/** GitHub has no places in pictures: one is a comment on the file, with words that say where. */
+const bodyOf = (code: CodePlace, body: string) => (code._tag === "Place" ? withPlace(code.place, body) : body);
+
+/** A comment as GitHub has it. */
+export const saidOn = (code: CodePlace, body: string) => ({
+  body: bodyOf(code, body),
+  ...(code._tag === "Lines" ? linesAt(code) : { path: code.path, subject_type: "file" as const }),
+});
 
 const commentOnFile = Query.fn((input: { readonly review: string; readonly path: string; readonly body: string }) =>
   GitHub.addPullRequestReviewThread({
@@ -53,7 +60,7 @@ export const review = Effect.fn("GitHub.review")(function* (
     code._tag === "Lines" ? [{ body: words, ...linesAt(code) }] : [],
   );
   const onFiles = comments.flatMap(({ body: words, code }) =>
-    code._tag === "File" ? [{ body: words, path: code.path }] : [],
+    code._tag === "Lines" ? [] : [{ body: bodyOf(code, words), path: code.path }],
   );
   const begin = { ...of, commit_id: commit, comments: onLines };
   const made =

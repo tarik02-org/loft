@@ -1,3 +1,4 @@
+import { PicturePlace } from "@loft/domain/LineComment";
 import * as Schema from "effect/Schema";
 
 import { Glance } from "./Link.ts";
@@ -12,6 +13,9 @@ const Markdown = Schema.String.annotate({ description: "Markdown" });
 const pull = Schema.String.annotate({ description: "As `acme/app#12`" });
 const issue = Schema.String.annotate({ description: "As `acme/app#12` or `ABC-12`" });
 
+const PLACE =
+  "Where in the picture `file`: in pixels from its top left corner, with how large the picture is. `old` is as it was before";
+
 /** What was said about it: comments, reviews, and discussions about the code. */
 export const Said = Schema.Struct({
   discussion: Schema.optionalKey(Schema.String.annotate({ description: "By which it is answered" })),
@@ -20,6 +24,7 @@ export const Said = Schema.Struct({
   isOnFile: Schema.optionalKey(
     Schema.Literal(true).annotate({ description: "It is about `file` as a whole, and not about a line" }),
   ),
+  place: Schema.optionalKey(PicturePlace.annotate({ description: PLACE })),
   isResolved: Schema.optionalKey(Schema.Literal(true)),
   isOutdated: Schema.optionalKey(Schema.Literal(true)),
   review: Schema.optionalKey(Entry.members[1].fields.verdict),
@@ -47,6 +52,7 @@ const Reviewers = Schema.Array(Schema.String).annotate({ description: "Who are a
 export const PullRead = Schema.Struct({
   pull,
   url: Schema.String,
+  said: Schema.optionalKey(Schema.String),
   title: Schema.String,
   state: PullItem.fields.state,
   by: By,
@@ -153,7 +159,13 @@ export const IssueUpdated = Schema.Struct({
 const refused = Schema.optionalKey(
   Schema.Array(Schema.String).annotate({ description: "What was not done, while the rest is" }),
 );
-export const PullOpened = Schema.Struct({ pull, url: Schema.String, stack: Schema.optionalKey(StackPlace), refused });
+export const PullOpened = Schema.Struct({
+  pull,
+  url: Schema.String,
+  said: Schema.optionalKey(Schema.String),
+  stack: Schema.optionalKey(StackPlace),
+  refused,
+});
 export const IssueCreated = Schema.Struct({ issue, url: Schema.String, refused });
 export const Commented = Schema.Struct({ url: Schema.NullOr(Schema.String), refused });
 export const Moved = Schema.Struct({ status: Schema.String });

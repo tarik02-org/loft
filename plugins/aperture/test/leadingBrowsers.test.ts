@@ -40,6 +40,28 @@ it.live("leads a browser to what its conversation listens on, by all its names, 
   }).pipe(Effect.scoped),
 );
 
+it.live("says which port a page asked for in vain, also when the code fails by it", () =>
+  Effect.gen(function* () {
+    const { aperture, browsers, working, serving, ask, visit } = yield* makeBrowsersHere;
+    const { thread, projectId } = yield* working();
+    const { name } = yield* serving(projectId, [8080, "strange", "strange"]);
+    yield* ask(thread, "open_browser");
+    const [browser] = yield* browsers.ofProject(projectId);
+    const { sessionId } = yield* Effect.fromNullishOr(browser);
+    aperture.now.opening = Effect.asVoid(Effect.orDie(visit(sessionId, "http://localhost:8080/")));
+    aperture.now.runs = () => {
+      throw new Error("net::ERR_SOCKS_CONNECTION_FAILED");
+    };
+
+    const failed = yield* ask(thread, "execute", { code: "await page.goto('http://localhost:8080/')" });
+    expect(failed.isError).toBe(true);
+    expect(failed.text).toContain("ERR_SOCKS_CONNECTION_FAILED");
+    expect(failed.text).toContain(
+      `port 8080 of ${name}, which is not open to browsers. \`aperture__open_port\` opens it`,
+    );
+  }).pipe(Effect.scoped),
+);
+
 it.live(
   "has an address stand for a port in the browsers of its conversation, and keeps the routing that was there",
   () =>

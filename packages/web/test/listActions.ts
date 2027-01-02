@@ -1,7 +1,7 @@
 /** No layout in the test page: does the column stretch to the bottom all the way from the scroller to the actions? */
 export function actionsAtBottom(): boolean {
   const bar = document.querySelector("main [role=toolbar]")?.closest(".sticky");
-  const page = bar?.closest('[data-keeps-scroll="page"]')?.firstElementChild;
+  const page = bar?.closest("[data-app-page]")?.firstElementChild;
   if (!page?.matches(".flex.flex-col.min-h-full") || !bar?.matches("[data-list-actions].mt-auto.bottom-0")) {
     return false;
   }

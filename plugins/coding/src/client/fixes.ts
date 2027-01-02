@@ -1,3 +1,5 @@
+import { placeLabel } from "@loft/domain/LineComment";
+
 import { commentsOf } from "../contract/Forge.ts";
 import type { Check, Pull } from "../contract/Forge.ts";
 import type { Discussion } from "./reviews.ts";
@@ -14,7 +16,11 @@ export const fixConflicts = (name: string, { head, base }: Pick<Pull, "head" | "
   `${name} has conflicts. Merge ${base} into ${head}, and resolve them.`;
 
 export function fixThread(name: string, thread: Discussion): string {
-  const { path, line } = thread;
+  const { path, line, place } = thread;
   const said = commentsOf(thread).map(({ author, body }) => `${author?.login ?? "Somebody"}: ${body}`);
-  return [`In ${path}${line === null ? "" : `:${line}`} of ${name}:`, ...said, "Do what is asked there."].join("\n\n");
+  return [
+    `In ${path}${place === undefined ? (line === null ? "" : `:${line}`) : ` at ${placeLabel(place)}`} of ${name}:`,
+    ...said,
+    "Do what is asked there.",
+  ].join("\n\n");
 }

@@ -1,11 +1,12 @@
 import { useZones } from "@loft/client/queries/lists";
 import { ZoneHereContext } from "@loft/plugin/host/zoneHere";
+import { ListSearch } from "@loft/plugin/kit/ListSearch";
+import { useView } from "@loft/plugin/client/view";
 import { OpenConnectionItemContext } from "@loft/plugin/web/Connections";
 import type { Icon } from "@loft/plugin/web/Tab";
 import { AppPage } from "@loft/ui/AppPage";
 import { PartBoundary } from "@loft/ui/Boundary";
 import { Empty } from "@loft/ui/notes";
-import { ListFilter } from "@loft/ui/settingsLayout";
 import { SettingsOutline } from "@loft/ui/SettingsOutline";
 import { ShownThing } from "@loft/ui/ShownThing";
 import { besideButtons } from "@loft/ui/titleBar";
@@ -13,8 +14,9 @@ import { useIsPhone } from "@loft/ui/useIsPhone";
 import { cn } from "@loft/ui/utils";
 import * as SearchWords from "@loft/utils/SearchWords";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
 import { CableIcon } from "lucide-react";
-import { Suspense, useContext, useState } from "react";
+import { Suspense, useContext } from "react";
 import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 
@@ -199,6 +201,7 @@ function Workspace({ route, ...selection }: WorkspaceProps) {
         <div data-anchor="connections" className="flex min-w-0 flex-1">
           <AppPage
             key={selected?.item.key ?? page?.name ?? "overview"}
+            name={`connections ${selected?.item.key ?? page?.name ?? "overview"}`}
             title={
               <div className="flex min-w-0 items-center gap-2">
                 <button
@@ -294,7 +297,7 @@ interface OverviewProps extends Selection {
 }
 
 function Overview({ items, ...selection }: OverviewProps) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useView("connections/words", Schema.String, "");
   if (items.length === 0) {
     return <Choices title="Connect a service" {...selection} />;
   }
@@ -307,9 +310,9 @@ function Overview({ items, ...selection }: OverviewProps) {
         );
 
   return (
-    <>
-      <ListFilter label="Filter connections" value={query} onChange={setQuery} />
-      {found.length === 0 && <Empty>No connections match “{query}”.</Empty>}
+    <section aria-label="Connections">
+      <ListSearch what="connections" words={query} onWords={setQuery} groups={[]} chosen={[]} onChoose={() => {}} />
+      {found.length === 0 && <p className="px-2 py-2 text-muted-foreground max-md:text-base">No results</p>}
       {overviewGroup("Needs attention", found.filter(needs))}
       {KINDS.map((kind) =>
         overviewGroup(
@@ -317,6 +320,6 @@ function Overview({ items, ...selection }: OverviewProps) {
           found.filter((one) => one.service.for === kind.for && !needs(one)),
         ),
       )}
-    </>
+    </section>
   );
 }

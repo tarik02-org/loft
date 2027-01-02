@@ -160,6 +160,7 @@ function Environments() {
     <VitalsContext value={vitals}>
       <WaitingComputers />
       <Things
+        compact
         id={null}
         title="Environments"
         description="Where agents run commands and find files."

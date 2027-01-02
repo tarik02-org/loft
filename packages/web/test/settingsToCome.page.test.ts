@@ -1,4 +1,4 @@
-import { openApp } from "./app.ts";
+import { allHere, openApp } from "./app.ts";
 import { coding } from "./runningPlugin.ts";
 
 import { expect, it } from "vite-plus/test";
@@ -7,7 +7,8 @@ import { expect, it } from "vite-plus/test";
 
 const OFFLINE = "This can't be shown while offline";
 const box = () => document.querySelector("[role=dialog][aria-label=Settings]");
-const page = () => document.querySelector("[data-anchor=connections]");
+// One that was left stays in the document, hidden, until the code of the next has come.
+const page = () => allHere("[data-anchor=connections]")[0];
 const title = () => page()?.querySelector("header h2")?.textContent;
 const goTo = (section: string) => {
   window.history.pushState(null, "", section === "general" ? "/?settings=general" : `/connections?section=${section}`);

@@ -13,6 +13,12 @@ use loft_microsandbox::machines::{Bounds, Machines, May};
 use loft_microsandbox::protocol::{Cost, Kept, MachineId, MachineState, NewMachine, Reason, Together};
 use tempfile::TempDir;
 
+/// With what a file begins that Zstandard has compressed, and one as `tar` writes it.
+const PACKED: &[u8] = &[0x28, 0xb5, 0x2f, 0xfd, 0];
+const PLAIN: &[u8] = b"snapshots";
+
+const GB: u64 = 1024 * 1024 * 1024;
+
 #[derive(Default)]
 struct InMemory {
     machines: Mutex<BTreeMap<String, Status>>,
@@ -25,6 +31,10 @@ struct InMemory {
     memory: Mutex<u32>,
     /// Whether it is as on Windows.
     is_windows: bool,
+    /// Whether the drives for those that sleep, and for the others, make files smaller by themselves.
+    compress: [Option<bool>; 2],
+    /// How large a saved one is unpacked, in bytes.
+    unpacked: u64,
 }
 
 impl InMemory {
@@ -106,10 +116,18 @@ impl Library for InMemory {
         self.become_(name, Status::Running);
         Ok(())
     }
-    async fn save(&self, name: &str, file: &Path) -> Result<()> {
+    fn compresses(&self, folder: &Path) -> Option<bool> {
+        self.compress[usize::from(!folder.ends_with("asleep"))]
+    }
+    async fn save(&self, name: &str, file: &Path, is_packed: bool) -> Result<u64> {
         self.step("save", name).await?;
-        std::fs::write(file, name).unwrap();
-        Ok(())
+        std::fs::write(file, if is_packed { PACKED } else { PLAIN }).unwrap();
+        if !is_packed {
+            // Mostly holes, as on a drive that compresses.
+            let plain = std::fs::File::options().write(true).open(file).unwrap();
+            plain.set_len(GB).unwrap();
+        }
+        Ok(self.unpacked)
     }
     async fn restore(&self, name: &str, file: &Path, idle: Duration) -> Result<()> {
         self.step("restore", name).await?;
@@ -274,6 +292,66 @@ async fn says_how_much_of_the_disk_each_takes_whether_it_sleeps_or_not() {
     std::fs::write(folder.path().join("asleep/loft-one.msb"), &written).unwrap();
     assert!(machines.takes(&id()) >= awake + 256 * 1024);
     assert_eq!(machines.takes(&"other".parse().unwrap()), 0);
+}
+
+#[tokio::test]
+async fn is_compressed_while_it_sleeps_only_where_its_drive_surely_does_not_do_that() {
+    for (compress, is_packed, to_wake) in [
+        ([Some(false), Some(false)], true, Some(10 * GB)),
+        ([Some(false), Some(true)], true, Some(10 * GB)),
+        // What is unpacked gets as small there as the file is.
+        ([Some(true), Some(true)], false, None),
+        ([None, None], false, None),
+        ([Some(true), Some(false)], false, Some(GB)),
+        ([Some(true), None], false, Some(GB)),
+    ] {
+        let folder = tempfile::tempdir().unwrap();
+        let library = InMemory {
+            compress,
+            unpacked: 10 * GB,
+            ..InMemory::default()
+        };
+        let machines = Machines::new(library, folder.path().into(), None).await.unwrap();
+        machines.create(&new("one", 1, 512)).await.unwrap();
+        assert_eq!(machines.to_wake(&id()), None);
+        machines.sleep(&id()).await.unwrap();
+
+        let about = std::fs::metadata(folder.path().join("asleep/loft-one.msb")).unwrap();
+        assert_eq!(about.len() == PACKED.len() as u64, is_packed, "{compress:?}");
+
+        // As this program starts anew.
+        let machines = Machines::new(machines.library, folder.path().into(), None)
+            .await
+            .unwrap();
+        let to_wake = to_wake.unwrap_or_else(|| machines.takes(&id()));
+        assert_eq!(machines.to_wake(&id()), Some(to_wake), "{compress:?}");
+        machines.wake(&id()).await.unwrap();
+        assert_eq!(machines.to_wake(&id()), None);
+    }
+}
+
+#[tokio::test]
+async fn counts_a_compressed_one_whose_size_a_version_from_before_has_written_anew() {
+    let (machines, folder) = with_one().await;
+    machines.sleep(&id()).await.unwrap();
+    let size = folder.path().join("sizes/loft-one");
+    let packed = [&PACKED[..4], &[0x20, 5, 0x29, 0, 0], b"hello"].concat();
+    std::fs::write(folder.path().join("asleep/loft-one.msb"), packed).unwrap();
+    std::fs::write(&size, r#"{"memory":2048}"#).unwrap();
+
+    let machines = Machines::new(machines.library, folder.path().into(), None)
+        .await
+        .unwrap();
+    assert_eq!(machines.to_wake(&id()), Some(5));
+    assert!(std::fs::read_to_string(&size).unwrap().contains(r#""memory":2048"#));
+
+    // One that can't be read stays as it is.
+    std::fs::write(&size, "{").unwrap();
+    let machines = Machines::new(machines.library, folder.path().into(), None)
+        .await
+        .unwrap();
+    assert_eq!(machines.to_wake(&id()), None);
+    assert_eq!(std::fs::read_to_string(&size).unwrap(), "{");
 }
 
 #[tokio::test]
@@ -558,6 +636,25 @@ async fn makes_no_new_one_on_a_drive_that_is_almost_full_and_says_so_before() {
         machines.create(&new("two", 1, 512)).await.unwrap_err().reason,
         Reason::Refused
     );
+}
+
+#[tokio::test]
+async fn wakes_none_that_has_no_room_once_it_is_unpacked() {
+    let (mut machines, folder) = on_computer(0).await;
+    machines.library.compress = [Some(false); 2];
+    machines.library.unpacked = 1 << 60;
+    machines.create(&new("one", 1, 512)).await.unwrap();
+    machines.sleep(&id()).await.unwrap();
+    let full = machines.wake(&id()).await.unwrap_err();
+    assert_eq!(full.reason, Reason::Refused);
+    assert!(full.detail.contains("It needs 1073741826 GB"), "{}", full.detail);
+    assert_eq!(state(&machines.list().await.unwrap()), Some(MachineState::Asleep));
+
+    // Without a size that can be read, it goes by the file itself.
+    let packed = [&PACKED[..4], &[0x20, 5, 0x29, 0, 0], b"hello"].concat();
+    std::fs::write(folder.path().join("asleep/loft-one.msb"), packed).unwrap();
+    std::fs::write(folder.path().join("sizes/loft-one"), "{").unwrap();
+    machines.wake(&id()).await.unwrap();
 }
 
 #[tokio::test]

@@ -18,7 +18,7 @@ interface ThreadPieceProps {
 
 /** The code as it was when somebody said something of it, or as it is now where the host does not keep that. */
 export function ThreadPiece({ pull, thread }: ThreadPieceProps) {
-  const { path, line, side, hunk, isOnFile = false } = thread;
+  const { path, line, side, hunk, place: inPicture, isOnFile = false } = thread;
   const { wanted: wantedLines } = useLines();
   const of = useChangesOf(pull);
   const { data: files } = useFiles(pull.ref, pull.commit, !isOnFile && hunk === undefined && line !== null);
@@ -35,7 +35,12 @@ export function ThreadPiece({ pull, thread }: ThreadPieceProps) {
         ? undefined
         : pieceOf(now, patchOf(now), { side, number: line });
   }, [path, hunk, now, line, side, isOnFile]);
-  const place = isOnFile ? ({ _tag: "File" } as const) : piece?.lines;
+  const place =
+    inPicture !== undefined
+      ? ({ _tag: "Place", place: inPicture } as const)
+      : isOnFile
+        ? ({ _tag: "File" } as const)
+        : piece?.lines;
   return (
     <>
       <ThreadHead thread={thread}>

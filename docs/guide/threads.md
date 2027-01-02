@@ -27,7 +27,15 @@ You can also drag tabs, files, [threads of a project](workspace.md#the-threads-o
 
 **Commands** such as `/model`, `/level`, `/compact`, `/fork` and `/add` are carried out by Loft, and the agent never sees them. Files in `.claude/commands` and `.opencode/commands` of your project's folders are listed too: their text is sent as your message.
 
-**While the agent works**, a message you send reaches it between two steps. Until the agent has it, the message says **Waits**, on all your devices. If the agent stops before that, the message goes along with your next one, and **Take back** returns it to the field.
+**While the agent works**, a message you send reaches it between two steps. It answers in a sentence or two and works on. Until the agent has it, the message says **Waits**, on all your devices. If the agent stops before that, the message goes along with your next one, and **Take back** returns it to the field.
+
+### Speak instead of typing
+
+Press the microphone in the message field, or `Mod+Shift+L`, and speak. Press **✓** or the same keys when you're done. Or hold the button or the keys while you speak, and let go. The text appears at the cursor, and you send it yourself. **✕** or `Escape` deletes the recording.
+
+A recording can be 10 minutes long, and ends by itself when you leave the thread. It stays on your device for up to a week, until its text is there. So if the connection, the page or the service fails, you can try again, also with another model.
+
+Browsers only allow the microphone over [HTTPS](../server/https.md) or on `localhost`. Which model listens is up to you: [What writes down speech](models.md#what-writes-down-speech).
 
 ### Quote something
 

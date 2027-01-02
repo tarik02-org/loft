@@ -261,6 +261,41 @@ it.effect("tells an agent once what became of what it started and spoke of, and 
   }),
 );
 
+it.effect("says once how to wait for checks: to who opens a pull request, or reads one that it does not watch", () =>
+  Effect.gen(function* () {
+    const running = { checks: [{ ...checkOf("test", "success"), state: "pending" as const }] };
+    pulls.set(7, aPull(7, running));
+    pulls.set(8, aPull(8, running));
+    pulls.set(9, aPull(9, { checks: [checkOf("test", "success")] }));
+    pulls.set(10, aPull(10, { ...running, state: "merged" }));
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working("feature");
+    const reader = yield* coding.thread({ projectId: thread.projectId });
+    const subagent = yield* coding.thread({
+      projectId: thread.projectId,
+      parent: { threadId: thread.id, callId: CallId.make("call") },
+    });
+    const saidBy = (who: Thread, name: string, input: object) =>
+      Effect.map(coding.use(who, name, input), ({ text }) => JSON.parse(text).said);
+    const opens = { title: "Feature", body: "" };
+    const waits = expect.stringContaining("`pulls__watch`");
+
+    expect(yield* saidBy(thread, "pulls__open", opens)).toEqual(waits);
+    expect(yield* saidBy(thread, "pulls__open", opens)).toBeUndefined();
+    expect(yield* saidBy(thread, "pulls__read", { pull: "acme/app#7" })).toBeUndefined();
+
+    yield* coding.use(reader, "pulls__watch", { pull: "acme/app#8", note: "Fix what fails" });
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#8" })).toBeUndefined();
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#9" })).toBeUndefined();
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#10" })).toBeUndefined();
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#7" })).toEqual(waits);
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#7" })).toBeUndefined();
+
+    // It cannot be woken.
+    expect(yield* saidBy(subagent, "pulls__read", { pull: "acme/app#7" })).toBeUndefined();
+  }),
+);
+
 it.effect("wakes a thread that watches with what happened, but not with what it said itself", () =>
   Effect.gen(function* () {
     const coding = yield* makeCoding();
@@ -297,6 +332,36 @@ it.effect("wakes a thread that watches with what happened, but not with what it 
     expect(told[0]?.item.text.split("\n").slice(0, 2)).toEqual([
       "acme/app#100 Feature",
       "checks failing, a new comment",
+    ]);
+  }),
+);
+
+it.effect("tells a thread that watches where in a picture somebody said something", () =>
+  Effect.gen(function* () {
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working("feature");
+    yield* coding.use(thread, "pulls__open", { title: "Feature", body: "" });
+    yield* coding.use(thread, "pulls__watch", { note: "Look" });
+    const place = { side: "new", x: 12, y: 34, width: 900, height: 600 } as const;
+    change(100, {
+      entries: [
+        ...(pulls.get(100)?.entries ?? []),
+        {
+          _tag: "Discussion",
+          id: "pin",
+          path: "map.png",
+          line: null,
+          side: "new",
+          isOnFile: true,
+          place,
+          isOutdated: false,
+          isResolved: false,
+          comments: [comment("from-bob", "A ferry?")],
+        },
+      ],
+    });
+    expect(yield* woken(coding, thread)).toMatchObject([
+      { item: { data: { news: { comments: [{ file: "map.png", place, text: "A ferry?" }] } } } },
     ]);
   }),
 );
@@ -810,10 +875,13 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
         removed: 1,
         patch: "@@ -4,2 +4,2 @@\n-spring\n+neap\n tide",
       },
+      { path: "map.png", from: null, kind: "Added", added: 0, removed: 0, patch: null },
     ]);
     const coding = yield* makeCoding();
     const { thread } = yield* coding.working();
     yield* coding.use(thread, "pulls__watch", { pull: "acme/app#61", note: "Go on" });
+    const spot = { x: 120, y: 340, width: 900, height: 600 };
+    const inPicture = { file: "map.png", place: spot, text: "A ferry?" };
     const review = (wanted: object) =>
       coding.use(thread, "pulls__review", {
         pull: "acme/app#61",
@@ -828,6 +896,10 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
       yield* review({ text: "No", comments: [{ file: "sea.ts", line: 4, text: "Why?" }] }),
       yield* review({ text: "No", comments: [{ file: "sea.ts", text: "Why?" }] }),
       yield* review({ text: "No", comments: [{ file: "tides.ts", firstLine: 4, text: "Why?" }] }),
+      yield* review({ text: "No", comments: [{ ...inPicture, line: 4 }] }),
+      yield* review({ text: "No", comments: [{ ...inPicture, file: "tides.ts" }] }),
+      yield* review({ text: "No", comments: [{ ...inPicture, side: "old" }] }),
+      yield* review({ text: "No", comments: [{ ...inPicture, place: { ...spot, y: 601 } }] }),
     ];
     const before = [...reviews];
     const done = yield* review({
@@ -836,6 +908,7 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
         { file: "tides.ts", firstLine: 4, line: 5, text: "Both" },
         { file: "tides.ts", line: 4, side: "old", text: "Gone" },
         { file: "tides.ts", text: "Split it" },
+        inPicture,
       ],
     });
     expect(refused).toMatchObject(
@@ -846,6 +919,10 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
         "sea.ts is not among",
         "sea.ts is not among",
         "Say the `line`",
+        "either the `line`",
+        "tides.ts is no picture",
+        "no old picture of map.png",
+        "outside of map.png",
       ].map((said) => ({
         isError: true,
         text: expect.stringContaining(said),
@@ -868,6 +945,10 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
           { body: "Both", code: { _tag: "Lines", ...at, first: added, last: kept } },
           { body: "Gone", code: { _tag: "Lines", ...at, first: gone, last: gone } },
           { body: "Split it", code: { _tag: "File", ...at } },
+          {
+            body: "A ferry?",
+            code: { _tag: "Place", ...at, path: "map.png", from: null, place: { side: "new", ...spot } },
+          },
         ],
       },
     ]);

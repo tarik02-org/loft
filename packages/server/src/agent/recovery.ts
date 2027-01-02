@@ -4,7 +4,7 @@ import type { Engine, EngineEvent, EngineSession, LateResult, LeaseLost } from "
 import { answerOf, CUT_OFF } from "@loft/engine/Tool";
 import type { Tool, Toolset } from "@loft/engine/Tool";
 import type * as Thread from "@loft/domain/Thread";
-import { FINISH_TOOL } from "@loft/domain/OwnTool";
+import { SPOKEN_ARGUMENTS } from "@loft/domain/OwnTool";
 import { factsOf } from "@loft/domain/ToolFacts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -62,8 +62,9 @@ const recover = Effect.fn("recover")(function* ({ turn, session, tools, isStoppe
     if (isGivenUp || tool?.resumable !== true) {
       return { callId, name, output: { text: CUT_OFF }, isError: true };
     }
-    // The answer that an agent finishes with is in what it said, and not in the call any more: `recording.ts`.
-    const given = name === FINISH_TOOL ? { answer: "It is said above", ...input } : input;
+    // What an agent says with a call is beside it, and not in it any more: `recording.ts`.
+    const spoken = SPOKEN_ARGUMENTS.get(name);
+    const given = spoken === undefined ? input : { [spoken]: "It is said above", ...input };
     const answered = yield* answerOf(tool, given, { callId, output: () => {}, resumes: () => !isStopped() });
     return { callId, name, ...answered };
   });
