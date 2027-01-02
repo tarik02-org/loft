@@ -157,6 +157,37 @@ export const store = Store.of({
 );
 
 it.live(
+  "gives no span to what only hands on to something that has one",
+  () =>
+    Effect.gen(function* () {
+      const { text, left } = yield* members(`${EFFECT}
+import { Store } from "./Store.ts";
+
+declare const inner: Store["Service"];
+declare const rest: Omit<Store["Service"], "get" | "change" | "state">;
+const { all, nameOf, add, same, old } = rest;
+const write = Effect.fn("write")((id: string) => Effect.log(id));
+const told = Effect.fnUntraced(function* () { return yield* Effect.succeed("on" as const); });
+
+export const store = Store.of({
+  all, nameOf, add, same, old,
+  get: (id) => inner.get(id),
+  change: ({ id }) => Effect.asVoid(write(id)),
+  state: () => told(),
+});
+`);
+
+      expect(left).toEqual([]);
+      expect(text).toContain("const get = Effect.fnUntraced(function* (id: Id) { return yield* inner.get(id); });");
+      expect(text).toContain(
+        "const change = Effect.fnUntraced(function* ({ id }: Id) { return yield* Effect.asVoid(write(id)); });",
+      );
+      expect(text).toContain('const state = Effect.fn("Store.state")(() => told());');
+    }),
+  60_000,
+);
+
+it.live(
   "leaves a member that has a span of its own",
   () =>
     Effect.gen(function* () {

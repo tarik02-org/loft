@@ -5,7 +5,8 @@ import type { Names } from "./names.ts";
 import { namesIn } from "./names.ts";
 import { typedParameters } from "./parameters.ts";
 import type { Wanted } from "./parameters.ts";
-import { asFn, generatedBy } from "./makers.ts";
+import { onlyHandsOn } from "./handing.ts";
+import { asFn, asUntraced, generatedBy } from "./makers.ts";
 import { bodyOfFn, edited, everyNode, isEffect, isInline, isWithin } from "./source.ts";
 import type { Edit, Inline, Left } from "./source.ts";
 
@@ -194,6 +195,9 @@ const written = (
   if (way === "plain" || ts.isBlock(value.body) || value.typeParameters !== undefined || hasSpan(source, value.body)) {
     return as(moved(shift), true);
   }
+  if (onlyHandsOn(checker, value.body)) {
+    return as(moved(shift, asUntraced(source, value)));
+  }
   const name = `${span}.${key}`;
   // What is in `(id) => Effect.gen(function* () { … })` comes out by one step more.
   return generatedBy(value.body)?.piped.length === 0
@@ -220,7 +224,8 @@ const declaredAs = ({ checker, source, ways }: Context, member: string, span: st
     plain.typeParameters !== undefined ||
     plain.type !== undefined ||
     ways.get(member) === "plain";
-  return { name: declaration.name.getText(source), edits: isLeft ? [] : asFn(checker, source, span, plain), isLeft };
+  const edits = onlyHandsOn(checker, plain.body) ? asUntraced(source, plain) : asFn(checker, source, span, plain);
+  return { name: declaration.name.getText(source), edits: isLeft ? [] : edits, isLeft };
 };
 
 /** Puts the members before the service, and their names into it. */

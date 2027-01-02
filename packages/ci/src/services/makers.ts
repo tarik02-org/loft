@@ -3,7 +3,7 @@ import { SymbolFlags } from "typescript/sync";
 import type { Checker } from "typescript/sync";
 
 import { bodyOfFn, effectApi, everyNode, isEffect, isInline, sourceOf } from "./source.ts";
-import type { Edit, Left } from "./source.ts";
+import type { Edit, Inline, Left } from "./source.ts";
 
 /** What of `Effect` answers with no effect. */
 const NO_EFFECT = /^(?:fn|fnUntraced|run\w*|is[A-Z]\w*|context\w*With)$/;
@@ -124,6 +124,19 @@ export const asFn = (
   ];
 };
 
+/** `(id) => store.get(id)`, without a span. */
+export const asUntraced = (source: ts.SourceFile, made: Inline): ReadonlyArray<Edit> => {
+  if (!ts.isArrowFunction(made)) {
+    return [];
+  }
+  const start = made.getStart(source);
+  return [
+    { from: start, to: start, text: "Effect.fnUntraced(function* " },
+    { from: made.equalsGreaterThanToken.pos, to: made.body.getStart(source), text: " { return yield* " },
+    { from: made.end, to: made.end, text: "; })" },
+  ];
+};
+
 export interface Changed {
   readonly name: string;
   readonly declaration: Maker;
@@ -195,7 +208,12 @@ export const callsOf = (
       return;
     }
     const { parent } = node;
+    // In a file that was written anew for it already.
+    const isCalled =
+      (ts.isCallExpression(parent) && parent.expression === node) ||
+      (ts.isTypeQueryNode(parent) && parent.parent.getText(source).startsWith("ReturnType<"));
     if (
+      isCalled ||
       ts.isImportSpecifier(parent) ||
       ts.isExportSpecifier(parent) ||
       (ts.isVariableDeclaration(parent) && parent.name === node) ||
