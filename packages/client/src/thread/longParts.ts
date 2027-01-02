@@ -5,7 +5,7 @@ import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
 import type * as Thread from "@loft/domain/Thread";
 import { ItemContent } from "@loft/domain/Thread";
-import { answerIn, withoutAnswersTo } from "@loft/domain/replies";
+import { answerIn, withoutAnswers } from "@loft/domain/replies";
 import { putParts } from "@loft/domain/itemParts";
 import { ask } from "@loft/plugin/host/ask";
 import { queryOptions, useQueries } from "@tanstack/react-query";
@@ -214,14 +214,17 @@ export const textOf = (item: Thread.ItemHead | undefined, text: string, told?: R
   item,
   path: "/text",
   text,
-  pick: told === undefined ? saidText : (content) => withoutAnswersTo(saidText(content) ?? "", told),
+  pick: told === undefined ? saidText : (content) => withoutAnswers(saidText(content) ?? "", told),
 });
 /** What one of those was told. */
 export const answerTo = ({ item, text, name }: AgentAnswer): LongText => ({
   item,
   path: "/text",
   text,
-  pick: (content) => answerIn(saidText(content) ?? "", name),
+  pick: (content) =>
+    content._tag === "Assistant"
+      ? answerIn(content.text, name, { isWhole: content.stopped !== true && content.error === null })
+      : undefined,
 });
 
 /** All that an answer says, of which each part may be long. */

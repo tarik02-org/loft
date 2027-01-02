@@ -1,15 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import {
-  agentName,
-  answerIn,
-  isSentOut,
-  NOBODY,
-  repliesIn,
-  toAgentsIn,
-  withoutAnswers,
-  withoutAnswersTo,
-} from "./replies.ts";
+import { agentName, answerIn, isSentOut, NOBODY, repliesIn, toAgentsIn, withoutAnswers } from "./replies.ts";
 import type { Reply } from "./replies.ts";
 import { ThreadId } from "./Thread.ts";
 
@@ -81,9 +72,10 @@ it("tells agents apart from places, and from what is for whoever reads the threa
 
 it("gives each agent only its own words, and the thread the rest", () => {
   expect([answerIn(both, pier), answerIn(both, crane)]).toEqual(["At six.", "Mended."]);
-  expect(withoutAnswers(both)).toBe('The pier asked.\n\n\n\n <reply to="harbour">Hello.</reply>');
-  expect(withoutAnswersTo(both, [pier])).not.toContain("At six.");
-  expect(withoutAnswersTo(both, [pier])).toContain(`<reply to="${crane}">Mended.</reply>`);
+  expect(withoutAnswers(both)).toBe('The pier asked.\n\n<reply to="harbour">Hello.</reply>');
+  expect(withoutAnswers(both, [pier])).toBe(
+    `The pier asked.\n\n<reply to="${crane}">Mended.</reply> <reply to="harbour">Hello.</reply>`,
+  );
 });
 
 it("has of an answer that was cut off only what had an end", () => {

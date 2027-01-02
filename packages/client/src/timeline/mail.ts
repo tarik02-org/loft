@@ -1,5 +1,7 @@
-import { agentName, answerIn, toAgentsOf, withoutAnswersTo } from "@loft/domain/replies";
+import { agentName, answerIn, toAgentsOf, withoutAnswers } from "@loft/domain/replies";
 import type * as Thread from "@loft/domain/Thread";
+import { holdsUp } from "@loft/domain/WaitsFor";
+import type { WaitsFor } from "@loft/domain/WaitsFor";
 
 import * as RowId from "#/timeline/rowId.ts";
 import { indexOfTurn } from "#/timeline/turnIndex.ts";
@@ -90,6 +92,8 @@ export function answersIn(turns: ReadonlyArray<Thread.Turn>): Answers {
 export const questionsOf = (turns: ReadonlyArray<Thread.Turn>, position: number): ReadonlyArray<string> =>
   answersIn(turns).all.flatMap(({ question, answer }) => (answer.position === position ? [RowId.item(question)] : []));
 
+const isCutOff = ({ stopped, error }: Thread.AssistantItem): boolean => stopped === true || error !== null;
+
 /** What is left of an answer for whoever reads the thread; nothing if it has no words for them. */
 export function leftOf(
   content: Thread.AssistantItem,
@@ -103,15 +107,16 @@ export function leftOf(
     return undefined;
   }
   // Of a long one the words may be in what is not here.
-  return { text: withoutAnswersTo(content.text, told) || "…", told };
+  return { text: withoutAnswers(content.text, told) || "…", told };
 }
 
 /** A question with what was answered, and with what is being written in the turn that goes on. */
 export function mailOf(
-  { content, position }: Thread.ItemHead,
+  { content, position, createdAt }: Thread.ItemHead,
   answering: ReadonlyArray<Answering>,
   live: Thread.Live | undefined,
   at: number,
+  waits: ReadonlyArray<WaitsFor>,
 ): Mail | undefined {
   if (content._tag !== "User" || content.by?.isAwaited !== true) {
     return undefined;
@@ -122,15 +127,22 @@ export function mailOf(
     if (question !== position || answer.content._tag !== "Assistant") {
       return [];
     }
-    const isCut = answer.parts.some(({ path }) => path === "/text");
+    const isCut = isCutOff(answer.content) || answer.parts.some(({ path }) => path === "/text");
     const text = answerIn(answer.content.text, name, { isWhole: !isCut });
     const id = RowId.part(RowId.item(answer.position), isAll ? "text" : "told");
     return [{ id, name, at: answer.createdAt, text, item: answer }];
   });
+  const isAnswered = answers.some(
+    ({ item }) =>
+      item?.content._tag === "Assistant" &&
+      (!isCutOff(item.content) || answerIn(item.content.text, name, { isCutOff: true }) !== ""),
+  );
+  // As the server holds the answer back for.
+  const isOpen = live !== undefined || waits.some((one) => holdsUp(one, createdAt));
   const writing = live?.partial ? answerIn(live.partial.text, name, { isWhole: false }) : "";
 
   return {
-    state: answers.length > 0 ? "answered" : live === undefined ? undefined : "open",
+    state: isAnswered ? "answered" : isOpen ? "open" : undefined,
     answers:
       writing === ""
         ? answers

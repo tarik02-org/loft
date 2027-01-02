@@ -210,25 +210,70 @@ it.effect("gives the last message to who asked where it is not addressed, withou
   }),
 );
 
+it.effect("keeps what is finished with as the answer, whatever was told before", () =>
+  Effect.gen(function* () {
+    const { here, tell, takes, says, finishes, rests, asker, reports } = yield* asking;
+    const other = yield* here.thread();
+    yield* tell(asker, other, "Is the lamp lit?", { isAwaited: true });
+    yield* takes(other);
+    yield* says(other, toldTo(asker, "I look"));
+    yield* finishes(other, "I need the key", "blocked");
+    yield* rests(other);
+    expect(yield* reports).toMatchObject([{ state: "blocked", text: "I need the key" }]);
+  }),
+);
+
+it.effect("gives no half of an answer that was stopped, nor words for the person beside it", () =>
+  Effect.gen(function* () {
+    const { here, tell, takes, says, rests, asker, reports } = yield* asking;
+    const other = yield* here.thread();
+    yield* tell(asker, other, "Is the lamp lit?", { isAwaited: true });
+    yield* takes(other);
+    yield* says(other, `The lamp needs oil.\n<reply to="${agentName(asker)}">It is n`, { stopped: true });
+    yield* rests(other, "stopped");
+    expect(yield* reports).toMatchObject([{ state: "stopped", text: "It was stopped before it answered." }]);
+  }),
+);
+
+it.effect("still gives an answer after which the same agent told something without waiting", () =>
+  Effect.gen(function* () {
+    const { here, tell, takes, says, rests, asker, reports } = yield* asking;
+    const other = yield* here.thread();
+    yield* tell(asker, other, "Is the lamp lit?", { isAwaited: true });
+    yield* takes(other);
+    yield* says(other, toldTo(asker, "It is"));
+    yield* here.waitsFor(other, listening(0));
+    yield* rests(other);
+    expect(yield* reports).toEqual([]);
+    yield* here.waitsFor(other);
+    yield* tell(asker, other, "The tide is in", { isAwaited: false });
+    yield* takes(other);
+    yield* says(other, "Good to know.");
+    yield* rests(other);
+    expect(yield* reports).toMatchObject([{ state: "done", text: "It is" }]);
+  }),
+);
+
 it.effect("has nothing unread for the person where only another agent was answered", () =>
   Effect.gen(function* () {
-    const { here, threads, tell, takes, says, rests, asker } = yield* asking;
+    const { here, threads, tell, wakeNow, takes, says, rests, asker } = yield* asking;
+    const asksAndHears = Effect.fnUntraced(function* (id: ThreadId, ...words: ReadonlyArray<string>) {
+      yield* tell(asker, id, "Is the lamp lit?", { isAwaited: true });
+      yield* wakeNow(id);
+      yield* takes(id);
+      yield* Effect.forEach(words, (text) => says(id, text));
+      yield* rests(id);
+      const { state, unread } = yield* threads.get(id);
+      return { state, unread };
+    });
+    const answer = toldTo(asker, "It is");
     const other = yield* here.thread();
-    const unread = Effect.map(threads.get(other), (thread) => thread.unread);
-    const asks = tell(asker, other, "Is the lamp lit?", { isAwaited: true });
-    yield* asks;
-    yield* takes(other);
-    yield* says(other, toldTo(asker, "It is"));
-    yield* rests(other);
-    expect(yield* unread).toBe(false);
+    expect(yield* asksAndHears(other, answer)).toEqual({ state: "idle", unread: false });
+    // Words for the person in a message of their own count too.
+    expect(yield* asksAndHears(yield* here.thread(), "It needs oil.", answer)).toEqual({ state: "idle", unread: true });
 
     yield* threads.enqueue(other, { source: "user", text: "And the ladder?" });
-    yield* asks;
-    yield* takes(other);
-    yield* says(other, "The ladder is away.");
-    yield* says(other, toldTo(asker, "It is"));
-    yield* rests(other);
-    expect(yield* unread).toBe(true);
+    expect(yield* asksAndHears(other, "The ladder is away.", answer)).toEqual({ state: "idle", unread: true });
   }),
 );
 

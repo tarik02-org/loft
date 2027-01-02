@@ -52,7 +52,8 @@ const askedAt = (
   heard: ReadonlyArray<Thread.Item>,
   items: ReadonlyArray<Thread.Item>,
 ): number => {
-  const isTheirs = ({ content }: Thread.Item) => content._tag === "User" && content.by?.threadId === asker;
+  const isTheirs = ({ content }: Thread.Item) =>
+    content._tag === "User" && content.by?.isAwaited === true && content.by.threadId === asker;
   return (heard.find(isTheirs) ?? items.findLast(isTheirs))?.position ?? 0;
 };
 
@@ -400,7 +401,8 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
       }
       const heard = failed ? [] : yield* history.heardInLastTurn(id);
       const addressed = new Map(
-        failed
+        // What it finished with is its answer, whatever it said before.
+        failed || isFinished
           ? []
           : due.flatMap((one) => {
               const said = one.isTask ? undefined : answerTo(items, one.askedBy, askedAt(one.askedBy, heard, items));
@@ -418,7 +420,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
         if (said !== undefined) {
           return said;
         }
-        const own = wordFor(word, one.askedBy);
+        const own = wordFor(word, one.askedBy, !isDone);
         return unsaid === undefined ? own : { ...own, text: `${own.text}\n\n${UNSAID}` };
       });
       const wakeAskers = yield* guarded(save);

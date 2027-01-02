@@ -1,6 +1,7 @@
 import { agentName } from "@loft/domain/replies";
 import * as Thread from "@loft/domain/Thread";
 import { USUAL_LOOK } from "@loft/domain/ThreadView";
+import type { WaitsFor } from "@loft/domain/WaitsFor";
 import { expect, it } from "vite-plus/test";
 
 import { bash, itemAt, resultAt, says, turnOf, userAt } from "#/testing/turns.ts";
@@ -14,7 +15,11 @@ const asks = (position: number, threadId: Thread.ThreadId, text: string, isAwait
   userAt(position, text, { from: "agent", by: { threadId, title: "Pier", isAwaited } });
 const to = (id: Thread.ThreadId, words: string) => `<reply to="${agentName(id)}">${words}</reply>`;
 
-const inputOf = (turns: ReadonlyArray<Thread.Turn>, partial?: string): TimelineInput => ({
+const inputOf = (
+  turns: ReadonlyArray<Thread.Turn>,
+  partial?: string,
+  waits: ReadonlyArray<WaitsFor> = [],
+): TimelineInput => ({
   turns,
   live: { partial: partial === undefined ? null : says(partial), tools: [] },
   running: partial !== undefined,
@@ -22,6 +27,7 @@ const inputOf = (turns: ReadonlyArray<Thread.Turn>, partial?: string): TimelineI
   requests: [],
   look: USUAL_LOOK,
   expanded: new Set(),
+  waits,
 });
 const brief = (row: Row) =>
   row.kind === "user"
@@ -84,6 +90,18 @@ it("says that there is no answer yet, and has what is written of it at the quest
   const rows = draw(inputOf([turn], whole)).map(brief);
   expect(rows[0]?.at(-1)).toBe("live:told It is.");
   expect(rows).toContainEqual(["said", "Mind the lamp."]);
+});
+
+it("has no answer yet while the thread waits for something before it, and none if it was stopped within it", () => {
+  const turn = turnOf([asks(1, PIER, "Is it lit?"), itemAt(2, says("I look."))]);
+  const waits: ReadonlyArray<WaitsFor> = [{ _tag: "Messages", name: "1 message", since: 1500, count: 1 }];
+  expect(seen(inputOf([turn], undefined, waits))[0]).toEqual(["asked", "Is it lit?", "open"]);
+  expect(seen(inputOf([turn]))[0]).toEqual(["asked", "Is it lit?", undefined]);
+
+  const half = { ...says(to(PIER, "It is.").slice(0, -3)), stopped: true as const };
+  const [stopped] = seen(inputOf([turnOf([asks(1, PIER, "Is it lit?"), itemAt(2, half)])]));
+  expect(stopped?.[2]).toBeUndefined();
+  expect(stopped?.at(-1)).toBe("2:text It is.");
 });
 
 it("leaves as it is what was answered without a name, and what answers a question that is not here", () => {

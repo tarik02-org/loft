@@ -3,7 +3,7 @@ import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { TokenId } from "@loft/domain/Auth";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type { ProjectId } from "@loft/domain/Project";
-import { isNothingForPerson } from "@loft/domain/quietEnd";
+import { hasNothingForPerson, isForAgents } from "@loft/domain/quietEnd";
 import { writerOf } from "@loft/domain/Speaker";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
@@ -130,7 +130,9 @@ export const makeResting = Effect.gen(function* () {
       kinds: ["User", "Wake", "Assistant"],
       most: 1,
     });
-    return isNothingForPerson(last?.content) && (yield* history.lastTurn(id)) === "done";
+    const [first] = isForAgents(last?.content) ? yield* history.heardInLastTurn(id) : [];
+    const items = first === undefined ? last && [last] : yield* history.itemsAfter(id, first.position);
+    return hasNothingForPerson(items?.map(({ content }) => content) ?? []) && (yield* history.lastTurn(id)) === "done";
   });
 
   return {

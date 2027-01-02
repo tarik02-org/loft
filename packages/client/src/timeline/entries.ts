@@ -142,7 +142,13 @@ export function shownTurn(
         if (isFirst) {
           prompt = item;
         } else {
-          entries.push({ _tag: "Steer", id, at, message: item, mail: mailOf(item, around.answering, live, at) });
+          entries.push({
+            _tag: "Steer",
+            id,
+            at,
+            message: item,
+            mail: mailOf(item, around.answering, live, at, around.waits),
+          });
         }
         break;
       case "Wake": {
@@ -283,7 +289,7 @@ export function shownTurn(
     files,
     compared,
     prompt,
-    mail: prompt && mailOf(prompt, around.answering, live, last),
+    mail: prompt && mailOf(prompt, around.answering, live, last, around.waits),
     woken,
     entries: names === undefined ? entries : entries.map((entry) => askedForBy(entry, names)),
     askedBy: names,

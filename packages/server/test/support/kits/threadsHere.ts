@@ -308,8 +308,8 @@ export const makeThreadsOver = (stores: Context.Context<Stores>, project: Effect
         turns.set(id, "running");
         return taken;
       }),
-      says: (id: Thread.ThreadId, text: string) =>
-        write(id, withoutNothing({ _tag: "Assistant", text, thinking: "", toolCalls: [], error: null })),
+      says: (id: Thread.ThreadId, text: string, more: Partial<Thread.AssistantItem> = {}) =>
+        write(id, withoutNothing({ _tag: "Assistant", text, thinking: "", toolCalls: [], error: null, ...more })),
       finishes: Effect.fnUntraced(function* (
         id: Thread.ThreadId,
         text: string,

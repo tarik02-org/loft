@@ -3,6 +3,7 @@ import type { CallId } from "@loft/domain/CallId";
 import { ModelId } from "@loft/domain/Model";
 import type { Request } from "@loft/domain/Request";
 import type * as Thread from "@loft/domain/Thread";
+import type { WaitsFor } from "@loft/domain/WaitsFor";
 
 import { answersIn } from "#/timeline/mail.ts";
 import type { Answering } from "#/timeline/mail.ts";
@@ -34,6 +35,8 @@ export interface Around {
   readonly answering: ReadonlyArray<Answering>;
   /** Which agents its answers told something that stands with a question, as `toldBy` has them. */
   readonly told: ReadonlyArray<string>;
+  /** What the thread waits for since its last turn. */
+  readonly waits: ReadonlyArray<WaitsFor>;
 }
 
 /** One name for what an item tells an agent. */
@@ -52,6 +55,7 @@ export function surroundings({
   children,
   waiting = [],
   requests,
+  waits = [],
   gaps = [],
   later = [],
 }: Omit<TimelineInput, "expanded" | "running" | "look">) {
@@ -126,6 +130,7 @@ export function surroundings({
       insteadOf: insteadOf.get(turn.first),
       answering: indexOfTurn(turn).mail.flatMap(({ position }) => answering.get(position) ?? []),
       told: toldOf(turn),
+      waits: turn === turns.at(-1) ? waits : [],
     };
     if (children.length + requests.length + outcomes.size + going.length + ended.length === 0) {
       return { outcomes: [], left: [], ended, children, reports: [], waiting: [], requests, ...elsewhere };

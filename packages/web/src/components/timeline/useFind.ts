@@ -67,12 +67,11 @@ interface FindOptions {
   readonly root: RefObject<HTMLElement | null>;
 }
 
-const elementOf = (root: Element, id: string | undefined) =>
-  id === undefined ? null : root.querySelector(`[data-anchor="${CSS.escape(id)}"]`);
-
-/** All that shows an item: what it told another agent may stand with what that one asked. */
+/** All that shows an item: what it told other agents stands with what those asked. */
 const partsOf = (root: Element, id: string | undefined): ReadonlyArray<Element> =>
-  [id, toldBeside(id)].flatMap((one) => elementOf(root, one) ?? []);
+  [id, toldBeside(id)].flatMap((one) =>
+    one === undefined ? [] : Array.from(root.querySelectorAll(`[data-anchor="${CSS.escape(one)}"]`)),
+  );
 
 /**
  * What is open in a thread, with what is found in it: a phrase, or what a search over all threads led to. The server
@@ -167,14 +166,12 @@ export function useFind({
     // Only about what is in sight: a letter may be in all of a long thread, a hundred thousand times.
     const height = rows.clientHeight;
     const top = rows.getBoundingClientRect().top;
-    const seen = new Map(
-      [...rows.querySelectorAll<HTMLElement>("[data-anchor]")].flatMap((row) => {
-        const rect = row.getBoundingClientRect();
-        const isNear = rect.bottom > top - height && rect.top < top + 2 * height;
-        return isNear ? [[row.dataset["anchor"], row] as const] : [];
-      }),
-    );
-    const all = [...seen].flatMap(([id, row]) => (matching.has(id ?? "") ? rangesIn(row, [phrase]) : []));
+    const seen = [...rows.querySelectorAll<HTMLElement>("[data-anchor]")].flatMap((row) => {
+      const rect = row.getBoundingClientRect();
+      const isNear = rect.bottom > top - height && rect.top < top + 2 * height;
+      return isNear ? [[row.dataset["anchor"], row] as const] : [];
+    });
+    const all = seen.flatMap(([id, row]) => (matching.has(id ?? "") ? rangesIn(row, [phrase]) : []));
     const found = partsOf(rows, goalId).flatMap((row) => rangesIn(row, [phrase]));
     marks.draw(all, found[current?.nth ?? 0]);
   };

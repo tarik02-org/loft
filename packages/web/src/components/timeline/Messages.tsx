@@ -74,6 +74,7 @@ import { within } from "@loft/ui/kept";
 import { OPENS } from "@loft/ui/opens";
 import { cn } from "@loft/ui/utils";
 import { Fold } from "@loft/ui/Fold";
+import { partsBeside } from "@loft/domain/replies";
 import { spentDetails, spentLabel } from "@loft/domain/usageWords";
 import { onResize } from "@loft/ui/onResize";
 import { Tip } from "@loft/ui/Tip";
@@ -101,19 +102,31 @@ const wholeOf = (threadId: ReturnType<typeof useThreadId>, position: number | un
   ),
 });
 
+/** What there is to cite and forward: of a message that has more for others only what stands here. */
+const partsOf = (whole: ReturnType<typeof wholeOf>, parts: ReadonlyArray<string> | undefined) =>
+  parts?.map((words) => ({
+    ...whole,
+    selected: { words, nth: 0 },
+    text: Effect.succeed(withPlainMentions(words)),
+  })) ?? [whole];
+
 function ReferenceActions({
   position,
   long,
+  parts,
   isOwn,
 }: {
   readonly position: number;
   readonly long: LongText;
+  readonly parts?: ReadonlyArray<string> | undefined;
   readonly isOwn: boolean;
 }) {
   const threadId = useThreadId();
   const refer = useReferring();
   const { changes } = useContext(TimelineContext);
-  const { cite, forward, link, more } = refer([wholeOf(threadId, position, long)]);
+  const whole = wholeOf(threadId, position, long);
+  const { link } = refer([whole]);
+  const { cite, forward, more } = refer(partsOf(whole, parts));
   return (
     <>
       <Action label="Reply" icon={ReplyIcon} onClick={cite.onSelect} />
@@ -147,6 +160,7 @@ function ReferenceActions({
 function MessageMenu({
   position,
   long,
+  parts: beside,
   more,
   part,
   className,
@@ -155,6 +169,7 @@ function MessageMenu({
   /** None for what is still being said. */
   readonly position: number | undefined;
   readonly long: LongText;
+  readonly parts?: ReadonlyArray<string> | undefined;
   /** Asked when it opens. */
   readonly more?: () => ReadonlyArray<MenuEntry>;
   /** Of the message, for its way there. */
@@ -173,7 +188,8 @@ function MessageMenu({
         const selected = selectionIn(element.current);
         const whole = wholeOf(threadId, position, long);
         const parts = selected === "" ? [] : selectedParts();
-        const { cite, forward, link, more: further } = refer(parts.length === 0 ? [whole] : parts);
+        const { link } = refer(parts.length === 0 ? [whole] : parts);
+        const { cite, forward, more: further } = refer(parts.length === 0 ? partsOf(whole, beside) : parts);
         return [
           selected !== "" && {
             label: "Copy selection",
@@ -653,6 +669,7 @@ function AnswerToAgent({ answer }: { readonly answer: AgentAnswer }) {
       <MessageMenu
         position={position}
         long={long}
+        parts={[text]}
         more={() => (position === undefined ? [] : changeEntries(changes, { position, isOwn: false }))}
       >
         <ItemReply isOff={position === undefined}>
@@ -666,7 +683,7 @@ function AnswerToAgent({ answer }: { readonly answer: AgentAnswer }) {
           <div className="flex items-center gap-0.5">
             <CopyButton text={() => wholeText(threadId, long)} label="Copy answer" />
             <MessageActions position={position} isOwn={false} />
-            <ReferenceActions position={position} long={long} isOwn={false} />
+            <ReferenceActions position={position} long={long} parts={[text]} isOwn={false} />
           </div>
           <Timestamp at={answer.at} />
           <MessageMarks position={position} />
@@ -800,6 +817,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
   const position = row.item?.position;
   const said = row.item?.content;
   const isBrokenOff = said?._tag === "Assistant" && (said.stopped === true || said.error !== null);
+  const parts = row.told && (said?._tag === "Assistant" && !isCut(long) ? partsBeside(said.text, row.told) : [text]);
   return (
     <div
       className="relative min-w-0 px-1 py-0.5"
@@ -811,6 +829,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
       <MessageMenu
         position={position}
         long={long}
+        parts={parts}
         more={() => (position === undefined ? [] : changeEntries(changes, { position, isOwn: false }))}
       >
         <ItemReply isOff={position === undefined}>
@@ -839,7 +858,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
           <div className={cn("peer/actions flex items-center gap-0.5 focus-within:opacity-100", POINTED_AT)}>
             <CopyButton text={() => wholeAnswer(threadId, row.answer)} label="Copy message" />
             {position !== undefined && <MessageActions position={position} isOwn={false} />}
-            {position !== undefined && <ReferenceActions position={position} long={long} isOwn={false} />}
+            {position !== undefined && <ReferenceActions position={position} long={long} parts={parts} isOwn={false} />}
           </div>
           <Timestamp at={row.at} className={cn("peer-focus-within/actions:opacity-100", POINTED_AT)} />
           {row.spent !== undefined && <TurnCost {...row.spent} />}

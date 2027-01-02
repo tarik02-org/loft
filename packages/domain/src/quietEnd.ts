@@ -41,14 +41,27 @@ export const isNothingToTell = (answer: ItemContent | undefined): boolean =>
   answer.error === null &&
   answer.toolCalls.every(({ name }) => name === FINISH_TOOL);
 
-/** Whether it has no words for a person: also where all that it says is for agents that asked. */
-export const isNothingForPerson = (answer: ItemContent | undefined): boolean =>
-  isNothingToTell(answer) ||
-  (answer?._tag === "Assistant" &&
-    answer.error === null &&
-    answer.stopped !== true &&
-    answer.toolCalls.every(({ name }) => name === FINISH_TOOL) &&
-    toAgentsOf(answer)?.isAll === true);
+const isAnswer = (content: ItemContent): content is AssistantItem =>
+  content._tag === "Assistant" &&
+  content.error === null &&
+  content.stopped !== true &&
+  content.toolCalls.every(({ name }) => name === FINISH_TOOL);
+
+/** Whether all that it says is for agents that asked. */
+export const isForAgents = (answer: ItemContent | undefined): boolean =>
+  answer !== undefined && isAnswer(answer) && toAgentsOf(answer)?.isAll === true;
+
+/**
+ * Whether a turn ended with nothing for a person. Who answers an agent at its end may have answered something else before,
+ * as that asked only then.
+ */
+export const hasNothingForPerson = (contents: ReadonlyArray<ItemContent>): boolean => {
+  const last = contents.findLast(({ _tag }) => _tag === "Assistant");
+  return (
+    isNothingToTell(last) ||
+    (isForAgents(last) && !contents.some((one) => isAnswer(one) && one.text !== "" && !isForAgents(one)))
+  );
+};
 
 /** Whether it came from what goes on beside the thread, and nobody waits for an answer to it. */
 const isBeside = (content: ItemContent): boolean =>
@@ -64,6 +77,6 @@ export const endsQuietly = (contents: ReadonlyArray<ItemContent>): boolean => {
     first !== undefined &&
     isBeside(first) &&
     contents.every((content) => content._tag !== "User" || isBeside(content)) &&
-    isNothingForPerson(contents.findLast(({ _tag }) => _tag === "Assistant"))
+    hasNothingForPerson(contents)
   );
 };

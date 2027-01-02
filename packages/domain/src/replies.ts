@@ -95,22 +95,25 @@ export const answerIn = (text: string, name: string, { isWhole = true, isCutOff 
     .filter((words) => words !== "")
     .join("\n\n");
 
-/** The text without what it tells agents, but for the one of a name. */
-export function withoutAnswers(text: string, name?: string): string {
-  const left = replaceWritten(text, TAGS, (attributes, inside) => {
+/** In no text that is stored. */
+const CUT = "\0";
+
+/** What stands around that which a text tells agents, or some of them. */
+export function partsBeside(text: string, names?: ReadonlyArray<string>): ReadonlyArray<string> {
+  const left = replaceWritten(text, TAGS, (attributes) => {
     const to = attributes.get("to")?.trim() ?? "";
-    return isToAgent({ to }) ? (to === name ? inside : "") : undefined;
+    return isToAgent({ to }) && names?.includes(to) !== false ? CUT : undefined;
   });
-  return left === text ? text : left.trim();
+  return left === text
+    ? [text]
+    : left
+        .split(CUT)
+        .map((part) => part.trim())
+        .filter((part) => part !== "");
 }
 
-/** The text without what it tells some agents. */
-export const withoutAnswersTo = (text: string, names: ReadonlyArray<string>): string => {
-  const left = replaceWritten(text, TAGS, (attributes) =>
-    names.includes(attributes.get("to")?.trim() ?? "") ? "" : undefined,
-  );
-  return left === text ? text : left.trim();
-};
+export const withoutAnswers = (text: string, names?: ReadonlyArray<string>): string =>
+  partsBeside(text, names).join("\n\n");
 
 /** Whether some of it is for somebody in a service. */
 export const isSentOut = (text: string, isWhole = true): boolean =>

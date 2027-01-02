@@ -128,10 +128,7 @@ export const makePosting = Effect.gen(function* () {
       if (isResult && (yield* ask(store.standing([thread.id])))[0]?.is !== "working") {
         yield* projects.comeBack(thread.id);
       }
-      const isAsked = source === "agent" && message._tag === "User" && message.by !== undefined;
-      yield* ask(
-        store.stir(thread.id, isQuiet || Thread.isSilence(message) ? "woke" : isAsked ? "asked" : STIRS[source]),
-      );
+      yield* ask(store.stir(thread.id, isQuiet || Thread.isSilence(message) ? "woke" : STIRS[source]));
     }
     yield* bringOutcomes(thread.id, outcomes);
     if (source === "user") {

@@ -14,6 +14,7 @@ import type { MessageCredential } from "@loft/domain/MessageCredential";
 import type { Ending, Request } from "@loft/domain/Request";
 import type { ThreadLook } from "@loft/domain/ThreadView";
 import type * as Thread from "@loft/domain/Thread";
+import type { WaitsFor } from "@loft/domain/WaitsFor";
 
 import type { Gap, LoadedTurn } from "#/thread/threadView.ts";
 import type { Mail } from "#/timeline/mail.ts";
@@ -424,6 +425,8 @@ export interface TimelineInput {
   readonly children: ReadonlyArray<Thread.Thread>;
   /** Threads that will be woken by themselves. Without it, nobody knows of any. */
   readonly waiting?: ReadonlyArray<Thread.ThreadId>;
+  /** What this one will be woken by itself for. */
+  readonly waits?: ReadonlyArray<WaitsFor>;
   /** What the agent and those asked of the person. */
   readonly requests: ReadonlyArray<Request>;
   /** Folds and groups the reader opened. */

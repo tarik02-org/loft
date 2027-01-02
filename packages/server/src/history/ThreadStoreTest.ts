@@ -306,9 +306,7 @@ export const ThreadStoreTest = Layer.unwrap(
       stir: (id, by) =>
         set(id, ({ state, isWoken: before, updatedAt, closedAt, queuedAt, queuedFor }, now) => {
           const isPersons = by === "person";
-          const isWoken =
-            !isPersons && by !== "message" && (before || ((by === "woke" || by === "asked") && state !== "running"));
-          const isUnseen = isWoken && by !== "asked";
+          const isWoken = !isPersons && by !== "message" && (before || (by === "woke" && state !== "running"));
           return {
             result: null,
             state: queuedAt === null || isPersons ? "running" : state,
@@ -316,8 +314,8 @@ export const ThreadStoreTest = Layer.unwrap(
             resumesAt: null,
             wakesAt: null,
             isWoken,
-            updatedAt: isUnseen ? updatedAt : now,
-            closedAt: isUnseen || by === "goingOn" ? closedAt : null,
+            updatedAt: isWoken ? updatedAt : now,
+            closedAt: isWoken || by === "goingOn" ? closedAt : null,
             ...(isPersons ? { isKeptOpen: false, reopenedAt: now } : {}),
           };
         }),
