@@ -153,6 +153,7 @@ export function ThreadComposer({
     onChange: equipping.equip,
     onSay: equipping.say,
   };
+  const its = editing === undefined ? draftIn(thread.id) : `edit ${thread.id} ${editing.position}`;
   return (
     <div ref={field}>
       {thread.pendingFailover !== undefined &&
@@ -162,7 +163,7 @@ export function ThreadComposer({
       {isPhone && <EquipmentMenu {...equipment} isWithoutControl />}
       <HintedComposer
         key={editing?.position}
-        draft={editing === undefined ? draftIn(thread.id) : `edit ${thread.id} ${editing.position}`}
+        draft={its}
         editing={editing}
         threadId={thread.id}
         at={last}
@@ -170,6 +171,7 @@ export function ThreadComposer({
         projectId={project.id}
         zoneId={project.zoneId}
         writtenIn={{ name: thread.title, zoneId: project.zoneId }}
+        speaksTo={{ key: its, at: { _tag: "Thread", threadId: thread.id }, settings, uses: thread.model }}
         placeholder={
           editing !== undefined ? "Edit your message" : state === "running" ? "Add to the running task" : "Reply"
         }
