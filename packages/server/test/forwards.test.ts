@@ -14,6 +14,7 @@ import { editMessage } from "../src/actions/turning.ts";
 import { Catalog } from "../src/catalog/Catalog.ts";
 import { Projects } from "../src/projects/Projects.ts";
 import { References } from "../src/references/References.ts";
+import { Forwards } from "../src/threads/Forwards.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { attach, attached, environment, quiet, say, settled, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
@@ -129,23 +130,36 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         yield* attach("tides.txt", utf8("high and low")),
         yield* attach("shot.png", PIXEL, "image/png"),
       ];
-      yield* sendMessage(second.id, {
-        text: quoting([yield* placeIn(first)], "Is it empty?"),
+      const withAll = {
         attachmentIds: [file.id],
         captures: [{ id: "c1", title: "Shop", source: null, url: null, text: "", attachmentIds: [shot.id] }],
-      });
-      yield* settled(second.id, 0);
-      const sent = yield* forward(third, [yield* placeIn(second)]);
-      const last = (yield* itemsOf(third.id)).at(-1)?.position ?? 0;
-      yield* sendMessage(third.id, { text: sent.text, attachmentIds: [], captures: sent.captures ?? [] });
-      const anew = yield* Effect.fromNullishOr(messagesIn(yield* settled(third.id, last))[0]);
-      for (const message of [sent, anew]) {
-        expect(message.citations).toMatchObject([
-          { words: "Is it empty?", files: [{ name: "tides.txt" }] },
-          { words: "Take the second database" },
-        ]);
-        expect(message.attachments?.map(({ name }) => name).toSorted()).toEqual(["shot.png", "tides.txt"]);
-        expect(message.captures).toMatchObject([{ id: "c1" }]);
+      };
+      const nested = { words: "Take the second database" };
+      for (const [text, more] of [
+        ["Is it empty?", []],
+        [quoting([yield* placeIn(first)], "Is it empty?"), [nested]],
+      ] as const) {
+        const before = (yield* itemsOf(second.id)).at(-1)?.position ?? 0;
+        yield* sendMessage(second.id, { text, ...withAll });
+        yield* settled(second.id, before);
+        const sent = yield* forward(third, [yield* placeIn(second)]);
+        const last = (yield* itemsOf(third.id)).at(-1)?.position ?? 0;
+        yield* sendMessage(third.id, { text: sent.text, attachmentIds: [], captures: sent.captures ?? [] });
+        const anew = yield* Effect.fromNullishOr(messagesIn(yield* settled(third.id, last))[0]);
+        for (const message of [sent, anew]) {
+          expect(message.citations).toMatchObject([{ words: "Is it empty?", files: [{ name: "tides.txt" }] }, ...more]);
+          expect(message.attachments?.map(({ name }) => name).toSorted()).toEqual(["shot.png", "tides.txt"]);
+          expect(message.captures).toMatchObject([{ id: "c1" }]);
+        }
+        if (more.length > 0) {
+          // Who hands on only these words, as an agent may, takes nothing along that came with others.
+          const body = anew.citations?.[0]?.id ?? "";
+          const words = yield* (yield* Forwards).gather([body]);
+          const quoted = yield* forward(first, [body]);
+          expect(words).toMatchObject({ attachments: [], captures: [] });
+          expect(quoted.attachments).toMatchObject([{ name: "tides.txt" }]);
+          expect(quoted).not.toHaveProperty("captures");
+        }
       }
     }),
   );

@@ -122,7 +122,8 @@ export const makeForwards = Effect.fn("makeForwards")(function* () {
   const history = yield* History;
   const references = yield* References;
 
-  const lookAt = Effect.fnUntraced(function* (id: string, told: ToldOf | undefined) {
+  /** With `hasLoose`, files come also with all that a message says itself, and not only with the whole of it. */
+  const lookAt = Effect.fnUntraced(function* (id: string, told?: ToldOf, hasLoose = false) {
     const fragment = parseFragmentId(id);
     const found = fragment === undefined ? undefined : yield* history.itemAt(fragment.threadId, fragment.position);
     const tell = fragment === undefined ? undefined : told?.(fragment.threadId);
@@ -142,15 +143,12 @@ export const makeForwards = Effect.fn("makeForwards")(function* () {
     const range = isAll ? { ...fragment, end: text.length } : fragment;
     const parts = partsOf(range, content, isWhole);
     const cited = citationsIn(content);
-    // All that it says itself is a place of its own, above what it quotes, and has what came with the message too.
-    const isBody = fragment.path === TEXT && fragment.start === 0 && fragment.end === citedBelow(written).body.length;
-    const ofCited = new Set(isWhole ? [] : cited.flatMap((one) => (one.files ?? []).map((file) => file.id)));
-    const files =
-      (isWhole || isBody) && "attachments" in content
-        ? (content.attachments ?? []).filter((file) => !ofCited.has(file.id))
-        : [];
-    const captures =
-      (isWhole || isBody) && (content._tag === "User" || content._tag === "Report") ? (content.captures ?? []) : [];
+    // Above what it quotes, all that a message says itself is a place of its own.
+    const isBody =
+      hasLoose && !isAll && fragment.path === TEXT && range.start === 0 && range.end === citedBelow(text).body.length;
+    const attached = "attachments" in content && (isWhole || isBody) ? (content.attachments ?? []) : [];
+    const files = isBody ? looseFiles({ ...content, attachments: attached, citations: cited }) : attached;
+    const captures = isWhole && (content._tag === "User" || content._tag === "Report") ? (content.captures ?? []) : [];
     const own = looseFiles({ attachments: files, captures, citations: cited });
     const citations = yield* Effect.forEach(
       parts,
@@ -242,7 +240,7 @@ export const makeForwards = Effect.fn("makeForwards")(function* () {
       citations.flatMap(({ id }) => (known.has(id) || parseFragmentId(id)?.threadId === at.threadId ? [] : [id])),
     );
     const looked = yield* Effect.forEach(places, (id) =>
-      lookAt(id, undefined).pipe(
+      lookAt(id, undefined, true).pipe(
         Effect.catchTag("NotFound", () => {
           const label = citations.find((line) => line.id === id)?.label ?? "";
           return new Rejected({
