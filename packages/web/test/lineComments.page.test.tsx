@@ -6,7 +6,8 @@ import { makeWanted } from "@loft/plugin/client/wanted";
 import { ViewsContext } from "@loft/plugin/host/clientContexts";
 import { LinesContext } from "@loft/plugin/host/contexts";
 import { useCommenting } from "@loft/plugin/kit/lineComments";
-import type { DraftLineComment } from "@loft/plugin/client/lineComments";
+import { useLineNotes } from "@loft/plugin/client/lineComments";
+import type { DraftLineComment, LineComments } from "@loft/plugin/client/lineComments";
 import type { Saying } from "@loft/plugin/kit/lineComments";
 import { useRef } from "react";
 import { flushSync } from "react-dom";
@@ -149,6 +150,59 @@ it("keeps comments on several lines where they are, and gives all of them to the
   lines.press("All 2 to the agent");
   expect(lines.taken).toEqual([["Which quay?", "And when?"]]);
   expect(lines.written()).toEqual([]);
+});
+
+/** Somebody who writes on while nothing is drawn, as letters of a phone may come several at a time. */
+function Hasty({ lineComments }: { readonly lineComments: LineComments }) {
+  const notes = useLineNotes({ of: PULL, loaded: new Map(), lineComments, isWithoutSpaces: false, staysHere: false });
+  return (
+    <>
+      <output>{notes.all.map(({ comment }) => comment).join(" | ")}</output>
+      <button
+        type="button"
+        onClick={() => {
+          const [one] = notes.all;
+          if (one === undefined) {
+            notes.open("one", "tide.ts", at(3));
+            return;
+          }
+          for (const text of ["W", "Wh", "Why?"]) {
+            notes.change(one, text);
+          }
+        }}
+      >
+        Write
+      </button>
+    </>
+  );
+}
+
+it.each([true, false])("keeps one comment of letters that come faster than it is drawn, in a message: %s", (has) => {
+  const store = createStore<ReadonlyArray<DraftLineComment>>(() => []);
+  const lineComments: LineComments = {
+    store,
+    add: (added) => {
+      if (has) {
+        store.setState((all) => [...all, ...added], true);
+      }
+      return has;
+    },
+    change: (key, change) => {
+      store.setState((all) => all.map((one) => (one.key === key ? { ...one, ...change } : one)), true);
+    },
+    remove: nothing,
+  };
+  const { place } = draw(
+    <ViewsContext value={{ place: views(), person: views(), tab: "one", path: [] }}>
+      <Hasty lineComments={lineComments} />
+    </ViewsContext>,
+  );
+  for (let presses = 0; presses < 2; presses += 1) {
+    flushSync(() => {
+      place.querySelector("button")?.click();
+    });
+  }
+  expect(place.querySelector("output")?.textContent).toBe("Why?");
 });
 
 it("keeps a comment on a file with those on lines, by its path alone", () => {
