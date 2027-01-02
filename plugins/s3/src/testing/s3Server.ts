@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { PluginPlace } from "@loft/domain/Storage";
 import * as PercentCode from "@loft/utils/PercentCode";
@@ -59,6 +61,12 @@ const partly = (bytes: Uint8Array, range: string | undefined) => {
       });
 };
 
+/** Whether these are the bytes that a request says it has. */
+const areAsSaid = (bytes: Uint8Array, headers: Readonly<Record<string, string | undefined>>) => {
+  const said = headers["x-amz-checksum-sha256"];
+  return said === undefined || said === createHash("sha256").update(bytes).digest("base64");
+};
+
 /** What an access key may do here, by its ID. */
 export interface Rights {
   /** Without it, it may not ask which buckets there are. */
@@ -75,6 +83,8 @@ export const makeS3 = (
   refuses: (method: string) => boolean = () => false,
   /** What a request waits for before anything is done. */
   waits: (method: string, key: string) => Effect.Effect<unknown> = () => Effect.void,
+  /** Whether it looks at the checksums that requests have. */
+  isStrict = true,
 ) => {
   const objects = new Map<string, Uint8Array>();
   const buckets = new Map([["box", objects]]);
@@ -131,6 +141,9 @@ export const makeS3 = (
       yield* waits(method, name);
       const upload = query.get("uploadId");
       if (bytes !== undefined) {
+        if (isStrict && !areAsSaid(bytes, headers)) {
+          return refusal(400, "BadDigest", "Other bytes");
+        }
         seen.largest = Math.max(seen.largest, bytes.length);
         if (upload !== null) {
           uploads.get(upload)?.set(Number(query.get("partNumber")), bytes);
@@ -172,7 +185,12 @@ export const makeS3 = (
         ? method === "HEAD"
           ? HttpServerResponse.empty({ status: 404 })
           : refusal(404, "NoSuchKey", "None")
-        : partly(found, headers["range"]);
+        : HttpServerResponse.setHeaders(
+            partly(found, headers["range"]),
+            headers["x-amz-checksum-mode"] === "ENABLED"
+              ? { "x-amz-checksum-sha256": createHash("sha256").update(found).digest("base64") }
+              : {},
+          );
     }),
   };
 };
