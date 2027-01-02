@@ -1,10 +1,15 @@
+import { knownNow } from "@loft/client/queries/together";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { EnvironmentServers } from "@loft/plugin/web/EnvironmentServers";
+import { isCarrying } from "@loft/ui/flight";
+import { isPhoneNow } from "@loft/ui/useIsPhone";
 import { useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 
 import { pluginServices } from "#/components/connections/service.ts";
 import { toSettings, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { BusyWithModels } from "#/components/onboarding/BusyWithModels.tsx";
+import { isThreadInSight } from "#/components/onboarding/commands.ts";
 import { FORGES, HARNESSES, isOn } from "#/components/onboarding/pluginsCatalog.ts";
 import type { SetupStop } from "#/components/onboarding/progress.ts";
 import { SPOTS } from "#/components/onboarding/spots.ts";
@@ -14,7 +19,20 @@ import { useIsLocalLoft } from "#/components/onboarding/useIsLocalLoft.ts";
 import { hasPasskeys } from "#/connection/passkeys.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
 
-const isInThread = () => window.location.pathname.startsWith("/threads/");
+/** From the press that sends the first message until its thread is in sight. */
+const isStarting = (): boolean =>
+  SPOTS.composer.find()?.inert === true ||
+  isCarrying() ||
+  (isOnPage("/threads/") && (SPOTS.composer.find() !== undefined || !(isPhoneNow() || isThreadInSight())));
+
+/** Comes to its end once the person is in a thread that was not there before. */
+const startsThread = Effect.suspend(() => {
+  const before = new Set(knownNow().threads.map(({ id }) => `/threads/${id}`));
+  return until(() => isOnPage("/threads/") && !before.has(window.location.pathname) && !isStarting());
+});
+const isOnPage = (...paths: ReadonlyArray<string>) => paths.some((path) => window.location.pathname.startsWith(path));
+const said = (name: string) => new URLSearchParams(window.location.search).get(name);
+const isInSection = (...sections: ReadonlyArray<string>) => sections.includes(said("settings") ?? "");
 
 /** What is to be set up in a new Loft, by where it runs and by the plugins that are on. */
 export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
@@ -24,7 +42,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
   const openSettings = useOpenSettings();
   const openPage = (to: "/" | "/environments") =>
     Effect.sync(() => {
-      void navigate({ to, search: (search) => ({ ...search, ...toSettings(undefined) }) });
+      void navigate({ to, search: toSettings(undefined) });
     });
   const openSection = (section: Parameters<typeof openSettings>[0]) =>
     Effect.sync(() => {
@@ -35,6 +53,14 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
   const services = pluginServices(contributed);
   const hasForge = isAnyOn(FORGES) && services.some((service) => service.for === "coding");
   const hasChats = services.some((service) => service.for === "chats");
+  /** On the page of those for the same, of one of them or of what it has, or on the one with all. */
+  const isAtConnections = (kind: string) => () => {
+    const at = said("section") ?? said("bot")?.split(":")[0] ?? "overview";
+    return (
+      isOnPage("/connections") &&
+      (at === "overview" || at === kind || services.some((service) => service.for === kind && service.name === at))
+    );
+  };
   const hasSandboxes = addedTo(contributed, EnvironmentServers).length > 0;
 
   return [
@@ -47,6 +73,8 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
       go: openSection("models"),
       opensPage: true,
       spot: SPOTS.providers,
+      isAt: () => isInSection("models", "apis"),
+      Busy: BusyWithModels,
       isInSettings: true,
     },
     {
@@ -58,6 +86,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
       go: openPage("/environments"),
       opensPage: true,
       spot: SPOTS.environments,
+      isAt: () => isOnPage("/environments", "/sandboxes"),
     },
     ...(hasForge
       ? [
@@ -69,6 +98,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
             go: openSection("coding"),
             opensPage: true,
             spot: SPOTS.connections,
+            isAt: isAtConnections("coding"),
           },
         ]
       : []),
@@ -82,6 +112,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
             go: openSection("chats"),
             opensPage: true,
             spot: SPOTS.connections,
+            isAt: isAtConnections("chats"),
           },
         ]
       : []),
@@ -95,6 +126,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
             go: openSection("security"),
             opensPage: true,
             spot: SPOTS.passkeys,
+            isAt: () => isInSection("security"),
             isInSettings: true,
           },
         ]
@@ -106,9 +138,11 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
       go: openPage("/"),
       opensPage: true,
       spot: SPOTS.composer,
+      isAt: () => window.location.pathname === "/",
+      isGoingOn: isStarting,
       side: "top",
       leavesFocus: true,
-      done: until(isInThread),
+      done: startsThread,
     },
   ];
 }

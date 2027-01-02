@@ -152,11 +152,13 @@ it("is left by who goes elsewhere", async () => {
   expect(window.location.pathname).toBe("/environments");
 });
 
-it("is over for good with the first thread", async () => {
+it("goes on around the first thread, and is over for good if that is skipped", async () => {
   reminder()?.click();
   await comesTo("Start your first thread");
   app.know("Other thread", {});
   await app.open("Other thread");
+  await comesTo("Your threads and projects");
+  await app.press("Skip tour");
   await isOver();
   expect(reminder()).toBeUndefined();
 });

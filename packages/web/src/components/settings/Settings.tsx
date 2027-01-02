@@ -219,6 +219,16 @@ export function SettingsWindow({
     onClose();
   };
 
+  const close = () => {
+    // A field is saved when it is left, and one that disappears with the dialog never is.
+    flushSync(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    });
+    leavePage(onClose);
+  };
+
   return (
     <DialogPrimitive.Root
       open={open}
@@ -228,13 +238,7 @@ export function SettingsWindow({
           search("");
           return;
         }
-        // A field is saved when it is left, and one that disappears with the dialog never is.
-        flushSync(() => {
-          if (document.activeElement instanceof HTMLElement) {
-            document.activeElement.blur();
-          }
-        });
-        leavePage(onClose);
+        close();
       }}
       onOpenChangeComplete={(isShown) => {
         if (!isShown) {
@@ -349,7 +353,7 @@ export function SettingsWindow({
               </LeavingContext>
               <UnsavedAsked />
             </UnsavedContext>
-            <Tour isInSettings />
+            <Tour isInSettings onEscape={close} />
           </DialogPrimitive.Popup>
         </DialogPrimitive.Viewport>
       </DialogPrimitive.Portal>

@@ -11,9 +11,24 @@ export type Progress = typeof Progress.Type;
 
 export const useProgress = () => usePreference<Progress>("onboarding/tour", Progress, "new");
 
-/** Where it was begun from in this window. Another one, and this one once it is loaded again, only offers to resume it. */
-const begun = createStore<{ readonly from: Progress | undefined }>(() => ({ from: undefined }));
+interface Begun {
+  readonly from: Progress | undefined;
+  /** Whether the person is there already, and is not to be led there once more. */
+  readonly isThere: boolean;
+}
+/** Where it was begun from in this window. Another one only offers to resume it. */
+const begun = createStore<Begun>(() => ({ from: undefined, isThere: false }));
 export const useBegun = () => useStore(begun, ({ from }) => from);
-export const begin = (from: Progress | undefined): void => {
-  begun.setState({ from });
+
+/** Kept with the window: whoever signs in to a service leaves Loft for that, and it is loaded again after. */
+const GOING = "loft/tour";
+export const wasGoing = (): boolean => window.sessionStorage.getItem(GOING) !== null;
+export const isThereNow = (): boolean => begun.getState().isThere;
+export const begin = (from: Progress | undefined, isThere = false): void => {
+  begun.setState({ from, isThere });
+  if (from === undefined) {
+    window.sessionStorage.removeItem(GOING);
+  } else {
+    window.sessionStorage.setItem(GOING, from);
+  }
 };

@@ -11,6 +11,19 @@ const GAP = 10;
 /** What the words leave free at the edges of the window. */
 const EDGE = 12;
 
+/** Where the words stand while there is nothing to point at. */
+export interface SpotlightCorner {
+  readonly side: "top" | "bottom";
+  /** What else is at that edge of the window, in pixels. */
+  readonly room: number;
+}
+
+const inCorner = ({ side, room }: SpotlightCorner): DOMRect => {
+  const safe = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--safe-${side}`)) || 0;
+  const inset = EDGE + room + safe;
+  return new DOMRect(window.innerWidth - EDGE, side === "top" ? inset : window.innerHeight - inset);
+};
+
 interface GliderProps extends ComponentProps<"div"> {
   readonly place: SpotlightPlace;
   /** Another one for each target that the words go to; nothing on the way, where they stay as they are. */
@@ -69,12 +82,19 @@ function Glider({ place: { words: place, timing: timingNow }, goal, style, child
 interface SpotlightProps {
   /** What is meant. Nothing while it is not there yet, or does not stand still: the shade is closed until then. */
   readonly target: Element | undefined;
+  /**
+   * The person is busy, and nothing is to lie over that: there is no shade and no ring. Without a target the words stand in
+   * a corner.
+   */
+  readonly isAside?: boolean;
+  readonly corner?: SpotlightCorner;
   /** The same one for all that follow each other. */
   readonly place: SpotlightPlace;
   /** Over the title, in small: which one of several it is, and a way out. */
   readonly head?: ReactNode;
   readonly title: string;
-  readonly children: ReactNode;
+  /** Without any, all is in one line, and covers as little as that does. */
+  readonly children?: ReactNode;
   readonly actions: ReactNode;
   /** Where the words stand if there is room. */
   readonly side?: Popover.Positioner.Props["side"];
@@ -84,6 +104,8 @@ interface SpotlightProps {
   readonly onLeave: () => void;
 }
 
+const IN_BOTTOM: SpotlightCorner = { side: "bottom", room: 0 };
+
 /**
  * Points at a part of the page with a few words beside it, and the page can be used meanwhile. What opens later, such as a
  * dialog, lies over it: so it is no `PopoverPopup`, which lies over dialogs. Only on the way to the next target nothing
@@ -91,6 +113,8 @@ interface SpotlightProps {
  */
 export function Spotlight({
   target,
+  isAside = false,
+  corner = IN_BOTTOM,
   place,
   head,
   title,
@@ -101,17 +125,23 @@ export function Spotlight({
   onLeave,
 }: SpotlightProps) {
   const words = useRef<HTMLDivElement>(null);
+  const { side: cornerSide, room } = corner;
+  const isInCorner = isAside && target === undefined;
+  const isLine = children === undefined;
   const anchor = useMemo(
     () => ({
       ...(target && { contextElement: target }),
       getBoundingClientRect: () => {
+        if (isInCorner) {
+          return inCorner({ side: cornerSide, room });
+        }
         const ring = (target?.isConnected === true ? ringOf(target)?.at : undefined) ?? place.ring.now();
         return ring === undefined
           ? new DOMRect()
           : new DOMRect(ring.left, ring.top, ring.right - ring.left, ring.bottom - ring.top);
       },
     }),
-    [target, place],
+    [target, isInCorner, cornerSide, room, place],
   );
   const heard = useRef(title);
   useEffect(() => {
@@ -132,36 +162,58 @@ export function Spotlight({
       }}
     >
       <Popover.Portal>
-        <div className={cn("spotlight pointer-events-none fixed inset-0", target === undefined ? "z-60" : "z-50")}>
-          <SpotlightRing target={target} place={place} />
+        <div
+          data-corner={isInCorner ? cornerSide : undefined}
+          className={cn(
+            "spotlight pointer-events-none fixed inset-0",
+            target === undefined && !isInCorner ? "z-60" : "z-50",
+          )}
+        >
+          <div
+            className={cn(
+              "absolute inset-0 transition-opacity duration-200 ease-out motion-reduce:transition-none",
+              isAside && "opacity-0",
+            )}
+          >
+            <SpotlightRing target={target} place={place} />
+          </div>
           <Popover.Positioner
             anchor={anchor}
-            side={side}
-            align={side === "left" || side === "right" ? "start" : "end"}
+            side={isInCorner ? (cornerSide === "top" ? "bottom" : "top") : side}
+            align={!isInCorner && (side === "left" || side === "right") ? "start" : "end"}
             // With no room above the target or below it, they are in the middle of it.
             sideOffset={({ side: shown, anchor: { height }, positioner }) =>
-              (shown === "top" || shown === "bottom") && height + positioner.height + GAP + EDGE > window.innerHeight
-                ? -(height + positioner.height) / 2
-                : GAP
+              isInCorner
+                ? 0
+                : (shown === "top" || shown === "bottom") &&
+                    height + positioner.height + GAP + EDGE > window.innerHeight
+                  ? -(height + positioner.height) / 2
+                  : GAP
             }
             collisionPadding={EDGE}
             sticky
             className="pointer-events-auto max-w-(--available-width)"
-            render={(props) => <Glider {...props} place={place} goal={target && anchor} />}
+            render={(props) => (
+              <Glider {...props} place={place} goal={isInCorner || target !== undefined ? anchor : undefined} />
+            )}
           >
             <Popover.Popup
               ref={words}
               data-slot="spotlight"
-              data-coming={target === undefined ? "" : undefined}
+              data-coming={target === undefined && !isAside ? "" : undefined}
+              data-aside={isAside ? "" : undefined}
               // Not its first button, which may lead out of it.
               initialFocus={leavesFocus ? false : words}
               finalFocus={false}
-              className="flex max-h-(--available-height) w-88 max-w-full flex-col gap-2.5 overflow-y-auto rounded-xl border bg-card p-4 text-foreground shadow-xl outline-none [-webkit-app-region:no-drag]"
+              className={cn(
+                "flex max-h-(--available-height) max-w-full overflow-y-auto rounded-xl border bg-card text-foreground shadow-xl outline-none [-webkit-app-region:no-drag]",
+                isLine ? "items-center gap-2 py-1.5 ps-3 pe-1.5" : "w-88 flex-col gap-2.5 p-4",
+              )}
             >
               {head !== undefined && (
                 <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">{head}</div>
               )}
-              <div aria-live="polite" className="space-y-1">
+              <div aria-live="polite" className={isLine ? "sr-only" : "space-y-1"}>
                 <Popover.Title className="text-sm font-semibold tracking-tight">{title}</Popover.Title>
                 <Popover.Description
                   render={<div />}
@@ -170,7 +222,11 @@ export function Spotlight({
                   {children}
                 </Popover.Description>
               </div>
-              <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">{actions}</div>
+              <div
+                className={cn("flex items-center justify-between gap-2", !isLine && "border-t border-border/60 pt-2.5")}
+              >
+                {actions}
+              </div>
             </Popover.Popup>
           </Popover.Positioner>
         </div>
