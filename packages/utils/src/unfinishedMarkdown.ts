@@ -1,6 +1,6 @@
 // Markdown while it is written: what is finished stays as it is, and what is half written shows what it will be.
 
-const FENCE = /^\s*(?:[-+*>]\s+|\d+[.)]\s+)*(?<mark>`{3,}|~{3,})(?<rest>.*)$/;
+const FENCE = /^\s*(?:>\s*|[-+*]\s+|\d+[.)]\s+)*(?<mark>`{3,}|~{3,})(?<rest>.*)\r?$/;
 
 /** Which fence is open after each line; one with something behind it does not close another. */
 function fenceAfter(open: string | undefined, line: string): string | undefined {
@@ -48,6 +48,20 @@ export function partsOf(text: string): ReadonlyArray<Part> {
     at += line.length + 1;
   }
   return [...parts, { start, text: text.slice(start) }];
+}
+
+/** Where the line begins that opens a fence which nothing closes: nowhere in a text where each is closed. */
+export function openFenceIn(text: string): number {
+  let fence: string | undefined;
+  let start = 0;
+  let at = 0;
+  for (const line of text.split("\n")) {
+    const after = fenceAfter(fence, line);
+    start = fence === undefined ? at : start;
+    fence = after;
+    at += line.length + 1;
+  }
+  return fence === undefined ? Number.POSITIVE_INFINITY : start;
 }
 
 /** What ends the paragraph before it: a heading, a point of a list, a row of a table, a quote or a fence. */

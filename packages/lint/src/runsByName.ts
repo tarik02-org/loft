@@ -26,6 +26,7 @@ const RUNS: ReadonlyMap<string, string> = new Map([
   ["packages/ui/src/base/copying.ts", "a browser copies only within the press"],
   ["packages/ui/src/changes/wholeFiles.ts", "the view of changes wants a promise"],
   ["packages/ui/src/page/pictures.ts", "a browser copies only within the press"],
+  ["packages/ui/src/text/drawDiagram.ts", "one that was drawn before is there before the page is painted"],
   ["packages/ui/src/trouble/later.ts", "React waits for a part by its promise"],
   ["packages/web/src/connection/resumable.ts", "a library wants a promise"],
   ["packages/web/src/connection/upgrade.ts", "the first files and the protocol tell it by plain calls"],
