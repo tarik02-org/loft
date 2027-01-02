@@ -198,7 +198,10 @@ function Card({
               canOpen && "self-start",
             )}
           >
-            <span className="order-1 ms-auto contents flex-wrap justify-end gap-1 empty:hidden @max-[32rem]/composer:flex">
+            <span
+              // A finger reaches a button from around it, and no row takes what is meant for the one above.
+              className="order-1 ms-auto contents flex-wrap justify-end gap-1 empty:hidden @max-[32rem]/composer:flex pointer-coarse:mt-2 pointer-coarse:gap-y-2"
+            >
               {actions}
             </span>
             <span
