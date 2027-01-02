@@ -56,6 +56,22 @@ it("takes the native bars away from the window and the parts that scroll inside 
   }
 });
 
+it("shows the bar of what has grown under the pointer, as soon as that moves", async () => {
+  const list = document.createElement("div");
+  list.className = "overflow-y-auto";
+  document.body.append(list);
+  afterwards(() => list.remove());
+  const all = new DOMRect(300, 100, 400, 600);
+  placeScroller(list, all, 600);
+  point("pointermove", 500, 300);
+  await new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+  expect(isBarAt(695, 110)).toBe(false);
+
+  placeScroller(list, all, 3000);
+  point("pointermove", 510, 300);
+  await app.until("the bar of the list", () => isBarAt(695, 110));
+});
+
 it("has the menu of a row lie over the bar of the sidebar, which goes on where it is free", async () => {
   const list = await pointAtSidebar();
   flushSync(() => {
