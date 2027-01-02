@@ -43,7 +43,10 @@ interface Machine {
   /** Where nobody can tell whether something is there. */
   readonly unreadable: Set<string>;
   isAway: boolean;
+  /** What `~` is in a path. */
   readonly home: string;
+  /** That of what runs there. */
+  readonly ownHome: string;
 }
 
 const above = (path: string) => path.slice(0, path.lastIndexOf("/"));
@@ -107,6 +110,8 @@ export const makeFoldersHere = Effect.fnUntraced(function* () {
           arch: "x64",
           home,
         })),
+      opened: (environment) =>
+        Effect.map(at(environment), ({ home, ownHome }) => ({ home: ownHome, personHome: home }) as never),
     }),
     Layer.mock(EnvironmentFiles, {
       entry: Effect.fnUntraced(function* (environment, path) {
@@ -152,7 +157,10 @@ export const makeFoldersHere = Effect.fnUntraced(function* () {
     rows,
     folders,
     /** An environment with a folder of its own, in which tests make others. */
-    machine: (name = "nimbus", { home = HOME, root = `${HOME}/work` } = {}) =>
+    machine: (
+      name = "nimbus",
+      { home = HOME, ownHome, root = `${HOME}/work` }: { home?: string; ownHome?: string; root?: string } = {},
+    ) =>
       Effect.sync(() => {
         const id = EnvironmentId.make(crypto.randomUUID());
         const environment: Environment = { id, name, target: { _tag: "Local" }, zones: NO_ZONE };
@@ -163,6 +171,7 @@ export const makeFoldersHere = Effect.fnUntraced(function* () {
           unreadable: new Set(),
           isAway: false,
           home,
+          ownHome: ownHome ?? home,
         };
         machines.set(id, machine);
         const make = (path: string) => {

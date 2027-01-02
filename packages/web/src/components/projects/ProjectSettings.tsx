@@ -8,10 +8,10 @@ import type * as Settings from "@loft/domain/Settings";
 import { repositoriesIn } from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
 import type { Saying } from "@loft/domain/SettingsChange";
-import { settingsParts } from "@loft/domain/SettingsPart";
 import { byId, lineTo } from "@loft/domain/projectTree";
 import type { ZoneId } from "@loft/domain/Zone";
 import { isIn } from "@loft/domain/Zones";
+import { PROJECT as PARTS } from "@loft/domain/settingsPages";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { Things } from "@loft/ui/Things";
 import { Button } from "@loft/ui/button";
@@ -35,29 +35,6 @@ import { usePlaceSettings, useChoicesOnly, isLocal } from "#/components/settings
 import { SettingsFields } from "#/components/settings/SettingsFields.tsx";
 import type { ReactNode } from "react";
 import { SettingsLink } from "#/components/frame/SettingsLink.tsx";
-
-export const PARTS = settingsParts({
-  project: { title: "Project" },
-  name: { title: "Name" },
-  inside: { title: "Inside" },
-  zone: {
-    title: "Zone",
-    description: "Its threads, and those of projects inside, can only reach what is in this zone.",
-  },
-  work: { title: "Where it works" },
-  environments: { title: "Environments", description: "Available in this project's threads." },
-  folders: { title: "Folders", description: "Commands start in the default folder." },
-  template: {
-    title: "Template",
-    description: "Agents create sandboxes from this template unless they choose another.",
-  },
-  repositories: { title: "Repositories", description: "Agents are told that this project works on them." },
-  credentials: {
-    title: "Credentials",
-    description: "Its threads, and those of projects inside, can ask for these. No other project sees its own.",
-    words: "secrets tokens passwords logins keys keychain",
-  },
-});
 
 /** What a project says for its threads and for all inside, with where everything else is from. Each change is kept at once. */
 export function ProjectSettings({

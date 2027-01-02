@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
 import type { Transport, TransportEvents } from "@earendil-works/pi-env";
 import { Computer, Invitation, WaitingComputer } from "@loft/domain/Computer";
 import type { Environment } from "@loft/domain/Environment";
@@ -71,6 +70,7 @@ const Links = Entity.make("LoftComputerLinks", [
   Rpc.make("say", { payload: { ...idFields, word: Schema.Literals(["pause", "resume", "stop", "newKey"]) } }),
   Rpc.make("giveBack", { payload: { ...idFields, path: Schema.String } }),
   Rpc.make("besides", { payload: idFields, success: Schema.Array(Schema.String) }),
+  Rpc.make("home", { payload: idFields, success: Schema.UndefinedOr(Schema.String) }),
   Rpc.make("dismiss"),
   Rpc.make("invite", { success: Schema.Struct({ word: Schema.String, until: Schema.Finite }) }),
   Rpc.make("uninvite"),
@@ -185,6 +185,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
       say: ({ payload }) => local.say(payload.id, payload.word),
       giveBack: ({ payload }) => local.giveBack(payload.id, payload.path),
       besides: ({ payload }) => local.besides(payload.id),
+      home: ({ payload }) => local.home(payload.id),
       dismiss: () => local.dismiss,
       invite: () => local.invite,
       uninvite: () => local.uninvite,
@@ -444,6 +445,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
     say: (id, word) => required("computer.say", client.say({ id, word })),
     giveBack: (id, path) => required("computer.giveBack", client.giveBack({ id, path })),
     besides: (id) => required("computer.besides", client.besides({ id })),
+    home: (id) => required("computer.home", client.home({ id })),
     dismiss: required("computer.dismiss", client.dismiss()),
     invite: required("computer.invite", client.invite()),
     uninvite: required("computer.uninvite", client.uninvite()),

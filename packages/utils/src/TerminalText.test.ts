@@ -43,6 +43,13 @@ it("shows the end of a long text and says so", () => {
   expect(TerminalText.tail("short", "", { of: 9 })).toBe("[Only the end is shown: 5 of 9 characters]\nshort");
 });
 
+it("keeps the end of what comes in parts, and how long all of it was", () => {
+  const kept = TerminalText.keepEnd(5);
+  kept.push("one ");
+  kept.push("two three");
+  expect(kept.read()).toEqual({ text: "three", length: 13 });
+});
+
 it("keeps SGR offsets beside settled text, never titles or overwritten progress", () => {
   const plain = TerminalText.make();
   const push = (text: string) => plain.push(new TextEncoder().encode(text));

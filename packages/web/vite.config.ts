@@ -38,6 +38,8 @@ export default defineConfig({
     licensesIn("web", [new URL("node_modules/tailwindcss", import.meta.url).pathname]),
     compress(),
   ],
+  // Each kind of diagram is a part of its own, which only a module can load.
+  worker: { format: "es", plugins: () => [withoutNode(), licensesIn("workers")] },
   build: {
     sourcemap: "hidden",
     rolldownOptions: {

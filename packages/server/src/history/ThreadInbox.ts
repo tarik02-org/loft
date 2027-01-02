@@ -68,7 +68,7 @@ export const Unanswered = Schema.Struct({
   id: Schema.String,
   threadId: ThreadId,
   askedBy: ThreadId,
-  /** When, in milliseconds since the epoch. */
+  /** When, in milliseconds since the epoch. Of a task, when the first came that has no answer yet. */
   at: Schema.Finite,
   isTask: Schema.Boolean,
   isDelivered: Schema.Boolean,

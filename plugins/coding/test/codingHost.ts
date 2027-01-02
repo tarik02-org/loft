@@ -8,6 +8,7 @@ import { passing, waitUntil } from "@loft/domain/testing/waiting";
 import { Sources } from "@loft/plugin-automation/contract/Sources";
 import type { Source } from "@loft/plugin-automation/contract/Sources";
 import { makeAdded } from "@loft/plugin/Opening";
+import { Checkouts } from "@loft/plugin/server/Checkouts";
 import { Environments } from "@loft/plugin/server/Environments";
 import { Equipment } from "@loft/plugin/server/Equipment";
 import { Keychain } from "@loft/plugin/server/Keychain";
@@ -22,6 +23,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
 
 import { Accounts } from "../src/contract/Accounts.ts";
 import type { ForgeAdapter } from "../src/contract/Adapters.ts";
@@ -40,6 +42,7 @@ import { makeLinks } from "../src/server/LinksLive.ts";
 import { Repositories } from "../src/server/Repositories.ts";
 import { Spoken } from "../src/server/Spoken.ts";
 import type { Subject } from "../src/server/Spoken.ts";
+import { StartedRunsTest } from "../src/server/StartedRunsTest.ts";
 import { linked } from "../src/server/linked.ts";
 import { mentions } from "../src/server/mentions.ts";
 import { makeSearch } from "../src/server/searching.ts";
@@ -203,6 +206,8 @@ export const makeCoding = Effect.fnUntraced(function* (
   const sources = yield* makeAdded<Source>();
   /** The files of all projects, by their paths. Those in `/tmp` are in none of their folders. */
   const files = new Map<string, Uint8Array>();
+  /** The folders that commands begin in, of all threads. */
+  const begins = new Map<EnvironmentId, string>();
   /** What is spoken of in all threads. */
   const spoken: Array<Subject> = [];
   /** The thread of an agent that nobody else may read. */
@@ -219,6 +224,8 @@ export const makeCoding = Effect.fnUntraced(function* (
       path.startsWith("/tmp/")
         ? Effect.fail(Tool.failed(`${path} is in no folder of this project`))
         : Effect.succeed({ place: null, path }),
+    put: ({ path }, content) =>
+      Effect.map(Stream.mkUint8Array(ByteSource.content(content)), (bytes) => void files.set(path, bytes)),
   });
   const context = yield* Layer.build(
     Layer.mergeAll(tools, linked, mentions, Sources.addMade(makeSearch)).pipe(
@@ -229,9 +236,13 @@ export const makeCoding = Effect.fnUntraced(function* (
         RepositoriesHere,
         Layer.succeed(Sources, { add: sources.add, all: Effect.succeed([]) }),
         Layer.mock(CheckoutChanges, {}),
+        Layer.mock(Checkouts, {
+          beginOf: (_, environment) => Effect.sync(() => begins.get(environment.id)),
+        }),
         Layer.mock(Mine, { note: () => Effect.void, changed: () => Effect.void }),
         Layer.mock(Projects, {}),
         ProjectFilesHere,
+        StartedRunsTest,
         Layer.mock(Spoken, { ofThread: () => Effect.sync(() => [...spoken]) }),
         Layer.mock(Work, {
           reachOf: () =>
@@ -258,6 +269,11 @@ export const makeCoding = Effect.fnUntraced(function* (
     /** What projects have come to, as far as pull requests say it. */
     pulls: Effect.orDie(Context.get(context, LinkStore).pulls),
     files,
+    /** Has commands begin in this checkout. */
+    beginIn: (environmentId: EnvironmentId, path: string) =>
+      Effect.sync(() => {
+        begins.set(environmentId, path);
+      }),
     /** What automations may look at. */
     sources: Effect.map(sources.all, (all) => all.map(({ thing }) => thing)),
     /** What it is about once that is so. Links are looked at every ten seconds, and for new ones two after an agent worked. */

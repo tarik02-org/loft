@@ -98,4 +98,5 @@ You only need these if you run Loft another way.
 | `LOFT_DEMO_PACE`         | `60`                    | How many tokens a second the stand-in writes                                                          |
 | `LOFT_SERVER`            | `http://127.0.0.1:4400` | Where `pnpm dev:web` finds the server                                                                 |
 | `LOFT_TEST_DATABASE_URL` | none                    | A PostgreSQL server for tests                                                                         |
+| `LOFT_TEST_KUBERNETES`   | none                    | A Kubernetes API server [for tests](../internals/testing.md#tests-with-a-kubernetes-api-server)       |
 | `LOFT_TEST_S3`           | none                    | A real bucket for tests: `"endpoint bucket id secret"`                                                |

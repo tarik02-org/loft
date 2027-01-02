@@ -2,6 +2,7 @@ import type * as Project from "@loft/domain/Project";
 import { partId } from "@loft/domain/SettingsPart";
 import type * as Thread from "@loft/domain/Thread";
 import { PROVIDERS } from "@loft/domain/TurnedOff";
+import type { PLACE } from "@loft/domain/settingsPages";
 import { EllipsisIcon, HistoryIcon, UnplugIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -16,7 +17,6 @@ import { StateIcon } from "#/components/environments/EnvironmentState.tsx";
 import { TrustButton } from "#/components/environments/TrustOffer.tsx";
 import { TrustEquipment } from "#/components/equipment/TrustEquipment.tsx";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
-import type { PLACE } from "#/components/settings/SettingsFields.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import type { GoingOn } from "@loft/ui/SendButton";
 import { untakenSaid } from "@loft/client/drafts/versions";

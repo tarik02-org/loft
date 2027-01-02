@@ -124,6 +124,7 @@ export const makeComputerCalls = Effect.fn("makeComputerCalls")(function* (
         ports: hello.ports === true ? makeLinkPorts({ say, send }) : undefined,
         reaches: hello.reaches === true,
         traceless: hello.traceless,
+        home: hello.home,
         vitals: hello.vitals === true ? makeLinkVitals(say) : undefined,
         daemon,
       });

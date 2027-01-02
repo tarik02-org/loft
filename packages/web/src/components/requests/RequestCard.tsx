@@ -1,4 +1,5 @@
 import { ApprovalCard } from "#/components/requests/ApprovalCard.tsx";
+import { ChangeCard } from "#/components/requests/ChangeCard.tsx";
 import { CredentialCard } from "#/components/requests/CredentialCard.tsx";
 import { FormCard } from "#/components/requests/FormCard.tsx";
 import { InstallCard } from "#/components/requests/InstallCard.tsx";
@@ -25,6 +26,8 @@ export function RequestCard(card: CardProps) {
       return <CredentialCard {...card} ask={ask} />;
     case "Install":
       return <InstallCard {...card} ask={ask} />;
+    case "Change":
+      return <ChangeCard {...card} ask={ask} />;
     case "Questions":
       return <QuestionsCard {...card} ask={ask} />;
   }

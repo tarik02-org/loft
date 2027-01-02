@@ -44,7 +44,7 @@ pnpm typecheck
 pnpm test        # what needs no database
 ```
 
-Run both `check` and `typecheck`: each finds what the other misses. `typecheck` is [tsrs](https://github.com/oxc-project/tsrs), a port of TypeScript's compiler that is several times faster. The `typescript` package supplies the parser for `pnpm compat-audit`; it does not run the workspace typecheck. [Writing tests](testing.md) has the tests that need a database.
+Run both `check` and `typecheck`: each finds what the other misses. `typecheck` is [tsrs](https://github.com/oxc-project/tsrs), a port of TypeScript's compiler that is several times faster. The `typescript` package is only the parser of what rewrites services in `packages/ci`; it does not run the workspace typecheck. [Writing tests](testing.md) has the tests that need a database.
 
 **In an editor**, `tsrs` is the language server too. In VS Code with the TypeScript 7 extension, set `js/ts.tsdk.path` to `./node_modules/tsrs/tsdk`, in your own settings. An editor that starts a command takes `pnpm exec effect-tsgo tsrs --lsp --stdio`, which also shows the parts of an effect's type on hover, and brings a `tsrs` of its own. Effect's rules are only in `pnpm check`, whichever you take.
 
@@ -63,6 +63,23 @@ What is written in fields and what looks like a token is left out of the text. O
 **What runs in Node is Effect throughout**, and lint holds that: no `async`, no `new Promise`, no plain `JSON`, `Date`, `fetch`, timers or `process.env`.
 
 - If Effect has no service for something, we write one without a word of Node in it. Its layer is in a folder `adapters`, or a file that begins with `Node`.
+- What makes a service is a function, and the service is put together of names. Each of its functions is declared before that:
+
+  ```ts
+  export const makeAttemptStore = Effect.fn("makeAttemptStore")(function* () {
+    const sql = yield* SqlClient.SqlClient;
+
+    const change = Effect.fn("AttemptStore.change")(function* (id: AttemptId) { … });
+    const forget = Effect.fn("AttemptStore.forget")((id: AttemptId) => sql`…`);
+
+    return AttemptStore.of({ change, forget });
+  });
+  ```
+
+  `packages/lint/src/makersByFn.ts` and `packages/lint/src/servicesByName.ts` hold that, but for tests and what stands in for a service there. Tables of handlers, as `ThreadRpcs.of`, stay as they are. Lint sees an effect only where it is written out, so a plain function that calls another one for its effect is left to you.
+
+- `Effect.fn` with a name makes a span for each call, which takes some 4 µs: right for whatever asks a database, another machine or a model. `Effect.fnUntraced` is for what runs for each item of a list, each piece of a stream or each tick, and for what only hands on to a function that has a span.
+- Files from before these two rules are in `packages/lint/src/older.ts`, which only gets shorter. `node packages/ci/src/services/main.ts <files>` mends most of a file, takes it out of there, and says what is left.
 - If a library wants a promise, one place runs the effect for it, such as `toSdk` in `@loft/mcp`.
 - Decoders and encoders are made once, at the top of a module. `packages/lint/src/schemaOnce.ts` holds that.
 - Use `catchReason` or `catchReasons` for a nested `reason._tag`, and `catchTag` or `catchTags` for the error itself. Do not catch a whole error only to fail again with it for the other reasons. `taggedReason` from `@loft/utils/Reason` gives a string on the wire a tag in memory. Use `tapError` for a side effect that leaves the failure alone.

@@ -77,7 +77,7 @@ Agents quote their reasons, and the server looks for the place: first in what th
 Whatever an agent writes to others can take along what was said elsewhere: `forward` of `start_project`, `start_thread`, `tell_thread`, `delegate`, `finish` and each question of `ask_person`. `goes_by` takes the same to show what [a request goes by](access.md#what-a-request-goes-by). `agent/handingOn.ts` is the one place for that:
 
 - **The agent names, the server finds.** It gives a link, a position or words, and what it may not read itself doesn't exist. So nobody can make up a quotation, and a secret in the words is left out. That holds for each step: what an outsider doesn't reach can't come back with an answer either.
-- **A quotation keeps the first words.** What a message quotes goes on by itself, and `way` gets one step longer. So after three threads it's still what the person said, and no retelling.
+- **A quotation keeps the first words.** What a message quotes goes on by itself, and `way` gets one step longer. So after three threads it's still what the person said, and no retelling. What somebody said of it on the way is the `comment` of their step. The app turns that around (`thread/quotations.ts` in `packages/client`): whoever said something last comes first, and all that they had quoted stands one step further in, however long the way is.
 - **It's nobody's leave.** Agents are told so with each. An approver goes by [where the person said it](access.md#what-a-request-goes-by), and never by the quotation.
 - **Files are copied** for each thread that gets them, also those that an agent names in `files`. Reading them is asked about as with `read`. If an answer goes to several threads, each has its own.
 

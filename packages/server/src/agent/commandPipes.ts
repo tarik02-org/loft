@@ -19,7 +19,6 @@ import { makeLiveMask, maskText } from "../secrets/mask.ts";
 type Failure = Effect.Error<Spawner.ChildProcessHandle["exitCode"]>;
 
 const unsupported = (description: string, cause?: ToolFailure) =>
-  // oxlint-disable-next-line effecttsgo/unstable-api-usage -- ChildProcessSpawner requires PlatformError.
   PlatformError.badArgument({ module: "Commands", method: "spawn", description, cause });
 
 const systemError = (
@@ -27,9 +26,7 @@ const systemError = (
   _tag: "NotFound" | "PermissionDenied" | "WouldBlock" | "BadResource",
   description: string,
   cause?: ToolFailure | EnvironmentUnavailable,
-) =>
-  // oxlint-disable-next-line effecttsgo/unstable-api-usage -- ChildProcessSpawner requires PlatformError.
-  PlatformError.systemError({ _tag, module: "Commands", method, description, cause });
+) => PlatformError.systemError({ _tag, module: "Commands", method, description, cause });
 
 export const rejected = (cause: ToolFailure) =>
   Effect.fail(

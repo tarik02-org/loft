@@ -1,8 +1,8 @@
-import { connect as connectOverTls } from "node:tls";
 import Undici from "@effect/platform-node/Undici";
 import type { EnvironmentUnavailable } from "@loft/domain/Environment";
 import { isAddress } from "@loft/domain/networks";
 import { makePortSockets } from "@loft/utils/adapters/NodePortSocket";
+import { tlsOver } from "@loft/utils/adapters/NodeTlsOver";
 import type { PortClosed, PortConnection } from "@loft/plugin/server/PortConnection";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
@@ -28,41 +28,23 @@ export const makePortFetch = Effect.fnUntraced(function* (connect: Connect) {
           bodyTimeout: 0,
           connect: ({ hostname, port }, done) => {
             run(
-              Effect.match(socketOf(connect(port === "" ? HTTPS : Number(port))), {
-                onFailure: (error) => {
-                  done(error, null);
-                },
-                onSuccess: (under) => {
-                  const socket = connectOverTls({
-                    socket: under,
+              socketOf(connect(port === "" ? HTTPS : Number(port))).pipe(
+                Effect.flatMap((under) =>
+                  tlsOver(under, {
                     rejectUnauthorized: false,
                     ALPNProtocols: ["http/1.1"],
                     ...(isAddress(hostname) ? {} : { servername: hostname }),
-                  });
-                  // Of what comes later the client hears from the socket.
-                  let isTold = false;
-                  const failed = (error: Error) => {
-                    if (!isTold) {
-                      isTold = true;
-                      done(error, null);
-                    }
-                  };
-                  socket.once("secureConnect", () => {
-                    isTold = true;
+                  }),
+                ),
+                Effect.match({
+                  onFailure: (error) => {
+                    done(error, null);
+                  },
+                  onSuccess: (socket) => {
                     done(null, socket);
-                  });
-                  socket.on("error", failed);
-                  socket.once("close", () => {
-                    under.destroy();
-                    failed(new Error("The connection was closed"));
-                  });
-                  under.once("close", () => {
-                    socket.destroy();
-                  });
-                  // It has no handle of the system, and TLS takes such a socket for one that is still to connect.
-                  under.emit("connect");
-                },
-              }),
+                  },
+                }),
+              ),
             );
           },
         }),

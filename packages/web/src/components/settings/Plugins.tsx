@@ -4,7 +4,7 @@ import { Problem } from "@loft/ui/notes";
 import { OpenSource } from "@loft/ui/settingsLayout";
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import { pluginPageId } from "@loft/domain/SettingsPlace";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { PAGES, PLUGINS as PARTS } from "@loft/domain/settingsPages";
 import { Things } from "@loft/ui/Things";
 import { PuzzleIcon } from "lucide-react";
 
@@ -18,23 +18,6 @@ import { AddPluginDialog } from "#/components/settings/AddPluginDialog.tsx";
 import { isLasting, removal, removeLabel, usePluginRow } from "#/components/settings/plugins/pluginRow.tsx";
 import { usePlugins } from "#/plugins/plugins.ts";
 import { distrustPublisher } from "@loft/client/plugins/plugins";
-
-const PARTS = settingsParts({
-  installed: {
-    title: "Plugins",
-    description: "Turning a plugin off here stops it in all zones and projects.",
-  },
-  plugins: {
-    title: "For agents",
-    description: "Tools and instructions agents can use here. This doesn't turn the plugin itself on or off.",
-    words: "extensions context",
-  },
-  publishers: {
-    title: "Publishers",
-    description: "You trust plugins signed with their keys.",
-    words: "signed signature key trust plugin",
-  },
-});
 
 /** Whose plugins are here, and may come by themselves. */
 const publishersOf = (infos: ReadonlyArray<PluginInfo>) => {
@@ -154,11 +137,8 @@ function Plugins() {
 }
 
 export const pluginsPage: OwnPage = {
-  name: "plugins",
-  isByPlace: true,
-  title: "Plugins",
+  ...PAGES.plugins,
   icon: PuzzleIcon,
-  words: "extensions add-ons turn on off update github",
   parts: Object.values(PARTS),
   Things: thingsOf(usePlugins, ({ infos = [] }) => [
     ...infos
