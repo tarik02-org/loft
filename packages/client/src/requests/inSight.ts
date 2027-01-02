@@ -17,7 +17,9 @@ export const SightContext = createContext<{
   readonly under: number;
   /** Whether what comes now was there before, so that it stands where it is to be. */
   readonly isOpening: () => boolean;
-}>({ report: () => undefined, asked: undefined, under: 0, isOpening: () => false });
+  /** Whether the thread is as it was before, and the server has not said yet what has happened since. */
+  readonly isKept: boolean;
+}>({ report: () => undefined, asked: undefined, under: 0, isOpening: () => false, isKept: false });
 
 const reportTo =
   (setSights: Dispatch<SetStateAction<Sights>>): ReportSight =>

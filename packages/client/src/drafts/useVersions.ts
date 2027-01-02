@@ -101,6 +101,8 @@ function useGivenHere(given: ReadonlyArray<CredentialGrant> | undefined, threadI
 /** Messages that are written anew, their versions, and threads that go on from them. */
 export function useVersions({ thread, open, working, isInSight, onOpenThread, onChoose }: VersionsOptions) {
   const shown = useThreadView(open, (view) => view.branchId);
+  // Only the server knows whether the agent works then, and it is not to be stopped by chance.
+  const isUnsure = useThreadView(open, (view) => view.isKept === true);
   const { data: known } = useThreadVersions(thread.id, shown);
   const edit = useEditMessage(thread.id);
   const choose = useChooseVersion(thread.id);
@@ -146,9 +148,9 @@ export function useVersions({ thread, open, working, isInSight, onOpenThread, on
   const { id: threadId } = thread;
   const givenHere = useGivenHere(given, threadId);
   // Asked only when something is pressed: no message is drawn anew because a turn begins or ends.
-  const isWorking = useRef(working);
+  const isWorking = useRef(working || isUnsure);
   useLayoutEffect(() => {
-    isWorking.current = working;
+    isWorking.current = working || isUnsure;
   });
   const showVersion = (branchId: BranchId) => {
     onChoose();
@@ -216,10 +218,10 @@ export function useVersions({ thread, open, working, isInSight, onOpenThread, on
   const missing = isRead && wanted?.branchId !== shown ? wanted?.branchId : undefined;
   const showMissing = useEffectEvent(showVersion);
   useEffect(() => {
-    if (missing !== undefined && !working) {
+    if (missing !== undefined && !working && !isUnsure) {
       showMissing(missing);
     }
-  }, [missing, working]);
+  }, [missing, working, isUnsure]);
   const askedForWanted: Asked | undefined =
     missing === undefined || !working
       ? undefined

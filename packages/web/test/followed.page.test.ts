@@ -2,9 +2,9 @@ import { agent, allHere, calls, openApp, user, wordsOf } from "./app.ts";
 
 import type { ThreadNews } from "@loft/domain/LivePiece";
 import { USUAL } from "@loft/domain/Theme";
-import { BranchId } from "@loft/domain/Thread";
-import type { ThreadId } from "@loft/domain/Thread";
+import { BranchId, ThreadId } from "@loft/domain/Thread";
 import { sight } from "@loft/client/connection/sight";
+import { wantedInThread } from "@loft/client/thread/wanted";
 import { itemAt, says, turnOf, userAt } from "@loft/client/testing/turns";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 
@@ -12,7 +12,20 @@ import { beforeAll, expect, it, vi } from "vite-plus/test";
 // was a moment ago.
 
 const MANY = Array.from({ length: 20 }, (_, index) => `buoy ${index + 1}`);
-const NAMES = ["long", "broken", "ended", "missed", "unseen", "over", "asked", "away", "tides", "harbour", ...MANY];
+const NAMES = [
+  "long",
+  "broken",
+  "ended",
+  "missed",
+  "unseen",
+  "over",
+  "asked",
+  "away",
+  "versions",
+  "tides",
+  "harbour",
+  ...MANY,
+];
 
 type App = Awaited<ReturnType<typeof openApp>>;
 let app: App;
@@ -164,12 +177,34 @@ it("has a question that came while nobody saw the page, and takes its answer", a
       steps: [[{ _tag: "Tool", tool: "harbor/publish" }]],
     },
   });
-  comeBack();
   await app.until("its card", () => allHere("main form").length === 1);
   app.leaveField();
   await app.until("the key", () => app.key("1"));
-  expect(app.key("Enter")).toBe(true);
-  await app.until("the answer", () => app.server.asked("requests.answer").length === 1);
+  // Nobody could read yet what it is about.
+  app.key("Enter");
+  expect(app.server.asked("requests.answer")).toEqual([]);
+  comeBack();
+  await app.until("the answer", () => {
+    app.key("Enter");
+    return app.server.asked("requests.answer").length === 1;
+  });
+});
+
+it("does not stop an agent for another version because nobody saw the page", async () => {
+  app.say("versions", "running", [user("When is high water?")]);
+  await app.open("versions");
+  await app.until("the page to follow it", () => followers("versions") === 1);
+  wantedInThread.want(ThreadId.make("versions"), {
+    place: { _tag: "Text", position: 1 },
+    words: [],
+    branchId: BranchId.make("other"),
+  });
+  await app.button("Stop and show");
+  await rest("versions");
+  await app.until("the question to be gone", () => !app.asksSomething());
+  comeBack();
+  await app.button("Stop and show");
+  expect(app.server.asked("threads.choose")).toEqual([]);
 });
 
 it("follows the thread that is shown and the one just left, each once, also after many steps to and fro", async () => {
