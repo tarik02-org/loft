@@ -385,21 +385,23 @@ it.live("begins anew for a Loft that was made anew while the app is open, and op
           expect(yield* look(electron)).toMatchObject({ isBringing: true });
           expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
           expect(restarts(electron)).toEqual(["restart loft://localhost:4400/"]);
-          expect(electron.noted).toContain(`forgot ${partitionOf(HERE)}`);
+          // A window of the one before could still write there.
+          expect(electron.noted).not.toContain(`forgot ${partitionOf(HERE)}`);
           expect(electron.sent).toHaveLength(1);
         }),
       );
-      expect(yield* kept).toMatchObject({ servers: [HERE, HOME], local: HERE, pins: [{ server: HERE, pin: "bmV3" }] });
 
       yield* start(
         (electron) =>
           Effect.gen(function* () {
             yield* arrives(electron, `${OVER_TLS}/`);
+            expect(electron.noted).toContain(`forgot ${partitionOf(HERE)}`);
             expect(electron.sent).toHaveLength(1);
             expect(restarts(electron)).toEqual([]);
           }),
         ["loft://localhost:4400/"],
       );
+      expect(yield* kept).toMatchObject({ servers: [HERE, HOME], local: HERE, pins: [{ server: HERE, pin: "bmV3" }] });
     }),
   ),
 );
@@ -431,15 +433,62 @@ it.live("says that it has to begin anew where somebody would not have that now",
   ),
 );
 
+it.live("opens no Loft that was made anew while things of the one before are left, and tries again to clear them", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, stops, isMadeAnew } = yield* makeComputer;
+      yield* start(usesThisComputer);
+      stops();
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          yield* arrives(electron, PAGE);
+          electron.stuck.add(partitionOf(HERE));
+          isMadeAnew(electron, "bmV3");
+          for (const _ of [1, 2]) {
+            expect(JSON.parse(yield* electron.say("local/open", "null", from(electron)))).toMatchObject({
+              reason: "local",
+            });
+          }
+          expect(electron.sent).toEqual([]);
+          electron.stuck.clear();
+          expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
+          expect(electron.noted).toContain(`forgot ${partitionOf(HERE)}`);
+        }),
+      );
+    }),
+  ),
+);
+
+it.live("goes on without a new start where the key before has signed for the next one", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, kept, isMadeAnew } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          yield* usesThisComputer(electron);
+          yield* electron.say(TELL, '{"_tag":"OtherServer"}', from(electron, `${OVER_TLS}/`));
+          electron.signers.set("bmV3", "cGlu");
+          isMadeAnew(electron, "bmV3");
+          expect(yield* electron.say("local/open", "null", from(electron))).toBe("null");
+          expect(shown(electron)).toEqual([`${OVER_TLS}/`]);
+          expect(restarts(electron)).toEqual([]);
+          expect(electron.noted).not.toContain(`forgot ${partitionOf(HERE)}`);
+        }),
+      );
+      expect(yield* kept).toMatchObject({ pins: [{ server: HERE, pin: "bmV3" }] });
+    }),
+  ),
+);
+
 it.live("signs in only where the key from the person's own files answers, and not the one before", () =>
   on(
     Effect.gen(function* () {
-      const { start, isMadeAnew } = yield* makeComputer;
+      const { start, kept, isMadeAnew } = yield* makeComputer;
       yield* start((electron) =>
         Effect.gen(function* () {
           expect(yield* usesThisComputer(electron)).toBe("null");
           yield* electron.say(TELL, '{"_tag":"OtherServer"}', from(electron, `${OVER_TLS}/`));
-          for (const other of ["Zm9yZWlnbg", "cGlu"]) {
+          for (const other of ["cGlu", "Zm9yZWlnbg"]) {
             isMadeAnew(electron, "bmV3", other);
             expect(JSON.parse(yield* electron.say("local/open", "null", from(electron)))).toMatchObject({
               reason: "local",
@@ -450,6 +499,8 @@ it.live("signs in only where the key from the person's own files answers, and no
           expect(restarts(electron)).toEqual([]);
         }),
       );
+      // Else the one that is there later would not be known for another Loft.
+      expect(yield* kept).toMatchObject({ pins: [{ server: HERE, pin: "cGlu" }] });
     }),
   ),
 );

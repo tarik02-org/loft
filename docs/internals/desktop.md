@@ -96,7 +96,7 @@ The package has the server as one file. `LocalServer.ts` has it install itself (
 
 A page can't do any of that. It may only ask the shell to sign in again (`SignInHere`), and only the page of this server.
 
-**A server that was made anew has another key**, as after `loft service remove --delete-data`. The program names it, so nobody is asked. Chromium keeps each verdict on a certificate until the app ends, also for the key before, and Electron has no way to drop one. So the shell clears the partition, restarts once and opens the server. If other windows are open, it asks first, as the restart closes them. A key that the program doesn't name gets no sign-in.
+**A server that was made anew has another key**, as after `loft service remove --delete-data`. The program names it, so nobody is asked. Chromium keeps each verdict on a certificate until the app ends, also for the key before, and Electron has no way to drop one. So the shell restarts once, clears the partition while no window uses it, and opens the server. If other windows are open, it asks first, as the restart closes them. A key that the program doesn't name gets no sign-in.
 
 **Not taken: a session of an app** (`LoftApp`). What is in the window is a page, and pages get none.
 

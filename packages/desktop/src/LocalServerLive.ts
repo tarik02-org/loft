@@ -15,7 +15,6 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { readAddress } from "./address.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
 import { ElectronShell } from "./electron/ElectronShell.ts";
-import { pinOf, withPin } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { LocalServer } from "./LocalServer.ts";
 import { partitionOf } from "./partition.ts";
@@ -72,19 +71,20 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
       return yield* problem(`Loft is at an address that isn't one: ${answer.address}`);
     }
     const server = address.origin;
-    const before = pinOf(yield* kept.now, server);
-    if (before !== undefined && before !== answer.pin) {
-      const unlike = yield* servers.check(server, false);
-      if (unlike?.reason === "anotherKey") {
-        // The key before has not signed for this one: it is another Loft, which begins with nothing of the one before.
-        yield* Effect.ignore(session.forget(partitionOf(server)));
-      }
-    }
     // Whoever else may answer there now has not this key, which the program has read from the person's own files.
-    yield* kept.change((now) => withPin(now, server, answer.pin));
-    const wrong = yield* servers.check(server, false);
+    const wrong = yield* servers
+      .take(server, answer.pin)
+      .pipe(
+        Effect.catchTag("NotForgotten", ({ cause }) =>
+          Effect.fail(
+            problem(
+              `Couldn't clear what the app kept of the Loft before. Quit the app and open it again\n${String(cause)}`,
+            ),
+          ),
+        ),
+      );
     if (wrong !== null) {
-      return yield* wrong.reason === "anotherKey"
+      return yield* wrong.reason === "certificate"
         ? problem(`Another program uses Loft's address, ${server}. Quit that program, then try again\n${wrong.detail}`)
         : new ServerProblem(wrong);
     }

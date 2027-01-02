@@ -61,6 +61,8 @@ export const makeElectron = ({
   const pins = new Map<string, string>();
   /** By which key a partition takes whoever answers. */
   const taken = new Map<string, string>();
+  /** The key before, by the one that it has signed for. */
+  const signers = new Map<string, string>();
   /** What a partition said of a key. As in Chromium, that stays so until the app begins anew. */
   const verdicts = new Map<string, boolean>();
   const isRefused = (partition: string, shown: string | undefined) => {
@@ -68,7 +70,8 @@ export const makeElectron = ({
       return false;
     }
     const about = `${partition} ${shown}`;
-    const verdict = verdicts.get(about) ?? taken.get(partition) === shown;
+    const by = taken.get(partition);
+    const verdict = verdicts.get(about) ?? (by === shown || by === signers.get(shown));
     verdicts.set(about, verdict);
     return !verdict;
   };
@@ -358,6 +361,7 @@ export const makeElectron = ({
     sent,
     stuck,
     pins,
+    signers,
     nexts,
     /** Has something happen in the window that was opened last. */
     happen: (event: WindowEvent) =>
