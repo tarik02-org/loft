@@ -179,7 +179,7 @@ export function CiteButton({ root, selected, cite }: CiteButtonProps) {
     if (!isShown) {
       return undefined;
     }
-    // Before the commands, for which the key stops the agent.
+    // Before all else that listens: while the button is there, the key only takes it away.
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.isComposing) {
         event.preventDefault();
