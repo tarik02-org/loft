@@ -5,7 +5,7 @@ import { ownName } from "./isolation.ts";
 import type { Assistant } from "./said.ts";
 
 /** In the order in which the model wrote them. */
-type Block = Extract<Assistant["message"]["content"][number], { readonly type: "text" | "thinking" }>;
+type Block = Exclude<Assistant["message"]["content"][number], { readonly type: "tool_use" }>;
 
 /** What was said and is not told yet. */
 interface Unfinished {
@@ -81,7 +81,7 @@ export const makeAnswerBuffer = () => {
     line: ({ uuid, message, aborted = false }: Assistant): ReadonlyArray<Finished> => {
       coming = NOTHING;
       const before = unfinished?.answerId === message.id ? [] : finish();
-      const said = message.content.filter((block) => block.type === "text" || block.type === "thinking");
+      const said = message.content.filter((block) => block.type !== "tool_use");
       unfinished = { answerId: message.id, uuid, blocks: [...(unfinished?.blocks ?? []), ...said] };
       const toolCalls = message.content.flatMap((block) =>
         block.type === "tool_use"

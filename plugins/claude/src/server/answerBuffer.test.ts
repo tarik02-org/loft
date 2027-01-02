@@ -92,6 +92,8 @@ it("has a progress update as words of the agent once its call has come, and as a
   ]);
 });
 
+/** Thinking that nobody may read. */
+const HIDDEN: Block = { type: "other" };
 const saying = (id: string): Block => ({ type: "tool_use", id, name: "mcp__loft__say", input: { text: "I look." } });
 
 it.each([
@@ -99,6 +101,7 @@ it.each([
   ["beside text", [text("On"), text("e."), thinking("Hm."), thinking("Two."), call("c1")], "One.\n\nTwo.", "Hm."],
   ["not in a block alone", [thinking("I look."), call("c1")], "", "I look."],
   ["not in one behind text", [thinking("Hm."), text("One."), thinking("Two."), call("c1")], "One.", "Hm.Two."],
+  ["not in one behind which more is thought", [thinking("Hm."), thinking("Two."), HIDDEN, call("c1")], "", "Hm.Two."],
   ["not where the agent says it itself", [thinking("Hm."), thinking("I look."), saying("c1")], "", "Hm.I look."],
 ])("finds a progress update %s", (_, blocks, words, thoughts) => {
   expect(makeAnswerBuffer().line(line("1", "a", blocks))).toMatchObject([
