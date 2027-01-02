@@ -1,17 +1,13 @@
 import { unheard } from "@loft/utils/answering";
 import type { Project } from "@loft/domain/Project";
 import type { Group, Page } from "#/components/settings/pages.ts";
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { DialogBackdrop } from "@loft/ui/dialog";
-import { UnsavedAsked, useDialogPresence } from "@loft/ui/dialogs";
-import { UnsavedContext, useUnsavedWithin } from "@loft/ui/unsaved";
+import { useUnsavedWithin } from "@loft/ui/unsaved";
 import { ChangedContext } from "@loft/ui/settingsSearch";
 import { Navigate } from "@tanstack/react-router";
 import { ShownThing } from "@loft/ui/ShownThing";
 import { cn } from "@loft/ui/utils";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { flushSync } from "react-dom";
 
 import { offerOf } from "@loft/client/commands/offers";
 import { useZones } from "@loft/client/queries/lists";
@@ -39,11 +35,12 @@ import {
   useOpenProjectSettings,
   useOpenSettings,
 } from "#/components/frame/SettingsLink.tsx";
-import { PAGE, ROOM, SCROLLED, WINDOW } from "#/components/settings/frame.ts";
+import { PAGE, SCROLLED } from "#/components/settings/frame.ts";
 import { ListHead, NARROW, PageHead } from "#/components/settings/SettingsHead.tsx";
 import { PresetBar } from "#/components/settings/PresetDialog.tsx";
 import { NoneFound, NOTHING_CHANGED } from "#/components/settings/onlyChanged.tsx";
 import { PresetPlace, useChosenPlace, useChosenPreset, presetPlace } from "#/components/settings/place.tsx";
+import { SettingsFrame } from "#/components/settings/SettingsFrame.tsx";
 import { SettingsNav } from "#/components/settings/SettingsNav.tsx";
 import { SettingsPages } from "#/components/settings/SettingsPages.tsx";
 import { useSettingsSearch } from "#/components/settings/useSettingsSearch.ts";
@@ -140,7 +137,6 @@ export function SettingsWindow({
   project,
   actions,
 }: WindowProps) {
-  const { open, onClosed } = useDialogPresence();
   const shownPlace = isSameEverywhere(page, shownRow) ? undefined : chosen;
   const isList = section === ALL_SETTINGS;
   const openSettings = useOpenSettings();
@@ -219,133 +215,99 @@ export function SettingsWindow({
   };
 
   return (
-    <DialogPrimitive.Root
-      open={open}
-      onOpenChange={(_open, { reason }) => {
-        if (reason === "escape-key" && query !== "") {
-          // The next one closes the settings.
+    <SettingsFrame
+      label={project === undefined ? "Settings" : `Project settings: ${project.name}`}
+      className={cn(isSearching && "max-md:flex-col")}
+      popup={popup}
+      // Who came for one thing looks at that, and on a phone the keyboard would cover half of the list.
+      initialFocus={() =>
+        shownRow === undefined && !bringsKeyboard() && searchField.current?.checkVisibility() === true
+          ? searchField.current
+          : popup.current
+      }
+      own={own}
+      onEscape={() => {
+        // The next one closes the settings.
+        const hasSearch = query !== "";
+        if (hasSearch) {
           search("");
-          return;
         }
-        // A field is saved when it is left, and one that disappears with the dialog never is.
-        flushSync(() => {
-          if (document.activeElement instanceof HTMLElement) {
-            document.activeElement.blur();
-          }
-        });
-        leavePage(onClose);
+        return hasSearch;
       }}
-      onOpenChangeComplete={(isShown) => {
-        if (!isShown) {
-          onClosed();
-        }
-      }}
+      onClose={onClose}
     >
-      <DialogPrimitive.Portal>
-        <DialogBackdrop />
-        <DialogPrimitive.Viewport data-slot="dialog-viewport" className={ROOM}>
-          <DialogPrimitive.Popup
-            ref={popup}
-            // Who came for one thing looks at that, and on a phone the keyboard would cover half of the list.
-            initialFocus={() =>
-              shownRow === undefined && !bringsKeyboard() && searchField.current?.checkVisibility() === true
-                ? searchField.current
-                : popup.current
-            }
-            aria-label={project === undefined ? "Settings" : `Project settings: ${project.name}`}
-            data-slot="dialog-popup"
-            data-by-address=""
-            className={cn(
-              WINDOW,
-              "turns-with-page text-foreground outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0",
-              isSearching && "max-md:flex-col",
-            )}
-          >
-            <UnsavedContext value={own}>
-              <LeavingContext value={leave}>
-                {/* The search has projects too, and their dialogs open over this one. */}
-                <ProjectDialogs>
-                  <SettingsNav
-                    field={searchField}
-                    groups={groups}
-                    projectId={project?.id}
-                    current={current}
-                    query={query}
-                    onSearch={(next) => {
-                      leavePage(() => {
-                        search(next);
-                      });
-                    }}
-                    found={isSearching ? looking.found : undefined}
-                    highlighted={isSearching ? looking.highlighted : undefined}
-                    onHighlight={looking.highlight}
-                    onGo={looking.go}
-                    onEnter={looking.goToBest}
-                    className={cn(!isList && !isSearching && NARROW.list)}
-                    isUncovered={() => popup.current?.hasAttribute("data-nested-dialog-open") === false}
-                    header={
-                      <ListHead
-                        project={project}
-                        controls={isPhone && (isList || isSearching) ? controls : undefined}
+      <LeavingContext value={leave}>
+        {/* The search has projects too, and their dialogs open over this one. */}
+        <ProjectDialogs>
+          <SettingsNav
+            field={searchField}
+            groups={groups}
+            projectId={project?.id}
+            current={current}
+            query={query}
+            onSearch={(next) => {
+              leavePage(() => {
+                search(next);
+              });
+            }}
+            found={isSearching ? looking.found : undefined}
+            highlighted={isSearching ? looking.highlighted : undefined}
+            onHighlight={looking.highlight}
+            onGo={looking.go}
+            onEnter={looking.goToBest}
+            className={cn(!isList && !isSearching && NARROW.list)}
+            isUncovered={() => popup.current?.hasAttribute("data-nested-dialog-open") === false}
+            header={<ListHead project={project} controls={isPhone && (isList || isSearching) ? controls : undefined} />}
+            inPreset={preset !== undefined}
+          />
+          <ZoneHere page={page} place={isSearching ? undefined : shownPlace}>
+            <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", isList && !isSearching && NARROW.list)}>
+              <PageHead
+                project={project}
+                actions={actions}
+                page={page}
+                controls={!isPhone || (!isList && !isSearching) ? controls : undefined}
+                isSearching={isSearching}
+              />
+              <div
+                ref={scroller}
+                data-anchor="settings"
+                {...{ [KEEPS_SCROLL]: "settings" }}
+                data-find-marks=""
+                className={SCROLLED}
+              >
+                <div className={PAGE}>
+                  {preset !== undefined && !isSearching && <PresetBar preset={preset} />}
+                  <ChangedContext value={onlyChanged}>
+                    <ShownThing value={came}>
+                      <SettingsPages
+                        pages={isSearching ? included : [page]}
+                        place={shownPlace}
+                        words={words}
+                        onGo={looking.open}
+                        isProject={project !== undefined}
                       />
-                    }
-                    inPreset={preset !== undefined}
-                  />
-                  <ZoneHere page={page} place={isSearching ? undefined : shownPlace}>
-                    <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", isList && !isSearching && NARROW.list)}>
-                      <PageHead
-                        project={project}
-                        actions={actions}
-                        page={page}
-                        controls={!isPhone || (!isList && !isSearching) ? controls : undefined}
-                        isSearching={isSearching}
-                      />
-                      <div
-                        ref={scroller}
-                        data-anchor="settings"
-                        {...{ [KEEPS_SCROLL]: "settings" }}
-                        data-find-marks=""
-                        className={SCROLLED}
-                      >
-                        <div className={PAGE}>
-                          {preset !== undefined && !isSearching && <PresetBar preset={preset} />}
-                          <ChangedContext value={onlyChanged}>
-                            <ShownThing value={came}>
-                              <SettingsPages
-                                pages={isSearching ? included : [page]}
-                                place={shownPlace}
-                                words={words}
-                                onGo={looking.open}
-                                isProject={project !== undefined}
-                              />
-                            </ShownThing>
-                          </ChangedContext>
-                          {looking.missed === undefined ? null : onlyChanged ? (
-                            <NoneFound
-                              {...NOTHING_CHANGED}
-                              {...(looking.missed === ""
-                                ? {}
-                                : { says: `No changed settings match “${looking.missed}”.` })}
-                              onAct={onChanged}
-                            />
-                          ) : (
-                            <NoneFound
-                              says={`No settings match “${looking.missed}”.`}
-                              action="Search threads instead"
-                              onAct={searchThreads}
-                            />
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </ZoneHere>
-                </ProjectDialogs>
-              </LeavingContext>
-              <UnsavedAsked />
-            </UnsavedContext>
-          </DialogPrimitive.Popup>
-        </DialogPrimitive.Viewport>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+                    </ShownThing>
+                  </ChangedContext>
+                  {looking.missed === undefined ? null : onlyChanged ? (
+                    <NoneFound
+                      {...NOTHING_CHANGED}
+                      {...(looking.missed === "" ? {} : { says: `No changed settings match “${looking.missed}”.` })}
+                      onAct={onChanged}
+                    />
+                  ) : (
+                    <NoneFound
+                      says={`No settings match “${looking.missed}”.`}
+                      action="Search threads instead"
+                      onAct={searchThreads}
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+          </ZoneHere>
+        </ProjectDialogs>
+      </LeavingContext>
+    </SettingsFrame>
   );
 }

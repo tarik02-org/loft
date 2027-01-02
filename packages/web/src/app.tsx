@@ -58,6 +58,8 @@ import { PluginsRunning } from "#/components/plugins/PluginsRunning.tsx";
 import { SettingsToCome } from "#/components/settings/SettingsToCome.tsx";
 import { Frame } from "#/components/frame/Frame.tsx";
 import { PageOutline } from "#/components/frame/PageOutline.tsx";
+import { OPENED } from "#/components/frame/listed.ts";
+import { ListOrOne, OpenedOver } from "#/components/frame/overList.tsx";
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { followSteps } from "#/components/frame/steps.ts";
 import { SwipeArrows } from "#/components/frame/SwipeArrows.tsx";
@@ -133,7 +135,9 @@ const SandboxTerminalPage = later(() =>
   import("#/components/environments/SandboxTerminalPage.tsx").then((part) => part.SandboxTerminalPage),
 );
 const AgentsPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.AgentsPage));
-const AgentPage = later(() => import("#/components/agents/AgentPage.tsx").then((part) => part.AgentPage));
+const loadAgent = () => import("#/components/agents/AgentView.tsx").then((part) => part.AgentView);
+const AgentView = later(loadAgent);
+const AgentDialog = dialogLater(loadAgent, <SettingsToCome />);
 const EnvironmentsPage = later(() =>
   import("#/components/settings/pagesOfApp.tsx").then((part) => part.EnvironmentsPage),
 );
@@ -156,7 +160,9 @@ const RootSearch = Schema.Struct({
   /** How signing in to a service went, and which connection it was for. */
   signedIn: Schema.optional(SignInEnd),
   connection: Schema.optional(CredentialRef),
+  ...OPENED,
 });
+const isAgentId = Schema.is(AgentId);
 const decodeRootSearch = Schema.decodeUnknownSync(RootSearch);
 
 const root = createRootRouteWithContext<{ readonly makeReady: MakeReady }>()({
@@ -176,6 +182,9 @@ const root = createRootRouteWithContext<{ readonly makeReady: MakeReady }>()({
                 </Frame>
                 <KeptTabs />
               </ProjectDialogs>
+              <OpenedOver kind="agent">
+                {({ id, onClose }) => (isAgentId(id) ? <AgentDialog key={id} id={id} onClose={onClose} /> : undefined)}
+              </OpenedOver>
               <SettingsOverPage />
               <WaysHeld />
               <UnsavedAsked />
@@ -369,17 +378,13 @@ const sandboxes = createRoute({
 const agents = createRoute({
   getParentRoute: () => root,
   path: "/agents",
-  component: AgentsPage,
+  component: () => (
+    <ListOrOne kind="agent" list={<AgentsPage />}>
+      {({ id, ...opened }) => (isAgentId(id) ? <AgentView key={id} id={id} {...opened} /> : undefined)}
+    </ListOrOne>
+  ),
 });
-const decodeAgentParams = Schema.decodeUnknownSync(Schema.Struct({ agentId: AgentId }));
-const agent = createRoute({
-  getParentRoute: () => root,
-  path: "/agents/$agentId",
-  component: function AgentRoute() {
-    const { agentId } = decodeAgentParams(useParams({ strict: false }));
-    return <AgentPage key={agentId} id={agentId} />;
-  },
-});
+const agent = createRoute({ getParentRoute: () => agents, path: "/$agent" });
 const decodeEnvironmentParams = Schema.decodeUnknownSync(Schema.Struct({ environmentId: EnvironmentId }));
 const sandboxTerminal = createRoute({
   getParentRoute: () => root,
@@ -555,8 +560,7 @@ const router = createRouter({
     connections,
     sandboxes,
     sandboxTerminal,
-    agents,
-    agent,
+    agents.addChildren([agent]),
     pluginPage,
     tabPage,
     dock.addChildren([project, thread]),
