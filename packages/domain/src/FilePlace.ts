@@ -1,4 +1,5 @@
 import * as Fnv1a from "effect/encoding/Fnv1a";
+import * as UrlPath from "@loft/utils/UrlPath";
 import * as Schema from "effect/Schema";
 
 import { EnvironmentId } from "./Environment.ts";
@@ -35,6 +36,14 @@ export const placeKey = (place: FilePlace | null): string =>
 /** What a file is called in a mention: `<project>/<place>/<path>`. */
 export const fileId = (projectId: ProjectId, { place, path }: FileAddress): string =>
   `${projectId}/${placeKey(place)}/${path}`;
+
+/** Where the server has the content of a file that is in a place. */
+export const placeFileUrl = (projectId: ProjectId, place: FilePlace, path: string): string => {
+  const file = UrlPath.raw(UrlPath.make`/api/projects/${projectId}/file?path=${path}`);
+  return place._tag === "Repository"
+    ? UrlPath.make`${file}&repository=${place.repositoryId}`
+    : UrlPath.make`${file}&environment=${place.environmentId}`;
+};
 
 export const isFolderPath = (path: string): boolean => path === "" || path.endsWith("/");
 

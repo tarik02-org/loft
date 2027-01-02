@@ -183,7 +183,6 @@ export const CONTRACT = {
     "adapters/NodeTlsOver",
     "ByteSource",
     "ChildProcessUtils",
-    "Compat",
     "Elapsed",
     "ErrorText",
     "Excerpt",

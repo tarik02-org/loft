@@ -104,8 +104,9 @@ An archive has the folders of the machine's spec that are there, encrypted in pa
 - **Two drives.** When `sandboxes` and `asleep` are on different drives, `vitals.disks` lists `sandboxes` first and `asleep` last: `roomOf` checks `asleep` for whether room is needed and how much was freed, and `sandboxes` for whether one fits to wake.
 - **The queue of many machines** (`machineQueue.ts`) holds up sleeping archives and renews while `roomKeeper` is making room, and runs them one at a time when `roomKeeper` is stuck; `roomKeeper` never picks one that waits in the queue.
 - **The room is known late** on some file systems, so nothing is decided for a minute after each.
-- **Every three are looked at together.** If less than a quarter of what they took is free, more would go in vain.
-- **Before one is woken**, a few bytes are written to the storage for archives. Waking it ends its programs, which would be for nothing if the storage is away.
+- **Every three are looked at together.** If less than a quarter of what they took is free, more would go in vain for an hour. What others took meanwhile counts as made free, as people go on working and sandboxes fall asleep. Those whose time is over go on, one at a time.
+- **Before one is woken**, also when its time is over, a few bytes are written to the storage for archives. Waking it ends its programs, which would be for nothing if the storage is away.
+- **Loft's own disk** keeps a reserve that only uploads and the database may use (`Blobs.hasRoom`). It is asked with 1 GB before one is woken, as nobody knows yet how large its archive is, or with the size of one that did not fit, and for what is still to come before each part.
 - **One that fails sleeps on.** It isn't tried again and again as others are, as each try takes that much room.
 - **Who may need one** is asked of `AtWork`. Machines know nothing of threads, so `threads/AtWorkLive.ts` says it.
 

@@ -5,12 +5,13 @@ import { Field, OneOf, text } from "@loft/ui/fields";
 import { State } from "@loft/ui/notes";
 import { Tip } from "@loft/ui/Tip";
 import * as Effect from "effect/Effect";
-import { ArrowUpRightIcon, LinkIcon, PencilIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
 import { LONGEST_TEXT, LONGEST_TITLE, Severity } from "../Problem.ts";
 import type { Problem } from "../Problem.ts";
 import { useUpdate } from "../client/problems.ts";
+import { HandingButtons } from "./handing.tsx";
 import { SEVERITIES } from "./words.ts";
 
 export const labelOf = (url: string): string => {
@@ -92,26 +93,28 @@ export function ProblemDetails({ problem }: DetailsProps) {
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-2">
         <State tone={tone}>{name}</State>
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          aria-label="Edit problem"
-          className="ms-auto"
-          onClick={() => {
-            setDoing("edit");
-          }}
-        >
-          <PencilIcon /> Edit
-        </Button>
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          onClick={() => {
-            setDoing("link");
-          }}
-        >
-          <LinkIcon /> Add link
-        </Button>
+        <div className="ms-auto flex flex-wrap justify-end gap-2">
+          <HandingButtons problem={problem} />
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            aria-label="Edit problem"
+            onClick={() => {
+              setDoing("edit");
+            }}
+          >
+            <PencilIcon /> Edit
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            onClick={() => {
+              setDoing("link");
+            }}
+          >
+            <PlusIcon /> Add link
+          </Button>
+        </div>
       </div>
       {links.length > 0 && (
         <Links

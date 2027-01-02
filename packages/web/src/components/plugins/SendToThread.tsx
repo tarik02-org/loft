@@ -5,8 +5,10 @@ import { useOfWork } from "@loft/client/queries/together";
 import { isIn } from "@loft/domain/Zones";
 import { useGoTo } from "@loft/plugin/client/GoTo";
 import { useStart } from "@loft/plugin/client/start";
+import { Button } from "@loft/ui/button";
 import { ViewDialog } from "@loft/ui/dialogs";
 import { useNow } from "@loft/ui/useNow";
+import { SquarePenIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { WhereList } from "#/components/projects/WhereList.tsx";
@@ -32,7 +34,22 @@ export function SendToThread({ mention, zones, onClose }: SendToThreadProps) {
   useEffect(() => () => afterClose.current?.(), []);
 
   return (
-    <ViewDialog title="Send to thread" onClose={onClose}>
+    <ViewDialog
+      title="Send to thread"
+      actions={
+        <Button
+          variant="outline"
+          onClick={() => {
+            afterClose.current = () => start(goTo.newThread(mention, zones));
+            onClose();
+          }}
+        >
+          <SquarePenIcon />
+          New thread
+        </Button>
+      }
+      onClose={onClose}
+    >
       <div className="min-w-0 overflow-hidden rounded-xl border border-border/60 bg-card">
         <WhereList
           label="Find a thread"

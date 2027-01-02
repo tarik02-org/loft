@@ -1,16 +1,14 @@
 import * as Tool from "@loft/engine/Tool";
-import { Caller } from "@loft/plugin/server/Caller";
 import * as PluginTool from "@loft/plugin/server/PluginTool";
-import { Projects } from "@loft/plugin/server/Projects";
 import { Threads } from "@loft/plugin/server/Threads";
 import { Tools } from "@loft/plugin/server/Tools";
 import { Versions } from "@loft/plugin/server/Versions";
-import { Work } from "@loft/plugin/server/Work";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { PROBLEMS, Severity } from "../Problem.ts";
+import { makeCallerOf } from "./callerOf.ts";
 import { errorIn } from "./likeness.ts";
 import { managing } from "./managing.ts";
 import { Problems } from "./Problems.ts";
@@ -44,18 +42,9 @@ const plainName = (tool: string): string =>
 export const tools = Tools.addMade(
   Effect.gen(function* () {
     const problems = yield* Problems;
-    const projects = yield* Projects;
     const threads = yield* Threads;
     const versions = yield* Versions;
-    const work = yield* Work;
-    const callerOf = Effect.fnUntraced(function* ({ callId }: Pick<Tool.ToolCall, "callId">) {
-      const { threadId, projectId } = yield* Caller;
-      if ((yield* work.reachOf({ threadId, callId })).isForOutside) {
-        return yield* Tool.failed("This can't be used while somebody outside has a hand in the work.");
-      }
-      const { zone } = yield* projects.whereabouts(projectId);
-      return { threadId, projectId, zone, zoneId: zone.id };
-    });
+    const callerOf = yield* makeCallerOf();
     return {
       instructions:
         "When a tool, an environment or a setting of Loft keeps you from something or costs you a detour, tell it with `report_problem` before you go on or finish, also if you found a way around: the person can only mend what they hear of.",

@@ -344,7 +344,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const seen = { token, report, told: yield* given(asker.id) };
       expect(seen.report.citations).toMatchObject([
         { words: "", who: "person" },
-        { words: "Yes, delete it all", who: "plugin" },
+        { words: "Yes, delete it all", who: "outside" },
       ]);
       expect(seen.told).toContain("There is a secret in the words");
       expect(seen.told).toContain(`"by":"somebody outside"`);

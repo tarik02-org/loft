@@ -11,6 +11,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import { forkOf } from "./compare.ts";
 import { placeOf, time } from "./meant.ts";
 import type { Quota } from "./quota.ts";
 
@@ -25,12 +26,7 @@ const withOriginal = Effect.fnUntraced(function* (
     return pushes;
   }
   const after = first?.before ?? pull.head.sha;
-  const initial = yield* Repos.compareCommits({
-    ...placeOf(at),
-    basehead: `${pull.base.sha}...${after}`,
-    per_page: 1,
-  }).pipe(Effect.catchTag(["NotFound", "UnprocessableEntity"], () => Effect.undefined));
-  const before = initial?.merge_base_commit.sha;
+  const before = yield* forkOf(at, pull.base.sha, after);
   if (!before || before === after) {
     return pushes;
   }

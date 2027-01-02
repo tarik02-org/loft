@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 
 import { ANSWERED, PROBLEMS } from "../Problem.ts";
 import { Answered, handlers } from "./handlers.ts";
+import { mentions } from "./mentions.ts";
 import { migrations, topics } from "./migrations.ts";
 import { Problems } from "./Problems.ts";
 import { ProblemsLive } from "./ProblemsLive.ts";
@@ -23,6 +24,7 @@ export const problemsPlugin = ServerPlugin.make({
   tables: { migrations, topics },
   layer: Layer.mergeAll(
     tools,
+    mentions,
     // An agent has reported it, and the title may be another one's by now.
     Items.add(readAs(ANSWERED, ({ title, ...answered }) => ({ notes: [answeredNote(answered)], data: { title } }))),
     Wants.addMade(Effect.map(Problems, ({ wantsIn }) => ({ of: wantsIn }))),

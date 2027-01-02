@@ -68,7 +68,11 @@ export const makeCredentialLists = Effect.fnUntraced(function* (
         const { listed, large } = parted(all);
         const vaults = (yield* places.ofZone(yield* zone)).map(
           ({ name, title, isWritable }) =>
-            `${title} is connected as \`${name}\`. ${isWritable ? "`make_credential` can keep new ones there." : "Loft may only read it."}`,
+            `${title} is connected as \`${name}\`. ${
+              isWritable
+                ? `With \`kept_in: "${name}"\`, \`make_credential\` makes a new one there, and \`save_credential\` keeps or copies one there. \`save_credential\` can also replace the password of a login there.`
+                : "Loft may only read it, until the person allows more in Connections → Passwords."
+            }`,
         );
         return all.length === 0
           ? [

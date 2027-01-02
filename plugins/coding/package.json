@@ -12,6 +12,7 @@
     "./contract/finding": "./src/contract/finding.ts",
     "./contract/Forge": "./src/contract/Forge.ts",
     "./contract/jobLog": "./src/contract/jobLog.ts",
+    "./contract/patchLines": "./src/contract/patchLines.ts",
     "./contract/pictures": "./src/contract/pictures.ts",
     "./contract/problem": "./src/contract/problem.ts",
     "./contract/uploading": "./src/contract/uploading.ts",
