@@ -108,8 +108,8 @@ const IN_BOTTOM: SpotlightCorner = { side: "bottom", room: 0 };
 
 /**
  * Points at a part of the page with a few words beside it, and the page can be used meanwhile. What opens later, such as a
- * dialog, lies over it: so it is no `PopoverPopup`, which lies over dialogs. Only on the way to the next target nothing
- * does, as that may be in a dialog which opens now.
+ * menu or a dialog, lies over it. Only on the way to the next target nothing does, as that may be in a dialog which opens
+ * now.
  */
 export function Spotlight({
   target,
