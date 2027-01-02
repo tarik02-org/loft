@@ -47,6 +47,7 @@ const makeShown = () => {
   };
 };
 const words = (rows: ReadonlyArray<Row>) => rows.map((row) => (row.kind === "user" ? row.text : row.kind));
+const notes = (rows: ReadonlyArray<Row>) => rows.filter(({ kind }) => kind === "note").map(({ id }) => id);
 const noteIn = (rows: ReadonlyArray<Row>) => rows.find(({ kind }) => kind === "note");
 
 it("stands at the end, and under the message that goes to the agent with it", () => {
@@ -109,7 +110,6 @@ it("keeps its name when a note of long ago is read", () => {
 
 it("is there until the note of it is, whichever the server tells first", () => {
   const taken = [SPOKEN, turnOf([userAt(3, "one"), NOTE], { ordinal: 2, state: "running" })];
-  const notes = (rows: ReadonlyArray<Row>) => rows.filter(({ kind }) => kind === "note").map(({ id }) => id);
   const sent = waiting(message("one"));
 
   const shown = makeShown();
