@@ -162,13 +162,11 @@ it.effect("copies one to a vault as a login, and tells the person who gets it, w
       does: "copy loft/garage to Vault, as vault/garage-admin",
     });
     expect(action?.detail.split("\n")).toEqual([
-      "Copied from: loft/garage",
       "Available until now: Only this thread",
-      "What for: Garage",
+      `Available from now on: Zone ${here.zoneId}`,
       "User name: admin",
       "Sites: garage.example.com",
-      "Kept in: Vault",
-      `Zone: zone ${here.zoneId}`,
+      "What for: Garage",
     ]);
     expect(isError).toBe(false);
     expect(text).toContain("vault/garage-admin");
@@ -253,9 +251,10 @@ it.effect("replaces the password of a login that is there, and says which one an
     yield* here.say({ _tag: "Everywhere" }, ...FREE_CREDENTIALS, ofCredential("vault/*", "allow"));
     const { action, isError } = yield* here.asking(replace);
     expect(isError).toBe(false);
-    expect(action).toMatchObject({ target: SHOP, does: "replace the password of vault/shop" });
+    expect(action).toMatchObject({ target: SHOP, does: "replace the password of vault/shop with loft/garage" });
     for (const fact of [
-      "Copied from: loft/garage",
+      "Available until now: Only this thread",
+      `Available from now on: Zone ${here.zoneId}`,
       "User name: mira",
       "Sites: shop.example.com",
       "Password until now: Vault keeps it in the history of the entry",

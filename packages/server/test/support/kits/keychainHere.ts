@@ -27,9 +27,7 @@ export const makeKeychainHere = Effect.gen(function* () {
           Layer.mock(Attachments, { claim: () => Effect.succeed([]) }),
           Layer.mock(Catalog, {
             environments: Effect.succeed([]),
-            zones: Effect.sync(() =>
-              [...access.zones].map((id) => ({ id, name: `zone ${id}`, isUsual: false, settings: {} })),
-            ),
+            zones: Effect.sync(() => [...access.zones].map((id) => ({ id, name: id, isUsual: false, settings: {} }))),
           }),
         ),
       ),

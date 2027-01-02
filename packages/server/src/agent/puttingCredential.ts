@@ -3,7 +3,7 @@ import { credentialRefOf, isKey, OWN_STORE, plainNameOf, plainRef, storeOf } fro
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { Site } from "@loft/domain/Site";
 import type * as Thread from "@loft/domain/Thread";
-import { NO_ZONE, zonesSaid } from "@loft/domain/Zones";
+import { isInNone, NO_ZONE, zonesSaid } from "@loft/domain/Zones";
 import * as Tool from "@loft/engine/Tool";
 import * as JsonText from "@loft/utils/JsonText";
 import * as Effect from "effect/Effect";
@@ -38,6 +38,10 @@ interface Putting {
   readonly kept_for?: KeptFor;
 }
 
+// Before all else on the card, whose end is folded.
+const UNTIL_NOW = "Available until now";
+const THEN = "Available from now on";
+
 /** The secret of a value that may be copied. */
 const secretIn = (value: CredentialValue): Redacted.Redacted | undefined =>
   value._tag === "Secret" ? value.value : value._tag === "Login" ? value.password : undefined;
@@ -60,14 +64,19 @@ export const makePutting = Effect.fnUntraced(function* (
   const { homeFor, checkFree, write, keep } = yield* makeKeeping(thread);
 
   /** Who may ask for one that is there. */
-  const audienceOf = Effect.fnUntraced(function* ({ threadId, projectId, zones }: AnyCredential) {
+  const audienceOf = Effect.fnUntraced(function* ({
+    threadId = null,
+    projectId,
+    zones,
+  }: Partial<Pick<AnyCredential, "threadId" | "projectId">> & Pick<AnyCredential, "zones">) {
     if (threadId !== null) {
       return ONLY_THREAD;
     }
-    if (projectId === undefined) {
-      return zonesSaid(zones, yield* catalog.zones);
+    if (projectId !== undefined) {
+      return onlyProject(yield* Effect.orDie(projects.get(projectId)));
     }
-    return onlyProject(yield* Effect.orDie(projects.get(projectId)));
+    const said = zonesSaid(zones, yield* catalog.zones);
+    return zones._tag === "Only" && !isInNone(zones) ? `Zone ${said}` : said;
   });
   const titleOf = (ref: CredentialRef) => places.place(storeOf(ref))?.title ?? "Loft";
 
@@ -122,13 +131,15 @@ export const makePutting = Effect.fnUntraced(function* (
       does: source === undefined ? home.does : `copy ${plainRef(source.ref)} to ${title}, as ${plainRef(ref)}`,
       replaced: undefined,
       facts: {
-        "What for": description,
+        ...(source === undefined
+          ? home.facts
+          : { [UNTIL_NOW]: yield* audienceOf(source), [THEN]: yield* audienceOf(home.owner) }),
         "User name": username ?? null,
         Sites: yield* sitesShown(sites),
         "Sites until now":
           source?.kind === "login" && given.sites !== undefined ? (yield* sitesShown(source.sites)) || "None" : null,
         "Not copied": left.join(" and "),
-        ...home.facts,
+        "What for": description,
       },
       put: Effect.fnUntraced(function* (callId: Tool.ToolCall["callId"], secret: Redacted.Redacted, newId: string) {
         const value: CredentialValue =
@@ -142,6 +153,7 @@ export const makePutting = Effect.fnUntraced(function* (
   /** The password of a login that is there. */
   const passwordOf = Effect.fnUntraced(function* (
     { replaces, from: _from, ...more }: Putting & { readonly replaces: string },
+    source: OfferedCredential | undefined,
     callId: Tool.ToolCall["callId"],
   ) {
     const other = Object.keys(more)[0];
@@ -167,13 +179,13 @@ export const makePutting = Effect.fnUntraced(function* (
 
     return {
       ref,
-      does: `replace the password of ${plainRef(ref)}`,
+      does: `replace the password of ${plainRef(ref)}${source === undefined ? "" : ` with ${plainRef(source.ref)}`}`,
       replaced: target.identity,
       facts: {
+        [UNTIL_NOW]: source === undefined ? null : yield* audienceOf(source),
+        [THEN]: yield* audienceOf(target),
         "User name": (yield* usernameOf(target)) ?? null,
         Sites: yield* sitesShown(sites),
-        "Kept in": title,
-        "Available in": yield* audienceOf(target),
         "Password until now": isOwn ? "Loft keeps it for 30 days" : `${title} keeps it in the history of the entry`,
       },
       put: Effect.fnUntraced(function* (id: Tool.ToolCall["callId"], secret: Redacted.Redacted) {
@@ -188,18 +200,15 @@ export const makePutting = Effect.fnUntraced(function* (
     const copied = given.from === undefined ? undefined : yield* sourceOf(given.from);
     const source = copied?.source;
     const { replaces } = given;
-    const goal = yield* replaces === undefined ? newOne(given, copied) : passwordOf({ ...given, replaces }, callId);
+    const goal = yield* replaces === undefined
+      ? newOne(given, copied)
+      : passwordOf({ ...given, replaces }, source, callId);
     const target = plainRef(goal.ref);
     const putting: Intended = {
       kind: KIND,
       target,
       does: goal.does,
-      detail: factsOf({
-        ...(source === undefined
-          ? {}
-          : { "Copied from": plainRef(source.ref), "Available until now": yield* audienceOf(source) }),
-        ...goal.facts,
-      }),
+      detail: factsOf(goal.facts),
       approvalScope: JsonText.of([source?.identity ?? null, goal.replaced ?? null]),
       // A copy may be for more people and pages than the first one, and a password that is replaced is soon gone.
       ...(source !== undefined || goal.replaced !== undefined ? { isAlwaysAsked: true } : {}),
