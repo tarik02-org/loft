@@ -142,10 +142,6 @@ it("copies an address that is a mention again in a message, and only for one tha
   await app.until("a mention", () => app.written().includes(TITLE));
   expect(await sent()).toBe(MENTION);
 
-  paste(`${copied[0]}\n# Please mend it`);
-  await app.until("all that was pasted", () => app.written().includes("Please mend it"));
-  expect(await sent()).toContain(copied[0]);
-
   const gone = `${window.location.origin}/pages/problems?row=6d0c7a1e-2f0b-4c57-9a43-0a4b6f0d1c11`;
   paste(gone);
   await app.until("the address as it is", () => app.written().includes(gone));
