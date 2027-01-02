@@ -99,10 +99,7 @@ export const makeTranslation = ({
 
   const assistant = (line: Assistant): ReadonlyArray<EngineEvent> => {
     if (line.error === undefined) {
-      const finished = answer.line(line);
-      // One that was kept says it itself, and one that comes in says it after its last line.
-      const isOver = (line.message.stop_reason ?? null) !== null;
-      return itemsOf(isOver ? [...finished, ...answer.took(line.message.usage?.details?.thinking_tokens)] : finished);
+      return itemsOf(answer.line(line));
     }
     const texts = line.message.content.flatMap((block) => (block.type === "text" ? [block.text] : []));
     trouble = { kind: line.error, status: trouble?.status ?? null, detail: texts.join("\n") };

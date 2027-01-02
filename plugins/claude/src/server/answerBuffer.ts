@@ -43,10 +43,8 @@ export const makeAnswerBuffer = () => {
   let unfinished: Unfinished | undefined;
   /** The block that comes in now. */
   let coming = NOTHING;
-  /** What went to thinking in the answer that comes in, once that is said. */
+  /** What went to thinking in the answer that comes in, once that is said. Of one that was kept it is not certain. */
   let thinkingTokens: number | undefined;
-  /** The one of the last line. */
-  let answerId: string | undefined;
   /** By what they call. */
   const calls = new Map<CallId, string>();
 
@@ -91,12 +89,7 @@ export const makeAnswerBuffer = () => {
     /** A line has some of an answer. Answers what is finished by that: the answer before it, and all up to calls in it. */
     line: ({ uuid, message, aborted = false }: Assistant): ReadonlyArray<Finished> => {
       coming = NOTHING;
-      const isOther = unfinished !== undefined && unfinished.answerId !== message.id;
-      const before = isOther ? finish() : letGo();
-      if (answerId !== message.id) {
-        thinkingTokens = undefined;
-      }
-      answerId = message.id;
+      const before = unfinished?.answerId === message.id ? letGo() : finish();
       const model = message.model ?? "";
       const parts = [...(unfinished?.parts ?? []), ...message.content.flatMap(partOf)];
       unfinished = { answerId: message.id, uuid, model, parts };

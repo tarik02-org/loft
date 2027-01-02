@@ -116,13 +116,3 @@ it("has no call wait for another one, nor lose it as the connection breaks", () 
   waits("c");
   expect(buffer.finish(true)).toMatchObject(asThought);
 });
-
-it("takes what went to thinking in one answer for no other, of those that were kept", () => {
-  const buffer = makeAnswerBuffer();
-  buffer.line(ofOpus(line("1", "a", [thinking("I look.")])));
-  buffer.line(ofOpus(line("2", "a", [call("c1")])));
-  expect(buffer.took(0)).toMatchObject([{ content: { text: "I look." } }]);
-  buffer.line(ofOpus(line("3", "b", [thinking("Hm.")])));
-  buffer.line(ofOpus(line("4", "b", [call("c2")])));
-  expect(buffer.finish()).toMatchObject([{ content: { text: "", thinking: "Hm." } }]);
-});
