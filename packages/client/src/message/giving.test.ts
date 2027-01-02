@@ -12,14 +12,16 @@ const written = (text: string) => ({
 const stored: DraftSecret = { _tag: "Stored", key: "s", ref: CredentialRef.make("loft/deploy"), kind: "ssh" };
 
 it("keeps the value of a new one out of the draft, and sends it", () => {
+  // No hex: the draft has a random UUID, which a shorter one could be a part of.
+  const value = "a harbour at night";
   const secret = asDraftSecret(
-    { _tag: "New", name: "token", kind: "secret", value: { _tag: "Secret", value: "abc" } },
+    { _tag: "New", name: "token", kind: "secret", value: { _tag: "Secret", value } },
     { zones: null },
   );
-  expect(JSON.stringify(secret)).not.toContain("abc");
+  expect(JSON.stringify(secret)).not.toContain(value);
   expect(isHeld(secret)).toBe(true);
   expect(sentSecrets([secret])).toEqual([
-    { _tag: "New", name: "token", value: { _tag: "Secret", value: "abc" }, zones: null },
+    { _tag: "New", name: "token", value: { _tag: "Secret", value }, zones: null },
   ]);
   expect(namesOfNew([stored, secret])).toEqual(["token"]);
 });

@@ -343,10 +343,15 @@ layer(LoftTest({ plugins: [counting, ...WITH_MEMORY, ...WITH_AUTOMATIONS] }), {
         destination: { _tag: "Thread", threadId: id },
         isOn: true,
       });
-      yield* threads.enqueue(id, { source: "user", text: "waited one" });
-      yield* threads.enqueue(id, { source: "user", text: "waited two" });
-      // As if what runs the agent had been gone: they wait, and nothing works on them.
-      yield* threads.setState(id, "failed");
+      // As if what runs the agent had been gone: they wait, and nothing works on them. Written at once, as what looks for
+      // work that was left would begin it in between.
+      yield* sql.withTransaction(
+        Effect.gen(function* () {
+          yield* threads.enqueue(id, { source: "user", text: "waited one" });
+          yield* threads.enqueue(id, { source: "user", text: "waited two" });
+          yield* threads.setState(id, "failed");
+        }),
+      );
       yield* edit(id, "first", "edited");
       yield* waitForSome("all four messages in the thread")(
         Effect.map(itemsOf(id), (items) => (asked(items).length === 4 ? true : undefined)),
