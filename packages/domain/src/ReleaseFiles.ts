@@ -65,28 +65,24 @@ const DOWNLOADS: ReadonlyArray<readonly [string, string]> = [
 const BEGIN = "<!-- downloads -->";
 const END = "<!-- /downloads -->";
 
-/** What the notes of a release begin with. `page` is that of the repository. */
-export const downloadsOf = (page: string, tag: string, { isSigned }: { readonly isSigned: boolean }): string => {
-  const repository = UrlPath.raw(page);
-  const install = UrlPath.make`${repository}/blob/master/docs/server/install.md`;
-  const addressOf = (file: string) => UrlPath.make`${repository}/releases/download/${tag}/${file}`;
-  // The instructions are for what is published from master, and want a signature.
-  const how = isSigned
-    ? `[How to install it](${install}), and [how to check the download](${install}#check-the-download) with \`${SUMS}\`. `
-    : "";
+/** Which file is for whom, of the release with that tag. `page` is that of the repository. */
+export const downloadsTable = (page: string, tag: string): string => {
+  const addressOf = (file: string) => UrlPath.make`${UrlPath.raw(page)}/releases/download/${tag}/${file}`;
 
   return [
-    BEGIN,
-    [
-      "| What you want | File |",
-      "| --- | --- |",
-      ...DOWNLOADS.map(([what, file]) => `| ${what} | [${file}](${addressOf(file)}) |`),
-    ].join("\n"),
-    `${how}You don't need the other files: Loft gets \`bundle.json\` and \`${updateFile("*")}\` itself when it updates, ` +
-      `and \`loft-support-*\` when it connects to a computer or server of that system ` +
-      `([without the internet](${install}#without-the-internet), you put them there yourself). It already contains Claude Agent (\`claude-*.loft\`) and the documentation (\`${DOCS}\`).`,
-    END,
-  ].join("\n\n");
+    "| What you want | File |",
+    "| --- | --- |",
+    ...DOWNLOADS.map(([what, file]) => `| ${what} | [${file}](${addressOf(file)}) |`),
+  ].join("\n");
+};
+
+/** What the notes of a release begin with. */
+export const downloadsOf = (page: string, tag: string, { isSigned }: { readonly isSigned: boolean }): string => {
+  const install = UrlPath.make`${UrlPath.raw(page)}/blob/master/docs/server/install.md`;
+  // The instructions are for what is published from master, and want a signature.
+  const how = `[How to install it](${install}), and [how to check the download](${install}#check-the-download) with \`${SUMS}\`.`;
+
+  return [BEGIN, downloadsTable(page, tag), ...(isSigned ? [how] : []), END].join("\n\n");
 };
 
 const changeLine = (commit: string, title: string) => `- ${commit} ${title}`;
