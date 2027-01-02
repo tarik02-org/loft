@@ -20,6 +20,7 @@ interface Row extends StoredLink {
   readonly isHidden: boolean;
   readonly watchedAt: number;
   readonly stirredAt: number;
+  readonly heardUntil: number | null;
 }
 
 const isOpen = ({ glance }: StoredLink) => glance === null || !isOver(glance.state);
@@ -115,7 +116,14 @@ export const LinkStoreTest = Layer.effect(
         Effect.map(isMeant({ ref }), (isIt) =>
           shown([...rows.values()].filter((row) => isIt(row) && row.ref.accountId === ref.accountId)),
         ),
-      due: ({ at, isShown, scripts = [], resting, putAway, pace: { watched, shown: others, quiet } }) =>
+      due: ({
+        at,
+        isShown,
+        scripts = [],
+        resting,
+        putAway,
+        pace: { watched, heard, confirmed, shown: others, quiet },
+      }) =>
         Effect.sync(() => {
           return shown(
             [...rows.values()].filter((row) => {
@@ -127,13 +135,15 @@ export const LinkStoreTest = Layer.effect(
                 seen?.isRunning === true
                   ? undefined
                   : quiet.find(({ after }) => stirredAt < at - Duration.toMillis(after));
+              const isHeard = isWaited && (row.heardUntil ?? 0) > at && row.problem === null;
+              const isUnconfirmed = seen?.isPassing === true && seen.checked !== "passing";
+              const pace = isHeard
+                ? Duration.toMillis(isUnconfirmed ? confirmed : heard)
+                : Math.max(Duration.toMillis(isWaited ? watched : others), Duration.toMillis(rarely?.every ?? 0));
               return (
                 (isWaited || (isOpen(row) && isShown && isSeen)) &&
                 !resting.includes(row.ref.accountId) &&
-                (lookedAt === null ||
-                  lookedAt <
-                    at -
-                      Math.max(Duration.toMillis(isWaited ? watched : others), Duration.toMillis(rarely?.every ?? 0)))
+                (lookedAt === null || lookedAt < at - pace)
               );
             }),
           );
@@ -183,6 +193,7 @@ export const LinkStoreTest = Layer.effect(
           watchedAt: now,
           lookedAt: null,
           stirredAt: now,
+          heardUntil: null,
         });
       }),
       see: (id, { glance, seen, mark, isOver: hasEnded, at, endedAt = at }) =>
@@ -215,6 +226,26 @@ export const LinkStoreTest = Layer.effect(
               endedAt: !hasEnded ? null : row.glance !== null && isOpen(row) ? at : row.endedAt,
             }),
           );
+        }),
+      hear: Effect.fnUntraced(function* (refs, heardUntil) {
+        for (const ref of refs) {
+          const isIt = yield* isMeant({ ref });
+          change(
+            (row) => isIt(row) && row.ref.accountId === ref.accountId,
+            () => ({ heardUntil }),
+          );
+        }
+      }),
+      heard: (id, at) =>
+        Effect.sync(() => {
+          const pulls = new Map<string, boolean>();
+          for (const { ref, isWatched, isHidden, heardUntil } of rows.values()) {
+            if (ref.accountId === id && ref.kind === "pull" && isWatched && !isHidden) {
+              const key = itemKey(undefined, ref);
+              pulls.set(key, pulls.get(key) === true || (heardUntil ?? 0) > at);
+            }
+          }
+          return { watching: pulls.size, streams: [...pulls.values()].filter(Boolean).length };
         }),
       still: Effect.fnUntraced(function* (ref, lookedAt) {
         const isIt = yield* isMeant({ ref });

@@ -1,4 +1,5 @@
 import { makeFitting, millisOf, rows, uuid, uuids } from "@loft/database/Store";
+import { inserted } from "@loft/database/statements";
 import { now, timeOf } from "@loft/database/time";
 import type { ProjectId } from "@loft/domain/Project";
 import { ThreadId } from "@loft/domain/Thread";
@@ -22,6 +23,7 @@ const asLinks = rows(StoredLink);
 const asWatched = rows(WatchedLink);
 const asPulls = rows(PullOfProject);
 const asThreads = rows(Schema.Struct({ id: ThreadId }));
+const asHeard = rows(Schema.Struct({ watching: Schema.Int, streams: Schema.Int }));
 const asKeys = rows(Schema.Struct({ key: Schema.String }));
 
 export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
@@ -87,21 +89,32 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
       WHERE l.kind = 'pull' AND NOT l.hidden ORDER BY l.created_at, l.number
     `.pipe(asPulls),
     withAccount: (ref) => shown(isOf(ref)),
-    due: ({ at, isShown, scripts = [], resting, putAway, pace: { watched, shown: others, quiet } }) => {
+    due: ({
+      at,
+      isShown,
+      scripts = [],
+      resting,
+      putAway,
+      pace: { watched, heard, confirmed, shown: others, quiet },
+    }) => {
       const [rarely, less] = quiet;
       const isAmong = (ids: Iterable<ThreadId>) => sql`thread_id = ANY(${uuids([...ids])}::text[]::uuid[])`;
       const settled = [...putAway].flatMap(([id, by]) => (by === "project" ? [id] : []));
       const isWaited = sql`((watched OR id = ANY(${uuids(scripts)}::text[]::uuid[])) AND NOT ${isAmong(putAway.keys())})`;
+      const isUnconfirmed = sql`(seen->>'isPassing' = 'true' AND seen->>'checked' IS DISTINCT FROM 'passing')`;
       return shown(sql`
         (${isWaited} OR (
           ${isOpen} AND ${isShown}::boolean AND (NOT ${isAmong(settled)} OR looked_at IS NULL OR looked_at < stirred_at)
         )) AND NOT account_id = ANY(${uuids(resting)}::text[]::uuid[])
-        AND (looked_at IS NULL OR looked_at < ${timeOf(at)} - greatest(
-          (CASE WHEN ${isWaited} THEN ${watched} ELSE ${others} END)::interval,
-          CASE WHEN seen->>'isRunning' = 'true' THEN NULL
-            WHEN stirred_at < ${timeOf(at)} - ${rarely.after}::interval THEN ${rarely.every}::interval
-            WHEN stirred_at < ${timeOf(at)} - ${less.after}::interval THEN ${less.every}::interval END
-        ))
+        AND (looked_at IS NULL OR looked_at < ${timeOf(at)} - CASE
+          WHEN ${isWaited} AND heard_until > ${timeOf(at)} AND problem IS NULL
+            THEN (CASE WHEN ${isUnconfirmed} THEN ${confirmed} ELSE ${heard} END)::interval
+          ELSE greatest(
+            (CASE WHEN ${isWaited} THEN ${watched} ELSE ${others} END)::interval,
+            CASE WHEN seen->>'isRunning' = 'true' THEN NULL
+              WHEN stirred_at < ${timeOf(at)} - ${rarely.after}::interval THEN ${rarely.every}::interval
+              WHEN stirred_at < ${timeOf(at)} - ${less.after}::interval THEN ${less.every}::interval END
+          ) END)
       `);
     },
     isKnown: Effect.fn("LinkStore.isKnown")(function* (id, ref) {
@@ -154,6 +167,22 @@ export const makeLinkStore = Effect.fn("makeLinkStore")(function* () {
         WHERE id = ${uuid(id)}
       `;
     }),
+    hear: Effect.fn("LinkStore.hear")(function* (refs, until) {
+      yield* sql`
+        UPDATE plugin_coding.links l SET heard_until = ${until === null ? null : timeOf(until)}
+        FROM json_to_recordset(${JsonText.of(refs)}::text::json) AS r("accountId" uuid, repository text, number integer)
+        WHERE l.account_id = r."accountId" AND lower(l.repository) = lower(r.repository) AND l.kind = 'pull'
+          AND l.number = r.number
+      `;
+    }),
+    heard: (id, at) =>
+      sql`
+        SELECT count(*)::integer AS watching, (count(*) FILTER (WHERE until > ${timeOf(at)}))::integer AS streams
+        FROM (
+          SELECT max(heard_until) AS until FROM plugin_coding.links
+          WHERE account_id = ${uuid(id)} AND kind = 'pull' AND watched AND NOT hidden GROUP BY lower(repository), number
+        ) AS pulls
+      `.pipe(asHeard, inserted),
     still: Effect.fn("LinkStore.still")(function* (ref, at) {
       yield* sql`UPDATE plugin_coding.links SET looked_at = ${timeOf(at)} WHERE ${isOf(ref)}`;
     }),

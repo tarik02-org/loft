@@ -1,4 +1,5 @@
 diff --git a/dist/connection.js b/dist/connection.js
+index 087714b6539c34f8b81e41d745d95e894eae4026..55384bb5c0ed9e117f21cd27997c10c40f2a0e67 100644
 --- a/dist/connection.js
 +++ b/dist/connection.js
 @@ -270,7 +270,10 @@ export class Connection {
@@ -13,3 +14,38 @@ diff --git a/dist/connection.js b/dist/connection.js
          const session = new Session(++this.#sessions, token);
          let ready = false;
          let fail = () => { };
+diff --git a/dist/ssh.d.ts b/dist/ssh.d.ts
+index 5f0c98e168cde99d21ef53996a254ca204f64ab2..43dee216f525bfc6553535942b2fc7131caf2ef0 100644
+--- a/dist/ssh.d.ts
++++ b/dist/ssh.d.ts
+@@ -107,7 +107,7 @@ export declare function deployDaemon(target: SshTarget, remote: RemotePlatform,
+  * own picks the remote's after detection).
+  */
+ export interface SshConnectOptions extends SshTarget {
+-    binary?: string | ((remote: RemotePlatform) => string);
++    binary?: string | ((remote: RemotePlatform) => string | Promise<string>);
+     /**
+      * POSIX: start the daemon through the user's login shell (`$SHELL -l`), so commands see the environment of
+      * `~/.profile` and similar files. Off by default: `ssh` runs commands without a login shell.
+diff --git a/dist/ssh.js b/dist/ssh.js
+index 13ae06bf4b7a42119866466c6c9fa3b4da097f8f..7efd35d2744bcffacf3f91b6aa8fdb68231611de 100644
+--- a/dist/ssh.js
++++ b/dist/ssh.js
+@@ -543,7 +543,7 @@ function sshConnectionFor(options, state) {
+                 state.remote = remote;
+             }
+             // A deployment that just verified the binary counts for the first start.
+-            const file = state.verified ?? (await deployDaemon(options, state.remote, binaryFor(options, state.remote), signal));
++            const file = state.verified ?? (await deployDaemon(options, state.remote, await binaryFor(options, state.remote), signal));
+             state.verified = undefined;
+             return [
+                 options.ssh ?? "ssh",
+@@ -571,7 +571,7 @@ export function sshConnection(options) {
+  */
+ export async function connectSsh(options) {
+     const remote = await detectPlatform(options);
+-    const verified = await deployDaemon(options, remote, binaryFor(options, remote));
++    const verified = await deployDaemon(options, remote, await binaryFor(options, remote));
+     for (const warning of remote.warnings)
+         options.onLog?.(`${warning}\n`);
+     return { connection: sshConnectionFor(options, { remote, verified }), remote };

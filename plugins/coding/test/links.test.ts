@@ -6,6 +6,7 @@ import { passing, waitUntil } from "@loft/domain/testing/waiting";
 import type { ToldLast } from "@loft/plugin/server/Told";
 import { afterEach, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -27,6 +28,7 @@ import {
   comment,
   commits,
   files,
+  heard,
   markingHost,
   merged,
   pulls,
@@ -1030,7 +1032,7 @@ const waitingFor = Effect.fnUntraced(function* (...numbers: ReadonlyArray<number
   yield* later(coding, thread);
   askedOfHost.length = 0;
   askedAtOnce.length = 0;
-  return { coding, thread, refs, reads: () => askedOfHost.filter(({ what }) => what === "pull").length };
+  return { coding, thread, account, refs, reads: () => askedOfHost.filter(({ what }) => what === "pull").length };
 });
 
 it.effect("asks at once for all that threads wait for, and reads only what has changed", () =>
@@ -1047,6 +1049,76 @@ it.effect("asks at once for all that threads wait for, and reads only what has c
     expect(new Set(askedAtOnce.map((numbers) => numbers.toSorted((one, other) => one - other).join()))).toEqual(
       new Set(["71,72,73"]),
     );
+  }),
+);
+
+const askedIn = (time: Duration.Input) => Effect.sync(() => askedAtOnce.splice(0).length).pipe(passing(time));
+
+it.effect("asks rarely while its host tells of changes, and as before once that is over", () =>
+  Effect.gen(function* () {
+    const { coding, thread, account } = yield* waitingFor(76, 77);
+    const polled = yield* askedIn("10 minutes");
+    heard.add(76);
+    heard.add(77);
+    yield* askedIn("2 minutes");
+    const live = yield* askedIn("10 minutes");
+    expect(yield* coding.links.updates(account.id)).toMatchObject({ watching: 2, streams: 2 });
+    heard.delete(77);
+    yield* askedIn("2 minutes");
+    change(77, { state: "merged" });
+    yield* coding.itemsOf(thread).pipe(
+      passing("10 seconds"),
+      waitUntil("the merge", (all) => all.length > 0),
+    );
+    expect(polled).toBeGreaterThan(4);
+    expect(live).toBeLessThanOrEqual(2);
+  }),
+);
+
+it.effect("leaves what is left to agents and the person, but for a look from time to time", () =>
+  Effect.gen(function* () {
+    const { coding, account } = yield* waitingFor(78);
+    yield* TestClock.adjust("1 minute");
+    coding.runLowAfter(account.id, () => true);
+    askedAtOnce.length = 0;
+    yield* TestClock.adjust("4 minutes");
+    const first = askedAtOnce.length;
+    yield* TestClock.adjust("56 minutes");
+    expect(first).toBe(0);
+    expect(askedAtOnce.length).toBeGreaterThan(5);
+    expect(askedAtOnce.length).toBeLessThanOrEqual(12);
+  }),
+);
+
+it.effect("still reads one at a time of those that have to be read, while little is left", () =>
+  Effect.gen(function* () {
+    unmarked.add(79);
+    const { coding, thread, account } = yield* waitingFor(79);
+    coding.runLowAfter(account.id, () => true);
+    yield* TestClock.adjust("1 minute");
+    change(79, { entries: [{ _tag: "Said", comment: comment("from-bob", "Please hurry") }] });
+    yield* TestClock.adjust("11 minutes");
+    expect(yield* coding.itemsOf(thread)).toHaveLength(1);
+  }),
+);
+
+it.effect("stops in the middle of a round once little is left, and looks at the rest when there is more", () =>
+  Effect.gen(function* () {
+    const numbers = Array.from({ length: 12 }, (_, index) => 200 + index);
+    const { coding, thread, account, reads } = yield* waitingFor(...numbers);
+    for (const number of numbers) {
+      change(number, { entries: [{ _tag: "Said", comment: comment(`from-bob-${number}`, "Please hurry") }] });
+    }
+    coding.runLowAfter(account.id, () => reads() >= 4);
+    yield* TestClock.adjust("2 minutes");
+    const meanwhile = reads();
+    coding.runLowAfter(account.id, () => false);
+    yield* coding.itemsOf(thread).pipe(
+      passing("10 seconds"),
+      waitUntil("news of all", (all) => all.length === numbers.length),
+    );
+    expect(meanwhile).toBeGreaterThanOrEqual(4);
+    expect(meanwhile).toBeLessThan(8);
   }),
 );
 

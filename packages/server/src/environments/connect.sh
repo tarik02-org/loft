@@ -32,7 +32,16 @@ main() {
   # Nobody vouches for the certificate of a Loft at home. That it is this Loft, its key says.
   set --
   [ -z "$PIN" ] || set -- --insecure --pinnedpubkey "sha256//$PIN"
-  curl --fail --silent --show-error --location "$@" --output "$folder/$PROGRAM" "$AT/link/files/$file"
+  status=$(curl --silent --show-error --location "$@" --output "$folder/$PROGRAM" --write-out '%{http_code}' "$AT/link/files/$file")
+  if [ "$status" = 503 ]; then
+    # Loft couldn't get it itself, and says so.
+    head -c 500 "$folder/$PROGRAM" >&2
+    echo >&2
+    exit 1
+  elif [ "$status" != 200 ]; then
+    echo "$AT answered $status when it was asked for $file." >&2
+    exit 1
+  fi
   if command -v sha256sum > /dev/null; then
     got=$(sha256sum < "$folder/$PROGRAM")
   else

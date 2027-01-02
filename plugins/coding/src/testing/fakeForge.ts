@@ -816,6 +816,8 @@ export const codeHost: ForgeAdapter = {
 export const MARKING_ADDRESS = "https://marking.example";
 /** Those of which it does not say how they are, for tests to change. */
 export const unmarked = new Set<number>();
+/** Those of whose changes it tells. */
+export const heard = new Set<number>();
 /** The pull requests that it was asked for at once, each time. */
 export const askedAtOnce: Array<ReadonlyArray<number>> = [];
 
@@ -828,6 +830,8 @@ export const markingHost: ForgeAdapter = {
     : {
         code: {
           ...adapter.code,
+          listen: () => Effect.never,
+          hears: ({ number }) => Effect.sync(() => heard.has(number)),
           marks: ({ token }, items) =>
             signedIn(
               token,
@@ -878,6 +882,7 @@ export const resetForge = (): void => {
     runs,
     artifacts,
     unmarked,
+    heard,
     pictures,
     guarded,
     heads,
