@@ -19,6 +19,7 @@ import {
   asking as askingHost,
   logOf,
   pictureFrom,
+  storedFrom,
   saidOf,
   upTo,
   wholeFrom,
@@ -400,6 +401,21 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
       runOf: (at, workflow) => asking(at)(repos.runOf(at, workflow)),
       start: (at, run) => asking(at)(repos.start(at, run)),
       run: (at, id) => asking(at)(repos.run(at, id)),
+      ofRun: (at, id) => asking(at)(repos.ofRun(at, id)),
+      runs: (at, of) => asking(at)(repos.runs(at, of)),
+      cancel: (at, id) => asking(at)(repos.cancel(at, id)),
+      artifact: (at, id) => {
+        const { owner, repo } = placeOf(at);
+        const place = UrlPath.make`${UrlPath.raw(apiOf(at.address))}/repos/${owner}/${repo}/actions/artifacts/${id}/zip`;
+        return storedFrom({
+          http: plain,
+          name: "GitHub",
+          token: at.token,
+          range: undefined,
+          places: [HttpClientRequest.get(place)],
+          what: "artifact",
+        });
+      },
     },
   } satisfies ForgeAdapter;
 });

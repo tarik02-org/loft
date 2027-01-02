@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   citedBelow,
+  mentionHref,
   mentionsIn,
   parseMentionLink,
   renderMention,
@@ -40,6 +41,16 @@ it("calls a skill of an MCP server by both names", () => {
   expect(mentionsIn("[$x](loft:skill/office/forms/more) [$y](loft:skill/../forms) [$z](loft:skill/office/)")).toEqual(
     [],
   );
+});
+
+it("leads to a setting everywhere, in a zone or in a project", () => {
+  const ids = ["models", "general/part:settle", "zone/0a-1b/plugin.notes", "project/2c/general/skill (old)/x"];
+  for (const id of ids) {
+    const setting: Mention = { kind: "settings", id, label: "Settle automatically" };
+    expect(mentionsIn(`See ${renderMention(setting)}, and tell.`)).toEqual([setting]);
+  }
+  expect(mentionHref({ kind: "settings", id: "general/part:settle" })).toBe("loft:settings/general/part:settle");
+  expect(mentionsIn("[@x](loft:settings/zone/0a) [@y](loft:settings/No) [@z](loft:settings/)")).toEqual([]);
 });
 
 it("takes other links for what they are", () => {

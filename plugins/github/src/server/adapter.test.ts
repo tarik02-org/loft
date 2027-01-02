@@ -4,6 +4,7 @@ import { commitOn, itemOn } from "@loft/plugin-coding/pages";
 import { pictureOnHost, videoOnHost } from "@loft/plugin-coding/contract/pictures";
 import { answering, reply } from "@loft/plugin-coding/testing/answering";
 import type { Reply } from "@loft/plugin-coding/testing/answering";
+import type { Check } from "@loft/plugin-coding/contract/Forge";
 import * as Clock from "effect/Clock";
 import * as TestClock from "effect/testing/TestClock";
 import * as Effect from "effect/Effect";
@@ -415,6 +416,63 @@ it.live("reads all checks, as one further back may have failed", () =>
     expect(checks).toHaveLength(101);
     expect(checkedOf(checks)).toBe("failing");
   }),
+);
+
+const inRun = (id: number, of: number, conclusion: string, more: object = {}) =>
+  run({ id, conclusion, html_url: `https://github.com/acme/app/actions/runs/${of}/job/${id}`, ...more });
+const began = (id: number, workflow: number, more: object = {}) => ({
+  id,
+  workflow_id: workflow,
+  event: "pull_request",
+  head_branch: "fix-login",
+  ...more,
+});
+const readingChecks = (checks: ReadonlyArray<object>, runs: unknown) => {
+  const { adapter, asked } = adapterFor({
+    ...answers,
+    [`GET ${REPO}/commits/abc/check-runs`]: { total_count: checks.length, check_runs: checks },
+    [`GET ${REPO}/commits/abc/status`]: { state: "success", statuses: [] },
+    [`GET ${REPO}/actions/runs`]: runs,
+  });
+  return Effect.map(adapter.code.pull({ ...APP, number: 12 }), ({ checks: read }) => ({
+    ids: read.map(({ id }) => id),
+    runs: read.map((check: Check) => check.run),
+    checked: checkedOf(read),
+    query: asked.find(({ route }) => route.endsWith("/actions/runs"))?.query,
+  }));
+};
+
+it.live(
+  "counts only the last run of a check that another run took the place of, and those of other workflows too",
+  () =>
+    Effect.gen(function* () {
+      const replaced = [inRun(22, 2, "success"), inRun(11, 1, "cancelled")];
+
+      const same = yield* readingChecks(replaced, { total_count: 2, workflow_runs: [began(2, 5), began(1, 5)] });
+      expect(same).toMatchObject({ ids: ["22"], runs: [2], checked: "passing", query: { head_sha: "abc" } });
+
+      const failing = { ids: ["22", "11"], runs: [2, 1], checked: "failing" };
+      for (const other of [began(1, 6), began(1, 5, { event: "push" }), began(1, 5, { head_branch: "main" })]) {
+        expect(yield* readingChecks(replaced, { total_count: 2, workflow_runs: [began(2, 5), other] })).toMatchObject(
+          failing,
+        );
+      }
+      // One that may not see runs is told of all.
+      expect(yield* readingChecks(replaced, reply(403, { message: "Resource not accessible" }))).toMatchObject(failing);
+
+      const ofAnother = inRun(23, 0, "failure", { html_url: "https://ci.example/23" });
+      const both = yield* readingChecks([...replaced, ofAnother], {
+        total_count: 2,
+        workflow_runs: [began(2, 5), began(1, 5)],
+      });
+      expect(both).toMatchObject({ ids: ["22", "23"], checked: "failing" });
+
+      const twins = yield* readingChecks([...replaced, inRun(21, 2, "failure")], {
+        total_count: 2,
+        workflow_runs: [began(2, 5), began(1, 5)],
+      });
+      expect(twins).toMatchObject({ ids: ["22", "21"], checked: "failing" });
+    }),
 );
 
 it.live("takes a name with more parts for no repository, and not for the one that it begins with", () =>
@@ -1565,6 +1623,18 @@ it.live("makes a release of a tag, and reads the latest one or one by its tag", 
   }),
 );
 
+const RUNS = "https://github.com/acme/app/actions/runs";
+const ofRun = (id: number) => ({
+  id,
+  html_url: `${RUNS}/${id}`,
+  path: ".github/workflows/release.yml@main",
+  head_branch: "main",
+  head_sha: "abc",
+  status: "in_progress",
+  conclusion: null,
+  repository: { full_name: "Acme/App" },
+});
+
 it.live("runs a workflow on the main branch, and reads how its run and jobs are", () =>
   Effect.gen(function* () {
     const page = "https://github.com/acme/app/actions/runs/5";
@@ -1573,10 +1643,7 @@ it.live("runs a workflow on the main branch, and reads how its run and jobs are"
       [`GET ${REPO}`]: { default_branch: "main" },
       [`POST ${REPO}/actions/workflows/release.yml/dispatches`]: { workflow_run_id: 5, run_url: "u", html_url: page },
       [`GET ${REPO}/actions/runs/5`]: {
-        id: 5,
-        html_url: page,
-        head_branch: "main",
-        head_sha: "abc",
+        ...ofRun(5),
         status: "completed",
         conclusion: "startup_failure",
       },
@@ -1585,6 +1652,13 @@ it.live("runs a workflow on the main branch, and reads how its run and jobs are"
         jobs: [
           { id: 7, name: "build", status: "completed", conclusion: "success", started_at: at, completed_at: at },
           { id: 8, name: "publish", status: "waiting", conclusion: null, started_at: at, completed_at: null },
+        ],
+      },
+      [`GET ${REPO}/actions/runs/5/artifacts`]: {
+        total_count: 2,
+        artifacts: [
+          { id: 9, name: "app", size_in_bytes: 1200, expired: false },
+          { id: 10, name: "old", size_in_bytes: 1200, expired: true },
         ],
       },
     });
@@ -1600,10 +1674,42 @@ it.live("runs a workflow on the main branch, and reads how its run and jobs are"
         { id: "7", name: "build", state: "success", hasLog: true },
         { id: "8", name: "publish", state: "waiting", hasLog: false },
       ],
+      artifacts: [{ id: "9", name: "app", size: 1200 }],
     });
     expect(yield* Effect.flip(adapter.repos.start(APP, { ...wanted, workflow: undefined }))).toMatchObject({
       reason: { _tag: "Refused" },
     });
+  }),
+);
+
+it.live("finds the runs of a commit, and cancels one", () =>
+  Effect.gen(function* () {
+    const { adapter, asked } = adapterFor({
+      [`GET ${REPO}/actions/runs`]: { total_count: 1, workflow_runs: [ofRun(5)] },
+      [`GET ${REPO}/actions/runs/5`]: ofRun(5),
+      [`POST ${REPO}/actions/runs/5/cancel`]: reply(202, {}),
+    });
+    expect(yield* adapter.repos.runs(APP, { commit: "abc", branch: undefined })).toEqual([
+      { id: 5, url: `${RUNS}/5`, workflow: "release.yml", ref: "main", commit: "abc", state: "pending" },
+    ]);
+    expect(asked[0]?.query).toMatchObject({ head_sha: "abc" });
+    expect(asked[0]?.query).not.toHaveProperty("branch");
+    expect(yield* adapter.repos.ofRun(APP, 5)).toEqual({ repository: "Acme/App", workflow: "release.yml" });
+    yield* adapter.repos.cancel(APP, 5);
+    expect(asked.at(-1)?.route).toBe(`POST ${REPO}/actions/runs/5/cancel`);
+  }),
+);
+
+it.live("gets an artifact from where GitHub keeps it, which never sees the token", () =>
+  Effect.gen(function* () {
+    const { adapter, asked } = adapterFor({
+      [`GET ${REPO}/actions/artifacts/9/zip`]: reply(302, "", { location: "https://storage.example/9?signed=1" }),
+      "GET storage.example/9": "zipped",
+    });
+    const artifact = yield* adapter.repos.artifact(APP, "9");
+    expect(yield* artifact.text).toBe("zipped");
+    expect(asked.map(({ authorization }) => authorization)).toEqual(["Bearer secret-token", undefined]);
+    expect(yield* Effect.flip(adapter.repos.artifact(APP, "10"))).toMatchObject({ reason: { _tag: "Missing" } });
   }),
 );
 

@@ -1,7 +1,5 @@
 import { useStart } from "@loft/plugin/client/start";
-import type { Attachment } from "@loft/domain/Attachment";
 import { AUTHORS } from "@loft/domain/Citation";
-import type { Step } from "@loft/domain/Citation";
 import { commentedLabel } from "@loft/domain/LineComment";
 import type { Commented } from "@loft/domain/LineComment";
 import { mentionsIn } from "@loft/domain/Mention";
@@ -10,21 +8,21 @@ import { parseFragmentId } from "@loft/domain/Reference";
 import type { Fragment } from "@loft/domain/Reference";
 import { WithMentions } from "@loft/ui/MentionLink";
 import { AloneContext } from "@loft/ui/MentionChip";
-import { Fold } from "@loft/ui/Fold";
-import { FoldChevron } from "@loft/ui/FoldChevron";
 import { FewLines } from "@loft/ui/LineCommentField";
 import { exactly, Timestamp } from "@loft/ui/parts";
 import { Tip } from "@loft/ui/Tip";
 import { cn } from "@loft/ui/utils";
 import * as Excerpt from "@loft/utils/Excerpt";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronRightIcon, QuoteIcon } from "lucide-react";
-import { createContext, useContext, useState } from "react";
+import { QuoteIcon } from "lucide-react";
+import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 
-import { useThread } from "@loft/client/queries/broughtThreads";
-import { fromOf, useCited, useCitedAt } from "@loft/client/thread/cited";
-import type { CitedPlace, CitedWords } from "@loft/client/thread/cited";
+import { useBringThreads, useTitlesOf } from "@loft/client/queries/broughtThreads";
+import { fromOf, useCited, useSaidAt } from "@loft/client/thread/cited";
+import type { CitedPlace } from "@loft/client/thread/cited";
+import { isSameThread, quotationsOf } from "@loft/client/thread/quotations";
+import type { Quotation, Said, SaidBy } from "@loft/client/thread/quotations";
 import { Files } from "#/components/timeline/Files.tsx";
 import { CITED } from "@loft/ui/flight";
 import { showReference } from "@loft/client/thread/showReference";
@@ -99,150 +97,171 @@ export const renderCitation = (mention: Mention): ReactNode => <InText mention={
 const LONGEST_SHOWN = 1000;
 
 interface QuotedProps {
-  /** Whose it is, or where from. */
-  readonly from: ReactNode;
+  /** Whose it is or where from, and the words. */
+  readonly children: ReactNode;
+  /** What is said of it here. */
+  readonly said: ReactNode;
+}
+
+/** Something quoted below a text, with what is said of it under it. */
+const Quoted = ({ children, said }: QuotedProps) => (
+  <div {...{ [CITED]: "" }} className="min-w-0 text-(length:--font-size-prose) leading-(--leading-prose)">
+    <blockquote className="grid gap-2 border-s-2 border-foreground/20 ps-3 text-muted-foreground">
+      {children}
+    </blockquote>
+    {said}
+  </div>
+);
+
+interface QuotedWordsProps {
   /** All of it, for what is cut here. */
   readonly tip: string;
   /** None where there is nothing to lead to any more. */
   readonly onOpen: (() => void) | undefined;
-  readonly quoted: ReactNode;
-  /** What came with it. */
-  readonly files?: ReadonlyArray<Attachment>;
-  /** What is said of it. */
-  readonly children?: ReactNode;
+  readonly isWithin?: boolean;
+  readonly children: ReactNode;
 }
 
-const NO_FILES: ReadonlyArray<Attachment> = [];
+/** The beginning of it, which leads to where it is. */
+const QuotedWords = ({ tip, onOpen, isWithin = false, children }: QuotedWordsProps) => (
+  <Tip whenCut says={tip}>
+    <button
+      type="button"
+      disabled={onOpen === undefined}
+      className={cn(
+        "w-full cursor-pointer rounded-sm text-start wrap-anywhere whitespace-pre-line outline-none enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-text",
+        isWithin ? "line-clamp-2" : "line-clamp-3",
+      )}
+      onClick={onOpen}
+    >
+      {children}
+    </button>
+  </Tip>
+);
 
-/** Something quoted below a text, which leads to where it is, with what is said of it under it. */
-function Quoted({ from, tip, onOpen, quoted, files = NO_FILES, children }: QuotedProps) {
+interface SaidByLineProps {
+  readonly by: SaidBy;
+  /** The line before it, whose thread is not named again. */
+  readonly after?: SaidBy;
+}
+
+/** Whose words they are, from which thread, and when. Who only handed them on is in the tip. */
+function SaidByLine({ by, after }: SaidByLineProps) {
+  const { who, at, places, passedOn } = by;
+  const there = useSaidAt(places);
+  const open = useOpen(there);
+  const threads = [places[0], ...passedOn.map(({ id }) => id)].map((id) => parseFragmentId(id ?? "")?.threadId ?? null);
+  const isAsked = useBringThreads(threads);
+  const titles = useTitlesOf(threads);
+  const ifGone = (index: number) =>
+    !isAsked && threads[index] !== null && titles[index] === undefined ? "\nThe thread was deleted" : "";
+
+  const isNear = after !== undefined && isSameThread(by, after);
+  const from = (isNear && who !== undefined ? [AUTHORS[who]] : fromOf(by)).join(" · ");
+  const says = [
+    `${from}${ifGone(0)}`,
+    ...passedOn.map((step, index) => `Handed on: ${fromOf(step).join(" · ")}, ${exactly(step.at)}${ifGone(index + 1)}`),
+  ].join("\n");
+
   return (
-    <div {...{ [CITED]: "" }} className="min-w-0 text-(length:--font-size-prose) leading-(--leading-prose)">
-      <blockquote className="border-s-2 border-foreground/20 ps-3 text-muted-foreground">
-        {from}
-        <Tip whenCut says={tip}>
+    <div className="flex min-w-0 items-center gap-x-1.5 text-xs">
+      {from !== "" && (
+        <Tip says={says}>
           <button
             type="button"
-            disabled={onOpen === undefined}
-            className="line-clamp-3 w-full cursor-pointer rounded-sm text-start wrap-anywhere whitespace-pre-line outline-none enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-text"
-            onClick={onOpen}
+            disabled={there === undefined}
+            className="min-w-0 cursor-pointer truncate rounded-sm outline-none enabled:hover:text-foreground enabled:hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-text"
+            onClick={open}
           >
-            {quoted}
+            {from}
           </button>
         </Tip>
-        {files.length > 0 && (
-          <div className="pt-1.5 text-foreground [&_img]:max-h-40">
-            <Files files={files} />
-          </div>
-        )}
-      </blockquote>
-      {children}
+      )}
+      {at !== undefined && (
+        <>
+          {from !== "" && <span aria-hidden>·</span>}
+          <Timestamp at={at} />
+        </>
+      )}
     </div>
   );
 }
 
-/** One place on the way of words, which leads there while there is such a thread. */
-function StepOfWay({ step: { id, who, title, at } }: { readonly step: Step }) {
-  const fragment = parseFragmentId(id);
-  const { thread, isAsked } = useThread(fragment?.threadId);
-  const isThere = thread !== undefined;
-  const open = useOpen(fragment);
-  const says = `${AUTHORS[who]} · ${title}`;
-  return (
-    <Tip says={`${says}\n${exactly(at)}${isThere || isAsked ? "" : "\nThe thread was deleted"}`}>
-      {isThere ? (
-        <button
-          type="button"
-          className="min-w-0 cursor-pointer truncate rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={open}
-        >
-          {says}
-        </button>
-      ) : (
-        <span className="min-w-0 truncate">{says}</span>
-      )}
-    </Tip>
-  );
-}
+/** What somebody said of other words is there in full, as that is what they meant to say. */
+function SaidWords({ said, isWithin = false }: { readonly said: Said; readonly isWithin?: boolean }) {
+  const { words, places, isComment, files = [] } = said;
+  const there = useSaidAt(places);
+  const open = useOpen(there);
 
-/** Through which places words came, from where they were said. */
-const Way = ({ steps }: { readonly steps: ReadonlyArray<Step> }) => (
-  <ol aria-label="The way it came" className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs">
-    {steps.map((step, index) => (
-      <li key={step.id} className="flex max-w-full min-w-0 items-center gap-1">
-        {index > 0 && <ChevronRightIcon aria-hidden className="size-3 shrink-0" />}
-        <StepOfWay step={step} />
-      </li>
-    ))}
-  </ol>
-);
-
-/** Whose words they are, from which thread, and when. The way that they came by is behind a press. */
-function From({ cited }: { readonly cited: CitedWords }) {
-  const { at, way = [] } = cited;
-  const [isOpen, setOpen] = useState(false);
-  const from = fromOf(cited);
-  const between = way.length - 1;
   return (
     <>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs">
-        {from.length > 0 && <span className="min-w-0 truncate">{from.join(" · ")}</span>}
-        {at !== undefined && (
-          <>
-            {from.length > 0 && <span aria-hidden>·</span>}
-            <Timestamp at={at} />
-          </>
-        )}
-        {between > 0 && (
-          <button
-            type="button"
-            aria-expanded={isOpen}
-            className="flex cursor-pointer items-center gap-0.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => {
-              setOpen(!isOpen);
-            }}
-          >
-            <FoldChevron isOpen={isOpen} className="size-3 shrink-0" />
-            Handed on {between === 1 ? "once" : `${between} times`}
-          </button>
-        )}
-      </div>
-      {between > 0 && (
-        <Fold open={isOpen}>
-          <div className="grid gap-1 pt-0.5 pb-1">
-            <Way steps={way} />
-            {way.map(
-              ({ id, who: by, comment }) =>
-                comment !== undefined && (
-                  <p key={id} className="text-xs wrap-anywhere whitespace-pre-wrap">
-                    {AUTHORS[by]}: <WithMentions text={comment} />
-                  </p>
-                ),
-            )}
-          </div>
-        </Fold>
+      {isComment ? (
+        <div className="wrap-anywhere whitespace-pre-wrap">
+          <WithMentions text={words} />
+        </div>
+      ) : (
+        <QuotedWords
+          tip={Excerpt.start(words, LONGEST_TIP)}
+          onOpen={there === undefined ? undefined : open}
+          isWithin={isWithin}
+        >
+          {Excerpt.clip(words, LONGEST_SHOWN)}
+        </QuotedWords>
+      )}
+      {files.length > 0 && (
+        <div className="pt-1.5 text-foreground [&_img]:max-h-40">
+          <Files files={files} />
+        </div>
       )}
     </>
   );
 }
 
-/** Words that somebody said elsewhere, as they stand in a message, a report, a call, a question or an answer. */
-export function CitationBlock({ place, children }: { readonly place: CitedPlace; readonly children?: ReactNode }) {
-  const cited = useCited(place);
-  const { words, way, files = [] } = cited;
-  const there = useCitedAt(place, way);
-  const open = useOpen(there);
+/**
+ * Words that somebody said elsewhere, as they stand in a message, a report, a call, a question or an answer. What they
+ * had quoted is one step further in, and so is all that this had quoted in turn.
+ */
+export function QuotationBlock({
+  quotation: { from, parts },
+  children,
+}: {
+  readonly quotation: Quotation;
+  readonly children?: ReactNode;
+}) {
   return (
-    <Quoted
-      from={<From cited={cited} />}
-      tip={Excerpt.start(words, LONGEST_TIP)}
-      onOpen={there === undefined ? undefined : open}
-      quoted={Excerpt.clip(words, LONGEST_SHOWN)}
-      files={files}
-    >
-      {children}
+    <Quoted said={children}>
+      {parts.map(({ said, quoted }, index) => (
+        // oxlint-disable-next-line react/no-array-index-key -- The same may have been quoted twice.
+        <div key={index} className="min-w-0">
+          {index === 0 && <SaidByLine by={from} />}
+          {said !== undefined && <SaidWords said={said} />}
+          {quoted.length > 0 && (
+            <div className="mt-1">
+              <blockquote className="grid gap-1 border-s-2 border-foreground/20 ps-3 text-[0.9em]">
+                {quoted.map((one, nth) => (
+                  // oxlint-disable-next-line react/no-array-index-key -- They have nothing but their order.
+                  <div key={nth} className="min-w-0">
+                    <SaidByLine by={one} after={quoted[nth - 1] ?? from} />
+                    <SaidWords said={one} isWithin />
+                  </div>
+                ))}
+              </blockquote>
+            </div>
+          )}
+        </div>
+      ))}
     </Quoted>
   );
+}
+
+/** One of them alone, with what is said of it here. */
+export function CitationBlock({ place, children }: { readonly place: CitedPlace; readonly children?: ReactNode }) {
+  const cited = useCited(place);
+  return quotationsOf([{ ...cited, id: place.id }]).map((quotation) => (
+    <QuotationBlock key={place.id} quotation={quotation}>
+      {children}
+    </QuotationBlock>
+  ));
 }
 
 /** Leads to lines of changes, or to a file in them, where there are tabs that show them. */
@@ -257,8 +276,8 @@ function LinesBlock({ lines, children }: { readonly lines: Commented; readonly c
     show(lines);
   };
   return (
-    <Quoted
-      from={
+    <Quoted said={children}>
+      <div className="min-w-0">
         <Tip whenCut says={where}>
           <button
             type="button"
@@ -268,25 +287,28 @@ function LinesBlock({ lines, children }: { readonly lines: Commented; readonly c
             {where}
           </button>
         </Tip>
-      }
-      tip={
-        lines._tag === "File" ? lines.path : Excerpt.start(lines.lines.map(({ text }) => text).join("\n"), LONGEST_TIP)
-      }
-      onOpen={open}
-      quoted={lines._tag === "File" ? "The whole file" : <FewLines {...lines} />}
-    >
-      {children}
+        <QuotedWords
+          tip={
+            lines._tag === "File"
+              ? lines.path
+              : Excerpt.start(lines.lines.map(({ text }) => text).join("\n"), LONGEST_TIP)
+          }
+          onOpen={open}
+        >
+          {lines._tag === "File" ? "The whole file" : <FewLines {...lines} />}
+        </QuotedWords>
+      </div>
     </Quoted>
   );
 }
 
-interface Said {
+interface WithComment {
   /** What is said of it. */
   readonly comment: string;
 }
 
 /** What a message quotes below its text, in the order that it is there. Each is drawn with what goes under it. */
-export const citedBlocks = <Words extends CitedPlace & Said, Lines extends Commented & Said>(
+export const citedBlocks = <Words extends CitedPlace & WithComment, Lines extends Commented & WithComment>(
   citations: ReadonlyArray<Words>,
   lineComments: ReadonlyArray<Lines>,
 ) => [

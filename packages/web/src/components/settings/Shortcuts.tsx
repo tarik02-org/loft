@@ -1,4 +1,4 @@
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { PAGES, SHORTCUTS as PARTS } from "@loft/domain/settingsPages";
 import type { Command } from "@loft/plugin/client/Command";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import { ShownThing } from "@loft/ui/ShownThing";
@@ -18,10 +18,6 @@ import { findCommands, groupsOf } from "@loft/client/commands/groups";
 import { conflictsOf, isFree, isKept, isOfTerminal, isSameKey, keysOf, shownKeys } from "@loft/client/commands/keys";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-
-const PARTS = settingsParts({
-  reset: { title: "Reset all shortcuts", description: "Sets all shortcuts back to their defaults.", words: "default" },
-});
 
 const groupKey = (title: string) => `group ${title}`;
 
@@ -69,10 +65,8 @@ function Shortcuts() {
 }
 
 export const shortcutsPage: OwnPage = {
-  name: "shortcuts",
-  title: "Shortcuts",
+  ...PAGES.shortcuts,
   icon: KeyboardIcon,
-  words: "keys keyboard hotkeys keybindings commands",
   parts: Object.values(PARTS),
   Things: thingsOf(useShortcuts, ({ commands, changed, platform, kept, partsOf }) => [
     ...groupsOf(commands).map(({ title }) => ({ key: groupKey(title), title, detail: "Keys" })),

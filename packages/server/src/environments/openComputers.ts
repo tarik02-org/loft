@@ -48,6 +48,8 @@ export interface Link {
   readonly reaches: boolean;
   /** What stands before a command there that is to leave nothing. Nothing if there can be none. */
   readonly traceless: ReadonlyArray<string> | undefined;
+  /** The home folder of its person, if it says so. */
+  readonly home: string | undefined;
   /** Nothing if it cannot say how it does. */
   readonly vitals: ReturnType<typeof makeLinkVitals> | undefined;
   /** Nothing if there is none for it. */
@@ -64,7 +66,7 @@ export interface Link {
   running?: RunningWord["commands"];
 }
 export const newLink = (
-  given: Pick<Link, "say" | "send" | "end" | "ports" | "reaches" | "traceless" | "vitals" | "daemon">,
+  given: Pick<Link, "say" | "send" | "end" | "ports" | "reaches" | "traceless" | "home" | "vitals" | "daemon">,
 ): Link => ({
   ...given,
   channels: new Map(),
@@ -183,6 +185,7 @@ export const makeOpenComputers = Effect.fn("makeOpenComputers")(function* (
         links.get(id)?.say({ type: "giveBack", path });
       }),
     besides: (id: EnvironmentId) => Effect.sync(() => links.get(id)?.besides ?? []),
+    home: (id: EnvironmentId) => Effect.sync(() => links.get(id)?.home),
     dismiss,
     tellRunning: (id: EnvironmentId, commands: RunningWord["commands"]) =>
       Effect.sync(() => {

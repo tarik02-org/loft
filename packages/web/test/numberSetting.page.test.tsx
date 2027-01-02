@@ -1,6 +1,7 @@
 import { draw, typeInto } from "./draw.ts";
 
 import { waitUntil } from "@loft/domain/testing/waiting";
+import { PLACE } from "@loft/domain/settingsPages";
 import { DialogPresence, FormDialog } from "@loft/ui/dialogs";
 import { Tips } from "@loft/ui/Tip";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -12,7 +13,6 @@ import { beforeAll, expect, it } from "vite-plus/test";
 
 import { queryClient, setSignedIn } from "@loft/client/connection/client";
 import { NumberSetting } from "@loft/ui/NumberSetting";
-import { PLACE } from "../src/components/settings/SettingsFields.tsx";
 
 beforeAll(() => {
   // Or the page would look for a server.

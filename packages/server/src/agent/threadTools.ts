@@ -32,6 +32,8 @@ import type { Role } from "./role.ts";
 import { makeRunBuild } from "./runBuildTool.ts";
 import { makeBeginOnce } from "./sending.ts";
 import { makeSearchTools } from "./searchTools.ts";
+import { makeFindSettings } from "./findSettings.ts";
+import { makeProposeSetting } from "./proposeSetting.ts";
 import { makeShowCredentials } from "./showCredentials.ts";
 import { makeStartProject } from "./startProject.ts";
 import { makeStartThread } from "./startThread.ts";
@@ -109,6 +111,9 @@ const SOURCES = [
   alone("all", ({ thread, plugins }) => makeMentionTool(thread, plugins.readMention)),
   source("all", ({ thread }) => makeSearchTools(thread)),
   alone("all", () => makeDocsTool),
+  alone("all", ({ thread }) => makeFindSettings(thread)),
+  // What a subagent would have changed, the agent that it works for can propose.
+  alone("main", ({ thread }) => makeProposeSetting(thread)),
   alone("all", ({ equipment }) => Effect.succeed(equipment.tool)),
   alone("all", ({ thread, credentials, servers }) =>
     makeConnectServerTool({ thread, lend: credentials.lend, servers }),

@@ -26,6 +26,8 @@ export const Check = Schema.Struct({
   hasLog: Schema.Boolean,
   /** Whether its host can run it again by itself. */
   canRunAgain: Schema.optionalKey(Schema.Boolean),
+  /** The number of the run or the pipeline that it is a part of, if it is of one. */
+  run: Schema.optionalKey(Schema.Int),
 });
 export type Check = typeof Check.Type;
 

@@ -3,6 +3,7 @@ import type { PluginId } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
 import { underOwnName } from "@loft/plugin/host/ownName";
 import type { Underway } from "@loft/plugin/host/underway";
+import { Balancers } from "@loft/plugin/server/Balancers";
 import { Belongings } from "@loft/plugin/server/Belongings";
 import { Items } from "@loft/plugin/server/Items";
 import { NotificationChannels } from "@loft/plugin/server/NotificationChannels";
@@ -81,6 +82,7 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
       add: ({ of }, { id }) => registry.restHooks.about.register({ plugin: id, run: of }),
     }),
     Context.add(Returns, { add: (run, { id }) => registry.restHooks.returning.register({ plugin: id, run }) }),
+    Context.add(Balancers, { add: (run, { id }) => registry.balancers.register({ plugin: id, run }) }),
     Context.add(Approvers, { add: (approver, { id }) => approving.register(id, approver) }),
     Context.add(Origins, { add: (origins, { id }) => approving.registerOrigins(id, origins) }),
     Context.add(NotificationChannels, { add: registry.channels.add, turnOn: turnOnChannel(notifications) }),
