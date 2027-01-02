@@ -7,6 +7,7 @@ import type { ComponentType } from "react";
 import { createStore } from "zustand";
 
 import type { Spot } from "#/components/onboarding/spots.ts";
+import { isDrawn } from "#/start/drawn.ts";
 
 export type Answer = "next" | "back" | "leave";
 
@@ -107,6 +108,12 @@ const isCovered = (target: Element): boolean =>
     (one) => !one.contains(target) && one.checkVisibility(),
   );
 
+/** Whether what is open is there, and not only the place for it: the settings lie over the page. */
+const isPageDrawn = (): boolean => {
+  const page = document.querySelector("[data-by-address]") ?? document.querySelector("main");
+  return page !== null && isDrawn(page);
+};
+
 type Find = Spot["find"];
 
 /** What is pointed at and where that is, unless it is still to come or on its way. */
@@ -171,7 +178,9 @@ const visit = Effect.fn("visit")(function* (stop: Stop, { isThere, needs, ...whe
 
   /** What was open there when they left may be there again, in the place of what is pointed at. */
   const isElse =
-    stop.isAt === undefined ? Effect.never : Effect.andThen(until(stop.isAt), Effect.sleep(COMES_BACK_WITHIN));
+    stop.isAt === undefined
+      ? Effect.never
+      : until(() => stop.isAt?.() === true && isPageDrawn()).pipe(Effect.andThen(Effect.sleep(COMES_BACK_WITHIN)));
   const isWithout = Effect.raceFirst(isElse, until(isNeeded));
   /** The words answer the press at once: with a target that is there already, and else before anything is opened. */
   const arrive = Effect.gen(function* () {

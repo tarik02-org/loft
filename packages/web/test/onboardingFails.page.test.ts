@@ -23,7 +23,7 @@ it("steps aside at once if the first run has failed before its thread was in sig
   await app.touch("Resume setup tour");
   await app.until(
     "the message field to be pointed at",
-    () => document.querySelector("[data-slot=spotlight]:not([data-coming])") !== null,
+    () => document.querySelector("[data-slot=spotlight]:not([data-coming], [data-aside])") !== null,
   );
   app.know("second", {});
   app.say("second", "failed", [user("Look over the web app")]);
