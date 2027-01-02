@@ -4,11 +4,11 @@ import { useContext, useId } from "react";
 import { Button } from "#/base/button.tsx";
 import { cn } from "#/base/utils.ts";
 import { MediaButton } from "#/media/Media.tsx";
-import { Outline } from "#/motion/Outline.tsx";
 import { useEasedHeight } from "#/motion/useEasedHeight.ts";
 import { pictureNamed } from "#/page/pictures.ts";
 import { CodeFrame, StartContext, WrapsContext } from "#/text/CodeBlock.tsx";
 import type { CodeBlockProps } from "#/text/CodeBlock.tsx";
+import { DiagramOutline } from "#/text/DiagramOutline.tsx";
 import { useDiagram } from "#/text/useDiagram.ts";
 
 const NAME = "diagram.svg";
@@ -21,17 +21,6 @@ export interface DiagramBlockProps extends CodeBlockProps {
   /** Of one in a text that comes while somebody looks, whether more of that does. */
   readonly written: "comes" | "ended" | undefined;
 }
-
-/** About what will be there, as nobody knows yet how high it gets. */
-const DiagramOutline = () => (
-  <Outline className="relative flex h-40 flex-col items-center justify-center gap-8">
-    <span aria-hidden className="outline-bar h-8 w-28" />
-    <span aria-hidden className="flex gap-12">
-      <span className="outline-bar h-8 w-24" />
-      <span className="outline-bar h-8 w-24" />
-    </span>
-  </Outline>
-);
 
 /** A diagram in the place of its source, which a press brings back. */
 export function DiagramBlock({ isWhole, written, ...block }: DiagramBlockProps) {

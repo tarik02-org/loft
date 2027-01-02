@@ -82,6 +82,36 @@ const svgIn = (place: Element) => {
 const GATE = "flowchart TB\n  tide[High tide] --> gate[Shut the gate]";
 const fenced = (source: string) => `Look:\n\n\`\`\`mermaid\n${source}\n\`\`\``;
 
+it("has an outline in the place of one that is still written, and its source by a press", async () => {
+  const source = `${GATE}\n  tide --> ships`;
+  const { place, write, press } = read("Look:\n\n```mermaid\nflowchart TB\n", { streaming: "written" });
+  // Also while what draws it is not here yet, as for the first test of a file.
+  expect(place.querySelector("pre")).toBeNull();
+  expect(outlineIn(place)).not.toBeNull();
+
+  write(`Look:\n\n\`\`\`mermaid\n${source}`);
+  await until("all of the source", () => place.querySelector("pre")?.textContent === source);
+  expect(asked).toEqual([]);
+  expect(place.textContent).not.toContain("Couldn't");
+  expect(outlineIn(place)).not.toBeNull();
+
+  press("Show source");
+  expect(outlineIn(place)).toBeNull();
+  press("Show diagram");
+  expect(outlineIn(place)).not.toBeNull();
+
+  write(fenced(source));
+  await until("the diagram", () => pictureIn(place) !== null);
+  expect(asked).toEqual([source]);
+  expect(outlineIn(place)).toBeNull();
+
+  const picture = pictureIn(place);
+  write(`${fenced(source)}\n\nThat is all.`);
+  await until("what comes after it", () => place.textContent.includes("That is all."));
+  expect(pictureIn(place)).toBe(picture);
+  expect(asked).toEqual([source]);
+});
+
 it("shows a diagram in the place of its source, and that by a press", async () => {
   const { place, press } = read(fenced(GATE));
   await until("the diagram", () => pictureIn(place) !== null);
@@ -148,32 +178,6 @@ it("shows the source of one that cannot be drawn, and says so", async () => {
   expect(place.querySelector("pre")?.textContent).toBe("flowchart TB\n  (((");
   expect(pictureIn(place)).toBeNull();
   expect(document.body.childElementCount).toBe(before + 1);
-});
-
-it("has an outline in the place of one that is still written, and its source by a press", async () => {
-  const source = `${GATE}\n  tide --> ships`;
-  const { place, write, press } = read("Look:\n\n```mermaid\nflowchart TB\n", { streaming: "written" });
-  write(`Look:\n\n\`\`\`mermaid\n${source}`);
-  await until("all of the source", () => place.querySelector("pre")?.textContent === source);
-  expect(asked).toEqual([]);
-  expect(place.textContent).not.toContain("Couldn't");
-  expect(outlineIn(place)).not.toBeNull();
-
-  press("Show source");
-  expect(outlineIn(place)).toBeNull();
-  press("Show diagram");
-  expect(outlineIn(place)).not.toBeNull();
-
-  write(fenced(source));
-  await until("the diagram", () => pictureIn(place) !== null);
-  expect(asked).toEqual([source]);
-  expect(outlineIn(place)).toBeNull();
-
-  const picture = pictureIn(place);
-  write(`${fenced(source)}\n\nThat is all.`);
-  await until("what comes after it", () => place.textContent.includes("That is all."));
-  expect(pictureIn(place)).toBe(picture);
-  expect(asked).toEqual([source]);
 });
 
 it.each([{}, { isBrokenOff: true }])("shows the source of one that is cut off: %o", async (props) => {

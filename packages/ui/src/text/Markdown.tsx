@@ -24,7 +24,8 @@ import { TextPlaceContext } from "#/text/textPlace.ts";
 import { AloneContext } from "#/text/MentionChip.tsx";
 import { MentionLink } from "#/text/MentionLink.tsx";
 import type { DiagramBlockProps } from "#/text/DiagramBlock.tsx";
-import { CodeBlock, StartContext, WrapsContext } from "#/text/CodeBlock.tsx";
+import { DiagramOutline } from "#/text/DiagramOutline.tsx";
+import { CodeBlock, CodeFrame, StartContext, WrapsContext } from "#/text/CodeBlock.tsx";
 import { textOf } from "#/base/nodeText.ts";
 import { ScrollArea } from "#/base/scroll-area.tsx";
 import { LooseMedia, MediaButton, Video } from "#/media/Media.tsx";
@@ -404,7 +405,17 @@ function Preformatted({ node, children, "data-anchor": line }: ComponentProps<"p
   const plain = <CodeBlock {...block} />;
   return language.toLowerCase() === "mermaid" ? (
     <Boundary instead={() => plain}>
-      <Suspense fallback={plain}>
+      <Suspense
+        fallback={
+          written === "comes" ? (
+            <CodeFrame {...block} isCode={false}>
+              {() => <DiagramOutline />}
+            </CodeFrame>
+          ) : (
+            plain
+          )
+        }
+      >
         <DiagramBlock {...block} isWhole={start < sourceFrom} written={written} />
       </Suspense>
     </Boundary>
