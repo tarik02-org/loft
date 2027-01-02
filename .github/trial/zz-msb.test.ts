@@ -1,0 +1,109 @@
+import { EnvironmentId } from "@loft/domain/Environment";
+import { ProviderId } from "@loft/domain/Template";
+import { NO_ZONE } from "@loft/domain/Zones";
+import type { EnvironmentProvider } from "@loft/plugin/server/EnvironmentProvider";
+import { unavailableBy } from "@loft/plugin/server/EnvironmentProvider";
+import { expect, layer } from "@effect/vitest";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import { readFileSync } from "node:fs";
+import { EnvironmentPrograms } from "../src/environments/EnvironmentPrograms.ts";
+import { makeWorkplaces } from "../src/environments/workplaces.ts";
+import type { Workplace } from "../src/environments/workplaces.ts";
+import { makeArchives } from "../src/machines/archive.ts";
+import { makeArchives as makeOldArchives } from "../src/machines/oldArchive.ts";
+import { MachinesHere } from "./support/kits/machinesHere.ts";
+
+const HERE = { id: EnvironmentId.make("folder-machines"), name: "this server", target: { _tag: "Local" as const }, zones: NO_ZONE };
+const MSB = `${process.env["MSB_HOME"]}/bin/msb`;
+const text = (name: string) => readFileSync(`${process.env["TRIAL"]}/${name}`, "utf8");
+let boxes = 0;
+
+layer(MachinesHere, { excludeTestServices: true, timeout: "60 minutes" })("in microsandbox", (it) => {
+  const setUp = Effect.gen(function* () {
+    const programs = yield* EnvironmentPrograms;
+    const workIn = yield* makeWorkplaces();
+    const host = (argv: ReadonlyArray<string>) =>
+      programs.print(HERE, argv, { cwd: "~", timeout: Duration.minutes(10), maxSize: 4000 });
+    const provider = {
+      id: ProviderId.make("msb"),
+      open: (ref: string, argv: ReadonlyArray<string>, on: any) =>
+        programs.open(HERE, { argv: [MSB, "exec", "--no-tty", ref, "--", ...argv] }, on).pipe(
+          Effect.map((one) => ({ ...one, exited: Effect.catchTag(one.exited, "EnvironmentUnavailable", unavailableBy) })),
+          Effect.catchTag("EnvironmentUnavailable", unavailableBy),
+        ),
+    } as unknown as EnvironmentProvider;
+    const box = Effect.fnUntraced(function* (image: string, more: ReadonlyArray<string> = []) {
+      const ref = `t${(boxes += 1)}`;
+      const made = yield* host([MSB, "create", image, "--name", ref, "-c", "2", "-m", "4G", "--root-disk", "16G", "-q", ...more]);
+      if (made.exitCode !== 0) return yield* Effect.die(new Error(made.error + made.text));
+      yield* Effect.addFinalizer(() => Effect.ignore(host([MSB, "remove", "-f", ref])));
+      return yield* workIn({ provider, ref }, { id: EnvironmentId.make(ref), name: ref });
+    });
+    const sh = Effect.fnUntraced(function* (at: Workplace, command: string) {
+      const ran = yield* at.run(["bash", "-lc", command], Duration.minutes(15));
+      if (ran.exitCode !== 0) console.log("FAILED", command.slice(0, 200), ran.exitCode, ran.error.slice(-1500), ran.text.slice(-500));
+      return ran.text.trim();
+    });
+    const timed = <A, E, R>(what: string, effect: Effect.Effect<A, E, R>) =>
+      Effect.suspend(() => {
+        const t = Date.now();
+        return Effect.tap(Effect.exit(effect), (exit) =>
+          Effect.sync(() => console.log("T", what, ((Date.now() - t) / 1000).toFixed(1), "s", exit._tag === "Failure" ? String(exit.cause).slice(0, 600) : "")),
+        ).pipe(Effect.flatMap((exit) => exit));
+      });
+    return { box, sh, timed, old: yield* makeOldArchives(), now: yield* makeArchives() };
+  });
+
+  const LOOK = (folder: string) => `python3 - "$(cd ${folder} && pwd)" <<'PY'\n${text("look.py")}\nPY`;
+  const both = Effect.fnUntraced(function* (image: string, prepare: string, look: string, folder = "~/work") {
+    const { box, sh, timed, old, now } = yield* setUp;
+    const from = yield* box(image);
+    console.log("==", image, yield* sh(from, "id; tar --version 2>&1 | head -1; df -T / | tail -1"));
+    console.log(yield* sh(from, prepare));
+    yield* sh(from, `${look} > ~/before.txt`);
+    const sum = yield* sh(from, "wc -l < ~/before.txt; sha256sum < ~/before.txt");
+    const id = EnvironmentId.make(`e${boxes}`);
+    for (const [packer, by] of [["old", old], ["new", now]] as const) {
+      const archive = yield* timed(`${image} packed by ${packer}`, by.save(id, from, [folder]));
+      console.log("  size", archive.folders.flatMap(({ parts }) => parts).reduce((all, { size }) => all + size, 0), "parts", archive.folders[0]?.parts.length);
+      for (const [unpacker, back] of [["old", old], ["new", now]] as const) {
+        const to = yield* box(image);
+        yield* timed(`  unpacked by ${unpacker}`, back.restore(id, to, archive));
+        yield* sh(to, `${look} > ~/after.txt`);
+        const after = yield* sh(to, "wc -l < ~/after.txt; sha256sum < ~/after.txt");
+        console.log("  SAME", packer, unpacker, after === sum, after.split("\n")[0]);
+        if (after !== sum) {
+          const [one, other] = [yield* sh(from, "head -c 9000 ~/before.txt"), yield* sh(to, "head -c 9000 ~/after.txt")];
+          const a = new Set(one.split("\n")), b = new Set(other.split("\n"));
+          console.log([...a].filter((l) => !b.has(l)).slice(0, 8).map((l) => "< " + l).concat([...b].filter((l) => !a.has(l)).slice(0, 8).map((l) => "> " + l)).join("\n"));
+        }
+        expect(after.split("\n")).toHaveLength(2);
+      }
+    }
+    return from;
+  });
+
+  it.effect("as root, with all that a tar may lose", () =>
+    Effect.scoped(both("python:3-slim", `cat > ~/make.py <<'PY'\n${text("make.py")}\nPY\npython3 ~/make.py ~/work`, LOOK("~/work"))), 1_200_000);
+  it.effect("with busybox", () =>
+    Effect.scoped(both("bash:5", `mkdir -p ~/work/deep && cd ~/work && head -c 20000000 /dev/urandom > big && ln big deep/hard && ln -s ../big deep/link && mkdir -m 3775 shared && echo x > shared/f && chown 1:2 shared/f && touch -d '2001-02-03 04:05' shared/f`,
+      `cd ~/work && find . | sort | while read -r f; do stat -c '%n %a %u %g %Y %h %F' "$f"; [ -f "$f" ] && sha256sum "$f"; done`)), 1_200_000);
+  it.effect("of a checkout that somebody works in", () =>
+    Effect.scoped(both("ghcr.io/tarik02/containers/sandbox-generic:nightly-20270101-4485aee", "mkdir -p ~/work && cd ~/work && git clone -q https://github.com/tarik02-org/loft && cd loft && (pnpm install --frozen-lockfile 2>&1 | tail -1); find ~/work | wc -l; du -sh ~/work", LOOK("~/work"))), 2_400_000);
+  it.effect("on a disk that is full, and with little memory", () =>
+    Effect.scoped(Effect.gen(function* () {
+      const { box, sh, timed, old, now } = yield* setUp;
+      const at = yield* box("python:3-slim", ["--root-disk", "2G", "-m", "512M"]);
+      console.log(yield* sh(at, "mkdir -p ~/work; head -c 600000000 /dev/urandom > ~/work/a; sync; df -h / | tail -1"));
+      const id = EnvironmentId.make("full");
+      // Has the program be there, as it is where somebody has worked.
+      yield* now.save(id, at, ["~/nowhere", "/etc/apt"]);
+      console.log(yield* sh(at, "dd if=/dev/zero of=~/fill bs=1M 2>/dev/null; echo more >> ~/fill; df -h / | tail -1; free -m | sed -n 2p"));
+      yield* Effect.exit(timed("full, by old", old.save(id, at, ["~/work"])));
+      const kept = yield* timed("full, by new", now.save(id, at, ["~/work"]));
+      const to = yield* box("python:3-slim", ["-m", "512M"]);
+      yield* timed("  unpacked by new", now.restore(id, to, kept));
+      console.log("  SAME", (yield* sh(at, "sha256sum < ~/work/a")) === (yield* sh(to, "sha256sum < ~/work/a")));
+    })), 1_200_000);
+});
