@@ -27,6 +27,8 @@ export class OwnPage extends Context.Service<
     readonly windowFor: (contents: number) => Effect.Effect<OpenWindow | undefined>;
     /** What the page with these contents is to show; nothing if it is another one's. */
     readonly shownTo: (contents: number) => Effect.Effect<Option.Option<Shown>>;
+    /** Has every page ask again what it is to show. */
+    readonly tellChanged: Effect.Effect<void>;
     /** Where the person was going as they were asked for a server, if it is this one. */
     readonly nextIn: (contents: number, server: Server) => Effect.Effect<Link | undefined>;
     /** Marks a local install attempt for the active page; returns a token or undefined if not active. */

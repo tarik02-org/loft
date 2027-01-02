@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from
 import type { KeyboardEvent, Ref } from "react";
 
 import { cn } from "#/base/utils.ts";
+import { CONTROLS } from "#/media/controls.ts";
 import { ControlButton } from "#/media/ControlButton.tsx";
 import { MoreMenu } from "#/media/MoreMenu.tsx";
 import { SpeedMenu } from "#/media/SpeedMenu.tsx";
@@ -12,9 +13,6 @@ import { goTo, pressKey, sayTime, setVolume, stepFrame, toggle } from "#/media/v
 import { VideoVolume } from "#/media/VideoVolume.tsx";
 import { useFullscreen } from "#/page/useFullscreen.ts";
 import { useWhileTouched } from "#/page/useWhileTouched.ts";
-
-/** On the controls, where a finger does not turn the page. */
-export const CONTROLS = "data-video-controls";
 
 export interface PlayerHandle {
   readonly toggle: () => void;

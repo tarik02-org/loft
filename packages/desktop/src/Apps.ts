@@ -8,6 +8,7 @@ import type { Server } from "./address.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
 import type { Sender } from "./hearing.ts";
 import type { Link } from "./link.ts";
+import type { ServerProblem } from "./ServerProblem.ts";
 
 /** The windows with the app of a server in them. */
 export class Apps extends Context.Service<
@@ -18,6 +19,13 @@ export class Apps extends Context.Service<
     /** Replaces the view that asked for this server. */
     readonly change: (server: Server, reuse: OpenWindow | undefined, path?: string) => Effect.Effect<void>;
     readonly close: (server: Server) => Effect.Effect<boolean>;
+    /**
+     * Stops the server on this computer, and has all its windows ask for a server instead. Answers whether it was begun:
+     * the person may want to stay in one of them.
+     */
+    readonly stopLocal: Effect.Effect<boolean>;
+    /** Deletes the server on this computer with all that it keeps, after which the app knows nothing of it. */
+    readonly deleteLocal: Effect.Effect<void, ServerProblem>;
     /**
      * Goes where a link leads, in the window that is there. A server that the person has not connected to is only
      * offered: whoever wrote the link would else choose where they enter their password.
