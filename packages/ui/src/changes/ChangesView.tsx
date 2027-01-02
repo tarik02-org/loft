@@ -669,7 +669,7 @@ const Pinned = ({ pin, children }: { readonly pin: Pin | undefined; readonly chi
     children
   ) : (
     <div data-pinned={pin.key} tabIndex={-1} className="relative bg-background ps-7 outline-none focus:bg-muted/40">
-      <span className="absolute start-3 top-2.5">
+      <span className="absolute start-3 top-2.5 z-1">
         <PinNumber {...pin} />
       </span>
       {children}

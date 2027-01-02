@@ -1386,7 +1386,16 @@ const ON_FILE = {
   body: "Good",
   commit: "abc",
   comments: [
-    { body: "Split it", code: { _tag: "File", commit: "abc", path: "logo.png", from: null } },
+    {
+      body: "Split it",
+      code: {
+        _tag: "Place",
+        commit: "abc",
+        path: "logo.png",
+        from: null,
+        place: { side: "new", x: 12, y: 34, width: 64, height: 48 },
+      },
+    },
     {
       body: "Why?",
       code: {
@@ -1416,7 +1425,14 @@ it.live("reviews with comments on files by one that waits until it has them", ()
       comments: [{ body: "Why?", path: "a.ts", line: 5, side: "RIGHT" }],
     });
     expect(asked[1]?.json).toMatchObject({
-      variables: { v0: { pullRequestReviewId: "PRR_80", path: "logo.png", body: "Split it", subjectType: "FILE" } },
+      variables: {
+        v0: {
+          pullRequestReviewId: "PRR_80",
+          path: "logo.png",
+          body: "At 12, 34 of 64 × 48 px\n\nSplit it",
+          subjectType: "FILE",
+        },
+      },
     });
     expect(asked[2]?.json).toEqual({ event: "APPROVE", body: "Good" });
   }),
@@ -1452,6 +1468,46 @@ it.live("tells a discussion about a file from one whose line is gone", () =>
       { path: "logo.png", line: null, isOnFile: true, isOutdated: false },
     ]);
     expect(about[0]).not.toHaveProperty("isOnFile");
+  }),
+);
+
+it.live("reads from words where in a picture a comment is, and says that another picture is there since", () =>
+  Effect.gen(function* () {
+    const ofMap = (id: number, body: string, commit: string) =>
+      said(id, { path: "map.png", line: null, subject_type: "file", diff_hunk: "", body, original_commit_id: commit });
+    const words = "At 120, 340 of 900 × 600 px\n\nA ferry?";
+    const { adapter, asked } = adapterFor({
+      ...answers,
+      [`GET ${REPO}/pulls/12/comments`]: [
+        ofMap(2, words, "abc"),
+        ofMap(3, words, "one"),
+        ofMap(4, words, "two"),
+        ofMap(5, `Edited. ${words}`, "one"),
+      ],
+      "POST api.github.com/graphql": () => ({
+        data: {
+          repository: {
+            ...SETTINGS,
+            object: { oid: asked.at(-1)?.body.includes("one:map.png") === true ? "before" : "now" },
+          },
+        },
+      }),
+    });
+    const read = () => adapter.code.pull({ ...APP, number: 12 });
+    const about = (yield* read()).entries.filter(({ _tag }) => _tag === "Discussion");
+    const place = { side: "new", x: 120, y: 340, width: 900, height: 600 };
+    expect(about).toMatchObject([
+      { id: "2", isOnFile: true, place, isOutdated: false },
+      { id: "3", isOnFile: true, place, isOutdated: true },
+      { id: "4", isOnFile: true, place, isOutdated: false },
+      { id: "5", isOnFile: true, isOutdated: false, comments: [{ body: `Edited. ${words}` }] },
+    ]);
+    expect(about[3]).not.toHaveProperty("place");
+
+    const blobs = () => asked.filter(({ body }) => body.includes(":map.png")).length;
+    const before = blobs();
+    yield* read();
+    expect(blobs()).toBe(before);
   }),
 );
 

@@ -23,7 +23,7 @@ export interface Pinning {
 
 const LOOK = "flex size-5 items-center justify-center rounded-full text-2xs font-semibold tabular-nums";
 const lookOf = (isOutdated: boolean) =>
-  isOutdated ? "bg-muted text-muted-foreground" : "bg-primary text-primary-foreground";
+  isOutdated ? "bg-popover text-muted-foreground" : "bg-primary text-primary-foreground";
 
 /** The same number beside what was said. */
 export const PinNumber = ({ number, isOutdated }: Pick<Pin, "number" | "isOutdated">) => (
@@ -123,6 +123,7 @@ export function Pins({ pins, onOpen, onChoose, label, room, pictures, sideAt }: 
           key={key}
           type="button"
           aria-label={`Comment ${number}${place.side === "old" ? " on the old picture" : ""}${isOutdated ? ", outdated" : ""}`}
+          title={isOutdated ? "The picture has changed since" : undefined}
           className={cn(
             LOOK,
             lookOf(isOutdated),

@@ -1,6 +1,7 @@
 import { afterwards, draw } from "./draw.ts";
 import { views } from "./keptViews.ts";
 
+import type { PicturePlace } from "@loft/domain/LineComment";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { ViewsContext } from "@loft/plugin/host/clientContexts";
 import { ChangedPicture } from "@loft/plugin/kit/ChangedPicture";
@@ -94,7 +95,7 @@ it("loads both sides only as somebody comes near, in the room that each takes", 
   await until("both pictures", () => shown.place.querySelectorAll("img").length === 2);
   expect(shown.asked.toSorted()).toEqual(["/is bytes=0-65535", "/was bytes=0-65535"]);
   expect(shown.captions()).toEqual(["Before64 × 48 · 2.0 KB", "After2100 × 1449 · 2.9 MB"]);
-  const rooms = [...shown.place.querySelectorAll("img")].map((image) => image.closest("button")?.style.aspectRatio);
+  const rooms = [...shown.place.querySelectorAll("img")].map((image) => image.parentElement?.style.aspectRatio);
   expect(rooms).toEqual(["64 / 48", "2100 / 1449"]);
 });
 
@@ -168,7 +169,7 @@ it("shows a drawing of a stranger only as a picture, which runs nothing of it", 
   shown.come();
   await until("the picture", () => shown.place.querySelector("img") !== null);
   expect(shown.place.querySelector("img")?.getAttribute("src")).toBe("/logo");
-  expect(shown.place.querySelector("script, object, embed, iframe, svg")).toBeNull();
+  expect(shown.place.querySelector("script, object, embed, iframe, svg:not(.lucide)")).toBeNull();
   expect(shown.place.innerHTML).not.toContain("alert");
   shown.place.querySelector("img")?.dispatchEvent(new Event("load"));
   // Browsers make up how many pixels it has.
@@ -219,4 +220,96 @@ it("goes by the size that Git LFS tells where the host tells none", async () => 
   await until("the words", () => shown.place.querySelector("figure p") !== null);
   expect(shown.place.querySelector("figure p")?.textContent).toBe("It is too large to show here");
   expect(shown.place.querySelector("img")).toBeNull();
+});
+
+/** Where a mouse presses the picture, in shares of its room. */
+const pressAt = (place: HTMLElement, x: number, y: number, { of = 0 } = {}) => {
+  const surface = [...place.querySelectorAll<HTMLElement>('[aria-label^="Comment on a place"]')][of];
+  if (surface !== undefined) {
+    surface.getBoundingClientRect = () => new DOMRect(10, 20, 100, 200);
+  }
+  flushSync(() => {
+    surface?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, detail: 1, clientX: 10 + x * 100, clientY: 20 + y * 200 }),
+    );
+  });
+};
+
+it("tells where a picture was pressed in its own pixels, and of which of both it is", async () => {
+  const chosen: Array<PicturePlace> = [];
+  const pinning = { ...PINNING, onChoose: (place: PicturePlace) => chosen.push(place) };
+  const pictures = { before: "/low", now: "/wide" };
+  const { place, come } = drawn({ file: FILE, pictures }, ofTwoSizes, views(), pinning);
+  come();
+  await until("both", () => place.querySelectorAll('[aria-label^="Comment on a place"]').length === 2);
+  pressAt(place, 0.5, 0.1);
+  pressAt(place, 0.5, 0.1, { of: 1 });
+  flushSync(() => {
+    place.querySelector<HTMLElement>('[aria-label="Swipe"]')?.click();
+  });
+  // Both are in a room of 200 × 300, with the divider in its middle.
+  pressAt(place, 0.25, 0.9);
+  pressAt(place, 0.75, 0.25);
+  // There is nothing of the new one.
+  pressAt(place, 0.75, 0.9);
+
+  const [old, now] = [
+    { side: "old", width: 100, height: 300 },
+    { side: "new", width: 200, height: 150 },
+  ];
+  expect(chosen).toEqual([
+    { ...old, x: 50, y: 30 },
+    { ...now, x: 100, y: 15 },
+    { ...old, x: 50, y: 270 },
+    { ...now, x: 150, y: 75 },
+  ]);
+});
+
+it("has a pin on its side in every way, unless the other picture is over it", async () => {
+  const at = (key: string, number: number, side: "old" | "new", x: number) => ({
+    key,
+    number,
+    isOutdated: false,
+    place: { side, x, y: 60, width: 200, height: 150 },
+  });
+  const pinning = { ...PINNING, pins: [at("one", 1, "old", 40), at("two", 2, "new", 40), at("three", 3, "new", 160)] };
+  const pictures = { before: "/left", now: "/right" };
+  const { place, come } = drawn({ file: FILE, pictures }, () => begun(200, 150), views(), pinning);
+  const pins = (within: ParentNode) =>
+    [...within.querySelectorAll<HTMLElement>('[aria-label^="Comment "]:not([aria-label^="Comment on"])')].map(
+      (pin) => `${pin.textContent} ${pin.style.left}`,
+    );
+  come();
+  await until("both", () => place.querySelectorAll('[aria-label^="Comment on a place"]').length === 2);
+  const seen = [[...place.querySelectorAll("figure")].map(pins)];
+  for (const way of ["Swipe", "Overlay", "Difference"]) {
+    flushSync(() => {
+      place.querySelector<HTMLElement>(`[aria-label="${way}"]`)?.click();
+    });
+    seen.push([pins(place)]);
+  }
+  expect(seen).toEqual([
+    [["1 20%"], ["2 20%", "3 80%"]],
+    [["1 20%", "3 80%"]],
+    [["1 20%", "2 20%", "3 80%"]],
+    [["1 20%", "2 20%", "3 80%"]],
+  ]);
+});
+
+it("is commented on by keys alone, which move a cross", async () => {
+  const chosen: Array<PicturePlace> = [];
+  const pinning = { ...PINNING, onChoose: (place: PicturePlace) => chosen.push(place) };
+  const file = { ...FILE, kind: "Added" } as const;
+  const { place, come } = drawn({ file, pictures: { now: "/keys" } }, () => begun(200, 100), views(), pinning);
+  come();
+  await until("the picture", () => place.querySelector('[aria-label^="Comment on a place"]') !== null);
+  const surface = place.querySelector<HTMLElement>('[aria-label^="Comment on a place"]');
+  flushSync(() => {
+    surface?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true }));
+    surface?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+  });
+  flushSync(() => {
+    surface?.click();
+  });
+  expect(chosen).toEqual([{ side: "new", x: 120, y: 49, width: 200, height: 100 }]);
 });
