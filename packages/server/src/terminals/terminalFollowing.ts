@@ -34,6 +34,9 @@ const DOUBT = "\r\n[Loft may have lost some of what this printed]\r\n";
 /** How long the end of a command waits until what was made for its keys is gone. */
 const CLEARED_WITHIN = Duration.seconds(10);
 
+/** The exit code of what an environment has killed. */
+const KILLED = 137;
+
 /** Whether the time is over that a plugin gave its command. */
 export const isOverdue = ({ operation }: Pick<StoredTerminal, "operation">) =>
   Effect.map(
@@ -236,6 +239,8 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     yield* sessions.attach(id, { remote, on: environment });
     yield* Deferred.succeed(started, undefined);
     const { exitCode, output: came } = yield* remote.exited;
+    // The terminal of a command stays for a while after its own end, which it has told then.
+    const isKilled = isTooLate && (came !== "whole" || exitCode === KILLED);
     yield* recording.finish;
     const say = Effect.fnUntraced(function* (text: string) {
       yield* output.keep(id, { bytes: new TextEncoder().encode(text), offset: yield* endOf(id) });
@@ -256,7 +261,7 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     if (row.operation === null) {
       yield* givens.forget(id);
       yield* output.end(id, "exited", exitCode);
-    } else if (!(yield* output.endOperation(id, "exited", isTooLate ? null : exitCode))) {
+    } else if (!(yield* output.endOperation(id, "exited", isKilled ? null : exitCode))) {
       return;
     }
     yield* sessions.forget(id);
@@ -356,6 +361,12 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     yield* leave(id);
   });
 
+  /** The name of one that still runs: of what has ended by itself nobody says that it was killed. */
+  const findRunning = Effect.fnUntraced(function* (environment: Environment.Environment, id: Terminal.TerminalId) {
+    const keptId = yield* terminals.find(environment, id);
+    return keptId !== undefined && (yield* terminals.running(environment)).has(keptId) ? keptId : undefined;
+  });
+
   const kill = Effect.fnUntraced(function* (id: Terminal.TerminalId) {
     const row = yield* find(id);
     if (row === undefined) {
@@ -367,7 +378,7 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
       // A server that stopped as the command began has not stored its name. Nobody launches it once its time is over, so
       // it is looked for first. One that can't be looked for now is ended as it is followed.
       const keptId =
-        row.keptId ?? (isSame && (yield* isOverdue(row)) ? yield* terminals.find(environment, id) : undefined);
+        row.keptId ?? (isSame && (yield* isOverdue(row)) ? yield* findRunning(environment, id) : undefined);
       if (!isSame || keptId === undefined) {
         yield* output.endOperation(id, "lost", null, true);
         if (isSame) {

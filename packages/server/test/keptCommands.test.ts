@@ -171,36 +171,43 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })((it) =
     }),
   );
 
-  it.effect("does not claim to have killed a program whose acknowledgement and tag were lost", () =>
-    Effect.gen(function* () {
-      const cwd = yield* folderHere;
-      const { rows, stopAtStart } = yield* keptHere;
-      const job = yield* Effect.gen(function* () {
-        const options = { ...(yield* commandHere(cwd)), timeoutSeconds: 60 };
-        const { reached } = yield* stopAtStart("after");
-        yield* Effect.forkScoped((yield* Terminals).run(options));
-        yield* reached;
-        yield* linesIn(`${cwd}/count`, 1);
-        const remote = yield* EnvironmentTerminals;
-        const row = yield* Effect.fromNullishOr(
-          yield* (yield* TerminalStore).ofCall(options.thread.id, options.callId),
-        );
-        const id = yield* Effect.fromNullishOr(yield* remote.find(options.environment, row.id));
-        yield* remote.kill(options.environment, id);
-        return { ...options, id: row.id };
-      }).pipe(inTerminals);
-      const clock = yield* Clock.Clock;
-      rows.followers.set(job.id, { server: "gone", until: clock.currentTimeMillisUnsafe() + 125000 });
-      const later = clockWith(clock, { now: () => clock.currentTimeMillisUnsafe() + 120000 });
-      const failed = yield* Effect.flatMap(Terminals, (service) => Effect.flip(service.run(job))).pipe(
-        inTerminals,
-        Effect.provideService(Clock.Clock, later),
-      );
-      expect(failed.message).toContain("may");
-      expect(rows.terminals.get(job.id)?.state).toBe("lost");
-      rows.followers.delete(job.id);
-    }),
-  );
+  for (const isLost of [true, false]) {
+    it.effect(
+      `does not claim to have killed a program whose acknowledgement was lost, and ${isLost ? "its tag" : "which ended by itself"}`,
+      () =>
+        Effect.gen(function* () {
+          const cwd = yield* folderHere;
+          const { rows, stopAtStart } = yield* keptHere;
+          const job = yield* Effect.gen(function* () {
+            const here = { ...(yield* commandHere(cwd)), timeoutSeconds: 60 };
+            const options = isLost ? here : { ...here, command: "echo once >> count; exit 3" };
+            const { reached } = yield* stopAtStart("after");
+            yield* Effect.forkScoped((yield* Terminals).run(options));
+            yield* reached;
+            yield* linesIn(`${cwd}/count`, 1);
+            const remote = yield* EnvironmentTerminals;
+            const row = yield* Effect.fromNullishOr(
+              yield* (yield* TerminalStore).ofCall(options.thread.id, options.callId),
+            );
+            const id = yield* Effect.fromNullishOr(yield* remote.find(options.environment, row.id));
+            yield* isLost
+              ? remote.kill(options.environment, id)
+              : remote.running(options.environment).pipe(waitUntil("the end of the program", (all) => !all.has(id)));
+            return { ...options, id: row.id };
+          }).pipe(inTerminals);
+          const clock = yield* Clock.Clock;
+          rows.followers.set(job.id, { server: "gone", until: clock.currentTimeMillisUnsafe() + 125000 });
+          const later = clockWith(clock, { now: () => clock.currentTimeMillisUnsafe() + 120000 });
+          const failed = yield* Effect.flatMap(Terminals, (service) => Effect.flip(service.run(job))).pipe(
+            inTerminals,
+            Effect.provideService(Clock.Clock, later),
+          );
+          expect(failed.message).toContain("may have run");
+          expect(rows.terminals.get(job.id)?.state).toBe("lost");
+          rows.followers.delete(job.id);
+        }),
+    );
+  }
 
   for (const isNamed of [true, false]) {
     it.effect(`keeps the original deadline after a restart ${isNamed ? "after" : "before"} its name is stored`, () =>
@@ -242,7 +249,7 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })((it) =
     Effect.gen(function* () {
       const cwd = yield* folderHere;
       const { rows } = yield* keptHere;
-      const [running, finished] = yield* Effect.gen(function* () {
+      const [running, ending, finished] = yield* Effect.gen(function* () {
         const start = Effect.fnUntraced(function* (command: string) {
           const job = { ...(yield* commandHere(cwd)), command, timeoutSeconds: 60 };
           yield* Effect.forkScoped((yield* Terminals).run(job));
@@ -251,12 +258,20 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })((it) =
           ).pipe(waitForSome("the name of the command"));
           return { job, id: row.id, keptId: row.keptId };
         });
-        return [yield* start("exec sleep 300"), yield* start(`${untilMade("go")}; exit 3`)] as const;
+        const all = [
+          yield* start("exec sleep 300"),
+          yield* start(`echo $$ > ending; ${untilMade("end")}; exit 4`),
+          yield* start(`${untilMade("go")}; exit 3`),
+        ] as const;
+        yield* linesIn(`${cwd}/ending`, 1);
+        return all;
       }).pipe(inTerminals);
       const clock = yield* Clock.Clock;
       const later = clockWith(clock, { now: () => clock.currentTimeMillisUnsafe() + 120000 });
       // Nobody takes it up before it has ended by itself.
-      rows.followers.set(finished.id, { server: "gone", until: clock.currentTimeMillisUnsafe() + 300000 });
+      for (const { id } of [ending, finished]) {
+        rows.followers.set(id, { server: "gone", until: clock.currentTimeMillisUnsafe() + 300000 });
+      }
       yield* make(`${cwd}/go`);
       yield* Effect.gen(function* () {
         const { run } = yield* Terminals;
@@ -265,10 +280,15 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })((it) =
           .running(finished.job.environment)
           .pipe(waitUntil("the end of the program", (all) => finished.keptId !== null && !all.has(finished.keptId)));
         rows.followers.delete(finished.id);
-        yield* Effect.sync(() => [running, finished].map(({ id }) => rows.terminals.get(id)?.state)).pipe(
-          waitUntil("the end of both", (states) => states.every((state) => state === "exited")),
+        // Its terminal stays for a while after the program has ended.
+        yield* make(`${cwd}/end`);
+        yield* programEnd(`${cwd}/ending`);
+        rows.followers.delete(ending.id);
+        yield* Effect.sync(() => [running, ending, finished].map(({ id }) => rows.terminals.get(id)?.state)).pipe(
+          waitUntil("the end of all", (states) => states.every((state) => state === "exited")),
         );
         expect((yield* Effect.flip(run(running.job))).message).toBe("Killed after 60 seconds");
+        expect(yield* run(ending.job)).toMatchObject({ exitCode: 4 });
         expect(yield* run(finished.job)).toMatchObject({ exitCode: 3 });
       }).pipe(inTerminals, Effect.provideService(Clock.Clock, later));
     }),
