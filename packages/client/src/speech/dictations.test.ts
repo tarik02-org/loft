@@ -20,6 +20,7 @@ import { UploadFailed } from "#/connection/uploading.ts";
 import { changeMessage } from "#/message/messageDraft.ts";
 import type { Telling } from "#/message/telling.ts";
 import { makeDictations, Unheard } from "#/speech/dictations.ts";
+import type { Said, SpokenField } from "#/speech/dictations.ts";
 import { makeRecordings } from "#/speech/recordings.ts";
 import type { Spoken } from "#/speech/recordings.ts";
 import { draftStore } from "#/testing/draftStore.ts";
@@ -215,6 +216,34 @@ it.live("puts it into the draft where the field is gone by then", () =>
     one.dictations.end(one.id());
     yield* one.comesTo(undefined);
     expect(one.text()).toBe("rebase it");
+  }),
+);
+
+it.live("has what was said be a message, and keeps the recording until the server has it", () =>
+  Effect.gen(function* () {
+    const browser = yield* makeBrowser;
+    const one = openPage(browser);
+    const sent: Array<Said> = [];
+    const field: SpokenField = {
+      key: DRAFT,
+      place: one.place,
+      spoken: () => SPOKEN,
+      insert: () => undefined,
+      send: (said) => sent.push(said),
+    };
+    one.dictations.addField(field);
+    one.page.uploading = new UploadFailed({ message: "Couldn't upload speech.weba" });
+    yield* speak(one, browser.device);
+    one.dictations.send(one.id(), field);
+    yield* one.comesTo("Failed");
+    expect(sent).toEqual([]);
+    expect(recordingsOn(browser.device)).toBe(1);
+    one.page.uploading = Effect.void;
+    one.dictations.send(one.id(), field);
+    yield* one.comesTo(undefined);
+    expect(sent).toMatchObject([{ file: { id: "file-1", name: "speech.weba" } }]);
+    expect(one.page.wishes).toEqual([]);
+    expect(recordingsOn(browser.device)).toBe(0);
   }),
 );
 

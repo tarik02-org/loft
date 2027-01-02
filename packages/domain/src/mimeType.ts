@@ -11,9 +11,9 @@ const SOUNDS = new Map([
   ["ogg", "audio/ogg"],
   ["m4a", "audio/mp4"],
   ["flac", "audio/flac"],
+  ["weba", "audio/webm"],
 ]);
-/** What browsers record as WebM has the ending of a video. */
-const SOUND_TYPES = new Set([...SOUNDS.values(), "audio/webm"]);
+const SOUND_TYPES = new Set(SOUNDS.values());
 const VIDEO_TYPES = new Set(VIDEOS.values());
 
 /** The types a browser or the app itself shows; anything else is only downloaded. */

@@ -1,7 +1,7 @@
 import type { Attachment } from "@loft/domain/Attachment";
 import { linesOf } from "@loft/domain/documentOf";
 import type { ModelId } from "@loft/domain/Model";
-import { LONGEST_RECORDING, NotWritten, recordingEnding, recordingTypeIn } from "@loft/domain/speech";
+import { LONGEST_RECORDING, NotWritten, keptEnding, recordingTypeIn } from "@loft/domain/speech";
 import type { SpeechPlace } from "@loft/domain/SpeechRpcs";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -150,7 +150,7 @@ export function makeDictations({ voice, recordings, upload, write, newId }: Dict
     if (parts.length === 0) {
       return yield* new NotWritten({ reason: "Failed", detail: "The recording is no longer on this device" });
     }
-    const ending = recordingEnding(recordingTypeIn(mimeType) ?? "audio/webm");
+    const ending = keptEnding(recordingTypeIn(mimeType) ?? "audio/webm");
     return yield* upload((yield* voice).fileOf(parts, { name: `speech.${ending}`, type: mimeType, at }));
   });
   const brought = Effect.fnUntraced(function* (one: Held) {

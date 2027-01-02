@@ -1,3 +1,4 @@
+import type { ThreadId } from "@loft/domain/Thread";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -10,15 +11,21 @@ export const SpokenStoreTest = Layer.sync(SpokenStore, () => {
   const spoken = new Map<string, SpokenMessage>();
   const all = Effect.sync(() => [...spoken.values()]);
 
+  const has = (id: ThreadId, key: string) =>
+    Effect.map(all, (found) => found.some((one) => one.threadId === id && one.key === key));
+
   return SpokenStore.of({
     all,
     of: (id) => Effect.map(all, (found) => found.filter(({ threadId }) => threadId === id)),
     threads: Effect.map(all, (found) => [
       ...new Set(found.flatMap(({ threadId, state }) => (state._tag === "Failed" ? [] : [threadId]))),
     ]),
-    has: (id, key) => Effect.map(all, (found) => found.some((one) => one.threadId === id && one.key === key)),
+    has,
     add: Effect.fnUntraced(function* (threadId, message, key, ceiling) {
       const at = yield* Clock.currentTimeMillis;
+      if (key !== null && (yield* has(threadId, key))) {
+        return;
+      }
       const id = crypto.randomUUID();
       spoken.set(id, { id, threadId, key, message, ceiling, state: { _tag: "Writing" }, at });
     }),
