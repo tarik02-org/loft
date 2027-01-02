@@ -26,6 +26,7 @@ import { MarkStore } from "../history/MarkStore.ts";
 import type { WaitingMessage } from "../history/ThreadInbox.ts";
 import { pending, ThreadInbox } from "../history/ThreadInbox.ts";
 import { aroundMessage, canWake, isFromOutside, isNewWord } from "../history/throttled.ts";
+import { renderSayFirst } from "../history/render/automation.ts";
 import { boundaryOf, renderMessage } from "../history/render/message.ts";
 import { imageNumbers } from "../history/render/spokenOf.ts";
 import type { Machines } from "../machines/Machines.ts";
@@ -85,6 +86,9 @@ const picturesOf = (message: Thread.MessageItem): ReadonlyArray<Attachment> =>
     : message._tag === "Outcome"
       ? (message.images ?? [])
       : [];
+/** Whether a person wrote it in Loft, who sees there what the agent says. In a chat they hear only its replies. */
+const isPersonsHere = (message: Thread.MessageItem): boolean =>
+  message._tag === "User" && writerOf(message) === "person" && message.via === undefined;
 const hasFiles = (message: Thread.MessageItem) => "attachments" in message && (message.attachments ?? []).length > 0;
 
 /** What a session has to do to be prepared, and what else to be handed messages. */
@@ -309,6 +313,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
         // It came before the message.
         ...(missed === undefined ? [] : [missed.text]),
         ...own,
+        ...(isRunning && session.engine.can.steer && isPersonsHere(message) ? [renderSayFirst()] : []),
         ...(called === undefined ? [] : [called.text]),
         ...(changed === undefined ? [] : [changed]),
         ...(context?.text === undefined ? [] : [context.text]),

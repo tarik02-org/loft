@@ -14,6 +14,7 @@ import type { Delivery } from "../src/agent/delivery.ts";
 import { Attachments } from "../src/files/Attachments.ts";
 import { History } from "../src/history/History.ts";
 import { UNDECODABLE_IMAGE_NOTE } from "../src/history/render/attachments.ts";
+import { History } from "../src/history/History.ts";
 import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
 import { NOTHING_TOLD } from "./support/nothingTold.ts";
 import { Projects } from "../src/projects/Projects.ts";
@@ -22,6 +23,7 @@ import type { NewMessage } from "../src/threads/Threads.ts";
 import { attach, thread } from "./support/loft/acting.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import { makePng } from "./support/kits/png.ts";
+import { send, sessionOf } from "./support/kits/writtenThreads.ts";
 import { PIXEL } from "./support/plain.ts";
 
 type Session = Parameters<Delivery["deliver"]>[1];
@@ -151,6 +153,37 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
         expect(done.slice(0, 2)).toEqual(["submitted", "heard"]);
         expect(done.slice(2).toSorted()).toEqual(["told CONTEXT", "told MISSED", "told NEWS"]);
       }),
+  );
+
+  it.effect("has an agent at work answer the person who writes to it at once, and nobody else", () =>
+    Effect.gen(function* () {
+      const threads = yield* Threads;
+      const { deliver } = yield* makeDelivery();
+      const isAskedToSay = Effect.fnUntraced(function* (
+        message: NewMessage,
+        { isAtWork = true, steer = true }: { readonly isAtWork?: boolean; readonly steer?: boolean } = {},
+      ) {
+        const { id } = yield* thread();
+        const { session, texts } = played({ steer });
+        if (isAtWork) {
+          const taken = { _tag: "Taken", messageId: yield* send(id, "go"), nativeId: "m1" } as const;
+          yield* (yield* History).record(yield* sessionOf(id), [taken]);
+        }
+        yield* threads.enqueue(id, message);
+        yield* deliver(id, session, goesOn);
+        expect(texts).toHaveLength(1);
+        return texts[0]?.includes("`say`") === true;
+      });
+      const byPerson = user("which database?");
+      expect(yield* isAskedToSay(byPerson)).toBe(true);
+      expect(yield* isAskedToSay(byPerson, { isAtWork: false })).toBe(false);
+      expect(yield* isAskedToSay(byPerson, { steer: false })).toBe(false);
+      // There they hear only its replies.
+      expect(yield* isAskedToSay({ source: "user", text: "which database?", via: { name: "Slack" } })).toBe(false);
+      expect(yield* isAskedToSay({ source: "automation", text: "It is due", attachmentIds: [], ceiling: null })).toBe(
+        false,
+      );
+    }),
   );
 
   it.effect("waits for the end of a turn before each message, with an engine that takes none meanwhile", () =>
