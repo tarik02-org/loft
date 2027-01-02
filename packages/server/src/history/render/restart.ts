@@ -15,6 +15,8 @@ const BECAUSE = {
     "Nobody wrote this message. Your work was interrupted, and the agent that gave you the task asks you to go on.",
   failed: "Nobody wrote this message. An error cut off what you were doing, and the person asks you to go on.",
   transient: "Nobody wrote this message. The provider stopped answering. Loft is trying again.",
+  wentRound:
+    "Nobody wrote this message. Loft ended your last answer, as you went round in your thoughts without a word or a call. If there is something left to do, do the next step now. If you only wait for something, end your turn with a short sentence that says so: you are woken when it comes.",
   stopped: "Nobody wrote this message. The person stopped you before you were done, and now asks you to go on.",
   insteadOf:
     "Nobody wrote this message. The provider of your model could not answer any more, which cut off what you were doing. Another one goes on with it now.",
@@ -22,9 +24,10 @@ const BECAUSE = {
 } as const;
 
 /** What an agent is told that could not go on by itself. */
-export const renderRestart = ({ calls, said, after, insteadOf, by }: Thread.RestartItem): string =>
-  tagged("restart", [
-    by === undefined ? BECAUSE[insteadOf === undefined ? (after ?? "restarted") : "insteadOf"] : BECAUSE.parent,
+export const renderRestart = ({ calls, said, after, wentRound, insteadOf, by }: Thread.RestartItem): string => {
+  const because = insteadOf !== undefined ? "insteadOf" : wentRound === true ? "wentRound" : (after ?? "restarted");
+  return tagged("restart", [
+    by === undefined ? BECAUSE[because] : BECAUSE.parent,
     ...(said.length === 0
       ? []
       : ["You were sent this then, and may not know it any more:", ...said.map((text) => escaped(encodeSaid(text)))]),
@@ -36,5 +39,6 @@ export const renderRestart = ({ calls, said, after, insteadOf, by }: Thread.Rest
             escaped(encodeCall({ tool: name, answered: text, failed: isError })),
           ),
         ]),
-    "Go on with what you were doing.",
+    ...(because === "wentRound" ? [] : ["Go on with what you were doing."]),
   ]);
+};

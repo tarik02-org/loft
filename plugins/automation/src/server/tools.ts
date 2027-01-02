@@ -235,7 +235,7 @@ export const tools = Tools.addMade(
                 by: { threadId, callId },
               })
               .pipe(Effect.catchTag(["NotFound", "Rejected"], Tool.toFailure));
-            return `Scheduled as ${made.id}, ${describeTrigger(made.trigger, made.looksAt)}${made.nextAt === null ? "" : `; first at ${Iso.of(made.nextAt)}`}.`;
+            return `Scheduled as ${made.id}, ${describeTrigger(made.trigger, made.looksAt)}${made.nextAt === null ? "" : `; first at ${Iso.of(made.nextAt)}`}.${isNew ? "" : " Once nothing else is left to do, end your turn: you are woken by it."}`;
           }),
         }),
         PluginTool.make({

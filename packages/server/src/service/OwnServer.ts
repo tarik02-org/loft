@@ -1,4 +1,5 @@
 import type { LocalServerState, LocalServerStep } from "@loft/domain/LocalServer";
+import { moveFolder } from "@loft/utils/moveFolder";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -192,13 +193,36 @@ const makeOwnServer = Effect.fn("makeOwnServer")(function* (place: Place) {
     return yield* stateNow;
   }).pipe(Effect.withSpan("OwnServer.start"));
 
+  const deleteData = Effect.gen(function* () {
+    yield* tree(place.deleting);
+    if (yield* fs.exists(place.data)) {
+      // A program that is just ending may still have a file of it open.
+      yield* Effect.provideContext(moveFolder(place.data, place.deleting), services);
+    }
+    yield* remove(place.log);
+    yield* remove(`${place.log}.before`);
+    yield* ifEmpty(place.logs);
+    yield* tree(place.deleting);
+  }).pipe(
+    Effect.catchTag("PlatformError", ({ message }) =>
+      Effect.gen(function* () {
+        const left = yield* Effect.filter([place.data, place.deleting, place.logs], (folder) =>
+          Effect.orElseSucceed(fs.exists(folder), () => true),
+        );
+        return yield* new ServiceProblem({
+          words: `Loft is removed, but some of its data couldn't be deleted. Close what uses it and try again. It's in ${left.join(" and ")}\n${message}`,
+        });
+      }),
+    ),
+  );
+
   const removeInServer = Effect.fn("OwnServer.remove")(function* (withData: boolean) {
     const hasService = (yield* config) !== undefined;
     if (!hasService && (yield* retained) === undefined) {
       return yield* notInstalled;
     }
 
-    for (const file of [place.root, place.config, place.retained, place.bin, place.data, place.logs]) {
+    for (const file of [place.root, place.config, place.retained, place.bin, place.data, place.deleting, place.logs]) {
       const info = yield* fs.lstat(file).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.undefined));
       if (info?.type === "SymbolicLink") {
         return yield* new ServiceProblem({ words: `Can't remove Loft through the link ${file}` });
@@ -226,10 +250,7 @@ const makeOwnServer = Effect.fn("makeOwnServer")(function* (place: Place) {
     }
 
     if (withData) {
-      yield* tree(place.data);
-      yield* remove(place.log);
-      yield* remove(`${place.log}.before`);
-      yield* ifEmpty(place.logs);
+      yield* deleteData;
       yield* remove(place.retained);
       yield* ifEmpty(place.root);
     }
