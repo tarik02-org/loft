@@ -140,17 +140,28 @@ function Event({ threadId, wait: { subscriptionId }, children }: Of<Tagged<"Even
   );
 }
 
-function Limit({ threadId, children }: Of<Tagged<"Limit">>) {
+function Limit({ threadId, wait: { model }, children }: Of<Tagged<"Limit">>) {
   const resume = useResumeAtReset(threadId);
+  const stop = useStop(threadId);
   return children({
     icon: CalendarClockIcon,
     entries: [
-      {
-        label: "Cancel resuming",
-        onSelect: () => {
-          resume.mutate(false, { failed: "Couldn't cancel resuming" });
-        },
-      },
+      // With a model its turn goes on already, and there is no plan to cancel.
+      model === undefined
+        ? {
+            label: "Cancel resuming",
+            onSelect: () => {
+              resume.mutate(false, { failed: "Couldn't cancel resuming" });
+            },
+          }
+        : {
+            label: "Stop waiting",
+            icon: SquareIcon,
+            disabled: stop.isPending,
+            onSelect: () => {
+              stop.mutate(undefined, { failed: NOT_STOPPED });
+            },
+          },
     ],
   });
 }

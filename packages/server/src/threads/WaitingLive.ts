@@ -6,7 +6,7 @@ import { ASK_TOOL } from "@loft/domain/OwnTool";
 import type { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
 import { NewSubscription, SubscriptionId } from "@loft/domain/Subscription";
-import { ThreadId } from "@loft/domain/Thread";
+import { modelWaitOf, PendingFailover, ThreadId } from "@loft/domain/Thread";
 import { waitsAmong } from "@loft/domain/WaitsFor";
 import type { KnownWaits, WaitsFor } from "@loft/domain/WaitsFor";
 import type { WaitingFor } from "@loft/plugin/server/Waits";
@@ -28,6 +28,7 @@ const Row = Schema.Struct({
   isWorking: Schema.Boolean,
   updatedAt: Schema.Finite,
   resumesAt: Schema.NullOr(Schema.Finite),
+  pendingFailover: Schema.NullOr(PendingFailover),
   wakesAt: Schema.NullOr(Schema.Finite),
   queuedAt: Schema.NullOr(Schema.Finite),
   calls: Schema.Array(
@@ -59,8 +60,43 @@ const asProjects = rows(Schema.Struct({ id: ProjectId, name: Schema.String }));
 
 type Named = Parameters<typeof subscribedTo>[1];
 
+const limitsOf = ({
+  updatedAt,
+  resumesAt,
+  pendingFailover,
+}: Pick<Row, "updatedAt" | "resumesAt" | "pendingFailover">): ReadonlyArray<WaitsFor> => {
+  if (resumesAt !== null) {
+    return [{ _tag: "Limit", name: "Reset of the usage limit", since: updatedAt, at: resumesAt }];
+  }
+  const wait = pendingFailover === null ? undefined : modelWaitOf({ pendingFailover });
+  return wait === undefined
+    ? []
+    : [
+        {
+          _tag: "Limit",
+          name: `${wait.model} to answer again`,
+          model: wait.model,
+          since: updatedAt,
+          ...(wait.until === null ? {} : { at: wait.until }),
+        },
+      ];
+};
+
 const knownOf = (
-  { id, isWorking, updatedAt, resumesAt, wakesAt, queuedAt, calls, owed, events, sandbox, messages }: Row,
+  {
+    id,
+    isWorking,
+    updatedAt,
+    resumesAt,
+    pendingFailover,
+    wakesAt,
+    queuedAt,
+    calls,
+    owed,
+    events,
+    sandbox,
+    messages,
+  }: Row,
   named: Named,
 ): KnownWaits => ({
   id,
@@ -68,9 +104,7 @@ const knownOf = (
   owed: owed.map(({ isSubagent, ...one }) => ({ _tag: isSubagent ? "Subagent" : "Thread", ...one })),
   own: [
     ...calls.map(({ input, ...call }): WaitsFor => ({ _tag: "Call", ...call, name: callName(call.tool, input) })),
-    ...(resumesAt === null
-      ? []
-      : [{ _tag: "Limit", name: "Reset of the usage limit", since: updatedAt, at: resumesAt } as const]),
+    ...limitsOf({ updatedAt, resumesAt, pendingFailover }),
     ...(queuedAt === null ? [] : [{ _tag: "Turn", name: "its turn", since: queuedAt } as const]),
     ...(sandbox === null
       ? []
@@ -116,8 +150,8 @@ export const makeWaitingQueries = Effect.fn("makeWaitingQueries")(function* () {
   // who gave it, by the key that has the message in it. Others are asked by `asked_by`, until they have answered.
   const known = (which: Statement.Fragment) => sql`
     SELECT o.id::text, o.state = 'running' OR ${asksPerson(sql`true`)} AS "isWorking", ${millisOf(sql, "o.updated_at")} AS "updatedAt",
-      ${millisOf(sql, "o.resume_at")} AS "resumesAt", ${millisOf(sql, "o.wakes_at")} AS "wakesAt",
-      ${millisOf(sql, "o.queued_at")} AS "queuedAt",
+      ${millisOf(sql, "o.resume_at")} AS "resumesAt", o.pending_failover AS "pendingFailover",
+      ${millisOf(sql, "o.wakes_at")} AS "wakesAt", ${millisOf(sql, "o.queued_at")} AS "queuedAt",
       (
         SELECT coalesce(json_agg(json_build_object(
           'since', ${millisOf(sql, "c.left_at")}, 'callId', c.call_id, 'tool', c.tool, 'input', c.input

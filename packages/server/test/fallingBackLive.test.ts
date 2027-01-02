@@ -49,7 +49,7 @@ const twoProviders = Effect.fnUntraced(function* (own: OwnModel = {}) {
   const [first, second] = [yield* provide({ [OPUS]: own }), yield* provide({ [OPUS]: own })];
   const { id: parent, projectId } = yield* thread();
   const engines = { Claude: { engine: PI, providers: [first.name, second.name] as const } };
-  yield* configure(projectId, { settings: { engines } });
+  yield* configure(projectId, { settings: { engines, failover: { waitMinutes: 0 } } });
   return { first, second, projectId, parent };
 });
 

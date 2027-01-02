@@ -2,6 +2,7 @@ import { outermost } from "@loft/domain/CallId";
 import type { CallId } from "@loft/domain/CallId";
 import { isByApprover, isLeave, isYesOrNo } from "@loft/domain/Request";
 import { ASK_TOOL, FINISH_TOOL } from "@loft/domain/OwnTool";
+import { isAtWork } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 
 import type { Entry } from "#/timeline/entry.ts";
@@ -38,9 +39,9 @@ export function makeCallEntries(
         startedAt: at,
         threadId: child.id,
         state: working
-          ? child.state === "running"
+          ? isAtWork(child)
             ? "running"
-            : isWaiting
+            : isWaiting || child.state === "running"
               ? "waiting"
               : "stopped"
           : report.content.state,

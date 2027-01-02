@@ -8,6 +8,7 @@ import { countingOf, prepareSettlement } from "@loft/domain/settling";
 import type { GoingThread, SettledBy, Settling } from "@loft/domain/settling";
 import type * as Request from "@loft/domain/Request";
 import type { Subscription } from "@loft/domain/Subscription";
+import { isAtWork } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 import type * as Project from "@loft/domain/Project";
 import { kindOfWait, waitsWhile } from "@loft/domain/WaitsFor";
@@ -85,7 +86,7 @@ function indexAmong<R extends Known["requests"][number]>(
       }
       const waits = waitsWhile(waking.get(id) ?? [], { isPutAway: closedAt !== null });
       const kinds = Object.groupBy(waits, kindOfWait);
-      if (state !== "running" && kinds.work) {
+      if (!isAtWork(thread) && kinds.work) {
         awaited[id] = kinds.work;
       }
       if (closedAt === null && cannot.has(id)) {
@@ -102,7 +103,7 @@ function indexAmong<R extends Known["requests"][number]>(
       for (const child of children.get(id) ?? []) {
         const family = visit(child);
         needs ??= family.needs;
-        running += family.running + Number(child.state === "running");
+        running += family.running + Number(isAtWork(child));
         below += family.below + 1;
       }
       const goesOn = state === "running" || thread.unread || waits.length > 0 || listening[id] !== undefined;
@@ -308,7 +309,7 @@ const markOf = (entry: Entry, now: number): Mark | undefined => {
     all.some(({ parent, id, state }) => !parent && state === "failed" && entry.facts[id]?.running)
       ? "failedRunning"
       : undefined,
-    all.some(({ state }) => state === "running") ? "running" : undefined,
+    all.some(isAtWork) ? "running" : undefined,
     all.some(({ parent, id }) => !parent && entry.awaited[id]) ? "awaits" : undefined,
     all.some(({ id }) => entry.facts[id]?.asks) ? "asks" : undefined,
     entry.threads.some(({ state }) => state === "failed") ? "hasFailed" : undefined,
@@ -318,14 +319,14 @@ const markOf = (entry: Entry, now: number): Mark | undefined => {
 /** The same of a single thread. One that is open is being looked at. */
 export function markOfThread(
   { facts, awaited }: Standing,
-  thread: Pick<Thread.Thread, "id" | "state" | "unread" | "parent">,
+  thread: Pick<Thread.Thread, "id" | "state" | "unread" | "parent" | "pendingFailover">,
   isOpen = false,
 ): Mark | undefined {
   const { id, state, parent } = thread;
   if (facts[id]?.needs === id) {
     return "needsYou";
   }
-  if (state === "running") {
+  if (isAtWork(thread)) {
     return "running";
   }
   // The server does not say of a subagent whether somebody has looked at it, so one that failed always counts.
