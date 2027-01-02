@@ -49,7 +49,7 @@ const encodeInstead = Schema.encodeEffect(Schema.fromJsonString(KeptInstead));
 const asOlder = rows(OlderInProject);
 const asIds = rows(Schema.Struct({ id: ThreadId }));
 const asStanding = rows(Schema.Struct({ id: ThreadId, is: Schema.Literals(["working", "resting", "stopped"]) }));
-const asWoken = rows(Schema.Struct({ projectId: Schema.NullOr(ProjectId) }));
+const asHeld = rows(Schema.Struct({ isAtRest: Schema.Boolean, woken: Schema.NullOr(ProjectId) }));
 const asProjects = rows(Schema.Struct({ id: ProjectId }));
 const asTitles = rows(Schema.Struct({ title: Schema.String }));
 const asLast = rows(Schema.Struct({ last: Schema.Int }));
@@ -623,12 +623,12 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     yield* sql`UPDATE threads SET state = 'idle', woken = false WHERE id = ${uuid(id)}`;
   });
 
-  const holdWoken = Effect.fn("ThreadStore.holdWoken")(function* (id: ThreadId) {
+  const hold = Effect.fn("ThreadStore.hold")(function* (id: ThreadId) {
     const [held] = yield* sql`
-      SELECT CASE WHEN woken THEN project_id::text END AS "projectId" FROM threads
+      SELECT state = 'idle' AS "isAtRest", CASE WHEN woken THEN project_id::text END AS woken FROM threads
       WHERE id = ${uuid(id)} FOR NO KEY UPDATE
-    `.pipe(asWoken);
-    return held?.projectId ?? undefined;
+    `.pipe(asHeld);
+    return { isAtRest: held?.isAtRest === true, woken: held?.woken ?? undefined };
   });
 
   const stir = Effect.fn("ThreadStore.stir")(function* (id: ThreadId, by: Stirring) {
@@ -755,7 +755,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     setState,
     showState,
     endQuietly,
-    holdWoken,
+    hold,
     stir,
     addSideUse,
     setResume,
