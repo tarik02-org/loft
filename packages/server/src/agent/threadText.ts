@@ -1,6 +1,6 @@
 import * as JsonText from "@loft/utils/JsonText";
 import type { Capture } from "@loft/domain/Capture";
-import { linesLabel } from "@loft/domain/LineComment";
+import { linesLabel, placeLabel } from "@loft/domain/LineComment";
 import { renderMention, replaceAllMentions, replaceMentions } from "@loft/domain/Mention";
 import { ABOUT_SET_OFF, inLine, setOff } from "@loft/domain/setOff";
 import { isAnswered, writerOf } from "@loft/domain/Speaker";
@@ -88,7 +88,7 @@ export const linesOf = (
         ),
         ...(content.lineComments ?? []).map(
           (one) =>
-            `[of ${one._tag === "File" ? `the whole file ${inLine(one.path)}` : `${inLine(one.path)}, ${linesLabel(one)}`}]\n${setOff(withoutTitles(one.comment, content))}`,
+            `[of ${one._tag === "File" ? `the whole file ${inLine(one.path)}` : one._tag === "Place" ? `the picture ${inLine(one.path)}, at ${placeLabel(one.place)}` : `${inLine(one.path)}, ${linesLabel(one)}`}]\n${setOff(withoutTitles(one.comment, content))}`,
         ),
         ...(content.folders ?? []).map(
           ({ path, environment }) => `[about the folder ${inLine(path)} at ${inLine(environment)}]`,

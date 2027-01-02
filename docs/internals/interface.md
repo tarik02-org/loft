@@ -104,7 +104,9 @@ What grows with what a person has, such as repositories, projects, people, label
 - **`PickerField`** is for a list that is more than its choices: folders to go into, or names that are asked for as one types.
 - **`OneOf`**, **`Chips`** and `Segments` show all there is, so they are only for what never grows.
 - **`ListSearch`** of `@loft/plugin/kit` is above a page that is a long list, as Pull requests, Issues, Sandboxes, Projects and Contacts are: words, one filter for all else, and `/` to get there. What one can filter by is a list of `Facet`s.
-- **`useSeveral`** of `@loft/plugin/client/several` (and **`ListSelection`** of `@loft/plugin/kit`) is for choosing several rows of such a list, by their IDs. It lets go of what the list no longer shows.
+- **`ListRow`**, **`GroupHead`** and **`LoadMore`** of `@loft/ui` are what such a page draws, so that they all look alike. `Things compact` and `SettingsRow` in a compact section draw a `ListRow` by themselves. A page leaves the places of a row empty that it has nothing for, and gives none a look of its own.
+- **`AppPage`** comes back to the row it was scrolled to, by its `name`, until the app is closed; a `row=` in the address wins over that. `useMostShown` keeps as long what **Load more** has brought.
+- **`useSeveral`** of `@loft/plugin/client/several` (and **`ListSelection`** of `@loft/plugin/kit`) is for choosing several rows of such a list, by their IDs. It lets go of what the list no longer shows. `useChoosing` of `@loft/plugin/kit/choosing` has the keys for it, and pulling over the checkboxes.
 
 ## Themes
 

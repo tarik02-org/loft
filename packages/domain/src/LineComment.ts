@@ -72,15 +72,33 @@ export const CommentedFile = Schema.Struct({
 });
 export type CommentedFile = typeof CommentedFile.Type;
 
+/** Of a file that is there before and after the changes, which one is meant. */
+const Side = CodeLine.fields.side;
+/** In pixels from the top left corner of a picture that is this large. */
+const Pixels = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+export const PicturePlace = Schema.Struct({ side: Side, x: Pixels, y: Pixels, width: Pixels, height: Pixels }).check(
+  Schema.makeFilter(({ x, y, width, height }) => (x <= width && y <= height) || "It is outside of the picture"),
+);
+export type PicturePlace = typeof PicturePlace.Type;
+
+/** A comment on a place in a picture. An older Loft reads it as one on the file. */
+export const CommentedPlace = Schema.Struct({
+  ...CommentedFile.fields,
+  _tag: Schema.tagDefaultOmit("Place"),
+  place: PicturePlace,
+});
+export type CommentedPlace = typeof CommentedPlace.Type;
+
 /** What a comment is on, with more that is known of it. */
 export const commentedWith = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
   Schema.Union([
+    Schema.Struct({ ...CommentedPlace.fields, ...fields }),
     Schema.Struct({ ...CommentedFile.fields, ...fields }),
     Schema.Struct({ ...CommentedLines.fields, ...fields }),
   ]);
-export type Commented = CommentedFile | CommentedLines;
+export type Commented = CommentedPlace | CommentedFile | CommentedLines;
 
-/** What a person says of lines in changes, or of a file, sent with a message. Lines with a secret in them are left out. */
+/** What a person says of lines in changes, of a file, or of a place in a picture, sent with a message. Lines with a secret in them are left out. */
 export const LineComment = commentedWith({
   comment: Schema.String,
   /** The name of the environment, and the folder of the repository in it, as they were when it was sent. */
@@ -92,7 +110,7 @@ export type LineComment = typeof LineComment.Type;
 /** One as it is sent. */
 export const NewLineComment = commentedWith({ comment: Schema.String }).check(
   Schema.makeFilter((sent) => {
-    const { lines, above, below } = sent._tag === "File" ? { lines: [], above: [], below: [] } : sent;
+    const { lines, above, below } = sent._tag === "Lines" ? sent : { lines: [], above: [], below: [] };
     const all = [...above, ...lines, ...below];
     return (
       (sent.comment.length <= MAX_LINE_COMMENT &&
@@ -121,7 +139,18 @@ export function linesLabel({ first: from, last: to }: Pick<CommentedLines, "firs
       : `${from.number}–${said(to)}`;
 }
 
-/** `src/a.ts, 12–18`, and only the path of a file as a whole. */
+/** `120, 340`, and `120, 340 (old)` for a place in the picture as it was. */
+export const placeLabel = ({ side, x, y }: PicturePlace): string => `${x}, ${y}${side === "old" ? " (old)" : ""}`;
+
+/** `src/a.ts, 12–18`, `map.png at 120, 340`, and only the path of a file as a whole. */
 export const commentedLabel = (
-  commented: Pick<CommentedFile, "_tag" | "path"> | Pick<CommentedLines, "_tag" | "path" | "first" | "last">,
-): string => (commented._tag === "File" ? commented.path : `${commented.path}, ${linesLabel(commented)}`);
+  commented:
+    | Pick<CommentedFile, "_tag" | "path">
+    | Pick<CommentedPlace, "_tag" | "path" | "place">
+    | Pick<CommentedLines, "_tag" | "path" | "first" | "last">,
+): string =>
+  commented._tag === "File"
+    ? commented.path
+    : commented._tag === "Place"
+      ? `${commented.path} at ${placeLabel(commented.place)}`
+      : `${commented.path}, ${linesLabel(commented)}`;

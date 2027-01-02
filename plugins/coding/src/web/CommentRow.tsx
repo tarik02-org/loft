@@ -16,13 +16,16 @@ interface CommentRowProps {
   /** What it was said about. */
   readonly of: ItemRef;
   readonly comment: Comment;
+  /** What it says, without what is seen beside it. */
+  readonly text?: string;
   /** Beside who wrote it: what they thought of all, and what can be done with it. */
   readonly children?: ReactNode;
 }
 
 /** What somebody wrote. The time leads to it on its host. */
-export function CommentRow({ of, comment, children }: CommentRowProps) {
-  const { id, author, at, url, body } = comment;
+export function CommentRow({ of, comment, text, children }: CommentRowProps) {
+  const { id, author, at, url } = comment;
+  const said = text ?? comment.body;
   const open = useViewSet("comments/long");
   const { isOfHost } = usePictures();
   const rewriting = useRewriting(of, comment);
@@ -44,7 +47,7 @@ export function CommentRow({ of, comment, children }: CommentRowProps) {
       {rewriting.text !== undefined ? (
         <RewriteForm of={of} comment={comment} rewriting={rewriting} />
       ) : (
-        !isEmpty(body, isOfHost) && (
+        !isEmpty(said, isOfHost) && (
           <div className="pt-1">
             <Collapsible
               folded="15rem"
@@ -53,7 +56,7 @@ export function CommentRow({ of, comment, children }: CommentRowProps) {
                 open.toggle(id);
               }}
             >
-              <Prose of={id} text={body} />
+              <Prose of={id} text={said} />
             </Collapsible>
           </div>
         )

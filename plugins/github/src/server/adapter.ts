@@ -51,9 +51,10 @@ import { makeQuota } from "./quota.ts";
 import { placesOfPicture } from "./pictures.ts";
 import { repos } from "./repos.ts";
 import { rerun } from "./rerun.ts";
-import { placeIn, review } from "./review.ts";
+import { review, saidOn } from "./review.ts";
 import { markSeen, readSeen } from "./seen.ts";
 import { stackOnto } from "./stacks.ts";
+import { makeReplaced } from "./replaced.ts";
 import { makeThreads } from "./threads.ts";
 import { makeUploads } from "./uploads.ts";
 import { makeWays, readTerms } from "./ways.ts";
@@ -103,6 +104,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
   const plain = yield* HttpClient.HttpClient;
   const quota = makeQuota();
   const threads = makeThreads(quota);
+  const replaced = makeReplaced(quota);
   const ways = yield* makeWays(quota);
   const http = plain.pipe(conditional(), HttpClient.tap(quota.note), tellingMerges);
   /** It reads no more of an answer than is wanted, which `conditional` would. */
@@ -257,7 +259,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
         );
       },
       numbered: (at) => ifThere(asking(at)(findNumber(at))),
-      pull: (at, { isLook } = { isLook: false }) => asking(at)(readPull(at, isLook, threads.read, ways)),
+      pull: (at, { isLook } = { isLook: false }) => asking(at)(readPull(at, isLook, threads.read, ways, replaced)),
       mine: (host) =>
         searching(quota, host).pipe(
           Effect.andThen(unlessSpent(quota, host, "graphql")),
@@ -340,9 +342,8 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
         Pulls.createReviewComment({
           ...placeOf(at),
           pull_number: at.number,
-          body,
           commit_id: code.commit,
-          ...placeIn(code),
+          ...saidOn(code, body),
         }).pipe(
           Effect.map((comment) => commentOf("code", comment)),
           asking(at),

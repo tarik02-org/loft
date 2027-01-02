@@ -26,6 +26,7 @@ function Templates() {
   const drafts = useFormDrafts("template", ({ name = "", image }) => ({ title: name, detail: image }));
   return (
     <Things
+      compact
       id={null}
       title="Templates"
       description="What Loft makes sandboxes from."
@@ -50,6 +51,7 @@ function Templates() {
       things={templates.filter((one) => isShownIn(zone, one.zones))}
       keyOf={({ id }) => id}
       nameOf={({ name }) => name}
+      iconOf={() => LayoutTemplateIcon}
       detail={(template) =>
         [
           describeSpec(template),

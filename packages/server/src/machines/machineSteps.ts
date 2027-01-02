@@ -162,13 +162,14 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     }
     const going = yield* roomFor(record);
     const room = yield* roomOf(provider);
-    const bytes =
-      going !== undefined
-        ? going.bytes
-        : room !== undefined && (room.free < room.marks.below || room.toWake < room.marks.below)
-          ? (yield* seenAs(provider, record.id))?.takes
-          : undefined;
-    if (room !== undefined && bytes !== undefined && !fits(bytes, room.toWake)) {
+    if (
+      room === undefined ||
+      (going === undefined && room.free >= room.marks.below && room.toWake >= room.marks.below)
+    ) {
+      return;
+    }
+    const { takes, toWake: needs = takes } = (yield* seenAs(provider, record.id)) ?? {};
+    if (needs !== undefined && !fits(needs, room.toWake)) {
       return yield* refused("There is too little room left to wake it, which it takes to archive it");
     }
   });

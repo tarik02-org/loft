@@ -121,7 +121,7 @@ export function ReviewPanel({ pull, onDone }: ReviewPanelProps) {
                   <p className="line-clamp-2 wrap-anywhere">{one.comment}</p>
                   {isGone(one) && (
                     <p className="text-warning-foreground">
-                      {one._tag === "File" ? "This file no longer has changes." : "These lines have changed."} It goes
+                      {one._tag !== "Lines" ? "This file no longer has changes." : "These lines have changed."} It goes
                       into the text.
                     </p>
                   )}

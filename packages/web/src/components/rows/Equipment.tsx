@@ -62,7 +62,7 @@ export function Places({ names, sandboxes, compact }: PlacesProps) {
   return (
     <>
       {names.length > 0 && (
-        <span className="flex min-w-0 shrink-[10000] items-center gap-1 overflow-hidden">
+        <span className="flex min-w-3.5 shrink-[10000] items-center gap-1 overflow-hidden">
           <ServerIcon aria-hidden className="size-3.5 shrink-0" />
           <span className="truncate">{compact ? names[0] : names.join(", ")}</span>
           {compact && names.length > 1 && (
