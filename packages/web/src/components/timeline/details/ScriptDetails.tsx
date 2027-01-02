@@ -13,7 +13,7 @@ import { CollapsibleCommand } from "#/components/timeline/details/CollapsibleCom
 import { Output } from "@loft/ui/Output";
 import { OpenedScriptCall } from "#/components/timeline/details/ServerCallDetails.tsx";
 import { isInWorkspace, serverCall, textIn, textInJson } from "@loft/client/timeline/toolCalls";
-import { scriptCallLabel } from "@loft/client/timeline/toolLabels";
+import { scriptRowLabel } from "@loft/client/timeline/toolLabels";
 import { lookOf } from "@loft/client/timeline/toolLooks";
 
 const CALL_ICONS = { running: undefined, done: CheckIcon, failed: XIcon, stopped: SquareIcon } as const;
@@ -59,7 +59,7 @@ export function ScriptDetails({ content }: { readonly content: Call }) {
                     />
                   )}
                 </span>
-                <span className="min-w-0 flex-1 truncate font-mono text-foreground/85">{scriptCallLabel(call)}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-foreground/85">{scriptRowLabel(call)}</span>
                 {call.error !== null && (
                   <Tip says={call.error}>
                     <span className="max-w-1/2 truncate text-destructive">{call.error.trim().split("\n").at(-1)}</span>

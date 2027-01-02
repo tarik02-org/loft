@@ -84,7 +84,7 @@ it("opens just the active command, which can still be shut and opened by hand", 
   await app.open("table");
   const latest = await app.button("git status");
   expect(latest.getAttribute("aria-expanded")).toBe("true");
-  expect((await app.button("cat tides.txt")).getAttribute("aria-expanded")).toBe("false");
+  expect((await app.button("Read tides.txt")).getAttribute("aria-expanded")).toBe("false");
   await app.press("git status");
   await app.until("the command closes", () => latest.getAttribute("aria-expanded") === "false");
   await app.press("git status");
@@ -112,9 +112,9 @@ it("omits Worked-for on turns without an assistant reply while keeping compact f
   const [fold] = app.buttonsSaying("1 active agent");
   expect(fold?.textContent).toContain("1 step");
   expect(fold?.textContent).toContain("1 active agent");
-  expect(app.count("cat a.log")).toBe(0);
+  expect(app.count("Read a.log")).toBe(0);
   fold?.click();
-  await app.sees("cat a.log");
+  await app.sees("Read a.log");
   expect(app.count("Worked for")).toBe(0);
 });
 

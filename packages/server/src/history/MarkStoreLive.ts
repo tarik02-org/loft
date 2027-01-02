@@ -1,6 +1,7 @@
 import { CallId } from "@loft/domain/CallId";
 import { rows, uuid } from "@loft/database/Store";
 import type { ThreadId } from "@loft/domain/Thread";
+import type { TokenId } from "@loft/domain/Auth";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -111,59 +112,62 @@ export const makeMarkStore = Effect.fn("makeMarkStore")(function* () {
     `;
   });
 
-  return MarkStore.of({
-    of: Effect.fn("MarkStore.of")(function* (place) {
-      const { threadId } = place;
-      // Most threads have none at all, and are asked at each call.
-      const isMarked = yield* sql`
-        WITH RECURSIVE ${lineOf({ threadId })} SELECT 1 FROM ${shownTurns} WHERE o.ceiling IS NOT NULL LIMIT 1
-      `;
-      const turn = isMarked.length === 0 ? undefined : yield* turnOf(place);
-      const coming = yield* sql`
-        SELECT m.ceiling, ${isNewWord} AS "isNewWord" FROM ${comingTo(threadId)} AND m.ceiling IS NOT NULL ORDER BY m.seq
-      `.pipe(asMarks);
-      const mark = turn?.ceiling ?? null;
-      return joined([mark, ...coming.map((one) => saidTo(mark, one))]);
-    }),
-    next: Effect.fn("MarkStore.next")((id) => Effect.map(going(id), ({ mark }) => mark)),
-    going,
-    isPersons: Effect.fn("MarkStore.isPersons")(function* (threadId) {
-      const [last] = yield* sql`
-        WITH RECURSIVE ${lineOf({ threadId })}, said AS (
-          SELECT true AS "isComing", m.seq AS at, m.message AS head FROM ${comingTo(threadId)}
-          UNION ALL
-          SELECT false, o.position, o.head FROM ${visible(sql`items`, sql`o.position`)} WHERE o.kind = 'User'
-        )
-        SELECT s.head->>'from' IS NULL AS "isPerson" FROM said s
-        WHERE s.head->>'_tag' = 'User' AND s.head->>'note' IS NULL AND coalesce(s.head->>'from', 'agent') = 'agent'
-        ORDER BY s."isComing" DESC, s.at DESC LIMIT 1
-      `.pipe(asSaid);
-      return last?.isPerson === true;
-    }),
-    join: Effect.fn("MarkStore.join")(function* (place, mark) {
-      const turn = mark === null ? undefined : yield* turnOf(place);
-      if (turn !== undefined) {
-        const coming = goingOnFrom(turn.ceiling, mark);
-        yield* write(turn, withComing(turn.ceiling, coming), withComing(turn.leaves, coming));
-      }
-    }),
-    lift: Effect.fn("MarkStore.lift")(function* (threadId, party, isLifted) {
-      const turn = yield* turnOf({ threadId });
-      if (
-        turn?.state !== "running" ||
-        turn.ceiling?.some(({ id, place, isReport }) => id === party && place === undefined && isReport !== true) !==
-          true
-      ) {
-        return false;
-      }
-      yield* write(turn, withLimitOf(turn.ceiling, party, isLifted), withLimitOf(turn.leaves, party, isLifted));
-      return true;
-    }),
-    turnOf: Effect.fn("MarkStore.turnOf")(function* (place) {
-      const turn = yield* turnOf(place);
-      return turn === undefined ? undefined : `${turn.branchId}/${turn.ordinal}`;
-    }),
+  const of = Effect.fn("MarkStore.of")(function* (place: MarkedPlace) {
+    const { threadId } = place;
+    // Most threads have none at all, and are asked at each call.
+    const isMarked = yield* sql`
+      WITH RECURSIVE ${lineOf({ threadId })} SELECT 1 FROM ${shownTurns} WHERE o.ceiling IS NOT NULL LIMIT 1
+    `;
+    const turn = isMarked.length === 0 ? undefined : yield* turnOf(place);
+    const coming = yield* sql`
+      SELECT m.ceiling, ${isNewWord} AS "isNewWord" FROM ${comingTo(threadId)} AND m.ceiling IS NOT NULL ORDER BY m.seq
+    `.pipe(asMarks);
+    const mark = turn?.ceiling ?? null;
+    return joined([mark, ...coming.map((one) => saidTo(mark, one))]);
   });
+
+  const next = Effect.fn("MarkStore.next")((id: ThreadId) => Effect.map(going(id), ({ mark }) => mark));
+
+  const isPersons = Effect.fn("MarkStore.isPersons")(function* (threadId: ThreadId) {
+    const [last] = yield* sql`
+      WITH RECURSIVE ${lineOf({ threadId })}, said AS (
+        SELECT true AS "isComing", m.seq AS at, m.message AS head FROM ${comingTo(threadId)}
+        UNION ALL
+        SELECT false, o.position, o.head FROM ${visible(sql`items`, sql`o.position`)} WHERE o.kind = 'User'
+      )
+      SELECT s.head->>'from' IS NULL AS "isPerson" FROM said s
+      WHERE s.head->>'_tag' = 'User' AND s.head->>'note' IS NULL AND coalesce(s.head->>'from', 'agent') = 'agent'
+      ORDER BY s."isComing" DESC, s.at DESC LIMIT 1
+    `.pipe(asSaid);
+    return last?.isPerson === true;
+  });
+
+  const join = Effect.fn("MarkStore.join")(function* (place: MarkedPlace, mark: Mark | null) {
+    const turn = mark === null ? undefined : yield* turnOf(place);
+    if (turn !== undefined) {
+      const coming = goingOnFrom(turn.ceiling, mark);
+      yield* write(turn, withComing(turn.ceiling, coming), withComing(turn.leaves, coming));
+    }
+  });
+
+  const lift = Effect.fn("MarkStore.lift")(function* (threadId: ThreadId, party: TokenId, isLifted: boolean) {
+    const turn = yield* turnOf({ threadId });
+    if (
+      turn?.state !== "running" ||
+      turn.ceiling?.some(({ id, place, isReport }) => id === party && place === undefined && isReport !== true) !== true
+    ) {
+      return false;
+    }
+    yield* write(turn, withLimitOf(turn.ceiling, party, isLifted), withLimitOf(turn.leaves, party, isLifted));
+    return true;
+  });
+
+  const turnOfInStore = Effect.fn("MarkStore.turnOf")(function* (place: MarkedPlace) {
+    const turn = yield* turnOf(place);
+    return turn === undefined ? undefined : `${turn.branchId}/${turn.ordinal}`;
+  });
+
+  return MarkStore.of({ of, next, going, isPersons, join, lift, turnOf: turnOfInStore });
 });
 
 export const MarkStoreLive = Layer.effect(MarkStore, makeMarkStore());

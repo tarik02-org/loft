@@ -126,6 +126,8 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
     Context.add(Asked, asked),
     Context.add(Checkouts, {
       ofProject: (id) => Effect.map(folders.list(id), (all) => all.filter(({ isRepository }) => isRepository)),
+      beginOf: ({ threadId, projectId }, environment) =>
+        Effect.map(folders.beginOf({ id: threadId, projectId }, environment), (begin) => begin?.path),
       inSandboxes: Effect.gen(function* () {
         // Of one that is lost, nothing is there to be lost.
         const sandboxes = new Map(

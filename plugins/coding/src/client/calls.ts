@@ -151,6 +151,7 @@ export const REPOS: CallLooks = {
     repos__fork: "service",
     repos__create_release: "service",
     repos__run_workflow: "service",
+    repos__cancel_run: "service",
   },
   together: (count) => (count === 1 ? "Used an account for code" : `Used an account for code ${count} times`),
   labels: {
@@ -183,6 +184,18 @@ export const REPOS: CallLooks = {
     repos__run_workflow: callLabel(
       callVerbs("Starting", "Started", "Didn't start", "starting"),
       inRepository((call) => lineIn(call, "workflow") ?? "a workflow"),
+    ),
+    repos__cancel_run: callLabel(
+      callVerbs("Cancelling", "Cancelled", "Didn't cancel", "cancelling"),
+      inRepository(() => "a run"),
+    ),
+    repos__list_runs: callLabel(
+      LOOK_FOR,
+      inRepository(() => "runs"),
+    ),
+    repos__download_artifact: callLabel(
+      callVerbs("Getting", "Got", "Didn't get", "getting"),
+      inRepository(() => "what a run has left"),
     ),
     repos__read_run: callLabel(
       READ,
