@@ -142,6 +142,8 @@ PluginTool.make({
 });
 ```
 
+- `group` beside `target` is what people have put it into, or several of these, the nearest first. Rules can name it in place of each target.
+- `detailAs` of the action says what `detail` is, if it comes from you and not from the agent: a `command`, or a `diff` as Git writes it. The card then shows it as that.
 - Without any target, nobody is asked.
 - `does` is the sentence for this one call, after "Allow the agent to", if that of the action says too little: "push 2 commits to main of acme/app".
 - `of` runs again after the answer, which may take days. If the call would do something else by then, it fails.

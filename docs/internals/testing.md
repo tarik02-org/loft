@@ -70,6 +70,17 @@ In each round there are chats, commands, subagents, questions, an automation, te
 
 A new fault belongs in `packages/server/test/stand/faults.ts`, and a new job in `work.ts` beside it.
 
+## Tests with a Kubernetes API server
+
+`plugins/kubernetes/test/fakeCluster.ts` stands in for a cluster, also for what no API server does without nodes: logs, commands, and connections that break. What a real one makes of an apply, a conflict or a role is in `apiServer.test.ts`, which is skipped unless you have one. CI has none.
+
+Take `kube-apiserver` and `etcd` of [envtest](https://book.kubebuilder.io/reference/envtest), start them with RBAC and a token of `system:masters`, and apply the CRDs of Flux. Never use a cluster that somebody has: the tests write to it.
+
+```sh
+export LOFT_TEST_KUBERNETES=https://127.0.0.1:7443
+export LOFT_TEST_KUBERNETES_TOKEN=… LOFT_TEST_KUBERNETES_CA=/path/to/ca.crt
+```
+
 ## How they look
 
 Tests use `@effect/vitest`:

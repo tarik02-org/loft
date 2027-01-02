@@ -107,7 +107,7 @@ const own = (what: Own, at?: string): Chain =>
         { _tag: "Own", what, target: at },
         { _tag: "Own", what },
       ];
-export const toolChain = (tool: string, category: Category, at?: string, group?: string): Chain => {
+export const toolChain = (tool: string, category: Category, at?: string, group?: OfTool["group"]): Chain => {
   const [set = tool] = tool.split("/");
   const all: ReadonlyArray<Thing> = [
     { _tag: "Set", set, category },
@@ -118,7 +118,11 @@ export const toolChain = (tool: string, category: Category, at?: string, group?:
     ? [{ _tag: "Tool", tool }, ...all]
     : [
         { _tag: "Tool", tool, target: at },
-        ...(group === undefined ? [] : [{ _tag: "Tool", tool, group } as const]),
+        ...(typeof group === "string" ? [group] : (group ?? [])).map((one): Thing => ({
+          _tag: "Tool",
+          tool,
+          group: one,
+        })),
         { _tag: "Tool", tool },
         ...all,
       ];
@@ -146,8 +150,8 @@ export const keyChain = (ref: CredentialRef, use: KeyUse): Chain => {
 export interface OfTool {
   readonly tool: string;
   readonly category: Category;
-  /** What people have put the target into, together with others. */
-  readonly group?: string | undefined;
+  /** What people have put the target into, together with others. Of several, the nearest first. */
+  readonly group?: string | ReadonlyArray<string> | undefined;
 }
 
 /** The chain of an action. What a tool does has its category, which only who offers the tool can say. */

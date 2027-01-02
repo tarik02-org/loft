@@ -19,6 +19,7 @@
     { "path": "../../plugins/claude" },
     { "path": "../../plugins/coding" },
     { "path": "../../plugins/handover" },
+    { "path": "../../plugins/kubernetes" },
     { "path": "../../plugins/compaction" },
     { "path": "../../plugins/crafts" },
     { "path": "../../plugins/suggestions" },
