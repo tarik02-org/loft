@@ -129,6 +129,10 @@ For Loft Link and Microsandbox, losing a runner connection need not break a live
 
 A quiet read returns an empty batch after five seconds without cancelling the underlying read. A heartbeat can keep a backpressured or half-closed session alive without consuming output. The owner checks for abandoned sessions every 30 seconds and closes those with no activity since the previous check.
 
+Loft Link and Microsandbox share a limit of 256 opening or active relay sessions per owner process. Their relay queues, writes in progress and output kept for retry share 128 MiB of payload space. A write entering a queue can count against both reservations until the handoff finishes. This is not a cap on process memory: it excludes RPC encoding, socket buffers and the program’s own credit window.
+
+A full queue makes an asynchronous writer wait. A synchronous writer cannot wait, and waiting on a shared budget could keep two channels waiting on each other. When a reservation fails, Loft refuses the open or fails the affected transfer rather than dropping a frame. Heartbeats, acknowledgements and close need no payload space. Closing or expiring a session returns its reservations.
+
 This works across a brief interruption **between runners**, not a change of owner or loss of the program itself. An acknowledgement means the relay accepted the bytes, not that the process acted on them. Neither the command nor an uncertain write to an external socket is replayed.
 
 A program request normally has 15 seconds, including routing and backoff. The same limit applies to a stream’s first frame, not to an idle terminal. Long operations such as creating a sandbox set their own deadline. A route failure is logged with the operation and reason, never the payload. If the local interface cannot express unavailability, the request fails rather than reporting a false success. Callers with an error channel get their domain error.

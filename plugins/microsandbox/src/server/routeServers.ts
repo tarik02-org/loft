@@ -22,8 +22,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
-import * as Queue from "effect/Queue";
 import * as Rpc from "effect/rpc/Rpc";
 import { RpcClientDefect, RpcClientError } from "effect/rpc/RpcClientError";
 import * as Schema from "effect/Schema";
@@ -38,7 +36,7 @@ import { MachineId, MachineProblem, StreamId } from "../ProgramRpcs.ts";
 import { Invitation, Server } from "../Server.ts";
 import { MachineRpcs } from "./programClient.ts";
 import type { MachineClient } from "./programClient.ts";
-import { Batch, Disconnected, makeSessions, machineEndpoint } from "./runnerStreams.ts";
+import { Batch, Disconnected, hearEndpoint, makeSessions, machineEndpoint } from "./runnerStreams.ts";
 import { AS_IT_COMES } from "./programStreams.ts";
 import { Servers } from "./Servers.ts";
 
@@ -237,67 +235,7 @@ const register = Effect.fnUntraced(function* (cluster: Sharding.Sharding["Servic
               return yield* sessions.start(stream, Effect.andThen(track, machineEndpoint(client, stream, output)));
             }
 
-            const incoming = yield* Queue.bounded<Uint8Array, Cause.Done>(16);
-            const outgoing = yield* Queue.bounded<Uint8Array, Cause.Done>(16);
-            const ending = yield* Deferred.make<void>();
-
-            const send = (frame: Uint8Array | string | Socket.CloseEvent) => {
-              if (Socket.isCloseEvent(frame)) {
-                return Effect.asVoid(Queue.end(outgoing));
-              }
-
-              const bytes = Predicate.isString(frame) ? new TextEncoder().encode(frame) : frame;
-              return Queue.offer(outgoing, bytes).pipe(
-                Effect.flatMap((sent) =>
-                  sent
-                    ? Effect.void
-                    : Effect.fail(
-                        new Socket.SocketError({
-                          reason: new Socket.SocketWriteError({ cause: Disconnected.lost() }),
-                        }),
-                      ),
-                ),
-              );
-            };
-
-            const socket = Socket.make({
-              reader: Effect.succeed({
-                pull: Queue.takeAll(incoming).pipe(
-                  Effect.catchTag("Done", (cause) =>
-                    Effect.fail(new Socket.SocketError({ reason: new Socket.SocketReadError({ cause }) })),
-                  ),
-                ),
-                upgrade: Socket.SocketUpgradeError.unsupported,
-              }),
-              writer: Effect.succeed({
-                write: send,
-                writeAll: (frames) => Effect.forEach(frames, send, { discard: true }),
-              }),
-            });
-
-            return yield* sessions.start(
-              stream,
-              Effect.as(track, {
-                output: Stream.fromQueue(outgoing).pipe(
-                  Stream.interruptWhen(
-                    Effect.scoped(servers.hear({ ...call, socket, ending: Deferred.await(ending) })),
-                  ),
-                  Stream.map((bytes) => ({ _tag: "Bytes" as const, bytes })),
-                  Stream.ensuring(
-                    Effect.sync(() => {
-                      Queue.shutdownUnsafe(incoming);
-                      Queue.shutdownUnsafe(outgoing);
-                    }),
-                  ),
-                ),
-                send: (bytes: Uint8Array | null) =>
-                  bytes === null
-                    ? Effect.asVoid(Deferred.succeed(ending, undefined))
-                    : Effect.flatMap(Queue.offer(incoming, bytes), (sent) =>
-                        sent ? Effect.void : Effect.fail(Disconnected.lost()),
-                      ),
-              }),
-            );
+            return yield* sessions.start(stream, Effect.andThen(track, hearEndpoint(servers.hear, call)));
           }),
         create: ({ headers, payload }) => ask(headers, (client) => client.create(payload)),
         wake: ({ headers, payload }) => ask(headers, (client) => client.wake(payload)),

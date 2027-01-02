@@ -7,6 +7,8 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import { RelayBudget } from "./relayBudget.ts";
+
 /** One outstanding request per direction. Asking for the next frame acknowledges the preceding one. */
 export const makeSequence = Effect.fnUntraced(function* <A, E>(lost: E) {
   const scope = yield* Effect.scope;
@@ -47,16 +49,40 @@ interface Endpoint<Out, In, E> {
 
 type Batch<A> = ReadonlyArray<A> | null;
 
-const relay = Effect.fnUntraced(function* <Out, In, E>({ output, send }: Endpoint<Out, In, E>, lost: E) {
+interface Sizes<Out, In> {
+  readonly output: (frame: Out) => number;
+  readonly input: (batch: In) => number;
+}
+
+const relay = Effect.fnUntraced(function* <Out, In, E>(
+  { output, send }: Endpoint<Out, In, E>,
+  lost: E,
+  sizes: Sizes<Out, In>,
+) {
   const scope = yield* Effect.scope;
+  const budget = yield* RelayBudget;
+  let release: (() => void) | undefined;
+  yield* Effect.addFinalizer(() => Effect.sync(() => release?.()));
   const readOnce = yield* makeSequence<Batch<Out>, E>(lost);
   const writeOnce = yield* makeSequence<void, E>(lost);
-  const pull = (yield* Stream.toPull(output)).pipe(Pull.catchDone(() => Effect.succeed(null)));
+  const pull = (yield* Stream.toPull(output)).pipe(
+    Effect.tap((batch) =>
+      Effect.suspend(() => {
+        release = budget.reserve(batch.reduce((sum, item) => sum + sizes.output(item), 0));
+        return release ? Effect.void : Effect.fail(lost);
+      }),
+    ),
+    Pull.catchDone(() => Effect.succeed(null)),
+  );
   let pending: Fiber.Fiber<Batch<Out>, E> | undefined;
 
   // A quiet stream must answer the RPC before its deadline, without cancelling a pull that may consume data.
   const poll = Effect.gen(function* () {
-    pending ??= yield* Effect.forkIn(pull, scope);
+    if (!pending) {
+      release?.();
+      release = undefined;
+      pending = yield* Effect.forkIn(pull, scope);
+    }
     const result = yield* Effect.timeoutOption(Fiber.join(pending), "5 seconds");
     if (Option.isNone(result)) {
       return [];
@@ -70,13 +96,24 @@ const relay = Effect.fnUntraced(function* <Out, In, E>({ output, send }: Endpoin
     write: (sequence: number, frames: In) =>
       writeOnce(
         sequence,
-        Effect.suspend(() => send(frames)),
+        Effect.acquireUseRelease(
+          Effect.suspend(() => {
+            const ticket = budget.reserve(sizes.input(frames));
+            return ticket ? Effect.succeed(ticket) : Effect.fail(lost);
+          }),
+          () => send(frames),
+          (ticket) => Effect.sync(ticket),
+        ),
       ),
   };
 });
 
 /** A runner connection can disappear without closing the program that owns the bytes. */
-export const makeRelaySessions = Effect.fnUntraced(function* <Id extends string, Out, In, E>(lost: E) {
+export const makeRelaySessions = Effect.fnUntraced(function* <Id extends string, Out, In, E>(
+  lost: E,
+  sizes: Sizes<Out, In>,
+) {
+  const budget = yield* RelayBudget;
   const owner = yield* Effect.scope;
   const opening = new Set<Id>();
   const sessions = new Map<
@@ -119,8 +156,15 @@ export const makeRelaySessions = Effect.fnUntraced(function* <Id extends string,
         const scope = yield* Scope.fork(owner);
         yield* restore(
           Effect.gen(function* () {
+            yield* Effect.acquireRelease(
+              Effect.suspend(() => {
+                const ticket = budget.channel(1);
+                return ticket ? Effect.succeed(ticket) : Effect.fail(lost);
+              }),
+              (ticket) => Effect.sync(ticket),
+            );
             const endpoint = yield* open;
-            const current = yield* relay(endpoint, lost);
+            const current = yield* relay(endpoint, lost, sizes);
             yield* Effect.acquireRelease(
               Effect.sync(() => sessions.set(id, { ...current, active: true, scope })),
               () =>
@@ -128,7 +172,7 @@ export const makeRelaySessions = Effect.fnUntraced(function* <Id extends string,
                   sessions.delete(id);
                 }),
             );
-          }).pipe(Scope.provide(scope)),
+          }).pipe(Scope.provide(scope), Effect.provideService(RelayBudget, budget)),
         ).pipe(
           Effect.onError(() => Scope.close(scope, Exit.void)),
           Effect.ensuring(
