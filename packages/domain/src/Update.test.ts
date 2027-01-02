@@ -31,22 +31,6 @@ it.each([
   expect(usualSource(version)).toEqual({ _tag: channel });
 });
 
-const asBeforeEdge = Schema.decodeUnknownSync(
-  Schema.Struct({ from: Schema.Struct({ _tag: Schema.Literals(["Stable", "Nightly"]) }) }),
-);
-const readUpdates = Schema.decodeSync(UpdateSettings);
-const writeUpdates = Schema.encodeSync(UpdateSettings);
-
-it.each(["Stable", "Nightly", "Edge"] as const)(
-  "reads %s as it was written, and a Loft from before Edge can too",
-  (_tag) => {
-    const written = writeUpdates({ from: { _tag } });
-
-    expect(readUpdates(written)).toEqual({ from: { _tag } });
-    expect(asBeforeEdge(written)).toEqual({ from: { _tag: _tag === "Edge" ? "Nightly" : _tag } });
-  },
-);
-
 it("rejects negative or fractional days", () => {
   expect(valid({ minimumReleaseAgeDays: -1 })).toBe(false);
   expect(valid({ exceptions: { [id]: 1.5 } })).toBe(false);

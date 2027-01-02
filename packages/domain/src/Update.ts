@@ -1,7 +1,5 @@
-import { compat } from "@loft/utils/Compat";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { SharedCredentialRef } from "./CredentialRef.ts";
 
@@ -13,30 +11,10 @@ export const USUAL_MODE: UpdateMode = "tell";
 export const RestartMode = Schema.Literals(["soft", "hard"]);
 export type RestartMode = typeof RestartMode.Type;
 
-const Edge = compat(
-  {
-    since: "2027-01-02",
-    kind: "schema",
-    description:
-      "A Loft from before Edge can't read any settings with a channel that it doesn't know, and takes this for Nightly",
-    removeWhen: "No Loft from before Edge can come back to a database",
-  },
-  Schema.TaggedStruct("Nightly", { isEdge: Schema.Literal(true) }).pipe(
-    Schema.decodeTo(
-      Schema.TaggedStruct("Edge", {}),
-      SchemaTransformation.transform({
-        decode: () => ({ _tag: "Edge" as const }),
-        encode: () => ({ _tag: "Nightly" as const, isEdge: true as const }),
-      }),
-    ),
-  ),
-);
-
 export const UpdateSource = Schema.Union([
   Schema.TaggedStruct("Stable", {}),
-  // Before `Nightly`, which takes it too.
-  Edge,
   Schema.TaggedStruct("Nightly", {}),
+  Schema.TaggedStruct("Edge", {}),
   /** A folder with `bundle.json` and the file that this names, as a release of Loft has them. */
   Schema.TaggedStruct("Address", {
     url: Schema.String.check(Schema.isPattern(/^https?:\/\/[^\s/]+/, { message: "Not an address with https://" })),
