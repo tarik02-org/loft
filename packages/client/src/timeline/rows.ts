@@ -16,6 +16,7 @@ import { changedFiles } from "#/timeline/changedFiles.ts";
 import { endsTurn } from "#/timeline/folds.ts";
 import { deedOf, opensByItself, sightOf } from "#/timeline/inSight.ts";
 import type { Sight } from "#/timeline/inSight.ts";
+import { isByItself } from "#/timeline/pluginCalls.ts";
 import { goesOnNow } from "#/timeline/row.ts";
 import type { QuietTurn } from "#/timeline/quiet.ts";
 import type { Expanded, Row, RowOf, TimelineInput, Work, WorkUnder } from "#/timeline/row.ts";
@@ -328,7 +329,8 @@ type Part = {
   readonly sight?: Sight;
 } & (
   | { readonly entry: WorkEntry; readonly step: Step }
-  | { readonly entry: Exclude<Entry, WorkEntry>; readonly step?: never }
+  /** One that stands by itself is no step among others. */
+  | { readonly entry: Entry; readonly step?: never }
 );
 
 function classify(entry: Entry, { view }: ThreadLook): Part {
@@ -339,6 +341,9 @@ function classify(entry: Entry, { view }: ThreadLook): Part {
       const isWork = content._tag === "Call";
       const beside = isWork && (content.goesOn === true || content.isUnheard === true);
       const sight = sightOf(view, deedOf(work));
+      if (!beside && isByItself(work)) {
+        return { entry, id: work.id, pinned: true, isWork };
+      }
       const step = { work, sight, off: sight.isOff && !beside };
       return { entry, id: work.id, pinned: beside, beside, isWork, sight, step };
     }
@@ -826,6 +831,9 @@ function rowsOf(entries: ReadonlyArray<Part>, view: View, answers?: ReadonlyMap<
 
     const { entry } = part;
     switch (entry._tag) {
+      case "Work":
+        rows.push({ kind: "work", id: entry.work.id, work: entry.work });
+        break;
       case "Message": {
         const said = saidOf(entry, look);
         const streaming = entry.streaming && (look.answers === "written" ? "written" : "paragraphs");

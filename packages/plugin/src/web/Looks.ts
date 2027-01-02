@@ -25,6 +25,22 @@ export interface CallViewProps {
   readonly fallback: ReactNode;
 }
 
+/** What the row of a call has, which the app draws. Its texts may be strangers', so they are plain. */
+export interface CallRowLook {
+  readonly icon: ReactNode;
+  readonly title: string;
+  /** Beside the title, for as much as there is room. */
+  readonly summary: string;
+  /** How that stands now, in a word. */
+  readonly state?: string | undefined;
+  /** Small buttons at its end. They are always in sight. */
+  readonly actions?: ReactNode;
+}
+
+export interface CallRowProps extends Pick<CallViewProps, "call" | "answer"> {
+  readonly children: (look: CallRowLook) => ReactNode;
+}
+
 /** How something looks that the plugin has in the server. Without a look, Loft shows it in words. */
 export type Look =
   /**
@@ -94,6 +110,8 @@ export type Look =
   | {
       readonly of: "call";
       readonly views: Readonly<Record<string, ComponentType<CallViewProps>>>;
+      /** The rows themselves, of calls that stand by themselves: `byItself` of `CallLooks`. */
+      readonly rows?: Readonly<Record<string, ComponentType<CallRowProps>>>;
     };
 
 export class Looks extends Opening<Looks, Look>()("@loft/plugin/web/Looks") {}

@@ -82,6 +82,7 @@
     "./kit/ChangesPane": "./src/kit/ChangesPane.tsx",
     "./kit/changesView": "./src/kit/changesView.ts",
     "./kit/carried": "./src/kit/carried.ts",
+    "./kit/rowAddress": "./src/kit/rowAddress.ts",
     "./kit/FormDraft": "./src/kit/FormDraft.tsx",
     "./kit/credentialChoice": "./src/kit/credentialChoice.ts",
     "./client/credentialEntered": "./src/client/credentialEntered.ts",

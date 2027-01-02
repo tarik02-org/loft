@@ -1,10 +1,13 @@
+import { showHidden } from "@loft/domain/hiddenText";
 import type { PluginTarget } from "@loft/domain/Mention";
 import { OpenMentionContext } from "@loft/ui/MentionChip";
-import { callViewOf, mentionOf, usePlugins } from "#/plugins/plugins.ts";
+import type { CallRowLook } from "@loft/plugin/web/Looks";
+import { callRowOf, callViewOf, mentionOf, usePlugins } from "#/plugins/plugins.ts";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import * as Effect from "effect/Effect";
 import { CopyIcon, SquareIcon, TerminalIcon } from "lucide-react";
 import { useContext, useRef } from "react";
+import type { SyntheticEvent } from "react";
 
 import { ContextMenu, selectionIn } from "@loft/ui/ContextMenu";
 import { copyText, textFrom } from "@loft/ui/copying";
@@ -20,7 +23,8 @@ import { useReferring } from "#/components/timeline/useReferring.ts";
 import { WorkDetails } from "#/components/timeline/WorkDetails.tsx";
 import { isCutWork, useThreadId, wholeWork } from "@loft/client/thread/longParts";
 import { useEndCall } from "@loft/client/queries/threads";
-import { argumentIn, outputIn, quotedEnd, saysMore, thoughtIn } from "@loft/client/timeline/callTexts";
+import { isByItself } from "@loft/client/timeline/pluginCalls";
+import { answerOf, argumentIn, outputIn, quotedEnd, saysMore, thoughtIn } from "@loft/client/timeline/callTexts";
 import type { Picked } from "@loft/client/timeline/callTexts";
 import type { Work } from "@loft/client/timeline/row";
 import { isInWorkspace, textIn, threadOf } from "@loft/client/timeline/toolCalls";
@@ -32,6 +36,10 @@ import { viewEntries } from "#/components/view/viewEntries.ts";
 import { ViewContext } from "#/components/view/viewHere.ts";
 import { LogRow, RowChevron } from "@loft/ui/LogRow";
 
+const stop = (event: SyntheticEvent) => {
+  event.stopPropagation();
+};
+
 interface WorkRowProps {
   readonly work: Work;
   /** Whether it is open by itself, until somebody shuts it. */
@@ -41,7 +49,7 @@ interface WorkRowProps {
 /** One call or thought, and under it what an approver said to it. */
 export const WorkRow = ({ work, isOpen = false }: WorkRowProps) => (
   <>
-    <OneWork work={work} isOpen={isOpen} />
+    {isByItself(work) ? <LookedWork work={work} isOpen={isOpen} /> : <OneWork work={work} isOpen={isOpen} />}
     {leavesIn(work.answered).map(
       (leave) =>
         leave.answer.approver !== undefined && (
@@ -81,15 +89,44 @@ export function useCallAction(target: PluginTarget | undefined) {
   };
 }
 
+/** A call that stands by itself, as its plugin draws the row. */
+function LookedWork({ work, isOpen }: WorkRowProps) {
+  const { contributed } = usePlugins();
+  const plain = <OneWork work={work} isOpen={isOpen} />;
+  const { content } = work;
+  const known = content._tag === "Call" ? callRowOf(contributed, content.call.name) : undefined;
+  return known === undefined || content._tag !== "Call" ? (
+    plain
+  ) : (
+    <PluginBoundary plugin={known.plugin} instead={plain}>
+      <known.Row call={content.call} answer={answerOf(content)}>
+        {(look) => <OneWork work={work} isOpen={isOpen} look={look} />}
+      </known.Row>
+    </PluginBoundary>
+  );
+}
+
+const LookLabel = ({ title, summary, state }: CallRowLook) => (
+  <p data-find="" className="flex w-full min-w-0 items-baseline gap-2 text-sm leading-relaxed">
+    <span className="shrink-0 font-medium text-foreground">{showHidden(title)}</span>
+    <span className="min-w-0 truncate">{showHidden(summary)}</span>
+    {state !== undefined && <span className="shrink-0 text-xs text-muted-foreground">{state}</span>}
+  </p>
+);
+
 /** It opens on what it did. */
-function OneWork({ work, isOpen = false }: WorkRowProps) {
+function OneWork({ work, isOpen = false, look }: WorkRowProps & { readonly look?: CallRowLook }) {
   const { hasEnvironments, open, openTerminal, selected: selectedParts } = useContext(TimelineContext);
   const element = useRef<HTMLDivElement>(null);
   const refer = useReferring();
   const toggles = isOpen ? RowId.shut(work.id) : work.id;
   const expanded = open.has(toggles) !== isOpen;
   const viewHere = useContext(ViewContext);
-  const label = workLabel(work, useTitleOf(threadOf(work)));
+  const usual = workLabel(work, useTitleOf(threadOf(work)));
+  const label =
+    look === undefined
+      ? usual
+      : showHidden([`${look.title}: ${look.summary}`, look.state].filter((part) => part !== undefined).join(", "));
   const thought = work.content._tag === "Thought";
   const failed = work.status === "failed";
   const refused = failed && isRefused(work.content);
@@ -191,18 +228,22 @@ function OneWork({ work, isOpen = false }: WorkRowProps) {
         onPress={() => {
           open.toggle(toggles);
         }}
-        icon={<RowIcon name={refused ? "ban" : kindOf(work).icon} failed={failed} />}
+        icon={look?.icon ?? <RowIcon name={refused ? "ban" : kindOf(work).icon} failed={failed} />}
         label={
-          <p className="flex w-full min-w-0 items-baseline gap-1.5 text-sm leading-relaxed">
-            <span
-              className="min-w-0 flex-1 truncate text-secondary-label"
-              data-find={saysMore(work) || hasPluginView ? "" : undefined}
-            >
-              {thought && expanded ? (work.status === "running" ? "Thinking" : "Thought") : label}
-            </span>
-          </p>
+          look !== undefined ? (
+            <LookLabel {...look} />
+          ) : (
+            <p className="flex w-full min-w-0 items-baseline gap-1.5 text-sm leading-relaxed">
+              <span
+                className="min-w-0 flex-1 truncate text-secondary-label"
+                data-find={saysMore(work) || hasPluginView ? "" : undefined}
+              >
+                {thought && expanded ? (work.status === "running" ? "Thinking" : "Thought") : label}
+              </span>
+            </p>
+          )
         }
-        hasAction={button !== undefined}
+        hasAction={button !== undefined || look?.actions !== undefined}
         preview={preview}
         trailing={
           <>
@@ -213,6 +254,12 @@ function OneWork({ work, isOpen = false }: WorkRowProps) {
             )}
             <RowTimestamp at={work.at} className={cn("leading-6", preview !== undefined && "pointer-events-none!")} />
             {button}
+            {look?.actions !== undefined && (
+              // A press on one is none on the row.
+              <span role="presentation" className="flex shrink-0 items-center" onClick={stop}>
+                {look.actions}
+              </span>
+            )}
             <span
               aria-hidden
               className={cn(

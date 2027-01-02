@@ -159,6 +159,8 @@ Agents report what hinders them in Loft with one tool, `report_problem` (`plugin
 - **The tool is always listed.** It costs about 350 tokens, which the provider mostly reads from its cache. If agents only saw its name, they would have to look it up first, and hardly any would do that in the middle of other work.
 - **No model is asked what is the same.** The same quoted error of the same tool, or a part of it, without its numbers, IDs, paths, addresses and names of environments, is the same problem. If it is about an environment, the tool may be another one. What only has words in common is shown to the agent, which says so with a second, short call. Its report is kept in any case.
 - **What agents wrote is a stranger's word** for the next agent, as it may quote one. It stands in quotation marks that it can't close, and goes into a new project as data. Only the person's answer counts as theirs, and it says that it gives no leave.
+- **The row in a thread** finds its problem by the report that the answer to the call names (`reportIn`). So it is right also for threads from before, and after a merge.
+- **A mention** is read like `problems__read`, for the zone of the thread alone. Another zone's problem and one that is gone get the same answer.
 - **Comments and links** follow the last report in a merge. Comments retain their source even after edits. Neither a comment nor a severity override changes who is blocked: only reports do.
 - **An answer wakes** the threads that are blocked and still open. For a subagent, that is the thread it works for.
 - **An answer says whose it is** (`by_agent`). What an agent answers is never told to another one as the person's word.

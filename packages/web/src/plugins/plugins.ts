@@ -62,6 +62,21 @@ export const callViewOf = (contributed: ReadonlyArray<Contributed>, name: string
   return undefined;
 };
 
+/** How the row of a call looks that stands by itself; nothing while the plugin does not run, or if it says nothing of it. */
+export const callRowOf = (contributed: ReadonlyArray<Contributed>, name: string) => {
+  for (const { plugin, thing } of lookedOf(contributed, "call")) {
+    const Row = thing.rows?.[name];
+    if (Row !== undefined) {
+      return { plugin, Row };
+    }
+  }
+  return undefined;
+};
+
+/** What knows the things that are rows on the page of a plugin. */
+export const rowMentionOf = (contributed: ReadonlyArray<Contributed>, plugin: string) =>
+  addedTo(contributed, Mentions).find((one) => one.plugin === plugin && one.thing.row !== undefined);
+
 const untilNone = (isOne: (one: Contributed) => boolean): Effect.Effect<void> =>
   Effect.callback((resume) => {
     const look = (contributed: ReadonlyArray<Contributed>) => {
