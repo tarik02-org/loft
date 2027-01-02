@@ -243,7 +243,7 @@ function Approval({ of: { id, answer }, ask }: { readonly of: Leave; readonly as
                 : "In your words"}
           </figcaption>
           <blockquote className="rounded-lg bg-muted/60 px-3 py-2">
-            <Markdown text={showHidden(given?.letter ?? action.detail)} wraps={within(open, id)} />
+            <Markdown showsHidden text={showHidden(given?.letter ?? action.detail)} wraps={within(open, id)} />
           </blockquote>
         </figure>
       )}

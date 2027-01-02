@@ -9,8 +9,8 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Base64 from "effect/encoding/Base64";
 
-/** As wide as a text of these pages. */
-const WIDTH = 656;
+/** A little less than a text of these pages has, as some get wider than they may. */
+const WIDTH = 630;
 const FONT = "@fontsource-variable/golos-text/files/golos-text-latin-wght-normal.woff2";
 
 const { look } = builtIn("loft");

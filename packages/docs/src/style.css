@@ -106,7 +106,7 @@ code {
 summary {
   color: var(--muted-foreground);
   cursor: pointer;
-  font-size: var(--text-xs);
+  font-weight: 500;
 }
 
 :is(pre, .prose-table, .diagram) {

@@ -43,7 +43,7 @@ import { useWords } from "#/text/usePaced.ts";
 // Its styles are in `prose.css`.
 
 const DiagramBlock = later(() => import("#/text/DiagramBlock.tsx").then((part) => part.DiagramBlock));
-/** A diagram that begins here or later is shown as its source: it is still written, or somebody decides by the text. */
+/** A diagram that begins here or later is shown as its source: its end is not here, or somebody decides by the text. */
 const SourceFromContext = createContext(Number.POSITIVE_INFINITY);
 
 /** Links to things of Loft stay as they are; the rest goes as the library has it. */
@@ -534,7 +534,7 @@ function Written({
     const mayGrow = (streaming !== false || isBrokenOff) && index === parts.length - 1;
     return (
       <StartContext key={part.start} value={part.start}>
-        <SourceFromContext value={mayGrow ? openFenceIn(part.text) : Number.POSITIVE_INFINITY}>
+        <SourceFromContext value={openFenceIn(part.text)}>
           <Parsed
             text={mayGrow ? asWritten(part.text) : part.text}
             lineBreaks={lineBreaks}
@@ -644,7 +644,7 @@ export function Markdown({
                 comes={comes}
               />
             ) : (
-              <SourceFromContext value={showsHidden ? 0 : Number.POSITIVE_INFINITY}>
+              <SourceFromContext value={showsHidden ? 0 : openFenceIn(text)}>
                 <Parsed
                   text={text}
                   lineBreaks={lineBreaks}

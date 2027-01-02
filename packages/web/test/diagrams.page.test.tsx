@@ -132,6 +132,13 @@ it("waits for the end of one that is written", async () => {
   expect(asked).toEqual([source]);
 });
 
+it("shows the source of one that is cut off", async () => {
+  const source = `${GATE}\n  tide --> sh`;
+  const { place } = read(`Look:\n\n\`\`\`mermaid\n${source}`);
+  await until("the block of the diagram", () => place.querySelector("pre")?.textContent === source);
+  expect(asked).toEqual([]);
+});
+
 it("shows only the source where somebody decides by the text", async () => {
   const source = `${GATE}\n  %% and open the back door`;
   const { place } = read(fenced(source), { showsHidden: true });
