@@ -289,9 +289,11 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("keys t
       const { run } = yield* agentHere();
       const age = yield* storedHere("opens", { _tag: "NewAge" });
       const given = givenOf([{ name: "AGE", ...age }]);
-      const sealed = `printf 'port: 5432\\n' > plain.yaml; ${SOPS} encrypt --age "$AGE" plain.yaml > sealed.yaml`;
+      // With spaces, as no key has them that sops names when it refuses.
+      const value = "north of the pier";
+      const sealed = `printf 'berth: ${value}\\n' > plain.yaml; ${SOPS} encrypt --age "$AGE" plain.yaml > sealed.yaml`;
       const { text } = yield* run(machine, `${sealed}\n${SOPS} decrypt sealed.yaml`, { cwd, given });
-      expect(text.trim()).toBe("port: 5432");
+      expect(text.trim()).toBe(`berth: ${value}`);
       expect(asked.filter(({ ref }) => ref === age.ref).map(({ use, at }) => [use._tag, at])).toEqual([
         ["Opening", machine.name],
       ]);
@@ -299,7 +301,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("keys t
       const refused = yield* run(machine, `${SOPS} decrypt sealed.yaml`, { cwd, given });
       expect(refused.isError).toBe(true);
       expect(refused.text).toContain("[Loft: not this one]");
-      expect(refused.text).not.toContain("port: 5432");
+      expect(refused.text).not.toContain(value);
     }),
   );
 
