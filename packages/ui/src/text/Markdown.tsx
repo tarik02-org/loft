@@ -23,6 +23,7 @@ import { shownHidden } from "#/text/shownHidden.ts";
 import { TextPlaceContext } from "#/text/textPlace.ts";
 import { AloneContext } from "#/text/MentionChip.tsx";
 import { MentionLink } from "#/text/MentionLink.tsx";
+import type { DiagramBlockProps } from "#/text/DiagramBlock.tsx";
 import { CodeBlock, StartContext, WrapsContext } from "#/text/CodeBlock.tsx";
 import { textOf } from "#/base/nodeText.ts";
 import { ScrollArea } from "#/base/scroll-area.tsx";
@@ -45,8 +46,8 @@ import { useWords } from "#/text/usePaced.ts";
 const DiagramBlock = later(() => import("#/text/DiagramBlock.tsx").then((part) => part.DiagramBlock));
 /** A diagram that begins here or later is shown as its source: its end is not here, or somebody decides by the text. */
 const SourceFromContext = createContext(Number.POSITIVE_INFINITY);
-/** Whether the text comes while somebody looks. */
-const WrittenContext = createContext(false);
+/** Of a text that comes while somebody looks, whether more of it does. */
+const WrittenContext = createContext<DiagramBlockProps["written"]>(undefined);
 
 /** Links to things of Loft stay as they are; the rest goes as the library has it. */
 const keepMentions = (url: string) => (parseMentionHref(url) === undefined ? defaultUrlTransform(url) : url);
@@ -378,7 +379,7 @@ const Code = ({ className, children }: ComponentProps<"code">) =>
 
 function Preformatted({ node, children, "data-anchor": line }: ComponentProps<"pre"> & ExtraProps & Numbered) {
   const sourceFrom = useContext(SourceFromContext);
-  const isWritten = useContext(WrittenContext);
+  const written = useContext(WrittenContext);
   const [first, ...more] = node?.children ?? [];
   // In HTML there may be anything.
   if (
@@ -404,7 +405,7 @@ function Preformatted({ node, children, "data-anchor": line }: ComponentProps<"p
   return language.toLowerCase() === "mermaid" ? (
     <Boundary instead={() => plain}>
       <Suspense fallback={plain}>
-        <DiagramBlock {...block} isWhole={start < sourceFrom} isWritten={isWritten} />
+        <DiagramBlock {...block} isWhole={start < sourceFrom} written={written} />
       </Suspense>
     </Boundary>
   ) : (
@@ -639,7 +640,7 @@ export function Markdown({
         <HostPicturesContext value={pictures}>
           <LooseMedia>
             {isWritten && !externalOnly ? (
-              <WrittenContext value>
+              <WrittenContext value={streaming === false ? "ended" : "comes"}>
                 <Written
                   text={text}
                   streaming={streaming}
