@@ -13,6 +13,7 @@ import type { MenuEntry } from "#/base/ContextMenu.tsx";
 import { ConfirmDialog, DialogPresence } from "#/base/dialogs.tsx";
 import { Empty, Problem, Unread } from "#/base/notes.tsx";
 import { cn } from "#/base/utils.ts";
+import { SearchField } from "#/list/SearchField.tsx";
 import { AddButton } from "#/settings/AddButton.tsx";
 import { DraftRow } from "#/settings/DraftRow.tsx";
 import { AT_ONCE, LONG, NearRow, useWatch } from "#/settings/NearRow.tsx";
@@ -241,6 +242,7 @@ export function Things<Thing>({
   const isCompact = compact && inside === undefined;
   // Compact lists keep every keyboard stop, even where nothing is painted yet.
   const deferredPaint = isLong && isCompact && "[contain-intrinsic-size:auto_4.5rem] [content-visibility:auto]";
+  const Filter = isCompact ? SearchField : ListFilter;
   const watch = useWatch();
   const begun =
     inside === undefined
@@ -259,7 +261,8 @@ export function Things<Thing>({
         ref={ref}
         id={id}
         title={title}
-        compact={isCompact}
+        compact={compact}
+        count={things.length}
         words={otherWords}
         description={description}
         more={learnMore}
@@ -280,7 +283,7 @@ export function Things<Thing>({
           (filter ??
             // As long as it hides some, there has to be a way to take it back.
             ((things.length > MANY || query !== "") && (
-              <ListFilter label={`Search ${title.toLowerCase()}`} value={query} onChange={setQuery} />
+              <Filter label={`Search ${title.toLowerCase()}`} value={query} onChange={setQuery} />
             )))
         }
       >
@@ -360,7 +363,6 @@ export function Things<Thing>({
                 <SettingsRow
                   id={key}
                   title={name}
-                  compact={isCompact}
                   icon={iconOf?.(thing)}
                   mark={fold === undefined ? markOf?.(thing) : <FoldMark isOpen={fold.isOpen || isSearched} />}
                   description={detail(thing)}

@@ -47,12 +47,12 @@ export function Rows({ title, rows, overview = false }: RowsProps) {
   const openItem = useContext(OpenConnectionItemContext);
   const place = useContext(PlaceContext);
   return (
-    <SettingsSection ref={SPOTS.connections.ref} id={null} title={title}>
+    <SettingsSection ref={SPOTS.connections.ref} compact id={overview ? title : null} title={title} count={rows.length}>
       {rows.length === 0 && <Empty>None in this zone.</Empty>}
       {rows.map(({ service, item }) => (
         <SettingsRow
           key={`${service.name}:${item.key}`}
-          id={null}
+          id={`${service.name}:${item.key}`}
           title={overview ? item.title : (item.name ?? item.title)}
           icon={item.icon ?? service.icon}
           description={item.detail}

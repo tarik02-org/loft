@@ -162,6 +162,7 @@ function Environments() {
       <WaitingComputers />
       <Things
         ref={SPOTS.environments.ref}
+        compact
         id={null}
         title="Environments"
         description="Where agents run commands and find files."

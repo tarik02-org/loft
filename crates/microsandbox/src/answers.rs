@@ -303,6 +303,10 @@ impl Rpcs for Answers {
             let id = id.parse().map_err(unavailable)?;
             Ok(Machine {
                 takes: self.machines.takes(&id).try_into().ok(),
+                to_wake: (state == MachineState::Asleep)
+                    .then(|| self.machines.to_wake(&id))
+                    .flatten()
+                    .and_then(|bytes| bytes.try_into().ok()),
                 id,
                 state,
             })

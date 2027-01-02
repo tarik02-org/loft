@@ -44,9 +44,10 @@ const asleep = (name: string, lastActiveAt: number, more: Partial<MachineRecord>
   askedBy: null,
   ...more,
 });
-const sleeping = (record: MachineRecord, more: Partial<Sleeping> = {}): Sleeping => ({
+const sleeping = (record: MachineRecord, { bytes = 2 * GB, ...more }: Partial<Sleeping> = {}): Sleeping => ({
   record,
-  bytes: 2 * GB,
+  bytes,
+  needs: bytes,
   isDue: false,
   isSpared: false,
   isUnseen: false,
@@ -131,6 +132,23 @@ it("goes by the free room of the sandboxes drive to wake one when sleeping ones 
     sleeping: [sleeping(one, { bytes: 10 * GB })],
   });
   expect(roomy?.going?.id).toBe(one.id);
+});
+
+it("goes by what one needs unpacked to wake it, and by its file for what that frees", () => {
+  const one = asleep("one", 1);
+  const withFree = (free: number) =>
+    nextForRoom({
+      provider: KVM,
+      now: 0,
+      free: free * GB,
+      taken: 2 * GB,
+      marks: MARKS,
+      room: undefined,
+      records: [one],
+      sleeping: [sleeping(one, { bytes: 2 * GB, needs: 10 * GB })],
+    });
+  expect(withFree(12)?.stuck?.detail).toContain("needs 15 GB");
+  expect(withFree(16)?.going).toEqual({ id: one.id, bytes: 2 * GB });
 });
 
 it("takes none that is awake, on its way, kept or needed soon", () => {

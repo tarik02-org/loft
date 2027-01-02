@@ -7,8 +7,11 @@ import type { ComponentType, ReactNode, Ref } from "react";
 import { Button } from "#/base/button.tsx";
 import { Input } from "#/base/input.tsx";
 import { Popover, PopoverPopup, PopoverTrigger } from "#/base/popover.tsx";
-import { STEP, STEPS } from "#/base/stepAlong.ts";
+import { STEPS } from "#/base/stepAlong.ts";
 import { cn } from "#/base/utils.ts";
+import { CompactContext } from "#/list/compact.ts";
+import { GroupHead } from "#/list/GroupHead.tsx";
+import { ListRow } from "#/list/ListRow.tsx";
 import { ShownMark } from "#/settings/ShownThing.tsx";
 import {
   ChangedContext,
@@ -56,7 +59,10 @@ export function Override({
 
 interface SettingsSectionProps extends Omit<SettingsPart, "id" | "description"> {
   readonly ref?: Ref<HTMLElement> | undefined;
+  /** A list on a page of its own: without a frame, its rows as `ListRow` has them, and the arrows go between them. */
   readonly compact?: boolean;
+  /** How many there are, for a list. */
+  readonly count?: number | undefined;
   /** `null` for what the page itself is about: its title is on top already, unless the page has more such parts. */
   readonly id: string | null;
   readonly description?: ReactNode;
@@ -88,84 +94,110 @@ export function SettingsSection({
   action,
   filter,
   isChanged,
-  compact = false,
+  compact: isList = false,
+  count,
   plain = false,
   children,
 }: SettingsSectionProps) {
   const { finding, inside, onlyChanged } = useSearchedSection({ id, title, description, words, says, isChanged });
   const isNamed = useContext(PageAroundContext).isPart || id !== null;
   const isPartly = finding === "left out";
+  const compact = isList && inside === undefined;
 
   if (onlyChanged && isPartly && (plain || isChanged !== undefined)) {
     return null;
   }
 
   const hasAction = action !== undefined && action !== false;
+  const hasDescription = description !== undefined || more !== undefined;
+
+  if (compact) {
+    return (
+      <CompactContext value>
+        <section ref={ref} {...STEPS} aria-label={title} data-setting={id ?? undefined} className="relative">
+          <ShownMark id={id} />
+          <div className="flex items-end justify-between gap-x-6">
+            <div className="min-w-0">
+              {isNamed ? <GroupHead count={count}>{title}</GroupHead> : <h2 className="sr-only">{title}</h2>}
+              {hasDescription && (
+                <div className="px-2 pb-1.5 text-sm text-pretty text-muted-foreground md:text-xs">
+                  {description} {more !== undefined && <LearnMore label={moreLabel}>{more}</LearnMore>}
+                </div>
+              )}
+            </div>
+            {hasAction && <div className="flex shrink-0 items-center gap-1.5 pe-2 pb-1">{action}</div>}
+          </div>
+          {filter}
+          {children}
+        </section>
+      </CompactContext>
+    );
+  }
+
   return (
     <SearchedContext value={inside}>
-      <section
-        ref={ref}
-        {...(compact && STEPS)}
-        aria-label={title}
-        data-setting={id ?? undefined}
-        data-found={finding === "found" ? "" : undefined}
-        className={cn(
-          "relative space-y-2.5 rounded-xl max-md:space-y-1",
-          finding !== undefined && "[contain-intrinsic-size:auto_12rem] [content-visibility:auto]",
-          isPartly && "not-has-[[data-found]]:hidden",
-        )}
-      >
-        <ShownMark id={id} />
-        <div
+      <CompactContext value={false}>
+        <section
+          ref={ref}
+          aria-label={title}
+          data-setting={id ?? undefined}
+          data-found={finding === "found" ? "" : undefined}
           className={cn(
-            "flex items-start justify-between gap-x-6 px-3 max-sm:has-[[data-preset-source]]:flex-wrap sm:px-4",
-            // What only a screen reader is told takes no room.
-            !isNamed && description === undefined && more === undefined && !hasAction ? "sr-only" : "min-h-7",
+            "relative space-y-2.5 rounded-xl max-md:space-y-1",
+            finding !== undefined && "[contain-intrinsic-size:auto_12rem] [content-visibility:auto]",
+            isPartly && "not-has-[[data-found]]:hidden",
           )}
         >
-          <div data-find="" className="min-w-0 space-y-0.5">
-            <h2
-              className={
-                isNamed
-                  ? "flex min-h-7 items-center text-base font-semibold text-foreground max-md:text-sm max-md:font-medium max-md:text-faint-foreground"
-                  : "sr-only"
-              }
-            >
-              {title}
-            </h2>
-            {(description !== undefined || more !== undefined) && (
-              <div
-                className={cn(
-                  "text-xs leading-normal text-pretty text-muted-foreground max-md:text-sm",
-                  !isNamed && "py-1.5 text-sm",
-                )}
-              >
-                {description} {more !== undefined && <LearnMore label={moreLabel}>{more}</LearnMore>}
-              </div>
-            )}
-            {finding === "found" && <Said says={says} shown={writtenIn({ title, description })} />}
-          </div>
-          {hasAction && <div className="flex min-h-7 max-w-full shrink-0 items-center gap-1.5">{action}</div>}
-        </div>
-        {filter !== undefined && filter !== false && (
-          <div className={compact ? undefined : "px-3 sm:px-4"}>{filter}</div>
-        )}
-        {plain || compact ? (
-          !isPartly && (compact ? <div>{children}</div> : children)
-        ) : (
+          <ShownMark id={id} />
           <div
-            data-planned=""
             className={cn(
-              "relative rounded-xl border border-border/60 bg-card text-foreground shadow-xs/5 *:not-first:border-t *:not-first:border-border/50 has-[>[data-nothing-here]:only-child]:hidden",
-              // A phone has no room for a frame within its own.
-              "max-md:border-0 max-md:bg-transparent max-md:shadow-none max-md:*:not-first:border-t-0",
-              isPartly && ONLY_FOUND,
+              "flex items-start justify-between gap-x-6 px-3 max-sm:has-[[data-preset-source]]:flex-wrap sm:px-4",
+              // What only a screen reader is told takes no room.
+              !isNamed && !hasDescription && !hasAction ? "sr-only" : "min-h-7",
             )}
           >
-            {children}
+            <div data-find="" className="min-w-0 space-y-0.5">
+              <h2
+                className={
+                  isNamed
+                    ? "flex min-h-7 items-center text-base font-semibold text-foreground max-md:text-sm max-md:font-medium max-md:text-faint-foreground"
+                    : "sr-only"
+                }
+              >
+                {title}
+              </h2>
+              {hasDescription && (
+                <div
+                  className={cn(
+                    "text-xs leading-normal text-pretty text-muted-foreground max-md:text-sm",
+                    !isNamed && "py-1.5 text-sm",
+                  )}
+                >
+                  {description} {more !== undefined && <LearnMore label={moreLabel}>{more}</LearnMore>}
+                </div>
+              )}
+              {finding === "found" && <Said says={says} shown={writtenIn({ title, description })} />}
+            </div>
+            {hasAction && <div className="flex min-h-7 max-w-full shrink-0 items-center gap-1.5">{action}</div>}
           </div>
-        )}
-      </section>
+          {filter !== undefined && filter !== false && <div className="px-3 sm:px-4">{filter}</div>}
+          {plain ? (
+            !isPartly && children
+          ) : (
+            <div
+              data-planned=""
+              className={cn(
+                "relative rounded-xl border border-border/60 bg-card text-foreground shadow-xs/5 *:not-first:border-t *:not-first:border-border/50 has-[>[data-nothing-here]:only-child]:hidden",
+                // A phone has no room for a frame within its own.
+                "max-md:border-0 max-md:bg-transparent max-md:shadow-none max-md:*:not-first:border-t-0",
+                isPartly && ONLY_FOUND,
+              )}
+            >
+              {children}
+            </div>
+          )}
+        </section>
+      </CompactContext>
     </SearchedContext>
   );
 }
@@ -185,7 +217,6 @@ export const fromOrReset = (
   said === undefined ? { from } : typeof from !== "string" && from?.enforced ? { from, isChanged: true } : { onReset };
 
 interface SettingsRowProps extends Omit<SettingsPart, "id" | "description"> {
-  readonly compact?: boolean;
   /** That of its part, or the key of the thing; `null` for what nobody looks for, such as a line of a history. */
   readonly id: string | null;
   readonly icon?: ComponentType<{ readonly className?: string; readonly "aria-hidden"?: true }> | undefined;
@@ -217,7 +248,6 @@ interface SettingsRowProps extends Omit<SettingsPart, "id" | "description"> {
 export function SettingsRow({
   id,
   title,
-  compact = false,
   icon: Icon,
   mark,
   description,
@@ -237,6 +267,33 @@ export function SettingsRow({
   const origin = source ?? (typeof from === "string" ? undefined : from);
   const searched = useContext(SearchedContext);
   const onlyChanged = useContext(ChangedContext);
+  const isCompact = useContext(CompactContext);
+
+  if (isCompact) {
+    return (
+      <ListRow
+        id={id}
+        label={title}
+        title={title}
+        mark={mark ?? (Icon && <Icon aria-hidden className="size-4" />)}
+        detail={description}
+        state={state}
+        controls={
+          <>
+            {onReset !== undefined && <ResetButton title={title} onReset={onReset} />}
+            {from !== undefined && <From said={from} source={origin} />}
+            <Override from={origin}>{control}</Override>
+            {onOpen !== undefined && control === undefined && (
+              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-icon-muted" />
+            )}
+          </>
+        }
+        onOpen={onOpen}
+      >
+        {children}
+      </ListRow>
+    );
+  }
 
   if (onlyChanged && !(isChanged ?? onReset !== undefined)) {
     return null;
@@ -256,9 +313,7 @@ export function SettingsRow({
       data-found={finding === "found" ? "" : undefined}
       data-find=""
       className={cn(
-        compact
-          ? "relative rounded-(--control-radius) px-2 py-2 md:py-1.5"
-          : "relative px-3 py-3 first:rounded-t-xl last:rounded-b-xl max-md:py-2 sm:px-4",
+        "relative px-3 py-3 first:rounded-t-xl last:rounded-b-xl max-md:py-2 sm:px-4",
         onOpen !== undefined && "hover:bg-accent/40",
       )}
     >
@@ -283,7 +338,6 @@ export function SettingsRow({
               ) : (
                 <button
                   type="button"
-                  {...(compact && STEP)}
                   aria-expanded={isExpanded}
                   // It reaches over the whole row; the controls are above it.
                   className="cursor-pointer rounded-sm text-start outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"

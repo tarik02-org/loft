@@ -1,4 +1,5 @@
-import { commentedWith } from "@loft/domain/LineComment";
+import { commentedWith, placeLabel } from "@loft/domain/LineComment";
+import type { PicturePlace } from "@loft/domain/LineComment";
 import { withPlainMentions } from "@loft/domain/Mention";
 import type { Loaded } from "@loft/domain/changes";
 import { linesIn } from "@loft/plugin/client/lineComments";
@@ -9,7 +10,7 @@ import * as Schema from "effect/Schema";
 import type { ReviewSent } from "../CodingRpcs.ts";
 import { codePlaceOf } from "../contract/codePlace.ts";
 import { Verdict } from "../contract/Forge.ts";
-import type { ItemRef, Pull } from "../contract/Forge.ts";
+import type { ItemRef, Pull, PullFile } from "../contract/Forge.ts";
 
 /** A comment on lines, or on a file, that goes with the review, once that is sent. */
 const Pending = commentedWith({
@@ -19,6 +20,8 @@ const Pending = commentedWith({
   commit: Schema.String,
   /** What the file was called. */
   from: Schema.NullOr(Schema.String),
+  /** Of one on a place: by which it is known whether the picture is still the same. */
+  picture: Schema.optionalKey(Schema.String),
 });
 export type Pending = typeof Pending.Type;
 export const ReviewDraft = Schema.Struct({
@@ -49,9 +52,9 @@ export function useReviewDraft(ref: ItemRef) {
     write: (to: (text: string) => string) => {
       change((now) => ({ ...now, body: to(now.body) }));
     },
-    add: (one: DraftLineComment, { commit, from }: Pick<Pending, "commit" | "from">) => {
+    add: (one: DraftLineComment, about: Pick<Pending, "commit" | "from" | "picture">) => {
       const comment = withPlainMentions(one.comment).trim();
-      change((now) => ({ ...now, comments: [...now.comments, { ...one, comment, commit, from }] }));
+      change((now) => ({ ...now, comments: [...now.comments, { ...one, comment, ...about }] }));
     },
     say: (key: string, comment: string) => {
       change((now) => ({
@@ -80,10 +83,14 @@ export function useReviewDraft(ref: ItemRef) {
   };
 }
 
+/** By which it is known what is in a picture before or after its changes, if the host says it. */
+export const pictureIn = (file: PullFile | undefined, side: PicturePlace["side"]): string | undefined =>
+  side === "old" && file?.kind !== "Deleted" ? file?.before : file?.blob;
+
 export interface Placed {
   /** With the lines that they are on now, if they are on lines. */
   readonly placed: ReadonlyArray<Pending>;
-  /** Those whose lines, or file, are not in the changes any more. */
+  /** Those whose lines, file or picture are not in the changes any more. */
   readonly gone: ReadonlyArray<Pending>;
 }
 /** Where comments are in the changes up to a commit. Those written for another one are looked for by what the lines say. */
@@ -91,16 +98,28 @@ export function placedIn(
   comments: ReadonlyArray<Pending>,
   commit: string,
   loaded: ReadonlyMap<string, Loaded>,
+  files: ReadonlyArray<PullFile> = [],
 ): Placed {
   const placed: Array<Pending> = [];
   const gone: Array<Pending> = [];
+  const isSame = ({ path, picture }: Pending, { side }: PicturePlace) =>
+    picture !== undefined &&
+    picture ===
+      pictureIn(
+        files.find((file) => file.path === path),
+        side,
+      );
   for (const one of comments) {
     const file = loaded.get(one.path);
-    if (one.commit === commit || (one._tag === "File" && file !== undefined)) {
+    if (
+      one.commit === commit ||
+      (one._tag === "File" && file !== undefined) ||
+      (one._tag === "Place" && isSame(one, one.place))
+    ) {
       placed.push({ ...one, commit });
       continue;
     }
-    const now = one._tag === "File" || file === undefined ? undefined : linesIn(file, one);
+    const now = one._tag !== "Lines" || file === undefined ? undefined : linesIn(file, one);
     if (now === undefined) {
       gone.push(one);
     } else {
@@ -110,7 +129,10 @@ export function placedIn(
   return { placed, gone };
 }
 
-const quoted = (one: Pending) => `\`${one.path}${one._tag === "File" ? "" : `:${one.last.number}`}\`: ${one.comment}`;
+const quoted = (one: Pending) =>
+  one._tag === "Place"
+    ? `\`${one.path}\` at ${placeLabel(one.place)}: ${one.comment}`
+    : `\`${one.path}${one._tag === "File" ? "" : `:${one.last.number}`}\`: ${one.comment}`;
 
 /** What is sent of it. What has no lines any more goes into the text. */
 export const toSend = (
