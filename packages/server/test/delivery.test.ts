@@ -149,7 +149,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(yield* isAskedToSay(byPerson, { steer: false })).toBe(false);
       // There they hear only its replies.
       expect(yield* isAskedToSay({ source: "user", text: "which database?", via: { name: "Slack" } })).toBe(false);
-      expect(yield* isAskedToSay({ source: "automation", text: "It is due", attachmentIds: [], ceiling: null })).toBe(false);
+      expect(yield* isAskedToSay({ source: "automation", text: "It is due", attachmentIds: [], ceiling: null })).toBe(
+        false,
+      );
     }),
   );
 

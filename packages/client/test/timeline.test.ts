@@ -614,6 +614,8 @@ it("shows what an agent finished with as its answer, and the call only if it was
   expect(rows.map(brief).at(-1)).toBe("answer: I wait.");
 });
 
+const answersIn = (rows: ReadonlyArray<Row>) => rows.flatMap((row) => (row.kind === "assistant" ? [row] : []));
+
 it("keeps what an agent says to a message at work in sight, without a row for the call, whatever follows", () => {
   const say = { callId: CallId.make("s"), name: "say", arguments: {} };
   const items = [
@@ -637,12 +639,11 @@ it("keeps what an agent says to a message at work in sight, without a row for th
   const ends = ["steer: which database?", "answer: Postgres. I go on.", "work", "answer: Done."];
   const rows = rowsFor([...items, said, ...again]);
   expect(rows.map(brief).slice(-4)).toEqual(ends);
-  const answers = (all: ReadonlyArray<Row>) => all.flatMap((row) => (row.kind === "assistant" ? [row] : []));
-  expect(answers(rows).map(({ isBetween }) => isBetween)).toEqual([true, undefined]);
+  expect(answersIn(rows).map(({ isBetween }) => isBetween)).toEqual([true, undefined]);
   // Nothing may come between it and the end but a thought.
   for (const thinking of ["", "Is that all?"]) {
-    const ended = rowsFor([...items, said, itemAt(7, says("Done.", [], thinking))]);
-    expect(answers(ended).map(({ text, final }) => [text, final])).toEqual([
+    const answers = answersIn(rowsFor([...items, said, itemAt(7, says("Done.", [], thinking))]));
+    expect(answers.map(({ text, final }) => [text, final])).toEqual([
       ["Postgres. I go on.", true],
       ["Done.", true],
     ]);
