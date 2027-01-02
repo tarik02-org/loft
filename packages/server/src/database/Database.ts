@@ -234,8 +234,8 @@ export const DatabaseLive = Layer.unwrap(
         migrated(
           PgClient.layer({
             ...postgresOptions(value),
-            // A frozen process must not pin a lease row beyond recovery.
-            ...(isClustered ? { startupParameters: { idle_in_transaction_session_timeout: "30s" } } : {}),
+            // What one that is frozen or cut off has locked would hold up the others, whose connections all wait for it.
+            ...(isClustered ? { startupParameters: { idle_in_transaction_session_timeout: "10s" } } : {}),
           }),
         ),
     });
