@@ -59,7 +59,7 @@ The list shows levels for a direct chat with each person, or for a member in eac
 | -------------------- | --------------------------------------------------------------------------- |
 | **Reads**            | only mentions, everything, everything in batches, or nothing                |
 | **Sends to**         | a new thread for each mention, one thread for the chat, or one you choose   |
-| **Project**          | where new threads are created                                               |
+| **Project**          | where new threads are created; an existing thread keeps its own project     |
 | **Permission level** | how far agents go for them                                                  |
 | **Approvals**        | whether you're asked in your direct chat, in the same chat, or only in Loft |
 | **Can write first**  | which project or thread may write there without being asked                 |

@@ -21,6 +21,7 @@ import {
   everyMinutes,
   FIELD_NAMES,
   fieldsOf,
+  usesProject,
   mayOptions,
   meansOf,
   NOWHERE,
@@ -115,6 +116,7 @@ export function RuleFields({ onChange, hasGroups, zoneId, title, about, rules, n
   const visible = useVisibleLevels();
   const own = rules.find((rule) => Equal.equals(rule.about, about))?.says ?? {};
   const said = saidOf(rules, about, hasGroups);
+  const showProject = usesProject(about, said);
   const isEverywhere = about._tag === "Everywhere";
   // Those of subagents and of automations have others who write to them.
   const threads = useThreads().filter(({ parent }) => parent === null);
@@ -218,7 +220,7 @@ export function RuleFields({ onChange, hasGroups, zoneId, title, about, rules, n
       )}
       <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3 @md:grid-cols-2 @2xl:grid-cols-3">
         {fieldsOf(about, hasGroups)
-          .filter((field) => field !== "listensTo")
+          .filter((field) => field !== "listensTo" && (field !== "project" || showProject))
           .map((field) =>
             field === "hears" ? (
               <div key={field} className="min-w-0 @md:col-span-2">
@@ -291,9 +293,12 @@ export function RuleFields({ onChange, hasGroups, zoneId, title, about, rules, n
             ),
           )}
       </div>
-      {said.project !== undefined && said.project !== null && projects.every((one) => one.id !== said.project) && (
-        <p className="text-xs text-warning">{names.project(said.project)}</p>
-      )}
+      {showProject &&
+        said.project !== undefined &&
+        said.project !== null &&
+        projects.every((one) => one.id !== said.project) && (
+          <p className="text-xs text-warning">{names.project(said.project)}</p>
+        )}
     </section>
   );
 }
@@ -380,7 +385,14 @@ function Result({
   });
   // Only the owner is asked for leave, also for what others want: so that is by the rules for them.
   const settled = writing.person.isOwner ? own : { ...settle(rules, writing), approvals: own.approvals };
-  const fields: ReadonlyArray<keyof Fields> = ["may", "hears", "goesTo", "project", "approvals", "always"];
+  const fields: ReadonlyArray<keyof Fields> = [
+    "may",
+    "hears",
+    "goesTo",
+    ...(typeof settled.goesTo.value === "object" ? [] : (["project"] as const)),
+    "approvals",
+    "always",
+  ];
   return (
     <>
       {!writing.person.isOwner && (

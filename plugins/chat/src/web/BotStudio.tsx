@@ -264,7 +264,7 @@ function RulesForBot({
               <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">{access}</span>
             )}
             {(says.may === undefined || Object.keys(says).length > 1 || result?.may.value !== says.may) && (
-              <Summary says={says} names={names} />
+              <Summary about={about} says={says} names={names} />
             )}
           </span>
         );
@@ -334,7 +334,7 @@ function RulesForBot({
           rows([EVERY])
         ) : (
           <>
-            <div className="grid gap-2 text-sm">
+            <div className="grid grid-cols-1 gap-2 text-sm">
               <h3 className="font-medium">Default rules</h3>
               {rows(defaults)}
             </div>
@@ -364,7 +364,7 @@ function RulesForBot({
       <DialogPresence>
         {dialog !== undefined && data !== undefined && (editing === undefined || available(editing.about)) ? (
           <Modal
-            className="sm:max-w-2xl max-sm:fixed max-sm:inset-x-0 max-sm:top-(--phone-top,0px) max-sm:h-(--phone-height,100dvh) max-sm:pt-(--safe-top,0px)"
+            className="sm:h-[min(85dvh,48rem)] sm:max-w-2xl max-sm:fixed max-sm:inset-x-0 max-sm:top-(--phone-top,0px) max-sm:h-(--phone-height,100dvh) max-sm:pt-(--safe-top,0px)"
             onClose={() => {
               if (!save.isPending) {
                 close();
@@ -445,9 +445,9 @@ function RulesForBot({
 const destinations = ({ goesTo, writesFirst }: Says) =>
   [goesTo, writesFirst].flatMap((one) => (typeof one === "object" && one?._tag === "Thread" ? [one.threadId] : []));
 
-function Summary({ says, names }: { readonly says: Says; readonly names: Names }) {
+function Summary({ about, says, names }: Rule & { readonly names: Names }) {
   const loading = useBringThreads(destinations(says));
-  const summary = loading ? undefined : saysInWords(says, names);
+  const summary = loading ? undefined : saysInWords(about, says, names);
   return summary ? (
     <span className="basis-full truncate text-xs text-muted-foreground">Rule: {summary}</span>
   ) : undefined;

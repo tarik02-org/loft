@@ -129,6 +129,13 @@ it("answers a pending group and saves the chat rule only on request", async () =
   expect(testers()).toEqual({ listensTo: "me" });
 });
 
+const choose = async (field: string, name: string) => {
+  oneHere(`[aria-label="${field}"]`)?.click();
+  const option = () => allHere("[role=option]").find((one) => one.textContent === name);
+  await app.until(name, () => option() !== undefined);
+  option()?.click();
+};
+
 const reads = () => allHere("dt").find((one) => one.textContent === "Reads")?.nextElementSibling?.textContent;
 it("distinguishes direct chat defaults from the general rule", async () => {
   await app.press("Defaults & setup");
@@ -160,12 +167,6 @@ it("says that a rule for a person splits no chat that has one thread", async () 
   await app.touch("Anna Kovalenko");
   await app.until("their rule", () => card("Anna Kovalenko") !== null && card("Guests") === null);
   await app.until("what it means", () => document.body.textContent.includes("Doesn’t apply in chats"));
-  const choose = async (field: string, name: string) => {
-    oneHere(`[aria-label="${field}"]`)?.click();
-    const option = () => allHere("[role=option]").find((one) => one.textContent === name);
-    await app.until(name, () => option() !== undefined);
-    option()?.click();
-  };
   await app.until("outside", () => allHere("dd").some((one) => one.textContent === "Nothing People from outside"));
   await choose("Permission level", "Read only");
   await app.until("the permission of the person", () =>
@@ -188,13 +189,15 @@ it("chooses a thread by its name, those of the chat first, with the project besi
   rules = [
     {
       about: place("Testers"),
-      says: { listensTo: "everybody", goesTo: { _tag: "Thread", threadId: ThreadId.make("Weather") } },
+      says: { listensTo: "everybody", project: null, goesTo: { _tag: "Thread", threadId: ThreadId.make("Weather") } },
     },
   ];
   app.server.tell("changes.watch", [[PluginTopic.make("chat/connections")]]);
   await app.press("Chats & channels");
   await app.touch("Testers");
   await app.until("the thread", () => oneHere('[aria-label="Thread: Weather"]') !== null);
+  expect(oneHere('[aria-label="Project"]')).toBeNull();
+  expect(allHere("dt").some((one) => one.textContent === "Project")).toBe(false);
   oneHere('[aria-label="Thread: Weather"]')?.click();
   await app.until("the threads", () => groups().length === 2);
   expect(groups().map((group) => group.getAttribute("aria-label"))).toEqual(["In this chat", "Other threads"]);
@@ -208,6 +211,12 @@ it("chooses a thread by its name, those of the chat first, with the project besi
   await app.until("it to be shown", () => oneHere('[aria-label="Thread: Tide tables"]') !== null);
   await close("Save");
   expect(JSON.stringify(rules)).toContain("Tide tables");
+  expect(testers()?.project).toBeNull();
+  await app.touch("Testers");
+  await app.until("the reopened editor", () => oneHere('[aria-label="Thread: Tide tables"]') !== null);
+  await choose("Sends to", "One thread for this chat");
+  await app.until("previous project", () => oneHere('[aria-label="Project"]')?.textContent === "Same as the workspace");
+  await close("Cancel");
 });
 
 it("pages the directory and opens just one editor, even beyond the first thousand people", async () => {
