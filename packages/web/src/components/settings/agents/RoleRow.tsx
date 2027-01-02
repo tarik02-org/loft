@@ -35,7 +35,7 @@ export function RoleRow({ part, role, said: saidHere, above, offered, onSay, onT
     <SettingsRow
       {...part}
       words={`${wordsOf(part, chosen?.model, offered)} ${purpose}`}
-      description={chosen === undefined ? purpose : undefined}
+      description={chosen === undefined ? purpose : part.description}
       {...fromOrReset(isSaid ? said : undefined, from, () => onSay(undefined))}
       control={
         <ModelPicker

@@ -92,6 +92,7 @@ export const PLACE = settingsParts({
   },
   review: {
     title: roleTitle("review"),
+    description: "In a profile, targets of another vendor than the agent's own go first.",
     words: "roles kinds of work model reviewer another vendor",
   },
   images: {
