@@ -115,7 +115,12 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
     const items = yield* history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: TELLING, most: 2 });
     const [failure, before] = items.toReversed().map(({ content }) => content);
     return failure?._tag === "Assistant" || failure?._tag === "Failure"
-      ? { failure, hadAnswered: before?._tag === "Assistant" && before.error === null }
+      ? {
+          failure,
+          hadAnswered: before?._tag === "Assistant" && before.error === null,
+          // Also where another server has asked once more, and this one went on with it.
+          wentRoundBefore: before?._tag === "Restart" && before.wentRound === true,
+        }
       : undefined;
   });
 
@@ -178,7 +183,11 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
     if (blocked && current === undefined) {
       return { _tag: "Next" as const, model, trace, waits: waitedBefore };
     }
-    const { failure, hadAnswered = false } = (blocked ? undefined : yield* lastFailure(id)) ?? {};
+    const {
+      failure,
+      hadAnswered = false,
+      wentRoundBefore = false,
+    } = (blocked ? undefined : yield* lastFailure(id)) ?? {};
     const waits = hadAnswered ? 0 : waitedBefore;
     const kind = blocked ? current?.reason : (failure?.failureKind ?? (failure?.isUnable ? "overloaded" : undefined));
     const label = now.choice.setup?.profile ?? model;
@@ -191,6 +200,14 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
       text: `Couldn't continue. ${[...trace, reason].join(" → ")}. Check Settings → Models.`,
       ...(resetsAt === undefined ? {} : { limit: { resetsAt } }),
     });
+    const tryAgain = (why: Pick<Thread.RestartItem, "wentRound"> = {}) =>
+      post(thread, { source: "restart", restart: { calls: [], said: [], after: "transient", ...why } }).pipe(
+        Effect.orDie,
+        Effect.as("retry" as const),
+      );
+    if (failure?._tag === "Assistant" && failure.wentRound === true) {
+      return retried || wentRoundBefore ? "end" : yield* tryAgain({ wentRound: true });
+    }
     if (!isProviderFailure(kind)) {
       if (trace.length > 0 && kind !== "cancelled") {
         yield* exhausted;
@@ -205,8 +222,7 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
       !(failure?._tag === "Assistant" && failure.retriesHandled) &&
       (failure?.retryAfter ?? 0) <= Duration.toMillis("1 second")
     ) {
-      yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], after: "transient" } }));
-      return "retry" as const;
+      return yield* tryAgain();
     }
     const issue = blocked
       ? current

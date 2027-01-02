@@ -89,12 +89,12 @@ jobs:
         with:
           packages: --ignore-scripts --filter @loft/server
 
+      # Without a key of ours it goes by the dependencies, and not by the commit: it takes half of the 10 GB that GitHub has
+      # for all workflows. What differs from commit to commit is kept beside it, which is a fifth of that.
       - name: Keep what is compiled
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
           working-directory: crates
-          cache-key: rust-${{ matrix.system }}-${{ github.sha }}
-          restore-keys: rust-${{ matrix.system }}-
 
       - name: Lint
         run: mbx clippy --locked --all-targets -- --deny warnings

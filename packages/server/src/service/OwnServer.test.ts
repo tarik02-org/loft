@@ -239,6 +239,7 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
       yield* own.install(yield* freePort);
       yield* fs.writeFileString(`${place.root}/notes`, "mine");
       yield* fs.writeFileString(`${place.bin}/other`, "mine");
+      yield* fs.writeFileString(`${place.root}/deleting`, "mine");
       yield* fs.writeFileString(`${place.data}/secrets.key`, "key");
       yield* fs.writeFileString(place.log, "log");
       yield* own.remove(false);
@@ -248,7 +249,46 @@ layer(NodeServices.layer, { excludeTestServices: true })((it) => {
       expect(yield* fs.exists(place.data)).toBe(false);
       expect(yield* fs.exists(place.log)).toBe(false);
       expect(yield* fs.readFileString(`${place.root}/notes`)).toBe("mine");
+      expect(yield* fs.readFileString(`${place.root}/deleting`)).toBe("mine");
       expect(yield* fs.readFileString(`${place.bin}/other`)).toBe("mine");
+    }),
+  );
+
+  it.effect("deletes a link in the data, and nothing that it leads to", () =>
+    Effect.gen(function* () {
+      const { app, fs, place } = yield* computer();
+      const own = yield* app("2");
+      yield* own.install(yield* freePort);
+      const project = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(`${project}/notes`, "mine");
+      yield* fs.makeDirectory(`${place.data}/files`);
+      yield* fs.symlink(project, `${place.data}/files/project`);
+      yield* fs.symlink(`${project}/notes`, `${place.data}/notes`);
+
+      yield* own.remove(true);
+      expect(yield* fs.exists(place.root)).toBe(false);
+      expect(yield* fs.readFileString(`${project}/notes`)).toBe("mine");
+    }),
+  );
+
+  it.effect("says where data is left that can't be deleted, has no new Loft take it, and deletes it later", () =>
+    Effect.gen(function* () {
+      const { app, fs, place } = yield* computer();
+      const own = yield* app("2");
+      yield* own.install(yield* freePort);
+      const closed = `${place.data}/files`;
+      yield* fs.makeDirectory(closed);
+      yield* fs.writeFileString(`${closed}/kept`, "kept");
+      yield* fs.chmod(closed, 0o500);
+
+      const problem = yield* Effect.flip(own.remove(true));
+      expect(problem.words).toContain(place.deleting);
+      expect(problem.words).not.toContain(`${place.data} `);
+      expect(yield* fs.exists(place.data)).toBe(false);
+
+      yield* fs.chmod(`${place.deleting}/files`, 0o700);
+      yield* own.remove(true);
+      expect(yield* fs.exists(place.root)).toBe(false);
     }),
   );
 

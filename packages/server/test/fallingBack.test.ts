@@ -10,6 +10,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
+import { renderRestart } from "../src/history/render/restart.ts";
 import { profileOf } from "./support/contracts/profileStore.ts";
 import { engineNamed, makeModelsHere, providing, THREAD } from "./support/kits/modelsHere.ts";
 
@@ -54,7 +55,7 @@ const begun = Effect.gen(function* () {
     ...here,
     give,
     /** Its last run failed so, and whether something else goes on. */
-    failed: (last: Thread.ItemContent, isAtWork = false) => {
+    failed: (last: Thread.ItemContent, isAtWork = false, retried = false, trace: ReadonlyArray<string> = []) => {
       here.thread.last = last;
       here.thread.pending = null;
       return Effect.gen(function* () {
@@ -63,9 +64,9 @@ const begun = Effect.gen(function* () {
         const result = yield* fallBack(THREAD, () => (isAtWork ? "working" : "ready"), {
           model,
           reservation,
-          trace: [],
+          trace,
           waits: 0,
-          retried: false,
+          retried,
         });
         return result === "gone" ? result : typeof result !== "string" && result._tag === "Next";
       });
@@ -185,6 +186,30 @@ it.effect("skips a cooling backup and a forbidden profile without spending switc
     }
     expect(yield* failed(unable())).toBe(true);
     expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { id: backup.id } });
+  }),
+);
+
+it.effect("asks once more where the model went round in its thoughts, and blames no provider for it", () =>
+  Effect.gen(function* () {
+    const { failed, health, thread, threadNow } = yield* begun;
+    const { isUnable: _, ...item } = unable();
+    const wentRound = { ...item, thinking: "Wait.", wentRound: true, retriesHandled: true } as const;
+    yield* failed(wentRound);
+    const asked = { _tag: "Restart", calls: [], said: [], after: "transient", wentRound: true } as const;
+    expect(thread.sent).toEqual([asked]);
+    expect(renderRestart(asked)).toContain("end your turn with a short sentence");
+
+    expect(yield* failed(wentRound, false, true)).toBe(false);
+    // A server that has taken over from the one that asked knows it from the thread alone.
+    thread.before = asked;
+    expect(yield* failed(wentRound)).toBe(false);
+    expect(thread.sent).toHaveLength(1);
+    expect(yield* health.blocked(FIRST)).toBeUndefined();
+    expect((yield* threadNow).model).toBe(FIRST);
+
+    // Its own error says more than that all were tried.
+    expect(yield* failed(wentRound, false, true, ["another: quota"])).toBe(false);
+    expect(thread.notes).toEqual([]);
   }),
 );
 

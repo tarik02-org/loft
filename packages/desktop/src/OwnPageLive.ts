@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
+import { ShownChanged } from "./contract.ts";
 import type { Shown } from "./contract.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
 import { ElectronWindow } from "./electron/ElectronWindow.ts";
@@ -112,7 +113,9 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       return Option.none();
     }
     const hasLocal = yield* localServer.isThere;
-    const localStatus = hasLocal && local !== null ? yield* localServer.status : null;
+    const { doing, problem } = yield* localServer.now;
+    const localStatus = hasLocal && local !== null && doing === null ? yield* localServer.status : null;
+    const localState = doing ?? localStatus?.state ?? "none";
     const { failed, offered, isBringing } = shown;
     return Option.some({
       servers,
@@ -121,13 +124,18 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
       askOnLaunch,
       local,
       hasLocal,
-      localState: localStatus?.state ?? "none",
+      localState,
+      localProblem: problem ?? (localState === "failing" ? (localStatus?.problem ?? null) : null),
       failed,
       offered,
       isBringing,
       onboarding: yield* onboardingFor(shown, hasLocal),
     });
   });
+
+  const tellChanged = Effect.suspend(() =>
+    Effect.forEach([...pages.values()], ({ window }) => window.tell(ShownChanged, null), { discard: true }),
+  );
 
   const nextInInPage = Effect.fnUntraced(function* (contents: number, server: Server) {
     return yield* Effect.sync(() => {
@@ -167,6 +175,7 @@ export const makeOwnPage = Effect.fn("makeOwnPage")(function* () {
     last,
     windowFor,
     shownTo,
+    tellChanged,
     nextIn: nextInInPage,
     beginLocal,
     cancelLocal,
