@@ -12,7 +12,9 @@ import { EnvironmentTerminalsLive } from "./EnvironmentTerminalsLive.ts";
 import { KeyForwardingLive } from "./KeyForwardingLive.ts";
 import { LocalSandboxLive } from "./LocalSandboxLive.ts";
 import { ProgramFilesLive } from "./ProgramFiles.ts";
+import { ReleaseAddressLive } from "../updates/ReleaseAddressLive.ts";
 import { SshIdentitiesLive } from "./SshIdentitiesLive.ts";
+import { SupportProgramsLive } from "./SupportProgramsLive.ts";
 import { TicketStoreLive } from "./TicketStoreLive.ts";
 
 /** All that is done in environments, each on what comes after it. */
@@ -32,4 +34,5 @@ export const EnvironmentsLive = Layer.mergeAll(
   Layer.provideMerge(
     Layer.provideMerge(ComputerLinksLive, Layer.mergeAll(ComputerStoreLive, TicketStoreLive, ProgramFilesLive)),
   ),
+  Layer.provideMerge(Layer.provide(SupportProgramsLive, ReleaseAddressLive)),
 );

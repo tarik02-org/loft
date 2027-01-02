@@ -1,12 +1,14 @@
+import type { SetupFailed } from "@loft/plugin/server/Setup";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
-import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+
+import { SupportPrograms } from "./SupportPrograms.ts";
 
 /** The programs that Loft gives out for other machines, which then call it. By what `uname -sm` says, the file for it.
  * Windows has no such word: that is ours, and it gets a script of its own. */
@@ -77,10 +79,11 @@ export interface SignedProgram {
   readonly file: string;
   readonly sha256: string;
   readonly signature: string;
-  readonly bytes: Effect.Effect<Uint8Array>;
+  /** Fails if it did not come along with this Loft, and can't be got now. */
+  readonly bytes: Effect.Effect<Uint8Array, SetupFailed>;
 }
 
-/** These, as far as this Loft was built with them: `LOFT_LINK_DIR` has the files. */
+/** These, as far as this Loft was built with them: `LOFT_LINK_DIR` has the files, or says which ones a release has. */
 export class ProgramFiles extends Context.Service<
   ProgramFiles,
   {
@@ -90,48 +93,52 @@ export class ProgramFiles extends Context.Service<
     readonly version: (program: ProgramName) => Effect.Effect<string | undefined>;
     /** The one for such a computer, if it is signed. */
     readonly signed: (program: ProgramName, computer: Computer) => Effect.Effect<SignedProgram | undefined>;
-    readonly read: (name: string) => Effect.Effect<Uint8Array | undefined>;
-    /** Runnable path of this program for the server's own host, or nothing if it is not present. */
-    readonly local: (program: ProgramName, computer: Computer) => Effect.Effect<string | undefined>;
+    readonly read: (name: string) => Effect.Effect<Uint8Array | undefined, SetupFailed>;
+    /** Runnable path of this program for the server's own host, or nothing if there is none for it. */
+    readonly local: (program: ProgramName, computer: Computer) => Effect.Effect<string | undefined, SetupFailed>;
+    /** Has the one for such a computer be here. Nothing happens if there is none. */
+    readonly ready: (program: ProgramName, computer: Computer) => Effect.Effect<void, SetupFailed>;
+    /** The same before somebody needs it, and waits for nothing. */
+    readonly ahead: (program: ProgramName, computer: Computer) => Effect.Effect<void>;
   }
 >()("@loft/server/environments/ProgramFiles") {}
 
 export const makeProgramFiles = Effect.fn("makeProgramFiles")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const digest = yield* Digest.Digest;
+  const support = yield* SupportPrograms;
   const folder = yield* Config.option(Config.String("LOFT_LINK_DIR"));
   const names = new Set(NAMES.flatMap(filesOf));
-  const bytesOf = (name: string) =>
+
+  const hashes = Effect.fn("ProgramFiles.hashes")(function* (program: ProgramName) {
+    const found = new Map<string, string>();
+    for (const name of filesOf(program)) {
+      const hash = yield* support.sha256(name);
+      if (hash === undefined) {
+        return undefined;
+      }
+      found.set(name, hash);
+    }
+    return found;
+  });
+
+  const bytesOf = Effect.fnUntraced(function* (name: string) {
+    return yield* Effect.orDie(fs.readFile(yield* support.path(name)));
+  });
+  /** What stands beside the programs comes along with every Loft that has any. */
+  const beside = (name: string) =>
     Option.isNone(folder)
       ? Effect.undefined
       : Effect.orElseSucceed(fs.readFile(path.join(folder.value, name)), () => undefined);
-
-  const hashes = new Map<ProgramName, Effect.Effect<ReadonlyMap<string, string> | undefined>>();
-  for (const program of NAMES) {
-    const all = Effect.gen(function* () {
-      const found = new Map<string, string>();
-      for (const name of filesOf(program)) {
-        const bytes = yield* bytesOf(name);
-        if (bytes === undefined) {
-          return undefined;
-        }
-        found.set(name, yield* Effect.orDie(digest.digestHex(Digest.sha256, bytes)));
-      }
-      return found;
-    });
-    // They belong to this version of Loft, and do not change while it runs.
-    hashes.set(program, yield* Effect.cached(all));
-  }
-  const hashesOf = (program: ProgramName) => hashes.get(program) ?? Effect.undefined;
   const textOf = (name: string) =>
-    Effect.map(bytesOf(name), (bytes) => (bytes === undefined ? undefined : new TextDecoder().decode(bytes).trim()));
+    Effect.map(beside(name), (bytes) => (bytes === undefined ? undefined : new TextDecoder().decode(bytes).trim()));
   const versions = {
     loft: yield* Effect.cached(textOf(VERSIONS.loft)),
     "loft-microsandbox": yield* Effect.cached(textOf(VERSIONS["loft-microsandbox"])),
   };
+  const version = (program: ProgramName) => versions[program];
   const about = Effect.gen(function* () {
-    const all = yield* hashesOf("loft");
+    const all = yield* hashes("loft");
     if (all === undefined) {
       return undefined;
     }
@@ -139,57 +146,59 @@ export const makeProgramFiles = Effect.fn("makeProgramFiles")(function* () {
     return new TextEncoder().encode(yield* Effect.orDie(encodeAbout(said)));
   });
 
-  return ProgramFiles.of({
-    hashes: hashesOf,
-    version: (program) => versions[program],
-    signed: Effect.fnUntraced(function* (program, computer) {
-      const name = fileFor(program, computer);
-      const sha256 = name === undefined ? undefined : (yield* hashesOf(program))?.get(name);
-      const signature = name === undefined ? undefined : yield* textOf(`${name}${SIGNATURE}`);
-      return name === undefined || sha256 === undefined || signature === undefined
-        ? undefined
-        : {
-            file: name,
-            sha256,
-            signature: `${signature}\n`,
-            // It was there for its hash.
-            bytes: Effect.flatMap(bytesOf(name), (bytes) => Effect.orDie(Effect.fromNullishOr(bytes))),
-          };
-    }),
-    read: (name) =>
-      name === ABOUT
-        ? about
-        : names.has(name) || (name.endsWith(SIGNATURE) && names.has(name.slice(0, -SIGNATURE.length)))
-          ? bytesOf(name)
-          : Effect.undefined,
-    local: Effect.fnUntraced(function* (program, computer) {
-      if (Option.isNone(folder)) {
-        return undefined;
-      }
-      const name = fileFor(program, computer.system === "windows" ? { system: "windows", arch: "x86_64" } : computer);
-      if (name === undefined) {
-        return undefined;
-      }
-      const file = path.join(folder.value, name);
-      if (!(yield* Effect.orElseSucceed(fs.exists(file), () => false))) {
-        return undefined;
-      }
-      if (computer.system !== "windows") {
-        const isRunnable = () =>
-          Effect.orElseSucceed(
-            Effect.map(fs.stat(file), ({ mode }) => (mode & 0o111) !== 0),
-            () => false,
-          );
+  const signed = Effect.fn("ProgramFiles.signed")(function* (program: ProgramName, computer: Computer) {
+    const name = fileFor(program, computer);
+    const sha256 = name === undefined ? undefined : (yield* hashes(program))?.get(name);
+    const signature = name === undefined ? undefined : yield* textOf(`${name}${SIGNATURE}`);
+    return name === undefined || sha256 === undefined || signature === undefined
+      ? undefined
+      : { file: name, sha256, signature: `${signature}\n`, bytes: bytesOf(name) };
+  });
+
+  const read = Effect.fn("ProgramFiles.read")(function* (name: string) {
+    if (name === ABOUT) {
+      return yield* about;
+    }
+    if (name.endsWith(SIGNATURE) && names.has(name.slice(0, -SIGNATURE.length))) {
+      return yield* beside(name);
+    }
+    return names.has(name) && (yield* support.sha256(name)) !== undefined ? yield* bytesOf(name) : undefined;
+  });
+
+  const local = Effect.fn("ProgramFiles.local")(function* (program: ProgramName, computer: Computer) {
+    const name = fileFor(program, computer.system === "windows" ? { system: "windows", arch: "x86_64" } : computer);
+    if (name === undefined || (yield* support.sha256(name)) === undefined) {
+      return undefined;
+    }
+    const file = yield* support.path(name);
+    if (computer.system !== "windows") {
+      const isRunnable = () =>
+        Effect.orElseSucceed(
+          Effect.map(fs.stat(file), ({ mode }) => (mode & 0o111) !== 0),
+          () => false,
+        );
+      if (!(yield* isRunnable())) {
+        yield* Effect.ignore(fs.chmod(file, 0o755));
         if (!(yield* isRunnable())) {
-          yield* Effect.ignore(fs.chmod(file, 0o755));
-          if (!(yield* isRunnable())) {
-            return undefined;
-          }
+          return undefined;
         }
       }
-      return file;
-    }),
+    }
+    return file;
   });
+
+  const ready = Effect.fn("ProgramFiles.ready")(function* (program: ProgramName, computer: Computer) {
+    const name = fileFor(program, computer);
+    if (name !== undefined && (yield* support.sha256(name)) !== undefined) {
+      yield* support.path(name);
+    }
+  });
+  const ahead = Effect.fn("ProgramFiles.ahead")(function* (program: ProgramName, computer: Computer) {
+    const name = fileFor(program, computer);
+    yield* name === undefined ? Effect.void : support.ahead(name);
+  });
+
+  return ProgramFiles.of({ hashes, version, signed, read, local, ready, ahead });
 });
 
 export const ProgramFilesLive = Layer.effect(ProgramFiles, makeProgramFiles());

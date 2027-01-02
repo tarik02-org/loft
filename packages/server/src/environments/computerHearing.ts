@@ -4,6 +4,8 @@ import { showHidden } from "@loft/domain/hiddenText";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
 
 import type { ComputerDoor } from "./computerDoor.ts";
@@ -32,6 +34,7 @@ export const makeComputerHearing = (
     store,
     renew,
     tell,
+    scope,
   }: {
     readonly sendFile: (bytes: Uint8Array) => Effect.Effect<void>;
     readonly door: ComputerDoor;
@@ -39,23 +42,49 @@ export const makeComputerHearing = (
     /** Has it known by the next key, if that is really its own. */
     readonly renew: (next: NextKey) => Effect.Effect<void>;
     readonly tell: Effect.Effect<void>;
+    /** As long as the connection. */
+    readonly scope: Scope.Scope;
   },
 ) => {
   let id: EnvironmentId | undefined;
+  // All files go through one channel, where their pieces must not mix.
+  const inTurn = Semaphore.makeUnsafe(1);
 
-  const handOver = Effect.fnUntraced(function* ({ sha256 }: Said<"need">) {
-    const { daemon, newer, say } = link;
-    const wanted =
-      sha256 === newer?.sha256 ? newer : daemon !== undefined && sha256 === (yield* daemon.hash) ? daemon : undefined;
-    if (wanted === undefined) {
-      return;
-    }
-    const bytes = yield* wanted.bytes;
-    say({ type: "file", sha256, size: bytes.length });
-    for (let at = 0; at < bytes.length; at += PIECE) {
-      yield* sendFile(bytes.subarray(at, at + PIECE));
-    }
-  });
+  const send = Effect.fnUntraced(
+    function* (sha256: string, bytes: Uint8Array) {
+      link.say({ type: "file", sha256, size: bytes.length });
+      for (let at = 0; at < bytes.length; at += PIECE) {
+        yield* sendFile(bytes.subarray(at, at + PIECE));
+      }
+    },
+    (sending) => Semaphore.withPermits(inTurn, 1)(sending),
+  );
+  /** Ends what waits for a daemon that Loft can't get. The computer asks only once, so it is sent with the next one that wants it. */
+  const giveUp = (sha256: string, why: string) =>
+    Effect.sync(() => {
+      link.owed = handOver(sha256);
+      for (const channel of link.unheard) {
+        const events = link.channels.get(channel);
+        link.channels.delete(channel);
+        link.say({ type: "close", id: channel });
+        events?.end(why);
+      }
+      link.unheard.clear();
+    });
+  /** Beside all else, as Loft may have to get it first. */
+  const handOver = (sha256: string): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      const { daemon, newer } = link;
+      const bytes = sha256 === newer?.sha256 ? newer.bytes : sha256 === daemon?.hash ? daemon.bytes : undefined;
+      return bytes === undefined
+        ? Effect.void
+        : bytes.pipe(
+            Effect.flatMap((all) => send(sha256, all)),
+            Effect.catchTag("SetupFailed", ({ detail }) => giveUp(sha256, detail)),
+            Effect.forkIn(scope),
+            Effect.asVoid,
+          );
+    });
   const closed = Effect.fnUntraced(function* (word: Said<"closed">) {
     const { id: channel, reason } = word;
     if (link.ports?.has(channel) === true) {
@@ -64,6 +93,7 @@ export const makeComputerHearing = (
     }
     const events = link.channels.get(channel);
     link.channels.delete(channel);
+    link.unheard.delete(channel);
     events?.end(
       reason === "paused"
         ? "it was paused at the computer"
@@ -96,6 +126,7 @@ export const makeComputerHearing = (
       if (typeof message !== "string") {
         const found = unframed(message);
         if (found !== undefined) {
+          link.unheard.delete(found.id);
           link.channels.get(found.id)?.data(found.bytes);
           yield* link.ports?.data(found.id, found.bytes) ?? Effect.void;
         }
@@ -107,7 +138,7 @@ export const makeComputerHearing = (
           link.say({ type: "beat" });
           return;
         case "need":
-          yield* handOver(word);
+          yield* handOver(word.sha256);
           return;
         case "closed":
           yield* closed(word);

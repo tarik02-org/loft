@@ -22,6 +22,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
+import { SupportPrograms } from "../environments/SupportPrograms.ts";
 import { COMING, HARD_RESTARTABLE, RESTARTABLE, SERVER_FILE, tellLauncher } from "../site/launching.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { unpackBundle } from "../site/unpackBundle.ts";
@@ -49,6 +50,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
   const changes = yield* Changes;
   const stopping = yield* Stopping;
   const builds = yield* OwnBuilds;
+  const support = yield* SupportPrograms;
   const { isOn: isDeveloperMode } = yield* DeveloperMode;
   const { isLaunched, isClustered, own, folder, inTurn, start, going, failed } = yield* Successor;
   const canStart = isLaunched && !isClustered;
@@ -109,6 +111,9 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
     getting = { step: "Downloading", part: null };
     yield* Effect.logInfo("Loft gets a newer version of itself", { version: found.version });
     yield* get(found);
+    // Or computers that work with this version would wait for a download once the next one runs.
+    getting = { step: "Downloading", part: null };
+    yield* support.prepare(path.join(folder, found.version));
     problem = null;
     yield* start(found.version);
   }).pipe(

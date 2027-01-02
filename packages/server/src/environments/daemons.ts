@@ -1,4 +1,4 @@
-import { packagedDaemon, RemoteError } from "@earendil-works/pi-env";
+import { RemoteError } from "@earendil-works/pi-env";
 import type { Transport, TransportEvents } from "@earendil-works/pi-env";
 import type { EnvironmentUnavailable } from "@loft/domain/Environment";
 import * as Effect from "effect/Effect";
@@ -11,6 +11,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { EnvironmentProviders } from "./EnvironmentProviders.ts";
+import { daemonName, SupportPrograms } from "./SupportPrograms.ts";
 import { sandboxPrograms } from "./paths.ts";
 import { MachineClosed } from "./failures.ts";
 import { runInside } from "./inside.ts";
@@ -32,6 +33,7 @@ export const makeDaemons = Effect.fn("makeDaemons")(function* () {
   const digest = yield* Digest.Digest;
   const random = yield* SecureRandom.SecureRandom;
   const { gone } = yield* EnvironmentProviders;
+  const support = yield* SupportPrograms;
   const run = Effect.runPromiseWith(yield* Effect.context());
 
   /** The daemon for a machine as `uname -sm` describes it. */
@@ -40,7 +42,10 @@ export const makeDaemons = Effect.fn("makeDaemons")(function* () {
     if (!isKey(PLATFORMS, platform) || !isKey(ARCHITECTURES, arch)) {
       return yield* new ProviderError({ reason: "Refused", detail: `Loft doesn't support ${described.trim()}` });
     }
-    const file = packagedDaemon({ platform: PLATFORMS[platform], arch: ARCHITECTURES[arch] });
+    const name = daemonName({ platform: PLATFORMS[platform], arch: ARCHITECTURES[arch] });
+    const file = yield* Effect.catchTag(support.path(name), "SetupFailed", ({ detail }) =>
+      Effect.fail(new ProviderError({ reason: "Unavailable", detail })),
+    );
     const bytes = yield* Effect.orDie(fs.readFile(file));
     return { bytes, hash: yield* Effect.orDie(digest.digestHex(Digest.sha256, bytes)) };
   });

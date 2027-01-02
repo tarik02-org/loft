@@ -38,6 +38,10 @@ export interface Link {
   readonly end: Effect.Effect<void>;
   /** Of Pi's daemons there, by the numbers of their channels. */
   readonly channels: Map<number, TransportEvents>;
+  /** Of these, the ones that nothing has come from yet: the computer may not have the daemon. */
+  readonly unheard: Set<number>;
+  /** Sends the daemon that the computer has asked for, and that Loft couldn't get then. */
+  owed: Effect.Effect<void> | undefined;
   /** Nothing if it cannot reach any. */
   readonly ports: ReturnType<typeof makeLinkPorts> | undefined;
   /** Whether it can reach other hosts from there. */
@@ -64,6 +68,8 @@ export const newLink = (
 ): Link => ({
   ...given,
   channels: new Map(),
+  unheard: new Set(),
+  owed: undefined,
   last: FILE,
   isPaused: false,
   besides: [],
@@ -219,11 +225,15 @@ export const makeOpenComputers = Effect.fn("makeOpenComputers")(function* (
       { beside = false }: { readonly beside?: boolean } = {},
     ) {
       const link = yield* present(environment);
-      const program = yield* link.daemon?.hash ?? Effect.succeed("");
+      const program = link.daemon?.hash ?? "";
       link.last += 1;
       const id = link.last;
       link.channels.set(id, events);
+      link.unheard.add(id);
       link.say({ type: "open", id, token, program, ...(beside ? { beside } : {}) });
+      const { owed } = link;
+      link.owed = undefined;
+      yield* owed ?? Effect.void;
       const transport: Transport = {
         write: (bytes) => {
           if (link.channels.has(id)) {
@@ -231,6 +241,7 @@ export const makeOpenComputers = Effect.fn("makeOpenComputers")(function* (
           }
         },
         close: () => {
+          link.unheard.delete(id);
           if (link.channels.delete(id)) {
             link.say({ type: "close", id });
           }

@@ -23,6 +23,8 @@ import { Catalog } from "../../../src/catalog/Catalog.ts";
 import { Changes } from "../../../src/changes/Changes.ts";
 import { ComputerLinksLive } from "../../../src/environments/ComputerLinksLive.ts";
 import { ProgramFilesLive } from "../../../src/environments/ProgramFiles.ts";
+import { SupportProgramsLive } from "../../../src/environments/SupportProgramsLive.ts";
+import { ReleaseAddress } from "../../../src/updates/ReleaseAddress.ts";
 import {
   computerStoreTest,
   makeComputerRows,
@@ -236,6 +238,9 @@ const makePlace = Effect.gen(function* () {
       Layer.provideMerge(SshIdentitiesLive),
       Layer.provideMerge(EnvironmentProvidersLive),
       Layer.provideMerge(Layer.provideMerge(ComputerLinksLive, ProgramFilesLive)),
+      Layer.provideMerge(
+        Layer.provide(SupportProgramsLive, Layer.succeed(ReleaseAddress, { now: Effect.undefined })),
+      ),
       Layer.provideMerge(Layer.merge(setUpHere(rows.environments, computers, news, off, busy), StoppingLive)),
       Layer.provideMerge(server),
     ),

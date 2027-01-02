@@ -8,7 +8,7 @@ import {
   scanHostKey,
   sshConnection,
 } from "@earendil-works/pi-env";
-import type { SshTarget } from "@earendil-works/pi-env";
+import type { RemotePlatform, SshTarget } from "@earendil-works/pi-env";
 import { EnvironmentId } from "@loft/domain/Environment";
 import type * as Environment from "@loft/domain/Environment";
 import { ticketOf } from "@loft/domain/Computer";
@@ -18,6 +18,7 @@ import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
+import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 
 import { TurnedOff } from "../equipment/TurnedOff.ts";
@@ -31,8 +32,9 @@ import { mayBeUsed } from "./mayBeUsed.ts";
 import { makeMadeMachine } from "./madeMachine.ts";
 import { SshIdentities } from "./SshIdentities.ts";
 import { makeSshWays } from "./sshWays.ts";
-import { unconnected } from "./failures.ts";
+import { unconnected, unreachable } from "./failures.ts";
 import { FilesBeside } from "./FilesBeside.ts";
+import { daemonName, SupportPrograms } from "./SupportPrograms.ts";
 
 const replaced = (one: Kept): Kept => ({ ...one, isReplaced: true });
 const isFor =
@@ -85,6 +87,9 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
 
   const madeMachine = yield* makeMadeMachine;
   const daemons = yield* makeDaemons();
+  const support = yield* SupportPrograms;
+  const path = yield* Path.Path;
+  const run = Effect.runPromiseWith(yield* Effect.context());
   const identities = yield* SshIdentities;
   const filesOf = yield* makeSshWays();
   const links = yield* ComputerLinks;
@@ -122,9 +127,21 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
   const connect = Effect.fnUntraced(function* (environment: Environment.Environment) {
     switch (environment.target._tag) {
       case "Local":
-        return new Connection({ command: [localDaemon()] });
+        return new Connection({
+          command: [
+            yield* Effect.mapError(
+              support.path(path.basename(path.dirname(localDaemon()))),
+              unreachable(environment),
+            ),
+          ],
+        });
       case "Ssh":
-        return sshConnection({ ...(yield* sshTarget(environment, environment.target)), loginShell: true }).connection;
+        return sshConnection({
+          ...(yield* sshTarget(environment, environment.target)),
+          loginShell: true,
+          // Which system it has is found by connecting.
+          binary: (remote: RemotePlatform) => run(support.path(daemonName(remote))),
+        }).connection;
       // It is asked where the machine is at each start, as a connection starts again by itself.
       case "Made":
         return new Connection({ transport: daemons.transport(madeMachine(environment)) });

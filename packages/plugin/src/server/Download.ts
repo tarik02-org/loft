@@ -43,7 +43,17 @@ export interface DownloadOptions {
   /** For people: `the program`. */
   readonly what: string;
   /** Asked for each try, so that another address holds at once. `name` is what people are told of it. */
-  readonly address: Effect.Effect<{ readonly url: string; readonly name: string }, SetupFailed>;
+  readonly address: Effect.Effect<
+    {
+      readonly url: string;
+      readonly name: string;
+      /** Puts to the request what the address wants to see. */
+      readonly sign?: (request: HttpClientRequest.HttpClientRequest) => HttpClientRequest.HttpClientRequest;
+    },
+    SetupFailed
+  >;
+  /** Where somebody may have put the download by hand. It is taken in the place of the address if it is the right one. */
+  readonly byHand?: string;
   /** What it has to be, wherever it is from. As in lockfiles of npm. */
   readonly integrity: `${keyof typeof ALGORITHMS}-${string}`;
   /** Has the wanted file in a new folder, from what has come. */
@@ -56,10 +66,29 @@ export const bySha256 = (hex: string): DownloadOptions["integrity"] =>
 
 const failed = (detail: string) => new SetupFailed({ detail });
 
+/** Deletes all in this folder that nobody has used for a day. */
+export const tidyUnused = Effect.fn("Download.tidyUnused")(function* (folder: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const now = yield* Clock.currentTimeMillis;
+  for (const name of yield* fs.readDirectory(folder)) {
+    const one = path.join(folder, name);
+    yield* fs.stat(one).pipe(
+      Effect.flatMap(({ mtime }) =>
+        Option.exists(mtime, (at) => at.getTime() < now - Duration.toMillis(UNUSED))
+          ? fs.remove(one, { recursive: true })
+          : Effect.void,
+      ),
+      // What is on its way gets its name meanwhile, and another one may tidy too.
+      Effect.catchReason("PlatformError", "NotFound", () => Effect.void),
+    );
+  }
+});
+
 /** Gets something of one version from there, into the folder of all versions: it is whole there then, or not at all. */
 export const getWhole = Effect.fn("Download.get")(
   function* (
-    { folder: versions, version, file, what, integrity, unpack }: Omit<DownloadOptions, "address">,
+    { folder: versions, version, file, what, integrity, unpack, byHand }: Omit<DownloadOptions, "address">,
     { request, name }: { readonly request: HttpClientRequest.HttpClientRequest; readonly name: string },
     tell: (part: number) => Effect.Effect<void>,
   ) {
@@ -72,35 +101,45 @@ export const getWhole = Effect.fn("Download.get")(
     const begun = yield* fs.makeTempDirectoryScoped({ directory: versions, prefix: "new-" });
     const archive = path.join(begun, "archive");
 
-    const response = yield* http.execute(request).pipe(
-      Effect.catchTag("HttpClientError", () => Effect.fail(failed(`${name} can't be reached.`))),
-      Effect.flatMap(
-        HttpClientResponse.matchStatus({
-          200: (answer) => Effect.succeed(answer),
-          orElse: ({ status }) => Effect.fail(failed(`${name} answered ${status} when it was asked for ${what}.`)),
-        }),
-      ),
-    );
-    const size = Number(response.headers["content-length"]);
-    let got = 0;
-    const stopped = failed(`${name} stopped in the middle.`);
-    yield* response.stream.pipe(
-      Stream.catchTag("HttpClientError", () => Stream.fail(stopped)),
-      Stream.timeoutOrElse({
-        duration: SILENCE,
-        orElse: () => Stream.fail(stopped),
-      }),
-      Stream.tap((bytes) => {
-        got += bytes.length;
-        return size > 0 ? tell(Math.min(got / size, 1)) : Effect.void;
-      }),
-      Stream.run(fs.sink(archive)),
-    );
-
     const [algorithm = "", sum] = integrity.split(/-(.*)/s);
     // SAFETY: the type of `integrity` has no other.
     const by = ALGORITHMS[algorithm as keyof typeof ALGORITHMS];
-    if (Base64.encode(yield* digest.digest(by, yield* fs.readFile(archive))) !== sum) {
+    const sumOf = (at: string) =>
+      Effect.map(
+        Effect.flatMap(fs.readFile(at), (bytes) => digest.digest(by, bytes)),
+        Base64.encode,
+      );
+
+    const fetched = Effect.gen(function* () {
+      const response = yield* http.execute(request).pipe(
+        Effect.catchTag("HttpClientError", () => Effect.fail(failed(`${name} can't be reached.`))),
+        Effect.flatMap(
+          HttpClientResponse.matchStatus({
+            200: (answer) => Effect.succeed(answer),
+            orElse: ({ status }) => Effect.fail(failed(`${name} answered ${status} when it was asked for ${what}.`)),
+          }),
+        ),
+      );
+      const size = Number(response.headers["content-length"]);
+      let got = 0;
+      const stopped = failed(`${name} stopped in the middle.`);
+      yield* response.stream.pipe(
+        Stream.catchTag("HttpClientError", () => Stream.fail(stopped)),
+        Stream.timeoutOrElse({
+          duration: SILENCE,
+          orElse: () => Stream.fail(stopped),
+        }),
+        Stream.tap((bytes) => {
+          got += bytes.length;
+          return size > 0 ? tell(Math.min(got / size, 1)) : Effect.void;
+        }),
+        Stream.run(fs.sink(archive)),
+      );
+    });
+    const isByHand = byHand !== undefined && (yield* fs.exists(byHand)) && (yield* sumOf(byHand)) === sum;
+    yield* isByHand ? fs.copyFile(byHand, archive) : fetched;
+
+    if ((yield* sumOf(archive)) !== sum) {
       return yield* failed(`The download isn't ${what}, or it's incomplete.`);
     }
     const whole = path.join(begun, "whole");
@@ -134,14 +173,11 @@ export const makeDownload = Effect.fn("makeDownload")(function* ({ address, ...o
   const use = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
     yield* fs.utimes(own, now / 1000, now / 1000);
-    for (const name of yield* fs.readDirectory(versions)) {
-      const one = path.join(versions, name);
-      const { mtime } = yield* fs.stat(one);
-      if (Option.exists(mtime, (at) => at.getTime() < now - Duration.toMillis(UNUSED))) {
-        yield* fs.remove(one, { recursive: true });
-      }
-    }
-  }).pipe(Effect.ignore({ log: "Warn", message: "What was got for other versions was not looked after" }));
+    yield* tidyUnused(versions);
+  }).pipe(
+    Effect.provideContext(services),
+    Effect.ignore({ log: "Warn", message: "What was got for other versions was not looked after" }),
+  );
   const scope = yield* Effect.scope;
   let isLookedAfter = false;
   /** For as long as the plugin runs. */
@@ -154,8 +190,8 @@ export const makeDownload = Effect.fn("makeDownload")(function* ({ address, ...o
   });
 
   const get = Effect.fnUntraced(function* (tell: (part: number) => Effect.Effect<void>) {
-    const { url, name } = yield* address;
-    yield* getWhole(options, { request: HttpClientRequest.get(url), name }, tell);
+    const { url, name, sign = (request) => request } = yield* address;
+    yield* getWhole(options, { request: sign(HttpClientRequest.get(url)), name }, tell);
   }, Effect.provideContext(services));
 
   const there = Effect.flatMap(Effect.orDie(fs.exists(wanted)), (isThere) =>
