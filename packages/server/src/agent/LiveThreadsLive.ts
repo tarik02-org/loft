@@ -137,8 +137,8 @@ export const makeLiveThreads = Effect.fn("makeLiveThreads")(function* () {
     }),
   );
 
-  const works: LiveThreads["Service"]["works"] = Effect.fn("LiveThreads.works")((id, isAtWork) =>
-    Effect.suspend(() => {
+  const works: LiveThreads["Service"]["works"] = Effect.fnUntraced(function* (id, isAtWork) {
+    return yield* Effect.suspend(() => {
       if (isAtWork) {
         atWork.add(id);
       } else {
@@ -150,8 +150,8 @@ export const makeLiveThreads = Effect.fn("makeLiveThreads")(function* () {
       const isToShow =
         startingSince.has(id) || summingSince.has(id) || summed.asked.has(id) || (!isAtWork && going.hasSome(id));
       return isToShow ? show(id) : Effect.void;
-    }),
-  );
+    });
+  });
 
   const summingUp: LiveThreads["Service"]["summingUp"] = (id, why) => (summary) =>
     Effect.andThen(show(id), summary).pipe(

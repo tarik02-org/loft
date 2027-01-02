@@ -233,11 +233,13 @@ export const makeChanges = Effect.fn("makeChanges")(function* () {
     ),
   );
 
-  const tell = Effect.fn("Changes.tell")((topic: Topic) => board.tell({ _tag: "Topic", topic }));
+  const tell = Effect.fnUntraced(function* (topic: Topic) {
+    return yield* board.tell({ _tag: "Topic", topic });
+  });
 
-  const tellOf = Effect.fn("Changes.tellOf")((plugin: PluginId, topic: string) =>
-    board.tell({ _tag: "Topic", topic: PluginTopic.make(`${plugin}/${topic}`) }),
-  );
+  const tellOf = Effect.fnUntraced(function* (plugin: PluginId, topic: string) {
+    return yield* board.tell({ _tag: "Topic", topic: PluginTopic.make(`${plugin}/${topic}`) });
+  });
 
   const watch = Effect.fn("Changes.watch")(function* (plugin: PluginId, topics: Topics) {
     const named = Object.fromEntries(

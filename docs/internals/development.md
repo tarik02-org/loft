@@ -78,7 +78,7 @@ What is written in fields and what looks like a token is left out of the text. O
 
   `packages/lint/src/makersByFn.ts` and `packages/lint/src/servicesByName.ts` hold that, but for tests and what stands in for a service there. Tables of handlers, as `ThreadRpcs.of`, stay as they are. Lint sees an effect only where it is written out, so a plain function that calls another one for its effect is left to you.
 
-- `Effect.fn` with a name makes a span for each call, which takes some 4 µs: right for whatever asks a database, another machine or a model. `Effect.fnUntraced` is for what runs for each item of a list, each piece of a stream or each tick, and for what only hands on to a function that has a span.
+- `Effect.fn` with a name makes a span for each call, which takes some 4 µs: right for whatever asks a database, another machine or a model. `Effect.fnUntraced` is for what runs for each item of a list, each piece of a stream or each tick, for what only waits or goes on as long as a connection, and for what only hands on to a function that has a span.
 - Files from before these two rules are in `packages/lint/src/older.ts`, which only gets shorter. `node packages/ci/src/services/main.ts <files>` mends most of a file, takes it out of there, and says what is left.
 - If a library wants a promise, one place runs the effect for it, such as `toSdk` in `@loft/mcp`.
 - Decoders and encoders are made once, at the top of a module. `packages/lint/src/schemaOnce.ts` holds that.

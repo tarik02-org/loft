@@ -546,14 +546,14 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     }
   });
 
-  const slept = Effect.fn("Machines.slept")((environment: Environment) =>
-    isMade(environment)
+  const slept = Effect.fnUntraced(function* (environment: Environment) {
+    return yield* isMade(environment)
       ? Effect.asVoid(records.until(environment.id, (record) => record === undefined || !isAwake(record)))
-      : Effect.never,
-  );
+      : Effect.never;
+  });
 
-  const rested = Effect.fn("Machines.rested")((environment: Environment) =>
-    isMade(environment)
+  const rested = Effect.fnUntraced(function* (environment: Environment) {
+    return yield* isMade(environment)
       ? Effect.map(
           records.until(
             environment.id,
@@ -564,8 +564,8 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
           ),
           (record) => record !== undefined && isAwake(record),
         )
-      : Effect.succeed(true),
-  );
+      : Effect.succeed(true);
+  });
 
   const updateInMachines: Machines["Service"]["update"] = Effect.fnUntraced(function* (id, change) {
     return yield* update(id, change);

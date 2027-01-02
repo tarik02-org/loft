@@ -90,13 +90,13 @@ export const makeEnvironmentProviders = Effect.fn("makeEnvironmentProviders")(fu
     return why === undefined ? provider : yield* new ProviderError({ reason: "Unavailable", detail: why });
   });
 
-  const gone = Effect.fn("EnvironmentProviders.gone")((provider: EnvironmentProvider) =>
-    SubscriptionRef.changes(state).pipe(
+  const gone = Effect.fnUntraced(function* (provider: EnvironmentProvider) {
+    return yield* SubscriptionRef.changes(state).pipe(
       Stream.filter((now) => now.registered.get(provider.id) !== provider || !isOn(now, provider.id)),
       Stream.take(1),
       Stream.runDrain,
-    ),
-  );
+    );
+  });
 
   const changes = Stream.map(SubscriptionRef.changes(state), () => undefined);
 

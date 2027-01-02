@@ -133,8 +133,8 @@ export const makeMeasuring = Effect.fn("makeMeasuring")(function* () {
       }),
   });
 
-  const during: Measuring["Service"]["during"] = Effect.fn("Measuring.during")((id, run, work) =>
-    Effect.suspend(() => {
+  const during: Measuring["Service"]["during"] = Effect.fnUntraced(function* (id, run, work) {
+    return yield* Effect.suspend(() => {
       current.set(id, run);
       return Effect.ensuring(
         work,
@@ -144,8 +144,8 @@ export const makeMeasuring = Effect.fn("makeMeasuring")(function* () {
           }
         }),
       );
-    }),
-  );
+    });
+  });
 
   return Measuring.of({ during, measured, watched });
 });

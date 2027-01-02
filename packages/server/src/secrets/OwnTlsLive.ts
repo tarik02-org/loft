@@ -43,7 +43,9 @@ const makeOwnTls = Effect.fn("makeOwnTls")(function* () {
   if (home.startsWith("https:")) {
     const nowInTls = Effect.undefined;
     const each = Stream.make(undefined);
-    const changedFrom = Effect.fn("OwnTls.changedFrom")(() => Effect.never);
+    const changedFrom = Effect.fnUntraced(function* () {
+      return yield* Effect.never;
+    });
     const offered = Effect.undefined;
     const newKey = Effect.void;
 
@@ -136,9 +138,9 @@ const makeOwnTls = Effect.fn("makeOwnTls")(function* () {
 
   const nowInTls = SubscriptionRef.get(current);
   const each = SubscriptionRef.changes(current);
-  const changedFrom = Effect.fn("OwnTls.changedFrom")((pin: string | undefined) =>
-    otherThan(SubscriptionRef.changes(current), pin),
-  );
+  const changedFrom = Effect.fnUntraced(function* (pin: string | undefined) {
+    return yield* otherThan(SubscriptionRef.changes(current), pin);
+  });
 
   const offered = isThisComputer(new URL(home).hostname)
     ? Effect.undefined

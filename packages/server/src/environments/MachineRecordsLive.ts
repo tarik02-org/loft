@@ -38,26 +38,25 @@ export const makeMachineRecords = Effect.fn("makeMachineRecords")(function* () {
     ),
   );
 
-  const until = Effect.fn("MachineRecords.until")(
-    (id: EnvironmentId, isSo: (record: MachineRecord | undefined) => boolean) =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          // Before the first look, so nothing that changes in between is missed.
-          const subscription = yield* PubSub.subscribe(changes);
-          const news = Stream.fromSubscription(subscription).pipe(
-            Stream.filter((changed) => changed === id),
-            Stream.runHead,
-            Effect.timeoutOption(LOOK_AGAIN),
-          );
-          let record = yield* get(id);
-          while (!isSo(record)) {
-            yield* news;
-            record = yield* get(id);
-          }
-          return record;
-        }),
-      ),
-  );
+  const until = Effect.fnUntraced(function* (id: EnvironmentId, isSo: (record: MachineRecord | undefined) => boolean) {
+    return yield* Effect.scoped(
+      Effect.gen(function* () {
+        // Before the first look, so nothing that changes in between is missed.
+        const subscription = yield* PubSub.subscribe(changes);
+        const news = Stream.fromSubscription(subscription).pipe(
+          Stream.filter((changed) => changed === id),
+          Stream.runHead,
+          Effect.timeoutOption(LOOK_AGAIN),
+        );
+        let record = yield* get(id);
+        while (!isSo(record)) {
+          yield* news;
+          record = yield* get(id);
+        }
+        return record;
+      }),
+    );
+  });
 
   return MachineRecords.of({ get, alive, change: changeInRecords, changed: tell, until });
 });

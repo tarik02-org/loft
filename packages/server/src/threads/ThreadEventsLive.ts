@@ -61,7 +61,7 @@ export const makeThreadEvents = Effect.fn("makeThreadEvents")(function* () {
     Effect.forkScoped,
   );
 
-  const publish = Effect.fn("ThreadEvents.publish")(function* (signal: Signal) {
+  const publish = Effect.fnUntraced(function* (signal: Signal) {
     if (signal._tag === "Live") {
       if (output === undefined) {
         live.set(signal.threadId, signal.live);

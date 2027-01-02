@@ -117,12 +117,12 @@ export const makeEngines = Effect.fn("makeEngines")(function* () {
     ),
   );
 
-  const awaited = Effect.fn("Engines.awaited")((id: EngineId) =>
-    Effect.suspend(() => {
+  const awaited = Effect.fnUntraced(function* (id: EngineId) {
+    return yield* Effect.suspend(() => {
       const over = coming.get(id);
       return over === undefined ? Effect.void : Deferred.await(over);
-    }),
-  );
+    });
+  });
 
   const working = Effect.fn("Engines.working")((id: EngineId) =>
     Effect.asVoid(
