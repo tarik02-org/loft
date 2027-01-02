@@ -13,7 +13,7 @@ import { Projects } from "../projects/Projects.ts";
  * Writes down for servers that know no agents how far threads go that agents hold. `Ceilings` does not go by it: it asks
  * the agents.
  */
-export const makeHoldingLevels = Effect.gen(function* () {
+export const makeHoldingLevels = Effect.fn("makeHoldingLevels")(function* () {
   const store = yield* ThreadStore;
   const projects = yield* Projects;
   const catalog = yield* Catalog;

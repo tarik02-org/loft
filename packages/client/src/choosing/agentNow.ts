@@ -50,7 +50,7 @@ export function useAgentOfThread({ agent, parent }: Pick<Thread.Thread, "agent" 
   const line = [...(own === undefined ? [] : [own]), ...above.map((one) => asNow(agents, one))];
   return {
     // What it was called then, for who was given work as that.
-    own: own && agent && parent !== null ? { ...own, name: agent.name } : own,
+    own: own && parent !== null ? { ...own, name: agent.name } : own,
     levels: line.flatMap(({ id, name, level }): ReadonlyArray<Settings.Said<LevelId>> =>
       level === undefined ? [] : [{ source: { kind: "agent", id, name }, value: level }],
     ),

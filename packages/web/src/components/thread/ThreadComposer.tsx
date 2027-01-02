@@ -134,10 +134,10 @@ export function ThreadComposer({
   const agentOfThread = useAgentOfThread(thread);
   const agents = useOfferedAgents(project.zoneId, settings);
   /** What was chosen a moment ago. */
-  const next = update.isPending ? update.variables.agentId : undefined;
+  const wanted = update.isPending ? update.variables.agentId : undefined;
   const agent: AgentChoice = {
     offered: agents,
-    chosen: next === undefined ? agentOfThread.own : agents.find(({ id }) => id === next),
+    chosen: wanted === undefined ? agentOfThread.own : agents.find(({ id }) => id === wanted),
     onChange:
       thread.parent === null
         ? (agentId) => {

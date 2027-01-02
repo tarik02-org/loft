@@ -86,11 +86,10 @@ const calls = Effect.fnUntraced(function* (id: Thread.ThreadId, name: string, in
 const STARTS = { title: "More", task: "hello", wait: false };
 const meta = (id: Thread.ThreadId) => Effect.flatMap(Threads, (threads) => threads.meta(id));
 /** What another server finds in the row that knows nothing of agents. */
+const decodeLevels = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ level: Schema.NullOr(Schema.String) })));
 const levelInRow = Effect.fnUntraced(function* (id: Thread.ThreadId) {
   const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql`SELECT level FROM threads WHERE id = ${id}::uuid`.pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ level: Schema.NullOr(Schema.String) })))),
-  );
+  const rows = yield* sql`SELECT level FROM threads WHERE id = ${id}::uuid`.pipe(Effect.flatMap(decodeLevels));
   return rows[0]?.level;
 });
 const delegated = Effect.fnUntraced(function* (from: Thread.ThreadId, input: Record<string, unknown> = {}) {
@@ -459,7 +458,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent"
         agent: reader.name,
         wait: false,
       });
-      expect(started.isError, started.text).toBe(false);
+      expect(started).toMatchObject({ isError: false });
       const [inside] = yield* startedBy(id);
       expect(inside?.agent?.name).toBe(reader.name);
       expect(yield* levelsOf((yield* Effect.fromNullishOr(inside)).id)).toContain("read");

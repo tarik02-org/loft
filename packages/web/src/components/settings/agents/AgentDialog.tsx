@@ -245,17 +245,7 @@ function Folded({ title, count, children }: FoldedProps) {
         <ChangedContext value={false}>
           <SearchedContext value={undefined}>
             <PageAroundContext value={AROUND}>
-              <div
-                className="grid grid-cols-[minmax(0,1fr)] gap-5 pt-3"
-                onKeyDown={(event) => {
-                  // What is looked for in the list is no answer to the form.
-                  if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
-                    event.preventDefault();
-                  }
-                }}
-              >
-                {children}
-              </div>
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-5 pt-3">{children}</div>
             </PageAroundContext>
           </SearchedContext>
         </ChangedContext>

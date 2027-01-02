@@ -1,5 +1,6 @@
 // @module-tag database
 import { ask } from "@loft/database/Store";
+import { now } from "@loft/database/time";
 import type { SaveAgent } from "@loft/domain/Agent";
 import { ZoneId } from "@loft/domain/Zone";
 import { onlyIn } from "@loft/domain/Zones";
@@ -15,7 +16,7 @@ import { projectRow } from "./support/loft/threadRow.ts";
 const asZones = Schema.decodeUnknownEffect(Schema.Tuple([Schema.Struct({ id: ZoneId })]));
 const zoneRow = Effect.fnUntraced(function* (sql: SqlClient.SqlClient, name: string) {
   const [{ id }] = yield* sql`
-    INSERT INTO zones (name, settings, created_at) VALUES (${name}, '{}', now()) RETURNING id::text
+    INSERT INTO zones (name, settings, created_at) VALUES (${name}, '{}', ${yield* now}) RETURNING id::text
   `.pipe(Effect.flatMap(asZones));
   return id;
 });

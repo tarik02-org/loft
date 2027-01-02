@@ -15,7 +15,7 @@ export const agentsIn = Effect.fnUntraced(function* ({ own, settings }: Pick<Equ
 });
 
 /** An agent as it is now, if it can be chosen in a place for that. */
-export const makeChosenAgent = Effect.gen(function* () {
+export const makeChosenAgent = Effect.fn("makeChosenAgent")(function* () {
   const agents = yield* AgentStore;
   return Effect.fnUntraced(function* (
     id: AgentId,

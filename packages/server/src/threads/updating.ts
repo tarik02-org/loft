@@ -50,8 +50,8 @@ export const makeUpdate = Effect.gen(function* () {
   const profiles = yield* Profiles;
   const transaction = flow(yield* makeAtomically, orDieAway);
   const { get, meta, turn } = yield* makeOneThread;
-  const chosenAgent = yield* makeChosenAgent;
-  const holdLevels = yield* makeHoldingLevels;
+  const chosenAgent = yield* makeChosenAgent();
+  const holdLevels = yield* makeHoldingLevels();
   const { checkModel, usableDefault } = yield* makeModelChoice;
 
   const setTitle = Effect.fnUntraced(function* (

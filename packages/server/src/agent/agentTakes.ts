@@ -14,7 +14,7 @@ import { actionOf, takeable } from "./threadEquipment.ts";
  * What an agent has On that is only on demand where it is to work, and that whoever gives it the work could have added
  * there without a question. An environment always asks.
  */
-export const makeAgentTakes = Effect.gen(function* () {
+export const makeAgentTakes = Effect.fn("makeAgentTakes")(function* () {
   const access = yield* Access;
   const equipment = yield* Equipment;
   const projects = yield* Projects;

@@ -36,8 +36,8 @@ export const makeBeginning = Effect.gen(function* () {
   const instances = yield* Instances;
   const transaction = flow(yield* makeAtomically, orDieAway);
   const { get, meta } = yield* makeOneThread;
-  const chosenAgent = yield* makeChosenAgent;
-  const holdLevels = yield* makeHoldingLevels;
+  const chosenAgent = yield* makeChosenAgent();
+  const holdLevels = yield* makeHoldingLevels();
   const { checkModel, choiceBy, choiceForChild } = yield* makeModelChoice;
   const { claim, postWith, post, isForOutside } = yield* makePosting;
   const { queueIfFull } = yield* makeQueueing;
@@ -208,9 +208,9 @@ export const makeBeginning = Effect.gen(function* () {
       script,
     }) {
       const parent = yield* meta(parentId);
-      const before = yield* ask(store.childOf(parentId, callId));
-      if (before !== undefined) {
-        return before;
+      const begun = yield* ask(store.childOf(parentId, callId));
+      if (begun !== undefined) {
+        return begun;
       }
       const equipped = yield* projects.equipped(parent.projectId);
       const agent = work?.agent && (yield* chosenAgent(work.agent.id, "subagent", equipped));
@@ -223,7 +223,7 @@ export const makeBeginning = Effect.gen(function* () {
             callId,
             title: storable(title),
             choice: chosen,
-            agent: agent && { id: agent.id, isByPerson: false, takes: work?.agent?.takes },
+            agent: agent && { id: agent.id, isByPerson: false, takes: work.agent.takes },
           });
           if (id !== undefined) {
             if (work?.level !== undefined && !settings.level?.source.enforced) {

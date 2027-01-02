@@ -153,10 +153,9 @@ export const makeStarting = Effect.gen(function* () {
       ...(there.length === 0
         ? {}
         : {
-            agents: there.map(({ name, description }) => ({
-              agent: name,
-              ...(description === undefined ? {} : { purpose: description }),
-            })),
+            agents: there.map(({ name, description: purpose }) =>
+              purpose === undefined ? { agent: name } : { agent: name, purpose },
+            ),
           }),
       ...(makers === undefined
         ? {}

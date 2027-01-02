@@ -144,7 +144,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
                   knowsConversation: isTold,
                   script: scriptOf(call),
                 })
-                .pipe(Effect.catchTag("NotFound", Effect.die), Effect.catchTag("Rejected", Tool.toFailure));
+                .pipe(Effect.catchTags({ NotFound: Effect.die, Rejected: Tool.toFailure }));
               yield* Effect.forEach(servers, (one) => ask(connected.put({ ...one, threadId: child.id })), {
                 discard: true,
               });

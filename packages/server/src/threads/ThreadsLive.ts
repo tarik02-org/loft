@@ -48,7 +48,7 @@ export const makeThreads = Effect.fn("makeThreads")(function* () {
       }
       return all;
     }),
-    holdLevels: yield* makeHoldingLevels,
+    holdLevels: yield* makeHoldingLevels(),
     ...(yield* makeUpdate),
     ...(yield* makeFallingBack),
     ...(yield* makeBeginning),
