@@ -5,6 +5,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { ringOf, SpotlightRing } from "#/base/SpotlightRing.tsx";
 import type { SpotlightPlace } from "#/base/spotlightPlace.ts";
 import { cn } from "#/base/utils.ts";
+import { saidOnPage } from "#/page/saidOnPage.ts";
 
 /** Between the ring and the words. */
 const GAP = 10;
@@ -104,6 +105,9 @@ interface SpotlightProps {
   readonly onLeave: () => void;
 }
 
+/** The end of what is scrolled gets room then, to be had from under the words. */
+const coversEnd = saidOnPage("data-in-corner");
+
 const IN_BOTTOM: SpotlightCorner = { side: "bottom", room: 0 };
 
 /**
@@ -162,8 +166,8 @@ export function Spotlight({
       }}
     >
       <Popover.Portal>
+        {isInCorner && cornerSide === "bottom" && <span hidden ref={coversEnd} />}
         <div
-          data-corner={isInCorner ? cornerSide : undefined}
           className={cn(
             "spotlight pointer-events-none fixed inset-0",
             target === undefined && !isInCorner ? "z-60" : "z-50",
