@@ -76,7 +76,10 @@ it("has what the person says of each quotation by itself, beside the words that 
 });
 
 it("has what the person says of a file or of lines in changes, with these beside it", () => {
-  const of = { _tag: "Mentioned", mention: "[@#12 Tides](loft:coding/pull/a/acme/tides/12)" } as const;
+  const of = {
+    _tag: "Mentioned",
+    mention: "[@#12 Tides](loft:coding/pull/3f0c1a52-9d7e-4b11-8a6e-2f51c07d9b34/acme/tides/12)",
+  } as const;
   const at = { of, path: "src/tides.ts", environment: null, repository: null, comment: "Not before Monday" };
   const first = { side: "new", number: 3 } as const;
   const lines = [
@@ -85,7 +88,7 @@ it("has what the person says of a file or of lines in changes, with these beside
   ];
   const onLines = { _tag: "Lines", ...at, first, last: first, lines, count: 2, above: [], below: [] } as const;
   const comments = [{ _tag: "File", ...at }, onLines, { ...onLines, lines: [] }, { ...onLines, comment: "" }] as const;
-  const on = { path: at.path, of: "#12 Tides (pull a/acme/tides/12)" };
+  const on = { path: at.path, of: "#12 Tides (pull acme/tides/12)" };
   expect(wordsOf({ ...user, lineComments: comments }, ["Shall I merge?"])).toEqual([
     { text: "Merge it", answering: "Shall I merge?" },
     { text: at.comment, on: { _tag: "File", ...on } },

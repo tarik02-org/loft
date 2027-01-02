@@ -46,11 +46,14 @@ const readThere = (text: string, via: UserItem["via"]): string =>
 
 const signOf = ({ old, new: now }: DiffLine) => (old === null ? "+" : now === null ? "-" : " ");
 
+/** Which account reads it tells an approver nothing, and hides from it whose repository that is. */
+const ACCOUNT = /^[0-9a-f-]{36}\//;
+
 const placeIn = (commented: LineComment): WrittenOn => {
   const { path } = commented;
   const of =
     commented.of._tag === "Mentioned"
-      ? replaceMentions(commented.of.mention, ({ label, kind, id }) => `${label} (${kind} ${id})`)
+      ? replaceMentions(commented.of.mention, ({ label, kind, id }) => `${label} (${kind} ${id.replace(ACCOUNT, "")})`)
       : commented.repository;
   const at = { path, ...(of === null ? {} : { of }) };
   if (commented._tag === "File") {
