@@ -156,9 +156,10 @@ export function ThreadComposer({
   };
   return (
     <div ref={field}>
-      {thread.pendingFailover !== undefined && thread.pendingFailover.phase !== "stop" && (
-        <FailoverCard key={thread.pendingFailover.id} threadId={thread.id} pending={thread.pendingFailover} />
-      )}
+      {thread.pendingFailover !== undefined &&
+        (thread.pendingFailover.phase === "countdown" || thread.pendingFailover.phase === "switch") && (
+          <FailoverCard key={thread.pendingFailover.id} threadId={thread.id} pending={thread.pendingFailover} />
+        )}
       {isPhone && <EquipmentMenu {...equipment} isWithoutControl />}
       <HintedComposer
         key={editing?.position}

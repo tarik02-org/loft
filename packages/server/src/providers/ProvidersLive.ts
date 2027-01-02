@@ -7,6 +7,7 @@ import * as Provider from "@loft/domain/Provider";
 import { usualMarkOf } from "@loft/domain/serviceMarks";
 import type { ThreadId } from "@loft/domain/Thread";
 import { ALL_ZONES } from "@loft/domain/Zones";
+import { NO_TURN_LIMITS } from "@loft/domain/TurnSlot";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -217,13 +218,19 @@ export const makeProviders = Effect.fn("makeProviders")(function* () {
     addModel: Effect.fn("Providers.addModel")((name, id) => changing(name, asked(store.typeModel(name, id.trim())))),
     removeModel: Effect.fn("Providers.removeModel")((name, id) => changing(name, asked(store.forgetTyped(name, id)))),
     marks: Effect.gen(function* () {
-      const [own, zones] = yield* Effect.all([asked(store.marks), asked(store.zones)], { concurrency: 2 });
-      return (yield* known).providers.map(({ name, baseUrl }) => ({
-        name,
-        usual: usualMarkOf(baseUrl),
-        own: own.get(name) ?? null,
-        zones: zones.get(name) ?? ALL_ZONES,
-      }));
+      const [own, zones, limits] = yield* Effect.all(
+        [asked(store.marks), asked(store.zones), asked(store.turnLimits)],
+        { concurrency: 3 },
+      );
+      return (yield* known).providers.map(({ name, baseUrl }) => {
+        return {
+          name,
+          usual: usualMarkOf(baseUrl),
+          own: own.get(name) ?? null,
+          zones: zones.get(name) ?? ALL_ZONES,
+          turnLimits: limits.get(name) ?? NO_TURN_LIMITS,
+        };
+      });
     }).pipe(orDieAway),
     setMark: Effect.fn("Providers.setMark")(function* (name, mark) {
       yield* mustBeThere(name);
@@ -234,6 +241,10 @@ export const makeProviders = Effect.fn("makeProviders")(function* () {
     setZones: Effect.fn("Providers.setZones")(function* (name, zones) {
       yield* mustBeThere(name);
       yield* asked(store.setZones(name, zones));
+    }, orDieAway),
+    setTurnLimits: Effect.fn("Providers.setTurnLimits")(function* (name, limits) {
+      yield* mustBeThere(name);
+      yield* asked(store.setTurnLimits(name, limits));
     }, orDieAway),
     remove: Effect.fn("Providers.remove")(function* (name) {
       const isIt = (one: StoredProvider) => one.name === name;

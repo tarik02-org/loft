@@ -61,8 +61,7 @@
         "node",
         "docker.io/library/node",
         "playwright-core",
-        "mcr.microsoft.com/playwright",
-        "electronuserland/builder"
+        "mcr.microsoft.com/playwright"
       ],
       "groupName": "tools and images",
       "prBodyNotes": ["Match Node and pnpm to mise, and the Playwright image to playwright-core."]
@@ -155,15 +154,6 @@
       "matchStrings": ["\"version\"\\s*:\\s*\"(?<currentValue>[^\"]+)\""],
       "datasourceTemplate": "custom.antigravity",
       "depNameTemplate": "antigravity"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": [".github/workflows/files.yml"],
-      "matchStrings": [
-        "container: (?<depName>electronuserland/builder):(?<currentValue>wine)@(?<currentDigest>sha256:[a-f0-9]{64})"
-      ],
-      "datasourceTemplate": "docker",
-      "versioningTemplate": "docker"
     }
   ],
   "customDatasources": {

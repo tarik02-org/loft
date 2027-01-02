@@ -12,7 +12,7 @@ import { questionBefore } from "./leaving.ts";
 import { destinationOf, isApp } from "./navigation.ts";
 import type { Destination } from "./navigation.ts";
 import { Notices } from "./Notices.ts";
-import { MenuNews } from "./contract.ts";
+import { AppMenuNews, MenuNews } from "./contract.ts";
 import type { OpenApp, OpenApps } from "./openApps.ts";
 import { OwnPage } from "./OwnPage.ts";
 import { partitionOf } from "./partition.ts";
@@ -26,7 +26,7 @@ const whereTo = (address: string, { server, origin }: Whose): Destination =>
   destinationOf(address, server) === "app" ? "app" : destinationOf(address, origin);
 
 /** Opens a window with an app: where it is on the screen, what becomes of a page that does not come, and its end. */
-export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
+export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps, showMenu: Effect.Effect<void>) {
   const system = yield* ElectronShell;
   const windows = yield* ElectronWindow;
   const kept = yield* KeptStore;
@@ -57,6 +57,7 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
 
   const forget = Effect.fnUntraced(function* (contents: number, server: Server) {
     yield* apps.remove(contents);
+    yield* showMenu;
     // A window with a picture hears nothing for the app.
     const remaining = yield* apps.all;
     if (!remaining.some((app) => app.isOfApp && app.server === server)) {
@@ -100,12 +101,14 @@ export const makeAppWindow = Effect.fnUntraced(function* (apps: OpenApps) {
       isOnlyHidden: () => contents !== undefined && notices.areWanted(server) && apps.isOnlyOfApp(contents),
       otherServer: Effect.suspend(() => page.open({ reuse: openWindow })),
       drawsMenus: () => contents !== undefined && apps.isDrawing(contents),
+      drawsAppMenu: () => contents !== undefined && apps.hasAppMenu(contents),
       hear: (event, own) =>
         WindowEvent.$match(event, {
           MenuWanted: ({ menu }) => own.tell(MenuNews, menu),
+          AppMenuWanted: () => own.tell(AppMenuNews, { _tag: "Asked" }),
           Asked: ({ address: to }) => go({ server, origin }, to),
           HeldBack: ({ address: to }) => go({ server, origin }, to),
-          Began: () => apps.begin(own.contents),
+          Began: () => Effect.andThen(apps.begin(own.contents), showMenu),
           Arrived: ({ address: at, status }) => {
             // A picture or a file has a window too, and that it is gone says nothing of the server.
             const problem = isApp(at) ? pageProblem(status) : undefined;

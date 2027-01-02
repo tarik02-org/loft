@@ -30,6 +30,8 @@ export class Ceilings extends Context.Service<
   {
     /** Over a call; none if only the person has a hand in it. */
     readonly of: (place: MarkedPlace) => Effect.Effect<Ceiling | undefined>;
+    /** Whether others have a hand in a call at all, also by a report or after their limit was taken off. */
+    readonly isForOthers: (place: MarkedPlace) => Effect.Effect<boolean>;
     /** Over what was begun with a mark. */
     readonly under: (mark: Mark | null) => Effect.Effect<Ceiling | undefined>;
     /** The levels that hold a call: that of its thread first, then those of all others who have a hand in it. */

@@ -75,6 +75,19 @@ Use **Add target** to add another model or the model and settings of another pro
 
 If a provider fails, Loft tries another target of that profile first. For example, give “Careful” two powerful models and “Cheap and quick” two small ones. Neither uses the backups for the whole project unless both its models are unavailable.
 
+## Limit how many threads work at once
+
+Several threads can share one account, and use it up together. Open the menu of a provider in **Settings → Models** and choose **Limits…** to say how many may work with it at a time, or with one of its models. There is no limit at first.
+
+Beyond it, a thread waits for its turn. Above the message field you see which threads are at work and how many are ahead. Your own messages go before those of agents and automations.
+
+- **Start now** begins it anyway.
+- **Stop thread** takes it out of the line. Your message stays, and is sent when you continue.
+
+A thread makes room for others while it only waits for its subagents, other threads, your answer or a long command. When it has what it waited for, it is the next to continue, before any other. Titles and the checks of [automatic approval](permissions.md) never wait, and don't count.
+
+A new limit counts for turns that begin after you set it.
+
 ## If a provider can’t answer
 
 In **Settings → Models → Automatic failover**, choose backup profiles in order. Set the order everywhere, in a zone, or in a project's settings under **Agents**. Open **Backup profiles** to search by profile, model, provider or harness. Select a profile to add it, then use the arrows to change the order. Reset a setting to use what the place above says.

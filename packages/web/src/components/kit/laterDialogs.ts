@@ -11,6 +11,9 @@ export const SnoozeDialog = dialogLater(() =>
 export const NewEnvironmentDialog = dialogLater(() =>
   import("#/components/environments/NewEnvironmentDialog.tsx").then((part) => part.NewEnvironmentDialog),
 );
+export const NewRuleDialog = dialogLater(() =>
+  import("#/components/permissions/NewRuleDialog.tsx").then((part) => part.NewRuleDialog),
+);
 export const ForwardDialog = dialogLater(() =>
   import("#/components/timeline/ForwardDialog.tsx").then((part) => part.ForwardDialog),
 );

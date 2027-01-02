@@ -118,3 +118,19 @@ export const archiveBinaries = Effect.fn("Binaries.archiveBinaries")(function* (
     );
   }
 });
+
+/** The binary for Windows out of its archive, back to where the desktop app takes it from. Git's Bash has no `unzip`. */
+export const takeWindowsBinary = Effect.fn("Binaries.takeWindowsBinary")(function* (archives: string, dist: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const name = "loft-win-x64.exe";
+  const archive = path.join(archives, yield* Effect.fromNullishOr(ARCHIVES[name]));
+  const binaries = path.join(dist, "binaries");
+  yield* fs.makeDirectory(binaries, { recursive: true });
+  yield* fs.stream(archive).pipe(
+    Stream.pipeThroughChannel(Zip.decode()),
+    Stream.filter(({ header }) => header.path === "loft.exe"),
+    Stream.flatMap(({ body }) => body),
+    Stream.run(fs.sink(path.join(binaries, name))),
+  );
+});

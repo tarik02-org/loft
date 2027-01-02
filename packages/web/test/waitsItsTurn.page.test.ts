@@ -1,4 +1,5 @@
 import { CallId } from "@loft/domain/CallId";
+import { ModelId } from "@loft/domain/Model";
 import { ThreadId } from "@loft/domain/Thread";
 import type { ThreadWaits } from "@loft/domain/WaitsFor";
 import { expect, it } from "vite-plus/test";
@@ -12,7 +13,7 @@ const waiting = new Map<string, string>([
 ]);
 const since = Date.now() - 60_000;
 
-const app = await openApp(["pilot", ...waiting.keys()], (server) => {
+const app = await openApp(["pilot", "queue", ...waiting.keys()], (server) => {
   server.answer("threads.waits", () =>
     [...waiting.keys()].map((id): ThreadWaits => ({
       threadId: ThreadId.make(id),
@@ -66,4 +67,23 @@ it("takes one out of the line", async () => {
   await app.press("Don't start");
   await app.until("it to be asked for", () => app.server.asked("threads.stop", of("charts")).length > 0);
   expect(app.server.asked("threads.stop", of("charts"))).toHaveLength(1);
+});
+
+it("says behind what a turn waits at its provider, and starts it past the limit", async () => {
+  app.server.answer("threads.line", () => ({
+    by: "provider",
+    most: 1,
+    atWork: [{ id: "pilot", title: "pilot" }],
+    ahead: 2,
+  }));
+  app.say("queue", "running", []);
+  app.know("queue", {
+    slot: { model: ModelId.make("demo/echo"), state: "waits", turnFor: "person", since },
+  });
+  await app.open("queue");
+  await app.sees("demo runs 1 at a time. At work: “pilot”. 2 ahead of it.");
+  await app.press("Start now");
+  await app.until("it to be asked for", () => app.server.asked("threads.startNow", of("queue")).length > 0);
+  expect(app.server.asked("threads.goOn", of("queue"))).toEqual([]);
+  expect(oneHere("[data-waits-line]")).toBeNull();
 });

@@ -58,13 +58,15 @@ describe("signing in at a service", () => {
 });
 
 describe("what a page may ask of the system", () => {
-  it("is the clipboard, for the server's own", () => {
-    expect(isPermitted("clipboard-read", `${SERVER}/`, true, SERVER)).toBe(true);
+  it("is the clipboard and the whole screen, for the server's own", () => {
     expect(isPermitted("clipboard-sanitized-write", SERVER, true, SERVER)).toBe(true);
-    expect(isPermitted("clipboard-read", "https://github.com/", true, SERVER)).toBe(false);
-    expect(isPermitted("clipboard-read", "", true, SERVER)).toBe(false);
-    // A page inside of another, as that of a service to sign in to.
-    expect(isPermitted("clipboard-read", SERVER, false, SERVER)).toBe(false);
+    for (const own of ["clipboard-read", "fullscreen"]) {
+      expect(isPermitted(own, `${SERVER}/`, true, SERVER)).toBe(true);
+      expect(isPermitted(own, "https://github.com/", true, SERVER)).toBe(false);
+      expect(isPermitted(own, "", true, SERVER)).toBe(false);
+      // A page inside of another, as that of a service to sign in to, or a craft.
+      expect(isPermitted(own, SERVER, false, SERVER)).toBe(false);
+    }
     for (const other of ["media", "geolocation", "notifications", "openExternal", "fileSystem", "hid"]) {
       expect(isPermitted(other, SERVER, true, SERVER)).toBe(false);
     }

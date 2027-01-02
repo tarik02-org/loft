@@ -57,7 +57,7 @@ it("can wait for a manual reset and still stop the thread", async () => {
   await app.open(id);
   await app.press("Wait for reset");
   await app.sees("Waiting for reset");
-  expect(app.count("Reset in Settings")).toBe(1);
+  await app.button("Reset in Settings");
   expect(app.count("Switch now")).toBe(0);
 
   await app.press("Stop thread");
@@ -127,7 +127,7 @@ it("says when a limit of days lifts, and offers only to stop where there is no b
 it("can still switch while it waits, and says that another thread tries first", async () => {
   const id = "probed";
   app.say(id, "running", [user("Check the logs")]);
-  app.know(id, { pendingFailover: { ...offer("probed"), phase: "waiting", until: Date.now() - 1000 } });
+  app.know(id, { pendingFailover: { ...offer("probed"), phase: "waiting", until: Date.now() - 120_000 } });
   await app.open(id);
   await app.sees("Another thread tries it first");
   await app.press("Switch to Spare");

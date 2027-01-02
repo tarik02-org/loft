@@ -4,6 +4,7 @@ import type { Banner } from "@loft/ui/Banners";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import { CopyButton } from "@loft/ui/parts";
 import { Button } from "@loft/ui/button";
+import { cn } from "@loft/ui/utils";
 import {
   CircleAlertIcon,
   CircleQuestionMarkIcon,
@@ -43,6 +44,8 @@ const ICONS: Readonly<Record<Notice["kind"], LucideIcon>> = {
 /** Where there is no room for all, one is in a menu. */
 const WITH_ROOM = "@max-[32rem]/composer:hidden";
 const WITHOUT_ROOM = "hidden @max-[32rem]/composer:inline-flex";
+/** A label that is longer than a phone is wide goes on below. */
+const IN_LINES = "h-auto min-h-7 max-w-full whitespace-normal sm:h-auto sm:min-h-6";
 
 function ActButton({ act: { label, name, look, isOff, problem, run } }: { readonly act: Act }) {
   if (look === "settings") {
@@ -57,7 +60,7 @@ function ActButton({ act: { label, name, look, isOff, problem, run } }: { readon
       <Button
         size="xs"
         variant={look === "first" ? "outline" : "ghost-muted"}
-        className={look === "least" ? WITH_ROOM : undefined}
+        className={cn(IN_LINES, look === "least" && WITH_ROOM)}
         disabled={isOff}
         aria-label={name}
         title={problem}
@@ -87,7 +90,10 @@ function ActButton({ act: { label, name, look, isOff, problem, run } }: { readon
 }
 
 /** `own` is what an app has for it besides. */
-export function bannerOf({ kind, acts, ...said }: Notice, own: Pick<Partial<Banner>, "actions" | "icon"> = {}): Banner {
+export function bannerOf(
+  { kind, acts, ...said }: Notice,
+  own: Pick<Partial<Banner>, "actions" | "icon" | "marks"> = {},
+): Banner {
   const Icon = ICONS[kind];
   if (kind === "failed" && said.whole !== undefined) {
     return {
@@ -95,7 +101,7 @@ export function bannerOf({ kind, acts, ...said }: Notice, own: Pick<Partial<Bann
       whole: said.detail,
       isQuoted: false,
       icon: <Icon />,
-      actions: <CopyButton text={said.whole} label="Copy" size="icon-xs" />,
+      marks: <CopyButton text={said.whole} label="Copy" size="icon-xs" />,
       ...own,
     };
   }

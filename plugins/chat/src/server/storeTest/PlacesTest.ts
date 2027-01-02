@@ -286,13 +286,13 @@ export const makePlacesStores = ({
           rules.set(key, { id, about: rule.about, says: rule.says });
         }
       }),
-    known: (id) =>
+    known: (id, scope) =>
       Effect.sync(() =>
         known
           .where((one) => one.id === id)
           .toReversed()
           .toSorted((one, other) => other.seenAt - one.seenAt)
-          .slice(0, MOST_KNOWN)
+          .slice(0, scope === "all" ? undefined : MOST_KNOWN)
           .map(({ about: of, name, kind }) => ({ about: of, name, kind })),
       ),
     know: (id, one) =>

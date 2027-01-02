@@ -19,6 +19,7 @@ import { GoingCallsLive } from "../../../src/agent/GoingCallsLive.ts";
 import { makeLeftCalls } from "../../../src/agent/LeftCallsLive.ts";
 import { LeftCallStore } from "../../../src/agent/LeftCallStore.ts";
 import { leftCallStoreTest } from "../../../src/agent/LeftCallStoreTest.ts";
+import { TurnSlots } from "../../../src/agent/TurnSlots.ts";
 import { History } from "../../../src/history/History.ts";
 import { StoppingLive } from "../../../src/site/Stopping.ts";
 import { Threads } from "../../../src/threads/Threads.ts";
@@ -57,6 +58,7 @@ export const makeBenchHere = Effect.gen(function* () {
     WithoutDatabase,
     NodeCrypto.layer,
     Layer.succeed(LeftCallStore, store),
+    Layer.mock(TurnSlots, { during: () => (call) => call }),
     Layer.mock(History, {
       callAt: (_id, callId) => Effect.sync(() => (shown.has(callId) ? 1 : undefined)),
       calledAt: (_id, callId) => Effect.sync(() => shown.get(callId)),

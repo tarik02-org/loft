@@ -3,6 +3,7 @@ import { CredentialRef } from "@loft/domain/Credential";
 import type { ProviderMark } from "@loft/domain/Provider";
 import { ProviderName } from "@loft/domain/Provider";
 import { ALL_ZONES, NO_ZONE } from "@loft/domain/Zones";
+import { NO_TURN_LIMITS } from "@loft/domain/TurnSlot";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
@@ -165,6 +166,22 @@ export const providerStoreContract = <E>(where: Layer.Layer<ProviderStore | SqlC
         expect(yield* said).toEqual([ALL_ZONES, undefined]);
         yield* store.remove(name);
         expect(yield* said).toEqual([undefined, undefined]);
+      }),
+    );
+
+    it.effect("keeps how many turns may be at work with one, until somebody takes that back or it is removed", () =>
+      Effect.gen(function* () {
+        const store = yield* ProviderStore;
+        const name = yield* newName;
+        const said = Effect.map(store.turnLimits, (all) => all.get(name));
+        yield* store.setTurnLimits(name, { all: 3, models: {} });
+        yield* store.setTurnLimits(name, { all: 2, models: { opus: 1 } });
+        const before = yield* said;
+        yield* store.setTurnLimits(name, NO_TURN_LIMITS);
+        const without = yield* said;
+        yield* store.setTurnLimits(name, { all: 1, models: {} });
+        yield* store.remove(name);
+        expect([before, without, yield* said]).toEqual([{ all: 2, models: { opus: 1 } }, undefined, undefined]);
       }),
     );
 

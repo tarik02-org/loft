@@ -69,6 +69,7 @@ export const makeHarnessStore = Effect.fn("makeHarnessStore")(function* () {
       if (gone.length > 0) {
         yield* sql`DELETE FROM provider_marks WHERE provider = ${name}`;
         yield* sql`DELETE FROM provider_places WHERE provider = ${name}`;
+        yield* sql`DELETE FROM provider_limits WHERE provider = ${name}`;
         yield* sql`DELETE FROM turned_off WHERE page = ${PROVIDERS} AND row = ${name}`;
       }
     }, sql.withTransaction),
