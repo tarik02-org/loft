@@ -59,6 +59,22 @@ export const makeElectron = ({
   const stuck = new Set<string>();
   /** With which key an address answers TLS, by its pin. */
   const pins = new Map<string, string>();
+  /** By which key a partition takes whoever answers. */
+  const taken = new Map<string, string>();
+  /** The key before, by the one that it has signed for. */
+  const signers = new Map<string, string>();
+  /** What a partition said of a key. As in Chromium, that stays so until the app begins anew. */
+  const verdicts = new Map<string, boolean>();
+  const isRefused = (partition: string, shown: string | undefined) => {
+    if (shown === undefined) {
+      return false;
+    }
+    const about = `${partition} ${shown}`;
+    const by = taken.get(partition);
+    const verdict = verdicts.get(about) ?? (by !== undefined && (by === shown || by === signers.get(shown)));
+    verdicts.set(about, verdict);
+    return !verdict;
+  };
   /** Whom a partition tells of a key that came after the known one. */
   const nexts = new Map<string, (pin: string) => Effect.Effect<void>>();
 
@@ -281,7 +297,10 @@ export const makeElectron = ({
             serve: () => Effect.void,
             trust: (partition, { pin, onNext }) =>
               Effect.andThen(
-                Effect.sync(() => nexts.set(partition, onNext)),
+                Effect.sync(() => {
+                  nexts.set(partition, onNext);
+                  taken.set(partition, pin);
+                }),
                 note(`takes ${pin} in ${partition}`),
               ),
             pinAt: (origin) => Effect.sync(() => pins.get(origin)),
@@ -292,7 +311,10 @@ export const makeElectron = ({
                   : note(`forgot ${partition}`),
               ),
             fetchIn: (partition) => (input, init) => {
-              const address = new URL(input instanceof Request ? input.url : input).href;
+              const { href: address, origin } = new URL(input instanceof Request ? input.url : input);
+              if (isRefused(partition, pins.get(origin))) {
+                return Promise.reject(new TypeError("net::ERR_CERT_AUTHORITY_INVALID"));
+              }
               if (init?.method === "POST") {
                 sent.push({ partition, address, body: new TextDecoder().decode(init.body as Uint8Array) });
               }
@@ -339,6 +361,7 @@ export const makeElectron = ({
     sent,
     stuck,
     pins,
+    signers,
     nexts,
     /** Has something happen in the window that was opened last. */
     happen: (event: WindowEvent) =>
