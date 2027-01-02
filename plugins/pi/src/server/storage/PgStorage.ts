@@ -134,16 +134,20 @@ export const openPgStorage = Effect.fn("openPgStorage")(function* <E = never, R 
 
 export const StoragesLive = Layer.effect(
   Storages,
-  Effect.map(SqlClient.SqlClient, (sql) =>
-    Storages.of({
-      has: Effect.fn("Storages.has")(function* (sessionId) {
-        const found = yield* Effect.orDie(sql`SELECT 1 FROM plugin_pi.sessions WHERE id = ${sessionId}`);
-        return found.length > 0;
-      }),
-      open: (options) => openPgStorage(options).pipe(Effect.orDie, Effect.provideService(SqlClient.SqlClient, sql)),
-      remove: Effect.fn("Storages.remove")(function* (sessionId) {
-        yield* Effect.orDie(sql`DELETE FROM plugin_pi.sessions WHERE id = ${sessionId}`);
-      }),
-    }),
-  ),
+  Effect.map(SqlClient.SqlClient, (sql) => {
+    const has = Effect.fn("Storages.has")(function* (sessionId: string) {
+      const found = yield* Effect.orDie(sql`SELECT 1 FROM plugin_pi.sessions WHERE id = ${sessionId}`);
+      return found.length > 0;
+    });
+
+    const open: Storages["Service"]["open"] = Effect.fn("Storages.open")((options) =>
+      openPgStorage(options).pipe(Effect.orDie, Effect.provideService(SqlClient.SqlClient, sql)),
+    );
+
+    const remove = Effect.fn("Storages.remove")(function* (sessionId: string) {
+      yield* Effect.orDie(sql`DELETE FROM plugin_pi.sessions WHERE id = ${sessionId}`);
+    });
+
+    return Storages.of({ has, open, remove });
+  }),
 );

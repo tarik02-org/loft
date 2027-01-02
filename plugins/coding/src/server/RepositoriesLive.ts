@@ -139,7 +139,7 @@ export const makeRepositories = Effect.fn("makeRepositories")(function* () {
       : row.access;
   });
 
-  const using: Repositories["Service"]["using"] = (find, use) =>
+  const using: Repositories["Service"]["using"] = Effect.fn("Repositories.using")((find, use) =>
     Effect.flatMap(find, (ref) => {
       const retry = Effect.fnUntraced(function* (_: ForgeProblem["reason"], problem: ForgeProblem) {
         // It may be the repository, or only what is in it. An account that is not let in was noted already.
@@ -150,28 +150,29 @@ export const makeRepositories = Effect.fn("makeRepositories")(function* () {
       });
 
       return use(ref).pipe(Effect.catchReasons("ForgeProblem", { SignIn: retry, Forbidden: retry, Missing: retry }));
-    });
-
-  return Repositories.of({
-    access: accessThere,
-    choice,
-    using,
-    look: (ref) => Effect.asVoid(askAccess(ref)),
-    choose: Effect.fn("Repositories.choose")(function* (ref) {
-      const { accountId, repository } = ref;
-      if ((yield* askAccess(ref)) === "none") {
-        const account = (yield* accounts.list).find(({ id }) => id === accountId);
-        return yield* new ForgeProblem({
-          reason: { _tag: "Refused" },
-          detail: `${account === undefined ? "The account" : accountName(account)} cannot see ${repository}`,
-        });
-      }
-      yield* query(sql`
-        UPDATE plugin_coding.repositories SET chosen_at = ${yield* now}
-        WHERE account_id = ${uuid(accountId)} AND lower(repository) = lower(${repository})
-      `);
     }),
+  );
+
+  const look = Effect.fnUntraced(function* (ref: RepositoryRef) {
+    return yield* Effect.asVoid(askAccess(ref));
   });
+
+  const choose = Effect.fn("Repositories.choose")(function* (ref: RepositoryRef) {
+    const { accountId, repository } = ref;
+    if ((yield* askAccess(ref)) === "none") {
+      const account = (yield* accounts.list).find(({ id }) => id === accountId);
+      return yield* new ForgeProblem({
+        reason: { _tag: "Refused" },
+        detail: `${account === undefined ? "The account" : accountName(account)} cannot see ${repository}`,
+      });
+    }
+    yield* query(sql`
+      UPDATE plugin_coding.repositories SET chosen_at = ${yield* now}
+      WHERE account_id = ${uuid(accountId)} AND lower(repository) = lower(${repository})
+    `);
+  });
+
+  return Repositories.of({ access: accessThere, choice, using, look, choose });
 });
 
 export const RepositoriesLive = Layer.effect(Repositories, makeRepositories());

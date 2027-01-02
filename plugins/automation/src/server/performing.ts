@@ -26,7 +26,7 @@ export const makePerforming = Effect.fn("makePerforming")(function* () {
   const work = yield* Work;
   const projects = yield* Projects;
   const sql = yield* SqlClient.SqlClient;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   /** Writes down that it ran for `key`, or did not; nothing if it has been written before. Within a transaction. */
   const note = Effect.fnUntraced(function* (id: AutomationId, key: string, run: NewRun) {

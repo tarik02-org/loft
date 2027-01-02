@@ -15,7 +15,7 @@ const encodeSays = Schema.encodeEffect(Schema.fromJsonString(Says));
 const MOST_KNOWN = 200;
 
 /** What the person has said of places and people, and whom and what they can say something of. */
-export const makeRules = Effect.gen(function* () {
+export const makeRules = Effect.fn("makeRules")(function* () {
   const sql = yield* SqlClient.SqlClient;
   return {
     of: (id: ConnectionId) =>

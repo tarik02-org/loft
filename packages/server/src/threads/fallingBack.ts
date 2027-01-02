@@ -68,7 +68,7 @@ const orderFrom = (first: ThreadChoice, known: Known, all: ReadonlyArray<Profile
 };
 
 /** Another provider, model or profile for a thread while its own cannot: `docs/internals/models.md`. */
-export const makeFallingBack = Effect.gen(function* () {
+export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
   const store = yield* ThreadStore;
   const inbox = yield* ThreadInbox;
   const engines = yield* Engines;
@@ -76,11 +76,11 @@ export const makeFallingBack = Effect.gen(function* () {
   const profiles = yield* Profiles;
   const projects = yield* Projects;
   const health = yield* ProviderHealth;
-  const eligibility = yield* makeEligibility;
-  const transaction = flow(yield* makeAtomically, orDieAway);
-  const { meta, turn } = yield* makeOneThread;
-  const { post } = yield* makePosting;
-  const { checkThread } = yield* makeModelChoice;
+  const eligibility = yield* makeEligibility();
+  const transaction = flow(yield* makeAtomically(), orDieAway);
+  const { meta, turn } = yield* makeOneThread();
+  const { post } = yield* makePosting();
+  const { checkThread } = yield* makeModelChoice();
 
   /** What goes on where what runs the thread now cannot. */
   const nextFor = Effect.fnUntraced(function* (

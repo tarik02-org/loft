@@ -26,11 +26,11 @@ const At = {
 const Made = Schema.Struct({ login: Schema.String.annotate({ description: "For `fill_login`" }) });
 
 /** Makes logins and passwords that nobody sees. Into the page they come by `fill_login`. */
-export const makeNewLogins = Effect.gen(function* () {
+export const makeNewLogins = Effect.fn("makeNewLogins")(function* () {
   const passwords = yield* Passwords;
   const filling = yield* Filling;
   const http = yield* HttpClient.HttpClient;
-  const { chosen, working } = yield* makeKit;
+  const { chosen, working } = yield* makeKit();
 
   const pageIn = Effect.fnUntraced(
     function* (wanted: string | undefined, tab: number | undefined) {

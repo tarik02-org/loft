@@ -181,7 +181,7 @@ it.effect("says why an account could not be asked, until it can", () =>
           { ...LIMIT, account: "jo@example.com" },
         ]),
     });
-    const { askLimits, limits } = yield* makeAnswers;
+    const { askLimits, limits } = yield* makeAnswers();
     const problems = Effect.map(limits(), ({ heard }) => heard[0]?.accounts.map((one) => one.problems));
     yield* askLimits({ occasion: "page" });
     expect(yield* problems).toEqual([["Sign in to it again."], []]);
@@ -248,7 +248,7 @@ it.effect("does not mix what an answer says without a name with accounts that a 
       }),
     );
     // Nobody tells them apart any more, so nothing of them is shown, and the next answer takes their place.
-    const { limits } = yield* makeAnswers;
+    const { limits } = yield* makeAnswers();
     expect((yield* limits()).heard).toEqual([]);
     yield* (yield* Limits).told("boat", [{ ...nameless, used: 0.2 }]);
     expect(yield* accounts).toEqual([null]);
@@ -259,7 +259,7 @@ it.effect("hides the names of accounts, and tells one only to a person who asks 
   Effect.gen(function* () {
     yield* Limits.put({ providers: Effect.succeed(["boat"]), ask: () => Effect.succeed([LIMIT]) });
     yield* (yield* AskingLimits).ask("models");
-    const answers = yield* makeAnswers;
+    const answers = yield* makeAnswers();
     const { heard } = yield* answers.limits();
     const account = heard[0]?.accounts[0]?.account;
     expect(JSON.stringify(heard)).not.toContain("tara@");

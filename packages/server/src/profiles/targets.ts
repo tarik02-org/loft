@@ -54,7 +54,7 @@ export const poolOf = (pool: Profile, all: ReadonlyArray<Profile>, { settings, m
   return order;
 };
 
-export const makeEligibility = Effect.gen(function* () {
+export const makeEligibility = Effect.fn("makeEligibility")(function* () {
   const health = yield* ProviderHealth;
   const harnesses = yield* Harnesses;
   return Effect.fnUntraced(function* ({ settings, models }: Known, from?: Pick<ThreadChoice, "model" | "engine">) {

@@ -33,7 +33,7 @@ export const makeLooking = Effect.fn("makeLooking")(function* (
 ) {
   const store = yield* AutomationStore;
   const sources = yield* Sources;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const places = yield* Semaphore.make(AT_ONCE);
 
   const sourceOf = Effect.fnUntraced(function* (id: string) {

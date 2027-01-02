@@ -33,8 +33,8 @@ export const makeFetching = Effect.fn("makeFetching")(function* (
 ) {
   const store = yield* ChatStore;
   const work = yield* Work;
-  const isOff = yield* makeIsOff;
-  const turnOf = yield* makeTurnNow;
+  const isOff = yield* makeIsOff();
+  const turnOf = yield* makeTurnNow();
 
   return Effect.fn("Chat.fetchFiles")(function* (
     call: { readonly threadId: ThreadId; readonly callId: CallId },

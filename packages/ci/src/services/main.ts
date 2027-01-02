@@ -8,9 +8,12 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { listed, OLDER, without } from "./Older.ts";
 import { convertMakers, convertMembers } from "./convert.ts";
+import { spansIn } from "./handing.ts";
+import { isForTests } from "./source.ts";
+import type { Left } from "./source.ts";
 
 // Writes services as `loft/makers-by-fn` and `loft/services-by-name` want them: in the files that it is given, or in all
-// that are in packages/lint/src/older.ts.
+// that are in packages/lint/src/older.ts. With `--older` before the files, in both.
 
 const ROOT = new URL("../../../..", import.meta.url).pathname;
 const SOURCES = ["{packages,plugins}/*/{build,pages,scripts,src,test,worker}/**/*.{ts,tsx}"];
@@ -19,8 +22,9 @@ Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const older = yield* fs.readFileString(`${ROOT}${OLDER}`);
-  const given = process.argv.slice(2);
-  const files = (given.length > 0 ? given : listed(older)).map((file) => `${ROOT}${file}`);
+  const given = process.argv.slice(2).filter((file) => file !== "--older");
+  const isAll = given.length === 0 || process.argv.includes("--older");
+  const files = [...new Set([...given, ...(isAll ? listed(older) : [])])].map((file) => `${ROOT}${file}`);
 
   const configs = yield* fs.glob(["{packages,plugins}/**/tsconfig.json", "!**/{dist,node_modules}/**"], { root: ROOT });
   const paths = yield* fs.glob(SOURCES, { root: ROOT });
@@ -32,13 +36,18 @@ Effect.gen(function* () {
 
   const projects = configs.map((config) => `${ROOT}${config}`);
   const makers = yield* convertMakers(projects, files, new Map(all), new Map());
-  const { texts, left } = yield* convertMembers(projects, files, makers.texts);
+  const { texts, left } = yield* convertMembers(
+    projects,
+    files.filter((file) => !isForTests(file)),
+    makers.texts,
+    spansIn(all),
+  );
   yield* Effect.forEach(texts, ([file, text]) => fs.writeFileString(file, text), { concurrency: 16, discard: true });
 
   const open = [...makers.left, ...left];
-  const isOpen = new Set(open.map(({ file }) => file));
-  const done = files.filter((file) => !isOpen.has(file)).map((file) => file.slice(ROOT.length));
-  yield* fs.writeFileString(`${ROOT}${OLDER}`, without(older, done));
+  const doneBut = (some: ReadonlyArray<Left>) =>
+    files.filter((file) => some.every((one) => one.file !== file)).map((file) => file.slice(ROOT.length));
+  yield* fs.writeFileString(`${ROOT}${OLDER}`, without(older, doneBut(makers.left), doneBut(left)));
   yield* spawner.string(
     ChildProcess.make("pnpm", ["vp", "fmt", `${ROOT}${OLDER}`, ...texts.keys()], { cwd: ROOT, stderr: "inherit" }),
   );

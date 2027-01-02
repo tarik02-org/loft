@@ -18,7 +18,7 @@ export const NEW_PROJECT = {
 };
 
 /** The environments that a new project gets from the one that it is started inside of. */
-export const makeHandingOver = Effect.gen(function* () {
+export const makeHandingOver = Effect.fn("makeHandingOver")(function* () {
   const equipment = yield* Equipment;
   const projects = yield* Projects;
 

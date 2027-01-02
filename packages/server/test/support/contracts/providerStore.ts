@@ -38,7 +38,7 @@ export const saved = Effect.fnUntraced(function* (more: Partial<StoredProvider> 
 export const keptOf = Effect.fnUntraced(function* (name: ProviderName) {
   const store = yield* ProviderStore;
   const isIt = (one: { readonly name: string }) => one.name === name;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { providers, models } = yield* store.list;
   return {
     provider: providers.find(isIt),

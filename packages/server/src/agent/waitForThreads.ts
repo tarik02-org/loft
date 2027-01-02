@@ -63,12 +63,12 @@ export const makeWaitForThreads = Effect.fn("makeWaitForThreads")(function* ({
   const { topics } = yield* Changes;
   const readable = yield* makeReadable(projectId);
   const threads = yield* Threads;
-  const authorize = yield* makeFamilyRead;
+  const authorize = yield* makeFamilyRead();
   const projects = yield* Projects;
   const threadStore = yield* ThreadStore;
   const history = yield* History;
   const files = yield* Attachments;
-  const isAtWork = yield* makeIsAtWork;
+  const isAtWork = yield* makeIsAtWork();
 
   /** What a call answered that started it is enough of a name. */
   const named = Effect.fnUntraced(function* (name: string, call: Asker) {

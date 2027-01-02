@@ -31,7 +31,7 @@ const isUntouched = (now: MachineRecord, before: MachineRecord) =>
   now.state === before.state && now.wanted === before.wanted && now.leaving === null;
 
 /** Destroys machines that Loft knows nothing of, once they have been there for a while. */
-const makeStrangers = Effect.gen(function* () {
+const makeStrangers = Effect.fn("makeStrangers")(function* () {
   const store = yield* MachineStore;
   /** Since when each has been seen. */
   const strangers = new Map<string, number>();
@@ -74,7 +74,7 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
   const connections = yield* EnvironmentConnections;
   const providers = yield* EnvironmentProviders;
   const changes = yield* Changes;
-  const seeStrangers = yield* makeStrangers;
+  const seeStrangers = yield* makeStrangers();
   /** How much each takes at its provider, as that said last. */
   const taken = new Map<EnvironmentId, number>();
 

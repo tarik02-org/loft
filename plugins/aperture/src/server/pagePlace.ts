@@ -8,7 +8,7 @@ import { Tunnels } from "./Tunnels.ts";
 export const failed = (message: string) => new Tool.ToolFailure({ message });
 
 /** Whose a page is, whatever its address says. */
-export const makePagePlace = Effect.gen(function* () {
+export const makePagePlace = Effect.fn("makePagePlace")(function* () {
   const tunnels = yield* Tunnels;
   return Effect.fnUntraced(function* (browser: Browser, url: string) {
     const to = yield* tunnels.leadsTo(browser, url);

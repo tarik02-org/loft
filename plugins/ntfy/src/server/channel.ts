@@ -37,7 +37,7 @@ const refuse = (response: HttpClientResponse.HttpClientResponse) => {
  * One message for each thread on a topic of ntfy, by an ID that Loft gives it. A server or an app of ntfy that does not
  * know such IDs yet shows each change as a message of its own, and keeps it.
  */
-export const makeChannel = Effect.gen(function* () {
+export const makeChannel = Effect.fn("makeChannel")(function* () {
   const store = yield* TopicStore;
   const keychain = yield* Keychain;
   const http = yield* HttpClient.HttpClient;

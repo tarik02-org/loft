@@ -79,7 +79,7 @@ export const makeProposeSetting = Effect.fn("makeProposeSetting")(function* ({
   projectId,
 }: Pick<Thread, "id" | "projectId">) {
   const requests = yield* Requests;
-  const starting = yield* makeStarting;
+  const starting = yield* makeStarting();
   const settingsAt = yield* makeSettingsAt();
   const toRead = yield* makeSettingsToRead(projectId);
 

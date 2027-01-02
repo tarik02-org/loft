@@ -12,7 +12,7 @@ export const makeWaking = Effect.fn("makeWaking")(function* () {
   const events = yield* ThreadEvents;
   const { wake } = yield* ThreadWakes;
   const sql = yield* SqlClient.SqlClient;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   /** Threads with a message to read. One that is lost with the process is found when the next starts. */
   const toWake = yield* Queue.unbounded<ThreadId>();
   yield* Queue.take(toWake).pipe(

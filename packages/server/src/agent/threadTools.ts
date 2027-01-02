@@ -110,7 +110,7 @@ const SOURCES = [
   ),
   alone("all", ({ thread, plugins }) => makeMentionTool(thread, plugins.readMention)),
   source("all", ({ thread }) => makeSearchTools(thread)),
-  alone("all", () => makeDocsTool),
+  alone("all", () => makeDocsTool()),
   alone("all", ({ thread }) => makeFindSettings(thread)),
   // What a subagent would have changed, the agent that it works for can propose.
   alone("main", ({ thread }) => makeProposeSetting(thread)),

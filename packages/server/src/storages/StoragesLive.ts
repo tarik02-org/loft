@@ -1,7 +1,7 @@
 import { rejectable } from "@loft/database/statements";
 import { ask } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
-import type { Storage, StorageId } from "@loft/domain/Storage";
+import type { Storage, StorageId, PluginPlace } from "@loft/domain/Storage";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -67,63 +67,69 @@ export const makeStorages = Effect.fn("makeStorages")(function* () {
     } satisfies Storage;
   });
 
-  return Storages.of({
-    list: Effect.flatMap(ask(store.all), (all) => Effect.forEach(all, shown)),
-    add: Effect.fn("Storages.add")(function* (name, place, newId) {
-      yield* blobs.check({ name, place });
-      return yield* ask(store.add({ name, place }, newId));
-    }),
-    change: Effect.fn("Storages.change")(function* (id, { name, ...way }) {
-      const { place } = yield* get(id);
-      if (place._tag === "Folder") {
-        return yield* inUse("The server's folder can't be changed");
-      }
-      const changed = { name, place: { ...place, ...way } };
-      yield* blobs.check(changed, (yield* files.someIn(id)) ?? (yield* moving.someArchiveIn(id)));
-      return yield* ask(store.change(id, changed));
-    }),
-    use: Effect.fn("Storages.use")(function* (id) {
-      const row = yield* get(id);
-      yield* unlessLeft(row);
-      yield* mustBeThere(row);
-      yield* ask(store.use(id));
-    }),
-    move: Effect.fn("Storages.move")(function* (id, to) {
-      const [from, target] = [yield* get(id), yield* get(to)];
-      if (id === to) {
-        return yield* inUse(`Choose a different storage than ${from.name}`);
-      }
-      yield* unlessLeft(target);
-      yield* Effect.forEach([from, target], mustBeThere, { discard: true });
-      yield* unlessFilled(from);
-      if (from.takesNew) {
-        yield* ask(store.use(to));
-      }
-      yield* ask(store.move(id, to));
-      return yield* moving.stir;
-    }),
-    stop: Effect.fn("Storages.stop")(function* (id) {
-      yield* get(id);
-      yield* ask(store.stop(id));
-      yield* moving.stir;
-    }),
-    remove: Effect.fn("Storages.remove")(function* (id) {
-      const row = yield* get(id);
-      const { name, place, takesNew, count } = row;
-      if (place._tag === "Folder") {
-        return yield* inUse("The server's folder can't be removed");
-      }
-      if (takesNew) {
-        return yield* inUse(`${name} is used for new files`);
-      }
-      if (count > 0) {
-        return yield* inUse(`${name} isn't empty`);
-      }
-      yield* unlessFilled(row);
-      yield* moving.clear(id);
-      return yield* rejectable(store.remove(id));
-    }),
+  const list = Effect.flatMap(ask(store.all), (all) => Effect.forEach(all, shown));
+
+  const add = Effect.fn("Storages.add")(function* (name: string, place: PluginPlace, newId?: string) {
+    yield* blobs.check({ name, place });
+    return yield* ask(store.add({ name, place }, newId));
   });
+
+  const change: Storages["Service"]["change"] = Effect.fn("Storages.change")(function* (id, { name, ...way }) {
+    const { place } = yield* get(id);
+    if (place._tag === "Folder") {
+      return yield* inUse("The server's folder can't be changed");
+    }
+    const changed = { name, place: { ...place, ...way } };
+    yield* blobs.check(changed, (yield* files.someIn(id)) ?? (yield* moving.someArchiveIn(id)));
+    return yield* ask(store.change(id, changed));
+  });
+
+  const use = Effect.fn("Storages.use")(function* (id: StorageId) {
+    const row = yield* get(id);
+    yield* unlessLeft(row);
+    yield* mustBeThere(row);
+    yield* ask(store.use(id));
+  });
+
+  const move = Effect.fn("Storages.move")(function* (id: StorageId, to: StorageId) {
+    const [from, target] = [yield* get(id), yield* get(to)];
+    if (id === to) {
+      return yield* inUse(`Choose a different storage than ${from.name}`);
+    }
+    yield* unlessLeft(target);
+    yield* Effect.forEach([from, target], mustBeThere, { discard: true });
+    yield* unlessFilled(from);
+    if (from.takesNew) {
+      yield* ask(store.use(to));
+    }
+    yield* ask(store.move(id, to));
+    return yield* moving.stir;
+  });
+
+  const stop = Effect.fn("Storages.stop")(function* (id: StorageId) {
+    yield* get(id);
+    yield* ask(store.stop(id));
+    yield* moving.stir;
+  });
+
+  const remove = Effect.fn("Storages.remove")(function* (id: StorageId) {
+    const row = yield* get(id);
+    const { name, place, takesNew, count } = row;
+    if (place._tag === "Folder") {
+      return yield* inUse("The server's folder can't be removed");
+    }
+    if (takesNew) {
+      return yield* inUse(`${name} is used for new files`);
+    }
+    if (count > 0) {
+      return yield* inUse(`${name} isn't empty`);
+    }
+    yield* unlessFilled(row);
+    yield* moving.clear(id);
+    return yield* rejectable(store.remove(id));
+  });
+
+  return Storages.of({ list, add, change, use, move, stop, remove });
 });
 
 export const StoragesLive = Layer.effect(Storages, makeStorages()).pipe(Layer.provide(MachineStoreLive));

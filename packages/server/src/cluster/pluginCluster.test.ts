@@ -28,7 +28,7 @@ it.effect("runs a singleton here without a runner and stops it with the listener
 
 it.effect("registers once per runner and never unbinds a newer plugin on late unload", () =>
   Effect.gen(function* () {
-    const host = yield* Cluster.makeProgramHost;
+    const host = yield* Cluster.makeProgramHost();
     const old = yield* Scope.fork(host.scope);
     const current = yield* Scope.fork(host.scope);
     const registrations: Cluster.Binding<string>[] = [];

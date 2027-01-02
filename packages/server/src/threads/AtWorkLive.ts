@@ -20,18 +20,19 @@ export const comesSoon = (one: WaitsFor, now: number): boolean =>
 export const makeAtWork = Effect.fn("makeAtWork")(function* () {
   const threads = yield* OldThreadStore;
   const waiting = yield* Waiting;
-  return AtWork.of({
-    projects: Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
-      const waits = yield* waiting.all;
-      const busy = (yield* ask(threads.all)).filter(
-        ({ id, isWorking, closedAt }) =>
-          isWorking ||
-          waitsWhile(waits.get(id) ?? [], { isPutAway: closedAt !== null }).some((one) => comesSoon(one, now)),
-      );
-      return new Set(busy.map(({ projectId }) => projectId));
-    }).pipe(Effect.withSpan("AtWork.projects")),
-  });
+
+  const projects = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const waits = yield* waiting.all;
+    const busy = (yield* ask(threads.all)).filter(
+      ({ id, isWorking, closedAt }) =>
+        isWorking ||
+        waitsWhile(waits.get(id) ?? [], { isPutAway: closedAt !== null }).some((one) => comesSoon(one, now)),
+    );
+    return new Set(busy.map(({ projectId }) => projectId));
+  }).pipe(Effect.withSpan("AtWork.projects"));
+
+  return AtWork.of({ projects });
 });
 
 export const AtWorkLive = Layer.effect(AtWork, makeAtWork()).pipe(Layer.provide(OldThreadStoreLive));

@@ -16,10 +16,10 @@ const TOKEN_PREFIX = "loft_";
 const tokenRows = rows(Domain.ApiToken);
 
 /** What the owner has made for programs to sign in with. */
-export const makeApiTokens = Effect.gen(function* () {
+export const makeApiTokens = Effect.fn("makeApiTokens")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { all, claimName } = yield* makeAccesses();
-  const { fresh, hashOf } = yield* makeSecretMaking;
+  const { fresh, hashOf } = yield* makeSecretMaking();
   const millis = (column: string) => millisOf(sql, column);
 
   return {

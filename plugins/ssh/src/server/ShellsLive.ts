@@ -106,21 +106,24 @@ export const makeShells = Effect.fn("makeShells")(function* () {
     }
   }, oneByOne);
 
-  return Shells.of({
-    list: ask(store.shells),
-    open: Effect.fn("Shells.open")(function* (wanted) {
-      yield* openOne(yield* wayFor(wanted.id), wanted);
-    }),
-    close: Effect.fn("Shells.close")(function* (tab) {
-      const shell = yield* ask(store.shell(tab));
-      yield* shell === undefined ? Effect.void : Effect.andThen(ask(store.close(tab)), end(shell.terminalId));
-    }),
-    closeWith: Effect.fn("Shells.closeWith")(function* (id, remove) {
-      const all = yield* ask(store.shellsOf(id));
-      yield* remove;
-      yield* Effect.forEach(all, ({ terminalId }) => end(terminalId), { discard: true });
-    }),
+  const list = ask(store.shells);
+
+  const open = Effect.fn("Shells.open")(function* (wanted: WantedShell) {
+    yield* openOne(yield* wayFor(wanted.id), wanted);
   });
+
+  const close = Effect.fn("Shells.close")(function* (tab: string) {
+    const shell = yield* ask(store.shell(tab));
+    yield* shell === undefined ? Effect.void : Effect.andThen(ask(store.close(tab)), end(shell.terminalId));
+  });
+
+  const closeWith: Shells["Service"]["closeWith"] = Effect.fn("Shells.closeWith")(function* (id, remove) {
+    const all = yield* ask(store.shellsOf(id));
+    yield* remove;
+    yield* Effect.forEach(all, ({ terminalId }) => end(terminalId), { discard: true });
+  });
+
+  return Shells.of({ list, open, close, closeWith });
 });
 
 export const ShellsLive = Layer.effect(Shells, makeShells());

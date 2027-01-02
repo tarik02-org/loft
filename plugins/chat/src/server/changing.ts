@@ -40,7 +40,7 @@ const accepted = <E>(change: Effect.Effect<void, E>) =>
 export const makeChanging = Effect.fn("makeChanging")(function* ({ stir }: ChangingOptions) {
   const store = yield* ChatStore;
   const work = yield* Work;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   const placed = (connection: ChatConnection, { message }: MessageCreated) =>
     Effect.gen(function* () {

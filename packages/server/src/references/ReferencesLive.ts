@@ -4,7 +4,7 @@ import { NotFound } from "@loft/domain/error";
 import { evidentSecret } from "@loft/domain/evidentSecret";
 import { citedBelow } from "@loft/domain/Mention";
 import { fragmentId } from "@loft/domain/Reference";
-import type { Fragment, Reference } from "@loft/domain/Reference";
+import type { Fragment, Reference, Selected } from "@loft/domain/Reference";
 import type { ItemPlace } from "@loft/domain/Search";
 import { writerOf } from "@loft/domain/Speaker";
 import type { TextRange } from "@loft/utils/SearchWords";
@@ -187,73 +187,89 @@ export const makeReferences = Effect.fn("makeReferences")(function* () {
     };
   });
 
-  return References.of({
-    find: Effect.fn("References.find")(function* ({ threadId, place, path, words, nth = 0 }, tell) {
-      const { position } = place;
-      const { item, texts } = yield* textAt(
-        { threadId, position },
-        (text) => (path === undefined ? isSame(text.place, place) : text.path === path),
-        tell,
-      );
-      for (const text of texts) {
-        const found = words === undefined ? [] : makeSearched(text)(words, { wholeWords: false });
-        // One that is not there as often as on the page is another one, unless there is no other.
-        const range =
-          words === undefined
-            ? { start: 0, end: text.text.length }
-            : (found[nth] ?? (found.length === 1 ? found[0] : undefined));
-        if (range !== undefined && (range.start < range.end || (path !== undefined && text.text === ""))) {
-          return referenceTo(threadId, item, text, range);
-        }
+  const find = Effect.fn("References.find")(function* (
+    { threadId, place, path, words, nth = 0 }: Selected,
+    tell?: Telling,
+  ) {
+    const { position } = place;
+    const { item, texts } = yield* textAt(
+      { threadId, position },
+      (text) => (path === undefined ? isSame(text.place, place) : text.path === path),
+      tell,
+    );
+    for (const text of texts) {
+      const found = words === undefined ? [] : makeSearched(text)(words, { wholeWords: false });
+      // One that is not there as often as on the page is another one, unless there is no other.
+      const range =
+        words === undefined
+          ? { start: 0, end: text.text.length }
+          : (found[nth] ?? (found.length === 1 ? found[0] : undefined));
+      if (range !== undefined && (range.start < range.end || (path !== undefined && text.text === ""))) {
+        return referenceTo(threadId, item, text, range);
       }
-      return yield* new NotFound({ entity: "Content", id: `${threadId}/${position}` });
-    }),
-    read: Effect.fn("References.read")((fragment, tell) => Effect.map(read(fragment, tell), ({ shown }) => shown)),
-    cite: Effect.fn("References.cite")(function* (fragment, tell) {
-      const { title, shown } = yield* read(fragment, tell);
-      const { words, who, at, way } = shown.reference;
-      return {
-        id: fragmentId(fragment),
-        words: evidentSecret(words) === undefined ? words : "",
-        who,
-        at,
-        thread: title,
-        ...(way === undefined ? {} : { way }),
-      };
-    }),
-    quoted: Effect.fn("References.quoted")(function* ({ threadId, callId }, reason) {
-      const position = yield* history.callAt(threadId, callId);
-      if (position === undefined) {
-        return undefined;
-      }
-      const reference = yield* lookBefore(threadId, quotesIn(reason), position);
-      if (reference !== undefined) {
-        return { reference, isQuoted: true };
-      }
-      const [answered] = yield* history.itemsBefore(threadId, position, {
-        kinds: ["User", "Report", "Outcome"],
-        most: 1,
-      });
-      const [text] = answered === undefined ? [] : textsOf(answered);
-      return answered === undefined || text === undefined || text.text === ""
-        ? undefined
-        : {
-            reference: referenceTo(threadId, answered, text, { start: 0, end: text.text.length }),
-            isQuoted: false,
-          };
-    }),
-    quotedIn: Effect.fn("References.quotedIn")(function* (threadId, reason, { isBeginning } = { isBeginning: false }) {
-      // An explicit quotation can be a single word or emoji, too short to infer from a reason.
-      const quotes = quotesIn(reason);
-      const reference = yield* lookBefore(
-        threadId,
-        quotes.length === 0 ? [reason] : quotes,
-        Number.MAX_SAFE_INTEGER,
-        isBeginning,
-      );
-      return reference === undefined ? undefined : { reference, isQuoted: true };
-    }),
+    }
+    return yield* new NotFound({ entity: "Content", id: `${threadId}/${position}` });
   });
+
+  const readInReferences = Effect.fn("References.read")((fragment: Fragment, tell?: Telling) =>
+    Effect.map(read(fragment, tell), ({ shown }) => shown),
+  );
+
+  const cite = Effect.fn("References.cite")(function* (fragment: Fragment, tell?: Telling) {
+    const { title, shown } = yield* read(fragment, tell);
+    const { words, who, at, way } = shown.reference;
+    return {
+      id: fragmentId(fragment),
+      words: evidentSecret(words) === undefined ? words : "",
+      who,
+      at,
+      thread: title,
+      ...(way === undefined ? {} : { way }),
+    };
+  });
+
+  const quoted: References["Service"]["quoted"] = Effect.fn("References.quoted")(function* (
+    { threadId, callId },
+    reason,
+  ) {
+    const position = yield* history.callAt(threadId, callId);
+    if (position === undefined) {
+      return undefined;
+    }
+    const reference = yield* lookBefore(threadId, quotesIn(reason), position);
+    if (reference !== undefined) {
+      return { reference, isQuoted: true };
+    }
+    const [answered] = yield* history.itemsBefore(threadId, position, {
+      kinds: ["User", "Report", "Outcome"],
+      most: 1,
+    });
+    const [text] = answered === undefined ? [] : textsOf(answered);
+    return answered === undefined || text === undefined || text.text === ""
+      ? undefined
+      : {
+          reference: referenceTo(threadId, answered, text, { start: 0, end: text.text.length }),
+          isQuoted: false,
+        };
+  });
+
+  const quotedIn: References["Service"]["quotedIn"] = Effect.fn("References.quotedIn")(function* (
+    threadId,
+    reason,
+    { isBeginning } = { isBeginning: false },
+  ) {
+    // An explicit quotation can be a single word or emoji, too short to infer from a reason.
+    const quotes = quotesIn(reason);
+    const reference = yield* lookBefore(
+      threadId,
+      quotes.length === 0 ? [reason] : quotes,
+      Number.MAX_SAFE_INTEGER,
+      isBeginning,
+    );
+    return reference === undefined ? undefined : { reference, isQuoted: true };
+  });
+
+  return References.of({ find, read: readInReferences, cite, quoted, quotedIn });
 });
 
 export const ReferencesLive = Layer.effect(References, makeReferences()).pipe(Layer.provide(ThreadStoreLive));

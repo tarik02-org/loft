@@ -9,9 +9,14 @@ export const KeyLeavesLive = Layer.effect(
   KeyLeaves,
   Effect.gen(function* () {
     const decider = yield* Deferred.make<(wish: KeyWish) => Effect.Effect<KeyLeave>>();
-    return KeyLeaves.of({
-      ask: (wish) => Effect.flatMap(Deferred.await(decider), (decide) => decide(wish)),
-      decideBy: (decide) => Effect.asVoid(Deferred.succeed(decider, decide)),
-    });
+
+    const ask = Effect.fn("KeyLeaves.ask")((wish: KeyWish) =>
+      Effect.flatMap(Deferred.await(decider), (decide) => decide(wish)),
+    );
+    const decideBy: KeyLeaves["Service"]["decideBy"] = Effect.fn("KeyLeaves.decideBy")((decide) =>
+      Effect.asVoid(Deferred.succeed(decider, decide)),
+    );
+
+    return KeyLeaves.of({ ask, decideBy });
   }),
 );

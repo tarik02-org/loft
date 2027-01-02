@@ -13,6 +13,7 @@ import { DataDirectory } from "../site/DataDirectory.ts";
 import { loftVersion } from "../site/version.ts";
 import { webDirectory } from "../site/webDirectory.ts";
 import { makeBroughtIn, nameOfSource, unwritten } from "./brought.ts";
+import type { Brought, BuildPlace } from "./brought.ts";
 import { OwnApp } from "./OwnApp.ts";
 import type { OwnBuild } from "./OwnBuilds.ts";
 
@@ -77,61 +78,64 @@ export const makeOwnApp = Effect.fn("makeOwnApp")(function* () {
       : ({ name, isApp: true, source, version: null, migrations: [] } satisfies OwnBuild);
   });
 
-  return OwnApp.of({
-    root: () => (shown === undefined ? own : path.join(folder, shown)),
-    name: () => shown,
-    running: Effect.gen(function* () {
-      const [build, brought] =
-        shown === undefined ? [] : yield* Effect.all([asBuild(shown), broughtOf(shown)] as const);
-      return build === undefined || brought === undefined
-        ? null
-        : { ...build.source, isApp: true, threadId: brought.threadId, what: brought.what, published: version };
-    }),
-    of: Effect.fnUntraced(function* (place) {
-      const name = yield* nameOf(place);
-      return name === undefined ? undefined : yield* asBuild(name);
-    }),
-    take: Effect.fn("OwnApp.take")(function* (from, brought) {
-      const page = Option.getOrUndefined(yield* pageIn(from));
-      if (page === undefined) {
-        return undefined;
-      }
-      const problem = problemWith(page);
-      if (problem !== undefined) {
-        return yield* refused(problem);
-      }
-      const source = yield* read(path.join(from, APP_ABOUT), (text) => decodeAbout(text));
-      if (source === undefined) {
-        return yield* refused(`This build of the app has no ${APP_ABOUT}: make it with \`pnpm build\``);
-      }
-      return yield* asBuild(yield* take(from, { ...brought, wanted: nameOfSource(source) }));
-    }),
-    remove,
-    show: Effect.fn("OwnApp.show")(function* (name) {
-      const page = Option.getOrElse(yield* pageIn(path.join(folder, name)), () => "");
-      // Another version of Loft may have come while the person was asked.
-      const problem = problemWith(page);
-      if (problem !== undefined) {
-        return yield* refused(problem);
-      }
-      yield* unwritten(fs.writeFileString(path.join(folder, SHOWN), yield* Effect.orDie(encodeShown({ name, over }))));
-      const before = shown;
-      shown = name;
-      yield* changes.tell("updates");
-      // What pages that are open need of it is kept elsewhere.
-      yield* before === undefined || before === name ? Effect.void : remove(before);
-      return undefined;
-    }),
-    goBack: Effect.gen(function* () {
-      const before = shown;
-      if (before !== undefined) {
-        yield* Effect.ignore(fs.remove(path.join(folder, SHOWN), { force: true }));
-        shown = undefined;
-        yield* changes.tell("updates");
-        yield* remove(before);
-      }
-    }).pipe(Effect.withSpan("OwnApp.goBack")),
+  const root = () => (shown === undefined ? own : path.join(folder, shown));
+  const nameInApp = () => shown;
+
+  const running = Effect.gen(function* () {
+    const [build, brought] = shown === undefined ? [] : yield* Effect.all([asBuild(shown), broughtOf(shown)] as const);
+    return build === undefined || brought === undefined
+      ? null
+      : { ...build.source, isApp: true, threadId: brought.threadId, what: brought.what, published: version };
   });
+
+  const of = Effect.fnUntraced(function* (place: BuildPlace) {
+    const name = yield* nameOf(place);
+    return name === undefined ? undefined : yield* asBuild(name);
+  });
+
+  const takeInApp = Effect.fn("OwnApp.take")(function* (from: string, brought: typeof Brought.Type) {
+    const page = Option.getOrUndefined(yield* pageIn(from));
+    if (page === undefined) {
+      return undefined;
+    }
+    const problem = problemWith(page);
+    if (problem !== undefined) {
+      return yield* refused(problem);
+    }
+    const source = yield* read(path.join(from, APP_ABOUT), (text) => decodeAbout(text));
+    if (source === undefined) {
+      return yield* refused(`This build of the app has no ${APP_ABOUT}: make it with \`pnpm build\``);
+    }
+    return yield* asBuild(yield* take(from, { ...brought, wanted: nameOfSource(source) }));
+  });
+
+  const show = Effect.fn("OwnApp.show")(function* (name: string) {
+    const page = Option.getOrElse(yield* pageIn(path.join(folder, name)), () => "");
+    // Another version of Loft may have come while the person was asked.
+    const problem = problemWith(page);
+    if (problem !== undefined) {
+      return yield* refused(problem);
+    }
+    yield* unwritten(fs.writeFileString(path.join(folder, SHOWN), yield* Effect.orDie(encodeShown({ name, over }))));
+    const before = shown;
+    shown = name;
+    yield* changes.tell("updates");
+    // What pages that are open need of it is kept elsewhere.
+    yield* before === undefined || before === name ? Effect.void : remove(before);
+    return undefined;
+  });
+
+  const goBack = Effect.gen(function* () {
+    const before = shown;
+    if (before !== undefined) {
+      yield* Effect.ignore(fs.remove(path.join(folder, SHOWN), { force: true }));
+      shown = undefined;
+      yield* changes.tell("updates");
+      yield* remove(before);
+    }
+  }).pipe(Effect.withSpan("OwnApp.goBack"));
+
+  return OwnApp.of({ root, name: nameInApp, running, of, take: takeInApp, remove, show, goBack });
 });
 
 export const OwnAppLive = Layer.effect(OwnApp, makeOwnApp());

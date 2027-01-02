@@ -15,11 +15,15 @@ import type { Fields, Rule } from "../rules.ts";
 import { TOPICS } from "../topics.ts";
 
 /** Asks the server's half. */
-export const makeChat = Effect.map(clientOf(ChatRpcs, SENT_AGAIN), (client) => ({ client }));
+export const makeChat = Effect.fn("makeChat")(function* () {
+  const client = yield* clientOf(ChatRpcs, SENT_AGAIN);
+
+  return { client };
+});
 
 /** What the plugin knows here, for whatever draws it. */
-export class Client extends Context.Service<Client, Effect.Success<typeof makeChat>>()("chat/Client") {}
-export const { within, useShared } = makePluginContext<Effect.Success<typeof makeChat>>();
+export class Client extends Context.Service<Client, Effect.Success<ReturnType<typeof makeChat>>>()("chat/Client") {}
+export const { within, useShared } = makePluginContext<Effect.Success<ReturnType<typeof makeChat>>>();
 const useClient = () => useShared().client;
 
 /** The server tells when they are to be read again. */

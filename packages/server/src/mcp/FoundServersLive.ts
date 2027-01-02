@@ -49,7 +49,7 @@ export type AnsweredServer = typeof AnsweredServer.Type;
 
 export const makeAnsweredQueries = Effect.fn("makeAnsweredQueries")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("answered_mcp_servers", AnsweredServer, "entry");
+  const fitting = (yield* makeFitting())("answered_mcp_servers", AnsweredServer, "entry");
   const answered = (condition: Statement.Fragment) => sql`
     SELECT project_id::text AS "projectId", environment_id::text AS "environmentId", file, entry, digest, server
     FROM answered_mcp_servers WHERE ${condition} ORDER BY project_id, environment_id, file, entry
@@ -215,56 +215,55 @@ export const makeFoundServers = Effect.fn("makeFoundServers")(function* () {
     return name;
   });
 
-  return FoundServers.of({
-    of,
-    // One by one, as each takes a name that is free.
-    answer: Effect.fn("FoundServers.answer")(
-      function* ({ projectId, added, declined }) {
-        const now = yield* standing(projectId);
-        const find = Effect.fnUntraced(function* (wanted: (typeof declined)[number]) {
-          const one = now.find(
-            ({ folder, file, read }) =>
-              folder.id === wanted.folderId && file === wanted.file && read.entry === wanted.entry,
-          );
-          if (one === undefined) {
-            return yield* new NotFound({ entity: "McpServer", id: wanted.entry });
-          }
-          return one.digest === wanted.digest
-            ? one
-            : yield* invalid(`${wanted.entry} is another one by now in ${wanted.file}. Look at it again`);
-        });
-        const remember = ({ folder, environment, file, read, digest }: Standing, server: McpServerName | null) =>
-          ask(
-            store.put({
-              projectId,
-              environmentId: environment.id,
-              file: PosixPath.join(folder.path, file),
-              entry: read.entry,
-              digest,
-              server,
-            }),
-          );
-        for (const wanted of added) {
-          const one = yield* find(wanted);
-          const known = (yield* of(projectId)).find(
-            (found) => found.folderId === wanted.folderId && found.file === wanted.file && found.entry === wanted.entry,
-          );
-          // The request may have come twice.
-          if (known !== undefined && known.state !== "added") {
-            yield* remember(one, yield* add(projectId, one, known, wanted.values));
-          }
+  // One by one, as each takes a name that is free.
+  const answer = Effect.fn("FoundServers.answer")(
+    function* ({ projectId, added, declined }: AnswerFoundServers) {
+      const now = yield* standing(projectId);
+      const find = Effect.fnUntraced(function* (wanted: (typeof declined)[number]) {
+        const one = now.find(
+          ({ folder, file, read }) =>
+            folder.id === wanted.folderId && file === wanted.file && read.entry === wanted.entry,
+        );
+        if (one === undefined) {
+          return yield* new NotFound({ entity: "McpServer", id: wanted.entry });
         }
-        for (const wanted of declined) {
-          const one = yield* find(wanted);
-          const before = (yield* ask(store.ofProject(projectId))).find(isOf(one));
-          // What was agreed to before goes on as it was.
-          yield* remember(one, before?.server ?? null);
+        return one.digest === wanted.digest
+          ? one
+          : yield* invalid(`${wanted.entry} is another one by now in ${wanted.file}. Look at it again`);
+      });
+      const remember = ({ folder, environment, file, read, digest }: Standing, server: McpServerName | null) =>
+        ask(
+          store.put({
+            projectId,
+            environmentId: environment.id,
+            file: PosixPath.join(folder.path, file),
+            entry: read.entry,
+            digest,
+            server,
+          }),
+        );
+      for (const wanted of added) {
+        const one = yield* find(wanted);
+        const known = (yield* of(projectId)).find(
+          (found) => found.folderId === wanted.folderId && found.file === wanted.file && found.entry === wanted.entry,
+        );
+        // The request may have come twice.
+        if (known !== undefined && known.state !== "added") {
+          yield* remember(one, yield* add(projectId, one, known, wanted.values));
         }
-      },
-      orDieAway,
-      (effect) => Semaphore.withPermits(oneByOne, 1)(effect),
-    ),
-  });
+      }
+      for (const wanted of declined) {
+        const one = yield* find(wanted);
+        const before = (yield* ask(store.ofProject(projectId))).find(isOf(one));
+        // What was agreed to before goes on as it was.
+        yield* remember(one, before?.server ?? null);
+      }
+    },
+    orDieAway,
+    (effect) => Semaphore.withPermits(oneByOne, 1)(effect),
+  );
+
+  return FoundServers.of({ of, answer });
 });
 
 export const FoundServersLive = Layer.effect(FoundServers, makeFoundServers());
