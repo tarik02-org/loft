@@ -124,6 +124,7 @@ export function Spotlight({
   onLeave,
 }: SpotlightProps) {
   const anchor = useMemo(() => makeAnchor(target), [target]);
+  const words = useRef<HTMLDivElement>(null);
 
   return (
     <Popover.Root
@@ -141,7 +142,7 @@ export function Spotlight({
           key={title}
           anchor={anchor}
           side={side}
-          align="end"
+          align={side === "left" || side === "right" ? "start" : "end"}
           // With no room above the target or below it, they are in the middle of it.
           sideOffset={({ side: shown, anchor: { height }, positioner }) =>
             (shown === "top" || shown === "bottom") &&
@@ -154,8 +155,10 @@ export function Spotlight({
           className="z-50 max-w-(--available-width)"
         >
           <Popover.Popup
+            ref={words}
             data-slot="spotlight"
-            initialFocus={leavesFocus ? false : undefined}
+            // Not its first button, which may lead out of it.
+            initialFocus={leavesFocus ? false : words}
             finalFocus={false}
             className="flex max-h-(--available-height) w-88 max-w-full flex-col gap-2.5 overflow-y-auto rounded-xl border bg-card p-4 text-foreground shadow-xl transition-opacity duration-200 outline-none motion-reduce:transition-none starting:opacity-0 [-webkit-app-region:no-drag]"
           >

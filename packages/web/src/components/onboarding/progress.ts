@@ -5,8 +5,8 @@ import { createStore, useStore } from "zustand";
 export const SetupStop = Schema.Literals(["models", "environments", "coding", "chats", "security", "composer"]);
 export type SetupStop = typeof SetupStop.Type;
 
-/** How far somebody has come with setting up, on any device. */
-const Progress = Schema.Literals(["new", "plugins", ...SetupStop.literals, "done"]);
+/** How far somebody has come, on any device: through setting up, and then to look around. */
+const Progress = Schema.Literals(["new", "plugins", ...SetupStop.literals, "look", "done"]);
 export type Progress = typeof Progress.Type;
 
 export const useProgress = () => usePreference<Progress>("onboarding/tour", Progress, "new");

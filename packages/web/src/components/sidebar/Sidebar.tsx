@@ -48,7 +48,8 @@ import { BranchRows, DraftAt, OtherRows } from "#/components/sidebar/BranchRows.
 import type { Navigation } from "#/components/sidebar/BranchRows.tsx";
 import { DesktopRow, FoldButton } from "#/components/sidebar/rows.tsx";
 import { useAtList } from "#/components/projects/keepPlaces.ts";
-import { ResumeTourChip } from "#/components/onboarding/ResumeTourChip.tsx";
+import { TourChip } from "#/components/onboarding/TourChip.tsx";
+import { SPOTS } from "#/components/onboarding/spots.ts";
 import { SectionHead } from "#/components/sidebar/Section.tsx";
 import { ZoneSwitch } from "#/components/zones/ZoneSwitch.tsx";
 
@@ -123,11 +124,12 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
               }}
             />
             <div className="flex min-h-0 flex-1 flex-col" ref={slot} />
-            <ResumeTourChip className="m-2 shrink-0" />
+            <TourChip className="m-2 shrink-0" />
           </div>
         )}
         {/* As wide as it is when open, so nothing in it moves with its border. */}
         <div
+          ref={SPOTS.threads.ref}
           inert={contextual}
           className={cn(
             "col-start-1 row-start-1 flex h-full w-(--sidebar-width) flex-col transition-opacity duration-150 motion-reduce:transition-none",
@@ -149,6 +151,7 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
             </Tip>
             <Tip says={withKeys("Search", labelOf("search.open"))} side="right">
               <button
+                ref={SPOTS.search.ref}
                 type="button"
                 className={NAV_ROW}
                 onClick={() => {
@@ -162,8 +165,8 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
             <AppRows within={pages} />
           </div>
           <Projects />
-          <div className="space-y-1.5 p-2">
-            {!contextual && <ResumeTourChip />}
+          <div ref={SPOTS.settings.ref} className="space-y-1.5 p-2">
+            {!contextual && <TourChip />}
             <SettingsLink
               section={ALL_SETTINGS}
               title={withKeys("Settings", labelOf("settings.open"))}

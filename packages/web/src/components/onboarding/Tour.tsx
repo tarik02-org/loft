@@ -13,7 +13,8 @@ export function Tour({ isInSettings = false }: { readonly isInSettings?: boolean
     return null;
   }
 
-  const { stop, place, count, target, answer } = shown;
+  const { stop, place, count, back, target, answer } = shown;
+  const { Picture } = stop;
   const go = (way: "back" | "next") => () => {
     leavePage(() => {
       answer(way);
@@ -41,10 +42,12 @@ export function Tour({ isInSettings = false }: { readonly isInSettings?: boolean
       }
       actions={
         <>
-          <Button size="xs" variant="ghost" onClick={go("back")}>
-            {place === 0 ? "Plugins" : "Back"}
-          </Button>
-          <Button size="xs" onClick={go("next")}>
+          {back !== undefined && (
+            <Button size="xs" variant="ghost" onClick={go("back")}>
+              {back}
+            </Button>
+          )}
+          <Button size="xs" className="ms-auto" onClick={go("next")}>
             {place === count - 1 ? "Done" : "Next"}
           </Button>
         </>
@@ -52,6 +55,7 @@ export function Tour({ isInSettings = false }: { readonly isInSettings?: boolean
       onLeave={leave}
     >
       {stop.body}
+      {Picture !== undefined && <Picture />}
     </Spotlight>
   );
 }

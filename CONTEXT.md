@@ -25,6 +25,7 @@ One name for each thing, in the app, its messages, the command line and the docs
 - **View**: what of an **agent**'s work **threads** show. You set it everywhere, for a **zone** or for a **project**. _Avoid_: look, layout, detail level
 - **Stash**: messages put aside to send later. _Avoid_: drafts
 - **Problem**: something in Loft or its settings that gets in the way of **agents**. Each **thread** that tells of it adds a **report**. _Avoid_: issue, bug, feedback
+- **Tour**: a few **stops** that each point at a part of the app. _Avoid_: onboarding, guide, wizard
 - **Craft**: a page that an **agent** has made to show you something. _Avoid_: artifact
 - **Memory**: a fact that **agents** keep for later **threads**. _Avoid_: note
 - **Automation**: what sends a message to an **agent** without you, at a time or when something happens. _Avoid_: job, trigger

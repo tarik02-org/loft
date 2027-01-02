@@ -120,6 +120,15 @@ Parts of a page go up to `z-40`, dialogs have `z-50`, and menus, tooltips, what 
 
 A popup, a dialog or anything else that covers a part of the page has `isolate`, which makes it a layer. `scrollBars.ts` puts the scrollbar of what scrolls into the nearest layer around it. Without `isolate`, a popup covers its own scrollbar.
 
+## Tours
+
+A tour leads through a few stops, each with words beside a part of the page. There are two: what a new Loft needs (`useSetupStops.ts`), and what is where (`lookStops.ts`), which begins only if somebody wants it.
+
+- **A stop is data**: its words, how to get there, and what it points at. `runTour` in `onboarding/tour.ts` goes through them as one effect, which ends with whatever began it. It shows a stop once its target is there, has loaded and stands still, and passes over one that never comes.
+- **Targets are in `SPOTS`** (`onboarding/spots.ts`), and the part that is meant takes its `ref`. Tests go to each of them.
+- **`Spotlight` of `@loft/ui`** draws it, and knows nothing of tours. The page can be used meanwhile, and what opens later lies over it.
+- **Looking around leaves no trace.** What the person was asked to open is closed again, and they are back where they began.
+
 ## Selecting, and menus
 
 `selecting.css` says what can be selected: what is read can, and what is pressed can't. `ContextMenu` goes by it. A finger that stays on a text selects it, and the system's menu comes. On a row, ours does. So whatever a menu on a text offers has to be reachable by a button, too.

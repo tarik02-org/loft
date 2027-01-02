@@ -9,6 +9,7 @@ import { begin, useBegun, useProgress } from "#/components/onboarding/progress.t
 import { Tour } from "#/components/onboarding/Tour.tsx";
 import { runTour } from "#/components/onboarding/tour.ts";
 import { useIsFreshLoft } from "#/components/onboarding/useIsFreshLoft.ts";
+import { useLookAround } from "#/components/onboarding/useLookAround.ts";
 import { useSetupStops } from "#/components/onboarding/useSetupStops.ts";
 import { THREADS_PAGE } from "#/components/phone/wayBack.ts";
 
@@ -19,31 +20,31 @@ function useIsAtStart(): boolean {
   return [path === "/" || path === THREADS_PAGE, settings === undefined, projectSettings === undefined].every(Boolean);
 }
 
-/** Leads through what a new Loft needs: first its plugins, then from page to page. */
+/** Leads through what a new Loft needs, its plugins first, and shows what is where to whoever wants to see it. */
 export function Onboarding() {
   const [progress, keep] = useProgress();
   const from = useBegun();
   const isFresh = useIsFreshLoft();
   const isAtStart = useIsAtStart();
   const stops = useSetupStops();
+  useLookAround();
 
   const isPicking = from === "plugins" || (from === undefined && progress === "new" && isFresh && isAtStart);
   const stopsNow = useEffectEvent(() => stops);
   const keepNow = useEffectEvent(keep);
 
-  useFork(() => {
-    if (from === undefined || from === "plugins") {
-      return undefined;
-    }
-    return runTour({ stops: stopsNow, from, onStop: keepNow }).pipe(
-      Effect.map((end) => {
-        if (end === "done") {
-          keepNow("done");
-        }
-        begin(end === "before" ? "plugins" : undefined);
-      }),
-    );
-  }, [from]);
+  useFork(
+    () =>
+      from === undefined || from === "plugins" || from === "look"
+        ? undefined
+        : Effect.map(runTour({ stops: stopsNow, from, before: "Plugins", onStop: keepNow }), (end) => {
+            if (end === "done") {
+              keepNow("look");
+            }
+            begin(end === "before" ? "plugins" : undefined);
+          }),
+    [from],
+  );
 
   return (
     <>

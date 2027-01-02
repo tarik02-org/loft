@@ -1,0 +1,28 @@
+import { PHONE, sizePage } from "./page.ts";
+import { openApp } from "./app.ts";
+
+import { offerOf } from "@loft/client/commands/offers";
+import { expect, it } from "vite-plus/test";
+
+sizePage(PHONE);
+const app = await openApp(["tides"]);
+
+const title = () => document.querySelector("[data-slot=spotlight] h2")?.textContent;
+const comesTo = (stop: string) => app.until(`the stop “${stop}”`, () => title() === stop);
+
+it("finds what each stop on a phone points at", async () => {
+  await app.open("tides");
+  offerOf("tour.look", false)?.run();
+
+  await comesTo("Your threads and projects");
+  expect(window.location.pathname).toBe("/threads");
+  await app.press("Next");
+  await comesTo("Start a thread");
+  await app.press("Next");
+  await comesTo("Find anything");
+  await app.press("Next");
+  await comesTo("Settings, for all or for one project");
+
+  await app.press("Done");
+  await app.comesTo("tides");
+});

@@ -2,6 +2,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
+import type { ComponentType } from "react";
 import { createStore } from "zustand";
 
 import type { Spot } from "#/components/onboarding/spots.ts";
@@ -13,6 +14,8 @@ export interface Stop<Id extends string = string> {
   readonly id: Id;
   readonly title: string;
   readonly body: string;
+  /** Under the words. */
+  readonly Picture?: ComponentType;
   readonly isOptional?: boolean;
   /** Opens the page that it is on. */
   readonly go: Effect.Effect<void>;
@@ -31,6 +34,8 @@ export interface Shown {
   readonly stop: Stop;
   readonly place: number;
   readonly count: number;
+  /** What the way back is called; none before the first stop, if nothing is before the tour. */
+  readonly back: string | undefined;
   readonly target: HTMLElement;
   readonly answer: (answer: Answer) => void;
 }
@@ -71,7 +76,7 @@ const comesToRest = Effect.fn("comesToRest")(function* (spot: Spot) {
 });
 
 /** Shows a stop until it is answered, done or left. What it points at may be drawn anew meanwhile. */
-const visit = Effect.fn("visit")(function* (stop: Stop, place: number, count: number) {
+const visit = Effect.fn("visit")(function* (stop: Stop, where: Pick<Shown, "place" | "count" | "back">) {
   if (stop.spot.find() === undefined) {
     yield* hide;
   }
@@ -89,7 +94,7 @@ const visit = Effect.fn("visit")(function* (stop: Stop, place: number, count: nu
     let found: Option.Option<HTMLElement> = first;
     while (Option.isSome(found)) {
       const { value: target } = found;
-      shownNow.setState({ shown: { stop, place, count, target, answer } });
+      shownNow.setState({ shown: { ...where, stop, target, answer } });
       yield* until(() => stop.spot.find() !== target);
       yield* hide;
       found = yield* Effect.timeoutOption(comesToRest(stop.spot), COMES_BACK_WITHIN);
@@ -105,17 +110,19 @@ interface Tour<Id extends string> {
   readonly stops: () => ReadonlyArray<Stop<Id>>;
   /** Where to begin; from the start if that is none of them. */
   readonly from?: string;
+  /** What is before it, to go back to. */
+  readonly before?: string;
   readonly onStop?: (id: Id) => void;
 }
 
 /** Goes from stop to stop, past those that cannot be found. Answers how it ended: back before the first one, too. */
-export const runTour = Effect.fn("runTour")(function* <Id extends string>({ stops, from, onStop }: Tour<Id>) {
+export const runTour = Effect.fn("runTour")(function* <Id extends string>({ stops, from, before, onStop }: Tour<Id>) {
   const placeOf = (wanted: string | undefined) => stops().findIndex(({ id }) => id === wanted);
   let place = Math.max(0, placeOf(from));
   let step = 1;
   for (let stop = stops()[place]; stop !== undefined; stop = stops()[place]) {
     onStop?.(stop.id);
-    const end = yield* visit(stop, place, stops().length);
+    const end = yield* visit(stop, { place, count: stops().length, back: place === 0 ? before : "Back" });
     if (end === "leave") {
       return "left" as const;
     }

@@ -8,6 +8,7 @@ import { FILES, SETTLED } from "#/components/addTab/kinds.ts";
 import { MENU_REM, WIDTH } from "#/components/addTab/looks.ts";
 import { Openable } from "#/components/addTab/Openable.tsx";
 import type { Opening } from "#/components/addTab/useSources.tsx";
+import { SPOTS } from "#/components/onboarding/spots.ts";
 import { useBranch } from "@loft/client/queries/together";
 import { useNow } from "@loft/ui/useNow";
 
@@ -61,7 +62,7 @@ export function AddTab(props: Opening) {
     },
   );
   return (
-    <div className="flex h-full items-center px-1">
+    <div ref={SPOTS.newTab.ref} className="flex h-full items-center px-1">
       <MenuFilter filter={null} autoHighlight="always" value={query} onValueChange={setQuery}>
         <Menu
           open={shown}

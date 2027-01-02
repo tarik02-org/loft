@@ -8,7 +8,9 @@ If Loft is on your own computer, the desktop app signs you in, and you can go on
 
 Add a passkey in **Settings → Sign-in**, and you won't type that password often. A passkey belongs to the address you made it on: one made on `localhost` isn't offered on your public address.
 
-On a new Loft, choose the plugins you want. Switches and presets take effect immediately. **Start guided tour** points out where to add a model, connect an environment and start a thread. Skip at any time and choose **Resume setup tour** above Settings (on a phone, on Threads or New). The × on that reminder dismisses it for good.
+On a new Loft, choose the plugins you want. Switches and presets take effect immediately. **Start guided tour** points out where to add a model, connect an environment and start a thread. Skip at any time and choose **Resume setup tour** above Settings (on a phone, on Threads or New). Once you have set up Loft, **Take a look around** is offered in the same place. The × dismisses what is offered for good.
+
+For the short look around at any later time, choose **Help → Show me around** in the menu under **Loft** at the top of the sidebar. On a phone, search for it.
 
 ## 2. Add a model provider
 
