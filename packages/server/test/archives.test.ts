@@ -68,6 +68,7 @@ const ANOTHER_INODE = `#!/bin/sh
 PATH=/usr/bin:/bin; export PATH
 case "$1" in
   -x*) ;;
+  -czf) exec tar --sort=name "$@";; # The link comes before the large file, and so before the swap.
   *) exec tar "$@";;
 esac
 swap='cd ~/work && [ -d shared ] && [ ! -e ~/swapped ] && mv shared ~/swapped && mkdir -m 700 shared && mv ~/swapped/* shared'
