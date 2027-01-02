@@ -79,6 +79,20 @@ it("keeps a comment on a file with the file while that has changes, and names it
   expect(toSend(pull, draft, gone)).toMatchObject({ body: "Well done\n\n`tides.ts`: Split it", comments: [] });
 });
 
+const mapOf = (blob?: string): PullFile => ({
+  ...file("@@ -1 +1 @@\n-a\n+b"),
+  path: "map.png",
+  ...(blob === undefined ? {} : { blob }),
+});
+const sent = (one: Pending, there: PullFile) =>
+  toSend(
+    pull,
+    draft,
+    placedIn([one], "new", new Map([[there.path, loadedFrom(there, { text: patchOf(there), isTooLong: false })]]), [
+      there,
+    ]),
+  );
+
 it("keeps a comment on a place only while the picture is the same one", () => {
   const { of } = lines;
   const place = { side: "new", x: 12, y: 34, width: 900, height: 600 } as const;
@@ -93,23 +107,10 @@ it("keeps a comment on a place only while the picture is the same one", () => {
     from: null,
     picture: "b10b",
   };
-  const now = (blob?: string): PullFile => ({
-    ...file("@@ -1 +1 @@\n-a\n+b"),
-    path: "map.png",
-    ...(blob === undefined ? {} : { blob }),
-  });
-  const sent = (one: Pending, there: PullFile) =>
-    toSend(
-      pull,
-      draft,
-      placedIn([one], "new", new Map([[there.path, loadedFrom(there, { text: patchOf(there), isTooLong: false })]]), [
-        there,
-      ]),
-    );
   const inText = { body: "Well done\n\n`map.png` at 12, 34: A ferry?", comments: [] };
   const { picture: _picture, ...unknown } = onPlace;
 
-  expect(sent(onPlace, now("b10b")).comments).toMatchObject([{ body: "A ferry?", code: { commit: "new", place } }]);
-  expect(sent(onPlace, now("an0ther"))).toMatchObject(inText);
-  expect(sent(unknown, now())).toMatchObject(inText);
+  expect(sent(onPlace, mapOf("b10b")).comments).toMatchObject([{ body: "A ferry?", code: { commit: "new", place } }]);
+  expect(sent(onPlace, mapOf("an0ther"))).toMatchObject(inText);
+  expect(sent(unknown, mapOf())).toMatchObject(inText);
 });
