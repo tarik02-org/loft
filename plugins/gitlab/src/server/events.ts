@@ -27,12 +27,13 @@ const MINUTE = Duration.toMillis(Duration.minutes(1));
 /** A merge tells of itself several times within a moment. */
 const TOGETHER = "2 seconds";
 /**
- * Without events there is a query about every 50 seconds for each 40 that are waited for, which is as many as fit into
- * one. Those that were not needed are saved up, a few of them. So there are never more than without, however much happens.
+ * Without events there are 72 queries in an hour for each 40 that are waited for, which is as many as fit into one. With
+ * them there is one a minute, and ten are saved up for when much happens at once, as around a push. So an hour never has
+ * more than without, however much happens.
  */
-const QUERY_EVERY = Duration.toMillis(Duration.seconds(55));
+const QUERY_EVERY = Duration.toMillis(Duration.minutes(1));
 const IN_QUERY = 40;
-const SAVED = 4;
+const SAVED = 10;
 const queriesFor = (count: number) => Math.max(1, Math.ceil(count / IN_QUERY));
 
 /** Commits, comments, reviews and whatever else GitLab writes into the conversation. */
@@ -52,7 +53,8 @@ const statusOf = graphql(
 const jobsOf = graphql("subscription ($id: CiStageID!) { ciStageUpdated(stageId: $id) { id status } }");
 
 const numberOf = (id: string) => Number(id.slice(id.lastIndexOf("/") + 1));
-const identifiersOf = (place: Place) => [notesOf(place), statusOf(place.merge), ...place.stages.map(jobsOf)];
+const ownOf = (place: Place) => [notesOf(place), statusOf(place.merge)];
+const identifiersOf = (place: Place) => [...ownOf(place), ...place.stages.map(jobsOf)];
 
 const Result = Schema.Struct({
   result: Schema.Struct({
@@ -109,7 +111,7 @@ export const makeLooks = Effect.fnUntraced(function* (look: (key: string) => Eff
         return Queue.offer(happened, undefined);
       }),
     run: Effect.gen(function* () {
-      let saved = 1;
+      let saved = SAVED;
       let counted = yield* Clock.currentTimeMillis;
       /** How long until there are so many, if nothing is asked until then. */
       const untilSaved = (wanted: number) =>
@@ -164,7 +166,7 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
         case "ping":
           return;
         case "disconnect":
-          return yield* frame.reason === "unauthorized"
+          return yield* frame.reconnect === false
             ? new CableRefused({ detail: "GitLab does not take this token for live events" })
             : new CableBroken({ detail: frame.reason ?? "GitLab ended it" });
         case "confirm_subscription":
@@ -180,8 +182,12 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
             yield* Effect.logInfo("GitLab does not tell of this", { accountId: id, what: frame.identifier });
           } else if (frame.type === "confirm_subscription") {
             one.state = "heard";
-            // Nothing says what happened before.
-            yield* hears(one.key) ? looks.add(one.key) : Effect.void;
+            // Nothing says what happened before. Stages are known from a look that has just been.
+            const place = placeOf(one.key);
+            const own = place === undefined ? [] : ownOf(place);
+            yield* own.includes(frame.identifier) && own.every((other) => asked.get(other)?.state === "heard")
+              ? looks.add(one.key)
+              : Effect.void;
           } else if (means === "news") {
             yield* looks.add(one.key);
           }

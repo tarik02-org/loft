@@ -54,7 +54,7 @@ const makeCable = Effect.gen(function* () {
       const { write } = yield* socket.writer;
       const say = (frame: object) => write(JsonText.of(frame));
       if (request.headers["authorization"] !== `Bearer ${now.token}`) {
-        yield* say({ type: "disconnect", reason: "unauthorized", reconnect: false });
+        yield* say({ type: "disconnect", reason: "invalid_request", reconnect: false });
         yield* write(new Socket.CloseEvent(1000));
         return HttpServerResponse.empty();
       }
@@ -161,6 +161,12 @@ it.effect(
 
       yield* TestClock.adjust("5 minutes");
       looks.length = 0;
+      yield* learn(2, ["gid://gitlab/Ci::Stage/5", "gid://gitlab/Ci::Stage/6"]);
+      yield* Effect.sync(cable.asked).pipe(waitUntil("the other stage", (all) => all.length === 6));
+      yield* heard(2);
+      yield* TestClock.adjust("1 minute");
+      expect(looks).toEqual([]);
+
       yield* cable.tell('"noteable_id":100', { event: "updated" });
       yield* looked(1);
       yield* cable.tell("ciStageUpdated", { result: { data: { ciStageUpdated: { status: "SUCCESS" } } }, more: true });
@@ -187,6 +193,16 @@ it.effect("has what comes together looked at once, soon, and never more often th
     yield* add("two");
     yield* TestClock.adjust("2 seconds");
     expect(all).toEqual(["one", "two"]);
+
+    // What happens around a push is looked at as it does.
+    for (let count = 0; count < 8; count += 1) {
+      all.length = 0;
+      yield* add("one");
+      yield* TestClock.adjust("2 seconds");
+      expect(all).toEqual(["one"]);
+      yield* TestClock.adjust("5 seconds");
+    }
+    yield* TestClock.adjust("10 minutes");
 
     all.length = 0;
     for (let second = 0; second < 3600; second += 1) {

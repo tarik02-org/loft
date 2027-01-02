@@ -18,7 +18,11 @@ const Frame = Schema.Union([
     type: Schema.Literals(["confirm_subscription", "reject_subscription"]),
     identifier: Schema.String,
   }),
-  Schema.Struct({ type: Schema.Literal("disconnect"), reason: Schema.optionalKey(Schema.NullOr(Schema.String)) }),
+  Schema.Struct({
+    type: Schema.Literal("disconnect"),
+    reason: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    reconnect: Schema.optionalKey(Schema.Boolean),
+  }),
   Schema.Struct({
     type: Schema.Literal("message").pipe(Schema.withDecodingDefaultKey(Effect.succeed("message" as const))),
     identifier: Schema.String,

@@ -1079,7 +1079,7 @@ it.effect("leaves what is left to agents and the person, but for a look from tim
   Effect.gen(function* () {
     const { coding, account } = yield* waitingFor(78);
     yield* TestClock.adjust("1 minute");
-    coding.runLow(account.id, null);
+    coding.runLowAfter(account.id, () => true);
     askedAtOnce.length = 0;
     yield* TestClock.adjust("4 minutes");
     const first = askedAtOnce.length;
@@ -1087,6 +1087,26 @@ it.effect("leaves what is left to agents and the person, but for a look from tim
     expect(first).toBe(0);
     expect(askedAtOnce.length).toBeGreaterThan(5);
     expect(askedAtOnce.length).toBeLessThanOrEqual(12);
+  }),
+);
+
+it.effect("stops in the middle of a round once little is left, and looks at the rest when there is more", () =>
+  Effect.gen(function* () {
+    const numbers = Array.from({ length: 12 }, (_, index) => 200 + index);
+    const { coding, thread, account, reads } = yield* waitingFor(...numbers);
+    for (const number of numbers) {
+      change(number, { entries: [{ _tag: "Said", comment: comment(`from-bob-${number}`, "Please hurry") }] });
+    }
+    coding.runLowAfter(account.id, () => reads() >= 4);
+    yield* TestClock.adjust("2 minutes");
+    const meanwhile = reads();
+    coding.runLowAfter(account.id, () => false);
+    yield* coding.itemsOf(thread).pipe(
+      passing("10 seconds"),
+      waitUntil("news of all", (all) => all.length === numbers.length),
+    );
+    expect(meanwhile).toBeGreaterThanOrEqual(4);
+    expect(meanwhile).toBeLessThan(8);
   }),
 );
 
