@@ -168,6 +168,7 @@
     "./models/providerModels": "./src/models/providerModels.ts",
     "./models/settingsWords": "./src/models/settingsWords.ts",
     "./notices/asked": "./src/notices/asked.ts",
+    "./notices/modelFailure": "./src/notices/modelFailure.ts",
     "./notices/notice": "./src/notices/notice.ts",
     "./notices/useEnvironmentNotices": "./src/notices/useEnvironmentNotices.ts",
     "./notices/useStoppedHosts": "./src/notices/useStoppedHosts.ts",

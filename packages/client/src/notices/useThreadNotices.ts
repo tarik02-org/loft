@@ -13,6 +13,7 @@ import { useHeldBack } from "#/notices/useHeldBack.ts";
 import type { WakeLimit } from "#/notices/useHeldBack.ts";
 import { useKeepOffer } from "#/notices/useKeepOffer.ts";
 import { useLimit } from "#/notices/useLimit.ts";
+import { useModelWait } from "#/notices/useModelWait.ts";
 import { useTurn } from "#/notices/useTurn.ts";
 import { instructionsRevision, usePendingInstructions } from "#/queries/context.ts";
 import { useWholeItem } from "#/thread/longParts.ts";
@@ -30,6 +31,8 @@ export interface ThreadNoticesOptions {
   /** Whether a person has turned the provider of its model off. */
   readonly isOff: (provider: string) => boolean;
   readonly openProvider: (provider: string) => void;
+  /** Leads to why providers and models are skipped. */
+  readonly openHealth: () => void;
   readonly openLimit: (limit: WakeLimit) => void;
   /** Leads to where it is said how many that an agent started may be at work at once. */
   readonly openStartedAtOnce: (source: Source) => void;
@@ -57,6 +60,7 @@ export function useThreadNotices({
   now,
   isOff,
   openProvider,
+  openHealth,
   openLimit,
   openStartedAtOnce,
 }: ThreadNoticesOptions) {
@@ -83,6 +87,7 @@ export function useThreadNotices({
   const limit = useLimit({ thread, project, goOn, now, isResuming });
   const heldBack = useHeldBack({ thread, project, now, openLimit });
   const turn = useTurn({ thread, project, openStartedAtOnce, openProvider });
+  const modelWait = useModelWait({ thread, now, openHealth });
   const gone = useGone(thread, isOurs);
   const toKeep = useKeepOffer(project);
   const toAllow = useAllowOffer(thread, project);
@@ -132,14 +137,19 @@ export function useThreadNotices({
           },
         ],
       };
-  const troubles: ReadonlyArray<Trouble> = [...limit.troubles, ...heldBack.troubles, ...turn.troubles];
+  const troubles: ReadonlyArray<Trouble> = [
+    ...limit.troubles,
+    ...heldBack.troubles,
+    ...turn.troubles,
+    ...modelWait.troubles,
+  ];
   return {
     isOurs,
     isResuming,
     gone,
     off,
     failed: failure?.limit === undefined ? failed : limit.notice(failed, failure.limit),
-    turn: turn.notice,
+    turn: turn.notice ?? modelWait.notice,
     heldBack: heldBack.notice,
     held: heldNotice(held, hasWorked ? "status" : undefined),
     instructions,
