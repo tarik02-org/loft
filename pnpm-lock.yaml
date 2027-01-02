@@ -2410,6 +2410,9 @@ importers:
       '@distilled.cloud/gitlab':
         specifier: 'catalog:'
         version: 1.0.0-rc.25(effect@4.2.2)
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.2.2(effect@4.2.2)
       '@loft/domain':
         specifier: workspace:^
         version: link:../../packages/domain

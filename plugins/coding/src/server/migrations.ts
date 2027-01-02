@@ -152,10 +152,16 @@ const Rests = Effect.gen(function* () {
   `;
 });
 
+/** Until when a server hears of its changes from its host, so that all servers need to look only rarely. */
+const HeardUntil = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE plugin_coding.links ADD COLUMN heard_until timestamptz`;
+});
+
 /** What the app sees of the tables, and the columns that only the server looks at. */
 export const topics = {
   accounts: { accounts: ["rest_until", "rest_count", "spent"] },
-  links: { links: ["seen", "looked_at", "stirred_at", "note", "watch_events", "mark"] },
+  links: { links: ["seen", "looked_at", "stirred_at", "note", "watch_events", "mark", "heard_until"] },
   repositories: { repositories: ["asked_at"] },
   spoken: { spoken: [] },
   // They are in no table.
@@ -173,4 +179,5 @@ export const migrations = {
   "0006_OneLinkKey": OneLinkKey,
   "0007_PassiveWatches": PassiveWatches,
   "0008_Rests": Rests,
+  "0009_HeardUntil": HeardUntil,
 };

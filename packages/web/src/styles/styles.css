@@ -386,7 +386,6 @@
 /* Whoever changes the appearance sees the app beside the settings as it is, and not through a veil. */
 :root[data-shows-app] {
   --veil: transparent;
-  --veil-filter: none;
 }
 
 /* Which then has to tell itself apart. */

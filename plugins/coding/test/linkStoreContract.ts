@@ -45,6 +45,8 @@ const MINUTE = 60_000;
 const NOON = Date.UTC(2026, 0, 1, 12);
 const PACE: Pace = {
   watched: "1 minute",
+  heard: "15 minutes",
+  confirmed: "30 seconds",
   shown: "2 minutes",
   quiet: [
     { after: "60 minutes", every: "10 minutes" },
@@ -481,6 +483,48 @@ export const linkStoreContract = <E>(where: Layer.Layer<LinkStore | LinkGround, 
           stirred: true,
           happened: true,
           running: true,
+        });
+      }),
+    );
+
+    it.effect("is looked at rarely while a server hears of it, but soon again where that is not enough", () =>
+      Effect.gen(function* () {
+        const { store, ground, ref, accountId, id } = yield* linked();
+        yield* store.watch(id, true, undefined);
+        const anotherAccount = { ...ref, accountId: yield* ground.account() };
+        yield* store.hear([anotherAccount], NOON + 60 * MINUTE);
+        const byAnother = yield* isDue(id, 2);
+        yield* store.hear([{ ...ref, repository: ref.repository.toUpperCase() }], NOON + 60 * MINUTE);
+        const heard = [yield* isDue(id, 14), yield* isDue(id, 16)];
+        const counted = [yield* store.heard(accountId, NOON), yield* store.heard(accountId, NOON + 61 * MINUTE)];
+        const seeAgain = (seen: Seen) =>
+          store.see(id, { glance: GLANCE, seen, mark: null, isOver: false, at: NOON + 10 * MINUTE });
+        // That all have passed is told only if it is still so at the next look.
+        yield* seeAgain({ ...SEEN, isPassing: true });
+        const passed = [yield* isDue(id, 10.4), yield* isDue(id, 10.6)];
+        yield* seeAgain({ ...SEEN, isPassing: true, checked: "passing" });
+        const confirmed = yield* isDue(id, 12);
+        yield* store.fail(ref, "Is away", NOON + 10 * MINUTE);
+        const failed = yield* isDue(id, 12);
+        yield* seeAgain(SEEN);
+        // As that server has stopped and did not say so.
+        yield* store.hear([ref], NOON + 11 * MINUTE);
+        const over = yield* isDue(id, 12);
+        yield* store.hear([ref], NOON + 60 * MINUTE);
+        yield* store.hear([ref], null);
+        const lost = yield* isDue(id, 12);
+        expect({ byAnother, heard, counted, passed, confirmed, failed, over, lost }).toEqual({
+          byAnother: true,
+          heard: [false, true],
+          counted: [
+            { watching: 1, streams: 1 },
+            { watching: 1, streams: 0 },
+          ],
+          passed: [false, true],
+          confirmed: false,
+          failed: true,
+          over: true,
+          lost: true,
         });
       }),
     );
