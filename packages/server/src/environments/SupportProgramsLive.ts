@@ -24,7 +24,7 @@ import { ReleaseAddress } from "../updates/ReleaseAddress.ts";
 import { REPOSITORY } from "../updates/releases.ts";
 import { SupportPrograms } from "./SupportPrograms.ts";
 
-/** Shorter than what Pi waits for its daemon, and most proxies for an answer. It is got further meanwhile. */
+/** Shorter than what Pi waits for its daemon. It is got further meanwhile. */
 const ANSWERED = Duration.seconds(45);
 
 const decodeSupport = Schema.decodeEffect(Support);
@@ -159,7 +159,7 @@ export const makeSupportPrograms = Effect.fn("makeSupportPrograms")(function* ()
   const here = NEEDED_HERE.get(`${process.platform}-${process.arch}`) ?? [];
   const isHere = yield* Effect.orDie(allowsLocal);
 
-  const whole = Effect.fnUntraced(function* (name: string) {
+  const pathOf = Effect.fn("SupportPrograms.path")(function* (name: string) {
     inUse.add(name);
     const place = yield* inPackage(name);
     if (place !== undefined) {
@@ -170,8 +170,8 @@ export const makeSupportPrograms = Effect.fn("makeSupportPrograms")(function* ()
       ? yield* new SetupFailed({ detail: `This Loft was built without ${name}.` })
       : yield* download.whole;
   });
-  const pathOf = Effect.fn("SupportPrograms.path")(function* (name: string) {
-    return yield* whole(name).pipe(
+  const soon = Effect.fn("SupportPrograms.soon")(function* (name: string) {
+    return yield* pathOf(name).pipe(
       Effect.timeoutOrElse({
         duration: ANSWERED,
         orElse: () => new SetupFailed({ detail: `Loft is still downloading ${name}. Try again in a minute.` }),
@@ -183,7 +183,7 @@ export const makeSupportPrograms = Effect.fn("makeSupportPrograms")(function* ()
     if (!came.has(name)) {
       return;
     }
-    yield* whole(name).pipe(
+    yield* pathOf(name).pipe(
       Effect.catchTag("SetupFailed", ({ detail }) =>
         Effect.logWarning("A program for another system did not come", { name, detail }),
       ),
@@ -206,7 +206,7 @@ export const makeSupportPrograms = Effect.fn("makeSupportPrograms")(function* ()
   if (isHere) {
     yield* Effect.forEach(here, ahead, { discard: true });
   }
-  return SupportPrograms.of({ sha256, path: pathOf, ahead, prepare });
+  return SupportPrograms.of({ sha256, path: pathOf, soon, ahead, prepare });
 });
 
 export const SupportProgramsLive = Layer.effect(SupportPrograms, makeSupportPrograms()).pipe(

@@ -126,6 +126,9 @@ export const useOutline = (threadId: Thread.ThreadId, state: string | undefined)
     gcTime: 0,
   });
 
+/** All pictures and videos of a thread, also of what this device has not read. */
+export const mediaOf = (threadId: Thread.ThreadId) => orAway(loft["threads.media"]({ threadId }));
+
 export const useEditMessage = (threadId: Thread.ThreadId) =>
   useChange(
     (edited: Thread.EditMessage) =>

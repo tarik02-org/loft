@@ -86,8 +86,11 @@ it("plays videos in the thread and still downloads one saved without its type", 
   for (const name of ["boats.webm", "pier.MP4"]) {
     const video = document.querySelector(`video[aria-label="${name}"]`);
     expect(video?.getAttribute("src")).toBe(`/api/attachments/${name}`);
-    expect(video?.matches('video[controls][playsinline][preload="metadata"]:not([autoplay])')).toBe(true);
+    expect(video?.matches('video[playsinline][preload="metadata"]:not([autoplay])')).toBe(true);
   }
+  // With controls of our own, and not those of the browser.
+  await app.until("the player", () => allHere('[aria-label="boats.webm"] [aria-label="Play"]').length === 1);
+  expect(document.querySelector("video[controls]")).toBeNull();
   await app.touch("Download pier.MP4");
   await app.until("the video on disk", () => saved.length === 1);
   expect(saved).toEqual(["pier.MP4"]);
@@ -98,10 +101,12 @@ it("plays videos in the thread and still downloads one saved without its type", 
   await app.until("playback to stop in the hidden thread", () => player?.paused === true);
 });
 
-it("opens a picture in a tab too", async () => {
+it("opens a picture in a tab too, with `Mod`", async () => {
   await show("pictures", [file("pier.png", "image/png")]);
   await app.until("the picture", () => document.querySelector('img[alt="pier.png"]') !== null);
-  document.querySelector<HTMLElement>('button:has(> img[alt="pier.png"])')?.click();
+  document
+    .querySelector('button:has(> img[alt="pier.png"])')
+    ?.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
   await app.until("its tab", () => app.tabs().some((tab) => tab.includes("pier.png")));
   await app.until("the picture in it", () =>
     [...document.querySelectorAll<HTMLImageElement>('img[alt="pier.png"]')].some(({ src }) =>

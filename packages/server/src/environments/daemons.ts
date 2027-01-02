@@ -43,7 +43,7 @@ export const makeDaemons = Effect.fn("makeDaemons")(function* () {
       return yield* new ProviderError({ reason: "Refused", detail: `Loft doesn't support ${described.trim()}` });
     }
     const name = daemonName({ platform: PLATFORMS[platform], arch: ARCHITECTURES[arch] });
-    const file = yield* Effect.catchTag(support.path(name), "SetupFailed", ({ detail }) =>
+    const file = yield* Effect.catchTag(support.soon(name), "SetupFailed", ({ detail }) =>
       Effect.fail(new ProviderError({ reason: "Unavailable", detail })),
     );
     const bytes = yield* Effect.orDie(fs.readFile(file));

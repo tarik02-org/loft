@@ -130,7 +130,7 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
         return new Connection({
           command: [
             yield* Effect.mapError(
-              support.path(path.basename(path.dirname(localDaemon()))),
+              support.soon(path.basename(path.dirname(localDaemon()))),
               unreachable(environment),
             ),
           ],
@@ -140,7 +140,7 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
           ...(yield* sshTarget(environment, environment.target)),
           loginShell: true,
           // Which system it has is found by connecting.
-          binary: (remote: RemotePlatform) => run(support.path(daemonName(remote))),
+          binary: (remote: RemotePlatform) => run(support.soon(daemonName(remote))),
         }).connection;
       // It is asked where the machine is at each start, as a connection starts again by itself.
       case "Made":

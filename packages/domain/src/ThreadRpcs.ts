@@ -27,6 +27,7 @@ import { Project, ProjectId } from "./Project.ts";
 import { ThreadNews } from "./LivePiece.ts";
 import { ThreadCard } from "./ThreadCard.ts";
 import { Outline } from "./Outline.ts";
+import { ShownFile } from "./ShownFile.ts";
 import { ThreadWaits } from "./WaitsFor.ts";
 import { SessionNeeded } from "./Secret.ts";
 import { SplitPreview } from "./SplitPreview.ts";
@@ -153,6 +154,8 @@ export class ThreadRpcs extends RpcGroup.make(
     success: Outline,
     error: NotFound,
   }),
+  /** All pictures and videos that it shows, in their order. */
+  Rpc.make("media", { payload: one, success: Schema.Array(ShownFile), error: NotFound }),
   /** A long part of an item, by the path that its head names. */
   Rpc.make("content", {
     payload: { ...one, position: Schema.Int, path: Schema.String },

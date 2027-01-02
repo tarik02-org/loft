@@ -131,6 +131,7 @@ export const makeHistory = Effect.fn("makeHistory")(function* () {
     calledAt: (id, callId) => ask(items.calledAt(id, callId)),
     spokenAt: (id, position) => ask(items.spokenAt(id, position)),
     outline: (id, before, most) => ask(items.outline(id, before, most)),
+    files: (id) => ask(items.files(id)),
     exchanges: Effect.fn("History.exchanges")(function* (id, wanted) {
       const found = yield* items.exchanges(id, wanted);
       const at = [...new Set(found.flatMap(({ position, after }) => [position, ...after]))];

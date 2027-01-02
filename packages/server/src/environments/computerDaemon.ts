@@ -26,7 +26,7 @@ export const makeDaemonOf = Effect.gen(function* () {
     }
     const name = daemonName({ platform, arch: architecture });
     const hash = yield* support.sha256(name);
-    const bytes = Effect.flatMap(support.path(name), (file) => Effect.orDie(fs.readFile(file)));
+    const bytes = Effect.flatMap(support.soon(name), (file) => Effect.orDie(fs.readFile(file)));
     return hash === undefined ? undefined : { hash, bytes, ahead: support.ahead(name) };
   });
 });

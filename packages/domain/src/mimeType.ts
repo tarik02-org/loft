@@ -1,4 +1,4 @@
-import { type Attachment, IMAGE_TYPES } from "./Attachment.ts";
+import { type Attachment, IMAGE_TYPES, isImage } from "./Attachment.ts";
 
 const VIDEOS = new Map([
   ["mp4", "video/mp4"],
@@ -29,6 +29,10 @@ export const videoTypeOf = ({ name, mimeType }: Pick<Attachment, "name" | "mimeT
   const type = mimeType === "application/octet-stream" && name.includes(".") ? mimeTypeOf(name) : mimeType;
   return VIDEO_TYPES.has(type) ? type : undefined;
 };
+
+/** How a file is looked at, if it is one to look at. */
+export const mediaKindOf = (file: Pick<Attachment, "name" | "mimeType">): "picture" | "video" | undefined =>
+  isImage(file) ? "picture" : videoTypeOf(file) === undefined ? undefined : "video";
 
 /** With its dot; nothing for a type that is not known here. */
 export const extensionOf = (mimeType: string): string => {

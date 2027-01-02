@@ -17,6 +17,8 @@ export class SupportPrograms extends Context.Service<
     readonly sha256: (name: string) => Effect.Effect<string | undefined>;
     /** Where it is on this server. One that is not here is got first, once for all who ask meanwhile. */
     readonly path: (name: string) => Effect.Effect<string, SetupFailed>;
+    /** The same for a connection that waits only for a minute: fails while the download still goes on. */
+    readonly soon: (name: string) => Effect.Effect<string, SetupFailed>;
     /** Has it be here before somebody needs it, and waits for nothing. */
     readonly ahead: (name: string) => Effect.Effect<void>;
     /** Gets what another version of Loft needs of those that are in use here, before that one starts from this folder. */

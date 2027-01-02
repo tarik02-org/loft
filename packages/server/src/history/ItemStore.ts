@@ -1,4 +1,5 @@
-import type { CallId } from "@loft/domain/CallId";
+import { Attachment } from "@loft/domain/Attachment";
+import { CallId } from "@loft/domain/CallId";
 import type { Stored } from "@loft/database/Store";
 import type { PluginId } from "@loft/domain/Plugin";
 import { OutlinedMessage } from "@loft/domain/Outline";
@@ -75,6 +76,13 @@ export const Outlined = Schema.Struct({
 /** A message with the beginnings of its text and of the answer, as they were written. */
 export type Outlined = typeof Outlined.Type;
 
+export const FileAt = Schema.Struct({
+  position: Schema.Int,
+  callId: Schema.NullOr(CallId),
+  file: Attachment,
+});
+export type FileAt = typeof FileAt.Type;
+
 const StoredItem = Schema.Struct({ branchId: BranchId, ...Item.fields });
 type StoredItem = typeof StoredItem.Type;
 
@@ -121,6 +129,8 @@ export class ItemStore extends Context.Service<
     readonly forgetData: (plugin: PluginId) => Stored<void>;
     /** The last so many messages before a position, the last first, each with the last words before the next. */
     readonly outline: (id: Thread.ThreadId, before: number, most: number) => Stored<ReadonlyArray<Outlined>>;
+    /** The files that the thread shows, in their order, with the call that showed one. */
+    readonly files: (id: Thread.ThreadId) => Stored<ReadonlyArray<FileAt>>;
     /**
      * The last so many places where the person said something, in a message or as they were asked. For a message, with
      * where its agent had last said something by the time that they sent it: a few places for one from a service outside,
