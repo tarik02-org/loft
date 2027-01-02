@@ -185,7 +185,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
   const engines = yield* Engines;
   const threads = yield* ThreadStore;
   const eligibility = yield* makeEligibility;
-  const balancing = yield* makeBalancing;
+  const balancing = yield* makeBalancing();
   const provideSql = Effect.provideService(SqlClient.SqlClient, yield* SqlClient.SqlClient);
 
   const get = Effect.fnUntraced(function* (id: string) {

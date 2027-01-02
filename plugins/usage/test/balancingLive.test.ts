@@ -54,7 +54,7 @@ layer(Store)("who balances by what is left", (it) => {
       yield* keep("pier", [limit(0.1, { account: "tara" }), limit(0.95, { account: "jo" })], "all");
       yield* keep("quay", [limit(0.3)], "all");
       const sql = yield* SqlClient.SqlClient;
-      const [here, there] = [yield* makeBalancing, yield* makeBalancing];
+      const [here, there] = [yield* makeBalancing(), yield* makeBalancing()];
 
       // Each is a part of what starts its thread, which is not done yet as the others begin.
       const all = yield* Latch.make();
@@ -81,7 +81,7 @@ layer(Store)("who balances by what is left", (it) => {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* TestClock.setTime(START + 48 * HOUR);
-      const pick = yield* makeBalancing;
+      const pick = yield* makeBalancing();
       const models = [ModelId.make("weir/one"), ModelId.make("lock/one")];
       const taken = yield* Effect.all(Array.from({ length: 5 }, () => pick(models)));
       expect(taken).toEqual([0, 1, 0, 1, 0]);

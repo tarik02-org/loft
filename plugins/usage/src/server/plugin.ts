@@ -32,7 +32,7 @@ export const usagePlugin = ServerPlugin.make({
     "Shows what agents use, what it costs, and how much is left of the limits of your providers. Balances profiles by that.",
   tables: { migrations, topics },
   gives: [Limits],
-  layer: Layer.mergeAll(counting, Balancers.addMade(makeBalancing), Layer.provide(answers(Answered), handlers)).pipe(
+  layer: Layer.mergeAll(counting, Balancers.addMade(makeBalancing()), Layer.provide(answers(Answered), handlers)).pipe(
     Layer.provideMerge(Layer.provideMerge(LimitsLive, Layer.merge(SumsLive, LimitStoreLive))),
   ),
 });

@@ -5,7 +5,7 @@ import { PluginRegistry } from "../registry/PluginRegistry.ts";
 import type { Choice } from "./Profiles.ts";
 
 /** Which of several targets that can be used a new thread gets. */
-export const makeBalancing = Effect.gen(function* () {
+export const makeBalancing = Effect.fn("makeBalancing")(function* () {
   const { balancers } = yield* PluginRegistry;
   const cursors = new Map<ProfileId, number>();
 
@@ -31,18 +31,19 @@ export const makeBalancing = Effect.gen(function* () {
     return undefined;
   });
 
-  return {
-    pick: Effect.fnUntraced(function* (
-      profile: ProfileId,
-      strategy: Fallback["strategy"],
-      targets: ReadonlyArray<Choice>,
-    ) {
-      if (strategy === "failover" || targets.length < 2) {
-        return targets[0];
-      }
-      const most = strategy === "mostLeft" ? yield* byWhatIsLeft(targets) : undefined;
-      return most ?? (yield* byTurns(profile, targets));
-    }),
-    forget: (profile: ProfileId) => Effect.sync(() => void cursors.delete(profile)),
-  };
+  const pick = Effect.fnUntraced(function* (
+    profile: ProfileId,
+    strategy: Fallback["strategy"],
+    targets: ReadonlyArray<Choice>,
+  ) {
+    if (strategy === "failover" || targets.length < 2) {
+      return targets[0];
+    }
+    const most = strategy === "mostLeft" ? yield* byWhatIsLeft(targets) : undefined;
+    return most ?? (yield* byTurns(profile, targets));
+  });
+
+  const forget = (profile: ProfileId) => Effect.sync(() => void cursors.delete(profile));
+
+  return { pick, forget };
 });

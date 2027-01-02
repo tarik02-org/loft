@@ -32,7 +32,7 @@ const startsOf = (all: ReadonlyArray<Start>, now: number): ReadonlyArray<Starts>
   }));
 
 /** Chooses the model with the most left. Nobody is asked anything. */
-export const makeBalancing = Effect.gen(function* () {
+export const makeBalancing = Effect.fn("makeBalancing")(function* () {
   const store = yield* LimitStore;
   const sql = yield* SqlClient.SqlClient;
   const server = yield* (yield* SecureRandom.SecureRandom).uuidV4();
