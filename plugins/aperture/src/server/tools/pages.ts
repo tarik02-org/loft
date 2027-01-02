@@ -1,4 +1,5 @@
 import type { ProjectId } from "@loft/domain/Project";
+import type { ThreadId } from "@loft/domain/Thread";
 import * as Tool from "@loft/engine/Tool";
 import type { ToolOutput } from "@loft/engine/Tool";
 import type { JsonObject } from "@loft/mcp/McpContent";
@@ -11,7 +12,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Schema from "effect/Schema";
 
 import { isBlank, NEW_TAB } from "../../Browser.ts";
-import type { Browser } from "../../Browser.ts";
+import type { ApertureProblem, Browser } from "../../Browser.ts";
 import type { Missed } from "../../Port.ts";
 import { nameOfWay, partsOfWay } from "../../Way.ts";
 import { Browsers } from "../Browsers.ts";
@@ -54,7 +55,12 @@ const Told = {
 };
 const ToldTabs = Schema.Array(Schema.Struct({ tab: Schema.Int, title: Schema.String, url: Schema.String }));
 const Listed = Schema.Struct({ state: Schema.String, ...Told, tabs: ToldTabs });
-const Opened = Schema.Struct({ ...Told, aperture: Schema.optionalKey(Schema.String), tabs: ToldTabs });
+const Opened = Schema.Struct({
+  ...Told,
+  aperture: Schema.optionalKey(Schema.String),
+  said: Schema.optionalKey(Schema.String),
+  tabs: ToldTabs,
+});
 
 const wordsOf = ({ name, port, why }: Missed): string => {
   switch (why) {
@@ -80,6 +86,7 @@ export const makePageTools = Effect.fn("makePageTools")(function* () {
   const { usable, chosen, working } = yield* makeKit();
   const keep = yield* makeKeeping();
   const withHttp = Effect.provideService(HttpClient.HttpClient, http);
+  const knowOfMore = new Set<ThreadId>();
 
   const waysOf = Effect.fnUntraced(function* ({ id }: Browser) {
     const said = yield* ways.ofBrowser(id);
@@ -103,12 +110,19 @@ export const makePageTools = Effect.fn("makePageTools")(function* () {
     return name !== undefined && here.find(({ id }) => id === serverId)?.name !== name;
   });
   /** What a call tells of what pages wanted in vain meanwhile. */
-  const withMissed = Effect.fnUntraced(function* <E, R>({ id }: Browser, calling: Effect.Effect<ToolOutput, E, R>) {
+  const withMissed = Effect.fnUntraced(function* <R>(
+    { id }: Browser,
+    calling: Effect.Effect<ToolOutput, ApertureProblem | Tool.ToolFailure, R>,
+  ) {
     const at = yield* Clock.currentTimeMillis;
-    const output = yield* calling;
-    const missed = ports.missedSince(id, at).map(wordsOf);
-    const blocked = ways.blockedSince(id, at).map(({ why }) => `A page did not get what it asked for. ${why}.`);
-    return { ...output, text: cut([output.text, ...missed, ...blocked].join("\n")) };
+    const withWords = (text: string) => {
+      const missed = ports.missedSince(id, at).map(wordsOf);
+      const blocked = ways.blockedSince(id, at).map(({ why }) => `A page did not get what it asked for. ${why}.`);
+      return cut([text, ...missed, ...blocked].join("\n"));
+    };
+
+    const output = yield* Effect.catchTag(calling, "ToolFailure", ({ message }) => Tool.failed(withWords(message)));
+    return { ...output, text: withWords(output.text) };
   });
   /** The code has run by then, so a file that was not made must not hide what came of that. */
   const withPictures = Effect.fnUntraced(function* (
@@ -227,17 +241,26 @@ export const makePageTools = Effect.fn("makePageTools")(function* () {
         const opened =
           url === undefined
             ? undefined
-            : yield* run(browser, routes, {
-                code: `await page.goto(${encodeText(url)}, { waitUntil: "domcontentloaded" }); return page.url();`,
-                ...(tab === undefined ? {} : { tab }),
-              });
+            : yield* withMissed(
+                browser,
+                run(browser, routes, {
+                  code: `await page.goto(${encodeText(url)}, { waitUntil: "domcontentloaded" }); return page.url();`,
+                  ...(tab === undefined ? {} : { tab }),
+                }),
+              );
         const value = {
           ...about(browser),
           ...(isGone ? { note: `${last.label} is gone. This is a new one, without its tabs and sign-ins.` } : {}),
           ...(yield* placeOf(browser)),
           ...(yield* waysOf(browser)),
+          ...(knowOfMore.has(threadId)
+            ? {}
+            : { said: 'In a script, `api("aperture")` finds more for it, such as recordings.' }),
           tabs: tabsOf(yield* tabs.look(browser, routes)),
         };
+        if (!call.inScript) {
+          knowOfMore.add(threadId);
+        }
         yield* (yield* Caller).refreshTools ?? Effect.void;
         const said = [encodeAnswer(value), ...(opened === undefined ? [] : [opened.text])];
         return { value, text: cut(said.join("\n")) };

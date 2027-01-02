@@ -261,6 +261,41 @@ it.effect("tells an agent once what became of what it started and spoke of, and 
   }),
 );
 
+it.effect("says once how to wait for checks: to who opens a pull request, or reads one that it does not watch", () =>
+  Effect.gen(function* () {
+    const running = { checks: [{ ...checkOf("test", "success"), state: "pending" as const }] };
+    pulls.set(7, aPull(7, running));
+    pulls.set(8, aPull(8, running));
+    pulls.set(9, aPull(9, { checks: [checkOf("test", "success")] }));
+    pulls.set(10, aPull(10, { ...running, state: "merged" }));
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working("feature");
+    const reader = yield* coding.thread({ projectId: thread.projectId });
+    const subagent = yield* coding.thread({
+      projectId: thread.projectId,
+      parent: { threadId: thread.id, callId: CallId.make("call") },
+    });
+    const saidBy = (who: Thread, name: string, input: object) =>
+      Effect.map(coding.use(who, name, input), ({ text }) => JSON.parse(text).said);
+    const opens = { title: "Feature", body: "" };
+    const waits = expect.stringContaining("`pulls__watch`");
+
+    expect(yield* saidBy(thread, "pulls__open", opens)).toEqual(waits);
+    expect(yield* saidBy(thread, "pulls__open", opens)).toBeUndefined();
+    expect(yield* saidBy(thread, "pulls__read", { pull: "acme/app#7" })).toBeUndefined();
+
+    yield* coding.use(reader, "pulls__watch", { pull: "acme/app#8", note: "Fix what fails" });
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#8" })).toBeUndefined();
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#9" })).toBeUndefined();
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#10" })).toBeUndefined();
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#7" })).toEqual(waits);
+    expect(yield* saidBy(reader, "pulls__read", { pull: "acme/app#7" })).toBeUndefined();
+
+    // It cannot be woken.
+    expect(yield* saidBy(subagent, "pulls__read", { pull: "acme/app#7" })).toBeUndefined();
+  }),
+);
+
 it.effect("wakes a thread that watches with what happened, but not with what it said itself", () =>
   Effect.gen(function* () {
     const coding = yield* makeCoding();

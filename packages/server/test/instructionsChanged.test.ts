@@ -265,7 +265,7 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
         const forked = yield* startWith(gateway.model, "first", { projectId: forkProject.id });
         const initialPrompt = yield* gateway.lastPrompt;
         expect(initialPrompt).toContain("Rule A.");
-        expect(initialPrompt).toContain("replaces any custom instructions below");
+        expect(initialPrompt).toContain("replaces the custom instructions below");
 
         yield* configure(forkProject.id, { settings: { instructions: "Rule B." } });
         const secondTurn = yield* say(forked.id, "second");
