@@ -1,4 +1,5 @@
 import { FINISH_TOOL } from "./OwnTool.ts";
+import { toAgentsOf } from "./replies.ts";
 import { writerOf } from "./Speaker.ts";
 import { isSilence } from "./Thread.ts";
 import type { AssistantItem, ItemContent } from "./Thread.ts";
@@ -40,6 +41,15 @@ export const isNothingToTell = (answer: ItemContent | undefined): boolean =>
   answer.error === null &&
   answer.toolCalls.every(({ name }) => name === FINISH_TOOL);
 
+/** Whether it has no words for a person: also where all that it says is for agents that asked. */
+export const isNothingForPerson = (answer: ItemContent | undefined): boolean =>
+  isNothingToTell(answer) ||
+  (answer?._tag === "Assistant" &&
+    answer.error === null &&
+    answer.stopped !== true &&
+    answer.toolCalls.every(({ name }) => name === FINISH_TOOL) &&
+    toAgentsOf(answer)?.isAll === true);
+
 /** Whether it came from what goes on beside the thread, and nobody waits for an answer to it. */
 const isBeside = (content: ItemContent): boolean =>
   content._tag === "Wake" ||
@@ -54,6 +64,6 @@ export const endsQuietly = (contents: ReadonlyArray<ItemContent>): boolean => {
     first !== undefined &&
     isBeside(first) &&
     contents.every((content) => content._tag !== "User" || isBeside(content)) &&
-    isNothingToTell(contents.findLast(({ _tag }) => _tag === "Assistant"))
+    isNothingForPerson(contents.findLast(({ _tag }) => _tag === "Assistant"))
   );
 };

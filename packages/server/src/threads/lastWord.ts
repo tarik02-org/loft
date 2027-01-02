@@ -1,7 +1,9 @@
 import { labelOf } from "@loft/domain/Citation";
 import type { Along, Citation } from "@loft/domain/Citation";
+import { mentionsIn } from "@loft/domain/Mention";
 import { FINISH_TOOL, ownCall } from "@loft/domain/OwnTool";
 import { isNothingToTell } from "@loft/domain/quietEnd";
+import { agentName, answerIn, withoutAnswers } from "@loft/domain/replies";
 import * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 
@@ -112,6 +114,43 @@ export function lastWordOf(items: ReadonlyArray<Thread.Item>, failed: boolean): 
   return last?._tag === "Assistant" && last.error === null && last.toolCalls.length === 0 && last.text !== ""
     ? { state: "done", text: last.text, ...handedIn(last.citations) }
     : { state: "stopped", text: "It was stopped before it answered." };
+}
+
+/** Of what is quoted, only what these words quote: the rest of it was said to others. */
+const quotedIn = (text: string, citations: ReadonlyArray<Citation> | undefined) => {
+  const ids = new Set(mentionsIn(text).map(({ id }) => id));
+  return citations?.filter(({ id }) => ids.has(id));
+};
+
+/** What the agent told another one that asked, since a position; nothing if it addressed no words to it. */
+export function answerTo(
+  items: ReadonlyArray<Thread.Item>,
+  asker: Thread.ThreadId,
+  since: number,
+): LastWord | undefined {
+  const said = items.flatMap(({ position, content }) =>
+    position > since && content._tag === "Assistant" ? [content] : [],
+  );
+  const last = said.at(-1);
+  const answers = said.flatMap((content) => {
+    const isCutOff = content.stopped === true || content.error !== null;
+    // An agent that goes on after that says it anew.
+    const text = isCutOff && content !== last ? "" : answerIn(content.text, agentName(asker), { isCutOff });
+    return text === "" ? [] : [{ text, citations: quotedIn(text, content.citations) ?? [] }];
+  });
+  return answers.length === 0
+    ? undefined
+    : {
+        state: "done",
+        text: answers.map(({ text }) => text).join("\n\n"),
+        ...handedIn(answers.flatMap(({ citations }) => citations)),
+      };
+}
+
+/** What one who asked gets of words that are not addressed to them: nothing of what others were told there. */
+export function wordFor(word: LastWord, asker: Thread.ThreadId): LastWord {
+  const text = withoutAnswers(word.text, agentName(asker));
+  return text === word.text ? word : { ...word, text: text === "" ? NOTHING_TOLD : text };
 }
 
 export const lastAnswer = Effect.fnUntraced(function* (

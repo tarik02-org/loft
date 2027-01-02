@@ -14,7 +14,7 @@ import { History } from "../history/History.ts";
 import type { Question, Unanswered } from "../history/ThreadInbox.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import type { ThreadMeta } from "../history/ThreadStore.ts";
-import { finishedIn, lastWordOf } from "../threads/lastWord.ts";
+import { answerTo, finishedIn, lastWordOf, wordFor } from "../threads/lastWord.ts";
 import { reportKey, ThreadInbox } from "../history/ThreadInbox.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
 import { alongOf, Forwards } from "../threads/Forwards.ts";
@@ -45,6 +45,16 @@ const UNSAID = "[It did not say whether it is done.]";
 const NOT_BEGUN = { state: "stopped", text: "It was stopped before it began." } as const;
 /** For so long nothing has happened in a thread that waits, and somebody for it. In milliseconds. */
 const TOO_LONG = 2 * 3_600_000;
+
+/** Where one asked that has no answer yet: of several messages in the last turn all are answered together. */
+const askedAt = (
+  asker: Thread.ThreadId,
+  heard: ReadonlyArray<Thread.Item>,
+  items: ReadonlyArray<Thread.Item>,
+): number => {
+  const isTheirs = ({ content }: Thread.Item) => content._tag === "User" && content.by?.threadId === asker;
+  return (heard.find(isTheirs) ?? items.findLast(isTheirs))?.position ?? 0;
+};
 
 export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   const atomically = yield* makeAtomically;
@@ -217,10 +227,10 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   const prepareAnswers = Effect.fnUntraced(function* (
     { id, title, parent, projectId }: ThreadMeta,
     due: ReadonlyArray<Unanswered>,
-    answered: Pick<Reported, "handed" | "state" | "text">,
+    answered: (question: Unanswered) => Pick<Reported, "handed" | "state" | "text">,
   ) {
     const reports = yield* Effect.forEach(due, (question) =>
-      Effect.map(answerFor({ id, title }, question, answered), (report) => ({ question, report })),
+      Effect.map(answerFor({ id, title }, question, answered(question)), (report) => ({ question, report })),
     );
 
     const save = Effect.gen(function* () {
@@ -364,7 +374,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     sayLimit,
     sayNotBegun: Effect.fn("subagents.sayNotBegun")(function* (thread, guarded) {
       const due = (yield* ask(inbox.unanswered(thread.id))).filter(({ isDelivered }) => !isDelivered);
-      const { save } = yield* prepareAnswers(thread, due, NOT_BEGUN);
+      const { save } = yield* prepareAnswers(thread, due, () => NOT_BEGUN);
       yield* Effect.all(yield* guarded(save), { discard: true });
     }),
     report: Effect.fn("subagents.report")(function* (
@@ -384,17 +394,33 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
       const isFinished = isDone && finishedIn(items) !== undefined;
       const holds = failed || isFinished ? () => [] : yield* holdsOf(thread, { isStopped: !isDone });
       const due = unanswered.filter((one) => holds(one).length === 0);
-      const [first] = due;
-      if (first === undefined) {
+      if (due.length === 0) {
         yield* sayWaiting(thread, items, unanswered, holds, guarded);
         return false;
       }
-      const isUnsaid = isDone && !isFinished && isTasked(thread);
-      if (isUnsaid && (yield* askToFinish(thread, first.id, guarded))) {
+      const heard = failed ? [] : yield* history.heardInLastTurn(id);
+      const addressed = new Map(
+        failed
+          ? []
+          : due.flatMap((one) => {
+              const said = one.isTask ? undefined : answerTo(items, one.askedBy, askedAt(one.askedBy, heard, items));
+              return said === undefined ? [] : [[one.id, said] as const];
+            }),
+      );
+      const unsaid =
+        isDone && !isFinished && isTasked(thread) ? due.find(({ id: one }) => !addressed.has(one)) : undefined;
+      if (unsaid !== undefined && (yield* askToFinish(thread, unsaid.id, guarded))) {
         return false;
       }
-      const { text, ...word } = lastWordOf(items, failed);
-      const { save } = yield* prepareAnswers(thread, due, { ...word, text: isUnsaid ? `${text}\n\n${UNSAID}` : text });
+      const word = lastWordOf(items, failed);
+      const { save } = yield* prepareAnswers(thread, due, (one) => {
+        const said = addressed.get(one.id);
+        if (said !== undefined) {
+          return said;
+        }
+        const own = wordFor(word, one.askedBy);
+        return unsaid === undefined ? own : { ...own, text: `${own.text}\n\n${UNSAID}` };
+      });
       const wakeAskers = yield* guarded(save);
       yield* Effect.all(wakeAskers, { discard: true });
       return true;
@@ -405,7 +431,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
           if (!(yield* threads.dropQueued(thread, why))) {
             return undefined;
           }
-          const { save } = yield* prepareAnswers(thread, yield* ask(inbox.unanswered(thread.id)), report);
+          const { save } = yield* prepareAnswers(thread, yield* ask(inbox.unanswered(thread.id)), () => report);
           return yield* save;
         }),
       ).pipe(orDieAway);

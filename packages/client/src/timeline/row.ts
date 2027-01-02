@@ -16,6 +16,7 @@ import type { ThreadLook } from "@loft/domain/ThreadView";
 import type * as Thread from "@loft/domain/Thread";
 
 import type { Gap, LoadedTurn } from "#/thread/threadView.ts";
+import type { Mail } from "#/timeline/mail.ts";
 import type { kindOf } from "#/timeline/toolLabels.ts";
 
 // What a thread is drawn from: one row below the other.
@@ -88,6 +89,8 @@ export interface Subagent {
 export interface Said {
   readonly text: string;
   readonly item: Thread.ItemHead | undefined;
+  /** The agents that were told something in it which stands with what they asked, and is not in the text. */
+  readonly told?: ReadonlyArray<string>;
 }
 
 /** A conversation that goes to an engine that does not know it. */
@@ -174,6 +177,8 @@ export type Row =
       readonly fromAgent: boolean;
       /** The thread that it is from, where that is not the one that this one works for. */
       readonly by: Thread.Teller | undefined;
+      /** What was answered to that. */
+      readonly mail?: Mail;
       /** The name of the access that a program outside wrote it by. */
       readonly access: string | undefined;
       /** Who wrote it in a service outside. */
@@ -196,6 +201,7 @@ export type Row =
       readonly id: string;
       readonly at: number;
       readonly text: string;
+      readonly told?: ReadonlyArray<string>;
       /** How more of it comes, while it does: word by word, or in larger parts. */
       readonly streaming: "written" | "paragraphs" | false;
       /** The end of an answer: it can be copied. */

@@ -319,6 +319,18 @@ export const threadStoresContract = <E>(
         yield* store.stir(id, "message");
         expect(yield* now).toMatchObject({ isClosed: false });
         expect(yield* store.holdWoken(id)).toBeUndefined();
+        // Who was at work for somebody else has an end to tell, whatever an agent asks meanwhile.
+        yield* store.stir(id, "asked");
+        expect(yield* store.holdWoken(id)).toBeUndefined();
+        yield* store.setState(id, "idle");
+        yield* store.setUnread(id, false);
+
+        yield* store.settle(id, true);
+        yield* store.stir(id, "asked");
+        expect(yield* now).toEqual({ state: "running", isClosed: false, unread: false });
+        expect(yield* store.holdWoken(id)).toBe(projectId);
+        yield* store.endQuietly(id);
+        expect(yield* now).toEqual({ state: "idle", isClosed: false, unread: false });
       }),
     );
 

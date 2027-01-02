@@ -5,6 +5,7 @@ import { KEYS } from "#/connection/keys.ts";
 import { loft } from "#/connection/rpc.ts";
 import type * as Thread from "@loft/domain/Thread";
 import { ItemContent } from "@loft/domain/Thread";
+import { answerIn, withoutAnswersTo } from "@loft/domain/replies";
 import { putParts } from "@loft/domain/itemParts";
 import { ask } from "@loft/plugin/host/ask";
 import { queryOptions, useQueries } from "@tanstack/react-query";
@@ -13,6 +14,7 @@ import * as Schema from "effect/Schema";
 import { createContext, useContext, useEffect, useMemo } from "react";
 
 import { wantRest } from "#/thread/rest.ts";
+import type { AgentAnswer } from "#/timeline/mail.ts";
 import { resultOfLeft } from "#/timeline/outcomes.ts";
 import type { RowOf, Said, Work } from "#/timeline/row.ts";
 
@@ -207,17 +209,24 @@ export function wholeText(threadId: Thread.ThreadId, long: LongText): string | P
 }
 
 const saidText = (content: Thread.ItemContent) => ("text" in content ? content.text : undefined);
-/** The text that is all that somebody said. */
-export const textOf = (item: Thread.ItemHead | undefined, text: string): LongText => ({
+/** The text that is all that somebody said, but for what stands with the questions of other agents. */
+export const textOf = (item: Thread.ItemHead | undefined, text: string, told?: ReadonlyArray<string>): LongText => ({
   item,
   path: "/text",
   text,
-  pick: saidText,
+  pick: told === undefined ? saidText : (content) => withoutAnswersTo(saidText(content) ?? "", told),
+});
+/** What one of those was told. */
+export const answerTo = ({ item, text, name }: AgentAnswer): LongText => ({
+  item,
+  path: "/text",
+  text,
+  pick: (content) => answerIn(saidText(content) ?? "", name),
 });
 
 /** All that an answer says, of which each part may be long. */
 export function wholeAnswer(threadId: Thread.ThreadId, answer: ReadonlyArray<Said>): string | Promise<string> {
-  const texts = answer.map(({ item, text }) => wholeText(threadId, textOf(item, text)));
+  const texts = answer.map(({ item, text, told }) => wholeText(threadId, textOf(item, text, told)));
   const here = texts.filter((text) => typeof text === "string");
   return here.length === texts.length
     ? here.join("\n\n")

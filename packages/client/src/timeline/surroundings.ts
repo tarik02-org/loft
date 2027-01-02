@@ -4,7 +4,10 @@ import { ModelId } from "@loft/domain/Model";
 import type { Request } from "@loft/domain/Request";
 import type * as Thread from "@loft/domain/Thread";
 
+import { answersIn } from "#/timeline/mail.ts";
+import type { Answering } from "#/timeline/mail.ts";
 import { indexOfTurn } from "#/timeline/turnIndex.ts";
+import * as RowId from "#/timeline/rowId.ts";
 import type { TimelineInput } from "#/timeline/row.ts";
 
 type ReportHead = Thread.ItemHead & { readonly content: Thread.ReportItem };
@@ -27,7 +30,14 @@ export interface Around {
   readonly requests: ReadonlyArray<Request>;
   /** The model that could not go on at its end, if the thread did by itself with something else. */
   readonly insteadOf: ModelId | undefined;
+  /** What was answered to the agents that asked in it. */
+  readonly answering: ReadonlyArray<Answering>;
+  /** Which agents its answers told something that stands with a question, as `toldBy` has them. */
+  readonly told: ReadonlyArray<string>;
 }
+
+/** One name for what an item tells an agent. */
+export const toldBy = (position: number | typeof RowId.LIVE, name: string): string => `${position} ${name}`;
 
 /** The last one counts, and what is told ahead of a gap may stand before some of what is here. */
 const isLater = (item: Thread.ItemHead, known: Thread.ItemHead | undefined) =>
@@ -100,8 +110,23 @@ export function surroundings({
       }
     }
   }
+  const mail = answersIn(turns);
+  const answering = Map.groupBy(mail.all, ({ question }) => question);
+  const told = Map.groupBy(mail.all, ({ answer }) => answer.position);
+  const toldOf = (turn: Thread.Turn): Around["told"] => [
+    ...indexOfTurn(turn).mail.flatMap(({ position }) =>
+      (told.get(position) ?? []).map(({ name }) => toldBy(position, name)),
+    ),
+    ...(turn === turns.at(-1) ? [...mail.asked].map((name) => toldBy(RowId.LIVE, name)) : []),
+  ];
   return (turn: Thread.Turn): Around => {
-    const elsewhere = { models, previous: previous.get(turn), insteadOf: insteadOf.get(turn.first) };
+    const elsewhere = {
+      models,
+      previous: previous.get(turn),
+      insteadOf: insteadOf.get(turn.first),
+      answering: indexOfTurn(turn).mail.flatMap(({ position }) => answering.get(position) ?? []),
+      told: toldOf(turn),
+    };
     if (children.length + requests.length + outcomes.size + going.length + ended.length === 0) {
       return { outcomes: [], left: [], ended, children, reports: [], waiting: [], requests, ...elsewhere };
     }

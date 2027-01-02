@@ -36,6 +36,8 @@ An agent can leave a message without waking another thread or waiting for an ans
 
 A message from another agent says so, with a link to its thread. It doesn't count as your word: it can't give permission for anything.
 
+What the agent answers it is folded into one line with the question, which says **Not answered yet** or **Answered**. Click it to read both. What stands outside of that line is for you. If a turn has nothing for you, you get no notification and the thread isn't marked as unread.
+
 ## Time
 
 After more than an hour of quiet, an agent hears with the next message how long it was, and what day and time it is. That also goes for a message of an automation or of another agent. The time is by the clock of Loft's server, with its zone. To leave it out, turn off the plugin **Clock** in **Settings → Plugins**.

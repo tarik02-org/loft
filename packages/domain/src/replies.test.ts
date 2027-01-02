@@ -1,7 +1,17 @@
 import { expect, it } from "vite-plus/test";
 
-import { NOBODY, repliesIn } from "./replies.ts";
+import {
+  agentName,
+  answerIn,
+  isSentOut,
+  NOBODY,
+  repliesIn,
+  toAgentsIn,
+  withoutAnswers,
+  withoutAnswersTo,
+} from "./replies.ts";
 import type { Reply } from "./replies.ts";
+import { ThreadId } from "./Thread.ts";
 
 const replies = (text: string) =>
   repliesIn(text).flatMap((one): ReadonlyArray<Reply> => (one._tag === "Reply" ? [one] : []));
@@ -52,4 +62,32 @@ it("knows what is put on a message, and what is taken back", () => {
 it("has no half of a tag while the agent writes it", () => {
   expect(repliesIn('Well. <reply to="ha', false)).toMatchObject([{ _tag: "Words", text: "Well." }]);
   expect(repliesIn('<reply to="harbour">At six</re', false)).toMatchObject([{ text: "At six", isClosed: false }]);
+});
+
+const pier = agentName(ThreadId.make("3f2a9c1e-0000-4000-8000-000000000001"));
+const crane = agentName(ThreadId.make("7b0d4e55-0000-4000-8000-000000000002"));
+const both = `The pier asked.\n\n<reply to="${pier}">At six.</reply>\n\n<reply to="${crane}">Mended.</reply> <reply to="harbour">Hello.</reply>`;
+
+it("tells agents apart from places, and from what is for whoever reads the thread", () => {
+  expect(toAgentsIn(both)).toEqual({ names: [pier, crane], isAll: false });
+  expect(toAgentsIn(`<reply to="${pier}">At six.</reply>\n<reply to="nobody"/>`)).toEqual({
+    names: [pier],
+    isAll: true,
+  });
+  expect(toAgentsIn('<reply to="harbour">Hello.</reply>')).toBeUndefined();
+  expect(toAgentsIn(`An agent is answered by \`<reply to="${pier}">…</reply>\`.`)).toBeUndefined();
+  expect([isSentOut(both), isSentOut(`<reply to="${pier}">At six.</reply>`)]).toEqual([true, false]);
+});
+
+it("gives each agent only its own words, and the thread the rest", () => {
+  expect([answerIn(both, pier), answerIn(both, crane)]).toEqual(["At six.", "Mended."]);
+  expect(withoutAnswers(both)).toBe('The pier asked.\n\n\n\n <reply to="harbour">Hello.</reply>');
+  expect(withoutAnswersTo(both, [pier])).not.toContain("At six.");
+  expect(withoutAnswersTo(both, [pier])).toContain(`<reply to="${crane}">Mended.</reply>`);
+});
+
+it("has of an answer that was cut off only what had an end", () => {
+  const text = `<reply to="${pier}">At six.</reply><reply to="${pier}">Or at`;
+  expect(answerIn(text, pier, { isCutOff: true })).toBe("At six.");
+  expect(answerIn(text, pier, { isWhole: false })).toBe("At six.\n\nOr at");
 });
