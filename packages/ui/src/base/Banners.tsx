@@ -205,7 +205,7 @@ function Card({
               className={cn(
                 "contents gap-1 empty:hidden @max-[32rem]/composer:flex",
                 // No higher than the title, and beside its first line.
-                whole !== undefined && "-my-1 self-start",
+                whole !== undefined && "-mt-1 -mb-0.5 self-start",
               )}
             >
               {marks}
