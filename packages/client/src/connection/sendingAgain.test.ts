@@ -298,6 +298,20 @@ it.effect("keeps to one after the other over the next connection too, and gives 
   }),
 );
 
+it.effect("sends it again also where the connection stays, and something else was lost meanwhile", () =>
+  Effect.gen(function* () {
+    const at = yield* setting;
+    const { connections } = at;
+    const first = yield* at.ask("threads.send", message("one"));
+    const followed = yield* at.ask("changes.watch");
+    yield* at.answer(first, AWAY);
+    yield* at.loseOnly([followed]);
+    yield* TestClock.adjust("1 second");
+    yield* at.settle;
+    expect(tagsIn(connections[0])).toEqual(["threads.send", "changes.watch", "threads.send"]);
+  }),
+);
+
 it.effect("says so after half a minute, and at once of what only reads or broke in another way", () =>
   Effect.gen(function* () {
     const at = yield* setting;

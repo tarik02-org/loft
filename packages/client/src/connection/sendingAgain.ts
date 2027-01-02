@@ -180,7 +180,8 @@ export const sendingAgain = Effect.fnUntraced(function* (
           }
         }
         const next = nextResting();
-        if (next !== undefined && ![...asked.values()].some(isHoldingUp)) {
+        // If nothing of it was lost, nobody sends what waits, and it goes on after its rest.
+        if (left.length > 0 && next !== undefined && ![...asked.values()].some(isHoldingUp)) {
           next.where = "waiting";
         }
         yield* take({ ...message, requestIds: lost });

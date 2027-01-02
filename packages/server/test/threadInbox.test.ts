@@ -143,6 +143,22 @@ layer(Layer.provideMerge(Stores, MigratedDatabase))("the tables of what threads 
     }),
   );
 
+  it.effect("lets go of a message, and keeps the notes that were to go with it for the next one", () =>
+    Effect.gen(function* () {
+      const { inbox, id } = yield* here;
+      yield* inbox.add(id, { _tag: "Restart", calls: [], said: [] }, null, { ceiling: null });
+      yield* inbox.add(id, { _tag: "User", text: "a note", wake: false }, null, { ceiling: null });
+      const [restart = "", note = ""] = yield* inbox.idsWaiting(id);
+      yield* inbox.attachNotes(restart, [note]);
+      yield* inbox.setDelivered(restart);
+      expect(yield* inbox.idsWaiting(id)).toEqual([]);
+
+      yield* inbox.discard(restart);
+      expect((yield* inbox.waiting(id)).fitting).toMatchObject([{ id: note, isHeld: false }]);
+      expect(yield* inbox.take(id, restart, 1)).toBeUndefined();
+    }),
+  );
+
   it.effect("knows what no agent has taken, also of what its engine has by now, and not what was lost on the way", () =>
     Effect.gen(function* () {
       const { inbox, store, id } = yield* here;
