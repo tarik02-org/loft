@@ -5,6 +5,7 @@ import { PluginId } from "@loft/domain/Plugin";
 import { Self } from "@loft/plugin/Self";
 import * as Sharding from "effect/cluster/Sharding";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
@@ -122,6 +123,19 @@ layer(
       yield* ask((yield* PortalStore).setDomain(null));
       yield* TestClock.adjust("5 seconds");
       expect([...taken.keys()]).toEqual([]);
+    }),
+  );
+
+  it.effect("is looked at again before it is said to be another's, as the next server may not know it yet", () =>
+    Effect.gen(function* () {
+      const { check, set } = yield* Domain;
+      yield* set("pages.example.com");
+      net.answers = "other";
+      const checking = yield* Effect.forkChild(check, { startImmediately: true });
+      yield* TestClock.adjust("1 second");
+      net.answers = "loft";
+      yield* TestClock.adjust("10 seconds");
+      expect(yield* Fiber.join(checking)).toBeNull();
     }),
   );
 });

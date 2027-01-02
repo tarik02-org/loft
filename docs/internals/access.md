@@ -210,7 +210,7 @@ A route needs a sign-in unless `site/openRoutes.ts` lists it. Webhooks, OAuth ca
 
 - Requests are only taken for `LOFT_ORIGIN`, except for the health check and files that everybody may have. With HTTPS, the cookie is `Secure` and `__Host-`.
 - `X-Forwarded-Host` and `-Proto` are ignored, since what they would say is configured.
-- An address has five attempts at the password, then one a minute, however many servers there are. Each server counts by itself first (`auth/attempts.ts`), and only what it would let through goes into the table `attempts`. So strangers can't have the database write more often than they may guess. Registering and renewing tokens is counted by each server alone, as that only limits its work.
+- An address has five attempts at the password, then one a minute, however many servers there are. Each server counts by itself (`auth/attempts.ts`), and a restart forgets that. In a cluster, what a server would let through is counted in the table `attempts` too. So strangers can't have the database write more often than they may guess. Registering and renewing tokens is counted by each server alone, as that only limits its work.
 - A challenge for a passkey is sealed with `secrets.key` and kept nowhere, as anybody may ask for one. Only one that was answered rightly is written down, in `used_challenges`, so it counts once.
 
 ## Signing in to Loft from outside

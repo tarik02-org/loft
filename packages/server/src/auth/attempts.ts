@@ -3,6 +3,7 @@ import { ownNetwork } from "@loft/domain/networks";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { clustered } from "../cluster/config.ts";
 import { AttemptStore } from "./AttemptStore.ts";
 import type { Full } from "./AttemptStore.ts";
 
@@ -79,12 +80,15 @@ export const makeAttempts = (limits: Limits = OF_PASSWORD) => {
 };
 
 /**
- * The same for all servers on the database, so that no more can be tried where there are more of them. Only what this
- * server would let through is counted there: strangers can have it write no more often than that.
+ * The same for all servers of a cluster, so that no more can be tried where there are more of them. Only what this server
+ * would let through is counted in the database: strangers can have it write no more often than that.
  */
 export const makeSharedAttempts = Effect.fn("makeSharedAttempts")(function* (at: string) {
   const store = yield* AttemptStore;
   const here = makeAttempts();
+  if (!(yield* Effect.orDie(clustered))) {
+    return here;
+  }
 
   return {
     take: Effect.fn("SharedAttempts.take")(function* (address: string, trusted: boolean) {

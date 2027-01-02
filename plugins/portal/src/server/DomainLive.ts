@@ -6,10 +6,12 @@ import { Keychain } from "@loft/plugin/server/Keychain";
 import * as ErrorText from "@loft/utils/ErrorText";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { identity } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -27,6 +29,8 @@ import { makeSecrets } from "./secrets.ts";
 const PATIENCE = "10 seconds";
 /** How often one of several servers looks whether there is another domain. */
 const LOOKS = "5 seconds";
+/** By then each of them has looked, and knows a domain that was just said at another one. */
+const ALL_KNOW = "7 seconds";
 
 /** What the host begins with by which Loft asks itself. That of a portal has fewer letters behind its name. */
 const CHECK = "check";
@@ -90,7 +94,8 @@ export const makeDomain = Effect.fn("makeDomain")(function* () {
     yield* hosts.add({ domain, answer }, self).pipe(Scope.provide(held));
   });
   yield* Effect.flatMap(ask(store.domain), hold);
-  if ((yield* Cluster.runner) !== undefined) {
+  const isOneOfSeveral = (yield* Cluster.runner) !== undefined;
+  if (isOneOfSeveral) {
     // A person says it at one server, and requests for it come to all.
     yield* Effect.flatMap(throughOutages(ask(store.domain)), (domain) =>
       domain === current ? Effect.void : hold(domain),
@@ -108,6 +113,9 @@ export const makeDomain = Effect.fn("makeDomain")(function* () {
     return yield* Effect.flatMap(http.get(`${hosts.originOf(`${label}.${domain}`)}/`), ({ text }) => text).pipe(
       Effect.flatMap((text) => proves(text, label)),
       Effect.timeout(PATIENCE),
+      isOneOfSeveral
+        ? Effect.repeat({ until: (isLoft) => isLoft, times: 1, schedule: Schedule.spaced(ALL_KNOW) })
+        : identity,
       Effect.match({
         onSuccess: (isLoft) => (isLoft ? null : `Something else than this Loft answers at *.${domain}`),
         onFailure: (error) => whyNot(error, `*.${domain}`),

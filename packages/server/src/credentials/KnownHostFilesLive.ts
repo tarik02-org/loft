@@ -94,17 +94,18 @@ export const makeSharedKnownHosts = Effect.fn("makeSharedKnownHosts")(function* 
   }, Effect.orDie);
   const writeBoth = Semaphore.withPermits(inTurn, 1)(Effect.andThen(write(ENVIRONMENTS), write(GIT)));
 
-  // The first server that is one of several brings what it knew alone.
-  const bring = {
-    name: "shared-known-hosts",
-    kind: "upgrade",
-    run: Effect.forEach(
-      [ENVIRONMENTS, GIT],
-      (name) => Effect.flatMap(read(`${dataDir}/${name}`), (lines) => insert(name, lines)),
-      { discard: true },
-    ),
-  } as const;
-  yield* Effect.orDie(Effect.provideService(runUpgrades({ _tag: "Core" }, [bring]), SqlClient.SqlClient, sql));
+  // The server that was alone before brings what it knew. A new one has nothing, and may well start first.
+  const alone = yield* Effect.forEach([ENVIRONMENTS, GIT], (name) =>
+    Effect.map(Effect.orDie(read(`${dataDir}/${name}`)), (lines) => ({ name, lines })),
+  );
+  if (alone.some(({ lines }) => lines.length > 0)) {
+    const bring = {
+      name: "shared-known-hosts",
+      kind: "upgrade",
+      run: Effect.forEach(alone, ({ name, lines }) => take(name, lines), { discard: true }),
+    } as const;
+    yield* Effect.orDie(Effect.provideService(runUpgrades({ _tag: "Core" }, [bring]), SqlClient.SqlClient, sql));
+  }
   yield* writeBoth;
   // A connection that is made again by itself goes by the file as it is then.
   yield* changes.topics.pipe(

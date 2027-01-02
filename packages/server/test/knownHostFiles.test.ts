@@ -129,3 +129,19 @@ layer(Layer.mergeAll(MigratedDatabase, NodeServices.layer, NodeCrypto.layer), { 
     }),
   );
 });
+
+layer(Layer.mergeAll(MigratedDatabase, NodeServices.layer, NodeCrypto.layer), { excludeTestServices: true })((it) => {
+  it.effect("keeps what the server before knew where a new one starts first", () =>
+    Effect.gen(function* () {
+      const fresh = yield* server();
+      const before = yield* server({
+        environments: `${lineOf("loft-studio")}\n`,
+        git: `${lineOf("git.example")}\n`,
+      });
+      for (const one of [fresh, before]) {
+        expect(yield* one.known).toBe(`${lineOf("loft-studio")}\n`);
+        expect(yield* one.meets("git.example", OTHER)).toBe("changed");
+      }
+    }),
+  );
+});

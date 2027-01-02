@@ -51,14 +51,18 @@ export const makeAuth = Effect.fn("makeAuth")(function* () {
     look,
 
     setUp: Effect.fn("Auth.setUp")(function* ({ secret, password: wanted }, visitor) {
-      const right = yield* redeeming
-        .withPermit(redeemSetupLink(secret, (yield* store.password) !== undefined))
+      const link = yield* redeeming
+        .withPermit(redeemSetupLink(secret))
         .pipe(Effect.provideContext(services), Effect.orDie);
-      if (!right) {
+      if (link === undefined) {
         return yield* new Domain.SignInRefused({ reason: "SetupLink" });
       }
       const hash = yield* password.hashOf(wanted);
-      yield* revoking(sql.withTransaction(Effect.andThen(store.setPassword(hash), store.endSessions())));
+      if (link === "Reset") {
+        yield* revoking(sql.withTransaction(Effect.andThen(store.setPassword(hash), store.endSessions())));
+      } else if (!(yield* store.addPassword(hash))) {
+        return yield* new Domain.SignInRefused({ reason: "SetupLink" });
+      }
       return yield* start(visitor);
     }),
     signIn: Effect.fn("Auth.signIn")(function* ({ password: said, device }, visitor) {

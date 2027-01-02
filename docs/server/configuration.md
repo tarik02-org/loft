@@ -32,7 +32,7 @@ Do not mix clustered and ordinary servers. Loft doesn't update or restart itself
 
 ### Host keys
 
-The first server brings its `known_hosts` and `git_known_hosts` into the database. From then on, a key that you trust at one server, or that Git has met there, counts at all of them, and the files are written from the database. If a host has a new key and you expected that, delete the old one there:
+The server that you had before brings its `known_hosts` and `git_known_hosts` into the database, whichever one starts first. From then on, a key that you trust at one server, or that Git has met there, counts at all of them, and the files are written from the database. If a host has a new key and you expected that, delete the old one there:
 
 ```sql
 DELETE FROM known_hosts WHERE name = 'git_known_hosts' AND line LIKE 'git.example.com %';

@@ -1,4 +1,5 @@
 // @module-tag database
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { databaseNow } from "@loft/database/time";
 import * as Domain from "@loft/domain/Auth";
 import { waitUntil } from "@loft/domain/testing/waiting";
@@ -14,19 +15,21 @@ import { forFile } from "./support/forFile.ts";
 // A proxy sends each request to either server, and no two of them have to come to the same one.
 
 const ORIGIN = "https://loft.example.com";
+/** Nothing listens there: these servers meet in the database alone. */
+const CLUSTERED = { LOFT_ORIGIN: ORIGIN, LOFT_CLUSTER_PORT: "5400" };
 const PAGE = { host: "loft.example.com", origin: ORIGIN };
 const OWN = `${ORIGIN}/api/cli`;
 const LOOPBACK = "http://127.0.0.1:4711/";
 
 const machine = await forFile(makeMachine);
-const first = await forFile(machine.start({ LOFT_ORIGIN: ORIGIN }));
+const first = await forFile(machine.start(CLUSTERED));
 const setUp = await forFile(
   first.request("POST /api/auth/setup", {
     headers: PAGE,
     body: { secret: first.setupSecret(), password: PASSWORD },
   }),
 );
-const second = await forFile(machine.start({ LOFT_ORIGIN: ORIGIN }, { isElsewhere: true }));
+const second = await forFile(machine.start(CLUSTERED, { isElsewhere: true }));
 const owner = { ...PAGE, cookie: cookieOf(setUp) };
 
 const countOf = (wanted: number, all: ReadonlyArray<{ readonly status: number }>) =>
@@ -38,6 +41,24 @@ const challengeOf = (server: Server) =>
     server.request("POST /api/auth/challenge", { headers: PAGE }),
     ({ text }) => decodeChallenge(text).challenge,
   );
+
+it.live("sets the first password by one of the links that both servers have printed", () =>
+  Effect.gen(function* () {
+    const place = yield* makeMachine;
+    const one = yield* place.start(CLUSTERED);
+    const other = yield* place.start(CLUSTERED, { isElsewhere: true });
+    const both = yield* Effect.forEach(
+      [one, other],
+      (server) =>
+        server.request("POST /api/auth/setup", {
+          headers: PAGE,
+          body: { secret: server.setupSecret(), password: PASSWORD },
+        }),
+      { concurrency: "unbounded" },
+    );
+    expect([countOf(204, both), countOf(403, both)]).toEqual([1, 1]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
 
 it.live("takes a passkey's answer to a challenge of the other server, and once at both together", () =>
   Effect.gen(function* () {
