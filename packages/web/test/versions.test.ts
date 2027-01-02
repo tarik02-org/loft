@@ -8,8 +8,8 @@ import { expect, it } from "vite-plus/test";
 import { toMarkdown } from "@loft/domain/toMarkdown";
 import { documentOf } from "@loft/domain/documentOf";
 import { withWritten } from "@loft/client/message/drafts";
-import { draftOf, untakenSaid, versionsByMessage } from "@loft/client/drafts/versions";
-import { itemAt, says } from "@loft/client/testing/turns";
+import { draftOf, lastWritten, untakenSaid, versionsByMessage } from "@loft/client/drafts/versions";
+import { itemAt, says, userAt } from "@loft/client/testing/turns";
 
 const kinds = (text: string) => (documentOf(text).content ?? []).map(({ type }) => type);
 
@@ -29,6 +29,13 @@ it.each([
   expect(toMarkdown(documentOf(text))).toBe(text.trim());
 });
 
+it("takes no message for the last one where a later one may not be read yet", () => {
+  const items = [userAt(1), itemAt(2, says("At noon.")), itemAt(90, says("And so on."))];
+  expect(lastWritten(items, [])).toBe(1);
+  expect(lastWritten(items, [{ after: 2 }])).toBeUndefined();
+  expect(lastWritten([...items, userAt(91)], [{ after: 2 }])).toBe(91);
+});
+
 it("shows code, quotes and mentions as what they are", () => {
   expect(kinds("before\n\n```ts\nx\n```\n\n> said")).toEqual(["paragraph", "codeBlock", "blockquote"]);
   const [line] = documentOf("on [@nimbus](loft:environment/9f)").content ?? [];
@@ -43,12 +50,19 @@ const NONE: ReadonlySet<CredentialRef> = new Set();
 const file = (id: string) => ({ id: AttachmentId.make(id), name: `${id}.txt`, mimeType: "text/plain", size: 1 });
 
 it("puts the files of a message beside it, and those of a capture into that", () => {
-  const capture = { title: "Page", source: null, url: null, text: "seen", attachmentIds: [AttachmentId.make("b")] };
+  const capture = {
+    id: "page",
+    title: "Page",
+    source: null,
+    url: null,
+    text: "seen",
+    attachmentIds: [AttachmentId.make("b")],
+  };
   const draft = draftOf(AT, { _tag: "User", text: "", attachments: [file("a"), file("b")], captures: [capture] }, NONE);
   expect(draft).toMatchObject({
     document: null,
     files: [{ id: "a" }],
-    captures: [{ title: "Page", text: "seen", files: [{ id: "b" }] }],
+    captures: [{ id: "page", title: "Page", text: "seen", files: [{ id: "b" }] }],
   });
 });
 

@@ -78,7 +78,7 @@ Whatever an agent writes to others can take along what was said elsewhere: `forw
 
 - **The agent names, the server finds.** It gives a link, a position or words, and what it may not read itself doesn't exist. So nobody can make up a quotation, and a secret in the words is left out. That holds for each step: what an outsider doesn't reach can't come back with an answer either.
 - **A quotation keeps the first words.** What a message quotes goes on by itself, and `way` gets one step longer. So after three threads it's still what the person said, and no retelling. What somebody said of it on the way is the `comment` of their step. The app turns that around (`thread/quotations.ts` in `packages/client`): whoever said something last comes first, and all that they had quoted stands one step further in, however long the way is.
-- **It's nobody's leave.** Agents are told so with each, and no approver takes one for the person's word.
+- **It's nobody's leave.** Agents are told so with each. An approver goes by [where the person said it](access.md#what-a-request-goes-by), and never by the quotation.
 - **Files are copied** for each thread that gets them, also those that an agent names in `files`. Reading them is asked about as with `read`. If an answer goes to several threads, each has its own.
 
 In its own answer an agent quotes by a link, `[@…](loft:message/<thread>/<position>)`. As the answer is stored, `recording.ts` looks the place up, puts how the words begin in place of what the agent called it, and keeps the quotation in `citations`. A link that leads nowhere, or where the agent may not read, becomes plain words. While the answer is being written, nobody has looked yet, so the app shows only the words of the link.
@@ -88,6 +88,8 @@ In its own answer an agent quotes by a link, `[@…](loft:message/<thread>/<posi
 ## Reading
 
 `threads.events` sends a page of items, then everything new, and what is being written right now (`Live`). While an answer streams, only what's new in it is sent. The app starts with what the device still has, and asks for what follows its last position.
+
+**Who was away for long gets only the end.** If more follows that position than a page takes (`LAST` in `paging.ts`: by turns, by items and by size), the server answers with the last page, marked `isAnew`. It finds that out from positions and sizes, without reading the rest. The app then lets go of all it had, also on the device, as nothing says what is between, and reads older pages as somebody scrolls up. Who was reading further up keeps their rows until the page around them is there too, and both change in one step. If the thread doesn't show that place any more, it goes to the end. Only who asks with `mayBeginAnew` is told so: apps and scripts that follow a thread get everything.
 
 A message is no item before an engine has taken it. Until then it stands in `waiting` of `State`, which is read before the items: a message that is taken at that moment is told of twice, and never not at all. The app shows it once, by `sentAs`. What a page has sent itself it shows from the press on, until the server tells of it.
 

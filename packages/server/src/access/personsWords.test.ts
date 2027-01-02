@@ -60,6 +60,8 @@ it("has what the person says of each quotation by itself, beside the words that 
   // Words of somebody else, or from another thread, are none of the agent's: they may be a stranger's.
   const passedOn = { _tag: "Thread", id: "cd-2/7/text/0-30", title: "Anna's boat", who: "agent", at: 1 } as const;
   for (const other of [
+    { who: "otherAgent" },
+    { who: "outside" },
     { who: "plugin" },
     { who: "tool" },
     { thread: "Anna's boat" },
@@ -136,6 +138,11 @@ it("has what the person declined as a no to that, and nothing of an approver's",
   expect(cardWord({ ...declined, answer: { _tag: "Declined", longer } })?.text).toBe("never");
   const approver = { name: "The judge", reason: "you wrote not to" };
   expect(cardWord({ ...declined, answer: { _tag: "Declined", approver } })).toBeUndefined();
+  // By its name and not by its ID, which nobody else speaks of.
+  const sent = { kind: "thread.send", target: "ab-1", called: "Harbour", thread: "Tide table", detail: "Hi" } as const;
+  expect(cardWord({ action: sent, about: null, answeredAt: 1, answer: { _tag: "Declined" } })?.answering).toBe(
+    'May I do this? {"action":"thread.send","target":"Harbour","thread":"Tide table","details":"Hi"}',
+  );
 });
 
 it("has what the person allowed as a yes for that time, and nothing of a rule, a program or an approver", () => {

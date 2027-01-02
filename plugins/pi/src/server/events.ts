@@ -102,7 +102,7 @@ export interface Counting {
   /** What an error tells of the provider. */
   readonly failing?: (
     error: string,
-  ) => Pick<Thread.AssistantItem, "isUnable" | "limit" | "failureKind" | "retryAfter" | "retriesHandled">;
+  ) => Pick<Thread.AssistantItem, "isUnable" | "limit" | "failureKind" | "retryAfter" | "retriesHandled" | "wentRound">;
 }
 
 /** One of Pi's entries as Loft is told of it; nothing for those only Pi needs, such as changes of the prompt. */

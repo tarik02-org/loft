@@ -22,6 +22,7 @@ import * as Effect from "effect/Effect";
 
 import { canRetry, usedBy, rateFor } from "./events.ts";
 import type { Counting, Rate } from "./events.ts";
+import { endingRounds, WENT_ROUND } from "./goingRound.ts";
 import { failureOf } from "./limits.ts";
 import type { Answered } from "./limits.ts";
 import { keptFor, retentionFor } from "./models/keptFor.ts";
@@ -196,7 +197,7 @@ export const makeModelBinding = Effect.fnUntraced(function* (
     counting: {
       pricing,
       failing: (error) => ({
-        ...failureOf(error, answered),
+        ...(error === WENT_ROUND ? { wentRound: true as const } : failureOf(error, answered)),
         ...(managesRetries ? { retriesHandled: true as const } : {}),
       }),
       summed: () => {
@@ -294,8 +295,9 @@ export const makeModelBinding = Effect.fnUntraced(function* (
         // Pi says so then, in the turn that needs it.
         models.deleteProvider(provider);
       } else {
-        aside.setProvider(found.provider);
-        models.setProvider(steps.asking(found.provider));
+        const asked = endingRounds(found.provider);
+        aside.setProvider(asked);
+        models.setProvider(steps.asking(asked));
       }
       const rate = rateFor(chosen.price, settings.speed);
       if (rate === undefined) {

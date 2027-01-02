@@ -20,6 +20,9 @@ import { ProviderError } from "@loft/plugin/server/EnvironmentProvider";
 const folderOf = (id: EnvironmentId) => `machines/${id}/`;
 export const archivePlace = (id: EnvironmentId) => `machine-archive:${id}`;
 
+/** Hardly one is larger. How large one becomes is known only once its machine is awake. */
+const LARGE = 1024 ** 3;
+
 const inFolder = (id: EnvironmentId, archive: Pick<Archive, "id">) => `${folderOf(id)}${archive.id}/`;
 const nameOf = (id: EnvironmentId, archive: Pick<Archive, "id">, folder: number, part: number) =>
   `${inFolder(id, archive)}${folder}-${part}`;
@@ -45,6 +48,8 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
   const sealedBlobs = yield* makeSealedBlobs();
   const digest = yield* Digest.Digest;
   const random = yield* SecureRandom.SecureRandom;
+  /** How large those were that were not stored, so that no machine is woken again for one that does not fit. */
+  const sizes = new Map<EnvironmentId, number>();
 
   const sha256 = (bytes: Uint8Array) => digest.digestHex(Digest.sha256, bytes);
   const storeOf = Effect.fnUntraced(function* (id: EnvironmentId, { key, storage }: Pick<Archive, "key" | "storage">) {
@@ -75,7 +80,9 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
     /** Whether something can be stored now. */
     check: Effect.fn("Archives.check")(
       function* (id: EnvironmentId) {
-        const store = blobs.at(yield* blobs.fresh);
+        const storage = yield* blobs.fresh;
+        yield* blobs.hasRoom(storage, Math.max(LARGE, sizes.get(id) ?? 0));
+        const store = blobs.at(storage);
         const name = `${folderOf(id)}check-${yield* random.uuidV4()}`;
         yield* Effect.andThen(store.put(name, yield* random.randomBytes(32)), store.remove(name));
       },
@@ -95,10 +102,13 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
       };
       const store = yield* storeOf(id, made);
       const present = yield* Effect.filter(folders, (folder) => isThere(at, folder));
+      let total = 0;
       const storeAll = Effect.forEach(
         present,
         Effect.fnUntraced(function* (folder, index) {
           const { size, read, forget } = yield* packFolder(at, folder);
+          total += size;
+          sizes.set(id, total);
           const parts = yield* Effect.forEach(
             Array.from({ length: Math.ceil(size / PART) }, (_, number) => number),
             Effect.fnUntraced(function* (number) {
@@ -107,14 +117,13 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
               const bytes = yield* read(offset, length);
               const hash = yield* sha256(bytes);
               const name = nameOf(id, made, index, number);
-              yield* Effect.catchTag(store.put(name, bytes), "BlobProblem", (problem: BlobProblem) =>
-                notStored(problem.detail, problem),
+              yield* Effect.andThen(blobs.hasRoom(storage, size - offset), store.put(name, bytes)).pipe(
+                Effect.catchTag("BlobProblem", (problem: BlobProblem) => notStored(problem.detail, problem)),
               );
               return { size: length, sha256: hash };
             }),
             { concurrency: PARTS_AT_ONCE },
-          );
-          yield* forget;
+          ).pipe(Effect.ensuring(forget));
           return { folder, parts };
         }),
       );
@@ -126,6 +135,7 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
             discard: true,
           }),
         ),
+        Effect.tap(() => Effect.sync(() => sizes.delete(id))),
         // Only its own: another server may have a whole one there by now.
         Effect.onError(() =>
           Effect.ignore(empty(storage, inFolder(id, made)), {

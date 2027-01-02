@@ -1,5 +1,5 @@
 import * as Attachment from "@loft/domain/Attachment";
-import { videoTypeOf } from "@loft/domain/mimeType";
+import { isSound, videoTypeOf } from "@loft/domain/mimeType";
 import * as PercentCode from "@loft/utils/PercentCode";
 import type * as ByteSource from "@loft/utils/ByteSource";
 import * as Effect from "effect/Effect";
@@ -43,7 +43,7 @@ const DRAWING = "image/svg+xml";
 
 /**
  * Agents make files too. None may act as a page of this address, from where it could open shells.
- * Images and videos are shown, everything else is downloaded.
+ * Images, videos and sounds are shown, everything else is downloaded.
  */
 export const fileResponse = Effect.fnUntraced(function* <E extends { readonly message: string }>(
   { name, mimeType }: { readonly name: string; readonly mimeType: string },
@@ -66,7 +66,7 @@ export const fileResponse = Effect.fnUntraced(function* <E extends { readonly me
   }
   const { from, to } = piece ?? { from: 0, to: file.size };
   const video = videoTypeOf({ name, mimeType });
-  const isShown = video !== undefined || Attachment.isImage({ mimeType });
+  const isShown = video !== undefined || Attachment.isImage({ mimeType }) || isSound({ mimeType });
   const content = file.read(from, to - from);
   const options = {
     status: piece === undefined ? 200 : 206,

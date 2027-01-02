@@ -152,10 +152,10 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
   const roomFor = Effect.fnUntraced(function* ({ id, spec, wanted }: MachineRecord) {
     const room =
       wanted === "archived" ? (yield* ask(machines.rooms)).find((one) => one.provider === spec.provider) : undefined;
-    return room?._tag === "Archiving" && room.going?.id === id ? room.going : undefined;
+    return room !== undefined && room._tag !== "Idle" && room.going?.id === id ? room.going : undefined;
   });
 
-  /** One that is woken takes more room for a while, and its programs end: nothing of that is to be in vain. */
+  /** One that is woken takes more room for a while. */
   const mayWake = Effect.fnUntraced(function* (record: MachineRecord, provider: EnvironmentProvider) {
     if (record.state !== "cold" || record.leaving !== null || provider.keepsFree === undefined) {
       return;
@@ -171,9 +171,6 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     if (room !== undefined && bytes !== undefined && !fits(bytes, room.toWake)) {
       return yield* refused("There is too little room left to wake it, which it takes to archive it");
     }
-    if (going !== undefined) {
-      yield* archives.check(record.id);
-    }
   });
 
   /** Stores the folders, reads them back, and only then gives up the machine. */
@@ -181,12 +178,20 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     const { id, state } = record;
     const folders = foldersToKeep(record);
     yield* mayWake(record, provider);
-    if (!(yield* leave(record, { leaving: "stopping", keepsPrograms: false }))) {
+    if (state === "cold") {
+      // Its programs end, which is not to be in vain.
+      yield* archives.check(id);
+    }
+    if (!(yield* leave(record, { leaving: "stopping" }))) {
       return;
     }
     yield* connections.forget(id);
     yield* provider.start(ref);
+    yield* records.change(id, () => ({ keepsPrograms: false }));
     const { archive, left } = yield* Effect.gen(function* () {
+      if (provider.endPrograms !== undefined) {
+        yield* Effect.ignore(provider.endPrograms(ref), { log: "Warn", message: "Programs ran on beside an archive" });
+      }
       const at = yield* workIn({ provider, ref }, record);
       // What still writes would leave halves of files in it.
       yield* at.endTerminals;
@@ -250,7 +255,9 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
         // Whoever still has a connection open would keep it awake, or be cut off in the middle of something.
         yield* connections.forget(id);
         const kept = yield* provider.cool(ref);
-        return yield* arrive(id, "cold", { keepsPrograms: kept === "programs" });
+        // One that was to be archived, and sleeps on, may have lost them for that.
+        const hadPrograms = record.state !== "cold" || record.keepsPrograms;
+        return yield* arrive(id, "cold", { keepsPrograms: kept === "programs" && hadPrograms });
       }
       case "deleted": {
         yield* connections.forget(id);

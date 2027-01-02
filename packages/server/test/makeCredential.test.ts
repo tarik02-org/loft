@@ -138,7 +138,7 @@ layer(
       mayWrite = true;
       const listed = yield* use(id, "list_credentials");
       const { ask } = yield* making(id, { kind: "ssh_key", name: "deploy", description: "Signs for nimbus" });
-      expect(listed.text).toContain("Vault is connected as `vault`. `make_credential` can keep new ones there.");
+      expect(listed.text).toContain('With `kept_in: "vault"`, `make_credential` makes a new one there');
       expect(readOnly).toMatchObject({ isError: true });
       expect(ask).toMatchObject({ action: { target: "vault/deploy" } });
       expect(kept).toMatchObject([

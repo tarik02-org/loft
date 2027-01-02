@@ -1,4 +1,4 @@
-import type { ForgeProblem } from "@loft/plugin-coding/contract/Forge";
+import type { CodeLines, ForgeProblem } from "@loft/plugin-coding/contract/Forge";
 import { commitOn, itemOn } from "@loft/plugin-coding/pages";
 import { pictureOnHost } from "@loft/plugin-coding/contract/pictures";
 import { answering, reply } from "@loft/plugin-coding/testing/answering";
@@ -180,14 +180,21 @@ it.live("counts the lines of files, and says of a long one only that it is there
       "GET /merge_requests/5/diffs": [
         { new_path: "b.ts", old_path: "a.ts", renamed_file: true, diff: "@@ -1,2 +1,2 @@\n-one\n+two\n+three\n same" },
         { new_path: "big.ts", old_path: "big.ts", new_file: true, too_large: true, diff: "" },
-        { new_path: "old.ts", old_path: "old.ts", deleted_file: true, diff: "@@ -1 +0,0 @@\n-one" },
+        {
+          new_path: "old.ts",
+          old_path: "old.ts",
+          deleted_file: true,
+          diff: "@@ -1 +0,0 @@\n-one",
+          generated_file: true,
+        },
       ],
     });
+    const before = "ba5e";
     expect(yield* adapter.code.files({ ...APP, number: 5 })).toEqual([
-      expect.objectContaining({ path: "b.ts", from: "a.ts", kind: "Renamed", added: 2, removed: 1 }),
-      { path: "big.ts", from: null, kind: "Added", added: null, removed: null, patch: null, commit: "4ead" },
+      expect.objectContaining({ path: "b.ts", from: "a.ts", kind: "Renamed", added: 2, removed: 1, before }),
+      { path: "big.ts", from: null, kind: "Added", added: null, removed: null, patch: null, commit: "4ead", before },
       // That of the merge base still has it.
-      expect.objectContaining({ path: "old.ts", kind: "Deleted", commit: "ba5e" }),
+      expect.objectContaining({ path: "old.ts", kind: "Deleted", commit: "ba5e", folds: "generated" }),
     ]);
   }),
 );
@@ -552,6 +559,94 @@ it.live(
         { body: "Split it", position: { ...about, position_type: "file" } },
       ]);
     }),
+);
+
+const lineAt = (side: "old" | "new", number: number, before: number | null = null) => ({ side, number, before });
+const about = (first: CodeLines["first"], last: CodeLines["last"], commit = "abc") => ({
+  body: "Why?",
+  code: { _tag: "Lines", commit, path: "seasons.ts", from: "season.ts", first, last } as const,
+});
+/** A line as GitLab names it, by the path after the changes. */
+const lineCode = (place: string) => `ccc2b1a99f6751161db7ad259efdbde223697ca9_${place}`;
+
+it.live("says of several lines where they begin and end, also of unchanged ones and far from a change", () =>
+  Effect.gen(function* () {
+    const diff = [
+      "@@ -4,4 +4,5 @@ seasons",
+      " spring",
+      "-summer",
+      "+summer, longer",
+      "+autumn",
+      " winter",
+      " end",
+      "@@ -40,3 +41,2 @@",
+      " a",
+      "-b",
+      " c",
+      "",
+    ].join("\n");
+    const { adapter, asked } = adapterFor({
+      "GET /merge_requests/5": { ...merge, diff_refs: { base_sha: "base", start_sha: "start", head_sha: "abc" } },
+      "GET /merge_requests/5/diffs": [
+        { new_path: "other.ts", old_path: "other.ts", diff: "@@ -1 +1 @@\n-a\n+b\n" },
+        { new_path: "seasons.ts", old_path: "season.ts", renamed_file: true, diff },
+      ],
+      "POST /merge_requests/5/discussions": reply(201, { id: "d9", individual_note: false, notes: [note(9)] }),
+    });
+    const at = { ...APP, number: 5 };
+    const comments = [
+      // The last one is unchanged, and was cut from what the app remembers of a long choice.
+      about(lineAt("old", 5), lineAt("new", 7)),
+      about(lineAt("new", 5), lineAt("new", 6)),
+      about(lineAt("new", 20), lineAt("old", 60)),
+      // Written at other changes than GitLab has now.
+      about(lineAt("new", 5), lineAt("new", 6), "older"),
+    ];
+    yield* adapter.code.review(at, { verdict: "comment", body: "", commit: "abc", comments });
+    yield* adapter.code.discuss(at, about(lineAt("new", 5), lineAt("new", 6)));
+
+    const added = {
+      new_line: 6,
+      line_range: {
+        start: { line_code: lineCode("6_5"), type: "new", new_line: 5 },
+        end: { line_code: lineCode("6_6"), type: "new", new_line: 6 },
+      },
+    };
+    const sent = asked.flatMap(({ route, body }) => (route.startsWith("POST") ? [JSON.parse(body).position] : []));
+    const sides = {
+      position_type: "text",
+      base_sha: "base",
+      start_sha: "start",
+      head_sha: "abc",
+      old_path: "season.ts",
+      new_path: "seasons.ts",
+    };
+    expect(sent).toEqual([
+      {
+        ...sides,
+        old_line: 6,
+        new_line: 7,
+        line_range: {
+          start: { line_code: lineCode("5_5"), type: "old", old_line: 5 },
+          end: { line_code: lineCode("6_7"), old_line: 6, new_line: 7 },
+        },
+      },
+      { ...sides, ...added },
+      {
+        ...sides,
+        old_line: 60,
+        new_line: 60,
+        line_range: {
+          start: { line_code: lineCode("19_20"), old_line: 19, new_line: 20 },
+          end: { line_code: lineCode("60_60"), old_line: 60, new_line: 60 },
+        },
+      },
+      { ...sides, head_sha: "older", new_line: 6 },
+      { ...sides, ...added },
+    ]);
+    // Once for a review, however many comments it has.
+    expect(asked.filter(({ route }) => route.startsWith("GET") && route.includes("/diffs"))).toHaveLength(2);
+  }),
 );
 
 it.live("asks again for what it only reads, but not a host that was asked too much", () =>
@@ -1200,6 +1295,28 @@ it.live("finds for a person with a request for each combination, and has each on
       [6, "closed"],
       [5, "merged"],
     ]);
+  }),
+);
+
+it.live("finds the merge request and the issue of a number, which GitLab counts apart", () =>
+  Effect.gen(function* () {
+    const { head_pipeline: _pipeline, ...issue } = merge;
+    const { adapter, asked } = adapterFor({
+      "GET /merge_requests/5": merge,
+      "GET /issues/5": { ...issue, title: "Slow", state: "closed" },
+      "GET /issues/6": { ...issue, iid: 6, title: "Slower" },
+      "GET /issues": [],
+    });
+    expect(yield* adapter.code.numbered({ ...APP, number: 5 })).toMatchObject([
+      { kind: "pull", title: "Draft: Faster", state: "draft" },
+      { kind: "issue", title: "Slow", state: "closed" },
+    ]);
+    // Without the one, the other is still found.
+    expect(yield* adapter.code.numbered({ ...APP, number: 6 })).toMatchObject([{ kind: "issue", title: "Slower" }]);
+
+    const wanted = { kind: "issue", text: "slow", inTitle: true, repositories: [APP.repository], by: {} } as const;
+    yield* adapter.searches.find(APP, wanted);
+    expect(asked.at(-1)?.query).toMatchObject({ search: "slow", in: "title" });
   }),
 );
 

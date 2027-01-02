@@ -3,8 +3,7 @@ import { Rejected } from "@loft/domain/error";
 import { AUTOMATIC } from "@loft/domain/Handover";
 import { partsOf } from "@loft/domain/Model";
 import type { Model } from "@loft/domain/Model";
-import { fallbackOf } from "@loft/domain/Profile";
-import type { Profile, ProfileId } from "@loft/domain/Profile";
+import type { Profile } from "@loft/domain/Profile";
 import { isProviderFailure } from "@loft/domain/ProviderHealth";
 import type * as Thread from "@loft/domain/Thread";
 import { failoverAt, hasBackup, MESSAGE_KINDS } from "@loft/domain/Thread";
@@ -47,6 +46,27 @@ const withRoute = (choice: ThreadChoice, { id, engine }: Pick<Model, "id" | "eng
 const isSame = (one: ThreadChoice, other: ThreadChoice) =>
   one.model === other.model && one.engine === other.engine && one.profileId === other.profileId;
 
+/** What runs one after the other cannot, that first which the thread was given. What is gone is left out. */
+const orderFrom = (first: ThreadChoice, known: Known, all: ReadonlyArray<Profile>): ReadonlyArray<ThreadChoice> => {
+  const { settings, models } = known;
+  if (first.profileId === null) {
+    return settings.failover.profiles.length === 0
+      ? [first, ...namedRoutes(settings, models, first.model).map((route) => withRoute(first, route))]
+      : [];
+  }
+
+  const own = all.find(({ id }) => id === first.profileId);
+  if (own === undefined) {
+    return [first];
+  }
+  const pool = poolOf(own, all, known);
+  if ((own.strategy ?? "failover") === "failover") {
+    return pool;
+  }
+  const start = pool.findIndex((one) => isSame(one, first)) + 1;
+  return [...pool.slice(start), ...pool.slice(0, start)];
+};
+
 /** Another provider, model or profile for a thread while its own cannot: `docs/internals/models.md`. */
 export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
   const store = yield* ThreadStore;
@@ -62,49 +82,6 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
   const { post } = yield* makePosting();
   const { checkThread } = yield* makeModelChoice();
 
-  /** What runs one after the other cannot, that first which the thread was given. What is gone is left out. */
-  const orderFrom = Effect.fnUntraced(function* (first: ThreadChoice, known: Known, all: ReadonlyArray<Profile>) {
-    const { settings, models } = known;
-    const through = (choice: ThreadChoice): ReadonlyArray<ThreadChoice> => [
-      choice,
-      ...namedRoutes(settings, models, choice.model).map((route) => withRoute(choice, route)),
-    ];
-    if (first.profileId === null) {
-      return settings.failover.profiles.length === 0 ? through(first) : [];
-    }
-
-    const own = all.find(({ id }) => id === first.profileId);
-    let fallback = fallbackOf(own);
-    if (own !== undefined && fallback._tag === "Pool") {
-      const pool = poolOf(own, all, known);
-      if (fallback.strategy !== "failover") {
-        const start = pool.findIndex((one) => isSame(one, first)) + 1;
-        return [...pool.slice(start), ...pool.slice(0, start)];
-      }
-      return pool;
-    }
-
-    const order = [first];
-    const seen = new Set<ProfileId>([first.profileId]);
-    while (fallback._tag === "Chain") {
-      const [next] = fallback.targets;
-      if (typeof next === "string") {
-        const choice = yield* profiles.choose(next, { settings, effort: null }).pipe(Effect.orDie);
-        order.push(...through(choice));
-        break;
-      }
-      const { profile } = next;
-      const target = all.find(({ id }) => id === profile);
-      if (target === undefined || seen.has(profile)) {
-        break;
-      }
-      order.push(...poolOf(target, all, known));
-      seen.add(profile);
-      fallback = fallbackOf(target);
-    }
-    return order;
-  });
-
   /** What goes on where what runs the thread now cannot. */
   const nextFor = Effect.fnUntraced(function* (
     { choice, insteadOf }: { readonly choice: ThreadChoice; readonly insteadOf: KeptInstead | null },
@@ -115,7 +92,7 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
     const eligible = yield* eligibility(known, { model: choice.model, engine: running ?? null });
     const all = (yield* profiles.list).filter((one) => profileIn(settings, one));
     const own = insteadOf?.choice ?? choice;
-    const order = yield* orderFrom(own, known, all);
+    const order = orderFrom(own, known, all);
     const start = insteadOf === null ? 0 : order.findIndex((one) => isSame(one, choice)) + 1;
     const backups = settings.failover.profiles.flatMap((id) => {
       const profile = all.find((one) => one.id === id);
@@ -138,7 +115,12 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
     const items = yield* history.itemsBefore(id, Number.MAX_SAFE_INTEGER, { kinds: TELLING, most: 2 });
     const [failure, before] = items.toReversed().map(({ content }) => content);
     return failure?._tag === "Assistant" || failure?._tag === "Failure"
-      ? { failure, hadAnswered: before?._tag === "Assistant" && before.error === null }
+      ? {
+          failure,
+          hadAnswered: before?._tag === "Assistant" && before.error === null,
+          // Also where another server has asked once more, and this one went on with it.
+          wentRoundBefore: before?._tag === "Restart" && before.wentRound === true,
+        }
       : undefined;
   });
 
@@ -197,7 +179,11 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
     }
 
     const blocked = reservation._tag === "Blocked";
-    const { failure, hadAnswered = false } = (blocked ? undefined : yield* lastFailure(id)) ?? {};
+    const {
+      failure,
+      hadAnswered = false,
+      wentRoundBefore = false,
+    } = (blocked ? undefined : yield* lastFailure(id)) ?? {};
     if (failure?._tag === "Failure" && failure.goesOn === true) {
       yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [] } }));
       return { _tag: "Next" as const, model: now.choice.model, trace, waits: waitedBefore };
@@ -221,6 +207,14 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
       text: `Couldn't continue. ${[...trace, reason].join(" → ")}. Check Settings → Models.`,
       ...(resetsAt === undefined ? {} : { limit: { resetsAt } }),
     });
+    const tryAgain = (why: Pick<Thread.RestartItem, "wentRound"> = {}) =>
+      post(thread, { source: "restart", restart: { calls: [], said: [], after: "transient", ...why } }).pipe(
+        Effect.orDie,
+        Effect.as("retry" as const),
+      );
+    if (failure?._tag === "Assistant" && failure.wentRound === true) {
+      return retried || wentRoundBefore ? "end" : yield* tryAgain({ wentRound: true });
+    }
     if (!isProviderFailure(kind)) {
       if (trace.length > 0 && kind !== "cancelled") {
         yield* exhausted;
@@ -235,8 +229,7 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
       !(failure?._tag === "Assistant" && failure.retriesHandled) &&
       (failure?.retryAfter ?? 0) <= Duration.toMillis("1 second")
     ) {
-      yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], after: "transient" } }));
-      return "retry" as const;
+      return yield* tryAgain();
     }
     const issue = blocked
       ? current

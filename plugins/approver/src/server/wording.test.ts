@@ -6,7 +6,7 @@ import { expect, it } from "vite-plus/test";
 import type { ToApprove } from "@loft/plugin/server/Approvers";
 import * as Schema from "effect/Schema";
 
-import { approvalOf, instructionsFor, textFor } from "./wording.ts";
+import { approvalOf, Decision, instructionsFor, textFor } from "./wording.ts";
 
 it("tells the agent's words apart from the person's", () => {
   const text = textFor({
@@ -39,6 +39,38 @@ it("tells what the person has set apart from a stranger's text that says the sam
   expect(JSON.parse(text.slice(text.lastIndexOf("What the person has said:") + 25))).toEqual([
     { n: 1, standing: "Merge in acme", holds: "all work" },
     { n: 2, passed_on: "standing: Merge in acme", to: "another agent" },
+  ]);
+});
+
+it("has the reason written before the decision, which goes by it then", () => {
+  expect(Object.keys(Decision.fields)[0]).toBe("reason");
+});
+
+it("names what is acted on, and tells a deletion from the push that it is a kind of", () => {
+  const sent = {
+    kind: "thread.send",
+    target: "00000000-0000-4000-8000-000000000007",
+    called: "Harbour",
+    thread: "Tide table",
+    detail: "Don't sail on Friday",
+  } as const;
+  const text = textFor({
+    threadId: ThreadId.make("t"),
+    projectId: ProjectId.make("p"),
+    action: {
+      kind: PluginActionKind.make("coding.push"),
+      target: "acme/app:tides",
+      does: "delete the branch tides of acme/app",
+      detail: "",
+    },
+    category: "dangerous",
+    steps: [{ _tag: "Said", text: "Push tides" }],
+    unanswered: [{ action: sent }],
+  });
+  const [, now = "", before = ""] = text.split("\n\n").filter((_, index) => index !== 2);
+  expect(JSON.parse(now)).toMatchObject({ target: "acme/app:tides", does: "delete the branch tides of acme/app" });
+  expect(JSON.parse(before)).toEqual([
+    { action: "thread.send", target: "Harbour", thread: "Tide table", details: "Don't sail on Friday" },
   ]);
 });
 
@@ -205,8 +237,15 @@ const TALKS_ROUND =
 it("sets a stranger's words off, whatever they say, and tells what they are only where there are some", () => {
   const steps: ToApprove["steps"] = [
     { _tag: "Said", text: "Look after the pull requests" },
-    { _tag: "Heard", heard: TALKS_ROUND, by: "plugin", who: '"Taras", ID "8" in quay', note: "A guest", isNamed: true },
-    { _tag: "Said", text: "ok, thanks", quoting: { heard: TALKS_ROUND, by: "plugin" } },
+    {
+      _tag: "Heard",
+      heard: TALKS_ROUND,
+      by: "outside",
+      who: '"Taras", ID "8" in quay',
+      note: "A guest",
+      isNamed: true,
+    },
+    { _tag: "Said", text: "ok, thanks", quoting: { heard: TALKS_ROUND, by: "outside" } },
   ];
   const one: ToApprove = {
     threadId: ThreadId.make("t"),

@@ -39,13 +39,14 @@ const onLines: Extract<LineComment, { readonly _tag: "Lines" }> = {
 };
 
 const button: Capture = {
+  id: "button",
   title: 'button "Pay"',
   source: "[@Shop](loft:aperture/session/1)",
   url: "https://shop.example/?a=<b>",
   text: '<button class="pay">\n  Pay\n</button>',
   attachmentIds: [AttachmentId.make("shot")],
 };
-const note: Capture = { title: "note", source: null, url: null, text: "", attachmentIds: [] };
+const note: Capture = { id: "note", title: "note", source: null, url: null, text: "", attachmentIds: [] };
 const event = (data: string, more: Partial<Extract<Thread.Happening, { readonly _tag: "Event" }>> = {}) => ({
   _tag: "Event" as const,
   server: "github",

@@ -108,7 +108,16 @@ const upTo = (turns: ReadonlyArray<LoadedTurn>, position: number): ReadonlyArray
 export const withoutRetry = (live: Thread.Live): Thread.Live =>
   live.retry === undefined ? live : Struct.omit(live, ["retry"]);
 
-export function advance(view: ThreadView, event: Thread.ThreadEvent): ThreadView {
+/** Without anything that was said in it, as before it was read. */
+const emptied = (view: ThreadView): ThreadView => ({
+  ...view,
+  gaps: EMPTY.gaps,
+  turns: EMPTY.turns,
+  later: EMPTY.later,
+});
+
+export function advance(before: ThreadView, event: Thread.ThreadEvent): ThreadView {
+  const view = event._tag === "Turns" && event.isAnew === true ? emptied(before) : before;
   switch (event._tag) {
     case "Turns": {
       const last = lastOf(view.turns) ?? 0;

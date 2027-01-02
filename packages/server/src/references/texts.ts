@@ -2,9 +2,10 @@ import type { CallId } from "@loft/domain/CallId";
 import * as Predicate from "effect/Predicate";
 import { under } from "@loft/domain/itemParts";
 import type { Capture } from "@loft/domain/Capture";
-import type { Author, Citation } from "@loft/domain/Citation";
+import type { Citation } from "@loft/domain/Citation";
 import type { ItemPlace } from "@loft/domain/Search";
-import { authorOf, writerOf } from "@loft/domain/Speaker";
+import { writerOf } from "@loft/domain/Speaker";
+import type { Speaker } from "@loft/domain/Speaker";
 import type * as Thread from "@loft/domain/Thread";
 
 /** A text in an item, with where the app shows it and whose words it is. */
@@ -13,7 +14,7 @@ export interface ItemText {
   readonly text: string;
   readonly isMarkdown: boolean;
   readonly place: ItemPlace;
-  readonly who: Author;
+  readonly who: Speaker;
   /** Set where a message quotes it, so that it was said in another place. */
   readonly cited?: Citation;
 }
@@ -34,7 +35,7 @@ function textsIn(value: unknown, path: string, kind: Kind): ReadonlyArray<ItemTe
 
 /** All texts of an item that somebody can refer to. What Loft itself says of a thread has none but its failures. */
 export function textsOf({ position, content }: Pick<Thread.Item, "position" | "content">): ReadonlyArray<ItemText> {
-  const said = (who: Author): Kind => ({ place: { _tag: "Text", position }, isMarkdown: true, who });
+  const said = (who: Speaker): Kind => ({ place: { _tag: "Text", position }, isMarkdown: true, who });
   const outside: Kind = { place: { _tag: "Text", position }, isMarkdown: false, who: "plugin" };
   const failed: Kind = { place: { _tag: "Error", position }, isMarkdown: false, who: "tool" };
   const called = (callId: CallId): Kind => ({
@@ -51,7 +52,7 @@ export function textsOf({ position, content }: Pick<Thread.Item, "position" | "c
   switch (content._tag) {
     case "User":
       return [
-        ...textsIn(content.text, "/text", said(authorOf(writerOf(content)))),
+        ...textsIn(content.text, "/text", said(writerOf(content))),
         ...(content.lineComments ?? []).flatMap(({ comment }, index) =>
           textsIn(comment, `/lineComments/${index}/comment`, { ...said("person"), isMarkdown: false }),
         ),

@@ -456,7 +456,7 @@ export const UserItem = Schema.TaggedStruct("User", {
   isPersons: Schema.optionalKey(Schema.Literal(true)),
   /**
    * Set where a plugin tells the agent something of its work, and nobody wrote it: in a line for people, what that is. The
-   * text is for the agent. It has `from` as well, for versions of Loft that do not know this.
+   * text is for the agent. It is from `automation`, so that whoever only looks at that takes it for nobody's word.
    */
   note: Schema.optionalKey(Schema.String),
   /** A note for a turn that goes on or begins for another reason. */
@@ -558,6 +558,8 @@ export const AssistantItem = Schema.TaggedStruct("Assistant", {
   ...failing,
   /** The harness already applied the retry policy to this request. Only failover remains. */
   retriesHandled: Schema.optionalKey(Schema.Literal(true)),
+  /** Loft ended it, as the model only went on in its thoughts. That is no fault of the provider. */
+  wentRound: Schema.optionalKey(Schema.Literal(true)),
   /** It had nothing for a person, and said so by a mark that is not in its text (`quietEnd.ts`). */
   nothing: Schema.optionalKey(Schema.Literal(true)),
   /** The agents that its text answers, by their short names, and whether it has nothing else: `replies.ts`. */
@@ -710,6 +712,8 @@ export const RestartItem = Schema.TaggedStruct("Restart", {
   by: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, isAwaited: Schema.Literal(true) })),
   /** Set when asked to go on: how its last run ended. */
   after: Schema.optionalKey(Schema.Literals(["failed", "stopped", "transient"])),
+  /** Set beside `transient` where the answer before was ended for that: see `AssistantItem`. */
+  wentRound: Schema.optionalKey(Schema.Literal(true)),
   /** Set where its provider could not answer, and it goes on by itself with another one. With neither, the server was restarted. */
   insteadOf: Schema.optionalKey(ModelId),
 });
@@ -1004,7 +1008,15 @@ export type Live = typeof Live.Type;
 /** What happens in a thread, for who has it open. */
 export const ThreadEvent = Schema.Union([
   /** From `after` on the thread is this, and what somebody had after it is no longer so. */
-  Schema.TaggedStruct("Turns", { branchId: BranchId, ...Page.fields }),
+  Schema.TaggedStruct("Turns", {
+    branchId: BranchId,
+    ...Page.fields,
+    /**
+     * It begins anew with the last turns, as too much was new after what somebody had: all of that is to be let go, as
+     * nothing here says what is between. Only for who has asked with `mayBeginAnew`.
+     */
+    isAnew: Schema.optionalKey(Schema.Literal(true)),
+  }),
   Schema.TaggedStruct("Live", { live: Live }),
   /** One of `waiting` that is among the items told before was taken just now. */
   Schema.TaggedStruct("State", { state: ThreadState, waiting: Schema.optionalKey(Schema.Array(WaitingMessage)) }),

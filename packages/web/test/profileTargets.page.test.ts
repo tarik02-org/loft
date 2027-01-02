@@ -23,14 +23,8 @@ let careful: Profile = {
   id: ProfileId.make("careful"),
   name: "Careful",
   model: MODEL.id,
-  next: { profile: reader.id },
-};
-
-let mixed: Profile = {
-  ...careful,
-  id: ProfileId.make("mixed"),
-  name: "Mixed",
   targets: [{ profile: reader.id }],
+  strategy: "failover",
 };
 
 const app = await openApp(["Harbour"], (server) => {
@@ -38,30 +32,14 @@ const app = await openApp(["Harbour"], (server) => {
   server.answer("handover.ways", () => []);
   server.answer("providers.health", () => []);
   server.answer("providers.models", () => [MODEL, opus, haiku]);
-  server.answer("profiles.list", () => [careful, reader, mixed]);
+  server.answer("profiles.list", () => [careful, reader]);
   server.answer("profiles.update", ({ profileId, ...profile }) => {
-    if (profileId === mixed.id) {
-      mixed = { id: profileId, ...profile };
-      return mixed;
-    }
     careful = { id: profileId, ...profile };
     return careful;
   });
 });
 
-it("does not turn a single target into a chain on an unrelated edit when both fields are present", async () => {
-  window.history.pushState(null, "", "/?settings=profiles");
-  await app.press("Mixed");
-  await app.button("Save");
-  await app.fill("Hard problems, expensive", "Small problems");
-  await app.press("Save");
-  await app.until("updated purpose", () => mixed.purpose === "Small problems");
-  expect(mixed.targets).toEqual([{ profile: reader.id }]);
-  expect(mixed.next).toEqual({ profile: reader.id });
-  expect(mixed.strategy).toBeUndefined();
-});
-
-it("keeps a legacy fallback when adding a model, moving it first and balancing new threads", async () => {
+it("keeps its target when adding a model, moving it first and balancing new threads", async () => {
   window.history.pushState(null, "", "/?settings=profiles");
   await app.press("Careful");
   await app.button("Save");
@@ -71,9 +49,8 @@ it("keeps a legacy fallback when adding a model, moving it first and balancing n
   await app.fill("Hard problems, expensive", "Hard problems");
   await app.press("Save");
   await app.until("updated purpose", () => careful.purpose === "Hard problems");
-  expect(careful.next).toEqual({ profile: reader.id });
   expect(careful.projectId).toBeDefined();
-  expect(careful.targets).toBeUndefined();
+  expect(careful.targets).toEqual([{ profile: reader.id }]);
 
   await app.press("Careful");
   await app.press("Targets: Add target");
@@ -90,7 +67,6 @@ it("keeps a legacy fallback when adding a model, moving it first and balancing n
   await app.until("updated profile", () => careful.strategy === "balance");
   expect(careful.model).toBe(opus.id);
   expect(careful.targets).toEqual([MODEL.id, { profile: reader.id }]);
-  expect(careful.next).toBeUndefined();
 
   await app.press("Careful");
   await app.press("By limits");
@@ -111,5 +87,4 @@ it("keeps a legacy fallback when adding a model, moving it first and balancing n
   await app.until("one target", () => (careful.targets?.length ?? 0) === 0);
   expect(careful.targets).toBeUndefined();
   expect(careful.strategy).toBeUndefined();
-  expect(careful.next).toBeUndefined();
 });

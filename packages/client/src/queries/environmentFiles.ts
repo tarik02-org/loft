@@ -10,10 +10,10 @@ import type {
   FoundFiles,
   NamedFile,
 } from "@loft/domain/FilePlace";
+import { placeFileUrl } from "@loft/domain/FilePlace";
 import type * as Project from "@loft/domain/Project";
 import { ask } from "@loft/plugin/host/ask";
 import { useSteadyMutation } from "@loft/plugin/client/change";
-import * as UrlPath from "@loft/utils/UrlPath";
 import { keepPreviousData, skipToken, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
@@ -23,12 +23,6 @@ import { loft } from "#/connection/rpc.ts";
 import { answersOf } from "#/queries/answers.ts";
 import { textKey, workspaceFilesQuery, workspaceFileUrl } from "#/queries/files.ts";
 
-const placeFileUrl = (projectId: Project.ProjectId, place: FilePlace, path: string): string => {
-  const file = UrlPath.raw(UrlPath.make`/api/projects/${projectId}/file?path=${path}`);
-  return place._tag === "Repository"
-    ? UrlPath.make`${file}&repository=${place.repositoryId}`
-    : UrlPath.make`${file}&environment=${place.environmentId}`;
-};
 /** Where the content of a file is, whichever place it is in. */
 export const fileUrl = (projectId: Project.ProjectId, { place, path }: FileAddress): string =>
   place === null ? workspaceFileUrl(projectId, path) : placeFileUrl(projectId, place, path);

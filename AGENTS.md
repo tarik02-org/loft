@@ -11,12 +11,12 @@ Loft is one server that keeps threads, runs their agents and reaches the environ
 - **The cause, not the symptom.** A test or a lint rule in your way is usually right.
 - **A library** before a parser, protocol, client or command line of your own.
 - **Security is clear borders and rules.** Plugins are trusted, and rare attacks get no guards of their own.
-- **Nightlies upgrade directly.** Keep published databases readable, including saved JSON and unfinished work. [Migrations in `master` never change](docs/internals/database.md#migrations). For an older writer, [mark the boundary adapter and say when it can go](docs/internals/database.md#boundary-compatibility-shims). Leave protocol and plugin contract numbers alone. Before you change what a protocol, the plugin contract or the desktop shell says, read [Compatibility](docs/internals/releasing.md#compatibility).
+- **Nightlies upgrade directly.** Keep published databases readable, including saved JSON and unfinished work. [Migrations in `master` never change](docs/internals/database.md#migrations). Where their shape changes, [a migration converts them](docs/internals/database.md#convert-what-is-saved): code never reads two shapes. Leave protocol and plugin contract numbers alone. Before you change what a protocol, the plugin contract or the desktop shell says, read [Compatibility](docs/internals/releasing.md#compatibility).
 
 ## Code
 
 - **All of Node is Effect 4**, with builds, CI and tests. Lint refuses the rest, so open a service nearby and write yours like it.
-- **A service is put together of names**: `make…` is an `Effect.fn`, and so is each `const change = Effect.fn("Store.change")(…)` before its `return Store.of({ change, forget })`. [Older files](docs/internals/development.md#how-code-is-written) are not like that yet.
+- **A service is put together of names**: `make…` is an `Effect.fn`, and so is each `const change = Effect.fn("Store.change")(…)` before its `return Store.of({ change, forget })`. [How](docs/internals/development.md#how-code-is-written).
 - **A type assertion has a `SAFETY` comment** that says why it holds.
 - **What a schema decodes is told apart by `_tag`**, which `Schema.tagDefaultOmit` adds where the data has none. `"field" in value` is for types that are not ours.
 - **Comments say why**: a reason, a limit, a way not taken. Short, literal English.

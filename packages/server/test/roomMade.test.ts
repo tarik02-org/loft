@@ -11,7 +11,14 @@ import * as FileSystem from "effect/FileSystem";
 import { MachineRecords } from "../src/environments/MachineRecords.ts";
 import { Machines } from "../src/machines/Machines.ts";
 import { arrived, awake, bringProvider, endMachines, folders, inside, later, using } from "./support/kits/machinery.ts";
-import { anotherHere, bucketHere, busyHere, MachinesHere, seesCheckout } from "./support/kits/machinesHere.ts";
+import {
+  anotherHere,
+  bucketHere,
+  busyHere,
+  MachinesHere,
+  ownDiskHere,
+  seesCheckout,
+} from "./support/kits/machinesHere.ts";
 import { keepIn } from "./support/kits/storageKit.ts";
 
 endMachines();
@@ -118,6 +125,7 @@ const onDisk = Effect.gen(function* () {
       return later(Duration.minutes(passed));
     }),
     room: Effect.map((yield* Machines).providers, (all) => all.find(({ id }) => id === of.id)?.room),
+    queue: Effect.map((yield* Machines).providers, (all) => all.find(({ id }) => id === of.id)?.queue),
   };
 });
 const recordOf = (id: EnvironmentId) => Effect.flatMap(MachineRecords, ({ get }) => get(id));
@@ -156,6 +164,60 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
       expect(yield* early).not.toContain(first.box.id);
       expect(yield* using(fourth.box, inside(of, fourth.box, "cat ~/work/file"))).toBe("here");
     }),
+  );
+
+  it.effect(
+    "is not made with what the server of Loft needs itself: none is woken for it, also of those that are due",
+    () =>
+      Effect.gen(function* () {
+        const { of, disk, asleep, looks, room } = yield* onDisk;
+        const all = [yield* asleep, yield* asleep] as const;
+        const ownDisk = yield* ownDiskHere;
+        const roomy = ownDisk.free;
+        yield* Effect.addFinalizer(() => Effect.sync(() => void (ownDisk.free = roomy)));
+        const isLeft = (one: (typeof all)[number]) =>
+          recordOf(one.box.id).pipe(
+            waitUntil("it to sleep on", (record) => record?.wanted === "cold" && record.leaving === null),
+          );
+        // Of 100 GB, 5 are left for it.
+        ownDisk.free = () => 5.5 * GB;
+        disk.woken = 0;
+        disk.free = 40;
+        for (const one of all) {
+          yield* looks;
+          yield* isLeft(one);
+          yield* looks;
+        }
+        yield* looks;
+        expect(yield* room).toMatchObject({
+          archived: 0,
+          stuck: { why: "failed", detail: expect.stringMatching(/only 5\.5 GB free.*Settings → Storage/) },
+        });
+
+        disk.free = 1000;
+        yield* looks;
+        yield* later("4 days");
+        yield* recordOf(all[0].box.id).pipe(waitUntil("it to fail", (record) => record?.problem !== null));
+        expect(yield* recordOf(all[0].box.id)).toMatchObject({
+          state: "cold",
+          problem: expect.stringContaining("only 5.5 GB free"),
+        });
+        expect(disk.woken).toBe(0);
+
+        // It is used up once one is awake.
+        ownDisk.free = () => (disk.woken === 0 ? 50 : 5) * GB;
+        yield* later("5 days");
+        yield* recordOf(all[0].box.id).pipe(
+          waitUntil("it to fail again", (record) => record?.problem?.includes("only 5 GB free") === true),
+        );
+        expect(yield* recordOf(all[0].box.id)).toMatchObject({ state: "cold", archive: null });
+        expect(yield* inside(of, all[0].box, "ls -A ~/.cache/loft")).toBe("");
+
+        ownDisk.free = roomy;
+        yield* later("6 days");
+        yield* arrived(all[0].box.id, "archived");
+        yield* arrived(all[1].box.id, "archived");
+      }),
   );
 
   it.effect("is not made with what is kept or of a project at work, and then says that a person is needed", () =>
@@ -220,6 +282,61 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
       yield* arrived(all[0]?.box.id ?? expect.fail(), "archived");
       expect(yield* statesOf(...all)).toEqual(["archived", "cold", "cold"]);
       expect(disk.woken).toBe(1);
+    }),
+  );
+
+  it.effect("goes on with those whose time is over, one by one, while archiving frees nothing", () =>
+    Effect.gen(function* () {
+      const { of, disk, asleep, room } = yield* onDisk;
+      const all = [yield* asleep, yield* asleep, yield* asleep, yield* asleep, yield* asleep];
+      const { update, list } = yield* Machines;
+      const { box: working, projectId } = yield* awake(of);
+      const path = yield* inside(
+        of,
+        working,
+        "git init -q --bare o && git clone -q o app 2>/dev/null && cd app && pwd -P",
+      );
+      yield* seesCheckout(projectId, working.id, path);
+      yield* update(working.id, { wanted: "cold" });
+      yield* arrived(working.id, "cold");
+      // As a program does that ran while it went to sleep.
+      yield* (yield* FileSystem.FileSystem).writeFileString(`${path}/file`, "here");
+      // An hour before their three days are over.
+      let passed = 71 * 60;
+      const goes = Effect.fnUntraced(function* (index: number) {
+        const { box } = all[index] ?? expect.fail();
+        yield* arrived(box.id, "archived");
+        // Something else took what it had.
+        disk.free = 40;
+        passed += 3;
+        yield* later(Duration.minutes(passed));
+        passed += 3;
+        yield* later(Duration.minutes(passed));
+      });
+      disk.free = 40;
+      yield* later(Duration.minutes(passed));
+      yield* goes(0);
+      yield* goes(1);
+      yield* goes(2);
+      expect(yield* room).toMatchObject({ archived: 3, stuck: { why: "vain" } });
+      expect(yield* statesOf(...all)).toEqual(["archived", "archived", "archived", "cold", "cold"]);
+
+      disk.woken = 0;
+      passed = 72 * 60 + 5;
+      yield* later(Duration.minutes(passed));
+      yield* goes(3);
+      yield* goes(4);
+      expect(yield* room).toMatchObject({ archived: 5, stuck: { why: "vain" } });
+      yield* recordOf(working.id).pipe(
+        waitUntil("it to sleep on", (one) => disk.woken === 3 && one?.wanted === "cold" && one.leaving === null),
+      );
+      expect(yield* recordOf(working.id)).toMatchObject({
+        state: "cold",
+        archive: null,
+        checkouts: [{ hasChanges: true }],
+      });
+      const early = new Set((yield* list).filter(({ isEarly }) => isEarly).map(({ environmentId }) => environmentId));
+      expect(all.map(({ box }) => early.has(box.id))).toEqual([true, true, true, false, false]);
     }),
   );
 
@@ -399,6 +516,38 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
     }),
   );
 
+  it.effect("runs queued archives a few at a time once there is room again, though it still was in vain", () =>
+    Effect.gen(function* () {
+      const { disk, asleep, looks, room, queue } = yield* onDisk;
+      const all = [yield* asleep, yield* asleep, yield* asleep, yield* asleep, yield* asleep, yield* asleep];
+      disk.free = 40;
+      yield* looks;
+      for (const { box } of all.slice(0, 3)) {
+        yield* arrived(box.id, "archived");
+        disk.free = 40;
+        yield* looks;
+        yield* looks;
+      }
+      // Above the lower mark, but not yet above the upper one.
+      disk.free = 60;
+      // One fits there, and a few together do not.
+      disk.sandboxesFree = 24;
+      yield* looks;
+      expect(yield* queue).toBe("one");
+      disk.sandboxesFree = undefined;
+      yield* looks;
+      expect((yield* room)?.stuck?.why).toBe("vain");
+
+      expect(yield* queue).toBeUndefined();
+      disk.awakeAtOnce = 0;
+      disk.mostAtOnce = 0;
+      const asked = all.slice(3).map(({ box }) => box.id);
+      yield* (yield* Machines).changeMany({ environmentIds: asked, to: "archived" });
+      yield* Effect.forEach(asked, (id) => arrived(id, "archived"));
+      expect(disk.mostAtOnce).toBeGreaterThan(1);
+    }),
+  );
+
   it.effect("refuses a queued archive that does not fit on the sandboxes drive", () =>
     Effect.gen(function* () {
       const { disk, asleep, looks, room } = yield* onDisk;
@@ -440,6 +589,8 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
       yield* looks;
       yield* arrived(second.box.id, "archived");
       expect(yield* statesOf(first, second)).toEqual(["cold", "archived"]);
+      // They were ended for the archive.
+      expect(yield* recordOf(first.box.id)).toMatchObject({ keepsPrograms: false });
       expect(yield* using(first.box, inside(of, first.box, "cat ~/work/file"))).toBe("here");
     }),
   );

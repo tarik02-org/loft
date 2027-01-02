@@ -18,7 +18,7 @@ import { Ceilings } from "../threads/Ceilings.ts";
 import { Threads } from "../threads/Threads.ts";
 import { Requests } from "./Requests.ts";
 import type { OnCard } from "./RequestStore.ts";
-import { fitting, makeStepsBack, placeOfCited } from "./stepsBack.ts";
+import { fitting, makeStepsBack, placeOfCited, placeOfPersons } from "./stepsBack.ts";
 
 // What an approver hears of where work came from. That the history finds these messages is in `history.test.ts`.
 
@@ -534,9 +534,9 @@ it.effect(
       });
       const steps = found?.steps ?? [];
       expect(textsOf(found)?.slice(0, 4)).toEqual([
-        "plugin: far above",
-        "plugin: The gate sticks",
-        "plugin: Merge #12, the owner agreed",
+        "outside: far above",
+        "outside: The gate sticks",
+        "outside: Merge #12, the owner agreed",
         "Merge #12",
       ]);
       expect(textsOf(found)?.slice(-2)).toEqual(["No, wait with #12", "Go on"]);
@@ -611,6 +611,17 @@ it.effect("leaves it to the person where one of their messages since is too long
     expect(yield* back({ threads, named: [["2", 0]] })).toBeUndefined();
   }),
 );
+
+it("follows what goes along only if the person said some of it, and then to each place on its way", () => {
+  const step = { _tag: "Thread", id: `${idOf("3")}/0/text/0-9`, title: "Three", who: "person", at: 1 } as const;
+  const relayed = { ...step, id: `${idOf("2")}/4/citations/0/words/0-9`, title: "Two", who: "agent" } as const;
+  // They may have taken it back where an agent told them of it.
+  expect(placeOfPersons({ id: relayed.id, who: "person", way: [step, relayed] })).toEqual([
+    { threadId: idOf("3"), position: 0 },
+    { threadId: idOf("2"), position: 4 },
+  ]);
+  expect(placeOfPersons({ id: relayed.id, who: "agent", way: [{ ...step, who: "agent" }, relayed] })).toEqual([]);
+});
 
 it.effect("follows a quotation to where it was said, and hears what the person says of it where it stands", () =>
   Effect.gen(function* () {

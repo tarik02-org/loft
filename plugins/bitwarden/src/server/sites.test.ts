@@ -35,4 +35,6 @@ it("takes it for one host where Bitwarden says so, and never for what only begin
   // "Starts with", a pattern and "never".
   expect([2, 4, 5].flatMap((match) => addressesOf("https://github.com", match))).toEqual([]);
   expect(addressesOf("androidapp://com.figma")).toEqual([]);
+  expect(addressesOf("https://*.example.com", 1)).toEqual(["*.example.com"]);
+  expect(addressesOf("https://*.example.com")).toEqual([]);
 });

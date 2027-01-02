@@ -1,4 +1,6 @@
 import { LONGEST_FOR_SCRIPT } from "@loft/engine/Tool";
+import * as LfsPointer from "@loft/domain/LfsPointer";
+import { shownAs } from "@loft/domain/mimeType";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as JsonText from "@loft/utils/JsonText";
 import * as Plural from "@loft/utils/Plural";
@@ -70,17 +72,56 @@ export const logOf = (log: LogRead): string => {
     : [`[${partOf(log)}]`, ...pieces.map(({ from, to, text }) => `[Lines ${from} to ${to}]\n${text}`)].join("\n");
 };
 
-const fileDiff = ({ path, from, kind, patch }: PullFile): string =>
-  `--- ${kind === "Added" ? "/dev/null" : (from ?? path)}\n+++ ${kind === "Deleted" ? "/dev/null" : path}\n${patch ?? "(not shown: not text, or too long)"}`;
+const TYPES = { picture: "a picture", video: "a video", sound: "a sound" } as const;
 
-/** The changes of files: for an agent of as many as there is room for, and the names of the others. */
-export const diffOf = (files: ReadonlyArray<PullFile>, inScript: boolean): string => {
+/** What an agent is told of a file in the place of its lines, if those say nothing or are not there. */
+const remarkOn = ({ path, patch }: PullFile): string | undefined => {
+  const stored = patch === null ? undefined : LfsPointer.inPatch(patch);
+  const isText = patch !== null && !patch.startsWith("Binary files ");
+  if (isText && stored === undefined) {
+    return undefined;
+  }
+
+  const as = shownAs(path);
+  const type = as === undefined ? (/\.pdf$/i.test(path) ? "a PDF" : undefined) : TYPES[as];
+  return stored !== undefined
+    ? `(${[type, LfsPointer.say(stored)].filter((part) => part !== undefined).join(" in ")})`
+    : `(not shown: ${type ?? (patch === null ? "not text, or too long" : "not text")})`;
+};
+
+const fileDiff = (file: PullFile): string => {
+  const { path, from, kind, patch } = file;
+  return `--- ${kind === "Added" ? "/dev/null" : (from ?? path)}\n+++ ${kind === "Deleted" ? "/dev/null" : path}\n${remarkOn(file) ?? patch ?? ""}`;
+};
+
+const WHY_LEFT_OUT = { generated: "generated", vendored: "vendored", noDiff: "diff turned off" } as const;
+
+const sayUnread = (all: ReadonlyArray<PullFile>): string => {
+  const named = all.flatMap(({ path, from, kind, folds, added, removed }) => {
+    const became = kind === "Added" || kind === "Deleted" ? [kind.toLowerCase()] : [];
+    const lines = added === null || removed === null ? [] : [`+${added} -${removed}`];
+    const name = from === null ? path : `${from} → ${path}`;
+    return folds === undefined ? [] : [`${name} (${[WHY_LEFT_OUT[folds], ...became, ...lines].join(", ")})`];
+  });
+  return `[Left out as seldom worth reading: ${named.join(", ")}. Ask for them in \`files\`]`;
+};
+
+/**
+ * The changes of files: for an agent of as many as there is room for, and the names of the others. Files that are folded
+ * for people are only named, unless the agent asked for these files.
+ */
+export const diffOf = (
+  all: ReadonlyArray<PullFile>,
+  { inScript, areAsked = false }: { readonly inScript: boolean; readonly areAsked?: boolean },
+): string => {
+  const unread = areAsked ? [] : all.filter(({ folds }) => folds !== undefined);
+  const files = all.filter((file) => !unread.includes(file));
   const shown: Array<string> = [];
   const left: Array<string> = [];
   let room = LONGEST_DIFF;
   for (const file of files) {
     const diff = fileDiff(file);
-    if (inScript || files.length === 1 || diff.length <= room) {
+    if (inScript || all.length === 1 || diff.length <= room) {
       shown.push(diff);
       room -= diff.length;
     } else {
@@ -94,7 +135,8 @@ export const diffOf = (files: ReadonlyArray<PullFile>, inScript: boolean): strin
       : [
           `[There was no room for ${Plural.count(left.length, "file")}. Ask for them in \`files\`: ${left.join(", ")}]`,
         ]),
-    ...(files.length < MOST ? [] : [`[Only the first ${MOST} files are here: compare the branches with git]`]),
+    ...(unread.length === 0 ? [] : [sayUnread(unread)]),
+    ...(all.length < MOST ? [] : [`[Only the first ${MOST} files are here: compare the branches with git]`]),
   ].join("\n");
 };
 

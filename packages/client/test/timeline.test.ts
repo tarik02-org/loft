@@ -828,7 +828,14 @@ it("shows what a plugin put there where it came, in sight also when the turn is 
 
 const attached = (id: string) => ({ id: AttachmentId.make(id), name: id, mimeType: "image/png", size: 1 });
 it("shows the files of a capture with it, and not beside it", () => {
-  const capture = { title: "A button", source: null, url: null, text: "", attachmentIds: [AttachmentId.make("shot")] };
+  const capture = {
+    id: "button",
+    title: "A button",
+    source: null,
+    url: null,
+    text: "",
+    attachmentIds: [AttachmentId.make("shot")],
+  };
   const [row] = rowsFor([
     itemAt(1, { _tag: "User", text: "look", attachments: [attached("own"), attached("shot")], captures: [capture] }),
   ]);

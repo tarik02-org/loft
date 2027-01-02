@@ -11,6 +11,7 @@ These signs work wherever you write one:
 | Type | To                                                                                  |
 | ---- | ----------------------------------------------------------------------------------- |
 | `@`  | mention a thread, project, terminal, environment or other [equipment](equipment.md) |
+| `#`  | mention a [pull request or an issue](code.md#mention-by-number)                     |
 | `$`  | call a [skill](equipment.md#skills)                                                 |
 | `/`  | run a command or call a skill, at the beginning of the message                      |
 

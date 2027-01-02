@@ -8,6 +8,7 @@ import type { ViewStore } from "@loft/plugin/client/view";
 import { makeWanted } from "@loft/plugin/client/wanted";
 import { ViewsContext } from "@loft/plugin/host/clientContexts";
 import { LinesContext } from "@loft/plugin/host/contexts";
+import { ChangesLooks } from "@loft/plugin/kit/ChangesLooks";
 import { ChangesPane } from "@loft/plugin/kit/ChangesPane";
 import { LINES } from "@loft/plugin/client/lineComments";
 import type { WantedLines } from "@loft/plugin/client/lineComments";
@@ -105,12 +106,42 @@ it("says that lines have no changes any more, also where no file has", () =>
     expect(place.textContent).toContain("No files are changed.");
   }).pipe(Effect.runPromise));
 
+it("folds what nobody has to read until the person opens it, alone or with all others", () => {
+  const files = [FILE, { ...FILE, path: "yarn.lock", folds: "generated" }] as const;
+  let names: ReadonlyArray<string> = [];
+  let toggle: (path: string) => void = nothing;
+  const Folding = () => {
+    const folding = useFolding(useViewSet("folded"), files);
+    names = [...folding.names];
+    ({ toggle } = folding);
+    return <ChangesLooks files={files} />;
+  };
+  const { place } = draw(
+    <ViewsContext value={{ place: views(), person: views(), tab: "one", path: [] }}>
+      <Folding />
+    </ViewsContext>,
+  );
+  const press = (label: string) => {
+    flushSync(() => {
+      place.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click();
+    });
+    return names;
+  };
+  expect(names).toEqual(["yarn.lock"]);
+  flushSync(() => {
+    toggle("yarn.lock");
+  });
+  expect(names).toEqual([]);
+  expect(press("Collapse all files")).toEqual([FILE.path, "yarn.lock"]);
+  expect(press("Expand all files")).toEqual([]);
+});
+
 it("folds a file that was seen until the person opens it, and shows one that has changed since", () => {
   const place = views();
   const folding = (seen: ReadonlyArray<string>) => {
     let now: ReturnType<typeof useFolding> | undefined;
     const Folding = () => {
-      now = useFolding(useViewSet("folded"), ["a.ts", "b.ts"], (path) => seen.includes(path));
+      now = useFolding(useViewSet("folded"), [{ path: "a.ts" }, { path: "b.ts" }], (path) => seen.includes(path));
       return null;
     };
     draw(
@@ -139,4 +170,36 @@ it("folds a file that was seen until the person opens it, and shows one that has
   expect(folding(["a.ts"]).names()).toEqual(["a.ts"]);
   seen.toggle("b.ts");
   expect(seen.names()).toEqual(["a.ts", "b.ts"]);
+});
+
+it("says above all files when most of the change is left out, and shows it with a press", () => {
+  const files = [
+    FILE,
+    { ...FILE, path: "src/tide.test.ts", added: 30, removed: 0 },
+    { ...FILE, path: "yarn.lock", added: 400, removed: 2, folds: "generated" as const },
+  ];
+  const { place, button } = drawn({ files });
+  expect(place.textContent).toContain("Only 32 of 434 changed lines are shown");
+  flushSync(() => {
+    button("Hide tests")?.click();
+  });
+  expect(place.textContent).toContain("Only 2 of 434 changed lines are shown");
+  flushSync(() => {
+    [...place.querySelectorAll("button")].find(({ textContent }) => textContent === "Show all")?.click();
+  });
+  expect(place.textContent).not.toContain("changed lines are shown");
+  expect(button("Hide tests")?.getAttribute("aria-pressed")).toBe("false");
+});
+
+it("opens folded files without a word on tests where none is hidden", () => {
+  const files = [FILE, { ...FILE, path: "yarn.lock", added: 400, folds: "generated" as const }];
+  const { place, button } = drawn({ files });
+  flushSync(() => {
+    button("Hide tests")?.click();
+  });
+  flushSync(() => {
+    [...place.querySelectorAll("button")].find(({ textContent }) => textContent === "Show all")?.click();
+  });
+  expect(place.textContent).not.toContain("changed lines are shown");
+  expect(button("Hide tests")?.getAttribute("aria-pressed")).toBe("true");
 });

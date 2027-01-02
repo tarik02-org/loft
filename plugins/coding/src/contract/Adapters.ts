@@ -1,5 +1,6 @@
 import { Opening } from "@loft/plugin/Opening";
 import type { ImageType } from "@loft/domain/Attachment";
+import type { LfsPointer } from "@loft/domain/LfsPointer";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -50,7 +51,7 @@ import type {
   WaitingRun,
   WholeFile,
 } from "./Forge.ts";
-import type { HostSearch, UnplacedFound } from "./finding.ts";
+import type { HostSearch, Numbered, UnplacedFound } from "./finding.ts";
 import type { LogRead, LogWanted } from "./jobLog.ts";
 
 /** Where an adapter asks, and as whom. */
@@ -243,6 +244,8 @@ export interface PullRequests {
   readonly updates?: (id: AccountId) => Effect.Effect<PullUpdates>;
   readonly retryEvents?: (id: AccountId) => Effect.Effect<void>;
   readonly pulls: (at: RepositoryAt, wanted: PullSearch) => Asked<ReadonlyArray<Unplaced<PullItem>>>;
+  /** What has a number there, in few requests: a pull request or an issue, or both on hosts that count them apart. */
+  readonly numbered: (at: ItemAt) => Asked<ReadonlyArray<Numbered>>;
   /**
    * With `isLook` nobody reads it, and it is only compared with what it was: whether discussions are resolved may then be
    * from before, and how it may be merged a guess, if that takes a request that could be saved.
@@ -504,6 +507,8 @@ export interface PictureWanted {
   readonly address: string;
   /** The piece of it that a browser asks for, as videos are read. */
   readonly range?: string | undefined;
+  /** Where the repository has only a pointer there, to what this is of. */
+  readonly stored?: LfsPointer | undefined;
 }
 
 export interface NewPicture {
@@ -538,7 +543,7 @@ export interface ForgeAdapter {
     at: ItemAt & { readonly kind: "pull" | "issue" },
     said: { readonly body: string; readonly discussion: string | undefined },
   ) => Asked<Comment>;
-  /** Gets a picture or a video that a text there has, by an address that `forge.pictures` knows. */
+  /** Gets a picture, or another file that a text or a change there has, by an address that `forge.pictures` knows. */
   readonly picture?: (at: RepositoryAt, wanted: PictureWanted) => Asked<HttpClientResponse.HttpClientResponse>;
   readonly uploads?: Uploads;
   /** The labels that can be given there. Without it any word is one, whether somebody has used it or not. */

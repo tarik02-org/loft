@@ -141,21 +141,24 @@ const shardingWith = (noting: Noting) =>
       const runners = noting(given);
       const attempts = new WeakMap<Envelope.Any, number>();
 
-      return Runners.Runners.of({
-        ...runners,
-        send(options) {
-          const { message } = options;
-          const attempt = (attempts.get(message.envelope) ?? 0) + 1;
-          attempts.set(message.envelope, attempt);
-          const request = message._tag === "OutgoingRequest";
-          const repeat = request && safeToRepeat(message.envelope.address.entityType, message.envelope.tag);
+      const send: Runners.Runners["Service"]["send"] = Effect.fnUntraced(function* (options) {
+        const { message } = options;
+        const attempt = (attempts.get(message.envelope) ?? 0) + 1;
+        attempts.set(message.envelope, attempt);
+        const request = message._tag === "OutgoingRequest";
+        const repeat = request && safeToRepeat(message.envelope.address.entityType, message.envelope.tag);
 
-          return Effect.catchTag(runners.send(options), ["RunnerUnavailable", "EntityNotAssignedToRunner"], (cause) => {
+        return yield* Effect.catchTag(
+          runners.send(options),
+          ["RunnerUnavailable", "EntityNotAssignedToRunner"],
+          (cause) => {
             const retry = attempt < 3 && request && (cause._tag === "EntityNotAssignedToRunner" || repeat);
             return Effect.fail(retry ? cause : new PersistenceError({ cause }));
-          });
-        },
+          },
+        );
       });
+
+      return Runners.Runners.of({ ...runners, send });
     }),
   );
 

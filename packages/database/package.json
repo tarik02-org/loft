@@ -8,6 +8,7 @@
     "./testing/DatabaseTest": "./src/testing/DatabaseTest.ts",
     "./testing/refused": "./src/testing/refused.ts",
     "./testing/WithoutDatabase": "./src/testing/WithoutDatabase.ts",
+    "./entryParts": "./src/entryParts.ts",
     "./migrating": "./src/migrating.ts",
     "./dueRows": "./src/dueRows.ts",
     "./holding": "./src/holding.ts",

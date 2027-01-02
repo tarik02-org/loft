@@ -7,6 +7,7 @@ import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { now } from "@loft/database/time";
 import type { EngineEvent } from "@loft/engine/Engine";
 import * as Thread from "@loft/domain/Thread";
+import * as JsonText from "@loft/utils/JsonText";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -430,6 +431,32 @@ it.live("cuts a turn that is longer than a page, where something was said if tha
     expect(sizes(pages)).toEqual(["2: 7", "2: 10", "1: 2, 2: 8"]);
     expect(pages.toReversed().flatMap(positionsOf)).toEqual(all);
     expect(new Set(pages.map(({ turns }) => turns.at(-1)?.first))).toEqual(new Set([all[2]]));
+  }),
+);
+
+it.live("counts what is said and what was changed in files to how large a page is", () =>
+  Effect.gen(function* () {
+    const seen = yield* run(
+      Effect.gen(function* () {
+        const history = yield* History;
+        const sql = yield* SqlClient.SqlClient;
+        const id = yield* begin;
+        yield* talk(id, "one");
+        yield* talk(id, "two");
+        yield* talk(id, "three");
+        const branch = yield* history.branch(id);
+        const size = { turns: 9, items: 99, size: 5000 };
+        const small = yield* history.isWithin(branch, 0, size);
+        yield* sql`UPDATE turns SET files = ${JsonText.of([{ text: "x".repeat(6000) }])}::jsonb
+          WHERE branch_id = ${branch}::uuid AND ordinal = 2`;
+        const changed = yield* history.isWithin(branch, 0, size);
+        yield* sql`UPDATE turns SET files = NULL WHERE branch_id = ${branch}::uuid`;
+        yield* talk(id, "y".repeat(3900));
+        const long = yield* history.isWithin(branch, 0, size);
+        return { small, changed, long };
+      }),
+    );
+    expect(seen).toEqual({ small: true, changed: false, long: false });
   }),
 );
 

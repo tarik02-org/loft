@@ -49,7 +49,7 @@ export const contactsWebPlugin = WebPlugin.drawn(contactsClient, {
       return Layer.mergeAll(
         TabKinds.add(person),
         mention,
-        Suggestions.add((props) => inContacts(<Suggest {...props} />)),
+        Suggestions.add({ sign: "@", Suggest: (props) => inContacts(<Suggest {...props} />) }),
         Looks.add({
           of: "writer",
           View: ({ writer, children }) =>

@@ -1,6 +1,6 @@
 import type { MostSize, ProviderId } from "@loft/domain/Template";
 import { EnvironmentId } from "@loft/domain/Environment";
-import { ProviderError, unavailableBy } from "@loft/plugin/server/EnvironmentProvider";
+import { ProviderError, runToEnd, unavailableBy } from "@loft/plugin/server/EnvironmentProvider";
 import type { EnvironmentProvider, OnPrinted, Program } from "@loft/plugin/server/EnvironmentProvider";
 import { HostClosed, PortClosed, PortLost } from "@loft/plugin/server/PortConnection";
 import type { HostPort, PortConnection } from "@loft/plugin/server/PortConnection";
@@ -32,6 +32,8 @@ const notGiven = (image: string, hasLogin: boolean) =>
       : `The registry does not give ${image} to everybody. If it is private, choose a login for it in the template`,
   });
 const lost = (cause: unknown) => new PortLost({ cause });
+/** Of all but this shell and the program that microsandbox has there itself. */
+const END_PROGRAMS = "kill -TERM -1; sleep 2; kill -KILL -1";
 /** The connection ended before the program said how it did. */
 const CUT_OFF = new ProviderError({ reason: "Unavailable", detail: "The server isn't responding" });
 
@@ -197,6 +199,14 @@ export const providerBy = (
       : {}),
     start: by(client.wake),
     cool: by(client.sleep),
+    endPrograms: (ref) =>
+      Effect.asVoid(
+        runToEnd(run(MachineId.make(ref), ["bash", "-c", END_PROGRAMS], { stdout: () => {}, stderr: () => {} }), {
+          timeout: Duration.minutes(1),
+          late: (time) =>
+            new ProviderError({ reason: "Unavailable", detail: `Its programs didn't end within ${time}` }),
+        }),
+      ),
     destroy: by(client.destroy),
     list: client.list().pipe(
       Effect.catchTag(["MachineProblem", "RpcClientError"], failed),

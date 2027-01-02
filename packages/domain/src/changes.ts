@@ -2,11 +2,17 @@ import type { ChangedFile, Patch } from "./Repository.ts";
 import type { FileDiffMetadata } from "@pierre/diffs";
 import type { GitStatus } from "@pierre/trees";
 
+import type { LfsPointers } from "./LfsPointer.ts";
+
 /** A file's changes as they are drawn. */
 export interface Loaded {
   readonly diff: FileDiffMetadata;
   /** Why there is nothing to see. */
   readonly remark: string | undefined;
+  /** What is in it is no text, so that only its bytes say what has changed. */
+  readonly isBinary?: boolean;
+  /** Where Git LFS has those. */
+  readonly stored?: LfsPointers;
   /** By which it is known whether anything in the file is new. */
   readonly source: string;
   /** Whether the lines that the changes leave out can be read. Nobody knows what stands there before that. */

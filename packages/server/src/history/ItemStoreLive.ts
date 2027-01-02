@@ -30,7 +30,12 @@ const asItems = rows(Schema.Struct({ ...place, createdAt: Schema.Finite, head: S
 const asParts = rows(Schema.Struct({ ...place, path: Schema.String, mediaType: MediaType, bytes: Schema.Uint8Array }));
 const asPart = rows(Schema.Struct({ mediaType: MediaType, bytes: Schema.Uint8Array }));
 const asHeads = rows(ItemHead);
-const asBehind = rows(Schema.Struct({ position: Schema.Int, isBreak: Schema.Boolean }));
+const asBehind = rows(Schema.Struct({ position: Schema.Int, isBreak: Schema.Boolean, size: Schema.Int }));
+/**
+ * So many characters go along with each item: where it stands, and what its call was given. What that answered is not
+ * sent at first: `brief.ts`.
+ */
+const AROUND_TEXT = 300;
 const asPositions = rows(Schema.Struct({ position: Schema.Int }));
 const asSpoken = rows(Spoken);
 const asOutline = rows(Outlined);
@@ -123,7 +128,9 @@ export const makeItemStore = Effect.fn("makeItemStore")(function* () {
     sql`
       WITH RECURSIVE ${lineOf({ branchId })}
       SELECT o.position::float8 AS position,
-        o.kind = 'User' OR (o.kind = 'Assistant' AND o.head->>'text' <> '') AS "isBreak"
+        o.kind = 'User' OR (o.kind = 'Assistant' AND o.head->>'text' <> '') AS "isBreak",
+        ${AROUND_TEXT}::int + CASE o.kind WHEN 'ToolResult' THEN 0
+          WHEN 'Assistant' THEN coalesce(length(o.head->>'text'), 0) ELSE length(o.head::text) END AS size
       FROM ${shownItems} WHERE ${which}
     `.pipe(asBehind);
 

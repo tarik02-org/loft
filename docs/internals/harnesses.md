@@ -89,19 +89,29 @@ A server that is _told_ to stop does better: it asks each session to `pause`, wa
 
 `plugins/pi` runs in the server's process. Its store is Loft's database, so its record and Loft's items are written in one transaction. It can do everything in the contract.
 
+An answer that ended with an error or was stopped goes to no model again, so its record leaves out the signatures of its thoughts.
+
 ## Claude Agent
 
 `plugins/claude` uses the Claude Agent SDK, which starts a program for each agent: about 130 MB each, 24 at most. It comes as a [separate file](../plugins/publishing.md#come-along-with-loft), and Loft downloads the program when it's needed, with a fixed checksum.
 
 - **Loft only wants its loop.** All of the program's own tools, settings, memory and telemetry are off. `isolation.ts` and `onServer.ts` build its environment from nothing, and `isolation.test.ts` compares the whole request, so a new version that adds something fails there.
 - **It says who it is.** The SDK names itself in every request, and Loft adds its own name. Nothing pretends to be another program.
-- **Its record** is stored line by line in `plugin_claude.entries`. A program can end at any time while it rests, and the next one gets the lines back.
+- **Its record** is stored line by line in `plugin_claude.entries`. A program can end at any time while it rests, and the next one gets the lines back, exactly as it wrote them.
 - **Loft writes some lines itself**, for results that came late. That form isn't public, so the SDK's version is pinned. To take another one, change it in `pnpm-workspace.yaml`, `plugins/claude/program` and `builds.ts`, and run the plugin's tests with the real program.
 - **Tools keep a prefix**, `mcp__loft__bash`. Without it, Anthropic takes the requests for those of another app.
 
 A person can also run it as a Claude Code they've signed in to, on a server of theirs. Then the record stays in its folder there, and Loft keeps only the names of the lines. The program tells the model a few facts about its own machine, which can't be turned off. So Loft adds that its tools work elsewhere.
 
 **How much of the plan is left** comes from the program, in two ways. An event with an answer has all windows, as parts of one. `limitsSaid.ts` reads it, and a request that the SDK marks as experimental, which answers in percent. What neither says stays unknown. If no program runs for the sign-in, one is started for that request, and only when a person opens **Usage** or presses **Check**. Antigravity's program is always started for it, as `antigravity usage --json`: over ACP it says nothing of its limits. Google doesn't describe that answer, so `limitsSaid.ts` leaves out what it doesn't know.
+
+## Pictures in a record
+
+Pi and the Claude Agent SDK write pictures as base64 into their records, and the SDK writes each twice. A fork copies them all. So `entryParts.ts` in `packages/database` keeps long base64 apart from the lines, for both:
+
+- `contents` has the bytes of each picture once, and `entry_parts` says where in a line it belongs. Reading puts it back.
+- Both are written in the transaction that writes the line. So no picture is ever missing.
+- Whoever forgets a session goes through `forget`, which also deletes the bytes that no other session has.
 
 ## OpenCode and Antigravity
 

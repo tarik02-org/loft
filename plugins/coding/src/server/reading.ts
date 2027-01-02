@@ -6,7 +6,9 @@ import { commentsOf } from "../contract/Forge.ts";
 import type {
   AccountId,
   Commit,
+  CommitRange,
   CommitRef,
+  Comparison,
   Issue,
   IssueItem,
   IssueSearch,
@@ -17,9 +19,10 @@ import type {
   PullItem,
   RepositoryRef,
 } from "../contract/Forge.ts";
-import type { HostFound, HostSearch } from "../contract/finding.ts";
+import type { FoundItem, HostFound, HostSearch } from "../contract/finding.ts";
 import type { LogWanted } from "../contract/jobLog.ts";
 import { Accounts } from "../contract/Accounts.ts";
+import { makeMarking } from "./marking.ts";
 import { makeMeet } from "./people.ts";
 
 /** Without the branch that a checkout has besides. */
@@ -52,6 +55,7 @@ const inLists = (issues: ReadonlyArray<IssueItem>) =>
 export const makeReading = Effect.fn("makeReading")(function* () {
   const accounts = yield* Accounts;
   const meet = yield* makeMeet();
+  const marked = yield* makeMarking();
 
   return {
     pulls: (of: RepositoryRef, wanted: PullSearch, threadId?: ThreadId) =>
@@ -114,7 +118,17 @@ export const makeReading = Effect.fn("makeReading")(function* () {
         )
         .pipe(Effect.tap((read) => meet(ref.accountId, [...talking(read), ...read.reviewers, ...read.assignees]))),
     files: (ref: ItemRef, threadId?: ThreadId) =>
-      accounts.askCode(ref.accountId, (code, host) => code.files({ ...host, ...ref }), threadId),
+      accounts
+        .askCode(ref.accountId, (code, host) => code.files({ ...host, ...ref }), threadId)
+        .pipe(Effect.flatMap((files) => marked(ref, files))),
+    compare: (ref: ItemRef, range: CommitRange) =>
+      accounts
+        .askCode(ref.accountId, (code, host) => code.compare({ ...host, ...ref }, range))
+        .pipe(
+          Effect.flatMap((compared) =>
+            Effect.map(marked(ref, compared.files, range.before), (files): Comparison => ({ ...compared, files })),
+          ),
+        ),
     checkLog: ({ accountId, repository }: RepositoryRef, check: string, wanted: LogWanted, threadId?: ThreadId) =>
       accounts.askCode(accountId, (code, host) => code.checkLog({ ...host, repository }, check, wanted), threadId),
     commit: (ref: CommitRef, threadId?: ThreadId) =>
@@ -128,7 +142,10 @@ export const makeReading = Effect.fn("makeReading")(function* () {
             })),
           threadId,
         )
-        .pipe(Effect.tap(({ author }) => meet(ref.accountId, [author]))),
+        .pipe(
+          Effect.tap(({ author }) => meet(ref.accountId, [author])),
+          Effect.flatMap((commit) => Effect.map(marked(ref, commit.files), (files): Commit => ({ ...commit, files }))),
+        ),
     issues: (of: RepositoryRef, wanted: Parameters<Issues["list"]>[1], threadId?: ThreadId) =>
       accounts
         .askIssues(
@@ -151,6 +168,21 @@ export const makeReading = Effect.fn("makeReading")(function* () {
           threadId,
         )
         .pipe(Effect.tap((read) => meet(ref.accountId, [...talking(read), ...read.assignees]))),
+    numbered: (of: RepositoryRef, number: number) =>
+      accounts
+        .askCode(of.accountId, (code, host) =>
+          Effect.map(code.numbered({ ...host, repository: of.repository, number }), (all) =>
+            all.map(({ kind, ...item }): FoundItem => ({ ...item, ref: { ...placeOf(of), kind, number } })),
+          ),
+        )
+        .pipe(
+          Effect.tap((all) =>
+            meet(
+              of.accountId,
+              all.map(({ author }) => author),
+            ),
+          ),
+        ),
     /** What a person finds on a whole host, also what is over or concerns others. */
     find: (accountId: AccountId, wanted: HostSearch) =>
       accounts

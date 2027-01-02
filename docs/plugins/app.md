@@ -10,7 +10,7 @@ What the web half can add: pages, tabs, menus, commands, and the looks of its th
 | `Commands`                                                          | a command with keys, and a `/word`                                       |
 | `Blocks`                                                            | something drawn beside a thread, in Project settings or over the app     |
 | `Items`, `Calls`                                                    | how the plugin's items and tool calls look                               |
-| `Mentions`, `Suggestions`                                           | things people can mention with `@`                                       |
+| `Mentions`, `Suggestions`                                           | things people can mention with `@` or `#`                                |
 | `Connections`                                                       | an account or server on the **Connections** page                         |
 | `Listed`, `Abouts`, `Hints`, `Looks`, `FolderChanges`, `FolderWays` | smaller places, explained in their files                                 |
 | `CardFacts`, `ModelLimits`, `ModelTasks`, `PlaceOptions`            | words and settings, from `client/`                                       |
@@ -194,9 +194,11 @@ If plugins add several `Calls`, each has its own icon and its own words for seve
 
 A tool can link its row to a mention with `call.linkTo?.({ plugin, kind, id })` in `run`. Call it again as the target becomes more precise. The last link stays with the answer, outside the text the agent reads. The mention’s `CallAction` draws a button at the end of the row. Stop the click from bubbling and call `open()` to show the tab. `CallPreview` is drawn on demand when the pointer rests anywhere on the row.
 
+What a person should see without opening anything can stand by itself, whatever is folded around it: say which calls in `byItself` of `Calls`, by the name of the tool. That counts once a call is done. `rows` of `Looks.add({ of: "call", … })` draws such a row, with a title, a summary, how it stands now and small buttons. Keep it rare.
+
 ## Mentions
 
-A mention is a link `loft:launches/pad/<id>`. The server half says what agents read of it, with `Mentions` there. The web half says how it looks and which tab it opens. `Suggestions` offers things behind `@`.
+A mention is a link `loft:launches/pad/<id>`. The server half says what agents read of it, with `Mentions` there. The web half says how it looks and which tab it opens. A thing without a tab can be a row on the plugin's page of the app, by its ID: with `row`, a mention opens it there. `rowAddress({ plugin, id })` from `@loft/plugin/kit/rowAddress` is its address, which becomes the mention again when it is pasted into a message. `Suggestions` offers things behind the `sign` that it names, `@` or `#`. `#` is a sign only while a plugin offers for it.
 
 Anybody can write a link. So check in the server whether the thread may read what it points to.
 

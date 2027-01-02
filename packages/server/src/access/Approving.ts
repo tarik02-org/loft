@@ -36,7 +36,12 @@ export class Approving extends Context.Service<
     /** What a plugin is called that has one. */
     readonly titleOf: (plugin: PluginId) => string | undefined;
     /** Nothing without an approver. One that is slow, broken or not sure leaves it to the person. */
-    readonly decide: (one: Omit<ToApprove, "steps" | "unanswered">) => Effect.Effect<
+    readonly decide: (
+      one: Omit<ToApprove, "steps" | "unanswered"> & {
+        /** What goes along with it. The words of the person among that count as with `goBy`, if an approver can have them. */
+        readonly forwards?: ReadonlyArray<Citation>;
+      },
+    ) => Effect.Effect<
       | {
           readonly name: string;
           readonly approval: Approval;

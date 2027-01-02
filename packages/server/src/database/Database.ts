@@ -22,7 +22,7 @@ import { COPIES, copyBefore } from "./copyBefore.ts";
 import { dropOldCopies } from "./oldCopies.ts";
 import { clearLog, keepLogSmall, START_PARAMS } from "./pgliteLog.ts";
 import { keepRoom } from "./pgliteRoom.ts";
-import { resealLegacyUpgrades } from "./resealLegacy.ts";
+import { resealLegacyUpgrade } from "./resealLegacy.ts";
 import { sealCallsUpgrade } from "./sealCalls.ts";
 import { sameKey } from "./sameKey.ts";
 import { sameTables } from "./sameTables.ts";
@@ -73,6 +73,9 @@ import WaitForLimits from "./migrations/0044_WaitForLimits.ts";
 import TurnSlots from "./migrations/0045_TurnSlots.ts";
 import SharedByServers from "./migrations/0046_SharedByServers.ts";
 import BalanceByLimits from "./migrations/0047_BalanceByLimits.ts";
+import CaptureIds from "./migrations/0048_CaptureIds.ts";
+import ChainsToTargets from "./migrations/0049_ChainsToTargets.ts";
+import RoomTaken from "./migrations/0050_RoomTaken.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -122,6 +125,9 @@ export const migrations = {
   "0045_TurnSlots": TurnSlots,
   "0046_SharedByServers": SharedByServers,
   "0047_BalanceByLimits": BalanceByLimits,
+  "0048_CaptureIds": CaptureIds,
+  "0049_ChainsToTargets": ChainsToTargets,
+  "0050_RoomTaken": RoomTaken,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */
@@ -179,7 +185,7 @@ const fits = Effect.flatMap(loftVersion, (version) =>
 const asSetting = rows(Schema.Struct({ value: Schema.String }));
 
 /** One-shot upgrade and cleanup tasks owned by Loft core, tracked in `applied_upgrades`. */
-export const coreUpgrades = [...resealLegacyUpgrades, sealCallsUpgrade] as const;
+export const coreUpgrades = [resealLegacyUpgrade, sealCallsUpgrade] as const;
 
 /** With all tables, and sealed with this server's key. */
 const migrated = <E, R>(client: Layer.Layer<SqlClient.SqlClient, E, R>) =>

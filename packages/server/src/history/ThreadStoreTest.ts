@@ -298,10 +298,10 @@ export const ThreadStoreTest = Layer.unwrap(
           unread: parent === null && (unread || (before === "running" && state !== "running")),
         })),
       endQuietly: (id) => set(id, () => ({ state: "idle", isWoken: false })),
-      holdWoken: (id) =>
+      hold: (id) =>
         Effect.sync(() => {
           const row = threads.get(id);
-          return row?.isWoken === true ? row.projectId : undefined;
+          return { isAtRest: row?.state === "idle", woken: row?.isWoken === true ? row.projectId : undefined };
         }),
       stir: (id, by) =>
         set(id, ({ state, isWoken: before, updatedAt, closedAt, queuedAt, queuedFor }, now) => {

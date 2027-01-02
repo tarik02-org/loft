@@ -16,7 +16,13 @@ const progress = {
   going: Schema.NullOr(Schema.Struct({ id: EnvironmentId, bytes: Schema.Finite })),
   endedAt: Schema.Finite,
   /** Only the last batch counts towards deciding if archiving helps. */
-  tried: Schema.Struct({ free: Schema.Finite, archived: Schema.Int, bytes: Schema.Finite }),
+  tried: Schema.Struct({
+    free: Schema.Finite,
+    /** What all machines there took then. */
+    taken: Schema.Finite,
+    archived: Schema.Int,
+    bytes: Schema.Finite,
+  }),
   /** A success resets consecutive failures, but does not make failed machines eligible again. */
   failed: Schema.Array(EnvironmentId),
   failures: Schema.Int,
@@ -33,8 +39,8 @@ export const MakingRoom = Schema.Union([
     ...progress,
     _tag: Schema.tagDefaultOmit("Stuck"),
     until: Schema.Null,
+    /** While archiving for the room is in vain, those go on whose time is over. */
     stuck: Blocked,
-    going: Schema.Null,
   }),
 ]);
 export type MakingRoom = typeof MakingRoom.Type;

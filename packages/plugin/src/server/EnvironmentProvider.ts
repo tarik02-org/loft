@@ -182,6 +182,11 @@ export interface EnvironmentProvider {
   /** Puts it to sleep, and answers what it could keep this time. Never asked of one that can keep nothing. */
   readonly cool: (ref: MachineRef) => Effect.Effect<"programs" | "disk", ProviderError>;
   /**
+   * Ends all programs in one that is awake and is to go into the archive, which would take its memory and its disk from
+   * that. Without it, only Loft's own terminals there are ended.
+   */
+  readonly endPrograms?: (ref: MachineRef) => Effect.Effect<void, ProviderError>;
+  /**
    * Makes one larger or smaller, also while it sleeps, and answers what that has cost: `restart` if all that runs in it has
    * ended, or will as it wakes. With `ask`, or where it costs more than it `may`, it changes nothing and only answers.
    * Asked of a provider that `can` do that, and for these parts alone. What it cannot do is `Refused`.

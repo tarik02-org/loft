@@ -1,18 +1,27 @@
+import * as LfsPointer from "@loft/domain/LfsPointer";
 import type { ProjectId } from "@loft/domain/Project";
 import { RepositoryProblem } from "@loft/domain/Repository";
-import type { RepositoryId, Since } from "@loft/domain/Repository";
+import type { ChangedFile, RepositoryId, Since } from "@loft/domain/Repository";
 import { Checkouts, SAFE_GIT } from "@loft/plugin/server/Checkouts";
 import { Environments } from "@loft/plugin/server/Environments";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
+import * as Stream from "effect/Stream";
+import * as Base64 from "effect/encoding/Base64";
 
 import { CheckoutChanges } from "./CheckoutChanges.ts";
+import { ASKED, foldsOf } from "./folds.ts";
+import type { Attributes } from "./folds.ts";
 import * as Git from "./git.ts";
 
 /** In characters. */
 const LONGEST_PATCH = 512 * 1024;
 /** Of one with all lines of the file, which has those that are gone as well. */
 const LONGEST_WHOLE = 2 * LONGEST_PATCH;
+
+/** As many bytes of a file are printed at once. */
+const PART = 1024 * 1024;
 
 const makeCheckoutChanges = Effect.fn("makeCheckoutChanges")(function* () {
   const { ofProject, run } = yield* Checkouts;
@@ -80,6 +89,24 @@ const makeCheckoutChanges = Effect.fn("makeCheckoutChanges")(function* () {
     Effect.orElseSucceed(() => new Map<string, number>()),
   );
 
+  /** Says of files whether they are folded. Changes are shown also where nobody can tell. */
+  const folding = Effect.fnUntraced(function* (id: RepositoryId, files: ReadonlyArray<ChangedFile>) {
+    if (files.length === 0) {
+      return files;
+    }
+
+    const input = files.map(({ path }) => `${path}\0`).join("");
+    const said = yield* git(id, ["check-attr", "-z", "--stdin", ...ASKED], [0], { input }).pipe(
+      Effect.map(({ text }) => Git.parseAttributes(text)),
+      Effect.orElseSucceed(() => new Map<string, Attributes>()),
+    );
+
+    return files.map((file) => {
+      const folds = file.kind === "Conflicted" ? undefined : foldsOf(file.path, said.get(file.path) ?? new Map());
+      return folds === undefined ? file : { ...file, folds };
+    });
+  });
+
   const checkouts = Effect.fn("CheckoutChanges.checkouts")(function* (projectId: ProjectId) {
     const all = yield* ofProject(projectId);
     return yield* Effect.forEach(all, ({ id, path, environmentId }) =>
@@ -122,7 +149,7 @@ const makeCheckoutChanges = Effect.fn("makeCheckoutChanges")(function* () {
       base: name,
       ahead,
       behind,
-      files: files.slice(0, Git.MOST_FILES),
+      files: yield* folding(id, files.slice(0, Git.MOST_FILES)),
       isCut: status.isCut || diff.isCut || files.length > Git.MOST_FILES,
     };
   });
@@ -155,7 +182,37 @@ const makeCheckoutChanges = Effect.fn("makeCheckoutChanges")(function* () {
     return isCut ? { text: "", isTooLong: true } : { text, isTooLong: false };
   });
 
-  return CheckoutChanges.of({ checkouts, changes, patch });
+  /** Nothing is fetched for somebody who only looks. */
+  const storedSize = Effect.fnUntraced(function* (id: RepositoryId, { oid, size }: LfsPointer.LfsPointer) {
+    const { text } = yield* git(id, Git.countStored(oid), [0, 1, 2]);
+    return Number(text) === size
+      ? size
+      : yield* new RepositoryProblem({ detail: "Git LFS has not fetched it to this folder" });
+  });
+
+  const blob: CheckoutChanges["Service"]["blob"] = Effect.fn("CheckoutChanges.blob")(function* (id, oid) {
+    const kept = Number((yield* git(id, ["cat-file", "-s", oid])).text);
+    const pointer =
+      kept > LfsPointer.LONGEST ? undefined : LfsPointer.read((yield* git(id, ["cat-file", "blob", oid])).text);
+    const size = pointer === undefined ? kept : yield* storedSize(id, pointer);
+    const part = Effect.fnUntraced(function* (from: number, length: number) {
+      const piece = { from, size: length };
+      const print = pointer === undefined ? Git.printPart(oid, piece) : Git.printStoredPart(pointer.oid, piece);
+      const { text } = yield* git(id, print, [0], { maxSize: 2 * PART });
+      const bytes = Result.getOrUndefined(Base64.decode(text.replaceAll(/\s/g, "")));
+      return bytes?.length === length ? bytes : yield* new RepositoryProblem({ detail: "Git did not say all of it" });
+    });
+
+    return {
+      size,
+      read: (offset, length) =>
+        Stream.fromIterable(Array.from({ length: Math.ceil(length / PART) }, (_, index) => index * PART)).pipe(
+          Stream.mapEffect((from) => part(offset + from, Math.min(PART, length - from))),
+        ),
+    };
+  });
+
+  return CheckoutChanges.of({ checkouts, changes, patch, blob });
 });
 
 export const CheckoutChangesLive = Layer.effect(CheckoutChanges, makeCheckoutChanges());

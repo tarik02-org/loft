@@ -10,6 +10,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
+import { renderRestart } from "../src/history/render/restart.ts";
 import { profileOf } from "./support/contracts/profileStore.ts";
 import { engineNamed, makeModelsHere, providing, THREAD } from "./support/kits/modelsHere.ts";
 
@@ -54,7 +55,7 @@ const begun = Effect.gen(function* () {
     ...here,
     give,
     /** Its last run failed so, and whether something else goes on. */
-    failed: (last: Thread.ItemContent, isAtWork = false) => {
+    failed: (last: Thread.ItemContent, isAtWork = false, retried = false, trace: ReadonlyArray<string> = []) => {
       here.thread.last = last;
       here.thread.pending = null;
       return Effect.gen(function* () {
@@ -63,9 +64,9 @@ const begun = Effect.gen(function* () {
         const result = yield* fallBack(THREAD, () => (isAtWork ? "working" : "ready"), {
           model,
           reservation,
-          trace: [],
+          trace,
           waits: 0,
-          retried: false,
+          retried,
         });
         return result === "gone" ? result : typeof result !== "string" && result._tag === "Next";
       });
@@ -150,54 +151,14 @@ it.effect("stays where it is if the request was wrong, if it works again, or if 
   }),
 );
 
-it.effect("takes what a profile names, one after the other, and leaves out what may not be used there", () =>
-  Effect.gen(function* () {
-    const { failed, give, goBack, profiles, says, threadNow } = yield* begun;
-    says.settings = { providers: { two: false } };
-    const last = yield* profiles.create(profileOf({ name: "Last", model: OTHER }));
-    const forbidden = yield* profiles.create(
-      profileOf({ name: "Forbidden", model: SECOND, next: { profile: last.id } }),
-    );
-    const { id, ...first } = yield* profiles.create(
-      profileOf({ name: "First", model: FIRST, next: { profile: forbidden.id } }),
-    );
-    // In a circle, which ends where it began.
-    const { id: _, ...said } = last;
-    yield* profiles.update(last.id, { ...said, next: { profile: id } });
-    yield* give({ profile: id });
-    expect(yield* failed(unable())).toBe(true);
-    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { name: "Last" } });
-    expect(yield* failed(unable())).toBe(false);
-
-    yield* profiles.update(id, { ...first, model: THIRD });
-    yield* TestClock.adjust("15 minutes");
-    yield* goBack;
-    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { id: last.id, name: "Last" } });
-  }),
-);
-
-it.effect("ends a chain at an ordered pool even when an older writer left a next model there", () =>
-  Effect.gen(function* () {
-    const { failed, give, profiles, says, threadNow } = yield* begun;
-    const pool = yield* profiles.create(profileOf({ model: SECOND, targets: [THIRD], next: OTHER }));
-    const first = yield* profiles.create(profileOf({ model: FIRST, next: { profile: pool.id } }));
-    says.settings = { providers: { two: false, three: false } };
-    yield* give({ profile: first.id });
-    expect(yield* failed(unable())).toBe(false);
-    expect(yield* threadNow).toMatchObject({ model: FIRST, profile: { id: first.id } });
-
-    says.settings = { providers: { two: false } };
-    expect(yield* failed(unable())).toBe(true);
-    expect(yield* threadNow).toMatchObject({ model: THIRD, profile: { id: pool.id } });
-  }),
-);
-
 it.effect("goes back to what it had of a profile that was deleted meanwhile, and not to what may not be used", () =>
   Effect.gen(function* () {
-    const { failed, give, goBack, profiles, says, threadNow } = yield* begun;
-    const { id } = yield* profiles.create(profileOf({ name: "Mine", model: FIRST, next: OTHER }));
+    const { give, goBack, profiles, says, thread, threadNow } = yield* begun;
+    const { id } = yield* profiles.create(profileOf({ name: "Mine", model: FIRST }));
     yield* give({ profile: id });
-    yield* failed(unable());
+    const insteadOf = { choice: thread.choice, why: "No more for now", until: 15 * MINUTE };
+    yield* give(OTHER);
+    thread.insteadOf = insteadOf;
     yield* profiles.remove(id);
     yield* TestClock.adjust("15 minutes");
     says.settings = { providers: { one: false } };
@@ -235,6 +196,30 @@ it.effect("has the agent go on where its server ended, unless a person has stopp
     expect(yield* failed(ended)).toBe(false);
     expect(yield* failed({ ...ended, goesOn: true })).toBe(true);
     expect(thread.sent).toEqual([{ _tag: "Restart", calls: [], said: [] }]);
+    expect(thread.notes).toEqual([]);
+  }),
+);
+
+it.effect("asks once more where the model went round in its thoughts, and blames no provider for it", () =>
+  Effect.gen(function* () {
+    const { failed, health, thread, threadNow } = yield* begun;
+    const { isUnable: _, ...item } = unable();
+    const wentRound = { ...item, thinking: "Wait.", wentRound: true, retriesHandled: true } as const;
+    yield* failed(wentRound);
+    const asked = { _tag: "Restart", calls: [], said: [], after: "transient", wentRound: true } as const;
+    expect(thread.sent).toEqual([asked]);
+    expect(renderRestart(asked)).toContain("end your turn with a short sentence");
+
+    expect(yield* failed(wentRound, false, true)).toBe(false);
+    // A server that has taken over from the one that asked knows it from the thread alone.
+    thread.before = asked;
+    expect(yield* failed(wentRound)).toBe(false);
+    expect(thread.sent).toHaveLength(1);
+    expect(yield* health.blocked(FIRST)).toBeUndefined();
+    expect((yield* threadNow).model).toBe(FIRST);
+
+    // Its own error says more than that all were tried.
+    expect(yield* failed(wentRound, false, true, ["another: quota"])).toBe(false);
     expect(thread.notes).toEqual([]);
   }),
 );
