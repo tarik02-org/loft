@@ -62,9 +62,9 @@ pnpm stand "kill a" "pause b"       # only these
 
 It needs Linux, `sshd`, `ssh` and 2 GB of free memory. Everything else is its own and goes with it: a database, a bucket, certificates, a machine behind SSH and a balancer that sends each connection to the next server. `LOFT_DEMO` plays the model.
 
-In each round there are chats, commands, subagents, questions, an automation, terminals, uploads and a sign-in, some of them begun before the fault. Then one line for each job says how many seconds after the fault it was done. A line with `!!` is a finding: a message that is lost or answered twice, a command that ran twice, or something that did not end.
+In each round there are chats, commands, subagents, questions, automations, terminals, uploads and a sign-in, and both servers are at work before the fault. Then one line for each job says how many seconds after the fault it was done. Ten seconds after the servers are back, all is looked at. A line with `!!` is a finding: a message that is lost or answered twice, a command that ran twice, what did not end, or a fault that nobody felt.
 
-- `at another server`: the thread has moved. `Continue` was pressed where a model's answer was broken off, and `refused` counts the messages that a person had to send again.
+- `at another server`: the thread has moved. `Continue` was pressed where a model's answer was broken off: only there may an answer be missing, as the stand-in does not write it again. `refused` counts the messages that a person had to send again.
 - If others take much of the processor, the times say little. Each round begins with how much that was.
 - The logs of both servers are in `/tmp/loft-stand-last`, or where `LOFT_STAND_DIR` says.
 

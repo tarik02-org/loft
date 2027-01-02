@@ -293,7 +293,8 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
 
   /** An answer that is being written while it happens. */
   const answer = Effect.gen(function* () {
-    const text = `${word("long")} ${"pears and quinces ".repeat(300)}end`;
+    // Longer ones are not in the row that `answersIn` reads.
+    const text = `${word("long")} ${"pears and quinces ".repeat(200)}end`;
     const { id } = yield* newThread(`= ${text}`);
     yield* Effect.sleep("1 second");
     const holder = yield* holderOf(id);
@@ -329,9 +330,11 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
       yield* answers.some(({ _tag }) => _tag === "Success") ? Effect.void : find(`No tab could answer in ${id}`);
       const pressed = yield* rest(id);
       const check = Effect.gen(function* () {
-        const results = (yield* patiently(items(id))).flatMap(({ content }) =>
-          content._tag === "ToolResult" && content.name === "ask_person" ? [content] : [],
-        );
+        const results = yield* sql<{ text: string; isError: boolean }>`
+          SELECT i.head->>'text' AS text, (i.head->>'isError')::boolean AS "isError"
+          FROM items i JOIN branches b ON b.id = i.branch_id
+          WHERE b.thread_id = ${id} AND i.kind = 'ToolResult' AND i.head->>'name' = 'ask_person'
+        `;
         const isRight = results.length === 1 && results.every(({ isError, text }) => !isError && text.includes("Blue"));
         yield* isRight
           ? Effect.void
