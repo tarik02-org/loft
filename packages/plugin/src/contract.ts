@@ -5,7 +5,7 @@
  */
 export const CONTRACT = {
   /** Statements, and rows read by a schema. How a plugin's tables are made is said by `Tables`. */
-  database: ["dueRows", "holding", "Moment", "once", "statements", "Store", "time", "together", "zones"],
+  database: ["dueRows", "entryParts", "holding", "Moment", "once", "statements", "Store", "time", "together", "zones"],
   /** What Loft is made of, as both halves and all plugins speak of it. */
   domain: [
     "Access",
@@ -33,6 +33,7 @@ export const CONTRACT = {
     "KeyUse",
     "Level",
     "LevelId",
+    "LfsPointer",
     "limits",
     "LineComment",
     "Machine",
@@ -181,6 +182,7 @@ export const CONTRACT = {
   utils: [
     "adapters/NodePortSocket",
     "adapters/NodeTlsOver",
+    "BinaryParts",
     "ByteSource",
     "ChildProcessUtils",
     "Elapsed",

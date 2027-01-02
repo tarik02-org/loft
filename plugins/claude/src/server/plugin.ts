@@ -25,7 +25,7 @@ import { openSession } from "./ClaudeSession.ts";
 import { Unreached } from "./Place.ts";
 import type { Place } from "./Place.ts";
 import { makePrograms } from "./Programs.ts";
-import { makeSessionRows } from "./SessionRows.ts";
+import { entryPartsOf, makeSessionRows } from "./SessionRows.ts";
 import { makePlans } from "./askingPlans.ts";
 import type { Plans } from "./askingPlans.ts";
 import { alwaysThinks } from "./alwaysThinks.ts";
@@ -119,6 +119,7 @@ export const claudePlugin = ServerPlugin.make({
   tables: { migrations },
   layer: Layer.effectDiscard(
     Effect.gen(function* () {
+      yield* Effect.forkScoped(entryPartsOf(yield* SqlClient.SqlClient).shortenOld);
       const mostPrograms = yield* Config.Int("LOFT_CLAUDE_PROCESSES").pipe(
         Config.withDefault(MOST_PROGRAMS),
         Effect.orDie,

@@ -123,6 +123,24 @@ it.effect("gives a page a picture of the host, which only its account sees, and 
   }).pipe(Effect.scoped),
 );
 
+it.effect("gives any file of a change to save, as a download that no browser opens", () =>
+  Effect.gen(function* () {
+    const { account, ask } = yield* makeAnswering();
+    const page = `${FORGE_ADDRESS}/pictures/tides.html`;
+    answers(page, "<script>", { "content-type": "text/html" });
+    const wanted = { account: account.id, repository: "acme/app", address: page };
+    expect((yield* ask("picture", wanted)).status).toBe(404);
+
+    const answer = yield* ask("picture", { ...wanted, saved: "true" });
+    expect(Object.fromEntries(answer.headers)).toMatchObject({
+      "content-type": "application/octet-stream",
+      "content-disposition": "attachment; filename*=UTF-8''tides.html",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "x-content-type-options": "nosniff",
+    });
+  }).pipe(Effect.scoped),
+);
+
 it.effect("gives pieces of a video, as browsers ask for them", () =>
   Effect.gen(function* () {
     const shown = yield* makeShown;

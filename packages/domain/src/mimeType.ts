@@ -5,12 +5,21 @@ const VIDEOS = new Map([
   ["webm", "video/webm"],
   ["mov", "video/quicktime"],
 ]);
+const SOUNDS = new Map([
+  ["mp3", "audio/mpeg"],
+  ["wav", "audio/wav"],
+  ["ogg", "audio/ogg"],
+  ["m4a", "audio/mp4"],
+  ["flac", "audio/flac"],
+]);
+const SOUND_TYPES = new Set(SOUNDS.values());
 const VIDEO_TYPES = new Set(VIDEOS.values());
 
 /** The types a browser or the app itself shows; anything else is only downloaded. */
 const TYPES: ReadonlyMap<string, string> = new Map([
   ...IMAGE_TYPES,
   ...VIDEOS,
+  ...SOUNDS,
   ["svg", "image/svg+xml"],
   ["pdf", "application/pdf"],
   ["json", "application/json"],
@@ -30,9 +39,23 @@ export const videoTypeOf = ({ name, mimeType }: Pick<Attachment, "name" | "mimeT
   return VIDEO_TYPES.has(type) ? type : undefined;
 };
 
+export const isSound = ({ mimeType }: Pick<Attachment, "mimeType">): boolean => SOUND_TYPES.has(mimeType);
+
 /** How a file is looked at, if it is one to look at. */
 export const mediaKindOf = (file: Pick<Attachment, "name" | "mimeType">): "picture" | "video" | undefined =>
   isImage(file) ? "picture" : videoTypeOf(file) === undefined ? undefined : "video";
+
+/** The same by its name alone, for one that may be a drawing or a sound as well. */
+export const shownAs = (name: string): "picture" | "video" | "sound" | undefined => {
+  const mimeType = mimeTypeOf(name);
+  return mimeType.startsWith("image/")
+    ? "picture"
+    : VIDEO_TYPES.has(mimeType)
+      ? "video"
+      : SOUND_TYPES.has(mimeType)
+        ? "sound"
+        : undefined;
+};
 
 /** With its dot; nothing for a type that is not known here. */
 export const extensionOf = (mimeType: string): string => {

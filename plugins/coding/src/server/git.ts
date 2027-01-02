@@ -177,6 +177,18 @@ export const printPart = (blob: string, { from, size }: { readonly from: number;
   "part",
 ];
 
+/** Where Git LFS keeps what it has fetched, beside a checkout or the one that it was made from. */
+const inLfs = (oid: string) =>
+  `"$(git rev-parse --git-common-dir)/lfs/objects/${oid.slice(0, 2)}/${oid.slice(2, 4)}/${oid}"`;
+
+/** The same of a file that Git LFS has fetched. */
+export const printStoredPart = (oid: string, { from, size }: { readonly from: number; readonly size: number }) => [
+  "-c",
+  `alias.part=!tail -c +${from + 1} ${inLfs(oid)} | head -c ${size} | base64`,
+  "part",
+];
+export const countStored = (oid: string) => ["-c", `alias.count=!wc -c < ${inLfs(oid)}`, "count"];
+
 /** The main branch as far as this checkout knows, from `git for-each-ref` with names and what they point to. */
 export function mainBranchOf(printed: string): string | undefined {
   const refs = new Map(

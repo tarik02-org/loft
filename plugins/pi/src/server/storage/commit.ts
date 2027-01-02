@@ -7,7 +7,7 @@ import type * as SqlError from "effect/sql/SqlError";
 import { BatchRefused, checkBatch, readBatch } from "./batch.ts";
 import type { DocumentSource } from "./batch.ts";
 import { rowsOf } from "./batchRows.ts";
-import type { DocumentAfter } from "./batchRows.ts";
+import type { BatchRows, DocumentAfter } from "./batchRows.ts";
 import { makeBatchStore } from "./batchStore.ts";
 import type { DocumentRows } from "./documentRows.ts";
 import type { CommittedBatch } from "./Storages.ts";
@@ -21,7 +21,7 @@ interface CommitOptions<E, R> {
 }
 
 export const makeCommit = <E, R>({ sql, session, documents, guard, onCommit }: CommitOptions<E, R>) => {
-  const { stateBefore, store } = makeBatchStore(sql, session);
+  const { stateBefore, store, storePictures } = makeBatchStore(sql, session);
 
   /** The content that the source of a copy has before the batch. */
   const copied = Effect.fnUntraced(function* (id: number, record: DocumentCreate, { id: from, at }: DocumentSource) {
@@ -73,8 +73,9 @@ export const makeCommit = <E, R>({ sql, session, documents, guard, onCommit }: C
       }),
     );
     const highest = batch.claims.reduce((id, claim) => Math.max(id, claim.id), highestId);
-    yield* store(rowsOf(batch, after), seq, highest);
-    return { seq, highest };
+    const rows = rowsOf(batch, after);
+    yield* store(rows, seq, highest);
+    return { seq, highest, pictures: rows.parts };
   });
 
   /** Stores one batch after another, until one is refused: those before it stay. */
@@ -85,6 +86,7 @@ export const makeCommit = <E, R>({ sql, session, documents, guard, onCommit }: C
       }
       let highest = nextId - 1;
       const stored: CommittedBatch[] = [];
+      const pictures: Array<BatchRows["parts"][number]> = [];
       let refused: BatchRefused | undefined;
       for (const writes of batches) {
         const outcome = yield* storeBatch(writes, highest).pipe(
@@ -98,7 +100,9 @@ export const makeCommit = <E, R>({ sql, session, documents, guard, onCommit }: C
         }
         ({ highest } = outcome);
         stored.push({ seq: outcome.seq, writes });
+        pictures.push(...outcome.pictures);
       }
+      yield* storePictures(pictures);
       if (stored.length > 0 && onCommit !== undefined) {
         yield* onCommit(stored);
       }

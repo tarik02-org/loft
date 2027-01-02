@@ -1,3 +1,4 @@
+import * as LfsPointer from "@loft/domain/LfsPointer";
 import type { ProjectId } from "@loft/domain/Project";
 import { RepositoryProblem } from "@loft/domain/Repository";
 import type { ChangedFile, RepositoryId, Since } from "@loft/domain/Repository";
@@ -181,10 +182,23 @@ const makeCheckoutChanges = Effect.fn("makeCheckoutChanges")(function* () {
     return isCut ? { text: "", isTooLong: true } : { text, isTooLong: false };
   });
 
+  /** Nothing is fetched for somebody who only looks. */
+  const storedSize = Effect.fnUntraced(function* (id: RepositoryId, { oid, size }: LfsPointer.LfsPointer) {
+    const { text } = yield* git(id, Git.countStored(oid), [0, 1, 2]);
+    return Number(text) === size
+      ? size
+      : yield* new RepositoryProblem({ detail: "Git LFS has not fetched it to this folder" });
+  });
+
   const blob: CheckoutChanges["Service"]["blob"] = Effect.fn("CheckoutChanges.blob")(function* (id, oid) {
-    const size = Number((yield* git(id, ["cat-file", "-s", oid])).text);
+    const kept = Number((yield* git(id, ["cat-file", "-s", oid])).text);
+    const pointer =
+      kept > LfsPointer.LONGEST ? undefined : LfsPointer.read((yield* git(id, ["cat-file", "blob", oid])).text);
+    const size = pointer === undefined ? kept : yield* storedSize(id, pointer);
     const part = Effect.fnUntraced(function* (from: number, length: number) {
-      const { text } = yield* git(id, Git.printPart(oid, { from, size: length }), [0], { maxSize: 2 * PART });
+      const piece = { from, size: length };
+      const print = pointer === undefined ? Git.printPart(oid, piece) : Git.printStoredPart(pointer.oid, piece);
+      const { text } = yield* git(id, print, [0], { maxSize: 2 * PART });
       const bytes = Result.getOrUndefined(Base64.decode(text.replaceAll(/\s/g, "")));
       return bytes?.length === length ? bytes : yield* new RepositoryProblem({ detail: "Git did not say all of it" });
     });

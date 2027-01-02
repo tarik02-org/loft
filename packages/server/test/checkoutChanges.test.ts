@@ -245,6 +245,32 @@ layer(LoftTest({ plugins: [codingPlugin, app.plugin] }), { excludeTestServices: 
     }),
   );
 
+  it.effect("gives what Git LFS has fetched in the place of its pointer, also in a worktree", () =>
+    Effect.gen(function* () {
+      const { env, cwd, git, write, repository, fs } = yield* machine;
+      const site = yield* repository("site");
+      const oid = "1a".repeat(32);
+      yield* write("site/map.png", `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 5\n`);
+      yield* git(site, "add", "map.png");
+      yield* git(site, "commit", "-qm", "map");
+      yield* git(site, "worktree", "add", "-q", `${cwd}/beside`);
+      yield* write("beside/map.png", "\0other");
+      const { projectId } = yield* thread([env]);
+      const { id } = yield* add(projectId, env, `${cwd}/beside`);
+      const { patch, blob } = yield* app.services;
+      const { text } = yield* patch(id, commit, { path: "map.png" });
+      const [, was = ""] = /^index (\w+)\.\./m.exec(text) ?? [];
+      expect(yield* Effect.flip(blob(id, was))).toMatchObject({ detail: "Git LFS has not fetched it to this folder" });
+
+      const folder = `${site}/.git/lfs/objects/1a/1a`;
+      yield* fs.makeDirectory(folder, { recursive: true });
+      yield* fs.writeFileString(`${folder}/${oid}`, "a map");
+      const there = yield* blob(id, was);
+      expect(there.size).toBe(5);
+      expect(new TextDecoder().decode(yield* Stream.mkUint8Array(there.read(2, 3)))).toBe("map");
+    }),
+  );
+
   it.effect("runs no program that the repository names", () =>
     Effect.gen(function* () {
       const { env, cwd, git, write, repository, fs } = yield* machine;

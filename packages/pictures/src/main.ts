@@ -7,7 +7,7 @@ import * as Path from "effect/Path";
 import { makeBrowser } from "./adapters/NodeBrowser.ts";
 import { SHOTS } from "./shots.ts";
 import { tellStory } from "./stage/loft.ts";
-import { draw, frameShots, takeShot } from "./take.ts";
+import { frameShots, takeShot } from "./take.ts";
 
 // Takes all pictures of the README anew, into `docs/images`: `packages/pictures/README.md`.
 
@@ -19,7 +19,7 @@ Effect.gen(function* () {
   yield* fs.makeDirectory(folder, { recursive: true });
 
   const browser = yield* makeBrowser();
-  const told = yield* tellStory(yield* draw(browser, new URL("stage/made/shuttles.html", import.meta.url).href));
+  const told = yield* tellStory();
   yield* Effect.forEach(SHOTS, (shot) => takeShot({ browser, folder, told }, shot), { discard: true });
 
   const frames = new URL("frames/frames.html", import.meta.url).href;
