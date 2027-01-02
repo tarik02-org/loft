@@ -213,8 +213,8 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
   const pause = Effect.andThen(runs.pause, stopping.free);
   const giveCalls = sessions.giveCalls;
 
-  const whileClosed: AgentRunner["Service"]["whileClosed"] = Effect.fn("AgentRunner.whileClosed")((ids, change) =>
-    Effect.andThen(
+  const whileClosed: AgentRunner["Service"]["whileClosed"] = Effect.fnUntraced(function* (ids, change) {
+    return yield* Effect.andThen(
       Effect.forEach(ids, closeElsewhere, { discard: true }),
       // What fails in the change itself is no matter of who has the thread.
       Effect.flatten(
@@ -228,8 +228,8 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
           }),
         ),
       ),
-    ).pipe(Effect.ensuring(goOn), Effect.uninterruptible),
-  );
+    ).pipe(Effect.ensuring(goOn), Effect.uninterruptible);
+  });
 
   const rest: AgentRunner["Service"]["rest"] = Effect.fnUntraced(function* (id) {
     return yield* orders.ask(id, { _tag: "Rest" }, endings.rest(id));
