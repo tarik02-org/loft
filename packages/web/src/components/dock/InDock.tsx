@@ -1,4 +1,4 @@
-import type { CommentedLines } from "@loft/domain/LineComment";
+import type { Commented } from "@loft/domain/LineComment";
 import { mentionsIn } from "@loft/domain/Mention";
 import { LINES } from "@loft/plugin/client/lineComments";
 import { FolderChanges } from "@loft/plugin/web/FolderChanges";
@@ -100,7 +100,7 @@ export function InDock({ dock, from, children }: InDockProps) {
   const { contributed } = usePlugins();
   const project = useProjectAlone();
   const showLines = useCallback(
-    (shown: CommentedLines) => {
+    (shown: Commented) => {
       const [target] = shown.of._tag === "Mentioned" ? mentionsIn(shown.of.mention) : [];
       const address =
         shown.of._tag === "Repository"

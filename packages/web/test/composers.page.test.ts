@@ -9,6 +9,7 @@ import type { ComposerHandle } from "@loft/client/message/composers";
 
 const COMMENT: DraftLineComment = {
   key: "c",
+  _tag: "Lines",
   of: { _tag: "Repository", id: RepositoryId.make("r"), since: "commit" },
   path: "seasons.ts",
   first: { side: "new", number: 3 },

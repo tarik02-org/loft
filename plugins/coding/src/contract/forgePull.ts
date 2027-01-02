@@ -1,3 +1,4 @@
+import { onlyWritten } from "@loft/domain/LineComment";
 import * as Listed from "@loft/utils/Listed";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Schema from "effect/Schema";
@@ -183,16 +184,27 @@ const PlacedLine = Schema.Struct({
   before: Schema.NullOr(Schema.Int),
 });
 
-/** Which lines of a pull request a comment is about, as they are with this commit. */
-export const CodePlace = Schema.Struct({
+const placeInPull = {
   commit: Schema.String,
   path: Schema.NonEmptyString,
   /** What the file was called. */
   from: Schema.NullOr(Schema.String),
-  first: PlacedLine,
-  last: PlacedLine,
+};
+const noLine = onlyWritten(Schema.Struct({ ...PlacedLine.fields, number: Schema.Literal(0) }), {
+  side: "new",
+  number: 0,
+  before: null,
 });
+/**
+ * Which lines of a pull request a comment is about, as they are with this commit, or which file as a whole: that is
+ * written as line 0, as an older Loft knows only lines.
+ */
+export const CodePlace = Schema.Union([
+  Schema.Struct({ _tag: Schema.tagDefaultOmit("File"), ...placeInPull, first: noLine, last: noLine }),
+  Schema.Struct({ _tag: Schema.tagDefaultOmit("Lines"), ...placeInPull, first: PlacedLine, last: PlacedLine }),
+]);
 export type CodePlace = typeof CodePlace.Type;
+export type CodeLines = Extract<CodePlace, { readonly _tag: "Lines" }>;
 
 /** A commit with what it changes. It stays as it is for good. */
 export const Commit = Schema.Struct({

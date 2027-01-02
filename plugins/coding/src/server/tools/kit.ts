@@ -39,7 +39,7 @@ export const said = (entry: Entry): SaidOf => ({
     ? {
         discussion: entry.id,
         file: entry.path,
-        line: entry.line,
+        ...(entry.isOnFile ? { isOnFile: true } : { line: entry.line }),
         ...(entry.isResolved ? { isResolved: true } : {}),
         ...(entry.isOutdated ? { isOutdated: true } : {}),
       }

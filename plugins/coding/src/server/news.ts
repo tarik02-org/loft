@@ -117,7 +117,8 @@ const placeOf = ({ id, position, size }: Stack): StackPlace => ({ id, position, 
 const idsOf = (entries: ReadonlyArray<Entry>) => entries.flatMap(commentsOf).map(({ id }) => id);
 
 const saidIn = (entry: Entry) => {
-  const place = entry._tag === "Discussion" ? { file: entry.path, line: entry.line } : {};
+  const place =
+    entry._tag === "Discussion" ? { file: entry.path, ...(entry.isOnFile ? {} : { line: entry.line }) } : {};
   const verdict = entry._tag === "Reviewed" ? { review: entry.verdict } : {};
   return commentsOf(entry).map(({ id, author, body }) => ({
     id,

@@ -1,16 +1,16 @@
 import { Button } from "@loft/ui/button";
 import { Textarea } from "@loft/ui/textarea";
-import { linesLabel } from "@loft/domain/LineComment";
+import { commentedLabel } from "@loft/domain/LineComment";
 import { XIcon } from "lucide-react";
 
 import { useReviewDraft } from "../client/reviewing.ts";
 import type { Pending } from "../client/reviewing.ts";
 import type { ItemRef } from "../contract/Forge.ts";
 
-/** A comment that waits for the review to be sent, right under its lines. */
+/** A comment that waits for the review to be sent, right under its lines, or the heading of its file. */
 export function PendingAtLine({ of, one }: { readonly of: ItemRef; readonly one: Pending }) {
   const { say, remove } = useReviewDraft(of);
-  const name = `${one.path}, ${linesLabel(one)}`;
+  const name = commentedLabel(one);
   return (
     <div className="px-3 py-2 text-xs">
       <div className="flex min-h-6 items-center justify-between gap-2 text-muted-foreground">

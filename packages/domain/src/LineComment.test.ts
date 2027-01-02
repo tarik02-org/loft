@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { linesLabel, NewLineComment } from "./LineComment.ts";
+import { CodeLine, commentedLabel, commentedWith, DiffLine, linesLabel, NewLineComment } from "./LineComment.ts";
 import { SendMessage } from "./Thread.ts";
 
 const isMessage = Schema.is(SendMessage);
@@ -16,7 +16,7 @@ it("names lines by their numbers, and says of old ones that they are", () => {
   expect(linesLabel({ first: at("old", 7), last: at("new", 7) })).toBe("7 (old)–7");
 });
 
-const comment = {
+const written = {
   of: { _tag: "Repository", id: "r", since: "commit" },
   path: "src/a.ts",
   first: at("new", 1),
@@ -27,10 +27,44 @@ const comment = {
   below: [],
   comment: "why?",
 };
+const comment = { _tag: "Lines", ...written };
 
 it("lets a message be of comments alone, and refuses what is too long", () => {
   expect(isMessage({ text: "", attachmentIds: [], lineComments: [comment] })).toBe(true);
   expect(isMessage({ text: "", attachmentIds: [], lineComments: [] })).toBe(false);
   expect(isComment({ ...comment, comment: "x".repeat(4001) })).toBe(false);
   expect(isComment({ ...comment, lines: [{ old: null, new: 1, text: "x".repeat(20_001) }] })).toBe(false);
+});
+
+/** As who knows only lines has it. */
+const onlyLines = Schema.Struct({
+  first: CodeLine,
+  last: CodeLine,
+  lines: Schema.Array(DiffLine),
+  count: Schema.Int,
+  above: Schema.Array(DiffLine),
+  below: Schema.Array(DiffLine),
+});
+const readLines = Schema.decodeUnknownSync(onlyLines);
+const writeLines = Schema.encodeUnknownSync(onlyLines);
+const draft = commentedWith({ comment: Schema.String });
+const readDraft = Schema.decodeUnknownSync(draft);
+const writeDraft = Schema.encodeUnknownSync(draft);
+
+it("reads what was written before files could be commented on, and writes it as it was", () => {
+  const read = readDraft(written);
+  expect(read).toMatchObject({ _tag: "Lines", count: 1 });
+  expect(writeDraft(read)).toEqual(written);
+  // The lines are left out where there is a secret in them.
+  expect(readDraft({ ...written, lines: [] })._tag).toBe("Lines");
+});
+
+it("writes a comment on a file so that who knows only lines reads it, and passes it on", () => {
+  const { of, path } = readDraft(written);
+  const onFile = { _tag: "File", of, path, comment: "why?" } as const;
+  const sent = writeDraft(onFile);
+  expect(readDraft(sent)).toEqual(onFile);
+  const passedOn = writeLines(readLines(sent));
+  expect(readDraft({ ...passedOn, of: written.of, path, comment: "why?" })).toEqual(onFile);
+  expect(commentedLabel(onFile)).toBe("src/a.ts");
 });

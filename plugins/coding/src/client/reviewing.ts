@@ -1,4 +1,4 @@
-import { CommentedLines } from "@loft/domain/LineComment";
+import { commentedWith } from "@loft/domain/LineComment";
 import { withPlainMentions } from "@loft/domain/Mention";
 import type { Loaded } from "@loft/domain/changes";
 import { linesIn } from "@loft/plugin/client/lineComments";
@@ -11,9 +11,8 @@ import { codePlaceOf } from "../contract/codePlace.ts";
 import { Verdict } from "../contract/Forge.ts";
 import type { ItemRef, Pull } from "../contract/Forge.ts";
 
-/** A comment on lines that goes with the review, once that is sent. */
-const Pending = Schema.Struct({
-  ...CommentedLines.fields,
+/** A comment on lines, or on a file, that goes with the review, once that is sent. */
+const Pending = commentedWith({
   key: Schema.String,
   comment: Schema.String,
   /** The one whose lines these are. */
@@ -82,9 +81,9 @@ export function useReviewDraft(ref: ItemRef) {
 }
 
 export interface Placed {
-  /** With the lines that they are on now. */
+  /** With the lines that they are on now, if they are on lines. */
   readonly placed: ReadonlyArray<Pending>;
-  /** Those whose lines are not in the changes any more. */
+  /** Those whose lines, or file, are not in the changes any more. */
   readonly gone: ReadonlyArray<Pending>;
 }
 /** Where comments are in the changes up to a commit. Those written for another one are looked for by what the lines say. */
@@ -97,7 +96,11 @@ export function placedIn(
   const gone: Array<Pending> = [];
   for (const one of comments) {
     const file = loaded.get(one.path);
-    const now = one.commit === commit ? one : file === undefined ? undefined : linesIn(file, one);
+    if (one.commit === commit || (one._tag === "File" && file !== undefined)) {
+      placed.push({ ...one, commit });
+      continue;
+    }
+    const now = one._tag === "File" || file === undefined ? undefined : linesIn(file, one);
     if (now === undefined) {
       gone.push(one);
     } else {
@@ -107,7 +110,7 @@ export function placedIn(
   return { placed, gone };
 }
 
-const quoted = ({ path, last, comment }: Pending) => `\`${path}:${last.number}\`: ${comment}`;
+const quoted = (one: Pending) => `\`${one.path}${one._tag === "File" ? "" : `:${one.last.number}`}\`: ${one.comment}`;
 
 /** What is sent of it. What has no lines any more goes into the text. */
 export const toSend = (
