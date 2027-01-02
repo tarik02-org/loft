@@ -12,8 +12,14 @@ export const loadedOf = (files: ReadonlyArray<PullFile>, commit: string): Readon
   new Map(
     files.map((file) => {
       const text = patchOf(file);
-      const made = loadedFrom(file, { text, isTooLong: file.patch === null && file.kind !== "Renamed" });
-      return [file.path, { ...made, source: `${file.blob ?? commit}\n${text}` }];
+      // A host that leaves out the lines of a long one still counts them, and one that is only renamed has none.
+      const isBinary = file.patch === null && file.added === 0 && file.removed === 0 && file.kind !== "Renamed";
+      const isTooLong = file.patch === null && file.kind !== "Renamed" && !isBinary;
+      const made = loadedFrom(file, { text, isTooLong });
+      return [
+        file.path,
+        { ...made, ...(isBinary ? { isBinary, remark: undefined } : {}), source: `${file.blob ?? commit}\n${text}` },
+      ];
     }),
   );
 

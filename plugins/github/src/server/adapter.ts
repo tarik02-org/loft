@@ -20,6 +20,7 @@ import {
   ifThere,
   logOf,
   pictureFrom,
+  storedInLfs,
   storedFrom,
   saidOf,
   upTo,
@@ -153,14 +154,16 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
         Effect.map(({ permissions, archived }) => (permissions?.push === true && !archived ? "write" : "read")),
         asking(at),
       ),
-    picture: (at, { address, range }) =>
-      pictureFrom({
-        http: plain,
-        name: "GitHub",
-        token: at.token,
-        range,
-        places: placesOfPicture(at, apiOf(at.address), address),
-      }),
+    picture: (at, { address, range, stored }) =>
+      stored !== undefined
+        ? storedInLfs({ http: plain, name: "GitHub", range, at, stored })
+        : pictureFrom({
+            http: plain,
+            name: "GitHub",
+            token: at.token,
+            range,
+            places: placesOfPicture(at, apiOf(at.address), address),
+          }),
     uploads: makeUploads({ http: plain, read: asking }),
     say: (at, { body, discussion }) =>
       discussion === undefined

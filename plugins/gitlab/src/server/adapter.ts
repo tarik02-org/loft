@@ -18,6 +18,7 @@ import {
   ifThere,
   logOf,
   pictureFrom,
+  storedInLfs,
   storedFrom,
   upTo,
   wholeFrom,
@@ -161,8 +162,10 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
         }),
         asking(at),
       ),
-    picture: (at, { address, range }) =>
-      pictureFrom({ http, name: "GitLab", token: at.token, range, places: placesOfPicture(at, address) }),
+    picture: (at, { address, range, stored }) =>
+      stored !== undefined
+        ? storedInLfs({ http: http, name: "GitLab", range, at, stored })
+        : pictureFrom({ http, name: "GitLab", token: at.token, range, places: placesOfPicture(at, address) }),
     uploads: {
       terms: (at) => asking(at)(terms(at.repository)),
       put: (at, picture) => putPicture(http, at, picture),

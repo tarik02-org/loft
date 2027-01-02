@@ -1894,6 +1894,39 @@ it.live("gets pictures of texts where it gives them to who has a token, and take
   }),
 );
 
+it.live("gets what Git LFS has where GitHub says that it is, and leaves the token behind", () =>
+  Effect.gen(function* () {
+    const stored = { oid: "1".repeat(64), size: 5 };
+    const batch = (download: unknown) => ({ objects: [{ ...stored, actions: { download } }] });
+    const { adapter, asked } = adapterFor({
+      "POST github.com/acme/app.git/info/lfs/objects/batch": batch({
+        href: "https://storage.example/lfs/1?sig=1",
+        header: { "x-signed": "yes" },
+      }),
+      "GET storage.example/lfs/1": IMAGE,
+    });
+    const address = "https://github.com/acme/app/raw/main/docs/map.png";
+    expect((yield* adapter.picture(APP, { address, stored })).status).toBe(200);
+    expect(asked.map(({ route, authorization }) => [route, authorization])).toEqual([
+      ["POST github.com/acme/app.git/info/lfs/objects/batch", `Basic ${btoa("oauth2:secret-token")}`],
+      ["GET storage.example/lfs/1", undefined],
+    ]);
+
+    for (const answer of [
+      { objects: [{ ...stored, error: { code: 404 } }] },
+      batch({ href: "http://storage.example/lfs/1" }),
+    ]) {
+      const none = adapterFor({
+        "POST github.com/acme/app.git/info/lfs/objects/batch": answer,
+        "GET storage.example/lfs/1": IMAGE,
+      });
+      expect(yield* Effect.flip(none.adapter.picture(APP, { address, stored }))).toMatchObject({
+        reason: { _tag: "Missing" },
+      });
+    }
+  }),
+);
+
 it("knows which pictures only GitHub itself shows", () => {
   const at = { address: "https://github.com", repository: "acme/app" };
   const known = (src: string) => pictureOnHost(at, FORGE, src);

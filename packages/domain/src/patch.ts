@@ -3,6 +3,7 @@ import type { ChangedFile } from "./Repository.ts";
 import type { FileDiffMetadata } from "@pierre/diffs";
 
 import type { LoadedFrom } from "./changes.ts";
+import * as LfsPointer from "./LfsPointer.ts";
 
 const TYPES: Readonly<Record<ChangedFile["kind"], FileDiffMetadata["type"]>> = {
   Added: "new",
@@ -37,17 +38,23 @@ export const emptyDiff = ({ path, from, kind }: ChangedFile): FileDiffMetadata =
 export const loadedWith =
   (read: (text: string, options: { readonly isGitDiff: true }) => FileDiffMetadata | undefined): LoadedFrom =>
   (file, { text, isTooLong }) => {
+    const stored = LfsPointer.inPatch(text);
+    if (stored !== undefined) {
+      return { diff: emptyDiff(file), remark: LfsPointer.say(stored), isBinary: true, stored, source: text };
+    }
+
     // Agents write code that a person approves by what they see of it.
     const parsed = text.includes("\n@@ ") ? read(showHidden(text), { isGitDiff: true }) : undefined;
     if (parsed === undefined) {
+      const isBinary = text.includes("\nBinary files ");
       const remark = isTooLong
         ? "Too long to show"
         : file.kind === "Renamed" || text.includes("\nold mode ")
           ? undefined
-          : text.includes("\nBinary files ")
+          : isBinary
             ? "Not text"
             : "Empty";
-      return { diff: emptyDiff(file), remark, source: text };
+      return { diff: emptyDiff(file), remark, isBinary, source: text };
     }
     const { path, from } = file;
     // Git quotes odd names in a patch, and says /dev/null for one that is not tracked.
