@@ -155,13 +155,14 @@ export const countLines = (paths: ReadonlyArray<string>, largest: number): Reado
 export const parseCounts = (printed: string): ReadonlyMap<string, number> =>
   new Map([...printed.matchAll(/([^\0]+)\0(\d+)\n/g)].map(([, path = "", count]) => [path, Number(count)] as const));
 
-/** Reads `git check-attr -z`: a path, an attribute and what is said of it, one after another. */
+/** Reads `git check-attr -z`: a path, an attribute and what is said of it, one after another. Those that nothing is said of are left out. */
 export function parseAttributes(printed: string): ReadonlyMap<string, Attributes> {
   const files = new Map<string, Map<string, string>>();
   const parts = partsOf(printed);
   for (let index = 0; index + 2 < parts.length; index += 3) {
     const [path = "", attribute = "", said = ""] = parts.slice(index, index + 3);
-    files.set(path, (files.get(path) ?? new Map<string, string>()).set(attribute, said));
+    const its = files.get(path) ?? new Map<string, string>();
+    files.set(path, said === "unspecified" ? its : its.set(attribute, said));
   }
   return files;
 }

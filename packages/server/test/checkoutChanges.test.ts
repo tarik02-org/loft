@@ -185,10 +185,11 @@ layer(LoftTest({ plugins: [codingPlugin, app.plugin] }), { excludeTestServices: 
       const { env, git, write, repository, fs } = yield* machine;
       const site = yield* repository("site");
       yield* fs.makeDirectory(`${site}/vendor`);
-      yield* write("site/.gitattributes", "*.gen.ts linguist-generated\n*.csv -diff\n");
+      yield* write("site/.gitattributes", "*.gen.ts linguist-generated\n*.pb.ts gitlab-generated\n*.csv -diff\n");
       yield* write("site/vendor/.gitattributes", "* linguist-vendored\n");
       yield* write("site/two\nlines.gen.ts", "new\n");
       yield* write("site/data.csv", "1\n");
+      yield* write("site/tide.pb.ts", "new\n");
       yield* write("site/vendor/a.c", "new\n");
       yield* write("site/yarn.lock", "new\n");
       const { projectId } = yield* thread([env]);
@@ -196,6 +197,7 @@ layer(LoftTest({ plugins: [codingPlugin, app.plugin] }), { excludeTestServices: 
       const { changes } = yield* app.services;
       expect(folded(yield* changes(id, commit))).toEqual([
         "data.csv: noDiff",
+        "tide.pb.ts: generated",
         "two\nlines.gen.ts: generated",
         "vendor/.gitattributes: vendored",
         "vendor/a.c: vendored",

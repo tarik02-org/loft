@@ -86,7 +86,9 @@ export function ChangesPane(props: ChangesPaneProps) {
           <span className="min-w-0 truncate">{warning}</span>
           <LeftOutButton
             onClick={() => {
-              leftOut.showHidden();
+              if (leftOut.hidden !== undefined) {
+                leftOut.showHidden();
+              }
               leftOut.unfold();
             }}
           >
@@ -136,19 +138,10 @@ export function ChangesPane(props: ChangesPaneProps) {
               size={treeSize}
               {...(treeElsewhere === undefined ? {} : { className: OVER })}
               files={files}
-              {...(leftOut.hidden === undefined
-                ? {}
-                : {
-                    total: all?.length,
-                    end: (
-                      <LeftOutLine
-                        hidden={leftOut.hidden}
-                        showHidden={leftOut.showHidden}
-                        unfold={leftOut.unfold}
-                        className="shrink-0 border-t border-border/60 px-3 py-1"
-                      />
-                    ),
-                  })}
+              total={all?.length}
+              {...(isAnyLeftOut
+                ? { end: <LeftOutLine {...leftOut} className="shrink-0 border-t border-border/60 px-3 py-1" /> }
+                : {})}
               view={treeView}
               {...(onCarry === undefined ? {} : { onCarry })}
               onSelect={(path) => {

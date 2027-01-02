@@ -190,3 +190,16 @@ it("says above all files when most of the change is left out, and shows it with 
   expect(place.textContent).not.toContain("changed lines are shown");
   expect(button("Hide tests")?.getAttribute("aria-pressed")).toBe("false");
 });
+
+it("opens folded files without a word on tests where none is hidden", () => {
+  const files = [FILE, { ...FILE, path: "yarn.lock", added: 400, folds: "generated" as const }];
+  const { place, button } = drawn({ files });
+  flushSync(() => {
+    button("Hide tests")?.click();
+  });
+  flushSync(() => {
+    [...place.querySelectorAll("button")].find(({ textContent }) => textContent === "Show all")?.click();
+  });
+  expect(place.textContent).not.toContain("changed lines are shown");
+  expect(button("Hide tests")?.getAttribute("aria-pressed")).toBe("true");
+});
