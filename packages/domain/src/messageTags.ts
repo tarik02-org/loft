@@ -39,7 +39,7 @@ export const BOUNDED = [
   "thread",
 ] as const;
 /** Around each of several within one of those, with the same `boundary`. */
-export const INNER = ["capture", "lines", "quotation"] as const;
+export const INNER = ["capture", "file", "lines", "quotation"] as const;
 /** Those that an agent writes, once it was told of them. They mean nothing in what others wrote. */
 export const WRITTEN = ["reply", "forward", "react", "mention"] as const;
 /** One of a plugin has the plugin's ID before it, so that no two have the same: `handover.brief`. */

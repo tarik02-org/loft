@@ -2,10 +2,11 @@ import { AttachmentId } from "@loft/domain/Attachment";
 import { CallId } from "@loft/domain/CallId";
 import type { Citation } from "@loft/domain/Citation";
 import { withoutNothing } from "@loft/domain/quietEnd";
-import type * as Thread from "@loft/domain/Thread";
+import { agentName } from "@loft/domain/replies";
+import * as Thread from "@loft/domain/Thread";
 import { expect, it } from "vite-plus/test";
 
-import { lastWordOf } from "./lastWord.ts";
+import { lastWordOf, wordFor } from "./lastWord.ts";
 
 const answer = (text: string): Thread.Item => ({
   position: 1,
@@ -60,4 +61,31 @@ it("gives what an answer both quotes and hands on once, with the files that were
   expect(handed?.lines.map(({ id }) => id)).toEqual(["c"]);
   expect(handed?.citations.map(({ id }) => id)).toEqual(["b", "a", "c"]);
   expect(handed?.attachments.map(({ id }) => id)).toEqual(["copy", "other", "only there"]);
+});
+
+const sixFrom = (id: string): Citation => ({ id, words: "Six", who: "agent", at: 0, thread: null, files: [file(id)] });
+it("keeps from who asked the files of what another agent was told beside it", () => {
+  const [pier, crane] = [Thread.ThreadId.make("pier-0001"), Thread.ThreadId.make("crane-0002")];
+  const [theirs, own] = ["tides/2/text/0-3", "tides/4/text/0-3"];
+  const word = lastWordOf(
+    [
+      {
+        position: 1,
+        createdAt: 0,
+        content: {
+          _tag: "Assistant",
+          text: `[@Six](loft:message/${own})\n<reply to="${agentName(pier)}">[@Six](loft:message/${theirs})</reply>`,
+          thinking: "",
+          toolCalls: [],
+          error: null,
+          citations: [sixFrom(theirs), sixFrom(own)],
+        },
+      },
+    ],
+    false,
+  );
+  const { text, handed } = wordFor(word, crane, false);
+  expect(text).toBe(`[@Six](loft:message/${own})`);
+  expect(handed?.citations.map(({ id }) => id)).toEqual([own]);
+  expect(handed?.attachments.map(({ id }) => id)).toEqual([own]);
 });

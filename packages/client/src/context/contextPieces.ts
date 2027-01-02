@@ -53,7 +53,7 @@ const FROM: Record<IncomingFrom, string> = {
 
 const BESIDE: Record<BesideKind, readonly [one: string, many: string]> = {
   quotations: ["quotation", "quotations"],
-  comments: ["comment on lines", "comments on lines"],
+  comments: ["comment on code", "comments on code"],
   captures: ["capture", "captures"],
   files: ["file", "files"],
   folders: ["folder", "folders"],

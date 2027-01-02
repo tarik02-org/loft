@@ -44,7 +44,9 @@ In what agents read, a **link** points to a thing, `[@Fix login](loft:thread/<id
 
 **What came with a message** has a number where the text speaks of it: `[attachment 2: shot.png]`, `[capture 1]`. The lists below the text have the same `number`, and `shownAs` tells which of the images that the model sees it is. An image whose bytes fail decoding is left out of the prompt images and keeps a `note` in the list so it stays a plain file. All harnesses send images behind the text without a name, and two pasted pictures are both called `image.png`. A capture has only its number in the text, because a stranger may have written its title, and the text is the person's word. `render/spokenOf.ts` writes the numbers, also into quotations that were forwarded with their files and into answers to questions. A message that speaks of none is told without numbers.
 
-Agents write tags, too, for [chats](services.md#chats). `writtenTags.ts` reads them, even with attributes in the wrong order or while they are being written.
+Agents write tags, too, for [chats](services.md#chats) and for agents of other threads. `writtenTags.ts` reads them, even with attributes in the wrong order or while they are being written.
+
+**An agent that asked with `tell_thread`** gets what stands in `<reply to="agent:3f2a9c1e">`, a name made of the ID of its thread. No place in a chat can have a `:`, so the two never clash. `<from-agent>` says the name, and `threads/lastWord.ts` takes all such replies since the question. Without one, the asker gets the last message, less what is addressed to other agents, so that no answer is lost. The thread shows such a reply with the question. A turn that only answered agents ends quietly, as with `<nothing />`.
 
 `<mention>` stands within a reply. `mentionTags.ts` makes a link of it, `loft:chat/person/<id>`, so that it goes [one way](services.md#chats) with links to people that the person has given the agent.
 
@@ -75,8 +77,9 @@ These have a boundary, because others wrote what is in them:
 | `<before>`       | what others had written above it in a service                     | JSON                                                  |
 | `<captures>`     | what the person captured                                          |                                                       |
 | `<capture>`      | one of them                                                       | JSON                                                  |
-| `<comments>`     | what the person says of lines in changes                          |                                                       |
+| `<comments>`     | what the person says of lines in changes, and of changed files    |                                                       |
 | `<lines>`        | the lines of one comment                                          | JSON                                                  |
+| `<file>`         | the file that a comment is on as a whole, with nothing of it      | JSON                                                  |
 | `<from-agent>`   | that another agent wrote the message above                        | `thread`, `title`                                     |
 | `<from-outside>` | that a program, or somebody in a service, wrote it                | `access`, or JSON of who it is, `place` and `message` |
 | `<outcome>`      | what a call came to that the agent went on without                | `call`, `tool`, `state`                               |
@@ -88,12 +91,12 @@ These have a boundary, because others wrote what is in them:
 
 Agents write these:
 
-| Tag         | Around                                                | Facts                                                                                                          |
-| ----------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `<reply>`   | what goes to a [place in a chat](services.md#chats)   | `to`, the short name of the place or `nobody`; `in`; `on`, the message that it answers; `quote`, words of that |
-| `<forward>` | nothing: messages that go to such a place as they are | `on`, their numbers with spaces between; `to`; `in`                                                            |
-| `<react>`   | nothing: a reaction on a message of such a place      | `on`, the message; `to`; `with`, what is put on it, or `without`, what is taken back                           |
-| `<mention>` | nothing: somebody whom a reply calls, within its text | `id`, that of the `writer` of a message from there, or `owner` for the person                                  |
+| Tag         | Around                                                                         | Facts                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `<reply>`   | what goes to a [place in a chat](services.md#chats), or to an agent that asked | `to`, the short name of the place or agent, or `nobody`; `in`; `on`, the message that it answers; `quote`, words of that |
+| `<forward>` | nothing: messages that go to such a place as they are                          | `on`, their numbers with spaces between; `to`; `in`                                                                      |
+| `<react>`   | nothing: a reaction on a message of such a place                               | `on`, the message; `to`; `with`, what is put on it, or `without`, what is taken back                                     |
+| `<mention>` | nothing: somebody whom a reply calls, within its text                          | `id`, that of the `writer` of a message from there, or `owner` for the person                                            |
 
 Tags in code, in a quotation or behind a backslash are words (`writtenTags.ts` in `@loft/domain`). The end of a tag counts right behind the fence that closes a block of code in it, and also in a block that is never closed: otherwise all behind it would go to that place too.
 

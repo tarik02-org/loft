@@ -8,6 +8,7 @@ const NewComment = Schema.Struct({
   /** What a reviewer says of the whole. */
   review: Schema.optionalKey(Schema.String),
   file: Schema.optionalKey(Schema.String),
+  /** Not there for one on the file as a whole. */
   line: Schema.optionalKey(Schema.NullOr(Schema.Int)),
   text: Schema.String,
 });

@@ -21,6 +21,7 @@ const PULL: ChangesOf = { _tag: "Mentioned", mention: "[@Fix tides](loft:coding/
 const nothing = () => undefined;
 
 const at = (number: number) => ({
+  _tag: "Lines" as const,
   first: { side: "new", number } as const,
   last: { side: "new", number } as const,
   lines: [{ old: null, new: number, text: `line ${number}` }],
@@ -55,6 +56,14 @@ function Lines({ saying }: { readonly saying: Saying | undefined }) {
           {`Line ${number}`}
         </button>
       ))}
+      <button
+        type="button"
+        onClick={() => {
+          commenting.onChoose("tide.ts", { _tag: "File" });
+        }}
+      >
+        File
+      </button>
       {commenting.all.map((one) => (
         <div key={one.key}>{commenting.draw(one, false)}</div>
       ))}
@@ -140,6 +149,17 @@ it("keeps comments on several lines where they are, and gives all of them to the
   lines.press("All 2 to the agent");
   expect(lines.taken).toEqual([["Which quay?", "And when?"]]);
   expect(lines.written()).toEqual([]);
+});
+
+it("keeps a comment on a file with those on lines, by its path alone", () => {
+  sizePage(WIDE);
+  const lines = drawn({ hasMessage: true, saying: withComment });
+  lines.write("File", "Split it");
+  lines.write("Line 3", "Which quay?");
+  expect(lines.inMessage()).toEqual(["Split it", "Which quay?"]);
+  expect(lines.place.querySelector("[aria-label='Comment on tide.ts']")).not.toBeNull();
+  lines.press("Say Split it");
+  expect(lines.inMessage()).toEqual(["Which quay?"]);
 });
 
 it("keeps the focus in the field while a comment is given to the agent", () => {

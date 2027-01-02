@@ -1,4 +1,5 @@
 import { takeApart } from "@loft/domain/messageTags";
+import { agentName } from "@loft/domain/replies";
 import { ThreadId } from "@loft/domain/Thread";
 import type { MessageItem } from "@loft/domain/Thread";
 import { expect, it } from "vite-plus/test";
@@ -28,4 +29,12 @@ it("keeps the agent's name and the exact way back outside the cut, also with tas
     expect(who?.attributes.get("thread")?.includes(threadId) ?? false).toBe(named);
   }
   expect(renderMessage({ _tag: "User", text }, options)).toBe(text);
+});
+
+it("gives an agent that waits a name to be answered by, and one that does not none", () => {
+  const [awaited, unawaited] = [true, false].map((isAwaited) =>
+    renderMessage({ _tag: "User", from: "agent", text: "Is it lit?", by: { ...by, isAwaited } }, options),
+  );
+  expect(awaited).toContain(`<reply to="${agentName(threadId)}">…</reply>`);
+  expect(unawaited).not.toContain("<reply");
 });

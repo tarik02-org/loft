@@ -171,8 +171,7 @@ export const handlers = CodingRpcs.toLayer(
       rerun: ({ ref, check, commit }) => links.rerun(ref, check, { was: { commit } }),
       putPicture: ({ ref, ...picture }) => putPicture(ref, picture),
       assign: ({ ref, to }) => Effect.asVoid(links.assign(ref, to)),
-      terms: ({ accountId, repository }) =>
-        accounts.askCode(accountId, (code, host) => code.terms({ ...host, repository })),
+      terms: (ref) => accounts.askCode(ref.accountId, (code, host) => code.terms({ ...host, ...ref })),
       updateBranch: ({ ref, ...how }) => links.act(ref, (code, at) => code.updateBranch(at, how)),
       mergeLater: ({ ref, how }) => links.act(ref, (code, at) => code.mergeLater(at, how)),
       headBranch: ({ accountId, repository, name }) =>

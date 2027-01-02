@@ -247,7 +247,7 @@ export interface PullRequests {
   readonly numbered: (at: ItemAt) => Asked<ReadonlyArray<Numbered>>;
   /**
    * With `isLook` nobody reads it, and it is only compared with what it was: whether discussions are resolved may then be
-   * from before, if that takes a request that could be saved.
+   * from before, and how it may be merged a guess, if that takes a request that could be saved.
    */
   readonly pull: (at: ItemAt, options?: { readonly isLook: boolean }) => Asked<Unplaced<Pull>>;
   /**
@@ -276,7 +276,8 @@ export interface PullRequests {
   readonly merge: (at: ItemAt, how: Merge) => Asked<MergeOutcome>;
   /** Has it merged once nothing is in the way, or takes that back with `null`. */
   readonly mergeLater: (at: ItemAt, how: Merge | null) => Asked<void>;
-  readonly terms: (at: RepositoryAt) => Asked<PullTerms>;
+  /** Whether it would be merged so. */
+  readonly terms: (at: ItemAt) => Asked<PullTerms>;
   /** Brings the commits of its base into it, if this is its last commit still. */
   readonly updateBranch: (at: ItemAt, how: { readonly way: UpdateWay; readonly commit: string }) => Asked<void>;
   /** The branch by this name in the repository. */

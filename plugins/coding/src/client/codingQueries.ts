@@ -372,14 +372,14 @@ export function useRights(item: Pick<Pull | Issue, "ref" | "author">): Rights {
   return rightsOf(item, account, useAccess(item.ref));
 }
 
-/** What the settings of a repository let one do with its pull requests. */
-export function useTerms({ accountId, repository }: RepositoryRef, wanted: boolean) {
+/** Whether its host would merge it later, which also depends on what is in the way. */
+export function useTerms({ ref, commit, merging }: Pick<Pull, "ref" | "commit" | "merging">, wanted: boolean) {
   const { client } = useCoding();
   return useQuery({
-    queryKey: ["terms", ALL, accountId, repository],
-    queryFn: asking(() => client.terms({ accountId, repository })),
+    queryKey: [ALL, "terms", ref, commit, merging],
+    queryFn: asking(() => client.terms(ref)),
     enabled: wanted,
-    staleTime: SETTLED,
+    staleTime: LATER,
   });
 }
 
