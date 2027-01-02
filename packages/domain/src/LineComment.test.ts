@@ -68,3 +68,15 @@ it("writes a comment on a file so that who knows only lines reads it, and passes
   expect(readDraft({ ...passedOn, of: written.of, path, comment: "why?" })).toEqual(onFile);
   expect(commentedLabel(onFile)).toBe("src/a.ts");
 });
+
+it("writes a comment on a place in a picture so that who knows only files has it on the file", () => {
+  const { of } = readDraft(written);
+  const place = { side: "old", x: 120, y: 340, width: 900, height: 600 } as const;
+  const inPicture = { _tag: "Place", of, path: "map.png", place, comment: "why?" } as const;
+  const { place: _place, ...older } = Object(writeDraft(inPicture));
+
+  expect(readDraft(writeDraft(inPicture))).toEqual(inPicture);
+  expect(readDraft(older)).toEqual({ _tag: "File", of, path: "map.png", comment: "why?" });
+  expect(commentedLabel(inPicture)).toBe("map.png at 120, 340 (old)");
+  expect(isComment({ ...inPicture, place: { ...place, x: 901 } })).toBe(false);
+});

@@ -122,6 +122,8 @@ export const Machine = Schema.Struct({
   unsaved: Schema.optionalKey(Schema.Array(UnsavedWork)),
   /** How much of its server's disk it takes, in bytes, where that says so. */
   takes: Schema.optionalKey(Schema.Finite),
+  /** How much room it needs there to wake, in bytes, where that is more. */
+  toWake: Schema.optionalKey(Schema.Finite),
 });
 export type Machine = typeof Machine.Type;
 

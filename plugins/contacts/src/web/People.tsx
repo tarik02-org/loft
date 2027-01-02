@@ -4,21 +4,22 @@ import { useZones } from "@loft/plugin/client/known";
 import { useSeveral } from "@loft/plugin/client/several";
 import { useView } from "@loft/plugin/client/view";
 import { ListSearch } from "@loft/plugin/kit/ListSearch";
-import { choiceOf, chooseOnClick, RowCheckbox, SelectionBar, stepsChoosing } from "@loft/plugin/kit/ListSelection";
-import type { RowChoice } from "@loft/plugin/kit/ListSelection";
+import { useChoosing } from "@loft/plugin/kit/choosing";
+import { choiceOf, SelectionBar } from "@loft/plugin/kit/ListSelection";
 import { Badge } from "@loft/ui/badge";
 import { Button } from "@loft/ui/button";
 import { ContextMenu, MenuButton } from "@loft/ui/ContextMenu";
 import { ConfirmDialog, DialogPresence, FormDialog, Modal, ModalView } from "@loft/ui/dialogs";
 import { OneOf } from "@loft/ui/fields";
+import { ListRow } from "@loft/ui/ListRow";
+import type { RowChoice } from "@loft/ui/ListRow";
+import { LoadMore, useMostShown } from "@loft/ui/LoadMore";
 import { Empty, Problem } from "@loft/ui/notes";
 import { BotMark } from "@loft/ui/parts";
 import { Select } from "@loft/ui/select";
 import { useIsSearched } from "@loft/ui/settingsSearch";
-import { ShownMark, ShownThing } from "@loft/ui/ShownThing";
-import { STEP } from "@loft/ui/stepAlong";
+import { ShownThing } from "@loft/ui/ShownThing";
 import { Things } from "@loft/ui/Things";
-import { cn } from "@loft/ui/utils";
 import * as SearchWords from "@loft/utils/SearchWords";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -33,7 +34,7 @@ import { NOBODY, wordsOf } from "./PeopleFound.tsx";
 import { Person } from "./Person.tsx";
 import { ToDecide } from "./Proposals.tsx";
 
-/** More are only found by a search: whoever comments somewhere comes in, and there may be thousands. */
+/** Whoever comments somewhere comes in, and there may be thousands. */
 const MOST = 200;
 
 const Which = Schema.Literals(["known", "bots", "seen"]);
@@ -110,9 +111,15 @@ function List() {
       // Whoever looks for somebody finds them, however little they were heard of.
       (words.length === 0 ? IS[filter.which](line) : SearchWords.areIn(`${called(line)} ${wordsOf(line)}`, words)),
   );
-  const listed = fitting.slice(0, MOST);
+  const { most, more } = useMostShown("contacts", {
+    of: [filter.words, filter.which, ...chosen].join("\0"),
+    first: MOST,
+    step: MOST,
+  });
+  const listed = fitting.slice(0, most(""));
   const shown = [...all.filter(({ id }) => id === cameFor && !listed.some((one) => one.id === id)), ...listed];
   const several = useSeveral(shown.map(({ id }) => id));
+  const choosing = useChoosing(several, (raw) => (isContactId(raw) ? raw : undefined));
   const onlySeen = all.filter(IS.seen).length;
   const groups = groupsOf(facets, all, chosen);
 
@@ -134,7 +141,7 @@ function List() {
         </section>
       ) : (
         <section aria-label="Contacts" className="flex flex-1 flex-col">
-          <div {...stepsChoosing(several, (raw) => (isContactId(raw) ? raw : undefined))} className="text-sm">
+          <div {...choosing} className="text-sm">
             <ListSearch
               what="contacts"
               words={filter.words}
@@ -160,11 +167,6 @@ function List() {
                 }}
               />
             </ListSearch>
-            {fitting.length > MOST && (
-              <p className="px-2 pb-1 text-xs text-muted-foreground">
-                Showing {MOST} of {fitting.length}. Search to find the others.
-              </p>
-            )}
             {shown.length === 0 ? (
               <p className="px-2 py-2 text-muted-foreground max-md:text-base">No results</p>
             ) : (
@@ -183,6 +185,12 @@ function List() {
                 />
               ))
             )}
+            <LoadMore
+              remaining={fitting.length - listed.length}
+              onMore={() => {
+                more("");
+              }}
+            />
           </div>
           <SelectionBar
             label="Actions for selected contacts"
@@ -267,83 +275,39 @@ interface ContactRowProps {
 }
 
 function ContactRow({ line, name, choice, onOpen, onAskRemove }: ContactRowProps) {
-  const { isChosen, isChoosing, onTurn, onHold } = choice;
   const services = servicesOf(line);
-  const subtitle = detailOf(line, name);
   const entries = () => [
     { label: "Open", icon: EyeIcon, onSelect: onOpen },
     !line.isMe && { label: "Delete…", icon: Trash2Icon, destructive: true as const, onSelect: onAskRemove },
   ];
+  const isMarked = line.isMe || line.isBot;
   return (
-    <ContextMenu
-      onHold={onHold}
-      entries={entries}
-      render={
-        <div
-          data-setting={line.id}
-          data-chosen={isChosen ? "" : undefined}
-          className="group/row relative flex items-center gap-1 rounded-(--control-radius) select-none md:hover:bg-accent/60 data-chosen:bg-chosen"
-        />
-      }
-    >
-      <ShownMark id={line.id} />
-      <button
-        {...STEP}
-        type="button"
-        aria-pressed={isChoosing ? isChosen : undefined}
-        className={cn(
-          "flex min-w-0 flex-1 cursor-pointer gap-2.5 rounded-(--control-radius) px-2 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-accent md:py-1.5",
-          subtitle !== "" && "min-h-14 md:min-h-12",
-        )}
-        onClick={(event) => {
-          if (isChoosing || event.shiftKey || event.metaKey || event.ctrlKey) {
-            chooseOnClick(choice, event);
-          } else {
-            onOpen();
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key === " ") {
-            event.preventDefault();
-            onTurn();
-          }
-        }}
-      >
-        <span
-          className={cn(
-            "flex h-6 w-5 shrink-0 items-center justify-center md:h-5",
-            isChoosing
-              ? "invisible"
-              : "pointer-fine:group-hover/row:invisible group-has-[[role=checkbox]:focus-visible]/row:invisible",
-          )}
-        >
-          <PersonMark name={name} isBot={line.isBot} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 leading-6 max-md:text-base md:leading-5">
-            <span className="min-w-0 truncate font-medium">{name}</span>
-            {line.isMe && <Badge variant="secondary">You</Badge>}
-            {line.isBot && <BotMark />}
-            {line.note !== "" && services !== "" && (
-              <span className="ms-auto max-w-1/2 truncate text-faint-foreground max-md:text-sm md:text-xs">
-                {services}
-              </span>
-            )}
-          </span>
-          {subtitle !== "" && (
-            <span className="block truncate text-faint-foreground max-md:text-sm md:text-xs">{subtitle}</span>
-          )}
-        </span>
-      </button>
-      <RowCheckbox name={name} choice={choice} />
-      <MenuButton
-        entries={entries()}
-        render={
-          <Button size="icon-xs" variant="ghost-muted" className="me-1 shrink-0" aria-label={`More for ${name}`} />
+    <ContextMenu onHold={choice.onHold} entries={entries} render={<div />}>
+      <ListRow
+        id={line.id}
+        mark={<PersonMark name={name} isBot={line.isBot} />}
+        title={name}
+        badge={
+          isMarked ? (
+            <>
+              {line.isMe && <Badge variant="secondary">You</Badge>}
+              {line.isBot && <BotMark />}
+            </>
+          ) : undefined
         }
-      >
-        <EllipsisIcon />
-      </MenuButton>
+        end={line.note === "" || services === "" ? undefined : <span className="truncate">{services}</span>}
+        detail={detailOf(line, name)}
+        choice={{ ...choice, name }}
+        onOpen={onOpen}
+        controls={
+          <MenuButton
+            entries={entries()}
+            render={<Button size="icon-xs" variant="ghost-muted" aria-label={`More for ${name}`} />}
+          >
+            <EllipsisIcon />
+          </MenuButton>
+        }
+      />
     </ContextMenu>
   );
 }

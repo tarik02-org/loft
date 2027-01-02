@@ -10,12 +10,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::join_all;
+use loft_resident::files::write_private;
 use loft_resident::vitals;
 use serde::{Deserialize, Serialize};
 use tokio::sync::OwnedMutexGuard;
 
 use crate::folders::Folders;
 use crate::library::{Change, DISK, Library, Most, Result, Status, fitting, missing, unavailable};
+use crate::packed::{is_packed, unpacked};
 use crate::protocol::{Cost, Kept, MachineId, MachineProblemEncoded, MachineState, NewMachine, Reason, Together};
 use crate::system::taken;
 
@@ -115,6 +117,8 @@ struct Size {
     disk: Option<u32>,
     /// What it gets as it wakes, and whether it may be started anew for that.
     due: Option<(Change, bool)>,
+    /// How large the compressed file of its last sleep is once it is unpacked, in bytes.
+    unpacked: Option<u64>,
 }
 
 impl Size {
@@ -164,11 +168,15 @@ impl<L: Library> Machines<L> {
                 std::fs::create_dir_all(own).map_err(unavailable)?;
             }
         }
+        let mut sleeping = Vec::new();
         if folders.away().is_none() {
             for file in std::fs::read_dir(asleep).map_err(unavailable)? {
                 let file = file.map_err(unavailable)?;
-                if file.file_name().to_string_lossy().contains(".tmp.") {
+                let name = file.file_name().to_string_lossy().into_owned();
+                if name.contains(".tmp.") {
                     removed(std::fs::remove_file(file.path()))?;
+                } else if let Some(name) = name.strip_suffix(".msb") {
+                    sleeping.push((name.to_owned(), file.path()));
                 }
             }
             for name in library
@@ -180,7 +188,7 @@ impl<L: Library> Machines<L> {
                 library.destroy(name).await?;
             }
         }
-        Ok(Self {
+        let machines = Self {
             library,
             folders,
             idle,
@@ -190,7 +198,28 @@ impl<L: Library> Machines<L> {
             together: Mutex::default(),
             coming: Mutex::default(),
             ends: AtomicBool::default(),
-        })
+        };
+        for (name, file) in sleeping {
+            // It is tried again as it wakes.
+            if let Err(problem) = machines.count(&name, &file).await {
+                eprintln!("Couldn't see how large {name} is: {}", problem.detail);
+            }
+        }
+        Ok(machines)
+    }
+
+    /// How large a file is unpacked if it is compressed. Counts it if that isn't known: a version from before may have
+    /// written its size anew.
+    async fn count(&self, name: &str, file: &Path) -> Result<Option<u64>> {
+        if !is_packed(file).map_err(unavailable)? {
+            return Ok(None);
+        }
+        if let Some(known) = self.size_of(name).unpacked {
+            return Ok(Some(known));
+        }
+        let counted = unpacked(file).await.map_err(unavailable)?;
+        self.keep_unpacked(name, counted);
+        Ok(Some(counted))
     }
 
     /// What a person lets all of them have. Those that are awake stay so.
@@ -396,6 +425,25 @@ impl<L: Library> Machines<L> {
         weight(&self.folders.sandboxes.join(name_of(id))) + taken(&self.file(id)).unwrap_or(0)
     }
 
+    /// How much room one that sleeps needs beside its file to wake, in bytes.
+    pub fn to_wake(&self, id: &MachineId) -> Option<u64> {
+        let file = self.file(id);
+        if is_packed(&file).ok()? {
+            return self.size_of(&name_of(id)).unpacked;
+        }
+        let Folders { sandboxes, asleep, .. } = &self.folders;
+        let gets_as_small = match (self.library.compresses(asleep), self.library.compresses(sandboxes)) {
+            (Some(asleep), Some(sandboxes)) => asleep && sandboxes,
+            (None, None) => vitals::is_same_volume(asleep, sandboxes),
+            _ => false,
+        };
+        if gets_as_small {
+            taken(&file).ok()
+        } else {
+            Some(file.metadata().ok()?.len())
+        }
+    }
+
     pub async fn create(&self, new: &NewMachine) -> Result<()> {
         let _turn = self.turn(&new.id).await?;
         let name = name_of(&new.id);
@@ -417,6 +465,7 @@ impl<L: Library> Machines<L> {
             most: Some(most),
             disk: new.disk_mb.map(fitting).transpose()?,
             due: None,
+            unpacked: None,
         };
         self.keep_size(&name, &size)?;
         self.library.create(&name, new, most).await?;
@@ -525,14 +574,17 @@ impl<L: Library> Machines<L> {
             Some(Status::Running) => None,
             _ => self.admit(&name, cpus, memory).await?,
         };
-        if self.bounds.is_some()
-            && status.is_none()
-            && let Ok(kept) = file.metadata()
-            && self.free() < kept.len() + TO_WAKE
+        let needs = if self.bounds.is_some() && status.is_none() && file.exists() {
+            self.count(&name, &file).await?.or_else(|| self.to_wake(id))
+        } else {
+            None
+        };
+        if let Some(needs) = needs.map(|needs| needs.saturating_add(TO_WAKE))
+            && self.free() < needs
         {
             return Err(refuse(format!(
                 "It needs {} GB of its drive to wake, and less are free",
-                (kept.len() + TO_WAKE).div_ceil(GB)
+                needs.div_ceil(GB)
             )));
         }
         match status {
@@ -587,8 +639,11 @@ impl<L: Library> Machines<L> {
             }
             Some(Status::Paused) => {}
         }
-        let kept = match self.library.save(&name, &file).await {
-            Ok(()) => {
+        let is_packed = self.library.compresses(&self.folders.asleep) == Some(false);
+        let kept = match self.library.save(&name, &file, is_packed).await {
+            Ok(unpacked) => {
+                // The machine goes even if this fails: on a full drive, that is what makes room.
+                self.keep_unpacked(&name, unpacked);
                 self.library.destroy(&name).await?;
                 Kept::Programs
             }
@@ -636,14 +691,31 @@ impl<L: Library> Machines<L> {
     }
 
     fn size_of(&self, name: &str) -> Size {
-        let kept = std::fs::read(self.sizes.join(name)).ok();
-        kept.and_then(|text| serde_json::from_slice(&text).ok())
-            .unwrap_or_default()
+        self.kept_size(name).unwrap_or_default()
+    }
+
+    /// Fails where there is one that can't be read, so that nobody writes over it.
+    fn kept_size(&self, name: &str) -> Result<Size> {
+        match std::fs::read(self.sizes.join(name)) {
+            Ok(text) => serde_json::from_slice(&text).map_err(unavailable),
+            Err(problem) if problem.kind() == std::io::ErrorKind::NotFound => Ok(Size::default()),
+            Err(problem) => Err(unavailable(problem)),
+        }
+    }
+
+    fn keep_unpacked(&self, name: &str, unpacked: u64) {
+        let unpacked = Some(unpacked);
+        let kept = self
+            .kept_size(name)
+            .and_then(|size| self.keep_size(name, &Size { unpacked, ..size }));
+        if let Err(problem) = kept {
+            eprintln!("Couldn't keep how large {name} is: {}", problem.detail);
+        }
     }
 
     fn keep_size(&self, name: &str, size: &Size) -> Result<()> {
         let text = serde_json::to_vec(size).map_err(unavailable)?;
-        std::fs::write(self.sizes.join(name), text).map_err(unavailable)
+        write_private(&self.sizes.join(name), &text, 0o600).map_err(unavailable)
     }
 
     fn idle_of(&self, name: &str) -> Duration {
