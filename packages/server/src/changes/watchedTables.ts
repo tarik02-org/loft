@@ -32,7 +32,8 @@ export const BRANCH = "branch";
 /** Tables with what a topic is made of, and the columns of each that nobody is shown. */
 const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = {
   zones: { zones: [] },
-  environments: { environments: [], environment_zones: [] },
+  // With the keys by which several servers know their hosts.
+  environments: { environments: [], environment_zones: [], known_hosts: [] },
   settings: { global_settings: [] },
   presets: { settings_presets: ["created_at", "updated_at"], settings_preset_places: [] },
   // With levels, with what is said of tools where they are set up, and with what others may ask for.
@@ -48,8 +49,8 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
   },
   // Those of engines, in the memory of the process. Those of providers are told with these.
   models: {},
-  // Those that wait to be let in, in the memory of the process too.
-  programs: {},
+  // Those that wait to be let in. Each says every few seconds that it is there still.
+  programs: { waiting_programs: ["heard_at"] },
   // Who is in an environment by SSH, in the memory of the process.
   visits: {},
   profiles: { profiles: [], profile_zones: [] },

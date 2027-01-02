@@ -41,6 +41,7 @@ import { lift, PART, TEXT } from "@loft/ui/flight";
 import type { Lift } from "@loft/ui/flight";
 import { easeHeight, motionOf } from "@loft/ui/foldMotion";
 import { useIsHere } from "@loft/ui/here";
+import { MediaGroup } from "@loft/ui/media";
 import { cn } from "@loft/ui/utils";
 import { PanelContext, useConversation, useFocusWhenShown, useInFront } from "#/dock/panel.ts";
 import { draggedMention, TabMentionContext, TAKES_TABS } from "#/dock/tabMentions.ts";
@@ -122,7 +123,14 @@ export interface ComposerProps {
   readonly banners?: ReadonlyArray<Banner>;
 }
 
-export function Composer({
+/** Where a message is written. The pictures that go with it are looked at together. */
+export const Composer = (props: ComposerProps) => (
+  <MediaGroup>
+    <Fields {...props} />
+  </MediaGroup>
+);
+
+function Fields({
   ref,
   draft,
   other: otherOfAll,

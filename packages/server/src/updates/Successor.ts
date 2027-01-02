@@ -11,6 +11,8 @@ export class Successor extends Context.Service<
   {
     /** Whether there is a launcher, which alone can have another version take the place of this one. */
     readonly isLaunched: boolean;
+    /** Whether it is one of several, which share the work by their addresses. Two versions at one of these can't. */
+    readonly isClustered: boolean;
     /** What the bundle says that runs. There is none for the sources. */
     readonly own: typeof BundleAbout.Type | undefined;
     /** With a folder for each version. */

@@ -124,6 +124,15 @@ it("shows pictures of the same place, and names those that it cannot show", () =
   expect(place.textContent).toContain("Out");
 });
 
+it("follows a link that a picture is in, and does not open the picture as well", () => {
+  const { place, opened, headings } = read("[![Small](small.png)](large.png) [![Up](up.png)](#top)");
+  const [small, up] = place.querySelectorAll("img");
+  expect([small?.closest("[aria-haspopup=dialog]"), up?.closest("[aria-haspopup=dialog]")]).toEqual([null, null]);
+  small?.click();
+  up?.click();
+  expect([opened.map(({ name }) => name), headings]).toEqual([["/srv/tides/docs/large.png"], ["top"]]);
+});
+
 it("has pictures and links in HTML go by the same rules as in Markdown", () => {
   const { place, opened, press } = read(
     [

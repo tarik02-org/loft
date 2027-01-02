@@ -96,7 +96,7 @@ import { FailuresContext } from "@loft/plugin/host/failures";
 import { Services } from "@loft/plugin/host/services";
 import { Teller } from "@loft/plugin/host/Teller";
 import { makeTeller } from "#/message/TellerLive.ts";
-import { isLineGood } from "#/connection/line.ts";
+import { isLineGood } from "@loft/ui/line";
 import { keepParts } from "#/connection/worker.ts";
 import { PersonViews } from "@loft/client/views/provided";
 import { isPlanUp } from "#/start/endPlan.ts";

@@ -6,7 +6,7 @@ import { ThreadId } from "@loft/domain/Thread";
 import { makeRunning } from "@loft/utils/byItself";
 import * as Effect from "effect/Effect";
 
-import { isLineGood } from "#/connection/line.ts";
+import { isLineGood } from "@loft/ui/line";
 import { docks } from "#/dock/docks.ts";
 import type { DockAddress } from "#/dock/docks.ts";
 

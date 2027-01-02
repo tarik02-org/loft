@@ -10,7 +10,7 @@ import type * as Statement from "effect/sql/Statement";
 
 import type { Place } from "./History.ts";
 import { itemKey } from "./itemKey.ts";
-import { Exchange, ItemStore, OUTLINED, Outlined, Spoken } from "./ItemStore.ts";
+import { Exchange, FileAt, ItemStore, OUTLINED, Outlined, Spoken } from "./ItemStore.ts";
 import type { Wanted } from "./ItemStore.ts";
 import { makeLines } from "./lines.ts";
 import type { Shown } from "./lines.ts";
@@ -32,6 +32,7 @@ const asPositions = rows(Schema.Struct({ position: Schema.Int }));
 const asSpoken = rows(Spoken);
 const asOutline = rows(Outlined);
 const asExchanges = rows(Exchange);
+const asFiles = rows(FileAt);
 
 /** Among how many of the last things that an agent said the one is looked for that went to a service outside. */
 const SAID_BEFORE = 5;
@@ -220,6 +221,22 @@ export const makeItemStore = Effect.fn("makeItemStore")(function* () {
           ), '') AS answer
         FROM spans s ORDER BY s.position DESC
       `.pipe(asOutline),
+    files: (id) =>
+      sql`
+        WITH RECURSIVE ${lineOf({ threadId: id })}
+        SELECT o.position::float8 AS position, o.head->>'callId' AS "callId", f.file
+        FROM ${shownItems} CROSS JOIN LATERAL (
+          SELECT 1 AS part, a.nth, a.file FROM jsonb_path_query(o.head, '$.attachments[*]') WITH ORDINALITY AS a (file, nth)
+          UNION ALL
+          SELECT 2, a.nth, a.file FROM jsonb_path_query(o.head, '$.calls[*].images[*]') WITH ORDINALITY AS a (file, nth)
+          UNION ALL
+          SELECT 3, a.nth, a.file FROM jsonb_path_query(o.head, '$.images[*]') WITH ORDINALITY AS a (file, nth)
+          UNION ALL
+          SELECT 4, a.nth, a.file FROM jsonb_path_query(o.head, '$.along.attachments[*]') WITH ORDINALITY AS a (file, nth)
+        ) f
+        WHERE o.kind IN ('User', 'ToolResult', 'Outcome', 'Report')
+        ORDER BY o.position, f.part, f.nth
+      `.pipe(asFiles),
     exchanges: (id, { most, isOfAgents = false, after, before, since }) =>
       sql`
         WITH RECURSIVE ${lineOf({ threadId: id })}, said AS (

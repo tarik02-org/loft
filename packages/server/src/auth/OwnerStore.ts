@@ -24,7 +24,7 @@ export interface PasskeyKey {
 export interface AddedPasskey extends PasskeyKey, Pick<Passkey, "credential" | "name" | "host"> {}
 
 /**
- * The tables `owner_password`, `sessions` and `passkeys`: how the one person signs in. Of secrets it has hashes alone. A
+ * The tables `owner_password`, `sessions`, `passkeys` and `used_challenges`: how the one person signs in. Of secrets it has hashes alone. A
  * session that is over is not there, and what cannot be read is a defect: it lets nobody in.
  */
 export class OwnerStore extends Context.Service<
@@ -63,5 +63,7 @@ export class OwnerStore extends Context.Service<
     readonly passkey: (credential: string, host: string) => Effect.Effect<PasskeyKey | undefined>;
     /** Counts on, and answers whether that is further than it was. Those that never count stay at zero. */
     readonly countPasskey: (credential: string, counter: number) => Effect.Effect<boolean>;
+    /** Remembers that a passkey has answered this one, by its hash. Answers whether none had, also where two do at once. */
+    readonly useChallenge: (hash: string, expiresAt: number) => Effect.Effect<boolean>;
   }
 >()("@loft/server/auth/OwnerStore") {}

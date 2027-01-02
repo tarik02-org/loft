@@ -33,7 +33,7 @@ export const makeOwnBuilds = Effect.fn("makeOwnBuilds")(function* () {
   const path = yield* Path.Path;
   const threads = yield* Threads;
   const { hide } = yield* KnownSecrets;
-  const { isLaunched, own, folder, inTurn, start, going, failed } = yield* Successor;
+  const { isLaunched, isClustered, own, folder, inTurn, start, going, failed } = yield* Successor;
   const version = yield* Effect.orDie(loftVersion);
   const published = Option.getOrUndefined(yield* Effect.orDie(Config.option(Config.String(PUBLISHED))));
 
@@ -66,7 +66,7 @@ export const makeOwnBuilds = Effect.fn("makeOwnBuilds")(function* () {
   }
 
   return OwnBuilds.of({
-    canRun: ({ isApp }) => isApp || isLaunched,
+    whyNot: ({ isApp }) => (isClustered ? "Clustered" : isApp || isLaunched ? undefined : "NotLaunched"),
     of: Effect.fn("OwnBuilds.of")(function* (place: BuildPlace) {
       const name = yield* nameOf(place);
       return name !== undefined && isOwnBuild(name) ? yield* asBuild(name) : yield* apps.of(place);

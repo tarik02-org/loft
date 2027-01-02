@@ -35,7 +35,7 @@ To comment on a line, use the **+** at its number. Drag over several numbers to 
 
 When an agent works on a branch, its pull request appears in the thread's [Glance](workspace.md#glance). Its tab says what blocks the merge: failed checks, conflicts, open comments. **Fix** puts one of these into your message to the agent.
 
-Pictures and videos of private repositories show there, too: Loft gets them with your account. Press a picture to open it in a tab. Agents can look at them as well.
+Pictures and videos of private repositories show there, too: Loft gets them with your account. Press one to [see it large](threads.md#write-a-message). Agents can look at them as well.
 
 What you'd open the host for, you can do right there:
 

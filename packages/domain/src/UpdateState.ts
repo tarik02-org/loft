@@ -7,8 +7,10 @@ import { BuildSource, ReleaseInfo } from "./Update.ts";
 export const UpdateState = Schema.Struct({
   /** That runs. */
   version: Schema.String,
-  /** Not where it was started without the launcher, as from its sources. */
+  /** Not where it was started without the launcher, as from its sources, and not as one of several servers. */
   canUpdate: Schema.Boolean,
+  /** One of several servers: a person replaces all of them together. */
+  isClustered: Schema.optionalKey(Schema.Literal(true)),
   /** This process, only if its launcher can restart it. */
   restartableServer: Schema.optional(Schema.String),
   canHardRestart: Schema.Boolean,
