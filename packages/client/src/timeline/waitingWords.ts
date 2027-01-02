@@ -218,7 +218,7 @@ export const LONG_WORDS: ReadonlyArray<string> = [
   "Deep down the rabbit hole",
   "Patience, it has plenty",
   "The long way round",
-  "Not stuck, just thorough",
+  "Thorough, this one",
 ];
 
 /** None of them divides how many words there are, so each step leads to another one until all were there. */

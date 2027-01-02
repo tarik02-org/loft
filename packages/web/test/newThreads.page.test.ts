@@ -158,12 +158,13 @@ it("goes on in the thread with what is written while that is started, and with t
   expect(app.written()).toBe("");
 });
 
-it("leaves whoever has gone elsewhere there once the thread is started", async () => {
+it("leaves whoever has gone elsewhere there once the thread is started, which has what they wrote since", async () => {
   app.server.answer("threads.start", (asked) => app.begin("Splice the rope", asked));
   app.server.withhold("threads.start");
   await beginAnew();
   await app.write("Splice the rope");
   await sendOff();
+  await app.write("And oil the block");
   const left = draftIn();
   await app.pressNew();
   await app.until("another start page", () => draftIn() !== null && draftIn() !== left);
@@ -172,4 +173,11 @@ it("leaves whoever has gone elsewhere there once the thread is started", async (
   await app.until("the row of the thread", () => app.besides("Splice the rope") !== undefined);
   await app.until("no draft of it", () => app.besides("Splice the ropeDraft") === undefined);
   expect(draftIn()).toBe(other);
+  // At once, as they may close Loft without a look at the thread.
+  const saved = () => app.server.asked("views.save").flatMap(({ values }) => values);
+  await app.until("what was written since, with the thread", () =>
+    saved().some(({ key, value }) => key.startsWith("draft/thread") && value?.includes("And oil the block") === true),
+  );
+  await app.open("Splice the rope");
+  await app.until("it in the field", () => app.written() === "And oil the block");
 });

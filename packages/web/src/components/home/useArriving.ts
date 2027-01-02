@@ -1,8 +1,5 @@
-import { draftIn } from "@loft/client/message/drafts";
-import { sentHere } from "@loft/client/message/sent";
-import { useWrittenOn, writtenOn } from "@loft/client/message/writtenOn";
+import { leftFor, useLeftFor } from "@loft/client/drafts/leftFor";
 import type { ThreadId } from "@loft/domain/Thread";
-import { usePlaceStore } from "@loft/plugin/client/view";
 import { isCalm } from "@loft/ui/appearance";
 import { LONGER, takeOver } from "@loft/ui/flight";
 import { motionOf } from "@loft/ui/foldMotion";
@@ -31,6 +28,12 @@ function bringIn(dock: Element) {
   }
 }
 
+/** A dock lays out its tabs in the frame after they are made. Nothing in them can have the focus before. */
+const LAID_OUT = 2;
+const LAST_TRY = 20;
+
+const isFocusLost = () => document.activeElement === document.body;
+
 interface Arriving {
   readonly field: RefObject<HTMLElement | null>;
   readonly composer: RefObject<Parameters<Extract<ComposerProps["ref"], (handle: never) => unknown>>[0]>;
@@ -40,36 +43,40 @@ interface Arriving {
 export function useArriving(threadId: ThreadId, { field, composer }: Arriving): void {
   const isSeen = useIsSeen();
   const [wasBehind] = useState(!isSeen);
-  const store = usePlaceStore();
-  const along = useWrittenOn(threadId);
+  const left = useLeftFor(threadId);
   useLayoutEffect(() => {
-    const first = sentHere.to(threadId)[0];
-    return wasBehind || first === undefined || field.current === null
-      ? undefined
-      : takeOver(fieldOf(first), field.current);
-  }, [threadId, field, wasBehind]);
-  useLayoutEffect(() => {
-    if (!isSeen || along === undefined) {
+    if (!isSeen || left === undefined) {
       return;
     }
     const dock = field.current?.closest("[data-dock]");
     const message = dock?.querySelector<HTMLElement>("[data-anchor]:has([data-part])");
     if (wasBehind && message) {
-      takeOver(along.sent.id, message, true);
+      takeOver(left.sent.id, message, true);
     }
-    if (along.isFromPage && dock) {
+    if (left.isFromPage && dock) {
       bringIn(dock);
     }
-    writtenOn.arrive(threadId, { store, name: draftIn(threadId) });
-    // The text is in the field by then, which is as high as it was, and no key has come in between.
-    window.queueMicrotask(() => {
-      if (wasBehind && field.current !== null) {
-        takeOver(fieldOf(along.sent), field.current, true);
+    leftFor.arrive(threadId);
+    const goOn = (frame: number) => {
+      if (field.current === null) {
+        return;
       }
-      if (along.hasFocus) {
+      if (frame === (wasBehind ? 0 : LAID_OUT)) {
+        takeOver(fieldOf(left.sent), field.current, true);
+      }
+      if (left.hasFocus && isFocusLost()) {
         composer.current?.focusNow();
         composer.current?.focus("end");
       }
+      if (frame < LAID_OUT || (left.hasFocus && isFocusLost() && frame < LAST_TRY)) {
+        window.requestAnimationFrame(() => {
+          goOn(frame + 1);
+        });
+      }
+    };
+    // The text is in the field by then, which is as high as it was, and no key has come in between.
+    window.queueMicrotask(() => {
+      goOn(0);
     });
-  }, [threadId, isSeen, along, wasBehind, store, field, composer]);
+  }, [threadId, isSeen, left, wasBehind, field, composer]);
 }

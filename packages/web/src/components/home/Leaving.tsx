@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import { ThreadId } from "@loft/domain/Thread";
+import { useIsAway } from "@loft/plugin/client/known";
 import { usePreference } from "@loft/plugin/client/view";
 import { isCalm } from "@loft/ui/appearance";
 import { useIsPhone } from "@loft/ui/useIsPhone";
@@ -53,9 +54,18 @@ interface LeavingProps {
 export function Leaving({ sent, field, title, message, isWithoutTabs }: LeavingProps) {
   const [isShown] = usePreference("glance/open", Schema.Boolean, true);
   const [area] = useState(() => field.current?.closest("[data-start]")?.parentElement?.getBoundingClientRect());
+  const page = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const isPhone = useIsPhone();
+  const isAway = useIsAway();
   const height = field.current?.offsetHeight ?? 0;
+  // A tab may be what something fixed in it is placed by, and not the window.
+  useLayoutEffect(() => {
+    if (page.current !== null && area !== undefined) {
+      const { left, top } = page.current.getBoundingClientRect();
+      page.current.style.translate = `${area.left - left}px ${area.top - top}px`;
+    }
+  }, [area]);
   useLayoutEffect(() => {
     const [from, to] = [field.current, slot.current];
     if (from === null || to === null) {
@@ -114,6 +124,7 @@ export function Leaving({ sent, field, title, message, isWithoutTabs }: LeavingP
   }
   return (
     <div
+      ref={page}
       inert
       data-leaving=""
       style={{ left: area.left, top: area.top, width: area.width, height: area.height }}
@@ -130,7 +141,7 @@ export function Leaving({ sent, field, title, message, isWithoutTabs }: LeavingP
               <UserMessage row={rowOf(sent)} />
             </ThreadIdContext>
           </div>
-          <WaitingLine since={sent.at} asked={sent.id} isNew />
+          {!isAway && <WaitingLine since={sent.at} asked={sent.id} isNew />}
         </div>
       </div>
       <div className={FIELD_ROOM}>

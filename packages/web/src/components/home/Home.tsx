@@ -1,4 +1,4 @@
-import * as Effect from "effect/Effect";
+import type * as Effect from "effect/Effect";
 import { onFailed } from "@loft/utils/ending";
 import type { Written } from "@loft/client/equipment/equipment";
 import { useCreateProject } from "@loft/client/queries/projects";
@@ -38,26 +38,28 @@ import { PlacePickers } from "#/components/equipment/pickers.tsx";
 import { useMainFolders } from "@loft/client/folders/mainFolders";
 import type { MainFolders } from "@loft/client/folders/mainFolders";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
-import { Leaving, carryAll, inPlace } from "#/components/home/Leaving.tsx";
+import { handOverTo } from "#/components/home/handOverTo.ts";
+import { Leaving, carryAll } from "#/components/home/Leaving.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { NewHead } from "#/components/phone/NewHead.tsx";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { sendOff } from "@loft/ui/flight";
 import { cn } from "@loft/ui/utils";
 import type { Sent } from "@loft/client/message/sent";
-import { writtenOn } from "@loft/client/message/writtenOn";
+import { leftFor } from "@loft/client/drafts/leftFor";
+import { writeOn } from "@loft/client/drafts/writeBack";
+import { OpenThreads } from "@loft/client/thread/OpenThreads";
+import { useService } from "@loft/plugin/host/services";
 import { usePlaceStore } from "@loft/plugin/client/view";
 import { FIELD_ROOM } from "#/components/thread/fieldLook.ts";
 
 const NOTHING_GONE: ReadonlyArray<string> = [];
-/** The longest that the page waits to be left once its thread is opened. */
-const LONGEST_LEAVE = "3 seconds";
 
 interface HomeProps {
   /** The draft of the thread, also before there is anything in it. */
   readonly id: string;
-  /** Shows the thread, in place of this. */
-  readonly onStarted: (thread: Thread.Thread) => Effect.Effect<void>;
+  /** Shows the thread, in place of this. Somebody may have gone elsewhere: it calls `onOpen` as it does. */
+  readonly onStarted: (thread: Thread.Thread, onOpen: () => void) => Effect.Effect<void>;
 }
 
 interface NewHomeProps extends HomeProps {
@@ -128,12 +130,12 @@ function NewBeside({ id, project, onBegun, onStarted }: BesideProps) {
       folders={folders}
       onSay={say}
       onSpeak={onBegun}
-      onStarted={(thread) => {
+      onStarted={(thread, onOpen) => {
         // With a second thread it comes to be a project, which has the name of the first one so far.
         if (!isPhone && isSecond) {
           namingNow.setState({ id: project.id, at: thread.id });
         }
-        return onStarted(thread);
+        return onStarted(thread, onOpen);
       }}
     />
   );
@@ -207,12 +209,13 @@ function StartPage({
   const isPhone = useIsPhone();
   const isLeaving = leaving !== undefined;
   const isClosed = isStarting || isCreating;
-  const store = usePlaceStore();
+  const written = { store: usePlaceStore(), name: MESSAGE };
+  const threads = useService(OpenThreads);
   /** Hands over what is here to the thread. */
-  const leaveFor = (sent: Sent, threadId: Thread.ThreadId) => {
+  const leaveFor = (sent: Sent, started: Thread.Thread) => {
     const hasFocus = field.current?.contains(document.activeElement) === true;
     carryAll(sent, leavingMessage.current, field.current);
-    writtenOn.leave(threadId, { store, name: MESSAGE }, { sent, hasFocus, isFromPage: isWithoutTabs });
+    leftFor.leave(started.id, { sent, hasFocus, isFromPage: isWithoutTabs });
   };
   /** Set while the thread is opened in place of this page: somebody may write until the last moment. */
   const onGone = useRef<() => void>(undefined);
@@ -223,23 +226,19 @@ function StartPage({
     [],
   );
   const handOver = (sent: Sent, started: Thread.Thread) =>
-    Effect.gen(function* () {
-      yield* inPlace(sent, field.current);
-      if (!isWithoutTabs || field.current === null) {
-        leaveFor(sent, started.id);
-        yield* onStarted(started);
-        return;
-      }
-      const { promise, resolve } = Promise.withResolvers<void>();
-      onGone.current = () => {
-        leaveFor(sent, started.id);
-        resolve();
-      };
-      yield* onStarted(started);
-      yield* Effect.timeoutOption(
-        Effect.promise(() => promise),
-        LONGEST_LEAVE,
-      );
+    handOverTo(started, {
+      sent,
+      field,
+      isWithoutTabs,
+      threads,
+      onGone,
+      onStarted,
+      leave: () => {
+        leaveFor(sent, started);
+      },
+      writeOn: () => {
+        writeOn(written, started);
+      },
     });
 
   return (

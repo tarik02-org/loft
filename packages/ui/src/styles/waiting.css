@@ -68,7 +68,7 @@
   }
 
   &.stands::after {
-    animation-play-state: paused;
+    animation: none;
   }
 
   @variant motion-reduce {

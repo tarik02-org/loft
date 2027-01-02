@@ -92,7 +92,7 @@ import { watchPage } from "#/telemetry/watchPage.ts";
 import { lookForNewer } from "#/connection/upgrade.ts";
 import { useIsAway } from "@loft/plugin/client/known";
 import { FailuresContext } from "@loft/plugin/host/failures";
-import { Services, useService } from "@loft/plugin/host/services";
+import { Services } from "@loft/plugin/host/services";
 import { Teller } from "@loft/plugin/host/Teller";
 import { makeTeller } from "#/message/TellerLive.ts";
 import { isLineGood } from "@loft/ui/line";
@@ -324,19 +324,17 @@ const home = createRoute({
   component: function HomeRoute() {
     const navigate = home.useNavigate();
     const { project, draft, newProject } = home.useSearch();
-    const threads = useService(OpenThreads);
     return draft === undefined ? null : (
       <Home
         key={draft}
         id={draft}
         parentId={project}
         isNewProject={newProject === true}
-        onStarted={Effect.fnUntraced(function* ({ id, projectId }) {
+        onStarted={Effect.fnUntraced(function* ({ id, projectId }, onOpen) {
           // Whoever has gone elsewhere meanwhile stays there.
           if (!isAtDraft(draft)) {
             return;
           }
-          yield* threads.ahead(id);
           const comes = docks.comes({ projectId, threadId: id, draft: false, file: undefined });
           if (comes !== undefined) {
             yield* Effect.timeoutOption(
@@ -345,6 +343,7 @@ const home = createRoute({
             );
           }
           if (isAtDraft(draft)) {
+            onOpen();
             // Where it was begun there is nothing any more.
             yield* Effect.promise(() =>
               navigate({ to: "/threads/$threadId", params: { threadId: id }, replace: !isPhoneNow() }),

@@ -8,6 +8,8 @@ import * as Elapsed from "@loft/utils/Elapsed";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { useInFront } from "#/dock/panel.ts";
+
 /** So long, in milliseconds, nothing is seen of a wait: most are over by then. */
 const SOON = 300;
 /** From then on it says for how long. */
@@ -58,19 +60,28 @@ export function WaitingLine({ since, asked, isNew = false, children }: WaitingLi
   const [goesOn] = useState(() => isWaitedFor(asked));
   const line = useRef<HTMLDivElement>(null);
   const [isIn, setIsIn] = useState(true);
+  useEffect(() => (line.current === null ? undefined : onSight(line.current, setIsIn)), []);
+  const isSeen = [usePageInSight(), useInFront(), isIn].every(Boolean);
+  useLayoutEffect(() => {
+    latest = asked ?? latest;
+  }, [asked]);
   useLayoutEffect(() => {
     // All walk in step, also one that takes the place of another.
-    line.current?.style.setProperty("--walk-from", `-${began % WALK}ms`);
-    latest = asked ?? latest;
-  }, [began, asked]);
-  useEffect(() => (line.current === null ? undefined : onSight(line.current, setIsIn)), []);
-  const isSeen = usePageInSight() && isIn;
+    if (isSeen) {
+      line.current?.style.setProperty("--walk-from", `-${Date.now() % WALK}ms`);
+    }
+  }, [isSeen]);
   const from = since ?? began;
   const waited = Math.max(0, began - from);
   const words = (
-    <span aria-hidden className="flex min-w-0 items-baseline gap-2">
-      {isSeen && <Words since={from} asked={asked} />}
-    </span>
+    <>
+      <span role="status">
+        <span className="sr-only">Thinking</span>
+      </span>
+      <span aria-hidden className="flex min-w-0 items-baseline gap-2">
+        {isSeen && <Words since={from} asked={asked} />}
+      </span>
+    </>
   );
   return (
     <div
@@ -78,9 +89,6 @@ export function WaitingLine({ since, asked, isNew = false, children }: WaitingLi
       className={cn("flex min-h-7 min-w-0 items-center", !goesOn && ARRIVES)}
       style={isNew ? { transitionDelay: `${Math.max(0, SOON - waited)}ms` } : undefined}
     >
-      <span role="status">
-        <span className="sr-only">Thinking</span>
-      </span>
       <LogRow
         icon={<span aria-hidden className={cn("walker text-[0.6875rem]", !isSeen && "stands")} />}
         label={children?.(words) ?? words}
