@@ -1,0 +1,67 @@
+# Temporary: why Wine does not start. Goes before the pull request is ready.
+name: try-wine
+
+on:
+  push:
+    branches: [windows-package-on-windows]
+    paths: [.github/workflows/try-wine.yml]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
+
+jobs:
+  look:
+    name: look (${{ matrix.machine }})
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ubuntu-24.04, ubuntu-26.04]
+
+    steps:
+      - name: Say what is here
+        run: |
+          uname -r
+          docker version --format 'docker client {{.Client.Version}} server {{.Server.Version}}'
+          docker info --format '{{.SecurityOptions}}'
+
+      - name: Make a program that asks for a socket in both ways
+        run: |
+          cat > ask.c <<'C'
+          static long call(long n, long a, long b, long c) {
+            long r;
+            __asm__ volatile("int $0x80" : "=a"(r) : "a"(n), "b"(a), "c"(b), "d"(c) : "memory");
+            return r;
+          }
+          static void say(const char *s) { long n = 0; while (s[n]) n++; call(4, 1, (long)s, n); }
+          static void result(const char *what, long r) {
+            char d[8]; int i = 7; d[i] = 0; long v = r < 0 ? -r : r;
+            do { d[--i] = '0' + v % 10; v /= 10; } while (v);
+            say(what); say(r < 0 ? "errno " : "fd "); say(d + i); say("\n");
+          }
+          void _start(void) {
+            long args[3] = {1, 1, 0};
+            result("32-bit socketcall(SYS_SOCKET, AF_UNIX): ", call(102, 1, (long)args, 0));
+            result("32-bit socket(AF_UNIX): ", call(359, 1, 1, 0));
+            call(1, 0, 0, 0);
+          }
+          C
+          gcc -m32 -static -nostdlib -fno-pie -no-pie -fno-stack-protector -o ask ask.c
+          curl -fsSL https://raw.githubusercontent.com/moby/profiles/refs/tags/seccomp/v0.2.1/seccomp/default.json -o narrow.json
+          docker pull --quiet "$IMAGE"
+
+      - name: Ask on the machine, and in containers
+        run: |
+          echo "== on the machine"; ./ask
+          echo "== container, as it is"; docker run --rm -v "$PWD:/t" "$IMAGE" /t/ask
+          echo "== container, socketcall allowed"; docker run --rm --security-opt seccomp=narrow.json -v "$PWD:/t" "$IMAGE" /t/ask
+
+      - name: Start Wine in them
+        run: |
+          try='wine --version; file -L "$(command -v wine)" "$(command -v wineserver)" 2>/dev/null; cat /etc/os-release | head -1; wine cmd /c ver 2>&1 | grep -v fixme | tail -5; echo "ended: ${PIPESTATUS[0]}"'
+          echo "== as it is"; docker run --rm -e WINEPREFIX=/tmp/wine "$IMAGE" bash -c "$try"
+          echo "== socketcall allowed"; docker run --rm --security-opt seccomp=narrow.json -e WINEPREFIX=/tmp/wine "$IMAGE" bash -c "$try"
