@@ -63,7 +63,7 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("cluster
       expect((yield* save({ ...named, name: "by-name", serverName: "kubernetes.example" })).name).toBe("by-name");
       const credential = kept("old-token", { token: "old" });
       expect(yield* refusal(save({ ...one, credential }))).toBe(
-        `${begins}it doesn't take the token. Set a new one in the settings`,
+        `${begins}the cluster doesn't take the token. Enter a new one`,
       );
       expect(yield* refusal(save({ ...one, address: "https://127.0.0.1:1", ca: at.ca }))).toBe(
         `${begins}127.0.0.1:1 does not answer`,

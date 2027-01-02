@@ -48,13 +48,14 @@ const keyOf = ({ address, ca, serverName, way }: Asked): string => JsonText.of([
 
 /** What is wrong with the cluster itself, and not with what was asked. */
 const troubleIn = ({ reason, detail }: ClusterRefusal): ConnectionState | undefined => {
+  const why = `${detail.charAt(0).toUpperCase()}${detail.slice(1)}`;
   switch (reason._tag) {
     case "Unreachable":
-      return { _tag: "Broken", says: "Can't be reached", why: detail, needsPerson: false };
+      return { _tag: "Broken", says: "Can't be reached", why, needsPerson: false };
     case "Certificate":
-      return { _tag: "Broken", says: "Certificate not trusted", why: detail, needsPerson: true };
+      return { _tag: "Broken", says: "Certificate not trusted", why, needsPerson: true };
     case "SignIn":
-      return { _tag: "Broken", says: "Token refused", why: detail, needsPerson: true };
+      return { _tag: "Broken", says: "Token refused", why, needsPerson: true };
     case "Forbidden":
     case "Missing":
     case "Conflict":
@@ -243,9 +244,11 @@ export const makeClusters = Effect.fn("makeClusters")(function* () {
     }),
     statuses: Effect.map(list, (all) =>
       all.map(({ id }) => {
-        const found = rights.get(id);
+        const trouble = troubles.get(id);
+        // What the token could do before says nothing while it gets no answer.
+        const found = trouble === undefined ? rights.get(id) : undefined;
         const state: ConnectionState =
-          troubles.get(id) ??
+          trouble ??
           (found === undefined || found.lacks.length === 0
             ? WELL
             : { _tag: "Broken", says: "Missing rights", why: lackingSaid(found), needsPerson: false });

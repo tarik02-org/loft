@@ -126,7 +126,7 @@ export const refusalOf = (error: ApiError, asked: Asked): ClusterRefusal => {
   // SAFETY: the other member of the union has that very tag, and is left here.
   const answered = error as Exclude<ApiError, HttpClientError.HttpClientError>;
   if (answered._tag === "Unauthorized") {
-    return refusal("SignIn", "it doesn't take the token. Set a new one in the settings");
+    return refusal("SignIn", "the cluster doesn't take the token. Enter a new one");
   }
   const said = saidIn(answered, asked);
   const reason = REASONS[answered._tag];
