@@ -409,7 +409,7 @@ export function VideoPlayer({
         </ControlButton>
         <span className="shrink-0 tabular-nums">
           {sayTime(time)}
-          <span className="text-muted-foreground @max-[16rem]/player:hidden"> / {sayTime(duration)}</span>
+          <span className="text-muted-foreground @max-[24rem]/player:hidden"> / {sayTime(duration)}</span>
         </span>
         <Bar
           bar={bar}
@@ -526,7 +526,13 @@ export function VideoPlayer({
             <Maximize2Icon />
           </ControlButton>
         )}
-        <ControlButton label={isFull ? "Leave fullscreen" : "Fullscreen"} keys="F" onPress={toggleFull}>
+        <ControlButton
+          label={isFull ? "Leave fullscreen" : "Fullscreen"}
+          keys="F"
+          // Large, it is there again.
+          className={cn(onOpen !== undefined && "@max-[24rem]/player:hidden")}
+          onPress={toggleFull}
+        >
           {isFull ? <MinimizeIcon /> : <MaximizeIcon />}
         </ControlButton>
       </span>
