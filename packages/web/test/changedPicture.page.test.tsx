@@ -265,20 +265,24 @@ it("tells where a picture was pressed in its own pixels, and of which of both it
   ]);
 });
 
+const pinAt = (key: string, number: number, side: "old" | "new", x: number) => ({
+  key,
+  number,
+  isOutdated: false,
+  place: { side, x, y: 60, width: 200, height: 150 },
+});
+const pins = (within: ParentNode) =>
+  [...within.querySelectorAll<HTMLElement>('[aria-label^="Comment "]:not([aria-label^="Comment on"])')].map(
+    (pin) => `${pin.textContent} ${pin.style.left}`,
+  );
+
 it("has a pin on its side in every way, unless the other picture is over it", async () => {
-  const at = (key: string, number: number, side: "old" | "new", x: number) => ({
-    key,
-    number,
-    isOutdated: false,
-    place: { side, x, y: 60, width: 200, height: 150 },
-  });
-  const pinning = { ...PINNING, pins: [at("one", 1, "old", 40), at("two", 2, "new", 40), at("three", 3, "new", 160)] };
+  const pinning = {
+    ...PINNING,
+    pins: [pinAt("one", 1, "old", 40), pinAt("two", 2, "new", 40), pinAt("three", 3, "new", 160)],
+  };
   const pictures = { before: "/left", now: "/right" };
   const { place, come } = drawn({ file: FILE, pictures }, () => begun(200, 150), views(), pinning);
-  const pins = (within: ParentNode) =>
-    [...within.querySelectorAll<HTMLElement>('[aria-label^="Comment "]:not([aria-label^="Comment on"])')].map(
-      (pin) => `${pin.textContent} ${pin.style.left}`,
-    );
   come();
   await until("both", () => place.querySelectorAll('[aria-label^="Comment on a place"]').length === 2);
   const seen = [[...place.querySelectorAll("figure")].map(pins)];

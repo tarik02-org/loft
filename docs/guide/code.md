@@ -27,11 +27,11 @@ Agents clone, pull and push with your account, too. They don't need a token for 
 
 The tab **Changes** shows what is different in the project's repositories: uncommitted, or on the whole branch.
 
-To comment on a line, use the **+** at its number. Drag over several numbers to take them together. To comment on a file as a whole, press the speech bubble beside its name: that works for pictures, renamed and deleted files, too. Your comments go to the agent with your next message.
+To comment on a line, use the **+** at its number. Drag over several numbers to take them together. To comment on a file as a whole, press the speech bubble beside its name: that works for renamed and deleted files, too. In a picture, press the place that you mean: a numbered pin stays there, and leads to what was said. Your comments go to the agent with your next message.
 
 **To see more of a file** than has changed, press the bar between two changes: `⌄` for the next 20 lines from above, `⌃` for the last 20 from below, **All** for the rest. You can comment on these lines, too. The button beside the name of a file opens all of it. Pull requests and commits have both as well. There the file is only to be read, as it is with those changes, and a deleted one as it was before.
 
-**Pictures** show before and after, with their sizes. **Swipe**, **Overlay** and **Difference** at the picture put one over the other. Press one to see it large. An SVG shows its text, and the picture button beside its name draws it. A picture over 20 MB is not loaded. **Videos and sounds** play there, and any other file that isn't text says its size and can be downloaded.
+**Pictures** show before and after, with their sizes. **Swipe**, **Overlay** and **Difference** at the picture put one over the other. The arrows beside the size show it large. An SVG shows its text, and the picture button beside its name draws it. A picture over 20 MB is not loaded. **Videos and sounds** play there, and any other file that isn't text says its size and can be downloaded.
 
 **Files in Git LFS** show what they are, not the pointer that Git has. In a folder, that works for what Git LFS has already fetched there.
 
@@ -65,13 +65,13 @@ In **Code**, open **All changes** to see one push, or **Compare two pushes** to 
 
 ### Review
 
-Write a comment at a line of the code, or on a file with the speech bubble beside its name, and choose:
+Write a comment at a line of the code, on a place in a picture, or on a file with the speech bubble beside its name, and choose:
 
 - **Comment** sends it at once.
 - **Add to review** keeps it until you send the review, also if you close Loft. Nobody else sees it before.
 - **To the agent** puts it into your message. If you are writing one beside the changes, it goes there by itself, and the other two take it out again.
 
-**Review** then sends all of them together, with what you think of the whole: a comment, an approval, or a request for changes. After new commits, a comment stays at its lines. If these are gone, it goes into the text of the review. GitHub takes comments only near changes: at other lines, what you write is for the agent. GitLab before 16.4 has no comments on files: there, yours becomes a comment on the merge request that names the file.
+**Review** then sends all of them together, with what you think of the whole: a comment, an approval, or a request for changes. After new commits, a comment stays at its lines. If these are gone, it goes into the text of the review. GitHub takes comments only near changes: at other lines, what you write is for the agent. GitLab before 16.4 has no comments on files: there, yours becomes a comment on the merge request that names the file. GitHub has no comments on places in pictures: there, yours is on the file, and its first line says where, such as `At 120, 340 of 900 × 600 px`. Loft makes a pin of that line, as long as nobody changes it. GitLab has them only in the new picture, so it gets the same line for the old one.
 
 Mark a file as **Seen** and it is folded. That is GitHub's own mark, so you find it there too. If the file changes later, it is open again and says **Changed since**. If there are new commits while you read, press **Show new commits** beside the version picker to see them.
 

@@ -289,15 +289,28 @@ export function ChangesView({
   const byKey = new Map(comments.map((comment) => [comment.key, comment]));
   const notesByKey = new Map(notes.map((note) => [note.key, note]));
   const pins = new Map(files.map(({ path }) => [path, pinsOf(path, notes, comments)]));
+  /** What was said of a place stands below the picture, which may be as high as the window. */
+  const toPinned = (is: (one: HTMLElement) => boolean, then?: (one: HTMLElement) => void) => {
+    // It is drawn in the next frame, and has its height after that.
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const all = view.current?.getInstance()?.getContainerElement()?.querySelectorAll<HTMLElement>("[data-pinned]");
+        const one = [...(all ?? [])].find(is);
+        if (one !== undefined) {
+          one.scrollIntoView({ block: "nearest" });
+          then?.(one);
+        }
+      });
+    });
+  };
   const openPinned = (key: string) => {
     notesByKey.get(key)?.onOpen?.();
-    // What was folded is there then.
-    window.requestAnimationFrame(() => {
-      const all = view.current?.getInstance()?.getContainerElement()?.querySelectorAll<HTMLElement>("[data-pinned]");
-      const one = [...(all ?? [])].find(({ dataset }) => dataset["pinned"] === key);
-      one?.scrollIntoView({ block: "nearest" });
-      one?.focus({ preventScroll: true });
-    });
+    toPinned(
+      ({ dataset }) => dataset["pinned"] === key,
+      (one) => {
+        one.focus({ preventScroll: true });
+      },
+    );
   };
   /** Drawings that are shown as such, over the lines that they are written in. */
   const [drawings, setDrawings] = useState<ReadonlySet<string>>(new Set());
@@ -538,6 +551,8 @@ export function ChangesView({
                       onOpen: openPinned,
                       onChoose: (place) => {
                         onChoose(item.id, { _tag: "Place", place });
+                        const before = new Set([...pins.values()].flatMap((its) => its.map(({ key: known }) => known)));
+                        toPinned(({ dataset }) => !before.has(dataset["pinned"] ?? ""));
                       },
                     })}
                   </HoldFile>
@@ -668,7 +683,11 @@ const Pinned = ({ pin, children }: { readonly pin: Pin | undefined; readonly chi
   pin === undefined ? (
     children
   ) : (
-    <div data-pinned={pin.key} tabIndex={-1} className="relative bg-background ps-7 outline-none focus:bg-muted/40">
+    <div
+      data-pinned={pin.key}
+      tabIndex={-1}
+      className="relative scroll-mb-12 bg-background ps-7 outline-none focus:bg-muted/40"
+    >
       <span className="absolute start-3 top-2.5 z-1">
         <PinNumber {...pin} />
       </span>

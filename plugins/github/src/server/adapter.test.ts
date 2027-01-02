@@ -1471,10 +1471,11 @@ it.live("tells a discussion about a file from one whose line is gone", () =>
   }),
 );
 
+const ofMap = (id: number, body: string, commit: string) =>
+  said(id, { path: "map.png", line: null, subject_type: "file", diff_hunk: "", body, original_commit_id: commit });
+
 it.live("reads from words where in a picture a comment is, and says that another picture is there since", () =>
   Effect.gen(function* () {
-    const ofMap = (id: number, body: string, commit: string) =>
-      said(id, { path: "map.png", line: null, subject_type: "file", diff_hunk: "", body, original_commit_id: commit });
     const words = "At 120, 340 of 900 × 600 px\n\nA ferry?";
     const { adapter, asked } = adapterFor({
       ...answers,

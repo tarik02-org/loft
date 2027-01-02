@@ -850,11 +850,12 @@ it.live("reads a discussion about a file as one, and never as outdated", () =>
   }),
 );
 
+const begun = (id: number, more: object) => ({ id: `d${id}`, individual_note: false, notes: [note(id, more)] });
+
 it.live("reads where in a picture a discussion is, by GitLab's pixels or by words", () =>
   Effect.gen(function* () {
     const at = { new_path: "map.png", old_path: "map.png", new_line: null, old_line: null, head_sha: "older" };
     const inPicture = { ...at, position_type: "image", x: 120.4, y: 339.6, width: 900, height: 600 };
-    const begun = (id: number, more: object) => ({ id: `d${id}`, individual_note: false, notes: [note(id, more)] });
     const words = "At 120, 340 of 900 × 600 px in the old picture\n\nA ferry?";
     const { adapter } = adapterFor({
       ...answers,
