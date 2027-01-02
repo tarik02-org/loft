@@ -42,7 +42,8 @@ const MODES = [
   ["tell", "Notify me"],
   ["itself", "Install automatically"],
 ] as const;
-const SOURCES = { Stable: "Stable", Nightly: "Nightly", Address: "An address" } as const;
+const SOURCES = { Stable: "Stable", Nightly: "Nightly", Edge: "Edge", Address: "An address" } as const;
+const EDGE = "Each change to Loft, minutes after it's merged and its tests have passed.";
 
 const OPENS =
   "Agents may replace Loft and add plugins, signed or not. What they install can read all your credentials.";
@@ -374,7 +375,8 @@ function SourceDialog({ from, credential, onSave, onClose }: SourceDialogProps) 
     >
       <OneOf
         label="Channel"
-        options={(["Stable", "Nightly", "Address"] as const).map((id) => ({ id, name: SOURCES[id] }))}
+        hint={chosen === "Edge" ? EDGE : undefined}
+        options={(["Stable", "Nightly", "Edge", "Address"] as const).map((id) => ({ id, name: SOURCES[id] }))}
         value={chosen}
         onChange={setChosen}
       />

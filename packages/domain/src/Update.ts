@@ -1,5 +1,7 @@
+import { compat } from "@loft/utils/Compat";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { SharedCredentialRef } from "./CredentialRef.ts";
 
@@ -11,8 +13,29 @@ export const USUAL_MODE: UpdateMode = "tell";
 export const RestartMode = Schema.Literals(["soft", "hard"]);
 export type RestartMode = typeof RestartMode.Type;
 
+const Edge = compat(
+  {
+    since: "2027-01-02",
+    kind: "schema",
+    description:
+      "A Loft from before Edge can't read any settings with a channel that it doesn't know, and takes this for Nightly",
+    removeWhen: "No Loft from before Edge can come back to a database",
+  },
+  Schema.TaggedStruct("Nightly", { isEdge: Schema.Literal(true) }).pipe(
+    Schema.decodeTo(
+      Schema.TaggedStruct("Edge", {}),
+      SchemaTransformation.transform({
+        decode: () => ({ _tag: "Edge" as const }),
+        encode: () => ({ _tag: "Nightly" as const, isEdge: true as const }),
+      }),
+    ),
+  ),
+);
+
 export const UpdateSource = Schema.Union([
   Schema.TaggedStruct("Stable", {}),
+  // Before `Nightly`, which takes it too.
+  Edge,
   Schema.TaggedStruct("Nightly", {}),
   /** A folder with `bundle.json` and the file that this names, as a release of Loft has them. */
   Schema.TaggedStruct("Address", {
@@ -22,6 +45,9 @@ export const UpdateSource = Schema.Union([
 export type UpdateSource = typeof UpdateSource.Type;
 
 export const isNightly = (version: string): boolean => version.includes("-nightly.");
+export const isEdge = (version: string): boolean => version.includes("-edge.");
+/** Both are made of `master` as it is, without a release. */
+export const isFromMaster = (version: string): boolean => isNightly(version) || isEdge(version);
 export const isNightlyTag = (tag: string): boolean => /^v\d+\.\d+\.\d+-nightly\.\d{8}\.[\da-f]{7}$/.test(tag);
 
 export const GitHubRelease = Schema.Struct({
@@ -41,8 +67,10 @@ export const publishedNightlies = <A extends typeof GitHubRelease.Type>(releases
     )
     .toSorted((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
 
-/** Whoever runs a nightly gets nightlies where nobody says it. */
-export const usualSource = (version: string): UpdateSource => ({ _tag: isNightly(version) ? "Nightly" : "Stable" });
+/** Whoever runs a nightly or an Edge build gets more of these where nobody says it. */
+export const usualSource = (version: string): UpdateSource => ({
+  _tag: isEdge(version) ? "Edge" : isNightly(version) ? "Nightly" : "Stable",
+});
 
 /** What a build of Loft was made of. */
 export const BuildSource = Schema.Struct({

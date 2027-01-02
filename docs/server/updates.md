@@ -15,7 +15,7 @@ If Loft can't update a program from there, the row has the command to run.
 Loft waits **3 days** from publication by default. Change **Minimum release age** in **Settings → Updates**, or enter **0** for no wait. **Update now** skips this wait for one version. If agents are still working, you can let them finish.
 
 - **Add exception** for one harness, plugin, imported skill or Loft. Choose **Manual only** to keep its version, **No wait** or **Custom wait**. Changing the wait doesn't turn automatic updates on. Open an exception and choose **Use default** to remove it.
-- Loft checks the age of the **newest** release. If a channel such as Nightly publishes more often than the wait, it may never catch up. Choose **No wait** for Loft to follow it closely.
+- Loft checks the age of the **newest** release. If a channel such as Nightly or Edge publishes more often than the wait, it may never catch up. Choose **No wait** for Loft to follow it closely.
 - Updates marked as security fixes skip the wait but not **Manual only**. Releases without a date also skip the wait. Git and MCP skills have no publication date: only turn on automatic updates for skills if you trust their sources. A skill with warnings still needs your review.
 
 ## While there are only nightlies
@@ -26,6 +26,13 @@ You can go straight to the newest nightly, even after missing several, but [with
 
 Going back to an older nightly works for as long as no newer one has taken anything away from the database. Then the older one says so and doesn't start. Nightlies from before 29 December 2026 don't work with a converted database at all.
 
+### Edge
+
+The **Edge** channel has each change to Loft minutes after it's merged and its tests have passed. Choose it under **Settings → Updates**. Several changes in a row may come as one version. It has the same guarantees as Nightly, which are [none](compatibility.md#nightlies), and nobody has run an Edge version for hours before you.
+
+- **Only Loft's own update** comes this way, with the programs it needs for your computers and sandbox servers. It works the same in a container, from a single file and with the desktop app. Images, single files and the desktop app itself are made only for nightlies.
+- **If you go back to Nightly**, you keep the version you have until there is a nightly with newer changes.
+
 ## When there are stable releases
 
 Go from one minor version to the next without skipping any, and update Loft before the programs that connect to it. [Compatibility](compatibility.md#update-to-the-next-minor-version) has the steps with an example, and says which versions work together.
@@ -34,7 +41,7 @@ Go from one minor version to the next without skipping any, and update Loft befo
 
 Loft looks for a newer version every five minutes, and at once when you press **Check**, which also works with **Off**. When it installs one of itself, the new server starts beside the old one and takes over between two steps of each agent. With the built-in database, the old one has to stop first, so Loft is away for some seconds. Its row says which step it is at, and at which one it failed.
 
-- **The channel** is **Stable**, **Nightly**, or an address of your own with the files of a release. For private releases, choose a credential there.
+- **The channel** is **Stable**, **Nightly**, [**Edge**](#edge), or an address of your own with the files of a release. For private releases, choose a credential there.
 - **Only signed versions** are installed, unless you run an unsigned one yourself.
 - **Programs for your computers and sandbox servers** are downloaded first. If one can't be, the version you have stays, and the row says which file is missing. [Without the internet](install.md#without-the-internet), you can put it there yourself.
 - **If the new version fails** to start within two minutes, or ends within ten, Loft goes back to the one before. **Settings → Updates** says why.

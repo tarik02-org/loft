@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { autoUpdateAt, UpdateSettings } from "./Update.ts";
+import { autoUpdateAt, UpdateSettings, usualSource } from "./Update.ts";
 
 const valid = Schema.is(UpdateSettings);
 const release = { publishedAt: "2026-03-07T18:00:00Z" };
@@ -22,6 +22,30 @@ it("counts whole days from publication, not discovery, and never lifts a manual 
   expect(autoUpdateAt(undefined, id, undefined)).toBe(0);
   expect(autoUpdateAt(undefined, id, { publishedAt: "unknown" })).toBe(0);
 });
+
+it.each([
+  ["0.1.0-edge.20270102.c0ffee1", "Edge"],
+  ["0.1.0-nightly.20270102.c0ffee1", "Nightly"],
+  ["0.1.0", "Stable"],
+])("has %s follow the channel that it is from", (version, channel) => {
+  expect(usualSource(version)).toEqual({ _tag: channel });
+});
+
+const asBeforeEdge = Schema.decodeUnknownSync(
+  Schema.Struct({ from: Schema.Struct({ _tag: Schema.Literals(["Stable", "Nightly"]) }) }),
+);
+const readUpdates = Schema.decodeSync(UpdateSettings);
+const writeUpdates = Schema.encodeSync(UpdateSettings);
+
+it.each(["Stable", "Nightly", "Edge"] as const)(
+  "reads %s as it was written, and a Loft from before Edge can too",
+  (_tag) => {
+    const written = writeUpdates({ from: { _tag } });
+
+    expect(readUpdates(written)).toEqual({ from: { _tag } });
+    expect(asBeforeEdge(written)).toEqual({ from: { _tag: _tag === "Edge" ? "Nightly" : _tag } });
+  },
+);
 
 it("rejects negative or fractional days", () => {
   expect(valid({ minimumReleaseAgeDays: -1 })).toBe(false);

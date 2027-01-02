@@ -84,20 +84,23 @@ const findingAs = Effect.fnUntraced(function* (loft: string, world: { answers: (
 const [RELEASE, NIGHTLY] = ["0.1.0", "0.2.0-nightly.20261226.c0ffee1"];
 
 layer(Layer.mergeAll(PluginStoreTest, WithoutDatabase, NodeServices.layer, NodeCrypto.layer))((it) => {
-  it.effect("takes the nightly of a plugin for a nightly of Loft, and else only where there is no release", () =>
-    Effect.gen(function* () {
-      const nightly = { tag: `v${NIGHTLY}`, version: NIGHTLY, code: "new" };
-      const both = yield* repositoryWith(nightly, { tag: "v0.1.0", version: RELEASE, code: "old" });
-      const alone = yield* repositoryWith(nightly);
-      const versionFor = Effect.fnUntraced(function* (loft: string, answers: (url: string) => Response) {
-        const { find } = yield* findingAs(loft, { answers });
-        return (yield* find(SOURCE)).manifest.version;
-      });
-      expect(yield* versionFor("0.2.0-nightly.20261226.c0ffee1", both)).toBe(NIGHTLY);
-      expect(yield* versionFor("0.1.0", both)).toBe(RELEASE);
-      expect(yield* versionFor("0.1.0", alone)).toBe(NIGHTLY);
-      expect(yield* versionFor("dev", alone)).toBe(NIGHTLY);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "takes the nightly of a plugin for a nightly or an Edge build of Loft, and else only where there is no release",
+    () =>
+      Effect.gen(function* () {
+        const nightly = { tag: `v${NIGHTLY}`, version: NIGHTLY, code: "new" };
+        const both = yield* repositoryWith(nightly, { tag: "v0.1.0", version: RELEASE, code: "old" });
+        const alone = yield* repositoryWith(nightly);
+        const versionFor = Effect.fnUntraced(function* (loft: string, answers: (url: string) => Response) {
+          const { find } = yield* findingAs(loft, { answers });
+          return (yield* find(SOURCE)).manifest.version;
+        });
+        expect(yield* versionFor("0.2.0-nightly.20261226.c0ffee1", both)).toBe(NIGHTLY);
+        expect(yield* versionFor("0.2.0-edge.20261226.c0ffee1", both)).toBe(NIGHTLY);
+        expect(yield* versionFor("0.1.0", both)).toBe(RELEASE);
+        expect(yield* versionFor("0.1.0", alone)).toBe(NIGHTLY);
+        expect(yield* versionFor("dev", alone)).toBe(NIGHTLY);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("says what is new in a plugin, and not what else its release has to download", () =>

@@ -6,7 +6,7 @@ import { SessionNeeded } from "@loft/domain/Secret";
 import { REPOSITORY } from "@loft/domain/ReleaseFiles";
 import { LOFT_KEYS } from "@loft/domain/Signed";
 import { PLUGINS, updatableId } from "@loft/domain/Updatable";
-import { autoUpdateAt, isNightly } from "@loft/domain/Update";
+import { autoUpdateAt, isFromMaster } from "@loft/domain/Update";
 import type { ReleaseInfo } from "@loft/domain/Update";
 import { NotFound } from "@loft/domain/error";
 import { CONTRACT_VERSION } from "@loft/plugin/contract";
@@ -133,10 +133,10 @@ export const makeFoundPlugins = Effect.fn("makeFoundPlugins")(function* (
     const [now] = known;
     // That somebody has signed it by now is news too.
     const isSignedSo = (before: KnownBuild) => signedBy === null || before.signedBy === signedBy;
-    // A nightly may only change what is beside this plugin.
+    // A nightly or an Edge build may only change what is beside this plugin.
     const isNothingNew =
       now !== undefined &&
-      isNightly(manifest.version) &&
+      isFromMaster(manifest.version) &&
       now.contract === manifest.contract &&
       isSignedSo(now) &&
       Equal.equals(yield* builds.codeOf(now.file), yield* builds.codeOf(file));

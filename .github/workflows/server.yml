@@ -7,6 +7,9 @@ on:
       preview:
         description: The number of a pull request, for a preview of that. Without the key it is not signed
         type: string
+      edge:
+        description: The commit of an Edge build. Without it, what the workflow runs for
+        type: string
     outputs:
       version:
         value: ${{ jobs.version.outputs.version }}
@@ -33,6 +36,7 @@ jobs:
       # The version of the programs is that of the last commit that changed them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.edge }}
           fetch-depth: 0
 
       - uses: ./.github/actions/setup
@@ -40,15 +44,16 @@ jobs:
           packages: --ignore-scripts --filter loft --filter @loft/ci...
 
       # Changesets compare with it by this name.
-      - name: Know master beside the pull request
-        if: inputs.preview
+      - name: Know master beside the commit
+        if: inputs.preview || inputs.edge
         run: git branch --force master origin/master
 
       - name: Name the version
-        run: node packages/ci/src/main.ts nightly-version
+        run: node packages/ci/src/main.ts nightly-version ${EDGE:+--edge "$EDGE"}
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          EDGE: ${{ inputs.edge }}
 
       - name: Name the preview
         if: inputs.preview
@@ -75,6 +80,7 @@ jobs:
       link-version: ${{ needs.version.outputs.link }}
       microsandbox-version: ${{ needs.version.outputs.microsandbox }}
       is-signed: ${{ !inputs.preview }}
+      commit: ${{ inputs.edge }}
     secrets: inherit
 
   bundle:
@@ -85,11 +91,13 @@ jobs:
     env:
       LOFT_VERSION: ${{ needs.version.outputs.version }}
       LOFT_IS_SIGNED: ${{ !inputs.preview }}
-      LOFT_RELEASE: ${{ inputs.preview && format('pr-{0}', inputs.preview) || format('v{0}', needs.version.outputs.version) }}
+      LOFT_RELEASE: ${{ inputs.preview && format('pr-{0}', inputs.preview) || inputs.edge && 'edge' || format('v{0}', needs.version.outputs.version) }}
       CLAUDE_AGENT_VERSION: ${{ needs.version.outputs.claude }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.edge }}
 
       - uses: ./.github/actions/setup
 
