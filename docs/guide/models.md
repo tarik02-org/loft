@@ -95,7 +95,7 @@ A new limit counts for turns that begin after you set it.
 
 In **Settings → Models → Automatic failover**, choose backup profiles in order. Set the order everywhere, in a zone, or in a project's settings under **Agents**. Open **Backup profiles** to search by profile, model, provider or harness. Select a profile to add it, then use the arrows to change the order. Reset a setting to use what the place above says.
 
-Loft tries a broken connection once more unless the provider asks it to wait longer than a second. With Pi it tries up to twice more, after 1 and 2 seconds, only before an answer starts. **Retry now** skips the current wait, not the limit on attempts. **Stop** cancels the wait. A limit, an overload or an empty account often passes, so Loft first looks at how long that takes:
+Loft tries a broken connection once more unless the provider asks it to wait longer than a second. With Pi it tries up to twice more, after 1 and 2 seconds, only before an answer starts. **Retry now** skips the current wait, not the limit on attempts. **Stop** cancels the wait. If a model with Pi only goes round in its thoughts, Loft ends that answer and tries once more. A limit, an overload or an empty account often passes, so Loft first looks at how long that takes:
 
 - **It lifts within 10 minutes:** the thread waits, and continues with the same model. You can change the time in **Wait for a limit, up to minutes**.
 - **It takes longer:** the next available target takes over.
