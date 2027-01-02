@@ -190,15 +190,6 @@ export default defineConfig({
         rules: { "effecttsgo/crypto-random-uuid": "off" },
       },
       {
-        // Open pull requests change these. Whoever is merged last mends its own, and takes its line away.
-        files: [
-          "packages/plugin/src/server/paidOnce.ts",
-          "packages/server/src/providers/ask.ts",
-          "plugins/openai-images/src/server/asking.ts",
-        ],
-        rules: { "loft/statuses-by-match": "off" },
-      },
-      {
         files: tests,
         rules: { "effecttsgo/async-function": "error", "effecttsgo/new-promise": "error" },
       },
