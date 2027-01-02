@@ -43,6 +43,8 @@ export interface SeenMachine {
   readonly state: "hot" | "cold";
   /** How much of its disk it takes there, in bytes, where that is known without a search. */
   readonly takes?: number;
+  /** How much room it needs beside that to wake, in bytes. Without it, as much as it takes. */
+  readonly toWake?: number;
 }
 
 /** A login for a registry. */

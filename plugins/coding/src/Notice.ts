@@ -1,3 +1,4 @@
+import { PicturePlace } from "@loft/domain/LineComment";
 import { makeItemKind } from "@loft/plugin/ItemKind";
 import * as Schema from "effect/Schema";
 
@@ -10,6 +11,7 @@ const NewComment = Schema.Struct({
   file: Schema.optionalKey(Schema.String),
   /** Not there for one on the file as a whole. */
   line: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  place: Schema.optionalKey(PicturePlace),
   text: Schema.String,
 });
 

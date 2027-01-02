@@ -544,6 +544,13 @@ it.live(
         expect(said).toMatchObject({ id: "9", url: `${PAGE}#note_9` });
       }
       yield* adapter.code.discuss(at, { body: "Split it", code: { ...file, _tag: "File" } });
+      const spot = { x: 120, y: 340, width: 900, height: 600 };
+      for (const side of ["new", "old"] as const) {
+        yield* adapter.code.discuss(at, {
+          body: "A ferry?",
+          code: { ...file, _tag: "Place", place: { side, ...spot } },
+        });
+      }
       const about = {
         position_type: "text",
         base_sha: "base",
@@ -557,6 +564,12 @@ it.live(
         { body: "Why?", position: { ...about, new_line: 7 } },
         { body: "Why?", position: { ...about, old_line: 4 } },
         { body: "Split it", position: { ...about, position_type: "file" } },
+        { body: "A ferry?", position: { ...about, position_type: "image", ...spot } },
+        // GitLab has places only in the picture as it is with the changes.
+        {
+          body: "At 120, 340 of 900 × 600 px in the old picture\n\nA ferry?",
+          position: { ...about, position_type: "file" },
+        },
       ]);
     }),
 );
@@ -834,6 +847,32 @@ it.live("reads a discussion about a file as one, and never as outdated", () =>
     });
     const { entries } = yield* adapter.code.pull({ ...APP, number: 5 });
     expect(entries[0]).toMatchObject({ path: "logo.png", line: null, isOnFile: true, isOutdated: false });
+  }),
+);
+
+const begun = (id: number, more: object) => ({ id: `d${id}`, individual_note: false, notes: [note(id, more)] });
+
+it.live("reads where in a picture a discussion is, by GitLab's pixels or by words", () =>
+  Effect.gen(function* () {
+    const at = { new_path: "map.png", old_path: "map.png", new_line: null, old_line: null, head_sha: "older" };
+    const inPicture = { ...at, position_type: "image", x: 120.4, y: 339.6, width: 900, height: 600 };
+    const words = "At 120, 340 of 900 × 600 px in the old picture\n\nA ferry?";
+    const { adapter } = adapterFor({
+      ...answers,
+      "GET /merge_requests/5/discussions": [
+        begun(3, { position: inPicture }),
+        begun(4, { position: { ...at, position_type: "file" }, body: words }),
+        begun(5, { position: { ...inPicture, x: null } }),
+      ],
+    });
+    const { entries } = yield* adapter.code.pull({ ...APP, number: 5 });
+    const place = { x: 120, y: 340, width: 900, height: 600 };
+    expect(entries.slice(0, 3)).toMatchObject([
+      { path: "map.png", isOnFile: true, isOutdated: true, place: { side: "new", ...place } },
+      { path: "map.png", isOnFile: true, isOutdated: false, side: "old", place: { side: "old", ...place } },
+      { path: "map.png", isOnFile: true, line: null },
+    ]);
+    expect(entries[2]).not.toHaveProperty("place");
   }),
 );
 

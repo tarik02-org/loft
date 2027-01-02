@@ -16,6 +16,7 @@
     "./ChangesView": "./src/changes/ChangesView.tsx",
     "./CodePiece": "./src/changes/CodePiece.tsx",
     "./patch": "./src/changes/patch.ts",
+    "./Pins": "./src/changes/Pins.tsx",
     "./wholeFiles": "./src/changes/wholeFiles.ts",
     "./LineCommentField": "./src/changes/LineCommentField.tsx",
     "./Choice": "./src/base/Choice.tsx",

@@ -1,4 +1,4 @@
-import { onlyWritten } from "@loft/domain/LineComment";
+import { PicturePlace, onlyWritten } from "@loft/domain/LineComment";
 import { Folds } from "@loft/domain/Repository";
 import * as Listed from "@loft/utils/Listed";
 import * as UrlPath from "@loft/utils/UrlPath";
@@ -208,12 +208,14 @@ const noLine = onlyWritten(Schema.Struct({ ...PlacedLine.fields, number: Schema.
   number: 0,
   before: null,
 });
+const onFile = { ...placeInPull, first: noLine, last: noLine };
 /**
- * Which lines of a pull request a comment is about, as they are with this commit, or which file as a whole: that is
- * written as line 0, as an older Loft knows only lines.
+ * Which lines of a pull request a comment is about, as they are with this commit, which place in a picture, or which file
+ * as a whole: that is written as line 0, as an older Loft knows only lines.
  */
 export const CodePlace = Schema.Union([
-  Schema.Struct({ _tag: Schema.tagDefaultOmit("File"), ...placeInPull, first: noLine, last: noLine }),
+  Schema.Struct({ _tag: Schema.tagDefaultOmit("Place"), ...onFile, place: PicturePlace }),
+  Schema.Struct({ _tag: Schema.tagDefaultOmit("File"), ...onFile }),
   Schema.Struct({ _tag: Schema.tagDefaultOmit("Lines"), ...placeInPull, first: PlacedLine, last: PlacedLine }),
 ]);
 export type CodePlace = typeof CodePlace.Type;

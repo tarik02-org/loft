@@ -16,6 +16,13 @@ pub const LONGEST_FOLDER: usize = 54;
 pub const ENVIRONMENT: &[(&str, &str)] = &[];
 pub const KEEPS_FREE: Option<u64> = Some(KEEPS_FREE_FOR_A_PERSON);
 
+/// What Apple's own systems compress, they do only for who asks for it.
+pub fn compresses(folder: &Path) -> Option<bool> {
+    let drive = rustix::fs::statfs(folder).ok()?;
+    let name = drive.f_fstypename.map(i8::cast_unsigned);
+    (name.starts_with(b"apfs\0") || name.starts_with(b"hfs\0")).then_some(false)
+}
+
 /// Why no machine can run here.
 pub fn problem() -> Option<String> {
     let mut asked = Command::new("/usr/sbin/sysctl");
@@ -66,4 +73,15 @@ pub fn before_shutdown(home: &Path, does: impl Fn(bool) + Send + Sync + 'static)
         std::process::exit(0);
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_a_drive_that_does_not_compress() {
+        assert_eq!(compresses(&std::env::temp_dir()), Some(false));
+        assert_eq!(compresses(Path::new("/dev")), None);
+    }
 }
