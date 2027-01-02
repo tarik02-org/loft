@@ -537,8 +537,9 @@ it.live("sends text and nothing beside it, and starts threads only in projects t
     );
     // Neither what it could not read, nor anything else: who hands words on speaks for them.
     const quoting = [secret.id, below.id].map((threadId) => quote({ ...FIRST_WORDS, threadId })).join("\n");
-    yield* rpcs["threads.send"]({ threadId: mine.id, message: message(quoting) });
-    const sent = yield* Effect.map(owner["threads.turns"]({ threadId: mine.id, before: 1000 }), ({ turns }) =>
+    const notes = yield* thread(harbour, "Notes");
+    yield* rpcs["threads.send"]({ threadId: notes.id, message: message(quoting) });
+    const sent = yield* Effect.map(owner["threads.turns"]({ threadId: notes.id, before: 1000 }), ({ turns }) =>
       turns.flatMap(({ items }) => items).find(({ content }) => content._tag === "User" && content.text === quoting),
     ).pipe(waitUntil("the message of the access", (item) => item !== undefined));
     expect(sent.content).not.toHaveProperty("citations");

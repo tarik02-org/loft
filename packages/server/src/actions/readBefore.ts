@@ -26,11 +26,13 @@ const seenOf = Effect.fnUntraced(function* (
  */
 export const readBefore = Effect.fn("readBefore")(function* (
   { folders = [], ...message }: SendMessage,
-  { through, ...at }: QuotedFor & { readonly through: Party | undefined },
+  { through, ...at }: Omit<QuotedFor, "captures"> & { readonly through: Party | undefined },
 ): Effect.fn.Return<SentMessage, NotFound | Rejected, Catalog | Folders | Forwards> {
   return {
     ...message,
-    ...(through === undefined ? yield* (yield* Forwards).quoted(message.text, at) : {}),
+    ...(through === undefined
+      ? yield* (yield* Forwards).quoted(message.text, { ...at, captures: message.captures })
+      : {}),
     ...(folders.length === 0 ? {} : { folders: yield* Effect.forEach(folders, seenOf, { concurrency: "unbounded" }) }),
     through,
   };

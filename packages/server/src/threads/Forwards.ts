@@ -42,6 +42,8 @@ export interface QuotedFor {
   readonly threadId?: ThreadId | undefined;
   /** That of the message in whose place it is, which has what it quoted already. */
   readonly position?: number | undefined;
+  /** What the message has itself. */
+  readonly captures?: ReadonlyArray<Capture> | undefined;
 }
 
 /**
@@ -59,7 +61,7 @@ export class Forwards extends Context.Service<
     readonly gather: (places: ReadonlyArray<string>, told?: ToldOf) => Effect.Effect<HandedOn, NotFound | Rejected>;
     /**
      * What a person quotes of other threads below their message, with the message as it quotes that. What is said of a
-     * place is said of the first of its parts. Of what is gone there is only what the message says itself.
+     * place is said of the first of its parts. Refused where one is gone.
      */
     readonly quoted: (
       text: string,

@@ -1,8 +1,9 @@
 import { AttachmentId } from "@loft/domain/Attachment";
 import type { Attachment } from "@loft/domain/Attachment";
+import type { Capture } from "@loft/domain/Capture";
 import { labelOf, looseFiles } from "@loft/domain/Citation";
 import type { Citation, SpokenOf } from "@loft/domain/Citation";
-import { NotFound } from "@loft/domain/error";
+import { NotFound, Rejected } from "@loft/domain/error";
 import { citedBelow, withCitations } from "@loft/domain/Mention";
 import type { CitedWords } from "@loft/domain/Mention";
 import { fragmentId, parseFragmentId } from "@loft/domain/Reference";
@@ -140,9 +141,16 @@ export const makeForwards = Effect.fn("makeForwards")(function* () {
     const isWhole = fragment.path === TEXT && isAll;
     const range = isAll ? { ...fragment, end: text.length } : fragment;
     const parts = partsOf(range, content, isWhole);
-    const files = isWhole && "attachments" in content ? (content.attachments ?? []) : [];
-    const captures = isWhole && (content._tag === "User" || content._tag === "Report") ? (content.captures ?? []) : [];
     const cited = citationsIn(content);
+    // All that it says itself is a place of its own, above what it quotes, and has what came with the message too.
+    const isBody = fragment.path === TEXT && fragment.start === 0 && fragment.end === citedBelow(written).body.length;
+    const ofCited = new Set(isWhole ? [] : cited.flatMap((one) => (one.files ?? []).map((file) => file.id)));
+    const files =
+      (isWhole || isBody) && "attachments" in content
+        ? (content.attachments ?? []).filter((file) => !ofCited.has(file.id))
+        : [];
+    const captures =
+      (isWhole || isBody) && (content._tag === "User" || content._tag === "Report") ? (content.captures ?? []) : [];
     const own = looseFiles({ attachments: files, captures, citations: cited });
     const citations = yield* Effect.forEach(
       parts,
@@ -192,6 +200,17 @@ export const makeForwards = Effect.fn("makeForwards")(function* () {
     };
   };
 
+  /** Those that a message has already stay its own: it was taken back with them, and is sent anew. */
+  const withoutCaptures = (found: Found, own: ReadonlyArray<Capture> = []): Found => {
+    const has = (capture: Capture) => own.some(({ id }) => id === capture.id);
+    const left = new Set(found.captures.filter(has).flatMap(({ attachmentIds }) => attachmentIds));
+    return {
+      ...found,
+      captures: found.captures.filter((capture) => !has(capture)),
+      attachments: found.attachments.filter(({ id }) => !left.has(id)),
+    };
+  };
+
   const copied = Effect.fnUntraced(function* (handed: HandedOn) {
     const copies = yield* Effect.forEach(handed.attachments, ({ id, name }) =>
       attachments.again(id).pipe(
@@ -224,11 +243,17 @@ export const makeForwards = Effect.fn("makeForwards")(function* () {
     );
     const looked = yield* Effect.forEach(places, (id) =>
       lookAt(id, undefined).pipe(
-        Effect.map((found) => [[id, found] as const]),
-        Effect.catchTag("NotFound", () => Effect.succeed([])),
+        Effect.catchTag("NotFound", () => {
+          const label = citations.find((line) => line.id === id)?.label ?? "";
+          return new Rejected({
+            reason: { _tag: "Invalid" },
+            detail: `“${label}” was deleted. Remove the quote to send the rest.`,
+          });
+        }),
+        Effect.map((one) => [id, withoutCaptures(one, at.captures)] as const),
       ),
     );
-    const found = new Map(looked.flat());
+    const found = new Map(looked);
     if (found.size === 0) {
       return { text };
     }

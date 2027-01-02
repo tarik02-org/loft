@@ -118,29 +118,61 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     }),
   );
 
-  it.effect("says of the first words of a message what is said of all of it, and keeps the label of what is gone", () =>
+  it.effect("takes what came with a quote along once, as the message that has it is taken back and sent anew", () =>
     Effect.gen(function* () {
       const named = yield* naming;
       const [first, second, third] = yield* Effect.all([named("First"), named("Second"), named("Third")], {
         concurrency: "unbounded",
       });
       yield* say(first.id, "Take the second database");
-      yield* forward(second, [yield* placeIn(first)], "Is it empty?");
-      const all = yield* forward(third, [yield* placeIn(second)], "Look", "Which one?");
-      const gone = yield* forward(third, [
-        yield* placeIn(second, {}).pipe(Effect.map((id) => id.replace(/\/\d+\//, "/99999/"))),
-      ]);
-      const seen = { all: citedBelow(all.text), gone };
-      expect(seen.all).toMatchObject({
-        body: "Look",
-        citations: [
-          { label: "Is it empty?", comment: "Which one?" },
-          { label: "Take the second database", comment: "" },
-        ],
+      const [file, shot] = [
+        yield* attach("tides.txt", utf8("high and low")),
+        yield* attach("shot.png", PIXEL, "image/png"),
+      ];
+      yield* sendMessage(second.id, {
+        text: quoting([yield* placeIn(first)], "Is it empty?"),
+        attachmentIds: [file.id],
+        captures: [{ id: "c1", title: "Shop", source: null, url: null, text: "", attachmentIds: [shot.id] }],
       });
-      expect(seen.gone).not.toHaveProperty("citations");
-      expect(citedBelow(seen.gone.text).citations).toMatchObject([{ label: "as the page has it" }]);
+      yield* settled(second.id, 0);
+      const sent = yield* forward(third, [yield* placeIn(second)]);
+      const last = (yield* itemsOf(third.id)).at(-1)?.position ?? 0;
+      yield* sendMessage(third.id, { text: sent.text, attachmentIds: [], captures: sent.captures ?? [] });
+      const anew = yield* Effect.fromNullishOr(messagesIn(yield* settled(third.id, last))[0]);
+      for (const message of [sent, anew]) {
+        expect(message.citations).toMatchObject([
+          { words: "Is it empty?", files: [{ name: "tides.txt" }] },
+          { words: "Take the second database" },
+        ]);
+        expect(message.attachments?.map(({ name }) => name).toSorted()).toEqual(["shot.png", "tides.txt"]);
+        expect(message.captures).toMatchObject([{ id: "c1" }]);
+      }
     }),
+  );
+
+  it.effect(
+    "says of the first words of a message what is said of all of it, and sends nothing without what is gone",
+    () =>
+      Effect.gen(function* () {
+        const named = yield* naming;
+        const [first, second, third] = yield* Effect.all([named("First"), named("Second"), named("Third")], {
+          concurrency: "unbounded",
+        });
+        yield* say(first.id, "Take the second database");
+        yield* forward(second, [yield* placeIn(first)], "Is it empty?");
+        const all = yield* forward(third, [yield* placeIn(second)], "Look", "Which one?");
+        const nowhere = (yield* placeIn(second)).replace(/\/\d+\//, "/99999/");
+        const gone = yield* Effect.flip(sendMessage(third.id, { text: quoting([nowhere]), attachmentIds: [] }));
+        const seen = { all: citedBelow(all.text), gone };
+        expect(seen.all).toMatchObject({
+          body: "Look",
+          citations: [
+            { label: "Is it empty?", comment: "Which one?" },
+            { label: "Take the second database", comment: "" },
+          ],
+        });
+        expect(seen.gone.message).toBe("“as the page has it” was deleted. Remove the quote to send the rest.");
+      }),
   );
 
   it.effect("forwards some words of a message, also of those that it quotes, with what was said of them", () =>

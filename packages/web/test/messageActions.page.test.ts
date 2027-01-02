@@ -40,11 +40,13 @@ const choices = () => allHere("[role=dialog] [role=option]").map(({ textContent 
 const isSayingOf = (words: string) =>
   oneHere(`main [aria-label="Comment on: ${words}"]`)?.contains(document.activeElement) === true;
 
-for (const [thread, words] of [
-  ["tides", question],
-  ["harbour", answer],
-] as const) {
-  it(`replies to the whole message under “${words}”, and quotes it in the thread that it is forwarded to`, async () => {
+it("adds the messages of several threads to what is written in another one, and sends all of it once the person does", async () => {
+  await app.open("pier");
+  await app.write("What do you say?");
+  for (const [thread, words] of [
+    ["tides", question],
+    ["harbour", answer],
+  ] as const) {
     app.say(thread, "idle", [user(question), agent(answer)]);
     await app.open(thread);
     await app.sees(answer);
@@ -64,14 +66,8 @@ for (const [thread, words] of [
     app.key("Enter");
     await app.comesTo("pier");
     await app.until("the quote, with room for a comment", () => isSayingOf(words));
-    expect(app.server.asked("threads.send")).toEqual([]);
-  });
-}
-
-it("adds to what is written in the thread and quoted there, and sends all of it once the person does", async () => {
-  // Both quotes of the tests before are there, and what is written above them stays.
-  await app.write("What do you say?");
-  expect(allHere('main [aria-label="Citations"] > li')).toHaveLength(2);
+  }
+  expect(app.server.asked("threads.send")).toEqual([]);
   app.send();
   await app.until("the message", () => app.server.asked("threads.send").length === 1);
   const { threadId, message } = app.server.asked("threads.send")[0] ?? {};
