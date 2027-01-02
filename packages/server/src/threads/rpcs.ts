@@ -118,6 +118,7 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
       "threads.previewProject": ({ threadId }) => Effect.provideContext(previewProject(threadId), services),
       "threads.decideFailover": ({ id, pendingId, decision }) =>
         Effect.andThen(threads.decideFailover(id, pendingId, decision), decision === "stop" ? stop(id) : Effect.void),
+      "threads.line": ({ threadId }) => Effect.andThen(threads.meta(threadId), slots.lineOf(threadId)),
       "threads.startNow": ({ threadId }) => Effect.andThen(threads.meta(threadId), slots.startNow(threadId)),
       "threads.stop": ({ threadId }) =>
         // Its subagents may work while it waits for a limit, and a person who stops them does not want it to go on.

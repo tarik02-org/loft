@@ -82,7 +82,7 @@ export function useThreadNotices({
   const isOurs = failure?.item.content._tag === "Failure";
   const limit = useLimit({ thread, project, goOn, now, isResuming });
   const heldBack = useHeldBack({ thread, project, now, openLimit });
-  const turn = useTurn({ thread, project, openStartedAtOnce });
+  const turn = useTurn({ thread, project, openStartedAtOnce, openProvider });
   const gone = useGone(thread, isOurs);
   const toKeep = useKeepOffer(project);
   const toAllow = useAllowOffer(thread, project);

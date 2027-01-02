@@ -140,12 +140,13 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
     model: ModelId,
     isShown: boolean,
     { trace, waits }: Pick<NextAttempt, "trace" | "waits">,
+    mayWait: boolean,
     lease: KeptLease,
   ) {
     const stops = yield* sessions.stops(id);
     const before = stops();
     // A model that is paused needs no slot to be found so.
-    if ((yield* health.blocked(model)) === undefined) {
+    if (mayWait && (yield* health.blocked(model)) === undefined) {
       const isPersons = (yield* pending(inbox, id)).some(
         (one) => beginsTurn(one) && one.message._tag === "User" && writerOf(one.message) === "person",
       );
@@ -283,7 +284,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         }
         const result = yield* waiting
           ? waitForChoice(id, waiting, lease).pipe(deciding.during(id))
-          : tryModel(id, model, isShown, before, lease);
+          : tryModel(id, model, isShown, before, work.mayWait, lease);
         if (result === "gone") {
           return;
         }

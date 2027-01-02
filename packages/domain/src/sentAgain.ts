@@ -296,6 +296,7 @@ export const SENT_AGAIN = {
   "threads.send": "once",
   "threads.some": "read",
   "threads.start": "once",
+  "threads.line": "read",
   "threads.startNow": "gone",
   "threads.stop": "gone",
   "threads.takeBack": "gone",

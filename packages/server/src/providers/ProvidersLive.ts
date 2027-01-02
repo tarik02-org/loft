@@ -7,6 +7,7 @@ import * as Provider from "@loft/domain/Provider";
 import { usualMarkOf } from "@loft/domain/serviceMarks";
 import type { ThreadId } from "@loft/domain/Thread";
 import { ALL_ZONES } from "@loft/domain/Zones";
+import { NO_TURN_LIMITS } from "@loft/domain/TurnSlot";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -222,13 +223,12 @@ export const makeProviders = Effect.fn("makeProviders")(function* () {
         { concurrency: 3 },
       );
       return (yield* known).providers.map(({ name, baseUrl }) => {
-        const turnLimits = limits.get(name);
         return {
           name,
           usual: usualMarkOf(baseUrl),
           own: own.get(name) ?? null,
           zones: zones.get(name) ?? ALL_ZONES,
-          ...(turnLimits === undefined ? {} : { turnLimits }),
+          turnLimits: limits.get(name) ?? NO_TURN_LIMITS,
         };
       });
     }).pipe(orDieAway),

@@ -46,6 +46,16 @@ export interface InTheWay<Id extends string = string> {
   readonly atWork: ReadonlyArray<Id>;
 }
 
+/** What one that waits is told of the others. */
+export const TurnLine = Schema.Struct({
+  by: Schema.Literals(["provider", "model", "subagents"]),
+  most: Schema.Int,
+  atWork: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
+  /** How many of its provider come before it. */
+  ahead: Schema.Int,
+});
+export type TurnLine = typeof TurnLine.Type;
+
 type LimitsOf = (provider: string) => TurnLimits | undefined;
 
 /** What keeps a turn from a slot now; nothing if one is free. */
@@ -65,9 +75,7 @@ export function inTheWay<Id extends string>(
   const siblings =
     slot.parentId === null || slot.turnFor === "back"
       ? []
-      : others.filter(
-          (one) => one.parentId === slot.parentId && (one.state !== "waits" || one.turnFor === "back"),
-        );
+      : others.filter((one) => one.parentId === slot.parentId && (one.state !== "waits" || one.turnFor === "back"));
   return (
     full("subagents", SUBAGENTS_AT_ONCE, siblings) ??
     full("provider", limits.all, working) ??
@@ -100,7 +108,7 @@ export function givenSlots<Id extends string>(
   const given: Array<Id> = [];
   for (const slot of inLine(all)) {
     if (inTheWay(slot, now, limitsOf) === undefined) {
-      now = now.map((one) => (one.id === slot.id ? { ...one, state: "works" as const } : one));
+      now = [...now.filter(({ id }) => id !== slot.id), { ...slot, state: "works" }];
       given.push(slot.id);
     }
   }

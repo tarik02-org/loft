@@ -2,7 +2,7 @@ import type { Rejected } from "@loft/domain/error";
 import type { ModelId } from "@loft/domain/Model";
 import type { ThreadId } from "@loft/domain/Thread";
 import type { LeaseLost } from "@loft/engine/Engine";
-import type { TurnFor } from "@loft/domain/TurnSlot";
+import type { TurnFor, TurnLine } from "@loft/domain/TurnSlot";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
@@ -27,6 +27,8 @@ export class TurnSlots extends Context.Service<
      * hears what the call came to.
      */
     readonly during: (id: ThreadId) => <A, E, R>(call: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+    /** Why one waits, and behind which others; nothing if it does not, or is about to begin. */
+    readonly lineOf: (id: ThreadId) => Effect.Effect<TurnLine | null>;
     /** Has one begin that waits, however many are at work. */
     readonly startNow: (id: ThreadId) => Effect.Effect<void, Rejected>;
     /** Takes one out of the line. Answers whether it waited to begin, and not in the middle of a turn. */

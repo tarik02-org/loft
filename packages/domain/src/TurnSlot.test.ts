@@ -21,6 +21,8 @@ const working = (id: string, more: Partial<SlotOfThread> = {}) => slot(id, { ...
 const limited = (limits: TurnLimits) => (provider: string) => (provider === "gateway" ? limits : undefined);
 const one = limited({ all: 1, models: {} });
 
+const noLimits = () => undefined;
+
 it("lets all work where no limit is set, and only so many where one is", () => {
   const all = [working("a"), slot("b"), slot("c", { since: 1 }), slot("d", { model: ELSEWHERE })];
   expect(givenSlots(all, () => undefined)).toEqual(["b", "d", "c"]);
@@ -60,11 +62,10 @@ it("has no more than five subagents of one thread in a turn, also while their ca
     slot(`${index}`, { parentId: "parent", state: index === 0 ? "rests" : "works" }),
   );
   const sixth = slot("sixth", { parentId: "parent" });
-  const none = () => undefined;
-  expect(inTheWay(sixth, five, none)).toMatchObject({ by: "subagents", most: 5 });
-  expect(givenSlots([...five, sixth, slot("other", { parentId: "another" })], none)).toEqual(["other"]);
-  expect(givenSlots([...five.slice(1), sixth], none)).toEqual(["sixth"]);
+  expect(inTheWay(sixth, five, noLimits)).toMatchObject({ by: "subagents", most: 5 });
+  expect(givenSlots([...five, sixth, slot("other", { parentId: "another" })], noLimits)).toEqual(["other"]);
+  expect(givenSlots([...five.slice(1), sixth], noLimits)).toEqual(["sixth"]);
   // One of the five is back from its calls, and was never away.
   const back = slot("0", { parentId: "parent", turnFor: "back" });
-  expect(givenSlots([back, ...five.slice(1), sixth], none)).toEqual(["0"]);
+  expect(givenSlots([back, ...five.slice(1), sixth], noLimits)).toEqual(["0"]);
 });

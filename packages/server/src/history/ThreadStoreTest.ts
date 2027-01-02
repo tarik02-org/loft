@@ -188,7 +188,7 @@ export const ThreadStoreTest = Layer.unwrap(
         Effect.sync(() => {
           const row = threads.get(id);
           return row === undefined
-            ? { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true }
+            ? { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true, mayWait: false }
             : {
                 isUnfinished: isUnfinished(row),
                 isShown: row.state === "running" && row.resumesAt === null && row.wakesAt === null,
@@ -196,6 +196,7 @@ export const ThreadStoreTest = Layer.unwrap(
                 ...(row.pendingFailover === null ? {} : { pendingFailover: row.pendingFailover }),
                 model: row.model,
                 hasAnswered: answered.has(id),
+                mayWait: row.parent !== null,
               };
         }),
       standing: (ids) =>

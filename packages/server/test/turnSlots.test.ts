@@ -78,6 +78,13 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
           yield* until(automatic.id, "waits");
           yield* start(mine.id, "and now");
           expect((yield* until(mine.id, "waits")).slot).toMatchObject({ turnFor: "person" });
+          expect(yield* (yield* TurnSlots).lineOf(mine.id)).toMatchObject({
+            by: "provider",
+            most: 1,
+            atWork: [{ id: busy.id, title: busy.title }],
+            ahead: 0,
+          });
+          expect(yield* (yield* TurnSlots).lineOf(automatic.id)).toMatchObject({ ahead: 1 });
 
           const [itsEnd, myEnd] = yield* Effect.all([answeredAt(automatic.id, before), answeredAt(mine.id, before)], {
             concurrency: 2,

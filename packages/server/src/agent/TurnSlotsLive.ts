@@ -2,9 +2,10 @@ import { throughOutages } from "@loft/database/statements";
 import { ask, makeAtomically, millisOf, orDieAway, rows, uuid, uuids } from "@loft/database/Store";
 import { databaseNow, now } from "@loft/database/time";
 import { Rejected } from "@loft/domain/error";
+import { partsOf } from "@loft/domain/Model";
 import type { ModelId } from "@loft/domain/Model";
 import { ThreadId } from "@loft/domain/Thread";
-import { givenSlots, TurnLimits, TurnSlot } from "@loft/domain/TurnSlot";
+import { givenSlots, inLine, inTheWay, TurnLimits, TurnSlot } from "@loft/domain/TurnSlot";
 import type { TurnFor } from "@loft/domain/TurnSlot";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -26,7 +27,9 @@ const LONG_CALL = Duration.seconds(10);
 /** A server that dies says nothing, and its threads are its own for up to half a minute. */
 const LOOK_AGAIN = Duration.seconds(10);
 
-const asSlots = rows(Schema.Struct({ id: ThreadId, parentId: Schema.NullOr(ThreadId), ...TurnSlot.fields }));
+const asSlots = rows(
+  Schema.Struct({ id: ThreadId, parentId: Schema.NullOr(ThreadId), title: Schema.String, ...TurnSlot.fields }),
+);
 const asLimits = rows(Schema.Struct({ provider: Schema.String, limits: TurnLimits }));
 const asAbout = rows(Schema.Struct({ isCounted: Schema.Boolean }));
 const asStates = rows(Schema.Struct({ state: TurnSlot.fields.state }));
@@ -53,19 +56,24 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
   /** Of a thread, one run may end just as another begins. */
   const turning = yield* Semaphore.make(1);
 
-  /** Gives what is free to those in line, whoever asks: all servers do it one after another. */
-  const settle = Effect.gen(function* () {
-    yield* sql`SELECT pg_advisory_xact_lock(hashtext('loft: turn slots'))`;
+  /** All that count: those of a server that is gone do not. */
+  const counted = Effect.gen(function* () {
     const limits = new Map(
       (yield* asLimits(sql`SELECT provider, limits FROM provider_limits`)).map((one) => [one.provider, one.limits]),
     );
     const all = yield* asSlots(sql`
-      SELECT s.thread_id::text AS id, t.parent_id::text AS "parentId", s.model, s.state, s.turn_for AS "turnFor",
-        ${millisOf(sql, "s.since")} AS since
+      SELECT s.thread_id::text AS id, t.parent_id::text AS "parentId", t.title, s.model, s.state,
+        s.turn_for AS "turnFor", ${millisOf(sql, "s.since")} AS since
       FROM turn_slots s JOIN threads t ON t.id = s.thread_id
         JOIN thread_leases l ON l.thread_id = s.thread_id AND l.holder = s.server AND l.expires_at > ${databaseNow}
     `);
-    const given = givenSlots(all, (provider) => limits.get(provider));
+    return { all, limitsOf: (provider: string) => limits.get(provider) };
+  });
+  /** Gives what is free to those in line, whoever asks: all servers do it one after another. */
+  const settle = Effect.gen(function* () {
+    yield* sql`SELECT pg_advisory_xact_lock(hashtext('loft: turn slots'))`;
+    const { all, limitsOf } = yield* counted;
+    const given = givenSlots(all, limitsOf);
     if (given.length > 0) {
       yield* sql`UPDATE turn_slots SET state = 'works' WHERE thread_id = ANY(${uuids(given)}::text[]::uuid[])`;
     }
@@ -202,6 +210,23 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
             }),
         ).pipe(Effect.flatMap((exit) => Effect.andThen(back(id, one), exit)));
       }),
+    lineOf: Effect.fn("TurnSlots.lineOf")(function* (id) {
+      const { all, limitsOf } = yield* ask(counted);
+      const line = inLine(all);
+      const at = line.findIndex((one) => one.id === id);
+      const slot = line[at];
+      const found = slot && inTheWay(slot, all, limitsOf);
+      if (slot === undefined || found === undefined) {
+        return null;
+      }
+      const { provider } = partsOf(slot.model);
+      return {
+        by: found.by,
+        most: found.most,
+        atWork: all.flatMap((one) => (found.atWork.includes(one.id) ? [{ id: one.id, title: one.title }] : [])),
+        ahead: line.slice(0, at).filter((one) => partsOf(one.model).provider === provider).length,
+      };
+    }),
     startNow: Effect.fn("TurnSlots.startNow")(function* (id) {
       const started = yield* ask(
         asStates(

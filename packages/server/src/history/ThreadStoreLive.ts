@@ -300,11 +300,13 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
           o.instead_of IS NOT NULL AS "standsIn", o.model, o.pending_failover AS "pendingFailover",
           EXISTS (
             SELECT 1 FROM turns t JOIN branches b ON b.id = t.branch_id WHERE b.thread_id = o.id AND t.state = 'done'
-          ) AS "hasAnswered"
+          ) AS "hasAnswered",
+          o.parent_id IS NOT NULL OR EXISTS (SELECT 1 FROM provider_limits)
+            OR EXISTS (SELECT 1 FROM turn_slots s WHERE s.thread_id = o.id) AS "mayWait"
         FROM threads o WHERE o.id = ${uuid(id)}
       `.pipe(asWork);
       if (found === undefined) {
-        return { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true };
+        return { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true, mayWait: false };
       }
       const { pendingFailover, ...work } = found;
       return pendingFailover === null ? work : { ...work, pendingFailover };
