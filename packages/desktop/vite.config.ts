@@ -20,7 +20,7 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     react({ compiler: true }),
-    licensesIn("pages", [new URL("node_modules/tailwindcss", import.meta.url).pathname]),
+    licensesIn("pages", [`${import.meta.dirname}/node_modules/tailwindcss`]),
   ],
   server: { host: "127.0.0.1", port: 4497 },
   build: { outDir: "../dist/pages", emptyOutDir: true },
