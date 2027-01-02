@@ -1,10 +1,11 @@
+import type { ThreadId } from "@loft/domain/Thread";
 import { Caller } from "@loft/plugin/server/Caller";
 import { Tools } from "@loft/plugin/server/Tools";
 import * as Iso from "@loft/utils/Iso";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Checked, PullState, MergeMethod, Verdict, mergesToo, unstacksToo } from "../../contract/Forge.ts";
+import { Checked, PullState, MergeMethod, Verdict, isOver, mergesToo, unstacksToo } from "../../contract/Forge.ts";
 import type { ItemRef, PullItem } from "../../contract/Forge.ts";
 import { PullEvent } from "../news.ts";
 import { refused } from "../usable.ts";
@@ -37,12 +38,16 @@ const listedAs = (pull: PullItem, nameOf: (ref: ItemRef) => string): typeof Pull
   updated: Iso.of(pull.updatedAt),
 });
 
+const HOW_TO_WAIT =
+  "To wait for its checks or an answer, `pulls__watch` it and end your turn: you are woken, so never poll. In a script, `tools.wait_for_pull({ pull })` waits for the checks.";
+
 /** What agents do with pull requests. */
 export const pullTools = Tools.addMade(
   Effect.gen(function* () {
     const {
       accounts,
       links,
+      linkOf,
       using,
       reading,
       meant,
@@ -60,10 +65,25 @@ export const pullTools = Tools.addMade(
     } = yield* makeKit();
     const { changeOf, give } = makeChanging({ accounts, outgoing });
     const telling = yield* makeTelling();
+
+    const knowHowToWait = new Set<ThreadId>();
+    /** Once in a thread. What a script is told, its agent may never see. */
+    const tellHowToWait = Effect.fnUntraced(function* (inScript: boolean) {
+      const { threadId, isSubagent } = yield* Caller;
+      if (isSubagent || knowHowToWait.has(threadId)) {
+        return {};
+      }
+
+      if (!inScript) {
+        knowHowToWait.add(threadId);
+      }
+      return { said: HOW_TO_WAIT };
+    });
+
     return {
       set: "pulls",
       areUseful: areUseful("code"),
-      instructions: `For pull requests (merge requests) and their checks, use the \`pulls__\` tools: Loft is signed in for them, so do not look for \`gh\`, \`glab\` or a token. Push with \`repos__push\`. A \`pull\` is \`acme/app#12\` or an address, or else the one that this conversation is about; a \`repository\` is \`acme/app\`, or else the one checked out here. Name an \`account\` only if it matters which. Look at a picture in a text with \`repos__read_picture\`. In a script, \`await tools.wait_for_pull({ pull })\` waits for checks instead of waking you. Otherwise after you open or update one, \`pulls__watch\` it and end your turn: never poll. ${SHOWING}`,
+      instructions: `For pull requests (merge requests) and their checks, use the \`pulls__\` tools: Loft is signed in for them. A \`pull\` is \`acme/app#12\` or an address, or else the one that this conversation is about; a \`repository\` is \`acme/app\`, or else the one checked out here. Name an \`account\` only if it matters which. ${SHOWING}`,
       tools: [
         tool({
           name: "list",
@@ -92,9 +112,17 @@ export const pullTools = Tools.addMade(
           description: "Reads a pull request: how it is, its checks, and all that was said about it.",
           input: Schema.Struct(Pull),
           output: PullRead,
-          run: Effect.fnUntraced(function* ({ pull, account }) {
+          run: Effect.fnUntraced(function* ({ pull, account }, { inScript }) {
             const { threadId } = yield* Caller;
-            return yield* using(meant.item(pull, "pull", account), (ref) => telling.pull(ref, threadId));
+            return yield* using(
+              meant.item(pull, "pull", account),
+              Effect.fnUntraced(function* (ref) {
+                const { pull: name, url, ...read } = yield* telling.pull(ref, threadId);
+                const isRunning = !isOver(read.state) && read.checks.some(({ state }) => state === "pending");
+                const mayPoll = isRunning && (yield* linkOf(ref))?.isWatched !== true;
+                return { pull: name, url, ...(mayPoll ? yield* tellHowToWait(inScript) : {}), ...read };
+              }),
+            );
           }),
         }),
         tool({
@@ -173,7 +201,7 @@ export const pullTools = Tools.addMade(
             ),
           run: Effect.fnUntraced(function* (
             { repository, account, title, body, head, base, isDraft = false, stack: isStacked = true, files, ...more },
-            { callId },
+            { callId, inScript },
           ) {
             const { threadId } = yield* Caller;
             const {
@@ -218,6 +246,7 @@ export const pullTools = Tools.addMade(
             return {
               pull: yield* named(ref),
               url,
+              ...(yield* tellHowToWait(inScript)),
               ...(stack === undefined ? {} : { stack }),
               ...(missing.length === 0 ? {} : { refused: missing }),
             };
