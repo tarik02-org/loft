@@ -15,13 +15,13 @@ export function FilesButton({ onSelect, ...props }: SkillFilesProps) {
     <>
       <Button
         variant="secondary"
-        className="ms-auto"
+        aria-label={count}
         onClick={() => {
           setIsOpen(true);
         }}
       >
         <ListTreeIcon />
-        {count}
+        {props.files.length}
       </Button>
       <Sheet open={isOpen} label="Files" onOpenChange={setIsOpen}>
         <h2 className="px-5 pb-2 text-lg font-semibold">{count}</h2>

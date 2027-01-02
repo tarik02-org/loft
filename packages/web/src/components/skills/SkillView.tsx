@@ -313,7 +313,7 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
         <div className="flex flex-1 flex-col">
           <div className="flex items-center gap-2 px-3 pb-3 text-sm text-muted-foreground">
             {about}
-            <div className="ms-auto flex shrink-0 items-center gap-2">
+            <div className="ms-auto flex shrink-0 items-center gap-1.5">
               {reader}
               {hasFiles && <FilesButton {...shownFiles} />}
             </div>
