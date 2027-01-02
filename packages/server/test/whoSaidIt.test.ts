@@ -32,6 +32,7 @@ const messages: ReadonlyArray<readonly [Speaker, Thread.UserItem]> = [
   ["otherAgent", { _tag: "User", text, from: "agent", by }],
   ["automation", { _tag: "User", text, from: "automation" }],
   ["outside", { _tag: "User", text, from: "outside", access: "Mole" }],
+  ["plugin", { _tag: "User", text, from: "automation", note: "Checks failed" }],
 ];
 
 it("takes none for the person's that is not, wherever it is told of", () => {
@@ -39,7 +40,7 @@ it("takes none for the person's that is not, wherever it is told of", () => {
     const items = [{ position: 1, createdAt: 0, content }];
     const isPersons = who === "person";
     expect(searchableIn(content).map((one) => one.who)).toEqual([who]);
-    expect(textsOf({ position: 1, content })[0]?.who === "person").toBe(isPersons);
+    expect(textsOf({ position: 1, content })[0]?.who).toBe(who);
     expect(linesOf({ position: 1, createdAt: 0, content }, Option.none)[0] === "## Person").toBe(isPersons);
     const record = recordOf(items, { readingOf: Option.none, paths: new Map(), boundary: "b0" })?.text ?? "";
     expect(record.includes("\n## The person\n")).toBe(isPersons);

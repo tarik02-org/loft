@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { testsHidden, useChangesLooks, useTestFiles } from "../client/changesView.ts";
+import { testsHidden, useChangesLooks, useFolding, useTestFiles } from "../client/changesView.ts";
 import { useChangesView } from "./changesView.ts";
 
 const LAYOUTS = [
@@ -23,26 +23,26 @@ const LAYOUTS = [
   { id: "split", name: "Split", icon: Columns2Icon },
 ] as const;
 
-function useFolding(files: ReadonlyArray<Pick<ChangedFile, "path">>) {
+type Shown = Pick<ChangedFile, "path" | "folds">;
+
+function useFoldingAll(files: ReadonlyArray<Shown>) {
   const { folded } = useChangesView();
   const { shown = [], hidden, setAreShown } = useTestFiles(files);
-  const paths = shown.map(({ path }) => path);
-  const areAllFolded = paths.length > 0 && paths.every((path) => folded.has(path));
+  const { names, foldAll, unfoldAll } = useFolding(folded, shown);
+  const areAllFolded = shown.length > 0 && names.size === shown.length;
   return {
-    hasFiles: paths.length > 0,
+    hasFiles: shown.length > 0,
     hidden,
     setAreShown,
     label: areAllFolded ? "Expand all files" : "Collapse all files",
     Icon: areAllFolded ? ChevronsUpDownIcon : ChevronsDownUpIcon,
-    toggle: () => {
-      folded.set(new Set(areAllFolded ? [] : paths));
-    },
+    toggle: areAllFolded ? unfoldAll : foldAll,
   };
 }
 
 interface ChangesLooksProps {
   /** All that are changed, also those that are hidden. */
-  readonly files: ReadonlyArray<Pick<ChangedFile, "path">>;
+  readonly files: ReadonlyArray<Shown>;
   /** Whether changes of spaces alone can be left out. */
   readonly canHideSpaces?: boolean;
   /** For the choice of one column or two, which is the widest. */
@@ -52,7 +52,7 @@ interface ChangesLooksProps {
 /** How changes are drawn, as buttons of a bar: for who draws them in a `ChangesPane` of the same tab. */
 export function ChangesLooks({ files, canHideSpaces = false, layoutClassName }: ChangesLooksProps) {
   const { split, wrap, tests, spaces } = useChangesLooks();
-  const { hasFiles, hidden, setAreShown, label, Icon, toggle } = useFolding(files);
+  const { hasFiles, hidden, setAreShown, label, Icon, toggle } = useFoldingAll(files);
   return (
     <>
       {hasFiles && (
@@ -102,7 +102,7 @@ export function ChangesLooks({ files, canHideSpaces = false, layoutClassName }: 
 /** The same as rows of a menu, where a bar has no room for them. */
 export function ChangesLookRows({ files, canHideSpaces = false }: Omit<ChangesLooksProps, "layoutClassName">) {
   const { split, wrap, tests, spaces } = useChangesLooks();
-  const { hasFiles, setAreShown, label, Icon, toggle } = useFolding(files);
+  const { hasFiles, setAreShown, label, Icon, toggle } = useFoldingAll(files);
   return (
     <>
       <MenuCheckboxItem checked={split.isOn} closeOnClick={false} onCheckedChange={split.set}>

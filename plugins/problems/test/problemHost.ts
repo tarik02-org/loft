@@ -19,6 +19,7 @@ import { ANSWERED, PROBLEMS } from "../src/Problem.ts";
 import { Problems } from "../src/server/Problems.ts";
 import { ProblemsLive } from "../src/server/ProblemsLive.ts";
 import { ProblemStoreTest } from "../src/server/ProblemStoreTest.ts";
+import { mentions } from "../src/server/mentions.ts";
 import { tools } from "../src/server/tools.ts";
 
 /** What an agent met in a sandbox of 4 GB. */
@@ -81,7 +82,11 @@ export const makeProblemHost = Effect.gen(function* () {
     }),
   );
   const services = yield* Layer.build(
-    tools.pipe(Layer.provideMerge(ProblemsLive), Layer.provide(Around), Layer.provide(host.layer)),
+    Layer.merge(tools, mentions).pipe(
+      Layer.provideMerge(ProblemsLive),
+      Layer.provide(Around),
+      Layer.provide(host.layer),
+    ),
   );
   const problems = Context.get(services, Problems);
 

@@ -248,7 +248,7 @@ function PullPage({ pull, project, shown, isFetching, onRefresh }: PullPageProps
             { id: "overview", name: "Overview" },
             {
               id: "code",
-              name: count === undefined ? "Code" : `Code ${count - hidden}`,
+              name: count === undefined ? "Code" : hidden > 0 ? `Code ${count - hidden} of ${count}` : `Code ${count}`,
               tip: hidden > 0 ? testsHidden(hidden) : undefined,
             },
           ]}

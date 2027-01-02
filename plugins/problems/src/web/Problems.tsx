@@ -12,24 +12,18 @@ import { Things } from "@loft/ui/Things";
 import { useNow } from "@loft/ui/useNow";
 import * as SearchWords from "@loft/utils/SearchWords";
 import * as Schema from "effect/Schema";
-import {
-  ArrowDownUpIcon,
-  CircleCheckIcon,
-  CircleDotIcon,
-  CircleSlashIcon,
-  FolderPlusIcon,
-  InfoIcon,
-  MergeIcon,
-} from "lucide-react";
+import { ArrowDownUpIcon, FolderPlusIcon, InfoIcon, MergeIcon } from "lucide-react";
 import { useContext, useState } from "react";
 
-import { isWaiting } from "../Problem.ts";
+import { isWaiting, ProblemId } from "../Problem.ts";
 import type { ProblemLine } from "../Problem.ts";
 import { useDeleteProblem, useProblems, useSeenProblems } from "../client/problems.ts";
 import { BeginDialog } from "./BeginDialog.tsx";
+import { useHandingEntries } from "./handing.tsx";
 import { JoinDialog } from "./JoinDialog.tsx";
 import { Links, labelOf } from "./ProblemDetails.tsx";
 import { ProblemDialog } from "./ProblemDialog.tsx";
+import { StateMark } from "./StateMark.tsx";
 import { factsOf, SEVERITIES, standingOf } from "./words.ts";
 
 const Which = Schema.Literals(["waiting", "open", "over", "all"]);
@@ -58,6 +52,8 @@ const NOTHING: Readonly<Record<typeof Which.Type, string>> = {
   all: "No results",
 };
 
+const isUuid = Schema.is(Schema.String.check(Schema.isUUID()));
+
 const NONE: ReadonlyArray<ProblemLine> = [];
 
 type Doing =
@@ -73,7 +69,10 @@ export function Problems() {
   const { data, error } = useProblems();
   const remove = useDeleteProblem();
   const now = useNow();
+  const handing = useHandingEntries();
   const [doing, setDoing] = useState<Doing>();
+  /** Somebody who came for one has it open at once, until they close it. */
+  const [left, setLeft] = useState<string>();
   const all = data ?? NONE;
   const zone = zones.some(({ id }) => id === filter.zone) ? filter.zone : "";
   useSeenProblems(searched === undefined ? data : undefined, zone);
@@ -117,7 +116,13 @@ export function Problems() {
 
   const close = () => {
     setDoing(undefined);
+    setLeft(cameFor);
   };
+  const isGone = data !== undefined && linked === undefined && isUuid(cameFor);
+  const opened =
+    searched === undefined && cameFor !== left && (linked !== undefined || isGone)
+      ? ProblemId.make(cameFor ?? "")
+      : undefined;
   return (
     <>
       <Things
@@ -198,15 +203,9 @@ export function Problems() {
         error={error}
         keyOf={({ id }) => id}
         nameOf={({ title }) => title}
-        markOf={({ state }) => {
-          const Icon = state === "open" ? CircleDotIcon : state === "done" ? CircleCheckIcon : CircleSlashIcon;
-          return (
-            <Icon
-              aria-label={state === "open" ? "Open" : "Resolved"}
-              className="mt-0.5 size-4 shrink-0 self-start text-muted-foreground"
-            />
-          );
-        }}
+        markOf={({ state }) => (
+          <StateMark state={state} className="mt-0.5 size-4 shrink-0 self-start text-muted-foreground" />
+        )}
         detail={(line) =>
           [`#${line.id.slice(0, 8)}`, zones.length > 1 ? names.get(line.zoneId) : undefined, factsOf(line, now)]
             .filter(Boolean)
@@ -232,6 +231,7 @@ export function Problems() {
           />
         )}
         entries={(problem) => [
+          ...handing(problem),
           {
             label: "Start a project…",
             icon: FolderPlusIcon,
@@ -249,7 +249,18 @@ export function Problems() {
         ]}
       />
       <DialogPresence>
-        {doing === undefined ? undefined : doing.what === "begin" ? (
+        {doing === undefined ? (
+          opened && (
+            <ProblemDialog
+              problemId={opened}
+              onBegin={(problem) => {
+                close();
+                setDoing({ what: "begin", problem });
+              }}
+              onClose={close}
+            />
+          )
+        ) : doing.what === "begin" ? (
           <BeginDialog problem={doing.problem} onClose={close} />
         ) : (
           <JoinDialog problem={doing.problem} all={all} onClose={close} />

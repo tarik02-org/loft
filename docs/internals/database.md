@@ -48,16 +48,24 @@ A migration is a file in `packages/server/src/database/migrations`, or an entry 
 
 **It runs beside the old server** on PostgreSQL, all that is lacking in one transaction. So keep it quick: what it has changed is locked until the end, and the launcher gives a new version two minutes. If the old server is in the way for longer than 0.7 seconds, all of it begins again, for about a minute. If it fails, the database is as it was, and the new server doesn't start.
 
-**It only adds.** During an update, two versions work on the same database, and a person may go back to the older one. So:
+**It only adds.** During an update, two versions work on the same database for a moment. So:
 
 - Don't drop, rename or retype a column. A new one may be null, or has a default.
 - Add no rule that the older version might break: no check, `NOT NULL` or unique index on existing columns.
 - Add no new word to a column that the older version reads by a fixed list. It would lose the whole list for one row. No test sees this. Write a word it knows, and put the new one into a new column.
-- To move something, write both places for one version. The next one stops writing the old place, and a later migration drops it. From the first stable release, each of these steps needs [a minor version](releasing.md#compatibility) of its own.
+- To move something, convert the rows and use only the new place. A later migration drops the old one, once no older version can run beside the new one. From the first stable release, a [minor version](releasing.md#compatibility) in between writes both.
 
 `addingMigrations.test.ts` compares each step with its predecessor as well as the final tables with the baseline. A column added after the baseline can itself be dropped or made stricter later. `UNUSED_SINCE` records a published version that stopped using something. `EXISTING_WRITERS` covers a different case: an existing writer already satisfies the new rule. Check the actual writer before recording either.
 
 A migration that takes something away needs the older server gone (`takingAway` in `Database.ts`, or `tables.takingAway` on a `ServerPlugin` in `Tables.ts`). The new one refuses to run it while another server listens on the database: [Updates](../server/updates.md#another-server-works-on-this-database).
+
+### Convert what is saved
+
+When the shape of saved data changes, convert it once in the migration, also within JSON, and have the code read and write only the new shape. Until the first stable release, nothing is written for an older Loft to come back to.
+
+- **Only what the rows say for sure.** Who wrote something, what a sign-in may do: where nobody wrote it down, "unknown" is a value of today's shape. Never fill it with a guess.
+- **What SQL can't open**, such as sealed values, is for [a task](#one-shot-upgrade-and-cleanup-tasks).
+- **Try it** with rows of the old shape on PostgreSQL and PGlite, as `convertedRows.test.ts` does, and then a start from the last nightly, a second start and a new database. Measure it if it reads `items`, the largest table: a million of 1 KB took 5 seconds.
 
 ## One-shot upgrade and cleanup tasks
 
@@ -67,21 +75,9 @@ Data conversions that need server services — such as `Secrets` or `Keychain`, 
 - **`kind: "cleanup"`** runs once only when no other server uses the database (`isAlone`), then records completion in `applied_upgrades`. While another server is active during a rolling update, it is deferred without failing startup.
 - **Namespaces:** core tasks are recorded as `core:<name>` (registered in `coreUpgrades` of `Database.ts`, such as `core:seal-calls`); plugin tasks are declared on `ServerPlugin.upgrades`, run in `pluginHost.ts` after plugin migrations with full `ServerServices`, and are recorded as `plugin:<id>:<name>`.
 
-Deferred cleanup is tried on a later startup, not when a listener disconnects. Being alone now does not prevent an older writer from coming back. Use `takingAway` for incompatible SQL changes. The automatic PGlite copy checks for pending SQL migrations, not pending tasks alone.
+Deferred cleanup is tried on a later startup, not when a listener disconnects. Use `takingAway` for incompatible SQL changes. The automatic PGlite copy checks for pending SQL migrations, not pending tasks alone.
 
-`core:reseal-legacy-v2` checks even databases marked by the first converter. It binds workspace keys and converts flat OAuth values, preserving unknown shapes. Only counts of skipped rows go in the warning. A marker says the pass ran, not that every value could be opened. Keep the original marker for rollback. The last flat writer was `3109037`; retiring the converter requires a conversion path for every supported database **and backup**, not just the passage of a release date.
-
-## Boundary compatibility shims
-
-Rolling-update decoders and dual-read adapters stay strictly at boundaries (stores, schemas, RPCs, routers, or one-shot upgrade tasks — organized in `compat/` modules when a subsystem needs more than one), never as `if (isLegacy)` branches inside business services.
-
-Mark each temporary boundary shim with `compat({ since, kind, description, removeWhen }, shim)` from `Compat.ts` (`@loft/utils/Compat`). `git grep -A8 "compat("` lists them. What migrations took away all the same is in `UNUSED_SINCE` and `EXISTING_WRITERS` of `addingMigrations.test.ts`. Neither finds unmarked reads or proves that an adapter is safe to remove.
-
-Check the [upgrade path](../server/compatibility.md) separately from rolling operation and rollback. Test a direct upgrade, a new database and a restart. In particular:
-
-- The last nightly needing the literal coding link key (`3109037`) cannot run past core 0029. Both `0ee80d6` and `a615ff5` insert with untargeted `ON CONFLICT`, so the index on `lower(repository)` suffices. By contrast `a615ff5` still clears `hosts.jump_id` when deleting an SSH host. Keep that column until a published writer no longer touches it and incompatible writers cannot run alongside or return.
-- What [connects to Loft](releasing.md#compatibility) is separate. External APIs such as MCP and GitHub have their own compatibility rules.
-- Old messages, access marks and sign-ins may never acquire capture IDs, a source thread or known scopes. Don't invent authorship or permissions. A command in a disconnected environment can still need its saved credential settings when it resumes. Keep its missing-field defaults until all such commands have finished or been converted.
+`core:reseal-legacy-v2` checks even databases marked by the first converter, `core:reseal-legacy`. It binds workspace keys and converts flat OAuth values, preserving unknown shapes. Only counts of skipped rows go in the warning. A marker says the pass ran, not that every value could be opened. The last flat writer was `3109037`, so a database or backup of that time still needs the task.
 
 ## Try old data
 

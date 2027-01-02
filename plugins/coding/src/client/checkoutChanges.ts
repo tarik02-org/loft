@@ -1,5 +1,5 @@
 import type { Since } from "@loft/domain/Repository";
-import { useChangesLooks, useChangesPlace } from "@loft/plugin/client/changesView";
+import { useChangesLooks, useChangesPlace, useFolding } from "@loft/plugin/client/changesView";
 import { LINES } from "@loft/plugin/client/lineComments";
 import type { WantedLines } from "@loft/plugin/client/lineComments";
 import { linesOf } from "@loft/domain/changes";
@@ -41,7 +41,8 @@ export function useCheckoutChanges({
   const changes = useChanges(checkout.id, wanted, shown);
   // As they are shown: those at the top are read first.
   const files = inTreeOrder(changes.data?.files ?? NOTHING);
-  const { folded, scroll } = useChangesPlace();
+  const { folded: foldedByHand, scroll } = useChangesPlace();
+  const folded = useFolding(foldedByHand, files);
   const [near, setNear] = useState<ReadonlySet<string>>(new Set());
   const [first] = useState(scroll.read);
   const start = first === undefined ? undefined : fileToShow(first, files);
