@@ -49,7 +49,7 @@ beforeAll(async () => {
     server.answer("skills.choose", () => undefined);
     server.answer("skills.remove", () => undefined);
   });
-  window.history.pushState(null, "", "/?settings=skills");
+  window.history.pushState(null, "", "/skills");
 }, 30_000);
 
 const all = <Kind extends HTMLElement>(selector: string) => [...document.querySelectorAll<Kind>(selector)];

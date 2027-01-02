@@ -5,13 +5,21 @@ import { useLayoutEffect, useRef } from "react";
 import { foldersOf } from "@loft/domain/changes";
 import { fromTree, toTree } from "@loft/domain/fileTree";
 import type { TreeFile } from "@loft/domain/fileTree";
-import { drawAgain, foldingIn, useCarriedRows, useRowHeight, useTree, useTreeView } from "#/scroll/treeView.ts";
+import {
+  drawAgain,
+  foldingIn,
+  pressedAgain,
+  useCarriedRows,
+  useRowHeight,
+  useTree,
+  useTreeView,
+} from "#/scroll/treeView.ts";
 import type { CarryRows, TreeView } from "#/scroll/treeView.ts";
 
 interface TreeProps {
   readonly files: ReadonlyArray<TreeFile>;
-  /** At first. */
-  readonly selected?: string;
+  /** The file that is open beside it. It stays chosen, also as a folder is pressed. */
+  readonly current?: string | undefined;
   /** Its top rows in this order, before all others. */
   readonly order?: ReadonlyArray<string>;
   /** Said of a file instead of its size. */
@@ -33,7 +41,7 @@ export function Tree(props: TreeProps) {
 function Rows({
   files,
   order,
-  selected,
+  current,
   detail,
   view,
   rowHeight,
@@ -51,11 +59,8 @@ function Rows({
       ...carried.options,
       paths,
       ...(order === undefined ? {} : { rootOrder: order }),
-      ...(selected === undefined ? {} : { initialSelectedPaths: [selected.slice(1)] }),
       onSelectionChange: (chosen) => {
-        onChosen?.(chosen);
-        const [path] = chosen;
-        onSelect?.(path === undefined ? undefined : fromTree(path));
+        latest.current.choose(chosen);
       },
       renderRowDecoration: ({ item }) => {
         const path = fromTree(item.path);
@@ -66,6 +71,20 @@ function Rows({
     rowHeight,
     foldingIn(view.onFold),
   );
+  const latest = useRef<{ readonly choose: (chosen: ReadonlyArray<string>) => void }>({ choose: () => {} });
+  useLayoutEffect(() => {
+    latest.current = {
+      choose: (chosen) => {
+        onChosen?.(chosen);
+        const [path] = chosen;
+        if (current !== undefined && path?.endsWith("/") === true) {
+          model.restoreSelection([current.slice(1)], current.slice(1));
+        } else if (path === undefined || fromTree(path) !== current) {
+          onSelect?.(path === undefined ? undefined : fromTree(path));
+        }
+      },
+    };
+  }, [current, model, onChosen, onSelect]);
   const shown = useRef(paths);
   useLayoutEffect(() => {
     sizes.current = new Map(files.map(({ path, size }) => [path, size]));
@@ -79,14 +98,37 @@ function Rows({
       ...top.map((path) => ({ type: "remove", path, recursive: true }) as const),
       ...paths.filter((path) => !before.has(path)).map((path) => ({ type: "add", path }) as const),
     ]);
+    const left = new Set([...folders, ...paths]);
+    for (const folder of foldersOf(shown.current).toReversed()) {
+      if (!left.has(folder) && model.getItem(folder) !== null) {
+        model.remove(folder, { recursive: true });
+      }
+    }
     shown.current = paths;
     // The sizes may be others now.
     drawAgain(model);
-  }, [files, model, paths]);
+  }, [files, folders, model, paths]);
   const box = useTreeView(model, folders, view);
+  useLayoutEffect(() => {
+    const path = current?.slice(1);
+    if (path !== undefined && paths.includes(path) && !model.getSelectedPaths().includes(path)) {
+      model.restoreSelection([path], path);
+      model.scrollToPath(path, { offset: "nearest" });
+    }
+  }, [current, model, paths]);
   return (
     <div ref={box} className="flex min-h-0 flex-1 flex-col py-1" {...carried.props}>
-      <FileTree model={model} aria-label="Files" className="min-h-0 flex-1" />
+      <FileTree
+        model={model}
+        aria-label="Files"
+        className="min-h-0 flex-1"
+        onClickCapture={({ nativeEvent }) => {
+          const path = current === undefined ? undefined : pressedAgain(model, nativeEvent);
+          if (path !== undefined) {
+            onSelect?.(fromTree(path));
+          }
+        }}
+      />
     </div>
   );
 }

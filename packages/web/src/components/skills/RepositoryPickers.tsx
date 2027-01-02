@@ -9,8 +9,8 @@ import { useState } from "react";
 import type { KeyboardEvent } from "react";
 
 import { Crumbs } from "#/components/folders/browserParts.tsx";
-import { foldersFound } from "#/components/settings/skills/repositoryChoice.ts";
-import type { RepositoryChoice } from "#/components/settings/skills/useRepositoryChoice.ts";
+import { foldersFound } from "#/components/skills/repositoryChoice.ts";
+import type { RepositoryChoice } from "#/components/skills/useRepositoryChoice.ts";
 
 const ALL = "Whole repository";
 /** The row for where one is, which no path is called. */

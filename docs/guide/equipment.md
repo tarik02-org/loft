@@ -36,7 +36,7 @@ An agent can also connect a server itself, such as one it is just writing. In an
 
 A skill is a folder of instructions for one kind of task, sometimes with scripts. Agents see its name and description, and read the rest when they need it. To make sure one is used, call it in your message with `$`.
 
-In **Settings → Skills** you can write one, upload one, or import them from a Git repository or an MCP server. You see all files before you import them, because agents do what a skill says.
+On the page **Skills**, which is in the sidebar behind **Show more**, you can write one, upload one, or import them from a Git repository or an MCP server. Each skill has a page with its files, where you can also change those you wrote. You see all files before you import them, because agents do what a skill says.
 
 Choose where agents can use a skill and its files: all zones, selected zones, or one project and those inside it. To change this later, open the skill's menu and choose **Change availability**. Outside those places even **On** won't give an agent the skill.
 

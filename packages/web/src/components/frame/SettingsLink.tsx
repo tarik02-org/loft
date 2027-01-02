@@ -3,16 +3,19 @@ import type { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
 import type { SettingsTarget } from "@loft/domain/settingsLinks";
 import type { SettingsPageId, SettingsPageName } from "@loft/domain/SettingsPlace";
+import { isSkillName } from "@loft/domain/Skill";
 import { addedAt, addedTo } from "@loft/plugin/host/contributed";
 import { EnvironmentServers } from "@loft/plugin/web/EnvironmentServers";
 import { Pages } from "@loft/plugin/web/Pages";
 import { Tip } from "@loft/ui/Tip";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { unheard } from "@loft/utils/answering";
-import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
+import { Link, linkOptions, useNavigate, useRouterState } from "@tanstack/react-router";
 import { createContext, useContext } from "react";
 import type { MouseEventHandler, ReactNode } from "react";
 
+import { listOf, LISTS, pathOf } from "#/components/frame/listed.ts";
+import type { Listed } from "#/components/frame/listed.ts";
 import { partKey } from "#/components/frame/page.ts";
 import { PARTS } from "#/components/projects/parts.ts";
 import { KINDS } from "#/components/connections/kinds.ts";
@@ -97,9 +100,20 @@ export function sectionInProject(page: SettingsPageId, row: string | undefined):
 export const LeavingContext = createContext<() => void>(() => undefined);
 
 /** Search, mentions and the keychain name things by page and row, including those outside the settings. */
+/** To one thing of a list: over that list if it is here, and else over the page that is. On a phone each has a page. */
+function useOpenedLink() {
+  const path = useRouterState({ select: ({ location }) => location.pathname });
+  const isPhone = useIsPhone();
+  return (kind: Listed, id: string) =>
+    isPhone || (listOf(path) ?? path) === LISTS[kind]
+      ? linkOptions({ to: pathOf(kind, id), search: toSettings(undefined) })
+      : linkOptions({ to: ".", search: (now) => ({ ...now, ...toSettings(undefined), [kind]: id }) });
+}
+
 function usePageLink() {
   const { contributed } = usePlugins();
   const shown = useShownZoneId();
+  const toOpened = useOpenedLink();
   return (name: Section, row?: string, place?: string, projectId?: ProjectId) => {
     if (projectId !== undefined) {
       return linkOptions({ to: ".", search: (now) => ({ ...now, ...toProjectSettings(projectId, name, row) }) });
@@ -117,6 +131,9 @@ function usePageLink() {
     }
     if (name === "environments" || name === "sandboxes") {
       return { to: name === "environments" ? "/environments" : "/sandboxes", search } as const;
+    }
+    if (name === "skills") {
+      return row === undefined || !isSkillName(row) ? ({ to: "/skills", search } as const) : toOpened("skill", row);
     }
     if (name === "templates" || name === "environment-providers") {
       return { to: "/environments", search: { ...search, row: row ?? partKey(name) } } as const;

@@ -105,7 +105,7 @@ function useOpenMention(opener: Opener): (target: MentionTarget) => void {
       const row = calledSkillOf(id).server ?? undefined;
       openSettings("mcp", row);
     } else if (kind === "skill") {
-      openSettings("skills");
+      openSettings("skills", id);
     } else if (kind === "environment") {
       openSettings("environments", id);
     } else if (kind === "settings") {

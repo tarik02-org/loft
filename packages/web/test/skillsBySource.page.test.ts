@@ -1,7 +1,8 @@
 import { typeInto } from "./draw.ts";
-import { openApp } from "./app.ts";
+import { openApp, saidNext } from "./app.ts";
 import { preset, setPresets } from "./settingsServer.ts";
 
+import { DraftId, DraftKind } from "@loft/domain/Draft";
 import { refOf, SKILL } from "@loft/domain/Equipment";
 import type { Instance } from "@loft/domain/Instance";
 import type { Settings } from "@loft/domain/Settings";
@@ -53,74 +54,83 @@ const instanceOf = ({ name, source }: Skill): Instance => {
   };
 };
 
-const inSettings = <Kind extends HTMLElement>(selector: string) => [
-  ...document.querySelectorAll<Kind>(`[role=dialog] :is(${selector})`),
-];
 /** What each row says that agents have of it. */
 const levels = () =>
   Object.fromEntries(
-    inSettings("[aria-label^='For agents: ']:not([aria-label*=other])").map((one) => [
-      one.getAttribute("aria-label")?.replace("For agents: ", ""),
-      one.textContent.trim(),
-    ]),
+    [...document.querySelectorAll("main [data-setting]")]
+      .map((row) => [
+        row.getAttribute("data-setting"),
+        row.querySelector("[aria-label^='For agents: ']")?.textContent ?? "",
+      ])
+      .filter(([name]) => name?.startsWith("other") === false),
   );
 const button = (name: string) =>
-  inSettings<HTMLButtonElement>("button").find(
+  [...document.querySelectorAll<HTMLButtonElement>("main button")].find(
     (one) => (one.getAttribute("aria-label") ?? one.textContent.trim()) === name,
   );
 
 const look = (words: string) => {
-  const [search] = inSettings<HTMLInputElement>("input[aria-label='Search skills']");
+  const search = document.querySelector<HTMLInputElement>("main input[aria-label='Search skills']");
   flushSync(() => {
-    if (search !== undefined) {
+    if (search !== null) {
       typeInto(search, words);
     }
   });
 };
 
 it("has the skills of a source below it, with what is said of all of them", { timeout: 30_000 }, async () => {
-  let settings: Settings = { level: "ask", equipment: { [TIDES]: "off", "skill/knots": "on" } };
+  const settings: Settings = { level: "ask", equipment: { [TIDES]: "off", "skill/knots": "on" } };
   const app = await openApp(["Tidewatch"], (server) => {
     server.answer("settings.get", () => settings);
     server.answer("equipment.list", () => SKILLS.map(instanceOf));
     server.answer("skills.list", () => SKILLS);
     server.answer("skills.servers", () => []);
+    const begun = { at: null, since: 1, content: { fields: { name: "begun-one" }, by: "another page" } };
+    server.answer("drafts.watch", () => [
+      {
+        isAll: true,
+        at: saidNext(),
+        values: [
+          {
+            id: DraftId.make("11111111-2222-4333-8444-666666666666"),
+            kind: DraftKind.make("skill"),
+            isOthers: false,
+            value: JSON.stringify(begun),
+          },
+        ],
+      },
+    ]);
   });
-  const { server } = app;
   const press = async (name: string) => {
     await app.until(name, () => button(name) !== undefined);
     flushSync(() => button(name)?.click());
   };
   const come = (what: Readonly<Record<string, string>>) =>
     app.until(JSON.stringify(what), () => JSON.stringify(levels()) === JSON.stringify(what));
-  window.history.pushState(null, "", "/?settings=skills");
-  await come({ "tides/skills": "Off", charts: "Off", knots: "On", "own-rules": "On demand" });
+  window.history.pushState(null, "", "/skills");
+  // One that is as its source says nothing more.
+  await come({ [TIDES]: "Off", charts: "", knots: "On", "own-rules": "On demand" });
   expect(button("Newer versions: 1")).toBeDefined();
+  await app.sees("begun-one");
 
   await press("tides/skills");
-  await come({ "tides/skills": "Off", "own-rules": "On demand" });
+  await come({ [TIDES]: "Off", "own-rules": "On demand" });
 
   // What is folded is found all the same, with what it is from.
   look("knots");
-  await come({ "tides/skills": "Off", knots: "On" });
+  await come({ [TIDES]: "Off", knots: "On" });
+  await app.misses("begun-one");
   look("");
-  await come({ "tides/skills": "Off", "own-rules": "On demand" });
+  await come({ [TIDES]: "Off", "own-rules": "On demand" });
   await press("tides/skills");
 
-  // The page reads them again after that.
-  server.answer("settings.change", () => {
-    settings = { equipment: { "skill/knots": "on" } };
-    return settings;
-  });
-  await press("Reset tides/skills");
-  await come({ "tides/skills": "On demand", charts: "On demand", knots: "On", "own-rules": "On demand" });
-  expect(server.asked("settings.change")).toEqual([{ equipment: { [TIDES]: null } }]);
-
-  setPresets(server, [
+  setPresets(app.server, [
     preset({ equipment: { [TIDES]: "off" } }, { name: "Safety", id: "11111111-2222-4333-8444-555555555555" }),
   ]);
-  await come({ "tides/skills": "Off", charts: "Off", knots: "Off", "own-rules": "On demand" });
-  expect(button("For agents: knots")?.closest("fieldset[disabled]")).toBeTruthy();
-  expect(button("Reset knots")).toBeUndefined();
-  await app.sees("From preset “Safety”");
+  await come({ [TIDES]: "Off", charts: "", knots: "", "own-rules": "On demand" });
+
+  // That is changed where all equipment is.
+  await press("For agents: Off");
+  await app.until("the settings", () => window.location.search.includes("settings=general"));
+  expect(new URLSearchParams(window.location.search).get("row")).toBe(TIDES);
 });

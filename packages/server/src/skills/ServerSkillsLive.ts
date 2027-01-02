@@ -136,9 +136,7 @@ export const makeServerSkills = Effect.fn("makeServerSkills")(function* () {
     const manifest = found.files.find(({ path }) => path === MANIFEST);
     if (manifest !== undefined && linesWithHidden(new TextDecoder().decode(manifest.bytes)).length > 0) {
       // A person chooses what they can know of, and nobody has looked at this one.
-      return yield* refused(
-        "It has hidden characters. Look at it in Settings, Skills, and add it there if you trust it.",
-      );
+      return yield* refused("It has hidden characters. Look at it in Skills, and add it there if you trust it.");
     }
     return { server, name, version: found };
   });

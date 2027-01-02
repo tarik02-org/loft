@@ -6,8 +6,8 @@ import { useSettledDown } from "@loft/ui/useSettledDown";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 
-import { placedIn } from "#/components/settings/skills/repositoryChoice.ts";
-import { repositoryIn, repositoryName } from "#/components/settings/skills/skillFiles.ts";
+import { placedIn } from "#/components/skills/repositoryChoice.ts";
+import { repositoryIn, repositoryName } from "#/components/skills/skillFiles.ts";
 
 /** Whoever types an address pauses within it too, and a host is asked each time. */
 const PAUSE_MILLISECONDS = 700;

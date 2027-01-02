@@ -10,7 +10,7 @@ import { Pages } from "@loft/plugin/web/Pages";
 import { TabKinds } from "@loft/plugin/web/Tab";
 import type { Icon, WaitingCount } from "@loft/plugin/web/Tab";
 import * as UrlPath from "@loft/utils/UrlPath";
-import { BoxesIcon, CableIcon, FolderKanbanIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
+import { BookOpenTextIcon, BoxesIcon, CableIcon, FolderKanbanIcon, KeyRoundIcon, ServerIcon } from "lucide-react";
 import type { ComponentType } from "react";
 
 import { EnvironmentMark, SandboxMark } from "#/components/frame/PageIndicators.tsx";
@@ -30,7 +30,7 @@ const pageOfTab = (address: Parameters<typeof pageOf>[0]) => {
 };
 type PageLink =
   | {
-      readonly to: "/projects" | "/environments" | "/connections" | "/sandboxes";
+      readonly to: "/projects" | "/environments" | "/connections" | "/sandboxes" | "/skills";
       readonly search: ReturnType<typeof toSettings>;
     }
   | ReturnType<typeof pageOfPlugin>
@@ -50,6 +50,8 @@ export interface PageRow extends Known {
   readonly link: PageLink;
   /** Whether it has a title that moves with it, and so can be one of the first pages of a phone. */
   readonly isTab: boolean;
+  /** Whether each thing of it has a page of its own, which begins with the path of this one. */
+  readonly hasPages?: true;
 }
 interface SettingsRow extends Known {
   readonly _tag: "Settings";
@@ -104,6 +106,17 @@ const ownRows = (zoneId?: string): ReadonlyArray<AppRow> => [
     place: "more",
     isTab: false,
     link: { to: "/sandboxes", search: toSettings(undefined) },
+  },
+  {
+    _tag: "Page",
+    id: "/skills",
+    title: "Skills",
+    icon: BookOpenTextIcon,
+    order: 475,
+    place: "more",
+    isTab: false,
+    hasPages: true,
+    link: { to: "/skills", search: toSettings(undefined) },
   },
   {
     _tag: "Settings",
@@ -188,6 +201,9 @@ function rowsToCome(
 }
 
 export const isThere = (row: AppRow | RowToCome): row is AppRow => row._tag !== "ToCome";
+/** Whether somebody is on the page of a row, or on that of something it has. */
+export const isOn = (row: AppRow | RowToCome, path: string): boolean =>
+  row.id === path || (row._tag === "Page" && row.hasPages === true && path.startsWith(`${row.id}/`));
 const isPage = (row: AppRow | RowToCome): row is PageRow => row._tag === "Page";
 
 /** The rows as the person has arranged them, and what changes that. */

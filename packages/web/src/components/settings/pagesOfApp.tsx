@@ -6,6 +6,7 @@ import { sandboxesPage } from "#/components/environments/Sandboxes.tsx";
 import { PageOutline } from "#/components/frame/PageOutline.tsx";
 import { PartsPage } from "#/components/frame/PartsPage.tsx";
 import { alone, environments, pageOf, pagesOfPlugins } from "#/components/settings/pages.ts";
+import { skillsPage } from "#/components/skills/Skills.tsx";
 import { Navigate, useSearch } from "@tanstack/react-router";
 import { useArePluginsHere, usePlugins } from "#/plugins/plugins.ts";
 
@@ -23,6 +24,9 @@ export function EnvironmentsPage() {
 
 const SANDBOXES = pageOf(alone(sandboxesPage));
 export const SandboxesPage = () => <PartsPage page={SANDBOXES} />;
+
+const SKILLS = pageOf(alone(skillsPage));
+export const SkillsPage = () => <PartsPage page={SKILLS} />;
 
 /** What a plugin has as a page of the app. */
 export function PluginPage({ plugin }: { readonly plugin: PluginId }) {
