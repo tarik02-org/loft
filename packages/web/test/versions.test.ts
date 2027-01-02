@@ -67,6 +67,7 @@ it("puts what a message cites below its text again, and sends the same if nobody
 
 it("has the comments on lines of a message again, without what the server knew of their place", () => {
   const lines = {
+    _tag: "Lines",
     of: { _tag: "Repository", id: RepositoryId.make("r"), since: "commit" },
     path: "a.ts",
     first: { side: "new", number: 1 },
@@ -90,6 +91,7 @@ it("has the comments on lines of a message again, without what the server knew o
 it("tells apart all that a message cites and says of lines, also from the same in another thread", () => {
   const text = withCitations("", [{ kind: "message", id: "t/42/text/0-18", label: "that", comment: "" }]);
   const line = {
+    _tag: "Lines",
     of: { _tag: "Repository", id: RepositoryId.make("r"), since: "commit" },
     path: "a.ts",
     first: { side: "new", number: 1 },

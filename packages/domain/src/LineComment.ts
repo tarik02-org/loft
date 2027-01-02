@@ -1,4 +1,6 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 
 import { RepositoryId, Since } from "./Repository.ts";
 
@@ -31,6 +33,7 @@ export type ChangesOf = typeof ChangesOf.Type;
 
 /** Where a comment is, with what stands there: files change, so the numbers alone say little later. */
 export const CommentedLines = Schema.Struct({
+  _tag: Schema.tagDefaultOmit("Lines"),
   of: ChangesOf,
   /** From the top of the repository. */
   path: Schema.NonEmptyString,
@@ -46,10 +49,39 @@ export const CommentedLines = Schema.Struct({
 });
 export type CommentedLines = typeof CommentedLines.Type;
 
-/** What a person says of lines in changes, sent with a message. */
-export const LineComment = Schema.Struct({
-  /** Those of a comment have no lines if there is a secret in them. */
-  ...CommentedLines.fields,
+/** Written for who knows only lines, and of no meaning here. */
+const onlyWritten = <S extends Schema.Top>(schema: S, value: S["Type"]) =>
+  Schema.optionalKey(Schema.Never).pipe(
+    Schema.encodeTo(Schema.toType(schema), {
+      decode: SchemaGetter.omit(),
+      encode: SchemaGetter.withDefault(Effect.succeed(value)),
+    }),
+  );
+
+/** A comment on a file as a whole. It is written as lines of which there are none, so that an older Loft reads it too. */
+export const CommentedFile = Schema.Struct({
+  _tag: Schema.tagDefaultOmit("File"),
+  of: ChangesOf,
+  path: Schema.NonEmptyString,
+  first: onlyWritten(CodeLine, { side: "new", number: 0 }),
+  last: onlyWritten(CodeLine, { side: "new", number: 0 }),
+  lines: onlyWritten(Schema.Array(DiffLine), []),
+  count: onlyWritten(Schema.Literal(0), 0),
+  above: onlyWritten(Schema.Array(DiffLine), []),
+  below: onlyWritten(Schema.Array(DiffLine), []),
+});
+export type CommentedFile = typeof CommentedFile.Type;
+
+/** What a comment is on, with more that is known of it. */
+export const commentedWith = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
+  Schema.Union([
+    Schema.Struct({ ...CommentedFile.fields, ...fields }),
+    Schema.Struct({ ...CommentedLines.fields, ...fields }),
+  ]);
+export type Commented = CommentedFile | CommentedLines;
+
+/** What a person says of lines in changes, or of a file, sent with a message. Lines with a secret in them are left out. */
+export const LineComment = commentedWith({
   comment: Schema.String,
   /** The name of the environment, and the folder of the repository in it, as they were when it was sent. */
   environment: Schema.NullOr(Schema.String),
@@ -58,14 +90,15 @@ export const LineComment = Schema.Struct({
 export type LineComment = typeof LineComment.Type;
 
 /** One as it is sent. */
-export const NewLineComment = Schema.Struct({ ...CommentedLines.fields, comment: Schema.String }).check(
+export const NewLineComment = commentedWith({ comment: Schema.String }).check(
   Schema.makeFilter((sent) => {
-    const all = [...sent.above, ...sent.lines, ...sent.below];
+    const { lines, above, below } = sent._tag === "File" ? { lines: [], above: [], below: [] } : sent;
+    const all = [...above, ...lines, ...below];
     return (
       (sent.comment.length <= MAX_LINE_COMMENT &&
         sent.path.length <= MAX_PATH &&
         (sent.of._tag === "Repository" || sent.of.mention.length <= MAX_PATH) &&
-        sent.lines.length <= MAX_COMMENTED_LINES &&
+        lines.length <= MAX_COMMENTED_LINES &&
         all.reduce((sum, line) => sum + line.text.length, 0) <= MAX_COMMENTED_TEXT) ||
       "The comment is too long"
     );
@@ -87,3 +120,8 @@ export function linesLabel({ first: from, last: to }: Pick<CommentedLines, "firs
       ? said(from)
       : `${from.number}–${said(to)}`;
 }
+
+/** `src/a.ts, 12–18`, and only the path of a file as a whole. */
+export const commentedLabel = (
+  commented: Pick<CommentedFile, "_tag" | "path"> | Pick<CommentedLines, "_tag" | "path" | "first" | "last">,
+): string => (commented._tag === "File" ? commented.path : `${commented.path}, ${linesLabel(commented)}`);

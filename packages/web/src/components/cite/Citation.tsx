@@ -2,8 +2,8 @@ import { useStart } from "@loft/plugin/client/start";
 import type { Attachment } from "@loft/domain/Attachment";
 import { AUTHORS } from "@loft/domain/Citation";
 import type { Step } from "@loft/domain/Citation";
-import { linesLabel } from "@loft/domain/LineComment";
-import type { CommentedLines } from "@loft/domain/LineComment";
+import { commentedLabel } from "@loft/domain/LineComment";
+import type { Commented } from "@loft/domain/LineComment";
 import { mentionsIn } from "@loft/domain/Mention";
 import type { Mention } from "@loft/domain/Mention";
 import { parseFragmentId } from "@loft/domain/Reference";
@@ -245,16 +245,14 @@ export function CitationBlock({ place, children }: { readonly place: CitedPlace;
   );
 }
 
-const placeOfLines = (lines: CommentedLines) => `${lines.path}, ${linesLabel(lines)}`;
+/** Leads to lines of changes, or to a file in them, where there are tabs that show them. */
+export const ShowLinesContext = createContext<(lines: Commented) => void>(() => undefined);
 
-/** Leads to lines of changes, where there are tabs that show them. */
-export const ShowLinesContext = createContext<(lines: CommentedLines) => void>(() => undefined);
-
-/** Lines of changes below a text, as the diff had them. */
-function LinesBlock({ lines, children }: { readonly lines: CommentedLines; readonly children?: ReactNode }) {
+/** Lines of changes below a text, as the diff had them, or the file that is meant. */
+function LinesBlock({ lines, children }: { readonly lines: Commented; readonly children?: ReactNode }) {
   const show = useContext(ShowLinesContext);
   const [page] = lines.of._tag === "Mentioned" ? mentionsIn(lines.of.mention) : [];
-  const where = [placeOfLines(lines), ...(page === undefined ? [] : [page.label])].join(" · ");
+  const where = [commentedLabel(lines), ...(page === undefined ? [] : [page.label])].join(" · ");
   const open = () => {
     show(lines);
   };
@@ -271,22 +269,24 @@ function LinesBlock({ lines, children }: { readonly lines: CommentedLines; reado
           </button>
         </Tip>
       }
-      tip={Excerpt.start(lines.lines.map(({ text }) => text).join("\n"), LONGEST_TIP)}
+      tip={
+        lines._tag === "File" ? lines.path : Excerpt.start(lines.lines.map(({ text }) => text).join("\n"), LONGEST_TIP)
+      }
       onOpen={open}
-      quoted={<FewLines {...lines} />}
+      quoted={lines._tag === "File" ? "The whole file" : <FewLines {...lines} />}
     >
       {children}
     </Quoted>
   );
 }
 
-interface Commented {
+interface Said {
   /** What is said of it. */
   readonly comment: string;
 }
 
 /** What a message quotes below its text, in the order that it is there. Each is drawn with what goes under it. */
-export const citedBlocks = <Words extends CitedPlace & Commented, Lines extends CommentedLines & Commented>(
+export const citedBlocks = <Words extends CitedPlace & Said, Lines extends Commented & Said>(
   citations: ReadonlyArray<Words>,
   lineComments: ReadonlyArray<Lines>,
 ) => [
@@ -298,7 +298,7 @@ export const citedBlocks = <Words extends CitedPlace & Commented, Lines extends 
   })),
   ...lineComments.map((of) => ({
     of,
-    label: placeOfLines(of),
+    label: commentedLabel(of),
     comment: of.comment,
     draw: (said: ReactNode) => <LinesBlock lines={of}>{said}</LinesBlock>,
   })),

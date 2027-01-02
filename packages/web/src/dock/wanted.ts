@@ -1,5 +1,5 @@
 import type { FileAddress } from "@loft/domain/FilePlace";
-import type { CommentedLines } from "@loft/domain/LineComment";
+import type { Commented } from "@loft/domain/LineComment";
 import type { ProjectId } from "@loft/domain/Project";
 import type { ThreadId } from "@loft/domain/Thread";
 import { makeWanted } from "@loft/plugin/client/wanted";
@@ -20,6 +20,6 @@ export const wantedFolder = makeWanted<ProjectId, FileAddress>();
 export const wantedThread = makeWanted<ThreadId, object>();
 
 /** Lines of changes, wherever those are shown. */
-export const wantedLines = makeWanted<typeof LINES, CommentedLines>();
+export const wantedLines = makeWanted<typeof LINES, Commented>();
 
 export const wantedTurnFile = makeWanted<string, { readonly path: string; readonly last: number }>();

@@ -4,7 +4,7 @@ import { useStart } from "@loft/plugin/client/start";
 import { tell } from "@loft/plugin/client/tell";
 import { OtherDraft } from "@loft/plugin/kit/OtherDraft";
 import { useLines } from "@loft/plugin/web/Lines";
-import { linesLabel } from "@loft/domain/LineComment";
+import { commentedLabel } from "@loft/domain/LineComment";
 import { Button, InlineButton } from "@loft/ui/button";
 import { RadioRow, Radios } from "@loft/ui/radios";
 import * as PosixPath from "@loft/utils/PosixPath";
@@ -34,7 +34,7 @@ interface ReviewPanelProps {
   readonly onDone: () => void;
 }
 
-/** What one thinks of all of it, with the comments on lines that were gathered for that. Nobody sees any of it before. */
+/** What one thinks of all of it, with the comments on code that were gathered for that. Nobody sees any of it before. */
 export function ReviewPanel({ pull, onDone }: ReviewPanelProps) {
   const { ref } = pull;
   const draft = useReviewDraft(ref);
@@ -102,8 +102,8 @@ export function ReviewPanel({ pull, onDone }: ReviewPanelProps) {
       />
       <OtherDraft names={[name]} />
       {review.comments.length > 0 && (
-        <section aria-label="Comments on lines">
-          <h3 className="mb-1 text-muted-foreground">{Plural.count(review.comments.length, "comment")} on lines</h3>
+        <section aria-label="Comments on code">
+          <h3 className="mb-1 text-muted-foreground">{Plural.count(review.comments.length, "comment")} on code</h3>
           <ul className="max-h-48 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border">
             {(placed === undefined ? review.comments : [...placed.placed, ...placed.gone]).map((one) => (
               <li key={one.key} className="flex min-w-0 items-start gap-2 py-1.5 ps-2.5 pe-1">
@@ -116,18 +116,21 @@ export function ReviewPanel({ pull, onDone }: ReviewPanelProps) {
                       onDone();
                     }}
                   >
-                    {PosixPath.name(one.path)}, {linesLabel(one)}
+                    {commentedLabel({ ...one, path: PosixPath.name(one.path) })}
                   </InlineButton>
                   <p className="line-clamp-2 wrap-anywhere">{one.comment}</p>
                   {isGone(one) && (
-                    <p className="text-warning-foreground">These lines have changed. It goes into the text.</p>
+                    <p className="text-warning-foreground">
+                      {one._tag === "File" ? "This file no longer has changes." : "These lines have changed."} It goes
+                      into the text.
+                    </p>
                   )}
                 </div>
                 <Button
                   size="icon-xs"
                   variant="ghost-muted"
                   className="max-md:size-10"
-                  aria-label={`Remove the comment on ${one.path}, ${linesLabel(one)}`}
+                  aria-label={`Remove the comment on ${commentedLabel(one)}`}
                   title="Remove"
                   onClick={() => {
                     draft.remove(one.key);

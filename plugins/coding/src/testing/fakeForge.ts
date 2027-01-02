@@ -380,7 +380,7 @@ export const adapter: ForgeAdapter = {
         }),
         "openPull",
       ),
-    discuss: ({ token, number }, { body, code: { path, last } }) =>
+    discuss: ({ token, number }, { body, code }) =>
       signedIn(
         token,
         Effect.suspend(() => {
@@ -389,7 +389,11 @@ export const adapter: ForgeAdapter = {
             return missing;
           }
           const said = comment(`code-${pull.entries.length}`, body, me.login);
-          const about = { path, line: last.number, side: last.side, isResolved: false, isOutdated: false };
+          const where =
+            code._tag === "File"
+              ? { line: null, side: "new" as const, isOnFile: true as const }
+              : { line: code.last.number, side: code.last.side };
+          const about = { path: code.path, ...where, isResolved: false, isOutdated: false };
           pulls.set(number, {
             ...pull,
             entries: [...pull.entries, { _tag: "Discussion", id: said.id, ...about, comments: [said] }],

@@ -50,6 +50,7 @@ const BOT = /^(?:project|group)_\d+_bot|^GitLab-Bot$|-bot$/i;
 
 /** Where a comment on code is, which the client does not say. */
 const Position = Schema.Struct({
+  position_type: Schema.optional(Schema.NullOr(Schema.String)),
   new_path: Schema.optional(Schema.NullOr(Schema.String)),
   old_path: Schema.optional(Schema.NullOr(Schema.String)),
   new_line: Schema.optional(Schema.NullOr(Schema.Int)),
@@ -160,6 +161,8 @@ export const entriesOf = (
     return saidOf(comments);
   }
 
+  const isOnFile = position.position_type === "file";
+
   return [
     {
       _tag: "Discussion",
@@ -167,9 +170,10 @@ export const entriesOf = (
       path: position.new_path ?? position.old_path ?? "",
       line: position.new_line ?? position.old_line ?? null,
       side: (position.new_line ?? null) === null && (position.old_line ?? null) !== null ? "old" : "new",
+      ...(isOnFile ? { isOnFile } : {}),
       isResolved:
         notes.some(({ resolvable = false }) => resolvable) && notes.every(({ resolved }) => resolved !== false),
-      isOutdated: position.head_sha !== commit,
+      isOutdated: !isOnFile && position.head_sha !== commit,
       comments,
     },
   ];

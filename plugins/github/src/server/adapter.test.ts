@@ -687,19 +687,22 @@ it.live("answers a discussion about code in it, and anything else below", () =>
   }),
 );
 
-it.live("begins a discussion about one line, or about several of both codes", () =>
+it.live("begins a discussion about one line, about several of both codes, or about a file", () =>
   Effect.gen(function* () {
     const { adapter, asked } = adapterFor({ [`POST ${REPO}/pulls/12/comments`]: reply(201, said(6, {})) });
     const at = { ...APP, number: 12, kind: "pull" as const };
     const removed = { side: "old", number: 4, before: null } as const;
     const kept = { side: "new", number: 6, before: 5 } as const;
-    const place = { commit: "abc", path: "seasons.ts", from: null };
+    const file = { commit: "abc", path: "seasons.ts", from: null };
+    const place = { ...file, _tag: "Lines" } as const;
     const { id } = yield* adapter.code.discuss(at, { body: "Why?", code: { ...place, first: kept, last: kept } });
     yield* adapter.code.discuss(at, { body: "Both", code: { ...place, first: removed, last: kept } });
+    yield* adapter.code.discuss(at, { body: "Split it", code: { ...file, _tag: "File" } });
     const about = { commit_id: "abc", path: "seasons.ts", line: 6, side: "RIGHT" };
     expect(asked.map(({ body }) => JSON.parse(body))).toEqual([
       { ...about, body: "Why?" },
       { ...about, body: "Both", start_line: 4, start_side: "LEFT" },
+      { commit_id: "abc", path: "seasons.ts", subject_type: "file", body: "Split it" },
     ]);
     // An answer to it is one to the discussion.
     expect(id).toBe("code:6");
@@ -1276,6 +1279,81 @@ it.live("creates an issue at once, and finds some by words", () =>
   }),
 );
 
+const WAITING = { id: 80, node_id: "PRR_80", user: user("ann"), body: "", state: "PENDING", html_url: "u" };
+const ON_FILE = {
+  verdict: "approve",
+  body: "Good",
+  commit: "abc",
+  comments: [
+    { body: "Split it", code: { _tag: "File", commit: "abc", path: "logo.png", from: null } },
+    {
+      body: "Why?",
+      code: {
+        _tag: "Lines",
+        commit: "abc",
+        path: "a.ts",
+        from: null,
+        first: { side: "new", number: 5, before: 5 },
+        last: { side: "new", number: 5, before: 5 },
+      },
+    },
+  ],
+} as const;
+
+it.live("reviews with comments on files by one that waits until it has them", () =>
+  Effect.gen(function* () {
+    const { adapter, asked } = adapterFor({
+      [`POST ${REPO}/pulls/12/reviews`]: WAITING,
+      "POST api.github.com/graphql": { data: { addPullRequestReviewThread: { clientMutationId: null } } },
+      [`POST ${REPO}/pulls/12/reviews/80/events`]: { ...WAITING, state: "APPROVED" },
+      [`GET ${REPO}/pulls/12/reviews/80/comments`]: [said(81, { path: "a.ts" }), said(82, { path: "logo.png" })],
+    });
+    const done = yield* adapter.code.review({ ...APP, number: 12 }, ON_FILE);
+    expect(done.ids).toEqual(["review:80", "code:81", "code:82"]);
+    expect(asked[0]?.json).toEqual({
+      commit_id: "abc",
+      comments: [{ body: "Why?", path: "a.ts", line: 5, side: "RIGHT" }],
+    });
+    expect(asked[1]?.json).toMatchObject({
+      variables: { v0: { pullRequestReviewId: "PRR_80", path: "logo.png", body: "Split it", subjectType: "FILE" } },
+    });
+    expect(asked[2]?.json).toEqual({ event: "APPROVE", body: "Good" });
+  }),
+);
+
+it.live("leaves no review that waits where GitHub refuses a comment on a file", () =>
+  Effect.gen(function* () {
+    const { adapter, asked } = adapterFor({
+      [`POST ${REPO}/pulls/12/reviews`]: WAITING,
+      "POST api.github.com/graphql": { data: null, errors: [{ message: "Path is not in the diff" }] },
+      [`DELETE ${REPO}/pulls/12/reviews/80`]: WAITING,
+    });
+    const problem = yield* Effect.flip(adapter.code.review({ ...APP, number: 12 }, ON_FILE));
+    expect(problem.detail).toContain("Path is not in the diff");
+    expect(asked.map(({ route }) => route.split(" ")[0])).toEqual(["POST", "POST", "DELETE"]);
+  }),
+);
+
+it.live("tells a discussion about a file from one whose line is gone", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      ...answers,
+      [`GET ${REPO}/pulls/12/comments`]: [
+        said(2, { path: "src/a.ts", line: null, side: "LEFT", subject_type: "line", diff_hunk: HUNK }),
+        said(5, { path: "logo.png", line: null, side: "RIGHT", subject_type: "file", diff_hunk: "" }),
+      ],
+      "POST api.github.com/graphql": { data: { repository: null } },
+    });
+    const { entries } = yield* adapter.code.pull({ ...APP, number: 12 });
+    const about = entries.filter(({ _tag }) => _tag === "Discussion");
+    expect(about).toMatchObject([
+      { path: "src/a.ts", line: null, isOutdated: true, hunk: HUNK },
+      { path: "logo.png", line: null, isOnFile: true, isOutdated: false },
+    ]);
+    expect(about[0]).not.toHaveProperty("isOnFile");
+  }),
+);
+
 it.live("reviews with all comments at once, and names each as it is read later", () =>
   Effect.gen(function* () {
     const { adapter, asked } = adapterFor({
@@ -1298,7 +1376,14 @@ it.live("reviews with all comments at once, and names each as it is read later",
         comments: [
           {
             body: "Both",
-            code: { commit: "abc", path: "a.ts", from: null, first: { ...line, number: 4 }, last: line },
+            code: {
+              _tag: "Lines",
+              commit: "abc",
+              path: "a.ts",
+              from: null,
+              first: { ...line, number: 4 },
+              last: line,
+            },
           },
         ],
       },

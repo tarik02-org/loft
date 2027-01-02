@@ -90,6 +90,29 @@ const reviewedOf = (reviews: ReadonlyArray<Pulls.PullRequestReview>, isAsked: bo
         : null;
 };
 
+const discussionOf = (
+  first: Pulls.PullRequestReviewComment,
+  answers: ReadonlyArray<Pulls.PullRequestReviewComment>,
+  thread: Thread | undefined,
+): Entry => {
+  const { side, diff_hunk: hunk, subject_type: subject } = first;
+  const line = first.line ?? null;
+  const about =
+    subject === "file"
+      ? { line: null, isOnFile: true as const, isOutdated: false }
+      : { line: thread?.line ?? line, hunk, isOutdated: thread?.isOutdated ?? line === null };
+
+  return {
+    _tag: "Discussion",
+    id: String(first.id),
+    path: first.path,
+    side: side === "LEFT" ? "old" : "new",
+    ...about,
+    isResolved: thread?.isResolved ?? false,
+    comments: [first, ...answers].map((comment) => commentOf("code", comment)),
+  };
+};
+
 const discussionsOf = (
   comments: ReadonlyArray<Pulls.PullRequestReviewComment>,
   threads: ReadonlyArray<Thread>,
@@ -97,22 +120,9 @@ const discussionsOf = (
   // Those that answer none begin one.
   const byFirst = Map.groupBy(comments, ({ in_reply_to_id: first }) => first);
   const threadOf = new Map(threads.map((thread) => [thread.first, thread]));
-  return (byFirst.get(undefined) ?? []).map((first): Entry => {
-    const thread = threadOf.get(first.id);
-    const line = first.line ?? null;
-    const { side, diff_hunk: hunk } = first;
-    return {
-      _tag: "Discussion",
-      id: String(first.id),
-      path: first.path,
-      line: thread?.line ?? line,
-      side: side === "LEFT" ? "old" : "new",
-      hunk,
-      isResolved: thread?.isResolved ?? false,
-      isOutdated: thread?.isOutdated ?? line === null,
-      comments: [first, ...(byFirst.get(first.id) ?? [])].map((comment) => commentOf("code", comment)),
-    };
-  });
+  return (byFirst.get(undefined) ?? []).map((first) =>
+    discussionOf(first, byFirst.get(first.id) ?? [], threadOf.get(first.id)),
+  );
 };
 
 /** All of a pull request, which GitHub has in many answers. */

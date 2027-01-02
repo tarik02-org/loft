@@ -12,8 +12,13 @@ const LINES = [
 ];
 const AT = { commit: "abc", from: null };
 
+/** Where lines are. */
+const linesAt = (place: Omit<Extract<Parameters<typeof codePlaceOf>[0], { readonly _tag: "Lines" }>, "_tag">) => {
+  const found = codePlaceOf({ _tag: "Lines", ...place }, AT);
+  return found._tag === "Lines" ? found : undefined;
+};
 const at = (side: "old" | "new", number: number) =>
-  codePlaceOf({ path: "seasons.ts", first: { side, number }, last: { side, number }, lines: LINES }, AT).last;
+  linesAt({ path: "seasons.ts", first: { side, number }, last: { side, number }, lines: LINES })?.last;
 
 it("says of a line whose code it is, and where an unchanged one was before", () => {
   expect(at("old", 4)).toEqual({ side: "old", number: 4, before: null });
@@ -24,10 +29,16 @@ it("says of a line whose code it is, and where an unchanged one was before", () 
 });
 
 it("goes by the number alone for lines that are too many to be known", () => {
-  const { first, last } = codePlaceOf(
-    { path: "seasons.ts", first: { side: "new", number: 4 }, last: { side: "new", number: 900 }, lines: LINES },
-    AT,
-  );
-  expect(first).toEqual({ side: "new", number: 4, before: null });
-  expect(last).toEqual({ side: "new", number: 900, before: null });
+  const found = linesAt({
+    path: "seasons.ts",
+    first: { side: "new", number: 4 },
+    last: { side: "new", number: 900 },
+    lines: LINES,
+  });
+  expect(found?.first).toEqual({ side: "new", number: 4, before: null });
+  expect(found?.last).toEqual({ side: "new", number: 900, before: null });
+});
+
+it("is of a file as a whole without any line", () => {
+  expect(codePlaceOf({ _tag: "File", path: "seasons.ts" }, AT)).toEqual({ _tag: "File", path: "seasons.ts", ...AT });
 });
