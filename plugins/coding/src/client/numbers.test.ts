@@ -89,10 +89,15 @@ it("has what hosts say below, without what is there already", () => {
   const options = { typed: typedOf("login"), before: undefined, keyOf };
   const listed = [item("acme/app", 1, "Login"), item("acme/app", 4, "Tides"), item("acme/app", 5, "Login page")];
   const found = [item("Acme/App", 5, "Login page"), item("acme/app", 2, "Logins", { state: "closed" })];
-  expect(numbersOf(offeredLater(options, listed, found, [item("acme/app", 1, "Login")]))).toEqual([
-    "acme/app#5",
-    "acme/app#2",
-  ]);
+  const isThere = [item("acme/app", 1, "Login")];
+  const later = (listedAt: number, foundAt: number) =>
+    numbersOf(offeredLater(options, [{ at: listedAt, items: listed }], [{ at: foundAt, items: found }], isThere));
+  expect(later(1, 2)).toEqual(["acme/app#5", "acme/app#2"]);
+  // What came first stays above what comes after it, whoever was asked first.
+  const [first, second] = found.map((one, index) => ({ at: 2 - index, items: [one] }));
+  expect(
+    numbersOf(offeredLater(options, [], first === undefined || second === undefined ? [] : [first, second], isThere)),
+  ).toEqual(["acme/app#2", "Acme/App#5"]);
 });
 
 const asked = (query: string, more: Partial<Parameters<typeof placesToAsk>[0]> = {}) =>
@@ -114,6 +119,8 @@ it("asks the repositories of the project and the thread, or those used last, or 
   // Nothing is known of it, so a host is asked for the number, and never for all that it has.
   expect(asked("12", { before: "far/away" })).toEqual(["far/away"]);
   expect(asked("words", { before: "far/away" })).toEqual([]);
+  // Of two accounts there, only one may see it.
+  expect(asked("12", { before: "far/away", hosts: [ann, AccountId.make("bot")] })).toEqual(["far/away", "far/away"]);
 });
 
 const account = (kind: string): Account => ({

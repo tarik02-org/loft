@@ -5,17 +5,8 @@ import { itemKey, shortNameOf } from "../contract/Forge.ts";
 import type { Account, AccountId, ItemRef, RepositoryRef } from "../contract/Forge.ts";
 import { useOverview } from "./codingContext.ts";
 import { useFound, useMine, useMyIssues, useNumbered, useOpenItems, useRepositories } from "./codingQueries.ts";
-import {
-  MOST,
-  distinct,
-  offeredAtOnce,
-  offeredLater,
-  placesLeft,
-  placesToAsk,
-  searchesFor,
-  typedOf,
-} from "./numbers.ts";
-import type { OfferedItem } from "./numbers.ts";
+import { MOST, offeredAtOnce, offeredLater, placesLeft, placesToAsk, searchesFor, typedOf } from "./numbers.ts";
+import type { Answered, OfferedItem } from "./numbers.ts";
 
 /** Hosts are searched from this many letters on. */
 const LEAST_LETTERS = 2;
@@ -34,7 +25,7 @@ interface Wanted {
   readonly isSettled: boolean;
 }
 
-interface Answer {
+interface Asked {
   readonly accountId: AccountId;
   readonly isPending: boolean;
   readonly error: Error | null;
@@ -90,10 +81,7 @@ export function useNumbers({ query, before, projectId, threadId, isUsable, isSet
     ofProject,
     ofThread,
     lately: placesOf([...mine, ...otherLinks]),
-    hosts: distinct(
-      [...usable.values()].filter(({ id }) => hasCode({ accountId: id })),
-      ({ address }) => address,
-    ).map(({ id }) => id),
+    hosts: [...usable.keys()].filter((accountId) => hasCode({ accountId })),
     keyOf: placeKey,
   });
   const listedPlaces =
@@ -122,21 +110,43 @@ export function useNumbers({ query, before, projectId, threadId, isUsable, isSet
     keyOf,
   });
   const shown = [...atOnce.linked, ...atOnce.others];
-  const listed = offered(lists.later.flatMap(({ items }): ReadonlyArray<Omit<OfferedItem, "name">> => items));
-  const inLists = offeredLater({ typed, before, keyOf }, listed, [], shown);
-
   const areListsHere = !repositories.isLoading && lists.later.every(({ isPending }) => !isPending);
+  const isListing = (accountId: AccountId) =>
+    repositories.isLoading || lists.later.some((list) => list.accountId === accountId && list.isPending);
+  // Those of an account come together, so that the one changed last is first.
+  const listed = [...Map.groupBy(lists.later, ({ accountId }) => accountId)].flatMap(([accountId, all]) =>
+    isListing(accountId)
+      ? []
+      : [
+          {
+            accountId,
+            at: Math.max(...all.map(({ at }) => at)),
+            items: offered(all.flatMap(({ items }): ReadonlyArray<Omit<OfferedItem, "name">> => items)),
+          },
+        ],
+  );
+  const later = (ofHosts: typeof listed, found: ReadonlyArray<Answered>) =>
+    offeredLater({ typed, before, keyOf }, ofHosts, found, shown);
+
   const left = typed._tag === "Number" ? placesLeft(places, shown, forgeAt, placeKey) : [];
   const unknown = typed._tag === "Number" ? left.map(({ place }) => ({ ...place, number: typed.number })) : [];
   const words = typed._tag === "Words" && typed.words.length >= LEAST_LETTERS ? typed.words : undefined;
-  const isSearched = words !== undefined && !(areListsHere && shown.length + inLists.length >= MOST);
-  const searches =
-    isSearched && isSettled && areListsHere
-      ? searchesFor({ words, before, accounts: [...usable.values()], forgeOf, places })
-      : [];
+  const wanted =
+    words === undefined
+      ? []
+      : searchesFor({ words, before, accounts: [...usable.values()], forgeOf, places }).filter(
+          ({ accountId }) =>
+            shown.length +
+              later(
+                listed.filter((list) => list.accountId === accountId),
+                [],
+              ).length <
+            MOST,
+        );
+  const searches = isSettled ? wanted.filter(({ accountId }) => !isListing(accountId)) : [];
   const numbered = useNumbered(isSettled ? unknown : []);
   const found = useFound(searches);
-  const answers: ReadonlyArray<Answer> = [
+  const answers: ReadonlyArray<Asked> = [
     ...lists.later,
     ...numbered.flatMap(({ isPending, error }, at) => {
       const accountId = unknown[at]?.accountId;
@@ -152,7 +162,10 @@ export function useNumbers({ query, before, projectId, threadId, isUsable, isSet
     typed._tag === "Number"
       ? left.reduce((sum, { rows }) => sum + rows, 0)
       : typed._tag !== "Other" &&
-          (isSearched || !areListsHere || inLists.length > 0 || lists.later.some(({ error }) => error !== null))
+          (wanted.length > 0 ||
+            !areListsHere ||
+            later(listed, []).length > 0 ||
+            lists.later.some(({ error }) => error !== null))
         ? MOST_LATER
         : 0;
   const isAlone = ofProject.length === 1 ? ofProject[0] : undefined;
@@ -172,12 +185,10 @@ export function useNumbers({ query, before, projectId, threadId, isUsable, isSet
         ),
       ],
       rowsLater,
-      items: offeredLater(
-        { typed, before, keyOf },
-        listed,
-        offered([...numbered.flatMap(({ data = [] }) => data), ...found.flatMap(({ data }) => data?.items ?? [])]),
-        shown,
-      ).slice(0, rowsLater),
+      items: later(listed, [
+        ...numbered.map(({ data = [], dataUpdatedAt: at }) => ({ at, items: offered(data) })),
+        ...found.map(({ data, dataUpdatedAt: at }) => ({ at, items: offered(data?.items ?? []) })),
+      ]).slice(0, rowsLater),
       isComplete: isSettled && areListsHere && answers.every(({ isPending }) => !isPending),
       notes: [...Map.groupBy(answers, ({ accountId }) => accountId)].flatMap(([id, all]) => {
         const problem = all.find(({ error }) => error !== null)?.error?.message;

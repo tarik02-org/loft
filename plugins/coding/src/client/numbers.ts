@@ -117,7 +117,7 @@ interface KnownPlaces {
   readonly ofProject: ReadonlyArray<RepositoryRef>;
   readonly ofThread: ReadonlyArray<RepositoryRef>;
   readonly lately: ReadonlyArray<RepositoryRef>;
-  /** An account on each host, for a repository that nothing here is known of. */
+  /** All accounts on code hosts, for a repository of which nobody knows which one sees it. */
   readonly hosts: ReadonlyArray<AccountId>;
   readonly keyOf: (ref: RepositoryRef) => string;
 }
@@ -157,18 +157,28 @@ export const placesLeft = (
     return rows > 0 ? [{ place, rows }] : [];
   });
 
-/** What hosts have said, without what is offered already. */
+/** What a host has said, and when. */
+export interface Answered {
+  readonly at: number;
+  readonly items: ReadonlyArray<OfferedItem>;
+}
+
+/** What hosts have said, without what is offered already. Whoever answers later comes below, so that nothing moves. */
 export const offeredLater = (
   { typed, before, keyOf }: Pick<KnownItems, "typed" | "before" | "keyOf">,
   /** Of lists that were on the way. */
-  listed: ReadonlyArray<OfferedItem>,
+  listed: ReadonlyArray<Answered>,
   /** By the number or the words themselves. */
-  found: ReadonlyArray<OfferedItem>,
+  found: ReadonlyArray<Answered>,
   atOnce: ReadonlyArray<OfferedItem>,
 ): ReadonlyArray<OfferedItem> => {
   const taken = new Set(atOnce.map(({ ref }) => keyOf(ref)));
-  const last = listed.filter(isMeant(typed, before)).toSorted((one, other) => other.updatedAt - one.updatedAt);
-  return distinct([...last, ...found], ({ ref }) => keyOf(ref)).filter(({ ref }) => !taken.has(keyOf(ref)));
+  const meant = listed.map(({ at, items }) => ({
+    at,
+    items: items.filter(isMeant(typed, before)).toSorted((one, other) => other.updatedAt - one.updatedAt),
+  }));
+  const all = [...meant, ...found].toSorted((one, other) => one.at - other.at).flatMap(({ items }) => items);
+  return distinct(all, ({ ref }) => keyOf(ref)).filter(({ ref }) => !taken.has(keyOf(ref)));
 };
 
 interface SearchesOptions {

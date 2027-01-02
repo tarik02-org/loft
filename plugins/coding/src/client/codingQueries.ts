@@ -282,7 +282,15 @@ export function useOpenItems(repositories: ReadonlyArray<{ readonly of: Reposito
       const answer = answers[at];
       return answer === undefined || atHand.some(({ key }) => key === hashKey(query.queryKey))
         ? []
-        : [{ accountId: of.accountId, items: answer.data ?? [], isPending: answer.isPending, error: answer.error }];
+        : [
+            {
+              accountId: of.accountId,
+              at: answer.dataUpdatedAt,
+              items: answer.data ?? [],
+              isPending: answer.isPending,
+              error: answer.error,
+            },
+          ];
     }),
   };
 }

@@ -36,6 +36,7 @@ const accountOf = (login: string) => ({
   problem: null,
 });
 const [ann, bot] = [accountOf("ann"), accountOf("bot")];
+const tracker = { ...accountOf("tracker"), kind: ForgeKind.make("tracker"), address: "https://tracker.example" };
 
 const found = (repository: string, number: number, title: string, state: PullState = "open"): FoundItem => ({
   ref: { accountId: ann.id, repository, kind: "pull", number },
@@ -110,6 +111,7 @@ beforeAll(async () => {
       stores: [],
       credentials: [
         { ref: ann.credential, kind: "secret", description: "", zones: onlyIn(HOME.id) },
+        { ref: tracker.credential, kind: "secret", description: "", zones: onlyIn(HOME.id) },
         { ref: bot.credential, kind: "secret", description: "", zones: onlyIn(WORK.id) },
       ],
     }));
@@ -128,15 +130,25 @@ beforeAll(async () => {
             service: ServiceId.make("fake"),
             can: ["code" as const, "searches" as const],
           },
+          {
+            kind: tracker.kind,
+            name: "Tracker",
+            logo: "",
+            address: tracker.address,
+            issuesIn: "project" as const,
+            pages: [],
+            service: ServiceId.make("tracker"),
+            can: ["issues" as const, "searches" as const],
+          },
         ],
       ],
-      accounts: () => ({ accounts: [ann, bot], sites: [] }),
+      accounts: () => ({ accounts: [ann, bot, tracker], sites: [] }),
       links: () => [link(7, "Draw the tides")],
       opened: () => undefined,
       spoken: () => [],
       checkouts: () => [],
-      repositories: () =>
-        ["acme/app", "acme/docs"].map((repository) => ({
+      repositories: ({ projectId }) =>
+        (projectId === "project of lights" ? ["acme/slow"] : ["acme/app", "acme/docs"]).map((repository) => ({
           address: HOST,
           repository,
           accountId: ann.id,
@@ -160,7 +172,7 @@ beforeAll(async () => {
           OVER.filter(({ ref }) => ref.repository === repository && ref.number === number),
         ),
       find: ({ text, kind, repositories, inTitle }) =>
-        answerOr(`${kind} ${text} in ${repositories.join(", ")}${inTitle === true ? " by title" : ""}`, {
+        answerOr(`${kind} ${text} in ${repositories.join(", ") || "any"}${inTitle === true ? " by title" : ""}`, {
           total: 1,
           isPartial: false,
           unused: [],
@@ -172,10 +184,12 @@ beforeAll(async () => {
     app.say(name, "idle", [user("Hello"), agent("Hello.")]);
   }
   app.enter("tides", HOME.id);
+  app.enter("lights", HOME.id);
   await app.open("tides");
 });
 
-const field = () => document.querySelector<TiptapEditorHTMLElement>("[contenteditable=true][aria-label=Message]");
+/** The one that is written in: behind it, another thread may have its own. */
+const field = () => document.activeElement?.closest<TiptapEditorHTMLElement>("[contenteditable=true]") ?? null;
 /** Types as with a keyboard: letter by letter, each of which may mean something to the editor. */
 const type = (text: string) => {
   const view = field()?.editor?.view;
@@ -249,7 +263,7 @@ it("searches titles once somebody pauses, below what is known, and offers nothin
     "Open#3 Show the seasea/web",
     "Closed#90 Shown long agoacme/app",
   );
-  expect(asked).toEqual(["pull show in acme/app, acme/docs by title"]);
+  expect(asked.toSorted()).toEqual(["issue show in any by title", "pull show in acme/app, acme/docs by title"]);
 });
 
 it("sends what was typed while the host is slow, or refuses", async () => {
@@ -307,6 +321,18 @@ it("leaves the text as it is after Escape, and in code", async () => {
   });
   type("#9");
   expect(rows()).toEqual([]);
+});
+
+it("searches one host while the lists of another are on their way", async () => {
+  app.server.withhold("coding/pulls");
+  await app.open("lights");
+  app.focusMessage();
+  type("#beacon");
+  await app.until("the search", () => asked.includes("issue beacon in any by title"));
+  // Its own lists may have it, so this host is not searched before.
+  expect(asked).toHaveLength(1);
+  app.server.giveNow("coding/pulls");
+  await app.until("the other search", () => asked.includes("pull beacon in acme/slow by title"));
 });
 
 it("is no sign where no plugin offers for it", async () => {
