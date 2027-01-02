@@ -52,6 +52,11 @@ export class Environments extends Opening<
      * of an agent does: nothing else here counts as work there. Not for longer than the settings let one command.
      */
     readonly use: (environment: Environment) => Effect.Effect<void, EnvironmentUnavailable, Scope.Scope>;
+    /**
+     * What `~` is at the beginning of a path that somebody names. Programs may have another home folder there, as on a
+     * computer of a person.
+     */
+    readonly home: (environment: Environment) => Effect.Effect<string, EnvironmentUnavailable>;
     /** Runs a program with plain pipes to it, until the scope closes. */
     readonly open: (
       environment: Environment,

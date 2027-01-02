@@ -71,6 +71,7 @@ export const makeComputerLinks = Effect.fn("makeComputerLinks")(function* () {
     say: open.say,
     giveBack: open.giveBack,
     besides: open.besides,
+    home: open.home,
     dismiss: open.dismiss,
     present: open.ids,
     tellRunning: open.tellRunning,

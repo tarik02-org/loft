@@ -46,6 +46,17 @@ layer(NodeServices.layer, { excludeTestServices: true, timeout: "1 minute" })("c
     }),
   );
 
+  it.effect("takes ~ for the home folder of the person where programs have another one", () =>
+    Effect.gen(function* () {
+      const here = yield* makeGitHere;
+      yield* here.host.app.commit({ "tides.md": "High at six" });
+      here.person.home = `${here.folder}/person`;
+      const brought = yield* here.use("clone", { repository: "acme/app", path: "~/app" });
+      expect(brought).toMatchObject({ path: `${here.folder}/person/app` });
+      expect(yield* here.use("pull", { path: "~/app" })).toMatchObject({ repository: "acme/app", branch: "main" });
+    }),
+  );
+
   it.effect("pushes a branch without a card, which belongs to that of the host then", () =>
     Effect.gen(function* () {
       const here = yield* cloned;

@@ -171,6 +171,9 @@ pub enum ProgramWord {
         /// Why the last program that Loft sent did not come up, so that this one runs again.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         not_updated: Option<String>,
+        /// What the person means by `~`. What runs in the sandbox has another home.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        home: Option<String>,
     },
     /// Why the program that Loft sent did not take the place of this one.
     NotUpdated {
@@ -270,6 +273,7 @@ pub fn hello(keys: &Keys, asked: &Asked, config: &Config, able: Able) -> Program
         vitals: true,
         updates: Some(able.updates),
         not_updated: able.not_updated,
+        home: std::env::home_dir().and_then(|home| home.into_os_string().into_string().ok()),
     }
 }
 

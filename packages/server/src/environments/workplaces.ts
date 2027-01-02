@@ -54,7 +54,11 @@ export const makeWorkplaces = Effect.fn("makeWorkplaces")(function* () {
     const { home, os } = yield* ask(() => connection.info());
     const run: Workplace["run"] = (argv, timeout = Duration.minutes(1)) =>
       Effect.catchTag(
-        programs.print({ connection, home, os }, environment, argv, { cwd: "~", timeout, maxSize: 10_000 }),
+        programs.print({ connection, home, personHome: home, os }, environment, argv, {
+          cwd: "~",
+          timeout,
+          maxSize: 10_000,
+        }),
         ["EnvironmentUnavailable", "FileFailed"],
         unavailableBy,
       );
