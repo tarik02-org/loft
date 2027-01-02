@@ -10,6 +10,7 @@ import type {
   Release,
   RepositoryAt,
   RunOf,
+  RunsOf,
 } from "@loft/plugin-coding/contract/Adapters";
 import { ForgeProblem } from "@loft/plugin-coding/contract/Forge";
 import type { Check } from "@loft/plugin-coding/contract/Forge";
@@ -99,6 +100,10 @@ const branch = Effect.fn("GitHub.branch")(function* (at: RepositoryAt, name: str
   } satisfies BranchStanding;
 });
 
+const fileOf = (path: string) => path.replace(/^\.github\/workflows\//, "");
+/** A run can say `release.yml@main`. */
+const fileOfRun = (path: string) => fileOf(path).replace(/@.*$/, "");
+
 const WHICH = refused("Say which `workflow`, by its file in `.github/workflows`.");
 
 const runOf = Effect.fn("GitHub.runOf")(function* (at: RepositoryAt, workflow: string | undefined) {
@@ -110,7 +115,7 @@ const runOf = Effect.fn("GitHub.runOf")(function* (at: RepositoryAt, workflow: s
     [Repos.get(place), Actions.getWorkflow({ ...place, workflow_id: workflow })],
     { concurrency: 2 },
   );
-  return { repository, workflow: path.replace(/^\.github\/workflows\//, "") } satisfies RunOf;
+  return { repository, workflow: fileOf(path) } satisfies RunOf;
 });
 
 const start = Effect.fn("GitHub.start")(function* (at: RepositoryAt, { workflow, ref, inputs, variables }: NewRun) {
@@ -143,19 +148,31 @@ const start = Effect.fn("GitHub.start")(function* (at: RepositoryAt, { workflow,
   );
 });
 
+const listedOf = (read: Actions.WorkflowRun) => ({
+  id: read.id,
+  url: read.html_url,
+  workflow: fileOfRun(read.path),
+  ref: read.head_branch ?? undefined,
+  commit: read.head_sha,
+  state: stateOf(read.status, read.conclusion),
+});
+
 const run = Effect.fn("GitHub.run")(function* (at: RepositoryAt, id: number) {
   const of = { ...placeOf(at), run_id: id };
-  const [read, jobs] = yield* Effect.all(
-    [Actions.getWorkflowRun(of), upTo(Actions.listJobsForWorkflowRun.items({ ...of, per_page: 100 }))],
-    { concurrency: 2 },
+  const [read, jobs, artifacts] = yield* Effect.all(
+    [
+      Actions.getWorkflowRun(of),
+      upTo(Actions.listJobsForWorkflowRun.items({ ...of, per_page: 100 })),
+      upTo(Actions.listWorkflowRunArtifacts.items({ ...of, per_page: 100 })),
+    ],
+    { concurrency: 3 },
   );
   return {
-    id,
-    url: read.html_url,
-    ref: read.head_branch ?? undefined,
-    commit: read.head_sha,
-    state: stateOf(read.status, read.conclusion),
+    ...listedOf(read),
     jobs: jobs.map(jobOf),
+    artifacts: artifacts
+      .filter(({ expired }) => !expired)
+      .map(({ id: artifact, name, size_in_bytes: size }) => ({ id: String(artifact), name, size })),
   };
 });
 
@@ -200,4 +217,23 @@ export const repos = {
   runOf,
   start,
   run,
+  ofRun: (at: RepositoryAt, id: number) =>
+    Effect.map(
+      Actions.getWorkflowRun({ ...placeOf(at), run_id: id }),
+      ({ repository: { full_name: repository }, path }): RunOf => ({ repository, workflow: fileOfRun(path) }),
+    ),
+  runs: (at: RepositoryAt, { commit, branch: name }: RunsOf) =>
+    Effect.map(
+      upTo(
+        Actions.listWorkflowRunsForRepo.items({
+          ...placeOf(at),
+          per_page: LISTED,
+          ...(commit === undefined ? {} : { head_sha: commit }),
+          ...(name === undefined ? {} : { branch: name }),
+        }),
+        LISTED,
+      ),
+      (all) => all.map(listedOf),
+    ),
+  cancel: (at: RepositoryAt, id: number) => Effect.asVoid(Actions.cancelWorkflowRun({ ...placeOf(at), run_id: id })),
 };

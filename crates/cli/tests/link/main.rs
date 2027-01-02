@@ -1035,7 +1035,9 @@ async fn reaches_what_listens_in_the_sandbox() {
     let loft = Loft::start("one").await;
     let computer = Computer::new(&loft);
     let mut call = loft.answer().await;
-    assert_eq!(call.word("hello").await["ports"], true);
+    let hello = call.word("hello").await;
+    assert_eq!(hello["ports"], true);
+    assert_eq!(hello["home"], json!(computer.root));
     call.say(json!({ "type": "welcome" }));
     // On macOS they are among those of the computer that this runs on, so it has to be some that nobody has.
     let free = |address: &str| {

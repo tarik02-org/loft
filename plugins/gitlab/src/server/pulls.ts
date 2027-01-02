@@ -110,6 +110,7 @@ export const readPull = Effect.fn("GitLab.pull")(function* (item: ItemAt, jobsOn
               url: pipeline.web_url ?? null,
               took: null,
               hasLog: false,
+              ...(pipeline.id === undefined ? {} : { run: pipeline.id }),
             },
           ]
         : []),

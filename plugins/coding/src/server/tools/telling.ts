@@ -49,11 +49,12 @@ export const makeTelling = Effect.fn("makeTelling")(function* () {
         assigned: read.assignees.map(({ login }) => login),
         labels: read.labels.map(({ name }) => name),
         text: read.body,
-        checks: read.checks.map(({ id, name, state, description, hasLog }) => ({
+        checks: read.checks.map(({ id, name, state, description, hasLog, run }) => ({
           name,
           state,
           ...(description === null ? {} : { description }),
           ...(hasLog ? { check: id } : {}),
+          ...(run === undefined ? {} : { run }),
         })),
         conversation: read.entries.map(said),
         ...moreOf(read.entries),

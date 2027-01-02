@@ -64,6 +64,7 @@ const computerRepeatable = new Set([
   "waiting",
   "check",
   "besides",
+  "home",
   "invitation",
   "present",
   "whyNoWay",

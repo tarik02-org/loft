@@ -48,6 +48,8 @@ export class ComputerLinks extends Context.Service<
     readonly giveBack: (id: EnvironmentId, path: string) => Effect.Effect<void>;
     /** What agents may read there that its sandbox does not see yet. */
     readonly besides: (id: EnvironmentId) => Effect.Effect<ReadonlyArray<string>>;
+    /** The home folder of its person, which is not that of what runs there. Nothing if it does not say so. */
+    readonly home: (id: EnvironmentId) => Effect.Effect<string | undefined>;
     /** Ends what goes through those that were removed, and hangs up on them. */
     readonly dismiss: Effect.Effect<void>;
     /** A new word, which takes the place of the one before. */
