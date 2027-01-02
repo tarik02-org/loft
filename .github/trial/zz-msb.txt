@@ -59,12 +59,14 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "60 minutes" })("in mi
     return { box, sh, timed, old: yield* makeOldArchives(), now: yield* makeArchives() };
   });
 
-  const LOOK = (folder: string) => `python3 - "$(cd ${folder} && pwd)" <<'PY'\n${text("look.py")}\nPY`;
+  const LOOK = (folder: string) => `python3 ~/look.py "$(cd ${folder} && pwd)"`;
+  const PUT_LOOK = `cat > ~/look.py <<'PY'\n${text("look.py")}\nPY`;
   const both = Effect.fnUntraced(function* (image: string, prepare: string, look: string, folder = "~/work") {
     const { box, sh, timed, old, now } = yield* setUp;
     const from = yield* box(image);
     console.log("==", image, yield* sh(from, "id; tar --version 2>&1 | head -1; df -T / | tail -1"));
     console.log(yield* sh(from, prepare));
+    yield* sh(from, PUT_LOOK);
     yield* sh(from, `${look} > ~/before.txt`);
     const sum = yield* sh(from, "wc -l < ~/before.txt; sha256sum < ~/before.txt");
     const id = EnvironmentId.make(`e${boxes}`);
@@ -74,12 +76,15 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "60 minutes" })("in mi
       for (const [unpacker, back] of [["old", old], ["new", now]] as const) {
         const to = yield* box(image);
         yield* timed(`  unpacked by ${unpacker}`, back.restore(id, to, archive));
+        yield* sh(to, PUT_LOOK);
         yield* sh(to, `${look} > ~/after.txt`);
+        yield* sh(to, "sync");
         const after = yield* sh(to, "wc -l < ~/after.txt; sha256sum < ~/after.txt");
         console.log("  SAME", packer, unpacker, after === sum, after.split("\n")[0]);
         if (after !== sum) {
-          const [one, other] = [yield* sh(from, "head -c 9000 ~/before.txt"), yield* sh(to, "head -c 9000 ~/after.txt")];
+          const [one, other] = [yield* sh(from, "cat ~/before.txt"), yield* sh(to, "cat ~/after.txt")];
           const a = new Set(one.split("\n")), b = new Set(other.split("\n"));
+          console.log("  differing", [...a].filter((l) => !b.has(l)).length, [...b].filter((l) => !a.has(l)).length);
           console.log([...a].filter((l) => !b.has(l)).slice(0, 8).map((l) => "< " + l).concat([...b].filter((l) => !a.has(l)).slice(0, 8).map((l) => "> " + l)).join("\n"));
         }
         expect(after.split("\n")).toHaveLength(2);
