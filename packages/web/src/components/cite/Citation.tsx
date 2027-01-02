@@ -141,18 +141,18 @@ const QuotedWords = ({ tip, onOpen, isWithin = false, children }: QuotedWordsPro
 
 interface SaidByLineProps {
   readonly by: SaidBy;
-  /** What it stands in. Its thread is not named again. */
-  readonly within?: SaidBy;
+  /** The line before it, whose thread is not named again. */
+  readonly after?: SaidBy;
 }
 
 /** Whose words they are, from which thread, and when. Who only handed them on is in the tip. */
-function SaidByLine({ by, within }: SaidByLineProps) {
+function SaidByLine({ by, after }: SaidByLineProps) {
   const { who, at, places, passedOn } = by;
   const there = useSaidAt(places);
   const open = useOpen(there);
   const { thread, isAsked } = useThread(parseFragmentId(places[0] ?? "")?.threadId);
 
-  const isNear = within !== undefined && isSameThread(by, within);
+  const isNear = after !== undefined && isSameThread(by, after);
   const from = (isNear && who !== undefined ? [AUTHORS[who]] : fromOf(by)).join(" · ");
   const says = [
     from,
@@ -193,9 +193,9 @@ function SaidWords({ said, isWithin = false }: { readonly said: Said; readonly i
   return (
     <>
       {isComment ? (
-        <p className="wrap-anywhere whitespace-pre-wrap">
+        <div className="wrap-anywhere whitespace-pre-wrap">
           <WithMentions text={words} />
-        </p>
+        </div>
       ) : (
         <QuotedWords
           tip={Excerpt.start(words, LONGEST_TIP)}
@@ -233,15 +233,17 @@ export function QuotationBlock({
           {index === 0 && <SaidByLine by={from} />}
           {said !== undefined && <SaidWords said={said} />}
           {quoted.length > 0 && (
-            <blockquote className="mt-1 grid gap-1 border-s-2 border-foreground/15 ps-2 text-[0.9em]">
-              {quoted.map((one, nth) => (
-                // oxlint-disable-next-line react/no-array-index-key -- They have nothing but their order.
-                <div key={nth} className="min-w-0">
-                  <SaidByLine by={one} within={from} />
-                  <SaidWords said={one} isWithin />
-                </div>
-              ))}
-            </blockquote>
+            <div className="mt-1">
+              <blockquote className="grid gap-1 border-s-2 border-foreground/20 ps-3 text-[0.9em]">
+                {quoted.map((one, nth) => (
+                  // oxlint-disable-next-line react/no-array-index-key -- They have nothing but their order.
+                  <div key={nth} className="min-w-0">
+                    <SaidByLine by={one} after={quoted[nth - 1] ?? from} />
+                    <SaidWords said={one} isWithin />
+                  </div>
+                ))}
+              </blockquote>
+            </div>
           )}
         </div>
       ))}
