@@ -11,6 +11,9 @@ import { copyPicture } from "#/page/pictures.ts";
 import { useNowSecond, useToday } from "#/page/useNow.ts";
 import { cn } from "#/base/utils.ts";
 
+// Plugins have it from here.
+export { exactly } from "#/page/dayTime.ts";
+
 /** When something was sent, with its full date on hover. */
 export function Timestamp({ at, className }: { readonly at: number; readonly className?: string }) {
   const today = useToday();
