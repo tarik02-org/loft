@@ -6,7 +6,7 @@ import { onlyIn } from "@loft/domain/Zones";
 import { isPhoneNow } from "@loft/ui/useIsPhone";
 import type { RouterHistory } from "@tanstack/react-router";
 
-import { appRows } from "#/components/frame/appRows.ts";
+import { appRows, isOn } from "#/components/frame/appRows.ts";
 import { contributedNow } from "#/plugins/plugins.ts";
 
 // Each window has its own, also over a reload. A new one begins with what was chosen last on this device.
@@ -51,7 +51,7 @@ export function followZone(history: RouterHistory): () => void {
 }
 
 /** Pages with a row in the sidebar have all there is, or go by the zone themselves: they are as good for another one. */
-const isOfAll = (path: string): boolean => appRows(contributedNow()).some(({ id }) => id === path);
+const isOfAll = (path: string): boolean => appRows(contributedNow()).some((row) => isOn(row, path));
 
 /** Shows a zone, or all without one, and goes to where somebody was in it last. A phone stays at its list. */
 export function showZone(history: RouterHistory, zone: Zone | undefined): void {

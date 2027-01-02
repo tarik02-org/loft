@@ -5,8 +5,8 @@ import { TextDiff } from "@loft/ui/TextDiff";
 import { Failed } from "@loft/ui/notes";
 import * as FileSize from "@loft/utils/FileSize";
 
-import { changedFiles, isProgram } from "#/components/settings/skills/skillFiles.ts";
-import type { FileChange } from "#/components/settings/skills/skillFiles.ts";
+import { changedFiles, isProgram } from "#/components/skills/skillFiles.ts";
+import type { FileChange } from "#/components/skills/skillFiles.ts";
 
 interface SkillChangesProps {
   readonly before: ReadonlyArray<SkillFile>;

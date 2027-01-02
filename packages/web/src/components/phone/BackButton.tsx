@@ -8,7 +8,7 @@ import { ChevronLeftIcon } from "lucide-react";
 
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
 import { ALL_SETTINGS, toSettings } from "#/components/frame/SettingsLink.tsx";
-import { stepsBack, THREADS_PAGE, wentWithin } from "#/components/phone/wayBack.ts";
+import { listOf, stepsBack, THREADS_PAGE, wentWithin } from "#/components/phone/wayBack.ts";
 
 /** Goes to where this page was opened from, or else does what is said. */
 export function useGoBack(otherwise: () => void): () => void {
@@ -34,6 +34,11 @@ export function BackButton() {
   const isAsked = useOfWork((lists) => waitingIn(lists).some(({ thread }) => thread.id !== threadId));
   const goBack = useGoBack(() => {
     // It was opened by a link. The browser's own way back leaves the app then, and not to here again.
+    const list = listOf(pathname);
+    if (list !== undefined) {
+      void navigate({ to: list, search: toSettings(undefined), replace: true });
+      return;
+    }
     const isInSettings = others.some(({ id }) => id === pathname);
     void navigate({ to: THREADS_PAGE, search: toSettings(isInSettings ? ALL_SETTINGS : undefined), replace: true });
   });

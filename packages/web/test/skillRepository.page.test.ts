@@ -19,9 +19,9 @@ const dialog = () =>
 const field = (label: string) => dialog()?.querySelector<HTMLButtonElement>(`button[aria-label^="${label}: "]`);
 const shown = () => [field("Branch or tag"), field("Folder")].map((one) => one?.textContent);
 const rows = () => [...document.querySelectorAll<HTMLElement>("[role=option]")];
-/** In any dialog, as one lies over the other. */
+/** What lies on top is the last one. */
 const button = (name: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].findLast(
+  [...document.querySelectorAll<HTMLButtonElement>("button")].findLast(
     (one) => one.textContent.trim() === name && !one.disabled,
   );
 const row = (name: string) => rows().find(({ textContent }) => textContent.startsWith(name));
@@ -58,7 +58,7 @@ it("has the branch and the folder of a repository chosen from what is there", { 
     ({ url }) => url === PRIVATE,
   );
   server.answer("skills.look", () => ({ id: OfferId.make("offer"), skills: [] }));
-  window.history.pushState(null, "", "/?settings=skills");
+  window.history.pushState(null, "", "/skills");
   await pressButton("Add");
   await app.until("the dialog", () => dialog() !== undefined);
   const type = (address: string) => {

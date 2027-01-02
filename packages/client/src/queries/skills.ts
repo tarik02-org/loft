@@ -28,6 +28,8 @@ export const useSkillFiles = (name: Skill.SkillName, digest: string) =>
   useQuery({
     ...toldBy([...KEYS.skillFiles, name, digest]),
     queryFn: () => ask(loft["skills.files"]({ name })),
+    // Those of the version before stay until the new ones are here.
+    placeholderData: (before, query) => (query?.queryKey.includes(name) === true ? before : undefined),
   });
 
 /** The texts of files, by digest: `null` for what is not text. None until all are here. Some may be only in an offer. */

@@ -1,0 +1,369 @@
+import { calledServer } from "@loft/client/connection/serverTitles";
+import { equipmentAt, levelsOf } from "@loft/client/equipment/equipment";
+import { useText } from "@loft/client/queries/files";
+import { useSkills } from "@loft/client/queries/lists";
+import { skillFileUrl, useEditSkill, useRemoveSkill, useSkillFiles } from "@loft/client/queries/skills";
+import { useEquipmentLists } from "@loft/client/queries/together";
+import { describeSource, MANIFEST } from "@loft/domain/Skill";
+import type { Skill, SkillFile } from "@loft/domain/Skill";
+import { AppPage } from "@loft/ui/AppPage";
+import { Button } from "@loft/ui/button";
+import { MenuButton } from "@loft/ui/ContextMenu";
+import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
+import { Input } from "@loft/ui/input";
+import { Failed, Note } from "@loft/ui/notes";
+import { useUnsaved } from "@loft/ui/unsaved";
+import { unheard } from "@loft/utils/answering";
+import { Link, useNavigate } from "@tanstack/react-router";
+import * as Effect from "effect/Effect";
+import { EllipsisIcon, FilePlusIcon, MapPinIcon, Trash2Icon } from "lucide-react";
+import { useState } from "react";
+
+import { EquipmentLevel } from "#/components/equipment/EquipmentLevel.tsx";
+import { Missing } from "#/components/frame/PageTrouble.tsx";
+import { toSettings } from "#/components/frame/SettingsLink.tsx";
+import { useScopeLabel } from "#/components/settings/EntityScopeField.tsx";
+import { Availability } from "#/components/skills/Availability.tsx";
+import { removalWarning } from "#/components/skills/removal.ts";
+import { Remarks, SkillBrowser } from "#/components/skills/SkillBrowser.tsx";
+import { SourceDialog } from "#/components/skills/SourceDialog.tsx";
+import { versionText } from "#/components/skills/skillFiles.ts";
+import { sourceOf } from "#/components/skills/skillRows.ts";
+
+const LIST = { to: "/skills", search: toSettings(undefined) } as const;
+
+/** One skill, by the name that its address has. */
+export function SkillPage({ name }: { readonly name: string }) {
+  const skill = useSkills().find((one) => one.name === name);
+  const lists = useEquipmentLists();
+  const remove = useRemoveSkill();
+  const navigate = useNavigate();
+  const [isRemoving, setIsRemoving] = useState(false);
+  return (
+    <>
+      {skill !== undefined ? (
+        <Shown
+          skill={skill}
+          onRemove={() => {
+            setIsRemoving(true);
+          }}
+        />
+      ) : (
+        // Who has just removed it is on their way to the list.
+        !isRemoving && (
+          <Missing
+            says={`There is no skill “${name}”`}
+            actions={[
+              {
+                name: "All skills",
+                onAct: () => {
+                  void navigate({ ...LIST, replace: true });
+                },
+              },
+            ]}
+          />
+        )
+      )}
+      <DialogPresence>
+        {skill !== undefined && isRemoving ? (
+          <ConfirmDialog
+            title={`Remove ${skill.name}?`}
+            description={removalWarning(lists, [skill.name])}
+            action="Remove"
+            onConfirm={() =>
+              Effect.map(remove.run([skill.name]), () => {
+                void navigate({ ...LIST, replace: true });
+              })
+            }
+            onClose={() => {
+              setIsRemoving(false);
+            }}
+          />
+        ) : undefined}
+      </DialogPresence>
+    </>
+  );
+}
+
+interface ShownProps {
+  readonly skill: Skill;
+  readonly onRemove: () => void;
+}
+
+function Shown({ skill, onRemove }: ShownProps) {
+  const { name, source, current, newer, problem } = skill;
+  const lists = useEquipmentLists();
+  const from = sourceOf(useSkills(), skill);
+  const files = useSkillFiles(name, current.digest);
+  const scopeLabel = useScopeLabel();
+  const [asked, setAsked] = useState<"availability" | "newer">();
+  const close = () => {
+    setAsked(undefined);
+  };
+  const instance = equipmentAt(lists.equipment, "skills", name);
+  const facts = [
+    scopeLabel(skill),
+    describeSource(source, calledServer),
+    versionText(current),
+    ...(instance === undefined ? [] : levelsOf(lists, instance).elsewhere),
+  ];
+  return (
+    <AppPage
+      title={
+        <div className="flex min-w-0 items-center gap-2">
+          <Link {...LIST} className="text-muted-foreground hover:text-foreground max-md:hidden">
+            Skills
+          </Link>
+          <span className="text-icon-muted max-md:hidden">/</span>
+          <h1 className="truncate">{name}</h1>
+        </div>
+      }
+      actions={
+        <MenuButton
+          entries={[
+            {
+              label: "Change availability…",
+              icon: MapPinIcon,
+              onSelect: () => {
+                setAsked("availability");
+              },
+            },
+            "separator",
+            source._tag !== "BuiltIn" && {
+              label: "Remove…",
+              icon: Trash2Icon,
+              destructive: true,
+              onSelect: onRemove,
+            },
+          ]}
+          render={<Button size="icon-xs" variant="ghost-muted" aria-label={`More for ${name}`} />}
+        >
+          <EllipsisIcon />
+        </MenuButton>
+      }
+    >
+      <div className="flex flex-1 flex-col gap-3">
+        <p className="text-sm wrap-anywhere">{current.description}</p>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground max-md:text-sm">
+          <span className="min-w-0 wrap-anywhere">{facts.join(" · ")}</span>
+          <EquipmentLevel page="skills" row={name} isAlone />
+          {newer !== null && from !== undefined && (
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                setAsked("newer");
+              }}
+            >
+              Newer version
+            </Button>
+          )}
+        </div>
+        {problem !== null && <Note tone="warning">{problem}</Note>}
+        <Remarks notes={current.notes} />
+        <Failed error={files.error} />
+        {files.data !== undefined &&
+          (source._tag === "Own" ? (
+            <Editing skill={skill} files={files.data.current} isComing={files.isPlaceholderData} />
+          ) : (
+            <SkillBrowser files={files.data.current} className={BROWSER} />
+          ))}
+      </div>
+      <DialogPresence>
+        {asked === "availability" ? (
+          <Availability skill={skill} onClose={close} />
+        ) : asked === "newer" && from !== undefined ? (
+          <SourceDialog name={from.group.name} skills={from.skills} onClose={close} />
+        ) : undefined}
+      </DialogPresence>
+    </AppPage>
+  );
+}
+
+/** As high as the page leaves it room, and scrolled by itself. */
+const BROWSER = "h-auto min-h-112 flex-1 basis-0";
+
+interface Changes {
+  /** The version that they are made to. */
+  readonly of: string;
+  /** By the paths of the files; `null` for one that is removed. */
+  readonly texts: ReadonlyMap<string, string | null>;
+  /** They stay in sight until the files are read again. */
+  readonly isSaved: boolean;
+}
+
+interface EditingProps {
+  readonly skill: Skill;
+  readonly files: ReadonlyArray<SkillFile>;
+  /** Whether these are still of the version before. */
+  readonly isComing: boolean;
+}
+
+/** One that was written here is changed here too. */
+function Editing({ skill: { name, current }, files, isComing }: EditingProps) {
+  const edit = useEditSkill(name);
+  const [changes, setChanges] = useState<Changes>();
+  const [adding, setAdding] = useState("");
+  if (changes?.isSaved === true && !isComing && changes.of !== current.digest) {
+    setChanges(undefined);
+  }
+  const texts = changes?.texts ?? new Map<string, string | null>();
+  const isChanged = changes !== undefined && !changes.isSaved;
+  const change = (path: string, text: string | null) => {
+    setChanges({
+      of: isChanged ? changes.of : current.digest,
+      texts: new Map([...texts, [path, text]]),
+      isSaved: false,
+    });
+  };
+  const discard = () => {
+    edit.reset();
+    setChanges(undefined);
+  };
+  const added = [...texts.keys()].filter((path) => !files.some((file) => file.path === path));
+  const shown = [
+    ...files,
+    ...added.map((path): SkillFile => ({ path, size: 0, isExecutable: false, digest: "" })),
+  ].filter(({ path }) => texts.get(path) !== null);
+  const path = adding.trim().replace(/^\/+/, "");
+  const add = () => {
+    if (path !== "" && !shown.some((file) => file.path === path)) {
+      change(path, "");
+      setAdding("");
+    }
+  };
+  const save = (): Promise<boolean> =>
+    changes === undefined
+      ? Promise.resolve(true)
+      : edit.mutateAsync({ digest: changes.of, changes: [...texts].map(([at, text]) => ({ path: at, text })) }).then(
+          () => {
+            setChanges({ ...changes, isSaved: true });
+            return true;
+          },
+          () => false,
+        );
+  useUnsaved(isChanged, {
+    name,
+    isUnsaved: () => !edit.isPending,
+    canBeSaved: () => true,
+    save,
+    discard,
+  });
+  return (
+    <>
+      <SkillBrowser
+        files={shown}
+        className={BROWSER}
+        instead={(file) => (
+          <FileEditor
+            key={file.path}
+            file={file}
+            changed={texts.get(file.path) ?? undefined}
+            isBusy={edit.isPending}
+            onChange={(text) => {
+              change(file.path, text);
+            }}
+            onRemove={
+              file.path === MANIFEST
+                ? undefined
+                : () => {
+                    change(file.path, null);
+                  }
+            }
+          />
+        )}
+      />
+      <Failed error={edit.error} />
+      <div className="flex flex-wrap gap-2">
+        <Input
+          aria-label="Path of a new file"
+          placeholder="scripts/run.sh"
+          className="max-w-60 min-w-0 flex-1"
+          value={adding}
+          onChange={({ currentTarget }) => {
+            setAdding(currentTarget.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              add();
+            }
+          }}
+        />
+        <Button variant="outline" disabled={path === "" || edit.isPending} onClick={add}>
+          <FilePlusIcon />
+          Add file
+        </Button>
+        {isChanged && (
+          <div className="ms-auto flex gap-2">
+            <Button variant="outline" disabled={edit.isPending} onClick={discard}>
+              Cancel
+            </Button>
+            <Button
+              isBusy={edit.isPending}
+              onClick={() => {
+                unheard(save());
+              }}
+            >
+              Save
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+interface FileEditorProps {
+  readonly file: SkillFile;
+  readonly changed: string | undefined;
+  /** Whether it is just saved as it is. */
+  readonly isBusy: boolean;
+  readonly onChange: (text: string) => void;
+  readonly onRemove: (() => void) | undefined;
+}
+
+function FileEditor({ file, changed, isBusy, onChange, onRemove }: FileEditorProps) {
+  const isNew = file.digest === "";
+  const kept = useText(skillFileUrl(file), 0, !isNew);
+  const [last, setLast] = useState(changed);
+  // What was just saved comes back as another file, whose text is the one that is there.
+  const text = changed ?? (isNew ? "" : kept.isPending ? last : kept.data);
+  if (typeof text === "string" && text !== last) {
+    setLast(text);
+  }
+  return (
+    <>
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b ps-3 pe-1.5">
+        <span className="min-w-0 flex-1 truncate font-mono text-xs">{file.path}</span>
+        {onRemove !== undefined && (
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={`Remove ${file.path}`}
+            title="Remove"
+            disabled={isBusy}
+            onClick={onRemove}
+          >
+            <Trash2Icon />
+          </Button>
+        )}
+      </div>
+      {typeof text === "string" ? (
+        <textarea
+          aria-label={`Text of ${file.path}`}
+          spellCheck={false}
+          readOnly={isBusy}
+          className="min-h-0 w-full flex-1 resize-none bg-transparent px-3 py-2 font-mono text-(length:--font-size-code,var(--text-xs)) leading-relaxed outline-none"
+          value={text}
+          onChange={({ currentTarget }) => {
+            onChange(currentTarget.value);
+          }}
+        />
+      ) : (
+        <p className="m-auto p-6 text-xs text-muted-foreground">
+          {kept.error?.message ?? (kept.data === null ? "This isn't a text file." : "")}
+        </p>
+      )}
+    </>
+  );
+}

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import { titleOf } from "#/components/settings/skills/choosables.ts";
-import type { Choosable, Ticks } from "#/components/settings/skills/choosables.ts";
+import { titleOf } from "#/components/skills/choosables.ts";
+import type { Choosable, Ticks } from "#/components/skills/choosables.ts";
 
 const CHECKBOX = "size-3.5 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed max-sm:size-5";
 

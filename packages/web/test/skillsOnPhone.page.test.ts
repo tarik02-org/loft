@@ -43,7 +43,7 @@ let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
   sizePage(PHONE);
   // The app is loaded there: a step that it has not made itself it cannot hold.
-  window.history.pushState(null, "", "/?settings=skills");
+  window.history.pushState(null, "", "/skills");
   app = await openApp(["Tidewatch"], (server) => {
     server.answer("skills.list", () => [
       known("notes", version("2")),
@@ -62,7 +62,7 @@ beforeAll(async () => {
 /** What lies on top is the last one. */
 const inFront = () => [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1);
 const named = (name: string) =>
-  [...(inFront()?.querySelectorAll<HTMLElement>("button, input") ?? [])].findLast(
+  [...(inFront() ?? document).querySelectorAll<HTMLElement>("button, input")].findLast(
     (one) => (one.getAttribute("aria-label") ?? one.textContent.trim()) === name && !one.matches(":disabled"),
   );
 const press = async (name: string) => {

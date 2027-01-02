@@ -4,14 +4,9 @@ import type { Skill, SkillPlace } from "@loft/domain/Skill";
 import { Modal, ModalView } from "@loft/ui/dialogs";
 import { Spinner } from "@loft/ui/spinner";
 
-import {
-  CHOICE_BOX,
-  CHOICE_DESCRIPTION,
-  CHOICE_DIALOG,
-  SkillChoice,
-} from "#/components/settings/skills/SkillChoice.tsx";
-import { folderAround } from "#/components/settings/skills/choosables.ts";
-import { useSkillChoice } from "#/components/settings/skills/useSkillChoice.ts";
+import { CHOICE_BOX, CHOICE_DESCRIPTION, CHOICE_DIALOG, SkillChoice } from "#/components/skills/SkillChoice.tsx";
+import { folderAround } from "#/components/skills/choosables.ts";
+import { useSkillChoice } from "#/components/skills/useSkillChoice.ts";
 
 interface SourceDialogProps {
   readonly name: string;

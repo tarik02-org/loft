@@ -21,12 +21,12 @@ import { FileArchiveIcon, FolderIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { EntityScopeField } from "#/components/settings/EntityScopeField.tsx";
-import { RepositoryPickers } from "#/components/settings/skills/RepositoryPickers.tsx";
-import { CHOICE_DIALOG, SkillChoice } from "#/components/settings/skills/SkillChoice.tsx";
-import { packed, repositoryIn, repositoryName } from "#/components/settings/skills/skillFiles.ts";
-import { useRepositoryChoice } from "#/components/settings/skills/useRepositoryChoice.ts";
-import { useSkillChoice } from "#/components/settings/skills/useSkillChoice.ts";
-import type { Found } from "#/components/settings/skills/useSkillChoice.ts";
+import { RepositoryPickers } from "#/components/skills/RepositoryPickers.tsx";
+import { CHOICE_DIALOG, SkillChoice } from "#/components/skills/SkillChoice.tsx";
+import { packed, repositoryIn, repositoryName } from "#/components/skills/skillFiles.ts";
+import { useRepositoryChoice } from "#/components/skills/useRepositoryChoice.ts";
+import { useSkillChoice } from "#/components/skills/useSkillChoice.ts";
+import type { Found } from "#/components/skills/useSkillChoice.ts";
 import { calledServer } from "@loft/client/connection/serverTitles";
 
 const decodeSkillName = Schema.decodeSync(SkillName);

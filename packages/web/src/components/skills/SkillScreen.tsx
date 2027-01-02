@@ -1,22 +1,19 @@
 import { useSkillFiles } from "@loft/client/queries/skills";
 import type { OfferId, Skill, SkillFile } from "@loft/domain/Skill";
 import { MANIFEST } from "@loft/domain/Skill";
-import { Sheet } from "@loft/ui/Sheet";
 import { Button } from "@loft/ui/button";
 import { DialogTitle } from "@loft/ui/dialog";
 import { Note } from "@loft/ui/notes";
-import * as FileSize from "@loft/utils/FileSize";
-import * as Plural from "@loft/utils/Plural";
-import { ChevronLeftIcon, ListTreeIcon } from "lucide-react";
+import { ChevronLeftIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { Remarks, SkillFilePreview } from "#/components/settings/skills/SkillBrowser.tsx";
-import { SkillChanges } from "#/components/settings/skills/SkillChanges.tsx";
-import { NewerTick, TakeTick } from "#/components/settings/skills/SkillTicks.tsx";
-import { titleOf } from "#/components/settings/skills/choosables.ts";
-import type { Choosable, Ticks } from "#/components/settings/skills/choosables.ts";
-import { isProgram } from "#/components/settings/skills/skillFiles.ts";
+import { FilesButton } from "#/components/skills/FilesButton.tsx";
+import { Remarks, SkillFilePreview } from "#/components/skills/SkillBrowser.tsx";
+import { SkillChanges } from "#/components/skills/SkillChanges.tsx";
+import { NewerTick, TakeTick } from "#/components/skills/SkillTicks.tsx";
+import { titleOf } from "#/components/skills/choosables.ts";
+import type { Choosable, Ticks } from "#/components/skills/choosables.ts";
 
 interface SkillScreenProps {
   readonly one: Choosable;
@@ -151,9 +148,7 @@ interface FilesProps {
 /** One file over all of the width, and the others from below. */
 function Files({ about, naming, files, offer, choice }: FilesProps) {
   const [selected, setSelected] = useState(MANIFEST);
-  const [isListOpen, setIsListOpen] = useState(false);
   const current = files.find(({ path }) => path === selected) ?? files[0];
-  const count = Plural.count(files.length, "file");
   return (
     <>
       {/* The file scrolls by itself, so what is above it leaves it most of the room. */}
@@ -167,42 +162,8 @@ function Files({ about, naming, files, offer, choice }: FilesProps) {
       </section>
       <Foot>
         {choice}
-        {files.length > 1 && (
-          <Button
-            variant="secondary"
-            className="ms-auto"
-            onClick={() => {
-              setIsListOpen(true);
-            }}
-          >
-            <ListTreeIcon />
-            {count}
-          </Button>
-        )}
+        {files.length > 1 && <FilesButton files={files} current={current} onSelect={setSelected} />}
       </Foot>
-      <Sheet open={isListOpen} label="Files" onOpenChange={setIsListOpen}>
-        <h2 className="px-5 pb-2 text-lg font-semibold">{count}</h2>
-        <ul aria-label="Files" className="px-2">
-          {files.map((file) => (
-            <li key={file.path}>
-              <button
-                type="button"
-                aria-current={file === current}
-                className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-(--control-radius) px-3 py-1.5 text-start text-base outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-accent aria-[current=true]:bg-chosen"
-                onClick={() => {
-                  setSelected(file.path);
-                  setIsListOpen(false);
-                }}
-              >
-                <span className="min-w-0 flex-1 wrap-anywhere">{file.path}</span>
-                <span className="shrink-0 text-sm text-faint-foreground tabular-nums">
-                  {isProgram(file) ? "runs" : FileSize.say(file.size)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Sheet>
     </>
   );
 }

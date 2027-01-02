@@ -19,19 +19,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 
 import { EntityScopeField } from "#/components/settings/EntityScopeField.tsx";
-import { Remarks, SkillBrowser } from "#/components/settings/skills/SkillBrowser.tsx";
-import { SkillChanges } from "#/components/settings/skills/SkillChanges.tsx";
-import { SkillScreen } from "#/components/settings/skills/SkillScreen.tsx";
-import { NewerTick, TakeTick } from "#/components/settings/skills/SkillTicks.tsx";
-import {
-  choosablesOf,
-  chosenIn,
-  NO_TICKS,
-  sayChosen,
-  titleOf,
-  toggled,
-} from "#/components/settings/skills/choosables.ts";
-import type { Choosable, Ticks } from "#/components/settings/skills/choosables.ts";
+import { Remarks, SkillBrowser } from "#/components/skills/SkillBrowser.tsx";
+import { SkillChanges } from "#/components/skills/SkillChanges.tsx";
+import { SkillScreen } from "#/components/skills/SkillScreen.tsx";
+import { NewerTick, TakeTick } from "#/components/skills/SkillTicks.tsx";
+import { choosablesOf, chosenIn, NO_TICKS, sayChosen, titleOf, toggled } from "#/components/skills/choosables.ts";
+import type { Choosable, Ticks } from "#/components/skills/choosables.ts";
 
 export const CHOICE_DESCRIPTION =
   "Agents follow a skill and may run its programs, and can use it as soon as it is imported unless settings say otherwise. Read it first: Loft imports exactly what you see here.";

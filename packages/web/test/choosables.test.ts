@@ -2,14 +2,7 @@ import { OfferId, SkillName } from "@loft/domain/Skill";
 import type { FoundSkill, Skill, SkillPlace } from "@loft/domain/Skill";
 import { expect, it } from "vite-plus/test";
 
-import {
-  choosablesOf,
-  chosenIn,
-  folderAround,
-  NO_TICKS,
-  sayChosen,
-  titleOf,
-} from "#/components/settings/skills/choosables.ts";
+import { choosablesOf, chosenIn, folderAround, NO_TICKS, sayChosen, titleOf } from "#/components/skills/choosables.ts";
 
 const URL = "https://git.example/tides/skills";
 const place = (more: Partial<Extract<SkillPlace, { _tag: "Repository" }>> = {}): SkillPlace => ({

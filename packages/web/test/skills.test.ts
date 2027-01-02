@@ -2,9 +2,9 @@ import * as Slug from "@loft/utils/Slug";
 import type { SkillFile } from "@loft/domain/Skill";
 import { expect, it } from "vite-plus/test";
 
-import { foldersFound, placedIn } from "#/components/settings/skills/repositoryChoice.ts";
+import { foldersFound, placedIn } from "#/components/skills/repositoryChoice.ts";
 import { refsFound } from "@loft/plugin/kit/refs";
-import { changedFiles, isProgram, repositoryIn } from "#/components/settings/skills/skillFiles.ts";
+import { changedFiles, isProgram, repositoryIn } from "#/components/skills/skillFiles.ts";
 
 it("understands the address of a folder's page as well as that of a repository", () => {
   const url = "https://github.com/anthropics/skills";

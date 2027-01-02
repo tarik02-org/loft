@@ -41,7 +41,6 @@ import { appearancePage, glancePage } from "#/components/settings/appearance/App
 import { keychainPage } from "#/components/settings/keychain/Keychain.tsx";
 import { profilesPage } from "#/components/settings/profiles/Profiles.tsx";
 import { providersPage } from "#/components/settings/providers/Providers.tsx";
-import { skillsPage } from "#/components/settings/skills/Skills.tsx";
 import { viewPage } from "#/components/settings/ThreadView.tsx";
 import { updatesPage } from "#/components/settings/Updates.tsx";
 import { addedAt, addedTo } from "@loft/plugin/host/contributed";
@@ -120,7 +119,6 @@ const GROUPS: ReadonlyArray<Group<OwnPages> & { readonly of?: SettingsGroup }> =
         own: [providersPage, agentsPage, tasksPage, profilesPage],
         about: "models",
       },
-      alone(skillsPage),
     ],
   },
   { title: "Access", of: "access", pages: [zonesPage, presetsPage, permissionsPage, keychainPage].map(alone) },

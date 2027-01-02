@@ -8,7 +8,7 @@ import { equipmentAt, LEVEL_HINTS, LEVELS, levelsOf } from "@loft/client/equipme
 import { ALL_ZONES } from "@loft/domain/Zones";
 
 /** How usual something is where nothing narrower speaks of it. It leads to where that is changed. */
-export function EquipmentLevel(of: LevelProps) {
+export function EquipmentLevel({ isAlone = false, ...of }: LevelProps & { readonly isAlone?: boolean }) {
   const lists = useEquipmentLists();
   const openSettings = useOpenSettings();
   const ofGroup = (key: string) => levelsOf(lists, { ref: key, usual: null, zones: ALL_ZONES }).usual;
@@ -18,8 +18,8 @@ export function EquipmentLevel(of: LevelProps) {
     return null;
   }
   const usual = instance === undefined ? ofGroup(ref) : levelsOf(lists, instance).usual;
-  // The row of the group has said it.
-  if (instance?.group !== undefined && usual === ofGroup(instance.group.key)) {
+  // The row of the group has said it, if that is beside it.
+  if (!isAlone && instance?.group !== undefined && usual === ofGroup(instance.group.key)) {
     return null;
   }
   return (

@@ -5,6 +5,7 @@ import { usePaneSize } from "@loft/plugin/client/view";
 import { SidePane } from "@loft/ui/SidePane";
 import type { Anchor } from "@loft/ui/anchor";
 import { keptHere } from "@loft/ui/kept";
+import { useIsOneColumn } from "@loft/ui/useIsPhone";
 import { cn } from "@loft/ui/utils";
 import { TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -12,7 +13,8 @@ import type { ReactNode } from "react";
 
 import { Tree } from "@loft/ui/Tree";
 import { FilePreview } from "#/components/files/FilePreview.tsx";
-import { isProgram } from "#/components/settings/skills/skillFiles.ts";
+import { FilesButton } from "#/components/skills/FilesButton.tsx";
+import { isProgram } from "#/components/skills/skillFiles.ts";
 
 interface SkillBrowserProps {
   readonly files: ReadonlyArray<SkillFile>;
@@ -26,6 +28,7 @@ interface SkillBrowserProps {
 /** The files of a skill, to look into before and after it is imported. */
 export function SkillBrowser({ files, offer, className, instead }: SkillBrowserProps) {
   const [selected, setSelected] = useState<string>();
+  const isOneColumn = useIsOneColumn();
   const paneSize = usePaneSize("skill-files");
   const [folded, onFold] = useState<ReadonlySet<string>>(new Set());
   const [kept] = useState(() => keptHere<Anchor>());
@@ -38,6 +41,34 @@ export function SkillBrowser({ files, offer, className, instead }: SkillBrowserP
   const programs = new Set(files.filter(isProgram).map(({ path }) => `/${path}`));
   const current =
     files.find(({ path }) => `/${path}` === selected) ?? files.find(({ path }) => path === MANIFEST) ?? files[0];
+  const shown = current !== undefined && (
+    <section aria-label={current.path} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {instead?.(current) ?? (
+        <>
+          {isOneColumn && files.length > 1 && (
+            <p className="shrink-0 truncate border-b px-3 py-1.5 font-mono text-xs">{current.path}</p>
+          )}
+          <SkillFilePreview key={current.path} file={current} offer={offer} />
+        </>
+      )}
+    </section>
+  );
+  if (isOneColumn) {
+    return (
+      <div className={cn("flex h-96 min-h-0 flex-col gap-3", className)}>
+        <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg border bg-background">{shown}</div>
+        {files.length > 1 && (
+          <FilesButton
+            files={files}
+            current={current}
+            onSelect={(path) => {
+              setSelected(`/${path}`);
+            }}
+          />
+        )}
+      </div>
+    );
+  }
   return (
     <div className={cn("flex h-96 min-h-0 overflow-hidden rounded-lg border bg-background", className)}>
       <SidePane label="Width of the file tree" side="start" size={paneSize} usual={240}>
@@ -52,11 +83,7 @@ export function SkillBrowser({ files, offer, className, instead }: SkillBrowserP
           }}
         />
       </SidePane>
-      {current !== undefined && (
-        <section aria-label={current.path} className="flex min-w-0 flex-1 flex-col">
-          {instead?.(current) ?? <SkillFilePreview key={current.path} file={current} offer={offer} />}
-        </section>
-      )}
+      {shown}
     </div>
   );
 }

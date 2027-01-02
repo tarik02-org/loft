@@ -138,6 +138,8 @@ const ConnectionsPage = later(() =>
   import("#/components/connections/ConnectionsPage.tsx").then((part) => part.ConnectionsPage),
 );
 
+const SkillsPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.SkillsPage));
+const SkillPage = later(() => import("#/components/skills/SkillPage.tsx").then((part) => part.SkillPage));
 const PluginPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.PluginPage));
 
 const RootSearch = Schema.Struct({
@@ -363,6 +365,19 @@ const sandboxes = createRoute({
   path: "/sandboxes",
   component: SandboxesPage,
 });
+const skills = createRoute({
+  getParentRoute: () => root,
+  path: "/skills",
+  component: SkillsPage,
+});
+const skill = createRoute({
+  getParentRoute: () => root,
+  path: "/skills/$skill",
+  component: function SkillRoute() {
+    const { skill: name } = skill.useParams();
+    return <SkillPage key={name} name={name} />;
+  },
+});
 const decodeEnvironmentParams = Schema.decodeUnknownSync(Schema.Struct({ environmentId: EnvironmentId }));
 const sandboxTerminal = createRoute({
   getParentRoute: () => root,
@@ -538,6 +553,8 @@ const router = createRouter({
     connections,
     sandboxes,
     sandboxTerminal,
+    skills,
+    skill,
     pluginPage,
     tabPage,
     dock.addChildren([project, thread]),

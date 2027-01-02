@@ -228,6 +228,9 @@ export const isOpenedOver = (): boolean => {
 /** What has others behind it. A thread, and where one is begun, have none. */
 const isList = ({ path }: Stop) => /^\/(?:threads|projects|environments|pages\/[^/]+|tabs\/[^/]+\/[^/]+)$/.test(path);
 
+/** The list of the one thing that is at an address. That page is opened from anywhere, such as a mention in a thread. */
+export const listOf = (path: string) => (/^\/skills\/[^/]+$/.test(path) ? "/skills" : undefined);
+
 const stepsTo = (isWanted: (stop: Stop) => boolean): number | undefined => {
   const found = stops.slice(0, at).findLastIndex(isWanted);
   return found === -1 ? undefined : found - at;
@@ -239,12 +242,12 @@ export const stepsOutOfConnections = () => stepsTo((stop) => !isConnections(stop
 
 /**
  * How many steps back the list is that this page was opened from; nothing where none is known. Threads that one went
- * through since are left out, and so is the page on which this one was begun. Settings lead back to whatever they were
- * opened over.
+ * through since are left out, and so is the page on which this one was begun. Settings, and one thing of a list, lead back
+ * to whatever they were opened from.
  */
 export function stepsBack(): number | undefined {
   const now = stops[at];
-  return now !== undefined && isOfSettings(now)
+  return now !== undefined && (isOfSettings(now) || listOf(now.path) !== undefined)
     ? stepsTo(() => true)
     : stepsTo((stop) => (isOfSettings(stop) ? stop.path !== now?.path : isList(stop)));
 }

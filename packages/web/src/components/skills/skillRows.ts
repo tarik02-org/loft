@@ -48,6 +48,12 @@ export function skillRows(
   ];
 }
 
+/** The source of a skill, with all that is from there; none of one that is from nowhere else. */
+export const sourceOf = (skills: ReadonlyArray<Skill>, skill: Skill) =>
+  skillRows(skills, () => "")
+    .filter((row) => row._tag === "Source")
+    .find((row) => row.skills.includes(skill));
+
 /** Where the skills of a source are from, and how many there are. */
 export const describeGroup = ({ group: { at }, skills }: Extract<SkillRow, { readonly _tag: "Source" }>): string =>
   `${at} · ${Plural.count(skills.length, "skill")}`;

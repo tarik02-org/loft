@@ -3,6 +3,7 @@ import type { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
 import type { SettingsTarget } from "@loft/domain/settingsLinks";
 import type { SettingsPageId, SettingsPageName } from "@loft/domain/SettingsPlace";
+import { isSkillName } from "@loft/domain/Skill";
 import { addedAt, addedTo } from "@loft/plugin/host/contributed";
 import { EnvironmentServers } from "@loft/plugin/web/EnvironmentServers";
 import { Pages } from "@loft/plugin/web/Pages";
@@ -117,6 +118,11 @@ function usePageLink() {
     }
     if (name === "environments" || name === "sandboxes") {
       return { to: name === "environments" ? "/environments" : "/sandboxes", search } as const;
+    }
+    if (name === "skills") {
+      return row !== undefined && isSkillName(row)
+        ? linkOptions({ to: "/skills/$skill", params: { skill: row }, search: toSettings(undefined) })
+        : ({ to: "/skills", search } as const);
     }
     if (name === "templates" || name === "environment-providers") {
       return { to: "/environments", search: { ...search, row: row ?? partKey(name) } } as const;
