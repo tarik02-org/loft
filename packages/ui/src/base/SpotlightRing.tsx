@@ -12,7 +12,7 @@ const SHUTS_AFTER = 100;
 
 const PIECES = [...SHADES, ...LINES];
 
-const onPixels = (at: number) => Math.round(at * window.devicePixelRatio) / window.devicePixelRatio;
+const onPixels = (at: number, round = Math.round) => round(at * window.devicePixelRatio) / window.devicePixelRatio;
 
 /** Where the ring of an element is to be, on whole pixels of the screen; nothing where nobody sees the element. */
 export function ringOf(target: Element): { readonly at: RingAt; readonly radius: number } | undefined {
@@ -31,7 +31,11 @@ export function ringOf(target: Element): { readonly at: RingAt; readonly radius:
         bottom: onPixels(ring.bottom),
         shut: 0,
       },
-      radius: radiusAround(Number.parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0, own, ring),
+      // Or the corners would not meet the lines. Never more than half of the ring.
+      radius: onPixels(
+        radiusAround(Number.parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0, own, ring),
+        Math.floor,
+      ),
     }
   );
 }
