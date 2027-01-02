@@ -189,7 +189,7 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       /** Set while `askLeave` waits for `beforeunload` to either destroy the contents or be cancelled by Stay. */
       let onStay: (() => void) | undefined;
 
-      /** Whether the person has pressed something since the page last pasted: it may not read the clipboard by itself. */
+      /** Whether the person has pressed something since the page last pasted: it gets no copied files by itself. */
       let hasPressed = false;
       webContents.on("before-input-event", (_event, { type }) => {
         hasPressed ||= type === "keyDown";
