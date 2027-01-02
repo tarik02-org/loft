@@ -243,6 +243,7 @@
     "./requests/inSight": "./src/requests/inSight.ts",
     "./requests/longer": "./src/requests/longer.ts",
     "./requests/requests": "./src/requests/requests.ts",
+    "./requests/ruleBehind": "./src/requests/ruleBehind.ts",
     "./search/search": "./src/search/search.ts",
     "./search/settingsSearch": "./src/search/settingsSearch.ts",
     "./search/targets": "./src/search/targets.ts",

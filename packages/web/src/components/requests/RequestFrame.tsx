@@ -22,6 +22,7 @@ import { Numbered } from "@loft/ui/ChoiceRows";
 import { AlsoAsked } from "#/components/plugins/AsksElsewhere.tsx";
 import { AskedBecause } from "#/components/requests/AskedBecause.tsx";
 import { CardMark } from "#/components/requests/GoesOn.tsx";
+import { RuleButton } from "#/components/requests/RuleButton.tsx";
 import { ThumbContext } from "#/components/requests/ThumbContext.ts";
 import { ThumbFoot } from "#/components/requests/ThumbFoot.tsx";
 import { Sentence } from "#/components/requests/Sentence.tsx";
@@ -203,6 +204,7 @@ export function RequestFrame({
             <AlsoAsked request={request} />
           </span>
         </span>
+        {isLeave(request.ask) && <RuleButton request={request} ask={request.ask} />}
       </header>
       {programs !== undefined && (
         <p className="wrap-anywhere">
