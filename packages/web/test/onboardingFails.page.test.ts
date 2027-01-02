@@ -30,6 +30,6 @@ it("steps aside at once if the first run has failed before its thread was in sig
   app.server.answer("threads.start", () => threadOf("second", { state: "failed" }));
   await app.write("Look over the web app");
   app.send();
-  await app.until("the tour to step aside", () => aside() !== undefined);
-  expect(aside()).toBe("Your threads and projects");
+  await app.until("the tour to step aside", () => aside() === "Your threads and projects");
+  expect(window.location.pathname).toBe("/threads/second");
 });
