@@ -18,7 +18,7 @@ import { keyOf } from "./marks.ts";
 import type { Place } from "./marks.ts";
 
 /** For how long a server is left alone that has no live events for this token. */
-const WITHOUT = Duration.hours(1);
+const WITHOUT = Duration.toMillis(Duration.hours(1));
 /** After so many times in a row it is taken for one of those, and not for one that only starts again. */
 const TRIES = 6;
 const LONGEST_PAUSE = Duration.toMillis(Duration.minutes(5));
@@ -28,12 +28,16 @@ const MINUTE = Duration.toMillis(Duration.minutes(1));
 const TOGETHER = "2 seconds";
 /**
  * Without events there are 72 queries in an hour for each 40 that are waited for, which is as many as fit into one. With
- * them there is one a minute, and ten are saved up for when much happens at once, as around a push. So an hour never has
- * more than without, however much happens.
+ * them there is one a minute, and ten are saved up for when much happens at once, as around a push.
+ *
+ * Without events, one that changes again and again is also read only as often. To read it sooner costs six of these
+ * more, as it takes four requests and the query, and would else mostly be read together with what comes next.
  */
 const QUERY_EVERY = Duration.toMillis(Duration.minutes(1));
 const IN_QUERY = 40;
 const SAVED = 10;
+const POLLED_EVERY = Duration.toMillis(Duration.seconds(45));
+const TO_READ = 6;
 const queriesFor = (count: number) => Math.max(1, Math.ceil(count / IN_QUERY));
 
 /** Commits, comments, reviews and whatever else GitLab writes into the conversation. */
@@ -111,26 +115,53 @@ export const makeLooks = Effect.fnUntraced(function* (look: (key: string) => Eff
         return Queue.offer(happened, undefined);
       }),
     run: Effect.gen(function* () {
+      const lookedAt = new Map<string, number>();
       let saved = SAVED;
       let counted = yield* Clock.currentTimeMillis;
-      /** How long until there are so many, if nothing is asked until then. */
-      const untilSaved = (wanted: number) =>
-        Effect.map(Clock.currentTimeMillis, (now) => {
-          const atOnce = queriesFor(size());
-          saved = Math.min(SAVED * atOnce, saved + (atOnce * (now - counted)) / QUERY_EVERY);
-          counted = now;
-          return Math.ceil((Math.max(0, wanted - saved) * QUERY_EVERY) / atOnce);
-        });
+
+      /** Looks at what can be looked at now, and answers how long to wait for the rest. */
+      const turn = Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis;
+        const perMinute = queriesFor(size());
+        saved = Math.min(SAVED * perMinute, saved + (perMinute * (now - counted)) / QUERY_EVERY);
+        counted = now;
+        const until = (wanted: number) => Math.ceil(((wanted - saved) * QUERY_EVERY) / perMinute);
+        for (const [key, time] of lookedAt) {
+          if (now - time >= POLLED_EVERY) {
+            lookedAt.delete(key);
+          }
+        }
+
+        const again = [...news].filter((key) => lookedAt.has(key));
+        const first = [...news].filter((key) => !lookedAt.has(key));
+        const queries = queriesFor(first.length);
+        if (saved < queries) {
+          return until(queries);
+        }
+        const keys = [...first, ...again.slice(0, Math.floor((saved - queries) / TO_READ))];
+        if (keys.length === 0) {
+          const oldest = Math.min(...again.map((key) => lookedAt.get(key) ?? now));
+          return Math.min(until(queries + TO_READ), oldest + POLLED_EVERY - now);
+        }
+
+        saved -= queries + TO_READ * (keys.length - first.length);
+        for (const key of keys) {
+          news.delete(key);
+          lookedAt.set(key, now);
+        }
+        yield* Effect.forEach(keys, look, { discard: true });
+        return 0;
+      });
 
       for (;;) {
         yield* Queue.take(happened);
         yield* Effect.sleep(TOGETHER);
-        yield* Effect.sleep(yield* untilSaved(queriesFor(news.size)));
-        const keys = [...news];
-        news.clear();
-        yield* untilSaved(0);
-        saved -= queriesFor(keys.length);
-        yield* Effect.forEach(keys, look, { discard: true });
+        while (news.size > 0) {
+          const wait = yield* turn;
+          // What is new of another one does not wait along.
+          const more = yield* wait === 0 ? Effect.succeedNone : Effect.timeoutOption(Queue.take(happened), wait);
+          yield* Option.isSome(more) ? Effect.sleep(TOGETHER) : Effect.void;
+        }
       }
     }),
   };
@@ -142,6 +173,8 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
   const hubs = new Map<AccountId, Hub>();
   /** By the address of the server, and what it is called there. */
   const places = new Map<string, Place>();
+  /** Accounts that were refused, with the token that was, and until when they are left alone. */
+  const refused = new Map<AccountId, { readonly token: string; readonly until: number }>();
 
   const makeHub = Effect.fnUntraced(function* (id: AccountId) {
     const watches = new Map<string, Watch>();
@@ -256,6 +289,13 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
         }
 
         const since = yield* Clock.currentTimeMillis;
+        const refusal = refused.get(id);
+        const token = Redacted.value(host.value.token);
+        if (refusal?.token === token && refusal.until > since) {
+          yield* Effect.timeoutOption(otherToken(host.value, watch.signIn), refusal.until - since);
+          continue;
+        }
+
         const ended = yield* Effect.result(session(host.value, watch.signIn));
         if (ended._tag === "Success") {
           continue;
@@ -267,10 +307,13 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
             accountId: id,
             detail,
           });
-          yield* Effect.timeoutOption(otherToken(host.value, watch.signIn), WITHOUT);
+          refused.set(id, { token, until: (yield* Clock.currentTimeMillis) + WITHOUT });
+          // One more try tells then.
+          failures = TRIES - 1;
         } else {
           yield* Effect.logDebug("Live events of GitLab broke off", { accountId: id, detail });
-          const pause = Math.min(1000 * 4 ** (failures - 1), LONGEST_PAUSE);
+          const shortest = _tag === "CableUnopened" ? MINUTE : 1000;
+          const pause = Math.min(Math.max(1000 * 4 ** (failures - 1), shortest), LONGEST_PAUSE);
           yield* Effect.sleep(yield* Random.nextBetween(pause, 2 * pause));
         }
       }

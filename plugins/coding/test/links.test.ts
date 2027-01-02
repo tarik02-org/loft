@@ -1090,6 +1090,18 @@ it.effect("leaves what is left to agents and the person, but for a look from tim
   }),
 );
 
+it.effect("still reads one at a time of those that have to be read, while little is left", () =>
+  Effect.gen(function* () {
+    unmarked.add(79);
+    const { coding, thread, account } = yield* waitingFor(79);
+    coding.runLowAfter(account.id, () => true);
+    yield* TestClock.adjust("1 minute");
+    change(79, { entries: [{ _tag: "Said", comment: comment("from-bob", "Please hurry") }] });
+    yield* TestClock.adjust("11 minutes");
+    expect(yield* coding.itemsOf(thread)).toHaveLength(1);
+  }),
+);
+
 it.effect("stops in the middle of a round once little is left, and looks at the rest when there is more", () =>
   Effect.gen(function* () {
     const numbers = Array.from({ length: 12 }, (_, index) => 200 + index);

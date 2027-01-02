@@ -34,7 +34,9 @@ const decodeFrame = Schema.decodeUnknownOption(Schema.fromJsonString(Frame));
 
 /** GitLab does not take the token for it, and trying again soon changes nothing. */
 export class CableRefused extends Schema.TaggedError<CableRefused>()("CableRefused", { detail: Schema.String }) {}
-/** It broke off, or was never there: nothing says which, nor with what status a server has refused it. */
+/** It did not open. Nothing says with what status a server has refused it: it may be for too many requests. */
+export class CableUnopened extends Schema.TaggedError<CableUnopened>()("CableUnopened", { detail: Schema.String }) {}
+/** It broke off. */
 export class CableBroken extends Schema.TaggedError<CableBroken>()("CableBroken", { detail: Schema.String }) {}
 
 const brokenBy = ({ message }: Socket.SocketError) => Effect.fail(new CableBroken({ detail: message }));
@@ -67,6 +69,6 @@ export const openCable = Effect.fnUntraced(
       unsubscribe: tell("unsubscribe"),
     };
   },
-  Effect.catchTag("SocketError", brokenBy),
+  Effect.catchTag("SocketError", ({ message }) => Effect.fail(new CableUnopened({ detail: message }))),
   Effect.provide(NodeSocket.layerWebSocketConstructor),
 );

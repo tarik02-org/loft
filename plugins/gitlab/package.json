@@ -14,7 +14,8 @@
     "@loft/plugin": "workspace:^",
     "@loft/plugin-coding": "workspace:^",
     "@loft/utils": "workspace:^",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "lru-cache": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:"

@@ -38,6 +38,7 @@ import { commentOf, foundOf, listedFound, namedOf, personOf } from "./mapping.ts
 import type { Note } from "./mapping.ts";
 import { makeMarks } from "./marks.ts";
 import { placesOfPicture } from "./pictures.ts";
+import { makeJobsOnce } from "./pipelines.ts";
 import {
   compare,
   discussOnPull,
@@ -103,6 +104,7 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
   const { listen, hears, learn } = yield* makeEvents();
   const { marks, checks } = makeMarks(http, learn);
 
+  const jobsOnce = makeJobsOnce();
   /** Whose tokens these are, which the lists ask for once a minute. */
   const ids = new Map<string, number>();
   const idOf = Effect.fnUntraced(function* ({ address, token }: Host) {
@@ -215,7 +217,7 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
           asking(at),
         ),
       review: (at, said) => asking(at)(review(at, said)),
-      pull: (at) => asking(at)(readPull(at)),
+      pull: (at) => asking(at)(readPull(at, jobsOnce)),
       marks,
       listen,
       hears,

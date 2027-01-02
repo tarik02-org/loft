@@ -1,6 +1,6 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { expect, it } from "@effect/vitest";
-import { passing, waitUntil } from "@loft/domain/testing/waiting";
+import { passing, stays, waitUntil } from "@loft/domain/testing/waiting";
 import type { Host } from "@loft/plugin-coding/contract/Adapters";
 import { AccountId } from "@loft/plugin-coding/contract/Forge";
 import * as JsonText from "@loft/utils/JsonText";
@@ -194,14 +194,19 @@ it.effect("has what comes together looked at once, soon, and never more often th
     yield* TestClock.adjust("2 seconds");
     expect(all).toEqual(["one", "two"]);
 
-    // What happens around a push is looked at as it does.
-    for (let count = 0; count < 8; count += 1) {
-      all.length = 0;
+    yield* TestClock.adjust("10 minutes");
+    all.length = 0;
+    // Polling would read one that changes again and again once in 45 seconds. Once more is paid for by what was saved.
+    for (let count = 0; count < 5; count += 1) {
       yield* add("one");
-      yield* TestClock.adjust("2 seconds");
-      expect(all).toEqual(["one"]);
       yield* TestClock.adjust("5 seconds");
     }
+    expect(all).toEqual(["one", "one"]);
+    yield* add("two");
+    yield* TestClock.adjust("2 seconds");
+    expect(all).toEqual(["one", "one", "two"]);
+    yield* TestClock.adjust("45 seconds");
+    expect(all).toEqual(["one", "one", "two", "one"]);
     yield* TestClock.adjust("10 minutes");
 
     all.length = 0;
@@ -240,7 +245,7 @@ it.effect("looks again after a gap, and signs in anew once the account has anoth
 it.effect("leaves a server alone for an hour that refuses the socket or the token, but not a new token", () =>
   Effect.gen(function* () {
     const refusals = [
-      { refusal: { status: 404 }, times: 6 },
+      { refusal: { status: 429 }, times: 6 },
       { refusal: { token: "another" }, times: 1 },
     ];
     for (const { refusal, times } of refusals) {
@@ -262,6 +267,45 @@ it.effect("leaves a server alone for an hour that refuses the socket or the toke
       }).pipe(inTest);
     }
   }),
+);
+
+it.effect("waits a minute at least where the handshake is refused, as that may be for too many requests", () =>
+  Effect.gen(function* () {
+    const { cable, learn, listen } = yield* makeLoft;
+    cable.now.status = 429;
+    yield* learn(1);
+    yield* listen(1);
+    yield* Effect.sync(cable.handshakes).pipe(waitUntil("a handshake", (count) => count === 1));
+    const again = Effect.sync(cable.handshakes).pipe(
+      passing("2 seconds"),
+      stays((count) => count === 1),
+    );
+    // It looks about 25 times.
+    expect(yield* again).toBe(1);
+  }).pipe(inTest),
+);
+
+it.effect("remembers that a server refuses, also once nobody waits for anything there", () =>
+  Effect.gen(function* () {
+    const { cable, learn, listen } = yield* makeLoft;
+    cable.now.token = "another";
+    yield* learn(1);
+    const first = yield* listen(1);
+    yield* Effect.sync(cable.handshakes).pipe(waitUntil("a handshake", (count) => count === 1));
+    yield* TestClock.adjust("1 second");
+    yield* Fiber.interrupt(first);
+    yield* TestClock.adjust("5 minutes");
+    yield* listen(1);
+    const later = Effect.sync(cable.handshakes).pipe(
+      passing("10 seconds"),
+      stays((count) => count === 1),
+    );
+    expect(yield* later).toBe(1);
+    yield* Effect.sync(cable.handshakes).pipe(
+      passing("5 minutes"),
+      waitUntil("another try after the hour", (count) => count >= 2),
+    );
+  }).pipe(inTest),
 );
 
 it.effect("does not say that it hears of one of which the server tells only a part", () =>

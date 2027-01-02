@@ -100,13 +100,18 @@ export const makeRounds = Effect.fn("makeRounds")(function* (options: RoundsOpti
   const lookAtAll = Effect.fnUntraced(function* (due: ReadonlyArray<ItemRef>, others: ReadonlyArray<ItemRef> = []) {
     const marks = yield* marksOf([...due, ...others]);
     const all = [...due, ...others.filter((ref) => marks.has(ref))];
+    const yielding = new Set<AccountId>();
+    /** A round over many that have changed could use up what an account may ask in a minute. One more is always read. */
     const lookWhileEnough = Effect.fnUntraced(function* (ref: ItemRef) {
-      // A round over many that have changed could use up what an account may ask in a minute.
-      if ((yield* accounts.scarce).some(({ id }) => id === ref.accountId)) {
+      const isScarce = (yield* accounts.scarce).some(({ id }) => id === ref.accountId);
+      if (isScarce && yielding.has(ref.accountId)) {
         changed.add(keyOf(ref));
-      } else {
-        yield* lookApart(ref, marks.get(ref));
+        return;
       }
+      if (isScarce) {
+        yielding.add(ref.accountId);
+      }
+      yield* lookApart(ref, marks.get(ref));
     });
     yield* Effect.forEach(all, lookWhileEnough, { concurrency: AT_ONCE, discard: true });
   });
