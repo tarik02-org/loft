@@ -11,7 +11,7 @@ export function PartsPage({ page }: { readonly page: Page }) {
   // While settings are open over it, the row is one of theirs.
   const wanted = settings === undefined ? row : undefined;
   return (
-    <AppPage title={<h1 className="truncate">{page.title}</h1>}>
+    <AppPage name={page.name} title={<h1 className="truncate">{page.title}</h1>}>
       <ShownThing value={{ id: wanted, visit: 0 }}>
         <PageParts page={page} />
       </ShownThing>
