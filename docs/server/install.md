@@ -91,6 +91,25 @@ ssh-keygen -Y verify -f allowed -I loft -n file -s SHA256SUMS.sig < SHA256SUMS \
   && sha256sum --check --ignore-missing SHA256SUMS
 ```
 
+## Without the internet
+
+Loft downloads programs for other systems from its own release at GitHub when it first needs them: for a computer with Loft Link, a server for sandboxes, or an SSH host that runs macOS or Windows. If its server can't reach GitHub, do one of these:
+
+- **Put them there by hand.** This gets all of them, about 80 MB. Use the version that **Settings → Updates** shows, and copy the files into the folder `support` in Loft's data folder:
+
+  ```sh
+  from=https://github.com/tarik02-org/loft/releases/download/v<version>
+  curl -fsSL $from/SHA256SUMS | grep -o 'loft-support-.*' | xargs -I{} curl -fsSLO $from/{}
+  ```
+
+  Before you update Loft, put those of the new version there. Loft checks each file and ignores one of another version.
+
+- **Use a mirror.** Put all files of a release at an address that Loft reaches, and set it as the [channel for updates](updates.md#let-loft-update-itself). Loft then gets these programs there too.
+
+If Loft can't get a program, it says which file is missing and where to put it. Everything else continues to work.
+
+Loft Microsandbox also needs [a release of microsandbox](sandboxes.md), which has a mirror of its own.
+
 ## Set the password
 
 The first start writes a link to the log. Open it and choose a password. If you don't use it, the next start writes a new one.
