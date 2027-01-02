@@ -12,6 +12,7 @@ const UNLIMITED: Most = {
   mostCpus: null,
   mostMemoryMb: null,
   mostDiskGb: null,
+  togetherAwake: null,
   togetherCpus: null,
   togetherMemoryMb: null,
   togetherDiskGb: null,
@@ -41,7 +42,7 @@ export const programStoreTest = (rows: ProgramRows) => {
         if (rows.has(key)) {
           return Effect.die(new Error("There is such a program already"));
         }
-        const program = { id: crypto.randomUUID(), ...said, ...now, ...UNLIMITED };
+        const program = { id: crypto.randomUUID(), ...said, ...now, ...UNLIMITED, memoryMb: null };
         rows.set(key, program);
         return Effect.succeed(program);
       }),
@@ -67,6 +68,14 @@ export const programStoreTest = (rows: ProgramRows) => {
         const program = { ...known, ...most };
         rows.set(key, program);
         return program;
+      }),
+    measured: (id, memoryMb) =>
+      Effect.sync(() => {
+        const key = keyOf(id);
+        const known = key === undefined ? undefined : rows.get(key);
+        if (key !== undefined && known !== undefined) {
+          rows.set(key, { ...known, memoryMb });
+        }
       }),
     left: (id) =>
       Effect.map(seen, (now) => {

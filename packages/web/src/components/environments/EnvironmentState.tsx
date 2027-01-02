@@ -12,6 +12,8 @@ import { cn } from "@loft/ui/utils";
 import { ArchiveIcon, CircleAlertIcon, MoonIcon, SunIcon, UnplugIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { passable, WAKE } from "#/components/environments/pastLimit.ts";
+
 /** A sign of what an environment that Loft made does now; its word is said beside it, or in a title. */
 export function StateIcon({ machine, className }: { readonly machine: Machine.Machine; readonly className?: string }) {
   const { tone } = machineState(machine);
@@ -63,6 +65,7 @@ export function AsleepNotice({
     return children;
   }
   const { word } = machineState(machine);
+  const why = passable(update.error);
   return (
     <div className={cn("flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground", className)}>
       <StateIcon machine={machine} />
@@ -75,13 +78,14 @@ export function AsleepNotice({
           variant="outline"
           disabled={update.isPending}
           onClick={() => {
-            update.mutate({ environmentId, wanted: "hot" }, { failed: SHOWN_HERE });
+            const anyway = why === undefined ? {} : { anyway: true as const };
+            update.mutate({ environmentId, wanted: "hot", ...anyway }, { failed: SHOWN_HERE });
           }}
         >
-          Wake up
+          {why === undefined ? "Wake up" : WAKE}
         </Button>
       )}
-      {update.error !== null && <span className="text-error-foreground">{update.error.message}</span>}
+      {update.error !== null && <span className="text-error-foreground">{why ?? update.error.message}</span>}
     </div>
   );
 }

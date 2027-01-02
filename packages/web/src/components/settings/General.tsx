@@ -49,6 +49,9 @@ export const generalPage: OwnPage = {
   isByPlace: true,
   icon: Settings2Icon,
   words: "defaults everywhere preferences",
-  parts: [...Object.values(PLACE).filter((part) => part !== PLACE.level), ...Object.values(COMMITS)],
+  parts: [
+    ...Object.values(PLACE).filter((part) => part !== PLACE.level && part !== PLACE.atOnce),
+    ...Object.values(COMMITS),
+  ],
   body: General,
 };

@@ -75,7 +75,7 @@ const All = () =>
         className={cn(
           "col-start-1 row-start-1 flex max-w-full items-center gap-2 rounded-md border bg-popover py-1 ps-3 pe-1 text-sm text-popover-foreground shadow-lg transition-[translate,opacity] duration-200 data-ending-style:-translate-y-2 data-ending-style:opacity-0 data-limited:opacity-0 data-starting-style:-translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none max-md:pointer-events-auto max-md:w-full max-md:text-base max-md:data-ending-style:translate-y-2 max-md:data-starting-style:translate-y-2",
           isFailure && "items-start border-destructive/40 closes-left:ps-1",
-          isFailure && action === undefined && "closes-left:pe-3",
+          isFailure && (action === undefined ? "closes-left:pe-3" : "max-md:flex-wrap"),
         )}
       >
         <Toast.Title
@@ -85,6 +85,7 @@ const All = () =>
                 "min-w-0",
                 isFailure ? "py-0.5 wrap-anywhere text-error-foreground" : "truncate",
                 "max-md:flex-1",
+                isFailure && action !== undefined && "max-md:basis-[calc(100%-2.75rem)]",
               )}
             />
           }
@@ -95,7 +96,11 @@ const All = () =>
           <Button
             size="xs"
             variant="ghost"
-            className="max-md:h-10 max-md:px-3 max-md:text-base"
+            className={cn(
+              "max-md:h-10 max-md:px-3 max-md:text-base",
+              // Why it failed may be long, and takes the whole width there.
+              isFailure && "max-md:order-last max-md:ms-auto max-md:-mt-2",
+            )}
             onClick={() => {
               action.onAct();
               close();

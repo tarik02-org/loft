@@ -6,7 +6,6 @@ import { codingPlugin } from "@loft/plugin-coding/server/plugin";
 import { Checkouts } from "@loft/plugin/server/Checkouts";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 
 import { Machines } from "../src/machines/Machines.ts";
 import { PluginRegistry } from "../src/registry/PluginRegistry.ts";
@@ -27,14 +26,12 @@ import {
 } from "./support/kits/machinery.ts";
 import { lettingOut } from "./support/lettingOut.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
-import { configure, saveSettings } from "./support/saidSettings.ts";
+import { configure } from "./support/saidSettings.ts";
 
 endMachines();
 
 const app = lettingOut([], Checkouts);
-const Loft = LoftTest({ plugins: [codingPlugin, app.plugin] }).pipe(
-  Layer.tap((loft) => Effect.provideContext(saveSettings({ machines: { atOnce: 100 } }), loft)),
-);
+const Loft = LoftTest({ plugins: [codingPlugin, app.plugin] });
 const COMMIT = "git -c user.name=a -c user.email=a@b.example -c commit.gpgsign=false commit -q --allow-empty -m first";
 
 const PUSHED = "git update-ref refs/remotes/origin/main HEAD";

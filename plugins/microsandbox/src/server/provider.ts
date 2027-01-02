@@ -47,6 +47,7 @@ interface Named {
   readonly name: string;
   readonly most: MostSize;
   readonly keepsFree?: NonNullable<EnvironmentProvider["keepsFree"]>;
+  readonly together?: NonNullable<EnvironmentProvider["together"]>;
 }
 const CAN = { suspend: true, keepsDisk: true } as const;
 const COMMON = { can: CAN, gives: ["environment"] } as const;

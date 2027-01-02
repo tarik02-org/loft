@@ -11,6 +11,7 @@ import { openPlugin } from "@loft/client/plugins/plugins";
 import type { FoundPlugin } from "@loft/domain/PluginBuild";
 import { DialogPresence } from "@loft/ui/dialogs";
 import { useMachines } from "@loft/client/queries/lists";
+import { useAskSandbox, WAKE } from "#/components/environments/pastLimit.ts";
 import { useUpdateMachine } from "@loft/client/queries/machines";
 import { isImage } from "@loft/domain/Attachment";
 import type { Attachment, AttachmentNow } from "@loft/domain/Attachment";
@@ -227,18 +228,22 @@ export function FileInText({ file, now }: FileItemProps) {
   );
 }
 
+const NOT_WOKEN = "Couldn't wake the sandbox";
+
 function FileItem({ file, now }: FileItemProps) {
   const inFront = useInFront();
   const machines = useMachines();
   const start = useStart();
   const keep = useKeepFile();
   const wake = useUpdateMachine();
+  const askSandbox = useAskSandbox();
   const { state, link, url, isOpenable, isShown, isPicture, trouble, look, save, open } = useFileOpening({ file, now });
   const machine = machines.find(({ environmentId }) => environmentId === link?.environmentId);
   const isWakeable = state === "Asleep" && machine !== undefined && canWake(machine);
   const wakeIt = () => {
     if (machine !== undefined) {
-      wake.mutate({ environmentId: machine.environmentId, wanted: "hot" }, { failed: SHOWN_HERE });
+      const { environmentId } = machine;
+      start(askSandbox(wake.run, { environmentId, wanted: "hot" }, { failed: NOT_WOKEN, again: WAKE }));
     }
   };
   const held = useTickets().of({ environmentId: link?.environmentId ?? null, path: link?.path ?? "" });
@@ -248,7 +253,7 @@ function FileItem({ file, now }: FileItemProps) {
     : held !== undefined && link !== null && isOpenable
       ? saysOf(held, link.environment)
       : fileWords(file, now, machine);
-  const said = trouble ?? keep.error?.message ?? wake.error?.message;
+  const said = trouble ?? keep.error?.message;
   return (
     <ContextMenu
       render={<li {...{ [PART]: file.id }} className="min-w-0" />}

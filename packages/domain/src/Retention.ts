@@ -29,16 +29,15 @@ export type Retention = typeof Retention.Type;
 
 export const MachineSettings = Schema.Struct({
   ...spans,
-  /** How many of all that Loft made may be awake at the same time. */
+  /** How many of those in this zone or project may be awake at the same time. What a server takes is its own to say. */
   atOnce: Schema.optionalKey(wholeIn(MACHINE_SPANS.atOnce)),
 });
 export type MachineSettings = typeof MachineSettings.Type;
 
 /** What holds where nobody says anything. */
-export const USUAL: Required<MachineSettings> = {
+export const USUAL: Required<Retention> = {
   coolAfterMinutes: 15,
   archiveAfterDays: 3,
   deleteAfterDays: 30,
   longestRunHours: 4,
-  atOnce: 3,
 };

@@ -2,6 +2,7 @@
 import { runMigrations } from "@loft/database/migrating";
 import * as ErrorText from "@loft/utils/ErrorText";
 import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
+import { now as timeNow } from "@loft/database/time";
 import { unwatched } from "@loft/database/unwatched";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -11,6 +12,7 @@ import { watchTopics } from "../src/changes/watchedTables.ts";
 import TakesAndMakes from "../src/database/migrations/0011_TakesAndMakes.ts";
 import ViewOfThreads from "../src/database/migrations/0025_ViewOfThreads.ts";
 import { migrate, migrations } from "../src/database/Database.ts";
+import { installedPlugins } from "./support/installed.ts";
 import { threadRow } from "./support/loft/threadRow.ts";
 
 const watched = Effect.gen(function* () {
@@ -246,5 +248,44 @@ it.live("drops old appearance columns and backfills machines.from_template befor
       },
     ]);
     expect(seen.nullViolation).toEqual({ code: "23502", table: "machines", column: "from_template" });
+  }),
+);
+
+const atOnce = (number?: number) => (number === undefined ? "{}" : `{"machines": {"atOnce": ${number}}}`);
+
+it.live("lets as many sandboxes be awake on each server as could be before, where a person had said a number", () =>
+  Effect.gen(function* () {
+    const ofMicrosandbox = installedPlugins.find(({ id }) => id === "microsandbox")?.tables?.migrations ?? {};
+    const awakeBy = (said: { readonly everywhere?: number; readonly zone?: number; readonly project?: number }) =>
+      Effect.gen(function* () {
+        yield* migrate;
+        const sql = yield* SqlClient.SqlClient;
+        const time = yield* timeNow;
+        yield* sql`CREATE SCHEMA plugin_microsandbox`;
+        for (const [name, migration] of Object.entries(ofMicrosandbox)) {
+          yield* name < "0006_" ? migration : Effect.void;
+        }
+        yield* sql`
+          INSERT INTO plugin_microsandbox.programs (key, name, version, created_at, seen_at)
+          VALUES ('a', 'nimbus', '1', ${time}, ${time}), ('b', 'cirrus', '1', ${time}, ${time})
+        `;
+        yield* sql`UPDATE global_settings SET settings = ${atOnce(said.everywhere)}::text::jsonb`;
+        yield* sql`UPDATE zones SET settings = ${atOnce(said.zone)}::text::jsonb`;
+        yield* sql`
+          INSERT INTO projects (name, zone_id, settings, created_at, touched_at)
+          SELECT 'Pier', id, ${atOnce(said.project)}::text::jsonb, ${time}, ${time} FROM zones
+        `;
+        yield* ofMicrosandbox["0006_AwakeBefore"] ?? Effect.die("It is gone");
+        const rows = yield* sql<{ awake: number | null }>`
+          SELECT together_awake AS awake FROM plugin_microsandbox.programs ORDER BY key
+        `;
+        const [zone] = yield* sql`SELECT settings FROM zones`;
+        expect(zone).toEqual({ settings: said.zone === undefined ? {} : { machines: { atOnce: said.zone } } });
+        return rows.map(({ awake }) => awake);
+      }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
+    expect(yield* awakeBy({ everywhere: 8, zone: 2 })).toEqual([8, 8]);
+    // A narrower place went past what was said for everywhere.
+    expect(yield* awakeBy({ everywhere: 3, project: 10 })).toEqual([10, 10]);
+    expect(yield* awakeBy({ project: 10 })).toEqual([null, null]);
   }),
 );

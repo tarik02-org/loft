@@ -65,6 +65,5 @@ it("takes each number from the narrowest place that says it, and a template's be
     archiveAfterDays: 1,
     deleteAfterDays: 2,
     longestRunHours: 4,
-    atOnce: 5,
   });
 });
