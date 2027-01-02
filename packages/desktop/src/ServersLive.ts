@@ -36,6 +36,8 @@ export const makeServers = Effect.fn("makeServers")(function* () {
 
   /** The pins by which the pages of servers were opened since the start. Chromium holds to what it has refused by one. */
   const used = new Map<Server, string>();
+  /** Those that were opened since the start, and are another Loft now. */
+  const replaced = new Set<Server>();
 
   const askingAs = (partition: string) =>
     Layer.provide(
@@ -63,7 +65,38 @@ export const makeServers = Effect.fn("makeServers")(function* () {
     return { reason: isKnown && reason === "certificate" ? ("anotherKey" as const) : reason, detail };
   });
 
+  const told = Effect.match({
+    onFailure: ({ reason, detail }: Problem): Problem | null => ({ reason, detail }),
+    onSuccess: () => null,
+  });
+  const take = Effect.fn("Servers.take")(function* (server: Server, pin: string) {
+    replaced.delete(server);
+    const known = pinOf(yield* kept.now, server);
+    const problem = yield* told(askAt(server, pin));
+    if (problem !== null || known === undefined || known === pin) {
+      return problem;
+    }
+
+    const unlike = yield* told(askAt(server, known));
+    if (unlike !== null && unlike.reason !== "certificate") {
+      return unlike;
+    }
+    if (unlike !== null && used.has(server)) {
+      // Its windows could still write to the partition, so it is cleared after the start.
+      replaced.add(server);
+      return null;
+    }
+    if (unlike !== null) {
+      yield* session.forget(partitionOf(server));
+    } else if (used.has(server)) {
+      used.set(server, pin);
+    }
+    yield* kept.change((now) => withPin(now, server, pin));
+    return null;
+  });
+
   return Servers.of({
+    take,
     check: Effect.fn("Servers.check")(function* (server, isOpenWell) {
       const pin = yield* meet(server);
       if (pin === undefined && isPlain(server) && !isOpenWell && !(yield* kept.now).servers.includes(server)) {
@@ -118,7 +151,7 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         const pin = pinOf(now, server);
         return pin === undefined
           ? isPlain(server) && !trusted.includes(server)
-          : used.has(server) && used.get(server) !== pin;
+          : replaced.has(server) || (used.has(server) && used.get(server) !== pin);
       }),
     restart: Effect.fn("Servers.restart")(function* (link) {
       const others = (yield* app.args).filter((one) => linkAmong([one]) === undefined);
