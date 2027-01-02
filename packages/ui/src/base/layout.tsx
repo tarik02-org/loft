@@ -5,35 +5,11 @@ import { cn } from "#/base/utils.ts";
 // What things are laid out and written with where one screen is for more than the web app. They take words of the design and
 // no classes, so that another app can have them by the same names.
 
-const GAPS = { 1: "gap-1", 2: "gap-2" } as const;
-
-interface RowProps {
-  /** Steps of distance. */
-  readonly gap?: keyof typeof GAPS;
-  /** Goes on below where there is no room. */
-  readonly wraps?: boolean;
-  /** It may come while somebody does something else, and is read out then. */
-  readonly isNews?: boolean;
-  readonly children: ReactNode;
-}
-
-/** Side by side, each in the middle of the line. */
-export const Row = ({ gap = 2, wraps = false, isNews = false, children }: RowProps) => (
-  <div
-    role={isNews ? "status" : undefined}
-    className={cn("flex min-w-0 items-center", GAPS[gap], wraps && "flex-wrap")}
-  >
-    {children}
-  </div>
-);
-
 const TONES = { muted: "text-muted-foreground", error: "text-error-foreground" } as const;
-const TEXT_SIZES = { xs: "text-xs" } as const;
 
 interface TextProps {
-  /** Without it, and without a size, that of the text around it. */
+  /** Without it, that of the text around it. */
   readonly tone?: keyof typeof TONES;
-  readonly size?: keyof typeof TEXT_SIZES;
   /** Stays in one line, and is cut where that ends. Otherwise it goes on below, also within a long word. */
   readonly isCut?: boolean;
   /** Takes the room that is left in a row. */
@@ -44,14 +20,13 @@ interface TextProps {
 }
 
 /** Words. One within another has only a tone of its own. */
-export const Text = ({ tone, size, isCut = false, grows = false, isCentered = false, children }: TextProps) => {
+export const Text = ({ tone, isCut = false, grows = false, isCentered = false, children }: TextProps) => {
   const Tag = isCentered ? "p" : "span";
   return (
     <Tag
       className={cn(
         isCut ? "min-w-0 truncate" : "wrap-anywhere",
         tone !== undefined && TONES[tone],
-        size !== undefined && TEXT_SIZES[size],
         grows && "min-w-0 flex-1",
         isCentered && "text-center text-pretty",
       )}
