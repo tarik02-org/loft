@@ -1,6 +1,6 @@
 import { MAX_COMMENTED_LINES } from "./LineComment.ts";
 import type { Loaded } from "./changes.ts";
-import type { CodeLine, CommentedFile, CommentedLines, DiffLine } from "./LineComment.ts";
+import type { CodeLine, CommentedFile, CommentedLines, CommentedPlace, DiffLine } from "./LineComment.ts";
 import { nearestLine } from "./codeAnchor.ts";
 import { linesBefore } from "./wholeFile.ts";
 import * as Excerpt from "@loft/utils/Excerpt";
@@ -8,8 +8,8 @@ import type { FileDiffMetadata, SelectedLineRange, SelectionSide } from "@pierre
 
 /** Lines of one file. */
 export type FileLines = Omit<CommentedLines, "of" | "path">;
-/** What of one file a comment is on: some of its lines, or all of it. */
-export type PlaceInFile = FileLines | Pick<CommentedFile, "_tag">;
+/** What of one file a comment is on: some of its lines, a place in a picture, or all of it. */
+export type PlaceInFile = FileLines | Pick<CommentedPlace, "_tag" | "place"> | Pick<CommentedFile, "_tag">;
 
 /** How many lines around those that are meant are told with them. */
 const AROUND = 3;

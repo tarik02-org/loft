@@ -97,7 +97,7 @@ export function placeScroller<Placed extends Element>(
     clientHeight: at.height,
     scrollHeight: whole,
   })) {
-    Object.defineProperty(placed, name, { value });
+    Object.defineProperty(placed, name, { value, configurable: true });
   }
   return placed;
 }

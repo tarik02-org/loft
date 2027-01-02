@@ -2,15 +2,18 @@ import type * as Checks from "@distilled.cloud/github/checks";
 import * as Issues from "@distilled.cloud/github/issues";
 import * as Pulls from "@distilled.cloud/github/pulls";
 import * as Repos from "@distilled.cloud/github/repos";
+import { shownAs } from "@loft/domain/mimeType";
 import type { ItemAt } from "@loft/plugin-coding/contract/Adapters";
 import { isOver } from "@loft/plugin-coding/contract/Forge";
 import type { Check, CheckState, Entry, Reviewed } from "@loft/plugin-coding/contract/Forge";
+import { placeIn } from "@loft/plugin-coding/contract/placeWords";
 import { inOrder, saidOf, upTo } from "@loft/plugin-coding/contract/adapting";
 import * as Effect from "effect/Effect";
 
 import { readChecks, runOf } from "./checks.ts";
 import { authorOf, commentOf, itemOf, personOf, placeOf, time } from "./meant.ts";
 import { readStack } from "./stacks.ts";
+import type { makeReplaced } from "./replaced.ts";
 import type { makeThreads, Thread } from "./threads.ts";
 import type { Ways } from "./ways.ts";
 
@@ -99,23 +102,27 @@ const reviewedOf = (reviews: ReadonlyArray<Pulls.PullRequestReview>, isAsked: bo
         : null;
 };
 
+const placeOfFirst = ({ subject_type: subject, path, body }: Pulls.PullRequestReviewComment) =>
+  subject === "file" && shownAs(path) === "picture" ? placeIn(body) : undefined;
+
 const discussionOf = (
   first: Pulls.PullRequestReviewComment,
   answers: ReadonlyArray<Pulls.PullRequestReviewComment>,
-  thread: Thread | undefined,
+  { thread, isReplaced }: { readonly thread: Thread | undefined; readonly isReplaced: boolean },
 ): Entry => {
   const { side, diff_hunk: hunk, subject_type: subject } = first;
   const line = first.line ?? null;
+  const place = placeOfFirst(first);
   const about =
     subject === "file"
-      ? { line: null, isOnFile: true as const, isOutdated: false }
+      ? { line: null, isOnFile: true as const, isOutdated: isReplaced, ...(place === undefined ? {} : { place }) }
       : { line: thread?.line ?? line, hunk, isOutdated: thread?.isOutdated ?? line === null };
 
   return {
     _tag: "Discussion",
     id: String(first.id),
     path: first.path,
-    side: side === "LEFT" ? "old" : "new",
+    side: place?.side ?? (side === "LEFT" ? "old" : "new"),
     ...about,
     isResolved: thread?.isResolved ?? false,
     comments: [first, ...answers].map((comment) => commentOf("code", comment)),
@@ -125,12 +132,16 @@ const discussionOf = (
 const discussionsOf = (
   comments: ReadonlyArray<Pulls.PullRequestReviewComment>,
   threads: ReadonlyArray<Thread>,
+  replaced: ReadonlySet<number>,
 ): ReadonlyArray<Entry> => {
   // Those that answer none begin one.
   const byFirst = Map.groupBy(comments, ({ in_reply_to_id: first }) => first);
   const threadOf = new Map(threads.map((thread) => [thread.first, thread]));
   return (byFirst.get(undefined) ?? []).map((first) =>
-    discussionOf(first, byFirst.get(first.id) ?? [], threadOf.get(first.id)),
+    discussionOf(first, byFirst.get(first.id) ?? [], {
+      thread: threadOf.get(first.id),
+      isReplaced: replaced.has(first.id),
+    }),
   );
 };
 
@@ -140,6 +151,7 @@ export const readPull = Effect.fn("GitHub.pull")(function* (
   isLook: boolean,
   threadsOf: ReturnType<typeof makeThreads>["read"],
   waysOf: Ways,
+  replacedOf: ReturnType<typeof makeReplaced>,
 ) {
   const place = placeOf(at);
   const { number } = at;
@@ -168,6 +180,11 @@ export const readPull = Effect.fn("GitHub.pull")(function* (
           mark: [ref, read.updated_at, ...onCode.map(({ id, updated_at: changed }) => `${id} ${changed}`)].join("\n"),
           isLook,
         });
+  // A look tells nothing of that.
+  const inPictures = isLook
+    ? []
+    : onCode.filter((one) => one.in_reply_to_id === undefined && placeOfFirst(one)?.side === "new");
+  const replaced = yield* replacedOf(at, ref, inPictures);
   const { stack: _place, ...item } = itemOf(read);
   // The client does not know that the repository of a fork may be gone, nor that older servers say nothing of the latter.
   const { head, auto_merge: waits } = read as {
@@ -215,7 +232,7 @@ export const readPull = Effect.fn("GitHub.pull")(function* (
     entries: inOrder([
       ...saidOf(comments.map((comment) => commentOf("comment", comment))),
       ...reviews.flatMap(reviewEntry),
-      ...discussionsOf(onCode, threads),
+      ...discussionsOf(onCode, threads, replaced),
     ]),
   };
 });

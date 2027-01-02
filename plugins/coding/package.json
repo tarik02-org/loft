@@ -14,6 +14,7 @@
     "./contract/jobLog": "./src/contract/jobLog.ts",
     "./contract/patchLines": "./src/contract/patchLines.ts",
     "./contract/pictures": "./src/contract/pictures.ts",
+    "./contract/placeWords": "./src/contract/placeWords.ts",
     "./contract/problem": "./src/contract/problem.ts",
     "./contract/uploading": "./src/contract/uploading.ts",
     "./client/commands": "./src/client/commands.ts",

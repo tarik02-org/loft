@@ -289,6 +289,7 @@ export function drawScrollBars(): void {
 
   let over: EventTarget | undefined;
   let looking = 0;
+  const hasBars = (path: ReadonlyArray<EventTarget>) => path.some((one) => one instanceof Element && all.has(one));
   const look = (path: ReadonlyArray<EventTarget>) => {
     window.cancelAnimationFrame(looking);
     looking = window.requestAnimationFrame(() => {
@@ -298,7 +299,11 @@ export function drawScrollBars(): void {
   const onMove = (event: PointerEvent) => {
     const path = event.composedPath();
     const target = targetOf(event);
-    if (dragged !== undefined || target === over || target === undefined || scrollerOf.has(target)) {
+    if (dragged !== undefined || target === undefined || scrollerOf.has(target)) {
+      return;
+    }
+    // More may have come into it since the pointer did, as into a page that was still loading.
+    if (target === over && hasBars(path)) {
       return;
     }
     over = target;
@@ -371,8 +376,7 @@ export function drawScrollBars(): void {
     const target = targetOf(event);
     const found = target === undefined ? undefined : scrollerOf.get(target);
     if (found === undefined) {
-      // More may have come into it since the pointer did.
-      if (!path.some((one) => one instanceof Element && all.has(one))) {
+      if (!hasBars(path)) {
         look(path);
       }
     } else if (!event.ctrlKey) {
