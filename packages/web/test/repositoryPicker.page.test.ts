@@ -16,6 +16,7 @@ const checkout = (id: string, path: string, isMain = false) => ({
   isMain,
 });
 
+const changed = new Set(["old", "buoys"]);
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
   app = await openApp(["tides"], (server) => {
@@ -32,10 +33,9 @@ beforeAll(async () => {
         base: null,
         ahead: 0,
         behind: 0,
-        files:
-          id === "old" || id === "buoys"
-            ? [{ path: `${id}.ts`, from: null, kind: "Modified" as const, added: 3, removed: 1 }]
-            : [],
+        files: changed.has(id)
+          ? [{ path: `${id}.ts`, from: null, kind: "Modified" as const, added: 3, removed: 1 }]
+          : [],
         isCut: false,
       }),
       patch: () => ({ text: "", isTooLong: false }),
@@ -44,6 +44,7 @@ beforeAll(async () => {
   await app.open("tides");
 });
 
+const scopes = () => allHere("[role=menuitemradio]");
 const rows = () => allHere("[aria-label=Repositories] button");
 
 it("has those with changes first and then the main one, and leads to the changes of the one that is chosen", async () => {
@@ -67,4 +68,21 @@ it("has those with changes first and then the main one, and leads to the changes
   await app.until("the repositories again", () => rows().length === 4);
   rows()[0]?.click();
   await app.sees("boatsold-branch");
+});
+
+it("asks Git again each time, and leads to what it has counted", async () => {
+  await app.press("Which changes: Uncommitted");
+  await app.until("the choice", () => scopes().length === 2);
+  scopes()[0]?.click();
+  await app.button("Which changes: Changes");
+
+  changed.add("charts");
+  await app.open("tides");
+  await app.press("4 repositories");
+  await app.until("the repositories", () => rows().length === 4);
+  expect(rows().map(({ textContent }) => textContent)).toContain("chartscharts-branch+3-1");
+  expect(rows().at(-1)?.textContent).toContain("boats/work");
+
+  rows()[0]?.click();
+  await app.button("Which changes: Uncommitted");
 });

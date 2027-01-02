@@ -1,10 +1,12 @@
 import { useEnvironmentChoice } from "@loft/client/choosing/environmentChoice";
 import type { StartPlace } from "@loft/client/choosing/environmentChoice";
 import type { OfThread } from "@loft/client/choosing/equipmentChoice";
+import type { KnownEnvironment } from "@loft/client/equipment/environments";
 import { folderName } from "@loft/client/files/folders";
 import type { MainFolders } from "@loft/client/folders/mainFolders";
 import { useCreateMachine } from "@loft/client/queries/machines";
 import type { EnvironmentId } from "@loft/domain/Environment";
+import { ENV, refOf } from "@loft/domain/Equipment";
 import type * as Project from "@loft/domain/Project";
 import type { Template, TemplateId } from "@loft/domain/Template";
 import type { Thread } from "@loft/domain/Thread";
@@ -94,7 +96,10 @@ export function EquipmentControl({
   isWithoutControl = false,
 }: EquipmentControlProps) {
   const choice = useEnvironmentChoice({ value, zoneId, folders });
-  const { attached, beginsIn, called, ownIn } = choice;
+  const { beginsIn, called, ownIn } = choice;
+  const usual = equipment?.settings.mains.get(ENV)?.value;
+  const isUsual = ({ name, isTurnedOff }: KnownEnvironment) => !isTurnedOff && refOf(ENV, name) === usual;
+  const attached = choice.attached.toSorted((a, b) => Number(isUsual(b)) - Number(isUsual(a)));
   const { environmentIds } = value;
   const open = opened !== undefined;
   const close = () => {

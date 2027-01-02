@@ -58,10 +58,10 @@ export function RepositoryPicker({ projectId, all }: RepositoryPickerProps) {
       {isPhone && <h2 className="shrink-0 px-5 pb-1 text-lg font-semibold">Repositories</h2>}
       <RepositoryRows
         all={all}
-        onChoose={({ id }) => {
+        onChoose={({ one: { id }, lines }) => {
           setIsOpen(false);
           closeRows?.();
-          wantedCheckout.want(projectId, { id });
+          wantedCheckout.want(projectId, { id, ...(lines === undefined ? {} : { since: "commit" }) });
           start(tabs.open(CHANGES_TAB.at({})));
         }}
       />
@@ -79,9 +79,17 @@ function whereOf(one: Checkout, all: ReadonlyArray<Checkout>): string | undefine
       : one.environment;
 }
 
+interface RepositoryRow {
+  readonly one: Checkout;
+  readonly where: string | undefined;
+  readonly branch: string;
+  /** What is not committed there; nothing if all is, or nobody knows yet. */
+  readonly lines: ReturnType<typeof linesOf> | undefined;
+}
+
 interface RepositoryRowsProps {
   readonly all: ReadonlyArray<Checkout>;
-  readonly onChoose: (one: Checkout) => void;
+  readonly onChoose: (row: RepositoryRow) => void;
 }
 
 function RepositoryRows({ all, onChoose }: RepositoryRowsProps) {
@@ -90,10 +98,15 @@ function RepositoryRows({ all, onChoose }: RepositoryRowsProps) {
     all.map(({ id }) => id),
     true,
   );
-  const rows = all.map((one, index) => {
+  const rows = all.map((one, index): RepositoryRow => {
     const data = changes[index]?.data;
     const branch = data?.branch ?? undefined;
-    return { one, branch: branch === undefined ? "" : showHidden(branch), changed: data && linesOf(data) };
+    return {
+      one,
+      where: whereOf(one, all),
+      branch: branch === undefined ? "" : showHidden(branch),
+      lines: data === undefined || data.files.length === 0 ? undefined : linesOf(data),
+    };
   });
 
   const [isLate, setIsLate] = useState(false);
@@ -106,11 +119,10 @@ function RepositoryRows({ all, onChoose }: RepositoryRowsProps) {
     };
   }, []);
 
-  const isComing = changes.some(({ data, isFetching }) => data === undefined && isFetching);
+  const isComing = changes.some(({ isFetching }) => isFetching);
   const [order, setOrder] = useState<ReadonlyArray<Checkout["id"]>>();
   if (order === undefined && (!isComing || isLate)) {
-    const rank = ({ one, changed }: (typeof rows)[number]) =>
-      (changed !== undefined && changed.files > 0 ? 0 : 2) + (one.isMain ? 0 : 1);
+    const rank = ({ one, lines }: RepositoryRow) => (lines === undefined ? 2 : 0) + (one.isMain ? 0 : 1);
     setOrder(rows.toSorted((a, b) => rank(a) - rank(b)).map(({ one }) => one.id));
   }
   if (order === undefined) {
@@ -121,8 +133,8 @@ function RepositoryRows({ all, onChoose }: RepositoryRowsProps) {
   const isSearched = all.length > AT_A_LOOK;
   const words = SearchWords.of(isSearched ? query : "");
   const found = rows
-    .filter(({ one: { path, environment }, branch }) =>
-      SearchWords.areIn(`${PosixPath.name(path)} ${environment} ${branch}`, words),
+    .filter(({ one: { path, environment }, where = "", branch }) =>
+      SearchWords.areIn(`${PosixPath.name(path)} ${where} ${environment} ${branch}`, words),
     )
     .toSorted((a, b) => placeOf(a.one.id) - placeOf(b.one.id));
   const [nearest] = found;
@@ -141,7 +153,7 @@ function RepositoryRows({ all, onChoose }: RepositoryRowsProps) {
           }}
           onKeyDown={({ key, nativeEvent }) => {
             if (key === "Enter" && !nativeEvent.isComposing && nearest !== undefined) {
-              onChoose(nearest.one);
+              onChoose(nearest);
             }
           }}
         />
@@ -151,8 +163,8 @@ function RepositoryRows({ all, onChoose }: RepositoryRowsProps) {
         aria-label="Repositories"
         className="max-h-120 min-h-0 overflow-y-auto p-1 max-md:max-h-none max-md:px-2"
       >
-        {found.map(({ one, branch, changed }) => {
-          const where = whereOf(one, all);
+        {found.map((row) => {
+          const { one, where, branch, lines } = row;
           return (
             <Tip key={one.id} isBesideList side="right" says={`${one.path}\n${one.environment}`}>
               <button
@@ -160,7 +172,7 @@ function RepositoryRows({ all, onChoose }: RepositoryRowsProps) {
                 type="button"
                 className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-start text-sm outline-none hover:bg-accent focus-visible:bg-accent max-md:min-h-14 max-md:gap-3 max-md:px-3 max-md:text-base"
                 onClick={() => {
-                  onChoose(one);
+                  onChoose(row);
                 }}
               >
                 <span className="grid min-w-0 flex-1">
@@ -170,8 +182,8 @@ function RepositoryRows({ all, onChoose }: RepositoryRowsProps) {
                   </span>
                   <span className="truncate text-xs text-muted-foreground max-md:text-sm">{branch}</span>
                 </span>
-                {changed !== undefined && changed.files > 0 && (
-                  <DiffStat className="shrink-0 text-xs" added={changed.added} removed={changed.removed} inline />
+                {lines !== undefined && (
+                  <DiffStat className="shrink-0 text-xs" added={lines.added} removed={lines.removed} inline />
                 )}
               </button>
             </Tip>

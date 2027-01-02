@@ -265,6 +265,10 @@ it("is at the environment whose folders were shown, also below others", async ()
   await reading(rows);
   expect(document.activeElement?.textContent).toBe("tides");
   expect(highlighted()).toBe("studio");
+
+  // It presses the button that has the focus, and not the row.
+  key("Enter");
+  expect(popup()?.querySelector("[data-highlighted]")?.getAttribute("aria-checked")).toBe("true");
 });
 
 it("asks nobody for folders where they mean nothing", async () => {

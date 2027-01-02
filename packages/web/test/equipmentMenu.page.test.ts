@@ -1,7 +1,7 @@
 import { allHere, oneHere, openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
 
-import { refOf, SKILL } from "@loft/domain/Equipment";
+import { ENV, refOf, SKILL } from "@loft/domain/Equipment";
 import type { Instance } from "@loft/domain/Instance";
 import { ALL_ZONES } from "@loft/domain/Zones";
 import { flushSync } from "react-dom";
@@ -56,6 +56,12 @@ it("says in one button where work is done, and how much else there is", async ()
   await app.until("the skill", () => oneHere(CONTROL)?.textContent === "nimbus+11");
   expect(oneHere(CONTROL)?.getAttribute("aria-label")).toBe("Equipment: nimbus, studio, tides");
   expect(allHere('main button[aria-label^="Environments:"]')).toEqual([]);
+});
+
+it("names the default environment before others", async () => {
+  app.server.answer("settings.get", () => ({ mains: { env: refOf(ENV, "studio") } }));
+  app.server.tell("changes.watch", [["settings"]]);
+  await expect.poll(() => oneHere(CONTROL)?.textContent).toBe("studio+11");
 });
 
 it("finds environments and the rest by one search", async () => {

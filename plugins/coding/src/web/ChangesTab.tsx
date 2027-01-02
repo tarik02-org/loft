@@ -73,6 +73,9 @@ export function ChangesTab({ projectId, shown }: ChangesTabProps) {
   const pressed = useWanted(wantedCheckout, projectId);
   const lead = useEffectEvent((to: NonNullable<typeof pressed>) => {
     setChosen(to.id);
+    if (to.since !== undefined) {
+      setSince(to.since);
+    }
     wantedCheckout.done(projectId, to);
   });
   useEffect(() => {
