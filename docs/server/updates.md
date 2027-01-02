@@ -66,6 +66,8 @@ docker stop loft && docker rm loft
 docker run …     # as in Install, with the same volumes
 ```
 
+The tag `nightly` is always the newest nightly. For any other version, use the tag of that version in both commands.
+
 [Back up](backup.md) the database first.
 
 ## Without a gap

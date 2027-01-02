@@ -46,8 +46,8 @@ Give it the label `preview`. Then it has an image and a prerelease `pr-<number>`
 
 - **A patch** breaks no protocol, leaves the numbers of protocols and `CONTRACT_VERSION` alone, and takes nothing away from the database. An older patch has to work with everything it writes.
 - **An update works from any patch** of the previous minor version, not only from the last. Rows that an even older one wrote can still be there.
-- **Loft speaks the protocol of the previous minor version too**, with Loft Link, the sandbox server program and the launcher. Those have to work only with their own minor version of Loft and the next.
-- **The desktop shell and native apps** work with Loft one minor version away in both directions, as an app store may update an app before its person updates Loft. So either side can lack what the other has.
+- **Loft speaks the protocol of the previous minor version too**, with Loft Link, the sandbox server program and the launcher. Those have to work only with their own minor version of Loft and the next, except for the Loft Link that the desktop app brings.
+- **The desktop shell, with its Loft Link, and native apps** work with Loft one minor version away in both directions, as an app store may update an app before its person updates Loft. So either side can lack what the other has.
 - **The web app** needs nothing of that. An older page [reloads](web-app.md#an-update-while-the-page-is-open).
 
 Keep any translation at the boundary, out of business logic.
@@ -59,7 +59,7 @@ The rules need this, and it doesn't exist yet:
 - **Refuse to skip a minor version**, before any migration runs. `Database.ts` runs whatever is missing, and the database doesn't say which version wrote it.
 - **Offer the next minor version, not the newest.** The Stable channel takes GitHub's latest release (`updates/releases.ts`), and `UpdatesLive.ts` only compares when it was built. So it would skip a minor version, and offer a late patch of 0.2 to 0.3.
 - **Accept the previous protocol.** `computerCalls.ts` for Loft Link and `ServersLive.ts` of Microsandbox want exactly the current number, so the first change would cut off every older program. So does `ThisComputer.tsx` of the web app with the Loft Link that the desktop app brings, which can even be newer than Loft.
-- **Warn before an update to the next minor version** if a connected program, the image or the desktop app is too old for it. Loft Link has version numbers of its own, so nothing says yet which minor version one belongs to.
+- **Warn before an update to the next minor version** if a connected program is too old for it. Loft Link has version numbers of its own, so nothing says yet which minor version one belongs to.
 - **Test versions against each other**: updates from the first and the last patch of the previous minor version, and older programs and apps with a newer Loft and the other way round. `frozenMigrations.test.ts` starts from early migrations, not from the tables of a release, and CI only runs parts of the same commit together.
 
 ## Make a release

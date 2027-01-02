@@ -27,14 +27,15 @@ In 0.3.4, the **minor version** is 0.3, and 4 is the **patch**. A patch never ch
 
 Update Loft first, then the rest:
 
-1. **Update to the last patch** of the minor version you have. This is recommended, but any patch will do.
-2. **[Back up](backup.md)**.
-3. **Update Loft to the next minor version**, ideally to its last patch. Never skip a minor version. After the last 0.x comes 1.0.
-4. **Update Loft Link and the programs for sandboxes** in **Settings → Updates**. If Loft runs from an image or a single file and updates itself, also replace [that image or file](updates.md#update-by-hand) with the one of the version you now have. You can take your time, but do it before the next minor version of Loft.
+1. **Finish the last update.** Whatever is still from the minor version before yours, such as Loft Link on a computer, has to come to yours first. The next Loft won't work with it.
+2. **Update to the last patch** of the minor version you have. This is recommended, but any patch will do.
+3. **[Back up](backup.md)**.
+4. **Update Loft to the next minor version**, ideally to its last patch. Never skip a minor version. After the last 0.x comes 1.0.
+5. **Update Loft Link and the programs for sandboxes** in **Settings → Updates**. If Loft runs from an image or a single file and updates itself, also replace [that image or file](updates.md#update-by-hand) with the one of the version you now have. You can take your time, but do it before the next minor version of Loft.
 
 The desktop app can come before or after Loft. A plugin whose contract number no longer fits doesn't start until you update it.
 
-For example, you have 0.2.3. The last patch of 0.2 is 0.2.7, and the last one of 0.3 is 0.3.4:
+For example, you have 0.2.3, and everything else is from 0.2 too. The last patch of 0.2 is 0.2.7, and the last one of 0.3 is 0.3.4:
 
 1. Update Loft from 0.2.3 to 0.2.7. You can skip the patches in between.
 2. Update it from 0.2.7 to 0.3.4. Loft Link from 0.2 still works.
