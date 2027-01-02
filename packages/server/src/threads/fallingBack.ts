@@ -191,6 +191,14 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
       text: `Couldn't continue. ${[...trace, reason].join(" → ")}. Check Settings → Models.`,
       ...(resetsAt === undefined ? {} : { limit: { resetsAt } }),
     });
+    const tryAgain = (why: Pick<Thread.RestartItem, "wentRound"> = {}) =>
+      post(thread, { source: "restart", restart: { calls: [], said: [], after: "transient", ...why } }).pipe(
+        Effect.orDie,
+        Effect.as("retry" as const),
+      );
+    if (!retried && failure?._tag === "Assistant" && failure.wentRound === true) {
+      return yield* tryAgain({ wentRound: true });
+    }
     if (!isProviderFailure(kind)) {
       if (trace.length > 0 && kind !== "cancelled") {
         yield* exhausted;
@@ -205,8 +213,7 @@ export const makeFallingBack = Effect.fn("makeFallingBack")(function* () {
       !(failure?._tag === "Assistant" && failure.retriesHandled) &&
       (failure?.retryAfter ?? 0) <= Duration.toMillis("1 second")
     ) {
-      yield* Effect.orDie(post(thread, { source: "restart", restart: { calls: [], said: [], after: "transient" } }));
-      return "retry" as const;
+      return yield* tryAgain();
     }
     const issue = blocked
       ? current
