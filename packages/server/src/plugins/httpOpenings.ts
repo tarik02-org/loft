@@ -72,6 +72,7 @@ export const makeHttpOpenings = Effect.fnUntraced(function* (underway: Underway,
         return version !== undefined && isNewer(version, than) ? version : undefined;
       }),
       signed: (name, computer) => (isProgram(name) ? files.signed(name, computer) : Effect.undefined),
+      ready: (name, computer) => (isProgram(name) ? files.ready(name, computer) : Effect.void),
     }),
     Context.add(Requests, {
       add: (answer, { id }) => Effect.flatMap(whileOpen(answer), (open) => putWhileOpen(requested, id, open.answer)),

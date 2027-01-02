@@ -383,6 +383,10 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         Effect.ignore({ log: true }),
         Effect.forkScoped,
       );
+      // For the next version of its program.
+      yield* programs
+        .ready(PROGRAM, { system: hello.system, arch: hello.arch })
+        .pipe(Effect.ignore({ log: "Warn", message: "A server's program did not come" }), Effect.forkScoped);
       // A Loft that is killed could not say otherwise since when it is away.
       yield* noteLeft(row.id).pipe(Effect.delay(NOTED), Effect.forever, Effect.forkScoped);
       yield* ending.pipe(Effect.andThen(client.another()), Effect.ignore, Effect.forkScoped);
@@ -522,8 +526,10 @@ export const makeServers = Effect.fn("makeServers")(function* () {
         return undefined;
       }
       const { file, sha256, signature: by } = signed;
+      const ready = programs.ready(PROGRAM, { system: before.system, arch: before.arch });
       return Effect.fn("Servers.update")(function* (say) {
         yield* say("Downloading");
+        yield* Effect.catchTag(ready, "SetupFailed", ({ detail }) => Effect.fail(new UpdateFailed({ detail })));
         yield* before.client.update({ file, sha256, signature: by }).pipe(
           Effect.catchTags({
             MachineProblem: ({ detail }) => Effect.fail(new UpdateFailed({ detail })),

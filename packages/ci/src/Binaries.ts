@@ -42,7 +42,7 @@ const ARCHIVES: Readonly<Record<string, string>> = {
 /** The same files make the same archive. */
 const mtime = DateTime.toDate(DateTime.makeUnsafe("2000-01-01T00:00:00Z"));
 
-/** The bundle, and what `bundle.json` says of it, for a Loft that updates itself. */
+/** The bundle, what `bundle.json` says of it for a Loft that updates itself, and the programs that it gets besides. */
 export const archiveBundle = Effect.fn("Binaries.archiveBundle")(function* (dist: string, out: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -53,6 +53,10 @@ export const archiveBundle = Effect.fn("Binaries.archiveBundle")(function* (dist
   yield* fs.copyFile(path.join(dist, "binary/bundle.zip"), path.join(out, file));
   const sha256 = yield* digest.digestHex(Digest.sha256, yield* fs.readFile(path.join(out, file)));
   yield* fs.writeFileString(path.join(out, "bundle.json"), yield* encodeReleased({ ...about, file, sha256 }));
+  const support = path.join(dist, "support");
+  for (const name of (yield* fs.exists(support)) ? yield* fs.readDirectory(support) : []) {
+    yield* fs.copyFile(path.join(support, name), path.join(out, name));
+  }
 });
 
 /** The documentation as it is in the bundle, for whoever shows it elsewhere. The same files make the same archive. */

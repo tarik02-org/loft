@@ -25,6 +25,7 @@ import { makeLinkVitals } from "./linkVitals.ts";
 import { linkMailbox, writeToLink } from "./linkMailbox.ts";
 import { FILE, framed, Hello, PROTOCOL, ServerWord, signedBytes } from "./linkWords.ts";
 import { newLink } from "./openComputers.ts";
+import { ProgramFiles } from "./ProgramFiles.ts";
 import type { OpenComputers } from "./openComputers.ts";
 
 /** It says something every five seconds. */
@@ -65,6 +66,7 @@ export const makeComputerCalls = Effect.fn("makeComputerCalls")(function* (
 ) {
   const store = yield* ComputerStore;
   const daemonOf = yield* makeDaemonOf;
+  const files = yield* ProgramFiles;
   const stopping = yield* Stopping;
   const ownTls = yield* OwnTls;
   const random = yield* SecureRandom.SecureRandom;
@@ -130,6 +132,7 @@ export const makeComputerCalls = Effect.fn("makeComputerCalls")(function* (
         sendFile,
         store,
         tell,
+        scope: yield* Effect.scope,
         renew: (next) => Effect.flatMap(renew(next), (isDone) => (isDone ? tellTaken : Effect.void)),
       });
 
@@ -165,6 +168,9 @@ export const makeComputerCalls = Effect.fn("makeComputerCalls")(function* (
           }),
         );
         yield* open.enter(decided.id, known, link);
+        // Before an agent wants to work there, or a newer version of its program.
+        yield* daemon?.ahead ?? Effect.void;
+        yield* files.ahead("loft", hello);
         yield* isRenewed ? tellTaken : Effect.void;
         if (offered !== undefined) {
           say({ type: "pin", pin: offered });
