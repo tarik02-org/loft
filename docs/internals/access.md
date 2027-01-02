@@ -18,6 +18,8 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 `domain/src/Permission.ts` and `Level.ts` have these rules without any service, so the app shows the same as the server enforces.
 
+**A target can be in several groups**, the nearest first: a Deployment in its namespace and in its cluster. Each is a thing in the chain, between the target and the tool.
+
 **What goes no further than something else** says so with `like`: growing a sandbox as far as its template lets agents is like making a new one from it. Where that is allowed, for this level and for everybody who has a hand in the turn, it is allowed as what a thing says of itself. So every rule about the thing itself still counts before it.
 
 **A rule saved with an answer** needs a signed-in session and one of the steps on the open request. `answerWithLevel` locks the request, checks the chosen level against what the person saw under a row lock, and saves both or neither. When copying a level, the same transaction also applies any requested change to the default or the hidden list. Picker order and visibility live in global settings, outside the rules and level lookup. The answer itself is for this once, not a rule made by hand.

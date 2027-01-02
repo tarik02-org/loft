@@ -22,6 +22,7 @@ What agents work with:
 - [Your computer](guide/your-computer.md): Loft Link, the desktop app, and the program `loft`
 - [Models](guide/models.md): providers, harnesses, profiles and costs
 - [Equipment](guide/equipment.md): MCP servers, skills and S3 buckets, and which threads have them
+- [Kubernetes clusters](guide/kubernetes.md): agents that find what is wrong there, and what they may change
 - [Keychain](guide/keychain.md): passwords, tokens and keys, and signing in to services
 - [Browsers](guide/browsers.md): pages you and an agent share, dev servers and portals
 - [Code](guide/code.md): changes, pull requests, issues and Confluence
