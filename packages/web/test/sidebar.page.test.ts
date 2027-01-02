@@ -151,19 +151,19 @@ it("shows a destructive spinner when a thread fails while its subagent is still 
   app.know("tides", { state: "idle", unread: false });
 });
 
+const isGreen = (name: string) =>
+  rowOf(name)?.querySelector("[role=img][aria-label=Finished]")?.classList.contains("text-success-foreground");
+const isBold = (name: string) => rowOf(name)?.querySelector(".font-medium") !== null;
+
 it("keeps the check of a finished thread once it is read, and no longer in green", async () => {
   await app.open("charts");
-  const check = () => rowOf("tides")?.querySelector("[role=img][aria-label=Finished]");
-  const isGreen = () => check()?.classList.contains("text-success-foreground");
-  const isBold = () => rowOf("tides")?.querySelector(".font-medium") !== null;
-
   app.know("tides", { state: "idle", result: "done", unread: true });
-  await app.until("the green check", () => isGreen() === true);
-  expect(isBold()).toBe(true);
+  await app.until("the green check", () => isGreen("tides") === true);
+  expect(isBold("tides")).toBe(true);
 
   app.know("tides", { unread: false });
-  await app.until("the quiet check", () => isGreen() === false);
-  expect(isBold()).toBe(false);
+  await app.until("the quiet check", () => isGreen("tides") === false);
+  expect(isBold("tides")).toBe(false);
 });
 
 it("omits mute actions for an enforced choice", async () => {
