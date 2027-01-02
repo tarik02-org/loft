@@ -16,6 +16,7 @@ use tokio::sync::OwnedMutexGuard;
 
 use crate::folders::Folders;
 use crate::library::{Change, DISK, Library, Most, Result, Status, fitting, missing, unavailable};
+use crate::packed::is_packed;
 use crate::protocol::{Cost, Kept, MachineId, MachineProblemEncoded, MachineState, NewMachine, Reason, Together};
 use crate::system::taken;
 
@@ -115,6 +116,8 @@ struct Size {
     disk: Option<u32>,
     /// What it gets as it wakes, and whether it may be started anew for that.
     due: Option<(Change, bool)>,
+    /// How large the file of its last sleep is once it is unpacked, in bytes.
+    unpacked: Option<u64>,
 }
 
 impl Size {
@@ -164,11 +167,17 @@ impl<L: Library> Machines<L> {
                 std::fs::create_dir_all(own).map_err(unavailable)?;
             }
         }
+        let mut plain = Vec::new();
         if folders.away().is_none() {
             for file in std::fs::read_dir(asleep).map_err(unavailable)? {
                 let file = file.map_err(unavailable)?;
-                if file.file_name().to_string_lossy().contains(".tmp.") {
+                let name = file.file_name().to_string_lossy().into_owned();
+                if name.contains(".tmp.") {
                     removed(std::fs::remove_file(file.path()))?;
+                } else if let Some(name) = name.strip_suffix(".msb")
+                    && let (Ok(false), Ok(about)) = (is_packed(&file.path()), file.metadata())
+                {
+                    plain.push((name.to_owned(), about.len()));
                 }
             }
             for name in library
@@ -180,7 +189,7 @@ impl<L: Library> Machines<L> {
                 library.destroy(name).await?;
             }
         }
-        Ok(Self {
+        let machines = Self {
             library,
             folders,
             idle,
@@ -190,7 +199,16 @@ impl<L: Library> Machines<L> {
             together: Mutex::default(),
             coming: Mutex::default(),
             ends: AtomicBool::default(),
-        })
+        };
+        // A version from before this was kept has put them to sleep.
+        for (name, length) in plain {
+            let size = machines.size_of(&name);
+            if size.unpacked != Some(length) {
+                let unpacked = Some(length);
+                machines.keep_size(&name, &Size { unpacked, ..size })?;
+            }
+        }
+        Ok(machines)
     }
 
     /// What a person lets all of them have. Those that are awake stay so.
@@ -396,6 +414,17 @@ impl<L: Library> Machines<L> {
         weight(&self.folders.sandboxes.join(name_of(id))) + taken(&self.file(id)).unwrap_or(0)
     }
 
+    /// How much room one that sleeps needs beside its file to wake, in bytes.
+    pub fn to_wake(&self, id: &MachineId) -> Option<u64> {
+        let file = taken(&self.file(id)).ok()?;
+        let Folders { sandboxes, asleep, .. } = &self.folders;
+        // What is unpacked gets as small there as the file is.
+        if self.library.compresses(asleep) && self.library.compresses(sandboxes) {
+            return Some(file);
+        }
+        self.size_of(&name_of(id)).unpacked
+    }
+
     pub async fn create(&self, new: &NewMachine) -> Result<()> {
         let _turn = self.turn(&new.id).await?;
         let name = name_of(&new.id);
@@ -417,6 +446,7 @@ impl<L: Library> Machines<L> {
             most: Some(most),
             disk: new.disk_mb.map(fitting).transpose()?,
             due: None,
+            unpacked: None,
         };
         self.keep_size(&name, &size)?;
         self.library.create(&name, new, most).await?;
@@ -527,12 +557,12 @@ impl<L: Library> Machines<L> {
         };
         if self.bounds.is_some()
             && status.is_none()
-            && let Ok(kept) = file.metadata()
-            && self.free() < kept.len() + TO_WAKE
+            && let Some(needs) = self.to_wake(id).map(|needs| needs.saturating_add(TO_WAKE))
+            && self.free() < needs
         {
             return Err(refuse(format!(
                 "It needs {} GB of its drive to wake, and less are free",
-                (kept.len() + TO_WAKE).div_ceil(GB)
+                needs.div_ceil(GB)
             )));
         }
         match status {
@@ -587,8 +617,14 @@ impl<L: Library> Machines<L> {
             }
             Some(Status::Paused) => {}
         }
-        let kept = match self.library.save(&name, &file).await {
-            Ok(()) => {
+        let is_packed = !self.library.compresses(&self.folders.asleep);
+        let kept = match self.library.save(&name, &file, is_packed).await {
+            Ok(unpacked) => {
+                let size = Size {
+                    unpacked: Some(unpacked),
+                    ..self.size_of(&name)
+                };
+                self.keep_size(&name, &size)?;
                 self.library.destroy(&name).await?;
                 Kept::Programs
             }
