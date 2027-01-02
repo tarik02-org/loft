@@ -54,9 +54,8 @@ export function ruleBehind(asked: LeaveAsk["asked"], { levels, policies, level: 
 
   const [things = []] = asked.steps;
   const isDefault = asked.by.some(({ kind }) => kind === "basics" || kind === "usual");
-  // The level is nearer than a rule of the project, which would change nothing then.
-  const isOfLevel = (asked.chains ?? [])
-    .flat()
-    .some((thing) => own.lines.some((line) => Equal.equals(line.thing, thing)));
+  // The level is nearer than a rule of the project, which would change nothing then. It is not what asks if another's does.
+  const chains = asked.because === undefined ? (asked.chains ?? []) : [];
+  const isOfLevel = chains.flat().some((thing) => own.lines.some((line) => Equal.equals(line.thing, thing)));
   return isDefault && !isOfLevel && things.length > 0 ? { _tag: "None", things } : undefined;
 }

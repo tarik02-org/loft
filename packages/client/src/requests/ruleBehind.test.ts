@@ -56,3 +56,10 @@ it("finds nothing where no rule would change it", () => {
   expect(behind([CAREFUL])).toBeUndefined();
   expect(ruleBehind(undefined, { levels: [], policies: [], level: levelNamed([], "work") })).toBeUndefined();
 });
+
+it("leads to a new rule on Full access too, where only the level of another thread asks", () => {
+  const asked = { by: [BASICS], lines: [DANGEROUS], steps: [[PUBLISH]], chains: [[PUBLISH, DANGEROUS]] as const };
+  const because = [{ threadId: null, level: "Standard" }];
+  const rules = { levels: [], policies: [], level: levelNamed([], "full") };
+  expect(ruleBehind({ ...asked, because }, rules)).toEqual({ _tag: "None", things: [PUBLISH] });
+});
