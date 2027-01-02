@@ -1,29 +1,34 @@
 import { useBringThreads, useLevels, useProjects, useThreads } from "@loft/plugin/client/known";
+import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useTurnedOff } from "@loft/plugin/kit/TurnedOff";
 import { Button } from "@loft/ui/button";
 import { ConnectionMark, ConnectionStatus } from "@loft/ui/ConnectionStatus";
 import { MenuButton } from "@loft/ui/ContextMenu";
-import { DialogPresence } from "@loft/ui/dialogs";
-import { Empty, Failed, Note } from "@loft/ui/notes";
+import { DialogHeader, DialogPanel, DialogFooter, DialogTitle } from "@loft/ui/dialog";
+import { DialogPresence, Modal } from "@loft/ui/dialogs";
+import { Menu, MenuFilter, MenuFilterInput, MenuItem, MenuList, MenuPopup, MenuTrigger } from "@loft/ui/menu";
+import { Empty, Failed, Note, Problem } from "@loft/ui/notes";
+import { PersonMark } from "@loft/ui/parts";
 import { ListFilter } from "@loft/ui/settingsLayout";
 import { SettingsOutline } from "@loft/ui/SettingsOutline";
 import { cn } from "@loft/ui/utils";
 import * as SearchWords from "@loft/utils/SearchWords";
-import { EllipsisIcon, LinkIcon, UserRoundXIcon } from "lucide-react";
-import { useId, useState } from "react";
+import * as Equal from "effect/Equal";
+import { HashIcon, UsersIcon, ChevronRightIcon, PlusIcon, EllipsisIcon, LinkIcon, UserRoundXIcon } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { useRules, useUnlinkAccount } from "../client/chat.ts";
+import { useRules, useSaveRule, useUnlinkAccount } from "../client/chat.ts";
 import type { Names } from "../client/ruleWords.ts";
-import { aboutName } from "../client/ruleWords.ts";
-import type { ShownConnection } from "../contract/Chat.ts";
+import { aboutName, saysInWords, settledInWords } from "../client/ruleWords.ts";
+import type { PersonKind, ShownConnection } from "../contract/Chat.ts";
 import type { ChatAction } from "../contract/ChatServices.ts";
-import type { About } from "../rules.ts";
+import { settle, keyOf, type About, type Rule, type Says } from "../rules.ts";
 import { LINK, useConnectionsOf, useDetailOf } from "./ChatsKnown.tsx";
 import type { OfServiceProps } from "./ChatsKnown.tsx";
 import { LinkAccount } from "./LinkAccount.tsx";
 import { NewGroups } from "./NewGroups.tsx";
-import { ALWAYS_THERE, EVERY, keyOf, Outcome, RuleCard } from "./ruleEditor.tsx";
+import { ALWAYS_THERE, EVERY, saidOf, Outcome, RuleFields, writingOf } from "./ruleEditor.tsx";
 
 export function BotStudio({ service, look, itemKey }: OfServiceProps & { readonly itemKey: string }) {
   const { connections, error } = useConnectionsOf(service);
@@ -150,7 +155,7 @@ function Bot({ service, look, connection }: OfServiceProps & { readonly connecti
 const TABS = ["Chats & channels", "People & access", "Defaults & setup"] as const;
 
 function RulesForBot({
-  connection: { id, name, hasGroups, zoneId, newGroups, owner },
+  connection: { id, name, serviceName, hasGroups, zoneId, newGroups, owner },
   setup,
 }: {
   readonly connection: ShownConnection;
@@ -159,7 +164,15 @@ function RulesForBot({
   const { data, error } = useRules(id);
   const [tab, setTab] = useState(0);
   const panel = useId();
-  const [query, setQuery] = useState("");
+  const save = useSaveRule(id);
+  const [dialog, setDialog] = useState<"all" | About>();
+  const [draft, setDraft] = useState<{ original: Says; rule: Rule }>();
+  const close = () => {
+    save.reset();
+    setDraft(undefined);
+    setDialog(undefined);
+  };
+
   const projects = useProjects();
   const threads = useThreads();
   const names: Names = {
@@ -167,45 +180,116 @@ function RulesForBot({
     project: (project) => projects.find((one) => one.id === project)?.name ?? "Deleted project",
     thread: (thread) => threads.find((one) => one.id === thread)?.title ?? "gone",
   };
-  useBringThreads((data?.threads ?? []).map(({ threadId }) => threadId));
-  const isAsked = useBringThreads(
-    (data?.rules ?? []).flatMap(({ says: { goesTo, writesFirst } }) =>
-      [goesTo, writesFirst].map((one) =>
-        typeof one === "object" && one?._tag === "Thread" ? one.threadId : undefined,
-      ),
-    ),
-  );
+  useBringThreads(typeof dialog !== "object" ? [] : (data?.threads ?? []).map(({ threadId }) => threadId));
   const { rules = [], known = [] } = data ?? {};
-  const named = new Map(known.map(({ about, name: title }) => [keyOf(about), title]));
-  const nameOf = (about: About) => named.get(keyOf(about));
+  const named = new Map(known.map((one) => [keyOf(one.about), one]));
+  const nameOf = (about: About) => named.get(keyOf(about))?.name;
   const titleOf = (about: About) => aboutName(about, nameOf);
-  // The server sends the most recently changed rule first. Keep each card where it was while editing.
-  const ruled = rules.map(({ about }) => about);
-  const [first, setFirst] = useState<ReadonlySet<string>>();
-  if (first === undefined && data !== undefined) {
-    setFirst(new Set(ruled.map(keyOf)));
-  }
-  const ordered = [
-    ...ALWAYS_THERE,
-    ...ruled.filter((about) => first?.has(keyOf(about))).toSorted((a, b) => keyOf(a).localeCompare(keyOf(b))),
-    ...known.map(({ about }) => about),
-    ...ruled,
-  ];
-  // Pending groups have a single way to answer, and no messages to preview yet.
   const pending = new Set(newGroups.map(({ place }) => place));
-  const abouts = [...new Map(ordered.map((about) => [keyOf(about), about])).values()].filter(
-    (about) => about._tag !== "Place" || !pending.has(about.place),
+  const available = (about: About) => about._tag !== "Place" || !pending.has(about.place);
+  const stored = new Map(
+    rules.filter(({ says }) => Object.keys(says).length > 0).map((rule) => [keyOf(rule.about), rule]),
   );
-  const places = abouts.filter(({ _tag }) => _tag === "Direct" || _tag === "Place");
-  const people = abouts.filter(({ _tag }) => _tag === "Kind" || _tag === "Person");
-  const all = tab === 0 ? places : tab === 1 ? people : [EVERY];
-  const words = SearchWords.of(query);
-  const shown = all.filter((about) => SearchWords.areIn(titleOf(about), words));
+  const directory = known.map(({ about }) => about).filter(available);
+  const abouts = [
+    ...new Map(
+      [...ALWAYS_THERE, ...directory, ...rules.map(({ about }) => about).filter(available)].map((about) => [
+        keyOf(about),
+        about,
+      ]),
+    ).values(),
+  ];
+  const defaults = abouts.filter(({ _tag }) => (tab === 0 ? _tag === "Direct" : _tag === "Kind"));
+  const subject = tab === 0 ? "Place" : "Person";
+  const entries = directory.filter(({ _tag }) => _tag === subject);
+  const exceptions = abouts.filter((about) => about._tag === subject && stored.has(keyOf(about)));
+  const candidates = entries.filter((about) => !stored.has(keyOf(about)));
+  const browse = tab === 0 ? "All known chats" : "All known people";
+  const searchLabel = tab === 0 ? "Find a chat" : "Find a person";
+  const original = typeof dialog === "object" ? (stored.get(keyOf(dialog))?.says ?? {}) : {};
+  const editing = typeof dialog === "object" ? (draft?.rule ?? { about: dialog, says: original }) : undefined;
+  const changed = draft !== undefined && !Equal.equals(draft.original, original) && !save.isPending;
+  const preview =
+    editing === undefined ? rules : [editing, ...rules.filter((rule) => !Equal.equals(rule.about, editing.about))];
+  const isAsked = useBringThreads(editing === undefined ? [] : rules.flatMap(({ says }) => destinations(says)));
+
+  const identity = (about: About, summary?: ReactNode) => {
+    const title = titleOf(about);
+    const kind = named.get(keyOf(about))?.kind;
+    const Icon = hasGroups ? UsersIcon : HashIcon;
+    const detail =
+      about._tag === "Person"
+        ? [serviceName, about.userId === owner?.userId ? "You" : kind ? ROLES[kind] : undefined, about.userId]
+            .filter(Boolean)
+            .join(" · ")
+        : serviceName;
+    return (
+      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+        {about._tag === "Person" ? (
+          <PersonMark name={title} isBot={kind === "bot"} className="size-8 text-xs" />
+        ) : (
+          <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+        )}
+        <span className="grid min-w-0 gap-0.5">
+          <span className="truncate font-medium">{title}</span>
+          <span className="text-xs wrap-anywhere text-muted-foreground">{detail}</span>
+          {summary}
+        </span>
+      </span>
+    );
+  };
+
+  const rows = (list: ReadonlyArray<About>, directoryRow = false) => (
+    <div className="divide-y divide-border/60 rounded-xl border border-border/60 bg-card empty:hidden">
+      {list.map((about) => {
+        const key = keyOf(about);
+        const says =
+          about._tag === "Kind" || about._tag === "Direct" || about._tag === "Everywhere"
+            ? saidOf(rules, about, hasGroups)
+            : (stored.get(key)?.says ?? {});
+        const kind = about._tag === "Person" && about.userId !== owner?.userId ? named.get(key)?.kind : "member";
+        const person = about._tag === "Kind" || about._tag === "Person";
+        const result =
+          kind === null || kind === undefined
+            ? undefined
+            : settle(rules, writingOf(person ? about : undefined, kind, person ? undefined : about, hasGroups, owner));
+        const access =
+          result === undefined
+            ? "Unknown level"
+            : `${person ? "Direct chats" : "Members"}: ${settledInWords(result, "may", names)}${keyOf(result.may.from) === key ? "" : ` · ${titleOf(result.may.from)}`}`;
+        const summary = (
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+            {!directoryRow && <span className="font-medium wrap-anywhere">{titleOf(about)}</span>}
+            {about._tag !== "Everywhere" && (
+              <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">{access}</span>
+            )}
+            {(says.may === undefined || Object.keys(says).length > 1 || result?.may.value !== says.may) && (
+              <Summary about={about} says={says} names={names} />
+            )}
+          </span>
+        );
+
+        return (
+          <button
+            type="button"
+            key={key}
+            className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-muted"
+            onClick={() => {
+              setDialog(about);
+            }}
+          >
+            {directoryRow ? identity(about, summary) : summary}
+            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <>
       <div role="tablist" aria-label={`${name} settings`} className="flex gap-1 overflow-x-auto border-b border-border">
         {TABS.map((label, index) => {
-          const count = index === 0 ? places.length : index === 1 ? people.length : undefined;
           return (
             <button
               key={label}
@@ -234,18 +318,9 @@ function RulesForBot({
               }}
               onClick={() => {
                 setTab(index);
-                setQuery("");
               }}
             >
               {label}
-              {count !== undefined && data !== undefined && (
-                <span
-                  aria-hidden
-                  className="rounded-sm bg-muted px-1.5 text-xs font-normal text-muted-foreground tabular-nums @max-md:hidden"
-                >
-                  {count}
-                </span>
-              )}
             </button>
           );
         })}
@@ -253,46 +328,266 @@ function RulesForBot({
       <div role="tabpanel" id={panel} aria-labelledby={`${panel}-${tab}`} className="grid min-w-0 grid-cols-1 gap-4">
         {tab === 2 && setup}
         <Failed error={error} />
-        {data === undefined || isAsked ? (
+        {data === undefined ? (
           error === null && <SettingsOutline />
+        ) : tab === 2 ? (
+          rows([EVERY])
         ) : (
           <>
-            {tab !== 2 && (
-              <ListFilter label={tab === 0 ? "Find a chat" : "Find a person"} value={query} onChange={setQuery} />
-            )}
-            {tab === 1 && (
-              <p className="text-sm text-muted-foreground">
-                For other people, the stricter permission level of the person and the chat applies.
-              </p>
-            )}
-            {shown.length === 0 && <Empty>No results</Empty>}
-            {shown.map((about) => (
-              <RuleCard
-                key={keyOf(about)}
-                title={titleOf(about)}
-                about={about}
-                connectionId={id}
-                hasGroups={hasGroups}
-                zoneId={zoneId}
-                rules={rules}
-                names={names}
-                used={data.threads}
+            <div className="grid grid-cols-1 gap-2 text-sm">
+              <h3 className="font-medium">Default rules</h3>
+              {rows(defaults)}
+            </div>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <h3 className="font-medium">Exceptions ({exceptions.length})</h3>
+              <AddRule
+                identity={identity}
+                entries={candidates}
+                label={searchLabel}
+                titleOf={titleOf}
+                onChoose={setDialog}
               />
-            ))}
+            </div>
+            <RuleList key={tab} entries={exceptions} label={searchLabel} titleOf={titleOf} rows={rows} />
+            <Button
+              variant="outline"
+              className="justify-between"
+              onClick={() => {
+                setDialog("all");
+              }}
+            >
+              {browse} ({entries.length})<ChevronRightIcon />
+            </Button>
           </>
         )}
       </div>
-      {data !== undefined && !isAsked && (
-        <Outcome
-          abouts={abouts}
-          known={known}
-          rules={rules}
-          nameOf={nameOf}
-          names={names}
-          hasGroups={hasGroups}
-          owner={owner}
+      <DialogPresence>
+        {dialog !== undefined && data !== undefined && (editing === undefined || available(editing.about)) ? (
+          <Modal
+            className="sm:h-[min(85dvh,48rem)] sm:max-w-2xl max-sm:fixed max-sm:inset-x-0 max-sm:top-(--phone-top,0px) max-sm:h-(--phone-height,100dvh) max-sm:pt-(--safe-top,0px)"
+            onClose={() => {
+              if (!save.isPending) {
+                close();
+              }
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{editing !== undefined ? titleOf(editing.about) : browse}</DialogTitle>
+            </DialogHeader>
+            <DialogPanel key={editing === undefined ? "picker" : "editor"} className="grid grid-cols-1 gap-4 space-y-0">
+              {editing === undefined ? (
+                <RuleList
+                  entries={entries}
+                  label={searchLabel}
+                  titleOf={titleOf}
+                  rows={(list) => rows(list, true)}
+                  searchable
+                />
+              ) : changed ? (
+                <Note tone="warning">
+                  This rule changed elsewhere. Close it and open it again to edit the latest version.
+                </Note>
+              ) : isAsked ? (
+                <SettingsOutline />
+              ) : (
+                <>
+                  <fieldset disabled={save.isPending} className="contents">
+                    <RuleFields
+                      title={titleOf(editing.about)}
+                      about={editing.about}
+                      onChange={(says) => {
+                        setDraft({ original, rule: { ...editing, says } });
+                      }}
+                      hasGroups={hasGroups}
+                      zoneId={zoneId}
+                      rules={preview}
+                      names={names}
+                      used={data.threads}
+                    />
+                  </fieldset>
+                  <Outcome
+                    selected={editing.about}
+                    abouts={abouts}
+                    known={known}
+                    rules={preview}
+                    nameOf={nameOf}
+                    names={names}
+                    hasGroups={hasGroups}
+                    owner={owner}
+                  />
+                  <Problem error={save.error} />
+                </>
+              )}
+            </DialogPanel>
+            <DialogFooter className="mt-auto max-sm:flex-row max-sm:justify-end">
+              <Button variant="outline" disabled={save.isPending} onClick={close}>
+                Cancel
+              </Button>
+              {editing !== undefined && (
+                <Button
+                  isBusy={save.isPending}
+                  disabled={changed || isAsked || Equal.equals(editing.says, original)}
+                  onClick={() => {
+                    save.mutate(editing, { failed: SHOWN_HERE, onSuccess: close });
+                  }}
+                >
+                  Save
+                </Button>
+              )}
+            </DialogFooter>
+          </Modal>
+        ) : undefined}
+      </DialogPresence>
+    </>
+  );
+}
+
+const destinations = ({ goesTo, writesFirst }: Says) =>
+  [goesTo, writesFirst].flatMap((one) => (typeof one === "object" && one?._tag === "Thread" ? [one.threadId] : []));
+
+function Summary({ about, says, names }: Rule & { readonly names: Names }) {
+  const loading = useBringThreads(destinations(says));
+  const summary = loading ? undefined : saysInWords(about, says, names);
+  return summary ? (
+    <span className="basis-full truncate text-xs text-muted-foreground">Rule: {summary}</span>
+  ) : undefined;
+}
+
+const PAGE_SIZE = 20;
+
+interface DirectoryProps {
+  readonly entries: ReadonlyArray<About>;
+  readonly label: string;
+  readonly titleOf: (about: About) => string;
+}
+
+const ROLES: Readonly<Record<PersonKind, string>> = {
+  member: "Member",
+  guest: "Guest",
+  stranger: "Outside",
+  bot: "Bot",
+};
+
+function AddRule({
+  identity,
+  entries,
+  label,
+  titleOf,
+  onChoose,
+}: DirectoryProps & { readonly identity: (about: About) => ReactNode; readonly onChoose: (about: About) => void }) {
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const words = SearchWords.of(query);
+  const matches = entries.filter((about) => SearchWords.areIn(titleOf(about), words));
+  const search = (value: string) => {
+    setQuery(value);
+    setLimit(PAGE_SIZE);
+  };
+
+  return (
+    <MenuFilter filter={null} autoHighlight="always" value={query} onValueChange={search}>
+      <Menu
+        onOpenChange={() => {
+          search("");
+        }}
+      >
+        <MenuTrigger disabled={entries.length === 0} render={<Button variant="outline" size="sm" />}>
+          <PlusIcon />
+          Add rule
+        </MenuTrigger>
+        <MenuPopup align="end" className="w-72">
+          <MenuFilterInput aria-label={label} placeholder={label} />
+          <MenuList className="max-h-64 overflow-y-auto">
+            {matches.slice(0, limit).map((about) => (
+              <MenuItem
+                key={keyOf(about)}
+                onClick={() => {
+                  onChoose(about);
+                }}
+              >
+                {identity(about)}
+              </MenuItem>
+            ))}
+            {matches.length > limit && (
+              <MenuItem
+                closeOnClick={false}
+                onClick={() => {
+                  setLimit(limit + PAGE_SIZE);
+                }}
+              >
+                Show more
+              </MenuItem>
+            )}
+          </MenuList>
+          {matches.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">No results</p>}
+        </MenuPopup>
+      </Menu>
+    </MenuFilter>
+  );
+}
+
+function RuleList({
+  entries,
+  label,
+  titleOf,
+  rows,
+  searchable = false,
+}: DirectoryProps & {
+  readonly rows: (list: ReadonlyArray<About>) => ReactNode;
+  readonly searchable?: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const start = useRef<HTMLDivElement>(null);
+  const words = SearchWords.of(query);
+  const items = entries.filter((about) => SearchWords.areIn(titleOf(about), words));
+  const pages = Math.ceil(items.length / PAGE_SIZE);
+  const current = Math.max(0, Math.min(page, pages - 1));
+  const go = (next: number) => {
+    start.current?.focus({ preventScroll: true });
+    start.current?.scrollIntoView({ block: "start" });
+    setPage(next);
+  };
+
+  return (
+    <div ref={start} tabIndex={-1} className="grid grid-cols-1 gap-3 text-sm outline-none">
+      {(searchable || entries.length > PAGE_SIZE || query.length > 0) && (
+        <ListFilter
+          label={label}
+          value={query}
+          onChange={(value) => {
+            setQuery(value);
+            setPage(0);
+          }}
         />
       )}
-    </>
+      {items.length === 0 && (searchable || query.length > 0) && <Empty>No results</Empty>}
+      {rows(items.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE))}
+      {pages > 1 && (
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={current === 0}
+            onClick={() => {
+              go(current - 1);
+            }}
+          >
+            Previous
+          </Button>
+          {current + 1} of {pages}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={current + 1 === pages}
+            onClick={() => {
+              go(current + 1);
+            }}
+          >
+            Next
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
