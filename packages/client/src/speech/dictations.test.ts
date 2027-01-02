@@ -282,9 +282,9 @@ it.live("has the recording and the text again where the server refused the messa
     here.isTaken = true;
     one.dictations.send(one.id(), here.take);
     yield* one.comesTo(undefined);
-    expect(here.sent.map(({ text, said }) => [text, said.seconds > 0])).toEqual([
-      ["Then", true],
-      ["Then", true],
+    expect(here.sent).toMatchObject([
+      { text: "Then", said: { file: { name: "speech.weba" } } },
+      { text: "Then", said: { file: { name: "speech.weba" } } },
     ]);
   }),
 );
