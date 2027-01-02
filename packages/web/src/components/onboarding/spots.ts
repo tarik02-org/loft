@@ -6,6 +6,8 @@ export interface Spot {
   readonly ref: (element: HTMLElement | null) => (() => void) | undefined;
   /** The one that a person can see now: a project that is only kept has such a one too. */
   readonly find: () => HTMLElement | undefined;
+  /** Whether there is one, also where nobody sees it. */
+  readonly isDrawn: () => boolean;
   /** Ends as soon as there is one, for what may be gone again before anybody looks. */
   readonly comes: Effect.Effect<void>;
 }
@@ -27,6 +29,7 @@ function makeSpot(): Spot {
       };
     },
     find: () => [...marked].find((one) => one.checkVisibility({ visibilityProperty: true })),
+    isDrawn: () => marked.size > 0,
     comes: Effect.callback((resume) => {
       const tell = () => {
         resume(Effect.void);

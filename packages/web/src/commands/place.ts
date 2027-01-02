@@ -21,6 +21,10 @@ export function placeOf(path: ReadonlyArray<EventTarget>): Place {
   return isField ? "field" : "page";
 }
 
+/** Whether a key is pressed in the words of a tour. The app's commands count there, and what answers a card does not. */
+export const isInSpotlight = (path: ReadonlyArray<EventTarget>): boolean =>
+  path.some((target) => target instanceof HTMLElement && target.dataset["slot"] === "spotlight");
+
 /**
  * Dialogs, menus and lists that are open over the page. Base UI marks its own. Glance and a spotlight are only to look at
  * beside it. One of a project that is not shown is still there, and nobody sees it.

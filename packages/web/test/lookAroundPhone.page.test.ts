@@ -4,6 +4,8 @@ import { openApp } from "./app.ts";
 import { offerOf } from "@loft/client/commands/offers";
 import { expect, it } from "vite-plus/test";
 
+import { numberOf } from "../src/components/frame/steps.ts";
+
 sizePage(PHONE);
 const app = await openApp(["tides"]);
 
@@ -12,6 +14,7 @@ const comesTo = (stop: string) => app.until(`the stop “${stop}”`, () => titl
 
 it("finds what each stop on a phone points at", async () => {
   await app.open("tides");
+  const steps = numberOf(window.history.state);
   offerOf("tour.look", false)?.run();
 
   await comesTo("Your threads and projects");
@@ -25,4 +28,6 @@ it("finds what each stop on a phone points at", async () => {
 
   await app.press("Done");
   await app.comesTo("tides");
+  // A step back leads to what was before the thread.
+  expect(numberOf(window.history.state)).toBe(steps);
 });

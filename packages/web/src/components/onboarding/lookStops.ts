@@ -12,7 +12,7 @@ const showSidebar = turn("sidebar.toggle", true);
 interface Wide {
   /** Whether the page is that of a thread, with tabs beside it. */
   readonly hasTabs: boolean;
-  /** Whether the files were open before. */
+  /** Whether the person has the tab with the files already: then it stays where it is. */
   readonly hasFiles: boolean;
   /** The key for the search, as it is written here. */
   readonly searchKey: string | undefined;
@@ -29,6 +29,18 @@ export const wideStops = ({ hasTabs, hasFiles, searchKey }: Wide): ReadonlyArray
     spot: SPOTS.threads,
     side: "right",
   },
+  ...(hasTabs && hasFiles
+    ? [
+        {
+          id: "tabs",
+          title: "What is open in tabs",
+          body: "Files, terminals and changes open in tabs beside the thread’s. + opens another, and × on a tab closes it, which ends nothing.",
+          go: Effect.void,
+          spot: SPOTS.newTab,
+          side: "left" as const,
+        },
+      ]
+    : []),
   ...(hasTabs && !hasFiles
     ? [
         {
@@ -41,10 +53,6 @@ export const wideStops = ({ hasTabs, hasFiles, searchKey }: Wide): ReadonlyArray
           side: "left" as const,
           done: until(() => isShown("files.toggle")),
         },
-      ]
-    : []),
-  ...(hasTabs
-    ? [
         {
           id: "close",
           title: "Close it again",
@@ -60,7 +68,7 @@ export const wideStops = ({ hasTabs, hasFiles, searchKey }: Wide): ReadonlyArray
     title: "Decide how far an agent goes",
     body: "Choose its permission level here. What it may not do without you, it asks for with a card at the end of the thread:",
     Picture: AskPicture,
-    go: turn("files.toggle", hasFiles),
+    go: hasFiles ? Effect.void : turn("files.toggle", false),
     spot: SPOTS.model,
     side: "top",
   },
