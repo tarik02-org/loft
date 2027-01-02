@@ -23,6 +23,8 @@ const LOOK = "500 millis";
 const LATE_MS = 10_000;
 const CHAT_MS = 30_000;
 const AUTOMATIONS = 4;
+/** What a thread says where its server ended as the model answered. With any other failure something went wrong. */
+const BROKEN_OFF = "The server stopped too often while the model answered.";
 
 const wait = <A, E, R>(look: Effect.Effect<A, E, R>, isSo: (found: A) => boolean) =>
   Effect.repeat(look, { schedule: Schedule.spaced(LOOK), until: isSo });
@@ -32,7 +34,12 @@ const decodeChallenge = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.
 const decodeAutomation = Schema.decodeUnknownEffect(Schema.Struct({ id: Schema.String }));
 const decodeRuns = Schema.decodeUnknownEffect(
   Schema.Array(
-    Schema.Struct({ state: Schema.String, detail: Schema.NullOr(Schema.String), threadId: Schema.NullOr(ThreadId) }),
+    Schema.Struct({
+      at: Schema.Finite,
+      state: Schema.String,
+      detail: Schema.NullOr(Schema.String),
+      threadId: Schema.NullOr(ThreadId),
+    }),
   ),
 );
 
@@ -58,7 +65,9 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
   const { loft, patiently, items } = person;
   const marks = `${machine.home}/marks`;
   const findings = yield* Ref.make<ReadonlyArray<string>>([]);
-  const threads = yield* Ref.make<ReadonlyArray<ThreadId>>([]);
+  const checks = yield* Ref.make<ReadonlyArray<Effect.Effect<void, unknown>>>([]);
+  /** Commands wait for this file, so that all of them are at work as it happens. */
+  const gate = yield* Ref.make(`${machine.home}/gate-0`);
   let words = 0;
 
   const word = (kind: string) => `${kind}-${(words += 1)}-${crypto.randomUUID().slice(0, 6)}`;
@@ -67,15 +76,16 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
     const text = yield* Effect.orElseSucceed(fs.readFileString(marks), () => "");
     return text.split("\n").filter((line) => line === mark).length;
   });
-  /** What is done `times` times, and says so in a file, whoever it is asked by. */
-  const once = Effect.fnUntraced(function* (mark: string, what: string, isBroken = false) {
+  /** Looks once all is over: what was paused may come back and do it again. */
+  const later = (check: Effect.Effect<void, unknown>) => Ref.update(checks, (all) => [...all, check]);
+  const once = Effect.fnUntraced(function* (mark: string, what: string) {
     const times = yield* marked(mark);
-    yield* times === 1 || (isBroken && times === 0) ? Effect.void : find(`${what} ran ${times} times (${mark})`);
+    yield* times === 1 ? Effect.void : find(`${what} ran ${times} times (${mark})`);
   });
 
   const newThread = Effect.fnUntraced(function* (text: string) {
     const newId = crypto.randomUUID();
-    const thread = yield* patiently(
+    return yield* patiently(
       loft["threads.start"]({
         newId,
         place: { parentId: null, environmentIds: [environment.id] },
@@ -85,8 +95,6 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
         message: { text, attachmentIds: [] },
       }),
     );
-    yield* Ref.update(threads, (all) => [...all, thread.id]);
-    return thread;
   });
   const rowOf = (threadId: ThreadId) =>
     Effect.flatMap(patiently(loft["threads.some"]({ threadIds: [threadId] })), ([row]) =>
@@ -101,23 +109,46 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
         if (state !== "failed" || pressed >= 3) {
           return Effect.void;
         }
-        pressed += 1;
-        return Effect.ignore(patiently(loft["threads.goOn"]({ newId: crypto.randomUUID(), threadId })));
+        return Effect.ignore(
+          Effect.andThen(
+            patiently(loft["threads.goOn"]({ newId: crypto.randomUUID(), threadId })),
+            Effect.sync(() => {
+              pressed += 1;
+            }),
+          ),
+        );
       }),
       isOver,
     );
     return pressed;
   });
 
-  /** Of all the thread has: an open page has only the end of it. */
+  /** Of all the thread has: an open page has only the end of it. `broken` counts what broke this answer off. */
   const answersIn = Effect.fnUntraced(function* (threadId: ThreadId, text: string) {
-    const [row = { said: 0, answered: 0 }] = yield* sql<{ said: number; answered: number }>`
-      SELECT count(*) FILTER (WHERE i.kind = 'User' AND i.head->>'text' = ${`= ${text}`})::int AS said,
-        count(*) FILTER (WHERE i.kind = 'Assistant' AND i.head->>'text' = ${text})::int AS answered
-      FROM items i JOIN branches b ON b.id = i.branch_id WHERE b.thread_id = ${threadId}
+    const [row = { said: 0, answered: 0, broken: 0 }] = yield* sql<{ said: number; answered: number; broken: number }>`
+      WITH all_items AS (
+        SELECT i.position, i.kind, i.head->>'text' AS text FROM items i JOIN branches b ON b.id = i.branch_id
+        WHERE b.thread_id = ${threadId}
+      ), asked AS (SELECT min(position) AS position FROM all_items WHERE kind = 'User' AND text = ${`= ${text}`})
+      SELECT count(*) FILTER (WHERE kind = 'User' AND text = ${`= ${text}`})::int AS said,
+        count(*) FILTER (WHERE kind = 'Assistant' AND text = ${text})::int AS answered,
+        count(*) FILTER (WHERE kind = 'Failure' AND text = ${BROKEN_OFF} AND position > (SELECT position FROM asked)
+          AND NOT EXISTS (
+            SELECT 1 FROM all_items u WHERE u.kind = 'User' AND u.position > (SELECT position FROM asked)
+              AND u.position < all_items.position
+          ))::int AS broken
+      FROM all_items
     `;
     return row;
   });
+  const isBrokenOff = (threadId: ThreadId) =>
+    Effect.map(
+      sql`
+        SELECT 1 FROM items i JOIN branches b ON b.id = i.branch_id
+        WHERE b.thread_id = ${threadId} AND i.kind = 'Failure' AND i.head->>'text' = ${BROKEN_OFF}
+      `,
+      (found) => found.length > 0,
+    );
   const holderOf = (threadId: ThreadId) =>
     Effect.map(
       sql<{ holder: string }>`SELECT holder FROM thread_leases WHERE thread_id = ${threadId}`,
@@ -128,9 +159,9 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
     return (yield* holderOf(threadId)) === before ? "" : " at another server";
   });
   /** The stand-in for a model does not go on with a broken answer when it is asked to, so that one may have none. */
-  const answeredOnce = Effect.fnUntraced(function* (threadId: ThreadId, text: string, isBroken = false) {
-    const { said, answered } = yield* answersIn(threadId, text);
-    yield* said === 1 && (answered === 1 || (isBroken && answered === 0))
+  const answeredOnce = Effect.fnUntraced(function* (threadId: ThreadId, text: string) {
+    const { said, answered, broken } = yield* answersIn(threadId, text);
+    yield* said === 1 && (answered === 1 || (answered === 0 && broken > 0))
       ? Effect.void
       : find(`The message ${text.slice(0, 30)} is there ${said} times and answered ${answered} times in ${threadId}`);
   });
@@ -146,7 +177,6 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
       const began = Date.now();
       const took: Array<number> = [];
       const said: Array<string> = [];
-      const broken = new Set<string>();
       let pressed = 0;
       while (Date.now() - began < CHAT_MS) {
         const text = word("chat");
@@ -155,17 +185,12 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
         yield* page.send(id, `= ${text}`);
         const asked = Effect.gen(function* () {
           // It may say that it rests before it has heard the message.
-          const answered = answersIn(id, text).pipe(Effect.map((found) => found.answered > 0));
           const ended = Effect.gen(function* () {
-            const more = yield* rest(id);
-            pressed += more;
-            if (more > 0) {
-              broken.add(text);
-            }
-            return (yield* answered) || more > 0;
+            pressed += yield* rest(id);
+            return yield* answersIn(id, text);
           });
-          yield* wait(ended, (hasEnded) => hasEnded);
-          if (broken.has(text)) {
+          const { answered } = yield* wait(ended, (found) => found.answered + found.broken > 0);
+          if (answered === 0) {
             return;
           }
           yield* Effect.sleep(LATE_MS);
@@ -176,23 +201,32 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
         yield* Effect.sleep("300 millis");
       }
       yield* rest(id);
-      yield* Effect.forEach(said, (text) => answeredOnce(id, text, broken.has(text)), { discard: true });
+      yield* later(Effect.forEach(said, (text) => answeredOnce(id, text), { discard: true }));
       return `${said.length} messages, the longest wait ${Math.round(Math.max(...took) / 100) / 10} s${page.broken() === 0 ? "" : ` refused ×${page.broken()}`}${pressedOf(pressed)}${yield* movedSince(id, holder)}`;
     });
     return { finish };
   });
 
+  /** Runs from before it happens until after that. */
+  const gated = (mark: string) =>
+    Effect.map(
+      Ref.get(gate),
+      (file) =>
+        `echo begin-${mark} >> ${marks}; while [ ! -e ${file} ]; do sleep 0.1; done; sleep 6; echo ${mark} >> ${marks}`,
+    );
+  const ranOnce = (mark: string, what: string) =>
+    Effect.andThen(once(`begin-${mark}`, what), once(mark, `The end of ${what.toLowerCase()}`));
+
   /** A command that runs while it happens. */
   const command = Effect.gen(function* () {
     const mark = word("command");
-    const { id } = yield* newThread(`$ echo begin-${mark} >> ${marks}; sleep 8; echo ${mark} >> ${marks}`);
+    const { id } = yield* newThread(`$ ${yield* gated(mark)}`);
     yield* wait(marked(`begin-${mark}`), (times) => times > 0);
     const holder = yield* holderOf(id);
 
     const finish = Effect.gen(function* () {
       const pressed = yield* rest(id);
-      yield* once(`begin-${mark}`, "A command");
-      yield* once(mark, "The end of a command");
+      yield* later(ranOnce(mark, "A command"));
       return `${pressedOf(pressed)}${yield* movedSince(id, holder)}`;
     });
     return { finish };
@@ -202,13 +236,25 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
   const steps = Effect.gen(function* () {
     const mark = word("steps");
     const all = Array.from({ length: 10 }, (_, nth) => `${mark}-${nth}`);
-    const { id } = yield* newThread(all.map((one) => `$ sleep 1; echo ${one} >> ${marks}`).join("\nthen "));
-    yield* wait(marked(`${mark}-1`), (times) => times > 0);
+    const file = yield* Ref.get(gate);
+    const first = `$ echo begin-${mark} >> ${marks}; while [ ! -e ${file} ]; do sleep 0.1; done`;
+    const { id } = yield* newThread(
+      [first, ...all.map((one) => `$ sleep 0.5; echo ${one} >> ${marks}`)].join("\nthen "),
+    );
+    yield* wait(marked(`begin-${mark}`), (times) => times > 0);
     const holder = yield* holderOf(id);
 
     const finish = Effect.gen(function* () {
       const pressed = yield* rest(id);
-      yield* Effect.forEach(all, (one) => once(one, "A step", pressed > 0), { discard: true });
+      const check = Effect.gen(function* () {
+        const times = yield* Effect.forEach(all, marked);
+        // One that was broken off has the first of them, and no holes.
+        const done = times.findLastIndex((count) => count > 0) + 1;
+        const isRight =
+          times.slice(0, done).every((count) => count === 1) && (done === all.length || (yield* isBrokenOff(id)));
+        yield* isRight ? Effect.void : find(`Steps ran ${times.join(", ")} times (${mark}) in ${id}`);
+      });
+      yield* later(check);
       return `${pressedOf(pressed)}${yield* movedSince(id, holder)}`;
     });
     return { finish };
@@ -216,23 +262,30 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
 
   const subagents = Effect.gen(function* () {
     const own = [word("sub"), word("sub")];
-    const { id } = yield* newThread(
-      own.map((mark) => `& $ echo begin-${mark} >> ${marks}; sleep 6; echo ${mark} >> ${marks}`).join("\n"),
-    );
+    const tasks = yield* Effect.forEach(own, gated);
+    const { id } = yield* newThread(tasks.map((task) => `& $ ${task}`).join("\n"));
     yield* Effect.forEach(own, (mark) => wait(marked(`begin-${mark}`), (times) => times > 0), { discard: true });
     const holder = yield* holderOf(id);
 
     const finish = Effect.gen(function* () {
       yield* Effect.forEach(own, (mark) => wait(marked(mark), (times) => times > 0), { discard: true });
-      const reports = Effect.map(
-        patiently(items(id)),
-        (all) => all.filter(({ content }) => content._tag === "Report").length,
+      const reports = Effect.map(patiently(items(id)), (all) =>
+        all.flatMap(({ content }) => (content._tag === "Report" ? [content] : [])),
       );
-      yield* wait(reports, (count) => count >= own.length);
+      yield* wait(reports, ({ length }) => length >= own.length);
       const pressed = yield* rest(id);
-      yield* Effect.forEach(own, (mark) => once(mark, "A subagent's command"), { discard: true });
-      const told = yield* reports;
-      yield* told === own.length ? Effect.void : find(`${own.length} subagents were reported ${told} times in ${id}`);
+      const check = Effect.gen(function* () {
+        yield* Effect.forEach(own, (mark) => ranOnce(mark, "A subagent's command"), { discard: true });
+        const told = yield* reports;
+        const isRight =
+          told.length === own.length &&
+          new Set(told.map(({ threadId }) => threadId)).size === own.length &&
+          told.every(({ state }) => state === "done");
+        yield* isRight
+          ? Effect.void
+          : find(`${own.length} subagents were reported as ${told.map(({ state }) => state).join(", ")} in ${id}`);
+      });
+      yield* later(check);
       return `${pressedOf(pressed)}${yield* movedSince(id, holder)}`;
     });
     return { finish };
@@ -240,14 +293,14 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
 
   /** An answer that is being written while it happens. */
   const answer = Effect.gen(function* () {
-    const text = `${word("long")} ${"pears and quinces ".repeat(150)}end`;
+    const text = `${word("long")} ${"pears and quinces ".repeat(300)}end`;
     const { id } = yield* newThread(`= ${text}`);
     yield* Effect.sleep("1 second");
     const holder = yield* holderOf(id);
 
     const finish = Effect.gen(function* () {
       const pressed = yield* rest(id);
-      yield* answeredOnce(id, text, pressed > 0);
+      yield* later(answeredOnce(id, text));
       return `${pressedOf(pressed)}${yield* movedSince(id, holder)}`;
     });
     return { finish };
@@ -275,10 +328,16 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
       const answers = yield* Effect.all([Effect.exit(say), Effect.exit(say)], { concurrency: 2 });
       yield* answers.some(({ _tag }) => _tag === "Success") ? Effect.void : find(`No tab could answer in ${id}`);
       const pressed = yield* rest(id);
-      const results = (yield* patiently(items(id))).filter(
-        ({ content }) => content._tag === "ToolResult" && content.name === "ask_person",
-      );
-      yield* results.length === 1 ? Effect.void : find(`A question has ${results.length} results in ${id}`);
+      const check = Effect.gen(function* () {
+        const results = (yield* patiently(items(id))).flatMap(({ content }) =>
+          content._tag === "ToolResult" && content.name === "ask_person" ? [content] : [],
+        );
+        const isRight = results.length === 1 && results.every(({ isError, text }) => !isError && text.includes("Blue"));
+        yield* isRight
+          ? Effect.void
+          : find(`A question came to ${results.map(({ text }) => text).join(" | ")} in ${id}`);
+      });
+      yield* later(check);
       return `${pressedOf(pressed)}${yield* movedSince(id, holder)}`;
     });
     return { finish };
@@ -309,15 +368,18 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
     const finish = Effect.gen(function* () {
       const runs = Effect.flatMap(patiently(person.automation("runs", { automationId: id })), decodeRuns);
       const [run] = yield* wait(runs, (found) => found.length > 0);
-      const late = Date.now() - due;
-      yield* run?.state === "Started" && run.threadId !== null
-        ? Effect.void
-        : find(`An automation did not start: ${run?.state ?? ""} ${run?.detail ?? ""}`);
-      const pressed = run === undefined || run.threadId === null ? 0 : yield* rest(run.threadId);
-      yield* once(mark, "An automation", pressed > 0);
-      const { length } = yield* runs;
-      yield* length === 1 ? Effect.void : find(`An automation has ${length} runs (${mark})`);
-      return `begun ${Math.round(late / 100) / 10} s late${pressedOf(pressed)}`;
+      const threadId = run?.threadId ?? null;
+      if (run === undefined || run.state !== "Started" || threadId === null) {
+        return yield* Effect.as(find(`An automation did not start: ${run?.state} ${run?.detail}`), "not begun");
+      }
+      const pressed = yield* rest(threadId);
+      const check = Effect.gen(function* () {
+        const [times, { length }] = [yield* marked(mark), yield* runs];
+        const isRight = length === 1 && (times === 1 || (times === 0 && (yield* isBrokenOff(threadId))));
+        yield* isRight ? Effect.void : find(`An automation had ${length} runs, and its command ${times} (${mark})`);
+      });
+      yield* later(check);
+      return `begun ${Math.round((run.at - due) / 100) / 10} s late${pressedOf(pressed)}`;
     });
     return { finish };
   });
@@ -366,7 +428,7 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
     yield* type("echo before-$((40 + 2)); export KEPT=kept", "before-42");
 
     const finish = Effect.gen(function* () {
-      yield* Effect.sleep("1 second");
+      yield* Effect.sleep("2 seconds");
       yield* type("echo after-$((40 + 2))-$KEPT", "after-42-kept");
       yield* type("", "before-42");
       yield* patiently(loft["terminals.close"]({ terminalId: shell.id }));
@@ -394,6 +456,7 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
     const path = begun.header("location");
 
     const finish = Effect.gen(function* () {
+      yield* Effect.sleep("2 seconds");
       const more = Effect.gen(function* () {
         const head = yield* person.once("HEAD", path, { headers: tus });
         const offset = Number(head.header("upload-offset"));
@@ -428,6 +491,7 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
   });
   const signIn = Effect.succeed({
     finish: Effect.gen(function* () {
+      yield* Effect.sleep("2 seconds");
       const tries = yield* Ref.make(0);
       const attempt = Effect.gen(function* () {
         yield* Ref.update(tries, (count) => count + 1);
@@ -458,6 +522,33 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
     );
   });
 
+  /** A round of its own: nothing is found yet, and commands wait until `happens`. */
+  const newRound = Effect.fn("Work.newRound")(function* () {
+    yield* Ref.set(findings, []);
+    yield* Ref.set(checks, []);
+    yield* Ref.set(gate, `${machine.home}/${word("gate")}`);
+  });
+  const happens = Effect.flatMap(Ref.get(gate), (file) => fs.writeFileString(file, ""));
+  /** How many threads each server works on. */
+  const shares = Effect.map(
+    sql<{ count: number }>`
+      SELECT count(*)::int AS count FROM threads t JOIN thread_leases l ON l.thread_id = t.id AND l.expires_at > ${databaseNow}
+      WHERE t.state = 'running' GROUP BY l.holder ORDER BY l.holder
+    `,
+    (all) => all.map(({ count }) => count),
+  );
+  const verify = Effect.gen(function* () {
+    yield* Effect.flatMap(
+      Ref.get(checks),
+      Effect.forEach((check) => check, { discard: true }),
+    );
+    yield* leftOver;
+    const others = yield* sql<{ text: string }>`
+      SELECT DISTINCT head->>'text' AS text FROM items WHERE kind = 'Failure' AND head->>'text' <> ${BROKEN_OFF}
+    `;
+    yield* Effect.forEach(others, ({ text }) => find(`A thread failed: ${text}`), { discard: true });
+  });
+
   /** Whether both servers run a plugin: each request comes to the next one. */
   const isEverywhere = Effect.fn("Work.isEverywhere")(function* (id: PluginId) {
     const plugins = loft["plugins.watch"]().pipe(Stream.runHead, Effect.flatMap(Effect.fromOption));
@@ -478,6 +569,6 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
     upload,
     signIn,
   };
-  return { jobs, addPasskey, leftOver, isEverywhere, find, findings, threads };
+  return { jobs, addPasskey, newRound, happens, shares, verify, isEverywhere, find, findings };
 });
 export type Work = Effect.Success<ReturnType<typeof makeWork>>;

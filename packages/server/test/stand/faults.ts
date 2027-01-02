@@ -3,17 +3,25 @@ import { waitUntil } from "@loft/domain/testing/waiting";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
+import type { Link } from "./links.ts";
 import type { Host, Pair } from "./pair.ts";
 
 /** Longer than the 12 seconds after which a runner loses its shards, and than a thread's lease. */
 const AWAY = "40 seconds";
 const SHORT = "4 seconds";
+const LONGEST_RETURN = "2 minutes";
 
 const restart = ({ node }: Host) => Effect.andThen(node.stop(), node.start());
 
 /** What happens to the servers and the ways between them, one after the other. Each ends with all as it was. */
 export const faultsOf = ({ a, b, balancer }: Pair) => {
-  const both = balancer.well.pipe(waitUntil("both servers to be well", ({ length }) => length === 2));
+  const both = balancer.well.pipe(
+    waitUntil("both servers to be well", ({ length }) => length === 2),
+    Effect.timeoutOrElse({
+      duration: LONGEST_RETURN,
+      orElse: () => Effect.die(new Error(`Not both servers were well ${LONGEST_RETURN} after it`)),
+    }),
+  );
   const away = (begin: Effect.Effect<unknown>, end: Effect.Effect<unknown>, time: Duration.Input = AWAY) =>
     Effect.gen(function* () {
       yield* begin;
@@ -21,17 +29,16 @@ export const faultsOf = ({ a, b, balancer }: Pair) => {
       yield* end;
       yield* both;
     });
-  const database = (how: "Cut" | "Silent", hosts: ReadonlyArray<Host>, time: Duration.Input = AWAY) =>
-    away(
-      Effect.forEach(hosts, (host) => host.database.turn(how)),
-      Effect.forEach(hosts, (host) => Effect.andThen(host.database.turn("Cut"), host.database.turn("Open"))),
-      time,
-    );
-  const between = (how: "Cut" | "Silent") =>
-    away(
-      Effect.forEach([a, b], ({ peer }) => peer.turn(how)),
-      Effect.forEach([a, b], ({ peer }) => Effect.andThen(peer.turn("Cut"), peer.turn("Open"))),
-    );
+  const without = (links: ReadonlyArray<Link>, how: "Cut" | "Silent", time: Duration.Input = AWAY) =>
+    Effect.gen(function* () {
+      const before = links.map(({ stopped }) => stopped());
+      yield* Effect.forEach(links, ({ turn }) => turn(how));
+      yield* Effect.sleep(time);
+      const isFelt = links.every(({ stopped }, nth) => stopped() > (before[nth] ?? 0));
+      yield* Effect.forEach(links, ({ turn }) => Effect.andThen(turn("Cut"), turn("Open")));
+      yield* both;
+      yield* isFelt ? Effect.void : Effect.die(new Error("Nothing was sent where it was cut"));
+    });
 
   return {
     nothing: both,
@@ -46,11 +53,11 @@ export const faultsOf = ({ a, b, balancer }: Pair) => {
       yield* restart(b);
       yield* both;
     }),
-    "cut the servers apart": between("Cut"),
-    "lose what the servers send each other": between("Silent"),
-    "cut a from the database": database("Cut", [a]),
-    "lose what a and the database send each other": database("Silent", [a]),
-    "cut both from the database shortly": database("Cut", [a, b], SHORT),
-    "cut both from the database": database("Cut", [a, b]),
+    "cut the servers apart": without([a.peer, b.peer], "Cut"),
+    "lose what the servers send each other": without([a.peer, b.peer], "Silent"),
+    "cut a from the database": without([a.database], "Cut"),
+    "lose what a and the database send each other": without([a.database], "Silent"),
+    "cut both from the database shortly": without([a.database, b.database], "Cut", SHORT),
+    "cut both from the database": without([a.database, b.database], "Cut"),
   };
 };

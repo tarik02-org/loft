@@ -29,6 +29,8 @@ const ownDatabase = Effect.fn("ownDatabase")(function* (server: URL) {
   );
   const own = new URL(server);
   own.pathname = `/${name}`;
+  // It could name another database or host, and that would count.
+  own.search = "";
   return { name, sql: yield* PgClient.make({ url: Redacted.make(own.href), maxConnections: 4 }) };
 });
 
@@ -57,6 +59,7 @@ export const makePair = Effect.fn("makePair")(function* (server: URL) {
     const url = new URL(server);
     url.host = `${database.at.host}:${database.at.port}`;
     url.pathname = `/${name}`;
+    url.search = "";
     const dataDir = `${folder}/${own}`;
     yield* fs.makeDirectory(dataDir);
     const node = yield* makeNode({

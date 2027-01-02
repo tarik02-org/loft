@@ -36,6 +36,10 @@ const AT_ONCE: Readonly<Record<JobName, number>> = {
 /** What takes longer hangs. */
 const LONGEST = "150 seconds";
 
+/** So long all goes on once commands may come to their end, before it happens: some are between two steps then. */
+const AHEAD_MS = 1500;
+const isLast = (name: JobName) => name === "answer" || name === "automation";
+
 const memoryOf = Effect.fnUntraced(function* ({ a, b }: Pair) {
   const [first, second] = [yield* a.node.memory(), yield* b.node.memory()];
   return `a ${first.join("+")} MB, b ${second.join("+")} MB`;
@@ -61,6 +65,8 @@ const program = Effect.gen(function* () {
   const { hash } = yield* person.loft["plugins.open"]({ file: yield* pluginFile() });
   yield* person.loft["plugins.take"]({ build: hash });
   // The first command brings what Loft needs on the machine.
+  yield* work.newRound();
+  yield* work.happens;
   yield* Effect.scoped(Effect.flatMap(work.jobs.command, ({ finish }) => finish));
 
   const begin = (name: JobName, nth: number) =>
@@ -70,17 +76,25 @@ const program = Effect.gen(function* () {
       Effect.map((begun) => ({ name: `${name} ${nth + 1}`, begun })),
     );
 
-  const round = Effect.fnUntraced(function* (name: string, fault: Effect.Effect<unknown>) {
-    yield* Ref.set(work.findings, []);
-    const [logA, logB] = [a.node.log().length, b.node.log().length];
-    const before = yield* processor;
-    const begun = yield* Effect.forEach(
-      JOBS.flatMap((one) => Array.from({ length: AT_ONCE[one] }, (_, nth) => ({ one, nth }))),
+  const beginAll = (names: ReadonlyArray<JobName>) =>
+    Effect.forEach(
+      names.flatMap((one) => Array.from({ length: AT_ONCE[one] }, (_, nth) => ({ one, nth }))),
       ({ one, nth }) => begin(one, nth),
       { concurrency: "unbounded" },
     );
 
-    const at = Date.now();
+  const round = Effect.fnUntraced(function* (name: string, fault: Effect.Effect<unknown>) {
+    yield* work.newRound();
+    const [logA, logB] = [a.node.log().length, b.node.log().length];
+    const before = yield* processor;
+    // What goes on by itself begins last, or it would be over before all others have begun.
+    const waiting = yield* beginAll(JOBS.filter((one) => !isLast(one)));
+    const begun = [...waiting, ...(yield* beginAll(JOBS.filter(isLast)))];
+    const shares = yield* work.shares;
+    yield* shares.length === 2 ? Effect.void : work.find(`Only ${shares.length} servers were at work before it`);
+
+    yield* work.happens;
+    const at = Date.now() + AHEAD_MS;
     const since = () => `${Math.round((Date.now() - at) / 100) / 10} s`;
     const health: Array<string> = [];
     yield* pair.balancer.well.pipe(
@@ -96,7 +110,9 @@ const program = Effect.gen(function* () {
       Effect.repeat(Schedule.spaced("250 millis")),
       Effect.forkScoped,
     );
-    const happening = yield* Effect.forkScoped(Effect.exit(fault), { startImmediately: true });
+    const happening = yield* Effect.forkScoped(Effect.exit(Effect.delay(fault, AHEAD_MS)), {
+      startImmediately: true,
+    });
     const ends = yield* Effect.forEach(
       begun,
       ({ name: job, begun: one }) =>
@@ -114,8 +130,12 @@ const program = Effect.gen(function* () {
     );
     const exit = yield* Fiber.join(happening);
     yield* Exit.isFailure(exit) ? work.find(`Not as it was: ${Cause.pretty(exit.cause)}`) : Effect.void;
-    yield* work.leftOver;
-    yield* work.isEverywhere(TIDES);
+    // For what was paused to do once more what it was at.
+    yield* Effect.sleep("10 seconds");
+    yield* Effect.andThen(work.verify, work.isEverywhere(TIDES)).pipe(
+      Effect.timeout(LONGEST),
+      Effect.catchCause((cause) => work.find(`It could not be looked at: ${Cause.pretty(cause)}`)),
+    );
 
     const { worked, stolen } = yield* processor;
     const taken = Math.round((100 * (stolen - before.stolen)) / (worked + stolen - before.worked - before.stolen));
@@ -124,6 +144,7 @@ const program = Effect.gen(function* () {
       [
         `\n## ${name}`,
         `well: ${health.join(", ")}`,
+        `threads at work before it: ${shares.join(" and ")}`,
         `${taken} % of the processor taken by others`,
         ...ends,
         yield* memoryOf(pair),
