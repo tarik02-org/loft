@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { ModelId, partsOf, vendorOf } from "./Model.ts";
+import { ModelId, partsOf, Price, vendorOf } from "./Model.ts";
 import { newestOfEach, plainestOf } from "./newestModels.ts";
 import type { Resolved } from "./Settings.ts";
 import { allowedIn } from "./whoRuns.ts";
@@ -21,6 +21,8 @@ export const SpeechModel = Schema.Struct({
   released: Schema.optionalKey(Schema.String),
   /** Whether it answers in words and also hears. All others only write it down. */
   hears: Schema.Boolean,
+  /** Of its tokens, where a catalog knows it. */
+  price: Schema.NullOr(Price),
 });
 export type SpeechModel = typeof SpeechModel.Type;
 

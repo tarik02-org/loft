@@ -168,17 +168,24 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
     }),
   );
 
-  it.effect("counts what it took for the thread", () =>
+  it.effect("counts what it took and cost for the thread", () =>
     Effect.gen(function* () {
       const { name, model } = yield* gateway("gpt-6.3-astra");
       yield* (yield* Providers).saveModels(name, [
-        { id: "gpt-6.3-astra", own: { takes: ["text", "audio"], makes: ["text"] } },
+        {
+          id: "gpt-6.3-astra",
+          own: {
+            takes: ["text", "audio"],
+            makes: ["text"],
+            price: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+          },
+        },
       ]);
       const { id: threadId } = yield* thread();
       const hearing = model("gpt-6.3-astra");
       yield* saveSettings({ speechModel: hearing });
       yield* speak({ _tag: "Thread", threadId });
-      expect(yield* usedBy(threadId)).toMatchObject({ [hearing]: { input: 187, output: 90, cost: null } });
+      expect(yield* usedBy(threadId)).toMatchObject({ [hearing]: { input: 187, output: 90, cost: 0.005096 } });
     }),
   );
 

@@ -56,8 +56,8 @@ vi.mock("../src/connection/resumable.ts", () => ({ resumable }));
 const ASTRA = ModelId.make("cpa/gpt-6.3-astra");
 let settings: Settings = {};
 let hearing: ReadonlyArray<SpeechModel> = [
-  { id: ASTRA, name: "GPT-6.3 Astra", vendor: "GPT", provider: "cpa", hears: true },
-  { id: ModelId.make("lb/other"), name: "Other", vendor: "GPT", provider: "lb", hears: false },
+  { id: ASTRA, name: "GPT-6.3 Astra", vendor: "GPT", provider: "cpa", hears: true, price: null },
+  { id: ModelId.make("lb/other"), name: "Other", vendor: "GPT", provider: "lb", hears: false, price: null },
 ];
 const app = await openApp(
   ["Tides", "Beside", "Chosen", "Pressed", "Secret", "Older", "Dropped", "Failing", "Unchosen", "Refused", "Off"],

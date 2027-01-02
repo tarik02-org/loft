@@ -14,6 +14,7 @@ const model = (id: string, hears: boolean, more: Partial<SpeechModel> = {}): Spe
   vendor: vendorOf({ id: ModelId.make(id) }),
   provider: partsOf(ModelId.make(id)).provider,
   hears,
+  price: null,
   ...more,
 });
 const ALL = [

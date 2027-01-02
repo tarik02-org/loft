@@ -1,3 +1,4 @@
+import { callCost } from "@loft/domain/Model";
 import type { ProjectId } from "@loft/domain/Project";
 import { layersOf, NOTHING, repositoriesIn, resolve } from "@loft/domain/Settings";
 import type { Resolved } from "@loft/domain/Settings";
@@ -121,8 +122,9 @@ export const makeSpeech = Effect.fn("makeSpeech")(function* () {
       Effect.catchTag("NotMade", ({ detail }) => new NotWritten({ reason: "Failed", detail })),
     );
     if (used !== undefined) {
-      // What a second of speech costs is not what a word costs, and no catalog says it.
-      yield* count(of, { [model.id]: { ...used, cacheRead: 0, cacheWrite: 0, cost: null } });
+      const tokens = { ...used, cacheRead: 0, cacheWrite: 0 };
+      const cost = model.price === null ? null : callCost(tokens, model.price);
+      yield* count(of, { [model.id]: { ...tokens, cost } });
     }
     if (text === "") {
       return yield* new NotWritten({ reason: "Failed", detail: `${model.name} heard no words in it` });

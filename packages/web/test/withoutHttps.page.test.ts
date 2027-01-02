@@ -32,7 +32,7 @@ await import("../page/newIds.ts");
 const app = await openApp(["Tidewatch"], (server) => {
   server.answer("settings.get", () => ({ speechModel: ModelId.make("cpa/astra") }));
   server.answer("speech.models", () => [
-    { id: ModelId.make("cpa/astra"), name: "Astra", vendor: "GPT", provider: "cpa", hears: true },
+    { id: ModelId.make("cpa/astra"), name: "Astra", vendor: "GPT", provider: "cpa", hears: true, price: null },
   ]);
 });
 const isNewId = Schema.is(NewId);

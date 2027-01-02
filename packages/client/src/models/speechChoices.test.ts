@@ -7,7 +7,14 @@ import { expect, it } from "vite-plus/test";
 import { speechChoices } from "./speechChoices.ts";
 
 const MODELS: ReadonlyArray<SpeechModel> = [
-  { id: ModelId.make("cpa/gpt-6.3-astra"), name: "GPT-6.3 Astra", vendor: "GPT", provider: "cpa", hears: true },
+  {
+    id: ModelId.make("cpa/gpt-6.3-astra"),
+    name: "GPT-6.3 Astra",
+    vendor: "GPT",
+    provider: "cpa",
+    hears: true,
+    price: null,
+  },
 ];
 const names = (settings: Settings) =>
   speechChoices(MODELS, {

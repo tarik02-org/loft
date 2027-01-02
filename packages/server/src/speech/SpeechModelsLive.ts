@@ -16,7 +16,7 @@ const speechModelOf = (
   model: ProvidedModel,
   where: Pick<SpeechModel, "isOff" | "zones">,
 ): SpeechModel => {
-  const { id: name, name: called, made, released } = model;
+  const { id: name, name: called, made, released, price } = model;
   const known = { id: modelIdOf(provider, name), ...(made === undefined ? {} : { made }) };
   return {
     ...known,
@@ -26,6 +26,7 @@ const speechModelOf = (
     vendor: vendorOf(known),
     provider,
     hears: !onlyWrites(model),
+    price,
   };
 };
 
