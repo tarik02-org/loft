@@ -1,5 +1,6 @@
 import { Caller } from "@loft/plugin/server/Caller";
 import { place } from "@loft/plugin/server/Projects";
+import { Threads } from "@loft/plugin/server/Threads";
 import { Told } from "@loft/plugin/server/Told";
 import type { At, PlacedText } from "@loft/plugin/server/Told";
 import * as Effect from "effect/Effect";
@@ -29,6 +30,8 @@ const placesOf = (memories: ReadonlyArray<MemoryLine>) => [...new Set(memories.f
 export const context = Told.addMade(
   Effect.gen(function* () {
     const memories = yield* Memories;
+    const threads = yield* Threads;
+
     const tellAt = Effect.fnUntraced(function* ({
       where,
       isForOutside,
@@ -38,8 +41,11 @@ export const context = Told.addMade(
       }
       const all = yield* memories.find("", where);
       const { threadId } = yield* Caller;
+      // The first message alone, which stays: by the last one it would be another list each time.
+      const said = yield* Effect.orElseSucceed(threads.said(threadId, 0), () => undefined);
+
       return {
-        text: memoryPrompt(all, where),
+        text: memoryPrompt(all, where, said?.first),
         about: placesOf(all),
         // What this thread remembered itself it knows.
         news: placesOf(all.filter((memory) => memory.threadId !== threadId)),
