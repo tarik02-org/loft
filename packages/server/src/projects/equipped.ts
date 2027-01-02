@@ -36,18 +36,42 @@ export const makeEquipped = Effect.fn("makeEquipped")(function* () {
   const store = yield* ProjectStore;
   const catalog = yield* Catalog;
 
+  const around = Effect.all({ zones: catalog.zones, defaults: catalog.defaults });
+  const layersIn = (line: ReadonlyArray<Project.Project>, { zones, defaults }: Effect.Success<typeof around>) => {
+    const zone = zones.find(({ id }) => id === line.at(-1)?.zoneId);
+    return Settings.layersOf(defaults.settings, zone, line, defaults.presets);
+  };
+
   /** What settings say there, for who needs nothing else. */
   const configured = oncePerMoment(
     Effect.fnUntraced(function* (id: Project.ProjectId) {
       const line = lineTo(byId(yield* ask(store.upFrom(id))), id);
       const parents = line.slice(0, -1);
       const own = line.at(-1) ?? (yield* new NotFound({ entity: "Project", id }));
-      const zone = (yield* catalog.zones).find((candidate) => candidate.id === own.zoneId);
-      const { settings, presets } = yield* catalog.defaults;
-      const layers = Settings.layersOf(settings, zone, line, presets);
+      const layers = layersIn(line, yield* around);
       return { own, parents, settings: Settings.resolve(layers), layers };
     }),
   );
+  const settingsIn: Projects["Service"]["settingsIn"] = Effect.fn("Projects.settingsIn")((id) =>
+    Effect.map(configured(id), ({ settings }) => settings),
+  );
+  const settingsOfMany = Effect.gen(function* () {
+    const all = yield* Effect.cached(Effect.all({ projects: Effect.map(ask(store.list), byId), around }));
+    const known = new Map<Project.ProjectId, Settings.Resolved>();
+    return Effect.fnUntraced(function* (id: Project.ProjectId) {
+      const before = known.get(id);
+      if (before !== undefined) {
+        return before;
+      }
+      const read = yield* all;
+      const line = lineTo(read.projects, id);
+      // The list leaves out what is broken. Asked for alone, it says so, and is not taken for one that says nothing.
+      const settings =
+        line[0]?.parentId === null ? Settings.resolve(layersIn(line, read.around)) : yield* settingsIn(id);
+      known.set(id, settings);
+      return settings;
+    });
+  });
   const ofProject = oncePerMoment(
     Effect.fnUntraced(function* (id: Project.ProjectId) {
       const project = yield* configured(id);
@@ -96,5 +120,5 @@ export const makeEquipped = Effect.fn("makeEquipped")(function* () {
     };
     return answer;
   });
-  return { equipped, saidIn, configured };
+  return { equipped, saidIn, configured, settingsIn, settingsOfMany };
 });
