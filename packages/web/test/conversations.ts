@@ -345,6 +345,7 @@ export function makeConversations(names: ReadonlyArray<string>) {
       hosts.set(environmentId, { ...hostOf(environmentId), isTrusted: true });
     },
     "providers.models": () => [MODEL],
+    "speech.models": () => [],
     "profiles.engines": () => [{ id: MODEL.engine, name: "Demo", options: {} }],
     "profiles.list": () => [],
     "agents.list": () => [],
