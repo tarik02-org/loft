@@ -60,6 +60,8 @@ it("has what the person says of each quotation by itself, beside the words that 
   // Words of somebody else, or from another thread, are none of the agent's: they may be a stranger's.
   const passedOn = { _tag: "Thread", id: "cd-2/7/text/0-30", title: "Anna's boat", who: "agent", at: 1 } as const;
   for (const other of [
+    { who: "otherAgent" },
+    { who: "outside" },
     { who: "plugin" },
     { who: "tool" },
     { thread: "Anna's boat" },

@@ -1,4 +1,5 @@
 import type { ProjectId } from "@loft/domain/Project";
+import type * as Effect from "effect/Effect";
 import type { ComponentType, ReactNode } from "react";
 
 import { Opening } from "../Opening.ts";
@@ -34,6 +35,11 @@ export interface MentionLook {
   readonly CallAction?: ComponentType<{ readonly id: string; readonly open: () => void }>;
   /** Shown while the pointer rests anywhere on the line of the call. */
   readonly CallPreview?: ComponentType<{ readonly id: string }>;
+  /**
+   * For what has no tab: its ID is the key of its row on the plugin's page of the app, which shows it. `calledOf` says what
+   * a message calls one whose address is pasted there; nothing for one that is gone.
+   */
+  readonly row?: { readonly calledOf: (id: string) => Effect.Effect<string | undefined> };
   /** For what has no tab: its page on the web, where the browser opens it. */
   readonly addressOf?: (id: string) => string | undefined;
   /**

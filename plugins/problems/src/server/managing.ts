@@ -72,7 +72,7 @@ const lineOf = ({ id, title, state, answer, isByAgent, reports, severity, lastAt
   reports: reports.length,
   last: Iso.of(lastAt),
 });
-const readOf = (problem: KeptProblem): typeof Read.Type => ({
+export const readOf = (problem: KeptProblem): typeof Read.Type => ({
   ...lineOf(problem),
   links: problem.links,
   comments: problem.comments.map(({ text, byAgent, threadId, createdAt, updatedAt }) => ({
@@ -99,7 +99,7 @@ const readOf = (problem: KeptProblem): typeof Read.Type => ({
 });
 
 const DATA = strangersData("What the problems and their reports say");
-const asData = <Value>(value: Value) => ({ value, text: `${DATA}\n${JsonText.of(value)}` });
+export const asData = <Value>(value: Value) => ({ value, text: `${DATA}\n${JsonText.of(value)}` });
 
 const NAMES = Schema.NonEmptyArray(Schema.String).annotate({ description: "As `problems__list` names them" });
 

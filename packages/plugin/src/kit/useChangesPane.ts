@@ -11,6 +11,8 @@ import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { useChangesLooks, useFolding, useTestFiles } from "../client/changesView.ts";
+import { leftOutOf } from "../client/leftOut.ts";
+import type { ChangedPictures } from "./ChangedPicture.tsx";
 import { useChangesView } from "./changesView.ts";
 import { useCommenting } from "./lineComments.tsx";
 import type { Saying } from "./lineComments.tsx";
@@ -51,6 +53,8 @@ export interface ChangesPaneProps {
   readonly readWhole?: ReadWhole;
   /** Shows a file as it is now, at a line if somebody is at one. */
   readonly onOpen?: (path: string, line: number | undefined) => void;
+  /** Where pictures are that changed, by their paths. */
+  readonly pictures?: (path: string) => ChangedPictures | undefined;
   /** Whether it shows one that is deleted as it was. */
   readonly opensDeleted?: boolean;
   /** For files that a message can speak of. */
@@ -64,6 +68,8 @@ export interface ChangesPaneProps {
   /** For changes where the person marks what they have seen. */
   readonly seen?: SeenFiles;
 }
+
+const NO_FILES: ReadonlyArray<ChangedFile> = [];
 
 /** What a person does with changes of files, for who draws them. */
 export function useChangesPane({
@@ -86,12 +92,12 @@ export function useChangesPane({
   const all = useMemo(() => (given === undefined ? undefined : inTreeOrder(given)), [given]);
   const { split, wrap, tree, spaces } = useChangesLooks();
   const { folded: foldedByHand, scroll, treeView } = useChangesView();
-  const folded = useFolding(foldedByHand, given?.map(({ path }) => path) ?? [], (path) => seen?.of(path) === "seen");
+  const folded = useFolding(foldedByHand, given ?? NO_FILES, (path) => seen?.of(path) === "seen");
   const viewer = useRef<ChangesViewHandle>(null);
   const isPhone = useIsPhone();
   const hasBar = treeElsewhere === undefined;
   const isTreeShown = treeElsewhere?.isOn ?? (tree.isOn && !isPhone);
-  const { shown: files, hidden, show } = useTestFiles(all);
+  const { shown: files, show, setAreShown } = useTestFiles(all);
   const hasFiles = all !== undefined && all.length > 0;
   const near = (path: string) => {
     onNear?.(path);
@@ -103,10 +109,28 @@ export function useChangesPane({
       folded.toggle(path);
     }
   };
+  const toTop = (path: string) => viewer.current?.scrollTo({ type: "item", id: path, align: "start" });
+  const unfolding = useRef<string>(undefined);
   const goTo = (path: string) => {
+    unfolding.current = folded.has(path) ? path : undefined;
     reveal(path);
-    viewer.current?.scrollTo({ type: "item", id: path, align: "start" });
+    toTop(path);
   };
+  useEffect(() => {
+    const path = unfolding.current;
+    // One at the end can't stand at the top before its lines are there.
+    if (path !== undefined && !folded.has(path) && loaded.has(path)) {
+      unfolding.current = undefined;
+      toTop(path);
+    }
+  });
+
+  const { warning, ...leftOut } = leftOutOf({
+    all: all ?? NO_FILES,
+    shown: files ?? NO_FILES,
+    folded: (files ?? NO_FILES).filter(({ path }) => folded.isUnread(path)),
+    loaded,
+  });
 
   const lead = useEffectEvent(goTo);
   const unfold = useEffectEvent(reveal);
@@ -147,7 +171,14 @@ export function useChangesPane({
     whole,
     all,
     files,
-    hidden,
+    warning,
+    leftOut: {
+      ...leftOut,
+      showHidden: () => {
+        setAreShown(true);
+      },
+      unfold: folded.openUnread,
+    },
     hasFiles,
     hasBar,
     isTreeShown,

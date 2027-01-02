@@ -16,6 +16,7 @@ import { changedFiles } from "#/timeline/changedFiles.ts";
 import { endsTurn } from "#/timeline/folds.ts";
 import { deedOf, opensByItself, sightOf } from "#/timeline/inSight.ts";
 import type { Sight } from "#/timeline/inSight.ts";
+import { isByItself } from "#/timeline/pluginCalls.ts";
 import { goesOnNow } from "#/timeline/row.ts";
 import type { QuietTurn } from "#/timeline/quiet.ts";
 import type { Expanded, Row, RowOf, TimelineInput, Work, WorkUnder } from "#/timeline/row.ts";
@@ -234,7 +235,7 @@ export const requestIn = (content: Thread.ItemContent): string | undefined =>
   content._tag === "User" && content.request !== undefined ? requestText(content.request) : undefined;
 
 const userRow = (
-  { id, at, name, item, steer }: Pick<RowOf<"user">, "id" | "at" | "item" | "steer"> & { readonly name: string },
+  { id, at, item, steer }: Pick<RowOf<"user">, "id" | "at" | "item" | "steer">,
   {
     text,
     from,
@@ -260,9 +261,8 @@ const userRow = (
   lineComments,
   folders,
   credentials,
-  captures: captures.map((capture, index) => ({
+  captures: captures.map((capture) => ({
     ...capture,
-    id: capture.id ?? `${name}:${index}`,
     files: attachments.filter(({ id: file }) => capture.attachmentIds.includes(file)),
   })),
   fromAgent: from === "agent",
@@ -286,7 +286,7 @@ export function waitingRows(
     const name = content.sentAs ?? RowId.sent(id);
     // As it is once it is taken, or it would change its shape then: the first one begins a turn, unless there is one.
     const steer = isHeld === undefined && (isAtWork || message !== first);
-    return { ...userRow({ id: name, at, name, item: undefined, steer }, content), waits: message };
+    return { ...userRow({ id: name, at, item: undefined, steer }, content), waits: message };
   });
 }
 
@@ -305,7 +305,7 @@ const promptRows = (
   return note === undefined
     ? [
         {
-          ...userRow({ id, at: item.createdAt, name: id, item, steer }, item.content),
+          ...userRow({ id, at: item.createdAt, item, steer }, item.content),
           ...(mail && { mail: mailNow(mail, look) }),
         },
       ]
@@ -339,7 +339,8 @@ type Part = {
   readonly sight?: Sight;
 } & (
   | { readonly entry: WorkEntry; readonly step: Step }
-  | { readonly entry: Exclude<Entry, WorkEntry>; readonly step?: never }
+  /** One that stands by itself is no step among others. */
+  | { readonly entry: Entry; readonly step?: never }
 );
 
 function classify(entry: Entry, { view }: ThreadLook): Part {
@@ -350,6 +351,9 @@ function classify(entry: Entry, { view }: ThreadLook): Part {
       const isWork = content._tag === "Call";
       const beside = isWork && (content.goesOn === true || content.isUnheard === true);
       const sight = sightOf(view, deedOf(work));
+      if (!beside && isByItself(work)) {
+        return { entry, id: work.id, pinned: true, isWork };
+      }
       const step = { work, sight, off: sight.isOff && !beside };
       return { entry, id: work.id, pinned: beside, beside, isWork, sight, step };
     }
@@ -851,6 +855,9 @@ function rowsOf(entries: ReadonlyArray<Part>, view: View, answers?: ReadonlyMap<
 
     const { entry } = part;
     switch (entry._tag) {
+      case "Work":
+        rows.push({ kind: "work", id: entry.work.id, work: entry.work });
+        break;
       case "Message": {
         const said = saidOf(entry, look);
         const streaming = entry.streaming && (look.answers === "written" ? "written" : "paragraphs");

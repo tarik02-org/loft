@@ -12,7 +12,6 @@
     "./ending": "./src/ending.ts",
     "./ByteSource": "./src/ByteSource.ts",
     "./ChildProcessUtils": "./src/ChildProcessUtils.ts",
-    "./Compat": "./src/Compat.ts",
     "./Elapsed": "./src/Elapsed.ts",
     "./ErrorText": "./src/ErrorText.ts",
     "./Excerpt": "./src/Excerpt.ts",

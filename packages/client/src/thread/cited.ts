@@ -1,7 +1,8 @@
 import { ask } from "@loft/plugin/host/ask";
 import * as Effect from "effect/Effect";
 import { AUTHORS } from "@loft/domain/Citation";
-import type { Author, Citation, Step } from "@loft/domain/Citation";
+import type { Citation, Step } from "@loft/domain/Citation";
+import type { Speaker } from "@loft/domain/Speaker";
 import type { Mention } from "@loft/domain/Mention";
 import { parseFragmentId } from "@loft/domain/Reference";
 import type { Fragment } from "@loft/domain/Reference";
@@ -34,7 +35,7 @@ export interface CitedWords {
   readonly at?: number;
   /** What came with it. */
   readonly files?: Citation["files"];
-  readonly who?: Author;
+  readonly who?: Speaker;
   /** The title of the thread they are from, if that is another one. */
   readonly thread?: string | null | undefined;
   /** Set if they came here through several places. */

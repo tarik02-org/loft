@@ -6,6 +6,7 @@ import { citedBelow, mentionHref, mentionsIn, replaceMentions } from "@loft/doma
 import type { Mention } from "@loft/domain/Mention";
 import { parseFragmentId } from "@loft/domain/Reference";
 import { setOff, strangersData } from "@loft/domain/setOff";
+import type { Speaker } from "@loft/domain/Speaker";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Iso from "@loft/utils/Iso";
 
@@ -31,13 +32,15 @@ const ABOUT_WAY =
 const ALONE =
   "The person forwards this without a word of their own. Say what it means for the work here and what you would do about it, and ask if you cannot tell what they want.";
 
-const BY = {
+const BY: Readonly<Record<Speaker, string>> = {
   person: "the person, earlier",
   agent: "the agent",
+  otherAgent: "another agent",
+  automation: "an automation",
+  outside: "somebody outside",
   tool: "a call",
   plugin: "somebody outside",
-  automation: "an automation",
-} as const;
+};
 
 /** How much of a quotation is told: how it begins, and how it ends, as an output says there how it went. */
 const LONGEST = 6000;

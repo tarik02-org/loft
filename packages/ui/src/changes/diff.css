@@ -70,6 +70,11 @@
   overscroll-behavior-x: contain;
 }
 
+/* The view counts no room below where a file has no lines, and what follows would be drawn over the end of it. */
+[data-code]:not(:has([data-line])) {
+  padding-bottom: 0;
+}
+
 /* What stands for the lines between changes, and shows them: some from above, some from below, or all. */
 [data-separator] {
   height: 24px;

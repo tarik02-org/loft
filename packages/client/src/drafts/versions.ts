@@ -58,9 +58,8 @@ export function draftOf(
     ...(captures.length === 0
       ? {}
       : {
-          captures: captures.map(({ attachmentIds, ...capture }, index) => ({
+          captures: captures.map(({ attachmentIds, ...capture }) => ({
             ...capture,
-            id: capture.id ?? keyOf("capture", index),
             // Signs for hidden characters may have made it longer than what can be sent.
             text: capture.text.slice(0, MAX_CAPTURE_TEXT),
             files: filesOf(attachmentIds),
@@ -107,6 +106,11 @@ export function summaryAtEnd(items: ReadonlyArray<Thread.Item>): number | undefi
   return items.slice(last + 1).find(({ content }) => content._tag === "Compaction")?.position;
 }
 
-/** The last message that the person wrote. */
-export const lastWritten = (items: ReadonlyArray<Thread.Item>): number | undefined =>
-  items.findLast(({ content }) => content._tag === "User" && writerOf(content) === "person")?.position;
+/** The last message that the person wrote; nothing where a later one may stand in what is not read. */
+export const lastWritten = (
+  items: ReadonlyArray<Thread.Item>,
+  gaps: ReadonlyArray<{ readonly after: number }>,
+): number | undefined => {
+  const last = items.findLast(({ content }) => content._tag === "User" && writerOf(content) === "person")?.position;
+  return last !== undefined && gaps.some(({ after }) => after >= last) ? undefined : last;
+};

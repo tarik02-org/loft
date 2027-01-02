@@ -11,7 +11,7 @@ import { Requests } from "./Requests.ts";
 import { Site } from "../site/Site.ts";
 import { CredentialPlaces } from "../credentials/CredentialPlaces.ts";
 
-type NotHad = Effect.Error<ReturnType<CredentialPlaces["Service"]["current"]>>;
+export type NotHad = Effect.Error<ReturnType<CredentialPlaces["Service"]["current"]>>;
 const isLocked = (error: NotHad): boolean => error._tag === "PlaceClosed" && error.isLocked === true;
 
 /** Where a person opens what a plugin keeps. */
