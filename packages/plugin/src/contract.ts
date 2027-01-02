@@ -71,6 +71,8 @@ export const CONTRACT = {
     "siteWords",
     "Skill",
     "Speaker",
+    "speech",
+    "SpeechRpcs",
     "Storage",
     "Room",
     "Template",

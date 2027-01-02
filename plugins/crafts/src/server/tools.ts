@@ -12,7 +12,7 @@ import { COLORS } from "../colors.ts";
 import { Crafts } from "./Crafts.ts";
 
 const INSTRUCTIONS = `A craft is a page of HTML that the person sees in a tab beside the conversation. Make one where a text is the wrong form: a comparison, a chart, a report, sketches side by side. An answer that reads well as text stays text. Write it as a file of the project and show it with \`crafts__show\`; the tab follows the file, and showing it again keeps a version.
-Nothing loads from outside, neither libraries nor fonts. Put all into the file, or into files in its folder that it names: pictures, styles, scripts without \`import\`. It is seen in light and dark, so take colors and fonts from these variables, which are always there: ${COLORS.map((name) => `\`${name}\``).join(", ")}.`;
+Nothing loads from outside, neither libraries nor fonts. Put all into the file, or into files in its folder that it names: pictures, styles, scripts without \`import\`. It is seen in light and dark, so take colors and fonts from variables that are always there, such as \`--background\`, \`--foreground\`, \`--card\`, \`--border\`, \`--primary\`, \`--success\` and \`--font-sans\`.`;
 
 export const tools = Tools.addMade(
   Effect.gen(function* () {
@@ -39,7 +39,7 @@ export const tools = Tools.addMade(
             }
             const { threadId, projectId } = yield* Caller;
             const file = yield* files.named({ at, path }, callId);
-            const { page, missing, outside } = yield* Effect.catchTag(
+            const { page, missing, outside, unknown } = yield* Effect.catchTag(
               crafts.now(projectId, file),
               "NoPage",
               Tool.toFailure,
@@ -53,6 +53,7 @@ export const tools = Tools.addMade(
               `Shown as version ${version}.`,
               ...(missing.length === 0 ? [] : [`Not found in its folder: ${missing.join(", ")}.`]),
               ...(outside.length === 0 ? [] : [`Not loaded, as it is from outside: ${outside.join(", ")}.`]),
+              ...(unknown.length === 0 ? [] : [`Not defined: ${unknown.join(", ")}. Loft has ${COLORS.join(", ")}.`]),
             ].join(" ");
           }, Effect.scoped),
         }),
