@@ -11,6 +11,7 @@ import * as FileSystem from "effect/FileSystem";
 
 import { Blobs } from "../src/blobs/Blobs.ts";
 import { StorageStore } from "../src/blobs/StorageStore.ts";
+import { MachineRecords } from "../src/environments/MachineRecords.ts";
 import { Machines } from "../src/machines/Machines.ts";
 import {
   endMachines,
@@ -244,6 +245,48 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a machi
       // The one that is known stays until there is another.
       expect(seen).toEqual([[], first]);
       expect(second).not.toEqual(first);
+    }),
+  );
+
+  it.effect("removes no archive that another server made while this one stood still", () =>
+    Effect.gen(function* () {
+      const records = yield* MachineRecords;
+      let stoodStill: Effect.Effect<unknown> = Effect.void;
+      const waits = (method: string, key: string) =>
+        Effect.suspend(() => {
+          if (method !== "GET" || key !== "") {
+            return Effect.void;
+          }
+          const once = stoodStill;
+          stoodStill = Effect.void;
+          return once;
+        });
+      const { place, objects } = yield* bucketHere({ ways: [undefined, undefined, waits] });
+      yield* keepIn(place);
+      const of = yield* folders();
+      const seen: Array<ReadonlyArray<string>> = [];
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        start: (ref) =>
+          Effect.andThen(
+            Effect.sync(() => seen.push([...objects.keys()])),
+            provider.start(ref),
+          ),
+      }));
+      const { box } = yield* awake(of);
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      yield* arrived(box.id, "archived");
+      yield* using(box, Effect.void);
+      const first = yield* records.get(box.id);
+      const another = `loft/machines/${box.id}/another/0-0`;
+      stoodStill = Effect.suspend(() => {
+        objects.set(another, new Uint8Array(8));
+        return records.change(box.id, ({ archive }) => ({ archive: archive && { ...archive, id: "another" } }));
+      });
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      yield* arrived(box.id, "archived");
+      expect(first?.archive).not.toBeNull();
+      expect(seen.at(-1)).toContain(another);
     }),
   );
 

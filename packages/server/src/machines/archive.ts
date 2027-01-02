@@ -68,15 +68,18 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
     return (yield* sha256(bytes)) === expected ? bytes : yield* notBack("a part of it is another one");
   });
 
-  /** Removes all in a folder of a storage, but for what is in `kept`. */
-  const empty = Effect.fnUntraced(function* (storage: StorageId, folder: string, kept?: string) {
+  /** Removes all in a folder of a storage, but for what is in `kept`, if that may still be once it is known what it is. */
+  const empty = Effect.fnUntraced(function* (
+    storage: StorageId,
+    folder: string,
+    kept?: string,
+    mayStill: Effect.Effect<boolean> = Effect.succeed(true),
+  ) {
     const store = blobs.at(storage);
-    const names = yield* store.list(folder);
-    yield* Effect.forEach(
-      names.filter((name) => kept === undefined || !name.startsWith(kept)),
-      store.remove,
-      { concurrency: PARTS_AT_ONCE, discard: true },
-    );
+    const names = (yield* store.list(folder)).filter((name) => kept === undefined || !name.startsWith(kept));
+    if (names.length > 0 && (yield* mayStill)) {
+      yield* Effect.forEach(names, store.remove, { concurrency: PARTS_AT_ONCE, discard: true });
+    }
   });
 
   return {
@@ -173,8 +176,8 @@ export const makeArchives = Effect.fn("makeArchives")(function* () {
     }),
     /** Removes all that was ever stored of a machine there, but for `kept`. */
     clear: Effect.fn("Archives.clear")(
-      (id: EnvironmentId, storage: StorageId, kept?: Pick<Archive, "id">) =>
-        empty(storage, folderOf(id), kept === undefined ? undefined : inFolder(id, kept)),
+      (id: EnvironmentId, storage: StorageId, kept?: Pick<Archive, "id">, mayStill?: Effect.Effect<boolean>) =>
+        empty(storage, folderOf(id), kept === undefined ? undefined : inFolder(id, kept), mayStill),
       Effect.catchTag(
         "BlobProblem",
         (cause) =>
