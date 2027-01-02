@@ -79,6 +79,15 @@ it("only names files that are folded, with their lines, until they are asked for
     "[Left out as seldom worth reading: yarn.lock (generated, +165 -4), lib/x.js (vendored). Ask for them in `files`]",
   );
   expect(diffOf([lock], { inScript: false, areAsked: true })).toContain("+++ yarn.lock");
+
+  const beside = diffOf([fileOf("large.ts", 65_000), lock], { inScript: false });
+  expect(beside).toContain("Ask for them in `files`: large.ts]");
+  expect(beside).toContain("yarn.lock (generated, +165 -4)");
+  const moved = { ...lock, path: "gen/a.ts", from: "src/a.ts", kind: "Renamed" } as const;
+  const gone = { ...lock, kind: "Deleted" } as const;
+  expect(diffOf([moved, gone], { inScript: false })).toContain(
+    "src/a.ts → gen/a.ts (generated, +165 -4), yarn.lock (generated, deleted, +165 -4).",
+  );
 });
 
 const logRead = (more: Partial<LogRead>): LogRead => ({

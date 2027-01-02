@@ -118,7 +118,7 @@ it("plays a sound, and has any other file be saved, with its size", async () => 
   expect(shown.place.querySelector("video")?.getAttribute("src")).toBe("/mp3");
   expect(shown.place.querySelector('[aria-label="Download before: bell.pdf"]')).not.toBeNull();
   expect(shown.place.querySelector("img, iframe, embed, object")).toBeNull();
-  expect(shown.captions()).toEqual(["Before2.0 KB", "After2.0 KB"]);
+  expect(shown.captions()).toEqual(["BeforePDF · 2.0 KB", "After2.0 KB"]);
 });
 
 it("doesn't take the pointer of Git LFS for the picture", async () => {
@@ -128,4 +128,13 @@ it("doesn't take the pointer of Git LFS for the picture", async () => {
   await until("the words", () => shown.place.querySelector("figure p") !== null);
   expect(shown.place.querySelector("figure p")?.textContent).toBe("Only its Git LFS pointer is there");
   expect(shown.captions()).toEqual(["After4.0 KB"]);
+});
+
+it("goes by the size that Git LFS tells where the host tells none", async () => {
+  const stored = { now: { oid: "1".repeat(64), size: 50 * 1024 * 1024 } };
+  const shown = drawn({ file: FILE, pictures: { now: "/map" }, stored }, () => new Response("x"));
+  shown.come();
+  await until("the words", () => shown.place.querySelector("figure p") !== null);
+  expect(shown.place.querySelector("figure p")?.textContent).toBe("It is too large to show here");
+  expect(shown.place.querySelector("img")).toBeNull();
 });

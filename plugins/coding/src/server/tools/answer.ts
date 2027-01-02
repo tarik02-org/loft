@@ -97,9 +97,11 @@ const fileDiff = (file: PullFile): string => {
 const WHY_LEFT_OUT = { generated: "generated", vendored: "vendored", noDiff: "diff turned off" } as const;
 
 const sayUnread = (all: ReadonlyArray<PullFile>): string => {
-  const named = all.flatMap(({ path, folds, added, removed }) => {
+  const named = all.flatMap(({ path, from, kind, folds, added, removed }) => {
+    const became = kind === "Added" || kind === "Deleted" ? [kind.toLowerCase()] : [];
     const lines = added === null || removed === null ? [] : [`+${added} -${removed}`];
-    return folds === undefined ? [] : [`${path} (${[WHY_LEFT_OUT[folds], ...lines].join(", ")})`];
+    const name = from === null ? path : `${from} → ${path}`;
+    return folds === undefined ? [] : [`${name} (${[WHY_LEFT_OUT[folds], ...became, ...lines].join(", ")})`];
   });
   return `[Left out as seldom worth reading: ${named.join(", ")}. Ask for them in \`files\`]`;
 };
@@ -119,7 +121,7 @@ export const diffOf = (
   let room = LONGEST_DIFF;
   for (const file of files) {
     const diff = fileDiff(file);
-    if (inScript || files.length === 1 || diff.length <= room) {
+    if (inScript || all.length === 1 || diff.length <= room) {
       shown.push(diff);
       room -= diff.length;
     } else {

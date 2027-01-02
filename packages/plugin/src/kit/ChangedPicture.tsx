@@ -17,6 +17,8 @@ import type { PictureBytes } from "./pictureBytes.ts";
 
 /** In bytes. A larger picture is not loaded only because somebody goes past it. */
 const LARGEST = 20 * 1024 * 1024;
+/** What a file that is not shown says of its type: `PDF`. */
+const ENDING = /[^.]\.([a-z0-9]{1,8})$/i;
 /** So far before it comes in sight it is loaded, in pixels. */
 const NEAR = "200px";
 
@@ -117,19 +119,22 @@ function Side({ url, path, label, stored }: SideProps) {
   const name = PosixPath.name(path);
   const as = shownAs(path);
   const bytes = read?._tag === "There" ? read.bytes : undefined;
+  const size = stored?.size ?? bytes;
   const problem =
     read?._tag === "Missing"
       ? read.why
       : stored !== undefined && bytes !== undefined && bytes !== stored.size
         ? "Only its Git LFS pointer is there"
-        : as === "picture" && bytes !== undefined && bytes > LARGEST
+        : as === "picture" && size !== undefined && size > LARGEST
           ? "It is too large to show here"
           : isBroken
             ? `It can't be ${as === "picture" ? "shown as a picture" : "played here"}`
             : undefined;
-  const size = stored?.size ?? bytes;
+  const type = as === undefined ? ENDING.exec(name)?.[1]?.toUpperCase() : undefined;
   const media = { id: url, url, name, says: `${label}: ${name}` };
-  const facts = [pixels, size === undefined ? undefined : FileSize.say(size)].filter((fact) => fact !== undefined);
+  const facts = [type, pixels, size === undefined ? undefined : FileSize.say(size)].filter(
+    (fact) => fact !== undefined,
+  );
 
   return (
     <figure className="grid min-w-0 gap-1.5">
