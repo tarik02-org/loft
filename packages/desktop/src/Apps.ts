@@ -2,6 +2,7 @@ import type { ShellGiven, ShellMessage, ShellTaken } from "@loft/domain/Shell";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
+import type * as Scope from "effect/Scope";
 
 import type { Server } from "./address.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
@@ -24,8 +25,6 @@ export class Apps extends Context.Service<
     readonly openLink: (link: Link) => Effect.Effect<void>;
     /** Shows what there is, or begins with the server that was open last. */
     readonly openLast: Effect.Effect<void>;
-    /** Opens the server picker, reusing the active window when one is open. */
-    readonly openOtherServer: (contents: number | undefined) => Effect.Effect<void>;
     /** Does what a server's page tells, if it is one. */
     readonly hear: (message: ShellMessage, sender: Sender) => Effect.Effect<void>;
     /** Hears whether a server's page wants to know of this computer. */
@@ -34,6 +33,10 @@ export class Apps extends Context.Service<
     readonly hearHeedingDesktop: (heeds: boolean, sender: Sender) => Effect.Effect<void>;
     /** Hears whether a server's page draws the menus of its fields. */
     readonly hearMenus: (hasMenus: boolean, sender: Sender) => Effect.Effect<void>;
+    /** Hears whether a server's page has the menu of the app. */
+    readonly hearAppMenu: (hasMenu: boolean, sender: Sender) => Effect.Effect<void>;
+    /** Has the system's menu go by the window in front, and do what is chosen there, until the scope closes. */
+    readonly serveMenu: Effect.Effect<void, never, Scope.Scope>;
     /** Tells of this computer those that want to know. */
     readonly tellComputer: Effect.Effect<void>;
     /** Tells of saved servers and local server status those that want to know. */

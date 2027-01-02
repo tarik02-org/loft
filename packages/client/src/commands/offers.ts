@@ -9,6 +9,7 @@ interface Offered {
   readonly offer: () => Offer | undefined;
 }
 const offered = new Set<Offered>();
+const heeding = new Set<() => void>();
 
 export const OFFERS: CommandOffers = {
   offer: (id, offer) => {
@@ -18,6 +19,19 @@ export const OFFERS: CommandOffers = {
       offered.delete(one);
     };
   },
+  changed: () => {
+    for (const heed of heeding) {
+      heed();
+    }
+  },
+};
+
+/** Hears each time that something else may be offered, until what it answers is called. */
+export const heedOffers = (heed: () => void) => {
+  heeding.add(heed);
+  return () => {
+    heeding.delete(heed);
+  };
 };
 
 /** What a command does now; nothing if nobody can do it. */

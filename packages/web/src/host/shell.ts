@@ -63,6 +63,15 @@ export const makeShell = (bridge: ShellBridge): Host => ({
       bridge.tell({ _tag: "Chosen", chosen });
     },
   },
+  appMenu: bridge.heedAppMenu && {
+    tell: (menu) => {
+      bridge.tell({ _tag: "AppMenu", menu });
+    },
+    heed: bridge.heedAppMenu,
+    does: (doing) => {
+      bridge.tell({ _tag: "Do", doing });
+    },
+  },
   showUnread: (count) => {
     browser.showUnread(count);
     bridge.tell({ _tag: "Unread", count });
