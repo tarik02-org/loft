@@ -20,7 +20,7 @@ import { Connections } from "../src/credentials/Connections.ts";
 import { generateKey } from "../src/credentials/sshKeys.ts";
 import { makeOffered, meantBy } from "../src/credentials/offered.ts";
 import { makeKeychainHere } from "./support/kits/keychainHere.ts";
-import { FREE_CREDENTIALS, ofCredential } from "./support/policies.ts";
+import { FREE_CREDENTIALS, ofCredential, ofOwn } from "./support/policies.ts";
 
 const TOKEN = "garage-token-of-the-tide";
 const OLD = "old-lantern";
@@ -372,9 +372,11 @@ it.effect("writes nothing once the vault is open if that shows something else th
       return yield* Fiber.join(waiting);
     });
 
-    const denied = yield* unlocking(here.say({ _tag: "Everywhere" }, ofCredential("loft/garage", "never")));
-    expect(denied).toMatchObject({ isError: true });
-    yield* here.say({ _tag: "Everywhere" });
+    for (const line of [ofCredential("loft/garage", "never"), ofOwn("credentials.use", "never")]) {
+      const denied = yield* unlocking(here.say({ _tag: "Everywhere" }, line));
+      expect(denied).toMatchObject({ isError: true });
+      yield* here.say({ _tag: "Everywhere" });
+    }
     const moved = yield* unlocking(
       Effect.sync(() => {
         const [shop] = here.kept;
@@ -404,6 +406,25 @@ it.effect("keeps a secret that the agent has for this conversation if the vault 
     });
 
     here.now.mayWrite = true;
+    const callId = yield* here.call;
+    const cut = yield* here.start({ ...input, name: "late" }, callId);
+    yield* here.asked(here.threadId);
+    yield* Fiber.interrupt(cut);
+    here.now.mayWrite = false;
+    const late = yield* Effect.flatMap(here.start({ ...input, name: "late", secret: "***" }, callId), Fiber.join);
+    expect(late.output.text).toContain("`loft/late`");
+    expect(yield* here.ownRefs).toContain("loft/late");
+
+    here.now.mayWrite = true;
+    yield* here.requests
+      .ofThread(here.threadId)
+      .pipe(
+        Effect.flatMap(
+          Effect.forEach((request) =>
+            request.answer === null ? here.answer(request, { _tag: "Declined" }) : Effect.void,
+          ),
+        ),
+      );
     expect(yield* here.asking({ from: "loft/hook", kept_in: "vault" })).toMatchObject({ isError: false });
     expect(here.kept.slice(2)).toMatchObject([{ ref: "vault/hook", value: Redacted.make("shown-only-once") }]);
   }),
@@ -427,5 +448,12 @@ it.effect("says on the card whose login it was and for which sites, where that i
       expect.arrayContaining(["User name: mira", "Sites: all below example.com", ...other]),
     );
     expect((yield* here.asking({ from, kept_in: "vault" }, no)).action?.detail).not.toContain("of loft/pier");
+
+    const [shop] = here.kept;
+    if (shop?.kind === "login") {
+      here.kept[0] = { ...shop, username: "" };
+    }
+    const unnamed = yield* here.asking({ from: SHOP, replaces: from }, no);
+    expect(unnamed.action?.detail).toContain("User name of vault/shop: None");
   }),
 );

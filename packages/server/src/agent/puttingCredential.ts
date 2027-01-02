@@ -100,16 +100,8 @@ export const makePutting = Effect.fnUntraced(function* (
     return value._tag === "Login" ? value.username : undefined;
   });
 
-  const checkAllowed = Effect.fnUntraced(function* (ref: CredentialRef, callId: Tool.ToolCall["callId"]) {
-    const { refusal } = yield* access.evaluate({ threadId: thread.id, callId }, { _tag: "KeyPolicy", ref });
-    if (refusal !== undefined) {
-      return yield* Tool.refused(refusal);
-    }
-  });
-
-  const sourceOf = Effect.fnUntraced(function* (name: string, callId: Tool.ToolCall["callId"]) {
+  const sourceOf = Effect.fnUntraced(function* (name: string) {
     const source = yield* find(name);
-    yield* checkAllowed(source.ref, callId);
     if (isKey(source.kind)) {
       return yield* Tool.failed(`${source.ref} is a key. Those stay where they are.`);
     }
@@ -135,7 +127,7 @@ export const makePutting = Effect.fnUntraced(function* (
     const before = yield* sitesShown(copied.source.sites);
     return {
       ...facts,
-      [`User name of ${from}`]: copied.username === username ? null : (copied.username ?? null),
+      [`User name of ${from}`]: copied.username === username ? null : copied.username || "None",
       [`Sites of ${from}`]: before === sites ? null : before || "None",
     };
   });
@@ -201,7 +193,10 @@ export const makePutting = Effect.fnUntraced(function* (
         `${ref} is no login, and nobody would keep what it has now. Keep the other one under a name of its own.`,
       );
     }
-    yield* checkAllowed(ref, callId);
+    const { refusal } = yield* access.evaluate({ threadId: thread.id, callId }, { _tag: "KeyPolicy", ref });
+    if (refusal !== undefined) {
+      return yield* Tool.refused(refusal);
+    }
     const title = titleOf(ref);
     const isOwn = storeOf(ref) === OWN_STORE;
     if (!isOwn && !(yield* places.writable()).some(({ name }) => name === storeOf(ref))) {
@@ -228,7 +223,7 @@ export const makePutting = Effect.fnUntraced(function* (
 
   /** All that the person is asked about, as it is now. */
   const planOf = Effect.fnUntraced(function* (given: Putting, callId: Tool.ToolCall["callId"]) {
-    const copied = given.from === undefined ? undefined : yield* sourceOf(given.from, callId);
+    const copied = given.from === undefined ? undefined : yield* sourceOf(given.from);
     const source = copied?.source;
     const { replaces } = given;
     const goal = yield* replaces === undefined
@@ -284,23 +279,53 @@ export const makePutting = Effect.fnUntraced(function* (
 
     const isCut = (exit: Exit.Exit<unknown, unknown>) => Exit.hasInterrupts(exit) && resumes();
 
-    const { planned, held } = yield* Effect.gen(function* () {
-      const plan = yield* planOf(given, callId);
-      const ref = given.from === undefined ? (before ?? (yield* hold(plan.goal.ref))) : undefined;
-      yield* access.checkAll(call, plan.actions);
-      return { planned: plan, held: ref };
+    /** The person may have said yes already, before a restart. */
+    const keepHeld = <A>(effect: Effect.Effect<A, Tool.ToolFailure>) =>
+      effect.pipe(
+        Effect.onExit((exit) =>
+          Exit.isSuccess(exit) || isCut(exit)
+            ? Effect.void
+            : Effect.flatMap(credentials.madeAs(newId), (held) =>
+                held === undefined
+                  ? Effect.void
+                  : Effect.flatMap(conversation, (threadId) => credentials.keepFor(held, { threadId })),
+              ),
+        ),
+        Effect.catchTag("ToolFailure", (failure) =>
+          Effect.flatMap(credentials.madeAs(newId), (held) =>
+            held === undefined
+              ? Effect.fail(failure)
+              : Tool.failed(
+                  `${failure.message}\n\nThe secret is not lost: it is kept as \`${held}\`, for this conversation alone. To try again, name that as \`from\`, in place of \`secret\`.`,
+                ),
+          ),
+        ),
+      );
+
+    const planned = yield* keepHeld(planOf(given, callId));
+    const { source, goal, actions } = planned;
+    const held = yield* Effect.gen(function* () {
+      const ref = given.from === undefined ? (before ?? (yield* hold(goal.ref))) : undefined;
+      yield* access.checkAll(call, actions);
+      return ref;
     }).pipe(Effect.onExit((exit) => (Exit.isSuccess(exit) || isCut(exit) ? Effect.void : letGo)));
 
-    const { source, goal } = planned;
-    const stillMay = askedAnew(planOf(given, callId)).pipe(
-      Effect.catchTag("ToolFailure", ({ message }) => Effect.fail(new PlaceClosed({ detail: message }))),
-      Effect.filterOrFail(
-        ({ shown }) => shown === planned.shown,
-        () => new PlaceClosed({ detail: "Something of it was changed while the person was asked. Call this again." }),
-      ),
-      Effect.asVoid,
-    );
+    const stillMay = askedAnew(
+      Effect.gen(function* () {
+        const { shown } = yield* planOf(given, callId);
+        const said = yield* Effect.forEach(actions, (action) => access.evaluate(call, { _tag: "Action", action }));
+        const refusal = said.find((one) => one.refusal !== undefined)?.refusal;
+        if (refusal !== undefined || shown !== planned.shown) {
+          return yield* new PlaceClosed({
+            detail: refusal ?? "Something of it was changed while the person was asked. Call this again.",
+          });
+        }
+      }),
+    ).pipe(Effect.catchTag("ToolFailure", ({ message }) => Effect.fail(new PlaceClosed({ detail: message }))));
     const delivering = Effect.gen(function* () {
+      if (held !== undefined && (yield* credentials.madeAs(newId)) !== held) {
+        return yield* Tool.failed("The person has removed it meanwhile.");
+      }
       const ref = held ?? source?.ref ?? goal.ref;
       const value = yield* whenOpen(call, ref, places.current(ref));
       const secret = secretIn(value);
@@ -313,22 +338,6 @@ export const makePutting = Effect.fnUntraced(function* (
       }
       return said;
     });
-    if (held === undefined) {
-      return yield* delivering;
-    }
-    return yield* delivering.pipe(
-      Effect.catchTag("ToolFailure", ({ message }) =>
-        Tool.failed(
-          `${message}\n\nThe secret is not lost: it is kept as \`${held}\`, for this conversation alone. To try again, name that as \`from\`, in place of \`secret\`.`,
-        ),
-      ),
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit)
-          ? letGo
-          : isCut(exit)
-            ? Effect.void
-            : Effect.flatMap(conversation, (threadId) => credentials.keepFor(held, { threadId })),
-      ),
-    );
+    return yield* held === undefined ? delivering : Effect.tap(keepHeld(delivering), () => letGo);
   });
 });
