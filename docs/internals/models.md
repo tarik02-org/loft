@@ -132,7 +132,7 @@ How a model is asked is its protocol, and a plugin that adds to `Generators` kno
 
 **Loft pays once.** The request goes on when its connection breaks, and whoever asks with the same `newId` within ten minutes gets the same answer. After a failure only the person asks again. What it took is counted for the thread, by the price of the model's tokens. That is right for GPT-6.3 Astra, where audio costs as much as text, and a little low where a provider takes more for audio.
 
-`plugins/speech` sends the recording as the browser made it, which needs no `ffmpeg`. WebM, Ogg, MP4, MP3 and WAV all worked through `/audio/transcriptions` and `/responses`. In `/chat/completions`, OpenAI's own documentation only knows WAV and MP3, and Google's own protocol is left out because it takes no WebM. Of OpenAI's services, only `gpt-transcribe` stays after 2027-02-26, and takes names as `keywords`. `gpt-live-transcribe` takes no files, so it isn't offered.
+`plugins/speech` sends the recording as the browser made it, which needs no `ffmpeg`. WebM, Ogg, MP4, MP3 and WAV all worked through `/audio/transcriptions` and `/responses`. In `/chat/completions`, OpenAI's own documentation only knows WAV and MP3, and Google's own protocol is left out because it takes no WebM. Of OpenAI's services, only `gpt-transcribe` stays after 2027-02-26, and takes names as `keywords`. The others are only used where somebody chooses them. `gpt-live-transcribe` takes no files, so it isn't offered.
 
 `effect/ai/TranscriptionModel` isn't used: it has no place for names. For text that comes while somebody speaks, its `transcribeLive` may fit.
 

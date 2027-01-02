@@ -94,7 +94,7 @@ function NewHome({ id, parentId, isNewProject, onStarted }: NewHomeProps) {
 
 interface BesideProps extends HomeProps {
   readonly project: Project.Project;
-  /** Called once there is something in the draft, and a row for it on every device. */
+  /** Called once there is something in the draft, and a row for it on every device, or somebody speaks into it. */
   readonly onBegun?: (() => void) | undefined;
 }
 
@@ -105,7 +105,7 @@ export const HomeBeside = (props: BesideProps) => (
   </InDraft>
 );
 
-function NewBeside({ id, project, onStarted }: BesideProps) {
+function NewBeside({ id, project, onBegun, onStarted }: BesideProps) {
   const { equip, say, isBusy } = useProjectEquipping(project);
   const folders = useMainFolders(project);
   const isPhone = useIsPhone();
@@ -121,6 +121,7 @@ function NewBeside({ id, project, onStarted }: BesideProps) {
       onEquip={equip}
       folders={folders}
       onSay={say}
+      onSpeak={onBegun}
       onStarted={(thread) => {
         // With a second thread it comes to be a project, which has the name of the first one so far.
         if (!isPhone && isSecond) {
@@ -153,6 +154,8 @@ interface StartProps extends HomeProps {
   readonly folders: MainFolders;
   /** Brings something in, or sends it away. */
   readonly onSay: (instance: Instance, isHere: boolean) => void;
+  /** Called as somebody begins to speak into it. */
+  readonly onSpeak?: (() => void) | undefined;
 }
 
 const Start = (props: StartProps) => (
@@ -175,6 +178,7 @@ function StartPage({
   onEquip,
   folders,
   onSay,
+  onSpeak,
   onStarted,
 }: StartProps) {
   const { zoneId } = at;
@@ -227,7 +231,7 @@ function StartPage({
           projectId={project?.id}
           zoneId={zoneId}
           writtenIn={thread.writtenIn}
-          speaksTo={{ key: id, at: speechAt, settings, uses: modelIn(offered, choice?.model) }}
+          speaksTo={{ key: id, at: speechAt, settings, uses: modelIn(offered, choice?.model), onBegin: onSpeak }}
           placeholder="Ask, or describe a task"
           disabled={choice === undefined || isStarting || isCreating}
           model={<ModelPicker isOfMessage {...offered} value={choice} level={thread.levels} onChange={thread.choose} />}

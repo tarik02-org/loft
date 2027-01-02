@@ -25,6 +25,7 @@ import type { ReactNode, RefObject } from "react";
 import { calledIn } from "@loft/client/models/choicesOfOne";
 import type { EditorHandle } from "#/components/editor/Editor.tsx";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { useConversation, useInFront } from "#/dock/panel.ts";
 import { TOASTS } from "#/message/telling.ts";
 
@@ -38,6 +39,8 @@ export interface SpeaksTo {
   readonly settings: Settings.Resolved;
   /** The model that the thread uses, or is to use. */
   readonly uses: ModelId | undefined;
+  /** Called as somebody begins to speak, before there is a word in the draft. */
+  readonly onBegin?: (() => void) | undefined;
 }
 
 interface DictatingOptions extends SpeaksTo {
@@ -68,12 +71,14 @@ export function useDictating({
   at,
   settings,
   uses,
+  onBegin,
   isDisabled,
   editor,
   around,
 }: DictatingOptions): Dictating {
   const models = useSpeechModels();
   const openSettings = useOpenSettings();
+  const openSource = useOpenSource();
   const { labelOf } = useShortcuts();
   const { isInSight } = useConversation();
   const isShown = useInFront();
@@ -101,8 +106,14 @@ export function useDictating({
     if (current !== undefined) {
       end();
     } else if (speechModelIn(settings, models, uses) === undefined) {
-      openSettings("general", partId("speechModel"));
+      const row = partId("speechModel");
+      if (settings.speechModel === undefined) {
+        openSettings("general", row);
+      } else {
+        openSource(settings.speechModel.source, row);
+      }
     } else {
+      onBegin?.();
       begin();
     }
   };

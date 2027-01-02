@@ -21,7 +21,7 @@ const wordsIn = (text: string): Words =>
     .slice(0, MOST_WORDS);
 
 /** Names to be spelled so in what somebody dictates. */
-export function SpeechWordsRow({ part, said = [], above, onSay }: SpeechWordsRowProps) {
+export function SpeechWordsRow({ part, said, above, onSay }: SpeechWordsRowProps) {
   return (
     <SettingsRow
       {...part}
@@ -36,7 +36,7 @@ export function SpeechWordsRow({ part, said = [], above, onSay }: SpeechWordsRow
           aria-label={part.title}
           placeholder="Loft, kubectl, Grafana"
           className="w-72 max-w-full"
-          value={said.join(", ")}
+          value={said?.join(", ") ?? ""}
           isKept
           onTell={(text) => {
             const words = wordsIn(text);

@@ -43,6 +43,12 @@ it("takes one that hears before a service for transcripts, and of these one by t
   expect(taken("own/gpt-6-sol", at({}), all)).toBe("own/gpt-6.3-astra");
 });
 
+it("leaves it to the person to choose one that is about to be switched off", () => {
+  const old = [model("lb/gpt-4o-transcribe", false), model("lb/whisper-1", false)];
+  expect(taken("lb/gpt-6-sol", at({}), old)).toBeUndefined();
+  expect(taken("lb/gpt-6-sol", at({ speechModel: ModelId.make("lb/whisper-1") }), old)).toBe("lb/whisper-1");
+});
+
 it("does as the nearest place says, and has no other in the place of what was chosen", () => {
   const chosen = { speechModel: ModelId.make("lb/whisper-large-v3-turbo") };
   expect(taken("cpa/gpt-6-sol", at({ speechModel: NOTHING }, chosen))).toBe("lb/whisper-large-v3-turbo");

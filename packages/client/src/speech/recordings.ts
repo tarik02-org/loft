@@ -41,6 +41,8 @@ export const Recording = Schema.Struct({
   mimeType: Schema.String,
   /** Once somebody has ended it, and waits for its text. */
   spoken: Schema.NullOr(Spoken),
+  /** Chosen for this try alone. */
+  model: Schema.optionalKey(ModelId),
   /** Of the try that goes on: asked for by the same one, nobody pays twice. */
   newId: NewId,
   /** By what the server has it, once it does. */

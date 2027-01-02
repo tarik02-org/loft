@@ -1,4 +1,5 @@
 import { allHere, oneHere, openApp } from "./app.ts";
+import { editableZones } from "./settingsServer.ts";
 
 import { NoMicrophone } from "@loft/client/connection/place";
 import type { Place, Voice } from "@loft/client/connection/place";
@@ -59,9 +60,11 @@ let hearing: ReadonlyArray<SpeechModel> = [
   { id: ASTRA, name: "GPT-6.3 Astra", vendor: "GPT", provider: "cpa", hears: true, price: null },
   { id: ModelId.make("lb/other"), name: "Other", vendor: "GPT", provider: "lb", hears: false, price: null },
 ];
+const zones = editableZones();
 const app = await openApp(
   ["Tides", "Beside", "Chosen", "Pressed", "Secret", "Older", "Dropped", "Failing", "Unchosen", "Refused", "Off"],
   (server) => {
+    zones.answer(server);
     server.answer("settings.get", () => settings);
     server.answer("speech.models", () => hearing);
     server.answer("speech.write", () => ({ text: "rebase the branch.", model: ASTRA }));
@@ -79,6 +82,7 @@ beforeEach(() => {
   heard.refusal = undefined;
 });
 
+const asked = () => new URLSearchParams(window.location.search);
 const begin = async (name: string) => {
   await app.open(name);
   await app.press("Dictate");
@@ -226,6 +230,17 @@ it("goes to the new thread that it was said for, by what the project says that t
   expect(app.written()).toBe("");
 });
 
+it("keeps to the draft of a tab from the first moment, so that a reload finds the recording", async () => {
+  window.history.pushState(null, "", UrlPath.make`/projects/${"project of Tides"}?draft=true`);
+  await app.until("the new thread", () => app.tabs().includes("New thread") && isThere("Dictate"));
+  const isNamed = () => !["true", null].includes(asked().get("draft"));
+  expect(isNamed()).toBe(false);
+  await app.press("Dictate");
+  await app.until("the microphone", () => heard.isOn);
+  await app.until("the draft in the address", isNamed);
+  await app.press("Delete the recording");
+});
+
 it("keeps what a service could not write down, for another try with another model", async () => {
   app.server.answer("speech.write", ({ model }) => ({ text: "at last", model: model ?? ASTRA }));
   const detail = "cpa refused it with status 500";
@@ -240,8 +255,6 @@ it("keeps what a service could not write down, for another try with another mode
   expect(app.server.asked("speech.write").map(({ model }) => model)).toContain("lb/other");
 });
 
-const asked = () => new URLSearchParams(window.location.search);
-
 it("leads to the choice where no model is chosen", async () => {
   await say({});
   await app.open("Unchosen");
@@ -250,6 +263,20 @@ it("leads to the choice where no model is chosen", async () => {
   expect(heard.isOn).toBe(false);
   window.history.back();
   await app.until("the thread", () => !asked().has("settings"));
+});
+
+it("leads to the zone where that has chosen a model which is not there any more", async () => {
+  zones.replace({ ...zones.get("personal"), settings: { speechModel: ModelId.make("gone/model") } });
+  app.server.tell("changes.watch", [["zones"]]);
+  await app.open("Unchosen");
+  await app.until("its choice in the address", () => {
+    oneHere("[aria-label=Dictate]")?.click();
+    return asked().get("place") === "personal";
+  });
+  expect(asked().get("row")).toBe(partId("speechModel"));
+  zones.replace({ ...zones.get("personal"), settings: {} });
+  app.server.tell("changes.watch", [["zones"]]);
+  window.history.back();
 });
 
 it("says why the microphone does not come on", async () => {

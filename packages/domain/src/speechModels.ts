@@ -32,6 +32,9 @@ type Rules = Parameters<typeof allowedIn>[0];
 export const speechModelsIn = (settings: Rules, models: ReadonlyArray<SpeechModel>): ReadonlyArray<SpeechModel> =>
   allowedIn(settings, models);
 
+/** OpenAI switches these off on 2027-02-26. */
+const LEAVING = /(^|\/)(whisper-1|gpt-4o(-mini)?-transcribe)/;
+
 /**
  * What writes down speech where nobody has chosen, of what may be used there: only a model of the provider that the
  * thread `uses`, as nobody else is meant to hear what is said. One that hears comes first, as it knows names from what
@@ -44,7 +47,8 @@ export const usualSpeechModel = (
   if (uses === undefined) {
     return undefined;
   }
-  const own = allowed.filter(({ provider }) => provider === partsOf(uses).provider);
+  const { provider: its } = partsOf(uses);
+  const own = allowed.filter(({ id, provider }) => provider === its && !LEAVING.test(partsOf(id).name));
   const hearing = own.filter(({ hears }) => hears);
   const newest = newestOfEach(hearing.length === 0 ? own : hearing);
   const vendor = vendorOf({ id: uses });

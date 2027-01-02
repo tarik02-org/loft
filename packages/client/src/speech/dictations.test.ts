@@ -246,6 +246,44 @@ it.live("asks by the same ID where nobody knows what became of it, so that nobod
   }),
 );
 
+it.live("asks another model anew where nobody knows what became of the one before, also after a reload", () =>
+  Effect.gen(function* () {
+    const browser = yield* makeBrowser;
+    const one = openPage(browser);
+    one.page.answer = () => new Unheard();
+    yield* speak(one, browser.device);
+    one.dictations.end(one.id());
+    yield* one.comesTo("Failed");
+    one.dictations.again(one.id(), SPOKEN, ModelId.make("lb/other"));
+    yield* Effect.sync(() => one.page.wishes.length).pipe(waitUntil("another try", (count) => count === 2));
+    const [first, second] = one.page.wishes;
+    expect(second?.newId).not.toBe(first?.newId);
+
+    browser.names.clear();
+    const next = openPage(browser);
+    yield* next.dictations.find(next);
+    yield* next.comesTo(undefined);
+    expect(next.page.wishes).toEqual([second]);
+  }),
+);
+
+it.live("asks nobody again by itself after a reload where the service has refused it", () =>
+  Effect.gen(function* () {
+    const browser = yield* makeBrowser;
+    const one = openPage(browser);
+    one.page.answer = () => new NotWritten({ reason: "Failed", detail: "It heard no words" });
+    yield* speak(one, browser.device);
+    one.dictations.end(one.id());
+    yield* one.comesTo("Failed");
+
+    browser.names.clear();
+    const next = openPage(browser);
+    yield* next.dictations.find(next);
+    expect(next.phase()).toBe("Left");
+    expect(next.page.wishes).toEqual([]);
+  }),
+);
+
 it.live("sends it anew once where the server has it no longer", () =>
   Effect.gen(function* () {
     const browser = yield* makeBrowser;

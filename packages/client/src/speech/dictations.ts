@@ -158,7 +158,9 @@ export function makeDictations({ voice, recordings, upload, write, newId }: Dict
   const writing = (one: Held, spoken: Spoken, model?: ModelId) =>
     Effect.gen(function* () {
       show(one.recording.id, { phase: { _tag: "Writing" } });
-      yield* change(one, { spoken });
+      // Another model is another try: by the same ID, the server would answer with the one before.
+      const isOther = model !== undefined && model !== one.recording.model;
+      yield* change(one, { spoken, ...(isOther ? { model, newId: newId() } : {}) });
       const { text } = yield* asked(one, spoken, model).pipe(
         // The server had it for a day, or was another one.
         Effect.catchTag("NotWritten", (error) => {
@@ -173,8 +175,12 @@ export function makeDictations({ voice, recordings, upload, write, newId }: Dict
       insert(one, text);
       yield* forget(one);
     }).pipe(
-      // Asked for by the same ID, it would only be told the same.
-      Effect.tapErrorTag("NotWritten", () => change(one, { newId: newId() })),
+      // Asked for by the same ID, it would only be told the same. Whether to pay for another try is for the person to say.
+      Effect.tapErrorTag("NotWritten", () => {
+        const { model: _refused, ...recording } = one.recording;
+        one.recording = recording;
+        return change(one, { newId: newId(), spoken: null });
+      }),
       Effect.catchTag(["NotWritten", "Unheard", "UploadFailed"], ({ message }) =>
         Effect.sync(() => show(one.recording.id, { phase: { _tag: "Failed", detail: message } })),
       ),
@@ -339,7 +345,7 @@ export function makeDictations({ voice, recordings, upload, write, newId }: Dict
     again: (id: string, spoken: Spoken, model?: ModelId) => {
       const one = held.get(id);
       if (one !== undefined) {
-        run(one, writing(one, one.recording.spoken ?? spoken, model));
+        run(one, writing(one, one.recording.spoken ?? spoken, model ?? one.recording.model));
       }
     },
     /** Finds what pages before this one have left for a draft. Whoever waited for a text goes on waiting for it. */
@@ -352,7 +358,7 @@ export function makeDictations({ voice, recordings, upload, write, newId }: Dict
               ? undefined
               : yield* hold(recording, place, { _tag: spoken === null ? "Left" : "Writing" });
           if (one !== undefined && spoken !== null) {
-            run(one, writing(one, spoken));
+            run(one, writing(one, spoken, recording.model));
           }
         }
       }),
