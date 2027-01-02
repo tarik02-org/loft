@@ -2,6 +2,7 @@ import type { Environment } from "@loft/domain/Environment";
 import { printedText } from "@loft/plugin/server/EnvironmentProvider";
 import type { ProgramStart } from "@loft/plugin/server/EnvironmentProvider";
 import { Caller } from "@loft/plugin/server/Caller";
+import { Checkouts } from "@loft/plugin/server/Checkouts";
 import { Environments } from "@loft/plugin/server/Environments";
 import { Keychain } from "@loft/plugin/server/Keychain";
 import { Threads } from "@loft/plugin/server/Threads";
@@ -63,6 +64,7 @@ const fromHome = (path: string) => path.replace(/^~\/+/, "").replace(/^~$/, ".")
 
 /** What brings commits between checkouts of a thread and their hosts, as an account that it has. */
 export const makeSyncing = Effect.fn("makeSyncing")(function* () {
+  const checkouts = yield* Checkouts;
   const environments = yield* Environments;
   const keychain = yield* Keychain;
   const repositories = yield* Repositories;
@@ -110,30 +112,62 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
     );
   });
 
+  /** It wakes nothing. Of one that nobody can ask about, it is not known. */
+  const isGone = Effect.fnUntraced(
+    function* (environment: Environment, path: string) {
+      const program = yield* environments.open(
+        environment,
+        { argv: ["test", "-d", path] },
+        { stdout: () => {}, stderr: () => {} },
+      );
+      return (yield* program.exited) === 1;
+    },
+    Effect.scoped,
+    Effect.catchTag("EnvironmentUnavailable", () => Effect.succeed(false)),
+  );
+
   /** The checkout that is meant without a path. */
   const onlyCheckout = Effect.fnUntraced(function* ({ at, repository }: Meant, among: ReadonlyArray<AccountHere>) {
     const { projectId, threadId } = yield* Caller;
-    const { all } = yield* environments.ofProject(projectId, threadId);
-    const fitting = (yield* threads.checkouts(projectId)).flatMap(({ environmentId, path, remote }) => {
+    const { main, all } = yield* environments.ofProject(projectId, threadId);
+    const known = (yield* threads.checkouts(projectId)).flatMap(({ environmentId, path, remote, branch }) => {
       const environment = all.find(({ id }) => id === environmentId);
       const names = among.flatMap(({ address }) => repositoryOn(address, remote ?? "") ?? []);
       return environment !== undefined &&
         (at === undefined || environment.name === at) &&
         names.some((name) => repository === undefined || isSameRepository(name, repository))
-        ? [{ environment, path }]
+        ? [{ environment, path, branch }]
         : [];
     });
+    // One that is on a branch is there.
+    const fitting = yield* Effect.filter(
+      known,
+      ({ environment, path, branch }) =>
+        branch === null ? Effect.map(isGone(environment, path), (gone) => !gone) : Effect.succeed(true),
+      { concurrency: 4 },
+    );
     const [found, ...others] = fitting;
     if (found === undefined) {
       return yield* refused(
         "No such repository is checked out here that Loft has an account for. Say in `path` where it is.",
       );
     }
-    if (others.length > 0) {
+    if (others.length === 0) {
+      return found;
+    }
+
+    const meantAt = at ?? main?.name;
+    const folders = (yield* checkouts.ofProject(projectId)).filter(({ isMain }) => isMain);
+    const own = fitting.find(
+      ({ environment, path }) =>
+        environment.name === meantAt &&
+        folders.some((folder) => folder.environmentId === environment.id && folder.path === path),
+    );
+    if (own === undefined) {
       const places = fitting.map(({ environment, path }) => `${path} at ${environment.name}`).join(", ");
       return yield* refused(`Several checkouts could be meant: ${places}. Say one in \`path\`, and \`at\`.`);
     }
-    return found;
+    return own;
   });
 
   /** Runs one of the programs that sign in. */

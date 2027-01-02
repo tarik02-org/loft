@@ -2,12 +2,15 @@ import { CredentialRef } from "@loft/domain/Credential";
 import { EnvironmentId } from "@loft/domain/Environment";
 import { PluginId } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
+import { FolderId } from "@loft/domain/ProjectFolder";
+import type { ProjectFolder } from "@loft/domain/ProjectFolder";
 import { ThreadId } from "@loft/domain/Thread";
 import type { Thread } from "@loft/domain/Thread";
 import { passing, waitUntil } from "@loft/domain/testing/waiting";
 import { Sources } from "@loft/plugin-automation/contract/Sources";
 import type { Source } from "@loft/plugin-automation/contract/Sources";
 import { makeAdded } from "@loft/plugin/Opening";
+import { Checkouts } from "@loft/plugin/server/Checkouts";
 import { Environments } from "@loft/plugin/server/Environments";
 import { Equipment } from "@loft/plugin/server/Equipment";
 import { Keychain } from "@loft/plugin/server/Keychain";
@@ -199,6 +202,8 @@ export const makeCoding = Effect.fnUntraced(function* (
   const sources = yield* makeAdded<Source>();
   /** The files of all projects, by their paths. Those in `/tmp` are in none of their folders. */
   const files = new Map<string, Uint8Array>();
+  /** The folders that commands begin in, of all projects. */
+  const mainFolders: Array<ProjectFolder> = [];
   /** What is spoken of in all threads. */
   const spoken: Array<Subject> = [];
   /** The thread of an agent that nobody else may read. */
@@ -225,6 +230,7 @@ export const makeCoding = Effect.fnUntraced(function* (
         RepositoriesHere,
         Layer.succeed(Sources, { add: sources.add, all: Effect.succeed([]) }),
         Layer.mock(CheckoutChanges, {}),
+        Layer.mock(Checkouts, { ofProject: () => Effect.sync(() => [...mainFolders]) }),
         Layer.mock(Mine, { note: () => Effect.void, changed: () => Effect.void }),
         Layer.mock(Projects, {}),
         ProjectFilesHere,
@@ -254,6 +260,12 @@ export const makeCoding = Effect.fnUntraced(function* (
     /** What projects have come to, as far as pull requests say it. */
     pulls: Effect.orDie(Context.get(context, LinkStore).pulls),
     files,
+    /** Has commands begin in this checkout. */
+    beginIn: (environmentId: EnvironmentId, path: string) =>
+      Effect.sync(() => {
+        const id = FolderId.make(crypto.randomUUID());
+        mainFolders.splice(0, 1, { id, environmentId, path, isRepository: true, remote: null, isMain: true });
+      }),
     /** What automations may look at. */
     sources: Effect.map(sources.all, (all) => all.map(({ thing }) => thing)),
     /** What it is about once that is so. Links are looked at every ten seconds, and for new ones two after an agent worked. */

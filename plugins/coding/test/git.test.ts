@@ -109,6 +109,26 @@ layer(NodeServices.layer, { excludeTestServices: true, timeout: "1 minute" })("c
     }),
   );
 
+  it.effect("takes the folder that commands begin in of several checkouts, and none that is gone", () =>
+    Effect.gen(function* () {
+      const here = yield* cloned;
+      yield* here.use("clone", { repository: "acme/app", path: "~/work/other" });
+      const [other, gone] = [`${here.folder}/other`, `${here.folder}/gone`];
+      yield* here.gitAt(other, "switch", "--quiet", "--create", "other");
+
+      yield* here.works(here.host.url, gone, here.checkout);
+      expect(yield* here.use("push")).toMatchObject({ branch: "main" });
+
+      yield* here.works(here.host.url, gone, here.checkout, other);
+      yield* here.beginsIn(gone);
+      const unsure = yield* here.use("push");
+      expect(unsure.error).toContain(`Several checkouts could be meant: ${here.checkout} at boat, ${other} at boat.`);
+
+      yield* here.beginsIn(other);
+      expect(yield* here.use("push")).toMatchObject({ branch: "other" });
+    }),
+  );
+
   it.effect("says of a repository that has nothing yet that it is the first push", () =>
     Effect.gen(function* () {
       const here = yield* makeGitHere;
