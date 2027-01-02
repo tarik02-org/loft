@@ -91,8 +91,12 @@ const usedAt = (ref: CredentialRef, days: number, threadId: ThreadId | null = nu
 /** Bytes in the database that are no secrets, or that a key of the project or the file and not the server's is for. */
 const NOT_SEALED = [
   "called_skill_files.content",
+  // Of the server and of Pi.
+  "contents.bytes",
   "contents.bytes",
   "contents.hash",
+  "contents.hash",
+  "entry_parts.hash",
   "found_plugins.file",
   "icons.bytes",
   "item_parts.hash",

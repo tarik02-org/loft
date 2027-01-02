@@ -6,9 +6,11 @@ import { commitWrites } from "@earendil-works/pi-durable/testing";
 import { rows } from "@loft/database/Store";
 import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { forFile } from "@loft/domain/testing/forFile";
+import { waitUntil } from "@loft/domain/testing/waiting";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -42,6 +44,7 @@ const picture = () => ({
 const answered = (id: number, ...content: ReadonlyArray<object>) =>
   entry(id, "pi.tool-result", { role: "toolResult", toolCallId: "🖼", toolName: "look", content, isError: false });
 
+const asHashes = rows(Schema.Struct({ hash: Schema.String, data: Schema.String }));
 const asSizes = rows(Schema.Struct({ size: Schema.Int }));
 const sizes = (session: string) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
@@ -93,6 +96,43 @@ it.live("keeps a picture once, whoever has it, and gives each entry back as Pi w
     expect(yield* contents).toBe(1);
     expect(yield* second.texts).toEqual([JSON.stringify(answered(2, one))]);
     yield* storages.remove("second");
+    expect(yield* contents).toBe(0);
+  }).pipe(Effect.provideContext(runtime)),
+);
+
+it.live("stores batches beside another session that takes up the same pictures in another order", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const storages = yield* Storages;
+    const pictures = [picture(), picture()];
+    yield* opened("has both", answered(2, ...pictures));
+    const inOrder = asHashes(
+      sql`SELECT encode(hash, 'hex') AS hash, encode(bytes, 'base64') AS data FROM plugin_pi.contents ORDER BY hash`,
+    );
+    const [low, high] = yield* inOrder;
+    const of = (one: typeof low) => pictures.filter(({ data }) => data === one?.data.replaceAll("\n", ""));
+    const { storage } = yield* opened("second");
+    const holding = (one: typeof low) =>
+      sql`SELECT 1 FROM plugin_pi.contents WHERE hash = decode(${one?.hash ?? ""}, 'hex') FOR UPDATE`;
+    const batches = [answered(2, ...of(high)), answered(3, ...of(low))].map((value): ReadonlyArray<StorageWrite> => [
+      { type: "entry", value },
+    ]);
+
+    const committing = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        yield* holding(low);
+        const commit = yield* Effect.forkDetach(
+          Effect.promise(() => storage.commit(batches, () => {}, BACKGROUND_CONTEXT)),
+        );
+        yield* sql`
+          SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+        `.pipe(waitUntil("it waits for the first", (waiting) => waiting.length > 0));
+        yield* holding(high);
+        return commit;
+      }),
+    );
+    expect(yield* Fiber.join(committing)).toEqual({ kind: "stored", stored: 2 });
+    yield* Effect.forEach(["has both", "second"], storages.remove);
     expect(yield* contents).toBe(0);
   }).pipe(Effect.provideContext(runtime)),
 );

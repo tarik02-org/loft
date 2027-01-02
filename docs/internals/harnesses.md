@@ -99,7 +99,7 @@ A person can also run it as a Claude Code they've signed in to, on a server of t
 Pi and the Claude Agent SDK write pictures as base64 into their records, and the SDK writes each twice. A fork copies them all. So `entryParts.ts` in `packages/database` keeps long base64 apart from the lines, for both:
 
 - `contents` has the bytes of each picture once, and `entry_parts` says where in a line it belongs. Reading puts it back.
-- Both are written in the statement that writes the line. So no picture is ever missing.
+- Both are written in the transaction that writes the line. So no picture is ever missing.
 - Whoever forgets a session goes through `forget`, which also deletes the bytes that no other session has.
 
 ## OpenCode and Antigravity
