@@ -42,7 +42,9 @@ export const context = Told.addMade(
       const all = yield* memories.find("", where);
       const { threadId } = yield* Caller;
       // The first message alone, which stays: by the last one it would be another list each time.
-      const said = isChosen(all) ? yield* Effect.orElseSucceed(threads.said(threadId, 0), () => undefined) : undefined;
+      const said = isChosen(all, where)
+        ? yield* Effect.orElseSucceed(threads.said(threadId, 0), () => undefined)
+        : undefined;
 
       return {
         text: memoryPrompt(all, where, said?.first),

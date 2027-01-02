@@ -26,6 +26,7 @@ it.effect("keeps what an agent saves for the repository, for all projects of the
     const read = yield* textOf(second, "get", { names: ["test-database"] });
     expect(saved).toContain(`[repository ${APP}] test-database`);
     expect(found).toContain(`[repository ${APP}] test-database: About test-database`);
+    expect(found).not.toContain("None has");
     for (const part of ["All of test-database.", "version: 1", "User: “use the second one”"]) {
       expect(read).toContain(part);
     }
@@ -387,6 +388,7 @@ it.effect("tells a program outside of no memory that it does not reach, whicheve
     const there = yield* ask("save", { id, version, body: "Other" });
     const never = yield* ask("save", { id: "ID", version, body: "Other" });
     const read = yield* ask("get", { names: ["taste", id] });
+    const alike = yield* ask("search", { query: "taste missing" });
     const { text, about } = yield* listOf(at);
     expect(taken).toMatchObject({ isError: true, text: expect.stringContaining("does not reach") });
     expect(taken.text).not.toContain("ID");
@@ -395,6 +397,7 @@ it.effect("tells a program outside of no memory that it does not reach, whicheve
     expect([stale, there]).toEqual([never, never]);
     expect(yield* asksAbout(at, "save", { id, version, body: "Other" })).not.toEqual(["change global/taste"]);
     expect(read.isError).toBe(true);
+    expect(alike.text).toBe("No memory.");
     expect(listed(text)).toEqual([]);
     expect(text).toContain("Which there are is not listed");
     expect(about).toEqual([]);
@@ -502,12 +505,37 @@ it.effect("finds the nearest where none has all the words, and nothing where non
     const search = (query: string, more: object = {}) => textOf(at, "search", { query, ...more });
     const near = yield* search("webhook of partner Nordsee, resend, delivery log");
     expect(listed(near)[0]).toBe("webhook-signatures");
-    expect(listed(near).length).toBeLessThanOrEqual(6);
+    expect(listed(yield* search(NOTES.map(([name]) => name).join(" ")))).toHaveLength(6);
     expect(near).toContain("None has all of these words");
     expect(yield* search("webhook of partner Nordsee", { type: "feedback" })).toBe("No memory.");
     expect(yield* search("zzz qqq")).toBe("No memory.");
     expect(yield* search("webhook signatures")).not.toContain("None has");
   }),
+);
+
+it.effect(
+  "leaves out the rules that are furthest from the first message where they are too many, also without notes",
+  () =>
+    Effect.gen(function* () {
+      const { zone, threadIn, begin, apply, listOf } = yield* makeMemoryHost();
+      const at = yield* threadIn(yield* zone);
+      yield* apply(
+        "Old",
+        created("tide-tables", GLOBAL, {
+          type: "feedback",
+          description: "Tide tables are checked against the almanac",
+        }),
+      );
+      yield* TestClock.adjust("1 minute");
+      yield* apply(
+        "New",
+        ...Array.from({ length: 60 }, (_, index) =>
+          created(`rule-${index}`, GLOBAL, { type: "feedback", description: "d".repeat(150) }),
+        ),
+      );
+      yield* begin(at, "The tide tables are wrong");
+      expect(listed((yield* listOf(at)).text)).toContain("tide-tables");
+    }),
 );
 
 it.effect("has a limit for what the person wants, and room for the nearest beside it", () =>

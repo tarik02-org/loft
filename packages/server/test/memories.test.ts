@@ -80,6 +80,7 @@ layer(LoftThatStops({ plugins: WITH_MEMORY }), { excludeTestServices: true, time
         const { saved, found, read, memory, other } = outcome;
         expect(saved).toContain("[repository github.com/acme/app] test-database");
         expect(found).toContain("[repository github.com/acme/app] test-database: About test-database");
+        expect(found).not.toContain("None has");
         expect(read).toContain("All of test-database.");
         expect(read).toContain("version: 1");
         expect(read).toContain("User: “use the second one”");

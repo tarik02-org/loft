@@ -33,9 +33,17 @@ export const lineOf = (memory: MemoryLine, reach: Reach): string =>
 
 /** Those that are listed whatever the work is. */
 const isForAll = ({ type, isPinned }: MemoryLine): boolean => isPinned || type === "feedback" || type === "user";
-/** Whether some of the others are left out, and it matters what the thread is about. */
-export const isChosen = (memories: ReadonlyArray<MemoryLine>): boolean =>
-  memories.filter((one) => !isForAll(one)).length > MOST_NEAR;
+const lengthOf = (memory: MemoryLine, reach: Reach): number => lineOf(memory, reach).length + 3;
+
+/** Whether some are left out, and it matters what the thread is about. */
+export const isChosen = (memories: ReadonlyArray<MemoryLine>, reach: Reach): boolean => {
+  const always = memories.filter(isForAll);
+
+  return (
+    memories.length - always.length > MOST_NEAR ||
+    always.reduce((length, memory) => length + lengthOf(memory, reach), 0) > ROOM
+  );
+};
 
 /**
  * What an agent is told of memory: how to use it, what the person wants whatever the work is, and of the rest what is
@@ -49,7 +57,7 @@ export function memoryPrompt(memories: ReadonlyArray<MemoryLine> | null, reach: 
   for (const memory of nearest
     .filter(isForAll)
     .toSorted((one, other) => Number(other.isPinned) - Number(one.isPinned))) {
-    length += lineOf(memory, reach).length + 3;
+    length += lengthOf(memory, reach);
     if (length > ROOM) {
       break;
     }
