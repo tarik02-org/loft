@@ -513,6 +513,10 @@ layer(LoftTest({ plugins: [kettlePlugin, shelfPlugin, judge] }), { excludeTestSe
         const { position } = yield* Effect.fromNullishOr(quoted.find(({ content }) => content._tag === "User"));
         const message = `loft:message/${plans.id}/${position}`;
         const forward = [`loft:message/${id}`, message];
+        // By their words, the output is none of the person's where they quote it, and the comment is theirs.
+        const references = yield* References;
+        expect((yield* references.quotedIn(plans.id, output))?.reference.who).toBe("tool");
+        expect((yield* references.quotedIn(plans.id, comment))?.reference.who).toBe("person");
 
         yield* decides(Effect.succeed({ _tag: "Ask" }));
         const code = [

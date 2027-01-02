@@ -1,7 +1,7 @@
 import { targetInWords } from "@loft/domain/Access";
 import { linesLabel } from "@loft/domain/LineComment";
 import type { DiffLine, LineComment } from "@loft/domain/LineComment";
-import { citedBelow, isAttached, replaceMentions } from "@loft/domain/Mention";
+import { citedBelow, isAttached, mentionsIn, replaceMentions } from "@loft/domain/Mention";
 import type { Mention } from "@loft/domain/Mention";
 import { repliesIn } from "@loft/domain/replies";
 import type { Request } from "@loft/domain/Request";
@@ -50,7 +50,7 @@ const placeIn = (commented: LineComment): WrittenOn => {
   const { path } = commented;
   const of =
     commented.of._tag === "Mentioned"
-      ? replaceMentions(commented.of.mention, ({ label }) => label)
+      ? replaceMentions(commented.of.mention, ({ label, kind, id }) => `${label} (${kind} ${id})`)
       : commented.repository;
   const at = { path, ...(of === null ? {} : { of }) };
   if (commented._tag === "File") {
@@ -95,8 +95,15 @@ export function personsWords(
         ? { answering: words }
         : { quoting: { heard: words, by: who } };
   };
+  // Words above an output with none of its own beside it are about that, whatever had been asked before.
+  const isOnOutput = [...cited.filter(({ comment }) => own(comment) === ""), ...mentionsIn(body)].some(
+    ({ id }) => quoted(id).on !== undefined,
+  );
+
   return [
-    { text: own(body), ...(answering === undefined ? {} : { answering }) },
+    isOnOutput
+      ? { text: own(body), on: { _tag: "Output" as const } }
+      : { text: own(body), ...(answering === undefined ? {} : { answering }) },
     ...cited.map(({ id, comment }) => Object.assign({ text: own(comment) }, quoted(id))),
     ...lineComments.map((one) => ({ text: own(one.comment), on: placeIn(one) })),
   ].filter(({ text: said }) => said !== "");
