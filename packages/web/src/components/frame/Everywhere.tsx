@@ -7,6 +7,7 @@ import { holdKeys, letKeyboardGo } from "@loft/ui/standIn";
 import { useNow } from "@loft/ui/useNow";
 import { useEffect, useState } from "react";
 
+import { SystemMenu } from "#/components/menu/SystemMenu.tsx";
 import { ThreadCommands } from "#/components/commands/ThreadCommands.tsx";
 import { RowCommands } from "#/components/sidebar/RowCommands.tsx";
 import { ZoneCommands } from "#/components/zones/ZoneCommands.tsx";
@@ -45,6 +46,7 @@ export function Everywhere() {
       <ThreadCommands />
       <ZoneCommands />
       <RowCommands />
+      <SystemMenu />
       <DialogPresence>
         {opened === undefined ? undefined : (
           <SearchDialog

@@ -110,7 +110,7 @@ Agents can type into the terminals of their own commands, but not where a passwo
 
 Results contain all your words, in any order. The output of commands isn't searched by `Mod+K`, but `Mod+F` finds it.
 
-`Mod+/` lists all keys. Change them in **Settings → Shortcuts**.
+`Mod+/` lists all keys. Change them in **Settings → Shortcuts**. What you need most is also in the menu: under **Loft** at the top of the sidebar, which `F10` opens, or at the top of the screen in the desktop app on a Mac.
 
 ## Glance
 

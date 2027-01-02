@@ -6,7 +6,7 @@ import * as Scope from "effect/Scope";
 import { app, BaseWindow, dialog, nativeTheme, screen, systemPreferences, WebContentsView } from "electron";
 import type { BaseWindowConstructorOptions, WebPreferences } from "electron";
 
-import type { ShellChosen } from "@loft/domain/Shell";
+import type { ShellChosen, ShellDoing } from "@loft/domain/Shell";
 import { NO_SWIPE_ARGUMENT } from "../channels.ts";
 import { isCrash } from "../Crash.ts";
 import type { Question } from "../leaving.ts";
@@ -14,6 +14,7 @@ import { appCommandStep, swipeStep } from "../navigation.ts";
 import type { HistoryStep } from "../navigation.ts";
 import { ElectronWindow, WindowEvent } from "./ElectronWindow.ts";
 import type { OpenWindow, WindowOptions } from "./ElectronWindow.ts";
+import { act as actOn } from "./acting.ts";
 import { openMenuWithAlt, showContextMenus } from "./menu.ts";
 import { load, reload } from "./reload.ts";
 import { during, makeRunning } from "./running.ts";
@@ -93,6 +94,12 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
   const going = new WeakSet<BaseWindow>();
   /** Maps active WebContents IDs to their host BaseWindow so another view can reuse the same OS window. */
   const hosts = new Map<number, WindowHost>();
+  const fronts = new Set<(contents: number | undefined) => Effect.Effect<void>>();
+  const tellFront = (host: WindowHost | undefined) => {
+    for (const handle of fronts) {
+      run(handle(host?.active?.view.webContents.id));
+    }
+  };
   let isQuitting = false;
   let isAskingOnQuit = false;
   const onQuitting = () => {
@@ -133,9 +140,14 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
   });
 
   return ElectronWindow.of({
+    hearFront: (handle) =>
+      during(
+        () => fronts.add(handle),
+        () => fronts.delete(handle),
+      ),
     screens: Effect.sync(() => screen.getAllDisplays().map(({ workArea }) => workArea)),
     open: Effect.fnUntraced(function* (options) {
-      const { reuse, isFrameless, mayGo, beforeLeaving, isOnlyHidden, drawsMenus, hear } = options;
+      const { reuse, isFrameless, mayGo, beforeLeaving, isOnlyHidden, drawsMenus, drawsAppMenu, hear } = options;
       const existing = reuse === undefined ? undefined : hosts.get(reuse.contents);
       const reused =
         existing !== undefined && !existing.window.isDestroyed() && existing.isFrameless === isFrameless
@@ -151,12 +163,16 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         host = { window, isFrameless, own, active: undefined };
         window.contentView.on("bounds-changed", () => fit(host));
         window.on("resized", () => fit(host));
+        window.on("focus", () => tellFront(host));
         window.on("closed", () => {
           const last = host.active;
           host.active = undefined;
           if (last !== undefined) {
             last.detach();
             last.onClosed();
+          }
+          if (BaseWindow.getFocusedWindow() === null) {
+            tellFront(undefined);
           }
           run(Scope.close(host.own, Exit.void));
         });
@@ -172,6 +188,23 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       let isDetached = false;
       /** Set while `askLeave` waits for `beforeunload` to either destroy the contents or be cancelled by Stay. */
       let onStay: (() => void) | undefined;
+
+      /** Whether the person has pressed something since the page last pasted: it gets no copied files by itself. */
+      let hasPressed = false;
+      webContents.on("before-input-event", (_event, { type }) => {
+        hasPressed ||= type === "keyDown";
+      });
+      webContents.on("before-mouse-event", (_event, { type }) => {
+        hasPressed ||= type === "mouseDown";
+      });
+      const mayDo = (doing: ShellDoing): boolean => {
+        if (doing !== "paste" && doing !== "pastePlain") {
+          return true;
+        }
+        const may = hasPressed;
+        hasPressed = false;
+        return may;
+      };
 
       const whileActive = (act: () => void) =>
         Effect.sync(() => {
@@ -267,6 +300,10 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
           whileActive(() => {
             answerMenu(chosen);
           }),
+        act: (doing) =>
+          Effect.suspend(() =>
+            isDetached || window.isDestroyed() || !mayDo(doing) ? Effect.void : actOn(doing, window),
+          ),
         close: Effect.sync(() => {
           if (!isDetached && !window.isDestroyed()) {
             going.add(window);
@@ -401,7 +438,13 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
         }
       });
       if (isFrameless) {
-        openMenuWithAlt(window, webContents);
+        openMenuWithAlt(window, webContents, () => {
+          const isOwn = drawsAppMenu?.() === true;
+          if (isOwn) {
+            tell(WindowEvent.AppMenuWanted());
+          }
+          return isOwn;
+        });
       }
 
       // askLeave can already have destroyed the old renderer. Never replace the native root underneath it.
@@ -415,6 +458,9 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
       hosts.set(handle.contents, host);
       window.contentView.addChildView(view);
       fit(host);
+      if (window.isFocused()) {
+        tellFront(host);
+      }
       if (previous !== undefined && previous.preload !== options.preload) {
         resizeFor(window, options);
         fit(host);

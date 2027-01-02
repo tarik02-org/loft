@@ -50,6 +50,22 @@ Electron has no such menu, and only the shell knows which word is misspelled. So
 
 A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, before the page asks for menus, and within a craft, the shell shows the system's menu instead.
 
+## The menu of the app
+
+`appMenu.ts` in `client/src/commands` is its only description. It names commands, so their titles, keys and what they do stay in the catalog and where they are offered. Commands of plugins come along by their heading: **Tabs** in View, **This thread** and **Threads** in Thread, and any other in a submenu there. To add an entry, put its command into `STRUCTURE`. `standings` of `useCommands` says how it stands now, such as "Unpin" or a check.
+
+| Where                        | Who draws it                                                                                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS                        | the system, at the top of the screen                                                                                                               |
+| Windows, Linux and a browser | the page, in the Loft menu of the sidebar. Alt opens it in the desktop app, F10 anywhere. In a window as narrow as a phone, Alt shows the system's |
+| KDE with a global menu, X11  | the system too. Electron exports none for a window on Wayland                                                                                      |
+
+**The page tells how its menu is** (`AppMenu`), at most every 0.2 seconds and only if something has changed. `appMenus.ts` shows that of the window in front. The shell answers with the ID of what was chosen, and does by itself only what `SHELL_DOINGS` and `ShellOwn` name. It pastes for a page once for each time that the person has pressed something, so that a page gets no copied files by itself. Without a page that tells, as in the picker or with an older Loft, there are the entries that the shell does itself.
+
+**A key does its thing once.** The page hears each key first. On a Mac, one that the page leaves alone goes on to the menu, and comes back as chosen. The page passes over that if it has just had the key (`leftAlone.ts`). So a key that has no meaning in a terminal has none by the menu either. Where a craft has the focus, the page never heard of the key, and the menu does it. Elsewhere Electron registers no key of a command.
+
+On a Mac, what is enabled or checked changes in the items that are there, so a menu that is open stays open.
+
 ## Windows and saved servers
 
 **File → New window** always opens a new picker. A change of server replaces only the view that asked for it. Each picker keeps its own link, error and local setup attempt by the ID of its web contents. A link to a server not already open gets a new window.

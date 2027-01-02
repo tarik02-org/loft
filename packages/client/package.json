@@ -33,6 +33,7 @@
     "./choosing/picking": "./src/choosing/picking.ts",
     "./choosing/useModelChoice": "./src/choosing/useModelChoice.ts",
     "./choosing/useModelCommands": "./src/choosing/useModelCommands.ts",
+    "./commands/appMenu": "./src/commands/appMenu.ts",
     "./commands/catalog": "./src/commands/catalog.ts",
     "./commands/context": "./src/commands/context.ts",
     "./commands/groups": "./src/commands/groups.ts",

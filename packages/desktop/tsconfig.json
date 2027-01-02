@@ -9,6 +9,7 @@
   },
   "include": ["src", "pages", "test", "build", "vite.config.ts"],
   "references": [
+    { "path": "../client" },
     { "path": "../domain" },
     { "path": "../plugin" },
     { "path": "../plugin-build" },
