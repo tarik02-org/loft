@@ -1,8 +1,7 @@
-import { equipmentAt, LEVEL_HINTS, LEVELS, levelsOf } from "@loft/client/equipment/equipment";
+import { LEVELS } from "@loft/client/equipment/equipment";
 import { useSkills } from "@loft/client/queries/lists";
 import { useCheckSkill, useRemoveSkill } from "@loft/client/queries/skills";
 import { useEquipmentLists } from "@loft/client/queries/together";
-import { refOf, SKILL } from "@loft/domain/Equipment";
 import type { Level } from "@loft/domain/Equipment";
 import type { Skill, SkillName } from "@loft/domain/Skill";
 import { ALL_ZONES } from "@loft/domain/Zones";
@@ -23,7 +22,6 @@ import { FoldChevron } from "@loft/ui/FoldChevron";
 import { ListRow } from "@loft/ui/ListRow";
 import { Empty, Note, Problem } from "@loft/ui/notes";
 import { ShownThing } from "@loft/ui/ShownThing";
-import { Tip } from "@loft/ui/Tip";
 import { cn } from "@loft/ui/utils";
 import * as Plural from "@loft/utils/Plural";
 import * as SearchWords from "@loft/utils/SearchWords";
@@ -33,7 +31,6 @@ import {
   CopyIcon,
   EllipsisIcon,
   EyeIcon,
-  GaugeIcon,
   ListChecksIcon,
   MapPinIcon,
   RefreshCwIcon,
@@ -43,13 +40,16 @@ import {
 } from "lucide-react";
 import { useContext, useState } from "react";
 
-import { toSettings, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { levelEntry, LevelMenu, useLevelChoices } from "#/components/equipment/LevelMenu.tsx";
+import type { LevelChoices } from "#/components/equipment/LevelMenu.tsx";
+import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { useFoldedGroups } from "#/components/settings/foldedGroups.ts";
 import { AddSkillsDialog } from "#/components/skills/AddSkillsDialog.tsx";
 import { Availability } from "#/components/skills/Availability.tsx";
 import { removalWarning } from "#/components/skills/removal.ts";
 import { skillGroups } from "#/components/skills/skillGroups.ts";
 import type { SkillsTogether } from "#/components/skills/skillGroups.ts";
+import { leveledOf, levelsIn } from "#/components/skills/skillLevel.ts";
 import { useElsewhere } from "#/components/skills/SkillView.tsx";
 import { SourceDialog } from "#/components/skills/SourceDialog.tsx";
 import { SourceMark } from "#/components/skills/SourceMark.tsx";
@@ -63,9 +63,6 @@ type Asked =
 const CHOSEN = Schema.Array(Schema.String);
 const LEVEL_VALUES = (["on", "demand", "off"] as const).map((level) => ({ id: level, name: LEVELS[level] }));
 
-const levelsIn = (lists: ReturnType<typeof useEquipmentLists>, { name, zones = ALL_ZONES }: Skill) =>
-  levelsOf(lists, equipmentAt(lists.equipment, "skills", name) ?? { ref: refOf(SKILL, name), usual: null, zones });
-
 /** All skills under what they are from, each with what it is for. */
 export function SkillList() {
   const skills = useSkills();
@@ -78,6 +75,7 @@ export function SkillList() {
   const [asked, setAsked] = useState<Asked>();
   const shown = useContext(ShownThing);
   const check = useCheckSkill();
+  const { choiceOf, problem } = useLevelChoices();
 
   const words = SearchWords.of(typed);
   const isSearched = words.length + chosen.length > 0;
@@ -139,7 +137,7 @@ export function SkillList() {
             onChoose={setChosen}
             end={<div className="ms-auto flex items-center gap-2 sm:h-7.5">{add}</div>}
           />
-          <Problem error={check.error} />
+          <Problem error={problem ?? check.error} />
           {groups.length + begun.length === 0 && (
             <p className="px-2 py-2 text-muted-foreground max-md:text-base">No results</p>
           )}
@@ -174,6 +172,7 @@ export function SkillList() {
                   group={group}
                   isOpen={isOpen}
                   isChecking={check.isPending}
+                  choiceOf={choiceOf}
                   onToggle={() => {
                     folded.toggle(group.key);
                   }}
@@ -187,6 +186,7 @@ export function SkillList() {
                     <SkillRow
                       key={skill.name}
                       skill={skill}
+                      choiceOf={choiceOf}
                       onAsk={setAsked}
                       onOpen={() => {
                         void navigate({
@@ -239,7 +239,7 @@ function RemoveDialog({ skills, group, onClose }: RemoveDialogProps) {
   );
 }
 
-interface HeadProps {
+interface HeadProps extends Pick<LevelChoices, "choiceOf"> {
   readonly group: SkillsTogether;
   readonly isOpen: boolean;
   readonly isChecking: boolean;
@@ -250,10 +250,8 @@ interface HeadProps {
 }
 
 /** Over those that are from one place, with what is done to all of them. */
-function Head({ group, isOpen, isChecking, onToggle, onAsk, onCheck }: HeadProps) {
+function Head({ group, isOpen, isChecking, choiceOf, onToggle, onAsk, onCheck }: HeadProps) {
   const { name, source, skills } = group;
-  const lists = useEquipmentLists();
-  const openSettings = useOpenSettings();
   const newer = skills.filter((skill) => skill.newer !== null).length;
   const [first] = skills;
   const entries = (): ReadonlyArray<MenuEntry> =>
@@ -275,14 +273,7 @@ function Head({ group, isOpen, isChecking, onToggle, onAsk, onCheck }: HeadProps
               onCheck(first.name);
             },
           },
-          {
-            label: "For agents…",
-            detail: LEVELS[levelsOf(lists, { ref: source.key, usual: null, zones: ALL_ZONES }).usual],
-            icon: GaugeIcon,
-            onSelect: () => {
-              openSettings("general", source.key);
-            },
-          },
+          levelEntry(choiceOf({ ref: source.key, usual: null, zones: ALL_ZONES })),
           "separator",
           {
             label: "Remove…",
@@ -345,25 +336,22 @@ const TONES: Readonly<Record<Level, string>> = {
   off: "text-faint-foreground",
 };
 
-interface SkillRowProps {
+interface SkillRowProps extends Pick<LevelChoices, "choiceOf"> {
   readonly skill: Skill;
   readonly onOpen: () => void;
   readonly onAsk: (asked: Asked) => void;
 }
 
-function SkillRow({ skill, onOpen, onAsk }: SkillRowProps) {
+function SkillRow({ skill, choiceOf, onOpen, onAsk }: SkillRowProps) {
   const { name, source, current, newer, problem } = skill;
   const lists = useEquipmentLists();
-  const openSettings = useOpenSettings();
   const { usual, elsewhere } = levelsIn(lists, skill);
+  const choice = choiceOf(leveledOf(lists, skill));
   const places = [...useElsewhere(skill), ...elsewhere];
   const isOff = usual === "off";
-  const toLevel = () => {
-    openSettings("general", refOf(SKILL, name));
-  };
   const entries = (): ReadonlyArray<MenuEntry> => [
     { label: "Open", icon: EyeIcon, onSelect: onOpen },
-    { label: "For agents…", detail: LEVELS[usual], icon: GaugeIcon, onSelect: toLevel },
+    levelEntry(choice),
     {
       label: "Change availability…",
       icon: MapPinIcon,
@@ -411,19 +399,20 @@ function SkillRow({ skill, onOpen, onAsk }: SkillRowProps) {
         onOpen={onOpen}
         controls={
           <>
-            <Tip says={`${LEVEL_HINTS[usual]}. Change it`}>
-              <button
-                type="button"
-                aria-label={`For agents: ${LEVELS[usual]}`}
-                className={cn(
-                  "w-24 cursor-pointer whitespace-nowrap rounded-md px-2 py-1 text-start text-xs outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:hidden",
-                  TONES[usual],
-                )}
-                onClick={toLevel}
-              >
-                {LEVELS[usual]}
-              </button>
-            </Tip>
+            <LevelMenu
+              choice={choice}
+              render={
+                <button
+                  type="button"
+                  className={cn(
+                    "w-24 cursor-pointer whitespace-nowrap rounded-md px-2 py-1 text-start text-xs outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent max-md:hidden",
+                    TONES[usual],
+                  )}
+                >
+                  {LEVELS[usual]}
+                </button>
+              }
+            />
             <MenuButton
               entries={entries()}
               render={<Button size="icon-xs" variant="ghost-muted" aria-label={`More for ${name}`} />}

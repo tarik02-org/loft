@@ -1,5 +1,5 @@
 import { calledServer } from "@loft/client/connection/serverTitles";
-import { equipmentAt, levelsOf } from "@loft/client/equipment/equipment";
+import { LEVELS } from "@loft/client/equipment/equipment";
 import { useText } from "@loft/client/queries/files";
 import { useSkills } from "@loft/client/queries/lists";
 import { skillFileUrl, useEditSkill, useRemoveSkill, useSkillFiles } from "@loft/client/queries/skills";
@@ -9,6 +9,7 @@ import type { Skill, SkillFile, SkillName } from "@loft/domain/Skill";
 import { ALL_ZONES } from "@loft/domain/Zones";
 import { usePaneSize } from "@loft/plugin/client/view";
 import { AppPage } from "@loft/ui/AppPage";
+import { badgeVariants } from "@loft/ui/badge";
 import { Button } from "@loft/ui/button";
 import { Choice } from "@loft/ui/Choice";
 import { MenuButton } from "@loft/ui/ContextMenu";
@@ -24,7 +25,7 @@ import { CodeIcon, EllipsisIcon, MapPinIcon, PencilIcon, TextIcon, Trash2Icon } 
 import { useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
 
-import { EquipmentLevel } from "#/components/equipment/EquipmentLevel.tsx";
+import { LevelMenu, useLevelChoices } from "#/components/equipment/LevelMenu.tsx";
 import { OpenedHead } from "#/components/frame/OpenedHead.tsx";
 import { Missing } from "#/components/frame/PageTrouble.tsx";
 import { useScopeLabel } from "#/components/settings/EntityScopeField.tsx";
@@ -34,6 +35,7 @@ import { removalWarning } from "#/components/skills/removal.ts";
 import { Remarks } from "#/components/skills/SkillBrowser.tsx";
 import { useSkillEdits } from "#/components/skills/skillEdits.ts";
 import { versionText } from "#/components/skills/skillFiles.ts";
+import { leveledOf, levelsIn } from "#/components/skills/skillLevel.ts";
 import { SkillFiles, useFilesView } from "#/components/skills/SkillFiles.tsx";
 import { sourceOf } from "#/components/skills/skillGroups.ts";
 import { canBeRead, SkillText } from "#/components/skills/SkillText.tsx";
@@ -136,6 +138,8 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
   const from = sourceOf(useSkills(), skill);
   const filesView = useFilesView();
   const paneSize = usePaneSize("skill-files");
+  const levels = useLevelChoices();
+  const level = levels.choiceOf(leveledOf(useEquipmentLists(), skill));
   const [asked, setAsked] = useState<"availability" | "newer">();
   const [selected, setSelected] = useState(MANIFEST);
   const [reading, setReading] = useState<"text" | "source">("text");
@@ -226,7 +230,14 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
     <>
       <Where skill={skill} from={from?.name} />
       <span className="shrink-0">
-        <EquipmentLevel page="skills" row={name} isAlone />
+        <LevelMenu
+          choice={level}
+          render={
+            <button type="button" className={badgeVariants({ variant: "secondary" })}>
+              {LEVELS[level.usual]}
+            </button>
+          }
+        />
       </span>
       {newer !== null && from !== undefined && (
         <Button
@@ -242,7 +253,7 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
       )}
     </>
   );
-  const failed = error ?? writing?.error ?? null;
+  const failed = error ?? writing?.error ?? levels.problem;
   const remarks = (problem !== null || current.notes.length > 0 || failed !== null) && (
     <div className="grid shrink-0 gap-2 px-3 pb-3 md:px-5">
       {problem !== null && <Note tone="warning">{problem}</Note>}
@@ -362,11 +373,10 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
 
 /** Where it is from, and where agents can use it if that is not everywhere. */
 function Where({ skill, from }: { readonly skill: Skill; readonly from: string | undefined }) {
-  const { name, source, current } = skill;
+  const { source, current } = skill;
   const lists = useEquipmentLists();
   const elsewhere = useElsewhere(skill);
-  const instance = equipmentAt(lists.equipment, "skills", name);
-  const levels = instance === undefined ? [] : levelsOf(lists, instance).elsewhere;
+  const levels = levelsIn(lists, skill).elsewhere;
   const whole = source._tag === "Own" ? "Yours" : describeSource(source, calledServer);
   return (
     <Tip says={[whole, ...elsewhere, ...levels, versionText(current)].join(" · ")}>
