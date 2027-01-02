@@ -47,6 +47,7 @@ const saying = (text: string, citations: ReadonlyArray<Citation>): AssistantItem
   citations,
 });
 const quotes = () => allHere("main blockquote").map(({ textContent }) => textContent);
+const tip = () => allHere("main blockquote button[aria-description]")[0]?.getAttribute("aria-description");
 const row = () => allHere('main [role=button][aria-label="Wrote to another thread: Go on"]')[0];
 
 it("shows in an answer what was said, and takes a link to nowhere for words of the agent", async () => {
@@ -63,7 +64,8 @@ it("shows in an answer what was said, and takes a link to nowhere for words of t
 
 it("keeps the quotation and its file in the thread that answered, not under its report", async () => {
   const lines = [{ kind: "message" as const, id: cited.id, label: WORDS, comment: "" }];
-  const way = [step(1, "Pier", "person"), step(3, "Harbour", "agent")];
+  const deleted = fragmentId({ threadId: ThreadId.make("deleted"), position: 3, path: "/text", start: 0, end: 9 });
+  const way = [step(1, "Pier", "person"), { ...step(3, "Harbour", "agent"), id: deleted }];
   const chart = { ...file, id: AttachmentId.make("chart"), name: "chart.csv" };
   const along = { citations: [{ ...cited, way }], attachments: [file, chart] };
   app.say("decided", "idle", [
@@ -93,9 +95,8 @@ it("keeps the quotation and its file in the thread that answered, not under its 
   expect(quotes()).toHaveLength(1);
   expect(app.count("tides.csv")).toBe(1);
   expect(quotes()[0]).toContain("You · Pier");
-  expect(allHere("main blockquote button[aria-description]")[0]?.getAttribute("aria-description")).toContain(
-    "The agent · Harbour",
-  );
+  await app.until("the thread between that is gone", () => tip()?.endsWith("The thread was deleted") === true);
+  expect(tip()).toMatch(/^You · Pier\nHanded on: The agent · Harbour, /);
 });
 
 it("shows what somebody said of words as theirs, and the words once, within that", async () => {

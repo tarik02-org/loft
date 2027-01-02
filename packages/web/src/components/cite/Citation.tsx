@@ -18,7 +18,7 @@ import { QuoteIcon } from "lucide-react";
 import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 
-import { useThread } from "@loft/client/queries/broughtThreads";
+import { useBringThreads, useTitlesOf } from "@loft/client/queries/broughtThreads";
 import { fromOf, useCited, useSaidAt } from "@loft/client/thread/cited";
 import type { CitedPlace } from "@loft/client/thread/cited";
 import { isSameThread, quotationsOf } from "@loft/client/thread/quotations";
@@ -150,14 +150,17 @@ function SaidByLine({ by, after }: SaidByLineProps) {
   const { who, at, places, passedOn } = by;
   const there = useSaidAt(places);
   const open = useOpen(there);
-  const { thread, isAsked } = useThread(parseFragmentId(places[0] ?? "")?.threadId);
+  const threads = [places[0], ...passedOn.map(({ id }) => id)].map((id) => parseFragmentId(id ?? "")?.threadId ?? null);
+  const isAsked = useBringThreads(threads);
+  const titles = useTitlesOf(threads);
+  const ifGone = (index: number) =>
+    !isAsked && threads[index] !== null && titles[index] === undefined ? "\nThe thread was deleted" : "";
 
   const isNear = after !== undefined && isSameThread(by, after);
   const from = (isNear && who !== undefined ? [AUTHORS[who]] : fromOf(by)).join(" · ");
   const says = [
-    from,
-    ...(thread === undefined && !isAsked ? ["The thread was deleted"] : []),
-    ...passedOn.map((step) => `Handed on: ${fromOf(step).join(" · ")}, ${exactly(step.at)}`),
+    `${from}${ifGone(0)}`,
+    ...passedOn.map((step, index) => `Handed on: ${fromOf(step).join(" · ")}, ${exactly(step.at)}${ifGone(index + 1)}`),
   ].join("\n");
 
   return (
