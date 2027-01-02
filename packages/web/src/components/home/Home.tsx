@@ -39,6 +39,7 @@ import { useMainFolders } from "@loft/client/folders/mainFolders";
 import type { MainFolders } from "@loft/client/folders/mainFolders";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { Leaving, handOverTo, isSeenLeaving } from "#/components/home/Leaving.tsx";
+import { AgentPicker } from "#/components/agents/AgentPicker.tsx";
 import { ModelPicker } from "#/components/models/ModelPicker.tsx";
 import { NewHead } from "#/components/phone/NewHead.tsx";
 import { useIsPhone } from "@loft/ui/useIsPhone";
@@ -234,9 +235,15 @@ function StartPage({
           speaksTo={{ key: id, at: speechAt, settings, uses: modelIn(offered, choice?.model), onBegin: onSpeak }}
           placeholder="Ask, or describe a task"
           disabled={choice === undefined || isStarting || isCreating}
-          model={<ModelPicker isOfMessage {...offered} value={choice} level={thread.levels} onChange={thread.choose} />}
+          model={
+            <>
+              <AgentPicker {...thread.agent} {...(isPhone ? { part: "command" } : {})} />
+              <ModelPicker isOfMessage {...offered} value={choice} level={thread.levels} onChange={thread.choose} />
+            </>
+          }
           context={
             <>
+              {isPhone && <AgentPicker {...thread.agent} part="control" />}
               {project === undefined && isWithoutTabs && naming === undefined && (
                 <PlacePickers
                   value={equipped}

@@ -4,6 +4,7 @@ import type { ThreadId } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { AgentStoreLive } from "../agents/AgentStoreLive.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import { MarkStoreLive } from "../history/MarkStoreLive.ts";
 import { ThreadInboxLive } from "../history/ThreadInboxLive.ts";
@@ -16,6 +17,7 @@ import { makeHandingOut } from "./handingOut.ts";
 import { HappeningStoreLive } from "./HappeningStoreLive.ts";
 import { MentionedLive } from "./MentionedLive.ts";
 import { MissedStoreLive } from "./MissedStoreLive.ts";
+import { makeHoldingLevels } from "./holdingLevels.ts";
 import { makeOneThread } from "./oneThread.ts";
 import { makeQueueing } from "./queueing.ts";
 import { makeResting } from "./resting.ts";
@@ -30,6 +32,7 @@ export const makeThreads = Effect.fn("makeThreads")(function* () {
   const marks = yield* MarkStore;
   const { get, meta } = yield* makeOneThread();
   const sentMark = yield* makeSentMark();
+  const holdLevels = yield* makeHoldingLevels();
   const { placesOf, queued, beginQueued, dropQueued } = yield* makeQueueing();
   /** As an agent is told of its places and is given its tools. What it then does is decided by `MarkStore.of`. */
   const turnOnce = oncePerMoment((id: ThreadId) => Effect.map(ask(marks.next(id)), (mark) => ({ mark })));
@@ -107,10 +110,11 @@ export const makeThreads = Effect.fn("makeThreads")(function* () {
     markOfTurn,
     markSent,
     setup,
+    holdLevels,
   });
 });
 
 export const ThreadsLive = Layer.effect(Threads, makeThreads()).pipe(
   Layer.provide(Layer.mergeAll(MissedStoreLive, MentionedLive, HappeningStoreLive)),
-  Layer.provideMerge(Layer.mergeAll(ThreadStoreLive, ThreadInboxLive, MarkStoreLive)),
+  Layer.provideMerge(Layer.mergeAll(AgentStoreLive, ThreadStoreLive, ThreadInboxLive, MarkStoreLive)),
 );

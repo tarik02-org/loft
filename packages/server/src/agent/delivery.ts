@@ -10,7 +10,9 @@ import type { Spoken } from "@loft/plugin/server/Told";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import type { AgentStore } from "../agents/AgentStore.ts";
 import type { Access } from "../access/Access.ts";
+import type { Catalog } from "../catalog/Catalog.ts";
 import { instructionsOf } from "../context/part.ts";
 import type { Engines } from "../engines/Engines.ts";
 import type { ComputerStore } from "../environments/ComputerStore.ts";
@@ -35,6 +37,7 @@ import type { ThreadMeta } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Providers } from "../providers/Providers.ts";
 import { Skills } from "../skills/Skills.ts";
+import { agentsIn } from "../threads/chosenAgent.ts";
 import { Threads } from "../threads/Threads.ts";
 import { workingWith } from "../threads/workingWith.ts";
 import type { AgentSession } from "./AgentSessions.ts";
@@ -115,7 +118,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
   const history = yield* History;
   const skills = yield* Skills;
   const services = yield* Effect.context<
-    Access | ComputerStore | Engines | Machines | MachineTemplates | Projects | Threads
+    Access | AgentStore | Catalog | ComputerStore | Engines | Machines | MachineTemplates | Projects | Threads
   >();
 
   const prepareNow = Effect.fnUntraced(function* (id: Thread.ThreadId, session: Preparable) {
@@ -124,9 +127,11 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
     const { news, ...told } = yield* session.equip;
     const equipped = yield* projects.equipped(projectId, id);
     session.setHasEnvironments(equipped.environments.length > 0);
+    const role = roleOf(thread);
     const parts = instructionParts(equipped, {
-      ...roleOf(thread),
+      ...role,
       ...told,
+      agents: role.isSubagent ? [] : yield* agentsIn(equipped).pipe(Effect.provideContext(services)),
       skills: yield* skills.offered(projectId, id),
       made: yield* describeMade(projectId, equipped).pipe(Effect.provideContext(services)),
       computers: yield* describeComputers(equipped.environments).pipe(Effect.provideContext(services)),
