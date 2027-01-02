@@ -5,10 +5,11 @@
 export const item = (position: number): string => String(position);
 /** Goes by it in place of a position while it is written. */
 export const LIVE = "live";
-type Part = "text" | "thought" | "error" | "files" | "cards";
+type Part = "text" | "told" | "thought" | "error" | "files" | "cards";
 export const part = (of: string, name: Part): string => `${of}:${name}`;
 export const LIVE_TEXT = part(LIVE, "text");
 export const LIVE_THOUGHT = part(LIVE, "thought");
+const LIVE_PARTS: ReadonlySet<string> = new Set([LIVE_TEXT, LIVE_THOUGHT, part(LIVE, "told")]);
 /** One of those that woke the agent together. */
 export const happening = (position: number, index: number): string => `${position}:${index}`;
 
@@ -75,9 +76,9 @@ const AROUND = [
   /^(?<first>.+):(?:full|request|before|command|shut)$/s,
 ];
 const TURN = /^(?:fold:(?<folded>\d+)(?::end)?|(?<position>\d+):(?:working|stopped|changed))$/;
-const ITEM = /^(?<position>\d+)(?::(?:(?<index>\d+)|(?<part>text|thought|error|files|cards)))?$/;
+const ITEM = /^(?<position>\d+)(?::(?:(?<index>\d+)|(?<part>text|told|thought|error|files|cards)))?$/;
 const isPart = (name: string | undefined): name is Part =>
-  name === "text" || name === "thought" || name === "error" || name === "files" || name === "cards";
+  name === "text" || name === "told" || name === "thought" || name === "error" || name === "files" || name === "cards";
 
 /** What a name says. */
 export function parse(name: string): RowId {
@@ -87,7 +88,7 @@ export function parse(name: string): RowId {
       return { _tag: "Around", first: parse(first) };
     }
   }
-  if (name === LIVE_TEXT || name === LIVE_THOUGHT) {
+  if (LIVE_PARTS.has(name)) {
     return { _tag: "Live" };
   }
   const { folded, position = folded } = TURN.exec(name)?.groups ?? {};

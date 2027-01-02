@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 
 import { CallId } from "./CallId.ts";
-import { endsQuietly, isNothingToTell, NOTHING, withoutNothing } from "./quietEnd.ts";
+import { endsQuietly, hasNothingForPerson, isNothingToTell, NOTHING, withoutNothing } from "./quietEnd.ts";
 import type { AssistantItem, ItemContent, OutcomeItem } from "./Thread.ts";
 
 const says = (text: string): AssistantItem => ({ _tag: "Assistant", text, thinking: "", toolCalls: [], error: null });
@@ -67,4 +67,18 @@ it("takes a turn for quiet that only a silent command began, and none that began
     isQuietAfter(outcome("silent"), { _tag: "User", text: "and?" }),
     endsQuietly([outcome("silent"), says("It waits for a password")]),
   ]).toEqual([true, false, false, false]);
+});
+
+const toAgent = '<reply to="agent:3f2a9c1e">At six.</reply>';
+it("has nothing for a person where all of it is for another agent", () => {
+  expect(
+    [toAgent, `Tell me if you mind.\n\n${toAgent}`, '<reply to="harbour">At six.</reply>'].map((text) =>
+      hasNothingForPerson([says(text)]),
+    ),
+  ).toEqual([true, false, false]);
+  expect(hasNothingForPerson([{ ...says(toAgent), error: "The model is away" }])).toBe(false);
+  expect(hasNothingForPerson([{ ...says(toAgent), stopped: true }])).toBe(false);
+  // Another agent asked once that was said.
+  expect(hasNothingForPerson([says("Please look at the lamp."), says(toAgent)])).toBe(false);
+  expect(hasNothingForPerson([{ ...says("I look."), toolCalls: calling("bash").toolCalls }, says(toAgent)])).toBe(true);
 });
