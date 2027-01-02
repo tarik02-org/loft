@@ -66,7 +66,7 @@ beforeEach(() => {
 
 type TextProps = Pick<ComponentProps<typeof Markdown>, "streaming" | "isBrokenOff" | "showsHidden">;
 function read(first: string, props: TextProps = {}) {
-  const text = createStore(() => first);
+  const shown = createStore(() => ({ text: first, streaming: props.streaming ?? (false as const) }));
   const toggled = createStore<ReadonlyArray<string>>(() => []);
   const Text = () => {
     const names = useStore(toggled);
@@ -76,16 +76,22 @@ function read(first: string, props: TextProps = {}) {
         toggled.setState(names.includes(name) ? names.filter((one) => one !== name) : [...names, name], true);
       },
     };
-    return <Markdown text={useStore(text)} wraps={wraps} {...props} />;
+    return <Markdown {...props} {...useStore(shown)} wraps={wraps} />;
   };
   const { place } = draw(
     <Tips>
       <Text />
     </Tips>,
   );
-  const write = (next: string) => {
+  const write = (text: string) => {
     flushSync(() => {
-      text.setState(next, true);
+      shown.setState({ text });
+    });
+  };
+  /** Nothing more comes after this. */
+  const end = (text: string) => {
+    flushSync(() => {
+      shown.setState({ text, streaming: false });
     });
   };
   const press = (label: string) => {
@@ -93,7 +99,7 @@ function read(first: string, props: TextProps = {}) {
       place.querySelector<HTMLElement>(`button[aria-label="${label}"]`)?.click();
     });
   };
-  return { place, write, press };
+  return { place, write, end, press };
 }
 
 const until = (says: string, isIt: () => boolean) =>
@@ -108,13 +114,30 @@ const svgIn = (place: Element) => {
 const GATE = "flowchart TB\n  tide[High tide] --> gate[Shut the gate]";
 const fenced = (source: string) => `Look:\n\n\`\`\`mermaid\n${source}\n\`\`\``;
 
-it("has an outline in the place of one that is still written, and its source by a press", async () => {
-  const source = `${GATE}\n  tide --> ships`;
-  const { place, write, press } = read("Look:\n\n```mermaid\nflowchart TB\n", { streaming: "written" });
-  // Also while what draws it is not here yet, as for the first test of a file.
+// The first one here, as what draws diagrams is loaded only once.
+it("has the outline also while what draws it is loaded, and the answer ends meanwhile", async () => {
+  const { place, end } = read("Look:\n\n```mermaid\nflowchart TB\n", { streaming: "written" });
   expect(place.querySelector("pre")).toBeNull();
   expect(outlineIn(place)).not.toBeNull();
 
+  end(fenced(GATE));
+  expect(place.querySelector("pre")).toBeNull();
+  expect(outlineIn(place)).not.toBeNull();
+  await until("the diagram", () => pictureIn(place) !== null);
+});
+
+it("shows the source once the answer ends in the middle of one", async () => {
+  const source = `${GATE}\n  tide --> sh`;
+  const { place, end } = read("Look:\n\n```mermaid\nflowchart TB\n", { streaming: "written" });
+  expect(outlineIn(place)).not.toBeNull();
+  end(`Look:\n\n\`\`\`mermaid\n${source}`);
+  expect(outlineIn(place)).toBeNull();
+  expect(place.querySelector("pre")?.textContent).toBe(source);
+});
+
+it("has an outline in the place of one that is still written, and its source by a press", async () => {
+  const source = `${GATE}\n  tide --> ships`;
+  const { place, write, press } = read("Look:\n\n```mermaid\nflowchart TB\n", { streaming: "written" });
   write(`Look:\n\n\`\`\`mermaid\n${source}`);
   await until("all of the source", () => place.querySelector("pre")?.textContent === source);
   expect(asked).toEqual([]);
@@ -205,6 +228,18 @@ it("ends one that takes too long", async () => {
   expect(ended).toHaveBeenCalledOnce();
   vi.useRealTimers();
   await until("the word", () => place.textContent.includes("Couldn't draw this diagram"));
+});
+
+it("shows the source if what draws it has a fault, and tries again the next time", async () => {
+  drawWith(() => Effect.die("A fault"));
+  const text = fenced(`${GATE}\n  tide --> fault`);
+  const { place } = read(text, { streaming: "written" });
+  await until("the word", () => place.textContent.includes("Couldn't draw this diagram"));
+  expect(outlineIn(place)).toBeNull();
+
+  drawWith(drawHere);
+  const { place: again } = read(text);
+  await until("the diagram", () => pictureIn(again) !== null);
 });
 
 it("has nothing of a diagram on the page but a picture", async () => {

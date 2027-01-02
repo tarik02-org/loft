@@ -23,7 +23,6 @@ import { shownHidden } from "#/text/shownHidden.ts";
 import { TextPlaceContext } from "#/text/textPlace.ts";
 import { AloneContext } from "#/text/MentionChip.tsx";
 import { MentionLink } from "#/text/MentionLink.tsx";
-import type { DiagramBlockProps } from "#/text/DiagramBlock.tsx";
 import { DiagramOutline } from "#/text/DiagramOutline.tsx";
 import { CodeBlock, CodeFrame, StartContext, WrapsContext } from "#/text/CodeBlock.tsx";
 import { textOf } from "#/base/nodeText.ts";
@@ -48,7 +47,7 @@ const DiagramBlock = later(() => import("#/text/DiagramBlock.tsx").then((part) =
 /** A diagram that begins here or later is shown as its source: its end is not here, or somebody decides by the text. */
 const SourceFromContext = createContext(Number.POSITIVE_INFINITY);
 /** Of a text that comes while somebody looks, whether more of it does. */
-const WrittenContext = createContext<DiagramBlockProps["written"]>(undefined);
+const WrittenContext = createContext<"comes" | "ended" | undefined>(undefined);
 
 /** Links to things of Loft stay as they are; the rest goes as the library has it. */
 const keepMentions = (url: string) => (parseMentionHref(url) === undefined ? defaultUrlTransform(url) : url);
@@ -403,11 +402,13 @@ function Preformatted({ node, children, "data-anchor": line }: ComponentProps<"p
     title,
   };
   const plain = <CodeBlock {...block} />;
+  const isWhole = start < sourceFrom;
+  const isAwaited = written === "comes" || (written === "ended" && isWhole);
   return language.toLowerCase() === "mermaid" ? (
     <Boundary instead={() => plain}>
       <Suspense
         fallback={
-          written === "comes" ? (
+          isAwaited ? (
             <CodeFrame {...block} isCode={false}>
               {() => <DiagramOutline />}
             </CodeFrame>
@@ -416,7 +417,7 @@ function Preformatted({ node, children, "data-anchor": line }: ComponentProps<"p
           )
         }
       >
-        <DiagramBlock {...block} isWhole={start < sourceFrom} written={written} />
+        <DiagramBlock {...block} isWhole={isWhole} isWritten={written !== undefined} isAwaited={isAwaited} />
       </Suspense>
     </Boundary>
   ) : (

@@ -73,6 +73,9 @@ const drawings = Effect.runSync(
   }),
 );
 
+const refuse = (error: unknown) =>
+  Effect.logWarning("A diagram could not be drawn", error).pipe(Effect.as<Outcome>({ _tag: "Refused" }));
+
 /** What gets wider or narrower does so many times, and the diagram is drawn for the last one. */
 const SETTLES = "120 millis";
 
@@ -82,9 +85,9 @@ const SETTLES = "120 millis";
  */
 export function drawDiagram(diagram: Diagram, isAgain: boolean, tell: (outcome: Outcome) => void): () => void {
   const drawing = Cache.get(drawings, diagram).pipe(
-    Effect.catchTag(["DrawingFailed", "RpcClientError", "WorkerError"], (error) =>
-      Effect.logWarning("A diagram could not be drawn", error).pipe(Effect.as<Outcome>({ _tag: "Refused" })),
-    ),
+    Effect.catchTag(["DrawingFailed", "RpcClientError", "WorkerError"], refuse),
+    // A fault in the worker comes as a defect.
+    Effect.catchDefect(refuse),
     Effect.map(tell),
   );
   return Effect.runCallback(isAgain ? Effect.delay(drawing, SETTLES) : drawing);

@@ -18,12 +18,14 @@ const SMALLEST = 0.7;
 export interface DiagramBlockProps extends CodeBlockProps {
   /** Whether its end is there. */
   readonly isWhole: boolean;
-  /** Of one in a text that comes while somebody looks, whether more of that does. */
-  readonly written: "comes" | "ended" | undefined;
+  /** Whether its text came while somebody looked. */
+  readonly isWritten: boolean;
+  /** Whether there is an outline until it is drawn, and not its source. */
+  readonly isAwaited: boolean;
 }
 
 /** A diagram in the place of its source, which a press brings back. */
-export function DiagramBlock({ isWhole, written, ...block }: DiagramBlockProps) {
+export function DiagramBlock({ isWhole, isWritten, isAwaited, ...block }: DiagramBlockProps) {
   const { code, start } = block;
   const choices = useContext(WrapsContext);
   const choice = `${useContext(StartContext) + start} source`;
@@ -32,10 +34,10 @@ export function DiagramBlock({ isWhole, written, ...block }: DiagramBlockProps) 
   const { element, shown } = useDiagram(code, isWhole);
   const picture = shown._tag === "Picture" ? shown : undefined;
   const isDrawn = picture !== undefined && !wantsSource;
-  const isComing = shown._tag === "Waiting" && (isWhole ? written !== undefined : written === "comes");
+  const isComing = isAwaited && shown._tag === "Waiting";
   const isCovered = isDrawn || (isComing && !wantsSource);
   // Source that is still written grows line by line, as other code does.
-  const eased = useEasedHeight(written !== undefined && (isCovered || !isComing));
+  const eased = useEasedHeight(isWritten && (isCovered || !isComing));
   return (
     <CodeFrame
       {...block}
@@ -65,7 +67,7 @@ export function DiagramBlock({ isWhole, written, ...block }: DiagramBlockProps) 
               className={cn(
                 isCovered && "pointer-events-none absolute inset-0 overflow-hidden opacity-0 *:overflow-hidden",
                 // What was there from the beginning is not seen as code first, unless the diagram is long in coming.
-                shown._tag === "Waiting" && written === undefined && "wait",
+                shown._tag === "Waiting" && !isWritten && "wait",
               )}
             >
               {source}
