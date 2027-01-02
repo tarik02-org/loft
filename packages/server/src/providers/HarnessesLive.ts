@@ -254,15 +254,20 @@ export const makeHarnesses = Effect.fn("makeHarnesses")(function* () {
     look: lookNow,
     remove: Effect.fn("Harnesses.remove")((name) => orDieAway(asked(store.remove(name)))),
     marks: Effect.gen(function* () {
-      const [own, zones] = yield* Effect.all([asked(providerStore.marks), asked(providerStore.zones)], {
-        concurrency: 2,
+      const [own, zones, limits] = yield* Effect.all(
+        [asked(providerStore.marks), asked(providerStore.zones), asked(providerStore.turnLimits)],
+        { concurrency: 3 },
+      );
+      return (yield* asked(store.list)).map(({ name, kind }) => {
+        const turnLimits = limits.get(name);
+        return {
+          name,
+          usual: running.get(kind)?.program.mark ?? null,
+          own: own.get(name) ?? null,
+          zones: zones.get(name) ?? ALL_ZONES,
+          ...(turnLimits === undefined ? {} : { turnLimits }),
+        };
       });
-      return (yield* asked(store.list)).map(({ name, kind }) => ({
-        name,
-        usual: running.get(kind)?.program.mark ?? null,
-        own: own.get(name) ?? null,
-        zones: zones.get(name) ?? ALL_ZONES,
-      }));
     }).pipe(orDieAway),
     offered: Effect.gen(function* () {
       return yield* Effect.forEach(

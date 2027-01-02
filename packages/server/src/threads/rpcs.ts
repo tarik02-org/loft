@@ -12,6 +12,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import type { Folders } from "../folders/Folders.ts";
 import { LiveThreads } from "../agent/LiveThreads.ts";
 import { AgentRunner } from "../agent/AgentRunner.ts";
+import { TurnSlots } from "../agent/TurnSlots.ts";
 import { Caller, partyOf } from "../auth/Auth.ts";
 import { Changes } from "../changes/Changes.ts";
 import { Waker } from "../events/Waker.ts";
@@ -53,6 +54,7 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
     const changes = yield* Changes;
     const live = yield* LiveThreads;
     const runner = yield* AgentRunner;
+    const slots = yield* TurnSlots;
     const history = yield* History;
     const waker = yield* Waker;
     const threadWaits = yield* Waiting;
@@ -116,6 +118,7 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
       "threads.previewProject": ({ threadId }) => Effect.provideContext(previewProject(threadId), services),
       "threads.decideFailover": ({ id, pendingId, decision }) =>
         Effect.andThen(threads.decideFailover(id, pendingId, decision), decision === "stop" ? stop(id) : Effect.void),
+      "threads.startNow": ({ threadId }) => Effect.andThen(threads.meta(threadId), slots.startNow(threadId)),
       "threads.stop": ({ threadId }) =>
         // Its subagents may work while it waits for a limit, and a person who stops them does not want it to go on.
         Effect.andThen(threads.meta(threadId), stop(threadId)),

@@ -111,7 +111,13 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       (
         SELECT json_agg(json_build_object('ref', a.ref, 'isHere', a.is_here, 'by', a.by) ORDER BY a.ref)
         FROM thread_equipment a WHERE a.thread_id = o.id
-      ) AS equipment
+      ) AS equipment,
+      (
+        SELECT json_build_object(
+          'model', s.model, 'state', s.state, 'turnFor', s.turn_for, 'since', ${millisOf(sql, "s.since")}
+        )
+        FROM turn_slots s WHERE s.thread_id = o.id AND o.state = 'running'
+      ) AS slot
     FROM threads o WHERE (${condition}) AND ${isThere(sql, sql`o.project_id`)} ORDER BY o.created_at, o.id
   `;
   const strict = (condition: Statement.Fragment) =>

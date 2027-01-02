@@ -1,0 +1,219 @@
+import { throughOutages } from "@loft/database/statements";
+import { ask, makeAtomically, millisOf, orDieAway, rows, uuid, uuids } from "@loft/database/Store";
+import { databaseNow, now } from "@loft/database/time";
+import { Rejected } from "@loft/domain/error";
+import type { ModelId } from "@loft/domain/Model";
+import { ThreadId } from "@loft/domain/Thread";
+import { givenSlots, TurnLimits, TurnSlot } from "@loft/domain/TurnSlot";
+import type { TurnFor } from "@loft/domain/TurnSlot";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import { flow } from "effect/Function";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
+
+import { Changes } from "../changes/Changes.ts";
+import { TurnSlots } from "./TurnSlots.ts";
+import type { Taken } from "./TurnSlots.ts";
+
+/** Most calls are over sooner, and a slot that goes back and forth helps nobody. */
+const LONG_CALL = Duration.seconds(10);
+/** A server that dies says nothing, and its threads are its own for up to half a minute. */
+const LOOK_AGAIN = Duration.seconds(10);
+
+const asSlots = rows(Schema.Struct({ id: ThreadId, parentId: Schema.NullOr(ThreadId), ...TurnSlot.fields }));
+const asLimits = rows(Schema.Struct({ provider: Schema.String, limits: TurnLimits }));
+const asAbout = rows(Schema.Struct({ isCounted: Schema.Boolean }));
+const asStates = rows(Schema.Struct({ state: TurnSlot.fields.state }));
+const asLeft = rows(Schema.Struct({ turnFor: TurnSlot.fields.turnFor }));
+
+const SLOT: Taken = { _tag: "Slot" };
+const LEFT: Taken = { _tag: "Left" };
+
+/** What this server has going on for a thread. */
+interface Held {
+  runs: number;
+  /** Calls that its agent waits for. */
+  calls: number;
+  rests: boolean;
+  timer: Fiber.Fiber<void> | undefined;
+}
+
+export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* (longCall: Duration.Duration = LONG_CALL) {
+  const sql = yield* SqlClient.SqlClient;
+  const { server, topics } = yield* Changes;
+  const transaction = flow(yield* makeAtomically, orDieAway);
+  const scope = yield* Effect.scope;
+  const held = new Map<ThreadId, Held>();
+  /** Of a thread, one run may end just as another begins. */
+  const turning = yield* Semaphore.make(1);
+
+  /** Gives what is free to those in line, whoever asks: all servers do it one after another. */
+  const settle = Effect.gen(function* () {
+    yield* sql`SELECT pg_advisory_xact_lock(hashtext('loft: turn slots'))`;
+    const limits = new Map((yield* asLimits(sql`SELECT provider, limits FROM provider_limits`)).map((one) => [one.provider, one.limits]));
+    const all = yield* asSlots(sql`
+      SELECT s.thread_id::text AS id, t.parent_id::text AS "parentId", s.model, s.state, s.turn_for AS "turnFor",
+        ${millisOf(sql, "s.since")} AS since
+      FROM turn_slots s JOIN threads t ON t.id = s.thread_id
+        JOIN thread_leases l ON l.thread_id = s.thread_id AND l.holder = s.server AND l.expires_at > ${databaseNow}
+    `);
+    const given = givenSlots(all, (provider) => limits.get(provider));
+    if (given.length > 0) {
+      yield* sql`UPDATE turn_slots SET state = 'works' WHERE thread_id = ANY(${uuids(given)}::text[]::uuid[])`;
+    }
+  });
+  const stateOf = Effect.fnUntraced(function* (id: ThreadId) {
+    const [found] = yield* asStates(sql`SELECT state FROM turn_slots WHERE thread_id = ${uuid(id)}`);
+    return found?.state;
+  });
+
+  /** Until it has a slot, or is out of the line. */
+  const untilGiven = Effect.fnUntraced(function* (id: ThreadId) {
+    const changed = yield* Queue.sliding<void>(1);
+    yield* topics.pipe(
+      Stream.filter((news) =>
+        news.some((one) => (typeof one === "string" ? one === "threads" || one === "providers" : one.topic === "threads")),
+      ),
+      Stream.runForEach(() => Queue.offer(changed, undefined)),
+      Effect.forkScoped({ startImmediately: true }),
+    );
+    for (;;) {
+      const state = yield* transaction(Effect.andThen(settle, stateOf(id)));
+      if (state !== "waits") {
+        return state === undefined ? LEFT : SLOT;
+      }
+      yield* Queue.take(changed).pipe(Effect.timeoutOption(LOOK_AGAIN));
+    }
+  }, Effect.scoped);
+
+  /** Whether a limit may count for a turn: most have none, and nothing is written for them. */
+  const isCounted = Effect.fnUntraced(function* (id: ThreadId, model: ModelId) {
+    const [about] = yield* asAbout(sql`
+      SELECT t.parent_id IS NOT NULL OR EXISTS (SELECT 1 FROM turn_slots s WHERE s.thread_id = t.id)
+        OR EXISTS (SELECT 1 FROM provider_limits p WHERE starts_with(${model}, p.provider || '/')) AS "isCounted"
+      FROM threads t WHERE t.id = ${uuid(id)}
+    `);
+    return about?.isCounted === true;
+  });
+  /** One that was at work on a server before this one is back, and one in line keeps its place there. */
+  const enter = Effect.fnUntraced(function* (id: ThreadId, model: ModelId, turnFor: Exclude<TurnFor, "back">) {
+    yield* sql`
+      INSERT INTO turn_slots AS s (thread_id, model, state, turn_for, since, server)
+      VALUES (${uuid(id)}, ${model}, 'waits', ${turnFor}, ${yield* now}, ${server})
+      ON CONFLICT (thread_id) DO UPDATE SET model = excluded.model, server = excluded.server, state = 'waits',
+        turn_for = CASE WHEN s.state <> 'waits' THEN 'back' WHEN excluded.turn_for = 'person' AND s.turn_for = 'others'
+          THEN 'person' ELSE s.turn_for END,
+        since = CASE WHEN s.state = 'waits' THEN s.since ELSE excluded.since END
+    `;
+  });
+
+  const release = Effect.fnUntraced(function* (id: ThreadId, one: Held) {
+    one.runs -= 1;
+    if (one.runs > 0) {
+      return;
+    }
+    held.delete(id);
+    // One that is still in line keeps its place for the server that goes on with it.
+    yield* throughOutages(
+      transaction(
+        Effect.andThen(
+          sql`DELETE FROM turn_slots WHERE thread_id = ${uuid(id)} AND server = ${server} AND state <> 'waits'`,
+          settle,
+        ),
+      ),
+    );
+  });
+
+  const rest = (id: ThreadId, one: Held) =>
+    Effect.suspend(() => {
+      one.rests = true;
+      return transaction(
+        Effect.andThen(
+          sql`UPDATE turn_slots SET state = 'rests' WHERE thread_id = ${uuid(id)} AND server = ${server} AND state = 'works'`,
+          settle,
+        ),
+      );
+    }).pipe(throughOutages, Effect.uninterruptible);
+  const back = Effect.fnUntraced(function* (id: ThreadId, one: Held) {
+    if (!one.rests || one.calls > 0) {
+      return;
+    }
+    yield* throughOutages(
+      ask(sql`
+        UPDATE turn_slots SET state = 'waits', turn_for = 'back', since = ${yield* now}
+        WHERE thread_id = ${uuid(id)} AND server = ${server} AND state = 'rests'
+      `),
+    );
+    yield* throughOutages(untilGiven(id));
+    one.rests = false;
+  });
+
+  return TurnSlots.of({
+    take: Effect.fn("TurnSlots.take")(function* (id, { model, turnFor }, lease) {
+      if (!held.has(id) && !(yield* ask(isCounted(id, model)))) {
+        return SLOT;
+      }
+      const { isFirst } = yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const one = held.get(id) ?? { runs: 0, calls: 0, rests: false, timer: undefined };
+          held.set(id, one);
+          one.runs += 1;
+          return { one, isFirst: one.runs === 1 };
+        }).pipe(Semaphore.withPermits(turning, 1)),
+        ({ one }) => Semaphore.withPermits(turning, 1)(release(id, one)),
+      );
+      // A message to an agent in a turn goes with that, also while its calls take long.
+      const state = isFirst ? undefined : yield* ask(stateOf(id));
+      if (state === "works" || state === "rests") {
+        return SLOT;
+      }
+      yield* lease.guarded(enter(id, model, turnFor));
+      return yield* untilGiven(id);
+    }),
+    during: (id) => (call) =>
+      Effect.suspend(() => {
+        const one = held.get(id);
+        if (one === undefined) {
+          return call;
+        }
+        return Effect.acquireUseRelease(
+          Effect.gen(function* () {
+            one.calls += 1;
+            if (one.calls === 1) {
+              const resting = Effect.andThen(Effect.sleep(longCall), rest(id, one));
+              one.timer = yield* Effect.forkIn(Effect.interruptible(resting), scope);
+            }
+          }),
+          () => Effect.exit(call),
+          () =>
+            Effect.suspend(() => {
+              one.calls -= 1;
+              return one.calls === 0 && one.timer !== undefined ? Fiber.interrupt(one.timer) : Effect.void;
+            }),
+        ).pipe(Effect.flatMap((exit) => Effect.andThen(back(id, one), exit)));
+      }),
+    startNow: Effect.fn("TurnSlots.startNow")(function* (id) {
+      const started = yield* ask(
+        asStates(sql`UPDATE turn_slots SET state = 'works' WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING state`),
+      );
+      if (started.length === 0) {
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "This thread no longer waits for its turn." });
+      }
+      return undefined;
+    }),
+    leave: Effect.fn("TurnSlots.leave")(function* (id) {
+      const [left] = yield* ask(
+        asLeft(sql`DELETE FROM turn_slots WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING turn_for AS "turnFor"`),
+      );
+      return left !== undefined && left.turnFor !== "back";
+    }),
+  });
+});
+
+export const TurnSlotsLive = (longCall?: Duration.Duration) => Layer.effect(TurnSlots, makeTurnSlots(longCall));

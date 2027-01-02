@@ -89,6 +89,8 @@ export class ThreadRpcs extends RpcGroup.make(
     payload: { id: ThreadId, pendingId: Schema.String, decision: Schema.Literals(["switch", "wait", "stop"]) },
     error: Schema.Union([NotFound, Rejected]),
   }),
+  /** Has a turn begin that waits for others at its provider, past the limit. */
+  Rpc.make("startNow", { payload: one, error: Schema.Union([NotFound, Rejected]) }),
   Rpc.make("stop", { payload: one, error: Schema.Union([NotFound, Rejected]) }),
   /** What a card shows of one that somebody only looks at. */
   Rpc.make("card", { payload: one, success: ThreadCard, error: NotFound }),

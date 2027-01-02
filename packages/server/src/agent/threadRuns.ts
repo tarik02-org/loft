@@ -1,6 +1,7 @@
 import { isOutage, OUTAGE, throughOutages } from "@loft/database/statements";
 import { ask } from "@loft/database/Store";
 import type { ModelId } from "@loft/domain/Model";
+import { writerOf } from "@loft/domain/Speaker";
 import { failoverAt } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 import { LeaseLost } from "@loft/engine/Engine";
@@ -36,6 +37,7 @@ import { makeLeftStops } from "./leftStops.ts";
 import { Measuring } from "./Measuring.ts";
 import { makeRunCounts } from "./runCounts.ts";
 import { makeRunEnds } from "./runEnds.ts";
+import { TurnSlots } from "./TurnSlots.ts";
 
 /** How often it is looked whether the thread that tries a model again has an answer. */
 const LOOK_AT_PROBE = Duration.seconds(5);
@@ -54,6 +56,7 @@ const activeThreads = Metric.gauge("loft.runs.active", {
 export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }: Pick<Delivery, "deliver">) {
   const sessions = yield* AgentSessions;
   const health = yield* ProviderHealth;
+  const slots = yield* TurnSlots;
   const withFreshSession = yield* makeWithFreshSession;
   const measuring = yield* Measuring;
   const threads = yield* Threads;
@@ -141,6 +144,19 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   ) {
     const stops = yield* sessions.stops(id);
     const before = stops();
+    // A model that is paused needs no slot to be found so.
+    if ((yield* health.blocked(model)) === undefined) {
+      const isPersons = (yield* pending(inbox, id)).some(
+        (one) => beginsTurn(one) && one.message._tag === "User" && writerOf(one.message) === "person",
+      );
+      const taken = yield* slots
+        .take(id, { model, turnFor: isPersons ? "person" : "others" }, lease)
+        .pipe(deciding.during(id));
+      if (taken._tag === "Left") {
+        yield* lease.guarded(inbox.hold(id));
+        return "stopped" as const;
+      }
+    }
     let reservation = yield* health.reserve(model, id);
     // Wait for a simultaneous reset or for this thread’s probe on its previous server to expire.
     while (
