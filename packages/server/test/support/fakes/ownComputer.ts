@@ -60,6 +60,8 @@ interface CallOptions {
   readonly pin?: string;
   /** The key that it has told of, and has not heard that Loft has it. */
   readonly next?: ComputerKey;
+  /** That of its person. What runs here has the one of this process. */
+  readonly home?: string;
   /** What it says of its program. One that is too old says nothing of `updates`. */
   readonly runs?: { readonly version: string; readonly updates?: boolean; readonly notUpdated?: string };
 }
@@ -69,7 +71,16 @@ export const makeOwnComputer = Effect.fnUntraced(function* (host: string, name =
   const { key, sign } = own ?? (yield* makeComputerKey);
 
   const calling = Effect.fnUntraced(
-    function* ({ origin = `http://${host}`, protocol = 1, state = {}, invitation, pin, next, runs }: CallOptions) {
+    function* ({
+      origin = `http://${host}`,
+      protocol = 1,
+      state = {},
+      invitation,
+      pin,
+      next,
+      home,
+      runs,
+    }: CallOptions) {
       const scope = yield* Effect.scope;
       const socket = yield* Socket.makeWebSocket(`${pin === undefined ? "ws" : "wss"}://${host}/api/link`);
       const { write } = yield* socket.writer;
@@ -120,6 +131,7 @@ export const makeOwnComputer = Effect.fnUntraced(function* (host: string, name =
               signature: yield* sign(origin, asked, { pin }),
               ...(next === undefined ? {} : { next: yield* telling(next, sign) }),
               ...(invitation === undefined ? {} : { invitation }),
+              ...(home === undefined ? {} : { home }),
               ...runs,
             });
             break;

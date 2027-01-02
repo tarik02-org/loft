@@ -1,40 +1,13 @@
 import type { Profile, ProfileId } from "@loft/domain/Profile";
 import * as Settings from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { BACKUPS } from "@loft/domain/settingsPages";
 import { NumberSetting } from "@loft/ui/NumberSetting";
 import { fromOrReset, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { Switch } from "@loft/ui/switch";
 
 import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { BackupProfiles } from "./BackupProfiles.tsx";
-
-export const BACKUPS = settingsParts({
-  failover: {
-    title: "Automatic failover",
-    description:
-      "If a model can't answer, threads wait for a short limit. Otherwise they try the rest of their profile, then these backups in order.",
-    words: "backup fallback outage rate limit quota wait reset",
-  },
-  backupProfiles: { title: "Backup profiles", words: "fallback order" },
-  allowHarnessSwitch: {
-    title: "Allow a different harness",
-    description: "Hand off the thread if a backup needs another harness.",
-  },
-  waitMinutes: {
-    title: "Wait for a limit, up to minutes",
-    description: "If it takes longer, a backup takes over. 0 means never wait if there's a backup.",
-  },
-  switchAfterWait: {
-    title: "Switch after waiting",
-    description: "Use a backup if the model still can't answer. Otherwise the thread waits again.",
-  },
-  maxFailoversPerTurn: { title: "Maximum switches per turn", description: "0 means never." },
-  delaySeconds: {
-    title: "Delay before switching, seconds",
-    description: "Time to choose something else once a backup is to take over. 0 means switch immediately.",
-  },
-});
 
 interface FailoverProps {
   readonly profiles: ReadonlyArray<Profile>;

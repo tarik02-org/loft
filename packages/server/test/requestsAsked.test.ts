@@ -125,6 +125,34 @@ it.effect("takes only answers that fit, and the first of those", () =>
   }),
 );
 
+it.effect("takes only a no to a change of settings, as chats and plugins answer here too", () =>
+  Effect.gen(function* () {
+    const { server, open, all } = yield* makeAsking;
+    const { requests, ask } = yield* server;
+    const at = { _tag: "Everywhere" } as const;
+    yield* ask("change", {
+      _tag: "Change",
+      of: {
+        _tag: "Setting",
+        page: "general",
+        row: "part:quiet",
+        title: "Muted",
+        change: { isQuiet: true },
+        value: "On",
+      },
+      why: "It is loud",
+      places: [{ at, name: "Everywhere", value: "Off", source: null, before: { isQuiet: null } }],
+    });
+    const { id } = yield* the(yield* open());
+    for (const answer of [once, { _tag: "Changed", at }, { _tag: "Outdated", at }] as const) {
+      expect(yield* Effect.flip(requests.answer(id, answer))).toMatchObject({ reason: { _tag: "Invalid" } });
+    }
+    const no = { _tag: "Declined", note: "I like it loud" } as const;
+    yield* requests.answer(id, no);
+    expect((yield* all).map(({ answer }) => answer)).toEqual([no]);
+  }),
+);
+
 it.effect("goes on with a request after a restart, and finds an answer that came while no server ran", () =>
   Effect.gen(function* () {
     const { server, open, all } = yield* makeAsking;

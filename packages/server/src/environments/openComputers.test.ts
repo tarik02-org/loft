@@ -50,6 +50,7 @@ it.effect("leaves a computer alone that comes while Loft asks which of the other
         ports: undefined,
         reaches: false,
         traceless: undefined,
+        home: undefined,
         vitals: undefined,
         daemon: undefined,
       });

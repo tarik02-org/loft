@@ -45,6 +45,15 @@ it("leaves of a call what its row says", () => {
   });
 });
 
+const commandIn = (given: Schema.JsonObject) =>
+  givenIn(calling({}, { toolCalls: [{ callId, name: "bash", arguments: given }] }))?.["command"];
+
+it("leaves a command whole that has no description, as its row says all that it changes", () => {
+  const command = `cat ${"a.ts ".repeat(60)}; git push`;
+  expect(commandIn({ command })).toBe(command);
+  expect(commandIn({ command, description: "Push it" })).toBe(command.slice(0, 200));
+});
+
 it("leaves of a list the names in it", () => {
   const questions = [{ name: "Which port", options: ["4400", LONG] }];
   expect(givenIn(calling({ questions }))).toEqual({

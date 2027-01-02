@@ -3,7 +3,6 @@ import type * as Environment from "@loft/domain/Environment";
 import { printedText, runToEnd } from "@loft/plugin/server/EnvironmentProvider";
 import type { OnPrinted, ProgramStart } from "@loft/plugin/server/EnvironmentProvider";
 import * as ErrorText from "@loft/utils/ErrorText";
-import * as PosixPath from "@loft/utils/PosixPath";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -14,7 +13,7 @@ import type { Opened } from "./EnvironmentConnections.ts";
 import { FileFailed } from "./EnvironmentFiles.ts";
 import type { PrintOptions } from "./EnvironmentPrograms.ts";
 import { unavailable, unconnected } from "./failures.ts";
-import { meantFrom } from "./paths.ts";
+import { beginsIn } from "./paths.ts";
 
 export interface StartOptions {
   readonly inheritEnv?: boolean;
@@ -35,7 +34,7 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
    * the environment answered, and only this could not begin there, as in a folder that is not there.
    */
   const startProgram = Effect.fnUntraced(function* (
-    { connection, home, os }: Opened,
+    { connection, home, personHome, os }: Opened,
     environment: Environment.Environment,
     what: ProgramStart,
     on: OnPrinted,
@@ -65,7 +64,7 @@ export const makeRunningPrograms = Effect.fn("makeRunningPrograms")(function* ()
       Effect.tryPromise({
         try: () =>
           openProcess(connection, {
-            cwd: meantFrom(home, PosixPath.expandHome(what.cwd ?? "~", home)),
+            cwd: beginsIn(what.cwd ?? "~", { home, personHome }),
             argv: isMarked ? withEndMark(nonce, what.argv, onExecFailure !== undefined) : what.argv,
             env: { ...what.env },
             inheritEnv,

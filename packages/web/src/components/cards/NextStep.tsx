@@ -2,6 +2,7 @@ import { useIsUnsure } from "@loft/client/connection/connection";
 import type { Answerable, Next } from "@loft/client/finding/threadCard";
 import { useAnswer } from "@loft/client/queries/requests";
 import { useContinue, useStop } from "@loft/client/queries/threads";
+import { usePluginActions } from "@loft/client/plugins/plugins";
 import { detailOf } from "@loft/client/requests/approval";
 import type { Answer, Request } from "@loft/domain/Request";
 import type { ThreadId } from "@loft/domain/Thread";
@@ -120,6 +121,7 @@ interface AnsweringProps {
 /** An answer for this once, by the same way as in the thread. */
 function Answering({ request, answerable, isStill }: AnsweringProps) {
   const answer = useAnswer(request.id);
+  const actions = usePluginActions();
   // It may be answered elsewhere since this device had it.
   const isUnsure = useIsUnsure();
   const isDisabled = isUnsure || answer.isPending || answer.data !== undefined;
@@ -156,7 +158,7 @@ function Answering({ request, answerable, isStill }: AnsweringProps) {
         <blockquote
           className={cn(
             "mt-2 rounded-md bg-muted/60 px-2 py-1.5 wrap-anywhere whitespace-pre-wrap",
-            request.ask._tag === "Approval" && detailOf(request.ask).isCode && "font-mono text-xs",
+            request.ask._tag === "Approval" && detailOf(request.ask, actions).format !== "words" && "font-mono text-xs",
           )}
         >
           {detail}

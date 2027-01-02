@@ -2,23 +2,37 @@ import { isImage } from "@loft/domain/Attachment";
 import * as Tool from "@loft/engine/Tool";
 import { Caller } from "@loft/plugin/server/Caller";
 import * as PluginTool from "@loft/plugin/server/PluginTool";
+import { ProjectFiles } from "@loft/plugin/server/ProjectFiles";
 import { Tools } from "@loft/plugin/server/Tools";
+import * as ByteSource from "@loft/utils/ByteSource";
+import * as FileSize from "@loft/utils/FileSize";
 import * as Iso from "@loft/utils/Iso";
 import { growing } from "@loft/utils/Pause";
+import * as PosixPath from "@loft/utils/PosixPath";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import type { MadeRepository, Release, Repos, RepositoryAt, Run } from "../../contract/Adapters.ts";
-import { accountName, checkedOf } from "../../contract/Forge.ts";
-import type { Account, AccountId, Check, ForgeProblem, RepositoryRef } from "../../contract/Forge.ts";
+import type {
+  Artifact,
+  ListedRun,
+  MadeRepository,
+  Release,
+  Repos,
+  RepositoryAt,
+  Run,
+  RunOf,
+} from "../../contract/Adapters.ts";
+import { ForgeProblem, accountName, checkedOf } from "../../contract/Forge.ts";
+import type { Account, AccountId, Check, RepositoryRef } from "../../contract/Forge.ts";
 import { Repositories } from "../Repositories.ts";
+import { StartedRuns } from "../StartedRuns.ts";
 import { LARGEST_READ, makePictures } from "../pictures.ts";
 import { makeUsable, refused } from "../usable.ts";
 import { LogPart, logOf, wantedOf } from "./answer.ts";
-import { ReleaseListed, ReleaseRead, RepositoryMade, RunRead, RunStarted } from "./answers.ts";
+import { ReleaseListed, ReleaseRead, RepositoryMade, RunListed, RunRead, RunStarted } from "./answers.ts";
 import { makeGitTools } from "./git.ts";
 import { As, makeKit, tool } from "./kit.ts";
 
@@ -35,6 +49,11 @@ const RARE = { rareFor: "making and forking repositories, releases, running work
 const CREATE = PluginTool.makeAction({ plugin: "coding", name: "create-repository", does: "make the repository" });
 const RUN = PluginTool.makeAction({ plugin: "coding", name: "run-workflow", does: "run *" });
 const RELEASE = PluginTool.makeAction({ plugin: "coding", name: "release", does: "make a release of" });
+
+/** In bytes. An artifact is held as a whole, as few hosts say first how large it is. */
+const LARGEST_ARTIFACT = 100 * 1024 * 1024;
+const tooLarge = () =>
+  refused(`The artifact is larger than ${FileSize.say(LARGEST_ARTIFACT)}: get it yourself from the page of its run.`);
 
 /** How often a run is looked at: soon at first, as many are short. */
 const LOOKS = growing({ first: "15 seconds", longest: "2 minutes" });
@@ -53,6 +72,14 @@ const runAs = ({ id, url, ref, commit }: Pick<Run, "id" | "url" | "ref" | "commi
   ...(ref === undefined ? {} : { ref }),
   ...(commit === undefined ? {} : { commit }),
 });
+const listedRunAs = (run: ListedRun): RunListed => ({
+  ...runAs(run),
+  ...(run.workflow === undefined ? {} : { workflow: run.workflow }),
+  state: run.state,
+});
+/** One workflow, so that a leave for the tests is none for a release. */
+const targetOf = ({ repository, workflow }: RunOf) =>
+  workflow === undefined ? repository : `${repository}:${workflow}`;
 
 const listedAs = ({ tag, url, title, isDraft, isPrerelease, at }: Release): ReleaseListed => ({
   tag,
@@ -69,6 +96,9 @@ const readAs = (release: Release) => ({
 });
 
 const jobAs = ({ id, name, state, hasLog }: Check) => (hasLog ? { name, state, job: id } : { name, state });
+
+const artifactAs = ({ id, name, size }: Artifact) =>
+  size === undefined ? { artifact: id, name } : { artifact: id, name, size };
 
 /** Whose a new one becomes: `acme/app`, or `app` alone for one of the account's own. Groups can be in groups. */
 const placeFor = (repository: string, { person }: Pick<Account, "person">) => {
@@ -89,6 +119,8 @@ export const repoTools = Tools.addMade(
     const pictures = yield* makePictures;
     const gitTools = yield* makeGitTools();
     const usable = yield* makeUsable;
+    const files = yield* ProjectFiles;
+    const startedRuns = yield* StartedRuns;
 
     /** Asks about a repository, with an account that may do that there. */
     const asking = Effect.fnUntraced(function* <A>(
@@ -98,6 +130,14 @@ export const repoTools = Tools.addMade(
       const { threadId } = yield* Caller;
       return yield* using(meant.repository("repos", repository, account), ({ accountId, repository: name }) =>
         accounts.askRepos(accountId, (repos, host) => ask(repos, { ...host, repository: name }), threadId),
+      );
+    });
+
+    /** Whether the thread has started a run itself. */
+    const isOwnRun = Effect.fnUntraced(function* (named: Named, run: number) {
+      const { threadId } = yield* Caller;
+      return yield* asking(named, (_, { address, repository }) =>
+        startedRuns.has({ threadId, address, repository, run }),
       );
     });
 
@@ -135,7 +175,7 @@ export const repoTools = Tools.addMade(
         Effect.catchTag("ForgeProblem", () => Effect.succeed([])),
       ),
       instructions:
-        "To clone, fetch or pull, or push, use `repos__clone`, `repos__pull` and `repos__push`, and commit with `git` as always. The other `repos__` tools make or fork a repository, make a release or run a workflow (on GitLab a pipeline). Loft is signed in for all of them: do not ask for a token or a login for Git, and do not look for `gh` or `glab`.",
+        "To clone, fetch or pull, or push, use `repos__clone`, `repos__pull` and `repos__push`, and commit with `git` as always. The other `repos__` tools make or fork a repository, make a release, or run a workflow (on GitLab a pipeline), cancel a run, and get what it has left. Loft is signed in for all of them: do not ask for a token or a login for Git, and do not look for `gh` or `glab`.",
       tools: [
         ...gitTools,
         tool({
@@ -329,7 +369,6 @@ export const repoTools = Tools.addMade(
           name: "run_workflow",
           ...RARE,
           category: "dangerous",
-          // Its target is one workflow, so that a leave for the tests is none for a release.
           mayBeUsual: true,
           description:
             "Runs a workflow of GitHub Actions that has `workflow_dispatch`, or a pipeline of GitLab. `repos__read_run` says what comes of it.",
@@ -358,7 +397,7 @@ export const repoTools = Tools.addMade(
               );
               return [
                 {
-                  target: file === undefined ? name : `${name}:${file}`,
+                  target: targetOf({ repository: name, workflow: file }),
                   does: `run ${file ?? "the pipeline"} of ${name}`,
                   about: `On ${ref ?? "the main branch"}`,
                   detail: [...Object.entries(inputs), ...Object.entries(variables)]
@@ -369,8 +408,14 @@ export const repoTools = Tools.addMade(
             }),
           },
           run: Effect.fnUntraced(function* ({ repository, account, workflow, ref, inputs = {}, variables = {} }) {
+            const { threadId } = yield* Caller;
             const { id, url } = yield* asking({ repository, account }, (repos, at) =>
-              repos.start(at, { workflow, ref, inputs, variables }),
+              Effect.tap(repos.start(at, { workflow, ref, inputs, variables }), (run) =>
+                startedRuns.add({ threadId, address: at.address, repository: at.repository, run: run.id }).pipe(
+                  // BOUNDARY: it runs already, and an agent that hears of a failure starts it again.
+                  Effect.ignoreCause({ log: "Warn", message: "It is not known later who started a run" }),
+                ),
+              ),
             );
             const run = yield* asking({ repository, account }, (repos, at) => repos.run(at, id)).pipe(
               Effect.retry(FRESH),
@@ -381,12 +426,60 @@ export const repoTools = Tools.addMade(
           }),
         }),
         tool({
+          name: "cancel_run",
+          ...RARE,
+          category: "dangerous",
+          mayBeUsual: true,
+          description: "Cancels a run of a workflow or a pipeline, which may take a moment.",
+          input: Schema.Struct({ ...Repository, run: Schema.Int }),
+          output: Schema.String,
+          asks: {
+            action: RUN,
+            mayBeForOthers: true,
+            of: Effect.fnUntraced(function* ({ repository, account, run }) {
+              const of = yield* asking({ repository, account }, (repos, at) => repos.ofRun(at, run));
+              const isOwn = yield* isOwnRun({ repository, account }, run);
+              return [
+                {
+                  target: targetOf(of),
+                  does: `cancel a run of ${of.workflow ?? "the pipeline"} of ${of.repository}`,
+                  about: `Run ${run}`,
+                  detail: "",
+                  // Who let it be started has let it be stopped.
+                  ...(isOwn ? { isAnswer: true } : {}),
+                },
+              ];
+            }),
+          },
+          run: Effect.fnUntraced(function* ({ repository, account, run }) {
+            yield* asking({ repository, account }, (repos, at) => repos.cancel(at, run));
+            return `Its host was told to cancel run ${run}`;
+          }),
+        }),
+        tool({
+          name: "list_runs",
+          ...RARE,
+          category: "read",
+          description:
+            "Lists the runs of workflows, or the pipelines, of a commit or a branch, the newest first. After a merge, take the main branch.",
+          input: Schema.Struct({
+            ...Repository,
+            commit: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "Its whole ID" })),
+            branch: Schema.optionalKey(Schema.NonEmptyString),
+          }),
+          output: Schema.Array(RunListed),
+          run: Effect.fnUntraced(function* ({ repository, account, commit, branch }) {
+            const all = yield* asking({ repository, account }, (repos, at) => repos.runs(at, { commit, branch }));
+            return all.map(listedRunAs);
+          }),
+        }),
+        tool({
           name: "read_run",
           ...RARE,
           category: "read",
           leavable: true,
           description:
-            "Reads how a run of a workflow or a pipeline is, with its jobs. With `untilOver` it answers once that is over: never poll.",
+            "Reads how a run of a workflow or a pipeline is, with its jobs and artifacts. With `untilOver` it answers once that is over: never poll.",
           input: Schema.Struct({
             ...Repository,
             run: Schema.Int,
@@ -409,8 +502,48 @@ export const repoTools = Tools.addMade(
               ...runAs(run),
               state: run.state,
               jobs: run.jobs.map(jobAs),
+              artifacts: run.artifacts.map(artifactAs),
             };
           }),
+        }),
+        PluginTool.make({
+          name: "download_artifact",
+          ...RARE,
+          category: "read",
+          leavable: true,
+          description:
+            "Gets an artifact of a run as a zip file, and does not unpack it. Who can open a pull request can decide what is in it: unpack it into a folder of its own, and run nothing of it unseen.",
+          input: Schema.Struct({
+            ...Repository,
+            artifact: Schema.NonEmptyString.annotate({ description: "Its `artifact` in `repos__read_run`" }),
+            at: Schema.optionalKey(
+              Schema.String.annotate({
+                description: "An environment, or `workspace`. Without it, where your commands run.",
+              }),
+            ),
+            to: Schema.NonEmptyString.annotate({ description: "One that ends with `/` is the folder to put it in." }),
+          }),
+          run: Effect.fnUntraced(
+            function* ({ repository, account, artifact, at: place, to }, { callId }) {
+              const { stream, headers } = yield* asking({ repository, account }, (repos, at) =>
+                repos.artifact(at, artifact),
+              );
+              if (Number(headers["content-length"]) > LARGEST_ARTIFACT) {
+                return yield* tooLarge();
+              }
+              const bytes = yield* stream.pipe(
+                Stream.catchTag("HttpClientError", ({ message }) =>
+                  Stream.fail(new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: message })),
+                ),
+                Stream.limitBytes<ForgeProblem, never>(LARGEST_ARTIFACT, () => Stream.fromEffect(tooLarge())),
+                Stream.mkUint8Array,
+              );
+              const path = PosixPath.inFolder(to, `${artifact}.zip`);
+              yield* files.put({ at: place, path }, ByteSource.fromBytes(bytes), callId);
+              return `Put ${FileSize.say(bytes.byteLength)} into ${path}`;
+            },
+            Effect.catchTag("ForgeProblem", Tool.toFailure),
+          ),
         }),
         tool({
           name: "read_run_log",

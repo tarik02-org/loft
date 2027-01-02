@@ -10,7 +10,7 @@
     "rootDir": "..",
     "outDir": "../../dist/types/src"
   },
-  "include": [".", "../LimitRpcs.ts", "../SpentRpcs.ts", "../topics.ts", "../UsageRpcs.ts"],
+  "include": [".", "../LimitRpcs.ts", "../SpentRpcs.ts", "../topics.ts", "../UsageRpcs.ts", "../whatIsUsed.ts"],
   "references": [
     { "path": "../../../../packages/domain" },
     { "path": "../../../../packages/plugin/src/client" },

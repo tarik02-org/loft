@@ -1,5 +1,6 @@
 import { useFilesNow } from "@loft/client/queries/files";
-import { CitedContext } from "@loft/client/thread/cited";
+import { citedAs, CitedContext } from "@loft/client/thread/cited";
+import { quotationsOf } from "@loft/client/thread/quotations";
 import type { Attachment } from "@loft/domain/Attachment";
 import type { Capture } from "@loft/domain/Capture";
 import { looseFiles } from "@loft/domain/Citation";
@@ -8,7 +9,7 @@ import { CaptureTile } from "@loft/ui/CaptureTile";
 import { cn } from "@loft/ui/utils";
 import type { ReactNode } from "react";
 
-import { CitationBlock } from "#/components/cite/Citation.tsx";
+import { QuotationBlock } from "#/components/cite/Citation.tsx";
 import { Files } from "#/components/timeline/Files.tsx";
 import { capturedFiles } from "#/components/timeline/WithAttached.tsx";
 
@@ -41,8 +42,9 @@ export function HandedOn({ along = NOTHING, className }: HandedOnProps) {
     citations.length + captures.length + files.length > 0 && (
       <CitedContext value={citations}>
         <div className={cn("grid min-w-0 gap-3", className)}>
-          {citations.map(({ id, words }) => (
-            <CitationBlock key={id} place={{ id, label: words === "" ? "Message" : words }} />
+          {quotationsOf(citations.map((one) => citedAs(one, "Message"))).map((quotation, index) => (
+            // oxlint-disable-next-line react/no-array-index-key -- They have nothing but their order.
+            <QuotationBlock key={index} quotation={quotation} />
           ))}
           {captures.length > 0 && (
             <ul aria-label="Captures" className="flex flex-wrap gap-2">

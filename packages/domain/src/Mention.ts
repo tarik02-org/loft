@@ -7,6 +7,7 @@ import { isInstanceRef } from "./Equipment.ts";
 import { parseFileId } from "./FilePlace.ts";
 import { PluginId } from "./Plugin.ts";
 import { parseFragmentId, parseMessagePlace } from "./Reference.ts";
+import { parseSettingsId } from "./settingsLinks.ts";
 
 export const MentionKind = Schema.Literals([
   "thread",
@@ -26,6 +27,8 @@ export const MentionKind = Schema.Literals([
   "attachment",
   /** What was captured for the message itself, by its ID there. */
   "capture",
+  /** A page of the settings or a row there, by the ID that `settingsId` gives it. */
+  "settings",
 ]);
 export type MentionKind = typeof MentionKind.Type;
 const isMentionKind = Schema.is(MentionKind);
@@ -68,6 +71,7 @@ const OF_SERVER_SKILL = /^loft:skill\/(?<id>[a-z0-9][a-z0-9-]{0,30}\/[a-z0-9-]+)
 const OF_EQUIPMENT = /^loft:equipment\/(?<ref>[^/\s()<>]+\/[^/\s()<>]+)$/;
 const OF_MESSAGE = /^loft:message\/(?<place>[^\s()<>?]+)(?:\?comment=(?<comment>[^\s()<>]*))?$/;
 const OF_FILE = /^loft:file\/(?<file>[^\s()<>]+)$/;
+const OF_SETTINGS = /^loft:settings\/(?<setting>[^\s()<>]+)$/;
 const OF_PLUGIN = /^loft:(?<plugin>[^/]+)\/(?<kind>[a-z][a-z0-9-]*)\/(?<id>[^\s()<>]+)$/;
 
 /** On one line, and shown sign by sign: a title may have code in it, or a `_` that is none of Markdown's. */
@@ -81,11 +85,14 @@ const decodedId = (id: string): string | undefined => Option.getOrUndefined(Perc
 const messageHref = (id: string, comment: string | undefined) =>
   `loft:message/${encodedId(id)}${comment === undefined ? "" : UrlPath.make`?comment=${UrlPath.raw(encodedId(comment))}`}`;
 
+const hrefId = ({ kind, id }: OwnTarget): string =>
+  kind === "file" ? encodedId(id) : kind === "settings" ? encodedId(id).replaceAll("%3A", ":") : id;
+
 export const mentionHref = (target: MentionTarget): string =>
   target.plugin === undefined
     ? target.kind === "message"
       ? messageHref(target.id, target.comment)
-      : `loft:${target.kind}/${target.kind === "file" ? encodedId(target.id) : target.id}`
+      : `loft:${target.kind}/${hrefId(target)}`
     : `loft:${target.plugin}/${target.kind}/${encodedId(target.id)}`;
 
 /** What a person types to speak of something, or to call a skill: `$`, or `/` by its name alone. */
@@ -130,10 +137,15 @@ export function parseMentionLink(input: string): MentionTarget | undefined {
 }
 
 export function parseMentionHref(href: string): MentionTarget | undefined {
+  const setting = OF_SETTINGS.exec(href)?.groups?.["setting"];
+  if (setting !== undefined) {
+    const id = decodedId(setting);
+    return id !== undefined && parseSettingsId(id) !== undefined ? { kind: "settings", id } : undefined;
+  }
   const own = OWN.exec(href)?.groups;
   if (own !== undefined) {
     const { kind, id } = own;
-    return id !== undefined && isMentionKind(kind) && !["equipment", "message", "file"].includes(kind)
+    return id !== undefined && isMentionKind(kind) && !["equipment", "message", "file", "settings"].includes(kind)
       ? { kind, id }
       : undefined;
   }

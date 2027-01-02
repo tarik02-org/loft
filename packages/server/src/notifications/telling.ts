@@ -48,6 +48,8 @@ const wantedBy = (ask: Ask): string => {
       return "Needs a credential";
     case "Install":
       return ask.of._tag === "Build" ? "Wants to run its build of Loft" : "Wants to add a plugin";
+    case "Change":
+      return "Proposes a change to settings";
     case "Visit":
       return ask.unlock === undefined ? "Asks you to open a page" : `Asks you to unlock ${ask.unlock.title}`;
     case "Form":

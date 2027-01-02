@@ -1,7 +1,8 @@
-import type { EnvironmentUnavailable } from "@loft/domain/Environment";
+import type { Environment, EnvironmentUnavailable } from "@loft/domain/Environment";
 import type { ProjectId } from "@loft/domain/Project";
 import type { FolderId, ProjectFolder } from "@loft/domain/ProjectFolder";
 import type { RepositoryProblem } from "@loft/domain/Repository";
+import type { ThreadId } from "@loft/domain/Thread";
 import type { NotFound } from "@loft/domain/error";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
@@ -52,6 +53,11 @@ export class Checkouts extends Context.Service<
   {
     /** Those in environments that are attached to the project. */
     readonly ofProject: (id: ProjectId) => Effect.Effect<ReadonlyArray<ProjectFolder>>;
+    /** The folder that commands of a thread begin in, as its agent knows it. It may begin with `~`. */
+    readonly beginOf: (
+      thread: { readonly threadId: ThreadId; readonly projectId: ProjectId },
+      environment: Environment,
+    ) => Effect.Effect<string | undefined>;
     /**
      * Those of all projects in sandboxes, as they were last checked. Where a project has folders, only those in
      * them, and not where its agents have only been. It wakes nothing.

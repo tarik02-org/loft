@@ -106,6 +106,8 @@ export class RequestStore extends Context.Service<
     readonly setTold: (id: RequestId) => Stored<boolean>;
     /** The first answer counts: whether it is this one, or one before it that says the same or something else. */
     readonly answer: (id: RequestId, answer: Ending) => Stored<"first" | "same" | "late">;
+    /** Writes another ending in the place of the one there is. */
+    readonly amend: (id: RequestId, answer: Ending) => Stored<void>;
     /**
      * That questions were taken back is kept, to be shown. What an agent went on without and has its answer stays too, but
      * is told to nobody any more, and is good for no call. All else is as if it had never been asked.

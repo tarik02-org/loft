@@ -11,7 +11,7 @@ import type { SettingsPage } from "./SettingsPage.ts";
 import type { Icon } from "./Tab.tsx";
 
 /** What something outside of Loft is connected for, by which people look for it. */
-export type ConnectedFor = "coding" | "chats" | "browsers" | "passwords" | "mcp" | "hosts" | "other";
+export type ConnectedFor = "coding" | "chats" | "browsers" | "passwords" | "mcp" | "hosts" | "clusters" | "other";
 
 /** Those of a login that threads use it by, or its own. */
 export type InZones = CredentialRef | Zones;

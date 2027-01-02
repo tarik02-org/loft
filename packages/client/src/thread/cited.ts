@@ -12,6 +12,8 @@ import { KEYS } from "#/connection/keys.ts";
 import { useBringThreads, useTitleOf } from "#/queries/broughtThreads.ts";
 import { useThreads } from "#/queries/lists.ts";
 import { ThreadIdContext } from "#/thread/longParts.ts";
+import { quotationsOf } from "#/thread/quotations.ts";
+import type { Quotation, SaidBy } from "#/thread/quotations.ts";
 import { readReference } from "#/thread/showReference.ts";
 
 /** What a message has quoted, which stays when its thread is gone. */
@@ -39,6 +41,13 @@ export interface CitedWords {
   readonly way?: ReadonlyArray<Step> | undefined;
 }
 
+/** What a message has quoted, where it may have no words: for them stands what its text calls it. */
+export const citedAs = (cited: Citation, label: string): CitedWords & Pick<Citation, "id"> => ({
+  ...cited,
+  words: cited.words === "" ? label : cited.words,
+  isKnown: true,
+});
+
 /** What is known of the words at a place: from the message, or else from the thread; at least how they begin. */
 export function useCited({ id, label }: CitedPlace): CitedWords {
   const cited = useContext(CitedContext).find((one) => one.id === id);
@@ -57,7 +66,7 @@ export function useCited({ id, label }: CitedPlace): CitedWords {
   const from = data?.threadId === here ? undefined : data?.threadId;
   const title = useTitleOf(from);
   if (cited !== undefined) {
-    return { ...cited, words: cited.words === "" ? label : cited.words, isKnown: true };
+    return citedAs(cited, label);
   }
   if (data === undefined || data === null || !isOfPerson) {
     return { words: label, isKnown: false };
@@ -73,16 +82,29 @@ export function useCited({ id, label }: CitedPlace): CitedWords {
   };
 }
 
-/** Where cited words lead: to where they were said, or to the next place on their way that there is still. */
-export function useCitedAt({ id }: CitedPlace, way: ReadonlyArray<Step> = []): Fragment | undefined {
-  const places = [...way.map((step) => step.id), id].map(parseFragmentId);
-  useBringThreads(places.map((fragment) => fragment?.threadId));
+/**
+ * What a message has quoted, where nothing is said of any of it here: then what is from one message stands together.
+ * Nothing if something is, or if the message does not have all of it.
+ */
+export function useQuotations(
+  places: ReadonlyArray<CitedPlace & { readonly comment: string }>,
+): ReadonlyArray<Quotation> | undefined {
+  const all = useContext(CitedContext);
+  const known = places.flatMap(({ id, label, comment }) => {
+    const cited = comment === "" ? all.find((one) => one.id === id) : undefined;
+    return cited === undefined ? [] : [citedAs(cited, label)];
+  });
+  return known.length === places.length ? quotationsOf(known) : undefined;
+}
+
+/** Where quoted words lead: to where they were said, or to the next place on their way that there is still. */
+export function useSaidAt(places: ReadonlyArray<string>): Fragment | undefined {
+  const fragments = places.map(parseFragmentId);
+  useBringThreads(fragments.map((fragment) => fragment?.threadId));
   const threads = useThreads();
-  return places.find((fragment) => threads.some((one) => one.id === fragment?.threadId));
+  return fragments.find((fragment) => threads.some((one) => one.id === fragment?.threadId));
 }
 
 /** Whose they are and where they were said; nothing for an answer of the agent here, which is what one mostly cites. */
-export const fromOf = ({ who, thread, way }: Pick<CitedWords, "thread" | "way" | "who">): ReadonlyArray<string> => {
-  const said = way?.[0]?.title ?? thread ?? "";
-  return [who === undefined || (who === "agent" && said === "") ? "" : AUTHORS[who], said].filter((one) => one !== "");
-};
+export const fromOf = ({ who, title }: Pick<SaidBy, "title" | "who">): ReadonlyArray<string> =>
+  [who === undefined || (who === "agent" && title === "") ? "" : AUTHORS[who], title].filter((one) => one !== "");

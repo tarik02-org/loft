@@ -1,13 +1,15 @@
+import { KEPT_TEXT } from "@loft/domain/itemParts";
 import type * as Thread from "@loft/domain/Thread";
 import type { CallKind } from "@loft/domain/ThreadView";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Plural from "@loft/utils/Plural";
 
+import { commandLabel } from "#/timeline/commandLabel.ts";
 import { programOf } from "#/timeline/commandProgram.ts";
 import { usedTogether } from "#/timeline/pluginCalls.ts";
 import type { Work } from "#/timeline/row.ts";
-import { argument, serverCall, textIn, textInJson } from "#/timeline/toolCalls.ts";
-import { lookOf } from "#/timeline/toolLooks.ts";
+import { argument, commandInJson, serverCall, textIn, textInJson } from "#/timeline/toolCalls.ts";
+import { DESCRIBED, lookOf } from "#/timeline/toolLooks.ts";
 import type { Action, WorkIcon } from "#/timeline/toolLooks.ts";
 import { calledServer } from "#/connection/serverTitles.ts";
 
@@ -69,6 +71,14 @@ export function scriptCallLabel({ name, input }: Pick<Thread.ScriptCall, "name" 
       : `${called} ${Excerpt.line(said)}`;
 }
 
+/** The same in the list of a script's calls, where a command is named as in a row of its own. */
+export function scriptRowLabel(call: Pick<Thread.ScriptCall, "name" | "input">): string {
+  const given = call.name === "bash" && !textInJson(call.input, "description") ? commandInJson(call.input) : undefined;
+  return given === undefined || given.command.trim() === ""
+    ? scriptCallLabel(call)
+    : commandLabel(given.command, { shell: textInJson(call.input, "shell"), isCut: given.isCut });
+}
+
 interface Labelled {
   readonly call: Thread.ToolCall;
   readonly status: Work["status"];
@@ -80,18 +90,23 @@ interface Labelled {
 export const callLabel = ({ call, status, made = 0, thread }: Labelled): string =>
   lookOf(call.name).label({ call, status, made, thread }) ?? call.name;
 
-/** Only the collapsed rows, not what a person is asked to approve. */
-export function rowCallLabel(one: Labelled): string {
-  const { call } = one;
-  if (call.name === "bash" && !textIn(call, "description")?.trim()) {
-    const command = textIn(call, "command")?.trim();
-    if (command !== undefined && (command.length > 100 || /[\r\n]/.test(command))) {
-      const program = programOf(command, textIn(call, "shell"));
-      return program !== undefined && /^[\w.+-]{1,40}$/.test(program) ? `${program} …` : "Shell script";
-    }
+const commandLabels = new WeakMap<Thread.ToolCall, string>();
+
+/** What a command is about whose agent did not say it. */
+function undescribed(call: Thread.ToolCall): string | undefined {
+  const command = textIn(call, "command");
+  if (call.name !== "bash" || textIn(call, "description")?.trim() || !command?.trim()) {
+    return undefined;
   }
-  return callLabel(one);
+  const label =
+    commandLabels.get(call) ??
+    commandLabel(command, { shell: textIn(call, "shell"), isCut: command.length === KEPT_TEXT });
+  commandLabels.set(call, label);
+  return label;
 }
+
+/** Only the collapsed rows, not what a person is asked to approve. */
+export const rowCallLabel = (one: Labelled): string => undescribed(one.call) ?? callLabel(one);
 
 /** The same as done, for what is said of a call elsewhere, also of one that a script made. */
 export const calledLabel = (call: Thread.ToolCall | Thread.ScriptCall, thread?: string): string =>
@@ -104,7 +119,8 @@ export const isRefused = (content: Work["content"]): boolean =>
 const wasNotRun = (content: Work["content"]): boolean => content._tag === "Call" && content.result?.left === "notRun";
 
 /** A row's label. `thread` is the title of the thread that it is about, `threadOf` in `toolCalls.ts`. */
-export function workLabel({ content, status }: Work, thread?: string): string {
+export function workLabel(work: Work, thread?: string): string {
+  const { content, status } = work;
   if (content._tag === "Thought") {
     const headlines = headlinesOf(content.text);
     return headlines.length > 0
@@ -124,7 +140,7 @@ export function workLabel({ content, status }: Work, thread?: string): string {
 
 const PROGRAM = { running: "Running", done: "Ran", failed: "Failed", stopped: "Stopped" } as const;
 
-/** The label of the line that shows what goes on now: a command is named by its program. */
+/** The label of the line that shows what goes on now: a command says how it is, too. */
 export function liveLabel(work: Work, thread?: string): string {
   const command = argument(work, "command");
   if (
@@ -134,6 +150,9 @@ export function liveLabel(work: Work, thread?: string): string {
     argument(work, "description") !== undefined
   ) {
     return workLabel(work, thread);
+  }
+  if (work.content.call.name === "bash") {
+    return `${DESCRIBED[work.status]}${workLabel(work)}`;
   }
   return `${PROGRAM[work.status]} ${programOf(command, argument(work, "shell")) ?? "command"}`;
 }

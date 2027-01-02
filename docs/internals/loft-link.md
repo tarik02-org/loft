@@ -17,6 +17,7 @@ They are in `link.json` on the computer. Loft is told what they say and can't ch
 - **The home folder is never writable.** Files in it start programs that nothing holds back. The places of keys (`KEYS` in `config.rs`) are closed with it.
 - **What is closed stays closed**, also if it's replaced, created later, or a link.
 - **`~/.loft` is always closed.** Otherwise an agent could have a program of its own started outside the sandbox.
+- **`~` at the beginning of a path is the person's home folder**, as they write it in a task. Loft makes a full path of it before it gets here, so that the rules see the same as if that had been written. What runs in the sandbox has a home of its own, and bare commands begin there.
 - **The proxy is the only way out**, and asks the rules every time. It also checks the address behind a name. So only a name the person has allowed can lead into the computer's own network.
 
 What this doesn't prevent: an agent that may write in a folder can leave a script there that the person runs later.

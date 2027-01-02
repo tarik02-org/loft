@@ -166,9 +166,13 @@ export const ThreadInboxTest = Layer.unwrap(
                 : ofThread(thread.id).findLast(
                     ({ key, seq }) => key?.startsWith(answeredKey("")) === true && seq > report.seq,
                   );
-            return asker === undefined || row === undefined || withKey(asker, reportKey(row.id)) !== undefined
-              ? []
-              : [{ row, askedBy: asker, isTask: true }];
+            if (asker === undefined || row === undefined || withKey(asker, reportKey(row.id)) !== undefined) {
+              return [];
+            }
+            const answered = ofThread(thread.id).findLast((one) => withKey(asker, reportKey(one.id)) !== undefined);
+            const first = ofThread(thread.id).find((one) => isTask(one) && one.seq > (answered?.seq ?? 0));
+            const at = report === undefined ? (first?.at ?? row.at) : row.at;
+            return [{ row: { ...row, at }, askedBy: asker, isTask: true }];
           });
           const questions = asked.flatMap(({ id: threadId }) =>
             ofThread(threadId).flatMap((row) =>
