@@ -1,4 +1,5 @@
 // @module-tag database
+import { AttachmentId } from "@loft/domain/Attachment";
 import { CallId } from "@loft/domain/CallId";
 import { EngineSessionId } from "@loft/domain/Engine";
 import { SILENT_TURNS } from "@loft/domain/testing/silentTurns";
@@ -546,6 +547,57 @@ it.live("tells what is where in a thread, with the last words before each next m
     expect(seen.all[0]?.text.length).toBeLessThan(2000);
     // An answer is the same on whichever page its message is.
     expect(seen.before).toEqual(seen.all.slice(1, 3));
+  }),
+);
+
+const file = (name: string) => ({ id: AttachmentId.make(name), name, mimeType: "image/png", size: 1 });
+it.live("tells of the files that a thread shows, in their order, and of none that an edit has left behind", () =>
+  Effect.gen(function* () {
+    const seen = yield* run(
+      Effect.gen(function* () {
+        const history = yield* History;
+        const id = yield* begin;
+        const callId = CallId.make("shot");
+        yield* history.record(yield* sessionOf(id), [
+          yield* sent(id, { _tag: "User", text: "look", attachments: [file("one.png"), file("two.png")] }),
+          item("1", answer("", { toolCalls: [{ callId, name: "script", arguments: { images: ["none"] } }] })),
+          item("2", {
+            _tag: "ToolResult",
+            callId,
+            name: "script",
+            text: "",
+            isError: false,
+            attachments: [file("three.png")],
+            calls: [
+              {
+                callId: CallId.make("shot/1"),
+                name: "see",
+                input: "",
+                state: "done",
+                error: null,
+                images: [file("four.png")],
+              },
+            ],
+            images: [file("five.png")],
+          }),
+          done,
+        ]);
+        const kept = yield* lastPosition(id);
+        yield* history.record(yield* sessionOf(id), [
+          yield* sent(id, { _tag: "User", text: "and this", attachments: [file("gone.png")] }),
+          done,
+        ]);
+        yield* history.turnOff(id, kept);
+        return yield* history.files(id);
+      }),
+    );
+    expect(seen.map(({ callId, file: { name } }) => [name, callId])).toEqual([
+      ["one.png", null],
+      ["two.png", null],
+      ["three.png", "shot"],
+      ["four.png", "shot"],
+      ["five.png", "shot"],
+    ]);
   }),
 );
 

@@ -31,6 +31,7 @@ function MenuPopup({
   side = "bottom",
   collisionAvoidance,
   anchor,
+  container,
   ...props
 }: Plain<MenuPrimitive.Popup.Props> & {
   align?: MenuPrimitive.Positioner.Props["align"];
@@ -39,10 +40,12 @@ function MenuPopup({
   side?: MenuPrimitive.Positioner.Props["side"];
   collisionAvoidance?: MenuPrimitive.Positioner.Props["collisionAvoidance"];
   anchor?: MenuPrimitive.Positioner.Props["anchor"];
+  /** Where it is drawn: of what is in fullscreen, nothing beside it is seen. */
+  container?: MenuPrimitive.Portal.Props["container"];
 }) {
   return (
     <WhileHere>
-      <MenuPrimitive.Portal>
+      <MenuPrimitive.Portal container={container}>
         <OpenPopupRegistration />
         <MenuPrimitive.Positioner
           align={align}

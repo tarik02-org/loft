@@ -5,21 +5,18 @@ import { SHOWN_HERE, useChanging } from "@loft/plugin/client/change";
 import * as Effect from "effect/Effect";
 import { fileWords } from "@loft/client/equipment/fileWords";
 import { canWake } from "@loft/client/equipment/machines";
-import { canBeShown } from "@loft/client/files/shown";
-import { attachmentUrl, fileAt, fileNow, troubleOf, useFilesNow, useKeepFile } from "@loft/client/queries/files";
+import { fileAt, troubleOf, useFilesNow, useKeepFile } from "@loft/client/queries/files";
 import { openPlugin } from "@loft/client/plugins/plugins";
 import type { FoundPlugin } from "@loft/domain/PluginBuild";
 import { DialogPresence } from "@loft/ui/dialogs";
 import { useMachines } from "@loft/client/queries/lists";
 import { useAskSandbox, WAKE } from "#/components/environments/pastLimit.ts";
 import { useUpdateMachine } from "@loft/client/queries/machines";
-import { isImage } from "@loft/domain/Attachment";
 import type { Attachment, AttachmentNow } from "@loft/domain/Attachment";
-import { videoTypeOf } from "@loft/domain/mimeType";
 import { renderMention } from "@loft/domain/Mention";
 import type { MessageFolder } from "@loft/domain/Thread";
 import { ContextMenu } from "@loft/ui/ContextMenu";
-import { FileNamesContext } from "@loft/ui/FileName";
+import { LooseMedia, MediaButton, Video } from "@loft/ui/media";
 import { AttachedLabel, COPIED, mentionChip } from "@loft/ui/MentionChip";
 import { Tip } from "@loft/ui/Tip";
 import { Button } from "@loft/ui/button";
@@ -39,16 +36,15 @@ import {
   ImagesIcon,
   SunIcon,
 } from "lucide-react";
-import { useContext, useState } from "react";
+import { useState } from "react";
 
-import { OpenFileContext } from "#/dock/fileOpening.tsx";
+import { useAttachedMedia, useFileWays } from "#/components/timeline/useAttachedMedia.ts";
 import { useInFront } from "#/dock/panel.ts";
 import { pressNow } from "#/dock/press.ts";
 import { TakeAway } from "#/components/environments/TakeAway.tsx";
 import { saysOf, useTickets } from "#/components/environments/useTickets.ts";
 import { nameIn } from "@loft/client/files/nameIn";
 import { AddPluginDialog } from "#/components/kit/laterDialogs.ts";
-import { download } from "@loft/ui/download";
 import { copyPicture } from "@loft/ui/pictures";
 import { PART } from "@loft/ui/flight";
 
@@ -144,86 +140,59 @@ function AddPlugin({ url }: { readonly url: string }) {
   );
 }
 
-/** Where a project has it in its own files, if it does. */
-const pathNow = ({ id }: Attachment, now: AttachmentNow | undefined): Effect.Effect<string | undefined> =>
-  typeof now?.path === "string"
-    ? Effect.succeed(now.path)
-    : fileNow(id).pipe(
-        Effect.map((known) => known?.path ?? undefined),
-        Effect.orElseSucceed(() => undefined),
-      );
-
 interface FileItemProps {
   readonly file: Attachment;
   /** What there is of it now, once that is known. */
   readonly now: AttachmentNow | undefined;
 }
 
-/** Shows a file of the conversation, or saves it, and says why if neither can be. */
+/** The same with what it says where neither can be. */
 function useFileOpening({ file, now }: FileItemProps) {
-  const names = useContext(FileNamesContext);
-  const openFile = useContext(OpenFileContext);
   const start = useStart();
+  const waysOf = useFileWays();
+  const asMedia = useAttachedMedia();
   const [trouble, setTrouble] = useState<string>();
-  const { state = "Here", link = null } = now ?? {};
+  const { state = "Here" } = now ?? {};
   const isOpenable = state === "Here" || state === "Changed";
-  const isShown = canBeShown({ name: file.name, size: now?.size ?? file.size });
-  const url = attachmentUrl(file.id);
-
-  const look = (then: () => void) =>
-    Effect.map(troubleOf(url), (said) => {
-      setTrouble(said);
-      if (said === undefined) {
-        then();
-      }
-    });
-  const save = look(() => {
-    download(url, file.name);
-  });
-  /** In a tab, or to the person's own disk if none can show it, or the project does not have its folder. */
-  const open = () => {
-    // It may take longer to find than a press is remembered.
-    const press = pressNow();
-    if (isShown && link !== null && names !== undefined) {
-      const there = { name: link.path, at: link.environment };
-      names.open(there);
-      start(
-        Effect.flatMap(
-          Effect.promise(() => names.has(there)),
-          (isThere) => (isThere ? Effect.void : save),
-        ),
-      );
-    } else if (isShown && link === null) {
-      start(
-        Effect.flatMap(pathNow(file, now), (path) => {
-          if (path === undefined) {
-            return save;
-          }
-          openFile({ place: null, path }, press);
-          return Effect.void;
-        }),
-      );
-    } else {
-      start(save);
-    }
+  const { open, ...ways } = waysOf(file, now, setTrouble);
+  return {
+    ...ways,
+    state,
+    isOpenable,
+    media: isOpenable && trouble === undefined ? asMedia(file, now) : undefined,
+    trouble,
+    open: () => {
+      // It may take longer to find than a press is remembered.
+      start(open(pressNow()));
+    },
   };
-  return { state, link, url, isOpenable, isShown, isPicture: isImage(file) && isOpenable, trouble, look, save, open };
 }
 
 /** A file where the text of its message speaks of it. */
 export function FileInText({ file, now }: FileItemProps) {
-  const { url, isOpenable, isShown, isPicture, trouble, open } = useFileOpening({ file, now });
+  const { url, isOpenable, isShown, media, trouble, open } = useFileOpening({ file, now });
   const problem = trouble ?? (isOpenable ? undefined : fileWords(file, now, undefined));
-  return (
+  const copied = { [COPIED]: renderMention({ kind: "attachment", id: file.id, label: file.name }) };
+  const preview = media?.kind === "picture" ? url : undefined;
+  const label = <AttachedLabel kind="attachment" look={{ name: file.name, preview, problem }} />;
+  return media !== undefined ? (
+    <MediaButton
+      media={media}
+      className={mentionChip("cursor-zoom-in select-text hover:bg-foreground/[0.14]")}
+      {...copied}
+    >
+      {label}
+    </MediaButton>
+  ) : (
     <button
       type="button"
       {...(isShown ? OPENS : {})}
       disabled={!isOpenable}
       className={mentionChip("cursor-pointer select-text enabled:hover:bg-foreground/[0.14] disabled:cursor-default")}
-      {...{ [COPIED]: renderMention({ kind: "attachment", id: file.id, label: file.name }) }}
+      {...copied}
       onClick={open}
     >
-      <AttachedLabel kind="attachment" look={{ name: file.name, preview: isPicture ? url : undefined, problem }} />
+      {label}
     </button>
   );
 }
@@ -237,7 +206,9 @@ function FileItem({ file, now }: FileItemProps) {
   const keep = useKeepFile();
   const wake = useUpdateMachine();
   const askSandbox = useAskSandbox();
-  const { state, link, url, isOpenable, isShown, isPicture, trouble, look, save, open } = useFileOpening({ file, now });
+  const opening = useFileOpening({ file, now });
+  const { state, link, url, isOpenable, isShown, media, trouble, look, save, open } = opening;
+  const isPicture = media?.kind === "picture";
   const machine = machines.find(({ environmentId }) => environmentId === link?.environmentId);
   const isWakeable = state === "Asleep" && machine !== undefined && canWake(machine);
   const wakeIt = () => {
@@ -260,7 +231,7 @@ function FileItem({ file, now }: FileItemProps) {
       entries={() => [
         isOpenable &&
           isShown && {
-            label: "Open",
+            label: media === undefined ? "Open" : "Open in a tab",
             icon: ExternalLinkIcon,
             onSelect: () => {
               open();
@@ -306,15 +277,11 @@ function FileItem({ file, now }: FileItemProps) {
         },
       ]}
     >
-      {isPicture && trouble === undefined ? (
+      {media?.kind === "picture" ? (
         <Tip says={file.name}>
-          <button
-            type="button"
-            {...OPENS}
-            className="block max-w-full cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => {
-              open();
-            }}
+          <MediaButton
+            media={media}
+            className="block max-w-full cursor-zoom-in rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <img
               src={url}
@@ -324,19 +291,14 @@ function FileItem({ file, now }: FileItemProps) {
               }}
               className="max-h-64 min-h-12 max-w-full rounded-xl border border-border/70 bg-muted/40 object-contain"
             />
-          </button>
+          </MediaButton>
         </Tip>
-      ) : isOpenable && videoTypeOf(file) !== undefined && trouble === undefined ? (
+      ) : media?.kind === "video" ? (
         <div className="w-112 max-w-full overflow-hidden rounded-xl border bg-card">
-          {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- attachments have no separate caption file */}
-          <video
-            ref={inFront ? undefined : (video) => video?.pause()}
-            aria-label={file.name}
-            src={url}
-            controls
-            playsInline
-            preload="metadata"
-            className="aspect-video w-full bg-black object-contain"
+          <Video
+            media={media}
+            isSeen={inFront}
+            className="aspect-video w-full"
             onError={() => {
               start(look(() => undefined));
             }}
@@ -423,10 +385,12 @@ function FileItem({ file, now }: FileItemProps) {
 export function Files({ files, end = false }: { readonly files: ReadonlyArray<Attachment>; readonly end?: boolean }) {
   const now = useFilesNow(files);
   return (
-    <ul className={cn("flex min-w-0 flex-wrap gap-2", end && "justify-end")}>
-      {files.map((file) => (
-        <FileItem key={file.id} file={file} now={now.get(file.id)} />
-      ))}
-    </ul>
+    <LooseMedia>
+      <ul className={cn("flex min-w-0 flex-wrap gap-2", end && "justify-end")}>
+        {files.map((file) => (
+          <FileItem key={file.id} file={file} now={now.get(file.id)} />
+        ))}
+      </ul>
+    </LooseMedia>
   );
 }

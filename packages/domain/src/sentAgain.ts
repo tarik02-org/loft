@@ -288,6 +288,7 @@ export const SENT_AGAIN = {
   "threads.list": "read",
   "threads.makeProject": "once",
   "threads.ofProject": "read",
+  "threads.media": "read",
   "threads.older": "read",
   "threads.outline": "read",
   "threads.previewProject": "read",

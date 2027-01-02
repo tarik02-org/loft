@@ -1,6 +1,7 @@
 import { ask } from "@loft/database/Store";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import { inPieces } from "@loft/domain/LivePiece";
+import { mediaKindOf } from "@loft/domain/mimeType";
 import { ProjectId } from "@loft/domain/Project";
 import { SessionNeeded } from "@loft/domain/Secret";
 import { AT_HAND, ThreadId } from "@loft/domain/Thread";
@@ -161,6 +162,20 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
       }),
       "threads.outline": ({ threadId, before }) =>
         Effect.andThen(threads.meta(threadId), outlineOf(history, threadId, before)),
+      "threads.media": Effect.fnUntraced(function* ({ threadId }) {
+        yield* threads.meta(threadId);
+        return (yield* history.files(threadId)).flatMap(({ position, callId, file }) =>
+          mediaKindOf(file) === undefined
+            ? []
+            : [
+                {
+                  place:
+                    callId === null ? { _tag: "Text" as const, position } : { _tag: "Call" as const, position, callId },
+                  file,
+                },
+              ],
+        );
+      }),
       "threads.content": ({ threadId, position, path }) => history.content(threadId, { position, path }),
       "threads.events": ({ threadId, after, from }) => inPieces(beganInBrief(events.after(threadId, after, from))),
     });
