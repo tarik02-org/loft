@@ -496,13 +496,12 @@
   }
 }
 
-/* Over the page while a dialog is open. */
+/* Over the page while a dialog is open. No blur: on a Mac, Chromium can drop one this large for a frame. */
 @utility glass-veil {
-  background: var(--veil, --alpha(var(--background) / 60%));
-  backdrop-filter: var(--veil-filter, blur(4px));
+  background: var(--veil, --alpha(var(--background) / 72%));
 
   @variant dark {
-    background: var(--veil, --alpha(var(--background) / 64%));
+    background: var(--veil, --alpha(var(--background) / 76%));
   }
 }
 
