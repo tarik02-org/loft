@@ -7,10 +7,10 @@ The plugins that reach Slack, Telegram, code hosts, browsers and the like: what 
 `plugins/kubernetes` speaks to the API of a cluster itself: no `kubectl`, and no proxy for one.
 
 - **Values of Secrets** are taken out in one place, `takeObject`, before anything else has the answer. They are `Redacted` from there on, and a difference only says which of them changed. What a cluster says of a request about a Secret isn't told to anybody, as it may repeat what it was sent.
-- **What is done is what was shown.** A tool plans before the person is asked, and again after the answer: if that is another plan, Loft refuses the call. `run` takes the plan from `plans.ts` and looks nothing up anew. An apply names the `resourceVersion` that it was planned for, and a delete the UID.
+- **What is done is what was shown.** A tool plans before the person is asked, and again after the answer: if that is another plan, Loft refuses the call. `run` takes the plan from `plans.ts` and looks nothing up anew. An apply names the UID and the `resourceVersion` that it was planned for, or a version that no object has where there was none. A delete names the UID.
 - **A change is never sent twice.** If its answer is lost, the agent hears that nobody knows, and looks.
 - **Through an SSH host** is TCP alone. TLS goes from Loft to the cluster, with the cluster's own CA.
-- **Waiting** is rows in the database. A cluster singleton has one watch for all that wait for the same, and none while nobody waits. A notice is stored in the same transaction in which its watch is ended, so two servers can't tell it twice.
+- **Waiting** is rows in the database. A cluster singleton has one watch for all that wait for the same, and none while nobody waits. A notice is stored in the same transaction in which its watch is ended, so two servers can't tell it twice. Before it is told, Loft asks once more how things are: the connection may be gone without a word.
 
 ## Chats
 

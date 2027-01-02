@@ -56,7 +56,7 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("agents 
 
   it.effect("do not apply to what somebody has changed meanwhile, but to what only its controllers wrote into", () =>
     Effect.gen(function* () {
-      const { agreed, intended, of, put } = yield* agentAt("meanwhile");
+      const { agreed, intended, of, put, take } = yield* agentAt("meanwhile");
       const wanted = manifests(settings({ level: "debug" }));
       yield* put(settings({ level: "info" }));
       const shown = yield* intended("apply", wanted);
@@ -68,6 +68,16 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("agents 
       expect(dataOf(of(settings({})))).toEqual({ level: "info", port: "80" });
       // Loft asks for it again once the person has said yes, and refuses it if it is not the same.
       expect(yield* intended("apply", wanted)).not.toEqual(shown);
+
+      // It was shown as a new one, or as a change of one that is gone since.
+      const fresh = named("v1", "ConfigMap", "fresh", { data: { a: "1" } });
+      const theirs = named("v1", "ConfigMap", "fresh", { data: { a: "theirs" } });
+      const made = yield* agreed("apply", manifests(fresh), put(theirs));
+      expect(made.used.text).toContain("was changed by somebody else meanwhile");
+      expect(dataOf(of(fresh))).toEqual({ a: "theirs" });
+      const gone = yield* agreed("apply", manifests(fresh), take(theirs));
+      expect(gone.used.text).toContain("was changed by somebody else meanwhile");
+      expect(of(fresh)).toBeUndefined();
 
       const web = deployment("web");
       yield* put(web);

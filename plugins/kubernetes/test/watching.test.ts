@@ -107,6 +107,19 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("agents 
     }).pipe(Effect.provideService(Clock.Clock, SOON), Effect.scoped),
   );
 
+  it.effect("keep nothing of the token where a cluster repeats it as a watch fails", () =>
+    Effect.gen(function* () {
+      const cluster = yield* agentAt("repeats");
+      cluster.watchFails.push("no watch for $SENT");
+      yield* cluster.use("watch", { ...web, note: "Look" });
+      yield* cluster.work;
+      const problem = Effect.map(cluster.watches.list(), ([one]) => one?.problem ?? undefined);
+      const said = yield* problem.pipe(waitUntil("why it fails", (why) => why !== undefined));
+      expect(said).toBe("no watch for Bearer •••");
+      yield* cluster.use("stop_watching", web);
+    }).pipe(Effect.provideService(Clock.Clock, SOON), Effect.scoped),
+  );
+
   it.effect("hear at once of what is so already, and are not woken while their thread is put away", () =>
     Effect.gen(function* () {
       const { loft, notices, put, thread, use, watches, watching, work } = yield* agentAt("already");

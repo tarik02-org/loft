@@ -1,4 +1,4 @@
-import { expect, layer } from "@effect/vitest";
+import { expect, layer, vi } from "@effect/vitest";
 import { onlyIn } from "@loft/domain/Zones";
 import { HostClosed } from "@loft/plugin/server/PortConnection";
 import * as Effect from "effect/Effect";
@@ -60,6 +60,12 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("cluster
       expect(yield* refusal(save(named))).toBe(
         `${begins}its certificate is for another name. Set the name that it is for`,
       );
+      // Somebody may have switched it off for all of Node.
+      yield* Effect.acquireRelease(
+        Effect.sync(() => vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0")),
+        () => Effect.sync(() => vi.unstubAllEnvs()),
+      );
+      expect(yield* refusal(save({ ...one, ca: other.at.ca }))).toMatch(/certificate isn't (?:trusted|from a CA)/);
       expect((yield* save({ ...named, name: "by-name", serverName: "kubernetes.example" })).name).toBe("by-name");
       const credential = kept("old-token", { token: "old" });
       expect(yield* refusal(save({ ...one, credential }))).toBe(

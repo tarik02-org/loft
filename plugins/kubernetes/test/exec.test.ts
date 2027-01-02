@@ -65,6 +65,19 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("command
         'shop/Pod/web-b runs no command: pods "web-b" is forbidden: cannot create resource "pods/exec"',
       );
       expect(ran).toHaveLength(1);
+
+      refuses.set("/exec", [400, "BadRequest", "what is $SENT"]);
+      const repeated = yield* agreed("exec", { ...web, command: ["ls"] });
+      expect(repeated.used.text).toBe("shop/Pod/web-b runs no command: what is Bearer •••");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("are not asked about where the card would not show all of them", () =>
+    Effect.gen(function* () {
+      const { intended } = yield* agentAt("long");
+      const command = ["sh", "-c", `echo ${"well ".repeat(4000)}; rm -rf /data`];
+      const { message } = yield* Effect.flip(intended("exec", { ...web, command }));
+      expect(message).toContain("too long for the person to look at");
     }).pipe(Effect.scoped),
   );
 

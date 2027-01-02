@@ -16,6 +16,8 @@ const LASTS = Duration.seconds(15);
 const STUCK = Duration.minutes(10);
 /** Before the next look where one has ended well: a cluster does that every few minutes. */
 const AGAIN = Duration.seconds(1);
+/** Before it is asked again how one is that has been so for long enough. */
+const UNSEEN = Duration.seconds(5);
 /** Between two tries to reach a cluster. */
 const PAUSES = [1, 2, 5, 15, 30, 60].map((seconds) => Duration.seconds(seconds));
 
@@ -69,6 +71,14 @@ type Trouble = (error: ClusterRefusal | undefined) => Effect.Effect<void>;
 
 /** Where it is not let look, and no try will change that. */
 const isFinal = ({ reason }: ClusterRefusal): boolean => reason._tag === "Forbidden" || reason._tag === "Invalid";
+
+/** How it is right now; nothing where the cluster does not say. */
+const nowOf = ({ get }: Pick<ClusterApi, "get">, ref: Ref) =>
+  get(ref).pipe(
+    Effect.catchReason("ClusterRefusal", "Missing", () => Effect.succeed("gone" as const)),
+    // `follow` says what is wrong.
+    Effect.orElseSucceed(() => undefined),
+  );
 
 /** Each version of one, as the cluster tells of it: over watches that end, and connections that break. */
 const follow = Effect.fnUntraced(function* (
@@ -155,6 +165,19 @@ export const followLasting = Effect.fn("followLasting")(function* (
     }
     const left = since + Duration.toMillis(state.after) - now;
     if (told !== key && left <= 0) {
+      // The connection may be gone without a word, so what was heard last is no news by itself.
+      const current = yield* nowOf(api, ref);
+      if (current === undefined) {
+        seen = yield* Effect.timeoutOrElse(Queue.take(versions), {
+          duration: UNSEEN,
+          orElse: () => Effect.succeed(seen),
+        });
+        continue;
+      }
+      if (stateOf(current, now).key !== key) {
+        seen = current;
+        continue;
+      }
       told = key;
       yield* tell(state.lasting);
     }

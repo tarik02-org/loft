@@ -25,7 +25,7 @@ import type { KubeObject } from "../object.ts";
 import { makePlans } from "../plans.ts";
 import { podsOf } from "../pods.ts";
 import { RARE } from "./changing.ts";
-import { action, fromCluster, One } from "./kit.ts";
+import { action, fromCluster, MOST_SHOWN, One } from "./kit.ts";
 import type { Kit } from "./kit.ts";
 
 const USUAL_SECONDS = 120;
@@ -68,7 +68,10 @@ const Ran = Schema.Struct({
 const written = (command: ReadonlyArray<string>) =>
   Result.match(CommandLine.join(command), {
     onFailure: ({ message }) => Effect.fail(refusal("Invalid", message)),
-    onSuccess: Effect.succeed,
+    onSuccess: (text) =>
+      text.length > MOST_SHOWN
+        ? Effect.fail(refusal("Invalid", "The command is too long for the person to look at. Run a shorter one."))
+        : Effect.succeed(text),
   });
 
 /** One that is ready: always the same while nothing changes, as the person is asked about that very one. */

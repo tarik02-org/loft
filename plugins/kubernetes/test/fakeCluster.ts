@@ -200,6 +200,8 @@ export const fakeCluster = Effect.fnUntraced(function* (
     runs: new Map<string, Run>(),
     /** Each command that was run. */
     ran: Array<ReadonlyArray<string>>(),
+    /** What a watch says as it fails, if there is any. `$SENT` stands for what it was sent. */
+    watchFails: Array<string>(),
     /** What the token may not do, by `verb resource`. */
     forbids: new Set<string>(),
   };
@@ -274,6 +276,13 @@ export const fakeCluster = Effect.fnUntraced(function* (
   };
 
   const watched = (path: string, query: URLSearchParams) => {
+    const [failure] = fake.watchFails;
+    if (failure !== undefined) {
+      const message = failure.replace("$SENT", `Bearer ${TOKEN}`);
+      return HttpServerResponse.stream(
+        Stream.succeed(line({ type: "ERROR", object: { kind: "Status", code: 500, message } })),
+      );
+    }
     const from = Number(query.get("resourceVersion") ?? version);
     if (from < oldest) {
       return HttpServerResponse.stream(
@@ -355,7 +364,8 @@ export const fakeCluster = Effect.fnUntraced(function* (
     const { uid, resourceVersion } = { ...partOf(body, "metadata"), ...partOf(body, "preconditions") };
     if (
       (uid !== undefined && uid !== own["uid"]) ||
-      (resourceVersion !== undefined && resourceVersion !== own["resourceVersion"])
+      // A real one makes what is not there, whatever version was meant.
+      (before !== undefined && resourceVersion !== undefined && resourceVersion !== own["resourceVersion"])
     ) {
       return status(409, "Conflict", "the object has been modified; please apply your changes to the latest version");
     }

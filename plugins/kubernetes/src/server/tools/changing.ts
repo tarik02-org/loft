@@ -23,13 +23,11 @@ import { isSuspended } from "../health.ts";
 import { nameOf, refOfObject } from "../object.ts";
 import type { KubeObject, Ref } from "../object.ts";
 import { makePlans } from "../plans.ts";
-import { action, CLUSTER, One, targetOf } from "./kit.ts";
+import { action, CLUSTER, MOST_SHOWN, One, targetOf } from "./kit.ts";
 import type { Kit } from "./kit.ts";
 
 /** What few threads need, so no request has the schemas: agents look them up. */
 export const RARE = "changing a Kubernetes cluster";
-/** A person has to see all of what they allow, and Loft shows no more than this on one card. */
-const MOST_SHOWN = 20_000;
 const MOST_REPLICAS = 1000;
 
 const DESPITE = Schema.optionalKey(

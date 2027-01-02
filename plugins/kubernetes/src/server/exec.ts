@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 
 import type { ClusterApi } from "./api/ClusterApi.ts";
 import { pathOf } from "./api/ClusterApi.ts";
-import { refusal } from "./api/refusal.ts";
+import { refusal, withoutToken } from "./api/refusal.ts";
 import type { ClusterRefusal } from "./api/refusal.ts";
 import { nameOf } from "./object.ts";
 import type { Ref } from "./object.ts";
@@ -89,7 +89,8 @@ export const execute = Effect.fn("execute")(function* (
     });
     let hasBegun = false;
     const refused = (detail: string) => {
-      resume(Effect.fail(hasBegun ? lost : refusal("Other", `${nameOf(pod)} runs no command: ${detail}`)));
+      const why = Excerpt.start(withoutToken(Excerpt.line(detail), secret), 500);
+      resume(Effect.fail(hasBegun ? lost : refusal("Other", `${nameOf(pod)} runs no command: ${why}`)));
     };
     ws.on("open", () => {
       hasBegun = true;
@@ -101,7 +102,7 @@ export const execute = Effect.fn("execute")(function* (
       } else if (channel === CHANNELS.stderr) {
         on.stderr(rest);
       } else if (channel === CHANNELS.end) {
-        resume(endIn(rest.toString("utf8")));
+        resume(endIn(withoutToken(rest.toString("utf8"), secret)));
       }
     });
     ws.on("unexpected-response", (request, response) => {
@@ -109,7 +110,7 @@ export const execute = Effect.fn("execute")(function* (
       response.on("data", (part: Buffer) => parts.push(part));
       response.on("end", () => {
         const text = Buffer.concat(parts).toString("utf8");
-        refused(Excerpt.start(statusIn(text).message ?? Excerpt.line(text), 500) || `HTTP ${response.statusCode}`);
+        refused((statusIn(text).message ?? text) || `HTTP ${response.statusCode}`);
         request.destroy();
       });
     });

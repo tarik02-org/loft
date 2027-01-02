@@ -89,6 +89,12 @@ interface Asked {
 
 const UNCLEAR = "Nobody knows whether the cluster did it. Look at how things are before you do it again.";
 
+/** Takes the token out of what a cluster says, which may repeat what it was sent. To be done before anything is cut. */
+export const withoutToken = (text: string, token: Redacted.Redacted): string => {
+  const value = Redacted.value(token);
+  return value === "" ? text : text.replaceAll(value, "•••");
+};
+
 /** What the cluster says, as far as it may be told. */
 const saidIn = (error: Exclude<ApiError, HttpClientError.HttpClientError>, { token, what, isSecret }: Asked) => {
   const status = Option.getOrUndefined(statusOf(error.body));
@@ -96,9 +102,7 @@ const saidIn = (error: Exclude<ApiError, HttpClientError.HttpClientError>, { tok
     const fields = (status?.details?.causes ?? []).flatMap(({ field }) => (field === undefined ? [] : [field]));
     return `${what}: ${status?.reason ?? error._tag}${fields.length === 0 ? "" : ` (${fields.join(", ")})`}. The cluster's words aren't shown, as they may repeat the Secret.`;
   }
-  const value = Redacted.value(token);
-  const line = Excerpt.line(error.message);
-  return Excerpt.counted((value === "" ? line : line.replaceAll(value, "•••")) || what, LONGEST);
+  return Excerpt.counted(withoutToken(Excerpt.line(error.message), token) || what, LONGEST);
 };
 
 /** Connecting fails with a refusal of ours, which the client wraps. */

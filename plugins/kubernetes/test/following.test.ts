@@ -156,8 +156,25 @@ it.effect("a watch goes on where it was after it ends, and after the cluster was
     yield* TestClock.adjust("1 second");
     yield* happens(releaseThat("True", 9));
     yield* TestClock.adjust("15 seconds");
-    expect(asked).toHaveLength(5);
+    // It looks once more before it tells.
+    expect(asked.slice(4)).toEqual(["watch 7", "get"]);
     expect([troubles.at(-1), told]).toEqual([null, ["Ready"]]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("nothing is told of what nobody can see, and then only how it is once the cluster is back", () =>
+  Effect.gen(function* () {
+    const { becomes, breaks, fails, happens, told } = yield* following(releaseThat("Unknown", 1));
+    yield* happens(releaseThat("True", 2));
+    const away = refusal("Unreachable", "it doesn't answer");
+    fails(away);
+    yield* breaks(away);
+    yield* TestClock.adjust("2 minutes");
+    expect(told).toEqual([]);
+    becomes(releaseThat("False", 3, "UpgradeFailed"));
+    fails(undefined);
+    yield* TestClock.adjust("2 minutes");
+    expect(told).toEqual(["Failed UpgradeFailed"]);
   }).pipe(Effect.scoped),
 );
 

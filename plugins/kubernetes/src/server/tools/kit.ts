@@ -27,6 +27,8 @@ export const One = {
   namespace: Schema.optionalKey(Schema.NonEmptyString.annotate({ description: "For kinds that are in one." })),
 };
 
+/** A person has to see all of what they allow, and Loft shows no more than this on one card. */
+export const MOST_SHOWN = 20_000;
 /** Of one answer. A script gets all of it. */
 const LONGEST = 48_000;
 

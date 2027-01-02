@@ -1,6 +1,7 @@
 import type { KubernetesOpContext } from "@distilled.cloud/kubernetes/Protocol";
 import { Credentials } from "@distilled.cloud/kubernetes/Credentials";
 import * as Retry from "@distilled.cloud/kubernetes/Retry";
+import * as Excerpt from "@loft/utils/Excerpt";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
@@ -15,7 +16,7 @@ import type { Connecting } from "./connecting.ts";
 import { Discovered, DISCOVERY, kindsIn } from "./discovery.ts";
 import type { KindOf } from "./discovery.ts";
 import * as Operations from "./operations.ts";
-import { refusal, refusalOf } from "./refusal.ts";
+import { refusal, refusalOf, withoutToken } from "./refusal.ts";
 import type { ApiError, ClusterRefusal } from "./refusal.ts";
 
 const READS = Duration.seconds(30);
@@ -335,7 +336,7 @@ export const makeClusterApi = ({
               duration: SILENT,
               orElse: () => Stream.fail(refusal("Unreachable", "it has said nothing for minutes")),
             }),
-            Stream.mapEffect((line) => happened(ref.kind, line)),
+            Stream.mapEffect((line) => happened(ref.kind, line, secret)),
           );
         }),
       ),
@@ -355,12 +356,19 @@ const NOT_UNDERSTOOD = refusal("Other", "Loft doesn't understand what the cluste
 const understood = <A>(reading: Read<A>, answer: unknown) =>
   Effect.catchTag(reading(answer), "SchemaError", () => Effect.fail(NOT_UNDERSTOOD));
 
-const happened = Effect.fnUntraced(function* (kind: KindOf, line: unknown): Effect.fn.Return<Happened, ClusterRefusal> {
+const happened = Effect.fnUntraced(function* (
+  kind: KindOf,
+  line: unknown,
+  token: Redacted.Redacted,
+): Effect.fn.Return<Happened, ClusterRefusal> {
   const event = yield* understood(readEvent, line);
   switch (event.type) {
     case "ERROR": {
       const { code, message = "the watch ended" } = yield* understood(readStatus, event.object);
-      return yield* refusal(code === 410 ? "Expired" : "Other", message);
+      return yield* refusal(
+        code === 410 ? "Expired" : "Other",
+        Excerpt.start(withoutToken(Excerpt.line(message), token), 500),
+      );
     }
     case "BOOKMARK":
       return {

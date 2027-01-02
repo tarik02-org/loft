@@ -10,7 +10,7 @@ import { managedBy } from "./managed.ts";
 import { wantedIn } from "./manifests.ts";
 import type { Wanted } from "./manifests.ts";
 import { nameOf, objectIn } from "./object.ts";
-import type { KubeObject, Ref } from "./object.ts";
+import type { JsonObject, KubeObject, Ref } from "./object.ts";
 
 /** Its controllers write into it all the time, and each time it has another version. */
 const TRIES = 5;
@@ -112,6 +112,17 @@ export const planApply = Effect.fn("planApply")(function* (
   return yield* Effect.forEach(all, (one) => planOne(reached, differences, one, how), { concurrency: 4 });
 });
 
+/** No object has it, so it fits only where there is none yet. */
+const NO_VERSION = "1";
+/**
+ * With these, the cluster refuses what is meant for another version than this. Without the UID it would make one anew that
+ * is gone by now.
+ */
+const expected = (before: KubeObject | undefined): JsonObject =>
+  before === undefined
+    ? { resourceVersion: NO_VERSION }
+    : { resourceVersion: before.head.resourceVersion ?? NO_VERSION, uid: before.head.uid ?? "unknown" };
+
 /** Does what was planned to one, and only if it is still as it was then. */
 export const applyOne = Effect.fn("applyOne")(function* (
   reached: Reached,
@@ -127,8 +138,7 @@ export const applyOne = Effect.fn("applyOne")(function* (
   for (let tries = 1; ; tries += 1) {
     const metadata = {
       ...objectIn(body, "metadata"),
-      // With it, the cluster refuses what is meant for another version than this.
-      ...(before?.head.resourceVersion === undefined ? {} : { resourceVersion: before.head.resourceVersion }),
+      ...expected(before),
     };
     const isLast = tries === TRIES;
     const isDone = yield* api.apply(ref, { body: { ...body, metadata }, force, isDryRun: false }).pipe(

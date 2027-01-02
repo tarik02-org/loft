@@ -7,6 +7,7 @@ import * as Stream from "effect/Stream";
 import type { Diagnosis } from "../src/server/diagnosing.ts";
 import { Clusters } from "../src/server/Clusters.ts";
 import { meantBy, ofManifest } from "../src/server/api/discovery.ts";
+import type { JsonObject } from "../src/server/object.ts";
 import { applyAs, apiServer, isThere } from "./apiServer.ts";
 import { OPERATOR, READER } from "../src/access.ts";
 import { agentOn, ClustersHere } from "./clustersHere.ts";
@@ -14,6 +15,8 @@ import { crashing, deployment, FLUX, named, replicaSet, SHOP } from "./shop.ts";
 
 const manifest = (object: object) => ({ manifests: JSON.stringify(object) });
 const settings = (name: string, level: string) => named("v1", "ConfigMap", name, { data: { level } });
+const newName = () => `fresh-${crypto.randomUUID()}`;
+const saying = (name: string, data: JsonObject) => named("v1", "ConfigMap", name, { data });
 const inShop = { namespace: "shop" };
 
 /** An agent on it, with the shop as Flux has made it. */
@@ -59,7 +62,7 @@ layer(ClustersHere.pipe(Layer.provideMerge(NodeServices.layer)), { excludeTestSe
 
     it.effect.skipIf(!isThere)("applies what was shown, refuses what was changed, and keeps what others set", () =>
       Effect.gen(function* () {
-        const { admin, agreed, intended, value } = yield* agentAt("real-applies");
+        const { admin, agreed, intended, use, value } = yield* agentAt("real-applies");
         yield* admin("somebody", settings("level", "info"));
         const refused = yield* Effect.flip(intended("apply", manifest(settings("level", "debug"))));
         expect(refused.message).toMatch(/conflict with "somebody".*\.data\.level/);
@@ -78,6 +81,18 @@ layer(ClustersHere.pipe(Layer.provideMerge(NodeServices.layer)), { excludeTestSe
         expect(yield* value("get", { ...inShop, kind: "cm", name: "level" })).toMatchObject({
           data: { level: "debug" },
         });
+
+        const [theirs, ours] = [newName(), newName()];
+        const made = admin("somebody", saying(theirs, { text: "theirs" }));
+        const taken = yield* agreed("apply", manifest(saying(theirs, { more: "ours" })), made);
+        expect(taken.used.text).toContain("was changed by somebody else meanwhile");
+        expect((yield* agreed("apply", manifest(saying(ours, { text: "ours" })))).used.isError).toBe(false);
+        // Nor does it make one anew that was shown as a change of it.
+        const target = { ...inShop, kind: "configmap", name: ours };
+        const more = manifest(saying(ours, { text: "ours", more: "1" }));
+        const gone = yield* agreed("apply", more, Effect.orDie(agreed("delete", target)));
+        expect(gone.used.text).toContain("was changed by somebody else meanwhile");
+        expect((yield* use("get", target)).text).toContain("not found");
 
         // Its status is written into between the yes and the apply, which is no change of it.
         const cache = named("apps/v1", "Deployment", "plain", { spec: { paused: true } });
@@ -111,7 +126,6 @@ layer(ClustersHere.pipe(Layer.provideMerge(NodeServices.layer)), { excludeTestSe
           yield* admin("somebody", one);
         }).pipe(Effect.orDie);
         expect((yield* agreed("delete", target, again)).used.isError).toBe(true);
-        expect((yield* agreed("delete", target)).used.isError).toBe(false);
 
         yield* admin("somebody", deployment("plain"));
         const plain = { ...inShop, kind: "deployment", name: "plain" };

@@ -51,6 +51,8 @@ export const makeConnecting = Effect.fnUntraced(function* (
     const under = yield* socketOf(way(to));
     return yield* tlsOver(under, {
       ALPNProtocols: ["http/1.1"],
+      // Or `NODE_TLS_REJECT_UNAUTHORIZED` would switch it off here too.
+      rejectUnauthorized: true,
       host: to.host,
       ...(servername === undefined ? {} : { servername }),
       ...(ca === null ? {} : { ca }),
