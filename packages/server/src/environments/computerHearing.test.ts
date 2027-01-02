@@ -54,13 +54,13 @@ it.effect("ends what waits for a daemon that Loft can't get, and sends that once
     });
 
     yield* hear(JSON.stringify({ type: "need", sha256: HASH }));
-    yield* Effect.sync(() => ended).pipe(waitUntil("the end", (all) => all.length > 0));
+    yield* Effect.succeed(ended).pipe(waitUntil("the end", (all) => all.length > 0));
     expect(ended).toEqual(["waits: GitHub can't be reached."]);
     expect(said).toEqual([{ type: "close", id: 2 }]);
 
     isThere = true;
     yield* Effect.fromNullishOr(link.owed).pipe(Effect.flatten);
-    yield* Effect.sync(() => sent).pipe(waitUntil("the daemon", (all) => all.length > 0));
+    yield* Effect.succeed(sent).pipe(waitUntil("the daemon", (all) => all.length > 0));
     expect(said.at(-1)).toEqual({ type: "file", sha256: HASH, size: 3 });
   }).pipe(Effect.scoped, Effect.provide(Layer.mock(ComputerStore, {}))),
 );

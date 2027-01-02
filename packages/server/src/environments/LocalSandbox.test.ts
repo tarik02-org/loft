@@ -19,7 +19,7 @@ import { EnvironmentPrograms } from "./EnvironmentPrograms.ts";
 import { LocalSandbox, localSandboxArgs } from "./LocalSandbox.ts";
 import { LocalSandboxLive } from "./LocalSandboxLive.ts";
 import { SupportProgramsLive } from "./SupportProgramsLive.ts";
-import { ReleaseAddress } from "../updates/ReleaseAddress.ts";
+import { ReleaseAddress } from "./ReleaseAddress.ts";
 import { ProgramFiles, ProgramFilesLive } from "./ProgramFiles.ts";
 import { makePrograms } from "../../test/support/kits/programLoftHere.ts";
 

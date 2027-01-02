@@ -439,7 +439,10 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         detail: "Downloading failed. GitHub can't be reached.",
       });
       expect(started).toEqual([]);
-      expect(yield* updates.state).toMatchObject({ isUpdating: false, problem: "Downloading failed. GitHub can't be reached." });
+      expect(yield* updates.state).toMatchObject({
+        isUpdating: false,
+        problem: "Downloading failed. GitHub can't be reached.",
+      });
 
       // The bundle itself is here by now.
       there.delete(`${download}/loft-update-0.1.0-nightly.20261226.1234567.zip`);

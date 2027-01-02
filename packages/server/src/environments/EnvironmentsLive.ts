@@ -12,7 +12,7 @@ import { EnvironmentTerminalsLive } from "./EnvironmentTerminalsLive.ts";
 import { KeyForwardingLive } from "./KeyForwardingLive.ts";
 import { LocalSandboxLive } from "./LocalSandboxLive.ts";
 import { ProgramFilesLive } from "./ProgramFiles.ts";
-import { ReleaseAddressLive } from "../updates/ReleaseAddressLive.ts";
+import { ReleaseAddressLive } from "./ReleaseAddressLive.ts";
 import { SshIdentitiesLive } from "./SshIdentitiesLive.ts";
 import { SupportProgramsLive } from "./SupportProgramsLive.ts";
 import { TicketStoreLive } from "./TicketStoreLive.ts";

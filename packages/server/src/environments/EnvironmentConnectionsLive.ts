@@ -2,7 +2,6 @@ import {
   acceptHostKey,
   Connection,
   isConnectionLost,
-  localDaemon,
   RemoteError,
   RemoteExecutionEnv,
   scanHostKey,
@@ -18,7 +17,6 @@ import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
-import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 
 import { TurnedOff } from "../equipment/TurnedOff.ts";
@@ -34,7 +32,7 @@ import { SshIdentities } from "./SshIdentities.ts";
 import { makeSshWays } from "./sshWays.ts";
 import { unconnected, unreachable } from "./failures.ts";
 import { FilesBeside } from "./FilesBeside.ts";
-import { daemonName, SupportPrograms } from "./SupportPrograms.ts";
+import { daemonHere, daemonName, SupportPrograms } from "./SupportPrograms.ts";
 
 const replaced = (one: Kept): Kept => ({ ...one, isReplaced: true });
 const isFor =
@@ -88,7 +86,6 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
   const madeMachine = yield* makeMadeMachine;
   const daemons = yield* makeDaemons();
   const support = yield* SupportPrograms;
-  const path = yield* Path.Path;
   const run = Effect.runPromiseWith(yield* Effect.context());
   const identities = yield* SshIdentities;
   const filesOf = yield* makeSshWays();
@@ -129,9 +126,8 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
       case "Local":
         return new Connection({
           command: [
-            yield* Effect.mapError(
-              support.soon(path.basename(path.dirname(localDaemon()))),
-              unreachable(environment),
+            yield* Effect.catchTag(support.soon(daemonHere), "SetupFailed", (error) =>
+              Effect.fail(unreachable(environment)(error)),
             ),
           ],
         });

@@ -14,13 +14,18 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { Support } from "../site/Support.ts";
-import { ReleaseAddress } from "../updates/ReleaseAddress.ts";
+import { ReleaseAddress } from "./ReleaseAddress.ts";
 import { makeSupportPrograms } from "./SupportProgramsLive.ts";
 
 const [MAC, WINDOWS] = ["loft-cli-macos-arm64", "loft-cli-windows-x64.exe"] as const;
 const GITHUB = "https://github.com/tarik02-org/loft/releases/download";
 const encodeSupport = Schema.encodeEffect(Support);
 const DAY = 24 * 60 * 60;
+
+const packed = (text: string) => {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return Effect.promise(() => new Response(stream).bytes());
+};
 
 /** A release outside, and a place with a data folder in which one Loft after another runs. */
 const makePlace = Effect.gen(function* () {
@@ -41,16 +46,10 @@ const makePlace = Effect.gen(function* () {
       );
     }),
   );
-  const packed = (text: string) => {
-    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
-    return Effect.promise(() => new Response(stream).bytes());
-  };
-
   return {
     data: `${root}/data`,
     there,
     asked,
-    packed,
     at: (to: typeof address) => {
       address = to;
     },
@@ -66,10 +65,7 @@ const makePlace = Effect.gen(function* () {
         };
       }
       yield* fs.makeDirectory(`${bundle}/link`, { recursive: true });
-      yield* fs.writeFileString(
-        `${bundle}/link/support.json`,
-        yield* encodeSupport({ release, programs: named }),
-      );
+      yield* fs.writeFileString(`${bundle}/link/support.json`, yield* encodeSupport({ release, programs: named }));
       return bundle;
     }),
     /** Loft from that bundle, until the scope closes. */
@@ -89,7 +85,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("programs for other sys
   it.effect("come from the release of this version, once for all who ask, and can be started", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const { asked, bundle, packed, start, there } = yield* makePlace;
+      const { asked, bundle, start, there } = yield* makePlace;
       there.set(`${GITHUB}/v1/${MAC}.gz`, yield* packed("for a Mac"));
       const { path, sha256 } = yield* start(yield* bundle("v1", { [MAC]: "for a Mac" }));
 
@@ -108,7 +104,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("programs for other sys
   it.effect("are not taken if they are others than the bundle says, and a person hears what to do", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const { bundle, data, packed, start, there } = yield* makePlace;
+      const { bundle, data, start, there } = yield* makePlace;
       const { path } = yield* start(yield* bundle("v1", { [MAC]: "for a Mac" }));
       const { detail } = yield* Effect.flip(path(MAC));
       expect(detail).toBe(
@@ -129,7 +125,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("programs for other sys
 
   it.effect("come from the address that a person has set for updates, which sees its credential", () =>
     Effect.gen(function* () {
-      const { asked, at, bundle, packed, start, there } = yield* makePlace;
+      const { asked, at, bundle, start, there } = yield* makePlace;
       at({ url: "https://files.example.com/loft/", sign: HttpClientRequest.bearerToken("a-token") });
       there.set(`https://files.example.com/loft/${MAC}.gz`, yield* packed("for a Mac"));
       const { path } = yield* start(yield* bundle("v1", { [MAC]: "for a Mac" }));
@@ -140,7 +136,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("programs for other sys
 
   it.effect("are got for the next version as far as they are in use, before that one starts", () =>
     Effect.gen(function* () {
-      const { asked, bundle, packed, start, there } = yield* makePlace;
+      const { asked, bundle, start, there } = yield* makePlace;
       const { ahead, path, prepare } = yield* start(
         yield* bundle("v1", { [MAC]: "one for a Mac", [WINDOWS]: "one for Windows" }),
       );
@@ -167,7 +163,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("programs for other sys
   it.effect("stay while Loft is off for days, and go a day after the last version that has them", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const { bundle, data, packed, start, there } = yield* makePlace;
+      const { bundle, data, start, there } = yield* makePlace;
       const ready = `${data}/support/ready`;
       there.set(`${GITHUB}/v1/${MAC}.gz`, yield* packed("for a Mac"));
       there.set(`${GITHUB}/v1/${WINDOWS}.gz`, yield* packed("for Windows"));

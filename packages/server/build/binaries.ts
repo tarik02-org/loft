@@ -30,7 +30,7 @@ const targets = Config.String("SEA_TARGETS").pipe(Config.withDefault("linux-x64,
 /** The same files make the same archive. */
 const mtime = DateTime.toDate(DateTime.makeUnsafe("2000-01-01T00:00:00Z"));
 
-const binaries = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const digest = yield* Digest.Digest;
@@ -48,7 +48,9 @@ const binaries = Effect.gen(function* () {
       Stream.mapEffect((name) =>
         Effect.map(fs.readFile(path.join(bundle, name)), (bytes) => Zip.file(name, bytes, { mtime })),
       ),
-      Stream.concat(Stream.fromIterable(more).pipe(Stream.map(({ place, bytes }) => Zip.file(place, bytes, { mtime })))),
+      Stream.concat(
+        Stream.fromIterable(more).pipe(Stream.map(({ place, bytes }) => Zip.file(place, bytes, { mtime }))),
+      ),
       Stream.pipeThroughChannel(Zip.encode()),
       Stream.mkUint8Array,
     );
@@ -64,11 +66,18 @@ const binaries = Effect.gen(function* () {
     yield* archive([]);
     return;
   }
+  const binaries = path.join(server, "dist/binaries");
+  yield* fs.remove(binaries, { recursive: true, force: true });
+  yield* fs.makeDirectory(binaries);
   for (const system of systems.split(",")) {
     // Node.js says `win32` where its builds for that say `win`.
     yield* archive(yield* neededOn(bundle, path.join(server, "dist/support"), system.replace(/^win-/, "win32-")));
     yield* pack(server, { SEA_TARGETS: system });
+    const made = path.join(out, "made");
+    yield* Effect.forEach(yield* fs.readDirectory(made), (name) =>
+      fs.rename(path.join(made, name), path.join(binaries, name)),
+    );
   }
 });
 
-binaries.pipe(Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)), NodeRuntime.runMain);
+make.pipe(Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)), NodeRuntime.runMain);

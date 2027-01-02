@@ -1,5 +1,8 @@
 import * as UrlPath from "@loft/utils/UrlPath";
 
+/** Of Loft itself, at GitHub. */
+export const REPOSITORY = "tarik02-org/loft";
+
 /**
  * What the files of a release are called: product, system and machine, in the words of `PROGRAMS` in the server.
  * GitHub lists them by name, so what people look for has to come before what Loft gets for itself.

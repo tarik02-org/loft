@@ -17,4 +17,4 @@ export class ReleaseAddress extends Context.Service<
       SetupFailed
     >;
   }
->()("@loft/server/updates/ReleaseAddress") {}
+>()("@loft/server/environments/ReleaseAddress") {}

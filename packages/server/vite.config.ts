@@ -52,7 +52,8 @@ const binaries = {
   outputOptions: { codeSplitting: false },
   exe: {
     fileName: "loft",
-    outDir: "dist/binaries",
+    // `build/binaries.ts` puts them together, as each run begins with an empty folder.
+    outDir: "dist/binary/made",
     seaConfig: { assets: { "bundle.zip": "dist/binary/bundle.zip", "about.json": "dist/binary/about.json" } },
     targets,
   },

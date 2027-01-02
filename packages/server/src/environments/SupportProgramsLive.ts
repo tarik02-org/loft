@@ -1,4 +1,5 @@
 import { packagedDaemon } from "@earendil-works/pi-env";
+import { REPOSITORY } from "@loft/domain/ReleaseFiles";
 import { bySha256, makeDownload, tidyUnused } from "@loft/plugin/server/Download";
 import { SetupFailed } from "@loft/plugin/server/Setup";
 import * as UrlPath from "@loft/utils/UrlPath";
@@ -20,8 +21,7 @@ import { allowsLocal } from "../site/allowsLocal.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { gunzipped } from "../site/gunzipped.ts";
 import { NEEDED_HERE, placeInBundle, Support, SUPPORT_FILE } from "../site/Support.ts";
-import { ReleaseAddress } from "../updates/ReleaseAddress.ts";
-import { REPOSITORY } from "../updates/releases.ts";
+import { ReleaseAddress } from "./ReleaseAddress.ts";
 import { SupportPrograms } from "./SupportPrograms.ts";
 
 /** Shorter than what Pi waits for its daemon. It is got further meanwhile. */
@@ -29,6 +29,8 @@ const ANSWERED = Duration.seconds(45);
 
 const decodeSupport = Schema.decodeEffect(Support);
 type Program = Support["programs"][string];
+/** Two versions of Loft with the same program have one file. */
+const versionOf = (name: string, { packed }: Program) => `${name}-${packed.slice(0, 16)}`;
 
 export const makeSupportPrograms = Effect.fn("makeSupportPrograms")(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -60,7 +62,6 @@ export const makeSupportPrograms = Effect.fn("makeSupportPrograms")(function* ()
     return { url, name: new URL(url).host, sign: other.sign };
   });
 
-  const versionOf = (name: string, { packed }: Program) => `${name}-${packed.slice(0, 16)}`;
   const downloads = new Map<string, Effect.Success<ReturnType<typeof makeWhole>>>();
   const makeWhole = Effect.fnUntraced(
     function* (release: string, name: string, one: Program) {
@@ -192,8 +193,11 @@ export const makeSupportPrograms = Effect.fn("makeSupportPrograms")(function* ()
   });
 
   const prepare = Effect.fn("SupportPrograms.prepare")(function* (bundle: string) {
-    const next = yield* Effect.catchTag(supportIn(path.join(bundle, "link")), ["PlatformError", "SchemaError"], (error) =>
-      Effect.fail(new SetupFailed({ detail: `${SUPPORT_FILE} of the new version can't be read: ${error.message}` })),
+    const next = yield* Effect.catchTag(
+      supportIn(path.join(bundle, "link")),
+      ["PlatformError", "SchemaError"],
+      (error) =>
+        Effect.fail(new SetupFailed({ detail: `${SUPPORT_FILE} of the new version can't be read: ${error.message}` })),
     );
     for (const name of inUse) {
       const one = next?.programs[name];

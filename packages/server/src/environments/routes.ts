@@ -162,23 +162,28 @@ const fileOfPlugin = Effect.fnUntraced(
 /** Shorter than what most proxies wait for an answer. Loft gets it further meanwhile. */
 const ANSWERED = Duration.seconds(45);
 /** One of Loft's own. Where Loft asked for it is for the log alone: whoever asks here is not signed in. */
-const ownFile = Effect.fnUntraced(function* (name: string) {
-  const bytes = yield* (yield* ProgramFiles).read(name);
-  return bytes === undefined ? yield* fileOfPlugin(name) : HttpServerResponse.uint8Array(bytes, AS_FILE);
-}, (answer, name) =>
-  answer.pipe(
-    Effect.catchTag("SetupFailed", ({ detail }) =>
-      Effect.as(
-        Effect.logWarning("A program could not be given out", { name, detail }),
-        asText(`Your Loft couldn't download ${name}. Its log says why, and what to do.`, { ...TEXT, status: 503 }),
+const ownFile = Effect.fnUntraced(
+  function* (name: string) {
+    const bytes = yield* (yield* ProgramFiles).read(name);
+    return bytes === undefined ? yield* fileOfPlugin(name) : HttpServerResponse.uint8Array(bytes, AS_FILE);
+  },
+  (answer, name) =>
+    answer.pipe(
+      Effect.catchTag("SetupFailed", ({ detail }) =>
+        Effect.as(
+          Effect.logWarning("A program could not be given out", { name, detail }),
+          asText(`Your Loft couldn't download ${name}. Its log says why, and what to do.`, { ...TEXT, status: 503 }),
+        ),
       ),
+      Effect.timeoutOrElse({
+        duration: ANSWERED,
+        orElse: () =>
+          Effect.succeed(
+            asText(`Your Loft is still downloading ${name}. Try again in a minute.`, { ...TEXT, status: 503 }),
+          ),
+      }),
     ),
-    Effect.timeoutOrElse({
-      duration: ANSWERED,
-      orElse: () =>
-        Effect.succeed(asText(`Your Loft is still downloading ${name}. Try again in a minute.`, { ...TEXT, status: 503 })),
-    }),
-  ));
+);
 
 /** The programs themselves, and what they need. */
 const fileRoute = HttpRouter.add(

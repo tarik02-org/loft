@@ -6,6 +6,12 @@ import type * as Effect from "effect/Effect";
 export const daemonName = ({ platform, arch }: { readonly platform: string; readonly arch: string }): string =>
   `pi-env-${platform}-${arch}`;
 
+/** The one for the server itself. */
+export const daemonHere = daemonName({
+  platform: process.platform === "win32" ? "windows" : process.platform,
+  arch: process.arch,
+});
+
 /**
  * The programs that Loft puts on other machines, by their names in a bundle: `loft-cli-macos-arm64`, `pi-env-linux-x64`.
  * Those that did not come along with this Loft it gets from its release, and keeps in the data folder.

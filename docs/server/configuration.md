@@ -83,12 +83,12 @@ If an `OTEL_…` variable is wrong, Loft starts without the export and says so i
 
 You only need these if you run Loft another way.
 
-| Variable           |                                                               |
-| ------------------ | ------------------------------------------------------------- |
-| `LOFT_WEB_DIR`     | The built app and documentation. Must contain `index.html`    |
-| `LOFT_PLUGINS_DIR` | Plugins that come with Loft and can be turned on              |
+| Variable           |                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| `LOFT_WEB_DIR`     | The built app and documentation. Must contain `index.html`                                     |
+| `LOFT_PLUGINS_DIR` | Plugins that come with Loft and can be turned on                                               |
 | `LOFT_LINK_DIR`    | The programs that Loft gives to computers and sandbox servers, or a list of those it downloads |
-| `LOFT_VERSION`     | The version shown in **Settings → Diagnostics**               |
+| `LOFT_VERSION`     | The version shown in **Settings → Diagnostics**                                                |
 
 ## To try and to develop
 
