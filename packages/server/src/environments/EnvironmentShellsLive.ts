@@ -97,74 +97,83 @@ export const makeEnvironmentShells = Effect.fn("makeEnvironmentShells")(function
     return { all, bash: bashOf(all) };
   });
 
-  return EnvironmentShells.of({
-    found: Effect.fn("EnvironmentShells.found")(function* (environment) {
-      return yield* foundAt(environment, yield* connections.opened(environment));
-    }),
-    news: Stream.fromPubSub(news),
-    named: Effect.fn("EnvironmentShells.named")(function* (environment, choice) {
-      const opened = yield* connections.opened(environment);
-      if (isFull(choice)) {
-        const path = PosixPath.expandHome(choice, opened.personHome);
-        return (yield* isThere(environment, opened, path))
-          ? { name: shellAt(path), path }
-          : yield* new NoShell({
-              environment: environment.name,
-              shell: choice,
-              others: (yield* foundAt(environment, opened)).map(({ name }) => name),
-            });
-      }
-      const wanted = shellAt(choice);
-      const isIt = ({ name }: CommandShell) => name === wanted;
-      const before = (yield* foundAt(environment, opened)).find(isIt);
-      if (before !== undefined && (yield* isThere(environment, opened, before.path))) {
-        return before;
-      }
-      const all = yield* look(environment, opened);
-      return (
-        all.find(isIt) ??
-        (yield* new NoShell({
-          environment: environment.name,
-          shell: choice,
-          others: all.map(({ name }) => name),
-        }))
-      );
-    }),
-    inPlaceOfBash: Effect.fn("EnvironmentShells.inPlaceOfBash")(function* (environment) {
-      const opened = yield* connections.opened(environment);
-      if (opened.os !== "windows") {
-        return undefined;
-      }
-      const all = yield* foundAt(environment, opened);
-      return bashOf(all) === undefined ? inPlace(all) : undefined;
-    }),
-    start: Effect.fnUntraced(function* (environment, opened, { command, shell, readsInput, tag }) {
-      if (!known.has(opened.connection)) {
-        yield* PubSub.publish(news, environment);
-      }
-      if (command === null) {
-        return shell === null ? undefined : startForPerson(opened.os, shell);
-      }
-      const whole = { command, readsInput };
-      if (opened.os !== "windows") {
-        return startCommand({ os: "posix", path: shell ?? undefined }, whole, tag);
-      }
-      if (shell !== null) {
-        return startCommand({ os: "windows", path: shell }, whole, tag);
-      }
-      const { all, bash } = yield* bashOn(environment, opened);
-      const usual = bash ?? inPlace(all) ?? (yield* none(environment));
-      return startCommand({ os: "windows", path: usual.path }, whole, tag);
-    }),
-    startInBash: Effect.fnUntraced(function* (environment, opened, command) {
-      const whole = { command, readsInput: true };
-      if (opened.os !== "windows") {
-        return startCommand({ os: "posix" }, whole, "");
-      }
-      const { bash } = yield* bashOn(environment, opened);
-      return startCommand({ os: "windows", path: (bash ?? (yield* none(environment))).path }, whole, "");
-    }),
+  const found = Effect.fn("EnvironmentShells.found")(function* (environment: Environment) {
+    return yield* foundAt(environment, yield* connections.opened(environment));
   });
+
+  const newsInShells = Stream.fromPubSub(news);
+
+  const named = Effect.fn("EnvironmentShells.named")(function* (environment: Environment, choice: string) {
+    const opened = yield* connections.opened(environment);
+    if (isFull(choice)) {
+      const path = PosixPath.expandHome(choice, opened.personHome);
+      return (yield* isThere(environment, opened, path))
+        ? { name: shellAt(path), path }
+        : yield* new NoShell({
+            environment: environment.name,
+            shell: choice,
+            others: (yield* foundAt(environment, opened)).map(({ name }) => name),
+          });
+    }
+    const wanted = shellAt(choice);
+    const isIt = ({ name }: CommandShell) => name === wanted;
+    const before = (yield* foundAt(environment, opened)).find(isIt);
+    if (before !== undefined && (yield* isThere(environment, opened, before.path))) {
+      return before;
+    }
+    const all = yield* look(environment, opened);
+    return (
+      all.find(isIt) ??
+      (yield* new NoShell({
+        environment: environment.name,
+        shell: choice,
+        others: all.map(({ name }) => name),
+      }))
+    );
+  });
+
+  const inPlaceOfBash = Effect.fn("EnvironmentShells.inPlaceOfBash")(function* (environment: Environment) {
+    const opened = yield* connections.opened(environment);
+    if (opened.os !== "windows") {
+      return undefined;
+    }
+    const all = yield* foundAt(environment, opened);
+    return bashOf(all) === undefined ? inPlace(all) : undefined;
+  });
+
+  const start: EnvironmentShells["Service"]["start"] = Effect.fnUntraced(function* (
+    environment,
+    opened,
+    { command, shell, readsInput, tag },
+  ) {
+    if (!known.has(opened.connection)) {
+      yield* PubSub.publish(news, environment);
+    }
+    if (command === null) {
+      return shell === null ? undefined : startForPerson(opened.os, shell);
+    }
+    const whole = { command, readsInput };
+    if (opened.os !== "windows") {
+      return startCommand({ os: "posix", path: shell ?? undefined }, whole, tag);
+    }
+    if (shell !== null) {
+      return startCommand({ os: "windows", path: shell }, whole, tag);
+    }
+    const { all, bash } = yield* bashOn(environment, opened);
+    const usual = bash ?? inPlace(all) ?? (yield* none(environment));
+    return startCommand({ os: "windows", path: usual.path }, whole, tag);
+  });
+
+  const startInBash = Effect.fnUntraced(function* (environment: Environment, opened: Opened, command: string) {
+    const whole = { command, readsInput: true };
+    if (opened.os !== "windows") {
+      return startCommand({ os: "posix" }, whole, "");
+    }
+    const { bash } = yield* bashOn(environment, opened);
+    return startCommand({ os: "windows", path: (bash ?? (yield* none(environment))).path }, whole, "");
+  });
+
+  return EnvironmentShells.of({ found, news: newsInShells, named, inPlaceOfBash, start, startInBash });
 });
 
 export const EnvironmentShellsLive = Layer.effect(EnvironmentShells, makeEnvironmentShells());

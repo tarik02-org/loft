@@ -24,43 +24,59 @@ export const makeUploadStore = Effect.fn("makeUploadStore")(function* () {
       FROM uploads WHERE ${condition}
     `.pipe(asUploads);
 
-  return UploadStore.of({
-    all: uploads(sql`true`),
-    get: (id) => Effect.map(uploads(sql`id = ${uuid(id)}`), ([upload]) => upload),
-    add: Effect.fn("UploadStore.add")(function* ({ id, name, size, fileId }) {
-      yield* sql`INSERT INTO uploads (id, name, size, file_id, used_at) VALUES (${id}, ${name}, ${size}, ${fileId}, ${yield* now})`;
-    }),
-    advance: (id, { from, at, hash }) =>
-      Effect.flatMap(now, (time) =>
-        sql`
-          UPDATE uploads SET at = ${at}, hashes = hashes || ${hash}::bytea, rest = NULL, used_at = ${time}
-          WHERE id = ${uuid(id)} AND at = ${from} RETURNING id::text
-        `.pipe(asIds, isDone),
-      ),
-    hold: (id, { from, at, rest }) =>
-      Effect.flatMap(now, (time) =>
-        sql`
-          UPDATE uploads SET at = ${at}, rest = ${rest}, used_at = ${time}
-          WHERE id = ${uuid(id)} AND at = ${from} RETURNING id::text
-        `.pipe(asIds, isDone),
-      ),
-    finish: (id, { from, fileId, mimeType }) =>
-      Effect.flatMap(now, (time) =>
-        sql`
-          WITH done AS (DELETE FROM uploads WHERE id = ${uuid(id)} AND at = ${from} RETURNING id, name, size)
-          INSERT INTO attachments (id, name, mime_type, size, file_id, created_at)
-          SELECT id, name, ${mimeType}::text, size, ${fileId}::text::uuid, ${time} FROM done RETURNING id::text
-        `.pipe(asIds, isDone),
-      ),
-    remove: Effect.fn("UploadStore.remove")(function* (id) {
-      yield* sql`DELETE FROM uploads WHERE id = ${uuid(id)}`;
-    }),
-    removeLeft: Effect.fn("UploadStore.removeLeft")(function* (after) {
-      yield* sql`
-        DELETE FROM uploads WHERE used_at < ${yield* now} - ${Duration.toSeconds(after)}::float8 * interval '1 second'
-      `;
-    }),
+  const all = uploads(sql`true`);
+  const get = Effect.fn("UploadStore.get")((id: AttachmentId) =>
+    Effect.map(uploads(sql`id = ${uuid(id)}`), ([upload]) => upload),
+  );
+
+  const add = Effect.fn("UploadStore.add")(function* ({
+    id,
+    name,
+    size,
+    fileId,
+  }: Pick<UploadRow, "id" | "name" | "size" | "fileId">) {
+    yield* sql`INSERT INTO uploads (id, name, size, file_id, used_at) VALUES (${id}, ${name}, ${size}, ${fileId}, ${yield* now})`;
   });
+
+  const advance: UploadStore["Service"]["advance"] = Effect.fn("UploadStore.advance")((id, { from, at, hash }) =>
+    Effect.flatMap(now, (time) =>
+      sql`
+        UPDATE uploads SET at = ${at}, hashes = hashes || ${hash}::bytea, rest = NULL, used_at = ${time}
+        WHERE id = ${uuid(id)} AND at = ${from} RETURNING id::text
+      `.pipe(asIds, isDone),
+    ),
+  );
+
+  const hold: UploadStore["Service"]["hold"] = Effect.fn("UploadStore.hold")((id, { from, at, rest }) =>
+    Effect.flatMap(now, (time) =>
+      sql`
+        UPDATE uploads SET at = ${at}, rest = ${rest}, used_at = ${time}
+        WHERE id = ${uuid(id)} AND at = ${from} RETURNING id::text
+      `.pipe(asIds, isDone),
+    ),
+  );
+
+  const finish: UploadStore["Service"]["finish"] = Effect.fn("UploadStore.finish")((id, { from, fileId, mimeType }) =>
+    Effect.flatMap(now, (time) =>
+      sql`
+        WITH done AS (DELETE FROM uploads WHERE id = ${uuid(id)} AND at = ${from} RETURNING id, name, size)
+        INSERT INTO attachments (id, name, mime_type, size, file_id, created_at)
+        SELECT id, name, ${mimeType}::text, size, ${fileId}::text::uuid, ${time} FROM done RETURNING id::text
+      `.pipe(asIds, isDone),
+    ),
+  );
+
+  const remove = Effect.fn("UploadStore.remove")(function* (id: AttachmentId) {
+    yield* sql`DELETE FROM uploads WHERE id = ${uuid(id)}`;
+  });
+
+  const removeLeft: UploadStore["Service"]["removeLeft"] = Effect.fn("UploadStore.removeLeft")(function* (after) {
+    yield* sql`
+      DELETE FROM uploads WHERE used_at < ${yield* now} - ${Duration.toSeconds(after)}::float8 * interval '1 second'
+    `;
+  });
+
+  return UploadStore.of({ all, get, add, advance, hold, finish, remove, removeLeft });
 });
 
 export const UploadStoreLive = Layer.effect(UploadStore, makeUploadStore());

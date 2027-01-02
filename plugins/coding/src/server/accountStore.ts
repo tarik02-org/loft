@@ -29,7 +29,7 @@ const encodeOpens = Schema.encodeEffect(Schema.fromJsonString(Account.fields.ope
 export const makeAccountStore = Effect.fn("makeAccountStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const equipment = yield* Equipment;
-  const fitting = (yield* makeFitting)("plugin_coding.accounts", Resting);
+  const fitting = (yield* makeFitting())("plugin_coding.accounts", Resting);
   const fields = sql`id::text, kind, address, credential, name, person, opens, problem`;
   const restUntil = millisOf(sql, "rest_until");
 

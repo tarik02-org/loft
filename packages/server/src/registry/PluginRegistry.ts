@@ -104,7 +104,7 @@ const makeOutcomes = () => {
   return { all, register: (plugin: PluginId, outcomes: KnownOutcomes) => known.register({ plugin, outcomes }) };
 };
 
-const makeWants = Effect.gen(function* () {
+const makeWants = Effect.fn("makeWants")(function* () {
   const { add, all } = yield* makeAdded<WantsOfPlugin>();
   const of = Effect.fn("AddedWants.of")(function* (id: ThreadId) {
     const wants = yield* Effect.forEach(yield* all, ({ by, thing }) =>
@@ -120,7 +120,7 @@ const makeWants = Effect.gen(function* () {
   return { add, of };
 });
 
-export const makePluginRegistry = Effect.gen(function* () {
+export const makePluginRegistry = Effect.fn("makePluginRegistry")(function* () {
   const spending = ScopedRegistry.set<FollowsSpending>();
   const spendings: FollowsSpending = {
     used: (used) => spending.each((one) => one.used(used)),
@@ -144,12 +144,13 @@ export const makePluginRegistry = Effect.gen(function* () {
       about: ScopedRegistry.set<Hook<Thread, ReadonlyArray<string>>>(),
     },
     channels: yield* makeAdded<NotificationChannel>(),
-    wants: yield* makeWants,
+    wants: yield* makeWants(),
   };
 });
 
-export class PluginRegistry extends Context.Service<PluginRegistry, Effect.Success<typeof makePluginRegistry>>()(
-  "@loft/server/registry/PluginRegistry",
-) {}
+export class PluginRegistry extends Context.Service<
+  PluginRegistry,
+  Effect.Success<ReturnType<typeof makePluginRegistry>>
+>()("@loft/server/registry/PluginRegistry") {}
 
-export const PluginRegistryLive = Layer.effect(PluginRegistry, makePluginRegistry);
+export const PluginRegistryLive = Layer.effect(PluginRegistry, makePluginRegistry());

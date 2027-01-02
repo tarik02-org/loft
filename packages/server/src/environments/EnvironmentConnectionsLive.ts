@@ -86,7 +86,7 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
     ),
   );
 
-  const madeMachine = yield* makeMadeMachine;
+  const madeMachine = yield* makeMadeMachine();
   const daemons = yield* makeDaemons();
   const support = yield* SupportPrograms;
   const programs = yield* ProgramFiles;
@@ -321,12 +321,8 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
     Effect.forkScoped,
   );
 
-  return EnvironmentConnections.of({
-    to: connectionTo,
-    opened,
-    renewed,
-    ask: onConnected,
-    isOpen: (environment) =>
+  const isOpen: EnvironmentConnections["Service"]["isOpen"] = Effect.fn("EnvironmentConnections.isOpen")(
+    (environment) =>
       Effect.suspend(() => {
         const session = sessions.get(environment.id);
         const kept = connections.get(environment.id)?.find(isFor(environment));
@@ -338,10 +334,10 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
               Effect.catchTag("UnknownError", ({ cause }) => Effect.succeed(!isConnectionLost(cause))),
             );
       }),
-    files,
-    sshTarget,
-    forget,
-    status: Effect.fn("EnvironmentConnections.status")(function* (environment) {
+  );
+
+  const status: EnvironmentConnections["Service"]["status"] = Effect.fn("EnvironmentConnections.status")(
+    function* (environment) {
       const connection = yield* connectionTo(environment);
       yield* reach(environment, connection);
       const info = yield* Effect.tryPromise({
@@ -349,20 +345,38 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
         catch: unconnected(environment),
       });
       return { os: info.os, arch: info.arch, home: info.home };
-    }),
-    scanHostKey: Effect.fn("EnvironmentConnections.scanHostKey")((environment) =>
-      onSsh(environment, scanHostKey, { lines: [], fingerprints: [] }),
-    ),
-    trustHostKey: Effect.fn("EnvironmentConnections.trustHostKey")(function* (environment, key) {
-      const { target } = environment;
-      if (target._tag !== "Ssh") {
-        return;
-      }
-      const found = yield* sshTarget(environment, target);
-      yield* hosts.add(
-        Effect.tryPromise({ try: () => acceptHostKey(found, key.lines), catch: unconnected(environment) }),
-      );
-    }),
+    },
+  );
+
+  const scanHostKeyInConnections: EnvironmentConnections["Service"]["scanHostKey"] = Effect.fn(
+    "EnvironmentConnections.scanHostKey",
+  )((environment) => onSsh(environment, scanHostKey, { lines: [], fingerprints: [] }));
+
+  const trustHostKey: EnvironmentConnections["Service"]["trustHostKey"] = Effect.fn(
+    "EnvironmentConnections.trustHostKey",
+  )(function* (environment, key) {
+    const { target } = environment;
+    if (target._tag !== "Ssh") {
+      return;
+    }
+    const found = yield* sshTarget(environment, target);
+    yield* hosts.add(
+      Effect.tryPromise({ try: () => acceptHostKey(found, key.lines), catch: unconnected(environment) }),
+    );
+  });
+
+  return EnvironmentConnections.of({
+    to: connectionTo,
+    opened,
+    renewed,
+    ask: onConnected,
+    isOpen,
+    files,
+    sshTarget,
+    forget,
+    status,
+    scanHostKey: scanHostKeyInConnections,
+    trustHostKey,
   });
 });
 

@@ -41,11 +41,11 @@ export const runner = Effect.gen(function* () {
   };
 });
 
-export const makeProgramHost = Effect.gen(function* () {
+export const makeProgramHost = Effect.fn("makeProgramHost")(function* () {
   return { scope: yield* Effect.scope, lock: yield* Semaphore.make(1), registrations: Context.empty() };
 });
 
-type Host = Effect.Success<typeof makeProgramHost>;
+type Host = Effect.Success<ReturnType<typeof makeProgramHost>>;
 
 export const ProgramHost = Context.Reference<Host | undefined>("@loft/plugin/server/ProgramHost", {
   defaultValue: () => undefined,

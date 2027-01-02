@@ -128,7 +128,7 @@ export const makePassing = Effect.fnUntraced(function* (
 ) {
   const run = yield* FiberSet.makeRuntime();
 
-  const socketOf = yield* makePortSockets;
+  const socketOf = yield* makePortSockets();
   const socketTo = (environmentId: string, port: number) => socketOf(connect(environmentId, port));
 
   const agent = yield* Effect.acquireRelease(

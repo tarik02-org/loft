@@ -1,6 +1,6 @@
 import { MCP } from "@loft/domain/Equipment";
 import { environmentOf } from "@loft/domain/McpServer";
-import type { McpServer } from "@loft/domain/McpServer";
+import type { McpServer, McpServerName } from "@loft/domain/McpServer";
 import type { Standing } from "@loft/domain/Equipment";
 import type { NotFound } from "@loft/domain/error";
 import { standingIn } from "@loft/domain/Instance";
@@ -26,7 +26,9 @@ export const makeMcpServers = Effect.fn("makeMcpServers")(function* () {
   const registry = yield* McpRegistry;
   const projects = yield* Projects;
   const turnedOff = yield* TurnedOff;
-  const isOff = (name: string) => turnedOff.has({ page: MCP, row: name });
+  const isOff = Effect.fnUntraced(function* (name: string) {
+    return yield* turnedOff.has({ page: MCP, row: name });
+  });
 
   // By all that is said of a server, so one that was changed is connected to anew.
   const connections: RcMap.RcMap<McpServer, McpConnection, McpError> = yield* RcMap.make({
@@ -77,21 +79,26 @@ export const makeMcpServers = Effect.fn("makeMcpServers")(function* () {
     Effect.forkScoped,
   );
 
-  return McpServers.of({
-    list: registry.list,
-    isOff,
-    usable: Effect.fn("McpServers.usable")((id, whose) => standing(id, whose, ["here"])),
-    reachable: Effect.fn("McpServers.reachable")((id, whose) => standing(id, whose, ["here", "demand"])),
-    connect: Effect.fn("McpServers.connect")(function* (name) {
-      const server = yield* registry.get(name);
-      return (yield* isOff(name))
-        ? yield* new McpUnreachable({ reason: { _tag: "Off" }, detail: "it is turned off" })
-        : yield* RcMap.get(connections, server);
-    }),
-    renew: Effect.fn("McpServers.renew")(function* (name) {
-      yield* RcMap.invalidate(connections, yield* registry.get(name));
-    }),
+  const list = registry.list;
+  const usable: McpServers["Service"]["usable"] = Effect.fn("McpServers.usable")((id, whose) =>
+    standing(id, whose, ["here"]),
+  );
+  const reachable: McpServers["Service"]["reachable"] = Effect.fn("McpServers.reachable")((id, whose) =>
+    standing(id, whose, ["here", "demand"]),
+  );
+
+  const connect = Effect.fn("McpServers.connect")(function* (name: McpServerName) {
+    const server = yield* registry.get(name);
+    return (yield* isOff(name))
+      ? yield* new McpUnreachable({ reason: { _tag: "Off" }, detail: "it is turned off" })
+      : yield* RcMap.get(connections, server);
   });
+
+  const renew = Effect.fn("McpServers.renew")(function* (name: McpServerName) {
+    yield* RcMap.invalidate(connections, yield* registry.get(name));
+  });
+
+  return McpServers.of({ list, isOff, usable, reachable, connect, renew });
 });
 
 export const McpServersLive = Layer.effect(McpServers, makeMcpServers());

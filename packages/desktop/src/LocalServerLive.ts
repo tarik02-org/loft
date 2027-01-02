@@ -108,42 +108,47 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
   const status = Effect.option(state).pipe(Effect.map(Option.getOrNull));
   const isRunning = Effect.map(status, (now) => now?.state === "running");
 
-  return LocalServer.of({
-    isThere: program.isThere,
-    status,
-    isRunning,
-    bring: Effect.fn("LocalServer.bring")(function* (say) {
-      // It answers at once if it is there, and what is newer can come while the person works.
-      if (!(yield* isRunning)) {
-        const installed = yield* ask(["install", "--json"], ({ step }) => say(step));
-        if (installed.type !== "state" || installed.state !== "running") {
-          return yield* SILENT;
-        }
+  const isThere = program.isThere;
+
+  const bring: LocalServer["Service"]["bring"] = Effect.fn("LocalServer.bring")(function* (say) {
+    // It answers at once if it is there, and what is newer can come while the person works.
+    if (!(yield* isRunning)) {
+      const installed = yield* ask(["install", "--json"], ({ step }) => say(step));
+      if (installed.type !== "state" || installed.state !== "running") {
+        return yield* SILENT;
       }
-      yield* say("signingIn");
-      return yield* signIn();
-    }, inTurn),
-    start: Effect.asVoid(inTurn(ask(["start", "--json"]))).pipe(Effect.withSpan("LocalServer.start")),
-    stop: Effect.asVoid(inTurn(ask(["stop", "--json"]))).pipe(Effect.withSpan("LocalServer.stop")),
-    restart: Effect.asVoid(inTurn(Effect.andThen(ask(["stop", "--json"]), ask(["start", "--json"])))).pipe(
-      Effect.withSpan("LocalServer.restart"),
+    }
+    yield* say("signingIn");
+    return yield* signIn();
+  }, inTurn);
+
+  const start = Effect.asVoid(inTurn(ask(["start", "--json"]))).pipe(Effect.withSpan("LocalServer.start"));
+
+  const stop = Effect.asVoid(inTurn(ask(["stop", "--json"]))).pipe(Effect.withSpan("LocalServer.stop"));
+
+  const restart = Effect.asVoid(inTurn(Effect.andThen(ask(["stop", "--json"]), ask(["start", "--json"])))).pipe(
+    Effect.withSpan("LocalServer.restart"),
+  );
+
+  const update = ask(["install", "--json"]).pipe(
+    Effect.tap((answer) =>
+      answer.type === "state" && answer.problem !== null
+        ? Effect.logWarning("Loft on this computer has a problem", { why: answer.problem })
+        : Effect.void,
     ),
-    update: ask(["install", "--json"]).pipe(
-      Effect.tap((answer) =>
-        answer.type === "state" && answer.problem !== null
-          ? Effect.logWarning("Loft on this computer has a problem", { why: answer.problem })
-          : Effect.void,
-      ),
-      Effect.catchTag("ServerProblem", ({ detail }) =>
-        Effect.logWarning("Loft on this computer was not updated", { why: detail }),
-      ),
-      Effect.asVoid,
-      inTurn,
-      Effect.withSpan("LocalServer.update"),
+    Effect.catchTag("ServerProblem", ({ detail }) =>
+      Effect.logWarning("Loft on this computer was not updated", { why: detail }),
     ),
-    remove: Effect.asVoid(inTurn(ask(["remove", "--json"]))).pipe(Effect.withSpan("LocalServer.remove")),
-    showLog: Effect.flatMap(state, ({ log }) => system.openFile(log)).pipe(Effect.ignore),
-  });
+    Effect.asVoid,
+    inTurn,
+    Effect.withSpan("LocalServer.update"),
+  );
+
+  const remove = Effect.asVoid(inTurn(ask(["remove", "--json"]))).pipe(Effect.withSpan("LocalServer.remove"));
+
+  const showLog = Effect.flatMap(state, ({ log }) => system.openFile(log)).pipe(Effect.ignore);
+
+  return LocalServer.of({ isThere, status, isRunning, bring, start, stop, restart, update, remove, showLog });
 });
 
 export const LocalServerLive = Layer.effect(LocalServer, makeLocalServer());

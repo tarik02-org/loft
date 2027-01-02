@@ -218,9 +218,9 @@ export const sharedWithPlugins = Effect.fnUntraced(function* (
     return open.end.hear(clientId, message, saying(clientId, open.end));
   };
 
-  return RpcServer.Protocol.of({
-    ...connection,
-    disconnects,
-    run: (take) => connection.run((clientId, message) => hear(clientId, message, () => take(clientId, message))),
-  });
+  const run: RpcServer.Protocol["Service"]["run"] = Effect.fn("Protocol.run")((take) =>
+    connection.run((clientId, message) => hear(clientId, message, () => take(clientId, message))),
+  );
+
+  return RpcServer.Protocol.of({ ...connection, disconnects, run });
 });

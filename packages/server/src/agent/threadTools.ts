@@ -108,7 +108,7 @@ const SOURCES = [
   ),
   alone("all", ({ thread, plugins }) => makeMentionTool(thread, plugins.readMention)),
   source("all", ({ thread }) => makeSearchTools(thread)),
-  alone("all", () => makeDocsTool),
+  alone("all", () => makeDocsTool()),
   alone("all", ({ equipment }) => Effect.succeed(equipment.tool)),
   alone("all", ({ thread, credentials, servers }) =>
     makeConnectServerTool({ thread, lend: credentials.lend, servers }),

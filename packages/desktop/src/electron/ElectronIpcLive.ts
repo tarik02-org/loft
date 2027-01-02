@@ -20,40 +20,40 @@ const senderOf = ({ sender, senderFrame }: IpcMainEvent | IpcMainInvokeEvent): S
         isWholePage: senderFrame.parent === null,
       };
 
-export const ElectronIpcLive = Layer.succeed(
-  ElectronIpc,
-  ElectronIpc.of({
-    hear: Effect.fnUntraced(function* ({ name, decode }, handle) {
-      const run = yield* makeRunning;
-      const listener = (event: IpcMainEvent, said: Parameters<typeof decode>[0]) => {
-        const [message, sender] = [decode(said), senderOf(event)];
-        if (Option.isSome(message) && sender !== undefined) {
-          run(handle(message.value, sender));
-        }
-      };
-      yield* during(
-        () => ipcMain.on(name, listener),
-        () => ipcMain.off(name, listener),
-      );
-    }),
-    answer: ({ name, decodeInput, encodeAnswer }, handle) =>
-      during(
-        () => {
-          ipcMain.handle(asks(name), (event, said) => {
-            const sender = senderOf(event);
-            return Effect.runPromise(
-              sender === undefined
-                ? Effect.interrupt
-                : decodeInput(said).pipe(
-                    Effect.flatMap((input) => handle(input, sender)),
-                    Effect.flatMap(encodeAnswer),
-                  ),
-            );
-          });
-        },
-        () => {
-          ipcMain.removeHandler(asks(name));
-        },
-      ),
-  }),
+const hear: ElectronIpc["Service"]["hear"] = Effect.fnUntraced(function* ({ name, decode }, handle) {
+  const run = yield* makeRunning();
+  const listener = (event: IpcMainEvent, said: Parameters<typeof decode>[0]) => {
+    const [message, sender] = [decode(said), senderOf(event)];
+    if (Option.isSome(message) && sender !== undefined) {
+      run(handle(message.value, sender));
+    }
+  };
+  yield* during(
+    () => ipcMain.on(name, listener),
+    () => ipcMain.off(name, listener),
+  );
+});
+
+const answer: ElectronIpc["Service"]["answer"] = Effect.fn("ElectronIpc.answer")(
+  ({ name, decodeInput, encodeAnswer }, handle) =>
+    during(
+      () => {
+        ipcMain.handle(asks(name), (event, said) => {
+          const sender = senderOf(event);
+          return Effect.runPromise(
+            sender === undefined
+              ? Effect.interrupt
+              : decodeInput(said).pipe(
+                  Effect.flatMap((input) => handle(input, sender)),
+                  Effect.flatMap(encodeAnswer),
+                ),
+          );
+        });
+      },
+      () => {
+        ipcMain.removeHandler(asks(name));
+      },
+    ),
 );
+
+export const ElectronIpcLive = Layer.succeed(ElectronIpc, ElectronIpc.of({ hear, answer }));

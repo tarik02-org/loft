@@ -13,7 +13,7 @@ const stopped = { refused: Effect.fail("refused"), cut: Effect.fail("cut off") }
 
 /** A plugin that is asked to do one thing, which goes on until `landed`, and is told to stop meanwhile. */
 const sailing = Effect.gen(function* () {
-  const underway = yield* makeUnderway;
+  const underway = yield* makeUnderway();
   underway.begin(BOATS);
   const { during } = underway.of(BOATS);
   const landed = yield* Deferred.make<string>();

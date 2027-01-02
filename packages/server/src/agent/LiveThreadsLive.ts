@@ -108,57 +108,63 @@ export const makeLiveThreads = Effect.fn("makeLiveThreads")(function* () {
     });
   });
 
-  return LiveThreads.of({
-    show,
-    told: (id, live) => {
-      lives.set(id, live);
-      return show(id);
-    },
-    waitToRetry: Effect.fnUntraced(function* (id, delay) {
-      const skip = yield* Deferred.make<void>();
-      const retry = { id: String(yield* Random.nextInt), until: (yield* Clock.currentTimeMillis) + delay };
-      waits.set(id, { retry, skip });
-      yield* Effect.andThen(show(id), Deferred.await(skip).pipe(Effect.timeoutOption(delay))).pipe(
-        Effect.ensuring(
-          Effect.suspend(() => {
-            if (waits.get(id)?.skip !== skip) {
-              return Effect.void;
-            }
-            waits.delete(id);
-            return show(id);
-          }),
-        ),
-      );
-    }),
-    retryNow: (id, wait) =>
-      Effect.suspend(() => {
-        const current = waits.get(id);
-        return current?.retry.id === wait ? Effect.asVoid(Deferred.succeed(current.skip, undefined)) : Effect.void;
-      }),
-    works: (id, isAtWork) =>
-      Effect.suspend(() => {
-        if (isAtWork) {
-          atWork.add(id);
-        } else {
-          atWork.delete(id);
-          // An agent at rest waits for nothing, also if its engine broke before it could say so.
-          lives.delete(id);
-        }
-        // Calls go on also while the agent rests.
-        const isToShow =
-          startingSince.has(id) || summingSince.has(id) || summed.asked.has(id) || (!isAtWork && going.hasSome(id));
-        return isToShow ? show(id) : Effect.void;
-      }),
-    summingUp: (id, why) => (summary) =>
-      Effect.andThen(show(id), summary).pipe(
-        summed[why].during(id),
-        // The summary first, which takes the place of what says that it is made.
-        Effect.ensuring(Effect.andThen(events.publish({ _tag: "Stored", threadId: id }), show(id))),
+  const told: LiveThreads["Service"]["told"] = (id, live) => {
+    lives.set(id, live);
+    return show(id);
+  };
+
+  const waitToRetry: LiveThreads["Service"]["waitToRetry"] = Effect.fnUntraced(function* (id, delay) {
+    const skip = yield* Deferred.make<void>();
+    const retry = { id: String(yield* Random.nextInt), until: (yield* Clock.currentTimeMillis) + delay };
+    waits.set(id, { retry, skip });
+    yield* Effect.andThen(show(id), Deferred.await(skip).pipe(Effect.timeoutOption(delay))).pipe(
+      Effect.ensuring(
+        Effect.suspend(() => {
+          if (waits.get(id)?.skip !== skip) {
+            return Effect.void;
+          }
+          waits.delete(id);
+          return show(id);
+        }),
       ),
-    forget: (id) => {
-      lives.delete(id);
-    },
+    );
   });
+
+  const retryNow: LiveThreads["Service"]["retryNow"] = Effect.fn("LiveThreads.retryNow")((id, wait) =>
+    Effect.suspend(() => {
+      const current = waits.get(id);
+      return current?.retry.id === wait ? Effect.asVoid(Deferred.succeed(current.skip, undefined)) : Effect.void;
+    }),
+  );
+
+  const works: LiveThreads["Service"]["works"] = Effect.fn("LiveThreads.works")((id, isAtWork) =>
+    Effect.suspend(() => {
+      if (isAtWork) {
+        atWork.add(id);
+      } else {
+        atWork.delete(id);
+        // An agent at rest waits for nothing, also if its engine broke before it could say so.
+        lives.delete(id);
+      }
+      // Calls go on also while the agent rests.
+      const isToShow =
+        startingSince.has(id) || summingSince.has(id) || summed.asked.has(id) || (!isAtWork && going.hasSome(id));
+      return isToShow ? show(id) : Effect.void;
+    }),
+  );
+
+  const summingUp: LiveThreads["Service"]["summingUp"] = (id, why) => (summary) =>
+    Effect.andThen(show(id), summary).pipe(
+      summed[why].during(id),
+      // The summary first, which takes the place of what says that it is made.
+      Effect.ensuring(Effect.andThen(events.publish({ _tag: "Stored", threadId: id }), show(id))),
+    );
+
+  const forget: LiveThreads["Service"]["forget"] = (id) => {
+    lives.delete(id);
+  };
+
+  return LiveThreads.of({ show, told, waitToRetry, retryNow, works, summingUp, forget });
 });
 
 export const LiveThreadsLive = Layer.effect(LiveThreads, makeLiveThreads());

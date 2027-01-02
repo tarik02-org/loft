@@ -154,7 +154,7 @@ export const makeBytesPlace = Effect.fnUntraced(function* () {
   );
   /** With buckets, as the plugin brings them. */
   const Kinds = Layer.effectDiscard(
-    Effect.flatMap(PluginRegistry, ({ storageKinds: { register } }) => Effect.flatMap(makeBuckets, register)),
+    Effect.flatMap(PluginRegistry, ({ storageKinds: { register } }) => Effect.flatMap(makeBuckets(), register)),
   ).pipe(Layer.provideMerge(PluginRegistryLive));
   /** The services of files and storages as they are, and what they stand on. */
   const server = Layer.effect(Storages, makeStorages()).pipe(

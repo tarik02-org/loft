@@ -60,7 +60,7 @@ export const makeMachineTurns = Effect.fn("makeMachineTurns")(function* (
   const happenings = yield* HappeningStore;
   const events = yield* ThreadEvents;
   const { topics } = yield* Changes;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { turns } = yield* makeMachineLimits();
 
   /** The name of what it waits for, `null` for a new one; nothing if that does not matter any more. */

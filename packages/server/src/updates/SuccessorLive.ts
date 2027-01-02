@@ -24,21 +24,19 @@ export const makeSuccessor = Effect.fn("makeSuccessor")(function* (
   const folder = path.join((yield* DataDirectory).path, VERSIONS);
   let started: string | undefined;
   const { failed, clearFor } = failuresAt(fs, path.join(folder, FAILED));
-  return Successor.of({
-    isLaunched,
-    isClustered,
-    own,
-    folder,
-    inTurn: yield* Semaphore.make(1),
-    start: Effect.fn("Successor.start")(function* (version) {
-      // One that did not get well may be tried again.
-      yield* Effect.orDie(clearFor(version));
-      started = version;
-      yield* tell(version);
-    }),
-    going: Effect.map(failed, (last) => (last?.version === started ? undefined : started)),
-    failed,
+
+  const inTurn = yield* Semaphore.make(1);
+
+  const start = Effect.fn("Successor.start")(function* (version: string) {
+    // One that did not get well may be tried again.
+    yield* Effect.orDie(clearFor(version));
+    started = version;
+    yield* tell(version);
   });
+
+  const going = Effect.map(failed, (last) => (last?.version === started ? undefined : started));
+
+  return Successor.of({ isLaunched, isClustered, own, folder, inTurn, start, going, failed });
 });
 
 export const SuccessorLive = Layer.effect(

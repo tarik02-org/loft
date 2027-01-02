@@ -14,7 +14,7 @@ import {
   PartHandover,
   PartSource,
 } from "@loft/domain/ThreadContext";
-import type { PartPlace } from "@loft/domain/ThreadContext";
+import type { PartPlace, PartName, PieceName } from "@loft/domain/ThreadContext";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
@@ -130,7 +130,7 @@ const detailsOf = ({ known, handover }: Pick<Part, "handover" | "known">): strin
 export const makeContextQueries = Effect.fn("makeContextQueries")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { lineOf, visible } = makeLines(sql);
-  const fitting = (yield* makeFitting)("session_parts", KnownPart);
+  const fitting = (yield* makeFitting())("session_parts", KnownPart);
   const provideSql = Effect.provideService(SqlClient.SqlClient, sql);
   const shownItems = visible(sql`items`, sql`o.position`);
   const handover = sql`CASE WHEN p.place <> 'message' THEN p.details END`;
@@ -397,7 +397,7 @@ const isMissed = ({ missed }: Pick<Knowing, "missed">, position: number) =>
 
 export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQueries) {
   const sessions = yield* SessionStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const history = yield* History;
   const { threads: changed } = yield* Changes;
   const written = makeBoard<ReadonlySet<ThreadId> | "all">();
@@ -455,162 +455,208 @@ export const makeContexts = Effect.fn("makeContexts")(function* (store: ContextQ
 
   const write = (change: Effect.Effect<void, SqlError.SqlError>) => orDieAway(atomically(change));
 
-  return Contexts.of({
-    instructed: (sessionId, parts) => write(store.replace(sessionId, "instructions", parts)),
-    instructions: (sessionId) => ask(store.instructions(sessionId)),
-    knownInstructions: Effect.fn("Contexts.knownInstructions")(function* (id) {
-      const { branchId } = yield* revisionOf(id);
-      const { sessionId, summary: summedAt, first } = yield* lastKnowing(branchId);
-      if (sessionId === undefined) {
-        return undefined;
-      }
+  const instructed = Effect.fn("Contexts.instructed")(
+    (sessionId: EngineSessionId, parts: ReadonlyArray<Part | LeftOut>) =>
+      write(store.replace(sessionId, "instructions", parts)),
+  );
+  const instructions = Effect.fn("Contexts.instructions")((sessionId: EngineSessionId) =>
+    ask(store.instructions(sessionId)),
+  );
 
-      const prompt = yield* ask(store.instructions(sessionId));
-      if (prompt === undefined) {
-        return undefined;
-      }
+  const knownInstructions = Effect.fn("Contexts.knownInstructions")(function* (id: ThreadId) {
+    const { branchId } = yield* revisionOf(id);
+    const { sessionId, summary: summedAt, first } = yield* lastKnowing(branchId);
+    if (sessionId === undefined) {
+      return undefined;
+    }
 
-      const entry = yield* ask(store.knownPart(sessionId, INSTRUCTIONS_CONTEXT_ID, summedAt > 0 ? first : 0));
-      return {
-        prompt,
-        known: entry?.known ?? undefined,
-        isForgotten: entry?.isSummedUp === true,
-      };
-    }),
-    equipped: (sessionId, tools) => write(store.replace(sessionId, "tools", tools)),
-    began: (sessionId, part) => write(store.add(sessionId, "beginning", [part])),
-    beginning: Effect.fn("Contexts.beginning")(function* (sessionId, id = RECORDED) {
-      const bytes = yield* ask(store.text(sessionId, "beginning", id));
-      return bytes === undefined ? undefined : textOf(bytes);
-    }),
-    told: (sessionId, news) => write(store.tell(sessionId, news)),
-    known: Effect.fn("Contexts.known")(function* (sessionId) {
-      const session = yield* ask(sessions.get(sessionId));
-      const knowing =
-        session === undefined || session.branchId === null ? undefined : yield* knowingOf(session.branchId, session);
-      const isSummedUp = knowing !== undefined && knowing.summary > 0;
-      const known = yield* ask(store.toldFrom(sessionId, isSummedUp ? knowing.first : 0));
-      return {
-        parts: known.flatMap(({ id, source, title, bytes }) =>
-          bytes === null ? [] : [{ id, source, title, text: textOf(bytes) }],
-        ),
-        changes: new Map(
-          known.flatMap(({ id, isSummedUp: isForgotten, known: knownWith }) =>
-            knownWith === null ? [] : [[id, { known: knownWith, isForgotten }] as const],
-          ),
-        ),
-      };
-    }),
-    lastSaid: (id) => Effect.map(lastSaid(id), ({ at }) => at),
-    lost: (sessionId, position) => ask(store.forgetFrom(sessionId, position)),
-    inherited: (inherited) => write(Effect.andThen(sessions.inherit(inherited), store.inherit(inherited))),
-    thread: Effect.fn("Contexts.thread")(function* (id) {
-      const { branchId } = yield* revisionOf(id);
-      const knowing = yield* lastKnowing(branchId);
-      const { sessionId, summary: summedAt, first, message } = knowing;
-      const summedUpTo = summedAt === 0 ? 0 : first;
-      const parts = sessionId === undefined ? [] : yield* ask(store.shown(sessionId, summedUpTo));
-      const items = (yield* readAfter(branchId, message)).filter(({ position }) => !isMissed(knowing, position));
-      const { pieces } = piecesOf(items, { untold: [], first, readingOf });
-      const summed = items.find(({ position }) => position === summedAt);
-      const summary: ReadonlyArray<ContextPart> =
-        summed?.content._tag === "Compaction"
-          ? [
-              {
-                place: "summary",
-                id: SUMMARY,
-                source: LOFT,
-                title: "Summary",
-                size: wholeSize(summed, "/summary", summed.content.summary),
-                state: "here",
-                problem: null,
-                handover: null,
-                toldAt: summed.createdAt,
-              },
-            ]
-          : [];
-      return {
-        parts: [...parts, ...summary],
-        conversation: sharesOf(pieces),
-        summedUp: yield* ask(store.countSpoken(branchId, summedUpTo)),
-      };
-    }),
-    follow: (id) =>
-      Stream.unwrap(
-        Effect.map(stepsOf(id), (steps) =>
-          steps.pipe(
-            Stream.mapEffect(() => revisionOf(id)),
-            Stream.changesWith<ContextRevision>(Equal.equals),
-          ),
+    const prompt = yield* ask(store.instructions(sessionId));
+    if (prompt === undefined) {
+      return undefined;
+    }
+
+    const entry = yield* ask(store.knownPart(sessionId, INSTRUCTIONS_CONTEXT_ID, summedAt > 0 ? first : 0));
+    return {
+      prompt,
+      known: entry?.known ?? undefined,
+      isForgotten: entry?.isSummedUp === true,
+    };
+  });
+
+  const equipped = Effect.fn("Contexts.equipped")((sessionId: EngineSessionId, tools: ReadonlyArray<Tools>) =>
+    write(store.replace(sessionId, "tools", tools)),
+  );
+
+  const beganInContexts = Effect.fn("Contexts.began")((sessionId: EngineSessionId, part: Part) =>
+    write(store.add(sessionId, "beginning", [part])),
+  );
+
+  const beginning = Effect.fn("Contexts.beginning")(function* (sessionId: EngineSessionId, id: string = RECORDED) {
+    const bytes = yield* ask(store.text(sessionId, "beginning", id));
+    return bytes === undefined ? undefined : textOf(bytes);
+  });
+
+  const told = Effect.fn("Contexts.told")((sessionId: EngineSessionId, news: News) =>
+    write(store.tell(sessionId, news)),
+  );
+
+  const knownInContexts = Effect.fn("Contexts.known")(function* (sessionId: EngineSessionId) {
+    const session = yield* ask(sessions.get(sessionId));
+    const knowing =
+      session === undefined || session.branchId === null ? undefined : yield* knowingOf(session.branchId, session);
+    const isSummedUp = knowing !== undefined && knowing.summary > 0;
+    const known = yield* ask(store.toldFrom(sessionId, isSummedUp ? knowing.first : 0));
+    return {
+      parts: known.flatMap(({ id, source, title, bytes }) =>
+        bytes === null ? [] : [{ id, source, title, text: textOf(bytes) }],
+      ),
+      changes: new Map(
+        known.flatMap(({ id, isSummedUp: isForgotten, known: knownWith }) =>
+          knownWith === null ? [] : [[id, { known: knownWith, isForgotten }] as const],
         ),
       ),
-    pieces: (id, { withSummedUp }) =>
-      Stream.unwrap(
-        Effect.gen(function* () {
-          const steps = yield* stepsOf(id);
-          let known:
-            | {
-                /** What it is of: the branch, the session, and what that knows. */
-                readonly of: string;
-                readonly last: number;
-                readonly untold: ReadonlyArray<PluginNews>;
-              }
-            | undefined;
-          const more = Effect.gen(function* () {
-            const { branchId } = yield* revisionOf(id);
-            const knowing = yield* lastKnowing(branchId);
-            const { sessionId, began, missed, summary, first, message } = knowing;
-            const of = [branchId, sessionId, began, missed.length, summary].join(" ");
-            const before = known?.of === of ? known : undefined;
-            const start = withSummedUp && summary > 0 ? 0 : message;
-            const items = yield* readAfter(branchId, before?.last ?? start);
-            const { pieces, untold } = piecesOf(
-              // What it was only told since is in a part of its own.
-              items.filter(({ position }) => position < first || !isMissed(knowing, position)),
-              { untold: before?.untold ?? [], first, readingOf },
-            );
-            known = { of, last: items.at(-1)?.position ?? before?.last ?? start, untold };
-            return {
-              isAnew: before === undefined,
-              pieces: withSummedUp ? pieces : pieces.filter(({ isHere }) => isHere),
-            };
-          });
-          return steps.pipe(
-            Stream.mapEffect(() => more),
-            Stream.filter(({ isAnew, pieces }) => isAnew || pieces.length > 0),
+    };
+  });
+
+  const lastSaidInContexts = Effect.fn("Contexts.lastSaid")((id: ThreadId) => Effect.map(lastSaid(id), ({ at }) => at));
+
+  const lost = Effect.fn("Contexts.lost")((sessionId: EngineSessionId, position: number) =>
+    ask(store.forgetFrom(sessionId, position)),
+  );
+
+  const inheritedInContexts = Effect.fn("Contexts.inherited")((inherited: Inherited) =>
+    write(Effect.andThen(sessions.inherit(inherited), store.inherit(inherited))),
+  );
+
+  const thread = Effect.fn("Contexts.thread")(function* (id: ThreadId) {
+    const { branchId } = yield* revisionOf(id);
+    const knowing = yield* lastKnowing(branchId);
+    const { sessionId, summary: summedAt, first, message } = knowing;
+    const summedUpTo = summedAt === 0 ? 0 : first;
+    const parts = sessionId === undefined ? [] : yield* ask(store.shown(sessionId, summedUpTo));
+    const items = (yield* readAfter(branchId, message)).filter(({ position }) => !isMissed(knowing, position));
+    const { pieces } = piecesOf(items, { untold: [], first, readingOf });
+    const summed = items.find(({ position }) => position === summedAt);
+    const summary: ReadonlyArray<ContextPart> =
+      summed?.content._tag === "Compaction"
+        ? [
+            {
+              place: "summary",
+              id: SUMMARY,
+              source: LOFT,
+              title: "Summary",
+              size: wholeSize(summed, "/summary", summed.content.summary),
+              state: "here",
+              problem: null,
+              handover: null,
+              toldAt: summed.createdAt,
+            },
+          ]
+        : [];
+    return {
+      parts: [...parts, ...summary],
+      conversation: sharesOf(pieces),
+      summedUp: yield* ask(store.countSpoken(branchId, summedUpTo)),
+    };
+  });
+
+  const follow = (id: ThreadId) =>
+    Stream.unwrap(
+      Effect.map(stepsOf(id), (steps) =>
+        steps.pipe(
+          Stream.mapEffect(() => revisionOf(id)),
+          Stream.changesWith<ContextRevision>(Equal.equals),
+        ),
+      ),
+    );
+
+  const piecesInContexts: Contexts["Service"]["pieces"] = (id, { withSummedUp }) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const steps = yield* stepsOf(id);
+        let known:
+          | {
+              /** What it is of: the branch, the session, and what that knows. */
+              readonly of: string;
+              readonly last: number;
+              readonly untold: ReadonlyArray<PluginNews>;
+            }
+          | undefined;
+        const more = Effect.gen(function* () {
+          const { branchId } = yield* revisionOf(id);
+          const knowing = yield* lastKnowing(branchId);
+          const { sessionId, began, missed, summary, first, message } = knowing;
+          const of = [branchId, sessionId, began, missed.length, summary].join(" ");
+          const before = known?.of === of ? known : undefined;
+          const start = withSummedUp && summary > 0 ? 0 : message;
+          const items = yield* readAfter(branchId, before?.last ?? start);
+          const { pieces, untold } = piecesOf(
+            // What it was only told since is in a part of its own.
+            items.filter(({ position }) => position < first || !isMissed(knowing, position)),
+            { untold: before?.untold ?? [], first, readingOf },
           );
-        }),
-      ),
-    piece: Effect.fn("Contexts.piece")(function* ({ threadId, position, kind, index }) {
-      const { branchId } = yield* revisionOf(threadId);
-      const [item] = yield* history.itemsAt(branchId, [position]);
-      const message = yield* ask(store.messageAt(threadId, branchId, position));
-      const news = (yield* history.putAfter(threadId, message?.before ?? position)).filter(
-        (put) => put.position < position,
-      );
-      const files = message === undefined ? [] : yield* attachments.list(message.projectId);
-      const read =
-        item === undefined
-          ? undefined
-          : readPiece(item.content, { kind, index }, news, {
-              boundary: boundaryOf(message?.id ?? ""),
-              paths: pathsOf(files),
-              readingOf,
-            });
-      return read ?? (yield* new NotFound({ entity: "Part", id: `${position}/${kind}/${index}` }));
-    }),
-    text: Effect.fn("Contexts.text")(function* ({ threadId, place, id }) {
-      const { branchId } = yield* revisionOf(threadId);
-      const { sessionId, summary } = yield* lastKnowing(branchId);
-      if (place === "summary") {
-        const found = summary === 0 ? undefined : yield* history.itemAt(threadId, summary);
-        return found?.item.content._tag === "Compaction"
-          ? found.item.content.summary
-          : yield* new NotFound({ entity: "Part", id });
-      }
-      const bytes = sessionId === undefined ? undefined : yield* ask(store.text(sessionId, place, id));
-      return bytes === undefined ? yield* new NotFound({ entity: "Part", id }) : textOf(bytes);
-    }),
+          known = { of, last: items.at(-1)?.position ?? before?.last ?? start, untold };
+          return {
+            isAnew: before === undefined,
+            pieces: withSummedUp ? pieces : pieces.filter(({ isHere }) => isHere),
+          };
+        });
+        return steps.pipe(
+          Stream.mapEffect(() => more),
+          Stream.filter(({ isAnew, pieces }) => isAnew || pieces.length > 0),
+        );
+      }),
+    );
+
+  const piece = Effect.fn("Contexts.piece")(function* ({ threadId, position, kind, index }: PieceName) {
+    const { branchId } = yield* revisionOf(threadId);
+    const [item] = yield* history.itemsAt(branchId, [position]);
+    const message = yield* ask(store.messageAt(threadId, branchId, position));
+    const news = (yield* history.putAfter(threadId, message?.before ?? position)).filter(
+      (put) => put.position < position,
+    );
+    const files = message === undefined ? [] : yield* attachments.list(message.projectId);
+    const read =
+      item === undefined
+        ? undefined
+        : readPiece(item.content, { kind, index }, news, {
+            boundary: boundaryOf(message?.id ?? ""),
+            paths: pathsOf(files),
+            readingOf,
+          });
+    return read ?? (yield* new NotFound({ entity: "Part", id: `${position}/${kind}/${index}` }));
+  });
+
+  const text = Effect.fn("Contexts.text")(function* ({ threadId, place, id }: PartName) {
+    const { branchId } = yield* revisionOf(threadId);
+    const { sessionId, summary } = yield* lastKnowing(branchId);
+    if (place === "summary") {
+      const found = summary === 0 ? undefined : yield* history.itemAt(threadId, summary);
+      return found?.item.content._tag === "Compaction"
+        ? found.item.content.summary
+        : yield* new NotFound({ entity: "Part", id });
+    }
+    const bytes = sessionId === undefined ? undefined : yield* ask(store.text(sessionId, place, id));
+    return bytes === undefined ? yield* new NotFound({ entity: "Part", id }) : textOf(bytes);
+  });
+
+  return Contexts.of({
+    instructed,
+    instructions,
+    knownInstructions,
+    equipped,
+    began: beganInContexts,
+    beginning,
+    told,
+    known: knownInContexts,
+    lastSaid: lastSaidInContexts,
+    lost,
+    inherited: inheritedInContexts,
+    thread,
+    follow,
+    pieces: piecesInContexts,
+    piece,
+    text,
   });
 });
 

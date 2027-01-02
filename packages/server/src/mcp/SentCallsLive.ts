@@ -35,53 +35,59 @@ export const makeSentCalls = Effect.fn("makeSentCalls")(function* () {
       WHERE thread_id = ${threadId} AND starts_with(call_id, ${`${callId}/`}) AND sealed_output IS NOT NULL
     `.pipe(asOutputs);
 
-  return SentCalls.of({
-    state: Effect.fn("SentCalls.state")(function* (call) {
-      const [row] = yield* sql`SELECT sent, round, sealed FROM mcp_calls WHERE ${is(call)}`.pipe(asCalls);
-      if (row === undefined) {
-        return FRESH;
-      }
-      const { sent: isLost, round, sealed } = row;
-      if (sealed === null) {
-        return { isLost, round, waiting: null };
-      }
-      const text = yield* Effect.orDie(secrets.open(sealed, callPlace(call)));
-      return { isLost, round, waiting: yield* decodeWaitingJson(Redacted.value(text)) };
-    }, query),
-    sent: Effect.fn("SentCalls.sent")(function* ({ threadId, callId }) {
-      yield* sql`
-        INSERT INTO mcp_calls (thread_id, call_id, sent) VALUES (${threadId}, ${callId}, true)
-        ON CONFLICT (thread_id, call_id) DO UPDATE SET sent = true
-      `;
-    }, query),
-    refused: Effect.fn("SentCalls.refused")(function* (call) {
-      yield* sql`UPDATE mcp_calls SET sent = false WHERE ${is(call)}`;
-    }, query),
-    asked: Effect.fn("SentCalls.asked")(function* (call, waiting) {
-      // It is the server's own text, and as good as a secret.
-      const sealed = yield* secrets.seal(Redacted.make(yield* encodeWaitingJson(waiting)), callPlace(call));
-      yield* sql`UPDATE mcp_calls SET sent = false, round = round + 1, sealed = ${sealed} WHERE ${is(call)}`;
-    }, query),
-    answered: Effect.fn("SentCalls.answered")(function* (call, output) {
-      const sealed = yield* secrets.seal(Redacted.make(output), outputPlace(call));
-      yield* sql`UPDATE mcp_calls SET output = NULL, sealed_output = ${sealed} WHERE ${is(call)}`;
-    }, query),
-    outputs: Effect.fn("SentCalls.outputs")(function* (script) {
-      const outputs = yield* outputsOf(script);
-      const result = new Map<CallId, string>();
-      for (const { callId, sealed } of outputs) {
-        const place = outputPlace({ threadId: script.threadId, callId });
-        result.set(callId, Redacted.value(yield* Effect.orDie(secrets.open(sealed, place))));
-      }
-      return result;
-    }, query),
-    ended: Effect.fn("SentCalls.ended")(function* ({ threadId, callId }) {
-      yield* sql`
-        DELETE FROM mcp_calls
-        WHERE thread_id = ${threadId} AND (call_id = ${callId} OR starts_with(call_id, ${`${callId}/`}))
-      `;
-    }, query),
-  });
+  const state = Effect.fn("SentCalls.state")(function* (call: SentCallId) {
+    const [row] = yield* sql`SELECT sent, round, sealed FROM mcp_calls WHERE ${is(call)}`.pipe(asCalls);
+    if (row === undefined) {
+      return FRESH;
+    }
+    const { sent: isLost, round, sealed } = row;
+    if (sealed === null) {
+      return { isLost, round, waiting: null };
+    }
+    const text = yield* Effect.orDie(secrets.open(sealed, callPlace(call)));
+    return { isLost, round, waiting: yield* decodeWaitingJson(Redacted.value(text)) };
+  }, query);
+
+  const sent = Effect.fn("SentCalls.sent")(function* ({ threadId, callId }: SentCallId) {
+    yield* sql`
+      INSERT INTO mcp_calls (thread_id, call_id, sent) VALUES (${threadId}, ${callId}, true)
+      ON CONFLICT (thread_id, call_id) DO UPDATE SET sent = true
+    `;
+  }, query);
+
+  const refused = Effect.fn("SentCalls.refused")(function* (call: SentCallId) {
+    yield* sql`UPDATE mcp_calls SET sent = false WHERE ${is(call)}`;
+  }, query);
+
+  const asked = Effect.fn("SentCalls.asked")(function* (call: SentCallId, waiting: McpWaiting) {
+    // It is the server's own text, and as good as a secret.
+    const sealed = yield* secrets.seal(Redacted.make(yield* encodeWaitingJson(waiting)), callPlace(call));
+    yield* sql`UPDATE mcp_calls SET sent = false, round = round + 1, sealed = ${sealed} WHERE ${is(call)}`;
+  }, query);
+
+  const answered = Effect.fn("SentCalls.answered")(function* (call: SentCallId, output: string) {
+    const sealed = yield* secrets.seal(Redacted.make(output), outputPlace(call));
+    yield* sql`UPDATE mcp_calls SET output = NULL, sealed_output = ${sealed} WHERE ${is(call)}`;
+  }, query);
+
+  const outputsInCalls = Effect.fn("SentCalls.outputs")(function* (script: SentCallId) {
+    const outputs = yield* outputsOf(script);
+    const result = new Map<CallId, string>();
+    for (const { callId, sealed } of outputs) {
+      const place = outputPlace({ threadId: script.threadId, callId });
+      result.set(callId, Redacted.value(yield* Effect.orDie(secrets.open(sealed, place))));
+    }
+    return result;
+  }, query);
+
+  const ended = Effect.fn("SentCalls.ended")(function* ({ threadId, callId }: SentCallId) {
+    yield* sql`
+      DELETE FROM mcp_calls
+      WHERE thread_id = ${threadId} AND (call_id = ${callId} OR starts_with(call_id, ${`${callId}/`}))
+    `;
+  }, query);
+
+  return SentCalls.of({ state, sent, refused, asked, answered, outputs: outputsInCalls, ended });
 });
 
 export const SentCallsLive = Layer.effect(SentCalls, makeSentCalls());

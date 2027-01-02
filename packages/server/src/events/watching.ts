@@ -39,7 +39,7 @@ export const makeWatching = Effect.fn("makeWatching")(function* ({ subscriptions
   const store = yield* SubscriptionStore;
   const servers = yield* McpServers;
   const putAway = yield* PutAway;
-  const inTransaction = flow(yield* makeAtomically, orDieAway);
+  const inTransaction = flow(yield* makeAtomically(), orDieAway);
 
   const refuseIfOver = Effect.fnUntraced(function* (subscription: Kept) {
     // Deleting the subscriber's project can hide the subject too. Check again with the subscriber's project locked.

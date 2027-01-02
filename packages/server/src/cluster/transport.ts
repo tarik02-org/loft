@@ -38,24 +38,25 @@ const clientProtocol = (credentials: Credentials) =>
     Effect.gen(function* () {
       const serialization = yield* RpcSerialization.RpcSerialization;
 
-      return Runners.RpcClientProtocol.of({
-        codecFor: serialization.codecFor,
-        make: Effect.fnUntraced(function* ({ host, port }) {
-          const socket = yield* NodeSocket.makeTls({
-            host,
-            port,
-            ...credentials,
-            rejectUnauthorized: true,
-            openTimeout: 1000,
-            timeout: 5500,
-          });
+      const codecFor = serialization.codecFor;
 
-          return yield* RpcClient.makeProtocolSocket().pipe(
-            Effect.provideService(Socket.Socket, socket),
-            Effect.provideService(RpcSerialization.RpcSerialization, serialization),
-          );
-        }),
+      const make: Runners.RpcClientProtocol["Service"]["make"] = Effect.fnUntraced(function* ({ host, port }) {
+        const socket = yield* NodeSocket.makeTls({
+          host,
+          port,
+          ...credentials,
+          rejectUnauthorized: true,
+          openTimeout: 1000,
+          timeout: 5500,
+        });
+
+        return yield* RpcClient.makeProtocolSocket().pipe(
+          Effect.provideService(Socket.Socket, socket),
+          Effect.provideService(RpcSerialization.RpcSerialization, serialization),
+        );
       });
+
+      return Runners.RpcClientProtocol.of({ codecFor, make });
     }),
   );
 

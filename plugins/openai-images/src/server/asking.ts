@@ -82,7 +82,7 @@ const refusal = Effect.fnUntraced(function* (provider: string, response: HttpCli
 });
 
 /** Asks for one image as OpenAI's Images API has it, which many gateways have too. */
-export const makeAsking = Effect.gen(function* () {
+export const makeAsking = Effect.fn("makeAsking")(function* () {
   const http = yield* HttpClient.HttpClient;
 
   return Effect.fn("openai-images.make")(function* (wanted: WantedImage): Effect.fn.Return<MadeImage, NotMade> {

@@ -12,7 +12,7 @@ export const pauseSession = ({
 }: Pick<AgentSession, "over" | "pause" | "callsEnd">) => Effect.raceFirst(pause, over);
 
 /** A change waits for sessions and benches being opened, and keeps new ones out until it ends. */
-export const makeSessionGates = Effect.gen(function* () {
+export const makeSessionGates = Effect.fn("makeSessionGates")(function* () {
   const turn = yield* makeTurns<ThreadId>();
 
   return {

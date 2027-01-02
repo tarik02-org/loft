@@ -41,7 +41,7 @@ export const makeSubscriptionChanges = Effect.fn("makeSubscriptionChanges")(func
   const random = yield* SecureRandom.SecureRandom;
   const files = yield* WorkspaceFiles;
   const { digestHex } = yield* Digest.Digest;
-  const inTransaction = flow(yield* makeAtomically, orDieAway);
+  const inTransaction = flow(yield* makeAtomically(), orDieAway);
   const hashOf = (text: string) => digestHex(Digest.sha256, textEncoder.encode(text));
 
   const tell = (

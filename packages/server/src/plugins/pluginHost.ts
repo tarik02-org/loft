@@ -112,7 +112,7 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
   const services = Context.make(SqlClient.SqlClient, sql).pipe(
     Context.addOrOmit(Sharding.Sharding, yield* Effect.serviceOption(Sharding.Sharding)),
     Context.add(RelayBudget, yield* RelayBudget),
-    Context.add(ProgramHost, yield* makeProgramHost),
+    Context.add(ProgramHost, yield* makeProgramHost()),
     Context.add(HttpClient.HttpClient, yield* HttpClient.HttpClient),
     Context.add(SecureRandom.SecureRandom, yield* SecureRandom.SecureRandom),
     Context.add(Signature.Signature, yield* Signature.Signature),
@@ -181,15 +181,15 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
   const asking = yield* makeWaking();
   const workOf = yield* makePluginWork(asking);
   const reach = yield* makePluginReach();
-  const secretsOf = yield* makePluginSecrets;
+  const secretsOf = yield* makePluginSecrets();
   const credentialsOf = yield* makePluginCredentials();
   const keysOf = yield* makeLentKeys();
   const equipment = yield* makePluginEquipment();
   const hooks = yield* makeHooks(openHooks);
-  const setups = yield* makeSetups;
+  const setups = yield* makeSetups();
   const changes = yield* Changes;
   const alone = isAlone ?? isAloneBeside(changes.ownListeners);
-  const underway = yield* makeUnderway;
+  const underway = yield* makeUnderway();
   const engines = yield* Engines;
   const { openings, offers, contexts, mentioned, answering, programs, hosts, requested } = yield* makeOpenings({
     underway,
@@ -290,7 +290,12 @@ export const makePluginHost = Effect.fn("makePluginHost")(function* ({
       },
       hostOf: ({ id, name }: ServerPlugin) => {
         underway.begin(id);
-        const self = Self.of({ id, name, tell: (topic) => changes.tellOf(id, topic) });
+
+        const tell = Effect.fnUntraced(function* (topic: string) {
+          return yield* changes.tellOf(id, topic);
+        });
+
+        const self = Self.of({ id, name, tell });
         return Context.merge(services, openings).pipe(
           Context.add(Self, self),
           Context.add(Folder, {

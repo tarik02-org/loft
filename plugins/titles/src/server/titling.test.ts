@@ -95,7 +95,7 @@ const titling = Effect.fnUntraced(function* (beginning: Beginning) {
         }),
     }),
   );
-  const { regenerate } = yield* Effect.provide(makeTitling, around);
+  const { regenerate } = yield* Effect.provide(makeTitling(), around);
   const begins = Effect.fnUntraced(function* () {
     yield* Queue.offerAll(begun, [ID, LAST.id]);
     yield* Effect.sync(() => asked.some(({ of }) => isOf(of, LAST.id))).pipe(waitUntil("the other one", (is) => is));

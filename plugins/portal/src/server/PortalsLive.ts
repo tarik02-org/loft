@@ -47,7 +47,7 @@ export const makePortals = Effect.fn("makePortals")(function* () {
   const crafts = yield* Crafts;
   const keychain = yield* Keychain;
   const { originOf } = yield* Hosts;
-  const secrets = yield* makeSecrets;
+  const secrets = yield* makeSecrets();
   const closed = yield* PubSub.unbounded<PortalId>();
 
   const domainNow = ask(store.domain);
@@ -128,94 +128,103 @@ export const makePortals = Effect.fn("makePortals")(function* () {
     }),
   );
 
-  return Portals.of({
-    list: Effect.gen(function* () {
-      const domain = yield* domainNow;
-      if (domain === null) {
-        return [];
-      }
-      const open = yield* Effect.forEach(yield* ask(store.all), openNow);
-      return yield* Effect.forEach(
-        open.filter((portal) => portal !== undefined),
-        shownAt(domain),
-      );
-    }),
-    open: Effect.fn("Portals.open")(function* (wanted, newId) {
-      const domain = yield* domainNeeded;
-      const shown = shownAt(domain);
-      return yield* once(
-        newId,
-        (id) =>
-          Effect.flatMap(ask(store.get(id)), (portal) =>
-            portal === undefined ? Effect.undefined : Effect.map(shown(portal), (one): Portal | undefined => one),
-          ),
-        make(wanted, PortalId.make(newId ?? (yield* secrets.id)), domain),
-      );
-    }),
-    close: Effect.fn("Portals.close")(function* (id) {
-      yield* ask(store.remove(id));
-      yield* PubSub.publish(closed, id);
-    }),
-    listening: Effect.fn("Portals.listening")(function* (projectId: ProjectId) {
-      const { main, all } = yield* environments.ofProject(projectId);
-      return yield* Effect.forEach(
-        all,
-        Effect.fnUntraced(function* (environment) {
-          const listened = yield* environments.listening(environment, projectId).pipe(
-            Effect.timeoutOption(PATIENCE),
-            Effect.map(Option.getOrElse((): ReadonlyArray<ListenedPort> => [])),
-            Effect.catchTag("EnvironmentUnavailable", () => Effect.succeed<ReadonlyArray<ListenedPort>>([])),
-          );
-          return {
-            environmentId: environment.id,
-            name: environment.name,
-            isMain: main?.id === environment.id,
-            // What the person's own commands run is what they mean, and a machine may have many others.
-            ports: listened
-              .toSorted((one, other) => Number(other.isOwn) - Number(one.isOwn) || one.port - other.port)
-              .map(({ port, program }) => ({ port, program: program ?? null })),
-          };
-        }),
-        { concurrency: 4 },
-      );
-    }),
-    enter: Effect.fn("Portals.enter")(function* (label, path) {
-      const domain = yield* domainNeeded;
-      const portal = yield* Effect.flatMap(ask(store.labelled(label)), openNow);
-      if (portal === undefined) {
-        return yield* new PortalProblem({ detail: "This portal is closed" });
-      }
-      const now = yield* Clock.currentTimeMillis;
-      const word = yield* secrets.fresh;
-      yield* ask(store.give({ hash: yield* secrets.hashOf(word), portalId: portal.id, until: now + WORD_LASTS }, now));
-      const door = UrlPath.raw(`${originOf(`${label}.${domain}`)}${DOOR}`);
-      return UrlPath.make`${door}${word}?to=${path}`;
-    }),
-
-    at: (label) => Effect.flatMap(ask(store.labelled(label)), openNow),
-    admit: Effect.fn("Portals.admit")(function* (portal, given) {
-      const hash = yield* secrets.hashOf(given);
-      if (portal.audience === "link") {
-        return hash === portal.hash ? given : undefined;
-      }
-      const isGood = yield* ask(store.take({ hash, portalId: portal.id }, yield* Clock.currentTimeMillis));
-      return isGood ? yield* secretOf(portal) : undefined;
-    }),
-    knows: (portal, shown) => Effect.map(secrets.hashOf(shown), (hash) => hash === portal.hash),
-    over: (portal) => {
-      const isClosed = Stream.fromPubSub(closed).pipe(
-        Stream.filter((id) => id === portal.id),
-        Stream.take(1),
-        Stream.runDrain,
-      );
-      const isGone = throughOutages(asked(store.get(portal.id))).pipe(
-        Effect.flatMap(openNow),
-        Effect.delay(LOOKS_AGAIN),
-        Effect.repeat({ while: (still) => still !== undefined }),
-      );
-      return Effect.asVoid(Effect.raceFirst(isClosed, isGone));
-    },
+  const list = Effect.gen(function* () {
+    const domain = yield* domainNow;
+    if (domain === null) {
+      return [];
+    }
+    const open = yield* Effect.forEach(yield* ask(store.all), openNow);
+    return yield* Effect.forEach(
+      open.filter((portal) => portal !== undefined),
+      shownAt(domain),
+    );
   });
+
+  const open = Effect.fn("Portals.open")(function* (wanted: OpenPortal, newId?: string) {
+    const domain = yield* domainNeeded;
+    const shown = shownAt(domain);
+    return yield* once(
+      newId,
+      (id) =>
+        Effect.flatMap(ask(store.get(id)), (portal) =>
+          portal === undefined ? Effect.undefined : Effect.map(shown(portal), (one): Portal | undefined => one),
+        ),
+      make(wanted, PortalId.make(newId ?? (yield* secrets.id)), domain),
+    );
+  });
+
+  const close = Effect.fn("Portals.close")(function* (id: PortalId) {
+    yield* ask(store.remove(id));
+    yield* PubSub.publish(closed, id);
+  });
+
+  const listening = Effect.fn("Portals.listening")(function* (projectId: ProjectId) {
+    const { main, all } = yield* environments.ofProject(projectId);
+    return yield* Effect.forEach(
+      all,
+      Effect.fnUntraced(function* (environment) {
+        const listened = yield* environments.listening(environment, projectId).pipe(
+          Effect.timeoutOption(PATIENCE),
+          Effect.map(Option.getOrElse((): ReadonlyArray<ListenedPort> => [])),
+          Effect.catchTag("EnvironmentUnavailable", () => Effect.succeed<ReadonlyArray<ListenedPort>>([])),
+        );
+        return {
+          environmentId: environment.id,
+          name: environment.name,
+          isMain: main?.id === environment.id,
+          // What the person's own commands run is what they mean, and a machine may have many others.
+          ports: listened
+            .toSorted((one, other) => Number(other.isOwn) - Number(one.isOwn) || one.port - other.port)
+            .map(({ port, program }) => ({ port, program: program ?? null })),
+        };
+      }),
+      { concurrency: 4 },
+    );
+  });
+
+  const enter = Effect.fn("Portals.enter")(function* (label: string, path: string) {
+    const domain = yield* domainNeeded;
+    const portal = yield* Effect.flatMap(ask(store.labelled(label)), openNow);
+    if (portal === undefined) {
+      return yield* new PortalProblem({ detail: "This portal is closed" });
+    }
+    const now = yield* Clock.currentTimeMillis;
+    const word = yield* secrets.fresh;
+    yield* ask(store.give({ hash: yield* secrets.hashOf(word), portalId: portal.id, until: now + WORD_LASTS }, now));
+    const door = UrlPath.raw(`${originOf(`${label}.${domain}`)}${DOOR}`);
+    return UrlPath.make`${door}${word}?to=${path}`;
+  });
+
+  const at = Effect.fn("Portals.at")((label: string) => Effect.flatMap(ask(store.labelled(label)), openNow));
+
+  const admit = Effect.fn("Portals.admit")(function* (portal: StoredPortal, given: string) {
+    const hash = yield* secrets.hashOf(given);
+    if (portal.audience === "link") {
+      return hash === portal.hash ? given : undefined;
+    }
+    const isGood = yield* ask(store.take({ hash, portalId: portal.id }, yield* Clock.currentTimeMillis));
+    return isGood ? yield* secretOf(portal) : undefined;
+  });
+
+  const knows = Effect.fn("Portals.knows")((portal: StoredPortal, shown: string) =>
+    Effect.map(secrets.hashOf(shown), (hash) => hash === portal.hash),
+  );
+
+  const over = (portal: StoredPortal) => {
+    const isClosed = Stream.fromPubSub(closed).pipe(
+      Stream.filter((id) => id === portal.id),
+      Stream.take(1),
+      Stream.runDrain,
+    );
+    const isGone = throughOutages(asked(store.get(portal.id))).pipe(
+      Effect.flatMap(openNow),
+      Effect.delay(LOOKS_AGAIN),
+      Effect.repeat({ while: (still) => still !== undefined }),
+    );
+    return Effect.asVoid(Effect.raceFirst(isClosed, isGone));
+  };
+
+  return Portals.of({ list, open, close, listening, enter, at, admit, knows, over });
 });
 
 export const PortalsLive = Layer.effect(Portals, makePortals());

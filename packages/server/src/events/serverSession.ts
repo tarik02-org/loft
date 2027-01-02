@@ -70,7 +70,7 @@ export const makeServerSession = Effect.fn("makeServerSession")(function* ({
   const { announce, changed } = news;
   const store = yield* SubscriptionStore;
   const servers = yield* McpServers;
-  const listened = yield* makeListened;
+  const listened = yield* makeListened();
 
   const byStream = Effect.fnUntraced(function* (subscription: Kept, { events }: McpConnection, onStarted: OnStarted) {
     const { id, cursor, event: name, arguments: input } = subscription;

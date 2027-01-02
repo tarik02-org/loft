@@ -7,7 +7,10 @@ import * as Provider from "@loft/domain/Provider";
 import { usualMarkOf } from "@loft/domain/serviceMarks";
 import type { ThreadId } from "@loft/domain/Thread";
 import { ALL_ZONES } from "@loft/domain/Zones";
+import type { Zones } from "@loft/domain/Zones";
 import { NO_TURN_LIMITS } from "@loft/domain/TurnSlot";
+import type { TurnLimits } from "@loft/domain/TurnSlot";
+import type { ModelCatalog } from "@loft/plugin/server/ModelCatalog";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -34,7 +37,7 @@ const unlessLeft = <A>(wanted: A, before: A | undefined, now: A | undefined): A 
 export const makeProviders = Effect.fn("makeProviders")(function* () {
   const store = yield* ProviderStore;
   const harnesses = yield* HarnessStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const keys = yield* makeProviderKeys();
   const provideHttp = Effect.provideService(HttpClient.HttpClient, yield* HttpClient.HttpClient);
   const { tell } = yield* Changes;
@@ -189,101 +192,136 @@ export const makeProviders = Effect.fn("makeProviders")(function* () {
   const changing = (name: Provider.ProviderName, change: Effect.Effect<void, DatabaseAway>) =>
     find(name).pipe(Effect.andThen(change), Effect.andThen(get(name)), orDieAway);
 
-  return Providers.of({
-    list: orDieAway(Effect.map(known, ({ providers, models }) => providers.map((one) => described(one, models)))),
-    presets: Effect.sync(presets),
-    offered: orDieAway(
-      Effect.map(known, ({ providers, models }) =>
-        providers.flatMap((one) => (one.isBroken ? [] : [{ provider: one.name, models: offeredBy(one, models) }])),
+  const list = orDieAway(Effect.map(known, ({ providers, models }) => providers.map((one) => described(one, models))));
+  const presetsInProviders = Effect.sync(presets);
+
+  const offered = orDieAway(
+    Effect.map(known, ({ providers, models }) =>
+      providers.flatMap((one) => (one.isBroken ? [] : [{ provider: one.name, models: offeredBy(one, models) }])),
+    ),
+  );
+
+  const openedInProviders = Effect.gen(function* () {
+    const { providers, models } = yield* known;
+    const usable = providers.filter(({ isBroken }) => !isBroken);
+    const opened = yield* Effect.forEach(usable, (one) =>
+      keys.asked(one).pipe(
+        Effect.map(({ key, headers }) => [{ name: one.name, key, headers, models: offeredBy(one, models) }]),
+        Effect.catchTag("ProviderProblem", (error) =>
+          Effect.as(Effect.logWarning("A provider cannot be used", { provider: one.name, error }), []),
+        ),
       ),
-    ),
-    opened: Effect.gen(function* () {
-      const { providers, models } = yield* known;
-      const usable = providers.filter(({ isBroken }) => !isBroken);
-      const opened = yield* Effect.forEach(usable, (one) =>
-        keys.asked(one).pipe(
-          Effect.map(({ key, headers }) => [{ name: one.name, key, headers, models: offeredBy(one, models) }]),
-          Effect.catchTag("ProviderProblem", (error) =>
-            Effect.as(Effect.logWarning("A provider cannot be used", { provider: one.name, error }), []),
-          ),
-        ),
-      );
-      return opened.flat();
-    }).pipe(orDieAway),
-    save,
-    check,
-    saveModels: Effect.fn("Providers.saveModels")((name, models) =>
-      changing(name, atomically(store.sayOfModels(name, models))),
-    ),
-    addModel: Effect.fn("Providers.addModel")((name, id) => changing(name, asked(store.typeModel(name, id.trim())))),
-    removeModel: Effect.fn("Providers.removeModel")((name, id) => changing(name, asked(store.forgetTyped(name, id)))),
-    marks: Effect.gen(function* () {
-      const [own, zones, limits] = yield* Effect.all(
-        [asked(store.marks), asked(store.zones), asked(store.turnLimits)],
-        { concurrency: 3 },
-      );
-      return (yield* known).providers.map(({ name, baseUrl }) => {
-        return {
-          name,
-          usual: usualMarkOf(baseUrl),
-          own: own.get(name) ?? null,
-          zones: zones.get(name) ?? ALL_ZONES,
-          turnLimits: limits.get(name) ?? NO_TURN_LIMITS,
-        };
-      });
-    }).pipe(orDieAway),
-    setMark: Effect.fn("Providers.setMark")(function* (name, mark) {
-      yield* mustBeThere(name);
-      yield* asked(store.setMark(name, mark));
-      return undefined;
-    }, orDieAway),
-    zones: orDieAway(asked(store.zones)),
-    setZones: Effect.fn("Providers.setZones")(function* (name, zones) {
-      yield* mustBeThere(name);
-      yield* asked(store.setZones(name, zones));
-    }, orDieAway),
-    setTurnLimits: Effect.fn("Providers.setTurnLimits")(function* (name, limits) {
-      yield* mustBeThere(name);
-      yield* asked(store.setTurnLimits(name, limits));
-    }, orDieAway),
-    remove: Effect.fn("Providers.remove")(function* (name) {
-      const isIt = (one: StoredProvider) => one.name === name;
-      const providers = yield* atomically(
-        // What was said of the models of a variable's provider stays.
-        Effect.tap(store.locked, (all) =>
-          all.some(isIt) ? Effect.andThen(store.remove(name), keys.forgetUses(name)) : Effect.void,
-        ),
-      );
-      const removed = providers.find(isIt);
-      return removed?.ownsKey === true ? removed.credential : null;
-    }, orDieAway),
-    used: Effect.fn("Providers.used")(function* (model: ModelId, threadId: ThreadId) {
-      const name = partsOf(model).provider;
-      const one = withVariables(yield* asked(store.listProviders)).find((provider) => provider.name === name);
-      if (one !== undefined) {
-        yield* keys.noteUse(one, threadId);
-      }
-    }, orDieAway),
-    variables: keys.variables.map(({ variable, key }) => ({ variable, key })),
-    // No service is at that address, so what is found is said of the maker's.
-    knownOf: (name) => Effect.sync(() => findKnown("", name)),
-    know: (catalog) => {
-      const changed = Effect.andThen(
-        Effect.sync(catalogs.lookAgain),
-        Effect.andThen(tell("providers"), tell("models")),
-      );
-      return Effect.acquireRelease(
+    );
+    return opened.flat();
+  }).pipe(orDieAway);
+
+  const saveModels: Providers["Service"]["saveModels"] = Effect.fn("Providers.saveModels")((name, models) =>
+    changing(name, atomically(store.sayOfModels(name, models))),
+  );
+
+  const addModel: Providers["Service"]["addModel"] = Effect.fn("Providers.addModel")((name, id) =>
+    changing(name, asked(store.typeModel(name, id.trim()))),
+  );
+
+  const removeModel: Providers["Service"]["removeModel"] = Effect.fn("Providers.removeModel")((name, id) =>
+    changing(name, asked(store.forgetTyped(name, id))),
+  );
+
+  const marks = Effect.gen(function* () {
+    const [own, zones, limits] = yield* Effect.all([asked(store.marks), asked(store.zones), asked(store.turnLimits)], {
+      concurrency: 3,
+    });
+    return (yield* known).providers.map(({ name, baseUrl }) => {
+      return {
+        name,
+        usual: usualMarkOf(baseUrl),
+        own: own.get(name) ?? null,
+        zones: zones.get(name) ?? ALL_ZONES,
+        turnLimits: limits.get(name) ?? NO_TURN_LIMITS,
+      };
+    });
+  }).pipe(orDieAway);
+
+  const setMark: Providers["Service"]["setMark"] = Effect.fn("Providers.setMark")(function* (name, mark) {
+    yield* mustBeThere(name);
+    yield* asked(store.setMark(name, mark));
+    return undefined;
+  }, orDieAway);
+
+  const zonesInProviders = orDieAway(asked(store.zones));
+
+  const setZones = Effect.fn("Providers.setZones")(function* (name: string, zones: Zones) {
+    yield* mustBeThere(name);
+    yield* asked(store.setZones(name, zones));
+  }, orDieAway);
+
+  const setTurnLimits = Effect.fn("Providers.setTurnLimits")(function* (name: string, limits: TurnLimits) {
+    yield* mustBeThere(name);
+    yield* asked(store.setTurnLimits(name, limits));
+  }, orDieAway);
+
+  const remove: Providers["Service"]["remove"] = Effect.fn("Providers.remove")(function* (name) {
+    const isIt = (one: StoredProvider) => one.name === name;
+    const providers = yield* atomically(
+      // What was said of the models of a variable's provider stays.
+      Effect.tap(store.locked, (all) =>
+        all.some(isIt) ? Effect.andThen(store.remove(name), keys.forgetUses(name)) : Effect.void,
+      ),
+    );
+    const removed = providers.find(isIt);
+    return removed?.ownsKey === true ? removed.credential : null;
+  }, orDieAway);
+
+  const used = Effect.fn("Providers.used")(function* (model: ModelId, threadId: ThreadId) {
+    const name = partsOf(model).provider;
+    const one = withVariables(yield* asked(store.listProviders)).find((provider) => provider.name === name);
+    if (one !== undefined) {
+      yield* keys.noteUse(one, threadId);
+    }
+  }, orDieAway);
+
+  const variables = keys.variables.map(({ variable, key }) => ({ variable, key }));
+
+  // No service is at that address, so what is found is said of the maker's.
+  const knownOf = Effect.fnUntraced(function* (name: string) {
+    return yield* Effect.sync(() => findKnown("", name));
+  });
+
+  const know = (catalog: ModelCatalog) => {
+    const changed = Effect.andThen(Effect.sync(catalogs.lookAgain), Effect.andThen(tell("providers"), tell("models")));
+    return Effect.acquireRelease(
+      Effect.andThen(
+        Effect.sync(() => catalogs.add(catalog)),
+        changed,
+      ),
+      () =>
         Effect.andThen(
-          Effect.sync(() => catalogs.add(catalog)),
+          Effect.sync(() => catalogs.remove(catalog)),
           changed,
         ),
-        () =>
-          Effect.andThen(
-            Effect.sync(() => catalogs.remove(catalog)),
-            changed,
-          ),
-      ).pipe(Effect.andThen(Effect.forkScoped(Stream.runForEach(catalog.changes, () => changed))), Effect.asVoid);
-    },
+    ).pipe(Effect.andThen(Effect.forkScoped(Stream.runForEach(catalog.changes, () => changed))), Effect.asVoid);
+  };
+
+  return Providers.of({
+    list,
+    presets: presetsInProviders,
+    offered,
+    opened: openedInProviders,
+    save,
+    check,
+    saveModels,
+    addModel,
+    removeModel,
+    marks,
+    setMark,
+    zones: zonesInProviders,
+    setZones,
+    setTurnLimits,
+    remove,
+    used,
+    variables,
+    knownOf,
+    know,
   });
 });
 

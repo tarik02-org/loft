@@ -26,7 +26,7 @@ import { makeTerminalOutput } from "./terminalOutput.ts";
 import { makeTerminalState } from "./terminalState.ts";
 import { KnownHostsLive } from "../environments/KnownHostsLive.ts";
 import { Terminals } from "./Terminals.ts";
-import type { OpenOptions } from "./Terminals.ts";
+import type { OpenOptions, OwnProgram } from "./Terminals.ts";
 import { TerminalStore } from "./TerminalStore.ts";
 import type { StoredTerminal } from "./TerminalStore.ts";
 import { TerminalStoreLive } from "./TerminalStoreLive.ts";
@@ -120,146 +120,186 @@ export const makeTerminals = Effect.fn("makeTerminals")(function* () {
     yield* orDieAway(asked(store.change(id, { shell: path })));
   });
 
+  const hasRun: Terminals["Service"]["hasRun"] = Effect.fn("Terminals.hasRun")(function* (threadId, callId) {
+    return (yield* orDieAway(asked(store.ofCall(threadId, callId)))) !== undefined;
+  });
+
+  const text = Effect.fn("Terminals.text")(output.text);
+
+  const closeAll: Terminals["Service"]["closeAll"] = Effect.fn("Terminals.closeAll")(function* (projectId) {
+    const open = (yield* asked(store.ofProject(projectId))).filter(({ state }) => state === "running");
+    yield* Effect.forEach(open, ({ id }) => Effect.andThen(Effect.ignore(following.kill(id)), following.leave(id)), {
+      concurrency: "unbounded",
+      discard: true,
+    });
+  }, orDieAway);
+
+  const commands: Terminals["Service"]["commands"] = Effect.fn("Terminals.commands")((thread) =>
+    Effect.map(orDieAway(asked(store.ofThread(thread.id))), (all) =>
+      all.filter(({ callId }) => callId !== null).flatMap(shown),
+    ),
+  );
+
+  const runningIn: Terminals["Service"]["runningIn"] = Effect.fn("Terminals.runningIn")((id) =>
+    orDieAway(asked(store.runningIn(id))),
+  );
+
+  const shellsInTerminals: Terminals["Service"]["shells"] = Effect.fn("Terminals.shells")((projectId) =>
+    Effect.map(orDieAway(asked(store.ofProject(projectId))), (all) =>
+      all.filter(({ callId }) => callId === null).flatMap(shown),
+    ),
+  );
+
+  const open: Terminals["Service"]["open"] = Effect.fn("Terminals.open")(function* (
+    projectId,
+    environment,
+    options: OpenOptions = {},
+  ) {
+    const { folder, shell, newId } = options;
+    const from = folder === undefined ? yield* folders.begin(projectId, environment) : { ...folder, isOfProject: true };
+    const place = from?.isOfProject === true ? PosixPath.name(from.path) || from.path : environment.name;
+    const chosen = shell ?? environment.shell;
+    const id = Terminal.TerminalId.make(newId ?? (yield* random.uuidV4()));
+    yield* holds.add({
+      id,
+      environmentId: environment.id,
+      projectId,
+      threadId: null,
+      callId: null,
+      // Which one it is would not be seen otherwise.
+      title: shell === undefined ? place : `${shellTitle(shell)} in ${place}`,
+      command: null,
+      shell: null,
+      readsInput: true,
+      cwd: null,
+      sealed: null,
+      isLog: false,
+    });
+    yield* machines.use(environment).pipe(
+      Effect.andThen(from === undefined ? Effect.void : beginIn(id, environment, from)),
+      Effect.andThen(chosen === undefined ? Effect.void : beginWith(id, environment, chosen)),
+      Effect.tapError(() => forget(id)),
+      Effect.andThen(startFor(id)),
+      Effect.scoped,
+    );
+    return yield* Effect.orDie(get(id));
+  }, orDieAway);
+
+  const openAlone: Terminals["Service"]["openAlone"] = Effect.fn("Terminals.openAlone")(function* (environment) {
+    const id = yield* aloneOf(environment.id);
+    yield* machines.use(environment).pipe(
+      Effect.andThen(
+        Effect.gen(function* () {
+          if ((yield* ownRow(id))?.state === "running") {
+            return;
+          }
+          yield* closeOwn(id);
+          yield* holds.add({
+            id,
+            environmentId: environment.id,
+            projectId: null,
+            threadId: null,
+            callId: null,
+            title: environment.name,
+            command: null,
+            shell: null,
+            readsInput: true,
+            cwd: null,
+            sealed: null,
+            isLog: false,
+          });
+          yield* (environment.shell === undefined ? Effect.void : beginWith(id, environment, environment.shell)).pipe(
+            Effect.tapError(() => forget(id)),
+            Effect.andThen(startFor(id)),
+          );
+        }),
+      ),
+      Effect.scoped,
+    );
+    return id;
+  }, orDieAway);
+
+  const closeAlone: Terminals["Service"]["closeAlone"] = Effect.fn("Terminals.closeAlone")(function* (environmentId) {
+    const id = yield* aloneOf(environmentId);
+    const row = yield* ownRow(id);
+    if (row === undefined) {
+      return;
+    }
+    if (row.state === "running") {
+      yield* following.kill(id);
+    }
+    yield* forget(id);
+  }, orDieAway);
+
+  const openOwn = Effect.fn("Terminals.openOwn")(function* ({ id, title, command, environment }: OwnProgram) {
+    const plain = { shell: null, readsInput: true, cwd: null, sealed: null, isLog: false };
+    const ofNobody = { projectId: null, threadId: null, callId: null };
+    yield* holds.add({ id, title, command, environmentId: environment?.id ?? null, ...plain, ...ofNobody });
+    yield* startFor(id);
+  });
+
+  const own: Terminals["Service"]["own"] = Effect.fn("Terminals.own")(function* (id) {
+    const row = yield* ownRow(id);
+    return row && { state: row.state, exitCode: row.exitCode };
+  });
+
+  const log = yield* makeTerminalLog(output, holds);
+
+  const write = following.write;
+
+  const type: Terminals["Service"]["type"] = Effect.fn("Terminals.type")((id, data) =>
+    Effect.suspend(() => {
+      driven.add(id);
+      return following.write(id, { _tag: "Input", data });
+    }),
+  );
+
+  const close: Terminals["Service"]["close"] = Effect.fn("Terminals.close")(function* (id) {
+    const terminal = yield* get(id);
+    if (terminal.state === "running") {
+      const kill = following.kill(id);
+      // Not worth waking an environment for: a shell that lives through its sleep is one that nobody uses.
+      yield* terminal.callId === null
+        ? kill.pipe(
+            Effect.catchReasons("EnvironmentUnavailable", {
+              Asleep: () => Effect.void,
+              Waking: () => Effect.void,
+              Gone: () => Effect.void,
+              TurnedOff: () => Effect.void,
+            }),
+          )
+        : kill;
+    }
+    if (terminal.callId === null) {
+      yield* forget(id);
+    }
+  }, orDieAway);
+
+  const watch = output.watch;
+
   return Terminals.of({
     get,
-    hasRun: Effect.fn("Terminals.hasRun")(function* (threadId, callId) {
-      return (yield* orDieAway(asked(store.ofCall(threadId, callId)))) !== undefined;
-    }),
-    text: Effect.fn("Terminals.text")(output.text),
-    closeAll: Effect.fn("Terminals.closeAll")(function* (projectId) {
-      const open = (yield* asked(store.ofProject(projectId))).filter(({ state }) => state === "running");
-      yield* Effect.forEach(open, ({ id }) => Effect.andThen(Effect.ignore(following.kill(id)), following.leave(id)), {
-        concurrency: "unbounded",
-        discard: true,
-      });
-    }, orDieAway),
-    commands: (thread) =>
-      Effect.map(orDieAway(asked(store.ofThread(thread.id))), (all) =>
-        all.filter(({ callId }) => callId !== null).flatMap(shown),
-      ),
-    runningIn: (id) => orDieAway(asked(store.runningIn(id))),
-    shells: (projectId) =>
-      Effect.map(orDieAway(asked(store.ofProject(projectId))), (all) =>
-        all.filter(({ callId }) => callId === null).flatMap(shown),
-      ),
-    open: Effect.fn("Terminals.open")(function* (projectId, environment, options: OpenOptions = {}) {
-      const { folder, shell, newId } = options;
-      const from =
-        folder === undefined ? yield* folders.begin(projectId, environment) : { ...folder, isOfProject: true };
-      const place = from?.isOfProject === true ? PosixPath.name(from.path) || from.path : environment.name;
-      const chosen = shell ?? environment.shell;
-      const id = Terminal.TerminalId.make(newId ?? (yield* random.uuidV4()));
-      yield* holds.add({
-        id,
-        environmentId: environment.id,
-        projectId,
-        threadId: null,
-        callId: null,
-        // Which one it is would not be seen otherwise.
-        title: shell === undefined ? place : `${shellTitle(shell)} in ${place}`,
-        command: null,
-        shell: null,
-        readsInput: true,
-        cwd: null,
-        sealed: null,
-        isLog: false,
-      });
-      yield* machines.use(environment).pipe(
-        Effect.andThen(from === undefined ? Effect.void : beginIn(id, environment, from)),
-        Effect.andThen(chosen === undefined ? Effect.void : beginWith(id, environment, chosen)),
-        Effect.tapError(() => forget(id)),
-        Effect.andThen(startFor(id)),
-        Effect.scoped,
-      );
-      return yield* Effect.orDie(get(id));
-    }, orDieAway),
-    openAlone: Effect.fn("Terminals.openAlone")(function* (environment) {
-      const id = yield* aloneOf(environment.id);
-      yield* machines.use(environment).pipe(
-        Effect.andThen(
-          Effect.gen(function* () {
-            if ((yield* ownRow(id))?.state === "running") {
-              return;
-            }
-            yield* closeOwn(id);
-            yield* holds.add({
-              id,
-              environmentId: environment.id,
-              projectId: null,
-              threadId: null,
-              callId: null,
-              title: environment.name,
-              command: null,
-              shell: null,
-              readsInput: true,
-              cwd: null,
-              sealed: null,
-              isLog: false,
-            });
-            yield* (environment.shell === undefined ? Effect.void : beginWith(id, environment, environment.shell)).pipe(
-              Effect.tapError(() => forget(id)),
-              Effect.andThen(startFor(id)),
-            );
-          }),
-        ),
-        Effect.scoped,
-      );
-      return id;
-    }, orDieAway),
-    closeAlone: Effect.fn("Terminals.closeAlone")(function* (environmentId) {
-      const id = yield* aloneOf(environmentId);
-      const row = yield* ownRow(id);
-      if (row === undefined) {
-        return;
-      }
-      if (row.state === "running") {
-        yield* following.kill(id);
-      }
-      yield* forget(id);
-    }, orDieAway),
-    openOwn: Effect.fn("Terminals.openOwn")(function* ({ id, title, command, environment }) {
-      const plain = { shell: null, readsInput: true, cwd: null, sealed: null, isLog: false };
-      const ofNobody = { projectId: null, threadId: null, callId: null };
-      yield* holds.add({ id, title, command, environmentId: environment?.id ?? null, ...plain, ...ofNobody });
-      yield* startFor(id);
-    }),
-    own: Effect.fn("Terminals.own")(function* (id) {
-      const row = yield* ownRow(id);
-      return row && { state: row.state, exitCode: row.exitCode };
-    }),
+    hasRun,
+    text,
+    closeAll,
+    commands,
+    runningIn,
+    shells: shellsInTerminals,
+    open,
+    openAlone,
+    closeAlone,
+    openOwn,
+    own,
     closeOwn,
     run,
-    log: yield* makeTerminalLog(output, holds),
-    write: following.write,
-    type: (id, data) =>
-      Effect.suspend(() => {
-        driven.add(id);
-        return following.write(id, { _tag: "Input", data });
-      }),
+    log,
+    write,
+    type,
     size,
     hidesInput,
     isAtWork,
-    close: Effect.fn("Terminals.close")(function* (id) {
-      const terminal = yield* get(id);
-      if (terminal.state === "running") {
-        const kill = following.kill(id);
-        // Not worth waking an environment for: a shell that lives through its sleep is one that nobody uses.
-        yield* terminal.callId === null
-          ? kill.pipe(
-              Effect.catchReasons("EnvironmentUnavailable", {
-                Asleep: () => Effect.void,
-                Waking: () => Effect.void,
-                Gone: () => Effect.void,
-                TurnedOff: () => Effect.void,
-              }),
-            )
-          : kill;
-      }
-      if (terminal.callId === null) {
-        yield* forget(id);
-      }
-    }, orDieAway),
-    watch: output.watch,
+    close,
+    watch,
   });
 });
 

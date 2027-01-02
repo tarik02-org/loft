@@ -1,6 +1,8 @@
 import { CallResumes, CallStop, CallWaits } from "@loft/engine/Tool";
 import { NotFound, Rejected } from "@loft/domain/error";
 import * as Request from "@loft/domain/Request";
+import type { Answer, Ask, QuestionsAsk, RequestId } from "@loft/domain/Request";
+import type { CallId } from "@loft/domain/CallId";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -15,10 +17,10 @@ import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { RequestStore } from "./RequestStore.ts";
-import type { Unwanted } from "./RequestStore.ts";
+import type { Unwanted, RequestPlace } from "./RequestStore.ts";
 import { RequestStoreLive } from "./RequestStoreLive.ts";
 import { Requests } from "./Requests.ts";
-import type { Before, NewRequest } from "./Requests.ts";
+import type { Before, NewRequest, LeaveRequest } from "./Requests.ts";
 import { HELD_FOR, LATE_YES_LASTS } from "./patience.ts";
 import { SaidByHand } from "./SaidByHand.ts";
 import { SaidByHandLive } from "./SaidByHandLive.ts";
@@ -41,7 +43,7 @@ export const makeRequests = Effect.fn("makeRequests")(function* () {
   const projects = yield* Projects;
   const threads = yield* ThreadStore;
   const store = yield* RequestStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   /** Says that some were answered. Which and what with is always read from the database. */
   const answered = yield* PubSub.unbounded<void>();
 
@@ -159,93 +161,145 @@ export const makeRequests = Effect.fn("makeRequests")(function* () {
     return ending._tag === "Left" ? yield* Effect.die(new Error("It was left without patience")) : ending;
   });
 
+  const askInRequests = Effect.fnUntraced(function* (request: NewRequest<Exclude<Ask, QuestionsAsk>>, before?: Before) {
+    return yield* asking(request, before).pipe(
+      Effect.flatMap(notLeft),
+      Effect.map(answerIn),
+      Effect.flatMap(Effect.fromNullishOr),
+      Effect.orDie,
+    );
+  });
+
+  const askForLeave: Requests["Service"]["askForLeave"] = Effect.fnUntraced(function* (request, { before, patience }) {
+    const ending = yield* asking(request, before, patience);
+    return ending._tag === "Left" ? ending : yield* Effect.orDie(Effect.fromNullishOr(answerIn(ending)));
+  });
+
+  const askQuestions = Effect.fn("Requests.askQuestions")((request: NewRequest<QuestionsAsk>) =>
+    Effect.flatMap(asking(request), notLeft),
+  );
+
+  const again = Effect.fn("Requests.again")(function* ({ threadId, callId, ask, mark }: Omit<LeaveRequest, "key">) {
+    const now = yield* Clock.currentTimeMillis;
+    const behind = yield* ceilings.behind({ threadId, callId });
+    const same = (yield* query(store.leftIn(threadId))).filter(
+      (one) =>
+        one.mark === mark &&
+        Request.isSameLeave(one.request.ask, ask) &&
+        behind.every((id) => one.behind?.includes(id) === true),
+    );
+    for (const { request, answeredAt, usedBy } of same) {
+      const isGood =
+        usedBy === callId ||
+        (usedBy === null && answeredAt !== null && now - answeredAt < Duration.toMillis(LATE_YES_LASTS));
+      // What was said for longer is a rule, which the person may have taken back. That of a turn went with it.
+      const isRule = request.answer?._tag === "Approved" && (request.answer.longer?.lasting._tag ?? "Turn") !== "Turn";
+      if (request.answer?._tag === "Approved" && !isRule && isGood && (yield* query(store.use(request.id, callId)))) {
+        return { _tag: "Allowed" as const, answer: request.answer };
+      }
+    }
+    const open = same.findLast(({ request }) => request.answer === null);
+    return open === undefined ? undefined : { _tag: "Open" as const, request: open.request };
+  });
+
+  const answerAgain = Effect.fn("Requests.answerAgain")((id: RequestId, answer: Answer, callId: CallId) =>
+    query(store.answerLeft(id, answer, callId)),
+  );
+
+  const openInWork: Requests["Service"]["openInWork"] = Effect.fn("Requests.openInWork")((id) =>
+    query(store.openInWork(id)),
+  );
+
+  const dropLeft: Requests["Service"]["dropLeft"] = Effect.fn("Requests.dropLeft")((threadId) =>
+    withdraw({ _tag: "Left", threadId }, "stop"),
+  );
+
+  const forgetLeft: Requests["Service"]["forgetLeft"] = Effect.fn("Requests.forgetLeft")(function* (id, isShown) {
+    for (const { request } of yield* query(store.leftIn(id))) {
+      yield* (yield* isShown(request.callId)) ? Effect.void : withdraw({ _tag: "One", id: request.id }, "stop");
+    }
+  });
+
+  const handOn = Effect.fn("Requests.handOn")((place: RequestPlace, callId: CallId) =>
+    query(store.move(place, callId)),
+  );
+
+  const answeredInRequests = Effect.fn("Requests.answered")(function* (place: RequestPlace) {
+    return answerIn((yield* query(store.at(place)))?.answer ?? undefined) ?? null;
+  });
+
+  const credentialsAsked = query(store.credentialsAsked);
+
+  const open = query(store.open);
+
+  const ofThread: Requests["Service"]["ofThread"] = Effect.fn("Requests.ofThread")((id) => query(store.ofThread(id)));
+
+  const declined: Requests["Service"]["declined"] = Effect.fn("Requests.declined")((id) => query(store.declined(id)));
+
+  const allowedOnce: Requests["Service"]["allowedOnce"] = Effect.fn("Requests.allowedOnce")((ids, since, most) =>
+    query(store.allowedOnce(ids, since, most)),
+  );
+
+  const answerInRequests = Effect.fn("Requests.answer")(
+    function* (id: RequestId, answer: Answer) {
+      const request = yield* get(id);
+      const problem = Request.problemWithAnswer(request.ask, answer, request.programs);
+      if (problem !== undefined) {
+        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
+      }
+      const came = yield* store.answer(id, answer);
+      yield* came === "first" ? projects.comeBack(request.threadId) : Effect.void;
+      yield* sql.afterCommit(look);
+      // Only once it counts itself: a late yes changes nothing for the others. Those look again at what they ask.
+      if (came === "first" && (answer._tag === "Approved" || answer._tag === "Declined") && answer.longer) {
+        yield* byHand.say(request, answer.longer, answer._tag === "Approved" ? "allow" : "never");
+      }
+      if (came === "late") {
+        // Its agent may also have been stopped just now.
+        const { answer: first } = yield* get(id);
+        return yield* new Rejected({
+          reason: { _tag: "Answered" },
+          detail:
+            first?._tag === "Withdrawn"
+              ? "The agent is no longer waiting for an answer"
+              : "This was already answered, and the first answer counts",
+        });
+      }
+      return undefined;
+    },
+    (effect) => orDieAway(atomically(effect)),
+  );
+
+  const hold = Effect.fn("Requests.hold")((id: RequestId) => query(store.hold(id, Duration.toMillis(HELD_FOR))));
+
+  const settle = Effect.andThen(withdraw({ _tag: "Settled" }, "stop"), look);
+
+  const callEnded: Requests["Service"]["callEnded"] = Effect.fn("Requests.callEnded")((threadId, callId) =>
+    withdraw({ _tag: "Call", threadId, callId }, "stop"),
+  );
+
   return Requests.of({
-    ask: (request, before) =>
-      asking(request, before).pipe(
-        Effect.flatMap(notLeft),
-        Effect.map(answerIn),
-        Effect.flatMap(Effect.fromNullishOr),
-        Effect.orDie,
-      ),
-    askForLeave: Effect.fnUntraced(function* (request, { before, patience }) {
-      const ending = yield* asking(request, before, patience);
-      return ending._tag === "Left" ? ending : yield* Effect.orDie(Effect.fromNullishOr(answerIn(ending)));
-    }),
-    askQuestions: (request) => Effect.flatMap(asking(request), notLeft),
-    again: Effect.fn("Requests.again")(function* ({ threadId, callId, ask, mark }) {
-      const now = yield* Clock.currentTimeMillis;
-      const behind = yield* ceilings.behind({ threadId, callId });
-      const same = (yield* query(store.leftIn(threadId))).filter(
-        (one) =>
-          one.mark === mark &&
-          Request.isSameLeave(one.request.ask, ask) &&
-          behind.every((id) => one.behind?.includes(id) === true),
-      );
-      for (const { request, answeredAt, usedBy } of same) {
-        const isGood =
-          usedBy === callId ||
-          (usedBy === null && answeredAt !== null && now - answeredAt < Duration.toMillis(LATE_YES_LASTS));
-        // What was said for longer is a rule, which the person may have taken back. That of a turn went with it.
-        const isRule =
-          request.answer?._tag === "Approved" && (request.answer.longer?.lasting._tag ?? "Turn") !== "Turn";
-        if (request.answer?._tag === "Approved" && !isRule && isGood && (yield* query(store.use(request.id, callId)))) {
-          return { _tag: "Allowed" as const, answer: request.answer };
-        }
-      }
-      const open = same.findLast(({ request }) => request.answer === null);
-      return open === undefined ? undefined : { _tag: "Open" as const, request: open.request };
-    }),
-    answerAgain: (id, answer, callId) => query(store.answerLeft(id, answer, callId)),
-    openInWork: (id) => query(store.openInWork(id)),
-    dropLeft: (threadId) => withdraw({ _tag: "Left", threadId }, "stop"),
-    forgetLeft: Effect.fn("Requests.forgetLeft")(function* (id, isShown) {
-      for (const { request } of yield* query(store.leftIn(id))) {
-        yield* (yield* isShown(request.callId)) ? Effect.void : withdraw({ _tag: "One", id: request.id }, "stop");
-      }
-    }),
+    ask: askInRequests,
+    askForLeave,
+    askQuestions,
+    again,
+    answerAgain,
+    openInWork,
+    dropLeft,
+    forgetLeft,
     look,
     get,
-    handOn: (place, callId) => query(store.move(place, callId)),
-    answered: Effect.fn("Requests.answered")(function* (place) {
-      return answerIn((yield* query(store.at(place)))?.answer ?? undefined) ?? null;
-    }),
-    credentialsAsked: query(store.credentialsAsked),
-    open: query(store.open),
-    ofThread: (id) => query(store.ofThread(id)),
-    declined: (id) => query(store.declined(id)),
-    allowedOnce: (ids, since, most) => query(store.allowedOnce(ids, since, most)),
-    answer: Effect.fn("Requests.answer")(
-      function* (id, answer) {
-        const request = yield* get(id);
-        const problem = Request.problemWithAnswer(request.ask, answer, request.programs);
-        if (problem !== undefined) {
-          return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: problem });
-        }
-        const came = yield* store.answer(id, answer);
-        yield* came === "first" ? projects.comeBack(request.threadId) : Effect.void;
-        yield* sql.afterCommit(look);
-        // Only once it counts itself: a late yes changes nothing for the others. Those look again at what they ask.
-        if (came === "first" && (answer._tag === "Approved" || answer._tag === "Declined") && answer.longer) {
-          yield* byHand.say(request, answer.longer, answer._tag === "Approved" ? "allow" : "never");
-        }
-        if (came === "late") {
-          // Its agent may also have been stopped just now.
-          const { answer: first } = yield* get(id);
-          return yield* new Rejected({
-            reason: { _tag: "Answered" },
-            detail:
-              first?._tag === "Withdrawn"
-                ? "The agent is no longer waiting for an answer"
-                : "This was already answered, and the first answer counts",
-          });
-        }
-        return undefined;
-      },
-      (effect) => orDieAway(atomically(effect)),
-    ),
-    hold: (id) => query(store.hold(id, Duration.toMillis(HELD_FOR))),
-    settle: Effect.andThen(withdraw({ _tag: "Settled" }, "stop"), look),
-    callEnded: (threadId, callId) => withdraw({ _tag: "Call", threadId, callId }, "stop"),
+    handOn,
+    answered: answeredInRequests,
+    credentialsAsked,
+    open,
+    ofThread,
+    declined,
+    allowedOnce,
+    answer: answerInRequests,
+    hold,
+    settle,
+    callEnded,
   });
 });
 

@@ -34,7 +34,7 @@ export const keepLast = (name: string, keep: () => Effect.Effect<void>): void =>
  * more stays than there is room for.
  */
 export const keeping: Effect.Effect<void> = Effect.gen(function* () {
-  const run = yield* makeRunning;
+  const run = yield* makeRunning();
   const { onLeaving } = yield* here;
   yield* Effect.acquireRelease(
     Effect.sync(() =>

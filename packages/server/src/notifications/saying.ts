@@ -37,7 +37,7 @@ export interface Saying {
   readonly isUrgent: boolean;
 }
 
-export const makeVisibility = Effect.gen(function* () {
+export const makeVisibility = Effect.fn("makeVisibility")(function* () {
   const threads = yield* ThreadStore;
   const projects = yield* Projects;
 
@@ -57,7 +57,7 @@ export const makeVisibility = Effect.gen(function* () {
 /** What something on its way is to say, if that is still so. */
 export const makeSaying = Effect.fn("makeSaying")(function* (stillOf: StillOf) {
   const store = yield* NotificationStore;
-  const visibility = yield* makeVisibility;
+  const visibility = yield* makeVisibility();
   return Effect.fnUntraced(function* (
     { tag, toldId, isQuiet }: Pick<StoredSend, "tag" | "toldId" | "isQuiet">,
     channel?: { readonly id: ChannelId; readonly tells: ChannelTells },

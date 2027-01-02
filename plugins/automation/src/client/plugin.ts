@@ -11,5 +11,5 @@ export const automationClient = ClientPlugin.make({
   id: AUTOMATION,
   name: "Automations",
   description: "Start agents at a set time, on a schedule, or when a service sends a request.",
-  layer: Layer.mergeAll(Layer.effect(Client, makeAutomation), Calls.add(CALLS)),
+  layer: Layer.mergeAll(Layer.effect(Client, makeAutomation()), Calls.add(CALLS)),
 });

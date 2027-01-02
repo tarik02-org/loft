@@ -133,22 +133,21 @@ export const makeMeasuring = Effect.fn("makeMeasuring")(function* () {
       }),
   });
 
-  return Measuring.of({
-    during: (id, run, work) =>
-      Effect.suspend(() => {
-        current.set(id, run);
-        return Effect.ensuring(
-          work,
-          Effect.sync(() => {
-            if (current.get(id) === run) {
-              current.delete(id);
-            }
-          }),
-        );
-      }),
-    measured,
-    watched,
-  });
+  const during: Measuring["Service"]["during"] = Effect.fn("Measuring.during")((id, run, work) =>
+    Effect.suspend(() => {
+      current.set(id, run);
+      return Effect.ensuring(
+        work,
+        Effect.sync(() => {
+          if (current.get(id) === run) {
+            current.delete(id);
+          }
+        }),
+      );
+    }),
+  );
+
+  return Measuring.of({ during, measured, watched });
 });
 
 export const MeasuringLive = Layer.effect(Measuring, makeMeasuring());

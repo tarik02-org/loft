@@ -19,7 +19,7 @@ const TRIED_AGAIN = Duration.hours(1);
 const STEPS = 20;
 
 /** What plugins get before they can do their work, and how far that is on this server. */
-export const makeSetups = Effect.gen(function* () {
+export const makeSetups = Effect.fn("makeSetups")(function* () {
   const engines = yield* Engines;
   const all = yield* SubscriptionRef.make<ReadonlyMap<PluginId, PluginSetup>>(new Map());
   /** Those that failed, and wait for somebody to say so. */

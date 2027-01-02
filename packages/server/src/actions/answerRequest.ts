@@ -65,7 +65,7 @@ export const answerRequest = Effect.fn("answerRequest")(function* (
   const files = yield* Attachments;
   const given = yield* GivenCredentials;
   const threads = yield* Threads;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   if (answer._tag === "Said") {
     const { said } = answer;
     return yield* Effect.gen(function* () {

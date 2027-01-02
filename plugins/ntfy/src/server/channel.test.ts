@@ -49,7 +49,7 @@ const ntfy = Effect.fnUntraced(function* (topic: Topic | undefined, ...answers: 
       ),
     ),
   );
-  const channel = yield* Effect.provide(makeChannel, around);
+  const channel = yield* Effect.provide(makeChannel(), around);
   return { asked, channel };
 });
 

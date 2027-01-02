@@ -92,10 +92,10 @@ export const makeReporting = Effect.fn("makeReporting")(function* ({ connections
   const projects = yield* Projects;
   const threads = yield* Threads;
   const work = yield* Work;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { contentOf, nameIn } = yield* makeBringing();
-  const isOff = yield* makeIsOff;
-  const turnOf = yield* makeTurnNow;
+  const isOff = yield* makeIsOff();
+  const turnOf = yield* makeTurnNow();
   const stirred = yield* Queue.sliding<void>(1);
   const stir = Effect.asVoid(Queue.offer(stirred, undefined));
   /** What waits for the person; none until that is known. */

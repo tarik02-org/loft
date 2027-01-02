@@ -209,65 +209,94 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
     }
   });
 
-  return AgentRunner.of({
-    wake: runs.wake,
-    pause: Effect.andThen(runs.pause, stopping.free),
-    giveCalls: sessions.giveCalls,
-    whileClosed: (ids, change) =>
-      Effect.andThen(
-        Effect.forEach(ids, closeElsewhere, { discard: true }),
-        // What fails in the change itself is no matter of who has the thread.
-        Effect.flatten(
-          sessions.whileClosed(ids, Effect.exit(change)).pipe(
-            Effect.catchTags({
-              CannotPause: inUse("Couldn't pause the agent. Try again."),
-              CannotClose: inUse(
-                "A call of the agent still runs and can't be interrupted. Wait until it's done, or end it.",
-              ),
-              LeaseLost: inUse("Another server of Loft still works with this thread. Try again in a minute."),
-            }),
-          ),
+  const wake = runs.wake;
+  const pause = Effect.andThen(runs.pause, stopping.free);
+  const giveCalls = sessions.giveCalls;
+
+  const whileClosed: AgentRunner["Service"]["whileClosed"] = Effect.fn("AgentRunner.whileClosed")((ids, change) =>
+    Effect.andThen(
+      Effect.forEach(ids, closeElsewhere, { discard: true }),
+      // What fails in the change itself is no matter of who has the thread.
+      Effect.flatten(
+        sessions.whileClosed(ids, Effect.exit(change)).pipe(
+          Effect.catchTags({
+            CannotPause: inUse("Couldn't pause the agent. Try again."),
+            CannotClose: inUse(
+              "A call of the agent still runs and can't be interrupted. Wait until it's done, or end it.",
+            ),
+            LeaseLost: inUse("Another server of Loft still works with this thread. Try again in a minute."),
+          }),
         ),
-      ).pipe(Effect.ensuring(goOn), Effect.uninterruptible),
-    rest: (id) => orders.ask(id, { _tag: "Rest" }, endings.rest(id)),
-    giveUp: (id) => orders.ask(id, { _tag: "GiveUp" }, endings.giveUp(id)),
-    endStrays: (id) => orders.ask(id, { _tag: "EndStrays" }, endStrays(id)),
-    endCall: Effect.fn("AgentRunner.endCall")(function* (id, callId) {
-      const { state, parent, startedBy } = yield* threads.meta(id);
-      // One that rests is not woken for it, unless somebody waits for what it has to say in the end.
-      const isAwaited =
-        state === "running" ||
-        parent !== null ||
-        startedBy?.isAwaited === true ||
-        (yield* ask(inbox.questions(id))).length > 0;
-      yield* orders.ask(
-        id,
-        { _tag: "EndCall", callId, isAwaited },
-        Effect.filterOrFail(
-          leftCalls.endOne(id, callId, { _tag: isAwaited ? "Now" : "Later" }),
-          (wasGoing) => wasGoing,
-          () => new NotFound({ entity: "Call", id: callId }),
-        ).pipe(Effect.asVoid),
-      );
-    }),
-    goOn: Effect.fn("AgentRunner.goOn")(function* (id, newId) {
-      if ((yield* threads.meta(id)).state !== "running") {
-        yield* threads.goOn(id, newId);
-      }
-      yield* runs.wake(id);
-    }, Effect.uninterruptible),
-    compact: Effect.fn("AgentRunner.compactAnywhere")(function* (id, keep) {
+      ),
+    ).pipe(Effect.ensuring(goOn), Effect.uninterruptible),
+  );
+
+  const rest: AgentRunner["Service"]["rest"] = Effect.fn("AgentRunner.rest")((id) =>
+    orders.ask(id, { _tag: "Rest" }, endings.rest(id)),
+  );
+
+  const giveUp: AgentRunner["Service"]["giveUp"] = Effect.fn("AgentRunner.giveUp")((id) =>
+    orders.ask(id, { _tag: "GiveUp" }, endings.giveUp(id)),
+  );
+
+  const endStraysInRunner: AgentRunner["Service"]["endStrays"] = Effect.fn("AgentRunner.endStrays")((id) =>
+    orders.ask(id, { _tag: "EndStrays" }, endStrays(id)),
+  );
+
+  const endCall: AgentRunner["Service"]["endCall"] = Effect.fn("AgentRunner.endCall")(function* (id, callId) {
+    const { state, parent, startedBy } = yield* threads.meta(id);
+    // One that rests is not woken for it, unless somebody waits for what it has to say in the end.
+    const isAwaited =
+      state === "running" ||
+      parent !== null ||
+      startedBy?.isAwaited === true ||
+      (yield* ask(inbox.questions(id))).length > 0;
+    yield* orders.ask(
+      id,
+      { _tag: "EndCall", callId, isAwaited },
+      Effect.filterOrFail(
+        leftCalls.endOne(id, callId, { _tag: isAwaited ? "Now" : "Later" }),
+        (wasGoing) => wasGoing,
+        () => new NotFound({ entity: "Call", id: callId }),
+      ).pipe(Effect.asVoid),
+    );
+  });
+
+  const goOnInRunner: AgentRunner["Service"]["goOn"] = Effect.fn("AgentRunner.goOn")(function* (id, newId) {
+    if ((yield* threads.meta(id)).state !== "running") {
+      yield* threads.goOn(id, newId);
+    }
+    yield* runs.wake(id);
+  }, Effect.uninterruptible);
+
+  const compactInRunner: AgentRunner["Service"]["compact"] = Effect.fn("AgentRunner.compactAnywhere")(
+    function* (id, keep) {
       yield* threads.meta(id);
       yield* orders.ask(id, { _tag: "Compact", ...(keep === undefined ? {} : { keep }) }, Effect.void);
       // The one that has it still is at work there, and puts it in place after its next step.
       return (yield* sessions.isElsewhere(id)) || (yield* compact(id, keep));
-    }),
-    forget: Effect.fn("AgentRunner.forget")(function* (ids) {
-      yield* Effect.forEach(ids, stopWithCalls, { concurrency: "unbounded", discard: true });
-      yield* untilOver(Effect.sync(() => ids.some(runs.isRunning)));
-      yield* subagents.giveUp(ids);
-      yield* Effect.forEach(ids, (id) => sessions.drop(id), { discard: true });
-    }),
+    },
+  );
+
+  const forget: AgentRunner["Service"]["forget"] = Effect.fn("AgentRunner.forget")(function* (ids) {
+    yield* Effect.forEach(ids, stopWithCalls, { concurrency: "unbounded", discard: true });
+    yield* untilOver(Effect.sync(() => ids.some(runs.isRunning)));
+    yield* subagents.giveUp(ids);
+    yield* Effect.forEach(ids, (id) => sessions.drop(id), { discard: true });
+  });
+
+  return AgentRunner.of({
+    wake,
+    pause,
+    giveCalls,
+    whileClosed,
+    rest,
+    giveUp,
+    endStrays: endStraysInRunner,
+    endCall,
+    goOn: goOnInRunner,
+    compact: compactInRunner,
+    forget,
     stop: stopAll,
   });
 });

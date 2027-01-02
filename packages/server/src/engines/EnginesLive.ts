@@ -1,7 +1,9 @@
 import type { EngineId } from "@loft/domain/Engine";
 import { modelIdOf, NOTHING_KNOWN, runsAgents } from "@loft/domain/Model";
-import type { Model } from "@loft/domain/Model";
+import type { Model, ModelId } from "@loft/domain/Model";
 import { allowedIn, enginesFor, routesFor } from "@loft/domain/whoRuns";
+import type { Engine } from "@loft/engine/Engine";
+import type { Resolved } from "@loft/domain/Settings";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -21,7 +23,7 @@ export const makeEngines = Effect.fn("makeEngines")(function* () {
   const { tell } = yield* Changes;
   const providers = yield* Providers;
   const harnesses = yield* Harnesses;
-  const whereOffered = yield* makeWhereOffered;
+  const whereOffered = yield* makeWhereOffered();
   const running = new Map<EngineId, RunningEngine>();
   const coming = new Map<EngineId, Deferred.Deferred<void>>();
   /** One for each time that somebody has work for it. */
@@ -84,63 +86,98 @@ export const makeEngines = Effect.fn("makeEngines")(function* () {
     return every.map((model): Model => Object.assign({}, model, where(model.provider)));
   });
 
+  const register = Effect.fn("Engines.register")(function* (engine: Engine) {
+    const gone = yield* Deferred.make<void>();
+    const readOptions = Schema.decodeEffect(engine.options, { onExcessProperty: "error" });
+    yield* Effect.acquireRelease(
+      Effect.sync(() => running.set(engine.id, { engine, readOptions, gone: Deferred.await(gone) })),
+      () =>
+        Effect.suspend(() => {
+          running.delete(engine.id);
+          return Effect.andThen(Deferred.succeed(gone, undefined), tell("models"));
+        }),
+    );
+    yield* tell("models");
+    yield* PubSub.publish(arrived, undefined);
+  });
+
+  const whileComing: Engines["Service"]["whileComing"] = Effect.fn("Engines.whileComing")((id, work) =>
+    Effect.acquireUseRelease(
+      Effect.tap(Deferred.make<void>(), (over) => Effect.sync(() => coming.set(id, over))),
+      () => work,
+      (over) =>
+        Effect.suspend(() => {
+          coming.delete(id);
+          return Deferred.succeed(over, undefined).pipe(
+            // One that was there before may offer more by now.
+            Effect.andThen(tell("models")),
+            Effect.andThen(PubSub.publish(arrived, undefined)),
+          );
+        }),
+    ),
+  );
+
+  const awaited = Effect.fn("Engines.awaited")((id: EngineId) =>
+    Effect.suspend(() => {
+      const over = coming.get(id);
+      return over === undefined ? Effect.void : Deferred.await(over);
+    }),
+  );
+
+  const working = Effect.fn("Engines.working")((id: EngineId) =>
+    Effect.asVoid(
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const one = { by: id };
+          atWork.add(one);
+          return one;
+        }),
+        (one) => Effect.sync(() => atWork.delete(one)),
+      ),
+    ),
+  );
+
+  const atWorkInEngines = Effect.fnUntraced(function* (id: EngineId) {
+    return yield* Effect.sync(() => [...atWork].filter(({ by }) => by === id).length);
+  });
+
+  const arrivals = Stream.fromPubSub(arrived);
+
+  const find = Effect.fnUntraced(function* (id: EngineId) {
+    return yield* Effect.sync(() => running.get(id));
+  });
+
+  const list = Effect.sync(() => [...running.values()].map(({ engine }) => engine));
+
+  const allowed = Effect.fn("Engines.allowed")((settings: Resolved) =>
+    Effect.map(models, (all) => allowedIn(settings, all)),
+  );
+
+  const offering = Effect.fn("Engines.offering")(function* (
+    settings: Resolved,
+    model: ModelId,
+    preferred?: EngineId | null,
+  ) {
+    return enginesFor(settings, yield* models, model, preferred)[0];
+  });
+
+  const route = Effect.fn("Engines.route")(function* (settings: Resolved, model: ModelId, preferred?: EngineId | null) {
+    return routesFor(settings, yield* models, model, preferred)[0];
+  });
+
   return Engines.of({
-    register: Effect.fn("Engines.register")(function* (engine) {
-      const gone = yield* Deferred.make<void>();
-      const readOptions = Schema.decodeEffect(engine.options, { onExcessProperty: "error" });
-      yield* Effect.acquireRelease(
-        Effect.sync(() => running.set(engine.id, { engine, readOptions, gone: Deferred.await(gone) })),
-        () =>
-          Effect.suspend(() => {
-            running.delete(engine.id);
-            return Effect.andThen(Deferred.succeed(gone, undefined), tell("models"));
-          }),
-      );
-      yield* tell("models");
-      yield* PubSub.publish(arrived, undefined);
-    }),
-    whileComing: (id, work) =>
-      Effect.acquireUseRelease(
-        Effect.tap(Deferred.make<void>(), (over) => Effect.sync(() => coming.set(id, over))),
-        () => work,
-        (over) =>
-          Effect.suspend(() => {
-            coming.delete(id);
-            return Deferred.succeed(over, undefined).pipe(
-              // One that was there before may offer more by now.
-              Effect.andThen(tell("models")),
-              Effect.andThen(PubSub.publish(arrived, undefined)),
-            );
-          }),
-      ),
-    awaited: (id) =>
-      Effect.suspend(() => {
-        const over = coming.get(id);
-        return over === undefined ? Effect.void : Deferred.await(over);
-      }),
-    working: (id) =>
-      Effect.asVoid(
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            const one = { by: id };
-            atWork.add(one);
-            return one;
-          }),
-          (one) => Effect.sync(() => atWork.delete(one)),
-        ),
-      ),
-    atWork: (id) => Effect.sync(() => [...atWork].filter(({ by }) => by === id).length),
-    arrivals: Stream.fromPubSub(arrived),
-    find: (id) => Effect.sync(() => running.get(id)),
-    list: Effect.sync(() => [...running.values()].map(({ engine }) => engine)),
+    register,
+    whileComing,
+    awaited,
+    working,
+    atWork: atWorkInEngines,
+    arrivals,
+    find,
+    list,
     models,
-    allowed: (settings) => Effect.map(models, (all) => allowedIn(settings, all)),
-    offering: Effect.fn("Engines.offering")(function* (settings, model, preferred) {
-      return enginesFor(settings, yield* models, model, preferred)[0];
-    }),
-    route: Effect.fn("Engines.route")(function* (settings, model, preferred) {
-      return routesFor(settings, yield* models, model, preferred)[0];
-    }),
+    allowed,
+    offering,
+    route,
   });
 });
 

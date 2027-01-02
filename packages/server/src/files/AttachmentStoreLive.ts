@@ -13,7 +13,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
 import { AttachmentStore, LinkCount } from "./AttachmentStore.ts";
-import type { AddAttachment, Held, StoredAttachment } from "./AttachmentStore.ts";
+import type { AddAttachment, Held, StoredAttachment, AttachmentCall } from "./AttachmentStore.ts";
 import { StoredFileId } from "./StoredFiles.ts";
 
 const Row = Schema.Struct({
@@ -80,115 +80,162 @@ export const makeAttachmentStore = Effect.fn("makeAttachmentStore")(function* ()
     a.project_id = ${uuid(id)} OR a.id IN (SELECT s.attachment_id FROM attachments_also_in s WHERE s.project_id = ${uuid(id)})
   )`;
 
-  return AttachmentStore.of({
-    all: attachments(sql`true`),
-    get: (id) => Effect.map(attachments(sql`a.id = ${uuid(id)}`), ([attachment]) => attachment),
-    some: (ids) => attachments(sql`a.id = ANY(${uuids(ids)}::text[]::uuid[])`),
-    ofProject: (id) => attachments(isIn(id)),
-    isIn: (id, projectId) =>
-      Effect.map(
-        sql`SELECT 1 FROM attachments a WHERE a.id = ${uuid(id)} AND ${isIn(projectId)}`,
-        (found) => found.length > 0,
-      ),
-    share: Effect.fn("AttachmentStore.share")(function* (from, to) {
+  const all = attachments(sql`true`);
+  const get = Effect.fn("AttachmentStore.get")((id: AttachmentId) =>
+    Effect.map(attachments(sql`a.id = ${uuid(id)}`), ([attachment]) => attachment),
+  );
+  const some = Effect.fn("AttachmentStore.some")((ids: ReadonlyArray<AttachmentId>) =>
+    attachments(sql`a.id = ANY(${uuids(ids)}::text[]::uuid[])`),
+  );
+  const ofProject = Effect.fn("AttachmentStore.ofProject")((id: ProjectId) => attachments(isIn(id)));
+
+  const isInInStore = Effect.fn("AttachmentStore.isIn")((id: AttachmentId, projectId: ProjectId) =>
+    Effect.map(
+      sql`SELECT 1 FROM attachments a WHERE a.id = ${uuid(id)} AND ${isIn(projectId)}`,
+      (found) => found.length > 0,
+    ),
+  );
+
+  const share = Effect.fn("AttachmentStore.share")(function* (from: ProjectId, to: ProjectId) {
+    yield* sql`
+      INSERT INTO attachments_also_in (attachment_id, project_id)
+      SELECT a.id, ${to}::uuid FROM attachments a WHERE ${isIn(from)} ON CONFLICT DO NOTHING
+    `;
+  });
+
+  const ofCall = Effect.fn("AttachmentStore.ofCall")(({ threadId, callId }: AttachmentCall) =>
+    attachments(
+      sql`a.thread_id = ${uuid(threadId)} AND (a.call_id = ${callId} OR starts_with(a.call_id, ${`${callId}/`}))`,
+    ),
+  );
+
+  const seenIn = Effect.fn("AttachmentStore.seenIn")(({ threadId, callId }: AttachmentCall) =>
+    sql`
+      SELECT a.id::text, a.name, a.mime_type AS "mimeType", a.size::float8 AS size, s.call_id AS "callId"
+      FROM seen_images s JOIN attachments a ON a.id = s.attachment_id
+      WHERE s.thread_id = ${uuid(threadId)}
+        AND (s.call_id = ${callId} OR starts_with(s.call_id, ${`${callId}/`}))
+      ORDER BY s.call_id, s.nth
+    `.pipe(asSeen),
+  );
+
+  const see = Effect.fn("AttachmentStore.see")(function* (
+    { threadId, callId }: AttachmentCall,
+    id: AttachmentId,
+    nth: number,
+  ) {
+    yield* sql`
+      INSERT INTO seen_images (thread_id, call_id, attachment_id, nth)
+      VALUES (${threadId}, ${callId}, ${id}, ${nth}) ON CONFLICT DO NOTHING
+    `;
+  });
+
+  const sameIn = Effect.fn("AttachmentStore.sameIn")((id: ProjectId, fileId: StoredFileId) =>
+    sql`
+      SELECT a.id::text FROM attachments a WHERE ${isIn(id)} AND a.file_id = ${uuid(fileId)}
+      ORDER BY a.created_at LIMIT 1
+    `.pipe(
+      asIds,
+      Effect.map(([found]) => found?.id),
+    ),
+  );
+
+  const linked = sql`
+    SELECT environment_id::text AS "environmentId", count(*)::int AS count FROM attachments
+    WHERE environment_id IS NOT NULL GROUP BY environment_id
+  `.pipe(asLinkCounts);
+
+  const add = Effect.fn("AttachmentStore.add")(function* (attachment: AddAttachment) {
+    const { name, mimeType, size, projectId, held, by, seenOn = null } = attachment;
+    const { fileId, environmentId, environment, path, modifiedAt } = columnsOf(held);
+    const { id } = yield* sql`
+      INSERT INTO attachments (
+        project_id, name, mime_type, size, file_id, environment_id, environment, path, modified_at, thread_id, call_id,
+        seen_on, created_at
+      ) VALUES (
+        ${projectId}, ${name}, ${mimeType}, ${size}, ${fileId}, ${environmentId}, ${environment}, ${path},
+        ${modifiedAt}, ${by?.threadId ?? null}, ${by?.callId ?? null}, ${seenOn}, ${yield* now}
+      ) RETURNING id::text
+    `.pipe(asIds, inserted);
+    return id;
+  });
+
+  const setCopied: AttachmentStore["Service"]["setCopied"] = Effect.fn("AttachmentStore.setCopied")(
+    function* (id, file) {
       yield* sql`
-        INSERT INTO attachments_also_in (attachment_id, project_id)
-        SELECT a.id, ${to}::uuid FROM attachments a WHERE ${isIn(from)} ON CONFLICT DO NOTHING
-      `;
-    }),
-    ofCall: ({ threadId, callId }) =>
-      attachments(
-        sql`a.thread_id = ${uuid(threadId)} AND (a.call_id = ${callId} OR starts_with(a.call_id, ${`${callId}/`}))`,
-      ),
-    seenIn: ({ threadId, callId }) =>
-      sql`
-        SELECT a.id::text, a.name, a.mime_type AS "mimeType", a.size::float8 AS size, s.call_id AS "callId"
-        FROM seen_images s JOIN attachments a ON a.id = s.attachment_id
-        WHERE s.thread_id = ${uuid(threadId)}
-          AND (s.call_id = ${callId} OR starts_with(s.call_id, ${`${callId}/`}))
-        ORDER BY s.call_id, s.nth
-      `.pipe(asSeen),
-    see: Effect.fn("AttachmentStore.see")(function* ({ threadId, callId }, id, nth) {
+      UPDATE attachments SET file_id = ${file.id}, size = ${file.size}, kept_at = ${yield* now},
+        environment_id = NULL, environment = NULL, path = NULL, modified_at = NULL
+      WHERE id = ${uuid(id)} AND path IS NOT NULL
+    `;
+    },
+  );
+
+  const claim = Effect.fn("AttachmentStore.claim")(function* (id: AttachmentId, projectId: ProjectId) {
+    yield* sql`
+      UPDATE attachments SET project_id = ${projectId}, created_at = ${yield* now}
+      WHERE id = ${uuid(id)} AND project_id IS NULL
+    `;
+  });
+
+  const removeOf = Effect.fn("AttachmentStore.removeOf")(function* (id: ProjectId) {
+    yield* sql`DELETE FROM attachments_also_in WHERE project_id = ${uuid(id)}`;
+    yield* sql`
+      UPDATE attachments a SET project_id = other.project_id FROM (
+        SELECT DISTINCT ON (attachment_id) attachment_id, project_id FROM attachments_also_in
+        ORDER BY attachment_id, project_id
+      ) AS other WHERE a.project_id = ${uuid(id)} AND other.attachment_id = a.id
+    `;
+    yield* sql`
+      DELETE FROM attachments_also_in s USING attachments a
+      WHERE a.id = s.attachment_id AND a.project_id = s.project_id
+    `;
+    yield* sql`DELETE FROM attachments WHERE project_id = ${uuid(id)}`;
+  }, sql.withTransaction);
+
+  const removeUnsent: AttachmentStore["Service"]["removeUnsent"] = Effect.fn("AttachmentStore.removeUnsent")(
+    function* (after) {
       yield* sql`
-        INSERT INTO seen_images (thread_id, call_id, attachment_id, nth)
-        VALUES (${threadId}, ${callId}, ${id}, ${nth}) ON CONFLICT DO NOTHING
-      `;
-    }),
-    sameIn: (id, fileId) =>
-      sql`
-        SELECT a.id::text FROM attachments a WHERE ${isIn(id)} AND a.file_id = ${uuid(fileId)}
-        ORDER BY a.created_at LIMIT 1
-      `.pipe(
-        asIds,
-        Effect.map(([found]) => found?.id),
-      ),
-    linked: sql`
-      SELECT environment_id::text AS "environmentId", count(*)::int AS count FROM attachments
-      WHERE environment_id IS NOT NULL GROUP BY environment_id
-    `.pipe(asLinkCounts),
-    add: Effect.fn("AttachmentStore.add")(function* (attachment) {
-      const { name, mimeType, size, projectId, held, by, seenOn = null } = attachment;
-      const { fileId, environmentId, environment, path, modifiedAt } = columnsOf(held);
-      const { id } = yield* sql`
-        INSERT INTO attachments (
-          project_id, name, mime_type, size, file_id, environment_id, environment, path, modified_at, thread_id, call_id,
-          seen_on, created_at
-        ) VALUES (
-          ${projectId}, ${name}, ${mimeType}, ${size}, ${fileId}, ${environmentId}, ${environment}, ${path},
-          ${modifiedAt}, ${by?.threadId ?? null}, ${by?.callId ?? null}, ${seenOn}, ${yield* now}
-        ) RETURNING id::text
-      `.pipe(asIds, inserted);
-      return id;
-    }),
-    setCopied: Effect.fn("AttachmentStore.setCopied")(function* (id, file) {
-      yield* sql`
-        UPDATE attachments SET file_id = ${file.id}, size = ${file.size}, kept_at = ${yield* now},
-          environment_id = NULL, environment = NULL, path = NULL, modified_at = NULL
-        WHERE id = ${uuid(id)} AND path IS NOT NULL
-      `;
-    }),
-    claim: Effect.fn("AttachmentStore.claim")(function* (id, projectId) {
-      yield* sql`
-        UPDATE attachments SET project_id = ${projectId}, created_at = ${yield* now}
-        WHERE id = ${uuid(id)} AND project_id IS NULL
-      `;
-    }),
-    removeOf: Effect.fn("AttachmentStore.removeOf")(function* (id) {
-      yield* sql`DELETE FROM attachments_also_in WHERE project_id = ${uuid(id)}`;
-      yield* sql`
-        UPDATE attachments a SET project_id = other.project_id FROM (
-          SELECT DISTINCT ON (attachment_id) attachment_id, project_id FROM attachments_also_in
-          ORDER BY attachment_id, project_id
-        ) AS other WHERE a.project_id = ${uuid(id)} AND other.attachment_id = a.id
-      `;
-      yield* sql`
-        DELETE FROM attachments_also_in s USING attachments a
-        WHERE a.id = s.attachment_id AND a.project_id = s.project_id
-      `;
-      yield* sql`DELETE FROM attachments WHERE project_id = ${uuid(id)}`;
-    }, sql.withTransaction),
-    removeUnsent: Effect.fn("AttachmentStore.removeUnsent")(function* (after) {
-      yield* sql`
-        DELETE FROM attachments a
-        WHERE a.project_id IS NULL
-          AND a.created_at < ${yield* now} - ${Duration.toSeconds(after)}::float8 * interval '1 second'
-          AND NOT EXISTS (SELECT 1 FROM views v WHERE strpos(v.value, a.id::text) > 0)
-          AND NOT EXISTS (SELECT 1 FROM drafts d WHERE strpos(concat(d.value, d.others), a.id::text) > 0)
-      `;
-    }),
-    emptyOld: Effect.fn("AttachmentStore.emptyOld")(function* (days) {
-      yield* sql`
-        UPDATE attachments a SET file_id = NULL
-        WHERE a.file_id IS NOT NULL
-          AND coalesce(a.kept_at, a.created_at) < ${yield* now} - ${days}::int * interval '1 day'
-          AND a.project_id IS NOT NULL AND NOT EXISTS (
-            SELECT 1 FROM projects p WHERE p.pin IS NOT NULL AND (
-              p.id = a.project_id
-              OR EXISTS (SELECT 1 FROM attachments_also_in s WHERE s.attachment_id = a.id AND s.project_id = p.id)
-            )
+      DELETE FROM attachments a
+      WHERE a.project_id IS NULL
+        AND a.created_at < ${yield* now} - ${Duration.toSeconds(after)}::float8 * interval '1 second'
+        AND NOT EXISTS (SELECT 1 FROM views v WHERE strpos(v.value, a.id::text) > 0)
+        AND NOT EXISTS (SELECT 1 FROM drafts d WHERE strpos(concat(d.value, d.others), a.id::text) > 0)
+    `;
+    },
+  );
+
+  const emptyOld = Effect.fn("AttachmentStore.emptyOld")(function* (days: number) {
+    yield* sql`
+      UPDATE attachments a SET file_id = NULL
+      WHERE a.file_id IS NOT NULL
+        AND coalesce(a.kept_at, a.created_at) < ${yield* now} - ${days}::int * interval '1 day'
+        AND a.project_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM projects p WHERE p.pin IS NOT NULL AND (
+            p.id = a.project_id
+            OR EXISTS (SELECT 1 FROM attachments_also_in s WHERE s.attachment_id = a.id AND s.project_id = p.id)
           )
-      `;
-    }),
+        )
+    `;
+  });
+
+  return AttachmentStore.of({
+    all,
+    get,
+    some,
+    ofProject,
+    isIn: isInInStore,
+    share,
+    ofCall,
+    seenIn,
+    see,
+    sameIn,
+    linked,
+    add,
+    setCopied,
+    claim,
+    removeOf,
+    removeUnsent,
+    emptyOld,
   });
 });
 

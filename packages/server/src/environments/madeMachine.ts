@@ -7,7 +7,7 @@ import { unavailable, unreachable } from "./failures.ts";
 import { MachineRecords } from "./MachineRecords.ts";
 
 /** Finds the machine of an environment that Loft made, if it is awake, and since when: reaching for it never wakes it. */
-export const makeMadeMachine = Effect.gen(function* () {
+export const makeMadeMachine = Effect.fn("makeMadeMachine")(function* () {
   const records = yield* MachineRecords;
   const providers = yield* EnvironmentProviders;
   return Effect.fnUntraced(function* (environment: Environment) {
