@@ -77,7 +77,14 @@ export function FailoverCard({ threadId, pending }: FailoverCardProps) {
       </div>
 
       {(isCounting || isWaiting) && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div
+          role="presentation"
+          className="flex flex-wrap items-center gap-1.5"
+          // The message field shrinks as it loses the focus, and the button would be gone from under the press.
+          onMouseDown={(event) => {
+            event.preventDefault();
+          }}
+        >
           {(isCounting || hasBackup(pending)) && (
             <Button size="xs" className="max-w-full" {...action("switch", "Couldn't switch models")}>
               {isCounting ? "Switch now" : <span className="truncate">Switch to {name}</span>}
