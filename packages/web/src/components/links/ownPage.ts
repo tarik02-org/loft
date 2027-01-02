@@ -18,6 +18,15 @@ export function ownPath(address: string, origin: string): string | undefined {
     : undefined;
 }
 
+/** The thing of a plugin that an address shows on the page of that plugin, as `rowAddress` writes it. */
+export function pluginRowAt(address: string) {
+  // A parser drops the ends of lines, and would take what follows for a part of it.
+  const url = /\s/.test(address) ? null : URL.parse(address);
+  const plugin = url === null ? undefined : /^\/pages\/([\w-]+)$/.exec(url.pathname)?.[1];
+  const id = url?.searchParams.get("row") ?? "";
+  return url === null || plugin === undefined || id === "" ? undefined : { origin: url.origin, plugin, id };
+}
+
 /** Whether such a path has settings open, whatever page is behind them: they open over any. */
 export function isOfSettings(path: string): boolean {
   const url = URL.parse(path, "http://loft");

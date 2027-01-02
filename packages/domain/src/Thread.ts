@@ -456,7 +456,7 @@ export const UserItem = Schema.TaggedStruct("User", {
   isPersons: Schema.optionalKey(Schema.Literal(true)),
   /**
    * Set where a plugin tells the agent something of its work, and nobody wrote it: in a line for people, what that is. The
-   * text is for the agent. It has `from` as well, for versions of Loft that do not know this.
+   * text is for the agent. It is from `automation`, so that whoever only looks at that takes it for nobody's word.
    */
   note: Schema.optionalKey(Schema.String),
   /** A note for a turn that goes on or begins for another reason. */
@@ -1002,7 +1002,15 @@ export type Live = typeof Live.Type;
 /** What happens in a thread, for who has it open. */
 export const ThreadEvent = Schema.Union([
   /** From `after` on the thread is this, and what somebody had after it is no longer so. */
-  Schema.TaggedStruct("Turns", { branchId: BranchId, ...Page.fields }),
+  Schema.TaggedStruct("Turns", {
+    branchId: BranchId,
+    ...Page.fields,
+    /**
+     * It begins anew with the last turns, as too much was new after what somebody had: all of that is to be let go, as
+     * nothing here says what is between. Only for who has asked with `mayBeginAnew`.
+     */
+    isAnew: Schema.optionalKey(Schema.Literal(true)),
+  }),
   Schema.TaggedStruct("Live", { live: Live }),
   /** One of `waiting` that is among the items told before was taken just now. */
   Schema.TaggedStruct("State", { state: ThreadState, waiting: Schema.optionalKey(Schema.Array(WaitingMessage)) }),

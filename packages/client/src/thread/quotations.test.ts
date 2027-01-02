@@ -1,10 +1,11 @@
-import type { Author, Citation, Step } from "@loft/domain/Citation";
+import type { Citation, Step } from "@loft/domain/Citation";
+import type { Speaker } from "@loft/domain/Speaker";
 import { expect, it } from "vite-plus/test";
 
 import { quotationsOf } from "#/thread/quotations.ts";
 import type { Said } from "#/thread/quotations.ts";
 
-const step = (thread: string, position: number, who: Author, comment?: string): Step => ({
+const step = (thread: string, position: number, who: Speaker, comment?: string): Step => ({
   _tag: "Thread",
   id: `${thread}/${position}/citations/0/words/0-5`,
   title: thread,

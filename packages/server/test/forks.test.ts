@@ -194,7 +194,7 @@ layer(LoftTest({ plugins: [counting, ...WITH_MEMORY, ...WITH_AUTOMATIONS] }), {
         const threads = yield* Threads;
         const { id } = yield* thread();
         const file = yield* attach("notes.txt", utf8("remember the milk"));
-        const source = { title: "A page", source: null, url: null, text: "seen", attachmentIds: [] };
+        const source = { id: "page", title: "A page", source: null, url: null, text: "seen", attachmentIds: [] };
         yield* threads.enqueue(id, { source: "user", text: "look", attachmentIds: [file.id], captures: [source] });
         yield* (yield* AgentRunner).wake(id);
         yield* waitForSome("the message with the image")(

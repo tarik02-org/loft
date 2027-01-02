@@ -97,6 +97,24 @@ it.effect("writes only what is new, and keeps what nobody has scrolled to", () =
   }),
 );
 
+it.effect("keeps only the end of a thread that has begun anew, and nothing from before a gap", () =>
+  Effect.gen(function* () {
+    const id = ThreadId.make("anew");
+    yield* keptThread(id).write(told(LONG));
+    const kept = keptThread(id);
+    const begun = yield* kept.begin();
+    // Where a block ends too, so that nothing else tells that there is something between.
+    const after = 32 * 40;
+    const now = [turn(after + 1, after + 9, { ordinal: 90 })];
+    kept.letGo();
+    expect(yield* kept.before(after)).toBeUndefined();
+    yield* kept.write(advance(begun ?? EMPTY, { _tag: "Turns", branchId: main, after, turns: now, isAnew: true }));
+    const { view } = yield* allOf(id);
+    expect(view?.turns).toEqual(now);
+    expect(view?.gaps).toEqual([{ after: 0, upTo: after }]);
+  }),
+);
+
 it.effect("shows the branch that the thread has now, and nothing of the one before", () =>
   Effect.gen(function* () {
     const id = ThreadId.make("branches");

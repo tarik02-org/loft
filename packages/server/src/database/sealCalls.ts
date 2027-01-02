@@ -1,7 +1,6 @@
 import { rows } from "@loft/database/Store";
 import { CallId } from "@loft/domain/CallId";
 import { ThreadId } from "@loft/domain/Thread";
-import { compat } from "@loft/utils/Compat";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -52,12 +51,5 @@ const sealCalls = Effect.gen(function* () {
   }
 });
 
-export const sealCallsUpgrade = compat(
-  {
-    since: "2027-01-01",
-    kind: "upgrade",
-    description: "Seal script arguments, answers and MCP previews left by writers before 0028",
-    removeWhen: "Every supported database and backup has completed core:seal-calls or contains only sealed calls",
-  },
-  { name: "seal-calls", kind: "upgrade", run: sealCalls },
-);
+/** Seals script arguments, answers and MCP previews that were kept before `0028`. */
+export const sealCallsUpgrade = { name: "seal-calls", kind: "upgrade", run: sealCalls } as const;

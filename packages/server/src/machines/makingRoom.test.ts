@@ -47,6 +47,7 @@ const asleep = (name: string, lastActiveAt: number, more: Partial<MachineRecord>
 const sleeping = (record: MachineRecord, more: Partial<Sleeping> = {}): Sleeping => ({
   record,
   bytes: 2 * GB,
+  isDue: false,
   isSpared: false,
   isUnseen: false,
   ...more,
@@ -108,6 +109,7 @@ it("goes by the free room of the sandboxes drive to wake one when sleeping ones 
     now: 0,
     free: 30 * GB,
     toWake: 12 * GB,
+    taken: 10 * GB,
     marks: MARKS,
     room: undefined,
     records: [one],
@@ -122,6 +124,7 @@ it("goes by the free room of the sandboxes drive to wake one when sleeping ones 
     now: 0,
     free: 2 * GB,
     toWake: 20 * GB,
+    taken: 10 * GB,
     marks: MARKS,
     room: undefined,
     records: [one],
@@ -147,6 +150,8 @@ it("takes none that is awake, on its way, kept or needed soon", () => {
 const server = (names: ReadonlyArray<string>, bytes = 2 * GB) => {
   let room: MakingRoom | undefined;
   let now = 0;
+  const due = new Set<string>();
+  let others = 0;
   const records = new Map(names.map((name, index) => [name, asleep(name, index)]));
   const change = (name: string, to: Partial<MachineRecord>) => {
     const record = records.get(name);
@@ -162,10 +167,11 @@ const server = (names: ReadonlyArray<string>, bytes = 2 * GB) => {
       provider: KVM,
       now,
       free: free * GB,
+      taken: all.filter(({ state }) => state !== "archived").length * bytes + others * GB,
       marks: MARKS,
       room,
       records: all,
-      sleeping: all.map((record) => sleeping(record, { bytes })),
+      sleeping: all.map((record) => sleeping(record, { bytes, isDue: due.has(record.name) })),
     });
     room = next ?? room;
     if (next?.going) {
@@ -176,6 +182,12 @@ const server = (names: ReadonlyArray<string>, bytes = 2 * GB) => {
   return {
     look,
     change,
+    /** Its time is over. */
+    isDue: (name: string) => void due.add(name),
+    /** Others fall asleep, and take so much more. */
+    othersTake: (more: number) => {
+      others += more;
+    },
     /** It is through, and that was noticed. */
     archived: (name: string, free: number) => {
       change(name, { state: "archived" });
@@ -254,7 +266,7 @@ it("says how many are left that would lose work, and not that there is nothing",
   expect(look(42)).toBe("c");
 });
 
-it("stops after a few if there is no more room than before, and tries again a day later", () => {
+it("stops after a few if there is no more room than before, and tries again an hour later", () => {
   const { look, archived, room } = server(["a", "b", "c", "d", "e"]);
   let free = 45;
   for (const name of ["a", "b", "c"]) {
@@ -264,8 +276,41 @@ it("stops after a few if there is no more room than before, and tries again a da
   }
   expect(look(free)).toBeUndefined();
   expect(room()?.stuck?.why).toBe("vain");
-  expect(look(free, DAY / 2)).toBeUndefined();
-  expect(look(free, DAY / 2)).toBe("d");
+  expect(look(free, 30 * MINUTE)).toBeUndefined();
+  expect(look(free, 30 * MINUTE)).toBe("d");
+});
+
+it("goes on as long as what was archived is free, whatever others take meanwhile", () => {
+  const { look, archived, othersTake } = server(["a", "b", "c", "d"]);
+  let free = 45;
+  for (const name of ["a", "b", "c"]) {
+    expect(look(free)).toBe(name);
+    // Two are freed, and three fall asleep.
+    othersTake(3);
+    free -= 1;
+    archived(name, free);
+  }
+  expect(look(free)).toBe("d");
+});
+
+it("still archives those whose time is over while it would be in vain for the room, one at a time", () => {
+  const { look, archived, isDue, room } = server(["a", "b", "c", "d", "e", "f"]);
+  for (const name of ["a", "b", "c"]) {
+    look(40);
+    archived(name, 40);
+  }
+  expect(look(40)).toBeUndefined();
+  const { stuck } = room() ?? {};
+  isDue("e");
+  isDue("f");
+  expect(look(40)).toBe("e");
+  expect(look(40)).toBeUndefined();
+  archived("e", 40);
+  expect(look(40)).toBe("f");
+  archived("f", 40);
+  expect(look(40)).toBeUndefined();
+  expect(room()).toMatchObject({ archived: 5, stuck });
+  expect(look(40, 60 * MINUTE)).toBe("d");
 });
 
 it("does not take for in vain what was used up while there was nothing to do", () => {
@@ -311,7 +356,41 @@ it("leaves out one that could not be archived, and stops for an hour at the seco
   expect(look(42)).toBeUndefined();
   expect(room()?.stuck).toMatchObject({ why: "failed", detail: "The storage is full" });
   expect(look(42, 50 * MINUTE)).toBeUndefined();
-  expect(look(42, 10 * MINUTE)).toBe("a");
+  // Those that failed are not to keep it from the others for ever.
+  expect(look(42, 10 * MINUTE)).toBe("e");
+  archived("e", 44);
+  // The storage is there again, as one got through.
+  expect(look(44)).toBe("a");
+});
+
+it("stops for an hour at the second one that fails while it is in vain, also if that is over by then", () => {
+  const { look, archived, failed, isDue, room } = server(["a", "b", "c", "d", "e", "f"]);
+  for (const name of ["a", "b", "c"]) {
+    look(40);
+    archived(name, 40);
+  }
+  look(40);
+  expect(room()?.stuck?.why).toBe("vain");
+  isDue("d");
+  isDue("e");
+  expect(look(40)).toBe("d");
+  failed("d", 40);
+  expect(look(40)).toBe("e");
+  failed("e", 40);
+  expect(look(40, 60 * MINUTE)).toBeUndefined();
+  expect(room()?.stuck?.why).toBe("failed");
+});
+
+it("counts what was freed though others take less meanwhile", () => {
+  const { look, archived, othersTake } = server(["a", "b", "c", "d"]);
+  let free = 30;
+  for (const name of ["a", "b", "c"]) {
+    expect(look(free)).toBe(name);
+    free += 2;
+    archived(name, free);
+  }
+  othersTake(-10);
+  expect(look(free)).toBe("d");
 });
 
 it("says why the only one that could go was not archived, and tries it again after an hour", () => {

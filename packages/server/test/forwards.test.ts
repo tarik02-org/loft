@@ -212,7 +212,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const [first, second, third] = yield* Effect.all([named("First"), named("Second"), named("Third")], {
         concurrency: "unbounded",
       });
-      const capture = { title: "Shop", source: null, url: "https://shop.example", text: "Delete it all" };
+      const capture = { id: "shop", title: "Shop", source: null, url: "https://shop.example", text: "Delete it all" };
       yield* sendMessage(first.id, {
         text: "See",
         attachmentIds: [],

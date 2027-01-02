@@ -22,7 +22,7 @@ import {
 } from "#/dock/opening.ts";
 import { lookedOf } from "@loft/plugin/host/contributed";
 import { mentionOf, usePlugins } from "#/plugins/plugins.ts";
-import { projectWork, useOpenSettings, useOpenSettingsTarget } from "#/components/frame/SettingsLink.tsx";
+import { projectWork, toRow, useOpenSettings, useOpenSettingsTarget } from "#/components/frame/SettingsLink.tsx";
 
 interface Opener {
   readonly dock: Arrangement;
@@ -56,6 +56,8 @@ function useOpenMention(opener: Opener): (target: MentionTarget) => void {
       const page = mention?.addressOf?.(target.id);
       if (page !== undefined) {
         window.open(page, "_blank", "noreferrer");
+      } else if (mention?.row !== undefined) {
+        void navigate(toRow(target.plugin, target.id));
       } else if (address === undefined) {
         openSettings("plugins");
       } else {

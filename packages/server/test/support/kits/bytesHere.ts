@@ -46,6 +46,7 @@ import { uploadStoreTest } from "../../../src/files/UploadStoreTest.ts";
 import { PluginRegistry, PluginRegistryLive } from "../../../src/registry/PluginRegistry.ts";
 import { SecretsLive } from "../../../src/secrets/SecretsLive.ts";
 import { DataDirectory } from "../../../src/site/DataDirectory.ts";
+import { DiskRoom } from "../../../src/site/NodeDiskRoom.ts";
 import { Storages } from "../../../src/storages/Storages.ts";
 import { makeStorages } from "../../../src/storages/StoragesLive.ts";
 
@@ -92,6 +93,8 @@ export const makeBytesPlace = Effect.fnUntraced(function* () {
     const answer = answers.get(new URL(request.url).host);
     return answer === undefined ? Promise.reject(new TypeError(`Nobody is at ${request.url}`)) : answer(request);
   };
+  /** The disk of the server itself. */
+  const ownDisk = { free: () => 50 * 1024 ** 3, size: 100 * 1024 ** 3 };
   /** How many go on now, to a bucket or to the folder. */
   let writes = 0;
   const makeCountedBlobs = Effect.map(makeBlobs(), (blobs) =>
@@ -124,6 +127,7 @@ export const makeBytesPlace = Effect.fnUntraced(function* () {
   const Others = Layer.mergeAll(
     WithoutDatabase,
     Layer.succeed(DataDirectory, { path }),
+    Layer.succeed(DiskRoom, () => Effect.sync(() => ({ free: ownDisk.free(), size: ownDisk.size }))),
     Layer.mock(Credentials, {
       list: Effect.sync(() =>
         [...zoned].map(([ref, zoneIds]) => ({
@@ -203,6 +207,7 @@ export const makeBytesPlace = Effect.fnUntraced(function* () {
     zoned,
     /** What was used of them. */
     uses,
+    ownDisk,
   };
 });
 

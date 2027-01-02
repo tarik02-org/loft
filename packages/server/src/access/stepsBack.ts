@@ -5,6 +5,7 @@ import { withPlainMentions } from "@loft/domain/Mention";
 import type { ProjectId } from "@loft/domain/Project";
 import { parseFragmentId } from "@loft/domain/Reference";
 import type { Request, WordsPlace } from "@loft/domain/Request";
+import { writerOf } from "@loft/domain/Speaker";
 import { ThreadId } from "@loft/domain/Thread";
 import type { Item, Thread } from "@loft/domain/Thread";
 import { calledOf, placeOf as serviceOf } from "@loft/domain/Who";
@@ -312,19 +313,23 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
     if (content._tag === "Assistant" || content._tag === "Report") {
       return content.text.trim() === "" ? [] : [{ ...said, heard: content.text, by: "agent" }];
     }
-    if (content._tag !== "User" || content.from === undefined || content.isPersons === true || content.text === "") {
+    if (content._tag !== "User" || content.isPersons === true || content.text === "") {
       return [];
     }
-    const { from, text: heard, writer } = content;
-    if (from !== "outside" || writer === undefined) {
-      return [{ ...said, heard, by: from === "outside" ? "plugin" : from }];
+    const { text: heard, writer } = content;
+    const by = writerOf(content);
+    if (by === "person") {
+      return [];
+    }
+    if (by !== "outside" || writer === undefined) {
+      return [{ ...said, heard, by }];
     }
     const known = yield* whoIs({ who: writer, projectId });
     return [
       {
         ...said,
         heard,
-        by: "plugin",
+        by,
         who: `${inLine(known?.name ?? calledOf(writer))}, ID ${inLine(writer.id)} in ${writer.service}, ${inLine(serviceOf(writer))}${known?.isBot === true || writer.isBot === true ? ", a bot" : ""}`,
         ...(known === undefined || known.note === "" ? {} : { note: known.note }),
       },

@@ -116,7 +116,7 @@ export const makeThreadEvents = Effect.fn("makeThreadEvents")(function* () {
     ),
   );
 
-  const after: ThreadEvents["Service"]["after"] = (id, known, from) =>
+  const after: ThreadEvents["Service"]["after"] = (id, known, from, mayBeginAnew = false) =>
     Stream.unwrap(
       Effect.gen(function* () {
         // Before the first read, so nothing stored in between is missed.
@@ -124,6 +124,14 @@ export const makeThreadEvents = Effect.fn("makeThreadEvents")(function* () {
         let cursor = known;
         /** The last turn, without its items: it may end with nothing more said. */
         let told: Thread.Turn | undefined;
+        /** Who follows it already is told of all that comes. */
+        let isFirst = true;
+        const since = Effect.fnUntraced(function* (branchId: Thread.BranchId, position: number) {
+          const isTooMuch = isFirst && mayBeginAnew && !(yield* history.isWithin(branchId, position, LAST));
+          return isTooMuch
+            ? ({ ...(yield* history.turns(branchId, { from, size: LAST })), isAnew: true } as const)
+            : yield* history.turnsSince(branchId, position);
+        });
         const written = Effect.gen(function* () {
           // Before the items: a run stores its last ones before it says that it is over.
           const { state } = yield* threads.meta(id);
@@ -136,10 +144,11 @@ export const makeThreadEvents = Effect.fn("makeThreadEvents")(function* () {
           const page = yield* cursor === null
             ? history.turns(branchId, { from, size: LAST })
             : cursor.branchId === branchId
-              ? history.turnsSince(branchId, cursor.position)
+              ? since(branchId, cursor.position)
               : Effect.flatMap(history.parting(id, cursor.branchId, branchId), (parting) =>
-                  history.turnsSince(branchId, Math.min(parting, cursor?.position ?? 0)),
+                  since(branchId, Math.min(parting, cursor?.position ?? 0)),
                 );
+          isFirst = false;
           const position = page.turns.findLast(({ items }) => items.length > 0)?.items.at(-1)?.position ?? page.after;
           const last = page.turns.at(-1);
           const now = last === undefined ? undefined : { ...last, items: [] };

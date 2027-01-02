@@ -24,9 +24,7 @@ export function speaksOf(
       ({ id, name }, index) =>
         [`attachment ${id}`, `[attachment ${index + 1}: ${strangersName(name).replaceAll(/[[\]]/g, "")}]`] as const,
     ),
-    ...captures.flatMap(({ id }, index) =>
-      id === undefined ? [] : [[`capture ${id}`, `[capture ${index + 1}]`] as const],
-    ),
+    ...captures.map(({ id }, index) => [`capture ${id}`, `[capture ${index + 1}]`] as const),
   ]);
   return {
     /** Whether they speak of any, so that the lists need numbers. */
