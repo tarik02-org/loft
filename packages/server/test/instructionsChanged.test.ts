@@ -1,4 +1,5 @@
 // @module-tag database
+import { ask } from "@loft/database/Store";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
@@ -410,10 +411,24 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "2 minutes" })((it)
           yield* configure(stopProject.id, { settings: { instructions: "Rule 2." } });
           yield* start(stopThread.id, "And this?");
           yield* handedOver;
+          // The engine has it, and the agent not yet.
+          const waiting = yield* threads.waiting(stopThread.id);
+          const onItsWay = yield* pendingInstructionsOf(stopThread.id);
+          expect(onItsWay?.text).toContain("Rule 2.");
+          expect(onItsWay?.carrier).toBeDefined();
+          expect(onItsWay?.carrier).toBe(waiting.at(-1)?.id);
           yield* runner.stop(stopThread.id);
           yield* threads.get(stopThread.id).pipe(waitUntil("its end", ({ state }) => state !== "running"));
 
-          expect((yield* pendingInstructionsOf(stopThread.id))?.text).toContain("Rule 2.");
+          const afterStop = yield* pendingInstructionsOf(stopThread.id);
+          expect(afterStop?.text).toContain("Rule 2.");
+          expect(afterStop?.carrier).toBeUndefined();
+          // It goes again, and no engine has it yet.
+          const inbox = yield* ThreadInbox;
+          const held = (yield* pending(inbox, stopThread.id)).map(({ id }) => id);
+          yield* ask(inbox.letGo(held));
+          expect((yield* pendingInstructionsOf(stopThread.id))?.carrier).toBe(held[0]);
+          yield* ask(inbox.setAside(held));
           expect(yield* instructionNotes(stopThread.id)).toEqual([]);
 
           yield* say(stopThread.id, "?");
