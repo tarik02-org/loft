@@ -11,7 +11,7 @@ import { BranchStoreLive } from "./BranchStoreLive.ts";
 import { History } from "./History.ts";
 import { ItemStore } from "./ItemStore.ts";
 import { ItemStoreLive } from "./ItemStoreLive.ts";
-import { ABOVE, beginOf, BELOW, endOf, isWithin, OLDER } from "./paging.ts";
+import { ABOVE, beginOf, BELOW, endOf, isWithin, OLDER, withChanges } from "./paging.ts";
 import type { PageSize } from "./paging.ts";
 import { textOf } from "./parts.ts";
 import { makeRecording } from "./recording.ts";
@@ -57,18 +57,13 @@ export const makeHistory = Effect.fn("makeHistory")(function* () {
 
   /** Where a page begins that ends before a position. */
   const beginBefore = Effect.fnUntraced(function* (branchId: BranchId, before: number, size: PageSize) {
-    const behind = {
-      items: yield* items.behind(branchId, before, size.items + 1),
-      turns: yield* turns.behind(branchId, before, size.turns + 1),
-    };
-    return beginOf(behind, size);
+    const found = yield* items.behind(branchId, before, size.items + 1);
+    return beginOf(withChanges(found, yield* turns.behind(branchId, before, size.turns + 1)), size);
   });
 
   const aheadOf = Effect.fnUntraced(function* (branchId: BranchId, after: number, size: PageSize) {
-    return {
-      items: yield* items.ahead(branchId, after, size.items + 1),
-      turns: yield* turns.ahead(branchId, after, size.turns + 1),
-    };
+    const found = yield* items.ahead(branchId, after, size.items + 1);
+    return withChanges(found, yield* turns.ahead(branchId, after, size.turns + 1));
   });
   /** Where a page ends that begins after a position; nothing if it reaches the end. */
   const endAfter = (branchId: BranchId, after: number, size: PageSize) =>
@@ -80,7 +75,7 @@ export const makeHistory = Effect.fn("makeHistory")(function* () {
     const upTo = last?.position ?? 0;
     const [next] = yield* items.ahead(branchId, upTo, 1);
     const [turn] = yield* turns.ahead(branchId, upTo, 1);
-    return next === undefined ? undefined : { upTo, goesOn: turn !== next.position };
+    return next === undefined ? undefined : { upTo, goesOn: turn?.first !== next.position };
   });
 
   /** What is between two positions, and the turn that the first of them is in. */

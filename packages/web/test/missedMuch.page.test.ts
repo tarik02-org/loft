@@ -1,6 +1,7 @@
 import { agent, allHere, calls, openApp, user } from "./app.ts";
 
 import { sight } from "@loft/client/connection/sight";
+import { wantedInThread } from "@loft/client/thread/wanted";
 import { sentHere } from "@loft/client/message/sent";
 import { USUAL } from "@loft/domain/Theme";
 import { ThreadId } from "@loft/domain/Thread";
@@ -11,7 +12,7 @@ import { beforeAll, expect, it } from "vite-plus/test";
 type App = Awaited<ReturnType<typeof openApp>>;
 let app: App;
 beforeAll(async () => {
-  app = await openApp(["end", "lost", "up", "edits", "asks", "sends"], (server) => {
+  app = await openApp(["end", "lost", "up", "edits", "asks", "sends", "led"], (server) => {
     server.answer("themes.appearance", () => ({ revision: 1, themes: [], chosen: { ...USUAL, motion: "off" } }));
   });
 }, 60_000);
@@ -94,7 +95,25 @@ it("keeps what somebody was writing in the place of an earlier message", async (
   });
   await app.comesIntoSight("edits answer 60.");
   await app.until("what was written", () => app.written().includes("And another thing"));
-  await app.button("Cancel editing");
+  expect(app.count("Editing a message")).toBe(1);
+});
+
+it("reads the place again that somebody was led to as the thread began anew", async () => {
+  await openWith("led", 30);
+  app.server.withhold("threads.window");
+  wantedInThread.want(ThreadId.make("led"), { place: { _tag: "Text", position: 5 }, words: [] });
+  const windows = () => app.server.asked("threads.window", ({ threadId }) => threadId === ThreadId.make("led")).length;
+  await app.until("the question for it", () => windows() === 1);
+  await misses("led", () => {
+    app.say("led", "idle", turns("led", 31, 80));
+  });
+  await app.until("the thread as it is now", () => {
+    const asked = app.server.asked("threads.events", ({ threadId }) => threadId === ThreadId.make("led"));
+    return asked.at(-1)?.after?.position === 60;
+  });
+  app.server.giveNow("threads.window");
+  await app.comesIntoSight("led question 3.");
+  expect(app.count("led question 3.")).toBe(1);
 });
 
 it("has the card of a question once, whose call was missed", async () => {

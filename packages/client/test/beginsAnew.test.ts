@@ -172,6 +172,21 @@ layer(OpenThreads.layer, { excludeTestServices: true })((it) => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("goes to the end also where a higher number was of another version", () =>
+    Effect.gen(function* () {
+      const { thread, has, comesBack } = yield* opened("other version");
+      let times = 0;
+      thread.onPlaceGone(() => {
+        times += 1;
+      });
+      thread.stayAt(2000);
+      server.windows = [Effect.succeed({ ...windowOf(1001, 1003), upTo: null })];
+      yield* comesBack;
+      yield* has("the end alone", (now) => now.join() === "1001,1003");
+      expect(times).toBe(1);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("is told of what comes after that as before", () =>
     Effect.gen(function* () {
       const { thread, has, comesBack, firsts } = yield* opened("goes on");

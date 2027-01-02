@@ -135,12 +135,12 @@ export function useVersions({ thread, open, working, isInSight, onOpenThread, on
     items.find(({ position }) => position === editedAt),
   );
   // It may be further up than the thread is read, also once that begins anew.
-  const isInGap = useThreadView(open, (view) => editedAt !== null && gapAt(view, editedAt) !== undefined);
+  const gap = useThreadView(open, (view) => (editedAt === null ? undefined : gapAt(view, editedAt)));
   useEffect(() => {
-    if (editedAt !== null && isInGap) {
+    if (editedAt !== null && gap !== undefined) {
       open.goTo(editedAt);
     }
-  }, [open, editedAt, isInGap]);
+  }, [open, editedAt, gap]);
 
   const { mutate: chooseVersion } = choose;
   const { mutate: forkFrom } = fork;
@@ -235,7 +235,8 @@ export function useVersions({ thread, open, working, isInSight, onOpenThread, on
   const asking = asked ?? askedForWanted;
 
   const last = waiting.findLast(({ content, isHeld }) => isHeld === true && content.from === undefined);
-  const written = lastWritten(items);
+  const gaps = useThreadView(open, (view) => view.gaps);
+  const written = lastWritten(items, gaps);
   useCommands(
     {
       "message.edit":

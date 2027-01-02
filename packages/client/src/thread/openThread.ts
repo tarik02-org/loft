@@ -58,6 +58,10 @@ const PAUSE = "1 second";
 /** Begins within the call, as whatever follows a press does. */
 const AT_ONCE = { startImmediately: true } as const;
 
+/** Positions go over all versions of a thread, so one further up by its number may be of another version. */
+const isIn = (turns: ReadonlyArray<Thread.Turn>, at: number): boolean =>
+  turns.some(({ items }) => items.some(({ position }) => position === at));
+
 interface ThreadOptions {
   readonly threadId: Thread.ThreadId;
   readonly from: number | undefined;
@@ -250,7 +254,7 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
         });
       }
       const anew = events.find((event) => event._tag === "Turns" && event.isAnew === true);
-      const isGone = anew?._tag === "Turns" && place === undefined && readAt !== undefined && readAt <= anew.after;
+      const isGone = anew?._tag === "Turns" && place === undefined && readAt !== undefined && !isIn(anew.turns, readAt);
       if (anew !== undefined) {
         kept.letGo();
       }
@@ -296,18 +300,18 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
         }),
       );
     /**
-     * Reads what is around the place where somebody is by then, for a thread that begins anew after a position. What they
+     * Reads what is around the place where somebody is by then, for a thread that begins anew with these turns. What they
      * read stays until that is here. Nothing for who is at the end, or reads what the thread does not show any more.
      */
-    const findReader = Effect.fnUntraced(function* (after: number) {
-      for (let at = readAt; at !== undefined && at <= after; at = readAt) {
+    const findReader = Effect.fnUntraced(function* (last: ReadonlyArray<Thread.Turn>) {
+      for (let at = readAt; at !== undefined && !isIn(last, at); at = readAt) {
         const window = yield* loft["threads.window"]({ threadId, around: at }).pipe(
           Effect.retry({ while: isLost, schedule: Schedule.spaced(PAUSE) }),
           Effect.orElseSucceed(() => undefined),
         );
-        const isThere = window?.turns.some(({ items }) => items.some(({ position }) => position === at)) === true;
-        if (readAt === at || !isThere) {
-          return isThere ? { at, window } : undefined;
+        const found = window !== undefined && isIn(window.turns, at) ? { at, window } : undefined;
+        if (readAt === at || found === undefined) {
+          return found;
         }
       }
       return undefined;
@@ -351,7 +355,7 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
         ),
       Effect.fnUntraced(function* (event) {
         if (event._tag === "Turns" && event.isAnew === true) {
-          place = yield* findReader(event.after);
+          place = yield* findReader(event.turns);
         }
         untold = [...untold, event];
         isWhole ||= event._tag === "Live";

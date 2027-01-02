@@ -30,6 +30,37 @@ export interface Behind {
   readonly turns: ReadonlyArray<number>;
 }
 
+/** A turn by where it begins, and how many characters there are of what it changed in files. */
+export interface Changed {
+  readonly first: number;
+  readonly size: number;
+}
+
+/**
+ * With what each turn has changed counted to the item of it that is read first. Not of the turn that a page begins with:
+ * that comes in any case, and would else be read item by item.
+ */
+export const withChanges = (items: Behind["items"], turns: ReadonlyArray<Changed>): Behind => {
+  const turnOf = (position: number) =>
+    turns.reduce<Changed | undefined>(
+      (found, turn) => (turn.first <= position && turn.first > (found?.first ?? -1) ? turn : found),
+      undefined,
+    );
+  const [begin] = items;
+  const counted = new Set<Changed | undefined>([undefined, begin && turnOf(begin.position)]);
+  return {
+    turns: turns.map(({ first }) => first),
+    items: items.map((item) => {
+      const turn = turnOf(item.position);
+      if (turn === undefined || counted.has(turn)) {
+        return item;
+      }
+      counted.add(turn);
+      return { ...item, size: item.size + turn.size };
+    }),
+  };
+};
+
 /** As many of them as a page takes, and at least one. */
 function inReachOf(items: Behind["items"], most: PageSize): Behind["items"] {
   let size = 0;
@@ -77,7 +108,8 @@ export function endOf({ items, turns }: Ahead, size: PageSize): End | undefined 
   // The next one may be the first that is not in it.
   const next = items[inReach.length]?.position ?? Infinity;
   const whole = turns.slice(0, size.turns + 1).findLast((first) => first <= next && first !== items[0]?.position);
-  const cut = inReach.slice(inReach.length / 2).findLast(({ isBreak }) => isBreak)?.position ?? next;
+  // Not before the first one, or there would be nothing in it.
+  const cut = inReach.slice(Math.max(1, inReach.length / 2)).findLast(({ isBreak }) => isBreak)?.position ?? next;
   const end = whole ?? cut;
   const last = inReach.findLast(({ position }) => position < end);
   return last && { upTo: last.position, goesOn: whole === undefined };

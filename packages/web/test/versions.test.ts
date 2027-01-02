@@ -8,8 +8,8 @@ import { expect, it } from "vite-plus/test";
 import { toMarkdown } from "@loft/domain/toMarkdown";
 import { documentOf } from "@loft/domain/documentOf";
 import { withWritten } from "@loft/client/message/drafts";
-import { draftOf, untakenSaid, versionsByMessage } from "@loft/client/drafts/versions";
-import { itemAt, says } from "@loft/client/testing/turns";
+import { draftOf, lastWritten, untakenSaid, versionsByMessage } from "@loft/client/drafts/versions";
+import { itemAt, says, userAt } from "@loft/client/testing/turns";
 
 const kinds = (text: string) => (documentOf(text).content ?? []).map(({ type }) => type);
 
@@ -27,6 +27,13 @@ it.each([
   "**a** ** b ** `` c ``",
 ])("sends again what was sent: %j", (text) => {
   expect(toMarkdown(documentOf(text))).toBe(text.trim());
+});
+
+it("takes no message for the last one where a later one may not be read yet", () => {
+  const items = [userAt(1), itemAt(2, says("At noon.")), itemAt(90, says("And so on."))];
+  expect(lastWritten(items, [])).toBe(1);
+  expect(lastWritten(items, [{ after: 2 }])).toBeUndefined();
+  expect(lastWritten([...items, userAt(91)], [{ after: 2 }])).toBe(91);
 });
 
 it("shows code, quotes and mentions as what they are", () => {

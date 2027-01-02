@@ -7,6 +7,7 @@ import type { ThreadId } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import { MarkColumn } from "./Mark.ts";
+import type { Changed } from "./paging.ts";
 
 const {
   files: _files,
@@ -103,10 +104,10 @@ export class TurnStore extends Context.Service<
      * with what came of it.
      */
     readonly workOf: (id: ThreadId) => Stored<number | undefined>;
-    /** Where the last so many begin that a branch shows and that begin before a position, the last first. */
-    readonly behind: (branchId: BranchId, before: number, most: number) => Stored<ReadonlyArray<number>>;
+    /** The last so many that a branch shows and that begin before a position, the last first. */
+    readonly behind: (branchId: BranchId, before: number, most: number) => Stored<ReadonlyArray<Changed>>;
     /** The same of those that begin after a position, the first one first. */
-    readonly ahead: (branchId: BranchId, after: number, most: number) => Stored<ReadonlyArray<number>>;
+    readonly ahead: (branchId: BranchId, after: number, most: number) => Stored<ReadonlyArray<Changed>>;
     /**
      * Those that a branch shows and that begin between two positions, oldest first, and the one that goes on at the
      * first of them. One that went on in a branch that this one left is stopped here.

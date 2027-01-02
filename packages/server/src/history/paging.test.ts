@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { beginOf, endOf, isWithin } from "./paging.ts";
+import { beginOf, endOf, isWithin, withChanges } from "./paging.ts";
 
 const SIZE = { turns: 2, items: 10 };
 /** Items at these positions, where something is said at some of them. */
@@ -24,6 +24,26 @@ it("has one that is larger than a page all the same, and nothing else with it", 
   const size = { ...SIZE, size: 100 };
   expect(beginOf(behind([500, 10, 10], [10]), size)).toBe(19);
   expect(beginOf(behind([500], [20]), size)).toBe(0);
+});
+
+it("ends a page behind one that is larger than it, also where that is something said", () => {
+  const large = { position: 5, isBreak: true, size: 500 };
+  const items = [large, ...itemsAt(from(6, 4), [7])];
+  expect(endOf({ items, turns: [5] }, { ...SIZE, size: 100 })).toEqual({ upTo: 5, goesOn: true });
+});
+
+it("counts what turns have changed in files, and leaves the one whole that a page begins with", () => {
+  const size = { ...SIZE, size: 100 };
+  const items = itemsAt(from(1, 6)).toReversed();
+  const turns = [
+    { first: 4, size: 5000 },
+    { first: 1, size: 5000 },
+  ];
+  expect(beginOf(withChanges(items, turns), size)).toBe(3);
+  expect(isWithin(withChanges(items, turns), size)).toBe(false);
+  expect(isWithin(withChanges(items, [{ first: 4, size: 5000 }]), size)).toBe(true);
+  // From the other end, in the middle of a turn that is not among them.
+  expect(endOf(withChanges(itemsAt(from(2, 5)), [{ first: 4, size: 5000 }]), size)?.upTo).toBe(3);
 });
 
 it("knows what is more than a page by its number, its turns or how much is in it", () => {

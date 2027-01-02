@@ -60,6 +60,7 @@ const asLast = rows(LastOfThread);
 const asSoFar = rows(TurnSoFar);
 const asForPerson = rows(Schema.Struct({ isForPerson: Schema.Boolean }));
 const asFirsts = rows(Schema.Struct({ first: Schema.Int }));
+const asChanged = rows(Schema.Struct({ first: Schema.Int, size: Schema.Int }));
 const encodeTrees = Schema.encodeEffect(Schema.fromJsonString(StartedTurn.fields.trees));
 const encodeFiles = Schema.encodeEffect(Schema.fromJsonString(TurnPatch));
 const encodeUsage = Schema.encodeEffect(Schema.fromJsonString(UsageByModel));
@@ -87,13 +88,12 @@ export const makeTurnStore = Effect.fn("makeTurnStore")(function* () {
   });
 
   const firsts = (branchId: BranchId, which: Statement.Fragment) =>
-    Effect.map(
-      sql`
-        WITH RECURSIVE ${lineOf({ branchId })}
-        SELECT o.first_position::float8 AS first FROM ${shownTurns} WHERE ${which}
-      `.pipe(asFirsts),
-      (turns) => turns.map(({ first }) => first),
-    );
+    sql`
+      WITH RECURSIVE ${lineOf({ branchId })}
+      SELECT o.first_position::float8 AS first, CASE WHEN l.upper IS NULL OR o.files_at <= l.upper
+        THEN coalesce(length(o.files::text), 0) ELSE 0 END AS size
+      FROM ${shownTurns} WHERE ${which}
+    `.pipe(asChanged);
 
   return TurnStore.of({
     started: (id) =>

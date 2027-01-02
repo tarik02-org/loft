@@ -27,6 +27,7 @@ import {
 import type { Occurrence } from "@loft/client/thread/find";
 import { useThreadView } from "@loft/client/thread/openThread";
 import type { OpenThread } from "@loft/client/thread/openThread";
+import { gapAt } from "@loft/client/thread/threadView";
 
 const NONE: ReadonlySet<string> = new Set();
 const NO_MATCHES: ReadonlyArray<Match> = [];
@@ -131,12 +132,13 @@ export function useFind({
   // Only while it is shown: what was opened for the one before folds again.
   const goalPosition = goal?.place.position ?? 0;
   const openings = goalId === undefined ? NONE : openingsFor(input, goalId, goalPosition);
-  // One that is further up is read first.
+  // One that is further up is read first, and again where the thread begins anew meanwhile: the gap is another one then.
+  const goalGap = gapAt({ gaps }, goalPosition);
   useEffect(() => {
-    if (goalPosition > 0) {
+    if (goalPosition > 0 && goalGap !== undefined) {
       thread.goTo(goalPosition);
     }
-  }, [thread, goalPosition]);
+  }, [thread, goalPosition, goalGap]);
 
   /** The elements that have some. */
   const matching = new Set([...matches.map(({ place }) => anchorOf(input, place)), ...leaveBeside(requests, matches)]);
