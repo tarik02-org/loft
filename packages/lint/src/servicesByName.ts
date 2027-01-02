@@ -69,9 +69,13 @@ export const servicesByNameBut = (older: ReadonlySet<string>) =>
           );
           if (first !== undefined) {
             const key = keyOf(context, first);
+            const named = [first, ...more].find(
+              (entry) => entry.type === "Property" && entry.key.type === "Identifier",
+            );
+            const name = named === undefined ? "change" : keyOf(context, named);
             report(
               first,
-              `Declare ${more.length === 0 ? `\`${key}\`` : `\`${key}\` and ${more.length} more`} before it, \`const change = Effect.fn("${tag}.change")(function* (…) { … })\`, and give only names: \`${tag}.of({ change, forget })\`.`,
+              `Only names stand in \`${tag}.of({ … })\`: declare \`${key}\`${more.length === 0 ? "" : ` and ${more.length} more`} before it, as \`const ${name} = Effect.fn("${tag}.${name}")(function* (…) { … })\`.`,
             );
           }
 
