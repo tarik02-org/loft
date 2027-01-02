@@ -36,7 +36,7 @@ it("names folded files by why they are, if that is one reason, and no lines that
   const foldedIn = (...folded: ReadonlyArray<typeof lock>) =>
     leftOutOf({ all: folded, shown: folded, folded, loaded: NONE }).folded;
   expect(foldedIn(lock, { ...lock, path: "b.lock" })).toEqual({
-    says: "2 generated files folded",
+    says: "2 generated folded",
     lines: { added: 10, removed: 0 },
   });
   expect(foldedIn(lock, lib)?.says).toBe("2 files folded");

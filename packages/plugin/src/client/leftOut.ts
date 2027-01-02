@@ -28,7 +28,7 @@ const sizeOf = (lines: Lines | undefined) => (lines === undefined ? 0 : lines.ad
 const foldedAs = (files: ReadonlyArray<ChangedFile>) => {
   const [kind] = files.map(({ folds }) => folds);
   const isNamed = (kind === "generated" || kind === "vendored") && files.every(({ folds }) => folds === kind);
-  return `${Plural.count(files.length, isNamed ? `${kind} file` : "file")} folded`;
+  return `${isNamed ? `${files.length} ${kind}` : Plural.count(files.length, "file")} folded`;
 };
 
 interface Given {

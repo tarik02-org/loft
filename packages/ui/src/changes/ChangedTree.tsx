@@ -39,7 +39,7 @@ function Rows({
   onSelect,
   onCarry,
   className,
-  total = files.length,
+  total,
   end,
 }: ChangedTreeProps & { readonly rowHeight: number }) {
   const paths = useMemo(() => files.map(({ path }) => path), [files]);
@@ -110,7 +110,7 @@ function Rows({
         <div className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 px-2 text-xs text-muted-foreground">
           <span className="px-1 font-medium text-foreground">Files</span>
           <span className="ml-auto tabular-nums">
-            {total > files.length ? `${files.length} of ${total}` : files.length}
+            {total !== undefined && total > files.length ? `${files.length} of ${total}` : files.length}
           </span>
           {folders.length > 0 && (
             <Button size="icon-xs" variant="ghost" aria-label={label} title={label} onClick={foldAll}>
