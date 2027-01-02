@@ -1,4 +1,5 @@
 import { extract } from "@electron-internal/extract-zip";
+import * as ReleaseFiles from "@loft/domain/ReleaseFiles";
 import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -77,7 +78,7 @@ const checkMac = Effect.fn("Desktop.checkMac")(function* (signed: string, archiv
 }, Effect.scoped);
 
 /** Signs with no certificate, as Macs with Apple's chips start nothing without a signature, and packs what comes of it. */
-const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
+const finishMac = Effect.fnUntraced(function* (out: string) {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const folder = path.join(DESKTOP, "release/mac-arm64");
@@ -100,24 +101,21 @@ const finishMac = Effect.fnUntraced(function* (version: string, out: string) {
   // Loft Link, the server and all else in it that has a signature too, each with one of its own.
   const sign = ChildProcess.make("rcodesign", ["sign", "Loft.app"], options);
   yield* spawner.spawn(sign).pipe(ChildProcessUtils.checked(sign.command), Effect.scoped);
-  const archive = path.join(out, `Loft-${version}-mac-arm64.zip`);
+  const archive = path.join(out, ReleaseFiles.DESKTOP_MACOS);
   // That of electron-builder has files in place of the links of frameworks, if it is made on Linux.
   const zip = ChildProcess.make("zip", ["-qry", path.resolve(archive), "Loft.app"], options);
   yield* spawner.spawn(zip).pipe(ChildProcessUtils.checked(zip.command), Effect.scoped);
   yield* checkMac(path.join(folder, "Loft.app"), archive);
 });
 
-const installerOf = (version: string) => `Loft-${version}-win-x64-setup.exe`;
-
-const finishWindows = Effect.fnUntraced(function* (version: string, out: string) {
+const finishWindows = Effect.fnUntraced(function* (out: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const folder = path.join(DESKTOP, "release");
   yield* hasBrought(`${LINKS}/loft-cli-windows-x64.exe`, path.join(folder, "win-unpacked/resources/cli/loft.exe"));
   yield* hasBrought(`${SERVERS}/loft-win-x64.exe`, path.join(folder, "win-unpacked/resources/server/loft.exe"));
   yield* hasChromiumLicenses(path.join(folder, "win-unpacked"));
-  const installer = installerOf(version);
-  yield* fs.copyFile(path.join(folder, installer), path.join(out, installer));
+  yield* fs.copyFile(path.join(folder, ReleaseFiles.DESKTOP_WINDOWS), path.join(out, ReleaseFiles.DESKTOP_WINDOWS));
 });
 
 /** Makes the package of the desktop app for a system, from what `pnpm --dir packages/desktop build` has left. */
@@ -138,20 +136,20 @@ export const make = Effect.fn("Desktop.make")(
       { ...ChildProcessUtils.inheritStdio, cwd: DESKTOP },
     );
     yield* spawner.spawn(pack).pipe(ChildProcessUtils.checked("electron-builder"), Effect.scoped);
-    yield* platform === "mac" ? finishMac(version, out) : finishWindows(version, out);
+    yield* platform === "mac" ? finishMac(out) : finishWindows(out);
   },
   Effect.catchTag("ProgramFailed", ({ message }) => packageBroken(message)),
 );
 
 /** Installs the app without a question, and starts the server that it brought. Only for a computer that is thrown away. */
 export const tryInstaller = Effect.fn("Desktop.tryInstaller")(
-  function* (version: string, out: string) {
+  function* (out: string) {
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectory({ prefix: "loft-desktop-" });
     // NSIS wants the folder last, and without quotes.
     const install = ChildProcess.make(
-      path.resolve(out, installerOf(version)),
+      path.resolve(out, ReleaseFiles.DESKTOP_WINDOWS),
       ["/S", `/D=${folder}`],
       ChildProcessUtils.inheritStdio,
     );

@@ -17,6 +17,11 @@ export const config: Config.Config<Repository> = Config.schema(OwnerAndName, "GI
   }),
 );
 
+/** Its page at GitHub. */
+export const page = Config.all({ server: Config.String("GITHUB_SERVER_URL"), repository: config }).pipe(
+  Config.map(({ server, repository }) => `${server}/${repository.owner}/${repository.name}`),
+);
+
 /** The token the workflows have: `GH_TOKEN`, as `gh` reads it. */
 export const token = Config.Redacted("GH_TOKEN");
 

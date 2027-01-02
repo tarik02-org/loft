@@ -10,7 +10,18 @@ What is published, how a version comes about, and how it is signed.
 | `:pr-<number>`                                   | a pull request with the label `preview`      | `preview.yml`  |
 | `:deployed`                                      | a person, for the nightly that is rolled out | `deployed.yml` |
 
-Each nightly is a prerelease with a tag such as `v0.1.0-nightly.20261231.226bfe8`. It has the single files for Linux, macOS and Windows, the bundle, the desktop app, Claude Agent, the documentation (`loft-docs.tar.gz`) and `SHA256SUMS`.
+Each nightly is a prerelease with a tag such as `v0.1.0-nightly.20261231.226bfe8`. Its notes begin with what people download, and have the changes below. The app leaves the first part out.
+
+| File                                             | What it is                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------- |
+| `loft-desktop-<system>-<machine>`                | the desktop app                                             |
+| `loft-server-<system>-<machine>`                 | the single file                                             |
+| `loft-update-<version>.zip`, `bundle.json`       | the bundle, and what a Loft that updates itself reads first |
+| `claude-<version>.loft`                          | Claude Agent                                                |
+| `loft-docs.tar.gz`                               | the documentation                                           |
+| `SHA256SUMS`, and `.sig` of it and `bundle.json` | checksums of all files, and [signatures](#signatures)       |
+
+`domain/src/ReleaseFiles.ts` has the names, with `linux`, `macos`, `windows` and `x64`, `arm64`. Only the single files for Linux say `x86_64` and `aarch64`, so that the command in [Install](../server/install.md#run-the-single-file) can make the name from `uname -sm`. Never rename `bundle.json`: it's the one name that every older Loft looks for, and it says what the bundle is called. GitHub lists files by name, so what Loft gets for itself should come after `loft-server`.
 
 Only the newest 12 nightlies stay. `prune-nightlies` deletes older releases and their tags, and old images with their manifests. Try it with `--dry-run`. To keep an image that is in use, give it the tag `deployed`:
 

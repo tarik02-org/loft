@@ -1,3 +1,4 @@
+import * as ReleaseFiles from "@loft/domain/ReleaseFiles";
 import { LOFT_KEYS } from "@loft/domain/Signed";
 import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as Effect from "effect/Effect";
@@ -9,6 +10,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Changesets from "./Changesets.ts";
 import * as GitHub from "./GitHub.ts";
+import * as Repository from "./Repository.ts";
 import * as Workflow from "./Workflow.ts";
 
 /** What has a version of its own. Changesets keep that and its changelog in a package. */
@@ -196,7 +198,6 @@ export const filesIn = Effect.fn("Release.filesIn")(function* (folder: string) {
   );
 });
 
-const SUMS = "SHA256SUMS";
 /** `SHA256SUMS` of these files, as `sha256sum --check` reads it. */
 export const sumsOf = Effect.fn("Release.sumsOf")(function* (
   files: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }>,
@@ -205,13 +206,18 @@ export const sumsOf = Effect.fn("Release.sumsOf")(function* (
   const sums = yield* Effect.forEach(files, ({ name, bytes }) =>
     Effect.map(digest.digestHex(Digest.sha256, bytes), (sum) => `${sum}  ${name}\n`),
   );
-  return { name: SUMS, bytes: new TextEncoder().encode(sums.join("")) };
+  return { name: ReleaseFiles.SUMS, bytes: new TextEncoder().encode(sums.join("")) };
 });
 
 /** The files with their checksums, which come from several jobs. Those that are signed have them already. */
 export const summedFilesIn = Effect.fn("Release.summedFilesIn")(function* (folder: string) {
   const files = yield* filesIn(folder);
-  return files.some(({ name }) => name === SUMS) ? files : [...files, yield* sumsOf(files)];
+  return files.some(({ name }) => name === ReleaseFiles.SUMS) ? files : [...files, yield* sumsOf(files)];
+});
+
+/** The notes of a release of Loft, which begin with what to download. */
+export const withDownloads = Effect.fn("Release.withDownloads")(function* (tagged: string, notes: string) {
+  return `${ReleaseFiles.downloadsOf(yield* Repository.page, tagged)}\n\n${notes}`;
 });
 
 /** Makes the GitHub release of a version, with its part of the changelog and the files of that folder. */
@@ -221,5 +227,7 @@ export const publish = Effect.fn("Release.publish")(function* (one: Released, ve
   const changelog = yield* fs.readFileString(`${one.folder}/CHANGELOG.md`);
   const notes = changelogSection(changelog, version) ?? `Release ${version}`;
   const files = yield* one === LOFT ? summedFilesIn(folder) : filesIn(folder);
-  yield* github.createRelease(`${one.tags}${version}`, notes, files, one.isLatest);
+  const tagged = `${one.tags}${version}`;
+  const said = one === LOFT ? yield* withDownloads(tagged, notes) : notes;
+  yield* github.createRelease(tagged, said, files, one.isLatest);
 });
