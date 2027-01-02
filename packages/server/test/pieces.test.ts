@@ -133,7 +133,14 @@ layer(LoftTest({ plugins: [notesPlugin, door.plugin, simplePlugin] }), {
         comment: "why?",
       });
       const [shot, log] = [yield* attach("shot.png", PIXEL, "image/png"), yield* attach("a.log", utf8("log"))];
-      const capture = { title: "The price", source: null, url: null, text: "Ten coins", attachmentIds: [shot.id] };
+      const capture = {
+        id: "price",
+        title: "The price",
+        source: null,
+        url: null,
+        text: "Ten coins",
+        attachmentIds: [shot.id],
+      };
       yield* note(id, "it rains");
       yield* note(id, "it snows");
       // Nobody has told the agent yet.

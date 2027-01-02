@@ -1,4 +1,4 @@
-import type { Fallback, ProfileId } from "@loft/domain/Profile";
+import type { ProfileId, Strategy } from "@loft/domain/Profile";
 import * as Effect from "effect/Effect";
 
 import { PluginRegistry } from "../registry/PluginRegistry.ts";
@@ -33,7 +33,7 @@ export const makeBalancing = Effect.fn("makeBalancing")(function* () {
 
   const pick = Effect.fnUntraced(function* (
     profile: ProfileId,
-    strategy: Fallback["strategy"],
+    strategy: typeof Strategy.Type,
     targets: ReadonlyArray<Choice>,
   ) {
     if (strategy === "failover" || targets.length < 2) {

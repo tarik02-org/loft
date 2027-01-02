@@ -283,6 +283,7 @@ export const makeProblems = Effect.fn("makeProblems")(function* () {
       Object.assign(line, {
         tool: reports.find(({ tool }) => tool !== null)?.tool ?? null,
         count: reports.length,
+        reports: reports.map(({ id }) => id),
         blocked: isWaiting(line) ? roots(blockedBy(reports)).map((thread) => thread.id) : [],
       }),
     );

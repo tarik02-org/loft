@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import type { ZoneId } from "@loft/domain/Zone";
 import * as Effect from "effect/Effect";
 
+import { reportIn } from "../src/Problem.ts";
 import { answeredNote } from "../src/server/problemText.ts";
 import { MEMORY, makeProblemHost } from "./problemHost.ts";
 
@@ -187,5 +188,44 @@ it.effect("recognizes a GitHub pull request by its short name when adding and re
     expect((yield* host.latest).links).toEqual([pull]);
     yield* host.use(thread, "problems__update", { problem, removeLink: "team/loft#42" });
     expect((yield* host.latest).links).toEqual([]);
+  }),
+);
+
+it.effect("reads a problem by a link as with the tool, and only to who may use that", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const [zoneId, elsewhere] = [yield* host.zone, yield* host.zone];
+    const { thread, name } = yield* reported(host, zoneId, "tide");
+    const { id } = yield* host.latest;
+    const agent = yield* host.threadIn(zoneId);
+
+    const { text } = yield* host.use(agent, "problems__read", { problems: [name] });
+    const read = yield* host.readMention(agent, "problem", id);
+    expect(read).toMatchObject({ isError: false });
+    expect(read.text).toContain("the tide is not there");
+    expect(read.text.split("\n")[0]).toBe(text.split("\n")[0]);
+
+    const other = yield* host.readMention(yield* host.threadIn(elsewhere), "problem", id);
+    const unknown = yield* host.readMention(agent, "problem", crypto.randomUUID());
+    expect(other).toMatchObject({ isError: true });
+    expect(other.text).toBe(unknown.text);
+
+    yield* host.fromOutside(thread);
+    expect(yield* host.readMention(thread, "problem", id)).toMatchObject({ isError: true });
+  }),
+);
+
+it.effect("says in each answer which report it is of, by which the app finds the problem", () =>
+  Effect.gen(function* () {
+    const host = yield* makeProblemHost;
+    const zoneId = yield* host.zone;
+    const [one, other] = [yield* host.threadIn(zoneId), yield* host.threadIn(zoneId)];
+    const first = reportIn(yield* host.told(one, MEMORY));
+    const again = reportIn(yield* host.told(one, { ...MEMORY, title: "Still too little memory" }));
+    const joined = reportIn(yield* host.told(other, { ...MEMORY, title: "No memory" }));
+    expect(again).toBe(first);
+
+    const { reports } = yield* host.latest;
+    expect(reports.map((id) => id.slice(0, 8))).toEqual([first, joined]);
   }),
 );

@@ -136,7 +136,7 @@ export interface PasswordPlace {
   readonly writing?: {
     readonly isAllowed: Effect.Effect<boolean>;
     readonly add: (credential: CredentialToKeep) => Effect.Effect<void, PlaceClosed>;
-    /** The place itself keeps the password from before, if anybody does. */
+    /** All else of it stays. The place itself keeps the password from before, which the person is told as they are asked. */
     readonly change: (ref: CredentialRef, password: Redacted.Redacted) => Effect.Effect<void, PlaceClosed>;
     /** Beside its password, or in the place of the passkey that it has. */
     readonly keepPasskey: (ref: CredentialRef, passkey: Passkey) => Effect.Effect<void, PlaceClosed>;

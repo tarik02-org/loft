@@ -168,7 +168,7 @@ layer(
       });
       const given = yield* (yield* FileSystem.FileSystem).readFileString(`${env.cwd}/given`);
       expect(listed.text).toContain("- vault/pier-api-key (secret): Pier: API key");
-      expect(listed.text).toContain("Vault is connected as `vault`. Loft may only read it.");
+      expect(listed.text).toContain("Vault is connected as `vault`. Loft may only read it, until the person allows");
       expect(found.text).toContain("- vault/pier-api-key");
       expect(given).toBe(API_KEY);
       expect(ran.text).not.toContain(API_KEY);

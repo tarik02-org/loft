@@ -1,8 +1,5 @@
-import { compat } from "@loft/utils/Compat";
-import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Struct from "effect/Struct";
 
 import { EntityScope } from "./EntityScope.ts";
 import { EngineId } from "./Engine.ts";
@@ -93,8 +90,6 @@ const said = {
   /** After the primary model, in order. */
   targets: Schema.optionalKey(Targets),
   strategy: Schema.optionalKey(Strategy),
-  /** The single fallback saved before ordered targets. */
-  next: Schema.optionalKey(Chosen),
 };
 
 /** An engine, a model and how they work, by a name. It can be chosen wherever a model can. */
@@ -103,44 +98,6 @@ export type Profile = typeof Profile.Type;
 
 export const SaveProfile = Schema.Struct(said);
 export type SaveProfile = typeof SaveProfile.Type;
-
-type FallbackFields = Pick<SaveProfile, "targets" | "strategy" | "next">;
-
-export type Fallback = { readonly strategy: typeof Strategy.Type } & (
-  | { readonly _tag: "Single"; readonly targets: readonly [] }
-  | { readonly _tag: "Chain"; readonly targets: readonly [Chosen] }
-  | { readonly _tag: "Pool"; readonly targets: ReadonlyArray<Chosen> }
-);
-
-export const fallbackOf = compat(
-  {
-    since: "2027-01-01",
-    kind: "schema",
-    description: "Read profile next chains without turning them into single-target pools. Explicit targets win.",
-    removeWhen:
-      "No clients write next and stored chains have migrated with profile switches and temporary models intact.",
-  },
-  ({ targets, strategy = "failover", next }: FallbackFields = {}): Fallback => {
-    if (targets !== undefined) {
-      return { _tag: "Pool", targets, strategy };
-    }
-    return next === undefined
-      ? { _tag: "Single", targets: [], strategy }
-      : { _tag: "Chain", targets: [next], strategy };
-  },
-);
-
-export const saveFallback = (
-  profile: FallbackFields | undefined,
-  targets: ReadonlyArray<Chosen>,
-  strategy: typeof Strategy.Type,
-): FallbackFields => {
-  const before = fallbackOf(profile);
-  if (profile !== undefined && strategy === before.strategy && Equal.equals(targets, before.targets)) {
-    return Struct.pick(profile, ["targets", "strategy", "next"]);
-  }
-  return targets.length === 0 ? {} : { targets, strategy };
-};
 
 /** What a thread has of its profile, beside the model: it goes on with this when the profile is deleted. */
 export const Setup = Schema.Struct({ profile: Schema.String, ...work });

@@ -20,6 +20,17 @@ Open a problem to see each report: what the agent wanted, what happened, what it
 
 The same error of the same tool is added to the problem that is there, whichever environment it names. If a report only looks similar, the agent is shown up to three problems and decides itself. If two are the same after all, choose **Merge into another…** in the menu of one.
 
+## In a thread
+
+**Reported problem** stands in the thread where an agent reported one, also while the rest of its work is folded. It says **Done** or **Won't do** once you have said so. Open the row to read what happened and what the agent did instead. The problem below that leads to its page. If the report was added to a known problem, the row shows that one.
+
+Two buttons are on the row, in the problem itself and in its menu in the list:
+
+- **Copy link** copies its address in Loft. Paste it into a message, and it becomes a mention of the problem. Anywhere else, it opens the problem.
+- **Send to…** puts the problem into the message of a thread that you choose, or of a new one. Write what you want with it and send it yourself.
+
+An agent can read a mentioned problem only if it works in the same zone.
+
 ## Work on a problem
 
 - **Edit** changes the title or severity. Until you set the severity, Loft shows the worst of the reports. Changing it doesn't change which threads are blocked.

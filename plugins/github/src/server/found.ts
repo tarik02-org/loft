@@ -1,9 +1,17 @@
+import * as Issues from "@distilled.cloud/github/issues";
 import * as Pulls from "@distilled.cloud/github/pulls";
 import * as Search from "@distilled.cloud/github/search";
-import type { Found, Host, Issues, PullSearch, RepositoryAt } from "@loft/plugin-coding/contract/Adapters";
+import type {
+  Found,
+  Host,
+  Issues as IssuesAdapter,
+  ItemAt,
+  PullSearch,
+  RepositoryAt,
+} from "@loft/plugin-coding/contract/Adapters";
 import { ForgeProblem } from "@loft/plugin-coding/contract/Forge";
 import { MYSELF, readBy } from "@loft/plugin-coding/contract/finding";
-import type { HostSearch } from "@loft/plugin-coding/contract/finding";
+import type { HostSearch, Numbered } from "@loft/plugin-coding/contract/finding";
 import { LISTED, MOST, tooMany } from "@loft/plugin-coding/contract/adapting";
 import * as Effect from "effect/Effect";
 
@@ -63,7 +71,7 @@ const search = Effect.fnUntraced(function* (
   return items;
 });
 
-export const findIssues = (quota: Quota, at: RepositoryAt, wanted: Parameters<Issues["list"]>[1]) =>
+export const findIssues = (quota: Quota, at: RepositoryAt, wanted: Parameters<IssuesAdapter["list"]>[1]) =>
   Effect.map(search(quota, at, "issue", wanted), (items) => items.map(issueOf));
 
 /** A search does not say their branches, so each is read. */
@@ -92,9 +100,31 @@ const each = (word: string, values: ReadonlyArray<string>) => values.map((value)
 const saidAs = (all: Readonly<Record<string, string>>, values: ReadonlyArray<string>) =>
   values.flatMap((value) => all[value] ?? []);
 
+/** What a search and the issue itself say of it, also where it is a pull request. */
+const foundOf = (item: Issues.Issue | Search.IssueSearchResultItem): Numbered => {
+  const { url, title, author, labels, updatedAt } = issueOf(item);
+  return {
+    kind: item.pull_request === undefined ? "issue" : "pull",
+    url,
+    title,
+    author,
+    labels,
+    updatedAt,
+    state: stateOf({ ...item, merged_at: item.pull_request?.merged_at ?? null }),
+  };
+};
+
+const inSearch = (item: Search.IssueSearchResultItem) => {
+  const { kind: _kind, ...said } = foundOf(item);
+  return { ...said, number: item.number, repository: repositoryOf(item.repository_url) };
+};
+
+/** GitHub counts both together, and has pull requests among its issues. */
+export const findNumber = (at: ItemAt) => Effect.map(Issues.get({ ...placeOf(at), issue_number: at.number }), foundOf);
+
 /** What a person finds on all of GitHub, by what it says of each in a search. */
 export const findWanted = Effect.fn("GitHub.find")(function* (quota: Quota, host: Host, wanted: HostSearch) {
-  const { kind, text, state, repositories, by } = wanted;
+  const { kind, text, inTitle = false, state, repositories, by } = wanted;
   const { of, unused } = readBy(by, KNOWN[kind]);
   const person = (word: string, logins: ReadonlyArray<string>) =>
     each(
@@ -116,6 +146,7 @@ export const findWanted = Effect.fn("GitHub.find")(function* (quota: Quota, host
       ...(of("label").length === 0 ? [] : [`label:${of("label").map(quoted).join(",")}`]),
       ...(reviews.length === 1 ? each("review", saidAs(REVIEWS, reviews)) : []),
       ...(drafts.length === 1 ? [`draft:${drafts[0] === "draft"}`] : []),
+      ...(inTitle ? ["in:title"] : []),
       wordsOf(text),
     ]
       .join(" ")
@@ -128,19 +159,7 @@ export const findWanted = Effect.fn("GitHub.find")(function* (quota: Quota, host
     total: found.total_count,
     isPartial: found.incomplete_results,
     unused: [...unused, ...(reviews.length > 1 ? (["review"] as const) : [])],
-    items: found.items.map((item) => {
-      const { number, url, title, author, labels, updatedAt } = issueOf(item);
-      return {
-        number,
-        url,
-        title,
-        author,
-        labels,
-        updatedAt,
-        repository: repositoryOf(item.repository_url),
-        state: stateOf({ ...item, merged_at: item.pull_request?.merged_at ?? null }),
-      };
-    }),
+    items: found.items.map(inSearch),
   };
 });
 

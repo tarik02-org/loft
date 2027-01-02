@@ -120,7 +120,7 @@ function CopyingButton({
   );
 }
 
-interface CopyButtonProps extends Omit<CopyingProps, "copy" | "icon"> {
+interface CopyButtonProps extends Omit<CopyingProps, "copy"> {
   readonly text: string | (() => string | Promise<string>);
 }
 
