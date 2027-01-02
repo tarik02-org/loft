@@ -14,6 +14,11 @@ export class Blobs extends Context.Service<
     readonly fresh: Effect.Effect<StorageId>;
     /** It is reached as the storage says at each moment. */
     readonly at: (id: StorageId) => BlobStore;
+    /**
+     * Fails if an archive of so many bytes would take what the server itself needs of its disk, where files are sent to
+     * and its database may be.
+     */
+    readonly hasRoom: (id: StorageId, bytes: number) => Effect.Effect<void, BlobProblem>;
     /** Does all that is ever done in a place, before it is taken. If a name is given, that has to be there already. */
     readonly check: (storage: Pick<StorageRow, "name" | "place">, known?: string) => Effect.Effect<void, Rejected>;
     /** Whether the plugins run that open these, if any do. */

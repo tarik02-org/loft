@@ -46,5 +46,10 @@ export const roomOf = Effect.fnUntraced(function* ({ keepsFree, measure }: Envir
   const asleep = disks.at(-1);
   return keepsFree === undefined || sandboxes === undefined || asleep === undefined
     ? undefined
-    : { free: asleep.free, toWake: sandboxes.free, marks: marksOf(keepsFree, asleep.size) };
+    : {
+        free: asleep.free,
+        toWake: sandboxes.free,
+        isShared: asleep === sandboxes,
+        marks: marksOf(keepsFree, asleep.size),
+      };
 });

@@ -112,13 +112,18 @@ export class OpenThreads extends Context.Service<
         }),
       );
 
-      const open = (threadId: ThreadId, from: number | undefined) =>
-        ahead?.threadId === threadId &&
-        !had.has(ahead) &&
-        // It begins with the last turns, and somebody may have been reading further up.
-        (from === undefined || gapAt(ahead.lastKnown(), from) === undefined)
-          ? ahead
-          : make(threadId, from);
+      const open = (threadId: ThreadId, from: number | undefined) => {
+        if (
+          ahead?.threadId === threadId &&
+          !had.has(ahead) &&
+          // It begins with the last turns, and somebody may have been reading further up.
+          (from === undefined || gapAt(ahead.lastKnown(), from) === undefined)
+        ) {
+          ahead.stayAt(from);
+          return ahead;
+        }
+        return make(threadId, from);
+      };
 
       const show = Effect.fnUntraced(function* (thread: OpenThread) {
         had.add(thread);
