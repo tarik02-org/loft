@@ -4,20 +4,21 @@ import type { DraftLineComment } from "@loft/plugin/client/lineComments";
 import { Button } from "@loft/ui/button";
 
 import { useSay } from "../client/coding.ts";
-import { useReviewDraft } from "../client/reviewing.ts";
-import type { CodePlace, Pull } from "../contract/Forge.ts";
+import { pictureIn, useReviewDraft } from "../client/reviewing.ts";
+import type { Pull, PullFile } from "../contract/Forge.ts";
 import { codePlaceOf } from "../contract/codePlace.ts";
 
 interface SayAtLinesProps {
   readonly pull: Pull;
   readonly comment: DraftLineComment;
-  /** What the file was called. */
-  readonly from: CodePlace["from"];
+  /** As the changes have it. */
+  readonly file: PullFile | undefined;
   readonly onDone: () => void;
 }
 
 /** Says a comment on lines, or on a file, where all who read the pull request see it: now, or with the review. */
-export function SayAtLines({ pull: { ref, commit }, comment, from, onDone }: SayAtLinesProps) {
+export function SayAtLines({ pull: { ref, commit }, comment, file, onDone }: SayAtLinesProps) {
+  const from = file?.from ?? null;
   const say = useSay();
   const { add } = useReviewDraft(ref);
   return (
@@ -52,7 +53,8 @@ export function SayAtLines({ pull: { ref, commit }, comment, from, onDone }: Say
           event.preventDefault();
         }}
         onClick={() => {
-          add(comment, { commit, from });
+          const picture = comment._tag === "Place" ? pictureIn(file, comment.place.side) : undefined;
+          add(comment, { commit, from, ...(picture === undefined ? {} : { picture }) });
           onDone();
         }}
       >
