@@ -14,14 +14,14 @@ const EDGE = 12;
 
 interface GliderProps extends ComponentProps<"div"> {
   readonly place: SpotlightPlace["words"];
-  /** Another one each time that the words are to go to another target. */
-  readonly goal: unknown;
+  /** Another one for each target that the words go to; nothing on the way, where they stay as they are. */
+  readonly goal: object | undefined;
 }
 
 /** Has the words go to where Base UI puts them, from where they were. What only scrolls is followed at once. */
 function Glider({ place, goal, style, children, ...props }: GliderProps) {
   const element = useRef<HTMLDivElement>(null);
-  const drawn = useRef<unknown>(undefined);
+  const drawn = useRef<object>(undefined);
   const isPlaced = style?.opacity !== 0;
   const at = style?.transform;
 
@@ -33,17 +33,25 @@ function Glider({ place, goal, style, children, ...props }: GliderProps) {
     }
     const from = place.now();
     const { x, y } = around.getBoundingClientRect();
+    const back = from && `translate(${from.x - x}px, ${from.y - y}px)`;
+    if (goal === undefined && from !== undefined && back !== undefined) {
+      for (const moving of own.getAnimations()) {
+        moving.cancel();
+      }
+      own.style.transform = back;
+      place.go(from);
+      return;
+    }
+    own.style.transform = "";
     if (from?.x === x && from.y === y) {
       return;
     }
     const timing = timingOf(own);
-    const glides = from !== undefined && (drawn.current !== goal || place.isGoing());
+    const glides = drawn.current !== goal || place.isGoing();
     drawn.current = goal;
     place.go(
       { x, y },
-      glides && timing
-        ? own.animate({ transform: [`translate(${from.x - x}px, ${from.y - y}px)`, "none"] }, timing)
-        : undefined,
+      back !== undefined && glides && timing ? own.animate({ transform: [back, "none"] }, timing) : undefined,
     );
     if (from === undefined && timing) {
       own.animate({ opacity: ["0", "1"] }, timing);
@@ -107,7 +115,6 @@ export function Spotlight({
     }),
     [target, place],
   );
-
   const heard = useRef(title);
   useEffect(() => {
     // Whoever has done something in the page to come here has the focus there.
@@ -141,7 +148,7 @@ export function Spotlight({
           collisionPadding={EDGE}
           sticky
           className={cn("max-w-(--available-width)", layer)}
-          render={(props) => <Glider {...props} place={place.words} goal={anchor} />}
+          render={(props) => <Glider {...props} place={place.words} goal={target && anchor} />}
         >
           <Popover.Popup
             ref={words}

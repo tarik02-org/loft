@@ -8,6 +8,9 @@ import { timingOf } from "#/base/spotlightPlace.ts";
 import type { RingAt, SpotlightPlace } from "#/base/spotlightPlace.ts";
 import { cn } from "#/base/utils.ts";
 
+/** The next target is mostly there by then, and the ring goes to it without going away before. */
+const SHUTS_AFTER = 100;
+
 const PIECES = [...SHADES, ...LINES];
 
 const onPixels = (at: number) => Math.round(at * window.devicePixelRatio) / window.devicePixelRatio;
@@ -53,7 +56,9 @@ export function SpotlightRing({ target, place, className }: SpotlightRingProps) 
     let drawn: RingAt | undefined;
     const draw = (element: HTMLElement, to: RingAt) => {
       const from = place.now();
-      const timing = timingOf(element);
+      const usual = timingOf(element);
+      const timing: KeyframeAnimationOptions | undefined =
+        usual && to.shut === 1 ? { ...usual, delay: SHUTS_AFTER, fill: "backwards" } : usual;
       // What only scrolls is followed at once, unless it is on its way.
       const glides = from !== undefined && timing !== undefined && (drawn === undefined || place.isGoing());
       const set = (one: HTMLElement | null, name: "opacity" | "transform", how: (at: RingAt) => string) => {
@@ -70,8 +75,8 @@ export function SpotlightRing({ target, place, className }: SpotlightRingProps) 
       }
       set(line.current, "opacity", ({ shut }) => `${1 - shut}`);
       const clock = set(lid.current, "opacity", ({ shut }) => `${shut}`);
-      if (from === undefined && timing !== undefined) {
-        element.animate({ opacity: ["0", "1"] }, timing);
+      if (from === undefined && usual !== undefined) {
+        element.animate({ opacity: ["0", "1"] }, usual);
       }
       place.go(to, clock);
       drawn = to;
