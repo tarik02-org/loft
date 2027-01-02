@@ -34,7 +34,7 @@ import { Mentioned } from "./Mentioned.ts";
 
 /** The code of a comment is left out if there is a secret in it. */
 const withoutSecrets = (comment: NewLineComment): NewLineComment => {
-  if (comment._tag === "File") {
+  if (comment._tag !== "Lines") {
     return comment;
   }
   const all = [...comment.above, ...comment.lines, ...comment.below].map(({ text }) => text).join("\n");

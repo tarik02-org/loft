@@ -403,7 +403,9 @@ export const adapter: ForgeAdapter = {
           const where =
             code._tag === "File"
               ? { line: null, side: "new" as const, isOnFile: true as const }
-              : { line: code.last.number, side: code.last.side };
+              : code._tag === "Place"
+                ? { line: null, side: code.place.side, isOnFile: true as const, place: code.place }
+                : { line: code.last.number, side: code.last.side };
           const about = { path: code.path, ...where, isResolved: false, isOutdated: false };
           pulls.set(number, {
             ...pull,

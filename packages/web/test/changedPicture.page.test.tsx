@@ -9,7 +9,8 @@ import type { ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
 
-type Props = ComponentProps<typeof ChangedPicture>;
+type Props = Omit<ComponentProps<typeof ChangedPicture>, "pinning">;
+const PINNING = { pins: [], onOpen: () => {}, onChoose: () => {} };
 const FILE = { path: "art/map.png", from: null, kind: "Modified" } as const;
 
 const until = (what: string, isSo: () => boolean) =>
@@ -19,7 +20,12 @@ const until = (what: string, isSo: () => boolean) =>
   );
 
 /** Draws one that somebody comes to later, with a server that answers so. */
-function drawn(props: Props, answers: (path: string) => Response, person = views()) {
+function drawn(
+  props: Props,
+  answers: (path: string) => Response,
+  person = views(),
+  pinning: ComponentProps<typeof ChangedPicture>["pinning"] = PINNING,
+) {
   const near: Array<() => void> = [];
   const asked: Array<string> = [];
   vi.stubGlobal(
@@ -46,7 +52,7 @@ function drawn(props: Props, answers: (path: string) => Response, person = views
   });
   const { place } = draw(
     <ViewsContext value={{ place: views(), person, tab: "one", path: [] }}>
-      <ChangedPicture {...props} />
+      <ChangedPicture pinning={pinning} {...props} />
     </ViewsContext>,
   );
   return {

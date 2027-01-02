@@ -13,6 +13,7 @@ import { Suspense, useState } from "react";
 import { useForgeOf, useResolve } from "../client/coding.ts";
 import { nameOf } from "../contract/Forge.ts";
 import type { Pull } from "../contract/Forge.ts";
+import { withoutPlace } from "../contract/placeWords.ts";
 import { CommentForm } from "./CommentForm.tsx";
 import { CommentRow } from "./CommentRow.tsx";
 import { ThreadHead } from "./ThreadHead.tsx";
@@ -28,6 +29,9 @@ interface ReviewThreadProps {
   readonly pull: Pull;
   readonly thread: Discussion;
 }
+
+const saidFirst = ({ place, comments: [first] }: Discussion) =>
+  place === undefined ? (first?.body ?? "") : withoutPlace(first?.body ?? "");
 
 /** A thread of a review by itself, with the code that it is about. */
 export const ThreadCard = ({ pull, thread }: ReviewThreadProps) => (
@@ -63,7 +67,7 @@ export function ThreadAtLine({ pull, thread }: ReviewThreadProps) {
         >
           <CircleCheckIcon aria-label="Resolved" className="size-3.5 shrink-0 text-success-foreground" />
           <span className="shrink-0 font-medium">{loginOf(first.author)}</span>
-          <span className="min-w-0 flex-1 truncate">{first.body}</span>
+          <span className="min-w-0 flex-1 truncate">{saidFirst(thread)}</span>
           {answers.length > 0 && <span className="shrink-0">{Plural.count(answers.length, "reply", "replies")}</span>}
           <FoldChevron isOpen={isOpen} points="down" className="size-3.5 shrink-0" />
         </button>
@@ -86,7 +90,7 @@ function Comments({ pull: { ref }, thread }: ReviewThreadProps) {
   return (
     first !== undefined && (
       <>
-        <CommentRow of={ref} comment={first}>
+        <CommentRow of={ref} comment={first} text={saidFirst(thread)}>
           <span className="flex shrink-0 items-center gap-1">
             <Button
               size="xs"

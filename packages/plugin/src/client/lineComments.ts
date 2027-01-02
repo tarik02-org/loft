@@ -78,7 +78,7 @@ export function useLineNotes({ of, loaded, lineComments, isWithoutSpaces, staysH
   const isHere = (one: DraftLineComment) => {
     const file = loaded.get(one.path);
     // Among those since another commit it is only where its lines are.
-    const isIn = file !== undefined && (one._tag === "File" || linesIn(file, one) !== undefined);
+    const isIn = file !== undefined && (one._tag !== "Lines" || linesIn(file, one) !== undefined);
     return areSameChanges(one.of, of) || (isOf(one.of, of) && isIn);
   };
   const kept = drafts.filter(isHere);
@@ -89,7 +89,7 @@ export function useLineNotes({ of, loaded, lineComments, isWithoutSpaces, staysH
   // The numbers go with the lines, so that the agent is told where they are now.
   const follow = useEffectEvent((comments: typeof drafts, files: typeof loaded) => {
     for (const one of comments) {
-      if (one._tag === "File") {
+      if (one._tag !== "Lines") {
         continue;
       }
       const { _tag, key, path, of: known, first, last, lines, count, above, below } = one;

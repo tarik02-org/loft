@@ -1,4 +1,4 @@
-import { commentedWith } from "@loft/domain/LineComment";
+import { commentedWith, placeLabel } from "@loft/domain/LineComment";
 import { withPlainMentions } from "@loft/domain/Mention";
 import type { Loaded } from "@loft/domain/changes";
 import { linesIn } from "@loft/plugin/client/lineComments";
@@ -96,11 +96,11 @@ export function placedIn(
   const gone: Array<Pending> = [];
   for (const one of comments) {
     const file = loaded.get(one.path);
-    if (one.commit === commit || (one._tag === "File" && file !== undefined)) {
+    if (one.commit === commit || (one._tag !== "Lines" && file !== undefined)) {
       placed.push({ ...one, commit });
       continue;
     }
-    const now = one._tag === "File" || file === undefined ? undefined : linesIn(file, one);
+    const now = one._tag !== "Lines" || file === undefined ? undefined : linesIn(file, one);
     if (now === undefined) {
       gone.push(one);
     } else {
@@ -110,7 +110,10 @@ export function placedIn(
   return { placed, gone };
 }
 
-const quoted = (one: Pending) => `\`${one.path}${one._tag === "File" ? "" : `:${one.last.number}`}\`: ${one.comment}`;
+const quoted = (one: Pending) =>
+  one._tag === "Place"
+    ? `\`${one.path}\` at ${placeLabel(one.place)}: ${one.comment}`
+    : `\`${one.path}${one._tag === "File" ? "" : `:${one.last.number}`}\`: ${one.comment}`;
 
 /** What is sent of it. What has no lines any more goes into the text. */
 export const toSend = (

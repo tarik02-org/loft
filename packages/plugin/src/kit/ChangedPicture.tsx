@@ -1,11 +1,14 @@
 import type { LfsPointer, LfsPointers } from "@loft/domain/LfsPointer";
+import type { PicturePlace } from "@loft/domain/LineComment";
 import { mimeTypeOf, shownAs } from "@loft/domain/mimeType";
 import type { ChangedFile } from "@loft/domain/Repository";
 import { Choice } from "@loft/ui/Choice";
+import { Pins } from "@loft/ui/Pins";
+import type { Pinning } from "@loft/ui/Pins";
 import { Comparison, Divider, isResized, sayShare, sizeOfBoth, WAYS } from "@loft/ui/Comparison";
 import type { Pair, Size, Way } from "@loft/ui/Comparison";
 import { HoldFile } from "@loft/ui/HoldFile";
-import { Button } from "@loft/ui/button";
+import { Button, buttonVariants } from "@loft/ui/button";
 import { MediaButton, MediaGroup, Video } from "@loft/ui/media";
 import type { Media } from "@loft/ui/media";
 import { onNear } from "@loft/ui/near";
@@ -16,7 +19,7 @@ import * as FileSize from "@loft/utils/FileSize";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Columns2Icon, DownloadIcon } from "lucide-react";
+import { Columns2Icon, DownloadIcon, Maximize2Icon } from "lucide-react";
 import { use, useEffectEvent, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
@@ -52,6 +55,7 @@ interface ChangedPictureProps {
   readonly pictures: ChangedPictures;
   /** What the repository has in its place, if that is in Git LFS. */
   readonly stored?: LfsPointers | undefined;
+  readonly pinning: Pinning;
 }
 
 /** What was read, by its address, which is another one for other contents: a file that is drawn again has its height. */
@@ -80,6 +84,7 @@ const comesNear = (element: Element | null) =>
   });
 
 interface SideOf {
+  readonly side: PicturePlace["side"];
   readonly url: string;
   readonly path: string;
   readonly label: string;
@@ -90,7 +95,12 @@ interface SideOf {
  * A file before and after: a picture beside or over the other one, a video or a sound to be played, and all else that is
  * no text with its size, to be saved.
  */
-export function ChangedPicture({ file: { path, from, kind }, pictures: { before, now }, stored }: ChangedPictureProps) {
+export function ChangedPicture({
+  file: { path, from, kind },
+  pictures: { before, now },
+  stored,
+  pinning,
+}: ChangedPictureProps) {
   const box = useRef<HTMLDivElement>(null);
   const [read, setRead] = useState<ReadonlyMap<string, PictureBytes>>(known);
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
@@ -123,6 +133,7 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
       ? []
       : [
           {
+            side: "old" as const,
             url: before,
             path: from ?? path,
             label: kind === "Deleted" ? "Deleted" : "Before",
@@ -133,6 +144,7 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
       ? []
       : [
           {
+            side: "new" as const,
             url: now,
             path,
             label: kind === "Added" || kind === "Untracked" ? "Added" : "After",
@@ -171,6 +183,10 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
     compared: { pair, way: chosen === SIDE ? "swipe" : chosen, onWay: choose },
   };
   const wordsOf = (side: Drawn) => <Words key={side.url} {...side} isResized={pair !== undefined && isResized(pair)} />;
+  const pinsOn = (side: Drawn): Pinning => ({
+    ...pinning,
+    pins: drawn.length === 1 ? pinning.pins : pinning.pins.filter(({ place }) => place.side === side.side),
+  });
 
   return (
     <MediaGroup
@@ -192,9 +208,13 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
           <div className={cn("grid gap-x-3 gap-y-2", drawn.length > 1 && "@[36rem]:grid-cols-2")}>
             {drawn.map((side) => (
               <figure key={side.url} className="min-w-0">
-                <figcaption className={LINE}>{wordsOf(side)}</figcaption>
+                <figcaption className={LINE}>
+                  {wordsOf(side)}
+                  {side.as === "picture" && side.isRead && side.problem === undefined && <Large media={side.media} />}
+                </figcaption>
                 <Contents
                   {...side}
+                  pinning={pinsOn(side)}
                   onSize={(size) => {
                     learn([[side.url, { _tag: "There", bytes: side.bytes, size }]]);
                   }}
@@ -209,6 +229,7 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
           <figure>
             <figcaption className={cn(LINE, "flex-wrap pe-36")}>
               {drawn.map(wordsOf)}
+              <Large media={compared} />
               {way === "overlay" && (
                 <span className="ms-auto w-full @[36rem]:w-32">
                   <Slider
@@ -223,7 +244,15 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
                 </span>
               )}
             </figcaption>
-            <Over pair={pair} way={way} media={compared} share={share} onShare={setShare} onError={fail} />
+            <Over
+              pair={pair}
+              way={way}
+              label={PosixPath.name(path)}
+              pinning={pinning}
+              share={share}
+              onShare={setShare}
+              onError={fail}
+            />
           </figure>
         )}
       </div>
@@ -276,6 +305,18 @@ function drawnOf(side: SideOf, read: PictureBytes | undefined, isBroken: boolean
   };
 }
 
+/** Opens it over the page, as a press on the picture is for a comment. */
+const Large = ({ media }: { readonly media: Media }) => (
+  <MediaButton
+    aria-label={`Open ${media.says ?? media.name}`}
+    title="Open large"
+    className={cn(buttonVariants({ size: "icon-xs", variant: "ghost-muted" }), "-ms-2 max-md:size-9")}
+    media={media}
+  >
+    <Maximize2Icon />
+  </MediaButton>
+);
+
 /** What a side is, and how large. */
 function Words({ path, label, as, size, saved, isResized: isOther }: Drawn & { readonly isResized: boolean }) {
   const type = as === undefined ? ENDING.exec(PosixPath.name(path))?.[1]?.toUpperCase() : undefined;
@@ -302,12 +343,13 @@ function Words({ path, label, as, size, saved, isResized: isOther }: Drawn & { r
 }
 
 interface ContentsProps extends Drawn {
+  readonly pinning: Pinning;
   readonly onSize: (size: Size) => void;
   readonly onError: () => void;
 }
 
 /** One side by itself. */
-function Contents({ url, label, as, media, isRead, problem, size, onSize, onError }: ContentsProps) {
+function Contents({ side, url, label, as, media, isRead, problem, size, pinning, onSize, onError }: ContentsProps) {
   if (problem !== undefined) {
     return (
       <p className="flex min-h-16 items-center justify-center rounded-md bg-muted/40 px-3 text-center text-xs wrap-anywhere text-muted-foreground">
@@ -345,16 +387,14 @@ function Contents({ url, label, as, media, isRead, problem, size, onSize, onErro
     );
   }
   return isRead ? (
-    <MediaButton
-      aria-label={`${label}: ${media.name}`}
-      className={cn(PICTURE, size === undefined && "w-fit max-w-full")}
+    <div
+      className={cn("relative min-w-4", size === undefined && "w-fit max-w-full")}
       style={size === undefined ? undefined : roomFor(size)}
-      media={media}
     >
       <img
         src={url}
-        alt=""
-        className={size === undefined ? "max-h-[70svh] max-w-full" : "size-full"}
+        alt={`${label}: ${media.name}`}
+        className={cn("picture-ground rounded-sm", size === undefined ? "max-h-[70svh] max-w-full" : "size-full")}
         onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
           if (size === undefined && naturalWidth > 0 && naturalHeight > 0) {
             onSize({ width: naturalWidth, height: naturalHeight });
@@ -362,30 +402,38 @@ function Contents({ url, label, as, media, isRead, problem, size, onSize, onErro
         }}
         onError={onError}
       />
-    </MediaButton>
+      {size !== undefined && (
+        <Pins {...pinning} label={media.name} room={size} pictures={{ [side]: size }} sideAt={() => side} />
+      )}
+    </div>
   ) : (
     <div className="h-56" />
   );
 }
 
-const PICTURE =
-  "picture-ground relative block min-w-4 cursor-zoom-in overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
 interface OverProps {
   readonly pair: Pair;
   readonly way: Way;
-  readonly media: Media;
+  readonly label: string;
+  readonly pinning: Pinning;
   readonly share: number;
   readonly onShare: (share: number) => void;
   readonly onError: (url: string) => void;
 }
 
 /** Both, one over the other. */
-const Over = ({ pair, way, media, share, onShare, onError }: OverProps) => (
+const Over = ({ pair, way, label, pinning, share, onShare, onError }: OverProps) => (
   <div className="relative" style={roomFor(sizeOfBoth(pair))}>
-    <MediaButton aria-label={media.says} className={cn(PICTURE, "size-full")} media={media}>
+    <span className="absolute inset-0 overflow-hidden rounded-sm">
       <Comparison pair={pair} way={way} share={share} onError={onError} />
-    </MediaButton>
+    </span>
+    <Pins
+      {...pinning}
+      label={label}
+      room={sizeOfBoth(pair)}
+      pictures={{ old: pair.before.size, new: pair.now.size }}
+      sideAt={(x) => (way !== "swipe" ? undefined : x < share ? "old" : "new")}
+    />
     {way === "swipe" && <Divider share={share} onShare={onShare} />}
   </div>
 );
