@@ -6,8 +6,10 @@ import * as Stream from "effect/Stream";
 import { begun, NOWHERE, tellFrom } from "./telling.ts";
 
 /** Finds the turn that a thread is in now. */
-export const makeTurnNow = Effect.map(Person, ({ follow }) =>
-  Effect.fnUntraced(function* (id: ThreadId) {
+export const makeTurnNow = Effect.fn("makeTurnNow")(function* () {
+  const { follow } = yield* Person;
+
+  return Effect.fnUntraced(function* (id: ThreadId) {
     const { turn } = yield* follow(id, null).pipe(
       Stream.takeUntil(({ _tag }) => _tag === "State"),
       Stream.runFold(
@@ -16,5 +18,5 @@ export const makeTurnNow = Effect.map(Person, ({ follow }) =>
       ),
     );
     return turn ?? NOWHERE;
-  }),
-);
+  });
+});

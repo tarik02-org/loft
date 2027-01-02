@@ -16,6 +16,7 @@ import { failed, openThread, threads } from "./NodeThreads.ts";
 import { FromShell } from "./protocol.ts";
 import type { AnswerTo, FileRequest, ToShell } from "./protocol.ts";
 import { Shell, ShellFailed } from "./Shell.ts";
+import type { ShellCommand } from "./Shell.ts";
 
 const AT_ONCE = 6;
 
@@ -74,38 +75,37 @@ export const makeShell = Effect.fn("makeShell")(function* () {
     }
   };
 
-  return Shell.of({
-    run: Effect.fn("Shell.run")(
-      function* ({ projectId, command, env, cwd = HOME }) {
-        const shell = yield* Pool.get(workers);
-        // Whatever the script did to its worker, the next script gets another.
-        yield* Effect.addFinalizer(() => Pool.invalidate(workers, shell));
-        yield* shell.tell({ _tag: "Run", command, cwd, home: HOME, env: Record.map(env, Redacted.value) });
-        const step = Effect.gen(function* () {
-          const message = yield* Queue.take(shell.heard);
-          if (message._tag === "Ended") {
-            return message;
-          }
-          const { id, request } = message;
-          yield* shell.tell(
-            yield* Effect.match(perform(projectId, request), {
-              onSuccess: (value): ToShell => ({ _tag: "Answer", id, value }),
-              onFailure: ({ message: reason, code }): ToShell => ({ _tag: "Refuse", id, message: reason, code }),
-            }),
-          );
-          return undefined;
-        });
-        return yield* Effect.repeat(step, { until: (message) => message !== undefined });
-      },
-      Effect.scoped,
-      (effect, { timeout }) =>
-        Effect.timeoutOrElse(effect, {
-          duration: timeout,
-          orElse: () =>
-            Effect.fail(new ShellFailed({ message: `Killed after ${Duration.toSeconds(timeout)} seconds` })),
-        }),
-    ),
-  });
+  const run = Effect.fn("Shell.run")(
+    function* ({ projectId, command, env, cwd = HOME }: ShellCommand) {
+      const shell = yield* Pool.get(workers);
+      // Whatever the script did to its worker, the next script gets another.
+      yield* Effect.addFinalizer(() => Pool.invalidate(workers, shell));
+      yield* shell.tell({ _tag: "Run", command, cwd, home: HOME, env: Record.map(env, Redacted.value) });
+      const step = Effect.gen(function* () {
+        const message = yield* Queue.take(shell.heard);
+        if (message._tag === "Ended") {
+          return message;
+        }
+        const { id, request } = message;
+        yield* shell.tell(
+          yield* Effect.match(perform(projectId, request), {
+            onSuccess: (value): ToShell => ({ _tag: "Answer", id, value }),
+            onFailure: ({ message: reason, code }): ToShell => ({ _tag: "Refuse", id, message: reason, code }),
+          }),
+        );
+        return undefined;
+      });
+      return yield* Effect.repeat(step, { until: (message) => message !== undefined });
+    },
+    Effect.scoped,
+    (effect, { timeout }) =>
+      Effect.timeoutOrElse(effect, {
+        duration: timeout,
+        orElse: () => Effect.fail(new ShellFailed({ message: `Killed after ${Duration.toSeconds(timeout)} seconds` })),
+      }),
+  );
+
+  return Shell.of({ run });
 });
 
 export const ShellLive = Layer.effect(Shell, makeShell());

@@ -4,7 +4,7 @@ import * as PubSub from "effect/PubSub";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
 
 /** What those who look after subscriptions tell each other. */
-export const makeSubscriptionNews = Effect.gen(function* () {
+export const makeSubscriptionNews = Effect.fn("makeSubscriptionNews")(function* () {
   const events = yield* ThreadEvents;
   const changed = yield* PubSub.sliding<void>(1);
   const noted = yield* PubSub.sliding<void>(1);
@@ -24,4 +24,4 @@ export const makeSubscriptionNews = Effect.gen(function* () {
     notes: PubSub.subscribe(noted),
   };
 });
-export type SubscriptionNews = Effect.Success<typeof makeSubscriptionNews>;
+export type SubscriptionNews = Effect.Success<ReturnType<typeof makeSubscriptionNews>>;

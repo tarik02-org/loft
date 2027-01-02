@@ -84,7 +84,7 @@ interface Going {
 export const makeHanding = Effect.fn("makeHanding")(function* ({ connections, deciding, tell }: HandingOptions) {
   const store = yield* ChatStore;
   const threads = yield* Threads;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { contentOf, earlierThan, endOf, nameIn, bring } = yield* makeBringing();
   const handable = yield* makeHandable(connections);
 

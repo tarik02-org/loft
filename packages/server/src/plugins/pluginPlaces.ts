@@ -1,7 +1,7 @@
 import type { PluginSource } from "@loft/domain/PluginBuild";
 import type { PluginId } from "@loft/domain/Plugin";
 import { withoutDownloads } from "@loft/domain/ReleaseFiles";
-import { isNightly, isNightlyTag } from "@loft/domain/Update";
+import { isFromMaster, isNightlyTag } from "@loft/domain/Update";
 import type { ReleaseInfo } from "@loft/domain/Update";
 import { Rejected } from "@loft/domain/error";
 import type { NotFound } from "@loft/domain/error";
@@ -47,7 +47,7 @@ const bytesOf = (response: HttpClientResponse.HttpClientResponse, whose: string)
 /** Gets the newest file of a plugin from where it is. */
 export const makePluginPlaces = Effect.fn("makePluginPlaces")(function* () {
   const { all, ask } = yield* makeRepositoryReleases({ by: "plugin", at: "Plugins" });
-  const takesNightlies = isNightly(yield* Effect.orDie(loftVersion));
+  const takesNightlies = isFromMaster(yield* Effect.orDie(loftVersion));
 
   const atAddress = Effect.fnUntraced(function* (url: string) {
     const { host } = new URL(url);

@@ -29,16 +29,19 @@ export class Receivers extends Context.Service<
 
 export const ReceiversLive = Layer.sync(Receivers, () => {
   const all = new Map<WorkspaceId, Receive>();
-  return Receivers.of({
-    put: (id, receive) =>
-      Effect.asVoid(
-        Effect.acquireRelease(
-          Effect.sync(() => all.set(id, receive)),
-          () => Effect.sync(() => (all.get(id) === receive ? all.delete(id) : false)),
-        ),
+
+  const put = Effect.fn("Receivers.put")((id: WorkspaceId, receive: Receive) =>
+    Effect.asVoid(
+      Effect.acquireRelease(
+        Effect.sync(() => all.set(id, receive)),
+        () => Effect.sync(() => (all.get(id) === receive ? all.delete(id) : false)),
       ),
-    find: (id) => all.get(id),
-  });
+    ),
+  );
+
+  const find = (id: WorkspaceId) => all.get(id);
+
+  return Receivers.of({ put, find });
 });
 
 /** The longest body that Slack sends is far less. */
@@ -64,7 +67,7 @@ const toldIn = ({ headers, body }: HookRequest): Option.Option<Told> => {
     : Option.map(decodeJson(text), (envelope) => ({ _tag: "Event", envelope }));
 };
 
-const makeHook = Effect.gen(function* () {
+const makeHook = Effect.fn("makeHook")(function* () {
   const workspaces = yield* Workspaces;
   const receivers = yield* Receivers;
 
@@ -147,4 +150,4 @@ const makeHook = Effect.gen(function* () {
 });
 
 /** Takes what Slack sends to the addresses of workspaces. Whether it is Slack's, Loft finds out. */
-export const hook = Hooks.addMade(makeHook);
+export const hook = Hooks.addMade(makeHook());

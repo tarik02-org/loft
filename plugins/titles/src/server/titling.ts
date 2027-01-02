@@ -14,7 +14,7 @@ import { instructionsWith, problemIn, textOf, titleIn } from "./wording.ts";
 /** So many of the last messages are looked at. Few of them fit. */
 const LAST = 20;
 
-export const makeTitling = Effect.gen(function* () {
+export const makeTitling = Effect.fn("makeTitling")(function* () {
   const models = yield* Models;
   const projects = yield* Projects;
   const threads = yield* Threads;

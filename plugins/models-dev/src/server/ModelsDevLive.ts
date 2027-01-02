@@ -180,23 +180,22 @@ export const makeModelsDev = Effect.fn("makeModelsDev")(function* () {
     Effect.forkScoped,
   );
 
-  return ModelsDev.of({
-    catalog,
-    freshness: Effect.gen(function* () {
-      const row = yield* query(store.refreshing);
-      const inUse = yield* providers.services;
-      return {
-        isOn: row?.isOn === true,
-        host: site === null ? null : (URL.parse(site)?.host ?? site),
-        taken: snapshot.taken,
-        refreshedAt: row?.refreshedAt?.toISOString() ?? null,
-        problem: row?.problem ?? null,
-        services: inUse.length === 0 ? null : [...wantedBy(inUse)].toSorted(),
-      };
-    }),
-    turn: Effect.fn("ModelsDev.turn")((isOn) => query(store.turn(isOn))),
-    refresh,
+  const freshness = Effect.gen(function* () {
+    const row = yield* query(store.refreshing);
+    const inUse = yield* providers.services;
+    return {
+      isOn: row?.isOn === true,
+      host: site === null ? null : (URL.parse(site)?.host ?? site),
+      taken: snapshot.taken,
+      refreshedAt: row?.refreshedAt?.toISOString() ?? null,
+      problem: row?.problem ?? null,
+      services: inUse.length === 0 ? null : [...wantedBy(inUse)].toSorted(),
+    };
   });
+
+  const turn = Effect.fn("ModelsDev.turn")((isOn: boolean) => query(store.turn(isOn)));
+
+  return ModelsDev.of({ catalog, freshness, turn, refresh });
 });
 
 export const ModelsDevLive = Layer.effect(ModelsDev, makeModelsDev()).pipe(

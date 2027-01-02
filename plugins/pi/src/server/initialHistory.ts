@@ -32,7 +32,7 @@ interface InitialHistory {
   ) => Effect.Effect<void, EngineFailed, Storages>;
 }
 
-export const makeInitialHistory: Effect.Effect<InitialHistory> = Effect.gen(function* () {
+export const makeInitialHistory = Effect.fn("makeInitialHistory")(function* () {
   const runPromise = Effect.runPromiseWith(yield* Effect.context());
   let isCopying = false;
 
@@ -60,7 +60,7 @@ export const makeInitialHistory: Effect.Effect<InitialHistory> = Effect.gen(func
         }),
     );
 
-  return {
+  const history: InitialHistory = {
     isCopying: () => isCopying,
     begin: Effect.fnUntraced(function* (harness, root, from) {
       // An earlier process may have begun it, and stopped before Loft heard of it.
@@ -76,4 +76,5 @@ export const makeInitialHistory: Effect.Effect<InitialHistory> = Effect.gen(func
       }
     }),
   };
+  return history;
 });

@@ -29,7 +29,7 @@ const asNamed = rows(Schema.Struct({ name: Schema.String, called: Schema.String,
 const asMoves = rows(Move);
 
 /** Which places were handed on, from which thread to which. */
-export const makeMoves = Effect.gen(function* () {
+export const makeMoves = Effect.fn("makeMoves")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const moves = sql`
     SELECT m.id::text, m.tie_id::text AS "tieId", m.from_id::text AS "fromId", m.to_id::text AS "toId"

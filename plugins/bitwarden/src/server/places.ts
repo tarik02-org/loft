@@ -42,7 +42,7 @@ export class VaultPlaces extends Context.Service<
   }
 >()("@loft/plugin-bitwarden/server/VaultPlaces") {}
 
-const makePlaces = Effect.gen(function* () {
+const makePlaces = Effect.fn("makePlaces")(function* () {
   const vaults = yield* Vaults;
   const places = yield* PasswordPlaces;
   const turnedOff = yield* TurnedOff;
@@ -133,4 +133,4 @@ const makePlaces = Effect.gen(function* () {
   return VaultPlaces.of({ fit });
 });
 
-export const VaultPlacesLive = Layer.effect(VaultPlaces, makePlaces);
+export const VaultPlacesLive = Layer.effect(VaultPlaces, makePlaces());

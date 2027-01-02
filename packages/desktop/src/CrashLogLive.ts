@@ -48,19 +48,19 @@ export const makeCrashLog = Effect.fn("makeCrashLog")(function* () {
     yield* fs.writeFileString(file, `${line}\n`, { flag: "a" });
   });
 
-  return CrashLog.of({
-    add: Effect.fn("CrashLog.add")(function* (gone) {
-      if (!isCrash(gone)) {
-        return;
-      }
-      yield* lineOf(gone).pipe(
-        Effect.flatMap((line) => turn.withPermit(write(line))),
-        Effect.catchTag(["PlatformError", "SchemaError"], (error) =>
-          Effect.logError("A crash was not written down", { error }),
-        ),
-      );
-    }, Effect.uninterruptible),
-  });
+  const add = Effect.fn("CrashLog.add")(function* (gone: ProcessGone) {
+    if (!isCrash(gone)) {
+      return;
+    }
+    yield* lineOf(gone).pipe(
+      Effect.flatMap((line) => turn.withPermit(write(line))),
+      Effect.catchTag(["PlatformError", "SchemaError"], (error) =>
+        Effect.logError("A crash was not written down", { error }),
+      ),
+    );
+  }, Effect.uninterruptible);
+
+  return CrashLog.of({ add });
 });
 
 export const CrashLogLive = Layer.effect(CrashLog, makeCrashLog());

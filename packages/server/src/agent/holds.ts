@@ -19,7 +19,7 @@ import { isTasked } from "./role.ts";
 export type Hold = WaitsFor | { readonly _tag: "Person"; readonly name: string; readonly since: number };
 
 /** Says what is to come before a thread answers each thing that it was asked. */
-export const makeHolds = Effect.gen(function* () {
+export const makeHolds = Effect.fn("makeHolds")(function* () {
   const requests = yield* Requests;
   const inbox = yield* ThreadInbox;
   const marks = yield* MarkStore;

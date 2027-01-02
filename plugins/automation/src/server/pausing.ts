@@ -71,7 +71,7 @@ export const makePausing = Effect.fn("makePausing")(function* ({
   const projects = yield* Projects;
   const work = yield* Work;
   const { tell } = yield* Self;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   const pausedAmong = Effect.fnUntraced(function* (all: ReadonlyArray<StoredAutomation>) {
     const away = yield* threads.putAway(

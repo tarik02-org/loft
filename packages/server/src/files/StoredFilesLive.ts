@@ -52,7 +52,7 @@ const SOME = 50;
  */
 export const makeStoredFileQueries = Effect.fn("makeStoredFileQueries")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("stored_files", FileRow);
+  const fitting = (yield* makeFitting())("stored_files", FileRow);
 
   const columns = sql`id::text, storage_id::text AS storage, also_in::text AS "alsoIn", key, size::float8 AS size`;
 
@@ -207,7 +207,7 @@ const namesOf = ({ id, size }: Pick<FileRow, "id" | "size">) =>
   Array.from({ length: Math.ceil(size / PART) }, (_, part) => nameOf(id, part));
 
 export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* (files: StoredFileQueries) {
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const blobs = yield* Blobs;
   const { copy, remove, removeOrLeave } = yield* makeCopying();
   const digest = yield* Digest.Digest;
@@ -294,128 +294,136 @@ export const makeStoredFiles = Effect.fn("makeStoredFiles")(function* (files: St
     return { storage, file: yield* inParts({ id, storage, key }) };
   });
 
-  return StoredFiles.of({
-    begin: Effect.map(begin, ({ file }) => file),
-    goOn: (id) => Effect.flatMap(rowOf(id), inParts),
-    keep: Effect.fn("StoredFiles.keep")(function* (content, most) {
-      const { storage, file } = yield* begin;
-      let size = 0;
-      const hashes = yield* ByteSource.inParts(content, PART).pipe(
-        Stream.mapEffect(
-          Effect.fnUntraced(function* (bytes: Uint8Array, part: number) {
-            const end = part * PART + bytes.length;
-            if (end > most) {
-              return yield* new FileTooLarge({ most });
-            }
-            size = Math.max(size, end);
-            return yield* file.put(part, bytes);
-          }),
-          { concurrency: PARTS_AT_ONCE },
-        ),
-        Stream.runCollect,
-        // Its row stays for the next sweep, which looks again: a part may arrive after its request was given up.
-        Effect.onError(() => clear({ id: file.id, size }, storage).pipe(Effect.timeout(CLEARING_LASTS), Effect.ignore)),
+  const beginInFiles = Effect.map(begin, ({ file }) => file);
+  const goOn = Effect.fn("StoredFiles.goOn")((id: StoredFileId) => Effect.flatMap(rowOf(id), inParts));
+
+  const keep: StoredFiles["Service"]["keep"] = Effect.fn("StoredFiles.keep")(function* (content, most) {
+    const { storage, file } = yield* begin;
+    let size = 0;
+    const hashes = yield* ByteSource.inParts(content, PART).pipe(
+      Stream.mapEffect(
+        Effect.fnUntraced(function* (bytes: Uint8Array, part: number) {
+          const end = part * PART + bytes.length;
+          if (end > most) {
+            return yield* new FileTooLarge({ most });
+          }
+          size = Math.max(size, end);
+          return yield* file.put(part, bytes);
+        }),
+        { concurrency: PARTS_AT_ONCE },
+      ),
+      Stream.runCollect,
+      // Its row stays for the next sweep, which looks again: a part may arrive after its request was given up.
+      Effect.onError(() => clear({ id: file.id, size }, storage).pipe(Effect.timeout(CLEARING_LASTS), Effect.ignore)),
+    );
+    const id = yield* file.settle(Bytes.concat(hashes));
+    if (id !== file.id) {
+      // If the store does not answer, the next sweep takes it away.
+      yield* Effect.ignore(file.forget);
+    }
+    return { id, size };
+  });
+
+  const open: StoredFiles["Service"]["open"] = Effect.fn("StoredFiles.open")(function* (id) {
+    const row = yield* rowOf(id);
+    const key = yield* keys.open(row.key, storedFilePlace(id));
+    const part = (number: number) => {
+      const from = (storage: StorageId) => sealedBlobs(storage, key).get(nameOf(id, number));
+      return from(row.storage).pipe(
+        // It may have been moved since it was opened.
+        Effect.catchReason("BlobProblem", "Missing", (_, problem) => {
+          return Effect.flatMap(ask(files.get(id)), (current) =>
+            current === undefined || current.storage === row.storage ? Effect.fail(problem) : from(current.storage),
+          );
+        }),
       );
-      const id = yield* file.settle(Bytes.concat(hashes));
-      if (id !== file.id) {
-        // If the store does not answer, the next sweep takes it away.
-        yield* Effect.ignore(file.forget);
-      }
-      return { id, size };
-    }),
-    open: Effect.fn("StoredFiles.open")(function* (id) {
-      const row = yield* rowOf(id);
-      const key = yield* keys.open(row.key, storedFilePlace(id));
-      const part = (number: number) => {
-        const from = (storage: StorageId) => sealedBlobs(storage, key).get(nameOf(id, number));
-        return from(row.storage).pipe(
-          // It may have been moved since it was opened.
-          Effect.catchReason("BlobProblem", "Missing", (_, problem) => {
-            return Effect.flatMap(ask(files.get(id)), (current) =>
-              current === undefined || current.storage === row.storage ? Effect.fail(problem) : from(current.storage),
-            );
-          }),
-        );
-      };
-      return {
-        size: row.size,
-        read: (offset, length) =>
-          length === 0
-            ? Stream.empty
-            : Stream.range(Math.floor(offset / PART), Math.floor((offset + length - 1) / PART)).pipe(
-                Stream.mapEffect((number) =>
-                  Effect.map(part(number), (bytes) =>
-                    bytes.subarray(Math.max(0, offset - number * PART), offset + length - number * PART),
-                  ),
+    };
+    return {
+      size: row.size,
+      read: (offset, length) =>
+        length === 0
+          ? Stream.empty
+          : Stream.range(Math.floor(offset / PART), Math.floor((offset + length - 1) / PART)).pipe(
+              Stream.mapEffect((number) =>
+                Effect.map(part(number), (bytes) =>
+                  bytes.subarray(Math.max(0, offset - number * PART), offset + length - number * PART),
                 ),
               ),
-      };
-    }),
-    someIn: (storage) =>
-      Effect.map(ask(files.wholeIn(storage, [])), (all) => {
-        const some = all.find(({ size }) => size > 0);
-        return some === undefined ? undefined : nameOf(some.id, 0);
-      }),
-    wholeIn: (storage, but) => Effect.map(ask(files.wholeIn(storage, but)), (all) => all.map(({ id }) => id)),
-    move: Effect.fn("StoredFiles.move")(function* (id, run, isSamePlace) {
-      const { from, to } = run;
-      const row = yield* ask(files.get(id));
-      if (row === undefined || row.storage !== from) {
-        return true;
-      }
-      if (!isSamePlace) {
-        const mark = ask(files.mark(id, { from, to }));
-        if (!(yield* mark)) {
-          // It has a copy in a third one, which may be gone for good.
-          yield* gatherOne(id, false, removeOrLeave);
-          if (!(yield* mark)) {
-            return false;
-          }
-        }
-        // What came of it stays there if this fails: whoever moves it next writes over it, or `gather` takes it away.
-        if (!(yield* copy(namesOf(row), run))) {
-          return false;
-        }
-      }
-      switch (yield* ask(files.moveTo(id, run, isSamePlace))) {
-        case "Moved":
-          yield* gatherOne(id, false);
-          return true;
-        case "NoMore":
-          if ((yield* ask(files.get(id))) === undefined) {
-            // Nobody can know of these any more.
-            yield* clear(row, to);
-          }
-          return false;
-        case "Like": {
-          if (!isSamePlace) {
-            yield* gatherOne(id, true);
-          }
-          const isJoined = yield* ask(files.join(id, to, GRACE));
-          if (isJoined) {
-            yield* forget({ ...row, alsoIn: null });
-          }
-          return isJoined;
-        }
-      }
-    }),
-    gather,
-    sweep: Effect.gen(function* () {
-      // From here on nobody finds them, and only then their bytes go: a server that stops in between goes on with that
-      // later.
-      yield* ask(files.hideUnused(GRACE));
-      const gone = yield* ask(files.hidden(GRACE));
-      yield* Effect.forEach(
-        gone,
-        (row) =>
-          Effect.catchTag(forget(row), "BlobProblem", (error) =>
-            Effect.logWarning("What is left of a file was not removed", { table: "stored_files", row: row.id, error }),
-          ),
-        { discard: true },
-      );
-      yield* Effect.ignore(gather(), { log: "Warn", message: "Copies of files were not removed" });
-    }).pipe(Effect.withSpan("StoredFiles.sweep")),
+            ),
+    };
   });
+
+  const someIn = Effect.fn("StoredFiles.someIn")((storage: StorageId) =>
+    Effect.map(ask(files.wholeIn(storage, [])), (all) => {
+      const some = all.find(({ size }) => size > 0);
+      return some === undefined ? undefined : nameOf(some.id, 0);
+    }),
+  );
+
+  const wholeIn = Effect.fn("StoredFiles.wholeIn")((storage: StorageId, but: ReadonlyArray<StoredFileId>) =>
+    Effect.map(ask(files.wholeIn(storage, but)), (all) => all.map(({ id }) => id)),
+  );
+
+  const move = Effect.fn("StoredFiles.move")(function* (id: StoredFileId, run: MoveRun, isSamePlace: boolean) {
+    const { from, to } = run;
+    const row = yield* ask(files.get(id));
+    if (row === undefined || row.storage !== from) {
+      return true;
+    }
+    if (!isSamePlace) {
+      const mark = ask(files.mark(id, { from, to }));
+      if (!(yield* mark)) {
+        // It has a copy in a third one, which may be gone for good.
+        yield* gatherOne(id, false, removeOrLeave);
+        if (!(yield* mark)) {
+          return false;
+        }
+      }
+      // What came of it stays there if this fails: whoever moves it next writes over it, or `gather` takes it away.
+      if (!(yield* copy(namesOf(row), run))) {
+        return false;
+      }
+    }
+    switch (yield* ask(files.moveTo(id, run, isSamePlace))) {
+      case "Moved":
+        yield* gatherOne(id, false);
+        return true;
+      case "NoMore":
+        if ((yield* ask(files.get(id))) === undefined) {
+          // Nobody can know of these any more.
+          yield* clear(row, to);
+        }
+        return false;
+      case "Like": {
+        if (!isSamePlace) {
+          yield* gatherOne(id, true);
+        }
+        const isJoined = yield* ask(files.join(id, to, GRACE));
+        if (isJoined) {
+          yield* forget({ ...row, alsoIn: null });
+        }
+        return isJoined;
+      }
+    }
+  });
+
+  const sweep = Effect.gen(function* () {
+    // From here on nobody finds them, and only then their bytes go: a server that stops in between goes on with that
+    // later.
+    yield* ask(files.hideUnused(GRACE));
+    const gone = yield* ask(files.hidden(GRACE));
+    yield* Effect.forEach(
+      gone,
+      (row) =>
+        Effect.catchTag(forget(row), "BlobProblem", (error) =>
+          Effect.logWarning("What is left of a file was not removed", { table: "stored_files", row: row.id, error }),
+        ),
+      { discard: true },
+    );
+    yield* Effect.ignore(gather(), { log: "Warn", message: "Copies of files were not removed" });
+  }).pipe(Effect.withSpan("StoredFiles.sweep"));
+
+  return StoredFiles.of({ begin: beginInFiles, goOn, keep, open, someIn, wholeIn, move, gather, sweep });
 });
 
 export const StoredFilesLive = Layer.effect(StoredFiles, Effect.flatMap(makeStoredFileQueries(), makeStoredFiles));

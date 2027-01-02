@@ -27,7 +27,7 @@ const limitsBy = (
   }));
 
 /** What each request is answered. */
-export const makeAnswers = Effect.gen(function* () {
+export const makeAnswers = Effect.fn("makeAnswers")(function* () {
   const store = yield* LimitStore;
   const asking = yield* AskingLimits;
   const sums = yield* Sums;
@@ -54,4 +54,4 @@ export const makeAnswers = Effect.gen(function* () {
   });
 });
 
-export const handlers = Answered.toLayer(makeAnswers);
+export const handlers = Answered.toLayer(makeAnswers());

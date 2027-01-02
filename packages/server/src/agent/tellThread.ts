@@ -69,8 +69,8 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
 }: Pick<Thread.Thread, "id" | "projectId" | "parent" | "startedBy">) {
   const beginOnce = yield* makeBeginOnce(threadId);
   const { stopFor } = yield* Subagents;
-  const starting = yield* makeStarting;
-  const sending = yield* makeSendingWork;
+  const starting = yield* makeStarting();
+  const sending = yield* makeSendingWork();
   const access = yield* Access;
   const projects = yield* Projects;
   const readable = yield* makeReadable(projectId);
@@ -81,7 +81,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
   const { wake } = yield* ThreadWakes;
   const events = yield* ThreadEvents;
   const ceilings = yield* Ceilings;
-  const whenRead = yield* makeWhenRead;
+  const whenRead = yield* makeWhenRead();
   const reads = (...of: Parameters<typeof whenRead.before>) =>
     whenRead.before(...of).pipe(Effect.catchTag("NotFound", () => Effect.fail(gone)));
 
@@ -93,6 +93,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       "Give a `message` or `continue: true` to resume failed or stopped work without a message. To switch first, choose as in `start_thread` (`start_options` lists the choices).",
       'A switch lets the current turn finish (`when: "next_turn"`, the default). With `when: "now"`, stop it as with `stop_thread` and start the next turn. This cancels your wait for its answer: send a `message` to ask again, or `continue: true` to resume without one.',
       "By default you get its answer once it is done: do not poll. With `wake: false` you neither wait for an answer nor resume work with `continue`. To only see how it stands or what was said there, `read_mention` is enough.",
+      "If you only need a decision of the person, ask them here with `ask_person`, and no other thread.",
     ].join(" "),
     input: Schema.Struct({
       thread: Schema.String.annotate({ description: "Its link, or the ID of your subagent" }),

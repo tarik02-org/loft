@@ -25,12 +25,12 @@ export const AFTER = "after ";
 export const afterOf = ({ id }: ChatMessage) => `${AFTER}${id}`;
 
 /** Which channels are to be read together, and when. */
-export const makeBundles = Effect.gen(function* () {
+export const makeBundles = Effect.fn("makeBundles")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const bundle = sql`
     connection_id AS "connectionId", place, first_id AS "firstId", ${millisOf(sql, "first_at")} AS "firstAt", tries
   `;
-  const fitting = (yield* makeFitting)("bundles", Bundle, "place");
+  const fitting = (yield* makeFitting())("bundles", Bundle, "place");
 
   return {
     /** A bundle begins with its first message. What it says is not kept. */

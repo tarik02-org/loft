@@ -14,8 +14,10 @@ import type { MessageCredential } from "@loft/domain/MessageCredential";
 import type { Ending, Request } from "@loft/domain/Request";
 import type { ThreadLook } from "@loft/domain/ThreadView";
 import type * as Thread from "@loft/domain/Thread";
+import type { WaitsFor } from "@loft/domain/WaitsFor";
 
 import type { Gap, LoadedTurn } from "#/thread/threadView.ts";
+import type { Mail } from "#/timeline/mail.ts";
 import type { kindOf } from "#/timeline/toolLabels.ts";
 
 // What a thread is drawn from: one row below the other.
@@ -88,6 +90,8 @@ export interface Subagent {
 export interface Said {
   readonly text: string;
   readonly item: Thread.ItemHead | undefined;
+  /** The agents that were told something in it which stands with what they asked, and is not in the text. */
+  readonly told?: ReadonlyArray<string>;
 }
 
 /** A conversation that goes to an engine that does not know it. */
@@ -174,6 +178,8 @@ export type Row =
       readonly fromAgent: boolean;
       /** The thread that it is from, where that is not the one that this one works for. */
       readonly by: Thread.Teller | undefined;
+      /** What was answered to that. */
+      readonly mail?: Mail;
       /** The name of the access that a program outside wrote it by. */
       readonly access: string | undefined;
       /** Who wrote it in a service outside. */
@@ -196,6 +202,7 @@ export type Row =
       readonly id: string;
       readonly at: number;
       readonly text: string;
+      readonly told?: ReadonlyArray<string>;
       /** How more of it comes, while it does: word by word, or in larger parts. */
       readonly streaming: "written" | "paragraphs" | false;
       /** The end of an answer: it can be copied. */
@@ -418,6 +425,8 @@ export interface TimelineInput {
   readonly children: ReadonlyArray<Thread.Thread>;
   /** Threads that will be woken by themselves. Without it, nobody knows of any. */
   readonly waiting?: ReadonlyArray<Thread.ThreadId>;
+  /** What this one will be woken by itself for. */
+  readonly waits?: ReadonlyArray<WaitsFor>;
   /** What the agent and those asked of the person. */
   readonly requests: ReadonlyArray<Request>;
   /** Folds and groups the reader opened. */

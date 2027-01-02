@@ -5,6 +5,7 @@ import type { ModelId } from "@loft/domain/Model";
 import type { ModelTask } from "@loft/domain/ModelTask";
 import { everywhere, modelOption } from "@loft/domain/Settings";
 import { addUsed } from "@loft/domain/Usage";
+import type { ProjectId } from "@loft/domain/Project";
 import type { EngineEvent, EngineQuestion } from "@loft/engine/Engine";
 import { ModelFailed } from "@loft/plugin/server/Models";
 import type { Answer, Asker, Question, TextQuestion } from "@loft/plugin/server/Models";
@@ -43,7 +44,7 @@ interface Trying extends Question {
 export const makeSideModels = Effect.fn("makeSideModels")(function* () {
   const sessions = yield* SessionStore;
   const store = yield* ThreadStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const engines = yield* Engines;
   const projects = yield* Projects;
   const profiles = yield* Profiles;
@@ -297,19 +298,21 @@ export const makeSideModels = Effect.fn("makeSideModels")(function* () {
     );
   };
 
-  return SideModels.of({
-    ask,
-    count: countFor,
-    askFor: (schema, question) => askingFor(schema)(question),
-    small: Effect.fn("SideModels.small")(function* (of, task) {
-      const place = yield* placeOf(of);
-      return place && (yield* smallIn(place, task))?.model;
-    }),
-    offered: Effect.fn("SideModels.offered")(function* (projectId) {
-      const { settings } = yield* Effect.orDie(projects.equipped(projectId));
-      return yield* engines.allowed(settings);
-    }),
+  const askFor: SideModels["Service"]["askFor"] = Effect.fnUntraced(function* (schema, question) {
+    return yield* askingFor(schema)(question);
   });
+
+  const small: SideModels["Service"]["small"] = Effect.fn("SideModels.small")(function* (of, task) {
+    const place = yield* placeOf(of);
+    return place && (yield* smallIn(place, task))?.model;
+  });
+
+  const offered = Effect.fn("SideModels.offered")(function* (projectId: ProjectId) {
+    const { settings } = yield* Effect.orDie(projects.equipped(projectId));
+    return yield* engines.allowed(settings);
+  });
+
+  return SideModels.of({ ask, count: countFor, askFor, small, offered });
 });
 
 export const SideModelsLive = Layer.effect(SideModels, makeSideModels()).pipe(

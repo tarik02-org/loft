@@ -228,7 +228,7 @@ export const makeCoding = Effect.fnUntraced(function* (
       Effect.map(Stream.mkUint8Array(ByteSource.content(content)), (bytes) => void files.set(path, bytes)),
   });
   const context = yield* Layer.build(
-    Layer.mergeAll(tools, linked, mentions, Sources.addMade(makeSearch)).pipe(
+    Layer.mergeAll(tools, linked, mentions, Sources.addMade(makeSearch())).pipe(
       Layer.provideMerge(Layer.effect(Links, makeLinks())),
       Layer.provide(git),
       Layer.provideMerge(store),

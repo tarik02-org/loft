@@ -15,7 +15,7 @@ const begun = Effect.fnUntraced(function* (over: AgentSession["over"] = Effect.n
   const seen: Array<string> = [];
   let nth = 1;
   const use = yield* Effect.provide(
-    makeWithFreshSession,
+    makeWithFreshSession(),
     Layer.mock(AgentSessions, {
       get: () => Effect.sync(() => ({ over, nth }) as unknown as AgentSession),
       drop: () =>

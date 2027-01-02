@@ -82,25 +82,22 @@ export const makeService = <StartError, StartNeeds>(
       }
       const at = yield* place;
       const files = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-      return layerOwnServer(at).pipe(
-        Layer.provide(Layer.effect(ServiceManager, managerOf(at))),
-        Layer.provide(
-          Layer.succeed(
-            Brought,
-            Brought.of({
-              about: { version: about.version, built: about.built },
-              program: NodeBinary.program,
-              unpack: (to) =>
-                unpackBundle(Stream.succeed(NodeBinary.bytesOf("bundle.zip")), to).pipe(
-                  Effect.provideContext(files),
-                  Effect.catchTag(
-                    ["ZipError", "PlatformError"],
-                    ({ message }) => new ServiceProblem({ words: `Couldn't unpack Loft: ${message}` }),
-                  ),
-                ),
-            }),
+
+      const brought = { version: about.version, built: about.built };
+      const { program } = NodeBinary;
+      const unpack = Effect.fn("Brought.unpack")((to: string) =>
+        unpackBundle(Stream.succeed(NodeBinary.bytesOf("bundle.zip")), to).pipe(
+          Effect.provideContext(files),
+          Effect.catchTag(
+            ["ZipError", "PlatformError"],
+            ({ message }) => new ServiceProblem({ words: `Couldn't unpack Loft: ${message}` }),
           ),
         ),
+      );
+
+      return layerOwnServer(at).pipe(
+        Layer.provide(Layer.effect(ServiceManager, managerOf(at))),
+        Layer.provide(Layer.succeed(Brought, Brought.of({ about: brought, program, unpack }))),
       );
     }),
   ).pipe(Layer.provide(NodeCrypto.layer));

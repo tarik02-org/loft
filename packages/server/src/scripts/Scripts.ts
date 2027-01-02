@@ -151,7 +151,7 @@ export const makeScripts = Effect.fn("makeScripts")(function* ({
   const known = yield* KnownSecrets;
   const journal = yield* ScriptJournal;
   const vm = yield* ScriptVm;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   /** Those that run, as far as they are to be shown. */
   const running = new Map<CallId, { readonly progress: ScriptProgress; readonly hiding: Hiding }>();
 

@@ -12,7 +12,7 @@ import type { LeadsTo } from "./Tunnels.ts";
 import { Ways } from "./Ways.ts";
 
 /** Has sessions send through their tunnel what is meant for environments, and knows where addresses lead by that. */
-export const makeSessionRouting = Effect.gen(function* () {
+export const makeSessionRouting = Effect.fn("makeSessionRouting")(function* () {
   const servers = yield* Servers;
   const ports = yield* Ports;
   const ways = yield* Ways;
@@ -77,4 +77,4 @@ export const makeSessionRouting = Effect.gen(function* () {
     }),
   };
 });
-export type SessionRouting = Effect.Success<typeof makeSessionRouting>;
+export type SessionRouting = Effect.Success<ReturnType<typeof makeSessionRouting>>;

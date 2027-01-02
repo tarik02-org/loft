@@ -81,63 +81,64 @@ export const makeSecretList = Effect.fn("makeSecretList")(function* () {
     );
   });
 
-  return SecretList.of({
-    all: Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
-      const used = yield* uses.all;
-      const ofModels = yield* providers.list;
-      const signedIn = yield* connections.known;
-      const opened = yield* Effect.forEach(yield* credentials.list, (credential) =>
-        Effect.map(Effect.result(credentials.read(credential.ref)), (value): Opened => ({ ...credential, value })),
-      );
-      const usersOf = yield* users.asked;
-      const madeBy = new Map(
-        opened.flatMap(({ ref, value }) =>
-          Result.isSuccess(value) && value.success._tag === "OAuth" && value.success.renewal._tag === "Service"
-            ? [[ref, value.success.renewal.grant] as const]
-            : [],
-        ),
-      );
-      const hashes = yield* query(
-        asHashes(sql`
-          SELECT id::text, hash FROM api_tokens UNION ALL SELECT id::text, hash FROM limited_tokens
-        `),
-      );
-      return {
-        secrets: compared([
-          ...(yield* credentialsFound(opened, {
-            used,
-            grants: yield* given.all,
-            usersOf,
-            zones: yield* catalog.zones,
-            zonesOfThreads: yield* zonesOfThreads(used),
-            now,
-          })),
-          ...placedFound(yield* elsewhere.placed, used, usersOf),
-          ...(yield* headersFound(ofModels, yield* sealed.headers, used)),
-          ...(yield* pluginHooksFound(yield* plugins.hooks.list)),
-          ...eventHooksFound(yield* subscriptions.list, yield* sealed.opened("subscriptions.hook_secret")),
-          ...(yield* clientsFound({
-            ...signedIn,
-            opened: yield* sealed.opened("oauth_apps.sealed"),
-            used,
-            madeBy,
-          })),
-          ...tokensFound(yield* auth.tokens, new Map(hashes.map(({ id, hash }) => [id, hash])), now),
-          ...(yield* variablesFound(variables, ofModels, used)),
-          ...((yield* auth.status("")).password ? [PASSWORD] : []),
-        ]),
-      };
-    }).pipe(Effect.provideService(Digest.Digest, digest), Effect.withSpan("SecretList.all")),
-    serverKey: Effect.gen(function* () {
-      return {
-        ...(yield* secrets.file),
-        answersTls: (yield* ownTls.now) !== undefined,
-        pin: (yield* ownTls.offered) ?? null,
-        seals: yield* sealed.counts,
-      };
-    }).pipe(Effect.withSpan("SecretList.serverKey")),
-  });
+  const all = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const used = yield* uses.all;
+    const ofModels = yield* providers.list;
+    const signedIn = yield* connections.known;
+    const opened = yield* Effect.forEach(yield* credentials.list, (credential) =>
+      Effect.map(Effect.result(credentials.read(credential.ref)), (value): Opened => ({ ...credential, value })),
+    );
+    const usersOf = yield* users.asked;
+    const madeBy = new Map(
+      opened.flatMap(({ ref, value }) =>
+        Result.isSuccess(value) && value.success._tag === "OAuth" && value.success.renewal._tag === "Service"
+          ? [[ref, value.success.renewal.grant] as const]
+          : [],
+      ),
+    );
+    const hashes = yield* query(
+      asHashes(sql`
+        SELECT id::text, hash FROM api_tokens UNION ALL SELECT id::text, hash FROM limited_tokens
+      `),
+    );
+    return {
+      secrets: compared([
+        ...(yield* credentialsFound(opened, {
+          used,
+          grants: yield* given.all,
+          usersOf,
+          zones: yield* catalog.zones,
+          zonesOfThreads: yield* zonesOfThreads(used),
+          now,
+        })),
+        ...placedFound(yield* elsewhere.placed, used, usersOf),
+        ...(yield* headersFound(ofModels, yield* sealed.headers, used)),
+        ...(yield* pluginHooksFound(yield* plugins.hooks.list)),
+        ...eventHooksFound(yield* subscriptions.list, yield* sealed.opened("subscriptions.hook_secret")),
+        ...(yield* clientsFound({
+          ...signedIn,
+          opened: yield* sealed.opened("oauth_apps.sealed"),
+          used,
+          madeBy,
+        })),
+        ...tokensFound(yield* auth.tokens, new Map(hashes.map(({ id, hash }) => [id, hash])), now),
+        ...(yield* variablesFound(variables, ofModels, used)),
+        ...((yield* auth.status("")).password ? [PASSWORD] : []),
+      ]),
+    };
+  }).pipe(Effect.provideService(Digest.Digest, digest), Effect.withSpan("SecretList.all"));
+
+  const serverKey = Effect.gen(function* () {
+    return {
+      ...(yield* secrets.file),
+      answersTls: (yield* ownTls.now) !== undefined,
+      pin: (yield* ownTls.offered) ?? null,
+      seals: yield* sealed.counts,
+    };
+  }).pipe(Effect.withSpan("SecretList.serverKey"));
+
+  return SecretList.of({ all, serverKey });
 });
 
 export const SecretListLive = Layer.effect(SecretList, makeSecretList());

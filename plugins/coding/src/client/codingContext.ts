@@ -44,7 +44,7 @@ const NOBODY: SignedIn = { accounts: [], sites: [] };
 const NO_LINKS: ReadonlyArray<Link> = [];
 
 /** Asks the server, and follows which kinds of hosts there are, for as long as the app is open. */
-export const makeCoding = Effect.gen(function* () {
+export const makeCoding = Effect.fn("makeCoding")(function* () {
   const client = yield* clientOf(CodingRpcs);
   const hosts = createStore(() => NO_HOSTS);
   yield* followed(client.hosts(), (next) => {
@@ -62,8 +62,8 @@ export const makeCoding = Effect.gen(function* () {
 });
 
 /** What the plugin knows here, for whatever draws it. */
-export class Client extends Context.Service<Client, Effect.Success<typeof makeCoding>>()("coding/Client") {}
-export type Coding = Effect.Success<typeof makeCoding>;
+export class Client extends Context.Service<Client, Effect.Success<ReturnType<typeof makeCoding>>>()("coding/Client") {}
+export type Coding = Effect.Success<ReturnType<typeof makeCoding>>;
 
 export const { within, useShared: useCoding } = makePluginContext<Coding>();
 

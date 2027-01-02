@@ -42,7 +42,7 @@ interface SignIn {
 }
 
 /** Has `git` sign in with the credential that was chosen for a repository, and with nothing else. */
-export const makeGitSignIn = Effect.gen(function* () {
+export const makeGitSignIn = Effect.fn("makeGitSignIn")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const places = yield* CredentialPlaces;
   const uses = yield* CredentialUses;

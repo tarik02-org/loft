@@ -16,7 +16,8 @@ export const isOrder = Effect.map(SqlClient.SqlClient, (sql) => sql`what->>'_tag
 const asIds = rows(Schema.Struct({ id: Schema.String }));
 
 /** A stop between two tries to open a session, or as the server stops, waits for whoever opens the next one. */
-export const makeLeftStops = Effect.map(SqlClient.SqlClient, (sql) => {
+export const makeLeftStops = Effect.fn("makeLeftStops")(function* () {
+  const sql = yield* SqlClient.SqlClient;
   // The session may have heard the stop, but not written the end of the turn yet.
   const acknowledge = (id: Thread.ThreadId, orders: ReadonlyArray<string>) =>
     Effect.asVoid(

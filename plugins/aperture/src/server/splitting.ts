@@ -11,7 +11,7 @@ import { WayStore } from "./WayStore.ts";
  * Both projects work with the same sessions, as if a person had attached them to the new one, so that its agent is signed in
  * where it was. They go out the same way, and reach the same ports.
  */
-export const makeSharing = Effect.gen(function* () {
+export const makeSharing = Effect.fn("makeSharing")(function* () {
   const browsers = yield* BrowserStore;
   const ports = yield* PortStore;
   const ways = yield* WayStore;
@@ -32,4 +32,4 @@ export const makeSharing = Effect.gen(function* () {
   });
 });
 
-export const splits = ProjectSplits.addMade(Effect.map(makeSharing, (share) => (split) => ask(share(split))));
+export const splits = ProjectSplits.addMade(Effect.map(makeSharing(), (share) => (split) => ask(share(split))));

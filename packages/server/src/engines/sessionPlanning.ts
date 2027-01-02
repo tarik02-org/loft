@@ -62,7 +62,7 @@ const makeFromOf = (engines: Engines["Service"]) =>
 /** With which session a thread goes on: one that is there, one that takes up another, or one that is handed all of it. */
 export const makeSessionPlanning = Effect.fn("makeSessionPlanning")(function* () {
   const sessions = yield* SessionStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const threads = yield* ThreadStore;
   const engines = yield* Engines;
   const services = yield* Effect.context<Engines | Projects>();

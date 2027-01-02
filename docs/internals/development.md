@@ -76,10 +76,9 @@ What is written in fields and what looks like a token is left out of the text. O
   });
   ```
 
-  `packages/lint/src/makersByFn.ts` and `packages/lint/src/servicesByName.ts` hold that, but for tests and what stands in for a service there. Tables of handlers, as `ThreadRpcs.of`, stay as they are. Lint sees an effect only where it is written out, so a plain function that calls another one for its effect is left to you.
+  `packages/lint/src/makersByFn.ts` and `packages/lint/src/servicesByName.ts` hold that, but for tests and what stands in for a service there. Tables of handlers, as `ThreadRpcs.of`, stay as they are, and who wraps a service of a library may spread the rest of it. Lint sees an effect only where it is written out, so a plain function that calls another one for its effect is left to you.
 
-- `Effect.fn` with a name makes a span for each call, which takes some 4 µs: right for whatever asks a database, another machine or a model. `Effect.fnUntraced` is for what runs for each item of a list, each piece of a stream or each tick, and for what only hands on to a function that has a span.
-- Files from before these two rules are in `packages/lint/src/older.ts`, which only gets shorter. `node packages/ci/src/services/main.ts <files>` mends most of a file, takes it out of there, and says what is left.
+- `Effect.fn` with a name makes a span for each call, which takes some 4 µs: right for whatever asks a database, another machine or a model. `Effect.fnUntraced` is for what runs for each item of a list, each piece of a stream or each tick, for what only waits or goes on as long as a connection, and for what only hands on to a function that has a span.
 - If a library wants a promise, one place runs the effect for it, such as `toSdk` in `@loft/mcp`.
 - Decoders and encoders are made once, at the top of a module. `packages/lint/src/schemaOnce.ts` holds that.
 - Use `catchReason` or `catchReasons` for a nested `reason._tag`, and `catchTag` or `catchTags` for the error itself. Do not catch a whole error only to fail again with it for the other reasons. `taggedReason` from `@loft/utils/Reason` gives a string on the wire a tag in memory. Use `tapError` for a side effect that leaves the failure alone.
@@ -135,7 +134,7 @@ cargo about generate --locked --fail about.hbs --output-file THIRD_PARTY_NOTICES
 
 ## CI
 
-`ci.yml` runs for each pull request, also a draft, and for each push to `master`: format, lint, types, all tests but the slow ones, those with a database too, and the bundle, the single file and the image, which are started. Only [nightly.yml](releasing.md#how-a-nightly-comes-about) publishes nightlies. **passed** is the one check that a pull request needs.
+`ci.yml` runs for each pull request, also a draft, and for each push to `master`: format, lint, types, all tests but the slow ones, those with a database too, and the bundle, the single file and the image, which are started. Only [nightly.yml](releasing.md#how-a-nightly-comes-about) publishes nightlies, and [edge.yml](releasing.md#how-an-edge-build-comes-about) the Edge channel. **passed** is the one check that a pull request needs.
 
 `rust.yml` runs on Linux, macOS and Windows for changes in `crates` or to the TypeScript client and protocol of Loft Microsandbox. On Windows, that's only lint and the tests beside the code so far.
 

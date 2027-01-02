@@ -32,14 +32,18 @@ export const projectNamed = (link: string): ProjectId | undefined => {
 };
 
 /** Finds threads for one of them. */
-export const makeFinding = Effect.map(Outside, (outside) => (who: Outsider) => {
-  const found = (id: Thread.ThreadId) => Effect.map(Effect.option(outside.thread(who, id)), Option.getOrUndefined);
-  return {
-    found,
-    named: Effect.fnUntraced(function* (name: string) {
-      const id = idIn(name);
-      return (id === undefined ? undefined : yield* found(id)) ?? (yield* gone);
-    }),
-    titleFor: (id: Thread.ThreadId) => Effect.map(found(id), (thread) => thread?.title),
+export const makeFinding = Effect.fn("makeFinding")(function* () {
+  const outside = yield* Outside;
+
+  return (who: Outsider) => {
+    const found = (id: Thread.ThreadId) => Effect.map(Effect.option(outside.thread(who, id)), Option.getOrUndefined);
+    return {
+      found,
+      named: Effect.fnUntraced(function* (name: string) {
+        const id = idIn(name);
+        return (id === undefined ? undefined : yield* found(id)) ?? (yield* gone);
+      }),
+      titleFor: (id: Thread.ThreadId) => Effect.map(found(id), (thread) => thread?.title),
+    };
   };
 });

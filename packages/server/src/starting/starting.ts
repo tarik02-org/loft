@@ -79,7 +79,7 @@ interface Asking<E> {
 }
 
 /** What can be started where, and what somebody asks for of that: for agents and for programs outside. */
-export const makeStarting = Effect.gen(function* () {
+export const makeStarting = Effect.fn("makeStarting")(function* () {
   const catalog = yield* Catalog;
   const engines = yield* Engines;
   const images = yield* ImageModels;

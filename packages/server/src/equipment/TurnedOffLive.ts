@@ -15,7 +15,7 @@ import { TurnedOff } from "./TurnedOff.ts";
 export const makeTurnedOff = Effect.fn("makeTurnedOff")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { topics } = yield* Changes;
-  const fitting = (yield* makeFitting)("turned_off", Row, "row");
+  const fitting = (yield* makeFitting())("turned_off", Row, "row");
   const list = oncePerMoment(() =>
     query(fitting(together(sql, sql`SELECT page, row FROM turned_off ORDER BY page, row`))),
   )(undefined);
