@@ -417,6 +417,49 @@ it.live("reads all checks, as one further back may have failed", () =>
   }),
 );
 
+it.live("counts only the last run of a check that another run took the place of, and those of other workflows too", () =>
+  Effect.gen(function* () {
+    const inRun = (id: number, of: number, conclusion: string, more: object = {}) =>
+      run({ id, conclusion, html_url: `https://github.com/acme/app/actions/runs/${of}/job/${id}`, ...more });
+    const began = (id: number, workflow: number, more: object = {}) => ({
+      id,
+      workflow_id: workflow,
+      event: "pull_request",
+      head_branch: "fix-login",
+      ...more,
+    });
+    const reading = (checks: ReadonlyArray<object>, runs: unknown) => {
+      const { adapter, asked } = adapterFor({
+        ...answers,
+        [`GET ${REPO}/commits/abc/check-runs`]: { total_count: checks.length, check_runs: checks },
+        [`GET ${REPO}/commits/abc/status`]: { state: "success", statuses: [] },
+        [`GET ${REPO}/actions/runs`]: runs,
+      });
+      return Effect.map(adapter.code.pull({ ...APP, number: 12 }), ({ checks: read }) => ({
+        ids: read.map(({ id }) => id),
+        runs: read.map(({ run: of }) => of),
+        checked: checkedOf(read),
+        query: asked.find(({ route }) => route.endsWith("/actions/runs"))?.query,
+      }));
+    };
+    const replaced = [inRun(22, 2, "success"), inRun(11, 1, "cancelled")];
+
+    const same = yield* reading(replaced, { total_count: 2, workflow_runs: [began(2, 5), began(1, 5)] });
+    expect(same).toMatchObject({ ids: ["22"], runs: [2], checked: "passing", query: { head_sha: "abc" } });
+
+    const failing = { ids: ["22", "11"], runs: [2, 1], checked: "failing" };
+    for (const other of [began(1, 6), began(1, 5, { event: "push" }), began(1, 5, { head_branch: "main" })]) {
+      expect(yield* reading(replaced, { total_count: 2, workflow_runs: [began(2, 5), other] })).toMatchObject(failing);
+    }
+    // One that may not see runs is told of all.
+    expect(yield* reading(replaced, reply(403, { message: "Resource not accessible" }))).toMatchObject(failing);
+
+    const ofAnother = inRun(23, 0, "failure", { html_url: "https://ci.example/23" });
+    const both = yield* reading([...replaced, ofAnother], { total_count: 2, workflow_runs: [began(2, 5), began(1, 5)] });
+    expect(both).toMatchObject({ ids: ["22", "23"], checked: "failing" });
+  }),
+);
+
 it.live("takes a name with more parts for no repository, and not for the one that it begins with", () =>
   Effect.gen(function* () {
     const { adapter } = adapterFor({ [`GET ${REPO}`]: { permissions: { push: true }, archived: false } });
