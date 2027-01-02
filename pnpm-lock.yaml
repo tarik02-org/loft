@@ -534,6 +534,9 @@ catalogs:
     parse5:
       specifier: ^8.1.1
       version: 8.1.1
+    pele:
+      specifier: ^1.13.0
+      version: 1.13.0
     playwright-core:
       specifier: 1.66.1
       version: 1.66.1
@@ -864,6 +867,9 @@ importers:
       '@loft/client':
         specifier: workspace:^
         version: link:../client
+      '@loft/domain':
+        specifier: workspace:^
+        version: link:../domain
       '@loft/plugin-build':
         specifier: workspace:^
         version: link:../plugin-build
@@ -907,6 +913,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.3(effect@4.2.3)(vitest@5.1.2)
+      '@types/hast':
+        specifier: 'catalog:'
+        version: 3.0.5
       '@types/mdast':
         specifier: 'catalog:'
         version: 4.0.4
@@ -1394,6 +1403,9 @@ importers:
       '@dnd-kit/sortable':
         specifier: 'catalog:'
         version: 10.0.0(@dnd-kit/core@6.3.1(patch_hash=9687eb25dc8711762a07c264b81a2c085c7cdf9f0fddc5281e46468c3d1f1e1e)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+      '@effect/platform-browser':
+        specifier: 'catalog:'
+        version: 4.2.3(effect@4.2.3)
       '@loft/domain':
         specifier: workspace:^
         version: link:../domain
@@ -1439,6 +1451,9 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
+      pele:
+        specifier: 'catalog:'
+        version: 1.13.0
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -7066,6 +7081,10 @@ packages:
     resolution: {integrity: sha512-eRWB5LBz7PpDu4PUlwT0PhnQfTQJlDDdPa35urV4Osrm0t0AqQFGn+UIkU3klZvwJ8KPO3VbBFsXquA6p6kqZw==}
     engines: {node: '>=12', npm: '>=6'}
 
+  pele@1.13.0:
+    resolution: {integrity: sha512-Ie8UKY9x00MsuR3jO6AzUwzK2Z6MIV3Tf4EDdITiuk8Uaz8K7g0R082WqsqNaSU8DdgkrRvZThzhit83mi/uiw==}
+    engines: {node: '>=20'}
+
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -12030,6 +12049,8 @@ snapshots:
   pathe@2.0.3: {}
 
   pe-library@0.4.1: {}
+
+  pele@1.13.0: {}
 
   picocolors@1.1.1: {}
 
