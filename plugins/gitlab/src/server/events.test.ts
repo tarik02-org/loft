@@ -4,6 +4,7 @@ import { passing, stays, waitUntil } from "@loft/domain/testing/waiting";
 import type { Host } from "@loft/plugin-coding/contract/Adapters";
 import { AccountId } from "@loft/plugin-coding/contract/Forge";
 import * as JsonText from "@loft/utils/JsonText";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
@@ -179,43 +180,93 @@ it.effect(
     }).pipe(inTest),
 );
 
-it.effect("has what comes together looked at once, soon, and never more often than without events", () =>
+/** Looks, each of which finds something new to read where `isNew` is. */
+const makeLooking = Effect.fnUntraced(function* (now: { isNew: boolean }) {
+  const all: Array<string> = [];
+  const looks: Effect.Success<ReturnType<typeof makeLooks>> = yield* makeLooks(
+    (key) =>
+      Effect.suspend(() => {
+        all.push(key);
+        return now.isNew ? looks.read(key) : Effect.void;
+      }),
+    () => 2,
+  );
+  yield* Effect.forkScoped(looks.run, { startImmediately: true });
+  return {
+    add: looks.add,
+    read: looks.read,
+    after: (time: Duration.Input) => Effect.map(TestClock.adjust(time), () => all.splice(0)),
+  };
+});
+
+it.effect("looks at once at what happens around a push, and never more often in an hour than without events", () =>
   Effect.gen(function* () {
-    const all: Array<string> = [];
-    const { add, run } = yield* makeLooks(
-      (key) => Effect.sync(() => all.push(key)),
-      () => 2,
-    );
-    yield* Effect.forkScoped(run, { startImmediately: true });
-    yield* TestClock.adjust("10 minutes");
+    const now = { isNew: true };
+    const { add, after } = yield* makeLooking(now);
     yield* add("one");
     yield* add("one");
     yield* add("two");
-    yield* TestClock.adjust("2 seconds");
-    expect(all).toEqual(["one", "two"]);
+    expect(yield* after("2 seconds")).toEqual(["one", "two"]);
+    yield* add("one");
+    expect(yield* after("2 seconds")).toEqual(["one"]);
 
-    yield* TestClock.adjust("10 minutes");
-    all.length = 0;
-    // Polling would read one that changes again and again once in 45 seconds. Once more is paid for by what was saved.
-    for (let count = 0; count < 5; count += 1) {
-      yield* add("one");
-      yield* TestClock.adjust("5 seconds");
-    }
-    expect(all).toEqual(["one", "one"]);
-    yield* add("two");
-    yield* TestClock.adjust("2 seconds");
-    expect(all).toEqual(["one", "one", "two"]);
-    yield* TestClock.adjust("45 seconds");
-    expect(all).toEqual(["one", "one", "two", "one"]);
-    yield* TestClock.adjust("10 minutes");
-
-    all.length = 0;
+    yield* after("1 hour");
+    const ofHour: Array<string> = [];
     for (let second = 0; second < 3600; second += 1) {
       yield* add("one");
-      yield* TestClock.adjust("1 second");
+      ofHour.push(...(yield* after("1 second")));
     }
-    expect(all.length).toBeGreaterThan(60);
-    expect(all.length).toBeLessThanOrEqual(3600 / 50);
+    expect(ofHour.length).toBeGreaterThan(50);
+    expect(ofHour.length).toBeLessThanOrEqual(72);
+
+    yield* after("1 hour");
+    now.isNew = false;
+    ofHour.length = 0;
+    for (let second = 0; second < 3600; second += 1) {
+      yield* add("one");
+      ofHour.push(...(yield* after("1 second")));
+    }
+    expect(ofHour.length).toBeLessThanOrEqual(72);
+  }),
+);
+
+it.effect("has one wait that changes again and again once the saved looks are used up, but no other one", () =>
+  Effect.gen(function* () {
+    const { add, after } = yield* makeLooking({ isNew: true });
+    const again = Effect.gen(function* () {
+      yield* add("one");
+      return yield* after("5 seconds");
+    });
+    const first = yield* Effect.replicateEffect(again, 5);
+    expect(first.flat()).toEqual(["one", "one", "one"]);
+    yield* add("two");
+    expect(yield* after("2 seconds")).toEqual(["two"]);
+    expect(yield* after("50 seconds")).toEqual(["one"]);
+  }),
+);
+
+it.effect("is not held up for long by all that one look has found", () =>
+  Effect.gen(function* () {
+    const { add, read, after } = yield* makeLooking({ isNew: false });
+    yield* add("one");
+    yield* after("2 seconds");
+    for (const key of ["a", "b", "c", "d", "e", "f"]) {
+      yield* read(key);
+      yield* read(key);
+    }
+    yield* add("one");
+    expect(yield* after("75 seconds")).toEqual(["one"]);
+  }),
+);
+
+it.effect("counts a look that finds nothing new only as the query that it is", () =>
+  Effect.gen(function* () {
+    const { add, after } = yield* makeLooking({ isNew: false });
+    const again = Effect.gen(function* () {
+      yield* add("one");
+      return yield* after("3 seconds");
+    });
+    expect((yield* Effect.replicateEffect(again, 12)).flat()).toHaveLength(12);
   }),
 );
 

@@ -8,7 +8,7 @@ import * as Notes from "@distilled.cloud/gitlab/notes";
 import * as Projects from "@distilled.cloud/gitlab/projects";
 import * as Users from "@distilled.cloud/gitlab/users";
 import { ServiceId } from "@loft/domain/Connection";
-import type { ForgeAdapter, Host } from "@loft/plugin-coding/contract/Adapters";
+import type { ForgeAdapter, Host, ItemAt } from "@loft/plugin-coding/contract/Adapters";
 import { ForgeKind, ForgeProblem } from "@loft/plugin-coding/contract/Forge";
 import type { AsSeen, Forge } from "@loft/plugin-coding/contract/Forge";
 import {
@@ -101,7 +101,7 @@ const count = counting("ratelimit", () => "API");
 
 export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
   const http = HttpClient.tap(yield* HttpClient.HttpClient, count);
-  const { listen, hears, learn } = yield* makeEvents();
+  const { listen, hears, learn, read } = yield* makeEvents();
   const { marks, checks } = makeMarks(http, learn);
 
   const jobsOnce = makeJobsOnce();
@@ -217,7 +217,8 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
           asking(at),
         ),
       review: (at, said) => asking(at)(review(at, said)),
-      pull: (at) => asking(at)(readPull(at, jobsOnce)),
+      pull: (at: ItemAt, options?: { readonly isLook: boolean }) =>
+        Effect.andThen(options?.isLook === true ? read(at) : Effect.void, asking(at)(readPull(at, jobsOnce))),
       marks,
       listen,
       hears,

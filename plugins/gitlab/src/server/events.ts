@@ -28,15 +28,15 @@ const MINUTE = Duration.toMillis(Duration.minutes(1));
 const TOGETHER = "2 seconds";
 /**
  * Without events there are 72 queries in an hour for each 40 that are waited for, which is as many as fit into one. With
- * them there is one a minute, and ten are saved up for when much happens at once, as around a push.
+ * them there are no more: 20 may be saved up for when much happens at once, as around a push, and 52 come in an hour.
  *
- * Without events, one that changes again and again is also read only as often. To read it sooner costs six of these
- * more, as it takes four requests and the query, and would else mostly be read together with what comes next.
+ * Without events, one that changes again and again is also read only as often. To read it sooner costs six more of these,
+ * as that takes four requests, and would else mostly be read together with what comes next.
  */
-const QUERY_EVERY = Duration.toMillis(Duration.minutes(1));
+const SAVED = 20;
+const QUERY_EVERY = Duration.toMillis(Duration.seconds(70));
 const IN_QUERY = 40;
-const SAVED = 10;
-const POLLED_EVERY = Duration.toMillis(Duration.seconds(45));
+const POLLED_EVERY = Duration.toMillis(Duration.seconds(50));
 const TO_READ = 6;
 const queriesFor = (count: number) => Math.max(1, Math.ceil(count / IN_QUERY));
 
@@ -99,6 +99,7 @@ interface Hub {
   readonly watches: Map<string, Watch>;
   readonly stir: Effect.Effect<void>;
   readonly hears: (key: string) => boolean;
+  readonly read: (key: string) => Effect.Effect<void>;
 }
 
 const placeKey = (address: string, key: string) => `${address} ${key}`;
@@ -108,51 +109,59 @@ export const makeLooks = Effect.fnUntraced(function* (look: (key: string) => Eff
   const news = new Set<string>();
   const happened = yield* Queue.sliding<void>(1);
 
+  const readAt = new Map<string, number>();
+  let saved = SAVED;
+  let counted = yield* Clock.currentTimeMillis;
+
+  /** Looks at what can be looked at now, and answers how long to wait for the rest. */
+  const turn = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const atOnce = queriesFor(size());
+    saved = Math.min(SAVED * atOnce, saved + (atOnce * (now - counted)) / QUERY_EVERY);
+    counted = now;
+    const until = (wanted: number) => Math.ceil(((wanted - saved) * QUERY_EVERY) / atOnce);
+    for (const [key, time] of readAt) {
+      if (now - time >= POLLED_EVERY) {
+        readAt.delete(key);
+      }
+    }
+
+    const again = [...news].filter((key) => readAt.has(key));
+    const first = [...news].filter((key) => !readAt.has(key));
+    const queries = queriesFor(first.length);
+    if (saved < queries) {
+      return until(queries);
+    }
+    const keys = [...first, ...again.slice(0, Math.floor((saved - queries) / TO_READ))];
+    if (keys.length === 0) {
+      const oldest = Math.min(...again.map((key) => readAt.get(key) ?? now));
+      return Math.min(until(queries + TO_READ), oldest + POLLED_EVERY - now);
+    }
+
+    saved -= queriesFor(keys.length);
+    for (const key of keys) {
+      news.delete(key);
+    }
+    yield* Effect.forEach(keys, look, { discard: true });
+    return 0;
+  });
+
   return {
     add: (key: string) =>
       Effect.suspend(() => {
         news.add(key);
         return Queue.offer(happened, undefined);
       }),
+    /** A look has found something new, and read it. */
+    read: (key: string) =>
+      Effect.map(Clock.currentTimeMillis, (now) => {
+        const before = readAt.get(key);
+        if (before !== undefined && now - before < POLLED_EVERY) {
+          saved = Math.max(0, saved - TO_READ);
+        }
+        readAt.set(key, now);
+      }),
     run: Effect.gen(function* () {
-      const lookedAt = new Map<string, number>();
-      let saved = SAVED;
-      let counted = yield* Clock.currentTimeMillis;
-
-      /** Looks at what can be looked at now, and answers how long to wait for the rest. */
-      const turn = Effect.gen(function* () {
-        const now = yield* Clock.currentTimeMillis;
-        const perMinute = queriesFor(size());
-        saved = Math.min(SAVED * perMinute, saved + (perMinute * (now - counted)) / QUERY_EVERY);
-        counted = now;
-        const until = (wanted: number) => Math.ceil(((wanted - saved) * QUERY_EVERY) / perMinute);
-        for (const [key, time] of lookedAt) {
-          if (now - time >= POLLED_EVERY) {
-            lookedAt.delete(key);
-          }
-        }
-
-        const again = [...news].filter((key) => lookedAt.has(key));
-        const first = [...news].filter((key) => !lookedAt.has(key));
-        const queries = queriesFor(first.length);
-        if (saved < queries) {
-          return until(queries);
-        }
-        const keys = [...first, ...again.slice(0, Math.floor((saved - queries) / TO_READ))];
-        if (keys.length === 0) {
-          const oldest = Math.min(...again.map((key) => lookedAt.get(key) ?? now));
-          return Math.min(until(queries + TO_READ), oldest + POLLED_EVERY - now);
-        }
-
-        saved -= queries + TO_READ * (keys.length - first.length);
-        for (const key of keys) {
-          news.delete(key);
-          lookedAt.set(key, now);
-        }
-        yield* Effect.forEach(keys, look, { discard: true });
-        return 0;
-      });
-
       for (;;) {
         yield* Queue.take(happened);
         yield* Effect.sleep(TOGETHER);
@@ -320,7 +329,7 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
     });
 
     yield* singleton(`LoftGitLab:${id}`, Effect.raceFirst(run, looks.run)).pipe(Effect.forkScoped);
-    const hub: Hub = { watches, stir: Effect.asVoid(Queue.offer(stirred, undefined)), hears };
+    const hub: Hub = { watches, stir: Effect.asVoid(Queue.offer(stirred, undefined)), hears, read: looks.read };
     yield* Effect.acquireRelease(
       Effect.sync(() => hubs.set(id, hub)),
       () => Effect.sync(() => hubs.delete(id)),
@@ -352,6 +361,11 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
     listen,
     hears: ({ accountId, repository, number }: ItemRef) =>
       Effect.sync(() => hubs.get(accountId)?.hears(keyOf(repository, number)) ?? false),
+    /** A look has read a merge request, which costs more than asking whether there is something new. */
+    read: ({ repository, number }: Pick<ItemRef, "repository" | "number">) =>
+      Effect.suspend(() =>
+        Effect.forEach(hubs.values(), (hub) => hub.read(keyOf(repository, number)), { discard: true }),
+      ),
     /** What a query has said besides of a merge request on a server. */
     learn: (server: string, { repository, number }: Pick<ItemRef, "repository" | "number">, place: Place) =>
       Effect.suspend(() => {
