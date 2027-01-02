@@ -4,7 +4,7 @@ import { createFileSystemLayer } from "typescript/fs";
 import { API } from "typescript/sync";
 import type { Program } from "typescript/sync";
 
-import { callsOf, editsOfMaker, makersIn } from "./makers.ts";
+import { callsOf, editsOfMaker, lateCallsOf, makersIn } from "./makers.ts";
 import { importing, planMembers, WAYS } from "./members.ts";
 import type { Planned, Way } from "./members.ts";
 import { edited, everyNode } from "./source.ts";
@@ -78,12 +78,14 @@ export const convertMakers = Effect.fn("convertMakers")(function* (
         for (const maker of called.filter(({ isExported }) => isExported)) {
           exported.add(keyOf(maker));
         }
-        if (found.makers.length > 0) {
+        const late = lateCallsOf(checker, source);
+        if (found.makers.length + late.length > 0) {
           texts.set(
             source.fileName,
             edited(source.text, [
               ...found.makers.flatMap((maker) => editsOfMaker(checker, source, maker)),
               ...callsOf(checker, source, new Set(called.map(keyOf))),
+              ...late,
             ]),
           );
         }

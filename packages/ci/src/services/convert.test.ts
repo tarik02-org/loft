@@ -218,6 +218,52 @@ export const store = Store.of({
 );
 
 it.live(
+  "calls makers that were functions before, where a file still takes them for effects",
+  () =>
+    Effect.gen(function* () {
+      const makers = `${FOLDER}makers.ts`;
+      const file = `${FOLDER}user.ts`;
+      const texts = new Map([
+        [
+          makers,
+          `${EFFECT}
+export const makeOne = Effect.fn("makeOne")(function* () { return yield* Effect.succeed(1); });
+export const makeTwo = Effect.fn("makeTwo")(function* (by: number) { return yield* Effect.succeed(by); });
+`,
+        ],
+        [
+          file,
+          `${EFFECT}
+import * as Layer from "effect/Layer";
+import { makeOne, makeTwo } from "./makers.ts";
+export const all = Effect.gen(function* () {
+  const one = yield* makeOne;
+  return [one, yield* makeOne(), yield* makeOne.pipe(Effect.orDie), yield* makeTwo(2)];
+});
+export const layer = Layer.effectDiscard(makeOne);
+export const handed = [makeOne, makeTwo];
+`,
+        ],
+      ]);
+      const done = yield* convertMakers(PROJECT, [file], texts, texts);
+
+      expect(inOneLine(done.texts.get(file))).toBe(
+        inOneLine(`${EFFECT}
+import * as Layer from "effect/Layer";
+import { makeOne, makeTwo } from "./makers.ts";
+export const all = Effect.gen(function* () {
+  const one = yield* makeOne();
+  return [one, yield* makeOne(), yield* makeOne().pipe(Effect.orDie), yield* makeTwo(2)];
+});
+export const layer = Layer.effectDiscard(makeOne());
+export const handed = [makeOne, makeTwo];
+`),
+      );
+    }),
+  60_000,
+);
+
+it.live(
   "makes functions of makers, and calls them wherever they are named",
   () =>
     Effect.gen(function* () {
