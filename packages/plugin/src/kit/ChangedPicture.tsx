@@ -208,9 +208,9 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
         ) : (
           <figure>
             <figcaption className={cn(LINE, "flex-wrap pe-36")}>
-              {drawn.slice(0, 1).map(wordsOf)}
+              {drawn.map(wordsOf)}
               {way === "overlay" && (
-                <span className="order-last w-full @[36rem]:order-none @[36rem]:w-32">
+                <span className="ms-auto w-full @[36rem]:w-32">
                   <Slider
                     aria-label="How much of the new one is seen"
                     value={share}
@@ -222,7 +222,6 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
                   />
                 </span>
               )}
-              {drawn.slice(1).map(wordsOf)}
             </figcaption>
             <Over pair={pair} way={way} media={compared} share={share} onShare={setShare} onError={fail} />
           </figure>

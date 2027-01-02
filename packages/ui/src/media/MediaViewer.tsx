@@ -349,15 +349,6 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
   };
   const comparing = compared !== undefined && isPicture && (
     <>
-      <Choice
-        label="Comparison"
-        options={WAYS}
-        value={way}
-        onChange={(next) => {
-          setChosenWay(next);
-          compared.onWay(next);
-        }}
-      />
       {way === "overlay" && (
         <span className="w-32 px-1">
           <Slider
@@ -371,6 +362,15 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
           />
         </span>
       )}
+      <Choice
+        label="Comparison"
+        options={WAYS}
+        value={way}
+        onChange={(next) => {
+          setChosenWay(next);
+          compared.onWay(next);
+        }}
+      />
     </>
   );
   const actions = compared === undefined && (
