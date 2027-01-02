@@ -283,19 +283,20 @@ it("lists the settings in groups, in the order that was agreed", () => {
   // Pages of the app, which the search knows too.
   const inSettings = new Set(settings.all.pages.map(({ name }) => name));
   const ofApp = settings.pages.filter(({ name, under }) => !inSettings.has(name) && under === undefined);
-  expect(ofApp.slice(4, 11).map(({ title }) => title)).toEqual([
+  expect(ofApp.slice(4, 12).map(({ title }) => title)).toEqual([
     "Coding",
     "Chats",
     "Aperture",
     "Passwords",
     "MCP",
     "SSH",
+    "Kubernetes",
     "Other",
   ]);
   expect(ofApp.slice(0, 4).map(({ title }) => title)).toEqual(["Projects", "Automations", "Environments", "Sandboxes"]);
   expect(
     ofApp
-      .slice(11)
+      .slice(12)
       .map(({ title }) => title)
       .toSorted(),
   ).toEqual(["Contacts", "Memory", "Problems", "Usage"]);
@@ -333,6 +334,7 @@ it("has what can be connected where nothing is", () => {
     ["chats", ["Slack", "Slack as you", "Telegram"]],
     ["browsers", ["Aperture"]],
     ["passwords", ["Bitwarden"]],
+    ["clusters", ["From a kubeconfig", "Kubernetes cluster"]],
     ["other", ["S3"]],
   ] as const) {
     // In whatever order: those of chats come as their plugins do.

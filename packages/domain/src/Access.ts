@@ -88,6 +88,8 @@ export const PluginAction = Schema.Struct({
   does: Schema.NonEmptyString,
   /** The whole of that, for targets that mean something by themselves and not to people: `new-branch`. */
   doesTo: Schema.optionalKey(Schema.Record(Schema.String, Schema.NonEmptyString)),
+  /** What its `detail` is, where the plugin knows it and it is not the agent's word. */
+  detailAs: Schema.optionalKey(Schema.Literals(["command", "diff"])),
 });
 export type PluginAction = typeof PluginAction.Type;
 

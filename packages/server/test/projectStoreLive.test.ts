@@ -4,7 +4,7 @@ import { inserted, query } from "@loft/database/statements";
 import { now } from "@loft/database/time";
 import { OWN_STORE } from "@loft/domain/Credential";
 import { EnvironmentId } from "@loft/domain/Environment";
-import { InstanceRef } from "@loft/domain/Equipment";
+import { InstanceRef, kindOf, nameOf } from "@loft/domain/Equipment";
 import type { ProjectId } from "@loft/domain/Project";
 import { ThreadId } from "@loft/domain/Thread";
 import { ZoneId } from "@loft/domain/Zone";
@@ -203,6 +203,25 @@ layer(Stores)("the tables of projects", (it) => {
       expect(policy).toEqual({ lines: lines(next) });
       expect(before).toEqual([{ word: "never" }]);
       expect(yield* said).toEqual([]);
+    }),
+  );
+
+  it.effect("forget what people said of all that is in an instance, and nothing of one whose name begins so", () =>
+    Effect.gen(function* () {
+      const [names, sql] = [yield* InstanceNames, yield* SqlClient.SqlClient];
+      const [gone, time] = [newRef(), yield* now];
+      const name = nameOf(gone);
+      const say = (more: object) =>
+        sql`INSERT INTO said_by_hand (thing, word, said_at) VALUES (${JSON.stringify({ _tag: "Tool", tool: `${kindOf(gone)}/restart`, ...more })}::text::jsonb, 'never', ${time})`;
+      yield* Effect.forEach(
+        [{ group: name }, { group: `${name}/shop` }, { target: `${name}/shop/Deployment/web` }, { group: `${name}-2` }],
+        say,
+      );
+      yield* say({ tool: "else/restart", group: name });
+      yield* names.forget(gone, { hasParts: true });
+      const left =
+        yield* sql`SELECT thing->>'group' AS of FROM said_by_hand WHERE thing::text LIKE ${`%${name}%`} ORDER BY of`;
+      expect(left).toEqual([{ of: name }, { of: `${name}-2` }]);
     }),
   );
 

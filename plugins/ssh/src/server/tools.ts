@@ -154,11 +154,9 @@ export const tools = Tools.addMade(
         Effect.gen(function* () {
           const host = yield* meant(name);
           const { client } = yield* connections.to(host.id).pipe(failing(host));
-          let printed = "";
-          let length = 0;
+          const printed = TerminalText.keepEnd(KEPT);
           const print = (text: string) => {
-            printed = Excerpt.clipEnd(printed + text, KEPT);
-            length += text.length;
+            printed.push(text);
             call.output(text);
           };
           const [stdout, stderr] = [TerminalText.make(), TerminalText.make()];
@@ -173,7 +171,8 @@ export const tools = Tools.addMade(
           }).pipe(failing(host), Effect.timeoutOption(Duration.seconds(patience)));
           print(stdout.end());
           print(stderr.end());
-          const output = TerminalText.tail(printed, "Have long output written to a file", { of: length }).trimEnd();
+          const { text, length } = printed.read();
+          const output = TerminalText.tail(text, "Have long output written to a file", { of: length }).trimEnd();
           if (Option.isNone(ended)) {
             return yield* Tool.failed(
               `${output}\n[It has not ended within ${Plural.count(patience, "second")}, and may still run on ${host.name}]`.trimStart(),
