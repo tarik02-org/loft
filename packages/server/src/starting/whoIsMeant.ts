@@ -131,8 +131,11 @@ export const agentNamed = (
   engines: Offers["engines"],
 ): Effect.Effect<Agent, Tool.ToolFailure> => {
   const found = called(said, agents, ({ name }) => [name]);
-  const harness = called(said, engines, ({ id, name }) => [id, name])[0];
-  return found.length === 0 && harness !== undefined
+  const [harness] = called(said, engines, ({ id, name }) => [id, name]);
+  const isCalled = (names: ReadonlyArray<string>) =>
+    names.some((name) => SearchWords.fold(name) === SearchWords.fold(said.trim()));
+  return harness !== undefined &&
+    (found.length === 0 || (isCalled([harness.id, harness.name]) && !found.some(({ name }) => isCalled([name]))))
     ? Tool.failed(
         `${harness.name} is what runs a model. Say it as \`harness\`, and in \`agent\` only an agent by its name.`,
       )

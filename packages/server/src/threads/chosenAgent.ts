@@ -6,10 +6,14 @@ import { Rejected } from "@loft/domain/error";
 import * as Effect from "effect/Effect";
 
 import { AgentStore } from "../agents/AgentStore.ts";
+import { Catalog } from "../catalog/Catalog.ts";
 import type { Equipped } from "../projects/Projects.ts";
 
 /** Agents that can be given work in a project. */
 export const agentsIn = Effect.fnUntraced(function* ({ own, settings }: Pick<Equipped, "own" | "settings">) {
+  if (!(yield* (yield* Catalog).defaults).hasAgents) {
+    return [];
+  }
   const all = yield* ask((yield* AgentStore).list);
   return agentsFor(all, "subagent", { zoneId: own.zoneId, projectIds: settings.projectIds });
 });

@@ -144,7 +144,8 @@ export const instructionSettingParts = (instructions: ReadonlyArray<Said<string>
   ),
   ...instructions.map(({ source: { kind, id, name }, value }): Part => ({
     id: `${INSTRUCTIONS_PREFIX}${kind}${id === null ? "" : `/${id}`}`,
-    source: { kind, name },
+    // Older servers read these too, and know no agents.
+    source: { kind: kind === "agent" ? "thread" : kind, name },
     title: "Instructions",
     text: [`# Instructions: ${kind === "global" ? "for everything" : `${kind} ${name}`}`, "", value].join("\n"),
   })),

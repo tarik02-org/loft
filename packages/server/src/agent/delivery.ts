@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 
 import type { AgentStore } from "../agents/AgentStore.ts";
 import type { Access } from "../access/Access.ts";
+import type { Catalog } from "../catalog/Catalog.ts";
 import { instructionsOf } from "../context/part.ts";
 import type { Engines } from "../engines/Engines.ts";
 import type { ComputerStore } from "../environments/ComputerStore.ts";
@@ -113,7 +114,7 @@ export const makeDelivery = Effect.fn("makeDelivery")(function* () {
   const history = yield* History;
   const skills = yield* Skills;
   const services = yield* Effect.context<
-    Access | AgentStore | ComputerStore | Engines | Machines | MachineTemplates | Projects | Threads
+    Access | AgentStore | Catalog | ComputerStore | Engines | Machines | MachineTemplates | Projects | Threads
   >();
 
   const prepareNow = Effect.fnUntraced(function* (id: Thread.ThreadId, session: Preparable) {

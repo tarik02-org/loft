@@ -131,18 +131,24 @@ const isToLook = (level: Level): boolean =>
  * Whether one goes nowhere further than the other. One that is there to look goes further than none. What only the first
  * allows may be asked by some policy on the second, so that is further.
  */
-export const isWithin = (one: Level, other: Level): boolean => {
+export const isWithin = (one: Level, other: Level): boolean => isToLook(one) || isWithinByWords(one, other);
+
+const isWithinByWords = (one: Level, other: Level): boolean => {
   const word = (level: Level, thing: Thing) => wordOf([thing], [[basicsOn(level)], [sayingOf(level)]])?.word ?? "ask";
   return (
-    isToLook(one) ||
-    ([...other.lines, ...BASICS.lines].every(({ thing }) => isAsStrict(word(one, thing), word(other, thing))) &&
-      one.lines.every((line) => line.word !== "allow" || ownWord(other, line.thing) === "allow"))
+    [...other.lines, ...BASICS.lines].every(({ thing }) => isAsStrict(word(one, thing), word(other, thing))) &&
+    one.lines.every((line) => line.word !== "allow" || ownWord(other, line.thing) === "allow")
   );
 };
 
 /** One of them that goes no further than any, or else the least there is. */
-export const strictestLevel = (levels: ReadonlyArray<Level>): Level =>
-  levels.find((one) => levels.every((other) => one.id === other.id || isWithin(one, other))) ?? builtIn("read");
+export const strictestLevel = (levels: ReadonlyArray<Level>): Level => {
+  const least = (among: ReadonlyArray<Level>, isNoFurther: typeof isWithin) =>
+    among.filter((one) => among.every((other) => one.id === other.id || isNoFurther(one, other)));
+  const found = least(levels, isWithin);
+  // Of several that are there to look, one may still say never to more.
+  return least(found, isWithinByWords)[0] ?? found[0] ?? builtIn("read");
+};
 
 /** The level as it was shown, not instructions for replacing it. */
 export const LevelChoice = Schema.Struct({

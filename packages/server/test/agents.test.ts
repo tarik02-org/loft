@@ -247,6 +247,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent"
       const options = yield* calls(id, "start_options", {});
       expect(options.text).toContain(`- ${near.name}: Finds things.`);
       expect(options.text).not.toContain(own.name);
+      const reader = yield* agent(zoneId, { level: "read" });
+      const held = yield* thread(reader.id, "full");
+      expect((yield* calls(held.id, "start_options", {})).text).toMatch(/^This thread: .*, level Read only$/m);
       expect(yield* Effect.flip(thread(near.id))).toMatchObject({ _tag: "Rejected" });
     }),
   );
@@ -389,21 +392,57 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent"
       const there = (yield* startedBy(asker.id)).find(({ projectId }) => projectId === strict.id);
       expect(yield* standing(free, yield* Effect.fromNullishOr(there))).toBe("demand");
 
-      // The person chooses it with all that it has.
+      // What is asked about is settled where the person chooses it. What is Off there stays so.
       const mine = yield* thread(keen.id);
       expect(yield* Effect.forEach([free, asked, off, here], (ref) => standing(ref, mine))).toEqual([
         "here",
         "here",
-        "here",
+        "off",
         "off",
       ]);
+    }),
+  );
+
+  it.effect("has nothing On in a project whose level lets nobody add it", () =>
+    Effect.gen(function* () {
+      const free = yield* skill;
+      const { zoneId, project, thread } = yield* place();
+      const keen = yield* agent(zoneId, { equipment: { [free]: "on" } });
+      const { id } = yield* thread(undefined, "full");
+      const strict = yield* projectIn(zoneId, { parentId: project.id, settings: { level: "read" } });
+
+      const link = mentionHref({ kind: "project", id: strict.id });
+      expect(yield* calls(id, "start_thread", { ...STARTS, agent: keen.name, project: link })).toMatchObject({
+        isError: false,
+      });
+
+      const [there] = yield* startedBy(id);
+      expect(yield* standing(free, yield* Effect.fromNullishOr(there))).toBe("demand");
+    }),
+  );
+
+  it.effect("has an environment Off for those it gives work to, also where the project has it Off and attached", () =>
+    Effect.gen(function* () {
+      const { zoneId, project, thread } = yield* place();
+      const env = yield* environment(zoneId);
+      const ref = refOf("env", env.name);
+      yield* (yield* Equipment).bring(project.id, ref, "person");
+      yield* (yield* Projects).configure(project.id, { equipment: { [ref]: "off" } });
+      const parent = yield* agent(zoneId, { equipment: { [ref]: "off" } });
+      const other = yield* agent(zoneId, {});
+      const { id } = yield* thread(parent.id);
+
+      for (const one of [yield* child(id), yield* child(id, { agent: other.name })]) {
+        const { environments } = yield* (yield* Projects).equipped(project.id, one.id);
+        expect(environments).toEqual([]);
+      }
     }),
   );
 
   it.effect("gives its subagents what it has, and nothing that it has Off", () =>
     Effect.gen(function* () {
       const [mine, off] = [yield* skill, yield* skill];
-      const { zoneId, thread } = yield* place({ equipment: { [mine]: "off" } });
+      const { zoneId, thread } = yield* place();
       const parent = yield* agent(zoneId, { equipment: { [mine]: "on", [off]: "off" } });
       const keen = yield* agent(zoneId, { equipment: { [mine]: "on", [off]: "on" } });
       const { id } = yield* thread(parent.id);
@@ -439,7 +478,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent"
   it.effect("is no harness, and says so where one is given for it", () =>
     Effect.gen(function* () {
       const { zoneId, thread } = yield* place();
-      yield* agent(zoneId, {});
+      yield* agent(zoneId, {}, { name: "Pilot" });
       const { id } = yield* thread();
       const { isError, text } = yield* delegated(id, { agent: "pi" });
       expect(isError).toBe(true);

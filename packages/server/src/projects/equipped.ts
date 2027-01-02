@@ -32,6 +32,14 @@ const inWork = (
   return [...words, ...inheritedIn({ ...its, ofProject }, above)];
 };
 
+const NO_AGENTS: Settings.AgentsOver = {
+  line: [],
+  isOwn: false,
+  isWithinPlaces: true,
+  takes: [],
+  first: undefined,
+};
+
 /** A project with all that holds for it by those above it and its zone, and what policies say there. */
 export const makeEquipped = Effect.fn("makeEquipped")(function* () {
   const store = yield* ProjectStore;
@@ -45,12 +53,14 @@ export const makeEquipped = Effect.fn("makeEquipped")(function* () {
       const parents = line.slice(0, -1);
       const own = line.at(-1) ?? (yield* new NotFound({ entity: "Project", id }));
       const zone = (yield* catalog.zones).find((candidate) => candidate.id === own.zoneId);
-      const { settings, presets } = yield* catalog.defaults;
+      const { settings, presets, hasAgents } = yield* catalog.defaults;
       const layers = Settings.layersOf(settings, zone, line, presets);
-      return { own, parents, settings: Settings.resolve(layers), layers };
+      return { own, parents, settings: Settings.resolve(layers), layers, hasAgents };
     }),
   );
-  const agentsOver = oncePerMoment((id: ThreadId) => ask(agents.over(id)));
+  const askedOver = oncePerMoment((id: ThreadId) => ask(agents.over(id)));
+  const agentsOver = ({ hasAgents }: { readonly hasAgents: boolean }, id: ThreadId) =>
+    hasAgents ? askedOver(id) : Effect.succeed(NO_AGENTS);
   /** The same with the agents that hold a thread, and with what it says itself. */
   const configuredFor = Effect.fnUntraced(function* (
     id: Project.ProjectId,
@@ -58,7 +68,7 @@ export const makeEquipped = Effect.fn("makeEquipped")(function* () {
     own: ReadonlyArray<Settings.Layer> = [],
   ) {
     const project = yield* configured(id);
-    const over = yield* agentsOver(threadId);
+    const over = yield* agentsOver(project, threadId);
     if (over.line.length === 0 && own.length === 0) {
       return project;
     }
@@ -107,7 +117,7 @@ export const makeEquipped = Effect.fn("makeEquipped")(function* () {
     );
     const byHand = threadId === undefined ? [] : ((yield* ofThread(threadId))[0]?.words ?? []);
     const broughtByHand = {
-      agentId: threadId === undefined ? undefined : (yield* agentsOver(threadId)).first,
+      agentId: threadId === undefined ? undefined : (yield* agentsOver(ofAnyThread, threadId)).first,
       refs: new Set(byHand.filter(({ isHere, by }) => isHere && by === "person").map(({ ref }) => ref)),
     };
     const here = environments.filter(({ name, zones }) => {

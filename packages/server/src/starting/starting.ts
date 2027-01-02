@@ -84,13 +84,15 @@ interface Asking<E> {
 /** What can be started where, and what somebody asks for of that: for agents and for programs outside. */
 export const makeStarting = Effect.fn("makeStarting")(function* () {
   const agents = yield* AgentStore;
-  const givenTo = (place: Equipped) => Effect.provideService(agentsIn(place), AgentStore, agents);
   const catalog = yield* Catalog;
   const engines = yield* Engines;
   const images = yield* ImageModels;
   const profiles = yield* Profiles;
   const projects = yield* Projects;
   const threadStore = yield* ThreadStore;
+
+  const givenTo = (place: Equipped) =>
+    agentsIn(place).pipe(Effect.provideService(AgentStore, agents), Effect.provideService(Catalog, catalog));
 
   const offersIn = Effect.fnUntraced(function* (
     settings: Resolved,

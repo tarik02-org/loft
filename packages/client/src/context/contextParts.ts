@@ -2,7 +2,6 @@ import { estimatedTokens, tokensIn } from "@loft/domain/ThreadContext";
 import type {
   ContextPart,
   ConversationKind,
-  PartSource,
   PendingInstructions,
   ThreadContext,
 } from "@loft/domain/ThreadContext";
@@ -45,7 +44,11 @@ export const KINDS: Record<ConversationKind, string> = {
   image: "Images",
 };
 
-const sourceLabel = ({ kind, name }: PartSource): string | undefined => {
+const sourceLabel = ({ id, source: { kind, name } }: Pick<ContextPart, "id" | "source">): string | undefined => {
+  // It is stored as a kind that older servers know.
+  if (id.startsWith("instructions/agent/")) {
+    return `agent ${name}`;
+  }
   switch (kind) {
     case "loft":
       return undefined;
@@ -59,13 +62,12 @@ const sourceLabel = ({ kind, name }: PartSource): string | undefined => {
     case "policy":
     case "preset":
     case "project":
-    case "agent":
     case "thread":
       return `${kind} ${name}`;
   }
 };
 
-const rowOf = (part: ContextPart, detail = sourceLabel(part.source), title = part.title): ContextRow => ({
+const rowOf = (part: ContextPart, detail = sourceLabel(part), title = part.title): ContextRow => ({
   key: `${part.place}/${part.id}`,
   title,
   detail,
@@ -103,7 +105,7 @@ export function groupsOf(
     group("Instructions", [...at("instructions").map((part) => rowOf(part)), ...pendingRow]),
     group(
       "Tools",
-      at("tools").map((part) => rowOf(part, part.title, sourceLabel(part.source) ?? "Loft")),
+      at("tools").map((part) => rowOf(part, part.title, sourceLabel(part) ?? "Loft")),
     ),
     group("Messages", [
       ...at("beginning").map((part) => rowOf(part, "Handed over")),

@@ -300,10 +300,16 @@ export interface AgentsOver {
   readonly first: AgentId | undefined;
 }
 
+interface Bound {
+  readonly layers: ReadonlyArray<Layer>;
+  /** Whether only what is turned off there counts. */
+  readonly isForOff: boolean;
+}
+
 /** What holds a thread beside its layers. */
 export interface Within {
   /** Nothing is more usual there than by each of these. */
-  readonly bounds: ReadonlyArray<ReadonlyArray<Layer>>;
+  readonly bounds: ReadonlyArray<Bound>;
   /** But what is on demand by them may be On if it is among these refs. */
   readonly takes: ReadonlySet<string>;
   /** It goes no further than any of these. */
@@ -337,7 +343,11 @@ export function withAgents(
   return {
     layers: nearest.layers,
     within: {
-      bounds: [...others.map((one) => one.layers), ...(isWithinPlaces ? [layers] : [])],
+      bounds: [
+        ...others.map((one) => ({ layers: one.layers, isForOff: false })),
+        // The person settles what would be asked about by choosing the agent, and not what they have turned off.
+        { layers, isForOff: !isWithinPlaces },
+      ],
       takes: new Set(takes),
       levels: all.flatMap((one) => one.levels),
     },
@@ -463,7 +473,7 @@ const pluginsWithin = (layers: ReadonlyArray<Layer>, bounds: Within["bounds"]): 
   const pluginsIn = (some: ReadonlyArray<Layer>) =>
     byName(some.flatMap(({ source, settings: { plugins } }) => (plugins ? [{ source, value: plugins }] : [])));
   const own = new Map(pluginsIn(layers));
-  for (const [id, said] of bounds.flatMap((bound) => [...pluginsIn(bound)])) {
+  for (const [id, said] of bounds.flatMap((bound) => [...pluginsIn(bound.layers)])) {
     if (!said.value && own.get(id)?.value !== false) {
       own.set(id, said);
     }
@@ -552,9 +562,10 @@ export function resolve(layers: ReadonlyArray<Layer>, { bounds, takes, levels }:
   return {
     ...values,
     /** The same of `equipment`, for each that bounds it: see `levelIn` of `Instance.ts`. */
-    equipmentWithin: bounds.map((bound) =>
-      bound.flatMap(({ source, settings: { equipment } }) => (equipment ? [{ source, value: equipment }] : [])),
-    ),
+    equipmentWithin: bounds.map(({ layers: bound, isForOff }) => ({
+      said: bound.flatMap(({ source, settings: { equipment } }) => (equipment ? [{ source, value: equipment }] : [])),
+      isForOff,
+    })),
     /** `takes` of `Within`. */
     takenAlong: takes,
     /** Those of agents, each of which holds the thread beside `level`. */

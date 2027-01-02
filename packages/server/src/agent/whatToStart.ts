@@ -1,6 +1,7 @@
 import { ask } from "@loft/database/Store";
 import type { Agent } from "@loft/domain/Agent";
 import type { CallId } from "@loft/domain/CallId";
+import { strictestLevel } from "@loft/domain/Level";
 import type { ProjectId } from "@loft/domain/Project";
 import type { Resolved } from "@loft/domain/Settings";
 import type { Thread, ThreadId } from "@loft/domain/Thread";
@@ -109,7 +110,7 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
           }
           const { atWork, most } = yield* Effect.orDie(threads.placesOf(threadId));
           return {
-            own: { ...worksWith(offers, { ...own, profile: own.profile?.name }), level: levels[0].name },
+            own: { ...worksWith(offers, { ...own, profile: own.profile?.name }), level: strictestLevel(levels).name },
             usual: { ...usual, subagent: worksWith(offers, yield* usualChild(settings), true) },
             room: {
               subagents: roomBeside(yield* ask(threadStore.children(threadId))),

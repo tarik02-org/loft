@@ -103,7 +103,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       when: Schema.optionalKey(
         Schema.Literals(["now", "next_turn"]).annotate({
           description:
-            '`"now"` needs `model`, `agent`, `effort` or `profile`, and cannot go with `wake: false`. Subagents cannot stop a turn.',
+            '`"now"` needs `model`, `harness`, `effort` or `profile`, and cannot go with `wake: false`. Subagents cannot stop a turn.',
         }),
       ),
       forward: Forward,

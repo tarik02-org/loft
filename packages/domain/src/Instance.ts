@@ -95,22 +95,34 @@ const usualIn = (settings: View["settings"], usual: Instance["usual"]): Level | 
   return typeof usual === "object" && usual !== null ? (usesPlugin(settings, usual.plugin) ? "on" : "off") : usual;
 };
 
+const isOffByAgent = ({ level, source }: { readonly level: Level; readonly source: Source | undefined }): boolean =>
+  level === "off" && source?.kind === "agent";
+
 /** The level of an instance by the settings, and which place said it. */
 export const levelIn = (
   settings: View["settings"],
   { ref, usual, group }: Pick<Instance, "usual" | "group"> & { readonly ref: string },
-) =>
-  [settings.equipment, ...(settings.equipmentWithin ?? [])]
-    .map((said) => levelOf(said, ref, { usual: usualIn(settings, usual), group: group?.key }))
-    .reduce((least, one) =>
-      isLess(one.level, least.level) && !(one.level === "demand" && settings.takenAlong?.has(ref)) ? one : least,
-    );
+) => {
+  const spokenBy = (said: View["settings"]["equipment"]) =>
+    levelOf(said, ref, { usual: usualIn(settings, usual), group: group?.key });
+  return (settings.equipmentWithin ?? [])
+    .flatMap(({ said, isForOff }) => {
+      const one = spokenBy(said);
+      return isForOff && (one.level !== "off" || one.source === undefined) ? [] : [one];
+    })
+    .reduce((least, one) => {
+      const isTaken = one.level === "demand" && settings.takenAlong?.has(ref) === true;
+      // That of an agent holds more than that of a place: it takes away what is attached there too.
+      const isStricter = isLess(one.level, least.level) || (isOffByAgent(one) && !isOffByAgent(least));
+      return isStricter && !isTaken ? one : least;
+    }, spokenBy(settings.equipment));
+};
 
 const isHeldOff = (
-  { level, source }: ReturnType<typeof levelIn>,
+  spoken: ReturnType<typeof levelIn>,
   { ref, broughtByHand }: { readonly ref: string; readonly broughtByHand: View["broughtByHand"] | undefined },
 ): boolean =>
-  level === "off" && source?.kind === "agent" && !(broughtByHand?.agentId === source.id && broughtByHand.refs.has(ref));
+  isOffByAgent(spoken) && !(broughtByHand?.agentId === spoken.source?.id && broughtByHand?.refs.has(ref) === true);
 
 /** Whether an agent has the environment Off, though its project has it. */
 export const isWithoutEnvironment = ({ settings, broughtByHand }: View, ref: InstanceRef): boolean =>
