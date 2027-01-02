@@ -146,15 +146,17 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         stay: "Cancel",
       });
       if (!agreed) {
-        return;
+        return false;
       }
     }
     // Electron schedules a relaunch even if somebody then cancels Quit.
     if (!(yield* close(undefined, from)) || !(yield* from.askLeave)) {
-      return;
+      return false;
     }
     yield* choose(server);
-    yield* servers.restart(next);
+    // With several servers, the app would ask for one again.
+    yield* servers.restart(next ?? { host: new URL(server).host, path: "/" });
+    return true;
   });
 
   const change = Effect.fn("Apps.change")(function* (server: Server, reuse?: OpenWindow, path = "/") {
@@ -165,7 +167,8 @@ export const makeApps = Effect.fn("makeApps")(function* () {
 
   /**
    * Opens the server on this computer. If it runs, that takes a moment, and what is newer comes meanwhile. Else the
-   * shell's own page has it started, and shows how that goes.
+   * shell's own page has it started, and shows how that goes. That page also has the shell begin anew for one that was
+   * made anew.
    */
   const openLocal = Effect.fnUntraced(function* (server: Server, next?: Link, reuse?: OpenWindow) {
     if (!(yield* local.isRunning)) {
@@ -175,8 +178,13 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     yield* local
       .bring(() => Effect.void)
       .pipe(
-        Effect.flatMap((at) => change(at, reuse, next?.path)),
-        Effect.andThen(Effect.forkIn(local.update, scope)),
+        Effect.flatMap((at) =>
+          Effect.flatMap(servers.needsRestart(at), (isNew) =>
+            isNew
+              ? page.open({ isBringing: true, next, reuse })
+              : Effect.andThen(change(at, reuse, next?.path), Effect.forkIn(local.update, scope)),
+          ),
+        ),
         Effect.catchTag("ServerProblem", ({ reason, detail }) =>
           page.open({ failed: { server, problem: { reason, detail } }, next, reuse }),
         ),
@@ -243,7 +251,8 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     local
       .bring(() => Effect.void)
       .pipe(
-        Effect.andThen(window.load(`${origin}/`)),
+        Effect.flatMap(servers.needsRestart),
+        Effect.flatMap((isNew) => (isNew ? page.open({ isBringing: true, reuse: window }) : window.load(`${origin}/`))),
         Effect.catchTag("ServerProblem", ({ reason, detail }) =>
           page.open({ failed: { server, problem: { reason, detail } }, reuse: window }),
         ),
