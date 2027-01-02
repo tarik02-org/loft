@@ -191,7 +191,7 @@ export const storedFrom = ({
 };
 export const pictureFrom = (at: Omit<StoredAt, "what">) => storedFrom({ ...at, what: "picture" });
 
-/** What a server of Git LFS answers: https://github.com/git-lfs/git-lfs/blob/main/docs/api/batch.md */
+/** What the batch API of Git LFS answers. */
 const Batch = Schema.Struct({
   objects: Schema.Array(
     Schema.Struct({
