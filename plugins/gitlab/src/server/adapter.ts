@@ -17,6 +17,7 @@ import {
   asking as askingHost,
   logOf,
   pictureFrom,
+  storedFrom,
   upTo,
   wholeFrom,
 } from "@loft/plugin-coding/contract/adapting";
@@ -332,6 +333,20 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
       runOf: (at, workflow) => asking(at)(repos.runOf(at, workflow)),
       start: (at, run) => asking(at)(repos.start(at, run)),
       run: (at, id) => asking(at)(repos.run(at, id)),
+      ofRun: (at, id) => asking(at)(repos.ofRun(at, id)),
+      runs: (at, of) => asking(at)(repos.runs(at, of)),
+      cancel: (at, id) => asking(at)(repos.cancel(at, id)),
+      artifact: (at, id) => {
+        const place = UrlPath.make`${UrlPath.raw(at.address)}/api/v4/projects/${at.repository}/jobs/${id}/artifacts`;
+        return storedFrom({
+          http,
+          name: "GitLab",
+          token: at.token,
+          range: undefined,
+          places: [HttpClientRequest.get(place)],
+          what: "artifact",
+        });
+      },
     },
   } satisfies ForgeAdapter;
 });

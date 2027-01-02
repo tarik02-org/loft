@@ -1,6 +1,7 @@
 import * as Actions from "@distilled.cloud/github/actions";
 import * as Checks from "@distilled.cloud/github/checks";
 import { upTo } from "@loft/plugin-coding/contract/adapting";
+import * as JsonText from "@loft/utils/JsonText";
 import * as Effect from "effect/Effect";
 
 import type { placeOf } from "./meant.ts";
@@ -32,18 +33,18 @@ export const readChecks = Effect.fn("GitHub.checks")(function* (place: ReturnTyp
   const kindOf = new Map(
     runs.map(({ id, workflow_id: workflow, event, head_branch: branch }) => [
       id,
-      JSON.stringify([workflow, event, branch]),
+      JsonText.of([workflow, event, branch]),
     ]),
   );
-  const last = new Map<string, number>();
-  const keyed = all.map((check) => {
+  const keyOf = (check: Checks.CheckRun) => {
     const run = runOf(check);
     const kind = run === undefined ? undefined : kindOf.get(run);
-    const key = kind === undefined ? undefined : `${kind} ${check.name}`;
-    if (key !== undefined) {
-      last.set(key, Math.max(last.get(key) ?? 0, check.id));
-    }
-    return { check, key };
+    return kind === undefined ? undefined : `${kind} ${check.name}`;
+  };
+  // An older run that was started again has the last one.
+  const last = new Map(all.toSorted((one, other) => one.id - other.id).map((check) => [keyOf(check), runOf(check)]));
+  return all.filter((check) => {
+    const key = keyOf(check);
+    return key === undefined || last.get(key) === runOf(check);
   });
-  return keyed.flatMap(({ check, key }) => (key === undefined || last.get(key) === check.id ? [check] : []));
 });

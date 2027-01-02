@@ -380,15 +380,34 @@ export interface RunOf extends Pick<RepositoryAt, "repository"> {
   /** The name of its file; none on hosts that have only one. */
   readonly workflow: string | undefined;
 }
-/** A run of a workflow, or a pipeline. */
-export interface Run {
+/** A run of a workflow, or a pipeline, as it is in a list. */
+export interface ListedRun {
   readonly id: number;
   readonly url: string;
+  /** As in `RunOf`. */
+  readonly workflow: string | undefined;
   /** The branch or the tag that it is of, if its host says so. */
   readonly ref: string | undefined;
   readonly commit: string | undefined;
   readonly state: CheckState;
+}
+/** What a run has left for others to get: an archive of files. */
+export interface Artifact {
+  readonly id: string;
+  readonly name: string;
+  /** In bytes, if its host says so. */
+  readonly size: number | undefined;
+}
+export interface Run extends ListedRun {
   readonly jobs: ReadonlyArray<Check>;
+  /** Those that are still there. */
+  readonly artifacts: ReadonlyArray<Artifact>;
+}
+/** What runs are looked for by. */
+export interface RunsOf {
+  /** Its whole ID. */
+  readonly commit: string | undefined;
+  readonly branch: string | undefined;
 }
 
 /** How a branch stands on its host, also one that is not there yet. */
@@ -416,6 +435,14 @@ export interface Repos {
   readonly runOf: (at: RepositoryAt, workflow: string | undefined) => Asked<RunOf>;
   readonly start: (at: RepositoryAt, run: NewRun) => Asked<Pick<Run, "id" | "url">>;
   readonly run: (at: RepositoryAt, id: number) => Asked<Run>;
+  /** What a run that is there is of. */
+  readonly ofRun: (at: RepositoryAt, id: number) => Asked<RunOf>;
+  /** The newest first, as many as fit in a list. */
+  readonly runs: (at: RepositoryAt, of: RunsOf) => Asked<ReadonlyArray<ListedRun>>;
+  /** It may go on for some moments. */
+  readonly cancel: (at: RepositoryAt, id: number) => Asked<void>;
+  /** Gets an artifact as the archive that it is. */
+  readonly artifact: (at: RepositoryAt, id: string) => Asked<HttpClientResponse.HttpClientResponse>;
 }
 
 /** Of hosts whose issues go through a workflow. */

@@ -8,6 +8,8 @@ import {
   FORGE_TOKEN,
   RELEASES,
   aRun,
+  artifacts,
+  cancelled,
   releases,
   repositories,
   resetForge,
@@ -223,5 +225,75 @@ it.effect("says what stands in for a login on hosts where the thread has an acco
       },
     ]);
     expect([without, refused]).toEqual([[], []]);
+  }),
+);
+
+it.effect(
+  "cancels what the conversation started without a further yes, and asks for any other as for starting it",
+  () =>
+    Effect.gen(function* () {
+      const coding = yield* makeCoding();
+      const { thread } = yield* coding.working("tides");
+      runs.set(7, aRun(7));
+      yield* coding.use(thread, "repos__run_workflow", { workflow: "release.yml" });
+      const own = yield* coding.intended(thread, "repos__cancel_run", { repository: "Acme/App", run: 1 });
+      const other = yield* coding.intended(thread, "repos__cancel_run", { run: 7 });
+      const elsewhere = yield* coding.intended(thread, "repos__cancel_run", { repository: "sea/waves", run: 1 });
+      const [starting] = yield* coding.intended(thread, "repos__run_workflow", { workflow: "release.yml" });
+      expect(own).toMatchObject([{ target: "acme/app:release.yml", isAnswer: true }]);
+      expect(other).toMatchObject([{ target: starting?.target, does: "cancel a run of release.yml of acme/app" }]);
+      for (const [intent] of [other, elsewhere]) {
+        expect(intent).not.toHaveProperty("isAnswer");
+      }
+
+      yield* coding.use(thread, "repos__cancel_run", { run: 1 });
+      expect(cancelled).toEqual([1]);
+    }),
+);
+
+it.effect("finds the runs of a commit or a branch", () =>
+  Effect.gen(function* () {
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working("tides");
+    runs.set(7, aRun(7, { commit: "abc", state: "failure" }));
+    runs.set(8, aRun(8, { ref: "next" }));
+    const ofCommit = yield* coding.use(thread, "repos__list_runs", { commit: "abc" });
+    const ofBranch = yield* coding.use(thread, "repos__list_runs", { branch: "next" });
+    expect(JSON.parse(ofCommit.text)).toMatchObject([{ run: 7, workflow: "release.yml", state: "failure" }]);
+    expect(JSON.parse(ofBranch.text)).toMatchObject([{ run: 8 }]);
+  }),
+);
+
+it.effect("puts an artifact into a file as it is, and none that is too large", () =>
+  Effect.gen(function* () {
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working("tides");
+    runs.set(7, aRun(7, { artifacts: [{ id: "9", name: "../app", size: 3 }] }));
+    artifacts.set("9", () => new Response("zip"));
+    artifacts.set("10", () => new Response("zip", { headers: { "content-length": "200000000" } }));
+    const piece = new Uint8Array(1024 * 1024);
+    artifacts.set(
+      "11",
+      () =>
+        new Response(
+          new ReadableStream({
+            pull: (controller) => {
+              controller.enqueue(piece);
+            },
+          }),
+        ),
+    );
+    const read = yield* coding.use(thread, "repos__read_run", { run: 7 });
+    const [got, said, endless] = yield* Effect.forEach(["9", "10", "11"], (artifact) =>
+      coding.use(thread, "repos__download_artifact", { artifact, to: "/work/out/" }),
+    );
+    expect(JSON.parse(read.text)).toMatchObject({ artifacts: [{ artifact: "9", name: "../app", size: 3 }] });
+    expect(got?.text).toContain("/work/out/9.zip");
+    for (const refused of [said, endless]) {
+      expect(refused).toMatchObject({ isError: true, text: expect.stringContaining("larger than") });
+    }
+    expect([...coding.files].map(([path, bytes]) => [path, new TextDecoder().decode(bytes)])).toEqual([
+      ["/work/out/9.zip", "zip"],
+    ]);
   }),
 );

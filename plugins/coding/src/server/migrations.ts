@@ -17,6 +17,7 @@ import type { TOPICS } from "../topics.ts";
  *   was not asked so, or Loft has changed `seen` since.
  * - `repositories`: what accounts may do in repositories, as far as their hosts were asked. `chosen_at` is when a person
  *   said that this account is to be used there: the last one that they said counts.
+ * - `started_runs`: the runs on hosts that a thread has started itself, which it may cancel too. Repositories in lower case.
  * - `spoken`: what a thread has spoken of, by the item that does: a page, or a mention of Loft's.
  * `docs/internals/history.md` says   how it is filled.
  */
@@ -152,6 +153,19 @@ const Rests = Effect.gen(function* () {
   `;
 });
 
+const StartedRuns = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    CREATE TABLE plugin_coding.started_runs (
+      thread_id uuid REFERENCES threads ON DELETE CASCADE,
+      address text,
+      repository text,
+      run bigint,
+      PRIMARY KEY (thread_id, address, repository, run)
+    )
+  `;
+});
+
 /** What the app sees of the tables, and the columns that only the server looks at. */
 export const topics = {
   accounts: { accounts: ["rest_until", "rest_count", "spent"] },
@@ -173,4 +187,5 @@ export const migrations = {
   "0006_OneLinkKey": OneLinkKey,
   "0007_PassiveWatches": PassiveWatches,
   "0008_Rests": Rests,
+  "0009_StartedRuns": StartedRuns,
 };

@@ -15,6 +15,7 @@ import type {
   Release,
   RepositoryAt,
   RunOf,
+  RunsOf,
 } from "@loft/plugin-coding/contract/Adapters";
 import { ForgeProblem } from "@loft/plugin-coding/contract/Forge";
 import { LISTED, OWN, upTo } from "@loft/plugin-coding/contract/adapting";
@@ -132,18 +133,27 @@ const start = Effect.fn("GitLab.start")(function* (at: RepositoryAt, { workflow,
   return { id, url };
 });
 
+const listedOf = ({ id = 0, ...read }: Pipelines.APIEntitiesCiPipelineBasic) => ({
+  id,
+  url: read.web_url ?? "",
+  workflow: undefined,
+  ref: read.ref,
+  commit: read.sha,
+  state: jobState(read),
+});
+
 const run = Effect.fn("GitLab.run")(function* ({ repository: id }: RepositoryAt, pipeline: number) {
   const [read, jobs] = yield* Effect.all(
     [Pipelines.getProjectPipeline({ id, pipeline_id: pipeline }), jobsOf(id, pipeline)],
     { concurrency: 2 },
   );
   return {
-    id: pipeline,
-    url: read.web_url ?? "",
-    ref: read.ref,
-    commit: read.sha,
-    state: jobState(read),
+    ...listedOf(read),
     jobs: jobs.map(checkOf),
+    // All that a job leaves is one archive.
+    artifacts: jobs.flatMap(({ id: job, name = "", artifacts_file: file }) =>
+      (file ?? null) === null ? [] : [{ id: String(job), name, size: file?.size }],
+    ),
   };
 });
 
@@ -177,4 +187,21 @@ export const repos = {
   runOf,
   start,
   run,
+  ofRun: (at: RepositoryAt, id: number) =>
+    Effect.andThen(Pipelines.getProjectPipeline({ id: at.repository, pipeline_id: id }), runOf(at, undefined)),
+  runs: ({ repository: id }: RepositoryAt, { commit, branch: ref }: RunsOf) =>
+    Effect.map(
+      upTo(
+        Pipelines.getProjectPipelines.items({
+          id,
+          per_page: LISTED,
+          ...(commit === undefined ? {} : { sha: commit }),
+          ...(ref === undefined ? {} : { ref }),
+        }),
+        LISTED,
+      ),
+      (all) => all.map(listedOf),
+    ),
+  cancel: ({ repository: id }: RepositoryAt, pipeline: number) =>
+    Effect.asVoid(Pipelines.createProjectPipelineCancel({ id, pipeline_id: pipeline })),
 };

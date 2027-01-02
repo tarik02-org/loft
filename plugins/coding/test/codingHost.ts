@@ -25,6 +25,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
 
 import { Accounts } from "../src/contract/Accounts.ts";
 import type { ForgeAdapter } from "../src/contract/Adapters.ts";
@@ -43,6 +44,7 @@ import { makeLinks } from "../src/server/LinksLive.ts";
 import { Repositories } from "../src/server/Repositories.ts";
 import { Spoken } from "../src/server/Spoken.ts";
 import type { Subject } from "../src/server/Spoken.ts";
+import { StartedRunsTest } from "../src/server/StartedRunsTest.ts";
 import { linked } from "../src/server/linked.ts";
 import { mentions } from "../src/server/mentions.ts";
 import { makeSearch } from "../src/server/searching.ts";
@@ -220,6 +222,8 @@ export const makeCoding = Effect.fnUntraced(function* (
       path.startsWith("/tmp/")
         ? Effect.fail(Tool.failed(`${path} is in no folder of this project`))
         : Effect.succeed({ place: null, path }),
+    put: ({ path }, content) =>
+      Effect.map(Stream.mkUint8Array(ByteSource.content(content)), (bytes) => void files.set(path, bytes)),
   });
   const context = yield* Layer.build(
     Layer.mergeAll(tools, linked, mentions, Sources.addMade(makeSearch)).pipe(
@@ -234,6 +238,7 @@ export const makeCoding = Effect.fnUntraced(function* (
         Layer.mock(Mine, { note: () => Effect.void, changed: () => Effect.void }),
         Layer.mock(Projects, {}),
         ProjectFilesHere,
+        StartedRunsTest,
         Layer.mock(Spoken, { ofThread: () => Effect.sync(() => [...spoken]) }),
         Layer.mock(Work, {
           reachOf: () =>
