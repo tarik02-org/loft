@@ -1,11 +1,16 @@
+/* oxlint-disable effecttsgo/unstable-api-usage -- Effect workers. */
 import { afterwards, draw } from "./draw.ts";
 
+import * as BrowserWorkerRunner from "@effect/platform-browser/BrowserWorkerRunner";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { diagramOf, prepare } from "@loft/ui/diagramOf";
+import { DiagramRefused, DiagramRpcs } from "@loft/ui/diagramRpcs";
 import { makeMarks, rangesWithin } from "@loft/ui/findRanges";
 import { Markdown } from "@loft/ui/Markdown";
 import { Tips } from "@loft/ui/Tip";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as RpcServer from "effect/rpc/RpcServer";
 import type { ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
@@ -14,22 +19,43 @@ import { createStore, useStore } from "zustand";
 /** What was asked to be drawn. */
 let asked: Array<string> = [];
 
+const drawHere = ({ source, width, size }: { source: string; width: number; size: number }) =>
+  Effect.try({ try: () => diagramOf(source, { width, size }), catch: () => new DiagramRefused() });
+
+/** What draws diagrams, beside the test and not in a worker, as there is none here. */
+function drawWith(drawing: typeof drawHere) {
+  const HandlersLive = DiagramRpcs.toLayer({
+    prepare: ({ source }) =>
+      Effect.tryPromise({ try: () => prepare(source), catch: () => new DiagramRefused() }).pipe(Effect.as("")),
+    draw: (diagram) => {
+      asked.push(diagram.source);
+      return drawing(diagram);
+    },
+  });
+  const ended = vi.fn<() => void>();
+  vi.stubGlobal("Worker", function startWorker() {
+    const { port1, port2 } = new MessageChannel();
+    const WorkerLive = RpcServer.layer(DiagramRpcs).pipe(
+      Layer.provide(HandlersLive),
+      Layer.provide(RpcServer.layerProtocolWorkerRunner),
+      Layer.provide(BrowserWorkerRunner.layerMessagePort(port2)),
+    );
+    const end = Effect.runCallback(Layer.launch(WorkerLive));
+    return Object.assign(port1, {
+      terminate: () => {
+        ended();
+        end();
+        port1.close();
+      },
+    });
+  });
+  return ended;
+}
+
 beforeEach(() => {
   asked = [];
-  // There is no worker here, and nothing has a size.
-  vi.stubGlobal(
-    "Worker",
-    class extends EventTarget {
-      postMessage({ source, width, size }: { source: string; width: number; size: number }) {
-        asked.push(source);
-        void prepare(source)
-          .then(() => ({ _tag: "Drawn", drawn: diagramOf(source, { width, size }), fonts: "" }))
-          .catch(() => ({ _tag: "Refused" }))
-          .then((data) => this.dispatchEvent(new MessageEvent("message", { data })));
-      }
-      terminate() {}
-    },
-  );
+  drawWith(drawHere);
+  // Nothing has a size here.
   const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
   afterwards(() => {
     vi.unstubAllGlobals();
@@ -159,6 +185,23 @@ it("goes on with the next one after one whose files never come", async () => {
   await vi.advanceTimersByTimeAsync(5000);
   expect(ended).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(30_000);
+  expect(ended).toHaveBeenCalledOnce();
+  vi.useRealTimers();
+  await until("the word", () => place.textContent.includes("Couldn't draw this diagram"));
+});
+
+it("ends one that takes too long", async () => {
+  const ended = drawWith(() => Effect.never);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  afterwards(() => vi.useRealTimers());
+  const { place } = read(fenced(`${GATE}\n  tide --> calm`));
+  await vi.waitFor(() => {
+    vi.advanceTimersByTime(1);
+    expect(asked).toHaveLength(1);
+  });
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(ended).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1500);
   expect(ended).toHaveBeenCalledOnce();
   vi.useRealTimers();
   await until("the word", () => place.textContent.includes("Couldn't draw this diagram"));

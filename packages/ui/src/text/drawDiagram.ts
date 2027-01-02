@@ -1,11 +1,13 @@
+/* oxlint-disable effecttsgo/unstable-api-usage -- Effect workers. */
+import * as BrowserWorker from "@effect/platform-browser/BrowserWorker";
 import * as Cache from "effect/Cache";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as RpcClient from "effect/rpc/RpcClient";
 
-import type { Answer, Asked } from "#/text/diagram.worker.ts";
+import type { Drawn } from "#/text/diagramOf.ts";
+import { DiagramRefused, DiagramRpcs, DrawingFailed } from "#/text/diagramRpcs.ts";
 import { fontFilesOf } from "#/text/fontFaces.ts";
 
 /** One that takes longer is not drawn. */
@@ -17,11 +19,16 @@ const KEPT = 100;
 /** So many are drawn at a time. */
 const AT_ONCE = 2;
 
-type Diagram = Omit<Asked, "files">;
-export type Outcome = Extract<Answer, { readonly _tag: "Drawn" | "Refused" }>;
+interface Diagram {
+  readonly source: string;
+  readonly width: number;
+  readonly font: string;
+  readonly size: number;
+}
 
-/** What draws did not come, or has a fault. */
-class DrawingFailed extends Schema.TaggedError<DrawingFailed>()("DrawingFailed", { message: Schema.String }) {}
+export type Outcome =
+  /** With the fonts that it is set in, as styles. */
+  { readonly _tag: "Drawn"; readonly drawn: Drawn; readonly fonts: string } | { readonly _tag: "Refused" };
 
 const startWorker = Effect.acquireRelease(
   Effect.sync(() => new Worker(new URL("./diagram.worker.ts", import.meta.url), { type: "module" })),
@@ -35,38 +42,25 @@ const turns = Semaphore.makeUnsafe(AT_ONCE);
 
 const draw = Effect.fnUntraced(
   function* (diagram: Diagram) {
+    const { source, font } = diagram;
     const worker = yield* startWorker;
-    const begun = yield* Deferred.make<void>();
-    const ended = yield* Deferred.make<Outcome, DrawingFailed>();
-    const fail = (message: string) => Deferred.doneUnsafe(ended, Effect.fail(new DrawingFailed({ message })));
-
-    worker.addEventListener("message", ({ data }: MessageEvent<Answer>) => {
-      if (data._tag === "Begins") {
-        Deferred.doneUnsafe(begun, Effect.void);
-      } else if (data._tag === "Broken") {
-        fail(data.why);
-      } else {
-        Deferred.doneUnsafe(ended, Effect.succeed(data));
-      }
-    });
-    worker.addEventListener("error", ({ message }) => {
-      fail(message);
-    });
-
-    const asked: Asked = { ...diagram, files: fontFilesOf(diagram.font, diagram.source) };
-    worker.postMessage(asked, {});
-
-    const tooLong = Deferred.await(begun).pipe(
-      Effect.andThen(Effect.sleep(LONGEST)),
-      Effect.as<Outcome>({ _tag: "Refused" }),
+    const protocol = yield* RpcClient.makeProtocolWorker({ size: 1 }).pipe(
+      Effect.provide(BrowserWorker.layer(() => worker)),
     );
-    return yield* Effect.raceFirst(Deferred.await(ended), tooLong).pipe(
+    const client = yield* RpcClient.make(DiagramRpcs).pipe(Effect.provideService(RpcClient.Protocol, protocol));
+
+    const fonts = yield* client.prepare({ source, files: fontFilesOf(font, source) }).pipe(
       Effect.timeoutOrElse({
         duration: LONGEST_TO_COME,
         orElse: () => new DrawingFailed({ message: "What draws it did not come" }),
       }),
     );
+    const drawn = yield* client
+      .draw(diagram)
+      .pipe(Effect.timeoutOrElse({ duration: LONGEST, orElse: () => new DiagramRefused() }));
+    return { _tag: "Drawn", drawn, fonts } satisfies Outcome;
   },
+  Effect.catchTag("DiagramRefused", () => Effect.succeed<Outcome>({ _tag: "Refused" })),
   Effect.scoped,
   Semaphore.withPermits(turns, 1),
 );
@@ -88,7 +82,7 @@ const SETTLES = "120 millis";
  */
 export function drawDiagram(diagram: Diagram, isAgain: boolean, tell: (outcome: Outcome) => void): () => void {
   const drawing = Cache.get(drawings, diagram).pipe(
-    Effect.catchTag("DrawingFailed", (error) =>
+    Effect.catchTag(["DrawingFailed", "RpcClientError", "WorkerError"], (error) =>
       Effect.logWarning("A diagram could not be drawn", error).pipe(Effect.as<Outcome>({ _tag: "Refused" })),
     ),
     Effect.map(tell),

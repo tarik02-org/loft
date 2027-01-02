@@ -1,12 +1,15 @@
+import * as Schema from "effect/Schema";
+
 // The files of a font that a text is set in, for what cannot use those of the page.
 
-export interface FontFile {
-  readonly family: string;
-  readonly weight: string;
+export const FontFile = Schema.Struct({
+  family: Schema.String,
+  weight: Schema.String,
   /** The signs that are in it, as CSS has them. */
-  readonly range: string;
-  readonly url: string;
-}
+  range: Schema.String,
+  url: Schema.String,
+});
+export type FontFile = typeof FontFile.Type;
 
 const isIn = (range: string) => {
   const spans = [...range.matchAll(/U\+([\da-f]+)(?:-([\da-f]+))?/gi)].map(([, from = "", to = from]) => [
