@@ -134,7 +134,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
       const changes = Object.keys(asked).length > 0;
       if (when === "now" && (!changes || !wakes)) {
         return yield* Tool.failed(
-          'With `when: "now"`, choose a `model`, `agent`, `effort` or `profile` and leave out `wake: false`.',
+          'With `when: "now"`, choose a `model`, `harness`, `effort` or `profile` and leave out `wake: false`.',
         );
       }
       if (!wakes && (continues || isAwaited)) {

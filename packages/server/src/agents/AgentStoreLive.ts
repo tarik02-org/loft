@@ -28,7 +28,6 @@ const asLine = rows(
   Schema.Struct({
     agent: Schema.NullOr(Schema.Struct({ id: AgentId, name: Schema.String, settings: AgentSettings })),
     takes: Schema.Array(Schema.String),
-    isStarted: Schema.Boolean,
     isByPerson: Schema.Boolean,
   }),
 );
@@ -68,15 +67,15 @@ export const makeAgentStore = Effect.fn("makeAgentStore")(function* () {
   const over: AgentStore["Service"]["over"] = Effect.fn("AgentStore.over")(function* (id) {
     const threads = yield* sql`
       WITH RECURSIVE line AS (
-        SELECT t.id, t.parent_id, t.started_by, t.agent_id, t.agent_by_person, t.agent_takes, 0 AS far
+        SELECT t.id, t.parent_id, t.agent_id, t.agent_by_person, t.agent_takes, 0 AS far
         FROM threads t WHERE t.id = ${uuid(id)}
         UNION ALL
-        SELECT t.id, t.parent_id, t.started_by, t.agent_id, t.agent_by_person, t.agent_takes, line.far + 1
+        SELECT t.id, t.parent_id, t.agent_id, t.agent_by_person, t.agent_takes, line.far + 1
         FROM threads t JOIN line ON t.id = line.parent_id
       )
       SELECT CASE WHEN a.id IS NOT NULL
           THEN json_build_object('id', a.id, 'name', a.name, 'settings', a.settings) END AS agent,
-        agent_takes AS takes, started_by IS NOT NULL AS "isStarted", agent_by_person AS "isByPerson"
+        agent_takes AS takes, agent_by_person AS "isByPerson"
       FROM line LEFT JOIN agents a ON a.id = line.agent_id ORDER BY far
     `.pipe(asLine);
     const top = threads.at(-1);
@@ -85,7 +84,7 @@ export const makeAgentStore = Effect.fn("makeAgentStore")(function* () {
       isOwn: threads[0] !== undefined && threads[0].agent !== null,
       takes: threads.find(({ agent }) => agent !== null)?.takes ?? [],
       first: top?.agent?.id,
-      isWithinPlaces: top === undefined || top.agent === null || (top.isStarted && !top.isByPerson),
+      isWithinPlaces: top === undefined || top.agent === null || !top.isByPerson,
     };
   });
 

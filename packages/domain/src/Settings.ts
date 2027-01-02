@@ -344,6 +344,12 @@ export function withAgents(
   };
 }
 
+/** What holds as an agent begins something in a place, with what it brings there by itself not yet counted. */
+export const startingAs = (layers: ReadonlyArray<Layer>, agent: WorkingAgent): Resolved => {
+  const held = withAgents(layers, { line: [agent], isOwn: true, isWithinPlaces: true, takes: [], first: undefined });
+  return resolve(held.layers, held.within);
+};
+
 /** What a thread says itself, behind all of `layersOf`: it is the narrowest place. All but its level is only for a while. */
 export const layerOfThread = (
   {
@@ -406,6 +412,7 @@ function picker<K extends keyof Settings>(layers: ReadonlyArray<Layer>, keys: re
     const complete =
       primary !== undefined &&
       (source.kind === "preset" ||
+        source.kind === "agent" ||
         typeof primary === "object" ||
         primary === false ||
         others.some((key) => settings[key] !== undefined));
@@ -446,7 +453,7 @@ const awakeSharesIn = (layers: ReadonlyArray<Layer>): ReadonlyArray<AwakeShare> 
 };
 
 /** A plugin is used where nobody says otherwise, so one that says it isn't is enough. */
-const pluginsWithin = (layers: ReadonlyArray<Layer>, bounds: Within["bounds"]) => {
+const pluginsWithin = (layers: ReadonlyArray<Layer>, bounds: Within["bounds"]): ReadonlyMap<string, Said<boolean>> => {
   const pluginsIn = (some: ReadonlyArray<Layer>) =>
     byName(some.flatMap(({ source, settings: { plugins } }) => (plugins ? [{ source, value: plugins }] : [])));
   const own = new Map(pluginsIn(layers));

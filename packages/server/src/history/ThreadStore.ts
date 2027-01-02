@@ -61,6 +61,13 @@ export interface ChosenAgent {
   readonly takes?: ReadonlyArray<string> | undefined;
 }
 
+/** Of one agent, in these projects and those inside, or one thread; each with its subagents. */
+export type HeldThreads =
+  | { readonly _tag: "All" }
+  | { readonly _tag: "Agent"; readonly id: AgentId }
+  | { readonly _tag: "Projects"; readonly ids: ReadonlyArray<ProjectId> }
+  | { readonly _tag: "Thread"; readonly id: ThreadId };
+
 export interface AddThread extends ThreadChoice {
   readonly projectId: ProjectId;
   readonly title: string;
@@ -210,8 +217,10 @@ export class ThreadStore extends Context.Service<
      */
     readonly holdLevel: (id: ThreadId, level: LevelId | null) => Stored<void>;
     readonly setAgent: (id: ThreadId, agent: ChosenAgent | null) => Stored<void>;
-    /** Those with the agent, and all subagents below them and below this thread. */
-    readonly heldBy: (held: { readonly agentId: AgentId } | { readonly threadId: ThreadId }) => Stored<ReadonlyArray<ThreadId>>;
+    /** Takes out of what its agent has On there all but these. */
+    readonly keepTaken: (id: ThreadId, refs: ReadonlyArray<string>) => Stored<void>;
+    /** Threads that agents hold, each after the one that it was begun from, and those that were and have not been let go yet. */
+    readonly heldBy: (held: HeldThreads) => Stored<ReadonlyArray<ThreadId>>;
     /**
      * It is at work with what it has, and what waited for it to be at rest comes with that. Open again if it was closed,
      * unless it was only woken.

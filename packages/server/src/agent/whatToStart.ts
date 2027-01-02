@@ -1,4 +1,5 @@
 import { ask } from "@loft/database/Store";
+import type { Agent } from "@loft/domain/Agent";
 import type { CallId } from "@loft/domain/CallId";
 import type { ProjectId } from "@loft/domain/Project";
 import type { Resolved } from "@loft/domain/Settings";
@@ -10,14 +11,16 @@ import * as Schema from "effect/Schema";
 
 import { ThreadStore } from "../history/ThreadStore.ts";
 import { Profiles } from "../profiles/Profiles.ts";
+import type { Equipped } from "../projects/Projects.ts";
 import { LOOK_HERE, makeStarting, OPTIONS } from "../starting/starting.ts";
 import { StartOptions, worksWith } from "../starting/StartOptions.ts";
-import type { Asked, Offers } from "../starting/whoIsMeant.ts";
+import type { AskedAs, Offers, Picked } from "../starting/whoIsMeant.ts";
 import { Ceilings } from "../threads/Ceilings.ts";
 import { makeModelChoice } from "../threads/modelChoice.ts";
 import { makeReadable } from "../threads/readable.ts";
 import { makeFamilySearch, SearchScope } from "./familyAccess.ts";
 import { Threads } from "../threads/Threads.ts";
+import { makeAgentTakes } from "./agentTakes.ts";
 import { roleOf } from "./role.ts";
 
 /** How many more subagents may be at work beside those of these that are. */
@@ -33,9 +36,12 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
   const starting = yield* makeStarting;
   const threads = yield* Threads;
   const threadStore = yield* ThreadStore;
+  const takes = yield* makeAgentTakes;
   const { choiceBy, choiceForChild } = yield* makeModelChoice;
 
   const self = Effect.orDie(threads.meta(threadId));
+  const takenBy = (agent: Agent, place: ProjectId, callId: CallId, isSubagent = false) =>
+    takes({ threadId, callId }, agent.settings, place, isSubagent ? threadId : undefined);
   const levelsOf = (callId: CallId) => ceilings.levels({ threadId, callId });
 
   /** What a thread there works with where its agent says nothing. */
@@ -53,17 +59,30 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
       : { ...choice, profile: choice.setup?.profile };
   });
 
+  const named = ({ work, inWords }: Picked, agent: Agent | undefined, takes: ReadonlyArray<string>): Picked =>
+    agent === undefined
+      ? { work, inWords }
+      : {
+          work: { ...work, agent: { id: agent.id, takes } },
+          inWords: [agent.name, ...(inWords === undefined ? [] : [inWords])].join(", "),
+        };
+
   return {
-    forThread: (asked: Asked, settings: Resolved, callId: CallId) =>
-      starting.pick(asked, { settings, levels: levelsOf(callId), usual: usualThread(settings) }),
-    forChild: Effect.fnUntraced(function* (asked: Asked, settings: Resolved, callId: CallId) {
+    forThread: Effect.fnUntraced(function* (given: AskedAs, equipped: Equipped, callId: CallId) {
+      const { agent, settings, asked } = yield* starting.as(given, equipped);
+      const picked = yield* starting.pick(asked, { settings, levels: levelsOf(callId), usual: usualThread(settings) });
+      return named(picked, agent, agent === undefined ? [] : yield* takenBy(agent, equipped.own.id, callId));
+    }),
+    forChild: Effect.fnUntraced(function* (given: AskedAs, equipped: Equipped, callId: CallId) {
+      const { agent, settings, asked } = yield* starting.as(given, equipped);
       const { engine: preferred } = yield* self;
-      return yield* starting.pick(asked, {
+      const picked = yield* starting.pick(asked, {
         settings,
         levels: levelsOf(callId),
         usual: usualChild(settings),
         preferred,
       });
+      return named(picked, agent, agent === undefined ? [] : yield* takenBy(agent, equipped.own.id, callId, true));
     }),
     tool: Tool.own({
       name: "start_options",

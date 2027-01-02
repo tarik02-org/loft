@@ -59,6 +59,13 @@ export const makeStartQueue = Effect.fn("makeStartQueue")(function* (
     if (asker === undefined) {
       return DELETED;
     }
+    const agent = (yield* Effect.orDie(threads.meta(id))).agent;
+    if (agent?.isRemoved) {
+      return {
+        toAgent: `The agent ${agent.name} was removed.`,
+        toPerson: `Not started: the agent ${agent.name} was removed.`,
+      };
+    }
     const call = { threadId: asker.id, callId };
     const from = by === "project.start" ? asker.projectId : projectId;
     const readable = yield* makeReadable(asker.projectId);

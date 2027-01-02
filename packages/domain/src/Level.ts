@@ -104,6 +104,8 @@ export interface Held extends Level {
   readonly asks?: ReadonlyArray<string>;
   /** Set for the level of another thread whose agent has a hand in it: which one, as far as that is known. */
   readonly ofThread?: ThreadId | null;
+  /** Set for that of an agent which the person has chosen, or which one of these has given the work to. */
+  readonly ofAgent?: string;
 }
 
 export const sayingOf = ({ name, lines, asks = [] }: Pick<Held, "name" | "lines" | "asks">): Saying => ({
@@ -137,6 +139,10 @@ export const isWithin = (one: Level, other: Level): boolean => {
       one.lines.every((line) => line.word !== "allow" || ownWord(other, line.thing) === "allow"))
   );
 };
+
+/** One of them that goes no further than any, or else the least there is. */
+export const strictestLevel = (levels: ReadonlyArray<Level>): Level =>
+  levels.find((one) => levels.every((other) => one.id === other.id || isWithin(one, other))) ?? builtIn("read");
 
 /** The level as it was shown, not instructions for replacing it. */
 export const LevelChoice = Schema.Struct({

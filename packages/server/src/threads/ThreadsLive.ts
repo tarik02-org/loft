@@ -4,6 +4,7 @@ import type { ThreadId } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { AgentStoreLive } from "../agents/AgentStoreLive.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import { MarkStoreLive } from "../history/MarkStoreLive.ts";
 import { ThreadInboxLive } from "../history/ThreadInboxLive.ts";
@@ -16,6 +17,7 @@ import { makeHandingOut } from "./handingOut.ts";
 import { HappeningStoreLive } from "./HappeningStoreLive.ts";
 import { MentionedLive } from "./MentionedLive.ts";
 import { MissedStoreLive } from "./MissedStoreLive.ts";
+import { makeHoldingLevels } from "./holdingLevels.ts";
 import { makeOneThread } from "./oneThread.ts";
 import { makeQueueing } from "./queueing.ts";
 import { makeResting } from "./resting.ts";
@@ -46,6 +48,7 @@ export const makeThreads = Effect.fn("makeThreads")(function* () {
       }
       return all;
     }),
+    holdLevels: yield* makeHoldingLevels,
     ...(yield* makeUpdate),
     ...(yield* makeFallingBack),
     ...(yield* makeBeginning),
@@ -65,5 +68,5 @@ export const makeThreads = Effect.fn("makeThreads")(function* () {
 
 export const ThreadsLive = Layer.effect(Threads, makeThreads()).pipe(
   Layer.provide(Layer.mergeAll(MissedStoreLive, MentionedLive, HappeningStoreLive)),
-  Layer.provideMerge(Layer.mergeAll(ThreadStoreLive, ThreadInboxLive, MarkStoreLive)),
+  Layer.provideMerge(Layer.mergeAll(AgentStoreLive, ThreadStoreLive, ThreadInboxLive, MarkStoreLive)),
 );

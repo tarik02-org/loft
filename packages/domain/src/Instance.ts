@@ -108,7 +108,7 @@ export const levelIn = (
 
 const isHeldOff = (
   { level, source }: ReturnType<typeof levelIn>,
-  { ref, broughtByHand }: Pick<View, "broughtByHand"> & { readonly ref: string },
+  { ref, broughtByHand }: { readonly ref: string; readonly broughtByHand: View["broughtByHand"] | undefined },
 ): boolean =>
   level === "off" &&
   source?.kind === "agent" &&

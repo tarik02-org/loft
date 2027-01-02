@@ -390,14 +390,35 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
         WHERE id = ${uuid(id)}
       `;
     }),
-    heldBy: (held) =>
-      sql`
+    keepTaken: Effect.fn("ThreadStore.keepTaken")(function* (id, refs) {
+      yield* sql`
+        UPDATE threads SET agent_takes = ARRAY(SELECT ref FROM unnest(agent_takes) AS ref WHERE ref = ANY(${refs}::text[]))
+        WHERE id = ${uuid(id)}
+      `;
+    }),
+    heldBy: Effect.fn("ThreadStore.heldBy")(function* (held) {
+      const isHeld = sql`(agent_id IS NOT NULL OR held_level IS NOT NULL)`;
+      const first =
+        held._tag === "All"
+          ? isHeld
+          : held._tag === "Agent"
+            ? sql`agent_id = ${uuid(held.id)}`
+            : held._tag === "Thread"
+              ? sql`id = ${uuid(held.id)}`
+              : sql`${isHeld} AND project_id IN (
+                  WITH RECURSIVE inside AS (
+                    SELECT id FROM projects WHERE id = ANY(${uuids(held.ids)}::text[]::uuid[])
+                    UNION SELECT p.id FROM projects p JOIN inside ON p.parent_id = inside.id
+                  ) SELECT id FROM inside
+                )`;
+      const found = yield* sql`
         WITH RECURSIVE held AS (
-          SELECT id FROM threads
-          WHERE ${"agentId" in held ? sql`agent_id = ${uuid(held.agentId)}` : sql`id = ${uuid(held.threadId)}`}
-          UNION SELECT t.id FROM threads t JOIN held ON t.parent_id = held.id
-        ) SELECT id::text FROM held
-      `.pipe(asIds, Effect.map(idsOf)),
+          SELECT id, 0 AS far FROM threads WHERE ${first}
+          UNION SELECT t.id, held.far + 1 FROM threads t JOIN held ON t.parent_id = held.id
+        ) SELECT id::text FROM held GROUP BY id ORDER BY max(far), id
+      `.pipe(asIds);
+      return found.map(({ id }) => id);
+    }),
     stirIfWorking: Effect.fn("ThreadStore.stirIfWorking")(function* (id) {
       yield* sql`
         UPDATE threads SET updated_at = ${yield* now}, closed_at = NULL
@@ -439,8 +460,10 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
           own_level, held_level, level_chosen_at, agent_id, agent_by_person, agent_takes, created_at, updated_at
         )
         SELECT coalesce(${newId ?? null}::uuid, gen_random_uuid()), project_id, ${title}, model, engine, effort, speed, context,
-          cache, profile_id, setup, instead_of, level, own_level, held_level, level_chosen_at, agent_id, agent_by_person,
-          agent_takes, ${time}, ${time}
+          cache, profile_id, setup, instead_of, level,
+          -- Nobody is above the fork of a subagent, so what held it is its own.
+          CASE WHEN parent_id IS NULL THEN own_level END, CASE WHEN parent_id IS NULL THEN held_level END,
+          level_chosen_at, agent_id, agent_by_person, agent_takes, ${time}, ${time}
         FROM threads WHERE id = ${uuid(id)}
         RETURNING id::text
       `.pipe(asIds);

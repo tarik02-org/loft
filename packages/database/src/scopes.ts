@@ -1,7 +1,7 @@
 import type { EntityScope } from "@loft/domain/EntityScope";
 import { ProjectId } from "@loft/domain/ProjectId";
 import { overlap } from "@loft/domain/scopesOverlap";
-import { ZoneId } from "@loft/domain/ZoneId";
+import { ZoneId } from "@loft/domain/Zone";
 import { ALL_ZONES, NO_ZONE, Zones } from "@loft/domain/Zones";
 import { Rejected } from "@loft/domain/error";
 import * as Effect from "effect/Effect";

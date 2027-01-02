@@ -289,8 +289,9 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     const places = yield* placesOf(call.threadId, start);
     const toolWords = yield* catalog.toolWords;
     const held = yield* ceilings.levels(call, start?.projectId);
-    // Incoming work can outlive every temporary restriction of the recipient.
-    let levels: typeof held = recipient ? [held[0]] : held;
+    // Incoming work can outlive every temporary restriction of the recipient, but not its agents.
+    const [itsOwn, ...others] = held;
+    let levels: typeof held = recipient ? [itsOwn, ...others.filter(({ ofAgent }) => ofAgent !== undefined)] : held;
     if (start !== undefined) {
       const { settings } = yield* Effect.orDie(projects.equipped(start.projectId));
       const level = settings.level?.source.enforced ? levelIn(settings) : (start.level ?? levelIn(settings));
@@ -352,7 +353,10 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
             )
           : undefined;
       const isOfPersonsLevel = each.some(
-        (one) => asks(one) && one.by.kind === "level" && (one.level === levels[0] || one.level.ofThread !== undefined),
+        (one) =>
+          asks(one) &&
+          one.by.kind === "level" &&
+          (one.level === levels[0] || one.level.ofThread !== undefined || one.level.ofAgent !== undefined),
       );
       return said === undefined
         ? { chain, word: "ask", by: { kind: "basics", name: "" }, thing: itself, isOfPersonsLevel }

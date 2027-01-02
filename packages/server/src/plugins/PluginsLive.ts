@@ -2,6 +2,7 @@ import type { NotAlone } from "@loft/database/migrating";
 import { atomically, passingOver, query, throughOutages } from "@loft/database/statements";
 import type { PluginId, PluginSetup } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
+import type { ThreadId } from "@loft/domain/Thread";
 import { usesPlugin } from "@loft/domain/Settings";
 import { NotFound, Rejected } from "@loft/domain/error";
 import { neededBy } from "@loft/plugin/host/needed";
@@ -72,9 +73,9 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
   const store = yield* PluginStore;
   const settingsAt = yield* makeSettingsAt;
   const fs = yield* FileSystem.FileSystem;
-  /** Which plugins are used in a project. */
-  const usedIn = (id: ProjectId | null) =>
-    Effect.map(Effect.orDie(settingsAt(id)), (settings) => {
+  /** Which plugins are used in a project, or in one thread there. */
+  const usedIn = (id: ProjectId | null, threadId?: ThreadId) =>
+    Effect.map(Effect.orDie(settingsAt(id, threadId)), (settings) => {
       const needs = new Map(installed.all().map((plugin) => [plugin.id, neededBy(plugin)]));
       // Two that need each other never run, and so are not used either.
       const isUsed = (one: PluginId, before: ReadonlyArray<PluginId> = []): boolean =>
@@ -306,17 +307,17 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
       Semaphore.withPermits(inTurn, 1),
     ),
     usedIn,
-    isUsedIn: (id, projectId) => Effect.map(usedIn(projectId), (used) => used.has(id)),
+    isUsedIn: (id, projectId, threadId) => Effect.map(usedIn(projectId, threadId), (used) => used.has(id)),
     offers: Effect.fn("Plugins.offers")(function* (thread) {
-      const used = yield* usedIn(thread.projectId);
+      const used = yield* usedIn(thread.projectId, thread.id);
       return yield* Effect.filter(
         offers().filter(({ plugin }) => used.has(plugin)),
         ({ plugin }) => equipment.hasTools(plugin, thread),
       );
     }),
     // Plugins start in any order, and one that is turned off and on again is the last.
-    contexts: (id) =>
-      Effect.map(usedIn(id), (used) =>
+    contexts: (id, threadId) =>
+      Effect.map(usedIn(id, threadId), (used) =>
         [...contexts]
           .toSorted(([one], [other]) => (one < other ? -1 : 1))
           .flatMap(([, one]) => (used.has(one.plugin) ? [one] : [])),

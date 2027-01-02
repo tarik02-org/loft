@@ -22,6 +22,7 @@ const AS: Readonly<Record<Settings.Source["kind"], string>> = {
   policy: "From the policy",
   preset: "From the preset",
   project: "From the project",
+  agent: "From the agent",
   thread: "From the thread",
 };
 
