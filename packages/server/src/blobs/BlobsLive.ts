@@ -33,6 +33,7 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
   const storages = yield* StorageStore;
   const fs = yield* FileSystem.FileSystem;
   const { path: dataDir } = yield* DataDirectory;
+  const blobsDir = `${dataDir}/blobs`;
   const roomAt = yield* DiskRoom;
   const random = yield* SecureRandom.SecureRandom;
   const kinds = (yield* PluginRegistry).storageKinds;
@@ -54,7 +55,7 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
   });
   const storeOf = ({ name, place }: Pick<StorageRow, "name" | "place">): Effect.Effect<BlobStore, BlobProblem> =>
     place._tag === "Folder"
-      ? Effect.succeed(folderStore(fs, `${dataDir}/blobs`))
+      ? Effect.succeed(folderStore(fs, blobsDir))
       : Effect.flatMap(kinds.get(place.kind), ({ open }) => open(place.settings, signInTo(name, place)));
   const at = (id: StorageId): BlobStore => {
     const store = Effect.flatMap(ask(storages.get(id)), (storage) =>
@@ -72,7 +73,7 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
     if ((yield* ask(storages.get(id)))?.place._tag !== "Folder") {
       return;
     }
-    const room = yield* roomAt(dataDir);
+    const room = (yield* roomAt(blobsDir)) ?? (yield* roomAt(dataDir));
     if (room !== undefined && room.free - bytes < Math.min(SPARE, room.size / 10)) {
       return yield* unavailable(
         `The disk of Loft's own server has only ${roomText(room.free)} free, and archives go there. Add an S3 bucket in Settings → Storage and use it for new files, or make that disk larger`,

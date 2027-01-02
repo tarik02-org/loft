@@ -178,8 +178,10 @@ export const makeMachineSteps = Effect.fn("makeMachineSteps")(function* (limits:
     const { id, state } = record;
     const folders = foldersToKeep(record);
     yield* mayWake(record, provider);
-    // Its programs end, which is not to be in vain.
-    yield* archives.check(id);
+    if (state === "cold") {
+      // Its programs end, which is not to be in vain.
+      yield* archives.check(id);
+    }
     if (!(yield* leave(record, { leaving: "stopping", keepsPrograms: false }))) {
       return;
     }
