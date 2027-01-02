@@ -565,6 +565,8 @@ export const AssistantItem = Schema.TaggedStruct("Assistant", {
   ...failing,
   /** The harness already applied the retry policy to this request. Only failover remains. */
   retriesHandled: Schema.optionalKey(Schema.Literal(true)),
+  /** Loft ended it, as the model only went on in its thoughts. That is no fault of the provider. */
+  wentRound: Schema.optionalKey(Schema.Literal(true)),
   /** It had nothing for a person, and said so by a mark that is not in its text (`quietEnd.ts`). */
   nothing: Schema.optionalKey(Schema.Literal(true)),
   /** The agents that its text answers, by their short names, and whether it has nothing else: `replies.ts`. */
@@ -717,6 +719,8 @@ export const RestartItem = Schema.TaggedStruct("Restart", {
   by: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, isAwaited: Schema.Literal(true) })),
   /** Set when asked to go on: how its last run ended. */
   after: Schema.optionalKey(Schema.Literals(["failed", "stopped", "transient"])),
+  /** Set beside `transient` where the answer before was ended for that: see `AssistantItem`. */
+  wentRound: Schema.optionalKey(Schema.Literal(true)),
   /** Set where its provider could not answer, and it goes on by itself with another one. With neither, the server was restarted. */
   insteadOf: Schema.optionalKey(ModelId),
 });

@@ -229,6 +229,7 @@
     "@tanstack/react-hotkeys": "catalog:",
     "@tanstack/react-query": "catalog:",
     "effect": "catalog:",
+    "image-size": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "zustand": "catalog:"

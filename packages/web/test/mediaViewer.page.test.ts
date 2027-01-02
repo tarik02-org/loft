@@ -28,6 +28,8 @@ const open = async (name: string) => {
   buttonOf(name)?.focus();
   buttonOf(name)?.click();
   await app.until("the viewer", () => title() === name);
+  // It is drawn a frame before it has the focus, and with that the keys.
+  await app.until("the focus in the viewer", () => viewer()?.contains(document.activeElement) === true);
 };
 
 beforeAll(async () => {

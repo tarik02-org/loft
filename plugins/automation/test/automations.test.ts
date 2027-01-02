@@ -300,8 +300,8 @@ it.effect("is scheduled by an agent for itself or for new threads, which asks, a
       yield* intended(own, "automation__schedule", later),
       yield* intended(own, "automation__schedule", daily),
     ].flat();
-    yield* use(own, "automation__schedule", later);
-    yield* use(own, "automation__schedule", daily);
+    const here = yield* use(own, "automation__schedule", later);
+    const elsewhere = yield* use(own, "automation__schedule", daily);
     const persons = yield* make({ destination: within(own) });
     const made = (yield* server.list).filter(({ madeBy }) => madeBy === own.id);
     const mine = made.find(({ title }) => title === "Later");
@@ -313,6 +313,8 @@ it.effect("is scheduled by an agent for itself or for new threads, which asks, a
       { target: "this-thread", detail: "Later: once, in 60 minutes\n\nLook again" },
       { target: "new-thread", detail: "Daily: at 0 9 * * * in UTC\n\nReport" },
     ]);
+    expect(here.text).toContain("end your turn");
+    expect(elsewhere.text).not.toContain("end your turn");
     expect(mine).toMatchObject({ trigger: { _tag: "Once", at: NOON + HOUR }, destination: within(own) });
     expect(made.find(({ title }) => title === "Daily")).toMatchObject({
       // Each time in a project of its own, inside the one that it was scheduled in.

@@ -35,3 +35,15 @@ it.each(Object.entries(LINKS))(
   },
   60_000,
 );
+
+const equipmentSearch = () => document.querySelector("[aria-label='Search equipment']");
+
+it("leaves no menu of the message field open above the settings that it leads to", async () => {
+  await app.press("Equipment: nothing added");
+  await app.until("the menu", () => equipmentSearch() !== null);
+  allHere("a")
+    .find(({ textContent }) => textContent === "Equipment settings")
+    ?.click();
+  await app.until("the settings", () => new URLSearchParams(window.location.search).get("settings") === "general");
+  await expect.poll(equipmentSearch).toBeNull();
+});

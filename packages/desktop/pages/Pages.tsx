@@ -1,6 +1,7 @@
-import { useRuntime, useStart } from "@loft/plugin/host/runtime";
+import { useFork, useRuntime, useStart } from "@loft/plugin/host/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import { useState } from "react";
 
 import type { Server } from "../src/address.ts";
@@ -11,11 +12,14 @@ import { LocalPage, useShowLog } from "./LocalPage.tsx";
 import { ProblemPage } from "./ProblemPage.tsx";
 import { nameOf } from "./problems.ts";
 import { ProfilePicker } from "./ProfilePicker.tsx";
-import { askShell } from "./shell.ts";
+import { askShell, hearShown } from "./shell.ts";
 import type { ShellSilent } from "./shell.ts";
 import { WherePage } from "./WherePage.tsx";
 
 class NotRemoved extends Schema.TaggedError<NotRemoved>()("NotRemoved", { message: Schema.String }) {}
+
+/** One after the other, so that the last answer is what there is now. */
+const lookInTurn = Semaphore.makeUnsafe(1).withPermit(askShell(Look, null));
 
 /** What the shell shows while there is no app: transitions seamlessly in the same window once a server opens. */
 export function Pages({ first: asOpened }: { readonly first: Shown }) {
@@ -79,23 +83,28 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
     );
   };
 
-  /** What there is without that server. Without any, it is as at the first start. */
-  const forgotten = (server: Server) =>
-    askShell(Forget, server).pipe(
-      Effect.andThen(askShell(Look, null)),
-      Effect.map((now) => {
-        setFirst(now);
-        setServers(now.servers);
-        setPinnedServers(now.pinnedServers);
-        setLastUsed(now.lastUsed);
-        setAskOnLaunch(now.askOnLaunch);
-        setOffered(now.offered);
-        setWhere(now.onboarding?.chosen ?? null);
-        if (now.servers.length === 0) {
-          setIsAddingServer(false);
-        }
+  /** What there is now. Without any server, it is as at the first start. */
+  const lookAgain = Effect.map(lookInTurn, (now) => {
+    setFirst(now);
+    setServers(now.servers);
+    setPinnedServers(now.pinnedServers);
+    setLastUsed(now.lastUsed);
+    setAskOnLaunch(now.askOnLaunch);
+    setWhere(now.onboarding?.chosen ?? null);
+    if (now.servers.length === 0) {
+      setOffered(now.offered);
+      setIsAddingServer(false);
+    }
+  });
+  useFork(
+    () =>
+      hearShown(() => {
+        start(Effect.ignore(lookAgain));
       }),
-    );
+    [lookAgain, start],
+  );
+
+  const forgotten = (server: Server) => Effect.andThen(askShell(Forget, server), lookAgain);
 
   const forget = (server: Server) => {
     run(forgotten(server), `Couldn't remove ${nameOf(server)}, and you may still be signed in there. Try again.`);
@@ -180,6 +189,7 @@ export function Pages({ first: asOpened }: { readonly first: Shown }) {
           local={first.local}
           hasLocal={first.hasLocal}
           localState={first.localState}
+          localProblem={first.localProblem}
           asked={asked}
           failed={failed}
           trouble={trouble}
