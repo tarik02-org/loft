@@ -456,7 +456,7 @@ export const UserItem = Schema.TaggedStruct("User", {
   isPersons: Schema.optionalKey(Schema.Literal(true)),
   /**
    * Set where a plugin tells the agent something of its work, and nobody wrote it: in a line for people, what that is. The
-   * text is for the agent. It has `from` as well, for versions of Loft that do not know this.
+   * text is for the agent. It is from `automation`, so that whoever only looks at that takes it for nobody's word.
    */
   note: Schema.optionalKey(Schema.String),
   /** A note for a turn that goes on or begins for another reason. */

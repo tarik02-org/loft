@@ -25,7 +25,6 @@ import { makeEligibility, poolOf, primary, setupOf } from "./targets.ts";
 const encodeCompactAt = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profile.CompactAt)));
 const encodeOptions = Schema.encodeEffect(Schema.fromJsonString(Profile.Setup.fields.options));
 const encodeTargets = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profile.Targets)));
-const encodeNext = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profile.Chosen)));
 
 const PLACES = { table: "profiles", id: "id", named: "profile_zones", whose: "profile_id" };
 const Scope = Schema.Struct({ projectId: Schema.NullOr(ProjectId), zones: Zones });
@@ -43,7 +42,6 @@ const Row = Schema.Struct({
   handover: Schema.NullOr(Schema.String),
   strategy: Schema.NullOr(Profile.Strategy),
   targets: Schema.NullOr(Profile.Targets),
-  next: Schema.NullOr(Profile.Chosen),
 });
 
 const asProfiles = rows(Row);
@@ -54,7 +52,6 @@ const profileOf = ({
   zones,
   purpose,
   handover,
-  next,
   strategy,
   targets,
   ...profile
@@ -65,7 +62,6 @@ const profileOf = ({
   ...(handover === null ? {} : { handover }),
   ...(targets === null ? {} : { targets }),
   ...(strategy === null ? {} : { strategy }),
-  ...(next === null ? {} : { next }),
 });
 
 const columns = Effect.fnUntraced(function* (input: Profile.SaveProfile) {
@@ -75,7 +71,6 @@ const columns = Effect.fnUntraced(function* (input: Profile.SaveProfile) {
     compactAt: yield* encodeCompactAt(input.compactAt),
     options: yield* encodeOptions(input.options),
     targets: yield* encodeTargets(input.targets ?? null),
-    next: yield* encodeNext(input.next ?? null),
   };
 }, Effect.orDie);
 
@@ -84,7 +79,7 @@ const scopeOfRow = (sql: SqlClient.SqlClient) =>
 
 const profileRows = (sql: SqlClient.SqlClient, condition: Statement.Fragment) => sql`
   SELECT id::text, name, purpose, engine, model, effort, speed, compact_at AS "compactAt", max_steps AS "maxSteps",
-    handover, options, targets, next, ${scopeOfRow(sql)},
+    handover, options, targets, ${scopeOfRow(sql)},
     CASE WHEN strategy = 'balance' AND by_what_is_left THEN 'mostLeft' ELSE strategy END AS strategy
   FROM profiles WHERE ${condition} ORDER BY lower(name), id
 `;
@@ -145,16 +140,16 @@ export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
     get: (id: string) =>
       Effect.map(profileRows(sql, sql`id = ${uuid(id)}`).pipe(asProfiles), ([one]) => one && profileOf(one)),
     add: Effect.fn("Profiles.add")(function* (input: Profile.SaveProfile, newId?: string) {
-      const { compactAt, options, targets, strategy, byWhatIsLeft, next } = yield* columns(input);
+      const { compactAt, options, targets, strategy, byWhatIsLeft } = yield* columns(input);
       const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
       yield* checkName(input);
       const { id } = yield* sql`
         INSERT INTO profiles (
-          id, project_id, name, purpose, engine, model, effort, speed, compact_at, max_steps, handover, options, targets, strategy, by_what_is_left, next
+          id, project_id, name, purpose, engine, model, effort, speed, compact_at, max_steps, handover, options, targets, strategy, by_what_is_left
         ) VALUES (
           ${newId ?? sql`DEFAULT`}, ${input.projectId ?? null}, ${name}, ${purpose}, ${engine}, ${model}, ${effort}, ${speed},
           nullif(${compactAt}::text::jsonb, 'null'), ${maxSteps}, ${handover}, ${options}::text::jsonb,
-          nullif(${targets}::text::jsonb, 'null'), ${strategy}, ${byWhatIsLeft}, nullif(${next}::text::jsonb, 'null')
+          nullif(${targets}::text::jsonb, 'null'), ${strategy}, ${byWhatIsLeft}
         ) RETURNING id::text
       `.pipe(asIds, inserted);
       yield* saveZones(id, input);
@@ -162,14 +157,14 @@ export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
     }, write),
     /** Changes nothing where there is none. */
     change: Effect.fn("Profiles.change")(function* (id: string, input: Profile.SaveProfile) {
-      const { compactAt, options, targets, strategy, byWhatIsLeft, next } = yield* columns(input);
+      const { compactAt, options, targets, strategy, byWhatIsLeft } = yield* columns(input);
       const { name, purpose = null, engine, model, effort, speed = "normal", maxSteps, handover = null } = input;
       yield* checkName(input, id);
       const changed = yield* sql`
         UPDATE profiles SET project_id = ${input.projectId ?? null}, name = ${name}, purpose = ${purpose}, engine = ${engine}, model = ${model}, effort = ${effort}, speed = ${speed},
           compact_at = nullif(${compactAt}::text::jsonb, 'null'), max_steps = ${maxSteps}, handover = ${handover},
           options = ${options}::text::jsonb, targets = nullif(${targets}::text::jsonb, 'null'), strategy = ${strategy},
-          by_what_is_left = ${byWhatIsLeft}, next = nullif(${next}::text::jsonb, 'null')
+          by_what_is_left = ${byWhatIsLeft}
         WHERE id = ${uuid(id)} RETURNING id
       `;
       if (changed.length > 0) {
@@ -271,21 +266,21 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
         return yield* new NotFound({ entity: "Profile", id: chosen.profile });
       }
       const first = primary(profile);
-      const fallback = Profile.fallbackOf(profile);
-      if (fallback._tag !== "Pool" || fallback.targets.length === 0) {
+      const { targets = [], strategy = "failover" } = profile;
+      if (targets.length === 0) {
         return first;
       }
 
       const known = { settings, models: yield* engines.models };
       const eligible = yield* eligibility(known, starting ? undefined : first);
-      const all = fallback.targets.some((target) => typeof target !== "string") ? yield* query(store.list) : [];
+      const all = targets.some((target) => typeof target !== "string") ? yield* query(store.list) : [];
       const order = poolOf(
         profile,
         all.filter((one) => profileIn(settings, one)),
         known,
       );
       const healthy = yield* Effect.filter(order, (one) => Effect.map(eligible(one), (result) => result !== undefined));
-      const picked = starting ? yield* balancing.pick(profile.id, fallback.strategy, healthy) : healthy[0];
+      const picked = starting ? yield* balancing.pick(profile.id, strategy, healthy) : healthy[0];
       return picked ?? first;
     }),
   });

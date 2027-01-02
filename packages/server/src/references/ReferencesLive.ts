@@ -6,7 +6,7 @@ import { citedBelow } from "@loft/domain/Mention";
 import { fragmentId } from "@loft/domain/Reference";
 import type { Fragment, Reference } from "@loft/domain/Reference";
 import type { ItemPlace } from "@loft/domain/Search";
-import { authorOf, writerOf } from "@loft/domain/Speaker";
+import { writerOf } from "@loft/domain/Speaker";
 import type { TextRange } from "@loft/utils/SearchWords";
 import type * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
@@ -87,7 +87,7 @@ function wayTo(
       _tag: "Thread",
       id: fragmentId(place),
       title,
-      who: content._tag === "User" ? authorOf(writerOf(content)) : "agent",
+      who: content._tag === "User" ? writerOf(content) : "agent",
       at: createdAt,
       ...(isTold ? { comment } : {}),
     },

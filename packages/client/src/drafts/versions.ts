@@ -58,9 +58,8 @@ export function draftOf(
     ...(captures.length === 0
       ? {}
       : {
-          captures: captures.map(({ attachmentIds, ...capture }, index) => ({
+          captures: captures.map(({ attachmentIds, ...capture }) => ({
             ...capture,
-            id: capture.id ?? keyOf("capture", index),
             // Signs for hidden characters may have made it longer than what can be sent.
             text: capture.text.slice(0, MAX_CAPTURE_TEXT),
             files: filesOf(attachmentIds),

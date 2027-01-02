@@ -167,7 +167,7 @@ export type Row =
       readonly text: string;
       readonly files: ReadonlyArray<Attachment>;
       /** With the files that belong to each, which are not in `files`. */
-      readonly captures: ReadonlyArray<Capture & { readonly id: string; readonly files: ReadonlyArray<Attachment> }>;
+      readonly captures: ReadonlyArray<Capture & { readonly files: ReadonlyArray<Attachment> }>;
       readonly lineComments: ReadonlyArray<NewLineComment>;
       readonly folders: ReadonlyArray<Thread.MessageFolder>;
       readonly credentials: ReadonlyArray<MessageCredential>;

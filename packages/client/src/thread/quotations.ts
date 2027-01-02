@@ -1,11 +1,12 @@
-import type { Author, Citation, Step } from "@loft/domain/Citation";
+import type { Citation, Step } from "@loft/domain/Citation";
 import { parseFragmentId } from "@loft/domain/Reference";
+import type { Speaker } from "@loft/domain/Speaker";
 
 import type { CitedWords } from "#/thread/cited.ts";
 
 /** Who said something, where and when. */
 export interface SaidBy {
-  readonly who?: Author | undefined;
+  readonly who?: Speaker | undefined;
   /** The thread that it was said in; empty for the one that quotes it. */
   readonly title: string;
   readonly at?: number | undefined;
@@ -42,7 +43,7 @@ export const isSameThread = ({ places: [one] }: SaidBy, { places: [other] }: Sai
   threadOf(one) !== undefined && threadOf(one) === threadOf(other);
 
 /** The same for all parts of a message. One that came in from outside has parts of somebody else. */
-function messageOf(id: string | undefined, who: Author | undefined): string {
+function messageOf(id: string | undefined, who: Speaker | undefined): string {
   const place = parseFragmentId(id ?? "");
   return place === undefined ? `${id}` : `${place.threadId}/${place.position}/${who}`;
 }

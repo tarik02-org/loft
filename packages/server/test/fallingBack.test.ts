@@ -150,54 +150,14 @@ it.effect("stays where it is if the request was wrong, if it works again, or if 
   }),
 );
 
-it.effect("takes what a profile names, one after the other, and leaves out what may not be used there", () =>
-  Effect.gen(function* () {
-    const { failed, give, goBack, profiles, says, threadNow } = yield* begun;
-    says.settings = { providers: { two: false } };
-    const last = yield* profiles.create(profileOf({ name: "Last", model: OTHER }));
-    const forbidden = yield* profiles.create(
-      profileOf({ name: "Forbidden", model: SECOND, next: { profile: last.id } }),
-    );
-    const { id, ...first } = yield* profiles.create(
-      profileOf({ name: "First", model: FIRST, next: { profile: forbidden.id } }),
-    );
-    // In a circle, which ends where it began.
-    const { id: _, ...said } = last;
-    yield* profiles.update(last.id, { ...said, next: { profile: id } });
-    yield* give({ profile: id });
-    expect(yield* failed(unable())).toBe(true);
-    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { name: "Last" } });
-    expect(yield* failed(unable())).toBe(false);
-
-    yield* profiles.update(id, { ...first, model: THIRD });
-    yield* TestClock.adjust("15 minutes");
-    yield* goBack;
-    expect(yield* threadNow).toMatchObject({ model: OTHER, profile: { id: last.id, name: "Last" } });
-  }),
-);
-
-it.effect("ends a chain at an ordered pool even when an older writer left a next model there", () =>
-  Effect.gen(function* () {
-    const { failed, give, profiles, says, threadNow } = yield* begun;
-    const pool = yield* profiles.create(profileOf({ model: SECOND, targets: [THIRD], next: OTHER }));
-    const first = yield* profiles.create(profileOf({ model: FIRST, next: { profile: pool.id } }));
-    says.settings = { providers: { two: false, three: false } };
-    yield* give({ profile: first.id });
-    expect(yield* failed(unable())).toBe(false);
-    expect(yield* threadNow).toMatchObject({ model: FIRST, profile: { id: first.id } });
-
-    says.settings = { providers: { two: false } };
-    expect(yield* failed(unable())).toBe(true);
-    expect(yield* threadNow).toMatchObject({ model: THIRD, profile: { id: pool.id } });
-  }),
-);
-
 it.effect("goes back to what it had of a profile that was deleted meanwhile, and not to what may not be used", () =>
   Effect.gen(function* () {
-    const { failed, give, goBack, profiles, says, threadNow } = yield* begun;
-    const { id } = yield* profiles.create(profileOf({ name: "Mine", model: FIRST, next: OTHER }));
+    const { give, goBack, profiles, says, thread, threadNow } = yield* begun;
+    const { id } = yield* profiles.create(profileOf({ name: "Mine", model: FIRST }));
     yield* give({ profile: id });
-    yield* failed(unable());
+    const insteadOf = { choice: thread.choice, why: "No more for now", until: 15 * MINUTE };
+    yield* give(OTHER);
+    thread.insteadOf = insteadOf;
     yield* profiles.remove(id);
     yield* TestClock.adjust("15 minutes");
     says.settings = { providers: { one: false } };
