@@ -59,3 +59,22 @@ it("puts one whose lines are gone into the text, and loses none", () => {
   );
   expect(toSend(pull, draft, placed)).toMatchObject({ body: "Well done\n\n`tides.ts:2`: Why 2?", comments: [] });
 });
+
+it("keeps a comment on a file with the file while that has changes, and names it in the text after", () => {
+  const { of } = lines;
+  const onFile: Pending = {
+    _tag: "File",
+    of,
+    path: "tides.ts",
+    key: "two",
+    comment: "Split it",
+    commit: "old",
+    from: null,
+  };
+  const there = placedIn([onFile], "new", loadedOf("@@ -1 +1 @@\n-const sea = 1;\n+const sea = 2;"));
+  expect(toSend(pull, draft, there).comments).toEqual([
+    { body: "Split it", code: { _tag: "File", commit: "new", path: "tides.ts", from: null } },
+  ]);
+  const gone = placedIn([onFile], "new", new Map());
+  expect(toSend(pull, draft, gone)).toMatchObject({ body: "Well done\n\n`tides.ts`: Split it", comments: [] });
+});

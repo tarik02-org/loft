@@ -75,8 +75,9 @@ These have a boundary, because others wrote what is in them:
 | `<before>`       | what others had written above it in a service                     | JSON                                                  |
 | `<captures>`     | what the person captured                                          |                                                       |
 | `<capture>`      | one of them                                                       | JSON                                                  |
-| `<comments>`     | what the person says of lines in changes                          |                                                       |
+| `<comments>`     | what the person says of lines in changes, and of changed files    |                                                       |
 | `<lines>`        | the lines of one comment                                          | JSON                                                  |
+| `<file>`         | the file that a comment is on as a whole, with nothing of it      | JSON                                                  |
 | `<from-agent>`   | that another agent wrote the message above                        | `thread`, `title`                                     |
 | `<from-outside>` | that a program, or somebody in a service, wrote it                | `access`, or JSON of who it is, `place` and `message` |
 | `<outcome>`      | what a call came to that the agent went on without                | `call`, `tool`, `state`                               |

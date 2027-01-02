@@ -27,7 +27,7 @@ Agents clone, pull and push with your account, too. They don't need a token for 
 
 The tab **Changes** shows what is different in the project's repositories: uncommitted, or on the whole branch.
 
-To comment on a line, use the **+** at its number. Drag over several numbers to take them together. Your comments go to the agent with your next message.
+To comment on a line, use the **+** at its number. Drag over several numbers to take them together. To comment on a file as a whole, press the speech bubble beside its name: that works for pictures, renamed and deleted files, too. Your comments go to the agent with your next message.
 
 **To see more of a file** than has changed, press the bar between two changes: `⌄` for the next 20 lines from above, `⌃` for the last 20 from below, **All** for the rest. You can comment on these lines, too. The button beside the name of a file opens all of it. Pull requests and commits have both as well. There the file is only to be read, as it is with those changes, and a deleted one as it was before.
 
@@ -56,13 +56,13 @@ In **Code**, open **All changes** to see one push, or **Compare two pushes** to 
 
 ### Review
 
-Write a comment at a line of the code, and choose:
+Write a comment at a line of the code, or on a file with the speech bubble beside its name, and choose:
 
 - **Comment** sends it at once.
 - **Add to review** keeps it until you send the review, also if you close Loft. Nobody else sees it before.
 - **To the agent** puts it into your message. If you are writing one beside the changes, it goes there by itself, and the other two take it out again.
 
-**Review** then sends all of them together, with what you think of the whole: a comment, an approval, or a request for changes. After new commits, a comment stays at its lines. If these are gone, it goes into the text of the review. GitHub takes comments only near changes: at other lines, what you write is for the agent.
+**Review** then sends all of them together, with what you think of the whole: a comment, an approval, or a request for changes. After new commits, a comment stays at its lines. If these are gone, it goes into the text of the review. GitHub takes comments only near changes: at other lines, what you write is for the agent. GitLab before 16.4 has no comments on files: there, yours becomes a comment on the merge request that names the file.
 
 Mark a file as **Seen** and it is folded. That is GitHub's own mark, so you find it there too. If the file changes later, it is open again and says **Changed since**. If there are new commits while you read, press **Show new commits** beside the version picker to see them.
 

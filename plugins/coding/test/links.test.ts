@@ -819,6 +819,8 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
       yield* review({ commit: "zero", text: "No" }),
       yield* review({ text: "No", comments: [{ file: "tides.ts", line: 40, text: "Why?" }] }),
       yield* review({ text: "No", comments: [{ file: "sea.ts", line: 4, text: "Why?" }] }),
+      yield* review({ text: "No", comments: [{ file: "sea.ts", text: "Why?" }] }),
+      yield* review({ text: "No", comments: [{ file: "tides.ts", firstLine: 4, text: "Why?" }] }),
     ];
     const before = [...reviews];
     const done = yield* review({
@@ -826,10 +828,18 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
       comments: [
         { file: "tides.ts", firstLine: 4, line: 5, text: "Both" },
         { file: "tides.ts", line: 4, side: "old", text: "Gone" },
+        { file: "tides.ts", text: "Split it" },
       ],
     });
     expect(refused).toMatchObject(
-      ["in `text`", "Read it again", "Line 40 of tides.ts", "sea.ts is not among"].map((said) => ({
+      [
+        "in `text`",
+        "Read it again",
+        "Line 40 of tides.ts",
+        "sea.ts is not among",
+        "sea.ts is not among",
+        "Say the `line`",
+      ].map((said) => ({
         isError: true,
         text: expect.stringContaining(said),
       })),
@@ -848,8 +858,9 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
         commit: "one",
         body: "Not yet",
         comments: [
-          { body: "Both", code: { ...at, first: added, last: kept } },
-          { body: "Gone", code: { ...at, first: gone, last: gone } },
+          { body: "Both", code: { _tag: "Lines", ...at, first: added, last: kept } },
+          { body: "Gone", code: { _tag: "Lines", ...at, first: gone, last: gone } },
+          { body: "Split it", code: { _tag: "File", ...at } },
         ],
       },
     ]);

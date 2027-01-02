@@ -49,7 +49,7 @@ import { makeQuota } from "./quota.ts";
 import { placesOfPicture } from "./pictures.ts";
 import { repos } from "./repos.ts";
 import { rerun } from "./rerun.ts";
-import { linesAt, review } from "./review.ts";
+import { placeIn, review } from "./review.ts";
 import { markSeen, readSeen } from "./seen.ts";
 import { stackOnto } from "./stacks.ts";
 import { makeThreads } from "./threads.ts";
@@ -331,7 +331,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
           pull_number: at.number,
           body,
           commit_id: code.commit,
-          ...linesAt(code),
+          ...placeIn(code),
         }).pipe(
           Effect.map((comment) => commentOf("code", comment)),
           asking(at),

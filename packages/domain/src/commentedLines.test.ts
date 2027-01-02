@@ -42,6 +42,7 @@ const added = (start: number, end = start) => ({ start, side: "additions", end, 
 it("takes the lines that are selected, from whichever end, with those around them in the same part", () => {
   const lines = selectedLines(diff, added(3, 4));
   expect(lines).toEqual({
+    _tag: "Lines",
     first: { side: "new", number: 3 },
     last: { side: "new", number: 4 },
     lines: [

@@ -517,36 +517,41 @@ it.live("writes once, also when the answer is lost", () =>
   }),
 );
 
-it.live("begins a discussion at the last of some lines, by their numbers before and after the changes", () =>
-  Effect.gen(function* () {
-    const { adapter, asked } = adapterFor({
-      "GET /merge_requests/5": { ...merge, diff_refs: { base_sha: "base", start_sha: "start", head_sha: "abc" } },
-      "POST /merge_requests/5/discussions": reply(201, { id: "d9", individual_note: false, notes: [note(9)] }),
-    });
-    const place = { commit: "abc", path: "seasons.ts", from: "season.ts" };
-    const at = { ...APP, number: 5 };
-    for (const last of [
-      { side: "new", number: 6, before: 5 },
-      { side: "new", number: 7, before: null },
-      { side: "old", number: 4, before: null },
-    ] as const) {
-      const said = yield* adapter.code.discuss(at, { body: "Why?", code: { ...place, first: last, last } });
-      expect(said).toMatchObject({ id: "9", url: `${PAGE}#note_9` });
-    }
-    const about = {
-      position_type: "text",
-      base_sha: "base",
-      start_sha: "start",
-      head_sha: "abc",
-      old_path: "season.ts",
-      new_path: "seasons.ts",
-    };
-    expect(asked.flatMap(({ route, body }) => (route.startsWith("POST") ? [JSON.parse(body)] : []))).toEqual([
-      { body: "Why?", position: { ...about, new_line: 6, old_line: 5 } },
-      { body: "Why?", position: { ...about, new_line: 7 } },
-      { body: "Why?", position: { ...about, old_line: 4 } },
-    ]);
-  }),
+it.live(
+  "begins a discussion at the last of some lines, by their numbers before and after the changes, or about a file",
+  () =>
+    Effect.gen(function* () {
+      const { adapter, asked } = adapterFor({
+        "GET /merge_requests/5": { ...merge, diff_refs: { base_sha: "base", start_sha: "start", head_sha: "abc" } },
+        "POST /merge_requests/5/discussions": reply(201, { id: "d9", individual_note: false, notes: [note(9)] }),
+      });
+      const file = { commit: "abc", path: "seasons.ts", from: "season.ts" };
+      const place = { ...file, _tag: "Lines" } as const;
+      const at = { ...APP, number: 5 };
+      for (const last of [
+        { side: "new", number: 6, before: 5 },
+        { side: "new", number: 7, before: null },
+        { side: "old", number: 4, before: null },
+      ] as const) {
+        const said = yield* adapter.code.discuss(at, { body: "Why?", code: { ...place, first: last, last } });
+        expect(said).toMatchObject({ id: "9", url: `${PAGE}#note_9` });
+      }
+      yield* adapter.code.discuss(at, { body: "Split it", code: { ...file, _tag: "File" } });
+      const about = {
+        position_type: "text",
+        base_sha: "base",
+        start_sha: "start",
+        head_sha: "abc",
+        old_path: "season.ts",
+        new_path: "seasons.ts",
+      };
+      expect(asked.flatMap(({ route, body }) => (route.startsWith("POST") ? [JSON.parse(body)] : []))).toEqual([
+        { body: "Why?", position: { ...about, new_line: 6, old_line: 5 } },
+        { body: "Why?", position: { ...about, new_line: 7 } },
+        { body: "Why?", position: { ...about, old_line: 4 } },
+        { body: "Split it", position: { ...about, position_type: "file" } },
+      ]);
+    }),
 );
 
 it.live("asks again for what it only reads, but not a host that was asked too much", () =>
@@ -700,6 +705,36 @@ it.live("lists the open issues of the person, wherever they are", () =>
   }),
 );
 
+it.live("names the file in a comment where GitLab is too old to have discussions about files", () =>
+  Effect.gen(function* () {
+    const { adapter, asked } = adapterFor({
+      "GET /merge_requests/5": { ...merge, diff_refs: { base_sha: "b", start_sha: "s", head_sha: "abc" } },
+      "POST /merge_requests/5/discussions": reply(400, {
+        error: "position[position_type] does not have a valid value",
+      }),
+      "POST /merge_requests/5/notes": note(8),
+    });
+    const code = { _tag: "File", commit: "abc", path: "logo.png", from: null } as const;
+    const said = yield* adapter.code.discuss({ ...APP, number: 5 }, { body: "Too blue", code });
+    expect(said.id).toBe("8");
+    expect(asked.at(-1)?.json).toEqual({ body: "`logo.png`:\n\nToo blue" });
+  }),
+);
+
+it.live("reads a discussion about a file as one, and never as outdated", () =>
+  Effect.gen(function* () {
+    const onFile = { position_type: "file", new_path: "logo.png", old_path: "logo.png", head_sha: "older" };
+    const { adapter } = adapterFor({
+      ...answers,
+      "GET /merge_requests/5/discussions": [
+        { id: "d3", individual_note: false, notes: [note(3, { position: onFile, resolvable: true, resolved: false })] },
+      ],
+    });
+    const { entries } = yield* adapter.code.pull({ ...APP, number: 5 });
+    expect(entries[0]).toMatchObject({ path: "logo.png", line: null, isOnFile: true, isOutdated: false });
+  }),
+);
+
 it.live("reviews part by part, the approval of the commit first, and says which part GitLab did not take", () =>
   Effect.gen(function* () {
     const { adapter, asked } = adapterFor({
@@ -710,7 +745,7 @@ it.live("reviews part by part, the approval of the commit first, and says which 
       "POST /merge_requests/5/discussions": refusal(400),
     });
     const line = { side: "new", number: 7, before: null } as const;
-    const code = { commit: "abc", path: "a.ts", from: null, first: line, last: line };
+    const code = { _tag: "Lines", commit: "abc", path: "a.ts", from: null, first: line, last: line } as const;
     const review = {
       verdict: "approve",
       body: "Good",
