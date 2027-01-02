@@ -29,7 +29,7 @@ On a Mac, Electron shows notifications only for signed programs. To test them, m
 
 `web/src/host/Host.ts` is what the app asks of its surroundings: keys, notifications, passkeys, sign-in windows. `browser.ts` and `shell.ts` answer it.
 
-The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Change the preload and the web app together under the [client policy](releasing.md#client-compatibility).
+The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Change the preload and the web app together. From the first stable release, the two can be a minor version apart, in both directions: [Compatibility](releasing.md#compatibility).
 
 ## What a page may do
 
