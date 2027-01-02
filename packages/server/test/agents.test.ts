@@ -420,7 +420,10 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent"
 
   it.effect("works by its own model, before the one for subagents and after the one that the call says", () =>
     Effect.gen(function* () {
-      const { zoneId, thread } = yield* place({ subagentModel: ModelId.make("demo/echo") });
+      const { zoneId, thread } = yield* place({
+        subagentModel: ModelId.make("demo/echo"),
+        providers: { off: false },
+      });
       const quick = yield* agent(zoneId, { model: ModelId.make("demo/small") });
       const stale = yield* agent(zoneId, { model: ModelId.make("off/one") });
       const { id } = yield* thread();
