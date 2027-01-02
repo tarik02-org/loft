@@ -230,10 +230,12 @@ it("goes to the new thread that it was said for, by what the project says that t
   expect(app.written()).toBe("");
 });
 
+/** Whether the address names a draft, and not only that there is one. */
+const isNamed = () => !["true", null].includes(asked().get("draft"));
+
 it("keeps to the draft of a tab from the first moment, so that a reload finds the recording", async () => {
   window.history.pushState(null, "", UrlPath.make`/projects/${"project of Tides"}?draft=true`);
   await app.until("the new thread", () => app.tabs().includes("New thread") && isThere("Dictate"));
-  const isNamed = () => !["true", null].includes(asked().get("draft"));
   expect(isNamed()).toBe(false);
   await app.press("Dictate");
   await app.until("the microphone", () => heard.isOn);
