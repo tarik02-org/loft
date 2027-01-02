@@ -7,9 +7,8 @@ R=$GITHUB_WORKSPACE; W=$HOME/w; mkdir -p $W; cd $W
 git -C $R worktree add -q $W/master f1c566cc
 mkdir -p master/crates/microsandbox/examples; cp $R/crates/microsandbox/examples/sleep-trial.rs master/crates/microsandbox/examples/
 sed -i 's://NEW ::' $R/crates/microsandbox/examples/sleep-trial.rs
-export CARGO_TARGET_DIR=$W/target
-(cd $R/crates && cargo build --locked -q -p loft-microsandbox --example sleep-trial) || exit 1; cp target/debug/examples/sleep-trial new
-(cd master/crates && cargo build --locked -q -p loft-microsandbox --example sleep-trial) || exit 1; cp target/debug/examples/sleep-trial old
+(cd $R/crates && cargo build --locked -q -p loft-microsandbox --example sleep-trial) || exit 1; cp $R/crates/target/debug/examples/sleep-trial new
+(cd master/crates && cargo build --locked -q -p loft-microsandbox --example sleep-trial) || exit 1; cp master/crates/target/debug/examples/sleep-trial old
 (cd $R/crates && cargo clippy --locked -q -p loft-microsandbox --all-targets -- --deny warnings; cargo test --locked -p loft-microsandbox --no-fail-fast 2>&1 | grep -E "^test .*(FAILED|packed|compress|drive|asleep|sleep|room)|test result|panicked" )
 
 echo "== which drives compress"
