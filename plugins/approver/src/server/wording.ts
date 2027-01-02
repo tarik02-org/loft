@@ -1,6 +1,6 @@
 import { targetInWords } from "@loft/domain/Access";
 import type { Action } from "@loft/domain/Access";
-import type { Author } from "@loft/domain/Citation";
+import type { Speaker } from "@loft/domain/Speaker";
 import type { Approval, Step, ToApprove } from "@loft/plugin/server/Approvers";
 import * as Excerpt from "@loft/utils/Excerpt";
 import * as Iso from "@loft/utils/Iso";
@@ -80,12 +80,14 @@ const DOES = {
   dangerous: "takes away, or cannot be taken back",
 } as const;
 
-const FROM: Readonly<Record<Author, string>> = {
+const FROM: Readonly<Record<Speaker, string>> = {
   person: "the person, earlier",
   agent: "an agent",
-  tool: "a call",
-  plugin: "somebody outside",
+  otherAgent: "another agent",
   automation: "an automation",
+  outside: "somebody outside",
+  tool: "a call",
+  plugin: "a plugin, or somebody outside",
 };
 
 const markOf = ({ isNamed, elsewhere }: Pick<Extract<Step, { readonly _tag: "Heard" }>, "isNamed" | "elsewhere">) => ({

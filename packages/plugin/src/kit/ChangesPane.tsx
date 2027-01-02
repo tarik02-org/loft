@@ -16,7 +16,8 @@ import type { ReactNode } from "react";
 
 import { usePaneSize } from "../client/view.tsx";
 import { ChangesLookRows, ChangesLooks, Look } from "./ChangesLooks.tsx";
-import { testsHidden } from "../client/changesView.ts";
+import { ChangedPicture } from "./ChangedPicture.tsx";
+import { LeftOutButton, LeftOutLine } from "./LeftOutLine.tsx";
 import { CHANGES_LINE } from "./changesView.ts";
 import { useChangesPane } from "./useChangesPane.ts";
 import type { ChangesPaneProps } from "./useChangesPane.ts";
@@ -42,17 +43,23 @@ export function ChangesPane(props: ChangesPaneProps) {
     before,
     canHideSpaces = false,
     onOpen,
+    pictures,
     opensDeleted = false,
     onCarry,
     seen,
   } = props;
   const shown = useChangesPane(props);
-  const { all, files, hidden, hasFiles, hasBar, isTreeShown, looks, folded, scroll, treeView, viewer } = shown;
+  const { all, files, leftOut, warning, hasFiles, hasBar, isTreeShown, looks, folded, scroll, treeView, viewer } =
+    shown;
   const { isPhone, loaded, whole, near, goTo, commenting, notice } = shown;
   const { split, wrap, tree } = looks;
   const treeSize = usePaneSize("changed-files");
   const row = useRef<HTMLDivElement>(null);
   const [isListOpen, setIsListOpen] = useState(false);
+  const isAnyLeftOut = leftOut.hidden !== undefined || leftOut.folded !== undefined;
+  const count = files?.length ?? 0;
+  const countSaid =
+    leftOut.hidden === undefined ? Plural.count(count, "file") : `${count} of ${all?.length ?? 0} files`;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {hasBar && !isPhone && (hasFiles || left !== undefined) && (
@@ -74,10 +81,25 @@ export function ChangesPane(props: ChangesPaneProps) {
       )}
       {files !== undefined && problem !== undefined && <Line isError>{problem}</Line>}
       {isCut && <Line>There are more files than are shown here.</Line>}
+      {warning !== undefined && count > 0 && (
+        <div className={cn(CHANGES_LINE, "flex items-center gap-1.5 bg-warning/10 py-0.5 text-xs font-medium")}>
+          <span className="min-w-0 truncate">{warning}</span>
+          <LeftOutButton
+            onClick={() => {
+              if (leftOut.hidden !== undefined) {
+                leftOut.showHidden();
+              }
+              leftOut.unfold();
+            }}
+          >
+            Show all
+          </LeftOutButton>
+        </div>
+      )}
       {files === undefined && problem !== undefined ? (
         <Said error>{problem}</Said>
       ) : files?.length === 0 ? (
-        <Said>{hidden > 0 ? testsHidden(hidden) : nothing}</Said>
+        <Said>{leftOut.hidden === undefined ? nothing : <LeftOutLine {...leftOut} />}</Said>
       ) : files === undefined || !isReady ? (
         <ChangesOutline hasBar={hasBar && left === undefined} />
       ) : (
@@ -96,7 +118,18 @@ export function ChangesPane(props: ChangesPaneProps) {
             whole={whole}
             opensDeleted={opensDeleted}
             {...(onOpen === undefined ? {} : { onOpen })}
+            pictures={(path) => {
+              const file = files.find((one) => one.path === path);
+              const its = pictures?.(path);
+              return file === undefined || its === undefined
+                ? undefined
+                : {
+                    key: `picture ${its.before ?? ""} ${its.now ?? ""}`,
+                    draw: () => <ChangedPicture file={file} pictures={its} />,
+                  };
+            }}
             commenting={commenting}
+            {...(isAnyLeftOut ? { end: <LeftOutLine {...leftOut} className="justify-center px-3 py-2" /> } : {})}
             {...(notes === undefined ? {} : { notes })}
             {...(seen === undefined ? {} : { seen: marking(seen, folded.forget) })}
           />
@@ -105,6 +138,10 @@ export function ChangesPane(props: ChangesPaneProps) {
               size={treeSize}
               {...(treeElsewhere === undefined ? {} : { className: OVER })}
               files={files}
+              total={all?.length}
+              {...(isAnyLeftOut
+                ? { end: <LeftOutLine {...leftOut} className="shrink-0 border-t border-border/60 px-3 py-1" /> }
+                : {})}
               view={treeView}
               {...(onCarry === undefined ? {} : { onCarry })}
               onSelect={(path) => {
@@ -149,7 +186,7 @@ export function ChangesPane(props: ChangesPaneProps) {
               }}
             >
               <ListTreeIcon />
-              {Plural.count(files?.length ?? 0, "file")}
+              {countSaid}
             </Button>
           )}
           <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-1">{left}</div>
@@ -163,7 +200,7 @@ export function ChangesPane(props: ChangesPaneProps) {
             </MenuPopup>
           </Menu>
           <Sheet open={isListOpen} label="Changed files" onOpenChange={setIsListOpen}>
-            <h2 className="px-5 pb-2 text-lg font-semibold">{Plural.count(files?.length ?? 0, "file")}</h2>
+            <h2 className="px-5 pb-2 text-lg font-semibold">{countSaid}</h2>
             <ChangedList
               files={files ?? NO_FILES}
               loaded={loaded}
@@ -172,6 +209,7 @@ export function ChangesPane(props: ChangesPaneProps) {
                 goTo(path);
               }}
             />
+            {isAnyLeftOut && <LeftOutLine {...leftOut} className="px-5 pt-2" />}
           </Sheet>
         </div>
       )}

@@ -123,7 +123,7 @@ Give each credential the `id` that the place knows it by. Without it, a card in 
 - **`credentials`** lists what there is, without values, even while the place is locked. Names must stay the same, because policies use them.
 - **If it is locked**, fail with `isLocked` and offer `lock`. The person gets a card to unlock it, and the agent waits.
 - **Only name sites you're certain of.** If the manager means "everything that begins with this", leave it out.
-- **`writing`** lets new logins be saved there.
+- **`writing`** lets new logins, keys and secrets be saved there, and a login get another password. Offer it only if the manager keeps the password from before, as the person is told so.
 
 To use logins, as a browser does, ask `Passwords`. It gives none for a page of another site. Whether that page is really open is for your plugin to check.
 

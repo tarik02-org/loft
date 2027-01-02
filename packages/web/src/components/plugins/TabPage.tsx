@@ -22,7 +22,7 @@ import type * as Schema from "effect/Schema";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 
-import { projectWork, useOpenSettingsTarget } from "#/components/frame/SettingsLink.tsx";
+import { projectWork, toRow, useOpenSettingsTarget } from "#/components/frame/SettingsLink.tsx";
 import { composers } from "@loft/client/message/composers";
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
 import { Bar } from "#/components/phone/Bar.tsx";
@@ -105,8 +105,11 @@ export function TabPage(address: TabPageProps) {
   }
   const openMention = (target: MentionTarget) => {
     if (target.plugin !== undefined) {
-      const found = mentionOf(contributed, target)?.tab(target.id, undefined);
-      if (found !== undefined) {
+      const mention = mentionOf(contributed, target);
+      const found = mention?.tab(target.id, undefined);
+      if (mention?.row !== undefined) {
+        void navigate(toRow(target.plugin, target.id));
+      } else if (found !== undefined) {
         start(tabs.open(found));
       }
     } else if (target.kind === "thread") {

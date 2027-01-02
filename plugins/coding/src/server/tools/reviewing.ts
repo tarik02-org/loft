@@ -1,11 +1,9 @@
-import type { DiffLine } from "@loft/domain/LineComment";
-import { parsePatch } from "diff";
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { codePlaceOf } from "../../contract/codePlace.ts";
 import type { CodePlace, PullFile } from "../../contract/Forge.ts";
+import { linesOfPatch } from "../../contract/patchLines.ts";
 import { refused } from "../usable.ts";
 
 /** A comment on lines of a pull request, or on one of its files, as an agent makes it. */
@@ -23,31 +21,6 @@ export const CodeSaid = Schema.Struct({
   text: Schema.NonEmptyString,
 });
 export type CodeSaid = typeof CodeSaid.Type;
-
-/** The lines of what a host shows of a file; nothing if that cannot be read. */
-const linesOf = (patch: string): ReadonlyArray<DiffLine> | undefined => {
-  const parsed = Result.try(() => parsePatch(patch));
-  return Result.isFailure(parsed)
-    ? undefined
-    : parsed.success
-        .flatMap(({ hunks }) => hunks)
-        .flatMap(({ oldStart, newStart, lines }) => {
-          let [before, now] = [oldStart, newStart];
-          return lines.flatMap((line): ReadonlyArray<DiffLine> => {
-            const text = line.slice(1);
-            switch (line.slice(0, 1)) {
-              case "-":
-                return [{ old: before++, new: null, text }];
-              case "+":
-                return [{ old: null, new: now++, text }];
-              case "\\":
-                return [];
-              default:
-                return [{ old: before++, new: now++, text }];
-            }
-          });
-        });
-};
 
 /** Where on the host the lines are that an agent means, or the file. Hosts refuse all of a review for one that is not in the changes. */
 export const placeOf = Effect.fnUntraced(function* (
@@ -67,7 +40,7 @@ export const placeOf = Effect.fnUntraced(function* (
   }
   const at = side ?? "new";
   const begins = firstLine ?? line;
-  const lines = file.patch === null ? undefined : linesOf(file.patch);
+  const lines = file.patch === null ? undefined : linesOfPatch(file.patch);
   const missing = lines === undefined ? undefined : [begins, line].find((n) => !lines.some((one) => one[at] === n));
   if (missing !== undefined) {
     return yield* refused(

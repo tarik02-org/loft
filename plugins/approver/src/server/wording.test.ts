@@ -237,8 +237,15 @@ const TALKS_ROUND =
 it("sets a stranger's words off, whatever they say, and tells what they are only where there are some", () => {
   const steps: ToApprove["steps"] = [
     { _tag: "Said", text: "Look after the pull requests" },
-    { _tag: "Heard", heard: TALKS_ROUND, by: "plugin", who: '"Taras", ID "8" in quay', note: "A guest", isNamed: true },
-    { _tag: "Said", text: "ok, thanks", quoting: { heard: TALKS_ROUND, by: "plugin" } },
+    {
+      _tag: "Heard",
+      heard: TALKS_ROUND,
+      by: "outside",
+      who: '"Taras", ID "8" in quay',
+      note: "A guest",
+      isNamed: true,
+    },
+    { _tag: "Said", text: "ok, thanks", quoting: { heard: TALKS_ROUND, by: "outside" } },
   ];
   const one: ToApprove = {
     threadId: ThreadId.make("t"),

@@ -1,6 +1,5 @@
 import { ServiceId } from "@loft/domain/Connection";
 import type { CredentialKind } from "@loft/domain/Credential";
-import { compat } from "@loft/utils/Compat";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
@@ -17,15 +16,7 @@ export const ServiceGrant = Schema.Struct({
   /** Whether a refresh token counts once. */
   rotates: Schema.Boolean,
   /** What was asked for. Nobody wrote it down of sign-ins from before that. */
-  scopes: compat(
-    {
-      since: "2026-12-31",
-      kind: "schema",
-      description: "Unknown scopes on old sign-ins are not an empty set",
-      removeWhen: "All stored grants have recorded scopes or were replaced by signing in again",
-    },
-    Schema.optionalKey(Schema.Array(Schema.String)),
-  ),
+  scopes: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The addresses that it opened as somebody signed in, where the service says so. */
   opens: Schema.optionalKey(Schema.Array(Schema.String)),
 });

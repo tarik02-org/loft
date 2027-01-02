@@ -41,16 +41,15 @@ export const profileStoreContract = <E, R>(
           maxSteps: 7,
           handover: "record",
           options: { temperature: 0.5, deep: { list: [1, null] } },
-          next: { profile: ProfileId.make(ID) },
         });
         const id = yield* add(plain);
         const before = yield* get(id);
         yield* change(id, full);
         const between = yield* get(id);
-        yield* change(id, { ...plain, speed: "normal", next: ModelId.make("quay/two") });
+        yield* change(id, { ...plain, speed: "normal" });
         expect(before).toEqual({ ...plain, id });
         expect(between).toEqual({ ...full, id });
-        expect(yield* get(id)).toEqual({ ...plain, id, next: "quay/two" });
+        expect(yield* get(id)).toEqual({ ...plain, id });
       }),
     );
 

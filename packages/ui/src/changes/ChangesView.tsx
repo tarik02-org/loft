@@ -1,4 +1,4 @@
-import type { ChangedFile } from "@loft/domain/Repository";
+import type { ChangedFile, Folds } from "@loft/domain/Repository";
 import type { CodeLine } from "@loft/domain/LineComment";
 import { CodeView } from "@pierre/diffs/react";
 import type { CodeViewHandle } from "@pierre/diffs/react";
@@ -9,6 +9,7 @@ import {
   CircleCheckIcon,
   CircleIcon,
   FileIcon,
+  ImageIcon,
   MessageSquarePlusIcon,
 } from "lucide-react";
 import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { useMode } from "#/page/appearance.ts";
 import { linesOf } from "@loft/domain/changes";
+import { mimeTypeOf } from "@loft/domain/mimeType";
 import type { Loaded } from "@loft/domain/changes";
 import { codeAnchorFrom, nearestLine, viewAnchorOf } from "@loft/domain/codeAnchor";
 import type { CodeAnchor } from "@loft/domain/codeAnchor";
@@ -124,6 +126,16 @@ const reveal = (view: CodeViewHandle<Under, undefined> | null, path: string, { s
 /** As the view has it for what stands over all lines. */
 const HEADING = 0;
 
+const isPicture = (path: string) => mimeTypeOf(path).startsWith("image/");
+/** One that is written as a text. */
+const isDrawing = (path: string) => mimeTypeOf(path) === "image/svg+xml";
+
+const WHY_FOLDED: Readonly<Record<Folds, string>> = {
+  generated: "Generated",
+  vendored: "Vendored",
+  noDiff: "Diff turned off",
+};
+
 /** Where these stand in a file: under its heading, under their lines, or near where those were. */
 function under(
   diff: FileDiffMetadata,
@@ -182,11 +194,15 @@ interface ChangesViewProps {
   readonly whole?: WholeFiles | undefined;
   /** Shows a file by itself, at a line if one is chosen or in sight. */
   readonly onOpen?: (path: string, line: number | undefined) => void;
+  /** Shows a picture before and after. It is only asked for files that are one, and its key is another one for another picture. */
+  readonly pictures?: (path: string) => Pick<LineNote, "key" | "draw"> | undefined;
   /** Whether it can show one that is deleted as well. */
   readonly opensDeleted?: boolean;
   readonly commenting: Commenting;
   readonly notes?: ReadonlyArray<LineNote>;
   readonly seen?: SeenFiles;
+  /** Stands after the last file. */
+  readonly end?: ReactNode;
 }
 
 const NO_NOTES: ReadonlyArray<LineNote> = [];
@@ -205,10 +221,12 @@ export function ChangesView({
   onToggle,
   whole,
   onOpen,
+  pictures,
   opensDeleted = false,
   commenting: { all: comments, draw, onChoose, selection, onSelect },
   notes = NO_NOTES,
   seen: seenFiles,
+  end: afterFiles,
 }: ChangesViewProps) {
   // It is read once: from then on the view itself stays where it is while files come and go.
   const [initialScroll] = useState(() => {
@@ -235,10 +253,30 @@ export function ChangesView({
   const byPath = new Map(files.map((file) => [file.path, file]));
   const byKey = new Map(comments.map((comment) => [comment.key, comment]));
   const notesByKey = new Map(notes.map((note) => [note.key, note]));
+  /** Drawings that are shown as such, over the lines that they are written in. */
+  const [drawings, setDrawings] = useState<ReadonlySet<string>>(new Set());
+  const picturesOf = (path: string) => {
+    const its = loaded.get(path);
+    return its === undefined || !isPicture(path) ? undefined : pictures?.(path);
+  };
+  const hasLines = (path: string) => (loaded.get(path)?.diff.hunks.length ?? 0) > 0;
+  /** One that is not here itself, but a text in its place, is shown as that. */
+  const shownPictures = (path: string) =>
+    !hasLines(path) || (isDrawing(path) && drawings.has(path)) ? picturesOf(path) : undefined;
+  const showDrawing = (path: string) => {
+    // What is pressed in the heading of a folded file is to be seen.
+    const isShown = drawings.has(path) && !folded.has(path);
+    if (folded.has(path)) {
+      onToggle(path);
+    }
+    setDrawings((all) => new Set(isShown ? [...all].filter((one) => one !== path) : [...all, path]));
+  };
   const items = files.map((file): CodeViewDiffItem<Under> => {
     const fileDiff = loaded.get(file.path)?.diff ?? pending.get(file.path) ?? emptyDiff(file);
     const collapsed = folded.has(file.path);
+    const shown = shownPictures(file.path);
     const annotations = under(fileDiff, [
+      ...(shown === undefined ? [] : [{ key: shown.key }]),
       ...notes.filter(({ path }) => path === file.path),
       ...comments
         .filter(({ path }) => path === file.path)
@@ -437,9 +475,11 @@ export function ChangesView({
             });
           });
         }}
+        {...(afterFiles === undefined ? {} : { renderCodeViewFooter: () => afterFiles })}
         renderAnnotation={({ metadata: { keys } }, _diff, item) =>
           keys.map((key) => {
-            const note = notesByKey.get(key);
+            const shown = shownPictures(item.id);
+            const note = shown?.key === key ? shown : notesByKey.get(key);
             if (note !== undefined) {
               return <Beside key={key}>{note.draw()}</Beside>;
             }
@@ -478,6 +518,21 @@ export function ChangesView({
             >
               <MessageSquarePlusIcon className={isPhone ? "size-4" : "size-3"} />
             </Button>
+            {isDrawing(id) && hasLines(id) && picturesOf(id) !== undefined && (
+              <Button
+                size={isPhone ? "icon" : "icon-micro"}
+                variant="ghost-muted"
+                aria-label={`Show ${id} as a picture`}
+                aria-pressed={drawings.has(id)}
+                title="Show as a picture"
+                className={drawings.has(id) ? "text-foreground" : undefined}
+                onClick={() => {
+                  showDrawing(id);
+                }}
+              >
+                <ImageIcon className={isPhone ? "size-4" : "size-3"} />
+              </Button>
+            )}
             {onOpen !== undefined && (opensDeleted || byPath.get(id)?.kind !== "Deleted") && (
               <Button
                 {...OPENS}
@@ -499,10 +554,13 @@ export function ChangesView({
         renderHeaderMetadata={({ id }) => {
           const file = byPath.get(id);
           const lines = file === undefined ? undefined : linesOf(file, loaded.get(id));
-          const remark = errors.get(id) ?? loaded.get(id)?.remark;
+          // It is no remark on a file that is shown, or whose lines are left out on purpose.
+          const isExplained = shownPictures(id) !== undefined || file?.folds === "noDiff";
+          const remark = errors.get(id) ?? (isExplained ? undefined : loaded.get(id)?.remark);
           return (
             <span className="flex items-center gap-2 text-2xs text-muted-foreground">
               {file?.kind === "Conflicted" && <span className="text-destructive">Conflict</span>}
+              {file?.folds !== undefined && <span>{WHY_FOLDED[file.folds]}</span>}
               {remark !== undefined && (
                 <Tip whenCut says={remark}>
                   <span className="max-w-64 truncate">{remark}</span>
