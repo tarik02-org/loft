@@ -82,7 +82,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       });
       const seen = { ask: asked?.ask, who: reference.who };
       expect(seen.ask).toMatchObject({ _tag: "Approval", action: { kind: "project.start" } });
-      expect(seen.who).toBe("plugin");
+      expect(seen.who).toBe("outside");
     }),
   );
 

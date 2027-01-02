@@ -1,4 +1,3 @@
-import { fallbackOf } from "@loft/domain/Profile";
 import type { Profile } from "@loft/domain/Profile";
 
 const STRATEGIES: Readonly<Record<NonNullable<Profile["strategy"]>, string>> = {
@@ -7,8 +6,7 @@ const STRATEGIES: Readonly<Record<NonNullable<Profile["strategy"]>, string>> = {
   mostLeft: "By limits",
 };
 
-export const targetSummary = (profile: Profile) => {
-  const { targets, strategy } = fallbackOf(profile);
+export const targetSummary = ({ targets = [], strategy = "failover" }: Profile) => {
   const count = 1 + targets.length;
   return count === 1 ? "" : `${STRATEGIES[strategy]} · ${count} targets`;
 };

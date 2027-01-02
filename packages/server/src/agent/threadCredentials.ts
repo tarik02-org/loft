@@ -167,7 +167,7 @@ export const makeThreadCredentials = Effect.fn("makeThreadCredentials")(function
       ...(yield* makeCredentialLists(threadId, offered, zone)),
       yield* makeAskForCredential(threadId),
       yield* makeCredentialTool(thread),
-      ...(yield* makeConnectingTools(thread, offered)),
+      ...(yield* makeConnectingTools(thread, offered, find)),
       Tool.own({
         name: "reveal_credential",
         rareFor: "sign-ins and secrets",

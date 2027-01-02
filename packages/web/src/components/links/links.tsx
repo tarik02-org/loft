@@ -5,18 +5,18 @@ import { Mentions } from "@loft/plugin/web/Mentions";
 import type { MentionLook } from "@loft/plugin/web/Mentions";
 import { MENTION_ICONS, OpenMentionContext } from "@loft/ui/MentionChip";
 import type { KnownPage, RenderLink } from "@loft/ui/TextLink";
-import { useRouter } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { AppWindowIcon } from "lucide-react";
 import { useContext } from "react";
 import type { ReactNode } from "react";
 import { unheard } from "@loft/utils/answering";
 
-import { toSettings } from "#/components/frame/SettingsLink.tsx";
-import { isOfSettings, ownPath, settingsOfPath, threadOfPath } from "#/components/links/ownPage.ts";
+import { toRow, toSettings } from "#/components/frame/SettingsLink.tsx";
+import { isOfSettings, ownPath, pluginRowAt, settingsOfPath, threadOfPath } from "#/components/links/ownPage.ts";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { TabsArePagesContext } from "#/components/plugins/tabPages.ts";
-import { tabOf, usePlugins } from "#/plugins/plugins.ts";
+import { rowMentionOf, tabOf, usePlugins } from "#/plugins/plugins.ts";
 
 // Links in texts that open in the app: those to this Loft itself, and those to what a plugin knows by its address.
 
@@ -52,6 +52,32 @@ function OwnPage({ path, children }: { readonly path: string; readonly children:
       unheard(router.navigate({ to: ".", search: (now) => ({ ...now, ...none, ...said }) }));
     },
   });
+}
+
+function OwnRow({
+  plugin,
+  mention: { Label },
+  id,
+  address,
+  children,
+}: LinkProps & { readonly plugin: PluginId; readonly mention: MentionLook; readonly id: string }) {
+  const navigate = useNavigate();
+  return (
+    <PluginBoundary plugin={plugin} instead={children(undefined)}>
+      <Label id={id} written={address}>
+        {({ title, icon }) =>
+          children({
+            icon,
+            name: title,
+            title,
+            open: () => {
+              unheard(navigate(toRow(plugin, id)));
+            },
+          })
+        }
+      </Label>
+    </PluginBoundary>
+  );
 }
 
 interface Knowing {
@@ -120,6 +146,15 @@ function LinkOf({ address, children }: LinkProps) {
   const path = ownPath(address, window.location.origin);
   if (path !== undefined) {
     return <OwnPage path={path}>{children}</OwnPage>;
+  }
+  const row = pluginRowAt(address);
+  const ofRow = row?.origin === window.location.origin ? rowMentionOf(contributed, row.plugin) : undefined;
+  if (row !== undefined && ofRow !== undefined) {
+    return (
+      <OwnRow plugin={ofRow.plugin} mention={ofRow.thing} id={row.id} address={address}>
+        {children}
+      </OwnRow>
+    );
   }
   const among = addedTo(contributed, Mentions).flatMap(({ plugin, thing: mention }) =>
     mention.Page === undefined ? [] : [{ plugin, mention, Page: mention.Page }],

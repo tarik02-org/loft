@@ -9,6 +9,10 @@ export const CALLS: CallLooks = {
   icon: "messages",
   kind: "loft",
   together: (count) => (count === 1 ? "Reported a problem of Loft" : `Reported problems of Loft ${count} times`),
+  // With `report`, it only adds to one that has a row already.
+  byItself: {
+    report_problem: (call) => textIn(call, "title") !== undefined && textIn(call, "report") === undefined,
+  },
   labels: {
     report_problem: ({ call, status }) => {
       const title = textIn(call, "title");

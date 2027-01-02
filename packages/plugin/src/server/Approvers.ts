@@ -1,8 +1,8 @@
 import type { Action } from "@loft/domain/Access";
-import type { Author } from "@loft/domain/Citation";
 import type { Category } from "@loft/domain/Category";
 import type { ProjectId } from "@loft/domain/Project";
 import type { Risk } from "@loft/domain/Request";
+import type { Speaker } from "@loft/domain/Speaker";
 import type { ThreadId } from "@loft/domain/Thread";
 import type * as Effect from "effect/Effect";
 
@@ -25,7 +25,7 @@ export interface PersonsWord {
   /** When they declined a card with a note, this is their answer to `answering` and `text` is the note alone. */
   readonly declined?: "no" | "never";
   /** What they quote and say this of, if that is not from the agent there: data, as `Heard` is. */
-  readonly quoting?: { readonly heard: string; readonly by: Author };
+  readonly quoting?: { readonly heard: string; readonly by: Speaker };
   /** Set where the agent says that its request goes by this. */
   readonly isNamed?: true;
   /** Set where it was said in another work: what the thread is called, and when, in milliseconds since the epoch. */
@@ -40,7 +40,7 @@ export interface Heard {
   readonly _tag: "Heard";
   readonly heard: string;
   /** Whose words they are. Loft says so, and never the text. */
-  readonly by: Exclude<Author, "person">;
+  readonly by: Exclude<Speaker, "person">;
   /** Who that is in a service, by their account, and what the person wrote of them. */
   readonly who?: string;
   readonly note?: string;

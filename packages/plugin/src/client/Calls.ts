@@ -62,6 +62,11 @@ export interface CallLooks {
   readonly together: (count: number) => string;
   /** Tools whose `code` is JavaScript, with what to show above it. */
   readonly scripts?: Readonly<Record<string, (call: ToolCall) => ReadonlyArray<string>>>;
+  /**
+   * Whether a call that is done stands by itself, whatever is folded around it: for what the person should see without
+   * opening anything, which is rare.
+   */
+  readonly byItself?: Readonly<Record<string, (call: ToolCall) => boolean>>;
   /** By the names that agents call the tools by, such as `notes__add`, or `notes_add` with `areNamedPlainly`. */
   readonly labels: Readonly<Record<string, CallLabel>>;
 }

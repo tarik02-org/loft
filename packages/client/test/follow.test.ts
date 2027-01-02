@@ -203,7 +203,7 @@ it.live("asks for a thread anew when a piece of an answer did not come, and neve
     current.tell(first, [live({ had: 13, keep: 13, more: " four" })]);
 
     const again = yield* request(2);
-    expect(again.payload).toEqual({ threadId, after: { branchId: BranchId.make("b"), position: 1 } });
+    expect(again.payload).toMatchObject({ threadId, after: { branchId: BranchId.make("b"), position: 1 } });
     current.tell(again, [live("One two three four")]);
     yield* becomes("all of it", () => texts.at(-1), "One two three four");
     expect(new Set(texts)).toEqual(new Set(["One", "One two", "One two three four"]));

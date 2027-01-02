@@ -7,6 +7,7 @@ import type { ThreadId } from "@loft/domain/Thread";
 import type { PasswordPlace, PlaceClosed } from "@loft/plugin/server/PasswordPlaces";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
 import type * as Scope from "effect/Scope";
 
 import type { NoToken, StoreUnavailable } from "./Credentials.ts";
@@ -70,6 +71,11 @@ export class CredentialPlaces extends Context.Service<
     /** What signs in in the place of its password; nothing if it has none. */
     readonly passkey: (ref: CredentialRef) => Effect.Effect<Passkey | undefined, StoreUnavailable | PlaceClosed>;
     readonly keepPasskey: (ref: CredentialRef, passkey: Passkey) => Effect.Effect<void, PlaceClosed>;
+    /** Of a login. Where it is kept, the one before is too, for a while. All else of it stays. */
+    readonly changePassword: (
+      ref: CredentialRef,
+      password: Redacted.Redacted,
+    ) => Effect.Effect<void, NotFound | StoreUnavailable | PlaceClosed>;
     readonly codeNow: (ref: CredentialRef) => Effect.Effect<OneTimeCode | undefined, StoreUnavailable | PlaceClosed>;
   }
 >()("@loft/server/credentials/CredentialPlaces") {}

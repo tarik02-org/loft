@@ -101,6 +101,8 @@ const decodeItems = Schema.decodeUnknownSync(
             Schema.Struct({
               username: Schema.String,
               password: Schema.String,
+              totp: Schema.NullOr(Schema.String),
+              uris: Schema.Array(Schema.Struct({ uri: Schema.String, match: Schema.NullOr(Schema.Int) })),
               fido2Credentials: Schema.optionalKey(
                 Schema.Array(Schema.Union([Schema.Record(Schema.String, Schema.String), Schema.String])),
               ),

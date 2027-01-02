@@ -267,7 +267,7 @@ it.live("re-seals legacy workspace keys and flat OAuth credentials once on start
     );
 
     const expected = {
-      applied: [original, checked],
+      applied: [checked],
       keyText: "project-key-material",
       oldAadFails: true,
       futureKept: futureOAuth,
@@ -298,8 +298,8 @@ it.live("retries a rolled-back check on an already marked database and reports s
       const secrets = yield* Secrets;
       const time = yield* now;
 
-      expect(yield* resealMarks).toEqual([original, checked]);
-      yield* sql`DELETE FROM applied_upgrades WHERE id = ${checked.id}`;
+      expect(yield* resealMarks).toEqual([checked]);
+      yield* sql`UPDATE applied_upgrades SET id = ${original.id} WHERE id = ${checked.id}`;
 
       const broken = yield* secrets.seal(Redacted.make("wrong place"), "another");
       yield* sql`
@@ -324,10 +324,8 @@ it.live("retries a rolled-back check on an already marked database and reports s
       }
 
       const before = yield* storedOAuth;
-      // Try with neither marker first. Rolling back leaves the original one for the next start.
       const interrupted = sql.withTransaction(
         Effect.gen(function* () {
-          yield* sql`DELETE FROM applied_upgrades WHERE id = ${original.id}`;
           yield* runUpgrades({ _tag: "Core" }, coreUpgrades);
           expect((yield* storedOAuth).filter(skipped)).toEqual(before.filter(skipped));
           return yield* Effect.fail("interrupted");

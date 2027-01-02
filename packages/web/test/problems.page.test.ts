@@ -32,6 +32,7 @@ const line = (name: string, more: Partial<ProblemLine> = {}): ProblemLine => ({
   tool: null,
   links: [],
   count: 1,
+  reports: [],
   ...more,
 });
 const PULL = "https://github.com/team/loft/pull/42";
@@ -54,7 +55,7 @@ let comments: ProblemComment[] = [
   },
 ];
 
-const problem = ({ tool: _tool, count, ...rest }: ProblemLine): Problem => ({
+const problem = ({ tool: _tool, count, reports: _reports, ...rest }: ProblemLine): Problem => ({
   ...rest,
   waiting: 2,
   comments: rest.id === "sandbox" ? comments : [],
@@ -221,9 +222,9 @@ it("searches within the selected status and returns to the same results after re
   await app.press("Open 5");
 
   window.history.pushState(null, "", "/pages/problems?row=linter");
-  await app.press("Build failed");
   await app.until("the linked resolved problem", () => words().includes("Run the linter"));
   await app.press("Cancel");
+  await app.until("the list", () => dialog() === undefined);
   window.history.pushState(null, "", "/pages/problems");
   await app.misses("Build failed");
   expect((await app.button("Open 5")).getAttribute("aria-pressed")).toBe("true");

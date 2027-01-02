@@ -25,13 +25,14 @@ export class ThreadEvents extends Context.Service<
   {
     readonly publish: (signal: Signal) => Effect.Effect<void>;
     /**
-     * What is new after what somebody has, or the last turns, back to `from` at least; then what follows. Fails once
-     * the thread is gone.
+     * What is new after what somebody has, or the last turns, back to `from` at least; then what follows. Who
+     * `mayBeginAnew` gets the last turns too where more is new than these. Fails once the thread is gone.
      */
     readonly after: (
       id: Thread.ThreadId,
       known: Thread.Cursor | null,
       from?: number,
+      mayBeginAnew?: boolean,
     ) => Stream.Stream<Thread.ThreadEvent, NotFound>;
     /**
      * Something that may let a thread be woken: what threads are to be told has news, or the run of this one ended, which
