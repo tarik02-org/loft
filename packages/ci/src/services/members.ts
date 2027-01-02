@@ -142,6 +142,12 @@ interface Context {
 const answersWithEffect = (checker: Checker, body: Inline): boolean =>
   isEffect(checker.getTypeAtLocation(body).getCallSignatures()[0]?.getReturnType());
 
+/** Whether it ends with a span of its own, which would be there twice in an `Effect.fn`. */
+const hasSpan = (source: ts.SourceFile, body: ts.Node): boolean => {
+  const last = ts.isCallExpression(body) ? body.arguments.at(-1) : undefined;
+  return last !== undefined && last.getText(source).startsWith("Effect.withSpan(");
+};
+
 interface Written {
   /** What comes behind `const change`. */
   readonly text: string;
@@ -185,7 +191,7 @@ const written = (
   if (!isInline(value) || !answersWithEffect(checker, value)) {
     return as(moved(shift));
   }
-  if (way === "plain" || ts.isBlock(value.body) || value.typeParameters !== undefined) {
+  if (way === "plain" || ts.isBlock(value.body) || value.typeParameters !== undefined || hasSpan(source, value.body)) {
     return as(moved(shift), true);
   }
   const name = `${span}.${key}`;
@@ -210,6 +216,7 @@ const declaredAs = ({ checker, source, ways }: Context, member: string, span: st
   const plain = declaration.initializer;
   const isLeft =
     ts.isBlock(plain.body) ||
+    hasSpan(source, plain.body) ||
     plain.typeParameters !== undefined ||
     plain.type !== undefined ||
     ways.get(member) === "plain";

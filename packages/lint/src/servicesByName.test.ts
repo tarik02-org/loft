@@ -42,6 +42,7 @@ holds("services-by-name", servicesByNameBut(new Set([OLDER])), {
       "packages/server/src/a.ts",
       `${STORE}const list = (id: string) => listed(id).pipe(Effect.map(idsOf)); Store.of({ all: list });`,
     ],
+    ["packages/server/src/a.ts", `${STORE}function list() { return Effect.succeed(1); } Store.of({ list });`],
     // Nothing is left to mend in it, so it is of the list no more.
     [OLDER, `${STORE}Store.of({ change });`],
   ],

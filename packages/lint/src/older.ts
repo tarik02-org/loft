@@ -7,6 +7,7 @@
 
 /** `makers-by-fn` */
 export const OLDER_MAKERS: ReadonlySet<string> = new Set([
+  "packages/client/src/connection/kept.ts",
   "packages/database/src/Store.ts",
   "packages/desktop/src/electron/running.ts",
   "packages/mcp/src/guardedFetch.ts",
@@ -15,6 +16,7 @@ export const OLDER_MAKERS: ReadonlySet<string> = new Set([
   "packages/plugin/src/host/underway.ts",
   "packages/plugin/src/kit/CredentialField.tsx",
   "packages/plugin/src/server/Cluster.ts",
+  "packages/server/build/binaries.ts",
   "packages/server/src/access/MayAsksLive.ts",
   "packages/server/src/agent/atWork.ts",
   "packages/server/src/agent/conversationReader.ts",
@@ -280,7 +282,6 @@ export const OLDER_SERVICES: ReadonlySet<string> = new Set([
   "packages/server/src/environments/LocalSandboxLive.ts",
   "packages/server/src/environments/MachineRecordsLive.ts",
   "packages/server/src/environments/MachineStoreLive.ts",
-  "packages/server/src/environments/ProgramFiles.ts",
   "packages/server/src/environments/SshIdentitiesLive.ts",
   "packages/server/src/environments/SshPlacesLive.ts",
   "packages/server/src/environments/TicketStoreLive.ts",

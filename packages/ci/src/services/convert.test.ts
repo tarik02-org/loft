@@ -157,6 +157,28 @@ export const store = Store.of({
 );
 
 it.live(
+  "leaves a member that has a span of its own",
+  () =>
+    Effect.gen(function* () {
+      const { text, left } = yield* members(`${EFFECT}
+import { Store } from "./Store.ts";
+
+declare const rest: Omit<Store["Service"], "get">;
+const { all, change, state, nameOf, add, same, old } = rest;
+
+export const store = Store.of({
+  all, change, state, nameOf, add, same, old,
+  get: ({ id }) => Effect.succeed(id).pipe(Effect.withSpan("Store.get")),
+});
+`);
+
+      expect(text).toContain('const get = ({ id }: Id) => Effect.succeed(id).pipe(Effect.withSpan("Store.get"));');
+      expect(left).toEqual(["Store.get: It answers with an effect, and is no `Effect.fn`."]);
+    }),
+  60_000,
+);
+
+it.live(
   "makes functions of makers, and calls them wherever they are named",
   () =>
     Effect.gen(function* () {

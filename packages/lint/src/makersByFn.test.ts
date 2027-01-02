@@ -25,6 +25,7 @@ holds("makers-by-fn", makersByFnBut(new Set([OLDER])), {
     ["packages/server/src/a.ts", "const makeStore = SqlClient.SqlClient.pipe(Effect.map((sql) => ({ sql })));"],
     ["packages/server/src/a.ts", "const make = (id: string) => Effect.map(Store, (store) => store.get(id));"],
     ["packages/server/src/a.ts", "const makeStore = (id: string) => { const a = id; return Effect.succeed(a); };"],
+    ["packages/server/src/a.ts", "export function makeStore() { return Effect.gen(function* () { return 1; }); }"],
     // Nothing is left to mend in it, so it is of the list no more.
     [OLDER, 'const makeStore = Effect.fn("makeStore")(function* () { return 1; });'],
   ],

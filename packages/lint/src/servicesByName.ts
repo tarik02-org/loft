@@ -84,10 +84,11 @@ export const servicesByNameBut = (older: ReadonlySet<string>) =>
               continue;
             }
             const declared = definitionOf(context, entry.value)?.node;
-            if (declared?.type === "VariableDeclarator" && declared.init && isVisiblyEffectful(declared.init)) {
+            const made = declared?.type === "VariableDeclarator" ? declared.init : declared;
+            if (declared && made && isVisiblyEffectful(made)) {
               const { name } = entry.value;
               report(
-                declared.id,
+                declared,
                 `Declare it with \`const ${name} = Effect.fn("${tag}.${keyOf(context, entry)}")(…)\`, or with \`Effect.fnUntraced\` if a span for each call would be too many.`,
               );
             }

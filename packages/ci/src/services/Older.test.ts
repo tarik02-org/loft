@@ -27,6 +27,13 @@ it("lets the lists get shorter, and not longer", () => {
   ]);
 });
 
+it("keeps the two lists apart", () => {
+  const inBoth = LIST.replace("OLDER_SERVICES = new Set([\n", 'OLDER_SERVICES = new Set([\n  "packages/a.ts",\n');
+  expect(wrongIn(inBoth, LIST, isThere)).toEqual([
+    "packages/lint/src/older.ts: nothing is added to it. Mend packages/a.ts: node packages/ci/src/services/main.ts packages/a.ts",
+  ]);
+});
+
 it("tells of a file that is gone", () => {
   expect(wrongIn(LIST, LIST, (file) => file !== "packages/a.ts")).toEqual([
     "packages/lint/src/older.ts: packages/a.ts is gone, so take it out",

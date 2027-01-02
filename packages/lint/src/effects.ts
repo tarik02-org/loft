@@ -36,7 +36,11 @@ export const isVisiblyEffect = (node: ESTree.Node): boolean => {
 
 /** Whether it is a function that answers with one. */
 export const isVisiblyEffectful = (node: ESTree.Node): boolean => {
-  if (node.type !== "ArrowFunctionExpression" && node.type !== "FunctionExpression") {
+  if (
+    node.type !== "ArrowFunctionExpression" &&
+    node.type !== "FunctionDeclaration" &&
+    node.type !== "FunctionExpression"
+  ) {
     return false;
   }
   const { body } = node;
