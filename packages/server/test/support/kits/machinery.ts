@@ -136,6 +136,17 @@ export const later = Effect.fnUntraced(function* (time: Duration.Input) {
   yield* Effect.provideService((yield* Machines).look, Clock.Clock, shifted);
 });
 
+/**
+ * As `later`, again and again until the machine is to be in a state, and then waits for that. Whoever uses it in the
+ * middle of a look is let be, and only the next look finds it at rest.
+ */
+export const laterArrived = Effect.fnUntraced(function* (time: Duration.Input, id: EnvironmentId, state: MachineState) {
+  yield* Effect.andThen(later(time), machine(id)).pipe(
+    waitUntil(`machine ${id} to be wanted ${state}`, (found) => found?.wanted === state),
+  );
+  return yield* arrived(id, state);
+});
+
 /** The machines that are really there. */
 export const made = Effect.fnUntraced(function* ({ root }: Folders) {
   const fs = yield* FileSystem.FileSystem;

@@ -6,7 +6,7 @@ import type { AddedAndRemoved, Found, IssueChange, Named } from "@loft/plugin-co
 import { ForgeProblem, isOver } from "@loft/plugin-coding/contract/Forge";
 import type { Comment, Entry, Person, Pull, PullFile, PullState } from "@loft/plugin-coding/contract/Forge";
 import { LISTED, saidOf } from "@loft/plugin-coding/contract/adapting";
-import type { UnplacedFound } from "@loft/plugin-coding/contract/finding";
+import type { Numbered, UnplacedFound } from "@loft/plugin-coding/contract/finding";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -113,6 +113,14 @@ export const foundOf = ({ kind, read }: Effect.Success<ReturnType<typeof findAll
   repository: (read.references?.full ?? "").replace(/[#!]\d+$/, ""),
 });
 
+export const numberedOf = (
+  item: Omit<Numbered, "kind"> & { readonly createdAt: number },
+  kind: Numbered["kind"],
+): Numbered => {
+  const { url, title, author, labels, updatedAt, state } = item;
+  return { kind, url, title, author, labels, updatedAt, state };
+};
+
 /** Several requests may have found the same one. */
 export const listedFound = ({ found, unused, isAll }: Effect.Success<ReturnType<typeof find>>): UnplacedFound => {
   const all = [
@@ -200,6 +208,8 @@ export const fileOf = (diff: MergeRequests.APIEntitiesDiff, { before, now }: Bet
     removed: isLeftOut ? null : lines("-"),
     patch: patch === "" ? null : patch,
     ...(commit === undefined ? {} : { commit }),
+    ...(before === undefined ? {} : { before }),
+    ...(diff.generated_file === true ? { folds: "generated" } : {}),
   };
 };
 

@@ -31,6 +31,12 @@ To comment on a line, use the **+** at its number. Drag over several numbers to 
 
 **To see more of a file** than has changed, press the bar between two changes: `⌄` for the next 20 lines from above, `⌃` for the last 20 from below, **All** for the rest. You can comment on these lines, too. The button beside the name of a file opens all of it. Pull requests and commits have both as well. There the file is only to be read, as it is with those changes, and a deleted one as it was before.
 
+**Pictures** show before and after, with their sizes. Press one to see it large. An SVG shows its text, and the picture button beside its name draws it. A picture over 20 MB is not loaded.
+
+**Generated files are folded**, as you seldom read them: lockfiles, and what `.gitattributes` marks as `linguist-generated`, `linguist-vendored` or `-diff`. Press a file to open it. In a pull request, only the `.gitattributes` at the top of the repository counts, as it was before the change, so a pull request can't fold its own files. GitLab's own mark for generated files counts, too.
+
+**What isn't shown is said** after the last file: how many generated files are folded, and how many tests are hidden if you have **Hide tests** on. Press **Expand** or **Show** there to see them. If less than a tenth of the changed lines is shown, a line above the files says so.
+
 ## Pull requests
 
 When an agent works on a branch, its pull request appears in the thread's [Glance](workspace.md#glance). Its tab says what blocks the merge: failed checks, conflicts, open comments. **Fix** puts one of these into your message to the agent.
@@ -100,7 +106,15 @@ Issues of GitHub, GitLab and Jira open in tabs like pull requests. You can edit 
 
 GitHub sometimes doesn't finish a search, and no host lists more than 50 of a kind. The list then says which account may have more. Loft asks for issues only while you look at the list, once a minute.
 
-To have an agent work on one, mention it with `@` in a message or paste its link. To start a thread for each new issue that matches a search, use an [automation](automations.md).
+To have an agent work on one, [mention it with `#`](#mention-by-number) or paste its link. To start a thread for each new issue that matches a search, use an [automation](automations.md).
+
+## Mention by number
+
+Type `#` wherever you write a message, and Loft offers pull requests and issues: first those linked to the thread, then the open ones of the project's repositories, last changed first. Go on with a number, which also finds closed and merged ones, or with words from the title. For another repository, write it in front: `acme/app#12`. The agent can read what you choose, and a press opens it in a tab.
+
+Merge requests of GitLab are behind `#` too, though GitLab writes them `!12`. Issues of Jira are found by words of their title.
+
+What Loft knows already comes at once, and what it asks the hosts for comes below. You can send before that: what you typed then stays as it is. `Escape` closes the list.
 
 ## Thread links and watches
 

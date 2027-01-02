@@ -193,6 +193,8 @@ const describeUse = ({ by, at }: Pick<SecretUse, "by" | "at">): string => {
       return `Loft filled it in on ${at}`;
     case "reveal":
       return "An agent read the value";
+    case "copiedTo":
+      return `An agent copied it to ${at}`;
     case "environment":
       return `Connecting to ${at}`;
     case "mcpServer":

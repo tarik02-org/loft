@@ -147,7 +147,7 @@ const KINDS: Readonly<Record<Pulls.DiffEntryStatus, PullFile["kind"]>> = {
 /** The address of a file says of which commit it is. */
 const commitIn = (address: string): string | null | undefined => URL.parse(address)?.searchParams.get("ref");
 
-export const fileOf = (file: Pulls.DiffEntry): PullFile => {
+export const fileOf = (file: Pulls.DiffEntry, before: string | undefined): PullFile => {
   const commit = commitIn(file.contents_url);
   return {
     path: file.filename,
@@ -158,6 +158,7 @@ export const fileOf = (file: Pulls.DiffEntry): PullFile => {
     patch: file.patch ?? null,
     ...(commit ? { commit } : {}),
     ...(file.sha === null ? {} : { blob: file.sha }),
+    ...(before === undefined ? {} : { before }),
   };
 };
 

@@ -130,6 +130,7 @@ export const makeAccessHere = Effect.fnUntraced(function* () {
     saidByHandTest(work.threads),
     Layer.mock(ThreadStore, {
       openWithParent: () => Effect.void,
+      list: Effect.succeed([]),
       some: (ids) =>
         Effect.forEach(
           ids.filter((id) => work.threads.has(id)),

@@ -21,7 +21,8 @@ export const newIdFor = (threadId: ThreadId, callId: CallId) => idFrom(`${thread
 /** For the card, without what there is nothing to say of. */
 export const factsOf = (facts: Readonly<Record<string, string | null>>): string =>
   Object.entries(facts)
-    .flatMap(([what, fact]) => (fact === null || fact === "" ? [] : [`${what}: ${fact}`]))
+    // On one line, so that no fact of the agent's reads as another one.
+    .flatMap(([what, fact]) => (fact === null || fact === "" ? [] : [`${what}: ${fact.replaceAll(/\s+/g, " ")}`]))
     .join("\n");
 
 export const keptFor = Schema.optionalKey(
@@ -31,12 +32,14 @@ export const keptFor = Schema.optionalKey(
   }),
 );
 export type KeptFor = typeof keptFor.Type | undefined;
+export const ONLY_THREAD = "Only this thread";
+export const onlyProject = ({ name }: Pick<Project, "name">): string => `The project ${name}, and those inside it`;
 /** Said on the card in the place of the zone. */
 export const whoseSaid = (whose: KeptFor, project: Pick<Project, "name">) =>
   whose === "conversation"
-    ? { "Kept for": "Only this thread" }
+    ? { "Kept for": ONLY_THREAD }
     : whose === "project"
-      ? { "Kept for": `The project ${project.name}, and those inside it` }
+      ? { "Kept for": onlyProject(project) }
       : undefined;
 /** The project that is meant by `project`. */
 export const makeProjectMeant = Effect.fnUntraced(function* (projectId: ProjectId) {

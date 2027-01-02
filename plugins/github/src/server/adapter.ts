@@ -17,6 +17,7 @@ import {
   LISTED,
   MOST,
   asking as askingHost,
+  ifThere,
   logOf,
   pictureFrom,
   storedFrom,
@@ -35,10 +36,10 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { updateIssue, updatePull } from "./change.ts";
 import { deleteBranch, headBranch, restoreBranch, revert, updateBranch } from "./branches.ts";
 import { editComment, readReactions, removeComment, setReaction } from "./comments.ts";
-import { compare } from "./compare.ts";
+import { compare, readFiles } from "./compare.ts";
 import { conditional } from "./conditional.ts";
 import { makeEvents } from "./events.ts";
-import { findAll, findWanted, findIssues, findPulls, searching, unlessSpent } from "./found.ts";
+import { findAll, findWanted, findIssues, findNumber, findPulls, searching, unlessSpent } from "./found.ts";
 import { meaningIn } from "./jobLog.ts";
 import { commentOf, fileOf, isOwnServer, isUser, issueOf, itemOf, namedOf, personOf, placeOf, time } from "./meant.ts";
 import { makeMerge, mergeLater, tellingMerges } from "./merge.ts";
@@ -252,23 +253,28 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
           asking(at),
         );
       },
+      numbered: (at) => ifThere(asking(at)(findNumber(at))),
       pull: (at, { isLook } = { isLook: false }) => asking(at)(readPull(at, isLook, threads.read, ways)),
       mine: (host) =>
         searching(quota, host).pipe(
           Effect.andThen(unlessSpent(quota, host, "graphql")),
           Effect.andThen(asking(host)(readMine)),
         ),
-      files: (at) =>
-        upTo(Pulls.listFiles.items({ ...placeOf(at), pull_number: at.number, per_page: 100 })).pipe(
-          Effect.map((files) => files.map(fileOf)),
-          asking(at),
-        ),
+      files: (at) => asking(at)(readFiles(at)),
       pushes: (at) => asking(at)(readPushes(at, apiOf(at.address), quota)),
       compare: (at, range) => asking(at)(compare(at, range, readFile)),
       commit: (at) =>
         Repos.getCommit({ ...placeOf(at), ref: at.commit }).pipe(
           Effect.map(
-            ({ sha, html_url: url, author, stats, files = [], commit: { message, author: written, committer } }) => ({
+            ({
+              sha,
+              html_url: url,
+              author,
+              stats,
+              files = [],
+              parents,
+              commit: { message, author: written, committer },
+            }) => ({
               id: sha,
               url,
               ...splitMessage(message),
@@ -276,7 +282,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
               at: time(committer?.date ?? written?.date ?? ""),
               added: stats?.additions ?? null,
               removed: stats?.deletions ?? null,
-              files: files.map(fileOf),
+              files: files.map((file) => fileOf(file, parents[0]?.sha)),
               isCut: files.length >= FILES_OF_COMMIT,
             }),
           ),

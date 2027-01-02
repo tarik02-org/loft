@@ -108,8 +108,7 @@ export const handlers = CodingRpcs.toLayer(
       lookAtMyIssues: () => mine.lookAtIssues,
       pull: (ref) => reading.pull(ref),
       pushes: (ref) => accounts.askCode(ref.accountId, (code, host) => code.pushes({ ...host, ...ref })),
-      compare: ({ ref, range }) =>
-        accounts.askCode(ref.accountId, (code, host) => code.compare({ ...host, ...ref }, range)),
+      compare: ({ ref, range }) => reading.compare(ref, range),
       files: (ref) => reading.files(ref),
       commit: (ref) => reading.commit(ref),
       file: ({ accountId, ...of }) => accounts.askCode(accountId, (code, host) => code.file({ ...host, ...of })),
@@ -142,6 +141,7 @@ export const handlers = CodingRpcs.toLayer(
       projects: ({ accountId }) => accounts.askTracker(accountId, (tracker, host) => tracker.projects(host)),
       search: ({ accountId, ...wanted }) => reading.search(accountId, wanted),
       find: ({ accountId, ...wanted }) => reading.find(accountId, wanted),
+      numbered: ({ number, ...of }) => reading.numbered(of, number),
       move: ({ ref, to }) => Effect.asVoid(links.move(ref, to)),
       access: (ref) => repositories.access(ref),
       people: ({ ref, text }) =>

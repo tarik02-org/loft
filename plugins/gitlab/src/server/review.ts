@@ -6,25 +6,77 @@ import * as Users from "@distilled.cloud/gitlab/users";
 import type { ItemAt, Review, ReviewDone } from "@loft/plugin-coding/contract/Adapters";
 import { ForgeProblem } from "@loft/plugin-coding/contract/Forge";
 import type { CodeLines, CodePlace } from "@loft/plugin-coding/contract/Forge";
+import { upTo } from "@loft/plugin-coding/contract/adapting";
+import { linesOfPatch } from "@loft/plugin-coding/contract/patchLines";
+import type { PatchLine } from "@loft/plugin-coding/contract/patchLines";
 import { answered } from "@loft/plugin-coding/contract/problem";
 import * as Effect from "effect/Effect";
+import * as Digest from "effect/crypto/Digest";
 
+type Diff = MergeRequests.APIEntitiesDiff;
+
+/** As it is written where the changes are not known: of several lines the last one. */
 const lineAt = ({ last }: CodeLines) =>
   last.side === "old"
     ? { old_line: last.number }
     : { new_line: last.number, ...(last.before === null ? {} : { old_line: last.before }) };
 
-/**
- * Begins a discussion about lines, or about a file. Of several lines it is at the last one, as GitLab has it too. Before
- * 16.4 it has none about files, so there the file is named in a comment.
- */
-export const discuss = Effect.fnUntraced(function* (
+/** One of several lines as GitLab knows it: by its number in both codes, also where nothing has changed near it. */
+const inBoth = Effect.fnUntraced(function* (
+  { side, number }: CodeLines["first"],
+  { path, lines }: { readonly path: string; readonly lines: ReadonlyArray<PatchLine> },
+) {
+  const changed = lines.find((line) => line[side] === number);
+  const above = lines.filter(({ next }) => next[side] < number);
+  const moved = above.filter((line) => line.old === null).length - above.filter((line) => line.new === null).length;
+  const at = changed?.next ?? {
+    old: side === "old" ? number : number - moved,
+    new: side === "new" ? number : number + moved,
+  };
+  const digest = yield* Digest.Digest;
+  const file = yield* digest.digestHex(Digest.sha1, new TextEncoder().encode(path));
+
+  return {
+    line_code: `${file}_${at.old}_${at.new}`,
+    type: changed?.old === null ? "new" : changed?.new === null ? "old" : undefined,
+    old_line: changed?.old === null ? undefined : at.old,
+    new_line: changed?.new === null ? undefined : at.new,
+  };
+}, Effect.provide(Digest.layerWebCrypto));
+
+/** What a merge request changes, for the comments on it that are about several lines. */
+export const diffsOf = ({ repository: id, number }: ItemAt) =>
+  upTo(MergeRequests.getProjectMergeRequestDiffs.items({ id, merge_request_iid: number, per_page: 100 }));
+
+const linesAt = Effect.fnUntraced(function* <E, R>(code: CodeLines, changes: Effect.Effect<ReadonlyArray<Diff>, E, R>) {
+  const { path, first, last } = code;
+  if (first.side === last.side && first.number === last.number) {
+    return lineAt(code);
+  }
+
+  const { diff = "" } = (yield* changes).find(({ new_path }) => new_path === path) ?? {};
+  const lines = linesOfPatch(diff) ?? [];
+  if (lines.length === 0) {
+    return lineAt(code);
+  }
+
+  const start = yield* inBoth(first, { path, lines });
+  const end = yield* inBoth(last, { path, lines });
+  const { old_line, new_line } = end;
+
+  return { old_line, new_line, line_range: { start, end } };
+});
+
+/** Begins a discussion about lines, or about a file. Before 16.4 GitLab has none about files, so there it is named in a comment. */
+export const discuss = Effect.fnUntraced(function* <E, R>(
   { repository: id, number }: ItemAt,
   { diff_refs: refs }: Pick<MergeRequests.APIEntitiesMergeRequest, "diff_refs">,
   { body, code }: { readonly body: string; readonly code: CodePlace },
+  changes: Effect.Effect<ReadonlyArray<Diff>, E, R>,
 ) {
-  const { base_sha = null, start_sha = null } = refs ?? {};
+  const { base_sha = null, start_sha = null, head_sha = null } = refs ?? {};
   const { commit, path, from } = code;
+  const lines = code._tag === "File" ? {} : yield* linesAt(code, commit === head_sha ? changes : Effect.succeed([]));
   const beginning = Discussions.createProjectMergeRequestDiscussion({
     id,
     noteable_id: number,
@@ -36,7 +88,7 @@ export const discuss = Effect.fnUntraced(function* (
       head_sha: commit,
       old_path: from ?? path,
       new_path: path,
-      ...(code._tag === "File" ? {} : lineAt(code)),
+      ...lines,
     },
   }).pipe(Effect.map(({ notes }) => notes?.[0]));
   return yield* code._tag === "Lines"
@@ -61,6 +113,7 @@ export const review = Effect.fn("GitLab.review")(function* (at: ItemAt, { verdic
   }
   const of = { id: at.repository, merge_request_iid: at.number };
   const read = yield* MergeRequests.getProjectMergeRequest(of);
+  const changes = yield* Effect.cached(diffsOf(at));
   const ids: Array<string> = [];
   const refused: Array<string> = [];
   const notes: Array<number> = [];
@@ -97,7 +150,7 @@ export const review = Effect.fn("GitLab.review")(function* (at: ItemAt, { verdic
     (one, index) =>
       say(
         `${one.code.path}${one.code._tag === "File" ? "" : `:${one.code.last.number}`}`,
-        discuss(at, read, one),
+        discuss(at, read, one, changes),
         () => {
           left.comments.push(index);
         },

@@ -19,8 +19,12 @@ interface Uri {
 export const sitesOf = (uris: ReadonlyArray<Uri>): ReadonlyArray<Site> => {
   const all = uris.flatMap(({ uri, match }): ReadonlyArray<WebSite> => {
     const site = uri === null ? undefined : readSite(uri);
-    if (site === undefined || site.startsWith("*.")) {
+    if (site === undefined) {
       return [];
+    }
+    if (site.startsWith("*.")) {
+      // As Loft writes it. Bitwarden itself finds no page by it.
+      return match === HOST ? [site] : [];
     }
     if (match === HOST || match === EXACT) {
       return [site];

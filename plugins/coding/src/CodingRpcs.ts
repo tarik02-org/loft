@@ -62,7 +62,7 @@ import {
   WaitingRun,
   WholeFile,
 } from "./contract/Forge.ts";
-import { HostFound, HostSearch } from "./contract/finding.ts";
+import { FoundItem, HostFound, HostSearch } from "./contract/finding.ts";
 
 export const SignedIn = Schema.Struct({
   accounts: Schema.Array(Account),
@@ -229,6 +229,12 @@ export class CodingRpcs extends RpcGroup.make(
   Rpc.make("find", {
     payload: { accountId: AccountId, ...HostSearch.fields },
     success: HostFound,
+    error: ForgeProblem,
+  }),
+  /** What has a number in a repository of a host with code: a pull request, an issue, or both. */
+  Rpc.make("numbered", {
+    payload: { ...RepositoryRef.fields, number: ItemRef.fields.number },
+    success: Schema.Array(FoundItem),
     error: ForgeProblem,
   }),
   /** Goes one of the `moves` of an issue. */
