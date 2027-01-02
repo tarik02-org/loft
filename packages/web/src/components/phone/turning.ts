@@ -6,10 +6,13 @@ import type { TabInFront } from "#/components/phone/wayBack.ts";
 
 /** Where pages were scrolled to, by the number of their step in the history. */
 const places = new Map<number, ReadonlyMap<string, number>>();
+/** A page with rows comes back to one of them by itself, wherever that is by now. */
+const knowsItsRow = (element: Element) =>
+  element.matches("[data-app-page]") && element.querySelector("[data-anchor]") !== null;
 const scrollers = () =>
-  [...document.querySelectorAll<HTMLElement>(`[${KEEPS_SCROLL}]`)].map(
-    (element) => [element.getAttribute(KEEPS_SCROLL) ?? "", element] as const,
-  );
+  [...document.querySelectorAll<HTMLElement>(`[${KEEPS_SCROLL}]`)]
+    .filter((element) => !knowsItsRow(element))
+    .map((element) => [element.getAttribute(KEEPS_SCROLL) ?? "", element] as const);
 
 /** Leaves the tabs out that nobody sees: each would be laid out as the page goes, and drawn for the picture of it. */
 function leaveOut(): () => void {

@@ -3,7 +3,8 @@ import type { ManyTo } from "@loft/client/equipment/manySandboxes";
 import { BY_PROJECT, inOrder, SANDBOX_GROUPS, SANDBOX_ORDERS, wordsOf } from "@loft/client/equipment/sandboxes";
 import type { Sandbox } from "@loft/client/equipment/sandboxes";
 import { useSeveral } from "@loft/plugin/client/several";
-import { choiceOf, stepsChoosing } from "@loft/plugin/kit/ListSelection";
+import { useChoosing } from "@loft/plugin/kit/choosing";
+import { choiceOf } from "@loft/plugin/kit/ListSelection";
 import { useShownZone } from "@loft/client/finding/shownZone";
 import { useEnvironmentProviders } from "@loft/client/queries/lists";
 import { useCreateMachine, useSleepTimes } from "@loft/client/queries/machines";
@@ -15,6 +16,8 @@ import { ListSearch } from "@loft/plugin/kit/ListSearch";
 import { VitalsContext } from "@loft/plugin/kit/Vitals";
 import { AddButton } from "@loft/ui/AddButton";
 import { DialogPresence } from "@loft/ui/dialogs";
+import { GroupHead } from "@loft/ui/GroupHead";
+import { LoadMore, useMostShown } from "@loft/ui/LoadMore";
 import { Empty } from "@loft/ui/notes";
 import { Select, SelectSeveral } from "@loft/ui/select";
 import { useIsSearched } from "@loft/ui/settingsSearch";
@@ -80,6 +83,9 @@ function useStaying() {
   };
 }
 
+/** Most are asleep or archived, and would bury those that somebody works in. */
+const FEW = { first: 5, step: 20 };
+
 /** What Loft made from templates, also what is kept: those first that work or need the person. */
 function List() {
   const sandboxes = useShownSandboxes();
@@ -104,7 +110,41 @@ function List() {
     ),
     order,
   );
-  const several = useSeveral(found.map(({ environment }) => environment.id));
+  const { most, more } = useMostShown("sandboxes", { of: [words, ...chosen].join("\0"), ...FEW });
+  const [isAllDrawn, setIsAllDrawn] = useState(false);
+  const inGroups = SANDBOX_GROUPS.flatMap(({ id, name }) => {
+    const those = found.filter(({ group }) => group === id);
+    return those.length === 0 ? [] : [{ id, name, those }];
+  });
+  /** The first of each group, and all that somebody came for, has chosen or does something to. */
+  const drawnWith = (picked: ReadonlySet<EnvironmentId>) =>
+    inGroups.flatMap(({ id, those }) =>
+      those.filter(
+        ({ environment }, index) =>
+          isAllDrawn ||
+          index < most(id) ||
+          stays(environment.id) ||
+          picked.has(environment.id) ||
+          environment.id === openId,
+      ),
+    );
+  const picking = useSeveral(
+    found.map(({ environment }) => environment.id),
+    (picked) => drawnWith(picked).map(({ environment }) => environment.id),
+  );
+  if (isAllDrawn && picking.ids.size === 0) {
+    setIsAllDrawn(false);
+  }
+  const several = {
+    ...picking,
+    // Nobody is to do something to what they have not seen.
+    all: () => {
+      setIsAllDrawn(true);
+      picking.all();
+    },
+  };
+  const choosing = useChoosing(several, (raw) => EnvironmentId.make(raw));
+  const drawn = drawnWith(several.ids);
   const [asked, setAsked] = useState<ManyTo>();
   if (asked !== undefined && several.ids.size === 0) {
     setAsked(undefined);
@@ -127,7 +167,7 @@ function List() {
   return (
     <VitalsContext value={vitals}>
       <section aria-label="Sandboxes" className="flex flex-1 flex-col">
-        <div {...stepsChoosing(several, (raw) => EnvironmentId.make(raw))} className="text-sm">
+        <div {...choosing} className="text-sm">
           <ListSearch
             what="sandboxes"
             words={words}
@@ -177,12 +217,18 @@ function List() {
           </ListSearch>
           {found.length === 0 && <p className="px-2 py-2 text-muted-foreground max-md:text-base">No results</p>}
           {/* In one list, so that a row that moves to another group keeps the dialog that was opened from it. */}
-          {found.map((one, index) => {
+          {drawn.map((one, index) => {
             const { environment, group } = one;
-            const isFirst = found[index - 1]?.group !== group;
+            const here = inGroups.find(({ id }) => id === group);
+            const count = here?.those.length ?? 0;
             return (
               <Fragment key={environment.id}>
-                {isFirst && <GroupHead group={group} sandboxes={found.filter((other) => other.group === group)} />}
+                {drawn[index - 1]?.group !== group && (
+                  <>
+                    <GroupHead count={count}>{here?.name}</GroupHead>
+                    {group === "away" && <WhyAway sandboxes={here?.those ?? []} />}
+                  </>
+                )}
                 <SandboxRow
                   sandbox={one}
                   choice={choiceOf(several, environment.id)}
@@ -194,6 +240,15 @@ function List() {
                     stay(environment.id);
                   }}
                 />
+                {drawn[index + 1]?.group !== group && (
+                  <LoadMore
+                    of={here?.name}
+                    remaining={count - drawn.filter((other) => other.group === group).length}
+                    onMore={() => {
+                      more(group);
+                    }}
+                  />
+                )}
               </Fragment>
             );
           })}
@@ -232,21 +287,6 @@ function List() {
     </VitalsContext>
   );
 }
-
-interface GroupHeadProps {
-  readonly group: Sandbox["group"];
-  readonly sandboxes: ReadonlyArray<Sandbox>;
-}
-
-const GroupHead = ({ group, sandboxes }: GroupHeadProps) => (
-  <>
-    <h2 className="flex gap-1.5 px-2 pt-3.5 pb-1 text-sm font-medium text-faint-foreground">
-      {SANDBOX_GROUPS.find(({ id }) => id === group)?.name}
-      <span className="font-normal tabular-nums">{sandboxes.length}</span>
-    </h2>
-    {group === "away" && <WhyAway sandboxes={sandboxes} />}
-  </>
-);
 
 /** Among what a search of the settings has found: each leads to the page. */
 function Found() {

@@ -301,6 +301,36 @@ it.effect("wakes a thread that watches with what happened, but not with what it 
   }),
 );
 
+it.effect("tells a thread that watches where in a picture somebody said something", () =>
+  Effect.gen(function* () {
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working("feature");
+    yield* coding.use(thread, "pulls__open", { title: "Feature", body: "" });
+    yield* coding.use(thread, "pulls__watch", { note: "Look" });
+    const place = { side: "new", x: 12, y: 34, width: 900, height: 600 } as const;
+    change(100, {
+      entries: [
+        ...(pulls.get(100)?.entries ?? []),
+        {
+          _tag: "Discussion",
+          id: "pin",
+          path: "map.png",
+          line: null,
+          side: "new",
+          isOnFile: true,
+          place,
+          isOutdated: false,
+          isResolved: false,
+          comments: [comment("from-bob", "A ferry?")],
+        },
+      ],
+    });
+    expect(yield* woken(coding, thread)).toMatchObject([
+      { item: { data: { news: { comments: [{ file: "map.png", place, text: "A ferry?" }] } } } },
+    ]);
+  }),
+);
+
 for (const state of ["merged", "closed"] as const) {
   it.effect(`keeps other changes for the next turn and wakes only when ${state}`, () =>
     Effect.gen(function* () {
@@ -810,10 +840,13 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
         removed: 1,
         patch: "@@ -4,2 +4,2 @@\n-spring\n+neap\n tide",
       },
+      { path: "map.png", from: null, kind: "Added", added: 0, removed: 0, patch: null },
     ]);
     const coding = yield* makeCoding();
     const { thread } = yield* coding.working();
     yield* coding.use(thread, "pulls__watch", { pull: "acme/app#61", note: "Go on" });
+    const spot = { x: 120, y: 340, width: 900, height: 600 };
+    const inPicture = { file: "map.png", place: spot, text: "A ferry?" };
     const review = (wanted: object) =>
       coding.use(thread, "pulls__review", {
         pull: "acme/app#61",
@@ -828,6 +861,10 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
       yield* review({ text: "No", comments: [{ file: "sea.ts", line: 4, text: "Why?" }] }),
       yield* review({ text: "No", comments: [{ file: "sea.ts", text: "Why?" }] }),
       yield* review({ text: "No", comments: [{ file: "tides.ts", firstLine: 4, text: "Why?" }] }),
+      yield* review({ text: "No", comments: [{ ...inPicture, line: 4 }] }),
+      yield* review({ text: "No", comments: [{ ...inPicture, file: "tides.ts" }] }),
+      yield* review({ text: "No", comments: [{ ...inPicture, side: "old" }] }),
+      yield* review({ text: "No", comments: [{ ...inPicture, place: { ...spot, y: 601 } }] }),
     ];
     const before = [...reviews];
     const done = yield* review({
@@ -836,6 +873,7 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
         { file: "tides.ts", firstLine: 4, line: 5, text: "Both" },
         { file: "tides.ts", line: 4, side: "old", text: "Gone" },
         { file: "tides.ts", text: "Split it" },
+        inPicture,
       ],
     });
     expect(refused).toMatchObject(
@@ -846,6 +884,10 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
         "sea.ts is not among",
         "sea.ts is not among",
         "Say the `line`",
+        "either the `line`",
+        "tides.ts is no picture",
+        "no old picture of map.png",
+        "outside of map.png",
       ].map((said) => ({
         isError: true,
         text: expect.stringContaining(said),
@@ -868,6 +910,10 @@ it.effect("reviews the commit that was read, at lines that are in the changes, a
           { body: "Both", code: { _tag: "Lines", ...at, first: added, last: kept } },
           { body: "Gone", code: { _tag: "Lines", ...at, first: gone, last: gone } },
           { body: "Split it", code: { _tag: "File", ...at } },
+          {
+            body: "A ferry?",
+            code: { _tag: "Place", ...at, path: "map.png", from: null, place: { side: "new", ...spot } },
+          },
         ],
       },
     ]);

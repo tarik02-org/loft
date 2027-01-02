@@ -131,7 +131,8 @@ export function holdAnchor({
     if (still !== undefined && still.element.isConnected) {
       goTo(place.placeOf(still.element) - still.top);
     } else if (anchor === undefined) {
-      place.put(follow === "grown" ? place.now() : 0);
+      // Without any row nothing says where that is, and it stays as far down as it is.
+      place.put(follow === "grown" || rows().count === 0 ? place.now() : 0);
     } else if (anchor._tag === "End") {
       if (gestures?.isTouched() !== true) {
         following.go();

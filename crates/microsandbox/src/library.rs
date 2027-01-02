@@ -12,6 +12,7 @@ use microsandbox_image::ImageError;
 use oci_client::errors::{OciDistributionError, OciErrorCode};
 use serde::{Deserialize, Serialize};
 
+use crate::packed::unpacked;
 use crate::protocol::{MachineProblemEncoded as Problem, NewMachine, Reason, RegistryAccess};
 use crate::system;
 
@@ -76,6 +77,10 @@ pub trait Library: Send + Sync + 'static {
     fn grows_disk_live(&self) -> bool {
         system::GROWS_LIVE
     }
+    /// Whether the drive of a folder makes files smaller by itself. Nothing where nobody can tell.
+    fn compresses(&self, folder: &Path) -> Option<bool> {
+        system::compresses(folder)
+    }
     /// What is wrong with machines though they run, as a person is to read it.
     fn trouble(&self) -> Option<String> {
         None
@@ -87,8 +92,9 @@ pub trait Library: Send + Sync + 'static {
     fn let_go(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
     fn pause(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
     fn resume(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
-    /// Its disk, its memory and what runs in it, whole or not at all.
-    fn save(&self, name: &str, file: &Path) -> impl Future<Output = Result<()>> + Send;
+    /// Its disk, its memory and what runs in it, whole or not at all. With `is_packed` it is compressed while it is
+    /// written. Answers how large it is unpacked, in bytes.
+    fn save(&self, name: &str, file: &Path, is_packed: bool) -> impl Future<Output = Result<u64>> + Send;
     fn restore(&self, name: &str, file: &Path, idle: Duration) -> impl Future<Output = Result<()>> + Send;
     /// As a computer is shut down.
     fn stop(&self, name: &str) -> impl Future<Output = Result<()>> + Send;
@@ -363,9 +369,15 @@ impl Library for Microsandbox {
             .map_err(refused)
     }
 
-    async fn save(&self, name: &str, file: &Path) -> Result<()> {
+    async fn save(&self, name: &str, file: &Path, is_packed: bool) -> Result<u64> {
         let whole = Checkpoint::builder(name).from_sandbox(name).full().force();
-        whole.create_archive(file, true).await.map(drop).map_err(refused)
+        whole.create_archive(file, !is_packed).await.map_err(refused)?;
+        let size = if is_packed {
+            unpacked(file).await
+        } else {
+            file.metadata().map(|about| about.len())
+        };
+        size.map_err(unavailable)
     }
 
     async fn restore(&self, name: &str, file: &Path, idle: Duration) -> Result<()> {

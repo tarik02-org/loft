@@ -67,6 +67,7 @@
     "./kit/Level": "./src/kit/Level.ts",
     "./kit/MayAskFor": "./src/kit/MayAskFor.ts",
     "./kit/ListSearch": "./src/kit/ListSearch.tsx",
+    "./kit/choosing": "./src/kit/choosing.ts",
     "./kit/ListSelection": "./src/kit/ListSelection.tsx",
     "./kit/LoginCommand": "./src/kit/LoginCommand.ts",
     "./kit/NewEnvironmentOf": "./src/kit/NewEnvironmentOf.ts",

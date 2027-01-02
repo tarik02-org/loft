@@ -3,7 +3,7 @@
 
 use std::fs::File;
 use std::io::{Read, Seek, Write};
-use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::IntoRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -14,14 +14,16 @@ use std::time::Duration;
 use loft_resident::problem::{Problem, Result};
 use microsandbox::setup::{ENABLE_HYPERVISOR_PLATFORM_COMMAND, verify_windows_host_prerequisites};
 use windows::Win32::Foundation::{GetLastError, HANDLE, HWND, LPARAM, LRESULT, NO_ERROR, SetLastError, WPARAM};
-use windows::Win32::Storage::FileSystem::{GetCompressedFileSizeW, INVALID_FILE_SIZE};
+use windows::Win32::Storage::FileSystem::{
+    FILE_ATTRIBUTE_COMPRESSED, GetCompressedFileSizeW, GetVolumeInformationW, GetVolumePathNameW, INVALID_FILE_SIZE,
+};
 use windows::Win32::System::Console::{STD_ERROR_HANDLE, SetStdHandle};
 use windows::Win32::System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG, RegisterClassW, WINDOW_EX_STYLE,
     WM_ENDSESSION, WM_QUERYENDSESSION, WNDCLASSW, WS_OVERLAPPED,
 };
-use windows::core::{HSTRING, w};
+use windows::core::{HSTRING, PCWSTR, w};
 
 use super::{Held, KEEPS_FREE_FOR_A_PERSON, half};
 use crate::protocol::Together;
@@ -198,6 +200,24 @@ pub fn taken(file: &Path) -> std::io::Result<u64> {
     Ok(u64::from(high) << 32 | u64::from(low))
 }
 
+/// The name of the file system that a folder is on.
+fn file_system(folder: &Path) -> windows::core::Result<String> {
+    let (mut volume, mut name) = ([0; 1024], [0; 64]);
+    // SAFETY: a text that ends with a zero, and a place for the answer, which ends with one too.
+    unsafe { GetVolumePathNameW(&HSTRING::from(folder), &mut volume)? };
+    // SAFETY: as above.
+    unsafe { GetVolumeInformationW(PCWSTR(volume.as_ptr()), None, None, None, None, Some(&mut name))? };
+    Ok(String::from_utf16_lossy(&name).trim_end_matches('\0').to_owned())
+}
+
+/// NTFS does in folders that are marked so, which new files in them get.
+pub fn compresses(folder: &Path) -> Option<bool> {
+    if file_system(folder).ok()? != "NTFS" {
+        return None;
+    }
+    Some(folder.metadata().ok()?.file_attributes() & FILE_ATTRIBUTE_COMPRESSED.0 != 0)
+}
+
 type Does = Box<dyn Fn(bool) + Send + Sync>;
 static BEFORE_SHUTDOWN: OnceLock<Does> = OnceLock::new();
 
@@ -267,4 +287,18 @@ pub fn before_shutdown(_home: &Path, does: impl Fn(bool) + Send + Sync + 'static
         }
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_whether_a_folder_is_compressed() {
+        let folder = tempfile::tempdir().unwrap();
+        assert_eq!(compresses(folder.path()), Some(false));
+        done(tool("compact.exe").arg("/c").arg(folder.path())).unwrap();
+        assert_eq!(compresses(folder.path()), Some(true));
+        assert_eq!(compresses(Path::new("Z:\\none\\such")), None);
+    }
 }

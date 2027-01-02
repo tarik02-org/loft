@@ -1,5 +1,5 @@
 import type { ChangedFile, Folds } from "@loft/domain/Repository";
-import type { CodeLine } from "@loft/domain/LineComment";
+import type { CodeLine, PicturePlace } from "@loft/domain/LineComment";
 import { CodeView } from "@pierre/diffs/react";
 import type { CodeViewHandle } from "@pierre/diffs/react";
 import type { CodeViewDiffItem, CodeViewLineSelection, DiffLineAnnotation, FileDiffMetadata } from "@pierre/diffs";
@@ -12,7 +12,7 @@ import {
   ImageIcon,
   MessageSquarePlusIcon,
 } from "lucide-react";
-import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { flushSync } from "react-dom";
 
@@ -37,6 +37,8 @@ import { DiffStat } from "#/changes/DiffStat.tsx";
 import { MORE_LINES, keepFocus, placeToHold, pressSeparator, tendSeparators } from "#/changes/separators.ts";
 import type { HeldPlace, PressedSeparator } from "#/changes/separators.ts";
 import type { WholeFiles } from "#/changes/wholeFiles.ts";
+import { PinNumber } from "#/changes/Pins.tsx";
+import type { Pin, Pinning } from "#/changes/Pins.tsx";
 import { HoldFile } from "#/changes/HoldFile.ts";
 import { CODE_THEMES } from "#/text/codeTheme.ts";
 import { emptyDiff } from "@loft/domain/patch";
@@ -94,9 +96,19 @@ export interface LineNote {
   readonly path: string;
   /** Without it, it is of the file as a whole, and stands under its heading. */
   readonly line?: CodeLine | undefined;
+  /** Of one that is of the file, where in its picture that is. */
+  readonly place?: PicturePlace | undefined;
   /** The code is another one since, so it stands near a change: nobody knows where its line is. */
   readonly isOutdated?: boolean;
+  /** Somebody came to it by its pin. */
+  readonly onOpen?: (() => void) | undefined;
   readonly draw: () => ReactNode;
+}
+
+/** What is shown of a file in place of lines. Its key is another one for other contents. */
+export interface ShownPictures {
+  readonly key: string;
+  readonly draw: (pinning: Pinning) => ReactNode;
 }
 
 /** Which files the person has seen already, and which of those are others since. */
@@ -217,8 +229,8 @@ interface ChangesViewProps {
   readonly whole?: WholeFiles | undefined;
   /** Shows a file by itself, at a line if one is chosen or in sight. */
   readonly onOpen?: (path: string, line: number | undefined) => void;
-  /** Shows a picture, or another file without lines, before and after. Its key is another one for other contents. */
-  readonly pictures?: (path: string) => Pick<LineNote, "key" | "draw"> | undefined;
+  /** Shows a picture, or another file without lines, before and after. */
+  readonly pictures?: (path: string) => ShownPictures | undefined;
   /** Whether it can show one that is deleted as well. */
   readonly opensDeleted?: boolean;
   readonly commenting: Commenting;
@@ -276,6 +288,30 @@ export function ChangesView({
   const byPath = new Map(files.map((file) => [file.path, file]));
   const byKey = new Map(comments.map((comment) => [comment.key, comment]));
   const notesByKey = new Map(notes.map((note) => [note.key, note]));
+  const pins = new Map(files.map(({ path }) => [path, pinsOf(path, notes, comments)]));
+  /** What was said of a place stands below the picture, which may be as high as the window. */
+  const toPinned = (is: (one: HTMLElement) => boolean, then?: (one: HTMLElement) => void) => {
+    // It is drawn in the next frame, and has its height after that.
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const all = view.current?.getInstance()?.getContainerElement()?.querySelectorAll<HTMLElement>("[data-pinned]");
+        const one = [...(all ?? [])].find(is);
+        if (one !== undefined) {
+          one.scrollIntoView({ block: "nearest" });
+          then?.(one);
+        }
+      });
+    });
+  };
+  const openPinned = (key: string) => {
+    notesByKey.get(key)?.onOpen?.();
+    toPinned(
+      ({ dataset }) => dataset["pinned"] === key,
+      (one) => {
+        one.focus({ preventScroll: true });
+      },
+    );
+  };
   /** Drawings that are shown as such, over the lines that they are written in. */
   const [drawings, setDrawings] = useState<ReadonlySet<string>>(new Set());
   const picturesOf = (path: string) => {
@@ -306,9 +342,9 @@ export function ChangesView({
         .map((comment) => ({
           key: comment.key,
           line:
-            comment._tag === "File"
-              ? undefined
-              : (linesIn(loaded.get(file.path) ?? { diff: fileDiff }, comment) ?? comment).last,
+            comment._tag === "Lines"
+              ? (linesIn(loaded.get(file.path) ?? { diff: fileDiff }, comment) ?? comment).last
+              : undefined,
         })),
     ]);
     const version = numberOf(fileDiff, JSON.stringify([collapsed, annotations, seenFiles?.of(file.path) ?? ""]));
@@ -505,23 +541,42 @@ export function ChangesView({
         renderAnnotation={({ metadata: { keys } }, _diff, item) =>
           keys.map((key) => {
             const shown = shownPictures(item.id);
-            const note = shown?.key === key ? shown : notesByKey.get(key);
+            const all = pins.get(item.id) ?? [];
+            if (shown?.key === key) {
+              return (
+                <Beside key={key}>
+                  <HoldFile value={holding}>
+                    {shown.draw({
+                      pins: all,
+                      onOpen: openPinned,
+                      onChoose: (place) => {
+                        onChoose(item.id, { _tag: "Place", place });
+                        const before = new Set([...pins.values()].flatMap((its) => its.map(({ key: known }) => known)));
+                        toPinned(({ dataset }) => !before.has(dataset["pinned"] ?? ""));
+                      },
+                    })}
+                  </HoldFile>
+                </Beside>
+              );
+            }
+            const pin = all.find((one) => one.key === key);
+            const note = notesByKey.get(key);
             if (note !== undefined) {
               return (
                 <Beside key={key}>
-                  <HoldFile value={holding}>{note.draw()}</HoldFile>
+                  <Pinned pin={pin}>{note.draw()}</Pinned>
                 </Beside>
               );
             }
             const comment = byKey.get(key);
             const diff = item.type === "diff" ? item.fileDiff : undefined;
             return comment === undefined || diff === undefined ? null : (
-              <Fragment key={key}>
+              <Pinned key={key} pin={pin}>
                 {draw(
                   comment,
                   comment._tag === "Lines" && linesIn(loaded.get(item.id) ?? { diff }, comment) === undefined,
                 )}
-              </Fragment>
+              </Pinned>
             );
           })
         }
@@ -607,6 +662,38 @@ export function ChangesView({
     </div>
   );
 }
+
+/** The places in the pictures of a file that somebody has said something of, in the order in which that stands there. */
+const pinsOf = (
+  path: string,
+  notes: ReadonlyArray<LineNote>,
+  comments: ReadonlyArray<FileComment>,
+): ReadonlyArray<Pin> =>
+  [
+    ...notes.flatMap(({ key, path: of, place, isOutdated = false }) =>
+      of === path && place !== undefined ? [{ key, place, isOutdated }] : [],
+    ),
+    ...comments.flatMap((one) =>
+      one.path === path && one._tag === "Place" ? [{ key: one.key, place: one.place, isOutdated: false }] : [],
+    ),
+  ].map(({ key, place, isOutdated }, index) => ({ key, place, isOutdated, number: index + 1 }));
+
+/** What was said of a place in a picture, with the number that is there. */
+const Pinned = ({ pin, children }: { readonly pin: Pin | undefined; readonly children: ReactNode }) =>
+  pin === undefined ? (
+    children
+  ) : (
+    <div
+      data-pinned={pin.key}
+      tabIndex={-1}
+      className="relative scroll-mb-12 bg-background ps-7 outline-none focus:bg-muted/40"
+    >
+      <span className="absolute start-3 top-2.5 z-1">
+        <PinNumber {...pin} />
+      </span>
+      {children}
+    </div>
+  );
 
 /** The code is as wide as it is without it, and what is done in it is not done to lines. */
 const Beside = ({ children }: { readonly children: ReactNode }) => (

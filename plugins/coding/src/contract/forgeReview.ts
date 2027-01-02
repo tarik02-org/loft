@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+import { PicturePlace } from "@loft/domain/LineComment";
+
 import { Person } from "./forgeBase.ts";
 
 export const CheckState = Schema.Literals([
@@ -102,6 +104,8 @@ export const Entry = Schema.Union([
     line: Schema.NullOr(Schema.Int),
     /** Whether it is about the file as a whole. Without it, one that has no line has lost it. */
     isOnFile: Schema.optionalKey(Schema.Literal(true)),
+    /** For one on a place in a picture, which is on the file too, as an older Loft knows only that. */
+    place: Schema.optionalKey(PicturePlace),
     /** Of which code the line is: as it was before the changes, or as it is with them. */
     side: Schema.Literals(["old", "new"]),
     /** The changes down to that line, as they were when somebody said it. Not all hosts keep them. */

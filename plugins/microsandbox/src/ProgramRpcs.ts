@@ -81,6 +81,8 @@ const Machine = Schema.Struct({
   state: MachineState,
   /** How much of the disk it takes, in bytes. */
   takes: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  /** How much room one that sleeps needs beside that to wake, in bytes. Nothing of a program that compresses none. */
+  toWake: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 }).annotate({ identifier: "Machine" });
 type Machine = typeof Machine.Type;
 

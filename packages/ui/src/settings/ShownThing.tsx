@@ -23,6 +23,8 @@ function Mark() {
   useEffect(() => {
     const isTall = (mark.current?.offsetHeight ?? 0) > window.innerHeight * TALL;
     mark.current?.scrollIntoView({ block: isTall ? "start" : "center" });
+    // What keeps a place would else go back to that before the browser tells of this one.
+    mark.current?.closest("[data-anchored-scroll]")?.dispatchEvent(new Event("scroll"));
   }, []);
   return (
     <span

@@ -76,18 +76,18 @@ export const makeMachineComparing = Effect.fn("makeMachineComparing")(function* 
   const changes = yield* Changes;
   const seeStrangers = yield* makeStrangers();
   /** How much each takes at its provider, as that said last. */
-  const taken = new Map<EnvironmentId, number>();
+  const taken = new Map<EnvironmentId, Pick<SeenMachine, "takes" | "toWake">>();
 
   /** Compares what is known of a provider's machines with what it has. */
   const compare = Effect.fnUntraced(function* (provider: EnvironmentProvider, before: ReadonlyArray<MachineRecord>) {
     const seen = yield* provider.list;
     const byLabel = new Map<EnvironmentId, SeenMachine>(seen.map((one) => [one.label, one]));
     for (const { id } of before) {
-      const takes = byLabel.get(id)?.takes;
+      const { takes, toWake = 0 } = byLabel.get(id) ?? {};
       if (takes === undefined) {
         taken.delete(id);
       } else {
-        taken.set(id, takes);
+        taken.set(id, toWake > takes ? { takes, toWake } : { takes });
       }
     }
     for (const { id, since } of before) {

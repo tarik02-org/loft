@@ -54,6 +54,8 @@ const onDisk = Effect.gen(function* () {
     hides: undefined as EnvironmentId | undefined,
     /** Whether that is from before it said how large they are. */
     isOld: false,
+    /** Whether those that sleep are compressed, to 2 GB. */
+    isPacked: false,
     /** Whether none can be destroyed. */
     stays: false,
     /** Free GB on the sandboxes drive when it is not the drive of sleeping ones. */
@@ -76,7 +78,11 @@ const onDisk = Effect.gen(function* () {
     list: Effect.map(provider.list, (all) =>
       all
         .filter(({ label }) => label !== disk.hides)
-        .map((one) => (disk.isOld ? one : Object.assign({ takes: 10 * GB }, one))),
+        .map((one) =>
+          disk.isOld
+            ? one
+            : Object.assign(disk.isPacked ? { takes: 2 * GB, toWake: 10 * GB } : { takes: 10 * GB }, one),
+        ),
     ),
     create: (one) => Effect.tap(provider.create(one), () => take(10)),
     start: (ref) =>
@@ -488,6 +494,38 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
       yield* looks;
       yield* arrived(one.box.id, "archived");
       expect(disk.woken).toBe(1);
+    }),
+  );
+
+  it.effect("goes by the unpacked size of one that is compressed, for itself and for a person", () =>
+    Effect.gen(function* () {
+      const { disk, asleep, looks, room, queue } = yield* onDisk;
+      const all = [yield* asleep, yield* asleep] as const;
+      const [one, asked] = all;
+      disk.isPacked = true;
+      disk.free = 12;
+      disk.woken = 0;
+      yield* looks;
+      expect((yield* room)?.stuck?.why).toBe("nothing");
+
+      const { changeMany } = yield* Machines;
+      yield* changeMany({ environmentIds: [asked.box.id], to: "archived" });
+      yield* recordOf(asked.box.id).pipe(waitUntil("it to be refused", (record) => record?.problem !== null));
+      expect(disk.woken).toBe(0);
+      expect(yield* statesOf(...all)).toEqual(["cold", "cold"]);
+
+      // Above the lower mark, where both files fit but not both unpacked.
+      disk.free = 60;
+      disk.sandboxesFree = 20;
+      yield* looks;
+      expect(yield* queue).not.toBeUndefined();
+
+      disk.free = 40;
+      disk.sandboxesFree = undefined;
+      yield* looks;
+      yield* arrived(one.box.id, "archived");
+      yield* looks;
+      expect(yield* room).toMatchObject({ bytes: 2 * GB });
     }),
   );
 
