@@ -8,7 +8,7 @@ import { foldersOf, treeStatusOf } from "@loft/domain/changes";
 import { Button } from "#/base/button.tsx";
 import { SidePane } from "#/scroll/SidePane.tsx";
 import type { PaneSize } from "#/scroll/SidePane.tsx";
-import { foldingIn, useCarriedRows, useRowHeight, useTree, useTreeView } from "#/scroll/treeView.ts";
+import { foldingIn, pressedAgain, useCarriedRows, useRowHeight, useTree, useTreeView } from "#/scroll/treeView.ts";
 import type { CarryRows, TreeView } from "#/scroll/treeView.ts";
 
 interface ChangedTreeProps {
@@ -123,12 +123,8 @@ function Rows({
           aria-label="Changed files"
           className="my-1 min-h-0 flex-1 overflow-hidden"
           onClickCapture={({ nativeEvent }) => {
-            // The model says nothing of a click on the row that is selected already.
-            const [path] = model.getSelectedPaths();
-            const isSame = nativeEvent
-              .composedPath()
-              .some((node) => node instanceof HTMLElement && node.dataset["itemPath"] === path);
-            if (path !== undefined && !path.endsWith("/") && isSame) {
+            const path = pressedAgain(model, nativeEvent);
+            if (path !== undefined) {
               onSelect(path);
             }
           }}

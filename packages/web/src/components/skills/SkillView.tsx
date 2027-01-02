@@ -7,23 +7,25 @@ import { useEquipmentLists } from "@loft/client/queries/together";
 import { describeSource, MANIFEST } from "@loft/domain/Skill";
 import type { Skill, SkillFile, SkillName } from "@loft/domain/Skill";
 import { ALL_ZONES } from "@loft/domain/Zones";
+import { usePaneSize } from "@loft/plugin/client/view";
 import { AppPage } from "@loft/ui/AppPage";
 import { Button } from "@loft/ui/button";
 import { Choice } from "@loft/ui/Choice";
 import { MenuButton } from "@loft/ui/ContextMenu";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@loft/ui/dialog";
 import { ConfirmDialog, DialogPresence, Modal, ModalView } from "@loft/ui/dialogs";
 import { Failed, Note } from "@loft/ui/notes";
+import { SidePane } from "@loft/ui/SidePane";
 import { Tip } from "@loft/ui/Tip";
 import { useUnsaved } from "@loft/ui/unsaved";
 import { cn } from "@loft/ui/utils";
 import { unheard } from "@loft/utils/answering";
 import * as Effect from "effect/Effect";
-import { EllipsisIcon, MapPinIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { CodeIcon, EllipsisIcon, MapPinIcon, PencilIcon, TextIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { ReactNode } from "react";
 
 import { EquipmentLevel } from "#/components/equipment/EquipmentLevel.tsx";
+import { OpenedHead } from "#/components/frame/OpenedHead.tsx";
 import { Missing } from "#/components/frame/PageTrouble.tsx";
 import { useScopeLabel } from "#/components/settings/EntityScopeField.tsx";
 import { Availability } from "#/components/skills/Availability.tsx";
@@ -32,7 +34,7 @@ import { removalWarning } from "#/components/skills/removal.ts";
 import { Remarks } from "#/components/skills/SkillBrowser.tsx";
 import { useSkillEdits } from "#/components/skills/skillEdits.ts";
 import { versionText } from "#/components/skills/skillFiles.ts";
-import { SkillFiles } from "#/components/skills/SkillFiles.tsx";
+import { SkillFiles, useFilesView } from "#/components/skills/SkillFiles.tsx";
 import { sourceOf } from "#/components/skills/skillGroups.ts";
 import { canBeRead, SkillText } from "#/components/skills/SkillText.tsx";
 import { SourceDialog } from "#/components/skills/SourceDialog.tsx";
@@ -110,8 +112,8 @@ export function SkillView({ name, isPage = false, onClose }: SkillViewProps) {
 
 /** What of a file is shown: as it is meant, or as it is written. */
 const READINGS = [
-  { id: "text", name: "Text" },
-  { id: "source", name: "Source" },
+  { id: "text", name: "Text", icon: TextIcon },
+  { id: "source", name: "Source", icon: CodeIcon },
 ] as const;
 
 interface ShownProps {
@@ -132,6 +134,8 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
     setRead({ digest: current.digest, files: data.current });
   }
   const from = sourceOf(useSkills(), skill);
+  const filesView = useFilesView();
+  const paneSize = usePaneSize("skill-files");
   const [asked, setAsked] = useState<"availability" | "newer">();
   const [selected, setSelected] = useState(MANIFEST);
   const [reading, setReading] = useState<"text" | "source">("text");
@@ -164,85 +168,94 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
           },
         };
 
-  const actions = (
-    <>
-      {writing?.isWriting === false && read !== undefined && (
+  const menu = (
+    <MenuButton
+      entries={[
+        {
+          label: "Change availability…",
+          icon: MapPinIcon,
+          onSelect: () => {
+            setAsked("availability");
+          },
+        },
+        "separator",
+        source._tag !== "BuiltIn" && { label: "Remove…", icon: Trash2Icon, destructive: true, onSelect: onRemove },
+      ]}
+      render={<Button size="icon-sm" variant="ghost-muted" aria-label={`More for ${name}`} />}
+    >
+      <EllipsisIcon />
+    </MenuButton>
+  );
+  const actions =
+    writing?.isWriting === true ? (
+      <>
+        <Button variant="outline" size="sm" disabled={writing.isSaving} onClick={writing.discard}>
+          Cancel
+        </Button>
         <Button
           size="sm"
-          variant="outline"
+          disabled={!writing.isChanged}
+          isBusy={writing.isSaving}
           onClick={() => {
-            hold();
-            writing.begin();
+            unheard(writing.save());
           }}
         >
-          <PencilIcon />
-          Edit
+          Save
         </Button>
-      )}
-      <MenuButton
-        entries={[
-          {
-            label: "Change availability…",
-            icon: MapPinIcon,
-            onSelect: () => {
-              setAsked("availability");
-            },
-          },
-          "separator",
-          source._tag !== "BuiltIn" && { label: "Remove…", icon: Trash2Icon, destructive: true, onSelect: onRemove },
-        ]}
-        render={<Button size="icon-sm" variant="ghost-muted" aria-label={`More for ${name}`} />}
-      >
-        <EllipsisIcon />
-      </MenuButton>
-    </>
-  );
-  const saving = writing?.isWriting === true && (
-    <>
-      <Button variant="outline" size={isPage ? "sm" : "default"} disabled={writing.isSaving} onClick={writing.discard}>
-        Cancel
-      </Button>
-      <Button
-        size={isPage ? "sm" : "default"}
-        disabled={!writing.isChanged}
-        isBusy={writing.isSaving}
-        onClick={() => {
-          unheard(writing.save());
-        }}
-      >
-        Save
-      </Button>
-    </>
-  );
+        {!isPage && menu}
+      </>
+    ) : (
+      <>
+        {writing !== undefined && read !== undefined && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              hold();
+              writing.begin();
+            }}
+          >
+            <PencilIcon />
+            Edit
+          </Button>
+        )}
+        {menu}
+      </>
+    );
   const about = (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground max-md:text-sm">
+    <>
       <Where skill={skill} from={from?.name} />
-      <EquipmentLevel page="skills" row={name} isAlone />
+      <span className="shrink-0">
+        <EquipmentLevel page="skills" row={name} isAlone />
+      </span>
       {newer !== null && from !== undefined && (
         <Button
           size="xs"
           variant="outline"
+          aria-label="Newer version"
           onClick={() => {
             setAsked("newer");
           }}
         >
-          Newer version
+          {isPage ? "Newer" : "Newer version"}
         </Button>
       )}
-    </div>
+    </>
   );
-  const remarks = (problem !== null || current.notes.length > 0 || error !== null) && (
-    <div className="grid gap-2">
+  const failed = error ?? writing?.error ?? null;
+  const remarks = (problem !== null || current.notes.length > 0 || failed !== null) && (
+    <div className="grid shrink-0 gap-2 px-3 pb-3 md:px-5">
       {problem !== null && <Note tone="warning">{problem}</Note>}
       <Remarks notes={current.notes} />
-      <Failed error={error} />
+      <Failed error={failed} />
     </div>
   );
   const reader = file !== undefined && writing?.isWriting !== true && canBeRead(file) && (
     <Choice
       label="Show as"
       size="sm"
-      options={READINGS}
+      className="shrink-0"
+      options={isPage ? READINGS : READINGS.map(({ id, name: says }) => ({ id, name: says }))}
       value={reading}
       onChange={(next) => {
         hold();
@@ -264,7 +277,6 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
     ) : (
       <SkillText key={file.path} file={file} files={files} isSource={reading === "source"} onSelect={select} />
     );
-  const failed = writing?.error !== undefined && writing.error !== null && <Failed error={writing.error} />;
   const dialogs = (
     <>
       <DialogPresence>
@@ -278,29 +290,30 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
     </>
   );
   const hasFiles = files.length > 1 || changing !== undefined;
+  const shownFiles = { files, current: file, view: filesView, onSelect: select, changing };
 
   if (isPage) {
     return (
       <AppPage
         name={`skill ${name}`}
         title={<h1 className="truncate">{name}</h1>}
-        actions={<div className="flex items-center gap-1">{saving === false ? actions : saving}</div>}
+        actions={<div className="flex items-center gap-1">{actions}</div>}
       >
-        <div className="flex flex-1 flex-col gap-3">
-          <p className="px-3 text-base wrap-anywhere">{current.description}</p>
-          <div className="grid gap-3 px-3">
+        <div className="flex flex-1 flex-col">
+          <div className="flex items-center gap-2 px-3 pb-3 text-sm text-muted-foreground">
             {about}
-            {remarks}
-            {failed}
-            <div className="flex items-center gap-2 empty:hidden">
+            <div className="ms-auto flex shrink-0 items-center gap-2">
               {reader}
-              {hasFiles && <FilesButton files={files} current={file} onSelect={select} changing={changing} />}
+              {hasFiles && <FilesButton {...shownFiles} />}
             </div>
           </div>
-          {hasFiles && file !== undefined && file.path !== MANIFEST && (
-            <p className="truncate px-3 text-sm text-muted-foreground">{file.path}</p>
-          )}
-          <div className="flex min-w-0 flex-1 flex-col border-t pt-3">{text}</div>
+          {remarks}
+          <div className="flex min-w-0 flex-1 flex-col border-t pt-3">
+            {file !== undefined && file.path !== MANIFEST && (
+              <p className="truncate px-3 pb-2 text-sm text-faint-foreground">{file.path}</p>
+            )}
+            {text}
+          </div>
         </div>
         {dialogs}
       </AppPage>
@@ -311,27 +324,28 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
       className={cn("sm:max-h-[min(100%,54rem)]", files.length > 1 ? "sm:max-w-5xl" : "sm:max-w-3xl")}
       onClose={onClose}
     >
-      <DialogHeader className="shrink-0 gap-1.5 pb-4">
-        <div className="flex items-start gap-2">
-          <DialogTitle className="min-w-0 flex-1">{name}</DialogTitle>
-          <div className="-my-0.5 me-6 flex shrink-0 items-center gap-1 closes-left:me-0">{actions}</div>
-        </div>
-        <DialogDescription className="max-w-prose text-pretty">{current.description}</DialogDescription>
-        <div className="flex items-end gap-3 pt-1">
-          <div className="min-w-0 flex-1">{about}</div>
-          {reader}
-        </div>
-        {remarks}
-      </DialogHeader>
+      <OpenedHead
+        mark={<SourceMark kind={source._tag} />}
+        title={name}
+        end={
+          <>
+            {reader}
+            {actions}
+          </>
+        }
+      >
+        {about}
+      </OpenedHead>
+      {remarks}
       <div
         ref={setBody}
         className="flex min-h-0 border-t"
-        style={{ minHeight: `min(${height}px, 41rem, 100dvh - 17rem)` }}
+        style={{ minHeight: `min(${height}px, 45rem, 100dvh - 8rem)` }}
       >
         {hasFiles && (
-          <div className="w-56 shrink-0 overflow-y-auto overscroll-y-contain border-e p-2">
-            <SkillFiles files={files} current={file} onSelect={select} changing={changing} />
-          </div>
+          <SidePane label="Width of the file tree" side="start" size={paneSize} usual={232}>
+            <SkillFiles {...shownFiles} />
+          </SidePane>
         )}
         <div
           key={file?.path}
@@ -341,12 +355,6 @@ function Shown({ skill, isPage, onClose, onRemove, children }: ShownProps) {
           {text}
         </div>
       </div>
-      {saving !== false && (
-        <DialogFooter className="shrink-0 items-center">
-          <div className="min-w-0 flex-1">{failed}</div>
-          {saving}
-        </DialogFooter>
-      )}
       {dialogs}
     </Modal>
   );
@@ -361,12 +369,9 @@ function Where({ skill, from }: { readonly skill: Skill; readonly from: string |
   const levels = instance === undefined ? [] : levelsOf(lists, instance).elsewhere;
   const whole = source._tag === "Own" ? "Yours" : describeSource(source, calledServer);
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <SourceMark kind={source._tag} className="size-3.5 text-icon-muted" />
-      <Tip says={`${whole} · ${versionText(current)}`}>
-        <span className="min-w-0 wrap-anywhere">{[from ?? whole, ...elsewhere, ...levels].join(" · ")}</span>
-      </Tip>
-    </span>
+    <Tip says={[whole, ...elsewhere, ...levels, versionText(current)].join(" · ")}>
+      <span className="min-w-8 shrink-[3] truncate">{[from ?? whole, ...elsewhere, ...levels].join(" · ")}</span>
+    </Tip>
   );
 }
 

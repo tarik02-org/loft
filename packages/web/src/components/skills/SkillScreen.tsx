@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { FilesButton } from "#/components/skills/FilesButton.tsx";
+import { useFilesView } from "#/components/skills/SkillFiles.tsx";
 import { Remarks, SkillFilePreview } from "#/components/skills/SkillBrowser.tsx";
 import { SkillChanges } from "#/components/skills/SkillChanges.tsx";
 import { NewerTick, TakeTick } from "#/components/skills/SkillTicks.tsx";
@@ -148,6 +149,7 @@ interface FilesProps {
 /** One file over all of the width, and the others from below. */
 function Files({ about, naming, files, offer, choice }: FilesProps) {
   const [selected, setSelected] = useState(MANIFEST);
+  const view = useFilesView();
   const current = files.find(({ path }) => path === selected) ?? files[0];
   return (
     <>
@@ -162,7 +164,7 @@ function Files({ about, naming, files, offer, choice }: FilesProps) {
       </section>
       <Foot>
         {choice}
-        {files.length > 1 && <FilesButton files={files} current={current} onSelect={setSelected} />}
+        {files.length > 1 && <FilesButton files={files} current={current} view={view} onSelect={setSelected} />}
       </Foot>
     </>
   );

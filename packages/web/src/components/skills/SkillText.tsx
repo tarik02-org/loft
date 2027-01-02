@@ -45,7 +45,7 @@ export function SkillText({ file, files, isSource, onSelect }: SkillTextProps) {
 
 /** The top of a skill is a folder of its own, and nothing is above it. */
 const AT = { at: null, folder: "", environment: undefined } as const;
-/** The head of the page has said these. */
+/** The name stands above it already, and what it is for in the list. */
 const SAID = new Set(["name", "description"]);
 
 function Read({ text, file, files, onSelect }: Omit<SkillTextProps, "isSource"> & { readonly text: string }) {

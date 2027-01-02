@@ -141,6 +141,19 @@ export function useCarriedRows(carry: CarryRows | undefined) {
   };
 }
 
+/** The path of the row that something happened to. */
+export const rowAt = (event: Event): string | undefined =>
+  event
+    .composedPath()
+    .map((node) => (node instanceof HTMLElement ? node.dataset["itemPath"] : undefined))
+    .find((path) => path !== undefined);
+
+/** The file whose row was pressed while it was chosen already, of which the model says nothing. */
+export const pressedAgain = (model: TreeModel, event: Event): string | undefined => {
+  const [path] = model.getSelectedPaths();
+  return path !== undefined && !path.endsWith("/") && rowAt(event) === path ? path : undefined;
+};
+
 const rowsOf = (model: TreeModel): Rows => {
   const count = model.getVisibleCount();
   const height = model.getItemHeight();

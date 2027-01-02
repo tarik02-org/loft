@@ -1,9 +1,16 @@
+import { foldersOf } from "@loft/domain/changes";
 import { MANIFEST } from "@loft/domain/Skill";
 import type { SkillFile } from "@loft/domain/Skill";
+import type { Anchor } from "@loft/ui/anchor";
 import { Button } from "@loft/ui/button";
+import { ContextMenu } from "@loft/ui/ContextMenu";
 import { Input } from "@loft/ui/input";
+import { keptHere } from "@loft/ui/kept";
+import { Tree } from "@loft/ui/Tree";
+import { rowAt, useRowHeight } from "@loft/ui/treeView";
+import type { TreeView } from "@loft/ui/treeView";
 import { PlusIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { isProgram } from "#/components/skills/skillFiles.ts";
 
@@ -13,97 +20,154 @@ export interface FileChanging {
   readonly onRemove: (path: string) => void;
 }
 
-interface SkillFilesProps {
+/** Which folders are folded, for who shows the files again. */
+export function useFilesView(): TreeView {
+  const [folded, onFold] = useState<ReadonlySet<string>>(new Set());
+  const [kept] = useState(() => keptHere<Anchor>());
+  // The tree is filled and folded by effects, which go by these.
+  return useMemo(() => ({ folded, onFold, kept }), [folded, kept]);
+}
+
+export interface SkillFilesProps {
   readonly files: ReadonlyArray<SkillFile>;
   readonly current: SkillFile | undefined;
+  readonly view: TreeView;
   readonly onSelect: (path: string) => void;
   readonly changing?: FileChanging | undefined;
 }
 
-const folderIn = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+const FIRST = [MANIFEST];
 
-/** The files of a skill by their folders: what an agent reads first stands first. */
-export function SkillFiles({ files, current, onSelect, changing }: SkillFilesProps) {
-  const sorted = files.toSorted(
-    (one, other) =>
-      Number(other.path === MANIFEST) - Number(one.path === MANIFEST) ||
-      folderIn(one.path).localeCompare(folderIn(other.path)) ||
-      one.path.localeCompare(other.path),
+/** The files of a skill in their folders, what an agent reads first at the top. */
+export function SkillFiles({ files, current, view, onSelect, changing }: SkillFilesProps) {
+  const rowHeight = useRowHeight();
+  const [typed, setTyped] = useState<string>();
+  const pressed = useRef<string>(undefined);
+  const listed = useMemo(
+    () =>
+      files.map(({ path, size, digest }) => ({
+        path: `/${path}`,
+        kind: "file" as const,
+        size: digest === "" ? undefined : size,
+      })),
+    [files],
   );
+  const programs = new Set(files.filter(isProgram).map(({ path }) => `/${path}`));
+  const rows = files.length + foldersOf(files.map(({ path }) => path)).length;
+  const tree = (
+    // As high as all of it unfolded, and in less room it scrolls.
+    <div
+      className="flex min-h-0 flex-col pe-1.5"
+      style={{ height: `calc(${rows * rowHeight}px + var(--spacing) * 2)` }}
+    >
+      <Tree
+        files={listed}
+        order={FIRST}
+        current={current && `/${current.path}`}
+        view={view}
+        detail={(path) => (programs.has(path) ? "runs" : undefined)}
+        onSelect={(path) => {
+          if (path !== undefined) {
+            onSelect(path.slice(1));
+          }
+        }}
+      />
+    </div>
+  );
+  if (changing === undefined) {
+    return tree;
+  }
+  const canBeRemoved = (path: string | undefined): path is string =>
+    path !== undefined && path !== MANIFEST && files.some((file) => file.path === path);
+  const removed = current?.path;
   return (
-    <div className="grid content-start gap-px">
-      {[...Map.groupBy(sorted, ({ path }) => folderIn(path))].map(([folder, those]) => (
-        <div key={folder} className="grid gap-px">
-          {folder !== "" && (
-            <p className="truncate px-2 pt-2.5 pb-0.5 text-xs text-faint-foreground max-md:px-3 max-md:text-sm">
-              {folder.slice(0, -1)}
-            </p>
-          )}
-          <ul aria-label={folder === "" ? "Files" : `Files in ${folder.slice(0, -1)}`} className="grid gap-px">
-            {those.map((file) => (
-              <li
-                key={file.path}
-                className="group/file flex items-center rounded-(--control-radius) hover:bg-accent/60 has-aria-[current=true]:bg-chosen"
+    <div className="flex min-h-0 flex-col">
+      <ContextMenu
+        render={
+          <div
+            className="flex min-h-0 flex-col"
+            onContextMenuCapture={({ nativeEvent }) => {
+              pressed.current = rowAt(nativeEvent);
+            }}
+          />
+        }
+        entries={() => {
+          const path = pressed.current;
+          return [
+            {
+              label: "Add file",
+              icon: PlusIcon,
+              onSelect: () => {
+                setTyped(path?.slice(0, path.lastIndexOf("/") + 1) ?? "");
+              },
+            },
+            canBeRemoved(path) && {
+              label: "Remove",
+              icon: Trash2Icon,
+              destructive: true,
+              onSelect: () => {
+                changing.onRemove(path);
+              },
+            },
+          ];
+        }}
+      >
+        {tree}
+      </ContextMenu>
+      <div className="flex min-h-(--row-height) shrink-0 items-center gap-1 px-2 pb-1 max-md:min-h-12">
+        {typed === undefined ? (
+          <>
+            <Button
+              size="sm"
+              variant="ghost-muted"
+              className="min-w-0 flex-1 justify-start gap-2 px-(--sidebar-row-content-inset) font-normal [&>svg]:size-3.5"
+              onClick={() => {
+                setTyped("");
+              }}
+            >
+              <PlusIcon />
+              Add file
+            </Button>
+            {canBeRemoved(removed) && (
+              <Button
+                size="icon-sm"
+                variant="ghost-muted"
+                aria-label={`Remove ${removed}`}
+                title={`Remove ${removed}`}
+                onClick={() => {
+                  changing.onRemove(removed);
+                }}
               >
-                <button
-                  type="button"
-                  aria-label={file.path}
-                  aria-current={file === current}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-(--control-radius) px-2 py-1 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-md:min-h-12 max-md:px-3 max-md:text-base"
-                  onClick={() => {
-                    onSelect(file.path);
-                  }}
-                >
-                  <span className="min-w-0 flex-1 truncate">{file.path.slice(folder.length)}</span>
-                  {isProgram(file) && <span className="shrink-0 text-xs text-faint-foreground">runs</span>}
-                </button>
-                {changing !== undefined && file.path !== MANIFEST && (
-                  <Button
-                    size="icon-xs"
-                    variant="ghost-muted"
-                    aria-label={`Remove ${file.path}`}
-                    title="Remove"
-                    className="me-1 pointer-fine:not-group-focus-within/file:not-group-hover/file:opacity-0"
-                    onClick={() => {
-                      changing.onRemove(file.path);
-                    }}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      {changing !== undefined && <NewFile files={files} onAdd={changing.onAdd} />}
+                <Trash2Icon />
+              </Button>
+            )}
+          </>
+        ) : (
+          <NewFile files={files} typed={typed} onType={setTyped} onAdd={changing.onAdd} />
+        )}
+      </div>
     </div>
   );
 }
 
-function NewFile({ files, onAdd }: Pick<SkillFilesProps, "files"> & Pick<FileChanging, "onAdd">) {
-  const [typed, setTyped] = useState<string>();
-  const path = typed?.trim().replace(/^\/+/, "") ?? "";
+interface NewFileProps extends Pick<SkillFilesProps, "files">, Pick<FileChanging, "onAdd"> {
+  readonly typed: string;
+  readonly onType: (typed: string | undefined) => void;
+}
+
+function NewFile({ files, typed, onType, onAdd }: NewFileProps) {
+  const path = typed.trim().replace(/^\/+/, "");
+  const canBeAdded =
+    path.split("/").every((name) => name !== "" && name !== "." && name !== "..") &&
+    !files.some((file) => `${file.path}/`.startsWith(`${path}/`) || path.startsWith(`${file.path}/`));
   const add = () => {
-    if (path !== "" && !files.some((file) => file.path === path)) {
+    if (canBeAdded) {
       onAdd(path);
-      setTyped(undefined);
+      onType(undefined);
     }
   };
-  return typed === undefined ? (
-    <Button
-      size="sm"
-      variant="ghost-muted"
-      className="mt-1 justify-start px-2 max-md:px-3"
-      onClick={() => {
-        setTyped("");
-      }}
-    >
-      <PlusIcon />
-      Add file
-    </Button>
-  ) : (
-    <div className="mt-1 flex items-center gap-1">
+  return (
+    <>
       <Input
         autoFocus
         size="sm"
@@ -112,11 +176,11 @@ function NewFile({ files, onAdd }: Pick<SkillFilesProps, "files"> & Pick<FileCha
         className="min-w-0 flex-1"
         value={typed}
         onChange={({ currentTarget }) => {
-          setTyped(currentTarget.value);
+          onType(currentTarget.value);
         }}
         onBlur={() => {
           if (path === "") {
-            setTyped(undefined);
+            onType(undefined);
           }
         }}
         onKeyDown={(event) => {
@@ -124,13 +188,13 @@ function NewFile({ files, onAdd }: Pick<SkillFilesProps, "files"> & Pick<FileCha
             add();
           } else if (event.key === "Escape") {
             event.stopPropagation();
-            setTyped(undefined);
+            onType(undefined);
           }
         }}
       />
-      <Button size="sm" variant="outline" disabled={path === ""} onClick={add}>
+      <Button size="sm" variant="outline" disabled={!canBeAdded} onClick={add}>
         Add
       </Button>
-    </div>
+    </>
   );
 }
