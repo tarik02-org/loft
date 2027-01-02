@@ -1,9 +1,10 @@
-import { agent, allHere, openApp, user } from "./app.ts";
+import { agent, allHere, calls, openApp, user, wordsOf } from "./app.ts";
 
 import type { ThreadNews } from "@loft/domain/LivePiece";
 import { USUAL } from "@loft/domain/Theme";
 import { BranchId } from "@loft/domain/Thread";
 import type { ThreadId } from "@loft/domain/Thread";
+import { sight } from "@loft/client/connection/sight";
 import { itemAt, says, turnOf, userAt } from "@loft/client/testing/turns";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 
@@ -11,7 +12,7 @@ import { beforeAll, expect, it, vi } from "vite-plus/test";
 // was a moment ago.
 
 const MANY = Array.from({ length: 20 }, (_, index) => `buoy ${index + 1}`);
-const NAMES = ["long", "broken", "ended", "missed", "tides", "harbour", ...MANY];
+const NAMES = ["long", "broken", "ended", "missed", "unseen", "over", "asked", "away", "tides", "harbour", ...MANY];
 
 type App = Awaited<ReturnType<typeof openApp>>;
 let app: App;
@@ -53,8 +54,17 @@ const seesAtTheEnd = (text: string) =>
     return shown().includes(text);
   });
 
+/** As once nobody could see the page for a minute. */
+const rest = async (name: string) => {
+  sight.setState({ isResting: true });
+  await app.until("nobody to follow it", () => followers(name) === 0);
+};
+const comeBack = () => {
+  sight.setState({ isResting: false });
+};
+
 /** The first words of an answer are there, and then `breaks` comes in between. Tells what there is after that. */
-const goesOnAfter = async (name: string, breaks: () => void) => {
+const goesOnAfter = async (name: string, breaks: () => void | Promise<void>) => {
   app.say(name, "running", [user("When is high water?")]);
   await app.open(name);
   await app.until("the page to follow it", () => followers(name) === 1);
@@ -62,7 +72,7 @@ const goesOnAfter = async (name: string, breaks: () => void) => {
   speaks(name, { had: 9, keep: 9, more: "turns " });
   await seesAtTheEnd("The tide turns");
   const before = askedFor(name).length;
-  breaks();
+  await breaks();
   await app.until("it to be asked for again", () => askedFor(name).length > before && followers(name) === 1);
   const from = askedFor(name).at(-1)?.after?.position;
   speaks(name, "The tide turns at noon, ");
@@ -95,6 +105,71 @@ it("has each word once where a piece of it did not come", async () => {
     speaks("missed", { had: 99, keep: 99, more: "lost" });
   });
   expect(now).toEqual(ONCE);
+});
+
+it("has each word once where nobody saw the page for a while", async () => {
+  const now = await goesOnAfter("unseen", async () => {
+    await rest("unseen");
+    speaks("unseen", "Nobody is told this");
+    expect(shown()).toContain("The tide turns");
+    comeBack();
+  });
+  expect(now).toEqual(ONCE);
+});
+
+it("has each word once where the connection was lost too while nobody saw the page", async () => {
+  const now = await goesOnAfter("away", async () => {
+    await rest("away");
+    const before = app.server.asked("changes.watch").length;
+    app.server.lose();
+    await app.until("the page to be connected again", () => app.server.asked("changes.watch").length > before);
+    expect(followers("away")).toBe(0);
+    comeBack();
+  });
+  expect(now).toEqual(ONCE);
+});
+
+it("does not look at work while nobody hears of it, and shows how it ended once somebody comes back", async () => {
+  app.say("over", "running", [user("When is high water?")]);
+  await app.open("over");
+  await app.until("the page to follow it", () => followers("over") === 1);
+  await app.button("Stop");
+  const before = askedFor("over").length;
+  await rest("over");
+  await app.until("nothing to stop", () => !allHere("main button").some((one) => wordsOf(one) === "Stop"));
+  app.say("over", "idle", [agent("At noon."), user("And low water?"), agent("At six.")]);
+  comeBack();
+  await seesAtTheEnd("At six.");
+  expect([app.count("At noon."), app.count("When is high water?")]).toEqual([1, 1]);
+  // Once, from the question on.
+  expect(
+    askedFor("over")
+      .slice(before)
+      .map(({ after }) => after?.position),
+  ).toEqual([1]);
+});
+
+it("has a question that came while nobody saw the page, and takes its answer", async () => {
+  app.say("asked", "running", [user("Which pier?")]);
+  await app.open("asked");
+  await app.until("the page to follow it", () => followers("asked") === 1);
+  await rest("asked");
+  app.say("asked", "running", [calls("call", "ask", {})]);
+  app.ask("asked", "call", {
+    _tag: "Approval",
+    action: { kind: "equipment.take", target: "harbor", detail: "" },
+    asked: {
+      by: [{ kind: "basics", name: "Basics" }],
+      lines: [{ _tag: "Tools", category: "dangerous" }],
+      steps: [[{ _tag: "Tool", tool: "harbor/publish" }]],
+    },
+  });
+  comeBack();
+  await app.until("its card", () => allHere("main form").length === 1);
+  app.leaveField();
+  await app.until("the key", () => app.key("1"));
+  expect(app.key("Enter")).toBe(true);
+  await app.until("the answer", () => app.server.asked("requests.answer").length === 1);
 });
 
 it("follows the thread that is shown and the one just left, each once, also after many steps to and fro", async () => {

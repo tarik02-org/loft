@@ -14,6 +14,7 @@ import { isAwayNow } from "#/connection/connection.ts";
 import { keepLast } from "#/connection/lastRead.ts";
 import { here } from "#/connection/place.ts";
 import { following, loft } from "#/connection/rpc.ts";
+import { isResting } from "#/connection/sight.ts";
 import { showAsked } from "#/queries/lastLists.ts";
 import { readRequests } from "#/queries/requests.ts";
 import { knownNow } from "#/queries/together.ts";
@@ -159,19 +160,23 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
     }
   };
 
+  /** Somebody may come back to it, and what was said meanwhile is not new. */
+  const leave = () => {
+    upToDateAt = undefined;
+    if (isLive) {
+      seenAt = inLists()?.updatedAt;
+      isLive = false;
+    }
+  };
+
   /** Hears of it, once for all who follow it. */
   const live = Effect.gen(function* () {
     const { onceDrawn } = yield* here;
     const scope = yield* Effect.scope;
-    // Somebody may come back to it, and what was said meanwhile is not new.
-    upToDateAt = undefined;
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         forgetParts(threadId);
-        if (isLive) {
-          seenAt = inLists()?.updatedAt;
-          isLive = false;
-        }
+        leave();
       }),
     );
     yield* Effect.forkScoped(byItself(Effect.andThen(Effect.sleep(LONGEST_WAIT), Effect.sync(showOlder))), AT_ONCE);
@@ -191,6 +196,12 @@ export function makeThread({ threadId, from, run, onGone }: ThreadOptions) {
       seen = null;
       untold = [];
       isWhole = false;
+      if (isResting()) {
+        leave();
+        if (view.getState().branchId !== undefined) {
+          view.setState({ isKept: true });
+        }
+      }
       return loft["threads.events"]({ threadId, after: cursorOf(lastKnown()) });
     };
     /** What is around the place where somebody was: the thread is shown once that is here too, or it would jump there. */

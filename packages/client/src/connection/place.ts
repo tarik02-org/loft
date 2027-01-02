@@ -97,6 +97,8 @@ export interface Place {
   readonly app?: NativeApp;
   /** Tells at once whether there is a network, as far as the place knows, and each time that this changes. */
   readonly followNetwork: (tell: (isOnline: boolean) => void) => () => void;
+  /** Tells at once whether the app can be seen, and each time that this changes. Another window may have the focus. */
+  readonly followSight: (tell: (isSeen: boolean) => void) => () => void;
   /**
    * Calls it when all may be gone in a moment, until what it answers is called. That may be more than once, and nothing
    * may come of it.

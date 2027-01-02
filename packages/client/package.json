@@ -49,6 +49,7 @@
     "./connection/rpc": "./src/connection/rpc.ts",
     "./connection/serverTitles": "./src/connection/serverTitles.ts",
     "./connection/sendTelemetry": "./src/connection/sendTelemetry.ts",
+    "./connection/sight": "./src/connection/sight.ts",
     "./connection/signingIn": "./src/connection/signingIn.ts",
     "./connection/socket": "./src/connection/socket.ts",
     "./context/contextParts": "./src/context/contextParts.ts",

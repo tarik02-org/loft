@@ -1,6 +1,7 @@
 import { queryClient } from "@loft/client/connection/client";
 import { followNetwork } from "@loft/client/connection/connection";
 import { runIn } from "@loft/client/connection/place";
+import { followSight } from "@loft/client/connection/sight";
 import { effectLogger, log } from "@loft/client/telemetry/log";
 import { makeRuntime, RuntimeContext } from "@loft/plugin/host/runtime";
 import { Boundary } from "@loft/ui/Boundary";
@@ -33,7 +34,11 @@ import "#/styles/styles.css";
 
 runIn(makePage());
 const runtime = makeRuntime(
-  Layer.merge(Layer.succeed(Logger.CurrentLoggers, new Set([effectLogger])), Layer.effectDiscard(followNetwork)),
+  Layer.mergeAll(
+    Layer.succeed(Logger.CurrentLoggers, new Set([effectLogger])),
+    Layer.effectDiscard(followNetwork),
+    Layer.effectDiscard(Effect.forkScoped(followSight)),
+  ),
 );
 
 const app = createStore<{ readonly isAsked?: true; readonly App?: ComponentType; readonly error?: PartMissing }>(
