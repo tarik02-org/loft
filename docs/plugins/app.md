@@ -207,3 +207,5 @@ Anybody can write a link. So check in the server whether the thread may read wha
 ## Style
 
 Use the components and colors of `@loft/ui`, so that your page fits every theme. Classes of Tailwind work as everywhere in Loft, and the server adds those that only your plugin uses. For the words on settings and buttons, see [CONTEXT.md](../../CONTEXT.md).
+
+Show pictures with `MediaButton` and videos with `Video` of `@loft/ui/media`: they open in the viewer, and the player has Loft's controls. Put a `MediaGroup` around those that belong together, so that a person goes from one to the next. `Markdown` does all of that by itself.

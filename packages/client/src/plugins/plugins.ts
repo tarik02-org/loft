@@ -16,6 +16,7 @@ import { KEYS } from "#/connection/keys.ts";
 import { keepLast } from "#/connection/lastRead.ts";
 import { connected, following, loft, partOf } from "#/connection/rpc.ts";
 import { sendingAgain } from "#/connection/sendingAgain.ts";
+import { restingUnseen } from "#/connection/sight.ts";
 import { kindOf } from "#/connection/kept.ts";
 
 // Which plugins there are, and which run. What they add is of who draws it.
@@ -64,7 +65,8 @@ export const removePlugin = (id: PluginId, withData: boolean) =>
 
 /** The way from a plugin's half here to the one in the server. */
 export const otherHalfOf = (id: PluginId): OtherHalf["Service"] => ({
-  connect: (kinds) => sendingAgain(partOf(id), connected.await, kinds),
+  connect: (kinds) =>
+    Effect.flatMap(sendingAgain(partOf(id), connected.await, kinds), (protocol) => restingUnseen(protocol, kinds)),
 });
 
 const LAST = kindOf("plugins", Schema.Array(PluginInfo));

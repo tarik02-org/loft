@@ -223,13 +223,23 @@ export interface Listing<One> {
 
 /** Of hosts of code. */
 export interface PullRequests {
-  /** On the default host, ask for a fresh look on each change. Polling continues independently. */
+  /**
+   * Ask for a fresh look on each change. Polling continues independently. It is for the default host, and for all where
+   * there is `hears`.
+   */
   readonly listen?: (
     ref: ItemRef,
     signIn: Effect.Effect<Host, ForgeProblem>,
     changed: Effect.Effect<void>,
     statusChanged: Effect.Effect<void>,
   ) => Effect.Effect<void>;
+  /** Whether this server now hears of all that a look would find, so that one is only needed rarely. */
+  readonly hears?: (ref: ItemRef) => Effect.Effect<boolean>;
+  /**
+   * Of hosts that count each request, also one that finds nothing new: the part of what an account may ask, from 0 to 1,
+   * that looks leave to agents and people.
+   */
+  readonly reserve?: number;
   readonly updates?: (id: AccountId) => Effect.Effect<PullUpdates>;
   readonly retryEvents?: (id: AccountId) => Effect.Effect<void>;
   readonly pulls: (at: RepositoryAt, wanted: PullSearch) => Asked<ReadonlyArray<Unplaced<PullItem>>>;
@@ -530,6 +540,17 @@ export const Exhausted = Context.Reference<(until: number) => Effect.Effect<void
   "@loft/plugin-coding/contract/Exhausted",
   { defaultValue: () => () => Effect.void },
 );
+
+/**
+ * What a host counts apart from the rest, for an adapter while it answers: whether its account has used up something, by
+ * its name, and a word that it has until a time in milliseconds. All servers know it then.
+ */
+export const Spending = Context.Reference<{
+  readonly isSpent: (what: string) => Effect.Effect<boolean>;
+  readonly spend: (what: string, until: number) => Effect.Effect<void>;
+}>("@loft/plugin-coding/contract/Spending", {
+  defaultValue: () => ({ isSpent: () => Effect.succeed(false), spend: () => Effect.void }),
+});
 
 /** What a host says with an answer of how much its account may still ask of something. */
 export interface Counted {

@@ -23,8 +23,8 @@ export interface OwnBuild {
 export class OwnBuilds extends Context.Service<
   OwnBuilds,
   {
-    /** Whether it can run here: only a server that a launcher has started can have another one take its place. */
-    readonly canRun: (build: OwnBuild) => boolean;
+    /** Why it can't run here, if it can't: only a launcher can put another server in the place of this one. */
+    readonly whyNot: (build: OwnBuild) => "Clustered" | "NotLaunched" | undefined;
     /** The one that a call has brought and that is still there, also by a server before this one. */
     readonly of: (place: BuildPlace) => Effect.Effect<OwnBuild | undefined>;
     /** Puts one among the versions. `unpack` has it in a new folder, or in one that is alone in that. */

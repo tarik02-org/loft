@@ -7,7 +7,8 @@ import type { TOPICS } from "../topics.ts";
 /**
  * - `accounts`: whom Loft is on hosts. The token is a credential of Loft. `name` is one in its kind, by which settings
  *   speak of an account. `problem` is why it cannot be used: here, so that it is told as any other change. `opens` is
- *   what it is for on its host, as far as that was asked.
+ *   what it is for on its host, as far as that was asked. Until `rest_until` its host is asked nothing, for the
+ *   `rest_count`th time without an answer in between. `spent` has until when it takes no more of what it counts apart.
  * - `links`: what threads are about. Something is linked once in a thread, whichever account sees it, so links have the
  *   address of its host. `seen` is what was known at the last look, to tell what is new; `note` is what the thread
  *   wanted to do then. One that is `hidden` was taken away, and is not found by its branch again. `stirred_at` is when
@@ -141,10 +142,26 @@ const PassiveWatches = Effect.gen(function* () {
   yield* sql`ALTER TABLE plugin_coding.links ADD COLUMN passive boolean NOT NULL DEFAULT false`;
 });
 
+const Rests = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    ALTER TABLE plugin_coding.accounts
+      ADD COLUMN rest_until timestamptz,
+      ADD COLUMN rest_count integer NOT NULL DEFAULT 0,
+      ADD COLUMN spent jsonb NOT NULL DEFAULT '{}'
+  `;
+});
+
+/** Until when a server hears of its changes from its host, so that all servers need to look only rarely. */
+const HeardUntil = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`ALTER TABLE plugin_coding.links ADD COLUMN heard_until timestamptz`;
+});
+
 /** What the app sees of the tables, and the columns that only the server looks at. */
 export const topics = {
-  accounts: { accounts: [] },
-  links: { links: ["seen", "looked_at", "stirred_at", "note", "watch_events", "mark"] },
+  accounts: { accounts: ["rest_until", "rest_count", "spent"] },
+  links: { links: ["seen", "looked_at", "stirred_at", "note", "watch_events", "mark", "heard_until"] },
   repositories: { repositories: ["asked_at"] },
   spoken: { spoken: [] },
   // They are in no table.
@@ -161,4 +178,6 @@ export const migrations = {
   "0005_WatchEvents": WatchEvents,
   "0006_OneLinkKey": OneLinkKey,
   "0007_PassiveWatches": PassiveWatches,
+  "0008_Rests": Rests,
+  "0009_HeardUntil": HeardUntil,
 };

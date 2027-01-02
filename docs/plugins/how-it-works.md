@@ -77,6 +77,8 @@ const makeClient = clientOf(LaunchesRpcs, { list: "read" }); // in the app
 
 The second argument of `clientOf` says which requests may be sent again if the connection breaks before the answer, such as `read` for one that only looks. The others fail then. `@loft/domain/sentAgain` explains the words.
 
+A stream goes on while nobody can see the app. If it only tells what somebody sees, call it `sight`: it ends after a minute out of sight, and `followed` asks for it anew when the person is back.
+
 **Scripts can ask, too**, with a `POST` to `/api/plugins/launches/rpc`. If a request must come from the person, check who asks with `Asker`.
 
 The app learns of changes in the plugin's tables by itself: see [Data](data.md#tell-the-app-of-changes).

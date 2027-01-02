@@ -28,7 +28,7 @@ const linkFile = Effect.map(DataDirectory, ({ path }) => `${path}/setup-link`);
 
 /** Makes a link, which replaces the one before. */
 export const issueSetupLink = Effect.fn("issueSetupLink")(function* (
-  /** Without it, the link works until the server starts again. */
+  /** Without it, the link works until there is a password, or the server starts again. */
   lasts?: Duration.Duration,
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -44,20 +44,23 @@ export const dropSetupLink = Effect.fn("dropSetupLink")(function* () {
   yield* (yield* FileSystem.FileSystem).remove(yield* linkFile, { force: true });
 });
 
-/** Whether the secret is of the link there is, which is gone from then on. */
+/**
+ * Of which link the secret is, which is gone from then on. One for the `First` password is good only while there is none:
+ * several servers that start without one print a link each.
+ */
 export const redeemSetupLink = Effect.fn("redeemSetupLink")(function* (secret: string) {
   const fs = yield* FileSystem.FileSystem;
   const text = yield* fs.readFileString(yield* linkFile).pipe(Effect.option);
   const stored = Option.flatMap(text, decodeStored);
   if (Option.isNone(stored)) {
-    return false;
+    return undefined;
   }
   const { hash, expiresAt } = stored.value;
   const utf8 = new TextEncoder();
   const same = Mac.timingSafeEqual(utf8.encode(yield* hashSecret(secret)), utf8.encode(hash));
   if (!same || (expiresAt !== null && expiresAt <= (yield* Clock.currentTimeMillis))) {
-    return false;
+    return undefined;
   }
   yield* dropSetupLink();
-  return true;
+  return expiresAt === null ? ("First" as const) : ("Reset" as const);
 });

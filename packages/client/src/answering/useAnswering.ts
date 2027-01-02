@@ -4,13 +4,14 @@ import type { CredentialRef } from "@loft/domain/Credential";
 import type { SentCredential } from "@loft/domain/MessageCredential";
 import type { Answer, LeaveAnswer, Request } from "@loft/domain/Request";
 import { useDraft } from "@loft/plugin/client/view";
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import type { LongerState } from "#/answering/useLonger.ts";
 import { useIsUnsure } from "#/connection/connection.ts";
 import { useAnswer } from "#/queries/requests.ts";
 import type { GivenAnswer } from "#/queries/requests.ts";
 import { Draft, NOTHING_DONE } from "#/requests/form.ts";
+import { SightContext } from "#/requests/inSight.ts";
 
 /** By what the files and secrets are kept that go with an answer. */
 export const filesOf = (id: Request["id"]): string => `answer ${id}`;
@@ -25,8 +26,9 @@ export function useAnswering({ id }: Request) {
   const draft = kept ?? (sent?.id === id ? sent.draft : NOTHING_DONE);
   const answer = useAnswer(id);
   const start = useStart();
-  // It may be answered elsewhere since this device had it. The server mostly says so before anybody could press.
-  const isUnsure = useIsUnsure();
+  // It may be answered elsewhere since this device had it, or be about what is not in sight yet. The server mostly says so
+  // before anybody could press.
+  const isUnsure = [useIsUnsure(), useContext(SightContext).isKept].some(Boolean);
   const change = (changes: Partial<Draft>) => {
     keep({ ...draft, ...changes });
   };

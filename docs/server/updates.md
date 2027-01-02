@@ -36,6 +36,7 @@ Loft looks for a newer version every five minutes, and at once when you press **
 
 - **The channel** is **Stable**, **Nightly**, or an address of your own with the files of a release. For private releases, choose a credential there.
 - **Only signed versions** are installed, unless you run an unsigned one yourself.
+- **Programs for your computers and sandbox servers** are downloaded first. If one can't be, the version you have stays, and the row says which file is missing. [Without the internet](install.md#without-the-internet), you can put it there yourself.
 - **If the new version fails** to start within two minutes, or ends within ten, Loft goes back to the one before. **Settings → Updates** says why.
 - **It needs** about 200 MB in the data folder, and twice the memory until the old server has finished, half an hour at most.
 
@@ -51,6 +52,8 @@ If Kubernetes, Docker (`--restart always`) or systemd (`Restart=always`) starts 
 - **Hard restart** stops all of Loft's server processes, even one still finishing work after an update. The launcher gives them ten seconds, forces any that remain to stop and exits with code 1. This can interrupt an agent mid-step. Loft stays offline until your service manager starts it again.
 
 If a button is missing, start Loft with the launcher from a current image or single file. Self-updates don't replace the launcher.
+
+**With [several servers](configuration.md#several-servers)** Loft doesn't look for versions of itself, and neither updates nor restarts itself. Stop all servers, and start the new version on each.
 
 ## Loft on your own computer
 

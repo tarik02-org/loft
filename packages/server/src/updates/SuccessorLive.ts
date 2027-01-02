@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { clustered } from "../cluster/config.ts";
 import { BundleAbout, NAME } from "../site/BundleAbout.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
 import { BESIDE, FAILED, failuresAt, tellLauncher, VERSIONS } from "../site/launching.ts";
@@ -15,7 +16,7 @@ import { Successor } from "./Successor.ts";
 const decodeAbout = Schema.decodeEffect(BundleAbout);
 
 export const makeSuccessor = Effect.fn("makeSuccessor")(function* (
-  { isLaunched, own }: Pick<Successor["Service"], "isLaunched" | "own">,
+  { isLaunched, isClustered, own }: Pick<Successor["Service"], "isClustered" | "isLaunched" | "own">,
   tell: (version: string) => Effect.Effect<void>,
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -25,6 +26,7 @@ export const makeSuccessor = Effect.fn("makeSuccessor")(function* (
   const { failed, clearFor } = failuresAt(fs, path.join(folder, FAILED));
   return Successor.of({
     isLaunched,
+    isClustered,
     own,
     folder,
     inTurn: yield* Semaphore.make(1),
@@ -45,13 +47,14 @@ export const SuccessorLive = Layer.effect(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const isLaunched = Option.isSome(yield* Effect.orDie(Config.option(Config.String(BESIDE))));
+    const isClustered = yield* Effect.orDie(clustered);
     const about = yield* Effect.option(
       path.fromFileUrl(new URL(`../${NAME}`, import.meta.url)).pipe(
         Effect.flatMap((file) => fs.readFileString(file)),
         Effect.flatMap((text) => decodeAbout(text)),
       ),
     );
-    return yield* makeSuccessor({ isLaunched, own: Option.getOrUndefined(about) }, (version) =>
+    return yield* makeSuccessor({ isLaunched, isClustered, own: Option.getOrUndefined(about) }, (version) =>
       tellLauncher({ _tag: "Start", version }),
     );
   }),

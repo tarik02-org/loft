@@ -22,6 +22,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
+import { SupportPrograms } from "../environments/SupportPrograms.ts";
 import { COMING, HARD_RESTARTABLE, RESTARTABLE, SERVER_FILE, tellLauncher } from "../site/launching.ts";
 import { Stopping } from "../site/Stopping.ts";
 import { unpackBundle } from "../site/unpackBundle.ts";
@@ -49,12 +50,14 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
   const changes = yield* Changes;
   const stopping = yield* Stopping;
   const builds = yield* OwnBuilds;
+  const support = yield* SupportPrograms;
   const { isOn: isDeveloperMode } = yield* DeveloperMode;
-  const { isLaunched, own, folder, inTurn, start, going, failed } = yield* Successor;
+  const { isLaunched, isClustered, own, folder, inTurn, start, going, failed } = yield* Successor;
+  const canStart = isLaunched && !isClustered;
   const newest = yield* makeReleases();
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof getWhole>>>();
   const version = yield* Effect.orDie(loftVersion);
-  const canRestart = isLaunched && (yield* Effect.orDie(Config.Boolean(RESTARTABLE).pipe(Config.withDefault(false))));
+  const canRestart = canStart && (yield* Effect.orDie(Config.Boolean(RESTARTABLE).pipe(Config.withDefault(false))));
   const canHardRestart =
     canRestart && (yield* Effect.orDie(Config.Boolean(HARD_RESTARTABLE).pipe(Config.withDefault(false))));
   const hardRestart = yield* Effect.cached(tell({ _tag: "HardRestart" }));
@@ -63,6 +66,8 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
   let newer: Found | undefined;
   let lookedAt: UpdateSource | undefined;
   let checkedAt: number | null = null;
+  /** One that is here whole, and waits for its programs for other systems. */
+  let unprepared: string | undefined;
   /** Until the launcher has it. */
   let getting: UpdateStep | undefined;
   let problem: string | null = null;
@@ -92,7 +97,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
             ),
           ),
       },
-      { request: found.request, name: "The release" },
+      Effect.succeed({ request: found.request, name: "The release" }),
       (part) =>
         Effect.sync(() => {
           getting = part < 1 ? { step: "Downloading", part } : { step: "Checking", part: null };
@@ -107,7 +112,17 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
     }
     getting = { step: "Downloading", part: null };
     yield* Effect.logInfo("Loft gets a newer version of itself", { version: found.version });
+    if (unprepared !== undefined && unprepared !== found.version) {
+      // The launcher only tidies after a version that has run.
+      yield* fs.remove(path.join(folder, unprepared), { recursive: true, force: true });
+      unprepared = undefined;
+    }
     yield* get(found);
+    // Or computers that work with this version would wait for a download once the next one runs.
+    getting = { step: "Downloading", part: null };
+    unprepared = found.version;
+    yield* support.prepare(path.join(folder, found.version));
+    unprepared = undefined;
     problem = null;
     yield* start(found.version);
   }).pipe(
@@ -144,7 +159,7 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
         checkedAt = null;
         problem = null;
       }
-      if (!isLaunched || own === undefined || (mode === "off" && !isAsked) || stopping.isStopping()) {
+      if (!canStart || own === undefined || (mode === "off" && !isAsked) || stopping.isStopping()) {
         return;
       }
       // Developer mode changes nothing here: what is not signed is what somebody has put in.
@@ -241,7 +256,8 @@ export const makeUpdates = Effect.fn("makeUpdates")(function* (
         version,
         restartableServer: canRestart ? changes.server : undefined,
         canHardRestart,
-        canUpdate: isLaunched && own !== undefined,
+        canUpdate: canStart && own !== undefined,
+        ...(isClustered ? { isClustered } : {}),
         newer: newer?.version ?? null,
         release: newer?.release,
         notes: newer?.notes,

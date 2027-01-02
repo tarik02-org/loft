@@ -1,4 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as ReleaseFiles from "@loft/domain/ReleaseFiles";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -48,13 +49,20 @@ const releasing = (version: string, tags: ReadonlyArray<string>) => {
     NodeCrypto.layer,
     Path.layer,
     FileSystem.layerNoop({
-      readDirectory: () => Effect.succeed(["loft-linux-x64.tar.gz", "Loft-0.2.0-mac-arm64.zip"]),
+      readDirectory: () => Effect.succeed(["loft-server-linux-x86_64.tar.gz", "loft-desktop-macos-arm64.zip"]),
       readFile: () => Effect.succeed(new Uint8Array()),
       readFileString: (path) =>
         Effect.succeed(path.endsWith("CHANGELOG.md") ? CHANGELOG : JSON.stringify({ name: "@loft/server", version })),
       writeFileString: (_path, text) => Effect.sync(() => void said.push(text)),
     }),
-    ConfigProvider.layer(ConfigProvider.fromUnknown({ GITHUB_SHA: "c0ffee", GITHUB_OUTPUT: "/output" })),
+    ConfigProvider.layer(
+      ConfigProvider.fromUnknown({
+        GITHUB_SHA: "c0ffee",
+        GITHUB_OUTPUT: "/output",
+        GITHUB_SERVER_URL: "https://github.test",
+        GITHUB_REPOSITORY: "acme/widget",
+      }),
+    ),
   );
   return { made, said, layer };
 };
@@ -87,11 +95,15 @@ describe("a release", () => {
     Effect.gen(function* () {
       const { made, layer } = releasing("0.2.0", ["v0.2.0"]);
       yield* Effect.provide(Release.publish(Release.LOFT, "0.2.0", "release"), layer);
+      const downloads = ReleaseFiles.downloadsOf("https://github.test/acme/widget", "v0.2.0", { isSigned: true });
+      expect(downloads).toContain(
+        "(https://github.test/acme/widget/releases/download/v0.2.0/loft-desktop-macos-arm64.zip)",
+      );
       expect(made).toEqual([
-        "latest release v0.2.0: ### Minor Changes\n\n- abc1234: Links open in the app.",
-        "Loft-0.2.0-mac-arm64.zip",
-        "loft-linux-x64.tar.gz",
-        `${NOTHING}  Loft-0.2.0-mac-arm64.zip\n${NOTHING}  loft-linux-x64.tar.gz\n`,
+        `latest release v0.2.0: ${downloads}\n\n### Minor Changes\n\n- abc1234: Links open in the app.`,
+        "loft-desktop-macos-arm64.zip",
+        "loft-server-linux-x86_64.tar.gz",
+        `${NOTHING}  loft-desktop-macos-arm64.zip\n${NOTHING}  loft-server-linux-x86_64.tar.gz\n`,
       ]);
       expect(Release.changelogSection(CHANGELOG, "0.1.0")).toBe("### Minor Changes\n\n- def5678: The first release.");
       expect(Release.changelogSection(CHANGELOG, "0.3.0")).toBeUndefined();

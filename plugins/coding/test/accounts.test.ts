@@ -5,13 +5,16 @@ import type { Thread } from "@loft/domain/Thread";
 import { People } from "@loft/plugin/server/People";
 import { afterEach, expect, layer } from "@effect/vitest";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 
 import { Accounts } from "../src/contract/Accounts.ts";
-import { Adapters } from "../src/contract/Adapters.ts";
+import { Adapters, Exhausted, Spending } from "../src/contract/Adapters.ts";
+import { ForgeProblem } from "../src/contract/Forge.ts";
 import type { AccountId, ItemRef } from "../src/contract/Forge.ts";
 import { AdaptersLive } from "../src/server/AdaptersLive.ts";
 import { ForgesLive } from "../src/server/ForgesLive.ts";
@@ -41,7 +44,7 @@ const timesAsked = () => asked.filter(({ what }) => what === "access").length;
 
 /** A thread in a project of its own, to which a test gives accounts. */
 const working = Effect.gen(function* () {
-  const here = yield* makeAccountsHere;
+  const here = yield* makeAccountsHere();
   const thread: Thread = yield* here.thread;
   return {
     ...here,
@@ -114,6 +117,62 @@ layer(CodingTables)((it) => {
       expect(refused.detail).toBe("first on forge.example is turned off in Settings.");
       expect(usable.map(({ id }) => id)).toEqual([second.id]);
       expect(resting).toContainEqual({ id: first.id, detail: refused.detail });
+    }),
+  );
+
+  it.effect("asks a host nothing at one server while it has told another one to wait", () =>
+    Effect.gen(function* () {
+      tokens.set("ann", "write");
+      const credentials: NonNullable<Parameters<typeof makeAccountsHere>[0]> = new Map();
+      const [first, second] = [yield* makeAccountsHere(credentials), yield* makeAccountsHere(credentials)];
+      const { id } = yield* first.account((yield* first.thread).projectId, "ann");
+      const refuse = first.accounts.ask(
+        id,
+        () => new ForgeProblem({ reason: { _tag: "Busy" }, detail: "Too much", wait: 90_000 }),
+      );
+      const me = second.accounts.ask(id, (its, host) => its.me(host));
+      const stateAt = ({ accounts }: typeof first) =>
+        Effect.map(accounts.statuses, (all) => all.find(({ key }) => key === id)?.status.state);
+
+      // Refused together, they make one rest.
+      const refused = yield* Effect.all([Effect.flip(refuse), Effect.flip(refuse)], { concurrency: "unbounded" });
+      asked.length = 0;
+      const waits = yield* Effect.flip(me);
+      expect(asked).toEqual([]);
+      expect(refused.map(({ message }) => message)).toContain(waits.message);
+      expect(yield* stateAt(second)).toEqual(yield* stateAt(first));
+      expect(yield* stateAt(second)).toMatchObject({ _tag: "Waits" });
+
+      yield* TestClock.adjust("91 seconds");
+      yield* me;
+      expect(yield* stateAt(first)).toMatchObject({ _tag: "Well" });
+      // As after the first one: an answer in between has it begin anew.
+      const until = (yield* Clock.currentTimeMillis) + 60_000;
+      yield* Effect.flip(
+        second.accounts.ask(id, () => new ForgeProblem({ reason: { _tag: "Busy" }, detail: "Too much" })),
+      );
+      expect(yield* stateAt(first)).toMatchObject({ until });
+    }),
+  );
+
+  it.effect("knows at one server what its account has used up of a host at another", () =>
+    Effect.gen(function* () {
+      tokens.set("ann", "write");
+      const credentials: NonNullable<Parameters<typeof makeAccountsHere>[0]> = new Map();
+      const [first, second] = [yield* makeAccountsHere(credentials), yield* makeAccountsHere(credentials)];
+      const { id } = yield* first.account((yield* first.thread).projectId, "ann");
+      const until = (yield* Clock.currentTimeMillis) + 60_000;
+      yield* first.accounts.ask(id, () => Effect.flatMap(Spending, ({ spend }) => spend("graphql", until)));
+      const spent = second.accounts.ask(id, () =>
+        Effect.flatMap(Spending, ({ isSpent }) => Effect.all([isSpent("graphql"), isSpent("search")])),
+      );
+      expect(yield* spent).toEqual([true, false]);
+      yield* TestClock.adjust("1 minute");
+      expect(yield* spent).toEqual([false, false]);
+
+      // And all of it, which ends with that answer.
+      yield* first.accounts.ask(id, () => Effect.flatMap(Exhausted, (tell) => tell(until + 60_000)));
+      expect(yield* Effect.flip(spent)).toMatchObject({ reason: { _tag: "Busy" } });
     }),
   );
 

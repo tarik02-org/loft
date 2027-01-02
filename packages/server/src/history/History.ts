@@ -7,7 +7,7 @@ import type * as Thread from "@loft/domain/Thread";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
-import type { Exchange, Outlined, Spoken, WantedExchanges } from "./ItemStore.ts";
+import type { Exchange, FileAt, Outlined, Spoken, WantedExchanges } from "./ItemStore.ts";
 import type { StartedTurn } from "./TurnStore.ts";
 import type { PageSize } from "./paging.ts";
 
@@ -88,6 +88,8 @@ export class History extends Context.Service<
     readonly spokenAt: (id: Thread.ThreadId, position: number) => Effect.Effect<Spoken | undefined>;
     /** The last so many messages before a position, the last first, each with the last words before the next. */
     readonly outline: (id: Thread.ThreadId, before: number, most: number) => Effect.Effect<ReadonlyArray<Outlined>>;
+    /** The files that the thread shows, in their order, with the call that showed one. */
+    readonly files: (id: Thread.ThreadId) => Effect.Effect<ReadonlyArray<FileAt>>;
     /**
      * The last so many things that the person said, oldest first, in a message or as they were asked. For a message, with
      * what its agent had last said by the time that they sent it, as `ItemStore` finds it. Or what agents wrote there.

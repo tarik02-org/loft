@@ -496,14 +496,23 @@
   }
 }
 
-/* Over the page while a dialog is open. */
+/* Over the page while a dialog is open. No blur: on a Mac, Chromium can drop one this large for a frame. */
 @utility glass-veil {
-  background: var(--veil, --alpha(var(--background) / 60%));
-  backdrop-filter: var(--veil-filter, blur(4px));
+  background: var(--veil, --alpha(var(--background) / 72%));
 
   @variant dark {
-    background: var(--veil, --alpha(var(--background) / 64%));
+    background: var(--veil, --alpha(var(--background) / 76%));
   }
+}
+
+/* Over the page while pictures are looked at: these are to be seen, and not what is behind them. */
+@utility media-veil {
+  background: --alpha(var(--background) / 94%);
+}
+
+/* Behind a picture that one may see through. On this gray, black lines are seen as well as white ones. */
+@utility picture-ground {
+  background: repeating-conic-gradient(#8f8f8f 0 25%, #a3a3a3 0 50%) 0 0 / 16px 16px;
 }
 
 /* Where the system chooses the colors, it draws no shadows, and rings are shadows. In no layer, to win over utilities. */

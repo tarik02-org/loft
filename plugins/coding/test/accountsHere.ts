@@ -35,14 +35,15 @@ import { FORGE_ADDRESS, adapter } from "../src/testing/fakeForge.ts";
 
 const { kind } = adapter.forge;
 
+type Credentials = Map<CredentialRef, { readonly token: string; readonly isFor: ReadonlyArray<ProjectId> }>;
+
 /**
  * Accounts and what they may do in repositories as they are, over the tables of the plugin. What Loft has for them is made
  * up: a keychain, which projects a credential is for, and what a person has turned off.
  */
-export const makeAccountsHere = Effect.gen(function* () {
+export const makeAccountsHere = Effect.fn("makeAccountsHere")(function* (credentials: Credentials = new Map()) {
   const host = yield* makePluginHost("coding");
   const uses = yield* makeAdded<KeychainUses>();
-  const credentials = new Map<CredentialRef, { readonly token: string; readonly isFor: ReadonlyArray<ProjectId> }>();
   const off = new Set<string>();
 
   const Around = Layer.mergeAll(

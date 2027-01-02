@@ -124,6 +124,15 @@ A popup, a dialog or anything else that covers a part of the page has `isolate`,
 
 `selecting.css` says what can be selected: what is read can, and what is pressed can't. `ContextMenu` goes by it. A finger that stays on a text selects it, and the system's menu comes. On a row, ours does. So whatever a menu on a text offers has to be reachable by a button, too.
 
+## Pictures and videos
+
+Whatever shows one uses `@loft/ui/media`, so there is one viewer and one player. Only the thumbnails are in the first files.
+
+- **What stands together is a `MediaGroup`.** It knows what is drawn in it, in the order of the page. A thread asks the server for the rest (`threads.media`), as much of it may not be read here. What is only in a text, such as a picture from the web, is put after what is drawn before it (`inOrder.ts`).
+- **One plays at a time** (`playing.ts`). One that opens in the viewer goes on where the other was, and gives its position back.
+- **In fullscreen, nothing beside the player is seen**, so its menus are drawn in it.
+- **A file opened from the files panel** stays in its tab.
+
 ## Threads
 
 - **Rows keep their name** when live text becomes a stored item, so nothing blinks. Names are made in `timeline/rowId.ts` alone and never change, because the server stores them.

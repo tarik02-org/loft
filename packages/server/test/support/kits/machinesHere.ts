@@ -23,6 +23,8 @@ import { Catalog } from "../../../src/catalog/Catalog.ts";
 import { Changes } from "../../../src/changes/Changes.ts";
 import { ComputerLinksLive } from "../../../src/environments/ComputerLinksLive.ts";
 import { ProgramFilesLive } from "../../../src/environments/ProgramFiles.ts";
+import { SupportProgramsLive } from "../../../src/environments/SupportProgramsLive.ts";
+import { ReleaseAddress } from "../../../src/environments/ReleaseAddress.ts";
 import {
   computerStoreTest,
   makeComputerRows,
@@ -31,6 +33,7 @@ import {
 } from "../../../src/environments/ComputerStoreTest.ts";
 import type { ComputerRows } from "../../../src/environments/ComputerStoreTest.ts";
 import { EnvironmentConnectionsLive } from "../../../src/environments/EnvironmentConnectionsLive.ts";
+import { KnownHostFilesAlone } from "../../../src/credentials/KnownHostFilesLive.ts";
 import { EnvironmentProgramsLive } from "../../../src/environments/EnvironmentProgramsLive.ts";
 import { EnvironmentShellsLive } from "../../../src/environments/EnvironmentShellsLive.ts";
 import { EnvironmentProvidersLive } from "../../../src/environments/EnvironmentProvidersLive.ts";
@@ -231,9 +234,11 @@ const makePlace = Effect.gen(function* () {
       Layer.provideMerge(EnvironmentProgramsLive),
       Layer.provideMerge(EnvironmentShellsLive),
       Layer.provideMerge(EnvironmentConnectionsLive),
+      Layer.provideMerge(KnownHostFilesAlone),
       Layer.provideMerge(SshIdentitiesLive),
       Layer.provideMerge(EnvironmentProvidersLive),
       Layer.provideMerge(Layer.provideMerge(ComputerLinksLive, ProgramFilesLive)),
+      Layer.provideMerge(Layer.provide(SupportProgramsLive, Layer.succeed(ReleaseAddress, { now: Effect.undefined }))),
       Layer.provideMerge(Layer.merge(setUpHere(rows.environments, computers, news, off, busy), StoppingLive)),
       Layer.provideMerge(server),
     ),

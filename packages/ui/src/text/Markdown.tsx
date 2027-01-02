@@ -12,13 +12,12 @@ import type { Components, ExtraProps } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
-import { FileName, NamedInText } from "#/text/FileName.tsx";
+import { FileName, FileNamesContext, NamedInText } from "#/text/FileName.tsx";
 import { fileLinked } from "@loft/utils/fileNames";
 import type { allowHtml } from "#/text/html.ts";
 import { withLines } from "#/text/lines.ts";
 import { HostPicturesContext } from "#/text/hostPictures.ts";
 import type { HostPicture, HostPictures } from "#/text/hostPictures.ts";
-import { OPENS } from "#/text/opens.ts";
 import { inPieces } from "#/text/pieces.ts";
 import type { Numbered } from "#/text/lines.ts";
 import { shownHidden } from "#/text/shownHidden.ts";
@@ -30,6 +29,8 @@ import { textOf } from "#/base/nodeText.ts";
 import { CopyButton } from "#/base/parts.tsx";
 import { Button } from "#/base/button.tsx";
 import { ScrollArea } from "#/base/scroll-area.tsx";
+import { LooseMedia, MediaButton, Video } from "#/media/Media.tsx";
+import type { Media } from "#/media/Media.tsx";
 import { useMode } from "#/page/appearance.ts";
 import type { Toggles } from "#/page/kept.ts";
 import { pictureNamed } from "#/page/pictures.ts";
@@ -135,8 +136,9 @@ function Leading({ href = "", title, "aria-label": label, children }: ComponentP
   }
   const mention = parseMentionHref(href);
   const file = mention === undefined ? fileLinked(href) : undefined;
+  const within = <InLinkContext value>{children}</InLinkContext>;
   if (file !== undefined) {
-    return <FileName file={place?.linked(file) ?? file}>{children}</FileName>;
+    return <FileName file={place?.linked(file) ?? file}>{within}</FileName>;
   }
   if (place !== undefined && href.startsWith("#")) {
     return (
@@ -149,13 +151,13 @@ function Leading({ href = "", title, "aria-label": label, children }: ComponentP
           });
         }}
       >
-        {children}
+        {within}
       </a>
     );
   }
   return mention === undefined ? (
     <TextLink address={href} text={textOf(children)} title={title}>
-      <InLinkContext value>{children}</InLinkContext>
+      {within}
     </TextLink>
   ) : (
     <MentionLink mention={{ ...mention, label: withoutSign(textOf(children)) }} />
@@ -164,7 +166,7 @@ function Leading({ href = "", title, "aria-label": label, children }: ComponentP
 
 interface PictureProps extends ComponentProps<"img"> {
   /** Of one in HTML: beside the text, or how high in its line. */
-  readonly align?: string;
+  readonly align?: string | undefined;
 }
 
 const lengthOf = (value: string | number | undefined): string | undefined =>
@@ -213,12 +215,94 @@ const nameIn = ({ pathname }: URL): string => {
   return Option.getOrElse(PercentCode.decode(name), () => name) || "image";
 };
 
-interface FromHostProps extends Pick<PictureProps, "alt" | "title"> {
+/** Opens it in the browser, in a tab beside that of Loft. */
+const openOnWeb = (address: string) => () => {
+  window.open(address, "_blank", "noopener,noreferrer");
+};
+
+interface ToPressProps extends ComponentProps<"img">, Pick<PictureProps, "align"> {
+  readonly media: Omit<Media, "id" | "kind">;
+}
+
+/** A picture that opens in the viewer, unless it is in a link, which a press follows. */
+function ToPress({ media, alt = "", title, align, width, height, ...image }: ToPressProps) {
+  const isInLink = useContext(InLinkContext);
+  const onSource = useContext(SourceContext);
+  const { url, name } = media;
+  // A part of the text's width, which only the button knows that it is in.
+  const part = !isInLink && String(width ?? "").endsWith("%") ? String(width) : undefined;
+  const shown = (
+    <img
+      {...image}
+      src={url}
+      alt={alt}
+      {...pictureNamed(name)}
+      loading="lazy"
+      style={styleOf({
+        width: part === undefined ? width : "100%",
+        height,
+        ...(isInLink || onSource !== undefined ? { align } : {}),
+      })}
+      onLoad={({ currentTarget }) => {
+        onSource?.({ url: currentTarget.currentSrc, name });
+      }}
+    />
+  );
+  return isInLink || onSource !== undefined ? (
+    <Tip says={title}>{shown}</Tip>
+  ) : (
+    <Tip says={title}>
+      <MediaButton
+        media={{ id: url, kind: "picture", says: alt === "" ? undefined : alt, ...media }}
+        aria-label={`Open ${alt === "" ? name : alt}`}
+        style={{ width: part, ...styleOf({ align }) }}
+        className={PRESSED}
+      >
+        {shown}
+      </MediaButton>
+    </Tip>
+  );
+}
+
+const PRESSED = "max-w-full cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+interface Source {
+  readonly url: string;
+  readonly name: string;
+}
+/** For a picture of which there are several to choose from: it tells which one the browser has taken. */
+const SourceContext = createContext<((source: Source) => void) | undefined>(undefined);
+
+/** The browser chooses only among what is right in it, so all of it is pressed, and not the picture alone. */
+function SeveralPictures({ children }: ComponentProps<"picture">) {
+  const isInLink = useContext(InLinkContext);
+  const [source, setSource] = useState<Source>();
+  const shown = (
+    <SourceContext value={setSource}>
+      <picture>{children}</picture>
+    </SourceContext>
+  );
+  const { url, name } = source ?? { url: "", name: "image" };
+  return isInLink ? (
+    shown
+  ) : (
+    <MediaButton
+      disabled={source === undefined}
+      media={{ id: url, kind: "picture", url, name, openTab: openOnWeb(url) }}
+      aria-label={`Open ${name}`}
+      className={PRESSED}
+    >
+      {shown}
+    </MediaButton>
+  );
+}
+
+interface FromHostProps extends Pick<PictureProps, "alt" | "title" | "align"> {
   readonly picture: HostPicture;
 }
 
 /** One that only the service has that the text is from. If it can't be shown, a link leads there. */
-function FromHost({ picture, alt = "", title }: FromHostProps) {
+function FromHost({ picture, alt = "", title, align }: FromHostProps) {
   const pictures = useContext(HostPicturesContext);
   const isInLink = useContext(InLinkContext);
   const [broken, setBroken] = useState<string>();
@@ -238,37 +322,29 @@ function FromHost({ picture, alt = "", title }: FromHostProps) {
   };
   if (isVideo) {
     return (
-      <video src={url} controls playsInline preload="metadata" aria-label={alt || name} onError={onError}>
-        {/* Services have none, and who listens is to know that there could be some. */}
-        <track kind="captions" />
-      </video>
+      <Video
+        media={{ id: url, kind: "video", url, name, says: alt === "" ? undefined : alt }}
+        className="aspect-video w-full max-w-160 rounded-lg"
+        onError={onError}
+      />
     );
   }
-  // A part of the text's width, which only the button knows that it is in.
-  const part = !isInLink && width?.endsWith("%") === true ? width : undefined;
-  const size = { width: part === undefined ? width : "100%", height };
-  const shown = (
-    <img src={url} alt={alt} {...pictureNamed(name)} loading="lazy" style={styleOf(size)} onError={onError} />
-  );
   return (
-    <Tip says={title}>
-      {isInLink ? (
-        shown
-      ) : (
-        <button
-          type="button"
-          {...OPENS}
-          aria-label={`Open ${alt === "" ? name : alt}`}
-          style={{ width: part }}
-          className="max-w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => {
-            pictures?.open(picture);
-          }}
-        >
-          {shown}
-        </button>
-      )}
-    </Tip>
+    <ToPress
+      media={{
+        url,
+        name,
+        openTab: () => {
+          pictures?.openTab(picture);
+        },
+      }}
+      alt={alt}
+      title={title}
+      align={align}
+      width={width}
+      height={height}
+      onError={onError}
+    />
   );
 }
 
@@ -276,6 +352,7 @@ function FromHost({ picture, alt = "", title }: FromHostProps) {
 function Picture({ src = "", alt = "", title, ...size }: PictureProps) {
   const place = useContext(TextPlaceContext);
   const hosted = useContext(HostPicturesContext);
+  const names = useContext(FileNamesContext);
   /** The address of one beside the file that could not be shown: another one in its place may be. */
   const [broken, setBroken] = useState<string>();
   const file = place === undefined ? undefined : fileLinked(src);
@@ -285,39 +362,42 @@ function Picture({ src = "", alt = "", title, ...size }: PictureProps) {
       return <FileName file={place?.linked(file) ?? file}>{alt === "" ? file.name : alt}</FileName>;
     }
     return (
-      <Tip says={title}>
-        <img
-          src={beside}
-          alt={alt}
-          {...pictureNamed(PosixPath.name(file.name))}
-          loading="lazy"
-          style={styleOf(size)}
-          onError={() => {
-            setBroken(beside);
-          }}
-        />
-      </Tip>
+      <ToPress
+        media={{
+          url: beside,
+          name: PosixPath.name(file.name),
+          openTab:
+            names === undefined
+              ? undefined
+              : () => {
+                  names.open(place?.linked(file) ?? file);
+                },
+        }}
+        alt={alt}
+        title={title}
+        {...size}
+        onError={() => {
+          setBroken(beside);
+        }}
+      />
     );
   }
   const ofHost = hosted?.picture(src);
   if (ofHost !== undefined) {
-    return <FromHost picture={ofHost} alt={alt} title={title} />;
+    return <FromHost picture={ofHost} alt={alt} title={title} align={size.align} />;
   }
   const address = pictureOnWeb(src);
   return address === undefined ? (
     alt
   ) : (
-    <Tip says={title}>
-      <img
-        src={address.href}
-        alt={alt}
-        {...pictureNamed(nameIn(address))}
-        loading="lazy"
-        style={styleOf(size)}
-        // No other server is told where its picture is shown.
-        referrerPolicy={address.origin === window.location.origin ? undefined : "no-referrer"}
-      />
-    </Tip>
+    <ToPress
+      media={{ url: address.href, name: nameIn(address), openTab: openOnWeb(address.href) }}
+      alt={alt}
+      title={title}
+      {...size}
+      // No other server is told where its picture is shown.
+      referrerPolicy={address.origin === window.location.origin ? undefined : "no-referrer"}
+    />
   );
 }
 
@@ -404,6 +484,7 @@ const components: Components = {
   code: Code,
   img: Picture,
   p: Paragraph,
+  picture: SeveralPictures,
   pre: Preformatted,
   source: OtherPicture,
   table: Table,
@@ -592,25 +673,27 @@ export function Markdown({
     >
       <WrapsContext value={wraps}>
         <HostPicturesContext value={pictures}>
-          {isWritten && !externalOnly ? (
-            <Written
-              text={text}
-              streaming={streaming}
-              isBrokenOff={isBrokenOff}
-              lineBreaks={lineBreaks}
-              comes={comes}
-            />
-          ) : (
-            <Parsed
-              text={text}
-              lineBreaks={lineBreaks}
-              firstLine={firstLine}
-              html={html}
-              isLine={isLine}
-              showsHidden={showsHidden}
-              externalOnly={externalOnly}
-            />
-          )}
+          <LooseMedia>
+            {isWritten && !externalOnly ? (
+              <Written
+                text={text}
+                streaming={streaming}
+                isBrokenOff={isBrokenOff}
+                lineBreaks={lineBreaks}
+                comes={comes}
+              />
+            ) : (
+              <Parsed
+                text={text}
+                lineBreaks={lineBreaks}
+                firstLine={firstLine}
+                html={html}
+                isLine={isLine}
+                showsHidden={showsHidden}
+                externalOnly={externalOnly}
+              />
+            )}
+          </LooseMedia>
         </HostPicturesContext>
       </WrapsContext>
     </Around>

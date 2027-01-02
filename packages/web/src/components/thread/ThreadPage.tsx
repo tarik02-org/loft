@@ -50,6 +50,7 @@ import { useThreadCommands } from "@loft/client/thread/useThreadCommands";
 import { useThreadOpening } from "#/components/thread/useThreadOpening.ts";
 import { useThreadRun } from "@loft/client/thread/useThreadRun";
 import { BackToSummary, VersionSwitch } from "#/components/timeline/MessageActions.tsx";
+import { ThreadMedia } from "#/components/timeline/ThreadMedia.tsx";
 import { START, Timeline } from "#/components/timeline/Timeline.tsx";
 import { TimelineContext } from "#/components/timeline/context.ts";
 import type { TimelineActions } from "#/components/timeline/context.ts";
@@ -333,29 +334,31 @@ function Page({ thread, project, words }: PageProps) {
         sheet={setViewSheet}
       />
       <TimelineContext value={actions}>
-        <SightContext value={{ report, asked: asked?.id, under, isOpening: () => !open.isUpToDate() }}>
+        <SightContext value={{ report, asked: asked?.id, under, isOpening: () => !open.isUpToDate(), isKept }}>
           <ThreadIdContext value={thread.id}>
             {isRead ? (
               <ThumbContext value={isPhone}>
                 <ViewContext value={viewing.here}>
-                  <Timeline
-                    thread={open}
-                    turns={turns}
-                    running={isRunning}
-                    isStill={isKept || isUnsure}
-                    ended={thread.endedCalls}
-                    subagents={subagents}
-                    requests={requests}
-                    expanded={find.open.names}
-                    look={look}
-                    goal={find.goal}
-                    saidBelow={saidBelow}
-                    bar={find.bar === undefined ? null : <FindBar {...find.bar} />}
-                    outline={<Outline thread={open} root={rows} />}
-                    root={rows}
-                    handle={timeline}
-                    hasMissed={ofUnseen !== undefined}
-                  />
+                  <ThreadMedia>
+                    <Timeline
+                      thread={open}
+                      turns={turns}
+                      running={isRunning}
+                      isStill={isKept || isUnsure}
+                      ended={thread.endedCalls}
+                      subagents={subagents}
+                      requests={requests}
+                      expanded={find.open.names}
+                      look={look}
+                      goal={find.goal}
+                      saidBelow={saidBelow}
+                      bar={find.bar === undefined ? null : <FindBar {...find.bar} />}
+                      outline={<Outline thread={open} root={rows} />}
+                      root={rows}
+                      handle={timeline}
+                      hasMissed={ofUnseen !== undefined}
+                    />
+                  </ThreadMedia>
                 </ViewContext>
               </ThumbContext>
             ) : isMissed ? (

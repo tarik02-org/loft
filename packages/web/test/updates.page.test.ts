@@ -143,6 +143,9 @@ it("asks before restarting and offers no restart without a launcher", async () =
   app.server.tell("changes.watch", [["updates"]]);
   await app.until("no launcher", () => page().includes("without its launcher"));
   expect(row("part:restart")).toBeUndefined();
+  state = { ...state, isClustered: true };
+  app.server.tell("changes.watch", [["updates"]]);
+  await app.until("several servers", () => page().includes("Stop all of them, then start the new version on each"));
   state = before;
   app.server.tell("changes.watch", [["updates"]]);
 });

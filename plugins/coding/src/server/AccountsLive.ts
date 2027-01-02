@@ -1,3 +1,4 @@
+import { askedAnew } from "@loft/database/Moment";
 import { addressOf } from "@loft/domain/Connection";
 import { WELL, signInAgain } from "@loft/domain/ConnectionStatus";
 import type { ConnectionState } from "@loft/domain/ConnectionStatus";
@@ -16,20 +17,20 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { Counting, Exhausted } from "../contract/Adapters.ts";
+import { Counting, Exhausted, Spending } from "../contract/Adapters.ts";
 import type { Counted, ForgeAdapter, Host } from "../contract/Adapters.ts";
+import { isScarce } from "../contract/counting.ts";
 import { ForgeProblem } from "../contract/Forge.ts";
 import type { Ability, Account, AccountId, AddAccount } from "../contract/Forge.ts";
 import { Accounts, NOT_READ } from "../contract/Accounts.ts";
 import { makeAccountStore } from "./accountStore.ts";
-import { makeCooldowns } from "./cooldowns.ts";
-import type { Rest } from "./cooldowns.ts";
+import { restAfter, restAt } from "./cooldowns.ts";
 import { Forges } from "./Forges.ts";
 import { makeOpenSites } from "./openSites.ts";
 
 const MINUTE = Duration.toMillis(Duration.minutes(1));
 
-const waiting = ({ address, person }: Pick<Account, "address" | "person">, { until }: Rest): string => {
+const waiting = ({ address, person }: Pick<Account, "address" | "person">, until: number): string => {
   const [, time = ""] = /T(\d\d:\d\d)/.exec(Iso.of(until + MINUTE - 1)) ?? [];
   return `${new URL(address).host} takes no more requests from ${person.login} for now. Loft waits until ${time} UTC, and asks again then.`;
 };
@@ -43,8 +44,10 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
   const turnedOff = yield* TurnedOff;
   const forges = yield* Forges;
   const store = yield* makeAccountStore();
-  const { list, uses, note } = store;
-  const cooldowns = makeCooldowns();
+  const { uses, note } = store;
+  const list = Effect.map(store.list, (all) =>
+    all.map(({ restUntil: _until, restCount: _count, spent: _spent, ...account }): Account => account),
+  );
   const { tell } = yield* Self;
   const liveness = makeLiveness<AccountId>(tell(STATUSES));
   /** What hosts have said last of how much an account may still ask, by the names of that. */
@@ -74,7 +77,8 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
   });
 
   const find = Effect.fnUntraced(function* (id: AccountId) {
-    const account = (yield* list).find((one) => one.id === id);
+    // Another server, or another request, may have been refused just now.
+    const account = (yield* askedAnew(store.list)).find((one) => one.id === id);
     if (account !== undefined) {
       return account;
     }
@@ -91,7 +95,7 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
       return yield* new ForgeProblem({ reason: { _tag: "Refused" }, detail: offText(account) });
     }
     const since = yield* Clock.currentTimeMillis;
-    const rest = cooldowns.at(id, since);
+    const rest = restAt(account, since);
     if (rest !== undefined) {
       return yield* new ForgeProblem({ reason: { _tag: "Busy" }, detail: waiting(account, rest) });
     }
@@ -104,10 +108,14 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
     threadId?: ThreadId,
   ) {
     const { account, since } = yield* available(id);
-    const request = cooldowns.follow(id, since);
+    const rest = (until: number) => store.rest(id, since, until);
     const { adapter, host } = yield* open(account, threadId);
     return yield* use(adapter, host).pipe(
-      Effect.provideService(Exhausted, (until) => Effect.sync(() => request.until(until))),
+      Effect.provideService(Exhausted, (until) => Effect.asVoid(rest(until))),
+      Effect.provideService(Spending, {
+        isSpent: (what) => Effect.map(Clock.currentTimeMillis, (now) => (account.spent[what] ?? 0) > now),
+        spend: (what, until) => Effect.asVoid(store.spend(id, what, until)),
+      }),
       Effect.provideService(Counting, (one) =>
         Effect.sync(() => {
           counted.set(id, new Map(counted.get(id)).set(one.name, one));
@@ -116,14 +124,12 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
       Effect.tapError(({ reason, detail }) => (reason._tag === "SignIn" ? note(id, detail) : Effect.void)),
       Effect.catchReason("ForgeProblem", "Busy", (reason, { wait = 0 }) =>
         Effect.gen(function* () {
-          const refused = request.refused(yield* Clock.currentTimeMillis, wait);
-          return yield* new ForgeProblem({ reason, detail: waiting(account, refused) });
+          const until = yield* rest(restAfter(account, yield* Clock.currentTimeMillis, wait));
+          return yield* new ForgeProblem({ reason, detail: waiting(account, until) });
         }),
       ),
-      Effect.tap(() => {
-        request.answered();
-        return account.problem === null ? Effect.void : note(id, null);
-      }),
+      Effect.tap(() => (account.restUntil === null ? Effect.void : store.endRest(id, since))),
+      Effect.tap(() => (account.problem === null ? Effect.void : note(id, null))),
       // Last, as the app reads then what is remembered above.
       Effect.tap(() => liveness.heard(id)),
       Effect.tapError(({ reason, detail }) =>
@@ -187,13 +193,14 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
     remove: Effect.fn("Accounts.remove")((id) => Effect.andThen(store.remove(id), turnedOff.forget(id))),
     statuses: Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
-      return (yield* list).map(({ id, problem }) => {
-        const rest = cooldowns.at(id, now);
+      return (yield* store.list).map((account) => {
+        const { id, problem } = account;
+        const rest = restAt(account, now);
         const state: ConnectionState =
           problem !== null
             ? signInAgain(problem)
             : rest !== undefined
-              ? { _tag: "Waits", says: "Rate limit", until: rest.until }
+              ? { _tag: "Waits", says: "Rate limit", until: rest }
               : WELL;
         const limits = [...(counted.get(id)?.values() ?? [])].map(
           ({ name, ...amount }) => ({ name, value: { _tag: "Amount", ...amount } }) as const,
@@ -201,14 +208,23 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
         return { key: id, status: { state, facts: [...limits, ...liveness.factsOf(id, { heard: "Last answer" })] } };
       });
     }),
+    scarce: Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      const adapters = yield* forges.adapters;
+      return (yield* list).flatMap(({ id, kind }) => {
+        const reserve = adapters.get(kind)?.code?.reserve ?? 0;
+        const low = [...(counted.get(id)?.values() ?? [])].find((one) => isScarce(one, reserve, now));
+        return low === undefined ? [] : [{ id, until: low.resetsAt }];
+      });
+    }),
     look: Effect.fn("Accounts.look")((id) =>
       liveness.isKnown(id) ? Effect.void : Effect.ignore(ask(id, (adapter, host) => adapter.me(host))),
     ),
     resting: Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
-      const all = yield* Effect.forEach(yield* list, (account) =>
+      const all = yield* Effect.forEach(yield* store.list, (account) =>
         Effect.map(turnedOff.has(account.id), (off) => {
-          const rest = cooldowns.at(account.id, now);
+          const rest = restAt(account, now);
           return off
             ? [{ id: account.id, detail: offText(account) }]
             : rest === undefined

@@ -72,6 +72,14 @@ export class Programs extends Opening<
       name: string,
       computer: { readonly system: string; readonly arch: string },
     ) => Effect.Effect<{ readonly file: string; readonly sha256: string; readonly signature: string } | undefined>;
+    /**
+     * Has the one for such a computer be on this server, which gets it from Loft's release if it did not come along. Ask as
+     * soon as there is such a computer, so that it waits for nothing later. Fails with what to do if it can't be got.
+     */
+    readonly ready: (
+      name: string,
+      computer: { readonly system: string; readonly arch: string },
+    ) => Effect.Effect<void, SetupFailed>;
   }
 >()("@loft/plugin/server/Programs") {}
 

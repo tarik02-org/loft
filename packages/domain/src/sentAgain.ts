@@ -8,12 +8,14 @@ import type { LoftRpcs } from "./LoftRpcs.ts";
  *
  * - `read`: it changes nothing.
  * - `stream`: whoever follows it asks for it anew, and says from where on. It is not sent again.
+ * - `sight`: a `stream` that tells only what somebody sees. It ends once nobody could see the app for a minute, and is
+ *   asked for anew when somebody can.
  * - `same`: it says how something shall be, so twice is the same as once.
  * - `gone`: it takes something away, or ends it. That it is not there any more is the second answer, and means it is done.
  * - `once`: it makes something, or does something each time. It has a `newId`, by which the server finds what the first
  *   one made, and answers with that.
  */
-export type SentAgain = "read" | "stream" | "same" | "gone" | "once";
+export type SentAgain = "read" | "stream" | "sight" | "same" | "gone" | "once";
 
 type Tag = RpcGroup.Rpcs<typeof LoftRpcs>["_tag"];
 
@@ -39,11 +41,11 @@ export const SENT_AGAIN = {
   "connections.list": "read",
   "connections.removeApp": "gone",
   "connections.saveService": "same",
-  "context.follow": "stream",
+  "context.follow": "sight",
   "context.part": "read",
   "context.pendingInstructions": "read",
   "context.piece": "read",
-  "context.pieces": "stream",
+  "context.pieces": "sight",
   "context.thread": "read",
   "credentials.create": "once",
   "credentials.given": "read",
@@ -57,7 +59,7 @@ export const SENT_AGAIN = {
   // It may have the server make a new password or key.
   "credentials.update": "once",
   "diagnostics.report": "same",
-  "diagnostics.watch": "stream",
+  "diagnostics.watch": "sight",
   "drafts.save": "same",
   "drafts.watch": "stream",
   "environments.create": "once",
@@ -68,7 +70,7 @@ export const SENT_AGAIN = {
   "environments.trustHostKey": "same",
   "environments.update": "same",
   "environments.visits": "read",
-  "environments.vitals": "stream",
+  "environments.vitals": "sight",
   "equipment.answerOffer": "same",
   "equipment.bring": "same",
   "equipment.list": "read",
@@ -280,7 +282,7 @@ export const SENT_AGAIN = {
   "threads.decideFailover": "gone",
   "threads.edit": "once",
   "threads.endCall": "gone",
-  "threads.events": "stream",
+  "threads.events": "sight",
   "threads.fork": "once",
   "threads.goOn": "once",
   "threads.goOnFromWhole": "same",
@@ -289,6 +291,7 @@ export const SENT_AGAIN = {
   "threads.list": "read",
   "threads.makeProject": "once",
   "threads.ofProject": "read",
+  "threads.media": "read",
   "threads.older": "read",
   "threads.outline": "read",
   "threads.previewProject": "read",

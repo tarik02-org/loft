@@ -96,13 +96,27 @@ If the connection breaks before "accepted", the app sends the message again, and
 
 ## Thread ownership
 
-In [cluster mode](../server/configuration.md#several-servers) every node runs the server. Effect Cluster uses PostgreSQL shard locks and mutually authenticated TLS. `cluster/threads.ts` routes a wake by thread ID **after** the inbox write. The entity that receives it asks the local runner to work. A session can outlive a shard assignment: if another server holds the thread lease, it gets the wake instead. Stop goes through `thread_orders`. A missed hint can delay work, but the inbox, orders, waits and unfinished calls remain in PostgreSQL. The five-second scan checks idle leases on this node too. A new inbox sequence number enables another attempt even in the same epoch.
+In [cluster mode](../server/configuration.md#several-servers) every node runs the server. Effect Cluster uses PostgreSQL shard locks and mutually authenticated TLS. `cluster/threads.ts` routes a wake by thread ID **after** the inbox write. The entity that receives it asks the local runner to work. A session can outlive a shard assignment: if another server holds the thread lease, it gets the wake instead. Stop goes through `thread_orders`. A missed hint can delay work, but the inbox, orders, waits and unfinished calls remain in PostgreSQL. The five-second scan checks idle leases on this node too. It passes over failed threads: whoever asked was told of the failure, and a later answer would reach nobody. A new inbox sequence number enables another attempt even in the same epoch.
 
 A shard is not permission to write. A lease identifies the holder and epoch. Guarded writes lock that row in their transaction and check its expiry against database time. A paused process cannot renew an expired lease. After a takeover the old epoch cannot commit a guarded write. This cannot recall a tool call or a provider request already sent. Do not retry an uncertain external action without checking what happened.
 
 `ThreadEventsLive` reads committed history locally and follows database changes. Live text and tool output travel separately through an entity stream. The latest frame is kept in memory, not replayed as work. A shard move or disconnect can lose partial output. [Provider failures](models.md) and probe reservations live in PostgreSQL.
 
 Loft Link and Microsandbox connections enter through either HTTP server. Each service has a separate entity that pairs programs and owns the active links. Threads on other nodes use sequenced RPCs for commands, port data and program output. Moving those shards cancels open pairing invitations and can interrupt connections; the programs reconnect. Contacts uses a singleton for periodic lookups. The chat receivers, automation and notification senders keep their existing database claims.
+
+### What a request leaves for the next one
+
+The next request may come to another server. So nothing that it needs is in memory: a sign-in that has begun, a challenge, a program that waits to be let in, attempts, a rest of a code host or an upload. What a process does keep is for itself, and a miss only asks again:
+
+- lists that a person was just shown, such as the skills found in a repository. Another server says that the list has expired.
+- how far an update, a clone or a plugin's download is, and when a service answered last.
+- permissions for one thread that were given a moment ago.
+
+`known_hosts` and `git_known_hosts` are files, as `ssh` reads them. In a cluster the table `known_hosts` has their lines, and `credentials/KnownHostFilesLive.ts` writes the files before they are used and after each change.
+
+Builds of plugins are in the database. Each server loads the newest that fits it, and takes an update once **its own** agents have nothing to lose.
+
+Loft doesn't start another version of itself in a cluster. The launcher starts that beside the old one, and both would answer at the same address of the cluster, as processes of one launcher share their ports.
 
 ### Choosing how servers coordinate
 

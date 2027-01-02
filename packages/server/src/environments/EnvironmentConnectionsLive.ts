@@ -2,13 +2,12 @@ import {
   acceptHostKey,
   Connection,
   isConnectionLost,
-  localDaemon,
   RemoteError,
   RemoteExecutionEnv,
   scanHostKey,
   sshConnection,
 } from "@earendil-works/pi-env";
-import type { SshTarget } from "@earendil-works/pi-env";
+import type { RemotePlatform, SshTarget } from "@earendil-works/pi-env";
 import { EnvironmentId } from "@loft/domain/Environment";
 import type * as Environment from "@loft/domain/Environment";
 import { ticketOf } from "@loft/domain/Computer";
@@ -21,18 +20,20 @@ import * as Metric from "effect/Metric";
 import * as Stream from "effect/Stream";
 
 import { TurnedOff } from "../equipment/TurnedOff.ts";
-import { DataDirectory } from "../site/DataDirectory.ts";
 import { ComputerLinks } from "./ComputerLinks.ts";
 import { makeDaemons } from "./daemons.ts";
 import { EnvironmentConnections, sameTarget } from "./EnvironmentConnections.ts";
 import type { Opened } from "./EnvironmentConnections.ts";
 import { HOST_KEY_ALIAS } from "./hostKeyAlias.ts";
+import { KnownHostFiles } from "../credentials/KnownHostFiles.ts";
 import { mayBeUsed } from "./mayBeUsed.ts";
 import { makeMadeMachine } from "./madeMachine.ts";
 import { SshIdentities } from "./SshIdentities.ts";
 import { makeSshWays } from "./sshWays.ts";
-import { unconnected } from "./failures.ts";
+import { unconnected, unreachable } from "./failures.ts";
 import { FilesBeside } from "./FilesBeside.ts";
+import { ProgramFiles } from "./ProgramFiles.ts";
+import { daemonHere, daemonName, SupportPrograms } from "./SupportPrograms.ts";
 
 const replaced = (one: Kept): Kept => ({ ...one, isReplaced: true });
 const isFor =
@@ -85,10 +86,13 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
 
   const madeMachine = yield* makeMadeMachine;
   const daemons = yield* makeDaemons();
+  const support = yield* SupportPrograms;
+  const programs = yield* ProgramFiles;
+  const run = Effect.runPromiseWith(yield* Effect.context());
   const identities = yield* SshIdentities;
   const filesOf = yield* makeSshWays();
   const links = yield* ComputerLinks;
-  const { path: dataDir } = yield* DataDirectory;
+  const hosts = yield* KnownHostFiles;
   const turnedOff = yield* TurnedOff;
   /** Those over SSH that are turned off: who read the environment before that still asks for it. */
   let off: ReadonlySet<string> = new Set();
@@ -103,7 +107,7 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
     yield* isAllowed(environment);
     const { host, user, port, identityFile, credential, follows } = said;
     const files =
-      follows === undefined ? { knownHostsFile: `${dataDir}/known_hosts` } : yield* filesOf(environment, said);
+      follows === undefined ? { knownHostsFile: yield* hosts.environments } : yield* filesOf(environment, said);
     const target: SshTarget = {
       host,
       ...(user === undefined ? {} : { user }),
@@ -122,9 +126,20 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
   const connect = Effect.fnUntraced(function* (environment: Environment.Environment) {
     switch (environment.target._tag) {
       case "Local":
-        return new Connection({ command: [localDaemon()] });
+        return new Connection({
+          command: [
+            yield* Effect.catchTag(support.soon(daemonHere), "SetupFailed", (error) =>
+              Effect.fail(unreachable(environment)(error)),
+            ),
+          ],
+        });
       case "Ssh":
-        return sshConnection({ ...(yield* sshTarget(environment, environment.target)), loginShell: true }).connection;
+        return sshConnection({
+          ...(yield* sshTarget(environment, environment.target)),
+          loginShell: true,
+          // Which system it has is found by connecting.
+          binary: (remote: RemotePlatform) => run(support.soon(daemonName(remote))),
+        }).connection;
       // It is asked where the machine is at each start, as a connection starts again by itself.
       case "Made":
         return new Connection({ transport: daemons.transport(madeMachine(environment)) });
@@ -182,6 +197,12 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
       const before = sessions.get(environment.id);
       if (away.delete(environment.id) || before !== session) {
         sessions.set(environment.id, session);
+        const { os, arch } = yield* Effect.tryPromise({
+          try: () => connection.info(),
+          catch: unconnected(environment),
+        });
+        // For SSH and keys there, which bring it once somebody uses them.
+        yield* programs.ahead("loft", { system: os, arch });
         yield* Effect.logInfo(
           before === undefined ? "An environment is connected" : "An environment is connected again",
         );
@@ -321,9 +342,16 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
     scanHostKey: Effect.fn("EnvironmentConnections.scanHostKey")((environment) =>
       onSsh(environment, scanHostKey, { lines: [], fingerprints: [] }),
     ),
-    trustHostKey: Effect.fn("EnvironmentConnections.trustHostKey")((environment, key) =>
-      onSsh(environment, (target) => acceptHostKey(target, key.lines), undefined),
-    ),
+    trustHostKey: Effect.fn("EnvironmentConnections.trustHostKey")(function* (environment, key) {
+      const { target } = environment;
+      if (target._tag !== "Ssh") {
+        return;
+      }
+      const found = yield* sshTarget(environment, target);
+      yield* hosts.add(
+        Effect.tryPromise({ try: () => acceptHostKey(found, key.lines), catch: unconnected(environment) }),
+      );
+    }),
   });
 });
 

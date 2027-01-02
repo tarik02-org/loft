@@ -59,6 +59,12 @@ it("leads to the questions that are there in the place of their call", () => {
   expect(anchorOf({ ...inputOf(), requests }, call(6, "c"))).toBe("c");
 });
 
+it("leads to the files that an agent ended with, as its call has no row", () => {
+  const end = { _tag: "ToolResult" as const, callId: CallId.make("end"), name: "finish", text: "", isError: false };
+  const all = [userAt(1, "go"), itemAt(2, says("", [])), itemAt(3, { ...end, along: { attachments: [] } })];
+  expect(anchorOf({ ...inputOf(), turns: [turnOf(all)] }, call(3, "end"))).toBe("3:files");
+});
+
 it("unfolds long questions in which something was found", () => {
   const question = { name: "Quay", question: "Open?\n\nIt is late.", choices: [], several: false };
   const ask = { _tag: "Questions" as const, questions: [question, { ...question, name: "Gate" }], isAwaited: true };
