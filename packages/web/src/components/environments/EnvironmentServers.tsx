@@ -100,8 +100,10 @@ function EnvironmentServers() {
   return (
     <VitalsContext value={vitals}>
       <SettingsSection
+        compact
         id={null}
         title={TITLE}
+        count={servers.length + away.length}
         action={
           only !== undefined && (
             <AddButton

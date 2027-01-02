@@ -21,6 +21,6 @@ export function usePlaced({ ref, commit }: Pick<Pull, "ref" | "commit">, comment
         .filter(({ path }) => paths.has(path))
         .map((file) => [file.path, loadedFrom(file, { text: patchOf(file), isTooLong: file.patch === null })]),
     );
-    return placedIn(comments, commit, loaded);
+    return placedIn(comments, commit, loaded, files);
   }, [comments, commit, files, moved]);
 }

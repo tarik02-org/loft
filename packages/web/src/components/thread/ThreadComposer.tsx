@@ -23,7 +23,6 @@ import { canMention, suggested } from "@loft/client/message/mentionable";
 import { useServerSkills } from "@loft/client/message/useServerSkills";
 import { EnvironmentNotices } from "#/components/environments/EnvironmentNotices.tsx";
 import { EquipmentMenu } from "#/components/equipment/EquipmentMenu.tsx";
-import { EquipmentPickers } from "#/components/equipment/pickers.tsx";
 import { useMainFolders } from "@loft/client/folders/mainFolders";
 import { AboveKeyBar } from "#/components/frame/AboveKeyBar.tsx";
 import { HandoverLine } from "#/components/handover/HandoverLine.tsx";
@@ -146,14 +145,15 @@ export function ThreadComposer({
   };
   const equipment: ComponentProps<typeof EquipmentMenu> = {
     at: project,
+    value: { parentId: project.parentId, environmentIds: project.environmentIds },
+    folders,
     settings,
     isBusy: equipping.isBusy,
-    ofThread: { words, forProject: equipping.forProject },
+    ofThread: { id: thread.id, words, forProject: equipping.forProject },
+    onChange: equipping.equip,
     onSay: equipping.say,
-    onAttach: (id) => {
-      equipping.equip({ parentId: project.parentId, environmentIds: [...project.environmentIds, id] });
-    },
   };
+  const its = editing === undefined ? draftIn(thread.id) : `edit ${thread.id} ${editing.position}`;
   return (
     <div ref={field}>
       {thread.pendingFailover !== undefined &&
@@ -163,7 +163,7 @@ export function ThreadComposer({
       {isPhone && <EquipmentMenu {...equipment} isWithoutControl />}
       <HintedComposer
         key={editing?.position}
-        draft={editing === undefined ? draftIn(thread.id) : `edit ${thread.id} ${editing.position}`}
+        draft={its}
         editing={editing}
         threadId={thread.id}
         at={last}
@@ -171,6 +171,7 @@ export function ThreadComposer({
         projectId={project.id}
         zoneId={project.zoneId}
         writtenIn={{ name: thread.title, zoneId: project.zoneId }}
+        speaksTo={{ key: its, at: { _tag: "Thread", threadId: thread.id }, settings, uses: thread.model }}
         placeholder={
           editing !== undefined ? "Edit your message" : state === "running" ? "Add to the running task" : "Reply"
         }
@@ -196,16 +197,8 @@ export function ThreadComposer({
         }
         context={
           <>
-            <EquipmentPickers
-              value={{ parentId: project.parentId, environmentIds: project.environmentIds }}
-              zoneId={project.zoneId}
-              projectId={project.id}
-              folders={folders}
-              ofThread={{ id: thread.id, words, forProject: equipping.forProject }}
-              onChange={equipping.equip}
-            />
-            {!isPhone && <EnvironmentNotices environmentIds={project.environmentIds} />}
             <EquipmentMenu {...equipment} />
+            {!isPhone && <EnvironmentNotices environmentIds={project.environmentIds} />}
             <PluginControls thread={thread} project={project} />
             {!isPhone && <AsksSigns threadId={thread.id} />}
           </>

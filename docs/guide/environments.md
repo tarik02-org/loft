@@ -18,13 +18,13 @@ Loft puts a small helper program there, in `~/.local/share/pi/tools` on Linux. N
 
 ## Use one in a thread
 
-Choose environments and folders under the message. You can add one to a running thread as well, and agents can ask you for one. **Add to project** makes it available to all threads of the project.
+Choose environments and folders under the message, in the same menu as [the rest that agents can use](equipment.md#add-something-to-a-thread). You can add one to a running thread as well, and agents can ask you for one. **Add to project** makes it available to all threads of the project.
 
 ## Sandboxes
 
 A **template** says what a sandbox is made from: an image, processors, memory, a setup script, and the folders to keep. Create templates on the page Environments. They need [a server that runs sandboxes](../server/sandboxes.md).
 
-You can create a sandbox from a thread: press a template in the list of environments below the message. Agents can create one, too: [by themselves on the level Standard](permissions.md#levels), on **Ask first** and **Colleague** after asking you. How many can be awake together [is set for each server](../server/sandboxes.md#how-many-are-awake). Loft looks after it:
+You can create a sandbox from a thread: press a template under **New environment** in that menu. Agents can create one, too: [by themselves on the level Standard](permissions.md#levels), on **Ask first** and **Colleague** after asking you. How many can be awake together [is set for each server](../server/sandboxes.md#how-many-are-awake). Loft looks after it:
 
 | It is        | When                                              | What is left                              |
 | ------------ | ------------------------------------------------- | ----------------------------------------- |
@@ -61,17 +61,17 @@ A rule for **Change sandboxes** counts before this. What you enter holds at once
 
 ### Find a sandbox
 
-The page **Sandboxes** has all of them. You find it behind **Show more** in the sidebar, or from the page Environments. Each is listed by its project, with its own name below, and its server if you have several. Those in trouble come first, then those that are awake.
+The page **Sandboxes** has all of them. You find it behind **Show more** in the sidebar, or from the page Environments. Each is listed by its project, with its own name below, and its server if you have several. Those in trouble come first, then those that are awake. Each group says how many it has and shows the first five; **Load more** brings twenty more.
 
 Choose **Rename…** in a sandbox's menu to give it a name of your own. Its name then replaces its CPU and memory size in thread and project rows, and agents address it by the new name in `at`.
 
 Search by project, name or template, and press `/` to get to the search. **Filter** narrows the list down by state, template and server, or to those whose template has changed. What you chose stays until you change it. If you show only one [zone](projects.md#zones), you see those of that zone.
 
-Each row says how much room the sandbox takes on the disk of its server, once Loft Microsandbox there is up to date. **Largest first** puts those on top that take the most.
+Each row says how much room the sandbox takes on the disk of its server, once Loft Microsandbox there is up to date. **Largest first** puts those on top that take the most. Point at the number to see how much room one that sleeps needs to wake, if that is more.
 
 ### Change many at once
 
-Point at a row and press the circle in front of it. On a phone, hold the row. Then press more rows, or hold `Shift` for all between two of them. **Select all** takes everything that the filter shows, also what is further down. With the keyboard, go through the list with the arrows: `Space` selects a row, `Shift` with the arrows selects several, `Ctrl+A` or `⌘A` all, and `Esc` none. What the filter no longer shows is no longer selected.
+Point at a row and press the circle in front of it. On a phone, hold the row. Then press more rows, or hold `Shift` for all between two of them. To take many, press a circle and pull up or down: the list scrolls by itself at its edges, and `Esc` takes the pull back. From a row that is selected already, a pull leaves rows out. **Select all** takes everything that the filter finds, and the list then shows all of it. With the keyboard, go through the list with the arrows: `Space` selects a row, `Shift` with the arrows selects several, `Ctrl+A` or `⌘A` all, and `Esc` none. What the filter no longer shows is no longer selected.
 
 You can archive the sandboxes, put them to sleep, update them to their templates, delete them, and turn **Keep for good** on or off. "Archive 14 of 20" means that it makes sense only for 14 of them. Before anything is done, Loft names the sandboxes with work that isn't committed or pushed, those where it couldn't look for that, before deleting also those with repositories that have no remote, those whose projects are at work, and those that are awake.
 

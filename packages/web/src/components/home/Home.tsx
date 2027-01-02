@@ -7,6 +7,7 @@ import { useShells } from "@loft/client/queries/terminals";
 import { branchNow, knownNow } from "@loft/client/queries/together";
 import type { Instance } from "@loft/domain/Instance";
 import type * as Project from "@loft/domain/Project";
+import type { SpeechPlace } from "@loft/domain/SpeechRpcs";
 import type * as Thread from "@loft/domain/Thread";
 import type { ZoneId } from "@loft/domain/Zone";
 import { Button } from "@loft/ui/button";
@@ -29,10 +30,11 @@ import { SkillCalls } from "#/components/editor/SkillCalls.tsx";
 import { canMention, suggested } from "@loft/client/message/mentionable";
 import { useServerSkills } from "@loft/client/message/useServerSkills";
 import type { StartPlace } from "@loft/client/choosing/environmentChoice";
+import { modelIn } from "@loft/client/models/modelChoice";
 import { EquipmentMenu } from "#/components/equipment/EquipmentMenu.tsx";
 import type { ProjectNaming } from "#/components/home/ProjectStart.tsx";
 import { ProjectStart } from "#/components/home/ProjectStart.tsx";
-import { EquipmentPickers } from "#/components/equipment/pickers.tsx";
+import { PlacePickers } from "#/components/equipment/pickers.tsx";
 import { useMainFolders } from "@loft/client/folders/mainFolders";
 import type { MainFolders } from "@loft/client/folders/mainFolders";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
@@ -92,7 +94,7 @@ function NewHome({ id, parentId, isNewProject, onStarted }: NewHomeProps) {
 
 interface BesideProps extends HomeProps {
   readonly project: Project.Project;
-  /** Called once there is something in the draft, and a row for it on every device. */
+  /** Called once there is something in the draft, and a row for it on every device, or somebody speaks into it. */
   readonly onBegun?: (() => void) | undefined;
 }
 
@@ -103,7 +105,7 @@ export const HomeBeside = (props: BesideProps) => (
   </InDraft>
 );
 
-function NewBeside({ id, project, onStarted }: BesideProps) {
+function NewBeside({ id, project, onBegun, onStarted }: BesideProps) {
   const { equip, say, isBusy } = useProjectEquipping(project);
   const folders = useMainFolders(project);
   const isPhone = useIsPhone();
@@ -119,6 +121,7 @@ function NewBeside({ id, project, onStarted }: BesideProps) {
       onEquip={equip}
       folders={folders}
       onSay={say}
+      onSpeak={onBegun}
       onStarted={(thread) => {
         // With a second thread it comes to be a project, which has the name of the first one so far.
         if (!isPhone && isSecond) {
@@ -151,6 +154,8 @@ interface StartProps extends HomeProps {
   readonly folders: MainFolders;
   /** Brings something in, or sends it away. */
   readonly onSay: (instance: Instance, isHere: boolean) => void;
+  /** Called as somebody begins to speak into it. */
+  readonly onSpeak?: (() => void) | undefined;
 }
 
 const Start = (props: StartProps) => (
@@ -173,9 +178,13 @@ function StartPage({
   onEquip,
   folders,
   onSay,
+  onSpeak,
   onStarted,
 }: StartProps) {
   const { zoneId } = at;
+  // One that is made with the message has what its parent says.
+  const parentId = project?.id ?? at.parentId;
+  const speechAt: SpeechPlace = parentId === null ? { _tag: "Zone", zoneId } : { _tag: "Project", projectId: parentId };
   const thread = useNewThread({ id, place, at, name, gone, onEquip });
   const { settings, offered, choice, equipped, equip, apart, missed, isStarting } = thread;
   const terminals = useShells(project?.id) ?? [];
@@ -222,29 +231,28 @@ function StartPage({
           projectId={project?.id}
           zoneId={zoneId}
           writtenIn={thread.writtenIn}
+          speaksTo={{ key: id, at: speechAt, settings, uses: modelIn(offered, choice?.model), onBegin: onSpeak }}
           placeholder="Ask, or describe a task"
           disabled={choice === undefined || isStarting || isCreating}
           model={<ModelPicker isOfMessage {...offered} value={choice} level={thread.levels} onChange={thread.choose} />}
           context={
             <>
-              <EquipmentPickers
-                value={equipped}
-                {...(isWithoutTabs && naming === undefined
-                  ? { naming: { next: () => composer.current?.element() } }
-                  : {})}
-                zoneId={zoneId}
-                {...(project === undefined ? {} : { projectId: project.id })}
-                folders={folders}
-                onChange={equip}
-              />
+              {project === undefined && isWithoutTabs && naming === undefined && (
+                <PlacePickers
+                  value={equipped}
+                  naming={{ next: () => composer.current?.element() }}
+                  zoneId={zoneId}
+                  onChange={equip}
+                />
+              )}
               <EquipmentMenu
                 at={at}
+                value={equipped}
+                folders={folders}
                 settings={settings}
                 isBusy={isBusy}
+                onChange={equip}
                 onSay={onSay}
-                onAttach={(environmentId) => {
-                  equip({ ...equipped, environmentIds: [...equipped.environmentIds, environmentId] });
-                }}
               />
               {missed.length > 0 && (
                 <span role="status" className="shrink-0 px-1 text-xs whitespace-nowrap text-warning-foreground">

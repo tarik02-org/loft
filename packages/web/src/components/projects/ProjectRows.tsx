@@ -10,22 +10,22 @@ import type { WaitsFor } from "@loft/domain/WaitsFor";
 import { useSeveral } from "@loft/plugin/client/several";
 import type { Several } from "@loft/plugin/client/several";
 import { useView } from "@loft/plugin/client/view";
-import { choiceOf, chooseOnClick, RowCheckbox } from "@loft/plugin/kit/ListSelection";
-import type { RowChoice } from "@loft/plugin/kit/ListSelection";
+import { choiceOf } from "@loft/plugin/kit/ListSelection";
 import { Button } from "@loft/ui/button";
 import { ContextMenu, MenuButton } from "@loft/ui/ContextMenu";
 import { Fold } from "@loft/ui/Fold";
 import { FoldChevron } from "@loft/ui/FoldChevron";
+import { ListRow } from "@loft/ui/ListRow";
+import { LoadMore, useMostShown } from "@loft/ui/LoadMore";
 import { State } from "@loft/ui/notes";
 import { SettingsRow } from "@loft/ui/settingsLayout";
-import { ShownMark, ShownThing } from "@loft/ui/ShownThing";
-import { STEP } from "@loft/ui/stepAlong";
+import { ShownThing } from "@loft/ui/ShownThing";
 import { cn } from "@loft/ui/utils";
 import { unheard } from "@loft/utils/answering";
 import { useNavigate } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { EllipsisIcon, FolderKanbanIcon } from "lucide-react";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 
 import { useOpenProjectSettings } from "#/components/frame/SettingsLink.tsx";
@@ -202,16 +202,15 @@ export function useProjectRows(
   filterKey = "",
 ) {
   const [folds, setFolds] = useView("projects/folds", ProjectFolds, DEFAULT_FOLDS);
-  const [page, setPage] = useState({ key: filterKey, most: PROJECTS_PAGE });
-  const most = page.key === filterKey ? page.most : PROJECTS_PAGE;
+  const { most, more } = useMostShown("projects", { of: filterKey, first: PROJECTS_PAGE, step: PROJECTS_PAGE });
   const toggled = new Set(folds.toggled);
   const doneOpen = new Set(folds.doneOpen);
   const settled = {
     doneOpen: folds.settled,
     onToggleDone: () => setFolds({ ...folds, settled: !folds.settled }),
   };
-  const shownFound = found === undefined ? undefined : found.slice(0, most);
-  const remaining = found === undefined ? 0 : Math.max(0, found.length - most);
+  const shownFound = found === undefined ? undefined : found.slice(0, most(""));
+  const remaining = found === undefined ? 0 : found.length - most("");
   const roots = { children: shownFound ?? open, done };
 
   const { visible, content } = useRows(now, roots, found === undefined ? settled : undefined, (id, level) => ({
@@ -228,20 +227,12 @@ export function useProjectRows(
     rows: (
       <Choosing value={several}>
         {content}
-        {remaining > 0 && (
-          <div className="pt-2">
-            <Button
-              variant="ghost-muted"
-              size="sm"
-              className="w-full"
-              onClick={() => {
-                setPage({ key: filterKey, most: most + PROJECTS_PAGE });
-              }}
-            >
-              Load more ({remaining} remaining)
-            </Button>
-          </div>
-        )}
+        <LoadMore
+          remaining={remaining}
+          onMore={() => {
+            more("");
+          }}
+        />
       </Choosing>
     ),
   };
@@ -274,134 +265,91 @@ function ProjectRow(row: RowProps) {
   const several = useContext(Choosing);
   const choice = several === undefined ? undefined : choiceOf(several, project.id);
   const gap = onToggle === undefined && gutter;
+  const indent = level > 0 && (
+    <span aria-hidden className="shrink-0" style={{ width: `calc(var(--spacing) * ${level * 5})` }} />
+  );
+  const fold = onToggle && (
+    <button
+      type="button"
+      data-fold=""
+      aria-expanded={open}
+      aria-label={`${open ? "Fold" : "Unfold"} ${project.name}`}
+      className={cn(
+        "z-1 flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+        choice === undefined ? "-me-3 w-8 focus-visible:ring-inset sm:-me-4" : "-me-2 mt-1.5 size-7 self-start md:mt-1",
+      )}
+      onClick={onToggle}
+    >
+      <FoldChevron isOpen={open} className="size-3.5" />
+    </button>
+  );
+
+  if (choice !== undefined) {
+    const name = nameOf(branch);
+
+    return (
+      <ContextMenu entries={entries} onHold={choice.onHold} render={<div />}>
+        <ListRow
+          id={project.id}
+          lead={
+            <>
+              {indent}
+              {fold}
+              {gap && <span aria-hidden className="-me-2 w-7 shrink-0" />}
+            </>
+          }
+          mark={<FolderKanbanIcon aria-hidden className="size-4" />}
+          title={name}
+          isQuiet={branch.isSettled}
+          end={
+            <>
+              {state !== undefined && <span className="max-md:hidden">{state}</span>}
+              {facts.at(-1)}
+            </>
+          }
+          detail={facts.slice(0, -1).join(" · ")}
+          note={state === undefined ? undefined : <span className="md:hidden">{state}</span>}
+          choice={{ ...choice, name }}
+          onOpen={onOpen}
+          onKeyDown={(event) => {
+            if (onToggle !== undefined && event.key === (open ? "ArrowLeft" : "ArrowRight")) {
+              event.preventDefault();
+              onToggle();
+            }
+          }}
+          controls={
+            <MenuButton
+              entries={entries()}
+              render={<Button size="icon-xs" variant="ghost-muted" aria-label={`More for ${name}`} />}
+            >
+              <EllipsisIcon />
+            </MenuButton>
+          }
+        />
+      </ContextMenu>
+    );
+  }
 
   return (
     <ContextMenu
       entries={entries}
-      {...(choice && { onHold: choice.onHold })}
       render={
-        choice ? (
-          <div
-            data-setting={project.id}
-            data-chosen={choice.isChosen ? "" : undefined}
-            className="group/row relative flex items-center gap-1 rounded-(--control-radius) select-none md:hover:bg-accent/60 data-chosen:bg-chosen"
-          />
-        ) : (
-          <div className="relative flex hover:bg-accent/40 [&_[data-setting]]:static! [&_[data-setting]]:bg-transparent!" />
-        )
+        <div className="relative flex hover:bg-accent/40 [&_[data-setting]]:static! [&_[data-setting]]:bg-transparent!" />
       }
     >
-      {choice && <ShownMark id={project.id} />}
-      {level > 0 && <span aria-hidden className="shrink-0" style={{ width: `calc(var(--spacing) * ${level * 5})` }} />}
-      {onToggle && (
-        <button
-          type="button"
-          data-fold=""
-          aria-expanded={open}
-          aria-label={`${open ? "Fold" : "Unfold"} ${project.name}`}
-          className={cn(
-            "z-1 flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-            choice ? "-me-1 mt-1.5 size-7 self-start md:mt-1" : "-me-3 w-8 focus-visible:ring-inset sm:-me-4",
-          )}
-          onClick={onToggle}
-        >
-          <FoldChevron isOpen={open} className="size-3.5" />
-        </button>
-      )}
-      {choice ? (
-        <>
-          {gap && <span aria-hidden className="-me-1 w-7 shrink-0" />}
-          {selectable(row, choice)}
-          <MenuButton
-            entries={entries()}
-            render={
-              <Button size="icon-xs" variant="ghost-muted" className="me-1" aria-label={`More for ${nameOf(branch)}`} />
-            }
-          >
-            <EllipsisIcon />
-          </MenuButton>
-        </>
-      ) : (
-        <div className={cn("min-w-0 flex-1", gap && "ps-5 sm:ps-4")}>
-          <SettingsRow
-            id={project.id}
-            title={nameOf(branch)}
-            description={facts.join(" · ")}
-            says={saidInBranch(branch)}
-            state={state}
-            onOpen={onOpen}
-          />
-        </div>
-      )}
+      {indent}
+      {fold}
+      <div className={cn("min-w-0 flex-1", gap && "ps-5 sm:ps-4")}>
+        <SettingsRow
+          id={project.id}
+          title={nameOf(branch)}
+          description={facts.join(" · ")}
+          says={saidInBranch(branch)}
+          state={state}
+          onOpen={onOpen}
+        />
+      </div>
     </ContextMenu>
-  );
-}
-
-function selectable({ branch, facts, state, onOpen, open, onToggle }: RowProps, choice: RowChoice) {
-  const { isSettled } = branch;
-  const title = nameOf(branch);
-  const { isChoosing, isChosen } = choice;
-  const meta = facts.slice(0, -1).join(" · ");
-
-  return (
-    <div className="relative flex min-w-0 flex-1 items-center">
-      <button
-        {...STEP}
-        type="button"
-        data-row=""
-        aria-pressed={isChoosing ? isChosen : undefined}
-        className={cn(
-          "flex min-w-0 flex-1 cursor-pointer gap-2.5 rounded-(--control-radius) px-2 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-accent md:py-1.5",
-          meta !== "" && "min-h-14 md:min-h-12",
-        )}
-        onClick={(event) => {
-          if (isChoosing || event.shiftKey || event.metaKey || event.ctrlKey) {
-            chooseOnClick(choice, event);
-          } else {
-            onOpen();
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key === " ") {
-            event.preventDefault();
-            choice.onTurn();
-          } else if (onToggle !== undefined && event.key === (open ? "ArrowLeft" : "ArrowRight")) {
-            event.preventDefault();
-            onToggle();
-          }
-        }}
-      >
-        <span
-          className={cn(
-            "flex h-6 w-4.5 shrink-0 items-center justify-center text-icon-muted md:h-5",
-            isChoosing
-              ? "invisible"
-              : "pointer-fine:group-hover/row:invisible group-has-[[role=checkbox]:focus-visible]/row:invisible",
-          )}
-        >
-          <FolderKanbanIcon aria-hidden className="size-4" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-x-2 leading-6 max-md:text-base md:leading-5">
-            <span className={cn("min-w-0 flex-1 truncate", !isSettled ? "font-medium" : "text-muted-foreground")}>
-              {title}
-            </span>
-            {state !== undefined && (
-              <span className="flex max-md:order-last max-md:basis-full max-md:[&>span]:whitespace-normal">
-                {state}
-              </span>
-            )}
-            <span className="shrink-0 text-faint-foreground tabular-nums max-md:text-sm md:text-xs">
-              {facts.at(-1)}
-            </span>
-          </span>
-          {meta !== "" && (
-            <span className="block truncate text-faint-foreground max-md:text-sm md:text-xs">{meta}</span>
-          )}
-        </span>
-      </button>
-      <RowCheckbox name={title} choice={choice} />
-    </div>
   );
 }
 

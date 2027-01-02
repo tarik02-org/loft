@@ -1,3 +1,4 @@
+import { useViewSet } from "@loft/plugin/client/view";
 import { ChangesOutline } from "@loft/ui/Outline";
 import { Button } from "@loft/ui/button";
 import { RefreshCwIcon } from "lucide-react";
@@ -135,6 +136,7 @@ function AllChanges({
   const seen = useMemo(() => new Map(seenFiles?.map((file) => [file.path, file.seen])), [seenFiles]);
   const { review } = useReviewDraft(pull.ref);
   const placed = usePlaced(pull, review.comments);
+  const opened = useViewSet("threads/open");
   const notes = useMemo(
     () => [
       ...pull.entries.flatMap((entry) =>
@@ -145,7 +147,13 @@ function AllChanges({
                 key: `thread ${entry.id}`,
                 path: entry.path,
                 line: entry.line === null ? undefined : { side: entry.side, number: entry.line },
+                place: entry.place,
                 isOutdated: entry.isOutdated,
+                onOpen: () => {
+                  if (entry.isResolved && !opened.has(entry.id)) {
+                    opened.toggle(entry.id);
+                  }
+                },
                 draw: () => <ThreadAtLine pull={pull} thread={entry} />,
               },
             ],
@@ -153,11 +161,12 @@ function AllChanges({
       ...(placed?.placed ?? []).map((one) => ({
         key: `pending ${one.key}`,
         path: one.path,
-        line: one._tag === "File" ? undefined : one.last,
+        line: one._tag === "Lines" ? one.last : undefined,
+        place: one._tag === "Place" ? one.place : undefined,
         draw: () => <PendingAtLine of={pull.ref} one={one} />,
       })),
     ],
-    [pull, placed],
+    [pull, placed, opened],
   );
   return (
     <ChangedFiles
@@ -195,7 +204,7 @@ function AllChanges({
         <SayAtLines
           pull={pull}
           comment={comment}
-          from={data?.find(({ path }) => path === comment.path)?.from ?? null}
+          file={data?.find(({ path }) => path === comment.path)}
           onDone={onDone}
         />
       )}

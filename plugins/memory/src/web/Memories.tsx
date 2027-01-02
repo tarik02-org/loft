@@ -1,17 +1,18 @@
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useEnvironments, useProjects, useZones } from "@loft/plugin/client/known";
 import { useView } from "@loft/plugin/client/view";
+import { ListSearch } from "@loft/plugin/kit/ListSearch";
 import { ModelOptionRow } from "@loft/plugin/kit/OptionRows";
 import { ShownThing } from "@loft/ui/ShownThing";
 import { Things } from "@loft/ui/Things";
 import { Select } from "@loft/ui/select";
-import { ListFilter, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
+import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { SearchedContext } from "@loft/ui/settingsSearch";
 import { useNow } from "@loft/ui/useNow";
 import { useSettledDown } from "@loft/ui/useSettledDown";
 import * as Elapsed from "@loft/utils/Elapsed";
 import * as Schema from "effect/Schema";
-import { PinIcon, PinOffIcon } from "lucide-react";
+import { NotebookPenIcon, PinIcon, PinOffIcon } from "lucide-react";
 import { useContext } from "react";
 
 import { DREAM, MemoryType, scopeKey } from "../Memory.ts";
@@ -67,18 +68,22 @@ export function Memories() {
   return (
     <>
       <Things
+        compact
         id={null}
         title="Memory"
         description="What agents saved for later threads."
         learnMore="Each agent sees only memories that apply where it works: everywhere, or in a certain zone, repository or environment. Project memories are on the project's page."
         filter={
           all.length > 0 && (
-            <ListFilter
-              label="Search memories"
-              value={filter.words}
-              onChange={(words) => {
+            <ListSearch
+              what="memories"
+              words={filter.words}
+              onWords={(words) => {
                 setFilter({ ...filter, words });
               }}
+              groups={[]}
+              chosen={[]}
+              onChoose={() => {}}
             >
               <Select
                 aria-label="Where they apply"
@@ -103,7 +108,7 @@ export function Memories() {
                   setFilter({ ...filter, type });
                 }}
               />
-            </ListFilter>
+            </ListSearch>
           )
         }
         empty={everything.data === undefined ? null : all.length > 0 ? "No results" : "No memories yet."}
@@ -113,8 +118,12 @@ export function Memories() {
         nameOf={({ name }) => name}
         detail={({ description }) => description}
         warning={() => "Agents will no longer know this. You can undo it in the history below."}
-        state={({ isPinned }) =>
-          isPinned && <PinIcon aria-label="Pinned" className="size-3.5 fill-current text-muted-foreground" />
+        markOf={({ isPinned }) =>
+          isPinned ? (
+            <PinIcon aria-label="Pinned" className="size-4 shrink-0 fill-current" />
+          ) : (
+            <NotebookPenIcon aria-hidden className="size-4 shrink-0" />
+          )
         }
         entries={({ id, isPinned }) => [
           {
