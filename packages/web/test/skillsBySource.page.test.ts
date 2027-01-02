@@ -1,7 +1,8 @@
 import { typeInto } from "./draw.ts";
-import { openApp } from "./app.ts";
+import { openApp, saidNext } from "./app.ts";
 import { preset, setPresets } from "./settingsServer.ts";
 
+import { DraftId, DraftKind } from "@loft/domain/Draft";
 import { refOf, SKILL } from "@loft/domain/Equipment";
 import type { Instance } from "@loft/domain/Instance";
 import type { Settings } from "@loft/domain/Settings";
@@ -84,6 +85,21 @@ it("has the skills of a source below it, with what is said of all of them", { ti
     server.answer("equipment.list", () => SKILLS.map(instanceOf));
     server.answer("skills.list", () => SKILLS);
     server.answer("skills.servers", () => []);
+    const begun = { at: null, since: 1, content: { fields: { name: "begun-one" }, by: "another page" } };
+    server.answer("drafts.watch", () => [
+      {
+        isAll: true,
+        at: saidNext(),
+        values: [
+          {
+            id: DraftId.make("11111111-2222-4333-8444-666666666666"),
+            kind: DraftKind.make("skill"),
+            isOthers: false,
+            value: JSON.stringify(begun),
+          },
+        ],
+      },
+    ]);
   });
   const press = async (name: string) => {
     await app.until(name, () => button(name) !== undefined);
@@ -95,6 +111,7 @@ it("has the skills of a source below it, with what is said of all of them", { ti
   // One that is as its source says nothing more.
   await come({ [TIDES]: "Off", charts: "", knots: "On", "own-rules": "On demand" });
   expect(button("Newer versions: 1")).toBeDefined();
+  await app.sees("begun-one");
 
   await press("tides/skills");
   await come({ [TIDES]: "Off", "own-rules": "On demand" });
@@ -102,6 +119,7 @@ it("has the skills of a source below it, with what is said of all of them", { ti
   // What is folded is found all the same, with what it is from.
   look("knots");
   await come({ [TIDES]: "Off", knots: "On" });
+  await app.misses("begun-one");
   look("");
   await come({ [TIDES]: "Off", "own-rules": "On demand" });
   await press("tides/skills");

@@ -3,7 +3,7 @@ import type { Reason } from "@loft/utils/Reason";
 import { useSkills } from "@loft/client/queries/lists";
 import { useSkillFiles } from "@loft/client/queries/skills";
 import { isSkillName } from "@loft/domain/Skill";
-import type { ChooseSkills, OfferId, Skill, SkillOffer, SkillPlace } from "@loft/domain/Skill";
+import type { ChooseSkills, OfferId, Skill, SkillName, SkillOffer, SkillPlace } from "@loft/domain/Skill";
 import { Tip } from "@loft/ui/Tip";
 import { Button } from "@loft/ui/button";
 import { useClosedByBack } from "@loft/ui/closing";
@@ -39,6 +39,8 @@ interface SkillChoiceProps {
   readonly offer: SkillOffer;
   /** Nowhere for an upload. */
   readonly place: SkillPlace | undefined;
+  /** The one of those here that is shown first. */
+  readonly wanted?: SkillName | undefined;
   readonly isBusy: boolean;
   readonly error: Reason | null;
   /** What the button says that leaves it. */
@@ -51,7 +53,17 @@ interface SkillChoiceProps {
  * What a place has and what is here of it: all that is ticked is here afterwards. Where a dialog has one column, it is the
  * list, or one skill of it with a way back.
  */
-export function SkillChoice({ title, offer, place, isBusy, error, closing, onChoose, onClose }: SkillChoiceProps) {
+export function SkillChoice({
+  title,
+  offer,
+  place,
+  wanted,
+  isBusy,
+  error,
+  closing,
+  onChoose,
+  onClose,
+}: SkillChoiceProps) {
   const known = useSkills();
   const [scope, setScope] = useState<EntityScope>({});
   const all = choosablesOf(offer, place, known);
@@ -61,10 +73,11 @@ export function SkillChoice({ title, offer, place, isBusy, error, closing, onCho
     isFirst && usable.length === 1 ? { ...NO_TICKS, added: new Set(usable.map(({ folder }) => folder)) } : NO_TICKS,
   );
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
-  const [shown, setShown] = useState(all[0]?.folder);
+  const first = wanted === undefined ? undefined : all.find(({ taken }) => taken?.name === wanted);
+  const [shown, setShown] = useState((first ?? all[0])?.folder);
   const current = all.find(({ folder }) => folder === shown) ?? all[0];
   const isOneColumn = useIsOneColumn();
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(first !== undefined);
   // One that is not there any more by now leads back to the list.
   const opened = isOneColumn && isOpen ? all.find(({ folder }) => folder === shown) : undefined;
   const isAway = opened !== undefined;

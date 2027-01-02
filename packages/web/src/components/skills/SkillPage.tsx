@@ -14,7 +14,7 @@ import { Input } from "@loft/ui/input";
 import { Failed, Note } from "@loft/ui/notes";
 import { useUnsaved } from "@loft/ui/unsaved";
 import { unheard } from "@loft/utils/answering";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import { EllipsisIcon, FilePlusIcon, MapPinIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -34,23 +34,36 @@ const LIST = { to: "/skills", search: toSettings(undefined) } as const;
 
 /** One skill, by the name that its address has. */
 export function SkillPage({ name }: { readonly name: string }) {
-  const skill = useSkills().find((one) => one.name === name);
+  const found = useSkills().find((one) => one.name === name);
   const lists = useEquipmentLists();
   const remove = useRemoveSkill();
   const navigate = useNavigate();
   const [isRemoving, setIsRemoving] = useState(false);
+  const [isRemoved, setIsRemoved] = useState(false);
+  const [changes, setChanges] = useState<Changes>();
+  const [last, setLast] = useState(found);
+  if (found !== undefined && found !== last) {
+    setLast(found);
+  }
+  // What somebody writes stays, also where another window has removed the skill.
+  const skill = found ?? (changes?.isSaved === false && !remove.isPending ? last : undefined);
+  if (isRemoved) {
+    return <Navigate {...LIST} replace />;
+  }
   return (
     <>
       {skill !== undefined ? (
         <Shown
           skill={skill}
+          changes={changes}
+          onChanges={setChanges}
           onRemove={() => {
             setIsRemoving(true);
           }}
         />
       ) : (
-        // Who has just removed it is on their way to the list.
-        !isRemoving && (
+        // Who removes it is on their way to the list.
+        !remove.isPending && (
           <Missing
             says={`There is no skill “${name}”`}
             actions={[
@@ -72,7 +85,7 @@ export function SkillPage({ name }: { readonly name: string }) {
             action="Remove"
             onConfirm={() =>
               Effect.map(remove.run([skill.name]), () => {
-                void navigate({ ...LIST, replace: true });
+                setIsRemoved(true);
               })
             }
             onClose={() => {
@@ -85,16 +98,26 @@ export function SkillPage({ name }: { readonly name: string }) {
   );
 }
 
-interface ShownProps {
+interface ChangesProps {
   readonly skill: Skill;
+  readonly changes: Changes | undefined;
+  readonly onChanges: (changes: Changes | undefined) => void;
+}
+
+interface ShownProps extends ChangesProps {
   readonly onRemove: () => void;
 }
 
-function Shown({ skill, onRemove }: ShownProps) {
+function Shown({ skill, changes, onChanges, onRemove }: ShownProps) {
   const { name, source, current, newer, problem } = skill;
   const lists = useEquipmentLists();
   const from = sourceOf(useSkills(), skill);
-  const files = useSkillFiles(name, current.digest);
+  const { data, error } = useSkillFiles(name, current.digest);
+  // Those of the version before stay until the new ones are here.
+  const [read, setRead] = useState<{ readonly digest: string; readonly files: ReadonlyArray<SkillFile> }>();
+  if (data !== undefined && read?.digest !== current.digest) {
+    setRead({ digest: current.digest, files: data.current });
+  }
   const scopeLabel = useScopeLabel();
   const [asked, setAsked] = useState<"availability" | "newer">();
   const close = () => {
@@ -161,19 +184,19 @@ function Shown({ skill, onRemove }: ShownProps) {
         </div>
         {problem !== null && <Note tone="warning">{problem}</Note>}
         <Remarks notes={current.notes} />
-        <Failed error={files.error} />
-        {files.data !== undefined &&
+        <Failed error={error} />
+        {read !== undefined &&
           (source._tag === "Own" ? (
-            <Editing skill={skill} files={files.data.current} isComing={files.isPlaceholderData} />
+            <Editing skill={skill} changes={changes} onChanges={onChanges} files={read.files} digest={read.digest} />
           ) : (
-            <SkillBrowser files={files.data.current} className={BROWSER} />
+            <SkillBrowser files={read.files} className={BROWSER} />
           ))}
       </div>
       <DialogPresence>
         {asked === "availability" ? (
           <Availability skill={skill} onClose={close} />
         ) : asked === "newer" && from !== undefined ? (
-          <SourceDialog name={from.group.name} skills={from.skills} onClose={close} />
+          <SourceDialog name={from.group.name} skills={from.skills} wanted={name} onClose={close} />
         ) : undefined}
       </DialogPresence>
     </AppPage>
@@ -192,33 +215,31 @@ interface Changes {
   readonly isSaved: boolean;
 }
 
-interface EditingProps {
-  readonly skill: Skill;
+interface EditingProps extends ChangesProps {
   readonly files: ReadonlyArray<SkillFile>;
-  /** Whether these are still of the version before. */
-  readonly isComing: boolean;
+  /** The version that these are of, which may still be the one before. */
+  readonly digest: string;
 }
 
 /** One that was written here is changed here too. */
-function Editing({ skill: { name, current }, files, isComing }: EditingProps) {
+function Editing({ skill: { name, current }, changes, onChanges, files, digest }: EditingProps) {
   const edit = useEditSkill(name);
-  const [changes, setChanges] = useState<Changes>();
   const [adding, setAdding] = useState("");
-  if (changes?.isSaved === true && !isComing && changes.of !== current.digest) {
-    setChanges(undefined);
-  }
-  const texts = changes?.texts ?? new Map<string, string | null>();
+  const isOver = changes?.isSaved === true && changes.of !== digest;
+  const texts = (isOver ? undefined : changes?.texts) ?? new Map<string, string | null>();
   const isChanged = changes !== undefined && !changes.isSaved;
+  // What is written is a change to what is in sight, and no other version.
+  const isBusy = edit.isPending || (digest !== current.digest && !isChanged);
   const change = (path: string, text: string | null) => {
-    setChanges({
-      of: isChanged ? changes.of : current.digest,
+    onChanges({
+      of: isChanged ? changes.of : digest,
       texts: new Map([...texts, [path, text]]),
       isSaved: false,
     });
   };
   const discard = () => {
     edit.reset();
-    setChanges(undefined);
+    onChanges(undefined);
   };
   const added = [...texts.keys()].filter((path) => !files.some((file) => file.path === path));
   const shown = [
@@ -227,7 +248,7 @@ function Editing({ skill: { name, current }, files, isComing }: EditingProps) {
   ].filter(({ path }) => texts.get(path) !== null);
   const path = adding.trim().replace(/^\/+/, "");
   const add = () => {
-    if (path !== "" && !shown.some((file) => file.path === path)) {
+    if (path !== "" && !isBusy && !shown.some((file) => file.path === path)) {
       change(path, "");
       setAdding("");
     }
@@ -237,14 +258,14 @@ function Editing({ skill: { name, current }, files, isComing }: EditingProps) {
       ? Promise.resolve(true)
       : edit.mutateAsync({ digest: changes.of, changes: [...texts].map(([at, text]) => ({ path: at, text })) }).then(
           () => {
-            setChanges({ ...changes, isSaved: true });
+            onChanges({ ...changes, isSaved: true });
             return true;
           },
           () => false,
         );
   useUnsaved(isChanged, {
     name,
-    isUnsaved: () => !edit.isPending,
+    isUnsaved: () => isChanged,
     canBeSaved: () => true,
     save,
     discard,
@@ -259,7 +280,7 @@ function Editing({ skill: { name, current }, files, isComing }: EditingProps) {
             key={file.path}
             file={file}
             changed={texts.get(file.path) ?? undefined}
-            isBusy={edit.isPending}
+            isBusy={isBusy}
             onChange={(text) => {
               change(file.path, text);
             }}
@@ -289,7 +310,7 @@ function Editing({ skill: { name, current }, files, isComing }: EditingProps) {
             }
           }}
         />
-        <Button variant="outline" disabled={path === "" || edit.isPending} onClick={add}>
+        <Button variant="outline" disabled={path === "" || isBusy} onClick={add}>
           <FilePlusIcon />
           Add file
         </Button>
@@ -316,7 +337,7 @@ function Editing({ skill: { name, current }, files, isComing }: EditingProps) {
 interface FileEditorProps {
   readonly file: SkillFile;
   readonly changed: string | undefined;
-  /** Whether it is just saved as it is. */
+  /** Whether it is just saved as it is, or read again. */
   readonly isBusy: boolean;
   readonly onChange: (text: string) => void;
   readonly onRemove: (() => void) | undefined;
@@ -352,7 +373,7 @@ function FileEditor({ file, changed, isBusy, onChange, onRemove }: FileEditorPro
         <textarea
           aria-label={`Text of ${file.path}`}
           spellCheck={false}
-          readOnly={isBusy}
+          readOnly={isBusy || (changed === undefined && !isNew && kept.isPending)}
           className="min-h-0 w-full flex-1 resize-none bg-transparent px-3 py-2 font-mono text-(length:--font-size-code,var(--text-xs)) leading-relaxed outline-none"
           value={text}
           onChange={({ currentTarget }) => {

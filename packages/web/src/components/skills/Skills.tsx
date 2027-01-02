@@ -191,7 +191,10 @@ function Skills() {
           }
         }}
         dialog={(_, onClose) => <AddSkillsDialog onClose={onClose} />}
-        drafts={{ all: drafts, dialog: (draftId, onClose) => <AddSkillsDialog draftId={draftId} onClose={onClose} /> }}
+        drafts={{
+          all: drafts.filter(({ title, detail = "" }) => SearchWords.areIn(`${title} ${detail}`, words)),
+          dialog: (draftId, onClose) => <AddSkillsDialog draftId={draftId} onClose={onClose} />,
+        }}
         calledInFull={(row) =>
           row._tag === "Source" ? `${Plural.count(row.skills.length, "skill")} from ${row.group.name}` : row.skill.name
         }

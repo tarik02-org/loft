@@ -247,8 +247,11 @@ export const stepsOutOfConnections = () => stepsTo((stop) => !isConnections(stop
  */
 export function stepsBack(): number | undefined {
   const now = stops[at];
-  return now !== undefined && (isOfSettings(now) || listOf(now.path) !== undefined)
-    ? stepsTo(() => true)
+  if (now !== undefined && isOfSettings(now)) {
+    return stepsTo(() => true);
+  }
+  return now !== undefined && listOf(now.path) !== undefined
+    ? stepsTo((stop) => stop.path !== now.path)
     : stepsTo((stop) => (isOfSettings(stop) ? stop.path !== now?.path : isList(stop)));
 }
 
