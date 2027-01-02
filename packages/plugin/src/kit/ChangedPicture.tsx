@@ -1,17 +1,27 @@
 import type { LfsPointer, LfsPointers } from "@loft/domain/LfsPointer";
 import { mimeTypeOf, shownAs } from "@loft/domain/mimeType";
 import type { ChangedFile } from "@loft/domain/Repository";
+import { Choice } from "@loft/ui/Choice";
+import { Comparison, Divider, isResized, sayShare, sizeOfBoth, WAYS } from "@loft/ui/Comparison";
+import type { Pair, Size, Way } from "@loft/ui/Comparison";
+import { HoldFile } from "@loft/ui/HoldFile";
 import { Button } from "@loft/ui/button";
 import { MediaButton, MediaGroup, Video } from "@loft/ui/media";
+import type { Media } from "@loft/ui/media";
+import { onNear } from "@loft/ui/near";
 import { savePicture } from "@loft/ui/pictures";
+import { Slider } from "@loft/ui/slider";
 import { cn } from "@loft/ui/utils";
 import * as FileSize from "@loft/utils/FileSize";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
-import { DownloadIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import * as Schema from "effect/Schema";
+import { Columns2Icon, DownloadIcon } from "lucide-react";
+import { use, useEffectEvent, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { useFork } from "../client/effects.ts";
+import { usePreference } from "../client/view.tsx";
 import { readPictureBytes } from "./pictureBytes.ts";
 import type { PictureBytes } from "./pictureBytes.ts";
 
@@ -19,8 +29,17 @@ import type { PictureBytes } from "./pictureBytes.ts";
 const LARGEST = 20 * 1024 * 1024;
 /** What a file that is not shown says of its type: `PDF`. */
 const ENDING = /[^.]\.([a-z0-9]{1,8})$/i;
-/** So far before it comes in sight it is loaded, in pixels. */
-const NEAR = "200px";
+/** So far before it comes in sight it is asked for, in pixels. */
+const NEAR = 600;
+/** Of the height of the window. */
+const TALLEST = "70svh";
+
+/** In pixels. Of a narrower one the divider would leave nothing: it can be compared in the large view. */
+const NARROWEST = 48;
+
+const SIDE = "side";
+const SHOWN = [{ id: SIDE, name: "Side by side", icon: Columns2Icon }, ...WAYS] as const;
+const Shown = Schema.Literals([SIDE, "swipe", "overlay", "difference"]);
 
 /** Where a file is as it was before the changes, and as it is with them. */
 export interface ChangedPictures {
@@ -35,166 +54,338 @@ interface ChangedPictureProps {
   readonly stored?: LfsPointers | undefined;
 }
 
-/**
- * A picture before and after beside each other, or below each other where there is little room. Videos and sounds can be
- * played there, and all else that is no text says its size and can be saved.
- */
-export function ChangedPicture({ file: { path, from, kind }, pictures: { before, now }, stored }: ChangedPictureProps) {
-  const areBoth = before !== undefined && now !== undefined;
+/** What was read, by its address, which is another one for other contents: a file that is drawn again has its height. */
+const known = new Map<string, PictureBytes>();
 
-  return (
-    <MediaGroup>
-      <div className="@container">
-        <div className={cn("grid gap-3 p-3", areBoth && "@[36rem]:grid-cols-2")}>
-          {before !== undefined && (
-            <Side
-              key={before}
-              url={before}
-              path={from ?? path}
-              label={kind === "Deleted" ? "Deleted" : "Before"}
-              stored={stored?.before}
-            />
-          )}
-          {now !== undefined && (
-            <Side
-              key={now}
-              url={now}
-              path={path}
-              label={kind === "Added" || kind === "Untracked" ? "Added" : "After"}
-              stored={stored?.now}
-            />
-          )}
-        </div>
-      </div>
-    </MediaGroup>
-  );
-}
+/** In its own proportions and no larger than it is, before anything of it is loaded. */
+const roomFor = ({ width, height }: Size): CSSProperties => ({
+  aspectRatio: `${width} / ${height}`,
+  width: `min(100%, ${width}px, calc(${TALLEST} * ${width / height}))`,
+});
+/** Nothing is known of how large a video is. */
+const VIDEO = roomFor({ width: 640, height: 360 });
 
 /** Until somebody is about to see it. */
 const comesNear = (element: Element | null) =>
   Effect.callback<void>((resume) => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some(({ isIntersecting }) => isIntersecting)) {
-          resume(Effect.void);
-        }
-      },
-      { rootMargin: NEAR },
-    );
-    if (element !== null) {
-      observer.observe(element);
-    }
-
+    const stop =
+      element === null
+        ? undefined
+        : onNear(element, NEAR, () => {
+            resume(Effect.void);
+          });
     return Effect.sync(() => {
-      observer.disconnect();
+      stop?.();
     });
   });
 
-interface SideProps {
+interface SideOf {
   readonly url: string;
   readonly path: string;
   readonly label: string;
   readonly stored: LfsPointer | undefined;
 }
 
-function Side({ url, path, label, stored }: SideProps) {
+/**
+ * A file before and after: a picture beside or over the other one, a video or a sound to be played, and all else that is
+ * no text with its size, to be saved.
+ */
+export function ChangedPicture({ file: { path, from, kind }, pictures: { before, now }, stored }: ChangedPictureProps) {
   const box = useRef<HTMLDivElement>(null);
-  const [read, setRead] = useState<PictureBytes>();
-  const [pixels, setPixels] = useState<string>();
-  const [isBroken, setIsBroken] = useState(false);
+  const [read, setRead] = useState<ReadonlyMap<string, PictureBytes>>(known);
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
+  const [chosen, setChosen] = usePreference("changes/pictures", Shown, SIDE);
+  const [share, setShare] = useState(0.5);
+  const holdFile = use(HoldFile);
 
-  useFork(
-    () =>
-      comesNear(box.current).pipe(
-        Effect.andThen(readPictureBytes(url)),
-        Effect.tap((answer) =>
-          Effect.sync(() => {
-            setRead(answer);
-          }),
-        ),
-      ),
-    [url],
+  const learn = (found: ReadonlyArray<readonly [url: string, PictureBytes]>) => {
+    for (const [url, one] of found) {
+      // The address of a pointer of Git LFS stays when the file is fetched.
+      if (one._tag === "There" && one.size !== undefined) {
+        known.set(url, one);
+      }
+    }
+    holdFile(() => {
+      setRead((all) => new Map([...all, ...found]));
+    });
+  };
+  const choose = (way: (typeof SHOWN)[number]["id"]) => {
+    holdFile(() => {
+      setChosen(way);
+    }, path);
+  };
+  const fail = (url: string) => {
+    setBroken((all) => new Set(all).add(url));
+  };
+
+  const sides: ReadonlyArray<SideOf> = [
+    ...(before === undefined
+      ? []
+      : [
+          {
+            url: before,
+            path: from ?? path,
+            label: kind === "Deleted" ? "Deleted" : "Before",
+            stored: stored?.before,
+          },
+        ]),
+    ...(now === undefined
+      ? []
+      : [
+          {
+            url: now,
+            path,
+            label: kind === "Added" || kind === "Untracked" ? "Added" : "After",
+            stored: stored?.now,
+          },
+        ]),
+  ];
+  const readAll = useEffectEvent(() =>
+    Effect.forEach(
+      sides.filter(({ url }) => !known.has(url)),
+      ({ url, path: at }) =>
+        Effect.map(readPictureBytes(url, { isPicture: shownAs(at) === "picture" }), (found) => [url, found] as const),
+      { concurrency: 2 },
+    ).pipe(
+      // Both at once, so that what stands below moves once.
+      Effect.map(learn),
+    ),
   );
+  // It is another one for other files.
+  useFork(() => comesNear(box.current).pipe(Effect.andThen(Effect.suspend(readAll))), []);
 
-  const name = PosixPath.name(path);
+  const drawn = sides.map((side) => drawnOf(side, read.get(side.url), broken.has(side.url)));
+  const [first, second] = drawn;
+  const pair =
+    first?.picture === undefined || second?.picture === undefined
+      ? undefined
+      : { before: first.picture, now: second.picture };
+  const canChoose = pair !== undefined && sizeOfBoth(pair).width >= NARROWEST;
+  const way = !canChoose || chosen === SIDE ? undefined : chosen;
+  const compared: Media | undefined = pair && {
+    id: `${before} ${now}`,
+    kind: "picture",
+    url: pair.now.url,
+    name: PosixPath.name(path),
+    says: `Before and after: ${PosixPath.name(path)}`,
+    compared: { pair, way: chosen === SIDE ? "swipe" : chosen, onWay: choose },
+  };
+  const wordsOf = (side: Drawn) => <Words key={side.url} {...side} isResized={pair !== undefined && isResized(pair)} />;
+
+  return (
+    <MediaGroup
+      {...(compared === undefined
+        ? {}
+        : {
+            all: (tell) => {
+              tell([...drawn.map(({ media }) => media), compared]);
+            },
+          })}
+    >
+      <div ref={box} className="@container relative px-3 pb-3">
+        {canChoose && (
+          <span className="absolute end-3 top-1 z-1">
+            <Choice label="Comparison" options={SHOWN} value={way ?? SIDE} onChange={choose} />
+          </span>
+        )}
+        {way === undefined || compared === undefined || pair === undefined ? (
+          <div className={cn("grid gap-x-3 gap-y-2", drawn.length > 1 && "@[36rem]:grid-cols-2")}>
+            {drawn.map((side) => (
+              <figure key={side.url} className="min-w-0">
+                <figcaption className={LINE}>{wordsOf(side)}</figcaption>
+                <Contents
+                  {...side}
+                  onSize={(size) => {
+                    learn([[side.url, { _tag: "There", bytes: side.bytes, size }]]);
+                  }}
+                  onError={() => {
+                    fail(side.url);
+                  }}
+                />
+              </figure>
+            ))}
+          </div>
+        ) : (
+          <figure>
+            <figcaption className={cn(LINE, "flex-wrap pe-36")}>
+              {drawn.map(wordsOf)}
+              {way === "overlay" && (
+                <span className="ms-auto w-full @[36rem]:w-32">
+                  <Slider
+                    aria-label="How much of the new one is seen"
+                    value={share}
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    say={sayShare}
+                    onChange={setShare}
+                  />
+                </span>
+              )}
+            </figcaption>
+            <Over pair={pair} way={way} media={compared} share={share} onShare={setShare} onError={fail} />
+          </figure>
+        )}
+      </div>
+    </MediaGroup>
+  );
+}
+
+const LINE = "flex min-h-9 items-center gap-x-3 py-1 text-2xs text-muted-foreground tabular-nums";
+
+interface Drawn extends SideOf {
+  readonly as: ReturnType<typeof shownAs>;
+  readonly media: Media;
+  readonly isRead: boolean;
+  readonly bytes: number | undefined;
+  /** Why it is not shown. */
+  readonly problem: string | undefined;
+  /** In pixels, if it is a picture that has any. */
+  readonly size: Size | undefined;
+  readonly saved: number | undefined;
+  /** As it lies over another one: only what is shown, and of which it is known how large it is. */
+  readonly picture: Pair["now"] | undefined;
+}
+
+function drawnOf(side: SideOf, read: PictureBytes | undefined, isBroken: boolean): Drawn {
+  const { url, path, label, stored } = side;
   const as = shownAs(path);
-  const bytes = read?._tag === "There" ? read.bytes : undefined;
-  const size = stored?.size ?? bytes;
+  const name = PosixPath.name(path);
+  const { bytes, size } = read?._tag === "There" ? read : {};
+  const saved = stored?.size ?? bytes;
   const problem =
     read?._tag === "Missing"
       ? read.why
       : stored !== undefined && bytes !== undefined && bytes !== stored.size
         ? "Only its Git LFS pointer is there"
-        : as === "picture" && size !== undefined && size > LARGEST
+        : as === "picture" && saved !== undefined && saved > LARGEST
           ? "It is too large to show here"
           : isBroken
             ? `It can't be ${as === "picture" ? "shown as a picture" : "played here"}`
             : undefined;
-  const type = as === undefined ? ENDING.exec(name)?.[1]?.toUpperCase() : undefined;
-  const media = { id: url, url, name, says: `${label}: ${name}` };
-  const facts = [type, pixels, size === undefined ? undefined : FileSize.say(size)].filter(
-    (fact) => fact !== undefined,
-  );
+  return {
+    ...side,
+    as,
+    media: { id: url, kind: as === "picture" ? "picture" : "video", url, name, says: `${label}: ${name}` },
+    isRead: read !== undefined,
+    bytes,
+    problem,
+    size,
+    saved,
+    picture: as === "picture" && problem === undefined && size !== undefined ? { url, size } : undefined,
+  };
+}
 
+/** What a side is, and how large. */
+function Words({ path, label, as, size, saved, isResized: isOther }: Drawn & { readonly isResized: boolean }) {
+  const type = as === undefined ? ENDING.exec(PosixPath.name(path))?.[1]?.toUpperCase() : undefined;
+  // A drawing has no pixels.
+  const pixels =
+    size === undefined || mimeTypeOf(path) === "image/svg+xml" ? undefined : `${size.width} × ${size.height}`;
+  const facts: ReadonlyArray<ReactNode> = [
+    type,
+    pixels === undefined ? undefined : isOther ? <span className="text-foreground">{pixels}</span> : pixels,
+    saved === undefined ? undefined : FileSize.say(saved),
+  ].filter((fact) => fact !== undefined);
   return (
-    <figure className="grid min-w-0 gap-1.5">
-      <div
-        ref={box}
-        className={cn(
-          "flex items-center justify-center overflow-hidden rounded-md border border-border/60 bg-muted/40 p-2",
-          as === undefined || as === "sound" ? "h-16" : "h-56",
-        )}
-      >
-        {problem !== undefined ? (
-          <p className="px-3 text-center text-xs wrap-anywhere text-muted-foreground">{problem}</p>
-        ) : (
-          read !== undefined &&
-          (as === undefined ? (
-            <Button
-              size="sm"
-              variant="outline"
-              aria-label={`Download ${label.toLowerCase()}: ${name}`}
-              onClick={() => {
-                savePicture({ url, name });
-              }}
-            >
-              <DownloadIcon />
-              Download
-            </Button>
-          ) : as !== "picture" ? (
-            <Video
-              media={{ ...media, kind: "video" }}
-              className={as === "sound" ? "h-12 w-full rounded-sm bg-transparent" : "h-full w-full rounded-sm"}
-              onError={() => {
-                setIsBroken(true);
-              }}
-            />
-          ) : (
-            <MediaButton
-              aria-label={`${label}: ${name}`}
-              className="flex max-h-full min-h-0 max-w-full cursor-zoom-in items-center justify-center rounded-sm"
-              media={{ ...media, kind: "picture" }}
-            >
-              <img
-                src={url}
-                alt=""
-                className="picture-ground max-h-51 min-h-4 max-w-full min-w-4 object-contain"
-                onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
-                  // A drawing has no pixels, and browsers make up a size for it.
-                  setPixels(mimeTypeOf(path) === "image/svg+xml" ? undefined : `${naturalWidth} × ${naturalHeight}`);
-                }}
-                onError={() => {
-                  setIsBroken(true);
-                }}
-              />
-            </MediaButton>
-          ))
-        )}
-      </div>
-      <figcaption className="flex min-h-4 gap-2 text-2xs text-muted-foreground tabular-nums">
-        <span className="text-foreground">{label}</span>
-        {facts.join(" · ")}
-      </figcaption>
-    </figure>
+    <span>
+      <span className="pe-2 text-foreground">{label}</span>
+      {facts.map((fact, place) => (
+        // oxlint-disable-next-line react/no-array-index-key -- they stay in this order
+        <span key={place}>
+          {place > 0 && " · "}
+          {fact}
+        </span>
+      ))}
+    </span>
   );
 }
+
+interface ContentsProps extends Drawn {
+  readonly onSize: (size: Size) => void;
+  readonly onError: () => void;
+}
+
+/** One side by itself. */
+function Contents({ url, label, as, media, isRead, problem, size, onSize, onError }: ContentsProps) {
+  if (problem !== undefined) {
+    return (
+      <p className="flex min-h-16 items-center justify-center rounded-md bg-muted/40 px-3 text-center text-xs wrap-anywhere text-muted-foreground">
+        {problem}
+      </p>
+    );
+  }
+  if (as === "video" || as === "sound") {
+    return (
+      <div className={as === "sound" ? "h-12" : undefined} style={as === "sound" ? undefined : VIDEO}>
+        {isRead && (
+          <Video
+            media={media}
+            className={cn("size-full rounded-sm", as === "sound" && "bg-transparent")}
+            onError={onError}
+          />
+        )}
+      </div>
+    );
+  }
+  if (as === undefined) {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        aria-label={`Download ${label.toLowerCase()}: ${media.name}`}
+        disabled={!isRead}
+        onClick={() => {
+          savePicture({ url, name: media.name });
+        }}
+      >
+        <DownloadIcon />
+        Download
+      </Button>
+    );
+  }
+  return isRead ? (
+    <MediaButton
+      aria-label={`${label}: ${media.name}`}
+      className={cn(PICTURE, size === undefined && "w-fit max-w-full")}
+      style={size === undefined ? undefined : roomFor(size)}
+      media={media}
+    >
+      <img
+        src={url}
+        alt=""
+        className={size === undefined ? "max-h-[70svh] max-w-full" : "size-full"}
+        onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+          if (size === undefined && naturalWidth > 0 && naturalHeight > 0) {
+            onSize({ width: naturalWidth, height: naturalHeight });
+          }
+        }}
+        onError={onError}
+      />
+    </MediaButton>
+  ) : (
+    <div className="h-56" />
+  );
+}
+
+const PICTURE =
+  "picture-ground relative block min-w-4 cursor-zoom-in overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+interface OverProps {
+  readonly pair: Pair;
+  readonly way: Way;
+  readonly media: Media;
+  readonly share: number;
+  readonly onShare: (share: number) => void;
+  readonly onError: (url: string) => void;
+}
+
+/** Both, one over the other. */
+const Over = ({ pair, way, media, share, onShare, onError }: OverProps) => (
+  <div className="relative" style={roomFor(sizeOfBoth(pair))}>
+    <MediaButton aria-label={media.says} className={cn(PICTURE, "size-full")} media={media}>
+      <Comparison pair={pair} way={way} share={share} onError={onError} />
+    </MediaButton>
+    {way === "swipe" && <Divider share={share} onShare={onShare} />}
+  </div>
+);

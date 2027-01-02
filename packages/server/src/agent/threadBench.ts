@@ -19,7 +19,7 @@ import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { makeScripts } from "../scripts/Scripts.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
 import { Threads } from "../threads/Threads.ts";
-import { ASK_TOOL, FINISH_TOOL } from "@loft/domain/OwnTool";
+import { ASK_TOOL, SPOKEN_ARGUMENTS } from "@loft/domain/OwnTool";
 import { commandSlots } from "./bashTool.ts";
 import { makePluginCommands } from "./pluginCommands.ts";
 import { makeAsides } from "./asides.ts";
@@ -156,8 +156,8 @@ export const makeThreadBenches = Effect.fn("makeThreadBenches")(function* ({
     const scripts: Scripts = yield* makeScripts({
       threadId: id,
       // What it asks a person is for the agent to think about, and may take longer than a script should. Nor is it the
-      // script that is done.
-      tools: () => [...tools.filter(({ name }) => name !== ASK_TOOL && name !== FINISH_TOOL), waiting, ...last],
+      // script that is done, and it has a `say` of its own.
+      tools: () => [...tools.filter(({ name }) => name !== ASK_TOOL && !SPOKEN_ARGUMENTS.has(name)), waiting, ...last],
       awaitNamed: (code) => servers.named(code, (server) => last.some(({ name }) => name === server), offerWith),
       guard: lease.check,
       changed,

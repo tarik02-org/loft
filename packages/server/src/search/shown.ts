@@ -1,3 +1,4 @@
+import { SAY_TOOL } from "@loft/domain/OwnTool";
 import type { ReadArguments } from "@loft/domain/OwnTool";
 import { inWords } from "@loft/domain/providerWords";
 import * as JsonText from "@loft/utils/JsonText";
@@ -133,7 +134,10 @@ export const makeShownThread = Effect.fnUntraced(function* (
         add({ _tag: "Error", position }, texts(content.error === null ? null : inWords(content.error)));
         break;
       case "ToolResult":
-        calls.get(content.callId)?.texts.push(...texts(content.text));
+        // What was said with it stands there as the agent's words, and the call has no row.
+        if (content.name !== SAY_TOOL || content.isError) {
+          calls.get(content.callId)?.texts.push(...texts(content.text));
+        }
         break;
       case "Outcome":
         if (content.state === "silent") {
