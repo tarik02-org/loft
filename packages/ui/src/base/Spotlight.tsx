@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { ringOf, SpotlightRing } from "#/base/SpotlightRing.tsx";
-import { timingOf } from "#/base/spotlightPlace.ts";
 import type { SpotlightPlace } from "#/base/spotlightPlace.ts";
 import { cn } from "#/base/utils.ts";
 
@@ -13,13 +12,13 @@ const GAP = 10;
 const EDGE = 12;
 
 interface GliderProps extends ComponentProps<"div"> {
-  readonly place: SpotlightPlace["words"];
+  readonly place: SpotlightPlace;
   /** Another one for each target that the words go to; nothing on the way, where they stay as they are. */
   readonly goal: object | undefined;
 }
 
 /** Has the words go to where Base UI puts them, from where they were. What only scrolls is followed at once. */
-function Glider({ place, goal, style, children, ...props }: GliderProps) {
+function Glider({ place: { words: place, timing: timingNow }, goal, style, children, ...props }: GliderProps) {
   const element = useRef<HTMLDivElement>(null);
   const drawn = useRef<object>(undefined);
   const isPlaced = style?.opacity !== 0;
@@ -27,12 +26,12 @@ function Glider({ place, goal, style, children, ...props }: GliderProps) {
 
   useLayoutEffect(() => {
     const own = element.current;
-    const around = own?.parentElement;
-    if (!isPlaced || at === undefined || own === null || !around) {
+    if (!isPlaced || at === undefined || own === null) {
       return;
     }
     const from = place.now();
-    const { x, y } = around.getBoundingClientRect();
+    // It is in a layer that begins at the corner of the window. To measure it would have all of it laid out once more.
+    const { e: x, f: y } = new DOMMatrixReadOnly(at);
     const back = from && `translate(${from.x - x}px, ${from.y - y}px)`;
     if (goal === undefined && from !== undefined && back !== undefined) {
       for (const moving of own.getAnimations()) {
@@ -46,7 +45,7 @@ function Glider({ place, goal, style, children, ...props }: GliderProps) {
     if (from?.x === x && from.y === y) {
       return;
     }
-    const timing = timingOf(own);
+    const timing = timingNow();
     const glides = drawn.current !== goal || place.isGoing();
     drawn.current = goal;
     place.go(
@@ -56,7 +55,7 @@ function Glider({ place, goal, style, children, ...props }: GliderProps) {
     if (from === undefined && timing) {
       own.animate({ opacity: ["0", "1"] }, timing);
     }
-  }, [at, goal, isPlaced, place]);
+  }, [at, goal, isPlaced, place, timingNow]);
 
   return (
     <div {...props} style={style}>
@@ -134,7 +133,7 @@ export function Spotlight({
     >
       <Popover.Portal>
         <div className={cn("spotlight pointer-events-none fixed inset-0", target === undefined ? "z-60" : "z-50")}>
-          <SpotlightRing target={target} place={place.ring} />
+          <SpotlightRing target={target} place={place} />
           <Popover.Positioner
             anchor={anchor}
             side={side}
@@ -148,7 +147,7 @@ export function Spotlight({
             collisionPadding={EDGE}
             sticky
             className="pointer-events-auto max-w-(--available-width)"
-            render={(props) => <Glider {...props} place={place.words} goal={target && anchor} />}
+            render={(props) => <Glider {...props} place={place} goal={target && anchor} />}
           >
             <Popover.Popup
               ref={words}

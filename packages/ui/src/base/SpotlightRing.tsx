@@ -4,7 +4,6 @@ import { useLayoutEffect, useRef } from "react";
 
 import { radiusAround, ringAround } from "#/base/ringAround.ts";
 import { LINES, SHADES } from "#/base/ringPieces.ts";
-import { timingOf } from "#/base/spotlightPlace.ts";
 import type { RingAt, SpotlightPlace } from "#/base/spotlightPlace.ts";
 import { cn } from "#/base/utils.ts";
 
@@ -40,11 +39,11 @@ export function ringOf(target: Element): { readonly at: RingAt; readonly radius:
 interface SpotlightRingProps {
   /** Without one the shade is closed. */
   readonly target: Element | undefined;
-  readonly place: SpotlightPlace["ring"];
+  readonly place: SpotlightPlace;
 }
 
 /** A ring around the target, and a shade over all else that lets every press through. */
-export function SpotlightRing({ target, place }: SpotlightRingProps) {
+export function SpotlightRing({ target, place: { ring: place, timing: timingNow } }: SpotlightRingProps) {
   const root = useRef<HTMLDivElement>(null);
   const pieces = useRef<Array<HTMLDivElement | null>>([]);
   const lid = useRef<HTMLDivElement>(null);
@@ -56,7 +55,7 @@ export function SpotlightRing({ target, place }: SpotlightRingProps) {
     let drawn: RingAt | undefined;
     const draw = (element: HTMLElement, to: RingAt) => {
       const from = place.now();
-      const usual = timingOf(element);
+      const usual = timingNow();
       const timing: KeyframeAnimationOptions | undefined =
         usual && to.shut === 1 ? { ...usual, delay: SHUTS_AFTER, fill: "backwards" } : usual;
       // What only scrolls is followed at once, unless it is on its way.
@@ -82,7 +81,10 @@ export function SpotlightRing({ target, place }: SpotlightRingProps) {
         return move;
       };
 
-      element.style.setProperty("--corner", `${radius.current}px`);
+      const corner = `${radius.current}px`;
+      if (element.style.getPropertyValue("--corner") !== corner) {
+        element.style.setProperty("--corner", corner);
+      }
       let index = 0;
       for (const { at } of PIECES) {
         set(pieces.current[index] ?? null, "transform", (ring) => at(ring, radius.current));
@@ -113,7 +115,7 @@ export function SpotlightRing({ target, place }: SpotlightRingProps) {
       return undefined;
     }
     return autoUpdate(target, root.current, follow);
-  }, [target, place]);
+  }, [target, place, timingNow]);
 
   const piece = ({ className: own }: (typeof PIECES)[number], index: number) => (
     <div

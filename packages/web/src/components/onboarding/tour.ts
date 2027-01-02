@@ -117,6 +117,10 @@ const comesToRest = Effect.fn("comesToRest")(function* ({ spot, opensPage = fals
 const visit = Effect.fn("visit")(function* (stop: Stop, where: Pick<Shown, "place" | "count" | "back" | "drawnAt">) {
   const answered = yield* Deferred.make<Answer>();
   const show = (target: HTMLElement | undefined) => {
+    const { shown } = shownNow.getState();
+    if (shown?.stop === stop && shown.target === target) {
+      return;
+    }
     shownNow.setState({
       shown: {
         ...where,
