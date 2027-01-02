@@ -1,5 +1,4 @@
 import type { Model } from "@loft/domain/Model";
-import { fallbackOf } from "@loft/domain/Profile";
 import type { Profile, SaveProfile, Setup } from "@loft/domain/Profile";
 import type { Resolved } from "@loft/domain/Settings";
 import { enginesFor, hindranceOf } from "@loft/domain/whoRuns";
@@ -38,11 +37,7 @@ export const primary = (profile: Profile, pool = profile) => ({
 export const poolOf = (pool: Profile, all: ReadonlyArray<Profile>, { settings, models }: Known) => {
   const first = primary(pool);
   const order: Array<Choice> = [first];
-  const fallback = fallbackOf(pool);
-  if (fallback._tag !== "Pool") {
-    return order;
-  }
-  for (const target of fallback.targets) {
+  for (const target of pool.targets ?? []) {
     if (typeof target !== "string") {
       const profile = all.find(({ id }) => id === target.profile);
       if (profile !== undefined) {

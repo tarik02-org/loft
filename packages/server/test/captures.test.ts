@@ -19,6 +19,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const file = yield* attach("shot.png", PIXEL, "image/png");
       const threads = yield* Threads;
       const capture = {
+        id: "price",
         title: "The price",
         source: null,
         url: "https://shop.example/",

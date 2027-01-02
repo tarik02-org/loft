@@ -534,9 +534,9 @@ it.effect(
       });
       const steps = found?.steps ?? [];
       expect(textsOf(found)?.slice(0, 4)).toEqual([
-        "plugin: far above",
-        "plugin: The gate sticks",
-        "plugin: Merge #12, the owner agreed",
+        "outside: far above",
+        "outside: The gate sticks",
+        "outside: Merge #12, the owner agreed",
         "Merge #12",
       ]);
       expect(textsOf(found)?.slice(-2)).toEqual(["No, wait with #12", "Go on"]);

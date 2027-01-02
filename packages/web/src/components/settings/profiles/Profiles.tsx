@@ -10,15 +10,7 @@ import { useSettingsFor } from "@loft/client/queries/together";
 import type { EntityScope } from "@loft/domain/EntityScope";
 import { speedFor } from "@loft/domain/Model";
 import type { Chosen, CompactAt, Profile, Setup } from "@loft/domain/Profile";
-import {
-  COMPACT_PERCENT,
-  COMPACT_TOKENS,
-  LONGEST_PURPOSE,
-  MAX_STEPS,
-  fallbackOf,
-  saveFallback,
-  USUAL_PERCENT,
-} from "@loft/domain/Profile";
+import { COMPACT_PERCENT, COMPACT_TOKENS, LONGEST_PURPOSE, MAX_STEPS, USUAL_PERCENT } from "@loft/domain/Profile";
 import { allTokens } from "@loft/domain/usageWords";
 import { enginesFor } from "@loft/domain/whoRuns";
 import { PAGES } from "@loft/domain/settingsPages";
@@ -140,9 +132,8 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
   const [way, setWay] = useState<Way>(profile?.compactAt?._tag ?? "usual");
   const ways = useHandoverWays();
   const [handover, setHandover] = useState(profile?.handover ?? "");
-  const fallback = fallbackOf(profile);
-  const [targets, setTargets] = useState<ReadonlyArray<Chosen>>(fallback.targets);
-  const [strategy, setStrategy] = useState(fallback.strategy);
+  const [targets, setTargets] = useState<ReadonlyArray<Chosen>>(profile?.targets ?? []);
+  const [strategy, setStrategy] = useState(profile?.strategy ?? "failover");
   const others = useProfiles().filter(({ id }) => id !== profile?.id);
   const [options, setOptions] = useState<Setup["options"]>(profile?.options ?? {});
 
@@ -201,7 +192,7 @@ function ProfileDialog({ profile, onClose }: ProfileDialogProps) {
           compactAt: compactAtIn(form),
           maxSteps: steps === "" ? null : Number(steps),
           ...(handover === "" ? {} : { handover }),
-          ...saveFallback(profile, targets, strategy),
+          ...(targets.length === 0 ? {} : { targets, strategy }),
           options,
         });
       }}

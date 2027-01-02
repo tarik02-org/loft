@@ -235,7 +235,7 @@ export const requestIn = (content: Thread.ItemContent): string | undefined =>
   content._tag === "User" && content.request !== undefined ? requestText(content.request) : undefined;
 
 const userRow = (
-  { id, at, name, item, steer }: Pick<RowOf<"user">, "id" | "at" | "item" | "steer"> & { readonly name: string },
+  { id, at, item, steer }: Pick<RowOf<"user">, "id" | "at" | "item" | "steer">,
   {
     text,
     from,
@@ -261,9 +261,8 @@ const userRow = (
   lineComments,
   folders,
   credentials,
-  captures: captures.map((capture, index) => ({
+  captures: captures.map((capture) => ({
     ...capture,
-    id: capture.id ?? `${name}:${index}`,
     files: attachments.filter(({ id: file }) => capture.attachmentIds.includes(file)),
   })),
   fromAgent: from === "agent",
@@ -287,7 +286,7 @@ export function waitingRows(
     const name = content.sentAs ?? RowId.sent(id);
     // As it is once it is taken, or it would change its shape then: the first one begins a turn, unless there is one.
     const steer = isHeld === undefined && (isAtWork || message !== first);
-    return { ...userRow({ id: name, at, name, item: undefined, steer }, content), waits: message };
+    return { ...userRow({ id: name, at, item: undefined, steer }, content), waits: message };
   });
 }
 
@@ -306,7 +305,7 @@ const promptRows = (
   return note === undefined
     ? [
         {
-          ...userRow({ id, at: item.createdAt, name: id, item, steer }, item.content),
+          ...userRow({ id, at: item.createdAt, item, steer }, item.content),
           ...(mail && { mail: mailNow(mail, look) }),
         },
       ]

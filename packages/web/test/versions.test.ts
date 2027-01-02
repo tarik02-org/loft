@@ -43,12 +43,19 @@ const NONE: ReadonlySet<CredentialRef> = new Set();
 const file = (id: string) => ({ id: AttachmentId.make(id), name: `${id}.txt`, mimeType: "text/plain", size: 1 });
 
 it("puts the files of a message beside it, and those of a capture into that", () => {
-  const capture = { title: "Page", source: null, url: null, text: "seen", attachmentIds: [AttachmentId.make("b")] };
+  const capture = {
+    id: "page",
+    title: "Page",
+    source: null,
+    url: null,
+    text: "seen",
+    attachmentIds: [AttachmentId.make("b")],
+  };
   const draft = draftOf(AT, { _tag: "User", text: "", attachments: [file("a"), file("b")], captures: [capture] }, NONE);
   expect(draft).toMatchObject({
     document: null,
     files: [{ id: "a" }],
-    captures: [{ title: "Page", text: "seen", files: [{ id: "b" }] }],
+    captures: [{ id: "page", title: "Page", text: "seen", files: [{ id: "b" }] }],
   });
 });
 

@@ -4,25 +4,27 @@ import * as Schema from "effect/Schema";
 import { Attachment } from "./Attachment.ts";
 import { Capture } from "./Capture.ts";
 import { evidentSecret } from "./evidentSecret.ts";
+import { Speaker } from "./Speaker.ts";
 
-/** Whose words they are. `automation` sent a message, and `plugin` is all that came from outside. */
-export const Author = Schema.Literals(["person", "agent", "tool", "plugin", "automation"]);
-export type Author = typeof Author.Type;
 /** Whose they are, as the person reads it. */
-export const AUTHORS: Readonly<Record<Author, string>> = {
+export const AUTHORS: Readonly<Record<Speaker, string>> = {
   person: "You",
   agent: "The agent",
+  otherAgent: "Another agent",
+  automation: "An automation",
+  outside: "From outside",
   tool: "A call",
   plugin: "From outside",
-  automation: "An automation",
 };
 /** The same as agents are told. */
-export const SAID_BY: Readonly<Record<Author, string>> = {
+export const SAID_BY: Readonly<Record<Speaker, string>> = {
   person: "by the person",
   agent: "by the agent",
+  otherAgent: "by another agent",
+  automation: "by an automation",
+  outside: "from outside",
   tool: "in a call",
   plugin: "from outside",
-  automation: "by an automation",
 };
 
 /**
@@ -35,7 +37,7 @@ export const Step = Schema.Union([
     id: Schema.String,
     /** What the thread was called then. */
     title: Schema.String,
-    who: Author,
+    who: Speaker,
     /** When they came there, in milliseconds since the epoch. */
     at: Schema.Finite,
     /** What was said of the words there, by who handed them on. */
@@ -62,7 +64,7 @@ export const Citation = Schema.Struct({
   id: Schema.String,
   /** All of them; none if there is a secret in them. */
   words: Schema.String,
-  who: Author,
+  who: Speaker,
   /** When they were said, in milliseconds since the epoch. */
   at: Schema.Finite,
   /** The title of the thread they are from, if that is another one. */
