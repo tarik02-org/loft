@@ -1,7 +1,6 @@
 import { EnvironmentId } from "@loft/domain/Environment";
 import { ShownRoom, Stuck } from "@loft/domain/Room";
 import { ProviderId } from "@loft/domain/Template";
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 const Blocked = Schema.Struct({
@@ -19,8 +18,8 @@ const progress = {
   /** Only the last batch counts towards deciding if archiving helps. */
   tried: Schema.Struct({
     free: Schema.Finite,
-    /** What all machines there took then. Without it, as in rows from before, the batch counts as one that helped. */
-    taken: Schema.Finite.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+    /** What all machines there took then. */
+    taken: Schema.Finite,
     archived: Schema.Int,
     bytes: Schema.Finite,
   }),

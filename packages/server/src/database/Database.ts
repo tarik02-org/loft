@@ -73,6 +73,7 @@ import WaitForLimits from "./migrations/0044_WaitForLimits.ts";
 import TurnSlots from "./migrations/0045_TurnSlots.ts";
 import SharedByServers from "./migrations/0046_SharedByServers.ts";
 import BalanceByLimits from "./migrations/0047_BalanceByLimits.ts";
+import RoomTaken from "./migrations/0050_RoomTaken.ts";
 
 export const migrations = {
   "0001_Tables": Tables,
@@ -122,6 +123,7 @@ export const migrations = {
   "0045_TurnSlots": TurnSlots,
   "0046_SharedByServers": SharedByServers,
   "0047_BalanceByLimits": BalanceByLimits,
+  "0050_RoomTaken": RoomTaken,
 };
 
 /** The table has the name that Effect's `Migrator` gave it. */
