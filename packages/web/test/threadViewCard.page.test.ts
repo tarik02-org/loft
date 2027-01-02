@@ -24,7 +24,7 @@ beforeEach(async () => {
   settings = { view: EACH };
   app.server.tell("changes.watch", [["settings"]]);
   await app.open("tides");
-  await app.sees("cat tides.txt");
+  await app.sees("Read tides.txt");
 });
 
 afterEach(async () => {
@@ -46,11 +46,11 @@ const turn = async (name: string) => {
 };
 
 it("folds what is turned off, marks where it is now, and says so everywhere", async () => {
-  await choose("cat tides.txt", "View…");
+  await choose("Read tides.txt", "View…");
   await turn("Commands");
   // What is gone is counted in the line of its turn.
   await app.until("the mark", () => document.querySelector("[data-mark=changed]")?.textContent === "2 hidden");
-  expect(app.count("cat tides.txt")).toBe(0);
+  expect(app.count("Read tides.txt")).toBe(0);
   await app.sees("At noon.");
   expect(settings.view).toEqual({ ...EACH, "shows.commands": false });
   // It stays there, or all below it would move.
@@ -64,18 +64,18 @@ it("keeps one kind in sight from the menu of a step, whatever becomes of its gro
   await app.until("what is said", () => settings.view?.["only.git"] === "shown");
   await app.until("the mark", () => document.querySelector("[data-mark=changed]") !== null);
   // Nothing folds under the hand that chose it.
-  expect(app.count("cat tides.txt")).toBe(1);
+  expect(app.count("Read tides.txt")).toBe(1);
   settings = { view: { "only.git": "shown" } };
   app.server.tell("changes.watch", [["settings"]]);
-  await app.until("the turn is folded", () => app.count("cat tides.txt") === 0);
+  await app.until("the turn is folded", () => app.count("Read tides.txt") === 0);
   expect(app.count("git status")).toBe(1);
 });
 
 it("opens a folded turn to show what a switch does, leaves it open, and says there what is hidden", async () => {
-  await choose("cat tides.txt", "View…");
+  await choose("Read tides.txt", "View…");
   settings = {};
   app.server.tell("changes.watch", [["settings"]]);
-  await app.until("the turn is folded", () => app.count("cat tides.txt") === 0);
+  await app.until("the turn is folded", () => app.count("Read tides.txt") === 0);
   await turn("Commands");
   await app.sees("2 hidden");
   await app.sees("Let me look.");
@@ -86,7 +86,7 @@ it("opens a folded turn to show what a switch does, leaves it open, and says the
 });
 
 it("saves while active from the card", async () => {
-  await choose("cat tides.txt", "View…");
+  await choose("Read tides.txt", "View…");
   await app.press("Expand content of commands: never");
   await app.press("While active");
   await app.button("Expand content of commands: while active");
@@ -123,7 +123,7 @@ it("uses a project's view for its steps without changing the global view", async
 });
 
 it("shows the lock on the view card when a preset takes over", async () => {
-  await choose("cat tides.txt", "View…");
+  await choose("Read tides.txt", "View…");
   setPresets(app.server, [preset({ view: EACH })]);
   await app.until("view card locked", () =>
     allHere("span").some((one) => one.textContent.startsWith("From preset “Office”")),

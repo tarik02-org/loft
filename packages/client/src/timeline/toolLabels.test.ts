@@ -5,7 +5,15 @@ import { expect, it } from "vite-plus/test";
 
 import type { Work } from "#/timeline/row.ts";
 import { serverCall } from "#/timeline/toolCalls.ts";
-import { groupSummary, kindOf, liveLabel, sameKind, scriptCallLabel, workLabel } from "#/timeline/toolLabels.ts";
+import {
+  groupSummary,
+  kindOf,
+  liveLabel,
+  sameKind,
+  scriptCallLabel,
+  scriptRowLabel,
+  workLabel,
+} from "#/timeline/toolLabels.ts";
 
 const call = (
   name: string,
@@ -27,7 +35,7 @@ const call = (
 
 it("names a command by its purpose if the agent said it, and by itself otherwise", () => {
   const command = "cd app && pnpm test";
-  expect(workLabel(call("bash", { command }))).toBe(command);
+  expect(workLabel(call("bash", { command }))).toBe("pnpm test");
   expect(workLabel(call("bash", { command, description: "Run the tests" }))).toBe("Run the tests");
   expect(workLabel(call("bash", { command, description: "Run the tests" }, "failed"))).toBe("Failed · Run the tests");
 });
@@ -75,9 +83,10 @@ it("says of a call that a message came before that it was not run, and of none t
   );
 });
 
-it("names a running command by its program", () => {
-  expect(liveLabel(call("bash", { command: "cd app && CI=1 pnpm test" }, "running"))).toBe("Running pnpm");
-  expect(liveLabel(call("bash", { command: "git status" }))).toBe("Ran git");
+it("says of a command that goes on what it is about, and how it went", () => {
+  expect(liveLabel(call("bash", { command: "cd app && CI=1 pnpm test" }, "running"))).toBe("Running · pnpm test");
+  expect(liveLabel(call("bash", { command: "cat src/a.ts" }))).toBe("Read a.ts");
+  expect(liveLabel(call("bash", { command: "cat src/a.ts" }, "failed"))).toBe("Failed · Read a.ts");
 });
 
 it("names file calls by what they do", () => {
@@ -207,10 +216,20 @@ it("names what a tool does that it does not know, or that is only in threads fro
   expect(workLabel(call("tell_subagent", { message: "Go on" }))).toBe("Told a subagent: Go on");
 });
 
-it("keeps the purpose or program instead of a script in the command row", () => {
-  const command = `python - <<'PY'\n${"print(1)\n".repeat(300)}PY\npnpm test`;
-  expect(workLabel(call("bash", { command }))).toBe("python …");
-  expect(workLabel(call("bash", { command, description: "Check samples" }))).toBe("Check samples");
-  expect(workLabel(call("bash", { command: `node -e '${"run();".repeat(40)}'` }))).toBe("node …");
-  expect(workLabel(call("bash", { command: "if true; then\nls\nfi" }))).toBe("Shell script");
+it("marks a command of which its item has only the beginning", () => {
+  const work = call("bash", { command: "cat a.ts\ncat b.ts" });
+  const part = { path: "/toolCalls/0/arguments/command", mediaType: "text/plain", size: 9000, count: null };
+  const item = { position: 1, createdAt: 0, content: { _tag: "User", text: "" }, parts: [part] } as const;
+  expect(workLabel({ ...work, item })).toBe("Read a.ts, b.ts …");
+});
+
+const made = (input: string) => ({ name: "bash", input });
+
+it("names a script's command as in a row of its own, and keeps it whole for who decides about it", () => {
+  const whole = made('{"command":"cd app\\ncat \\"src/a.ts\\"","at":"box"}');
+  expect(scriptRowLabel(whole)).toBe("Read a.ts");
+  expect(scriptCallLabel(whole)).toBe('cd app cat "src/a.ts"');
+  expect(scriptRowLabel(made('{"command":"cat a.ts; cat b.ts; git pu…'))).toBe("git pu · read a.ts, b.ts …");
+  expect(scriptRowLabel(made('{"command":"cat a.ts","description":"Look"}'))).toBe("Look");
+  expect(scriptRowLabel({ name: "read", input: '{"path":"/a.ts"}' })).toBe("read /a.ts");
 });
