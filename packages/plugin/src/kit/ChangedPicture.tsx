@@ -403,7 +403,7 @@ function Contents({ side, url, label, as, media, isRead, problem, size, pinning,
         onError={onError}
       />
       {size !== undefined && (
-        <Pins {...pinning} label={media.name} room={size} pictures={{ [side]: size }} sideAt={() => side} />
+        <Pins {...pinning} label={media.name} room={size} pictures={{ [side]: size }} sidesAt={() => [side]} />
       )}
     </div>
   ) : (
@@ -421,6 +421,16 @@ interface OverProps {
   readonly onError: (url: string) => void;
 }
 
+const seenAt = (x: number, way: Way, share: number): ReadonlyArray<"old" | "new"> => {
+  if (way === "swipe") {
+    return [x < share ? "old" : "new"];
+  }
+  if (way === "overlay" && share < 0.5) {
+    return share === 0 ? ["old"] : ["old", "new"];
+  }
+  return way === "overlay" && share === 1 ? ["new"] : ["new", "old"];
+};
+
 /** Both, one over the other. */
 const Over = ({ pair, way, label, pinning, share, onShare, onError }: OverProps) => (
   <div className="relative" style={roomFor(sizeOfBoth(pair))}>
@@ -432,7 +442,7 @@ const Over = ({ pair, way, label, pinning, share, onShare, onError }: OverProps)
       label={label}
       room={sizeOfBoth(pair)}
       pictures={{ old: pair.before.size, new: pair.now.size }}
-      sideAt={(x) => (way !== "swipe" ? undefined : x < share ? "old" : "new")}
+      sidesAt={(x) => seenAt(x, way, share)}
     />
     {way === "swipe" && <Divider share={share} onShare={onShare} />}
   </div>

@@ -23,8 +23,9 @@ interface CommentRowProps {
 }
 
 /** What somebody wrote. The time leads to it on its host. */
-export function CommentRow({ of, comment, text = comment.body, children }: CommentRowProps) {
+export function CommentRow({ of, comment, text, children }: CommentRowProps) {
   const { id, author, at, url } = comment;
+  const said = text ?? comment.body;
   const open = useViewSet("comments/long");
   const { isOfHost } = usePictures();
   const rewriting = useRewriting(of, comment);
@@ -46,7 +47,7 @@ export function CommentRow({ of, comment, text = comment.body, children }: Comme
       {rewriting.text !== undefined ? (
         <RewriteForm of={of} comment={comment} rewriting={rewriting} />
       ) : (
-        !isEmpty(text, isOfHost) && (
+        !isEmpty(said, isOfHost) && (
           <div className="pt-1">
             <Collapsible
               folded="15rem"
@@ -55,7 +56,7 @@ export function CommentRow({ of, comment, text = comment.body, children }: Comme
                 open.toggle(id);
               }}
             >
-              <Prose of={id} text={text} />
+              <Prose of={id} text={said} />
             </Collapsible>
           </div>
         )

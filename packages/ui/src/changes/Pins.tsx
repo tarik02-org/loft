@@ -53,20 +53,19 @@ interface PinsProps extends Pinning {
   readonly label: string;
   /** In the same pixels as the pictures, which all begin at its top left corner. */
   readonly room: Size;
-  /** The pictures in it. A comment on one that isn't there is on the other one. */
+  /** The pictures in it. */
   readonly pictures: Readonly<Partial<Record<Side, Size>>>;
-  /** Which picture is seen so far from the left, if not all of both are. */
-  readonly sideAt: (x: number) => Side | undefined;
+  /** Which pictures are seen so far from the left. The first is the one to comment on, if it is there. */
+  readonly sidesAt: (x: number) => ReadonlyArray<Side>;
 }
 
 /** What is over a picture: where it was commented on, and all of it to be pressed for one more. */
-export function Pins({ pins, onOpen, onChoose, label, room, pictures, sideAt }: PinsProps) {
+export function Pins({ pins, onOpen, onChoose, label, room, pictures, sidesAt }: PinsProps) {
   const [cross, setCross] = useState(MIDDLE);
 
   const choose = ({ x, y }: Point) => {
     const at = { x: x * room.width, y: y * room.height };
-    const sides = [sideAt(x)].flatMap((side) => side ?? (["new", "old"] as const));
-    for (const side of sides) {
+    for (const side of sidesAt(x)) {
       const size = pictures[side];
       if (size !== undefined && at.x <= size.width && at.y <= size.height) {
         onChoose({
@@ -95,13 +94,14 @@ export function Pins({ pins, onOpen, onChoose, label, room, pictures, sideAt }: 
   };
   const placed = pins.flatMap((pin) => {
     const { side: wanted, x, y, width, height } = pin.place;
-    const side = pictures[wanted] === undefined ? (wanted === "old" ? "new" : "old") : wanted;
+    // A host that names no side calls one that is deleted the new one.
+    const side = pictures[wanted] === undefined && !pin.isOutdated ? (wanted === "old" ? "new" : "old") : wanted;
     const size = pictures[side];
     if (size === undefined || width === 0 || height === 0) {
       return [];
     }
     const at = { x: ((x / width) * size.width) / room.width, y: ((y / height) * size.height) / room.height };
-    return (sideAt(at.x) ?? side) === side ? [{ ...pin, at }] : [];
+    return sidesAt(at.x).includes(side) ? [{ ...pin, at }] : [];
   });
 
   return (

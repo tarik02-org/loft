@@ -300,6 +300,49 @@ it("has a pin on its side in every way, unless the other picture is over it", as
   ]);
 });
 
+const slideTo = (place: HTMLElement, share: number) => {
+  const range = place.querySelector<HTMLInputElement>('input[type="range"]');
+  if (range !== null) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(range, String(share));
+  }
+  flushSync(() => {
+    range?.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+
+it("takes a press for the picture that is seen, and has no pin of one that isn't", async () => {
+  const chosen: Array<PicturePlace> = [];
+  const pinning = {
+    ...PINNING,
+    pins: [pinAt("one", 1, "old", 40), pinAt("two", 2, "new", 160)],
+    onChoose: (place: PicturePlace) => chosen.push(place),
+  };
+  const pictures = { before: "/seen", now: "/unseen" };
+  const { place, come } = drawn({ file: FILE, pictures }, () => begun(200, 150), views(), pinning);
+  come();
+  await until("both", () => place.querySelectorAll('[aria-label^="Comment on a place"]').length === 2);
+  flushSync(() => {
+    place.querySelector<HTMLElement>('[aria-label="Overlay"]')?.click();
+  });
+  const seen = [0, 0.3, 1].map((share) => {
+    slideTo(place, share);
+    pressAt(place, 0.5, 0.5);
+    return pins(place);
+  });
+  expect(chosen.map(({ side }) => side)).toEqual(["old", "old", "new"]);
+  expect(seen).toEqual([["1 20%"], ["1 20%", "2 80%"], ["2 80%"]]);
+});
+
+it("doesn't put the pin of a picture that was deleted since on the one before", async () => {
+  const gone = { ...pinAt("one", 1, "new", 40), isOutdated: true };
+  const pinning = { ...PINNING, pins: [gone, pinAt("two", 2, "old", 160)] };
+  const file = { ...FILE, kind: "Deleted" } as const;
+  const { place, come } = drawn({ file, pictures: { before: "/was" } }, () => begun(200, 150), views(), pinning);
+  come();
+  await until("the picture", () => place.querySelector('[aria-label^="Comment on a place"]') !== null);
+  expect(pins(place)).toEqual(["2 80%"]);
+});
+
 it("is commented on by keys alone, which move a cross", async () => {
   const chosen: Array<PicturePlace> = [];
   const pinning = { ...PINNING, onChoose: (place: PicturePlace) => chosen.push(place) };

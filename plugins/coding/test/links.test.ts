@@ -301,6 +301,36 @@ it.effect("wakes a thread that watches with what happened, but not with what it 
   }),
 );
 
+it.effect("tells a thread that watches where in a picture somebody said something", () =>
+  Effect.gen(function* () {
+    const coding = yield* makeCoding();
+    const { thread } = yield* coding.working("feature");
+    yield* coding.use(thread, "pulls__open", { title: "Feature", body: "" });
+    yield* coding.use(thread, "pulls__watch", { note: "Look" });
+    const place = { side: "new", x: 12, y: 34, width: 900, height: 600 } as const;
+    change(100, {
+      entries: [
+        ...(pulls.get(100)?.entries ?? []),
+        {
+          _tag: "Discussion",
+          id: "pin",
+          path: "map.png",
+          line: null,
+          side: "new",
+          isOnFile: true,
+          place,
+          isOutdated: false,
+          isResolved: false,
+          comments: [comment("from-bob", "A ferry?")],
+        },
+      ],
+    });
+    expect(yield* woken(coding, thread)).toMatchObject([
+      { item: { data: { news: { comments: [{ file: "map.png", place, text: "A ferry?" }] } } } },
+    ]);
+  }),
+);
+
 for (const state of ["merged", "closed"] as const) {
   it.effect(`keeps other changes for the next turn and wakes only when ${state}`, () =>
     Effect.gen(function* () {

@@ -204,7 +204,7 @@ function AllChanges({
         <SayAtLines
           pull={pull}
           comment={comment}
-          from={data?.find(({ path }) => path === comment.path)?.from ?? null}
+          file={data?.find(({ path }) => path === comment.path)}
           onDone={onDone}
         />
       )}
