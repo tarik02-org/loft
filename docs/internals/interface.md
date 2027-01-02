@@ -133,6 +133,15 @@ Whatever shows one uses `@loft/ui/media`, so there is one viewer and one player.
 - **In fullscreen, nothing beside the player is seen**, so its menus are drawn in it.
 - **A file opened from the files panel** stays in its tab.
 
+## Diagrams
+
+A fence of `mermaid` is drawn by [pele](https://github.com/obsidianmd/pele) in a worker (`ui/src/text/diagram.worker.ts`), which is loaded with the first one and ended after each.
+
+- **Whoever wrote it, nothing of it gets onto the page.** It is shown as the picture of an `<img>`, in which a browser runs no script, loads nothing and keeps all styles. So it brings its fonts and colors along. Never put the SVG into the page itself.
+- **The source is shown instead** until its fence is closed, where somebody decides by the text (`showsHidden`), and for one that cannot be drawn: it is no diagram, too large, or takes over 4 seconds.
+- **The source stays under the diagram**, unseen, for the search, for copying what is around it, and for screen readers.
+- **Another theme** only puts other colors into the drawing. Another width draws it again, so a phone gets lines that are broken elsewhere and not smaller letters.
+
 ## Threads
 
 - **Rows keep their name** when live text becomes a stored item, so nothing blinks. Names are made in `timeline/rowId.ts` alone and never change, because the server stores them.
