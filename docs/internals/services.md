@@ -2,6 +2,16 @@
 
 The plugins that reach Slack, Telegram, code hosts, browsers and the like: what each keeps apart, and why. How a plugin does this is in [Talk to the outside](../plugins/outside.md).
 
+## Kubernetes
+
+`plugins/kubernetes` speaks to the API of a cluster itself: no `kubectl`, and no proxy for one.
+
+- **Values of Secrets** are taken out in one place, `takeObject`, before anything else has the answer. They are `Redacted` from there on, and a difference only says which of them changed. What a cluster says of a request about a Secret isn't told to anybody, as it may repeat what it was sent.
+- **What is done is what was shown.** A tool plans before the person is asked, and again after the answer: if that is another plan, Loft refuses the call. `run` takes the plan from `plans.ts` and looks nothing up anew. An apply names the UID and the `resourceVersion` that it was planned for, or a version that no object has where there was none. A delete names the UID. If only its controllers wrote into it meanwhile, a new dry run has to come to the very same difference before it is tried again.
+- **A change is never sent twice.** If its answer is lost, the agent hears that nobody knows, and looks.
+- **Through an SSH host** is TCP alone. TLS goes from Loft to the cluster, with the cluster's own CA.
+- **Waiting** is rows in the database. A cluster singleton has one watch for all that wait for the same, and none while nobody waits. A notice is stored in the same transaction in which its watch is ended, so two servers can't tell it twice. Before it is told, Loft asks once more how things are: the connection may be gone without a word.
+
 ## Chats
 
 `plugins/chat` knows rules, threads and replies, and no service. `plugins/slack` and `plugins/telegram` know their service, and nothing of threads.
@@ -90,7 +100,8 @@ Both use `effect/chat`, which is unstable, so its version is fixed.
 - **What a person changes on the page** says how it was as they saw it (`AsSeen`): the last commit, or the text that theirs takes the place of. The adapter compares that with what it reads for the change anyway, and refuses with `Changed`. Hosts have no such condition themselves, so somebody who writes in the same moment can still be missed.
 - **Updating a branch goes on after the host has answered.** The adapters look up to five times, a second apart, until it is done. So the page finds the new commit, and what kept GitLab from a rebase.
 - **A branch is deleted only at the commit of its pull request**, and restored at that one. The hosts have no such condition, so the adapters look first.
-- **What few need is asked for only then.** The settings of a repository: while something is in the way of a merge. The branch: once a pull request is over. Files that were seen: on the code, for each commit, by GraphQL, which GitHub counts apart. Who has which reaction: as somebody points at one. Workflows that wait: only for a fork.
+- **How one may be merged** is asked for apart from the pull request, and kept for five minutes for each repository and branch (`ways.ts` of GitHub and GitLab). GitHub's REST API has it in no pull request, and in the repository only for who may write, so GraphQL says it, for one point of 5,000 an hour. Rulesets and a merge queue narrow it. What a host doesn't say is never taken for allowed without a word: then `areMethodsGuessed` is set, and what it does say still counts.
+- **What few need is asked for only then.** Whether the host would merge it later: while something is in the way of a merge. GitHub refuses that where nothing that is required is missing, also while other checks run, and says so beforehand (`viewerCanEnableAutoMerge`). The branch: once a pull request is over. Files that were seen: on the code, for each commit, by GraphQL, which GitHub counts apart. Who has which reaction: as somebody points at one. Workflows that wait: only for a fork.
 - **Checks that run again** are listed late: for some seconds, GitHub has neither the ones that failed nor the new ones, and all that are left have passed. So for half a minute after Loft had them run again, "passed" counts as "running".
 - **Threads hear of what a person does** as of any other change, once. Who merged, closed or reopened something in Loft is kept in `seen` of its links. What the agent of a thread does itself is noted as seen for that thread.
 - **What an account may do** is known from the repository (`access`), which Loft keeps anyway, and from who opened something. So a page asks nothing more for it. If it's wrong, the host refuses.

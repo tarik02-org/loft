@@ -12,7 +12,7 @@ import { LogPart, diffOf, logOf, wantedOf } from "./answer.ts";
 import { Commented, PullListed, PullOpened, PullRead, PullUpdated, Watched } from "./answers.ts";
 import { BY, Changes, Given, GivenReviewers, Reviewers, makeChanging } from "./changing.ts";
 import { As, State, Text, Words, makeKit, tool } from "./kit.ts";
-import { LineSaid, placeOf } from "./reviewing.ts";
+import { CodeSaid, placeOf } from "./reviewing.ts";
 import { Files, SHOWING } from "./picturing.ts";
 import { makeLinkTools } from "./links.ts";
 import { makeTelling } from "./telling.ts";
@@ -366,13 +366,13 @@ export const pullTools = Tools.addMade(
         tool({
           name: "review",
           category: "write",
-          description: "Reviews a pull request as a whole, with comments on lines.",
+          description: "Reviews a pull request as a whole, with comments on lines and on files.",
           input: Schema.Struct({
             ...Pull,
             commit: Schema.NonEmptyString.annotate({ description: "Its `commit` when you read it" }),
             verdict: Verdict,
             text: Schema.optionalKey(Text),
-            comments: Schema.optionalKey(Schema.Array(LineSaid)),
+            comments: Schema.optionalKey(Schema.Array(CodeSaid)),
             ...Files,
           }),
           output: Commented,

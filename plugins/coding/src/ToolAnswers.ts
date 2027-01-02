@@ -17,6 +17,9 @@ export const Said = Schema.Struct({
   discussion: Schema.optionalKey(Schema.String.annotate({ description: "By which it is answered" })),
   file: Schema.optionalKey(Schema.String),
   line: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  isOnFile: Schema.optionalKey(
+    Schema.Literal(true).annotate({ description: "It is about `file` as a whole, and not about a line" }),
+  ),
   isResolved: Schema.optionalKey(Schema.Literal(true)),
   isOutdated: Schema.optionalKey(Schema.Literal(true)),
   review: Schema.optionalKey(Entry.members[1].fields.verdict),

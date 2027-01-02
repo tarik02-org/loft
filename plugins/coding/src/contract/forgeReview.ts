@@ -95,11 +95,13 @@ export const Entry = Schema.Union([
     comment: Comment,
     verdict: Schema.Literals(["approved", "changesRequested", "commented", "dismissed"]),
   }),
-  /** About lines of a file. */
+  /** About lines of a file, or about all of it. */
   Schema.TaggedStruct("Discussion", {
     id: Schema.String,
     path: Schema.String,
     line: Schema.NullOr(Schema.Int),
+    /** Whether it is about the file as a whole. Without it, one that has no line has lost it. */
+    isOnFile: Schema.optionalKey(Schema.Literal(true)),
     /** Of which code the line is: as it was before the changes, or as it is with them. */
     side: Schema.Literals(["old", "new"]),
     /** The changes down to that line, as they were when somebody said it. Not all hosts keep them. */

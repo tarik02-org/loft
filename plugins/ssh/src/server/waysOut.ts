@@ -1,6 +1,6 @@
-import { WaysOut } from "@loft/plugin-aperture/contract/WaysOut";
 import { HostClosed } from "@loft/plugin/server/PortConnection";
 import type { HostPort } from "@loft/plugin/server/PortConnection";
+import { WaysOut } from "@loft/plugin/server/WaysOut";
 import * as Effect from "effect/Effect";
 
 import { HostId, hopsTo } from "../Host.ts";
@@ -8,7 +8,7 @@ import { Connections } from "./Connections.ts";
 import { Hosts } from "./Hosts.ts";
 import { reachFrom } from "./NodeSsh.ts";
 
-/** The hosts, for browsers to go out through. */
+/** The hosts, for others to go out through. */
 export const makeWaysOut = Effect.gen(function* () {
   const hosts = yield* Hosts;
   const connections = yield* Connections;
@@ -35,4 +35,4 @@ export const makeWaysOut = Effect.gen(function* () {
   };
 });
 
-export const waysOut = WaysOut.addMadeWhileThere(makeWaysOut);
+export const waysOut = WaysOut.addMade(makeWaysOut);

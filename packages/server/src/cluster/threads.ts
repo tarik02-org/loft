@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster entities. */
 import { Live, ThreadId } from "@loft/domain/Thread";
 import { runnerFailures } from "@loft/plugin/server/Programs";
 import * as Cause from "effect/Cause";

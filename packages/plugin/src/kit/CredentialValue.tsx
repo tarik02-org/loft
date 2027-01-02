@@ -55,7 +55,14 @@ export function ValueFields({ kind, isKept = false, prefix = "", words = NO_WORD
       return words.value === undefined ? (
         <HiddenText key={kind} label="Value" name={`${prefix}value`} {...needed} defaultValue={entered} />
       ) : (
-        <Field label={words.value} name={`${prefix}value`} type="password" autoComplete="new-password" {...needed} />
+        <Field
+          label={words.value}
+          name={`${prefix}value`}
+          type="password"
+          autoComplete="new-password"
+          {...needed}
+          defaultValue={entered}
+        />
       );
     case "login":
       return (

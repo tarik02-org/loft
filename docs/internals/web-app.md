@@ -71,6 +71,7 @@ A proxy may serve the app's files itself, if `LOFT_WEB_DIR` is left out, which n
 - **The folder knows nothing of what is around it**, not even the version, so any host of files can serve it, from any address. All links in it are relative. The way back to the app is hidden, and shown by `docs.css` of the app, which only a Loft has one folder above.
 - **It is made anew only if something changed.** Vite+ keeps the result in `node_modules/.vite/task-cache`, by all files that the build has read, those of packages too, and by the version of Node.js. `kept.test.ts` there holds that. CI has no such cache: to fetch it from GitHub takes longer than the 3 seconds of the build.
 - **A link to another file of the repository** becomes plain text, as most people can't open it. A link that leads nowhere fails the build, and so does HTML in a page.
+- **Diagrams are drawn by the build** (`packages/docs/src/diagrams.ts`), each as a file with the colors of day and night, with its source below. One that can't be drawn fails the build.
 - **In development** Vite shows them at the same address, made anew for each request. `read_docs` has none then.
 
 ## Without a connection

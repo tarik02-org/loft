@@ -59,6 +59,7 @@ const naming = Effect.gen(function* () {
 });
 
 const ON_LINES = {
+  _tag: "Lines",
   of: { _tag: "Mentioned", mention: "[@#12](loft:coding/pull/12)" },
   path: "a.ts",
   first: { side: "new", number: 3 },

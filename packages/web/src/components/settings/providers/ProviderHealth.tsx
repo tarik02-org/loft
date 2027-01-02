@@ -1,17 +1,10 @@
 import { useProviderHealth, useResetHealth } from "@loft/client/queries/models";
 import type { ProviderIssue } from "@loft/domain/ProviderHealth";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { HEALTH } from "@loft/domain/settingsPages";
 import { Button } from "@loft/ui/button";
 import { State, Unread } from "@loft/ui/notes";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 import { Spinner } from "@loft/ui/spinner";
-
-export const HEALTH = settingsParts({
-  providerHealth: {
-    title: "Provider health",
-    words: "cooldown rate limit failure outage retry reset sign in",
-  },
-}).providerHealth;
 
 const when = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -69,7 +62,7 @@ export function ProviderHealth({ isShown }: { readonly isShown: (provider: strin
   const issues = data.filter(({ provider }) => isShown(provider));
 
   return (
-    <SettingsSection {...HEALTH}>
+    <SettingsSection {...HEALTH.providerHealth}>
       {error !== null ? (
         <Unread error={error} />
       ) : isPending ? (

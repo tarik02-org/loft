@@ -1,11 +1,13 @@
 import { useShownZoneId } from "@loft/client/finding/shownZone";
 import { ProjectId } from "@loft/domain/Project";
-import type { SettingsPageId } from "@loft/domain/SettingsPlace";
+import type { SettingsTarget } from "@loft/domain/settingsLinks";
+import type { SettingsPageId, SettingsPageName } from "@loft/domain/SettingsPlace";
 import { addedAt, addedTo } from "@loft/plugin/host/contributed";
 import { EnvironmentServers } from "@loft/plugin/web/EnvironmentServers";
 import { Pages } from "@loft/plugin/web/Pages";
 import { Tip } from "@loft/ui/Tip";
 import { useIsPhone } from "@loft/ui/useIsPhone";
+import { unheard } from "@loft/utils/answering";
 import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 import { createContext, useContext } from "react";
 import type { MouseEventHandler, ReactNode } from "react";
@@ -70,6 +72,26 @@ export function useOpenProjectSettings() {
   const navigate = useNavigate();
   return (id: ProjectId, section?: Section, row?: string) =>
     navigate({ to: ".", search: (search) => ({ ...search, ...toProjectSettings(id, section, row) }) });
+}
+
+const SHARED: ReadonlySet<SettingsPageId> = new Set<SettingsPageName>(["view", "panels", "appearance", "plugins"]);
+const OF_AGENTS: ReadonlySet<SettingsPageId> = new Set<SettingsPageName>([
+  "models",
+  "apis",
+  "harnesses",
+  "tasks",
+  "profiles",
+]);
+
+/** Where a project has what stands on a page of the settings. Without an answer, its row says it. */
+export function sectionInProject(page: SettingsPageId, row: string | undefined): SettingsPageId | undefined {
+  if (SHARED.has(page)) {
+    return page;
+  }
+  if (page === "notifications") {
+    return "general";
+  }
+  return row !== undefined ? undefined : OF_AGENTS.has(page) ? "agents" : page;
 }
 
 /** Told in the settings when somebody goes to a page of them, also to the one that is behind what was found. */
@@ -149,6 +171,19 @@ export function useOpenSettings() {
   return (section: Section, row?: string, place?: string) => {
     leave();
     void navigate(link(section, row, place));
+  };
+}
+
+/** The same for what a link in a text leads to. */
+export function useOpenSettingsTarget() {
+  const openSettings = useOpenSettings();
+  const openProject = useOpenProjectSettings();
+  return ({ at, page, row }: SettingsTarget) => {
+    if (at._tag === "Project") {
+      unheard(openProject(at.projectId, sectionInProject(page, row), row));
+    } else {
+      openSettings(page, row, at._tag === "Zone" ? at.zoneId : EVERYWHERE);
+    }
   };
 }
 

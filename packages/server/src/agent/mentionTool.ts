@@ -11,6 +11,7 @@ import { inFamily } from "@loft/domain/projectTree";
 import { parseFragmentId } from "@loft/domain/Reference";
 import { ProjectId } from "@loft/domain/Project";
 import { vitalsText } from "@loft/domain/Vitals";
+import { parseSettingsId } from "@loft/domain/settingsLinks";
 import { isIn } from "@loft/domain/Zones";
 import type { Zones } from "@loft/domain/Zones";
 import * as Iso from "@loft/utils/Iso";
@@ -35,6 +36,7 @@ import { makeConversationReader } from "./conversationReader.ts";
 import type { View } from "./conversationReader.ts";
 import { makeMentionedPlaces } from "./mentionedPlaces.ts";
 import { insideText } from "./mentionTexts.ts";
+import { makeSettingsToRead } from "./settingsToRead.ts";
 import { skillText } from "./skillText.ts";
 
 /** What the agent of a thread can read. */
@@ -80,6 +82,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
     gone,
   };
   const places = yield* makeMentionedPlaces(projectId, reach);
+  const settings = yield* makeSettingsToRead(projectId);
   const reader = yield* makeConversationReader;
   const viewOf = (call: Asker): View<Tool.ToolFailure> => ({
     thread: Effect.fnUntraced(function* (id) {
@@ -160,6 +163,10 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
           ...insideText(talks, inside),
         ].join("\n\n");
       }
+      case "settings": {
+        const setting = parseSettingsId(id);
+        return `# Settings: ${(setting === undefined ? undefined : yield* settings.about(setting, call)) ?? (yield* gone)}`;
+      }
       case "skill": {
         return (
           (yield* skillText(id, yield* skills.offeredFiles(projectId, threadId))) ??
@@ -193,7 +200,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
   return Tool.own({
     name: "read_mention",
     description:
-      "Read what a `loft:` link points to: a thread, a message in one with what was said around it, a terminal, a project, a file or folder, an environment, a skill, or something of a plugin such as a pull request.",
+      "Read what a `loft:` link points to: a thread, a message in one with what was said around it, a terminal, a project, a file or folder, an environment, a setting, a skill, or something of a plugin such as a pull request.",
     input: Schema.Struct({
       link: Schema.String,
     }),

@@ -37,6 +37,7 @@ One name for each thing, in the app, its messages, the command line and the docs
 - **Computer**: an **environment** that is connected with Loft Link. _Avoid_: machine, device
 - **Sandbox**: an **environment** that Loft makes from a **template**. _Avoid_: machine, VM
 - **Shell**: what reads commands in an **environment**, such as Bash or PowerShell. What a person opens with one is a "terminal". _Avoid_: console, command line
+- **Cluster**: a Kubernetes cluster that **agents** look into, and never an **environment**: no commands of theirs run there but in its containers
 - **Template**: what **sandboxes** are made from. _Avoid_: image
 - **Portal**: an address on the internet that leads to a port of an **environment** or to a **craft**. _Avoid_: tunnel
 - **Isolated**: how a command runs when it has no network and its changes are thrown away. _Avoid_: in a sandbox

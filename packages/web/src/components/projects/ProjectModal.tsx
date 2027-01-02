@@ -5,6 +5,7 @@ import type * as Project from "@loft/domain/Project";
 import { settingsParts, partId } from "@loft/domain/SettingsPart";
 import type * as Thread from "@loft/domain/Thread";
 import { insideOf } from "@loft/domain/projectTree";
+import { PERMISSIONS, PLACE, PROJECT } from "@loft/domain/settingsPages";
 import { useView } from "@loft/plugin/client/view";
 import { Blocks } from "@loft/plugin/web/Blocks";
 
@@ -45,11 +46,7 @@ import { ALL_SETTINGS } from "#/components/frame/SettingsLink.tsx";
 import { Holding } from "#/components/phone/Holding.tsx";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import { useNewProject } from "#/components/projects/useNewProject.ts";
-import { PLACE } from "#/components/settings/SettingsFields.tsx";
-import { PART as INSTRUCTIONS } from "#/components/permissions/ApproverInstructions.tsx";
-import { PART as APPROVER } from "#/components/permissions/ApproverSettings.tsx";
-import { PART as UNANSWERED } from "#/components/permissions/UnansweredRow.tsx";
-import { PARTS as PROJECT, ProjectSettings } from "#/components/projects/ProjectSettings.tsx";
+import { ProjectSettings } from "#/components/projects/ProjectSettings.tsx";
 import { DoneButton, InsideRows, markState } from "#/components/projects/ProjectRows.tsx";
 import { EndingWords } from "#/components/sidebar/EndingWords.tsx";
 import { Events } from "#/components/projects/ProjectsPage.tsx";
@@ -139,7 +136,7 @@ const environments = [
   PLACE.longestRunHours,
   PLACE.atOnce,
 ];
-const permissions = [PLACE.level, UNANSWERED, APPROVER, INSTRUCTIONS];
+const permissions = [PLACE.level, PERMISSIONS.unanswered, PERMISSIONS.approver, PERMISSIONS.approverInstructions];
 
 /** Where the source of a setting is shown. */
 function sectionOf(row: string, branch: Branch) {

@@ -579,6 +579,7 @@ export const known = [
     ["aperture", "servers"],
     ["bitwarden", "vaults"],
     ["ssh", "hosts"],
+    ["kubernetes", "clusters"],
     ["s3", "connections"],
     ["slack", "workspaces"],
     ["slack", "accounts"],

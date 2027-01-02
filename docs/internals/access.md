@@ -18,6 +18,8 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 `domain/src/Permission.ts` and `Level.ts` have these rules without any service, so the app shows the same as the server enforces.
 
+**A target can be in several groups**, the nearest first: a Deployment in its namespace and in its cluster. Each is a thing in the chain, between the target and the tool.
+
 **What goes no further than something else** says so with `like`: growing a sandbox as far as its template lets agents is like making a new one from it. Where that is allowed, for this level and for everybody who has a hand in the turn, it is allowed as what a thing says of itself. So every rule about the thing itself still counts before it.
 
 **A rule saved with an answer** needs a signed-in session and one of the steps on the open request. `answerWithLevel` locks the request, checks the chosen level against what the person saw under a row lock, and saves both or neither. When copying a level, the same transaction also applies any requested change to the default or the hidden list. Picker order and visibility live in global settings, outside the rules and level lookup. The answer itself is for this once, not a rule made by hand.
@@ -105,8 +107,21 @@ A script gets the refusal as an error of that one call, after the same time, and
 | A new account                                          | no          | they choose its name                                                                          |
 | Use of an SSH key, a new host                          | no          | a command stands in the middle of its work, and would be cut off there                        |
 | A credential, a locked place, a sign-in, a form        | no          | they type, or do something elsewhere                                                          |
+| A change to settings                                   | no          | only they can make it, and the agent doesn't need it to go on                                 |
 | An agent's own questions                               | no          | `ask_person` has `wait` and `until`, by which the agent says itself what it does without them |
 | A call that saves a secret                             | no          | nothing of it may be kept, not even a hash                                                    |
+
+## Changes that agents propose
+
+With `propose_setting` an agent shows the person a card (`ChangeAsk`), and `find_settings` gives it the settings by words. The card never passes `Access.check`. So no level, rule, automation or approver is asked, and none can say yes.
+
+- **What can be proposed is a list**: what has `proposable` in `settingValues.ts` of the domain. A new setting isn't on it until somebody adds it, and nothing that widens what agents may do ever is. For all else the agent has the link.
+- **Only who is signed in makes the change**, with the answer `Changed` (`actions/changeProposed.ts`). `Requests.answer` takes nothing but a "no" for such a card, so a chat, a plugin or a token can't.
+- **What is stored is what the card showed.** Each place on the card has its value, where that came from, and what the place itself said (`before`). They are read anew under the lock of the row. If anything differs, or the new value wouldn't count there any more, nothing is written and the answer is `Outdated`.
+- **Undo** has the place say `before` again, if it still says what was changed. The request keeps the thread, the place and both values.
+- **Places** are those whose settings count for the project, as far as everybody who has a hand in the turn reaches them. One where an enforced value would win, or where the profile can't be chosen, isn't offered.
+
+`of` of the card says what kind of thing changes. Another kind is one more member of that union: the card, the choice of the place and these rules stay.
 
 ## One work
 

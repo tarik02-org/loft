@@ -1,13 +1,7 @@
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { PERMISSIONS } from "@loft/domain/settingsPages";
 import { InstructionsSection } from "#/components/settings/SettingsFields.tsx";
 
-export const { approverInstructions: PART } = settingsParts({
-  approverInstructions: {
-    title: "Approver instructions",
-    description: "What it may approve, and when it has to ask you.",
-    words: "prompt custom rules own words automatic approval allow merge always ask",
-  },
-});
+const PART = PERMISSIONS.approverInstructions;
 
 export const ApproverInstructions = () => (
   <InstructionsSection

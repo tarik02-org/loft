@@ -27,7 +27,7 @@ Agents clone, pull and push with your account, too. They don't need a token for 
 
 The tab **Changes** shows what is different in the project's repositories: uncommitted, or on the whole branch.
 
-To comment on a line, use the **+** at its number. Drag over several numbers to take them together. Your comments go to the agent with your next message.
+To comment on a line, use the **+** at its number. Drag over several numbers to take them together. To comment on a file as a whole, press the speech bubble beside its name: that works for pictures, renamed and deleted files, too. Your comments go to the agent with your next message.
 
 **To see more of a file** than has changed, press the bar between two changes: `⌄` for the next 20 lines from above, `⌃` for the last 20 from below, **All** for the rest. You can comment on these lines, too. The button beside the name of a file opens all of it. Pull requests and commits have both as well. There the file is only to be read, as it is with those changes, and a deleted one as it was before.
 
@@ -45,7 +45,8 @@ What you'd open the host for, you can do right there:
 - **Failed checks** run again, one by one or all at once. Workflows of a fork that wait for you can be let run.
 - **Log** shows a check’s output. Press a step to fold it, **Time** to show or hide local times, or **Expand log** for a larger view.
 - **Update the branch** from the one it goes into, by a merge or a rebase, in the menu. A rebase replaces the commits that are there.
-- **Merge when ready**, in the menu while something is in the way, has the host merge it as soon as nothing is. The repository has to allow it.
+- **Merge when ready**, in the menu while something is in the way, has the host merge it as soon as nothing is. Where the host wouldn't, the menu says why, with a link to the setting if you may change it.
+- **Merge** offers the ways that the repository and the rules of the branch allow. If the host doesn't tell Loft all of that, the host may refuse one, and Loft says so beforehand.
 - **Delete branch** after the merge, and **Restore branch** brings it back. **Open a pull request to revert it** is in the menu.
 - **Your own comments** are edited and deleted from their menu, and any comment gets your reaction there.
 - **Paste a picture** into a description or a comment, and it goes to the host. Paste a link over words, and they lead there.
@@ -56,13 +57,13 @@ In **Code**, open **All changes** to see one push, or **Compare two pushes** to 
 
 ### Review
 
-Write a comment at a line of the code, and choose:
+Write a comment at a line of the code, or on a file with the speech bubble beside its name, and choose:
 
 - **Comment** sends it at once.
 - **Add to review** keeps it until you send the review, also if you close Loft. Nobody else sees it before.
 - **To the agent** puts it into your message. If you are writing one beside the changes, it goes there by itself, and the other two take it out again.
 
-**Review** then sends all of them together, with what you think of the whole: a comment, an approval, or a request for changes. After new commits, a comment stays at its lines. If these are gone, it goes into the text of the review. GitHub takes comments only near changes: at other lines, what you write is for the agent.
+**Review** then sends all of them together, with what you think of the whole: a comment, an approval, or a request for changes. After new commits, a comment stays at its lines. If these are gone, it goes into the text of the review. GitHub takes comments only near changes: at other lines, what you write is for the agent. GitLab before 16.4 has no comments on files: there, yours becomes a comment on the merge request that names the file.
 
 Mark a file as **Seen** and it is folded. That is GitHub's own mark, so you find it there too. If the file changes later, it is open again and says **Changed since**. If there are new commits while you read, press **Show new commits** beside the version picker to see them.
 

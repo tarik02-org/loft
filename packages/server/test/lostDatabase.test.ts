@@ -1,11 +1,13 @@
 // @module-tag database
 import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as SqlClient from "effect/sql/SqlClient";
 import { afterEach, expect, layer } from "@effect/vitest";
 
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
+import { AgentSessions } from "../src/agent/AgentSessions.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { environment, say, start, thread, zone } from "./support/loft/acting.ts";
 import { LoftTest, runOutside } from "./support/loft/loftTest.ts";
@@ -32,6 +34,8 @@ const ended = Effect.fnUntraced(function* (id: Parameters<typeof say>[0]) {
   const { state } = yield* threads.get(id).pipe(waitUntil(`thread ${id} at rest`, (one) => one.state !== "running"));
   return { state, items: yield* itemsOf(id) };
 });
+
+const isThere = <A, E, R>(ask: Effect.Effect<A, E, R>) => Effect.map(Effect.exit(ask), Exit.isSuccess);
 
 const rename = (from: string, to: string) =>
   runOutside(
@@ -73,6 +77,22 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const { state, items } = yield* ended(id);
       expect(state).toBe("idle");
       expect(texts(items).filter((text) => text === "hello from before")).toHaveLength(1);
+    }),
+  );
+
+  it.effect("opens a session once the database is back, though nobody saw the one fail that was opened meanwhile", () =>
+    Effect.gen(function* () {
+      const { id } = yield* thread();
+      const sessions = yield* AgentSessions;
+      yield* sessions.drop(id);
+      loseDatabase(true);
+      // As a run does that is over when its lease is, before the session has answered.
+      const opened = yield* Effect.exit(Effect.scoped(sessions.get(id)));
+      loseDatabase(false);
+      expect(Exit.isFailure(opened)).toBe(true);
+      // Both asked for again and again, as runs do.
+      yield* isThere(Effect.scoped(sessions.lease(id))).pipe(waitUntil("the lease", (there) => there));
+      yield* isThere(Effect.scoped(sessions.get(id))).pipe(waitUntil("the session", (there) => there));
     }),
   );
 

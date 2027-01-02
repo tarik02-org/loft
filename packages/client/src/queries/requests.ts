@@ -42,6 +42,9 @@ export interface GivenAnswer {
   readonly credentials?: ReadonlyArray<SentCredential>;
 }
 
+/** Of all places that have some. */
+const SETTINGS = [KEYS.settings, KEYS.zones, KEYS.projects];
+
 export const useAnswer = (requestId: Request.RequestId) =>
   useChange(
     ({ attachmentIds = [], credentials = [], ...given }: GivenAnswer) =>
@@ -53,15 +56,23 @@ export const useAnswer = (requestId: Request.RequestId) =>
       ),
     // A new one may be in the keychain by now, and the thread has it.
     {
-      reads: (_, { level }) => [
+      reads: (_, { level, answer }) => [
         KEYS.requests,
         KEYS.keychain,
         KEYS.givenSecrets,
         KEYS.levels,
+        // What an agent had proposed.
+        ...(answer._tag === "Changed" ? SETTINGS : []),
         ...(level?.hideOriginal !== undefined || level?.makeDefault ? [KEYS.settings] : []),
       ],
     },
   );
+
+/** Takes back a change that an agent had proposed. */
+export const useUndo = () =>
+  useChange((requestId: Request.RequestId) => loft["requests.undo"]({ requestId }), {
+    reads: [KEYS.requests, ...SETTINGS],
+  });
 
 /** That the person is there, where they see one. */
 export const useHold = () =>

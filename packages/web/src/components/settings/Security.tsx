@@ -3,8 +3,8 @@ import { useVisits } from "@loft/client/queries/environments";
 import { useEnvironments, useLevels, useProjects, useZones } from "@loft/client/queries/lists";
 import type * as Domain from "@loft/domain/Auth";
 import { PASSWORD_LENGTH } from "@loft/domain/Auth";
-import { settingsParts } from "@loft/domain/SettingsPart";
 import { ACCESSES } from "@loft/domain/TurnedOff";
+import { PAGES, SECURITY as PARTS } from "@loft/domain/settingsPages";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useTurnedOff } from "@loft/plugin/kit/TurnedOff";
 import type { SettingsThingsProps } from "@loft/plugin/web/SettingsPage";
@@ -51,30 +51,6 @@ const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 const usedText = (at: number | null, now: number): string =>
   at === null ? "Not used yet" : `Used ${Elapsed.ago(at, now)}`;
-
-const PARTS = settingsParts({
-  password: { title: "Password", description: "What you sign in with.", words: "change password login" },
-  passkeys: {
-    title: "Passkeys",
-    description: "Sign in with your fingerprint, face or a security key instead of the password.",
-    words: "webauthn touch id yubikey biometric",
-  },
-  sessions: {
-    title: "Signed in",
-    description: "Browsers signed in to Loft. Each stays signed in for 30 days.",
-    words: "sessions devices sign out log out",
-  },
-  https: {
-    title: "HTTPS",
-    description: "Loft has no certificate here, so it uses its own key.",
-    words: "tls certificate pin encryption",
-  },
-  tokens: {
-    title: "API tokens",
-    description: "For scripts and apps. You choose what each one can reach.",
-    words: "bearer authorization key script access limits outside",
-  },
-});
 
 function Security() {
   return (
@@ -442,10 +418,8 @@ function TokensFound({ children }: SettingsThingsProps) {
 }
 
 export const securityPage: OwnPage = {
-  name: "security",
-  title: "Sign-in",
+  ...PAGES.security,
   icon: LockKeyholeIcon,
-  words: "security sign in login account authentication server",
   parts: Object.values(PARTS),
   Things: TokensFound,
   body: Security,

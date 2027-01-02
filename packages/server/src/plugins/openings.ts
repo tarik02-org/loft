@@ -2,8 +2,10 @@ import { ask as askStore } from "@loft/database/Store";
 import type { PluginId } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
 import type { ThreadId } from "@loft/domain/Thread";
+import { makeAdded } from "@loft/plugin/Opening";
 import { underOwnName } from "@loft/plugin/host/ownName";
 import type { Underway } from "@loft/plugin/host/underway";
+import { Balancers } from "@loft/plugin/server/Balancers";
 import { Belongings } from "@loft/plugin/server/Belongings";
 import { Items } from "@loft/plugin/server/Items";
 import { NotificationChannels } from "@loft/plugin/server/NotificationChannels";
@@ -18,6 +20,8 @@ import { Approvers } from "@loft/plugin/server/Approvers";
 import { Origins } from "@loft/plugin/server/Origins";
 import { Waits } from "@loft/plugin/server/Waits";
 import { Wants } from "@loft/plugin/server/Wants";
+import { WaysOut } from "@loft/plugin/server/WaysOut";
+import type { PluginWaysOut } from "@loft/plugin/server/WaysOut";
 import { WhoIs } from "@loft/plugin/server/WhoIs";
 import { Spending } from "@loft/plugin/server/Spending";
 import * as Context from "effect/Context";
@@ -82,6 +86,7 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
       add: ({ of }, { id }) => registry.restHooks.about.register({ plugin: id, run: of }),
     }),
     Context.add(Returns, { add: (run, { id }) => registry.restHooks.returning.register({ plugin: id, run }) }),
+    Context.add(Balancers, { add: (run, { id }) => registry.balancers.register({ plugin: id, run }) }),
     Context.add(Approvers, { add: (approver, { id }) => approving.register(id, approver) }),
     Context.add(Origins, { add: (origins, { id }) => approving.registerOrigins(id, origins) }),
     Context.add(NotificationChannels, { add: registry.channels.add, turnOn: turnOnChannel(notifications) }),
@@ -90,6 +95,7 @@ export const makeOpenings = Effect.fn("makeOpenings")(function* ({
       add: registry.wants.add,
       changed: (id) => Effect.andThen(askStore(notifications.putOff(id, 0)), changes.tell("waits")),
     }),
+    Context.add(WaysOut, yield* makeAdded<PluginWaysOut>()),
     Context.add(Outcomes, { add: (all, { id }) => registry.outcomes.register(id, all) }),
     Context.add(Spending, {
       add: registry.spendings.register,

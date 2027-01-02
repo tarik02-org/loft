@@ -72,18 +72,34 @@ const withPictures = (text: string, isOfHost: (address: string) => boolean): str
       : `![${alt}](<${src.replace(/#.*$/, "")}${sizeBehind(tag)}>)`;
   });
 
+const FENCED = /^[ \t>]*(`{3,}|~{3,})[^\n]*\n(?:[^\n]*\n)*?[ \t>]*\1[`~]*[ \t]*$/gm;
+const FENCED_OR_COMMENT = new RegExp(String.raw`${FENCED.source}|(?<!\\)<!--[\s\S]*?-->`, "gm");
+
+/** Changes a text, but for its blocks of code. */
+function aroundCode(text: string, change: (words: string) => string): string {
+  let made = "";
+  let at = 0;
+  for (const { 0: block, index } of text.matchAll(FENCED)) {
+    made += change(text.slice(at, index)) + block;
+    at = index + block.length;
+  }
+  return made + change(text.slice(at));
+}
+
 /**
  * What people and bots write has HTML in it, which is not drawn here: without its tags, it reads well enough. After a `\\`
- * it is text. Only pictures that `isOfHost` knows stay.
+ * it is text, and in a block of code. Only pictures that `isOfHost` knows stay.
  */
 export const readable = (text: string, isOfHost: (address: string) => boolean = () => false) =>
-  withPictures(text.replaceAll(/(?<!\\)<!--.*?-->/gs, ""), isOfHost)
-    .replaceAll(
-      /(^|\s)?(?<!\\)<\/?(?:a|b|br|details|div|em|h\d|hr|i|img|kbd|p|picture|source|span|strong|sub|summary|sup|u)\b[^>]*>( ?)/gi,
-      // One space is left between words, and none at the start of a line.
-      (_tag, before: string | undefined, after: string) => before ?? after,
-    )
-    .trim();
+  aroundCode(
+    text.replaceAll(FENCED_OR_COMMENT, (one) => (one.startsWith("<!--") ? "" : one)),
+    (words) =>
+      withPictures(words, isOfHost).replaceAll(
+        /(^|\s)?(?<!\\)<\/?(?:a|b|br|details|div|em|h\d|hr|i|img|kbd|p|picture|source|span|strong|sub|summary|sup|u)\b[^>]*>( ?)/gi,
+        // One space is left between words, and none at the start of a line.
+        (_tag, before: string | undefined, after: string) => before ?? after,
+      ),
+  ).trim();
 export const isEmpty = (text: string, isOfHost?: (address: string) => boolean): boolean =>
   readable(text, isOfHost) === "";
 

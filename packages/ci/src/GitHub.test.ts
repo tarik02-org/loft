@@ -74,6 +74,13 @@ const gitHubOver = (routes: Record<string, (body: Schema.Json | undefined) => Re
 };
 
 const file = (name: string) => ({ name, bytes: new Uint8Array() });
+/** A file of a release, whose digest is what is in it. */
+const added = (name: string, text: string, id: number) => ({
+  id,
+  name,
+  digest: `sha256:${text}`,
+  created_at: new Date(id * 1000).toISOString(),
+});
 const missing = () => new Response(null, { status: 404 });
 
 describe("GitHub", () => {
@@ -522,6 +529,109 @@ describe("GitHub", () => {
       expect(yield* renewPrerelease(renewal)).toBe(true);
       expect(now()).toMatchObject({ tagged: "c0ffee", files: ["bundle-2.zip now", "bundle.json now"] });
       expect(shown.filter((all) => all.length === 1)).toEqual([]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  /** The prerelease `edge` with these files, by what is in them, and whether everybody found whole builds all the time. */
+  const edgeWith = (before: Readonly<Record<string, string>> | undefined, { loses = "" } = {}) => {
+    const files = new Map(Object.entries(before ?? {}).map(([name, text], id) => [id, added(name, text, id)]));
+    let release = before === undefined ? undefined : { name: "one", body: "of one", draft: false };
+    let next = 100;
+    const uploaded = new Array<string>();
+    const broken = new Array<string>();
+    const about = () => ({ id: 9, tag_name: "edge", ...release, upload_url: `${uploads}{?name,label}` });
+    const client = HttpClient.make((request, url) =>
+      Effect.sync(() => {
+        const [method, path] = [request.method, plain(url)];
+        const done = (() => {
+          if (path === `${releases}/tags/edge`) {
+            return release === undefined || release.draft ? missing() : Response.json(about());
+          }
+          if (path === `${releases}?per_page=100`) {
+            return Response.json([]);
+          }
+          if (method === "POST" && path === releases) {
+            release = { name: "", body: "", draft: true };
+          }
+          if (method === "PATCH" || (method === "POST" && path === releases)) {
+            release = { name: "", body: "", draft: false, ...release, ...patch(bodyOf(request)) };
+            return Response.json(about());
+          }
+          if (method === "POST" && request.body._tag === "Uint8Array") {
+            const name = url.searchParams.get("name") ?? "";
+            // GitHub takes no second file by a name.
+            if (name === loses || [...files.values()].some((one) => one.name === name)) {
+              return new Response(null, { status: 422 });
+            }
+            next += 1;
+            files.set(next, added(name, new TextDecoder().decode(request.body.body), next));
+            uploaded.push(name);
+            return new Response(null, { status: 201 });
+          }
+          if (method === "DELETE") {
+            files.delete(Number(path.split("/").at(-1)));
+            return new Response(null, { status: 204 });
+          }
+          return Response.json([...files.values()]);
+        })();
+        const texts = new Set([...files.values()].map(({ name, digest }) => `${name} ${digest}`));
+        if (
+          release?.draft === false &&
+          !["bundle", "update"].every((kind) => texts.has(`${kind}-${release?.name} sha256:${release?.name}`))
+        ) {
+          broken.push(`${method} ${path}`);
+        }
+        return HttpClientResponse.fromWeb(request, done);
+      }),
+    );
+    const names = () => [...files.values()].map(({ name }) => name).toSorted();
+    return { layer: layerOver(client), names, uploaded, broken, now: () => release };
+  };
+  const advance = {
+    tag: "edge",
+    commit: "c0ffee",
+    title: "two",
+    notes: "of two",
+    files: ["bundle-two two", "program-a a", "update-two two"].map((one) => {
+      const [name = "", text = ""] = one.split(" ");
+      return { name, bytes: new TextEncoder().encode(text), sha256: text };
+    }),
+    stale: (names: ReadonlyArray<string>) => names.filter((name) => name.endsWith("-zero")),
+  };
+  const ONE = { "bundle-zero": "zero", "bundle-one": "one", "update-one": "one", "program-a": "a" };
+
+  it.effect("leads from one whole Edge build to the next, also after a run that was broken off", () => {
+    const { layer, names, uploaded, broken, now } = edgeWith({ ...ONE, "update-two": "another build of two" });
+    return Effect.gen(function* () {
+      const { advancePrerelease, titleOf } = yield* GitHub.GitHub;
+      yield* advancePrerelease(advance);
+      expect(broken).toEqual([]);
+      expect(yield* titleOf("edge")).toBe("two");
+      expect(now()).toMatchObject({ body: "of two", draft: false });
+      expect(uploaded).toEqual(["bundle-two", "update-two"]);
+      expect(names()).toEqual(["bundle-one", "bundle-two", "program-a", "update-one", "update-two"]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("stays with the Edge build before where a file of the next does not arrive", () => {
+    const { layer, broken, now } = edgeWith(ONE, { loses: "update-two" });
+    return Effect.gen(function* () {
+      const { advancePrerelease } = yield* GitHub.GitHub;
+      yield* Effect.flip(advancePrerelease(advance));
+      expect(broken).toEqual([]);
+      expect(now()).toMatchObject({ name: "one", body: "of one" });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("makes the prerelease of Edge with the first build", () => {
+    const { layer, names, broken, now } = edgeWith(undefined);
+    return Effect.gen(function* () {
+      const { advancePrerelease, titleOf } = yield* GitHub.GitHub;
+      expect(yield* titleOf("edge")).toBeUndefined();
+      yield* advancePrerelease(advance);
+      expect(broken).toEqual([]);
+      expect(now()).toMatchObject({ name: "two", draft: false });
+      expect(names()).toEqual(["bundle-two", "program-a", "update-two"]);
     }).pipe(Effect.provide(layer));
   });
 

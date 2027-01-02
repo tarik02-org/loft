@@ -48,11 +48,8 @@ const pull = {
   created_at: "2026-01-01T10:00:00Z",
   updated_at: "2026-01-02T10:00:00Z",
   head: { ref: "fix-login", sha: "abc" },
-  base: {
-    ref: "main",
-
-    repo: { allow_merge_commit: false, allow_squash_merge: true, allow_rebase_merge: true },
-  },
+  // GitHub leaves out what the repository allows, whoever asks.
+  base: { ref: "main", repo: {} },
   requested_reviewers: [user("bob")],
   requested_teams: [],
   mergeable: true,
@@ -83,6 +80,9 @@ const said = (id: number, more: object) => ({
   html_url: `https://github.com/acme/app/pull/12#${id}`,
   ...more,
 });
+
+/** What a repository allows, as only GraphQL says it. */
+const SETTINGS = { squashMergeAllowed: true, mergeCommitAllowed: false, rebaseMergeAllowed: true, ref: null };
 
 const HUNK = "@@ -4,2 +4 @@\n-one\n two";
 
@@ -118,9 +118,11 @@ const answers = {
     said(2, { path: "src/a.ts", line: 4, side: "LEFT", diff_hunk: HUNK }),
     said(3, { path: "src/a.ts", line: 4, in_reply_to_id: 2, user: user("robot[bot]", "Bot") }),
   ],
+  [`GET ${REPO}/rules/branches/main`]: [],
   "POST api.github.com/graphql": {
     data: {
       repository: {
+        ...SETTINGS,
         pullRequest: {
           reviewThreads: {
             edges: [
@@ -745,19 +747,22 @@ it.live("answers a discussion about code in it, and anything else below", () =>
   }),
 );
 
-it.live("begins a discussion about one line, or about several of both codes", () =>
+it.live("begins a discussion about one line, about several of both codes, or about a file", () =>
   Effect.gen(function* () {
     const { adapter, asked } = adapterFor({ [`POST ${REPO}/pulls/12/comments`]: reply(201, said(6, {})) });
     const at = { ...APP, number: 12, kind: "pull" as const };
     const removed = { side: "old", number: 4, before: null } as const;
     const kept = { side: "new", number: 6, before: 5 } as const;
-    const place = { commit: "abc", path: "seasons.ts", from: null };
+    const file = { commit: "abc", path: "seasons.ts", from: null };
+    const place = { ...file, _tag: "Lines" } as const;
     const { id } = yield* adapter.code.discuss(at, { body: "Why?", code: { ...place, first: kept, last: kept } });
     yield* adapter.code.discuss(at, { body: "Both", code: { ...place, first: removed, last: kept } });
+    yield* adapter.code.discuss(at, { body: "Split it", code: { ...file, _tag: "File" } });
     const about = { commit_id: "abc", path: "seasons.ts", line: 6, side: "RIGHT" };
     expect(asked.map(({ body }) => JSON.parse(body))).toEqual([
       { ...about, body: "Why?" },
       { ...about, body: "Both", start_line: 4, start_side: "LEFT" },
+      { commit_id: "abc", path: "seasons.ts", subject_type: "file", body: "Split it" },
     ]);
     // An answer to it is one to the discussion.
     expect(id).toBe("code:6");
@@ -1334,6 +1339,81 @@ it.live("creates an issue at once, and finds some by words", () =>
   }),
 );
 
+const WAITING = { id: 80, node_id: "PRR_80", user: user("ann"), body: "", state: "PENDING", html_url: "u" };
+const ON_FILE = {
+  verdict: "approve",
+  body: "Good",
+  commit: "abc",
+  comments: [
+    { body: "Split it", code: { _tag: "File", commit: "abc", path: "logo.png", from: null } },
+    {
+      body: "Why?",
+      code: {
+        _tag: "Lines",
+        commit: "abc",
+        path: "a.ts",
+        from: null,
+        first: { side: "new", number: 5, before: 5 },
+        last: { side: "new", number: 5, before: 5 },
+      },
+    },
+  ],
+} as const;
+
+it.live("reviews with comments on files by one that waits until it has them", () =>
+  Effect.gen(function* () {
+    const { adapter, asked } = adapterFor({
+      [`POST ${REPO}/pulls/12/reviews`]: WAITING,
+      "POST api.github.com/graphql": { data: { addPullRequestReviewThread: { clientMutationId: null } } },
+      [`POST ${REPO}/pulls/12/reviews/80/events`]: { ...WAITING, state: "APPROVED" },
+      [`GET ${REPO}/pulls/12/reviews/80/comments`]: [said(81, { path: "a.ts" }), said(82, { path: "logo.png" })],
+    });
+    const done = yield* adapter.code.review({ ...APP, number: 12 }, ON_FILE);
+    expect(done.ids).toEqual(["review:80", "code:81", "code:82"]);
+    expect(asked[0]?.json).toEqual({
+      commit_id: "abc",
+      comments: [{ body: "Why?", path: "a.ts", line: 5, side: "RIGHT" }],
+    });
+    expect(asked[1]?.json).toMatchObject({
+      variables: { v0: { pullRequestReviewId: "PRR_80", path: "logo.png", body: "Split it", subjectType: "FILE" } },
+    });
+    expect(asked[2]?.json).toEqual({ event: "APPROVE", body: "Good" });
+  }),
+);
+
+it.live("leaves no review that waits where GitHub refuses a comment on a file", () =>
+  Effect.gen(function* () {
+    const { adapter, asked } = adapterFor({
+      [`POST ${REPO}/pulls/12/reviews`]: WAITING,
+      "POST api.github.com/graphql": { data: null, errors: [{ message: "Path is not in the diff" }] },
+      [`DELETE ${REPO}/pulls/12/reviews/80`]: WAITING,
+    });
+    const problem = yield* Effect.flip(adapter.code.review({ ...APP, number: 12 }, ON_FILE));
+    expect(problem.detail).toContain("Path is not in the diff");
+    expect(asked.map(({ route }) => route.split(" ")[0])).toEqual(["POST", "POST", "DELETE"]);
+  }),
+);
+
+it.live("tells a discussion about a file from one whose line is gone", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      ...answers,
+      [`GET ${REPO}/pulls/12/comments`]: [
+        said(2, { path: "src/a.ts", line: null, side: "LEFT", subject_type: "line", diff_hunk: HUNK }),
+        said(5, { path: "logo.png", line: null, side: "RIGHT", subject_type: "file", diff_hunk: "" }),
+      ],
+      "POST api.github.com/graphql": { data: { repository: null } },
+    });
+    const { entries } = yield* adapter.code.pull({ ...APP, number: 12 });
+    const about = entries.filter(({ _tag }) => _tag === "Discussion");
+    expect(about).toMatchObject([
+      { path: "src/a.ts", line: null, isOutdated: true, hunk: HUNK },
+      { path: "logo.png", line: null, isOnFile: true, isOutdated: false },
+    ]);
+    expect(about[0]).not.toHaveProperty("isOnFile");
+  }),
+);
+
 it.live("reviews with all comments at once, and names each as it is read later", () =>
   Effect.gen(function* () {
     const { adapter, asked } = adapterFor({
@@ -1356,7 +1436,14 @@ it.live("reviews with all comments at once, and names each as it is read later",
         comments: [
           {
             body: "Both",
-            code: { commit: "abc", path: "a.ts", from: null, first: { ...line, number: 4 }, last: line },
+            code: {
+              _tag: "Lines",
+              commit: "abc",
+              path: "a.ts",
+              from: null,
+              first: { ...line, number: 4 },
+              last: line,
+            },
           },
         ],
       },
@@ -1897,6 +1984,21 @@ it.live("asks nothing of issues that only pull requests have, and says so", () =
 
 const GRAPHQL = "POST api.github.com/graphql";
 const AT = { ...APP, number: 12 };
+const REVIEWS = {
+  dismiss_stale_reviews_on_push: false,
+  require_code_owner_review: false,
+  require_last_push_approval: false,
+  required_approving_review_count: 0,
+  required_review_thread_resolution: false,
+};
+const QUEUE = {
+  check_response_timeout_minutes: 60,
+  grouping_strategy: "ALLGREEN",
+  max_entries_to_build: 5,
+  max_entries_to_merge: 5,
+  min_entries_to_merge: 1,
+  min_entries_to_merge_wait_minutes: 5,
+};
 const SELF = { "GET api.github.com/user": user("ann") };
 const outcomeOf = <A>(change: Effect.Effect<A, ForgeProblem>) =>
   Effect.match(change, { onSuccess: () => "done" as const, onFailure: ({ reason }) => reason._tag });
@@ -1929,35 +2031,97 @@ it.live("brings the base into the branch by a merge or a rebase, but not into on
   }),
 );
 
-it.live(
-  "says that a pull request is behind, merges by itself, or comes from a fork, and what the repository allows",
-  () =>
-    Effect.gen(function* () {
+it.live("says that a pull request is behind, merges by itself, or comes from a fork", () =>
+  Effect.gen(function* () {
+    const { adapter } = adapterFor({
+      ...answers,
+      [`GET ${REPO}/pulls/12`]: {
+        ...pull,
+        mergeable_state: "behind",
+        auto_merge: { merge_method: "squash", enabled_by: user("ann"), commit_title: null, commit_message: null },
+        head: { ...pull.head, repo: null },
+        base: { ...pull.base, repo: { ...pull.base.repo, full_name: "acme/app" } },
+      },
+    });
+    expect(yield* adapter.code.pull(AT)).toMatchObject({
+      isBehind: true,
+      isFromFork: true,
+      mergesBy: "squash",
+      merging: "blocked",
+    });
+  }),
+);
+
+const ofPulls = (...ways: ReadonlyArray<string>) => ({
+  type: "pull_request",
+  parameters: { ...REVIEWS, allowed_merge_methods: ways },
+});
+
+it.live("offers only the ways to merge that both the repository and the rules of the branch leave", () =>
+  Effect.gen(function* () {
+    const allowed = Effect.fnUntraced(function* (settings: object | null, rules: unknown) {
       const { adapter } = adapterFor({
         ...answers,
-        [`GET ${REPO}/pulls/12`]: {
-          ...pull,
-          mergeable_state: "behind",
-          auto_merge: { merge_method: "squash", enabled_by: user("ann"), commit_title: null, commit_message: null },
-          head: { ...pull.head, repo: null },
-          base: { ...pull.base, repo: { ...pull.base.repo, full_name: "acme/app" } },
-        },
-        [`GET ${REPO}`]: {
-          id: 77,
-          allow_squash_merge: true,
-          allow_merge_commit: false,
-          allow_rebase_merge: false,
-          allow_auto_merge: true,
-        },
+        [`GET ${REPO}/rules/branches/main`]: rules,
+        [GRAPHQL]:
+          settings === null
+            ? reply(200, { data: null, errors: [{ message: "Resource not accessible by personal access token" }] })
+            : { data: { repository: { ...SETTINGS, ...settings } } },
       });
-      expect(yield* adapter.code.pull(AT)).toMatchObject({
-        isBehind: true,
-        isFromFork: true,
-        mergesBy: "squash",
-        merging: "blocked",
-      });
-      expect(yield* adapter.code.terms(APP)).toEqual({ methods: ["squash"], canWait: true });
-    }),
+      const { methods, areMethodsGuessed = false } = yield* adapter.code.pull(AT);
+      return areMethodsGuessed ? [...methods, "?"] : methods;
+    });
+    const all = { squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: true };
+    const squashOnly = { ...all, mergeCommitAllowed: false, rebaseMergeAllowed: false };
+    const linear = { type: "required_linear_history" };
+    const queue = { type: "merge_queue", parameters: { ...QUEUE, merge_method: "REBASE" } };
+    const older = { refUpdateRule: { requiresLinearHistory: true } };
+
+    expect(yield* allowed(squashOnly, [ofPulls("merge", "squash", "rebase"), { type: "deletion" }])).toEqual([
+      "squash",
+    ]);
+    expect(yield* allowed(all, [ofPulls("merge", "rebase"), linear])).toEqual(["rebase"]);
+    expect(yield* allowed(all, [queue])).toEqual(["rebase"]);
+    expect(yield* allowed({ ...all, ref: older }, [])).toEqual(["squash", "rebase"]);
+    // An older server has no such rules.
+    expect(yield* allowed(squashOnly, reply(404, { message: "Not Found" }))).toEqual(["squash"]);
+    // What GitHub keeps to itself is not taken for allowed without a word, and what it does say still counts.
+    const kept = reply(403, { message: "Resource not accessible" });
+    expect(yield* allowed(squashOnly, kept)).toEqual(["squash", "?"]);
+    expect(yield* allowed(null, [linear])).toEqual(["squash", "rebase", "?"]);
+    expect(yield* allowed(null, kept)).toEqual(["squash", "merge", "rebase", "?"]);
+  }),
+);
+
+const termsOf = (more: object, standing: string, canWait = false) =>
+  adapterFor({
+    [GRAPHQL]: {
+      data: {
+        repository: {
+          autoMergeAllowed: true,
+          viewerCanAdminister: true,
+          ...more,
+          pullRequest: { viewerCanEnableAutoMerge: canWait, mergeStateStatus: standing },
+        },
+      },
+    },
+  }).adapter.code.terms(AT);
+
+it.live("says why GitHub would not merge it later, and where that is changed if the account may", () =>
+  Effect.gen(function* () {
+    expect(yield* termsOf({}, "BLOCKED", true)).toEqual({ _tag: "CanWait" });
+    expect(yield* termsOf({ autoMergeAllowed: false }, "BLOCKED")).toEqual({
+      _tag: "TurnedOff",
+      settings: "https://github.com/acme/app/settings#merge-button-settings",
+    });
+    // Its checks run, and none of them is required.
+    expect(yield* termsOf({}, "UNSTABLE")).toEqual({
+      _tag: "NothingMissing",
+      settings: "https://github.com/acme/app/settings/rules",
+    });
+    expect(yield* termsOf({ viewerCanAdminister: false }, "UNSTABLE")).toEqual({ _tag: "NothingMissing" });
+    expect(yield* termsOf({}, "DIRTY")).toEqual({ _tag: "NotNow" });
+  }),
 );
 
 it.live("has GitHub merge it once it is ready, for the commit that was seen, and takes that back", () =>

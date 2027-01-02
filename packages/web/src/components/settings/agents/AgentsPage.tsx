@@ -4,6 +4,7 @@ import { useRemoveAgent } from "@loft/client/queries/agents";
 import { useAgents, useLevels, useModels, useProfiles, useProjects, useZones } from "@loft/client/queries/lists";
 import type { Agent } from "@loft/domain/Agent";
 import { levelNamed } from "@loft/domain/Level";
+import { PAGES } from "@loft/domain/settingsPages";
 import { ALL_ZONES, zonesSaid } from "@loft/domain/Zones";
 import { Things } from "@loft/ui/Things";
 import { UserRoundIcon } from "lucide-react";
@@ -66,10 +67,8 @@ function Agents() {
 }
 
 export const agentsPage: OwnPage = {
-  name: "agents",
-  title: "Agents",
+  ...PAGES.agents,
   icon: UserRoundIcon,
-  words: "agent subagent role persona instructions reviewer delegate custom",
   Things: thingsOf(useAgents, (agents) =>
     agents.map(({ id, name, description }) => ({
       key: id,

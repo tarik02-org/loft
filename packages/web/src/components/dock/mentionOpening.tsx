@@ -1,6 +1,7 @@
 import { parseFileId } from "@loft/domain/FilePlace";
 import type { MentionTarget } from "@loft/domain/Mention";
 import { ProjectId } from "@loft/domain/Project";
+import { parseSettingsId } from "@loft/domain/settingsLinks";
 import { calledSkillOf } from "@loft/domain/Skill";
 import { ThreadId } from "@loft/domain/Thread";
 import { OpenMentionContext } from "@loft/ui/MentionChip";
@@ -21,7 +22,7 @@ import {
 } from "#/dock/opening.ts";
 import { lookedOf } from "@loft/plugin/host/contributed";
 import { mentionOf, usePlugins } from "#/plugins/plugins.ts";
-import { projectWork, useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { projectWork, useOpenSettings, useOpenSettingsTarget } from "#/components/frame/SettingsLink.tsx";
 
 interface Opener {
   readonly dock: Arrangement;
@@ -46,6 +47,7 @@ function useOpenMention(opener: Opener): (target: MentionTarget) => void {
   const { contributed } = usePlugins();
   const navigate = useNavigate();
   const openSettings = useOpenSettings();
+  const openSetting = useOpenSettingsTarget();
   const openThread = useOpenThread(opener);
   return (target) => {
     if (target.plugin !== undefined) {
@@ -104,6 +106,11 @@ function useOpenMention(opener: Opener): (target: MentionTarget) => void {
       openSettings("skills");
     } else if (kind === "environment") {
       openSettings("environments", id);
+    } else if (kind === "settings") {
+      const setting = parseSettingsId(id);
+      if (setting !== undefined) {
+        openSetting(setting);
+      }
     }
     // Words of a message open by themselves: `Citation.tsx`.
   };

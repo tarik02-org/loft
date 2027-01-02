@@ -15,7 +15,6 @@ import {
 } from "@loft/domain/Settings";
 import { changedBy, withSaid } from "@loft/domain/SettingsChange";
 import type { Saying } from "@loft/domain/SettingsChange";
-import { settingsParts } from "@loft/domain/SettingsPart";
 import type { SettingsPart } from "@loft/domain/SettingsPart";
 import { PROVIDERS } from "@loft/domain/TurnedOff";
 import type { ProjectId } from "@loft/domain/Project";
@@ -60,107 +59,7 @@ import { offeredBy } from "@loft/client/models/modelChoice";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { usePlugins } from "#/plugins/plugins.ts";
 import { SETTLE_AFTER_DAYS, SETTLE_AFTER_HOURS } from "@loft/domain/settling";
-
-/** What can be said in general, of a zone and of a project. */
-export const PLACE = settingsParts({
-  instructions: {
-    title: "Instructions",
-    description: "What agents should know in every thread.",
-    words: "system prompt custom AGENTS.md about you",
-  },
-  models: { title: "Models" },
-  newThreads: {
-    title: "New threads",
-    description: "What they start with. You can change it in any thread.",
-    words: "default model effort speed thinking profile",
-  },
-  subagents: {
-    title: "Subagents",
-    description: "What they use unless the agent chooses.",
-    words: "default model",
-  },
-  images: {
-    title: "What makes images",
-    description: "Agents ask this model, whichever model they use themselves.",
-    words: "image picture generate draw art generation photo",
-  },
-  handover: {
-    title: "Handoff",
-    description: "What a harness gets when it takes over a thread.",
-    words: "handing over handover switch model engine record return summary brief automatic context",
-  },
-  level: {
-    title: "Permission level",
-    description: "What agents may do without asking.",
-    words: "permissions access approve ask sandbox read only full autonomy",
-  },
-  threads: { title: "Threads" },
-  settle: {
-    title: "Settle automatically",
-    description: "After this many days without activity. 0 means never.",
-    words: "archive close done old inactive",
-  },
-  settleWhenDone: {
-    title: "Settle when the work is done",
-    description: "When all its pull requests are merged or closed, and nothing else happens there.",
-    words: "archive close done finished automatically at once minute hour day custom never pr mr merge request outcome",
-  },
-  minuteWakes: {
-    title: "Wake-ups per minute",
-    description: "The most that events and other threads can cause.",
-    words: "woken limit rate subscriptions agents messages throttle burst",
-  },
-  hourWakes: {
-    title: "Wake-ups per hour",
-    words: "woken limit rate subscriptions agents messages throttle",
-  },
-  startedAtOnce: {
-    title: "Started work at once",
-    description: "How many threads that one agent started can work together. Others wait for their turn.",
-    words: "limit most parallel concurrent queue agents start projects threads running",
-  },
-  quiet: {
-    title: "Muted",
-    description: "No notifications from these threads.",
-    words: "notifications quiet mute silence push",
-  },
-  templates: {
-    title: "Sandboxes",
-    description: "When they sleep, and when they are deleted. A template can have its own times.",
-    words: "environments from templates retention sleep limits",
-  },
-  coolAfterMinutes: {
-    title: "Go to sleep",
-    description: "After this many minutes with nothing running. 0 means never.",
-    words: "idle suspend timeout environment",
-  },
-  archiveAfterDays: {
-    title: "Archive",
-    description: "After this many days asleep. Only the folders named in the template are kept. 0 means never.",
-    words: "retention environment",
-  },
-  deleteAfterDays: {
-    title: "Delete",
-    description: "After this many days in the archive, unless you keep the sandbox for good. 0 means never.",
-    words: "retention remove environment",
-  },
-  longestRunHours: {
-    title: "Longest command",
-    description: "How many hours a running command can keep a sandbox awake.",
-    words: "timeout environment",
-  },
-  atOnce: {
-    title: "Sandboxes awake at once",
-    description: "How many sandboxes from here can be awake together. The limits of their server hold as well.",
-    words: "limit most parallel environments share",
-  },
-  providers: { title: "Providers", description: "Threads can use models from these.", words: "allow turn off models" },
-  equipment: {
-    title: "Equipment",
-    description: "What agents can use here, and whether they have it from the start.",
-    words: "tools mcp servers skills environments accounts on demand ask off level default",
-  },
-});
+import { PLACE } from "@loft/domain/settingsPages";
 
 interface SettingsFieldsProps {
   readonly section?: "all" | "general" | "agents" | "environments" | "permissions";

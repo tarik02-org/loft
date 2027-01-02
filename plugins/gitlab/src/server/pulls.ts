@@ -37,19 +37,20 @@ import {
 import { checkOf, jobsOf, time } from "./pipelines.ts";
 import type { JobsOnce } from "./pipelines.ts";
 import { discuss } from "./review.ts";
+import type { Ways } from "./ways.ts";
 
 /** What makes a merge request a draft, at the beginning of its title. */
 const DRAFT = /^(?:\s*(?:\[draft\]|\(draft\)|draft:))+\s*/i;
 
 type CodeAdapter = NonNullable<ForgeAdapter["code"]>;
 
-export const readPull = Effect.fn("GitLab.pull")(function* (item: ItemAt, jobsOnce: JobsOnce) {
+export const readPull = Effect.fn("GitLab.pull")(function* (item: ItemAt, jobsOnce: JobsOnce, waysOf: Ways) {
   const { repository: id, number } = item;
   const of = { id, merge_request_iid: number };
   const read = yield* MergeRequests.getProjectMergeRequest(of);
   const pipeline = read.head_pipeline;
 
-  const [discussions, approvals, jobs] = yield* Effect.all(
+  const [discussions, approvals, jobs, ways] = yield* Effect.all(
     [
       upTo(Discussions.getProjectMergeRequestDiscussions.items({ id, noteable_id: number, per_page: 100 })),
       Approvals.getProjectMergeRequestApprovals(of),
@@ -64,6 +65,7 @@ export const readPull = Effect.fn("GitLab.pull")(function* (item: ItemAt, jobsOn
             status: pipeline.status,
             updatedAt: pipeline.updated_at,
           }),
+      waysOf(item, read.squash_on_merge === true),
     ],
     { concurrency: "unbounded" },
   );
@@ -95,8 +97,7 @@ export const readPull = Effect.fn("GitLab.pull")(function* (item: ItemAt, jobsOn
     ...(read.merge_when_pipeline_succeeds === true
       ? { mergesBy: read.squash === true ? ("squash" as const) : ("merge" as const) }
       : {}),
-    // The first one is taken where nobody says how, so it is what the settings of the project come to.
-    methods: read.squash_on_merge === true ? (["squash", "merge"] as const) : (["merge", "squash"] as const),
+    ...ways,
     checks: [
       ...checks,
       // It can fail without a job that did: in one that it started, or as its settings are wrong.

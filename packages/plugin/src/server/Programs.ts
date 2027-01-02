@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Only the runner boundary sees the cluster protocol. */
 import * as Cause from "effect/Cause";
 import {
   AlreadyProcessingMessage,

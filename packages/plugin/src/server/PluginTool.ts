@@ -1,6 +1,7 @@
 import type { Action, PluginAction } from "@loft/domain/Access";
 import { PluginActionKind } from "@loft/domain/Access";
 import type { Category } from "@loft/domain/Category";
+import type { OfTool } from "@loft/domain/Permission";
 import type { Letter, PictureSent } from "@loft/domain/Request";
 import * as Tool from "@loft/engine/Tool";
 import type * as Effect from "effect/Effect";
@@ -14,8 +15,11 @@ export interface Intent extends Pick<Action, "target" | "detail"> {
   readonly does?: string;
   /** Where this one is something else than its tool mostly does. */
   readonly category?: Category;
-  /** What people have put the target into, together with others: `Production`. Policies can speak of all in it. */
-  readonly group?: string | undefined;
+  /**
+   * What people have put the target into, together with others: `Production`. Policies can speak of all in it. Of several,
+   * the nearest first, such as a namespace before its cluster.
+   */
+  readonly group?: OfTool["group"];
   /** What it is about, in a line. The detail is the agent's word, and this is the plugin's. */
   readonly about?: string;
   /** What the person should know before they decide, by the plugin's word too. It is a warning. */

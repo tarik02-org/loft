@@ -6,6 +6,7 @@ import { byId } from "@loft/domain/projectTree";
 import { siteName } from "@loft/domain/siteWords";
 import { isBroken } from "@loft/domain/Secret";
 import type { Secret } from "@loft/domain/Secret";
+import { PAGES } from "@loft/domain/settingsPages";
 import { useView } from "@loft/plugin/client/view";
 import type { SettingsThingsProps } from "@loft/plugin/web/SettingsPage";
 import { ShownThing } from "@loft/ui/ShownThing";
@@ -197,10 +198,8 @@ function SecretsFound({ children }: SettingsThingsProps) {
 }
 
 export const keychainPage: OwnPage = {
-  name: "keychain",
-  title: "Keychain",
+  ...PAGES.keychain,
   icon: KeyRoundIcon,
-  words: "secrets credentials tokens passwords logins ssh keys oauth sign-in api key vault",
   Things: SecretsFound,
   body: Keychain,
 };

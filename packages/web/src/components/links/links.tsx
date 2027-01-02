@@ -1,5 +1,6 @@
 import { useThread } from "@loft/client/queries/broughtThreads";
 import type { PluginId } from "@loft/domain/Plugin";
+import { settingsTitle } from "@loft/domain/settingsPages";
 import { Mentions } from "@loft/plugin/web/Mentions";
 import type { MentionLook } from "@loft/plugin/web/Mentions";
 import { MENTION_ICONS, OpenMentionContext } from "@loft/ui/MentionChip";
@@ -8,8 +9,10 @@ import { useRouter } from "@tanstack/react-router";
 import { AppWindowIcon } from "lucide-react";
 import { useContext } from "react";
 import type { ReactNode } from "react";
+import { unheard } from "@loft/utils/answering";
 
-import { ownPath, threadOfPath } from "#/components/links/ownPage.ts";
+import { toSettings } from "#/components/frame/SettingsLink.tsx";
+import { isOfSettings, ownPath, settingsOfPath, threadOfPath } from "#/components/links/ownPage.ts";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { TabsArePagesContext } from "#/components/plugins/tabPages.ts";
@@ -24,16 +27,29 @@ interface LinkProps {
 }
 
 function OwnPage({ path, children }: { readonly path: string; readonly children: Draw }) {
-  const { history } = useRouter();
+  const router = useRouter();
   const threadId = threadOfPath(path);
   const { thread } = useThread(threadId);
-  const Icon = threadId !== undefined ? MENTION_ICONS.thread : AppWindowIcon;
+  const setting = settingsOfPath(path);
+  const isSetting = isOfSettings(path);
+  const Icon = isSetting ? MENTION_ICONS.settings : threadId !== undefined ? MENTION_ICONS.thread : AppWindowIcon;
+  const name = isSetting ? setting && settingsTitle(setting) : thread?.title;
   return children({
     icon: <Icon className="text-icon-muted" />,
-    name: thread?.title,
-    title: thread?.title,
+    name,
+    title: name,
     open: () => {
-      history.push(path);
+      if (!isSetting) {
+        router.history.push(path);
+        return;
+      }
+      const none = toSettings(undefined);
+      const said = Object.fromEntries(
+        Object.entries(router.options.parseSearch(new URL(path, "http://loft").search)).filter(([key]) =>
+          Object.hasOwn(none, key),
+        ),
+      );
+      unheard(router.navigate({ to: ".", search: (now) => ({ ...now, ...none, ...said }) }));
     },
   });
 }

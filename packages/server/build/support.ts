@@ -1,4 +1,4 @@
-import { SUPPORT } from "@loft/domain/ReleaseFiles";
+import { EDGE, edgeSupport, SUPPORT } from "@loft/domain/ReleaseFiles";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -27,17 +27,19 @@ export const takeOut = Effect.fn("takeOut")(function* (bundle: string, out: stri
 
   yield* fs.remove(out, { recursive: true, force: true });
   yield* fs.makeDirectory(out, { recursive: true });
-  for (const [name, file] of Object.entries(SUPPORT)) {
+  for (const [name, plain] of Object.entries(SUPPORT)) {
     const program = path.join(bundle, placeInBundle(name));
     const bytes = yield* fs.readFile(program);
     const stream = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new CompressionStream("gzip"));
     const packed = yield* Effect.promise(() => new Response(stream).bytes());
+    const sum = yield* digest.digestHex(Digest.sha256, packed);
+    const file = release === EDGE ? edgeSupport(plain, sum) : plain;
     yield* fs.writeFile(path.join(out, file), packed);
     yield* fs.remove(program);
     programs[name] = {
       file,
       sha256: yield* digest.digestHex(Digest.sha256, bytes),
-      packed: yield* digest.digestHex(Digest.sha256, packed),
+      packed: sum,
     };
   }
 

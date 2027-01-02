@@ -75,7 +75,7 @@ Deferred cleanup is tried on a later startup, not when a listener disconnects. B
 
 Rolling-update decoders and dual-read adapters stay strictly at boundaries (stores, schemas, RPCs, routers, or one-shot upgrade tasks — organized in `compat/` modules when a subsystem needs more than one), never as `if (isLegacy)` branches inside business services.
 
-Mark each temporary boundary shim with `compat({ since, kind, description, removeWhen }, shim)` from `Compat.ts` (`@loft/utils/Compat`). `pnpm compat-audit` lists registered adapters and both kinds of schema exceptions. It warns about missing retirement conditions. It cannot find unmarked reads or prove an adapter is safe to remove.
+Mark each temporary boundary shim with `compat({ since, kind, description, removeWhen }, shim)` from `Compat.ts` (`@loft/utils/Compat`). `git grep -A8 "compat("` lists them. What migrations took away all the same is in `UNUSED_SINCE` and `EXISTING_WRITERS` of `addingMigrations.test.ts`. Neither finds unmarked reads or proves that an adapter is safe to remove.
 
 Check the [upgrade path](../server/compatibility.md) separately from rolling operation and rollback. Test a direct upgrade, a new database and a restart. In particular:
 

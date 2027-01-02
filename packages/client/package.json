@@ -281,6 +281,7 @@
     "./thread/openThread": "./src/thread/openThread.ts",
     "./thread/OpenThreads": "./src/thread/OpenThreads.ts",
     "./thread/outline": "./src/thread/outline.ts",
+    "./thread/quotations": "./src/thread/quotations.ts",
     "./thread/references": "./src/thread/references.ts",
     "./thread/relatives": "./src/thread/relatives.ts",
     "./thread/running": "./src/thread/running.ts",

@@ -3,7 +3,7 @@ import { LevelId } from "@loft/domain/LevelId";
 import { Attachment } from "@loft/domain/Attachment";
 import { Capture } from "@loft/domain/Capture";
 import { CredentialKind, CredentialRef } from "@loft/domain/Credential";
-import { CommentedLines } from "@loft/domain/LineComment";
+import { commentedWith } from "@loft/domain/LineComment";
 import { InstanceRef } from "@loft/domain/Equipment";
 import { FolderAt, NewPlace, ProjectId } from "@loft/domain/Project";
 import { MessageFolder } from "@loft/domain/Thread";
@@ -31,8 +31,8 @@ const DraftCitation = Schema.Struct({
 });
 type DraftCitation = typeof DraftCitation.Type;
 
-/** What is said of lines in changes, below what is cited. */
-export const DraftLineComment = Schema.Struct({ key: Schema.String, ...CommentedLines.fields, comment: Schema.String });
+/** What is said of lines in changes, or of a file, below what is cited. */
+export const DraftLineComment = commentedWith({ key: Schema.String, comment: Schema.String });
 export type DraftLineComment = typeof DraftLineComment.Type;
 
 /**

@@ -6,7 +6,7 @@ import { ServiceId } from "@loft/domain/Connection";
 import { CredentialRef } from "@loft/domain/Credential";
 import { CodingRpcs } from "@loft/plugin-coding/CodingRpcs";
 import { AccountId, ForgeKind, ForgeProblem } from "@loft/plugin-coding/contract/Forge";
-import type { Comment, Pull, ShownForge } from "@loft/plugin-coding/contract/Forge";
+import type { Comment, Pull, PullTerms, ShownForge } from "@loft/plugin-coding/contract/Forge";
 import { beforeAll, beforeEach, expect, it } from "vite-plus/test";
 
 // What a person does with the branch, the comments and the files of a pull request on its page.
@@ -68,13 +68,14 @@ const change = (number: number, more: Partial<Pull>) => {
   pulls.set(number, { ...(pulls.get(number) ?? pullOf(number)), ...more });
 };
 let head: string | null = "c0ffee1";
+let terms: PullTerms = { _tag: "CanWait" };
 /** What the host was told, in its order. */
 const told: Array<readonly [string, unknown]> = [];
 let waiting: ReadonlyArray<{ readonly id: number; readonly name: string; readonly url: string }> = [];
 
 let app: Awaited<ReturnType<typeof openApp>>;
 beforeAll(async () => {
-  app = await openApp(["behind", "wait", "branch", "comment", "files", "fork", "versions"], (server) => {
+  app = await openApp(["behind", "wait", "off", "branch", "comment", "files", "fork", "versions"], (server) => {
     server.answer("plugins.watch", () => [[coding]]);
     server.answerFor("coding", CodingRpcs, {
       hosts: () => [[forge]],
@@ -88,7 +89,7 @@ beforeAll(async () => {
       access: () => "write" as const,
       files: () => [],
       labels: () => [],
-      terms: () => ({ methods: ["squash" as const], canWait: true }),
+      terms: () => terms,
       pull: ({ number }) => pulls.get(number) ?? pullOf(number),
       updateBranch: ({ ref, ...how }) => {
         if (how.commit !== pulls.get(ref.number)?.commit) {
@@ -199,6 +200,17 @@ it("has it merged once it is ready, says so, and takes that back", async () => {
   await app.press("Don't merge");
   await app.until("the end of it", () => !buttons().includes("Don't merge"));
   expect(told.at(-1)).toEqual(["mergeLater", null]);
+});
+
+it("says why its host would not merge it once it is ready, and leads to where that is changed", async () => {
+  terms = { _tag: "TurnedOff", settings: `${HOST}/acme/app/settings` };
+  await show("off", pullOf(8, { reviewed: "required", merging: "blocked" }));
+  await app.press("More");
+  await app.until("the reason", () => rows().some((row) => row.includes("The repository doesn't allow it")));
+  const off = allHere("[role=menu][data-open] [aria-disabled=true]").map(labelOf);
+  expect(off).toEqual([expect.stringContaining("Merge when ready")]);
+  expect(rows()).toContain("Allow it in the settings on Fake");
+  app.key("Escape");
 });
 
 it("deletes the branch of a merged one, and restores it at the same commit", async () => {

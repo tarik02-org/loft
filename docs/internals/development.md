@@ -44,7 +44,7 @@ pnpm typecheck
 pnpm test        # what needs no database
 ```
 
-Run both `check` and `typecheck`: each finds what the other misses. `typecheck` is [tsrs](https://github.com/oxc-project/tsrs), a port of TypeScript's compiler that is several times faster. The `typescript` package supplies the parser for `pnpm compat-audit`; it does not run the workspace typecheck. [Writing tests](testing.md) has the tests that need a database.
+Run both `check` and `typecheck`: each finds what the other misses. `typecheck` is [tsrs](https://github.com/oxc-project/tsrs), a port of TypeScript's compiler that is several times faster. The `typescript` package is only the parser of what rewrites services in `packages/ci`; it does not run the workspace typecheck. [Writing tests](testing.md) has the tests that need a database.
 
 **In an editor**, `tsrs` is the language server too. In VS Code with the TypeScript 7 extension, set `js/ts.tsdk.path` to `./node_modules/tsrs/tsdk`, in your own settings. An editor that starts a command takes `pnpm exec effect-tsgo tsrs --lsp --stdio`, which also shows the parts of an effect's type on hover, and brings a `tsrs` of its own. Effect's rules are only in `pnpm check`, whichever you take.
 
@@ -135,7 +135,7 @@ cargo about generate --locked --fail about.hbs --output-file THIRD_PARTY_NOTICES
 
 ## CI
 
-`ci.yml` runs for each pull request, also a draft, and for each push to `master`: format, lint, types, all tests but the slow ones, those with a database too, and the bundle, the single file and the image, which are started. Only [nightly.yml](releasing.md#how-a-nightly-comes-about) publishes nightlies. **passed** is the one check that a pull request needs.
+`ci.yml` runs for each pull request, also a draft, and for each push to `master`: format, lint, types, all tests but the slow ones, those with a database too, and the bundle, the single file and the image, which are started. Only [nightly.yml](releasing.md#how-a-nightly-comes-about) publishes nightlies, and [edge.yml](releasing.md#how-an-edge-build-comes-about) the Edge channel. **passed** is the one check that a pull request needs.
 
 `rust.yml` runs on Linux, macOS and Windows for changes in `crates` or to the TypeScript client and protocol of Loft Microsandbox. On Windows, that's only lint and the tests beside the code so far.
 

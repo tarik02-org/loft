@@ -11,12 +11,12 @@ import {
 import { credentialNameOf } from "@loft/domain/Credential";
 import { withSaid } from "@loft/domain/SettingsChange";
 import type { Saying } from "@loft/domain/SettingsChange";
-import { settingsParts } from "@loft/domain/SettingsPart";
 import { LOFT_ITSELF, SKILLS, HARNESSES } from "@loft/domain/Updatable";
 import type { UpdatableKind } from "@loft/domain/Updatable";
 import { describeSource, usualSource } from "@loft/domain/Update";
 import type { RestartMode, UpdateSettings, UpdateSource } from "@loft/domain/Update";
 import type { UpdateState } from "@loft/domain/UpdateState";
+import { PAGES, UPDATES as PARTS } from "@loft/domain/settingsPages";
 import { useCredentialField } from "@loft/plugin/kit/CredentialField";
 import { Button } from "@loft/ui/button";
 import { ConfirmDialog, DialogPresence, FormDialog, Modal } from "@loft/ui/dialogs";
@@ -37,26 +37,13 @@ import { ProofForm } from "#/components/settings/ProofForm.tsx";
 import { ReleaseAge } from "#/components/settings/ReleaseAge.tsx";
 import { UpdatableList } from "#/components/settings/UpdatableList.tsx";
 
-const PARTS = settingsParts({
-  updates: { title: "Updates", words: "newer version check update now install all plugins loft link sandbox server" },
-  loft: { title: "Loft" },
-  restart: { title: "Server", words: "restart server soft hard" },
-  build: { title: "Agent's build", words: "own custom build go back published version thread" },
-  age: {
-    title: "Wait before automatic updates",
-    words: "minimum release age delay days exceptions pin manual immediate soak",
-  },
-  mode: { title: "When there is a newer version", words: "automatic self update tell off" },
-  from: { title: "Channel", words: "stable nightly github address private repository credential token channel" },
-  developer: { title: "Developer mode", words: "unsigned signed agents build run_build add_plugin plugins own" },
-});
-
 const MODES = [
   ["off", "Off"],
   ["tell", "Notify me"],
   ["itself", "Install automatically"],
 ] as const;
-const SOURCES = { Stable: "Stable", Nightly: "Nightly", Address: "An address" } as const;
+const SOURCES = { Stable: "Stable", Nightly: "Nightly", Edge: "Edge", Address: "An address" } as const;
+const EDGE = "Each change to Loft, minutes after it's merged and its tests have passed.";
 
 const OPENS =
   "Agents may replace Loft and add plugins, signed or not. What they install can read all your credentials.";
@@ -388,7 +375,8 @@ function SourceDialog({ from, credential, onSave, onClose }: SourceDialogProps) 
     >
       <OneOf
         label="Channel"
-        options={(["Stable", "Nightly", "Address"] as const).map((id) => ({ id, name: SOURCES[id] }))}
+        hint={chosen === "Edge" ? EDGE : undefined}
+        options={(["Stable", "Nightly", "Edge", "Address"] as const).map((id) => ({ id, name: SOURCES[id] }))}
         value={chosen}
         onChange={setChosen}
       />
@@ -410,10 +398,8 @@ function SourceDialog({ from, credential, onSave, onClose }: SourceDialogProps) 
 }
 
 export const updatesPage: OwnPage = {
-  name: "updates",
-  title: "Updates",
+  ...PAGES.updates,
   icon: DownloadIcon,
-  words: "loft upgrade new version release",
   parts: [PARTS.updates, PARTS.mode, PARTS.age, PARTS.loft, PARTS.build, PARTS.from, PARTS.restart, PARTS.developer],
   body: Updates,
 };

@@ -1,11 +1,13 @@
 import { LOFT_KEYS } from "@loft/domain/Signed";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as Binaries from "./Binaries.ts";
 import * as Dependencies from "./Dependencies.ts";
 import * as Desktop from "./Desktop.ts";
+import * as Edge from "./Edge.ts";
 import * as GitHub from "./GitHub.ts";
 import * as Nightly from "./Nightly.ts";
 import * as Preview from "./Preview.ts";
@@ -139,7 +141,11 @@ const publishRelease = Command.make(
   Command.provide(GitHub.layer),
 );
 
-const nightlyVersion = Command.make("nightly-version", {}, () => Nightly.versions).pipe(
+const nightlyVersion = Command.make(
+  "nightly-version",
+  { edge: Flag.String("edge").pipe(Flag.withDescription("The commit, for an Edge build of it"), Flag.optional) },
+  ({ edge }) => Nightly.versions(Option.getOrUndefined(edge)),
+).pipe(
   Command.withDescription("Name the versions of Loft, Claude Agent and Loft Link in the nightly that is checked out"),
   Command.provide(GitHub.layer),
 );
@@ -153,6 +159,28 @@ const publishNightly = Command.make("publish-nightly", { version: Argument.Strin
   Nightly.publish(version, RELEASE_FILES, IMAGES),
 ).pipe(
   Command.withDescription("Publish a nightly with its image and changes since the last one"),
+  Command.provide(GitHub.layer),
+);
+
+const planEdge = Command.make("plan-edge", {}, () => Edge.plan(".")).pipe(
+  Command.withDescription(
+    "Say which commit of master the next Edge build is of: the newest that has passed the checks",
+  ),
+  Command.provide(GitHub.layer),
+);
+
+const publishEdge = Command.make(
+  "publish-edge",
+  {
+    version: Argument.String("version"),
+    keep: Flag.Int("keep").pipe(
+      Flag.withDescription("How many of the newest builds and programs to keep"),
+      Flag.withDefault(12),
+    ),
+  },
+  ({ version, keep }) => Edge.publish(version, RELEASE_FILES, keep),
+).pipe(
+  Command.withDescription("Put an Edge build beside the older ones, have Loft find it, and delete the oldest"),
   Command.provide(GitHub.layer),
 );
 
@@ -201,6 +229,8 @@ export const command = Command.make("ci").pipe(
     nightlyVersion,
     planNightly,
     publishNightly,
+    planEdge,
+    publishEdge,
     publishPreview,
     deletePreview,
     pruneNightlies,
