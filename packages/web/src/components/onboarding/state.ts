@@ -2,6 +2,7 @@ import { addedTo } from "@loft/plugin/host/contributed";
 import { EnvironmentServers } from "@loft/plugin/web/EnvironmentServers";
 import { useAuthStatus } from "@loft/client/auth/entering";
 import { useHarnesses, useModels, useOlder, useProviders, useThreads } from "@loft/client/queries/lists";
+import { partId } from "@loft/domain/SettingsPart";
 import { PROVIDERS } from "@loft/domain/TurnedOff";
 import * as Schema from "effect/Schema";
 import { createContext } from "react";
@@ -12,6 +13,8 @@ import { partKey } from "#/components/frame/page.ts";
 import { HARNESS_IDS, isPluginEnabled } from "#/components/onboarding/pluginsCatalog.ts";
 import { hasPasskeys } from "#/connection/passkeys.ts";
 import { useArePluginsHere, usePlugins } from "#/plugins/plugins.ts";
+
+export const PASSKEYS_ROW = partId("passkeys");
 
 export const Progress = Schema.Literals([
   "new",
@@ -119,7 +122,7 @@ export function useOnboardingSteps(): ReadonlyArray<TourStep> {
       label: "Passkey",
       title: "Add a passkey in Settings → Sign-in",
       body: "Use your fingerprint, face or security key instead of typing your password next time.",
-      selector: '[data-page="security"] [data-setting="part:passkeys"]',
+      selector: `[data-page="security"] [data-setting="${PASSKEYS_ROW}"]`,
       optional: true,
     });
   }

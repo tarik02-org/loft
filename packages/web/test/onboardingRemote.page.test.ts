@@ -2,11 +2,12 @@ import { unsavedHere } from "@loft/client/unsaved/unsaved";
 import { PHONE, sizePage } from "./page.ts";
 import { coding } from "./runningPlugin.ts";
 import { flushSync } from "react-dom";
+import { answerAccesses } from "./accesses.ts";
 import { openApp } from "./app.ts";
 
 import type { PluginInfo } from "@loft/domain/Plugin";
 import { PluginId } from "@loft/domain/Plugin";
-import { expect, it } from "vite-plus/test";
+import { afterAll, expect, it, vi } from "vite-plus/test";
 
 const plugin = (id: string, name: string): PluginInfo => ({
   id: PluginId.make(id),
@@ -21,8 +22,14 @@ const plugin = (id: string, name: string): PluginInfo => ({
   actions: [],
 });
 
+vi.stubGlobal("PublicKeyCredential", vi.fn());
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+
 sizePage(PHONE);
 const app = await openApp([], (server) => {
+  answerAccesses(server);
   server.answer("providers.models", () => []);
   server.answer("providers.list", () => []);
   server.answer("providers.presets", () => []);
@@ -105,13 +112,14 @@ it("shows setup on the phone threads page, yields to a provider dialog and skips
 
   expect(document.querySelector("[data-onboarding-popover]")?.textContent).not.toContain("sandbox template");
   await app.press("Next");
-  await app.until("advances to Passkey or Home composer", () => {
-    const text = document.querySelector("[data-onboarding-popover]")?.textContent ?? "";
-    return text.includes("Add a passkey in Settings → Sign-in") || text.includes("Start your first thread");
-  });
-  if (document.querySelector("[data-onboarding-popover]")?.textContent.includes("Add a passkey")) {
-    await app.press("Next");
-  }
+  await app.until(
+    "Passkeys in Settings → Sign-in",
+    () =>
+      document.querySelector('[data-page="security"] [data-setting="part:passkeys"] [aria-label="Add to Passkeys"]') !==
+      null,
+  );
+  expect(new URLSearchParams(window.location.search).get("row")).toBe("part:passkeys");
+  await app.press("Next");
   await app.until(
     "phone composer and its guide",
     () =>

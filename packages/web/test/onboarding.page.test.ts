@@ -10,6 +10,7 @@ import { PluginId } from "@loft/domain/Plugin";
 import { ALL_ZONES } from "@loft/domain/Zones";
 import { CodingRpcs } from "@loft/plugin-coding/CodingRpcs";
 import { ForgeKind } from "@loft/plugin-coding/contract/Forge";
+import { TelegramRpcs } from "@loft/plugin-telegram/TelegramRpcs";
 import { flushSync } from "react-dom";
 import { expect, it } from "vite-plus/test";
 
@@ -44,9 +45,11 @@ let infos: Array<PluginInfo> = [
   plugin("coding", "Coding", { _tag: "Off" }),
   plugin("github", "GitHub", { _tag: "Off" }, ["coding"]),
   plugin("crafts", "Crafts"),
+  plugin("telegram", "Telegram"),
 ];
 
 const app = await openApp(["Other thread"], (server) => {
+  server.answerFor("telegram", TelegramRpcs, { bots: () => [] });
   server.answerFor("coding", CodingRpcs, {
     hosts: () => [
       [
@@ -133,6 +136,29 @@ it("auto-opens Step 0 plugin picker on a fresh Loft, toggles plugins with depend
       document.querySelector('[data-anchor="connections"] [data-part-body] > section [aria-label="Connect GitHub"]') !==
       null,
   );
+
+  await app.press("Skip tour");
+  const reminder = "[data-app-sidebar] [data-onboarding-resume]";
+  await app.until("Resume in Connections", () => document.querySelector(reminder) !== null);
+  expect(document.querySelector(reminder)?.closest("[inert]")).toBeNull();
+  await app.touch("Resume setup tour");
+  await app.until(
+    "resumed Coding in Connections",
+    () =>
+      document.querySelector("[data-onboarding-popover]")?.textContent.includes("Connect your coding accounts") ===
+      true,
+  );
+
+  await app.press("Next");
+  await app.until(
+    "Chats choices in Connections",
+    () =>
+      document.querySelector(
+        '[data-anchor="connections"] [data-part-body] > section [aria-label="Connect Telegram"]',
+      ) !== null,
+  );
+  expect(new URLSearchParams(window.location.search).get("section")).toBe("chats");
+  expect(document.querySelector("[data-onboarding-popover]")?.textContent).toContain("Connect your chats");
 
   await app.press("Next");
   await app.until(

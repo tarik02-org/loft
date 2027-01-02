@@ -123,6 +123,7 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
               }}
             />
             <div className="flex min-h-0 flex-1 flex-col" ref={slot} />
+            <ResumeTourChip className="m-2 shrink-0" />
           </div>
         )}
         {/* As wide as it is when open, so nothing in it moves with its border. */}
@@ -162,7 +163,7 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
           </div>
           <Projects />
           <div className="space-y-1.5 p-2">
-            <ResumeTourChip />
+            {!contextual && <ResumeTourChip />}
             <SettingsLink
               section={ALL_SETTINGS}
               title={withKeys("Settings", labelOf("settings.open"))}

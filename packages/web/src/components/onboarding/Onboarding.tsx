@@ -1,5 +1,5 @@
 import { useLeave } from "@loft/ui/unsaved";
-import { THREADS_PAGE } from "#/components/phone/wayBack.ts";
+import { isConnections, THREADS_PAGE } from "#/components/phone/wayBack.ts";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { usePreference } from "@loft/plugin/client/view";
 import { DialogPresence } from "@loft/ui/dialogs";
@@ -11,6 +11,7 @@ import { toSettings, useOpenSettings } from "#/components/frame/SettingsLink.tsx
 import { PluginsModal } from "#/components/onboarding/PluginsModal.tsx";
 import { SpotlightTour } from "#/components/onboarding/SpotlightTour.tsx";
 import {
+  PASSKEYS_ROW,
   Progress,
   Resume,
   ComposerTour,
@@ -43,7 +44,7 @@ export function Onboarding({ children }: { readonly children: ReactNode }) {
   const here = inSettings
     ? settings === active
     : inConnections
-      ? path === "/connections" && section === active
+      ? isConnections(path) && section === active
       : path === (active === "environments" ? "/environments" : "/");
   const [seen, setSeen] = useState<Progress>();
   const phone = useIsPhone();
@@ -75,7 +76,7 @@ export function Onboarding({ children }: { readonly children: ReactNode }) {
           search: (search) => ({ ...search, ...toSettings(undefined) }),
         });
       } else {
-        openSettings(next, next === "security" ? "passkeys" : undefined);
+        openSettings(next, next === "security" ? PASSKEYS_ROW : undefined);
       }
     });
   };
