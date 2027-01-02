@@ -4,6 +4,7 @@ import type { Called } from "@loft/plugin/client/Command";
 import { CommandsContext } from "@loft/plugin/host/clientContexts";
 import { Commands } from "@loft/plugin/web/Commands";
 import { copyText } from "@loft/ui/copying";
+import { useContext, useEffect } from "react";
 
 import { useCommands } from "@loft/client/commands/offers";
 import type { Arrangement } from "#/dock/Arrangement.ts";
@@ -28,7 +29,6 @@ import { useTerminals } from "#/components/dock/useTerminals.ts";
 import { useRunOf } from "#/components/plugins/pressed.ts";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { usePlugins } from "#/plugins/plugins.ts";
-import { useContext, useEffect } from "react";
 
 interface DockCommandsProps {
   readonly dock: Arrangement;
@@ -60,27 +60,30 @@ export function DockCommands({ dock, project, onTabMenu }: DockCommandsProps) {
       "tab.maximize": { isChecked: dock.maximizedIn(dock.api.activeGroup) === true },
     };
   };
-  useCommands({
-    "tabs.tidy": () => {
-      dock.tidyUp();
+  useCommands(
+    {
+      "tabs.tidy": () => {
+        dock.tidyUp();
+      },
+      "side.toggle": () => {
+        showOrHideSide(dock);
+      },
+      "thread.beside": () => {
+        showDraft(dock);
+      },
+      "files.toggle": () => {
+        toggle(dock, {
+          name: "files",
+          isOne: ({ id }) => id === "files",
+          again: () => false,
+          open: () => {
+            showFiles(dock);
+          },
+        });
+      },
     },
-    "side.toggle": () => {
-      showOrHideSide(dock);
-    },
-    "thread.beside": () => {
-      showDraft(dock);
-    },
-    "files.toggle": () => {
-      toggle(dock, {
-        name: "files",
-        isOne: ({ id }) => id === "files",
-        again: () => false,
-        open: () => {
-          showFiles(dock);
-        },
-      });
-    },
-  }, { standings });
+    { standings },
+  );
   useCommands({ "terminal.toggle": terminals.toggle }, { when: terminals.hasAny, standings });
   useCommands({ "terminal.new": terminals.openNew });
   useCommands(

@@ -1,6 +1,6 @@
-import { OWN_ENTRIES } from "@loft/client/menu/appMenu";
+import { OWN_ENTRIES } from "@loft/client/commands/appMenu";
 import type { AppMenu, AppMenuEntry, AppMenuPart, ShellDoing, ShellOwn } from "@loft/domain/Shell";
-import type { BaseWindow, MenuItemConstructorOptions } from "electron";
+import type { MenuItemConstructorOptions } from "electron";
 
 import { acceleratorOf } from "./accelerator.ts";
 import type { Platform } from "./accelerator.ts";
@@ -11,12 +11,12 @@ export interface TemplateOptions {
   readonly platform: Platform;
   readonly choose: (chosen: MenuChosen) => void;
   /** Does one of these to a window, where Electron has nothing for it that fits. */
-  readonly act: (doing: ShellDoing, window: BaseWindow | undefined) => void;
+  readonly act: (doing: ShellDoing, window: Electron.BaseWindow | undefined) => void;
 }
 
 type Role = NonNullable<MenuItemConstructorOptions["role"]>;
 /** Those that the system or Electron does, with the keys that the system has for it. */
-const ROLES: Readonly<Partial<Record<ShellOwn, Role>>> = {
+const ROLES = {
   about: "about",
   quit: "quit",
   undo: "undo",
@@ -35,7 +35,9 @@ const ROLES: Readonly<Partial<Record<ShellOwn, Role>>> = {
   minimize: "minimize",
   zoomWindow: "zoom",
   front: "front",
-};
+} as const satisfies Partial<Record<ShellOwn, Role>>;
+const hasRole = (own: ShellOwn): own is keyof typeof ROLES => Object.hasOwn(ROLES, own);
+
 const MENU_ROLES: Readonly<Partial<Record<AppMenu["name"], Role>>> = { Window: "window", Help: "help" };
 
 const SUBSTITUTIONS: Array<MenuItemConstructorOptions> = [
@@ -46,6 +48,9 @@ const SUBSTITUTIONS: Array<MenuItemConstructorOptions> = [
   { role: "toggleTextReplacement" },
 ];
 const SPEECH: Array<MenuItemConstructorOptions> = [{ role: "startSpeaking" }, { role: "stopSpeaking" }];
+
+/** Written as the sign above the `=` that it is on. */
+const PLUS = "CommandOrControl+Plus";
 
 /** Electron underlines the letter after an `&`, unless there are two. */
 const literally = (label: string): string => label.replaceAll("&", "&&");
@@ -109,12 +114,11 @@ function ownItem(
   { platform, choose, act }: TemplateOptions,
 ): MenuItemConstructorOptions {
   const { label, key, keyOnMac = key } = OWN_ENTRIES[own];
-  const role = ROLES[own];
-  if (role !== undefined) {
-    return { role, label };
+  if (hasRole(own)) {
+    return { role: ROLES[own], label };
   }
   const shownKey = platform === "mac" ? keyOnMac : key;
-  const accelerator = shownKey === undefined ? undefined : acceleratorOf(shownKey, platform);
+  const accelerator = own === "zoomIn" ? PLUS : shownKey === undefined ? undefined : acceleratorOf(shownKey, platform);
   const item = { label, ...(accelerator === undefined ? {} : { accelerator }) };
   switch (own) {
     case "servers":
@@ -169,7 +173,5 @@ function ownItem(
           act(own, window);
         },
       };
-    default:
-      return item;
   }
 }

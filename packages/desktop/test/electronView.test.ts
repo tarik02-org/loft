@@ -187,7 +187,9 @@ vi.mock("electron", () => ({
   get BaseWindow() {
     return Host;
   },
-  BrowserWindow: class {},
+  get BrowserWindow() {
+    return App;
+  },
   get WebContentsView() {
     return Child;
   },

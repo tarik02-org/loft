@@ -1,9 +1,8 @@
-import { appMenusOf } from "@loft/client/menu/appMenu";
+import { appMenusOf } from "@loft/client/commands/appMenu";
 import type { MenuItemConstructorOptions } from "electron";
 import { expect, it } from "vite-plus/test";
 
 import { acceleratorOf } from "../src/electron/accelerator.ts";
-import type { MenuChosen } from "../src/electron/ElectronMenu.ts";
 import { templateOf } from "../src/electron/menuTemplate.ts";
 
 it("writes keys as Electron does, and leaves those to a text that it needs itself", () => {
@@ -30,10 +29,9 @@ const itemsOf = (template: ReadonlyArray<MenuItemConstructorOptions>): ReadonlyA
 
 it("has Electron register no key that the page hears itself", () => {
   const command = { id: "thread.pin", label: "Pin R&D", key: "Mod+Alt+Q", isEnabled: true, isChecked: null } as const;
-  const choose = (_chosen: MenuChosen) => undefined;
   const template = templateOf(
     { menus: [{ name: "Thread", parts: [{ _tag: "Command", ...command }] }], servers: [] },
-    { platform: "linux", act: () => undefined, choose },
+    { platform: "linux", act: () => undefined, choose: () => undefined },
   );
   expect(itemsOf(template).find(({ label }) => label === "Pin R&&D")).toMatchObject({
     accelerator: "Control+Alt+Q",

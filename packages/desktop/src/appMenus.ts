@@ -1,4 +1,4 @@
-import { appMenusOf } from "@loft/client/menu/appMenu";
+import { appMenusOf } from "@loft/client/commands/appMenu";
 import type { AppMenuEntry, ShellServer } from "@loft/domain/Shell";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
@@ -19,10 +19,7 @@ interface AppMenusOptions {
 }
 
 /** Keeps the menu of the system as the page in front says it is. */
-export const makeAppMenus = Effect.fnUntraced(function* (
-  apps: OpenApps,
-  { isOfShell, serversFor }: AppMenusOptions,
-) {
+export const makeAppMenus = Effect.fnUntraced(function* (apps: OpenApps, { isOfShell, serversFor }: AppMenusOptions) {
   const { isMac } = yield* ElectronApp;
   const menu = yield* ElectronMenu;
   const last = yield* Ref.make<number | undefined>(undefined);

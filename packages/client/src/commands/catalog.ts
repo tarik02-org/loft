@@ -153,7 +153,12 @@ const OWN = {
   "tab.closeRight": { title: "Close the tabs to the right", group: TABS, keys: [] },
   "tab.closeLeft": { title: "Close the tabs to the left", group: TABS, keys: [] },
   "tab.closeAll": { title: "Close all tabs", group: TABS, keys: [] },
-  "tab.maximize": { title: "Maximize or restore the tab", inMenu: "Maximize the tab", group: TABS, keys: ["Mod+Alt+E"] },
+  "tab.maximize": {
+    title: "Maximize or restore the tab",
+    inMenu: "Maximize the tab",
+    group: TABS,
+    keys: ["Mod+Alt+E"],
+  },
   "tab.copyLink": { title: "Copy a link to what the tab shows", group: TABS, keys: [] },
   "tab.keep": { title: "Keep the tab open", group: TABS, keys: [] },
   "tabs.tidy": { title: "Tidy up the panels", group: TABS, keys: [] },

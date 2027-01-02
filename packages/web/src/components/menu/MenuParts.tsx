@@ -1,6 +1,6 @@
 import { useShortcuts } from "@loft/client/commands/context";
 import { isKey } from "@loft/client/commands/keys";
-import { OWN_ENTRIES } from "@loft/client/menu/appMenu";
+import { OWN_ENTRIES } from "@loft/client/commands/appMenu";
 import type { AppMenu, AppMenuEntry, AppMenuPart } from "@loft/domain/Shell";
 import {
   MenuItem,
@@ -52,7 +52,8 @@ export function MenuParts({ parts, onChoose }: PartsProps) {
   return parts.map((part, index) => {
     switch (part._tag) {
       case "Separator":
-        return <MenuSeparator key={`separator ${index}`} />;
+        // A line goes by how many are left after it, as in `ContextMenu`.
+        return <MenuSeparator key={`separator ${parts.length - index}`} />;
       case "Submenu":
         return (
           <MenuSub key={part.label}>
@@ -102,7 +103,6 @@ interface AppMenusProps {
 /** All of them, for the menu of the sidebar: what is of Loft itself stands at its end. */
 export const AppMenus = ({ menus, onChoose }: AppMenusProps) => (
   <>
-    <MenuSeparator />
     {menus
       .filter(({ name }) => name !== "Loft")
       .map(({ name, parts }) => (

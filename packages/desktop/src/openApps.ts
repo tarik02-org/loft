@@ -45,10 +45,7 @@ export const makeOpenApps = Effect.fnUntraced(function* () {
   const change = (
     contents: number,
     asked: Partial<
-      Pick<
-        OpenApp,
-        "isOfApp" | "isFollowing" | "isHeeding" | "isHeedingDesktop" | "hasMenus" | "hasAppMenu" | "menu"
-      >
+      Pick<OpenApp, "isOfApp" | "isFollowing" | "isHeeding" | "isHeedingDesktop" | "hasMenus" | "hasAppMenu" | "menu">
     >,
   ) =>
     Ref.update(apps, (open) => {

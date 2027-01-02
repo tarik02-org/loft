@@ -110,7 +110,7 @@ const AppMenuPart = Schema.Union([
 ]);
 export type AppMenuPart = typeof AppMenuPart.Type;
 
-/** One of the menus of the app, as `@loft/client/menu/appMenu` makes them, and as it is now. */
+/** One of the menus of the app, as `@loft/client/commands/appMenu` makes them, and as it is now. */
 export const AppMenu = Schema.Struct({ name: Schema.Literals(APP_MENUS), parts: Schema.Array(AppMenuPart) });
 export type AppMenu = typeof AppMenu.Type;
 

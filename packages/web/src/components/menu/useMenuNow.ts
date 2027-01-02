@@ -1,8 +1,8 @@
 import { useShortcuts } from "@loft/client/commands/context";
 import { shownKeys } from "@loft/client/commands/keys";
 import { offerOf } from "@loft/client/commands/offers";
-import { appMenusOf, entryOf } from "@loft/client/menu/appMenu";
-import type { MenuNow, MenuPlace } from "@loft/client/menu/appMenu";
+import { appMenusOf, entryOf } from "@loft/client/commands/appMenu";
+import type { MenuNow, MenuPlace } from "@loft/client/commands/appMenu";
 import type { Offer } from "@loft/plugin/client/Command";
 
 /** Makes the menu of the app as it is at this moment. With `isCovered`, a dialog lies over the page. */

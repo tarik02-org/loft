@@ -11,7 +11,6 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@loft/ui/menu";
-import type { RefObject } from "react";
 import { Tip } from "@loft/ui/Tip";
 import {
   CheckIcon,
@@ -24,6 +23,7 @@ import {
   SettingsIcon,
   TerminalIcon,
 } from "lucide-react";
+import type { RefObject } from "react";
 
 import { LocalServerDot, LocalServerState } from "#/components/frame/LocalServerState.tsx";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
@@ -192,6 +192,7 @@ export function ZoneSwitch({ anchor }: ZoneSwitchProps) {
               </MenuItem>
             </>
           )}
+          {isDrawn && (zones.length > 0 || hasDesktopMenu) && <MenuSeparator />}
           {isDrawn && <AppMenus menus={menus} onChoose={onChoose} />}
         </MenuPopup>
       </Menu>

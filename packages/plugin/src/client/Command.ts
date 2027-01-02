@@ -128,9 +128,7 @@ export function useOffers(
       commands.offer(id, () => {
         const { runs: current, when: isSo, isInDialog: isIn, standings: how } = latest.current;
         const run = current[id];
-        return run === undefined
-          ? undefined
-          : { run, when: isSo, isInDialog: isIn, standing: () => how?.()[id] };
+        return run === undefined ? undefined : { run, when: isSo, isInDialog: isIn, standing: () => how?.()[id] };
       }),
     );
     return () => {

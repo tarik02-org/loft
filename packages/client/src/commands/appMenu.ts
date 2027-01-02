@@ -41,7 +41,7 @@ export const OWN_ENTRIES: Readonly<Record<ShellOwn, OwnEntry>> = {
   speech: { label: "Speech" },
   spelling: { label: "Check spelling while typing" },
   actualSize: { label: "Actual size", key: "Mod+0" },
-  zoomIn: { label: "Zoom in", key: "Mod+=" },
+  zoomIn: { label: "Zoom in", key: "Mod++" },
   zoomOut: { label: "Zoom out", key: "Mod+-" },
   fullScreen: { label: "Full screen", key: "F11", keyOnMac: "Control+Meta+F" },
   reload: { label: "Reload", key: "Mod+R" },
@@ -67,7 +67,7 @@ const own = (one: ShellOwn): Part => ({ _tag: "Own", own: one });
 const added = (...groups: ReadonlyArray<string>): Part => ({ _tag: "Added", groups });
 
 /** The headings whose commands of plugins have a place among the app's own. */
-const PLACED: ReadonlyArray<string> = [THREADS, MESSAGES, TABS];
+const PLACED: ReadonlySet<string> = new Set([THREADS, MESSAGES, TABS]);
 
 const STRUCTURE: Readonly<Record<AppMenu["name"], ReadonlyArray<Part>>> = {
   Loft: [
@@ -239,9 +239,9 @@ function tidied(parts: ReadonlyArray<AppMenuPart>): ReadonlyArray<AppMenuPart> {
     labels.add(part.label);
     return isFirst;
   });
-  return once.filter((part, index) => !isSeparator(part) || !isSeparator(once[index + 1])).filter(
-    (part, index) => index > 0 || !isSeparator(part),
-  );
+  return once
+    .filter((part, index) => !isSeparator(part) || !isSeparator(once[index + 1]))
+    .filter((part, index) => index > 0 || !isSeparator(part));
 }
 
 /** One command, as the menu has it. */
@@ -280,7 +280,7 @@ export function appMenusOf(place: MenuPlace, now: MenuNow = NOTHING): ReadonlyAr
       case "Added":
         return ofPlugins.filter(({ group }) => part.groups.includes(group)).map(draw);
       case "AddedApart": {
-        const apart = ofPlugins.filter(({ group }) => !PLACED.includes(group));
+        const apart = ofPlugins.filter(({ group }) => !PLACED.has(group));
         return [...Map.groupBy(apart, ({ group }) => group)].map(([label, commands]) => ({
           _tag: "Submenu",
           label,
@@ -290,6 +290,7 @@ export function appMenusOf(place: MenuPlace, now: MenuNow = NOTHING): ReadonlyAr
     }
   };
 
-  return APP_MENUS.map((name) => ({ name, parts: tidied(STRUCTURE[name].flatMap(partsOf)) }))
-    .filter(({ parts }) => parts.length > 0);
+  return APP_MENUS.map((name) => ({ name, parts: tidied(STRUCTURE[name].flatMap(partsOf)) })).filter(
+    ({ parts }) => parts.length > 0,
+  );
 }

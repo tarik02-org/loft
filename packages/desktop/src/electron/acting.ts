@@ -1,14 +1,14 @@
 import type { ShellDoing } from "@loft/domain/Shell";
 import * as Effect from "effect/Effect";
 import { app, BrowserWindow, WebContentsView } from "electron";
-import type { BaseWindow, WebContents } from "electron";
+import type { WebContents } from "electron";
 
 import { reload } from "./reload.ts";
 
 /** How much larger or smaller all gets with one step. */
 const STEP = 0.5;
 
-const contentsOf = (window: BaseWindow): WebContents | undefined => {
+const contentsOf = (window: Electron.BaseWindow): WebContents | undefined => {
   if (window instanceof BrowserWindow) {
     return window.webContents;
   }
@@ -17,7 +17,7 @@ const contentsOf = (window: BaseWindow): WebContents | undefined => {
 };
 
 /** Does what the person has chosen in the menu, to a window and its page. */
-export const act = (doing: ShellDoing, window: BaseWindow | undefined): Effect.Effect<void> =>
+export const act = (doing: ShellDoing, window: Electron.BaseWindow | undefined): Effect.Effect<void> =>
   Effect.suspend(() => {
     if (doing === "about") {
       app.showAboutPanel();

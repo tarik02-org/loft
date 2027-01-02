@@ -14,7 +14,7 @@ import { appCommandStep, swipeStep } from "../navigation.ts";
 import type { HistoryStep } from "../navigation.ts";
 import { ElectronWindow, WindowEvent } from "./ElectronWindow.ts";
 import type { OpenWindow, WindowOptions } from "./ElectronWindow.ts";
-import { act } from "./acting.ts";
+import { act as actOn } from "./acting.ts";
 import { openMenuWithAlt, showContextMenus } from "./menu.ts";
 import { load, reload } from "./reload.ts";
 import { during, makeRunning } from "./running.ts";
@@ -283,8 +283,7 @@ export const makeElectronWindow = Effect.fn("makeElectronWindow")(function* () {
           whileActive(() => {
             answerMenu(chosen);
           }),
-        act: (doing) =>
-          Effect.suspend(() => (isDetached || window.isDestroyed() ? Effect.void : act(doing, window))),
+        act: (doing) => Effect.suspend(() => (isDetached || window.isDestroyed() ? Effect.void : actOn(doing, window))),
         close: Effect.sync(() => {
           if (!isDetached && !window.isDestroyed()) {
             going.add(window);
