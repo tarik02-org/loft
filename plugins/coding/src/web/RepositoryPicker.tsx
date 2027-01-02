@@ -23,7 +23,7 @@ import { wantedCheckout } from "../client/wantedCheckout.ts";
 const AT_A_LOOK = 10;
 
 /** So long the list waits for Git, which says what comes first. Nothing moves once it is there. */
-const PATIENCE_MILLISECONDS = 1000;
+const PATIENCE_MILLISECONDS = 3000;
 
 interface RepositoryPickerProps {
   readonly projectId: ProjectId;

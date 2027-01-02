@@ -86,3 +86,17 @@ it("asks Git again each time, and leads to what it has counted", async () => {
   rows()[0]?.click();
   await app.button("Which changes: Uncommitted");
 });
+
+it("waits for a slow Git, so that those with changes are first all the same", async () => {
+  await app.open("tides");
+  app.server.withhold("coding/changes");
+  await app.press("4 repositories");
+  await new Promise((resolve) => {
+    setTimeout(resolve, 1500);
+  });
+  expect(rows()).toEqual([]);
+
+  app.server.giveNow("coding/changes");
+  await app.until("the repositories", () => rows().length === 4);
+  expect(rows().at(-1)?.textContent).toContain("boats/work");
+});
