@@ -35,8 +35,9 @@ export default Effect.gen(function* () {
   yield* sql`
     UPDATE requests SET ask = jsonb_set(ask, '{questions}', (
       SELECT jsonb_agg(CASE
-        WHEN question#>'{along,captures}' IS NULL THEN question
-        ELSE jsonb_set(question, '{along,captures}', ${named(sql`question#>'{along,captures}'`)})
+        WHEN jsonb_path_exists(question, '$.along.captures[*]')
+          THEN jsonb_set(question, '{along,captures}', ${named(sql`question#>'{along,captures}'`)})
+        ELSE question
       END ORDER BY place)
       FROM jsonb_array_elements(ask->'questions') WITH ORDINALITY AS questions (question, place)
     ))

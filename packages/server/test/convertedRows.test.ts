@@ -65,7 +65,8 @@ for (const [name, database] of DATABASES) {
           { text: "", toolCalls: [{ arguments: old }] },
         ];
         const question = { name: "One", question: "Which?", choices: [], several: false };
-        const ask = { _tag: "Questions", questions: [question, { ...question, along: old }] };
+        const bare = { ...question, along: { captures: [] } };
+        const ask = { _tag: "Questions", questions: [question, bare, { ...question, along: old }] };
         const outcome = { callId: "call", text: "Ended", along: old };
 
         yield* sql`
@@ -96,7 +97,7 @@ for (const [name, database] of DATABASES) {
           [...sent, null].map((message) => ({ message })),
         );
         expect(yield* sql`SELECT ask FROM requests`).toEqual([
-          { ask: { ...ask, questions: [question, { ...question, along: converted }] } },
+          { ask: { ...ask, questions: [question, bare, { ...question, along: converted }] } },
         ]);
         expect(yield* sql`SELECT outcome::jsonb AS outcome FROM left_calls ORDER BY n`).toEqual([
           { outcome: { ...outcome, along: converted } },
@@ -138,6 +139,28 @@ for (const [name, database] of DATABASES) {
         yield* add("itself", { next: "pier/itself" });
         yield* add("gone", { next: { profile: crypto.randomUUID() } });
 
+        // Where a profile is not to be used, what comes after it is not either.
+        const [zone = { id: "" }] = yield* sql`
+          INSERT INTO zones (name, created_at) VALUES ('Work', ${yield* now}) RETURNING id::text
+        `.pipe(asIds);
+        const [project = { id: "" }] = yield* sql`
+          INSERT INTO projects (zone_id, created_at, touched_at) VALUES (${zone.id}::uuid, ${yield* now}, ${yield* now}) RETURNING id::text
+        `.pipe(asIds);
+        const onlyIn = Effect.fnUntraced(function* (profile: string) {
+          yield* sql`UPDATE profiles SET all_zones = false WHERE id = ${profile}::uuid`;
+          yield* sql`INSERT INTO profile_zones (profile_id, zone_id) VALUES (${profile}::uuid, ${zone.id}::uuid)`;
+        });
+        const atWork = yield* add("work", { next: "quay/work" });
+        yield* onlyIn(atWork.profile);
+        const poolAtWork = yield* add("work pool", { targets: ["quay/work"] });
+        yield* onlyIn(poolAtWork.profile);
+        yield* add("to work", { next: atWork });
+        yield* add("to work pool", { next: poolAtWork });
+        const alsoAtWork = yield* add("within work", { next: atWork });
+        yield* onlyIn(alsoAtWork.profile);
+        const inProject = yield* add("project", { next: atWork });
+        yield* sql`UPDATE profiles SET all_zones = false, project_id = ${project.id}::uuid WHERE id = ${inProject.profile}::uuid`;
+
         const waiting = Effect.fnUntraced(function* (profileId: string | null, target: string) {
           const thread = yield* threadRow(sql);
           yield* sql`UPDATE threads SET profile_id = ${first.profile}::uuid,
@@ -160,8 +183,14 @@ for (const [name, database] of DATABASES) {
             ["last", [pool, "quay/b", alone, "quay/a"]],
             ["one", ["quay/a"]],
             ["pool", ["quay/b", alone, "quay/a", "quay/b"], null],
+            ["project", [atWork]],
             ["round", [alone]],
             ["single", [], null],
+            ["to work", [atWork]],
+            ["to work pool", [poolAtWork]],
+            ["within work", [atWork, "quay/work"]],
+            ["work", ["quay/work"]],
+            ["work pool", ["quay/work"], null],
           ].map(([profile, targets, strategy = targets === null ? null : "failover"]) => ({
             name: profile,
             targets,

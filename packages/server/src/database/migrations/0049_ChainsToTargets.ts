@@ -3,22 +3,35 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 /**
  * A profile that only names a `next` one gets all that would have come after it as its targets, in that order: what the
- * next one names in turn, until a model, a profile with targets of its own, or one that was there already.
+ * next one names in turn, until a model, a profile with targets of its own, or one that was there already. Behind one
+ * that is not wherever the first is, nothing is taken over: in those places it was not reached.
  */
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`
-    WITH RECURSIVE chain AS (
+    WITH RECURSIVE reach AS (
+      SELECT a.id, b.id AS through FROM profiles a CROSS JOIN profiles b
+      WHERE a.project_id = b.project_id OR (
+        b.project_id IS NULL AND (b.all_zones OR NOT a.all_zones) AND NOT EXISTS (
+          SELECT 1 FROM zones z
+          WHERE (a.project_id IS NOT NULL
+              OR a.all_zones <> EXISTS (SELECT 1 FROM profile_zones WHERE profile_id = a.id AND zone_id = z.id))
+            AND b.all_zones = EXISTS (SELECT 1 FROM profile_zones WHERE profile_id = b.id AND zone_id = z.id)
+        )
+      )
+    ), chain AS (
       SELECT id, 1 AS nth, next AS chosen, ARRAY[id] AS seen FROM profiles WHERE targets IS NULL AND next IS NOT NULL
       UNION ALL
       SELECT c.id, c.nth + 1, p.next, c.seen || p.id
       FROM chain c JOIN profiles p ON p.id::text = c.chosen->>'profile' AND p.id <> ALL (c.seen)
+        JOIN reach r ON r.id = c.id AND r.through = p.id
       WHERE p.targets IS NULL AND p.next IS NOT NULL
     ), steps AS (
       SELECT id, nth, 0::bigint AS place, chosen FROM chain
       UNION ALL
       SELECT c.id, c.nth, t.place, t.chosen
       FROM chain c JOIN profiles p ON p.id::text = c.chosen->>'profile' AND p.id <> ALL (c.seen)
+        JOIN reach r ON r.id = c.id AND r.through = p.id
         CROSS JOIN jsonb_array_elements(p.targets) WITH ORDINALITY AS t (chosen, place)
     ), once AS (
       SELECT DISTINCT ON (s.id, s.chosen) s.id, s.chosen, s.nth, s.place
