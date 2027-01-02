@@ -14,8 +14,11 @@ export interface Intent extends Pick<Action, "target" | "detail"> {
   readonly does?: string;
   /** Where this one is something else than its tool mostly does. */
   readonly category?: Category;
-  /** What people have put the target into, together with others: `Production`. Policies can speak of all in it. */
-  readonly group?: string | undefined;
+  /**
+   * What people have put the target into, together with others: `Production`. Policies can speak of all in it. Of several,
+   * the nearest first, such as a namespace before its cluster.
+   */
+  readonly group?: string | ReadonlyArray<string> | undefined;
   /** What it is about, in a line. The detail is the agent's word, and this is the plugin's. */
   readonly about?: string;
   /** What the person should know before they decide, by the plugin's word too. It is a warning. */

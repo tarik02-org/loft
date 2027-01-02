@@ -1,3 +1,4 @@
+import { usePluginActions } from "@loft/client/plugins/plugins";
 import { useSecrets } from "@loft/client/queries/credentials";
 import { detailOf } from "@loft/client/requests/approval";
 import { givenIn } from "@loft/client/requests/given";
@@ -16,7 +17,7 @@ import { Fragment } from "react";
 
 import { HandedOn } from "#/components/cite/HandedOn.tsx";
 import { Given } from "#/components/requests/Given.tsx";
-import { Words } from "#/components/requests/Words.tsx";
+import { Changes, Words } from "#/components/requests/Words.tsx";
 
 // What leave is asked for, on the card that waits and in the row that is left of it.
 
@@ -29,7 +30,7 @@ export function ActionWords({
   readonly ask: Pick<AskOf<"Approval">, "action" | "key">;
 }) {
   const { action } = ask;
-  const detail = detailOf(ask);
+  const detail = detailOf(ask, usePluginActions());
   const given = givenIn(action);
   const open = useViewSet("requests");
   const asJson = `${of.id} as JSON`;
@@ -49,13 +50,17 @@ export function ActionWords({
             </InlineButton>
           )}
         </figcaption>
-        <blockquote className={cn("rounded-lg bg-muted/60 px-3 py-2", detail.isCode && "font-mono text-xs")}>
-          {given === undefined || open.has(asJson) ? (
-            <Words of={of}>{action.detail}</Words>
-          ) : (
-            <Given of={of} given={given} />
-          )}
-        </blockquote>
+        {detail.isDiff === true ? (
+          <Changes of={of}>{action.detail}</Changes>
+        ) : (
+          <blockquote className={cn("rounded-lg bg-muted/60 px-3 py-2", detail.isCode && "font-mono text-xs")}>
+            {given === undefined || open.has(asJson) ? (
+              <Words of={of}>{action.detail}</Words>
+            ) : (
+              <Given of={of} given={given} />
+            )}
+          </blockquote>
+        )}
       </figure>
     )
   );

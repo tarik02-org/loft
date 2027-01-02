@@ -1,4 +1,5 @@
 import { signerName } from "@loft/domain/PluginSigner";
+import type { PluginAction } from "@loft/domain/Access";
 import type { Installed } from "@loft/domain/Request";
 import { BACK_PATH, describeSource } from "@loft/domain/Update";
 
@@ -8,10 +9,22 @@ import type { AskOf } from "#/requests/requests.ts";
 const SERVER_KINDS: ReadonlySet<string> = new Set(["server.connect", "server.reach", "server.add"]);
 
 /** What stands over the words of an action, and whether they are written as code is. */
-export function detailOf({ action, key }: Pick<AskOf<"Approval">, "action" | "key">): {
+export function detailOf(
+  { action, key }: Pick<AskOf<"Approval">, "action" | "key">,
+  actions: ReadonlyArray<PluginAction> = [],
+): {
   readonly title: string;
   readonly isCode: boolean;
+  /** As Git writes one. */
+  readonly isDiff?: true;
 } {
+  const detailAs = actions.find(({ kind }) => kind === action.kind)?.detailAs;
+  if (detailAs === "diff") {
+    return { title: "What changes", isCode: true, isDiff: true };
+  }
+  if (detailAs === "command") {
+    return { title: "Command", isCode: true };
+  }
   const isServer = SERVER_KINDS.has(action.kind);
   // A login is filled in by a tool, which says what for.
   const isCode = (key !== undefined && key.use._tag !== "Filling") || isServer || action.kind === "command.run";

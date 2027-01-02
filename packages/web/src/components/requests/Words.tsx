@@ -2,6 +2,7 @@ import type { Request } from "@loft/domain/Request";
 import { showHidden } from "@loft/domain/hiddenText";
 import { useViewSet } from "@loft/plugin/client/view";
 import { Collapsible } from "@loft/ui/Collapsible";
+import { GitDiff } from "@loft/ui/EditDiff";
 
 interface WordsProps {
   readonly of: Pick<Request, "id">;
@@ -21,6 +22,30 @@ export function Words({ of: { id }, children }: WordsProps) {
       }}
     >
       {showHidden(children)}
+    </Collapsible>
+  );
+}
+
+/** The same of a diff, of which more is in sight: it is what a person decides by. */
+export function Changes({ of: { id }, children }: WordsProps) {
+  const open = useViewSet("requests");
+  return (
+    <Collapsible
+      className="grid gap-2 text-xs"
+      folded="20rem"
+      expanded={open.has(id)}
+      onToggle={() => {
+        open.toggle(id);
+      }}
+    >
+      <GitDiff
+        text={children}
+        fallback={
+          <pre className="rounded-lg bg-muted/60 px-3 py-2 font-mono wrap-anywhere whitespace-pre-wrap select-text">
+            {showHidden(children)}
+          </pre>
+        }
+      />
     </Collapsible>
   );
 }
