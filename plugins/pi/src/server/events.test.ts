@@ -1,5 +1,5 @@
 import { fauxAssistantMessage, fauxText, fauxThinking } from "@earendil-works/pi-ai/providers/faux";
-import { describe, expect, it } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import { liveOf, canRetry } from "./events.ts";
 
@@ -11,39 +11,16 @@ it("tells what the agent thinks, and nothing in the place of a thought that nobo
   expect(liveOf({ generation: { attempt: 1, message } }).partial).toMatchObject({ thinking: "At noon?", text: "Yes" });
 });
 
-describe("a progress update of Claude", () => {
-  const { role, provider, usage, stopReason, timestamp } = fauxAssistantMessage("");
+it("takes a progress update for words of the agent only from Anthropic's API", () => {
+  const { role, provider, model, usage, stopReason, timestamp } = fauxAssistantMessage("");
   const call = { type: "toolCall" as const, id: "c1", name: "bash", arguments: {} };
-  const from = { api: "anthropic-messages", model: "claude-opus-5-6" };
-  const live = (
-    content: ReadonlyArray<ReturnType<typeof fauxThinking> | typeof call>,
-    more: object = {},
-    by = from,
-  ) => {
-    const message = { role, provider, stopReason, timestamp, content: [...content], ...by };
-    return liveOf({ generation: { attempt: 1, message: { ...message, usage: { ...usage, ...more } } } }).partial;
+  const from = (api: string) => {
+    const content = [fauxThinking("Hm."), fauxThinking("I look."), call];
+    const message = { role, api, provider, model, usage, stopReason, timestamp, content };
+    return liveOf({ generation: { attempt: 1, message } }).partial;
   };
-  const thought = fauxThinking("Hm.");
-  const update = fauxThinking("I look at the log.");
-
-  it("is words of the agent, once the call that it introduces has come", () => {
-    expect(live([thought, update])).toMatchObject({ text: "", thinking: "Hm.I look at the log." });
-    expect(live([thought, update, call])).toMatchObject({ text: "I look at the log.", thinking: "Hm." });
-    expect(live([update, call])).toMatchObject({ text: "", thinking: "I look at the log." });
-    expect(live([update, call], { reasoning: 0 })).toMatchObject({ text: "I look at the log.", thinking: "" });
-  });
-
-  it("is none in another protocol, where Pi says that nothing went to thinking if nobody said how much", () => {
-    const by = { ...from, api: "openai-completions" };
-    expect(live([thought, call], { reasoning: 0 }, by)).toMatchObject({ text: "", thinking: "Hm." });
-  });
-
-  it("goes by the model that answered, and not by the one that was asked for", () => {
-    const alias = { ...from, model: "opus", responseModel: "claude-opus-5-6" };
-    const other = { ...from, responseModel: "claude-opus-4-8" };
-    expect(live([thought, update, call], {}, alias)).toMatchObject({ text: "I look at the log." });
-    expect(live([thought, update, call], {}, other)).toMatchObject({ text: "" });
-  });
+  expect(from("anthropic-messages")).toMatchObject({ text: "I look.", thinking: "Hm." });
+  expect(from("openai-responses")).toMatchObject({ text: "", thinking: "Hm.I look." });
 });
 
 it("uses Pi's network failures only when the provider did not give a different cause", () => {

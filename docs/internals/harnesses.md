@@ -97,12 +97,9 @@ A person can also run it as a Claude Code they've signed in to, on a server of t
 
 ## What Claude says between calls
 
-Newer Claude models write notes to the person between calls, and the API returns them as thinking, summed up: [progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates/reference). `progressUpdates.ts` in `packages/engine` makes them words of the agent, for Claude Agent and Pi. Loft asks for thoughts as well, and then nothing in a block says which of the two it is. Two facts do:
+Claude writes notes to the person while it works, and Anthropic's API sends a summary of them as thinking: [progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates/reference). Loft shows them as words of the agent, with Claude Agent and with Pi.
 
-- **The last of two blocks** right before a call is an update.
-- **A block alone** is one only if the answer took no tokens for thinking. That number comes at the end, so Claude Agent's call waits for it, but never for another call.
-
-Anything else stays a thought. The model gets its blocks back unchanged. Right before `say` or `finish` an update stays a thought too, because the agent says it there in its own words.
+Nothing in a block says that it's a note. But the API puts it behind the thoughts, right before the call that it introduces. So of two blocks of thinking before a call, the last is a note (`progressUpdates.ts` in `packages/engine`). A block alone may be either, and stays a thought. The model gets its blocks back unchanged.
 
 ## Pictures in a record
 

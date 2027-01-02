@@ -17,7 +17,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 // Speaks as Anthropic's API does, with a stand-in for a model: `! tool {json}` calls a tool, and several such lines
 // call several at once, but one behind `then ` waits for those above it; `$ command` runs it; `?` is answered with all messages that it was given, `end?` with the end of what the last tool answered,
 // `images?` with how many it sees, `effort?` with how hard it is to think, `refuse?` with an error; anything else with
-// itself, word by word. Before calls, `% words` is a thought, and `~ words` a progress update. Where it has `finish`, it gives its answers with that, but not `= words`, which are said alone.
+// itself, word by word. `% words` before calls is a block of thinking. Where it has `finish`, it gives its answers with that, but not `= words`, which are said alone.
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -39,7 +39,7 @@ const decodeAsked = Schema.decodeUnknownEffect(Asked);
 const decodeInput = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)));
 
 const CALL = /^! (?<name>[\w-]+) (?<input>\{.*\})$/;
-const BEFORE_CALL = /^(?<kind>[%~]) (?<words>.+)$/;
+const THOUGHT = /^% (?<words>.+)$/;
 const COMMAND = /^\$ (?<command>.+)$/s;
 const STEERED = /^The user sent a new message while you were working:\n(?<text>.*)\n\nThis is how /s;
 const ALONE = "= ";
@@ -69,8 +69,7 @@ const saidIn = (message: Message): ReadonlyArray<string> =>
       : [];
 
 interface Answer {
-  /** Both come as blocks of thinking, and only thoughts are counted as such. */
-  readonly thought?: ReadonlyArray<{ readonly words: string; readonly isUpdate: boolean }>;
+  readonly thoughts?: ReadonlyArray<string>;
   readonly text: string;
   readonly calls: ReadonlyArray<{ readonly name: string; readonly input: Schema.Json }>;
 }
@@ -125,11 +124,8 @@ const answerTo = ({ messages, output_config: { effort = "as usual" } = {} }: typ
     const input = decodeInput(groups?.["input"]);
     return groups === undefined || Option.isNone(input) ? [] : [{ name: groups["name"] ?? "", input: input.value }];
   });
-  const thought = asked.split("\n").flatMap((line) => {
-    const groups = BEFORE_CALL.exec(line)?.groups;
-    return groups === undefined ? [] : [{ words: groups["words"] ?? "", isUpdate: groups["kind"] === "~" }];
-  });
-  return calls.length > 0 ? { thought, text: "", calls } : { text: `You said: ${asked}`, calls: [] };
+  const thoughts = asked.split("\n").flatMap((line) => THOUGHT.exec(line)?.groups?.["words"] ?? []);
+  return calls.length > 0 ? { thoughts, text: "", calls } : { text: `You said: ${asked}`, calls: [] };
 };
 
 /** As an agent that another one gave work: with the tool for that, unless something is wrong or the words are to be alone. */
@@ -237,7 +233,7 @@ export const makeStandIn = Effect.fnUntraced(function* ({
     if ("status" in answer) {
       return refuse(answer);
     }
-    const { thought = [], text, calls } = answer;
+    const { thoughts = [], text, calls } = answer;
     const words = text === "" ? [] : text.split(/(?<= )/);
     const cached = caches ? CACHED : 0;
     const usage = {
@@ -270,7 +266,7 @@ export const makeStandIn = Effect.fnUntraced(function* ({
     const givenAs = (name: string) =>
       asked.tools?.find((one) => one.name.endsWith(`__loft__${name}`) || one.name === `loft_${name}`)?.name ?? name;
     const called = calls.map(({ name, input }, at): ReadonlyArray<Event> => {
-      const index = at + thought.length + (words.length > 0 ? 1 : 0);
+      const index = at + thoughts.length + (words.length > 0 ? 1 : 0);
       const id = `toolu_${globalThis.crypto.randomUUID().replaceAll("-", "")}`;
       return [
         { type: "content_block_start", index, content_block: { type: "tool_use", id, name: givenAs(name), input: {} } },
@@ -283,15 +279,13 @@ export const makeStandIn = Effect.fnUntraced(function* ({
       ];
     });
     const stop = { stop_reason: calls.length > 0 ? "tool_use" : "end_turn", stop_sequence: null };
-    const thinking_tokens = thought.reduce((sum, one) => sum + (one.isUpdate ? 0 : tokensIn(one.words)), 0);
-    const took = {
-      output_tokens: words.length + calls.length + thinking_tokens,
-      output_tokens_details: { thinking_tokens },
-    };
-    const end: ReadonlyArray<Event> = [{ type: "message_delta", delta: stop, usage: took }, { type: "message_stop" }];
-    const thinking = thought.flatMap((one, index): ReadonlyArray<Event> => [
+    const end: ReadonlyArray<Event> = [
+      { type: "message_delta", delta: stop, usage: { output_tokens: words.length + calls.length } },
+      { type: "message_stop" },
+    ];
+    const thinking = thoughts.flatMap((thought, index): ReadonlyArray<Event> => [
       { type: "content_block_start", index, content_block: { type: "thinking", thinking: "", signature: "" } },
-      { type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: one.words } },
+      { type: "content_block_delta", index, delta: { type: "thinking_delta", thinking: thought } },
       { type: "content_block_delta", index, delta: { type: "signature_delta", signature: `c2lnbmVk${index}AAA` } },
       { type: "content_block_stop", index },
     ]);

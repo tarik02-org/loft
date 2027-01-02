@@ -145,24 +145,3 @@ it.each([
 ])("tells Loft when another provider may answer: %s", (kind, failureKind) => {
   expect(endAfter(refused(kind))).toMatchObject({ failureKind, isUnable: true });
 });
-
-it("does not take a thought that was kept for words, as the program writes down a count that nobody gave", () => {
-  const translate = makeTranslation({
-    messageOf: () => undefined,
-    model: () => ({ id: ModelId.make("claude"), price: null }),
-  });
-  const usage = { output_tokens: 9, output_tokens_details: { thinking_tokens: 0 } };
-  const lines = [
-    { type: "thinking", thinking: "Hm." },
-    { type: "tool_use", id: "c1", name: "look", input: {} },
-  ].map((block, index) => ({
-    type: "assistant",
-    uuid: `${index}`,
-    message: { id: "m", model: "claude-opus-5-6", content: [block], stop_reason: "tool_use", usage },
-  }));
-  const kept = lines.flatMap((line) => {
-    const read = readKept(line);
-    return read._tag === "Known" ? [read.message] : [];
-  });
-  expect(translate.kept(kept).told).toMatchObject([{ nativeId: "1", content: { text: "", thinking: "Hm." } }]);
-});

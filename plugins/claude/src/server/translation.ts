@@ -58,7 +58,7 @@ interface Told {
 }
 const NOTHING_TOLD: Told = { events: [] };
 
-const tokensIn = ({ written, details: _details, ...tokens }: Partial<Counted> = {}) => ({
+const tokensIn = ({ written, ...tokens }: Partial<Counted> = {}) => ({
   ...tokens,
   ...(typeof written?.ephemeral_1h_input_tokens === "number" ? { forHour: written.ephemeral_1h_input_tokens } : {}),
 });
@@ -149,23 +149,24 @@ export const makeTranslation = ({
   const streamed = ({ event }: Streamed): Told => {
     switch (event.type) {
       case "message_start":
+        answer.beginsAnew();
         ledger.asked(tokensIn(event.message.usage), keepsIn(event.message.usage));
-        return { events: itemsOf(answer.beginsAnew()) };
+        return NOTHING_TOLD;
       case "content_block_start":
         answer.blockEnded();
-        return { events: itemsOf(answer.letGo()) };
+        return NOTHING_TOLD;
       case "content_block_delta":
         answer.grows(event.delta);
         return NOTHING_TOLD;
       case "message_delta":
         ledger.answers(tokensIn(event.usage), event.delta.stop_reason);
-        return { events: itemsOf(answer.took(event.usage?.details?.thinking_tokens)) };
+        return NOTHING_TOLD;
       case "message_stop": {
         answer.blockEnded();
         const over = ledger.answered();
         return over === undefined
           ? NOTHING_TOLD
-          : { work: over.work, events: itemsOf(over.isWhole ? answer.finish() : answer.letGo()) };
+          : { work: over.work, events: over.isWhole ? itemsOf(answer.finish()) : [] };
       }
       case "other":
         return NOTHING_TOLD;
@@ -214,7 +215,7 @@ export const makeTranslation = ({
         case "assistant":
           return { events: assistant(message) };
         case "user":
-          return { events: [...itemsOf(answer.letGo()), ...user(message)] };
+          return { events: user(message) };
         case "stream_event":
           return streamed(message);
         case "system":
@@ -227,7 +228,7 @@ export const makeTranslation = ({
             trouble = { kind: message.error, status: message.error_status, detail: "" };
             resetsAt = message.usage_limit?.resets_at ?? resetsAt;
           }
-          return { events: itemsOf(answer.letGo()) };
+          return NOTHING_TOLD;
         case "rate_limit_event": {
           const { status, resetsAt: at } = message.rate_limit_info;
           resetsAt = status === "rejected" ? at : undefined;

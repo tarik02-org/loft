@@ -1,63 +1,32 @@
 import { SPOKEN_ARGUMENTS } from "@loft/domain/OwnTool";
 
-/** What a model said in an answer, in its order. */
-export type Part =
-  | { readonly _tag: "Text" | "Thought"; readonly words: string }
-  | { readonly _tag: "Call"; readonly name: string };
-
-export interface Written {
-  readonly model: string;
-  /** How much of the answer went to thinking; left out as long as the provider has not said it. */
-  readonly thinkingTokens?: number | undefined;
-}
-
-/** Those that may write progress updates, as Anthropic lists them, and the ones to come. */
-const WRITES_UPDATES = /claude-(?:(?:fable|mythos)-[5-9]|(?:opus|sonnet)-(?:5[.-][5-9]|[6-9]))(?!\d)/;
+/** A part of an answer, in the order in which the model wrote it. A call has the name of its tool. */
+export type Block = { readonly type: "text" | "thinking" | "call"; readonly words: string };
 
 /**
- * A note to the person that the API sums up and sends as a block of thinking, right before the call that it introduces.
- * Nothing in it says so. There is at most one for a call, after any thought, and it is not counted as thinking.
+ * Claude writes notes to the person while it works: what it found, and what it does next. Anthropic's API calls them
+ * progress updates, and sends them as thinking, with nothing that says so. But it puts them behind the thoughts, right
+ * before the call that they introduce: so of two blocks of thinking before a call, the last is a note. One alone may be
+ * either, and is taken for a thought.
  * https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates/reference
  */
-const mayBeUpdate = (parts: ReadonlyArray<Part>, at: number, { model }: Written): boolean => {
-  const part = parts[at];
-  const next = parts[at + 1];
+const isProgressUpdate = ({ type }: Block, at: number, blocks: ReadonlyArray<Block>): boolean => {
+  const next = blocks[at + 1];
   return (
-    part?._tag === "Thought" &&
-    part.words.trim() !== "" &&
-    next?._tag === "Call" &&
-    // The agent says it there itself, and a summary beside it would say the same once more.
-    !SPOKEN_ARGUMENTS.has(next.name) &&
-    WRITES_UPDATES.test(model)
+    type === "thinking" &&
+    blocks[at - 1]?.type === "thinking" &&
+    next?.type === "call" &&
+    // With these the agent speaks itself, and the note would say the same once more.
+    !SPOKEN_ARGUMENTS.has(next.words)
   );
 };
-const isUpdate = (parts: ReadonlyArray<Part>, at: number, written: Written): boolean =>
-  mayBeUpdate(parts, at, written) && (parts[at - 1]?._tag === "Thought" || written.thinkingTokens === 0);
 
-/** Whether it takes the tokens to say what its blocks are. */
-export const needsTokens = (parts: ReadonlyArray<Part>, written: Written): boolean =>
-  written.thinkingTokens === undefined &&
-  parts.some((_, at) => mayBeUpdate(parts, at, written) && !isUpdate(parts, at, written));
-
-/** The words of the agent and its thoughts. What may be either is a thought. */
-export const wordsIn = (
-  parts: ReadonlyArray<Part>,
-  written: Written,
-): { readonly text: string; readonly thinking: string } => {
-  let text = "";
-  let thinking = "";
-  let isAfterUpdate = false;
-  for (const [at, part] of parts.entries()) {
-    if (part._tag === "Call") {
-      continue;
-    }
-    const isOne = isUpdate(parts, at, written);
-    if (part._tag === "Thought" && !isOne) {
-      thinking += part.words;
-      continue;
-    }
-    text += `${text !== "" && (isOne || isAfterUpdate) ? "\n\n" : ""}${part.words}`;
-    isAfterUpdate = isOne;
-  }
-  return { text, thinking };
+/** What the agent says in an answer, with its progress updates, and what it only thinks. */
+export const wordsIn = (answer: ReadonlyArray<Block>): { readonly text: string; readonly thinking: string } => {
+  const blocks = answer.filter(({ words }) => words !== "");
+  const updates = blocks.filter(isProgressUpdate);
+  const join = (type: Block["type"]) =>
+    blocks.flatMap((block) => (block.type === type && !updates.includes(block) ? [block.words] : [])).join("");
+  const said = [join("text"), ...updates.map(({ words }) => words)];
+  return { text: said.filter((words) => words !== "").join("\n\n"), thinking: join("thinking") };
 };

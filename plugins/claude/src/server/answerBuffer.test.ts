@@ -82,37 +82,12 @@ it("keeps what was said of an answer that a person stopped, and nothing of an em
   expect(buffer.line(line("3", "c", [text("")], true))).toEqual([]);
 });
 
-const ofOpus = (one: Assistant): Assistant => ({ ...one, message: { ...one.message, model: "claude-opus-5-6" } });
-
-it("has a call wait for what went to thinking only where that tells what stands before it", () => {
+it("has a progress update as words of the agent once its call has come, and as a thought until then", () => {
   const buffer = makeAnswerBuffer();
-  buffer.beginsAnew();
-  buffer.line(ofOpus(line("1", "a", [thinking("I look at the log.")])));
-  expect(buffer.partial()).toEqual(said("", { thinking: "I look at the log." }));
-  expect(buffer.line(ofOpus(line("2", "a", [call("c1")])))).toEqual([]);
-  expect(buffer.took(0)).toMatchObject([{ uuid: "2", content: { text: "I look at the log.", thinking: "" } }]);
-  expect(buffer.finish()).toEqual([]);
-
-  buffer.beginsAnew();
-  buffer.line(ofOpus(line("3", "b", [thinking("Hm.")])));
-  buffer.line(ofOpus(line("4", "b", [thinking("I look.")])));
-  expect(buffer.line(ofOpus(line("5", "b", [call("c2")])))).toMatchObject([
-    { uuid: "5", content: { text: "I look.", thinking: "Hm." } },
+  buffer.line(line("1", "a", [thinking("Hm.")]));
+  buffer.line(line("2", "a", [thinking("I look.")]));
+  expect(buffer.partial()).toEqual(said("", { thinking: "Hm.I look." }));
+  expect(buffer.line(line("3", "a", [call("c1")]))).toMatchObject([
+    { uuid: "3", content: { text: "I look.", thinking: "Hm." } },
   ]);
-});
-
-it("has no call wait for another one, nor lose it as the connection breaks", () => {
-  const buffer = makeAnswerBuffer();
-  const waits = (id: string) => {
-    buffer.beginsAnew();
-    buffer.line(ofOpus(line(`${id}1`, id, [thinking("I look.")])));
-    expect(buffer.line(ofOpus(line(`${id}2`, id, [call(id)])))).toEqual([]);
-  };
-  const asThought = [{ content: { text: "", thinking: "I look.", toolCalls: [{}] } }];
-  waits("a");
-  expect(buffer.letGo()).toMatchObject(asThought);
-  waits("b");
-  expect(buffer.beginsAnew()).toMatchObject(asThought);
-  waits("c");
-  expect(buffer.finish(true)).toMatchObject(asThought);
 });
