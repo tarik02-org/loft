@@ -50,7 +50,7 @@ const problem: Problem = {
     place: null,
     severity: "slowed",
     wanted: "Run the linter",
-    happened: index === 0 ? "Somebody else's words" : "It was killed",
+    happened: index === 0 ? "Somebody else's words" : "It was killed the first time, too",
     instead: index === 0 ? null : "Ran it in two halves",
     wouldHelp: null,
     tool: null,
@@ -90,6 +90,7 @@ beforeAll(async () => {
     result("report", "report_problem", "This is known, and your report bbbbbbbb is added to it: 2 reports by now."),
     agent("Done in two halves"),
   ]);
+  app.server.answer("threads.send", app.take);
   await app.open("harbor");
 });
 
@@ -105,6 +106,14 @@ const row = () => [...document.querySelectorAll<HTMLElement>("main [role=button]
 const nameOf = (element: Element | undefined) => element?.getAttribute("aria-label") ?? "";
 const isOpen = () => row()?.getAttribute("aria-expanded");
 const isReport = (element: HTMLElement) => nameOf(element).startsWith("Reported problem");
+/** Sends what is written, and has it as the server got it. */
+async function sent() {
+  const before = app.server.asked("threads.send").length;
+  app.send();
+  await app.until("the message", () => app.server.asked("threads.send").length > before);
+  return app.server.asked("threads.send").at(-1)?.message.text;
+}
+const MENTION = `[@${TITLE}](loft:problems/problem/${ID})`;
 const dialog = () => [...document.querySelectorAll("[role=dialog]")].at(-1);
 
 it("stands in the thread with the problem that it was added to, while the work around it is folded", async () => {
@@ -116,6 +125,7 @@ it("stands in the thread with the problem that it was added to, while the work a
   await app.sees("It was killed");
   await app.sees("Ran it in two halves");
   await app.misses("Somebody else's words");
+  await app.misses("the first time");
 });
 
 it("copies an address that is a mention again in a message, and only for one that is there", async () => {
@@ -130,7 +140,11 @@ it("copies an address that is a mention again in a message, and only for one tha
 
   paste(copied[0] ?? "");
   await app.until("a mention", () => app.written().includes(TITLE));
-  expect(app.written()).not.toContain("row=");
+  expect(await sent()).toBe(MENTION);
+
+  paste(`${copied[0]}\n# Please mend it`);
+  await app.until("all that was pasted", () => app.written().includes("Please mend it"));
+  expect(await sent()).toContain(copied[0]);
 
   const gone = `${window.location.origin}/pages/problems?row=6d0c7a1e-2f0b-4c57-9a43-0a4b6f0d1c11`;
   paste(gone);
@@ -146,6 +160,7 @@ it("goes into the message of a thread that the person chooses, and into a new on
   flushSync(() => pier?.click());
   await app.until("the other thread", () => window.location.pathname === "/threads/pier");
   await app.until("the problem in its message", () => app.written().includes(TITLE));
+  expect(await sent()).toBe(MENTION);
 
   await app.open("harbor");
   await app.press("Send to…");

@@ -74,13 +74,14 @@ interface OfProblemProps {
 
 function OfProblem({ problem, said, isIt }: OfProblemProps) {
   const { data } = useProblem(problem.id);
+  // An agent may have found a way around after the call.
+  const later = data?.reports.find(({ id }) => isIt(id));
   const mention = mentionOf(problem);
   const openMention = useContext(OpenMentionContext);
   const carried = useCarriedRow(carrying(mention));
   return (
     <div className={cn(UNFOLDED, "grid justify-items-start gap-2")}>
-      {/* An agent may have added to it later. */}
-      <Said parts={partsOf(data?.reports.find(({ id }) => isIt(id)) ?? said)} />
+      <Said parts={partsOf({ ...said, instead: later?.instead ?? said.instead })} />
       <span {...carried}>
         <MentionChip
           {...OPENS}
