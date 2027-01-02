@@ -136,15 +136,21 @@ const program = Effect.gen(function* () {
     return found.length;
   }, Effect.scoped);
 
-  const wanted = process.argv.slice(2);
   const faults = Object.entries(faultsOf(pair));
+  const wanted = process.argv.slice(2);
+  const unknown = wanted.filter((name) => !faults.some(([own]) => own === name));
+  if (unknown.length > 0) {
+    return yield* Effect.die(new Error(`No such round: ${unknown.join(", ")}`));
+  }
   // One may be named more than once.
   const rounds = wanted.length === 0 ? faults : wanted.flatMap((name) => faults.filter(([own]) => own === name));
   let count = 0;
   for (const [name, fault] of rounds) {
     count += yield* round(name, fault);
   }
-  yield* Console.log(`\n${count} findings. Between the servers: ${a.peer.carried()} and ${b.peer.carried()} bytes.`);
+  return yield* Console.log(
+    `\n${count} findings. Between the servers: ${a.peer.carried()} and ${b.peer.carried()} bytes.`,
+  );
 });
 
 NodeRuntime.runMain(program.pipe(Effect.scoped, Effect.provide(Layer.merge(NodeServices.layer, Reactivity.layer))));

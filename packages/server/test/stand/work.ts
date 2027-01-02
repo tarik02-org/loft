@@ -1,5 +1,6 @@
 /* oxlint-disable loft/tests-wait -- No test: it lets real servers work in real time, and what takes too long is what it looks for. */
 import Undici from "@effect/platform-node/Undici";
+import { databaseNow } from "@loft/database/time";
 import { LevelId } from "@loft/domain/LevelId";
 import type { PluginId } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
@@ -312,7 +313,7 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
       yield* run?.state === "Started" && run.threadId !== null
         ? Effect.void
         : find(`An automation did not start: ${run?.state ?? ""} ${run?.detail ?? ""}`);
-      const pressed = run?.threadId == null ? 0 : yield* rest(run.threadId);
+      const pressed = run === undefined || run.threadId === null ? 0 : yield* rest(run.threadId);
       yield* once(mark, "An automation", pressed > 0);
       const { length } = yield* runs;
       yield* length === 1 ? Effect.void : find(`An automation has ${length} runs (${mark})`);
@@ -445,7 +446,7 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
       SELECT t.id::text, t.state, (
         SELECT count(*)::int FROM thread_inbox i WHERE i.thread_id = t.id AND i.delivered_at IS NULL
       ) AS unheard, coalesce((
-        SELECT 'epoch ' || l.epoch || ', over in ' || round(extract(epoch FROM l.expires_at - now())) || ' s'
+        SELECT 'epoch ' || l.epoch || ', over in ' || round(extract(epoch FROM l.expires_at - ${databaseNow})) || ' s'
         FROM thread_leases l WHERE l.thread_id = t.id
       ), 'none') AS lease
       FROM threads t WHERE t.state = 'running' OR t.id IN (SELECT thread_id FROM thread_inbox WHERE delivered_at IS NULL)
