@@ -455,7 +455,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
             ? sql`id = ${uuid(held.id)}`
             : sql`${isHeld} AND project_id IN (
                   WITH RECURSIVE inside AS (
-                    SELECT id FROM projects WHERE id = ANY(${uuids(held.ids)}::text[]::uuid[])
+                    SELECT id FROM projects WHERE id = ANY(${uuids(held.ids)}::uuid[])
                     UNION SELECT p.id FROM projects p JOIN inside ON p.parent_id = inside.id
                   ) SELECT id FROM inside
                 )`;

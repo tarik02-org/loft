@@ -51,7 +51,7 @@ export const makeScopes = Effect.fn("makeScopes")(function* (
           ? []
           : yield* sql`
               WITH RECURSIVE line AS (
-                SELECT id AS root, id, parent_id, zone_id FROM projects WHERE id = ANY(${uuids(ids)}::text[]::uuid[])
+                SELECT id AS root, id, parent_id, zone_id FROM projects WHERE id = ANY(${uuids(ids)}::uuid[])
                 UNION ALL SELECT l.root, p.id, p.parent_id, p.zone_id FROM projects p JOIN line l ON p.id = l.parent_id
               ) SELECT root::text AS id, zone_id::text AS "zoneId", array_agg(id::text) AS line FROM line GROUP BY root, zone_id
             `.pipe(asProjects);
