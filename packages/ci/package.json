@@ -10,8 +10,7 @@
     "@electron-internal/extract-zip": "catalog:",
     "@loft/domain": "workspace:^",
     "@loft/utils": "workspace:^",
-    "effect": "catalog:",
-    "typescript": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
