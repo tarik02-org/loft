@@ -7,7 +7,8 @@ import { showHidden } from "@loft/domain/hiddenText";
 import { CREDENTIAL_ICONS } from "@loft/plugin/kit/CredentialField";
 import { Button } from "@loft/ui/button";
 import { DialogPresence } from "@loft/ui/dialogs";
-import { CopyButton, exactly } from "@loft/ui/parts";
+import { exactly } from "@loft/ui/dayTime";
+import { CopyButton } from "@loft/ui/parts";
 import { useState } from "react";
 import type { ReactNode } from "react";
 

@@ -1,13 +1,12 @@
-import type { Choice } from "@loft/plugin/web/Choice";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vite-plus/test";
 
-import { hasPage, rowsOf } from "../src/components/addTab/choices.ts";
-import type { Kind } from "../src/components/addTab/choices.ts";
+import { hasPage, rowsOf } from "#/finding/choices.ts";
+import type { Kind, Offered } from "#/finding/choices.ts";
 
 const run = Effect.void;
-const choice = (title: string, more: Partial<Choice> = {}): Choice => ({ id: title, title, run, ...more });
-const kind = (title: string, choices: ReadonlyArray<Choice> = []): Kind => ({
+const choice = (title: string, more: Partial<Offered> = {}): Offered => ({ id: title, title, run, ...more });
+const kind = (title: string, choices: ReadonlyArray<Offered> = []): Kind => ({
   id: title,
   title,
   icon: null,

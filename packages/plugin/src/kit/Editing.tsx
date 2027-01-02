@@ -3,32 +3,12 @@ import { CompareDialog } from "@loft/ui/CompareDialog";
 import { UnsavedDialog } from "@loft/ui/UnsavedDialog";
 import { Button } from "@loft/ui/button";
 import { DialogPresence } from "@loft/ui/dialogs";
-import { cn } from "@loft/ui/utils";
+import { TabLine } from "@loft/ui/layout";
 import type { ReactNode } from "react";
 
 import { SHOWN_HERE } from "../client/change.ts";
 import type { Editing, Saving } from "../client/editing.ts";
 import { OtherDraft } from "./OtherDraft.tsx";
-
-interface LineProps {
-  readonly isError?: boolean;
-  /** What a person can do about it. */
-  readonly action?: ReactNode;
-  readonly children: string;
-}
-
-const Line = ({ isError = false, action, children }: LineProps) => (
-  <div
-    role="status"
-    className={cn(
-      "flex shrink-0 items-center gap-2 border-t border-border/60 px-3 py-1.5 text-xs wrap-anywhere",
-      isError ? "text-error-foreground" : "text-muted-foreground",
-    )}
-  >
-    {children}
-    {action}
-  </div>
-);
 
 interface EditingLinesProps {
   /** The name of the draft. */
@@ -50,10 +30,10 @@ export function EditingLines({ name, path, editing, isGone, whyNot, offer }: Edi
     <>
       <OtherDraft names={[name]} />
       {isChanged && isGone ? (
-        <Line>This file no longer exists. Saving creates it again.</Line>
+        <TabLine>This file no longer exists. Saving creates it again.</TabLine>
       ) : (
         isBehind && (
-          <Line
+          <TabLine
             action={
               <Button size="xs" variant="outline" onClick={editing.save}>
                 Compare
@@ -61,15 +41,15 @@ export function EditingLines({ name, path, editing, isGone, whyNot, offer }: Edi
             }
           >
             This file was changed elsewhere.
-          </Line>
+          </TabLine>
         )
       )}
       {error !== null && !isComparing && (
-        <Line isError action={offer?.(error)}>
+        <TabLine isError action={offer?.(error)}>
           {error.message}
-        </Line>
+        </TabLine>
       )}
-      {whyNot !== undefined && <Line>{whyNot}</Line>}
+      {whyNot !== undefined && <TabLine>{whyNot}</TabLine>}
       <DialogPresence>
         {isComparing && typeof there === "string" && text !== undefined ? (
           <CompareDialog

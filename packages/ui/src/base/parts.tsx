@@ -6,34 +6,16 @@ import type { ComponentProps, ReactNode } from "react";
 import { Button } from "#/base/button.tsx";
 import { copyText } from "#/base/copying.ts";
 import { Tip } from "#/base/Tip.tsx";
+import { dayAware, exactly } from "#/page/dayTime.ts";
 import { copyPicture } from "#/page/pictures.ts";
 import { useNowSecond, useToday } from "#/page/useNow.ts";
 import { cn } from "#/base/utils.ts";
-
-const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const day = new Intl.DateTimeFormat(undefined, { month: "numeric", day: "numeric" });
-const full = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" });
-
-const DAY_MILLISECONDS = 86_400_000;
-const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0);
-
-function dayAware(at: number, today: number): string {
-  const days = Math.round((today - startOfDay(at)) / DAY_MILLISECONDS);
-  return days <= 0
-    ? time.format(at)
-    : days === 1
-      ? `yesterday at ${time.format(at)}`
-      : `${day.format(at)} ${time.format(at)}`;
-}
-
-/** The full date and time. */
-export const exactly = (at: number): string => full.format(at);
 
 /** When something was sent, with its full date on hover. */
 export function Timestamp({ at, className }: { readonly at: number; readonly className?: string }) {
   const today = useToday();
   return (
-    <Tip says={full.format(at)}>
+    <Tip says={exactly(at)}>
       <span className={cn("text-xs whitespace-nowrap text-muted-foreground tabular-nums", className)}>
         {dayAware(at, today)}
       </span>

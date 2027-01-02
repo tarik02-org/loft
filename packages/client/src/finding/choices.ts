@@ -1,12 +1,20 @@
 import type { InProject } from "@loft/plugin/client/services";
-import type { Choice } from "@loft/plugin/web/Choice";
 import type { Reason } from "@loft/utils/Reason";
 import * as SearchWords from "@loft/utils/SearchWords";
 import type * as Effect from "effect/Effect";
 import type { ReactNode } from "react";
 
-/** Those of the app may fail: the menu stays then, and says why. */
-export interface Offered extends Omit<Choice, "run"> {
+/** A `Choice` of a plugin, or one of the app. Those of the app may fail: the menu stays then, and says why. */
+export interface Offered {
+  readonly id: string;
+  readonly title: string;
+  readonly icon?: ReactNode;
+  readonly detail?: string | undefined;
+  readonly group?: string;
+  readonly words?: string;
+  readonly isMore?: boolean;
+  readonly isTyped?: boolean;
+  readonly isAll?: boolean;
   readonly run: Effect.Effect<unknown, Reason, InProject>;
 }
 

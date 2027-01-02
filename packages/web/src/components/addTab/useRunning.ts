@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { useRuntime } from "@loft/plugin/host/runtime";
 import { useGiven } from "@loft/plugin/host/services";
-import type { Offered } from "#/components/addTab/choices.ts";
+import type { Offered } from "@loft/client/finding/choices";
 
 interface RunningOptions {
   /** While something that takes a while is on its way, nothing else is opened. */

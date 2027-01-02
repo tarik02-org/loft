@@ -1,8 +1,8 @@
+import { hasPage, rowsOf } from "@loft/client/finding/choices";
 import { MenuFilterInput } from "@loft/ui/menu";
 import { ChevronLeftIcon } from "lucide-react";
 import { useRef } from "react";
 
-import { hasPage, rowsOf } from "#/components/addTab/choices.ts";
 import { Kinds } from "#/components/addTab/Asked.tsx";
 import { BesideRow, ChoiceRow, Rows } from "#/components/addTab/rows.tsx";
 import { useRunning } from "#/components/addTab/useRunning.ts";

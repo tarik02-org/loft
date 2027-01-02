@@ -1,4 +1,5 @@
 import { Button } from "@loft/ui/button";
+import { Row, Text } from "@loft/ui/layout";
 
 import { useIsThere, useOtherDraft } from "../client/view.tsx";
 
@@ -24,10 +25,14 @@ export function OtherDraft({ names }: { readonly names: ReadonlyArray<string> })
   const other = useOtherDraft(names);
   return (
     useIsThere(other) && (
-      <div role="status" className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-        <span className="me-1">{OTHER_DRAFT}</span>
-        <OtherDraftActions {...other} />
-      </div>
+      <Row wraps isNews>
+        <Text size="xs" tone="muted">
+          {OTHER_DRAFT}
+        </Text>
+        <Row gap={1}>
+          <OtherDraftActions {...other} />
+        </Row>
+      </Row>
     )
   );
 }

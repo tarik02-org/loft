@@ -45,7 +45,7 @@ import { LABELS } from "#/dock/tabKinds.ts";
 import { useDock } from "#/dock/useDock.ts";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { usePlugins } from "#/plugins/plugins.ts";
-import type { Offered } from "#/components/addTab/choices.ts";
+import type { Offered } from "@loft/client/finding/choices";
 
 /** Where a tab is opened. */
 export interface Opening {
