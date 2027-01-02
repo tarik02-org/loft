@@ -59,6 +59,7 @@ printf '%s\n%s\n%s\n' "$folder" "$program" "$(uname -s) $(uname -m) $libc"
  * Has one version of the program in a folder of its own, whole or not at all. The archive comes by `curl`, or else from its
  * input. Prints how much there is of it, as `got 1000`, and `size 5000` where that is known. Ends with 3 where it cannot
  * get it by itself, and with 4 if it is not what was wanted. Without a path inside of it, it is the program itself.
+ * For a Mac it may be a zip, which the `tar` of macOS reads and GNU's doesn't.
  */
 const BRING = String.raw`
 folder=$1 version=$2 file=$3 inside=$4 bits=$5 sum=$6 room=$7 url=$8
@@ -105,7 +106,9 @@ if command -v "sha${"$"}{bits}sum" > /dev/null; then is=$("sha${"$"}{bits}sum" <
 elif command -v shasum > /dev/null; then is=$(shasum -a "$bits" < "$new/archive")
 else is=$(openssl dgst "-sha$bits" -r < "$new/archive"); fi
 [ "${"$"}{is%% *}" = "$sum" ] || exit 4
-if [ -n "$inside" ]; then tar -xOf "$new/archive" "$inside" > "$new/$file"; else mv "$new/archive" "$new/$file"; fi || exit 1
+tar=tar
+[ "$(uname -s)" = Darwin ] && tar=/usr/bin/tar
+if [ -n "$inside" ]; then "$tar" -xOf "$new/archive" "$inside" > "$new/$file"; else mv "$new/archive" "$new/$file"; fi || exit 1
 chmod 755 "$new/$file" || exit 1
 rm -f "$new/archive" "$new/said"
 if [ -e "$own" ]; then mv "$new/$file" "$own/$file"; else mv "$new" "$own"; fi

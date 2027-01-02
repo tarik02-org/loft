@@ -119,6 +119,38 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a machi
     }),
   );
 
+  it.effect("ends what runs in a machine before its folders are packed, and packs them also if that fails", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const done: Array<string> = [];
+      let isStuck = false;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        start: (ref) => Effect.tap(provider.start(ref), () => Effect.sync(() => done.push("start"))),
+        endPrograms: () =>
+          Effect.suspend(() => {
+            done.push("end");
+            return isStuck ? new ProviderError({ reason: "Unavailable", detail: "They go on" }) : Effect.void;
+          }),
+        open: (ref, argv, on) => {
+          done.push("open");
+          return provider.open(ref, argv, on);
+        },
+      }));
+      for (const fails of [false, true]) {
+        isStuck = fails;
+        const { box } = yield* awake(of);
+        const { update } = yield* Machines;
+        yield* update(box.id, { wanted: "cold" });
+        yield* arrived(box.id, "cold");
+        done.length = 0;
+        yield* update(box.id, { wanted: "archived" });
+        yield* arrived(box.id, "archived");
+        expect(done.slice(0, 3)).toEqual(["start", "end", "open"]);
+      }
+    }),
+  );
+
   it.effect("gives a store nothing that can be read, and leaves nothing there of a machine that is deleted", () =>
     Effect.gen(function* () {
       const { place, objects } = yield* bucketHere();

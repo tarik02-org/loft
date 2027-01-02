@@ -415,7 +415,9 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     const rooms = yield* ask(store.rooms);
     const shown =
       (isOff: boolean) =>
-      ({ id, name, can, most, gives, copies = "always" }: EnvironmentProvider): Machine.ShownProvider => {
+      (provider: EnvironmentProvider): Machine.ShownProvider => {
+        const { id, name, can, most, gives, copies = "always" } = provider;
+        const heldBy = keeper.queueHeldBy(provider);
         const made = alive.filter(({ spec }) => spec.provider === id).length;
         const room = rooms.find((one) => one.provider === id);
         return {
@@ -429,6 +431,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
           made,
           ...keeper.standingOf(id),
           ...(room === undefined ? {} : { room: shownRoom(room) }),
+          ...(heldBy === undefined ? {} : { queue: heldBy }),
         };
       };
     return [...(yield* providers.all).map(shown(false)), ...(yield* providers.off).map(shown(true))];

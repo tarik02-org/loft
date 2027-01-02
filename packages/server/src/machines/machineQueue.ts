@@ -14,7 +14,7 @@ import type { MachineRecord, Queued } from "../environments/MachineStore.ts";
 import { phase } from "./machinePhase.ts";
 
 /** One that sleeps is started to be archived, and a server has only room for a few more that are awake. */
-const AT_ONCE = 3;
+export const AT_ONCE = 3;
 /** Another server may have been asked. */
 const LOOK_AGAIN = Duration.minutes(1);
 
