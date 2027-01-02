@@ -62,9 +62,11 @@ const goTo = (path: string) => {
   window.history.pushState(null, "", path);
 };
 const isAt = (path: string) => app.until(path, () => window.location.pathname === path);
-const shown = () => document.querySelector("main")?.textContent ?? "";
+const dialogs = () => allHere("[role=dialog]");
+const shown = () => dialogs()[0]?.textContent ?? "";
 const rows = () => allHere("[role=option]");
-const linksToBuoys = () => allHere("main button").filter(({ textContent }) => textContent === "From project Buoys");
+const linksToBuoys = () =>
+  allHere("[role=dialog] button").filter(({ textContent }) => textContent === "From project Buoys");
 const address = () => new URLSearchParams(window.location.search);
 const pick = async (name: string) => {
   await app.until(`the row ${name}`, () => rows().some(({ textContent }) => textContent.startsWith(name)));
@@ -73,7 +75,7 @@ const pick = async (name: string) => {
     ?.click();
 };
 
-it("looks as without agents until there is one, which is made by a name alone and set up on its page", async () => {
+it("looks as without agents until there is one, which is made by a name alone and set up in its dialog", async () => {
   await app.open("Tides");
   await app.button("Model: Echo, permission level Standard");
   expect(pickers()).toHaveLength(0);
@@ -105,10 +107,11 @@ it("looks as without agents until there is one, which is made by a name alone an
     settings: { level: "read" },
   });
 
-  await app.touch("Agents");
+  app.key("Escape");
   await isAt("/agents");
-  await app.sees("At most Read only");
-  await app.sees("For threads and subagents");
+  await app.until("nothing above the list", () => dialogs().length === 0);
+  await app.sees("Reads charts and says what is wrong");
+  await app.sees("Read only");
 });
 
 it("says nothing of what it leaves alone, shows only what it changes, and takes that back field by field", async () => {
@@ -116,7 +119,7 @@ it("says nothing of what it leaves alone, shows only what it changes, and takes 
   await app.button("Reset Permission level, at most");
   expect(shown()).toContain("As where it works");
   expect(shown()).not.toContain("On demand");
-  expect(allHere('main [aria-label^="Reset "]')).toHaveLength(1);
+  expect(allHere('[role=dialog] [aria-label^="Reset "]')).toHaveLength(1);
 
   await app.press("Changed");
   await app.misses("When to use it");
@@ -225,7 +228,7 @@ it("leaves nothing open above the page that it leads to, also on a phone", async
   await app.press("Agent: none");
   await app.touch("Manage agents");
   await isAt("/agents");
-  await app.until("nothing above the page", () => allHere("[role=dialog]").length === 0);
+  await app.until("nothing above the page", () => dialogs().length === 0);
 
   sizePage(PHONE);
   await app.open("Harbour");
@@ -233,9 +236,50 @@ it("leaves nothing open above the page that it leads to, also on a phone", async
   await app.press("Agent: none");
   await app.touch("Manage agents");
   await isAt("/agents");
-  await app.until("nothing above the page", () => allHere("[role=dialog]").length === 0);
+  await app.until("nothing above the page", () => dialogs().length === 0);
   sizePage(WIDE);
   expect(new URLSearchParams(window.location.search).has("settings")).toBe(false);
+});
+
+it("opens over its list, which stays, and goes back to it step by step without losing what was typed", async () => {
+  goTo("/agents");
+  await app.sees("Reads charts and says what is wrong");
+  const list = oneHere("main [aria-label='Agents']");
+  await app.touch("Reviewer");
+  await isAt(PAGE);
+  await app.button("Reset Permission level, at most");
+  expect(oneHere("main [aria-label='Agents']")).toBe(list);
+
+  await app.fill("When to use it", "Reads the charts");
+  await app.press("Change where it is available");
+  await app.until("one above the other", () => dialogs().length === 2);
+  app.key("Escape");
+  await app.until("the agent again", () => dialogs().length === 1);
+  expect(window.location.pathname).toBe(PAGE);
+  await app.until("what was typed", () => agents[0]?.description === "Reads the charts");
+
+  await app.fill("Instructions", "Read the legend first.");
+  app.key("Escape");
+  await isAt("/agents");
+  await app.until("its instructions", () => agents[0]?.settings.instructions === "Read the legend first.");
+
+  window.history.forward();
+  await isAt(PAGE);
+  await app.button("Reset Instructions");
+  window.history.back();
+  await isAt("/agents");
+  await app.until("nothing above the list", () => dialogs().length === 0);
+});
+
+it("has a page of its own on a phone", async () => {
+  sizePage(PHONE);
+  goTo(PAGE);
+  await app.button("Reset Permission level, at most");
+  expect(dialogs()).toHaveLength(0);
+  expect(oneHere("main [aria-label='Agents']")).toBeNull();
+  await app.press("Back");
+  await isAt("/agents");
+  sizePage(WIDE);
 });
 
 it("names who does the work of a subagent, by the name that it had then", async () => {
@@ -252,11 +296,11 @@ it("names who does the work of a subagent, by the name that it had then", async 
   expect(await app.button("Agent: Chart reader")).toHaveProperty("disabled", true);
 });
 
-it("is gone from the list once it is deleted on its page", async () => {
+it("is gone from the list once it is deleted in its dialog", async () => {
   goTo(PAGE);
-  await app.press("More for Reviewer");
-  await app.until("its menu", () => oneHere("[role=menuitem]") !== null);
-  oneHere("[role=menuitem]")?.click();
+  await app.button("Reset Permission level, at most");
+  oneHere("[role=dialog] [aria-label='More for Reviewer']")?.click();
+  await app.touch("Delete…");
   await app.press("Delete");
   await isAt("/agents");
   await app.sees("No agents yet.");

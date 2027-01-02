@@ -1,40 +1,22 @@
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { Button } from "@loft/ui/button";
-import { Tip } from "@loft/ui/Tip";
-import { XIcon } from "lucide-react";
+import { DialogTitle } from "@loft/ui/dialog";
 import type { ReactNode } from "react";
 
 interface OpenedHeadProps {
+  /** What it is, as an icon. */
   readonly mark: ReactNode;
-  readonly name: string;
-  /** Quiet, and cut before the name is. */
-  readonly marks?: ReactNode;
-  readonly actions: ReactNode;
+  readonly title: string;
+  /** Said of it beside its name. What may be long there is cut with `min-w-0 truncate`. */
+  readonly children?: ReactNode;
+  /** At the other end, before what closes it. */
+  readonly end?: ReactNode;
 }
 
-/** Over one thing of a list in its dialog: always one row, which stays while the rest scrolls. */
-export function OpenedHead({ mark, name, marks, actions }: OpenedHeadProps) {
-  return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b ps-5 pe-2 text-sm closes-left:ps-2">
-      <Tip says="Close (Esc)">
-        <DialogPrimitive.Close
-          aria-label="Close"
-          className="order-last closes-left:order-first"
-          render={<Button size="icon-sm" variant="ghost" />}
-        >
-          <XIcon />
-        </DialogPrimitive.Close>
-      </Tip>
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="shrink-0 text-icon-muted">{mark}</span>
-        <DialogPrimitive.Title className="min-w-0 truncate font-medium">{name}</DialogPrimitive.Title>
-        {marks !== undefined && (
-          <div className="flex min-w-0 shrink-[9999] items-center gap-2 overflow-hidden whitespace-nowrap text-xs text-faint-foreground">
-            {marks}
-          </div>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-1">{actions}</div>
-    </header>
-  );
-}
+/** Over what is open in a dialog, in one line with what closes that, which stands over its end or its beginning. */
+export const OpenedHead = ({ mark, title, children, end }: OpenedHeadProps) => (
+  <header className="flex h-12 shrink-0 items-center gap-2 ps-5 pe-12 text-xs text-muted-foreground closes-left:ps-12 closes-left:pe-3 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-icon-muted">
+    {mark}
+    <DialogTitle className="min-w-16 truncate text-base text-foreground closes-left:ps-0">{title}</DialogTitle>
+    {children}
+    <div className="ms-auto flex shrink-0 items-center gap-1.5 ps-2">{end}</div>
+  </header>
+);

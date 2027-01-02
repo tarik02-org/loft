@@ -1,3 +1,4 @@
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useRemoveAgent } from "@loft/client/queries/agents";
 import { useAgents } from "@loft/client/queries/lists";
 import type { Agent } from "@loft/domain/Agent";
@@ -9,8 +10,10 @@ import { MenuButton } from "@loft/ui/ContextMenu";
 import { ConfirmDialog, DialogPresence, Modal, ModalView } from "@loft/ui/dialogs";
 import { KEEPS_SCROLL } from "@loft/ui/pages";
 import { ChangedContext, PageAroundContext, SearchedContext } from "@loft/ui/settingsSearch";
+import { Tip } from "@loft/ui/Tip";
 import { useUnsavedWithin } from "@loft/ui/unsaved";
-import { EllipsisIcon, Trash2Icon, UserRoundIcon } from "lucide-react";
+import { cn } from "@loft/ui/utils";
+import { EllipsisIcon, Trash2Icon, UserRoundIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -205,13 +208,19 @@ function AgentDialog({ agent, actions, onClose, children }: AgentDialogProps) {
         onClose();
       }}
     >
-      <OpenedHead
-        mark={<UserRoundIcon aria-hidden className="size-4" />}
-        name={agent.name}
-        marks={isEverywhere ? undefined : <span className="truncate">{scopeLabel(agent)}</span>}
-        actions={actions}
-      />
-      <div ref={scroller} data-anchor="agent" {...{ [KEEPS_SCROLL]: "agent" }} className={SCROLLED}>
+      <OpenedHead mark={<UserRoundIcon aria-hidden />} title={agent.name} end={actions}>
+        {!isEverywhere && <span className="min-w-0 truncate">{scopeLabel(agent)}</span>}
+      </OpenedHead>
+      <Tip says="Close (Esc)">
+        <DialogPrimitive.Close
+          aria-label="Close"
+          className="absolute end-2 top-2.5 closes-left:start-2 closes-left:end-auto"
+          render={<Button size="icon-sm" variant="ghost" />}
+        >
+          <XIcon />
+        </DialogPrimitive.Close>
+      </Tip>
+      <div ref={scroller} data-anchor="agent" {...{ [KEEPS_SCROLL]: "agent" }} className={cn(SCROLLED, "border-t")}>
         <div className={PAGE}>{children}</div>
       </div>
     </SettingsFrame>
