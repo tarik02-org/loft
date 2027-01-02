@@ -1,4 +1,5 @@
 import { besideButtons } from "#/page/titleBar.ts";
+import { KEEPS_SCROLL } from "#/motion/pages.ts";
 import { keptPlace } from "#/page/keptPlaces.ts";
 import { AnchoredScroll } from "#/scroll/AnchoredScroll.tsx";
 import type { ReactNode } from "react";
@@ -24,6 +25,7 @@ export const AppPage = ({ name, title, actions, children }: AppPageProps) => (
       {actions}
     </header>
     <AnchoredScroll
+      {...{ [KEEPS_SCROLL]: "page" }}
       data-app-page={name}
       kept={keptPlace(name)}
       className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain"

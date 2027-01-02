@@ -66,26 +66,29 @@ export function SandboxRow({ sandbox, choice, namesServer, onOpen, onMenu }: San
   return (
     <ContextMenu
       onHold={choice.onHold}
-      entries={() => [
-        machine !== undefined && { label: "Open", icon: EyeIcon, onSelect: onOpen },
-        machine !== undefined &&
-          waysWith(machine, now).canTerminal && {
-            label: "Terminal",
-            icon: SquareTerminalIcon,
-            ...(!isAwake(machine) && machine.wanted !== "hot" ? { detail: "Wakes it up" } : {}),
+      entries={() => {
+        onMenu();
+        return [
+          machine !== undefined && { label: "Open", icon: EyeIcon, onSelect: onOpen },
+          machine !== undefined &&
+            waysWith(machine, now).canTerminal && {
+              label: "Terminal",
+              icon: SquareTerminalIcon,
+              ...(!isAwake(machine) && machine.wanted !== "hot" ? { detail: "Wakes it up" } : {}),
+              onSelect: () => {
+                openTerminal(machine);
+              },
+            },
+          ...placeEntries({ environment }),
+          {
+            label: "Copy name",
+            icon: CopyIcon,
             onSelect: () => {
-              openTerminal(machine);
+              copyText(name);
             },
           },
-        ...placeEntries({ environment }),
-        {
-          label: "Copy name",
-          icon: CopyIcon,
-          onSelect: () => {
-            copyText(name);
-          },
-        },
-      ]}
+        ];
+      }}
       render={<div />}
     >
       <ListRow

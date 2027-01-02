@@ -164,6 +164,8 @@ it("chooses by the keyboard", () => {
   key("ArrowDown", { shiftKey: true });
   key("ArrowDown", { shiftKey: true });
   expect(chosen()).toEqual(["node-2", "node-3", "node-4"]);
+  // Also from the circle, where the pointer leaves the focus.
+  boxOf("node-4")?.focus();
   key("ArrowUp", { shiftKey: true });
   expect(chosen()).toEqual(["node-2", "node-3"]);
   key("a", { ctrlKey: true });
@@ -274,9 +276,11 @@ it("shows a few of each group with the count of all, and a link, a choice or a p
   // And nothing is chosen unseen.
   await app.press("Select all 30");
   expect(chosen()).toHaveLength(30);
-  await app.press("Clear selection");
-  expect(drawn()).toHaveLength(6);
-  await goTo("/sandboxes", "sandboxes");
+  // What is looked for next may have none of them.
+  await setWords("nothing like it");
+  await app.until("none", () => drawn().length === 0);
+  await setWords("");
+  await app.until("the first few again", () => drawn().length === 5);
   press(loadMore());
   expect(drawn()).toHaveLength(25);
   press(loadMore());
@@ -293,15 +297,23 @@ const scrollTo = async (top: number) => {
   await new Promise((done) => window.requestAnimationFrame(done));
 };
 
-it("is where it was for who comes back another way than back, with what was brought", async () => {
+it("is at the same row for who comes back another way than back, with what was brought", async () => {
   await showMany();
-  expect(drawn()).toHaveLength(30);
+  while (loadMore() !== undefined) {
+    press(loadMore());
+  }
   await scrollTo(1510);
   await goTo("/projects", "projects");
   expect(page()?.scrollTop).toBe(0);
+  all = [machineOf("node-01"), ...MANY];
+  tell();
+  // Once to hear of the new one, as nothing tells of sizes here.
   await goTo("/sandboxes", "sandboxes");
-  await app.until("the same place", () => page()?.scrollTop === 1510);
-  expect(drawn()).toHaveLength(30);
+  await app.until("one more above", () => drawn().length === 31 && drawn()[0] === "node-01");
+  await goTo("/projects", "projects");
+  await goTo("/sandboxes", "sandboxes");
+  await app.until("the same row, which is lower", () => page()?.scrollTop === 1610);
+  expect(drawn()).toHaveLength(31);
   await scrollTo(0);
 });
 
@@ -311,6 +323,10 @@ const pointer = (type: string, y: number, init: PointerEventInit = {}, on: Event
     on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientY: y, buttons: 1, ...init }));
   });
 };
+const nextTurn = () =>
+  new Promise((done) => {
+    window.setTimeout(done);
+  });
 /** From the checkbox of a row, which are each 100 pixels high here. */
 const pull = (name: string, init: PointerEventInit = {}) => {
   const y = (boxOf(name)?.getBoundingClientRect().top ?? 0) + 10;
@@ -340,6 +356,12 @@ it("chooses all rows that a pull from a checkbox passes, and leaves them out fro
   expect(chosen()).toEqual([]);
   key("Escape");
   expect(chosen()).toEqual(["node-2", "node-3"]);
+  // The button is let go only later, and the browser tells of a press on where it went down.
+  await nextTurn();
+  pointer("pointerup", 0);
+  press(boxOf("node-3"));
+  expect(chosen()).toEqual(["node-2", "node-3"]);
+  await nextTurn();
 
   // A button that was let go outside of the window tells nobody.
   const away = pull("node-4");
@@ -350,9 +372,7 @@ it("chooses all rows that a pull from a checkbox passes, and leaves them out fro
   // The browser tells of a press too where the pointer is back at the checkbox.
   press(boxOf("node-4"));
   expect(chosen()).toHaveLength(4);
-  await new Promise((done) => {
-    window.setTimeout(done);
-  });
+  await nextTurn();
 });
 
 it("leaves a finger to scroll until rows are being chosen", () => {
@@ -363,4 +383,23 @@ it("leaves a finger to scroll until rows are being chosen", () => {
   pull("node-2", touch)(1);
   expect(chosen()).toEqual(["node-1", "node-2", "node-3"]);
   pointer("pointercancel", 0, touch);
+});
+
+it("scrolls on for who pulls from the last row in sight, and not for who only presses there", async () => {
+  await showMany();
+  while (loadMore() !== undefined) {
+    press(loadMore());
+  }
+  // It goes past the edge, so that the next one is nowhere to be reached.
+  await scrollTo(50);
+  const down = pull("node-19");
+  down(0);
+  await new Promise((done) => window.requestAnimationFrame(() => window.requestAnimationFrame(done)));
+  expect(page()?.scrollTop).toBe(50);
+  down(1);
+  await app.until("rows below", () => chosen().includes("node-21"));
+  expect(chosen().slice(0, 3)).toEqual(["node-19", "node-20", "node-21"]);
+  pointer("pointerup", 0);
+  await nextTurn();
+  await scrollTo(0);
 });

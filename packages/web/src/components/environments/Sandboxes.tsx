@@ -118,32 +118,29 @@ function List() {
   });
   /** The first of each group, and all that somebody came for, has chosen or does something to. */
   const drawnWith = (picked: ReadonlySet<EnvironmentId>) =>
-    inGroups.flatMap(({ id, those }) => {
-      // A button in the place of the last one would save no room.
-      const count = those.length === most(id) + 1 ? those.length : most(id);
-      return those.filter(
+    inGroups.flatMap(({ id, those }) =>
+      those.filter(
         ({ environment }, index) =>
           isAllDrawn ||
-          index < count ||
+          index < most(id) ||
           stays(environment.id) ||
           picked.has(environment.id) ||
           environment.id === openId,
-      );
-    });
+      ),
+    );
   const picking = useSeveral(
     found.map(({ environment }) => environment.id),
     (picked) => drawnWith(picked).map(({ environment }) => environment.id),
   );
+  if (isAllDrawn && picking.ids.size === 0) {
+    setIsAllDrawn(false);
+  }
   const several = {
     ...picking,
     // Nobody is to do something to what they have not seen.
     all: () => {
       setIsAllDrawn(true);
       picking.all();
-    },
-    none: () => {
-      setIsAllDrawn(false);
-      picking.none();
     },
   };
   const choosing = useChoosing(several, (raw) => EnvironmentId.make(raw));

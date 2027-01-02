@@ -30,9 +30,14 @@ const nearEdge = (y: number, { top, bottom }: ReturnType<typeof seenIn>): number
       ? Math.min(1, (y - bottom + EDGE) / EDGE)
       : 0;
 
+/** How far towards an edge a pointer has to go until the list scrolls, before it has come to another row. */
+const MEANT = 8;
+
 interface Pressed {
   readonly list: HTMLElement;
   readonly from: Element;
+  /** Where the pointer went down. */
+  readonly y: number;
   readonly pointerId: number;
 }
 
@@ -42,8 +47,27 @@ interface PullOptions extends Pressed {
   readonly onEnd: (isTakenBack: boolean) => void;
 }
 
+/** The browser tells of a press too, on where the pointer went down, as soon as it is let go. */
+const swallowPress = (isLetGo: boolean) => {
+  const pressing = new AbortController();
+  const options = { capture: true, signal: pressing.signal };
+  const stop = () => {
+    window.setTimeout(() => {
+      pressing.abort();
+    });
+  };
+  window.addEventListener("click", (event) => event.stopPropagation(), options);
+  if (isLetGo) {
+    stop();
+    return;
+  }
+  for (const type of ["pointerup", "pointercancel", "pointerdown"] as const) {
+    window.addEventListener(type, stop, options);
+  }
+};
+
 /** Follows a pointer that was pressed on a checkbox, until it is let go. */
-function pullFrom({ list, from, pointerId, onRow, onEnd }: PullOptions): () => void {
+function pullFrom({ list, from, y: start, pointerId, onRow, onEnd }: PullOptions): () => void {
   const listening = new AbortController();
   const { signal } = listening;
   const scroller = scrollerOf(list);
@@ -75,26 +99,22 @@ function pullFrom({ list, from, pointerId, onRow, onEnd }: PullOptions): () => v
   };
   const goOn = (now: number) => {
     frame = window.requestAnimationFrame(goOn);
-    const part = pointer === undefined || !hasBegun ? 0 : nearEdge(pointer, seenIn(scroller));
+    const near = pointer === undefined ? 0 : nearEdge(pointer, seenIn(scroller));
+    const isMeant = hasBegun || (pointer !== undefined && (pointer - start) * Math.sign(near) > MEANT);
+    const part = isMeant ? near : 0;
     if (part !== 0 && before !== 0) {
       scroller.scrollTop += (part * SPEED * Math.min(now - before, 50)) / 1000;
       follow();
     }
     before = now;
   };
-  const end = (isTakenBack: boolean) => {
+  const end = ({ isTakenBack = false, isLetGo = true } = {}) => {
     window.cancelAnimationFrame(frame);
     listening.abort();
     onEnd(isTakenBack);
-    if (!hasBegun) {
-      return;
+    if (hasBegun) {
+      swallowPress(isLetGo);
     }
-    // The browser tells of a press too where the pointer comes back to where it began.
-    const spare = new AbortController();
-    window.addEventListener("click", (event) => event.stopPropagation(), { capture: true, signal: spare.signal });
-    window.setTimeout(() => {
-      spare.abort();
-    });
   };
   const ofThis = (then: (event: PointerEvent) => void) => (event: PointerEvent) => {
     if (event.pointerId === pointerId) {
@@ -107,7 +127,7 @@ function pullFrom({ list, from, pointerId, onRow, onEnd }: PullOptions): () => v
     ofThis((event) => {
       // Let go where nobody has told of it.
       if (event.buttons === 0) {
-        end(false);
+        end();
         return;
       }
       pointer = event.clientY;
@@ -117,15 +137,15 @@ function pullFrom({ list, from, pointerId, onRow, onEnd }: PullOptions): () => v
   );
   window.addEventListener(
     "pointerup",
-    ofThis(() => end(false)),
+    ofThis(() => end()),
     { signal },
   );
   window.addEventListener(
     "pointercancel",
-    ofThis(() => end(false)),
+    ofThis(() => end()),
     { signal },
   );
-  window.addEventListener("blur", () => end(false), { signal });
+  window.addEventListener("blur", () => end({ isLetGo: false }), { signal });
   window.addEventListener("selectstart", (event) => event.preventDefault(), { signal });
   window.addEventListener(
     "keydown",
@@ -133,7 +153,7 @@ function pullFrom({ list, from, pointerId, onRow, onEnd }: PullOptions): () => v
       if (event.key === "Escape" && hasBegun) {
         event.preventDefault();
         event.stopPropagation();
-        end(true);
+        end({ isTakenBack: true, isLetGo: false });
       }
     },
     { capture: true, signal },
@@ -175,12 +195,12 @@ export function useChoosing<Id>(several: Several<Id>, idOf: (raw: string) => Id 
 
   return {
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
-      const { target, button, pointerId, pointerType } = event;
+      const { target, button, clientY, pointerId, pointerType } = event;
       const box = target instanceof Element ? target.closest("[role=checkbox]") : null;
       const row = box?.closest(ROW) ?? null;
       const isReady = pointerType !== "touch" || several.ids.size > 0;
       if (button === 0 && isReady && row !== null) {
-        setPressed({ list: event.currentTarget, from: row, pointerId });
+        setPressed({ list: event.currentTarget, from: row, y: clientY, pointerId });
       }
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {

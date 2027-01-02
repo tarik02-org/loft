@@ -148,12 +148,11 @@ export function ListRow({
     >
       <ShownMark id={id} />
       {lead}
-      <div className="flex min-w-0 flex-1 items-center">
+      <div {...(onOpen !== undefined && STEP)} className="flex min-w-0 flex-1 items-center">
         {onOpen === undefined ? (
           <div className={shape}>{text}</div>
         ) : (
           <button
-            {...STEP}
             type="button"
             data-row=""
             aria-label={label}

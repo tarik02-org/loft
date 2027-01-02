@@ -26,7 +26,7 @@ export function RecentlyDeleted() {
           {deleted.map((one) => (
             <ListRow
               key={one.id}
-              id={null}
+              id={one.id}
               mark={<FolderKanbanIcon aria-hidden className="size-4" />}
               title={one.name}
               isQuiet
