@@ -376,7 +376,7 @@ export const UPDATES = settingsParts({
     words: "minimum release age delay days exceptions pin manual immediate soak",
   },
   mode: { title: "When there is a newer version", words: "automatic self update tell off" },
-  from: { title: "Channel", words: "stable nightly github address private repository credential token channel" },
+  from: { title: "Channel", words: "stable nightly edge github address private repository credential token channel" },
   developer: { title: "Developer mode", words: "unsigned signed agents build run_build add_plugin plugins own" },
 });
 

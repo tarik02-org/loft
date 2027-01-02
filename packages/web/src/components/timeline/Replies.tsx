@@ -1,6 +1,6 @@
 import { showHidden } from "@loft/domain/hiddenText";
 import { withMentionLinks } from "@loft/domain/mentionTags";
-import { NOBODY, repliesIn } from "@loft/domain/replies";
+import { isToAgent, NOBODY, repliesIn } from "@loft/domain/replies";
 import type { Reply } from "@loft/domain/replies";
 import type { ItemHead } from "@loft/domain/Thread";
 import type { Known } from "@loft/domain/Who";
@@ -11,7 +11,7 @@ import { CalledContext, mentionChip } from "@loft/ui/MentionChip";
 import { MentionLink } from "@loft/ui/MentionLink";
 import { within } from "@loft/ui/kept";
 import * as Plural from "@loft/utils/Plural";
-import { MessagesSquareIcon, UserRoundIcon } from "lucide-react";
+import { MailIcon, MessagesSquareIcon, UserRoundIcon } from "lucide-react";
 import { useContext } from "react";
 import type { ReactNode } from "react";
 
@@ -38,9 +38,12 @@ export function SaidText({ id, text, position, streaming, isBrokenOff, isWhole }
   const parts = repliesIn(text, isWhole && streaming === false);
   const lastReply = parts.findLastIndex(({ _tag }) => _tag === "Reply");
   if (lastReply === -1) {
-    return <Markdown text={text} streaming={streaming} isBrokenOff={isBrokenOff} wraps={within(open, id)} />;
+    // A tag that has only begun is not seen.
+    const words = streaming === false ? text : parts.map((one) => one.text).join("");
+    return <Markdown text={words} streaming={streaming} isBrokenOff={isBrokenOff} wraps={within(open, id)} />;
   }
-  const replies = parts.filter((one) => one._tag === "Reply");
+  // The chats count only those that they send.
+  const replies = parts.filter((one) => one._tag === "Reply" && !isToAgent(one));
   return parts.map((one, index) => {
     const isLast = index === parts.length - 1;
     const words = (
@@ -88,7 +91,10 @@ function ReplyBox({
   if (to === NOBODY) {
     return <p className="my-1 text-xs text-muted-foreground">No reply needed</p>;
   }
-  const where = lookedOf(contributed, "reply").reduce<ReactNode>(
+  const isAgents = isToAgent({ to });
+  const Icon = isAgents ? MailIcon : MessagesSquareIcon;
+  const services = isAgents ? [] : lookedOf(contributed, "reply");
+  const where = services.reduce<ReactNode>(
     (drawn, { plugin, key, thing: { Where } }) => (
       <PluginBoundary key={key} plugin={plugin} instead={drawn}>
         <Where threadId={threadId} to={to} position={position} nth={nth}>
@@ -96,12 +102,12 @@ function ReplyBox({
         </Where>
       </PluginBoundary>
     ),
-    <span className="truncate">To {to}</span>,
+    <span className="truncate">To {isAgents ? "another agent" : to}</span>,
   );
   return (
     <section className="my-2 rounded-xl border border-border/60 px-3 py-2">
       <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground select-none">
-        <MessagesSquareIcon aria-hidden className="size-3 shrink-0" />
+        <Icon aria-hidden className="size-3 shrink-0" />
         {where}
       </div>
       <CalledContext value={(id) => <Called to={to} id={id} />}>{children}</CalledContext>

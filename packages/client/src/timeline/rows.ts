@@ -20,6 +20,7 @@ import { isByItself } from "#/timeline/pluginCalls.ts";
 import { goesOnNow } from "#/timeline/row.ts";
 import type { QuietTurn } from "#/timeline/quiet.ts";
 import type { Expanded, Row, RowOf, TimelineInput, Work, WorkUnder } from "#/timeline/row.ts";
+import type { Mail } from "#/timeline/mail.ts";
 import { tookOf } from "#/timeline/rowWords.ts";
 import { groupSummary, sameKind } from "#/timeline/toolLabels.ts";
 import * as RowId from "#/timeline/rowId.ts";
@@ -290,7 +291,12 @@ export function waitingRows(
   });
 }
 
-const promptRows = (item: Thread.ItemHead | undefined, steer: boolean, expanded: Expanded): ReadonlyArray<Row> => {
+const promptRows = (
+  item: Thread.ItemHead | undefined,
+  mail: Mail | undefined,
+  steer: boolean,
+  { expanded, look }: View,
+): ReadonlyArray<Row> => {
   if (item?.content._tag !== "User") {
     return [];
   }
@@ -298,7 +304,12 @@ const promptRows = (item: Thread.ItemHead | undefined, steer: boolean, expanded:
   const id = RowId.item(item.position);
   // It is for the agent, and people see in a line that it was told.
   return note === undefined
-    ? [userRow({ id, at: item.createdAt, name: id, item, steer }, item.content)]
+    ? [
+        {
+          ...userRow({ id, at: item.createdAt, name: id, item, steer }, item.content),
+          ...(mail && { mail: mailNow(mail, look) }),
+        },
+      ]
     : [{ kind: "note", id, at: item.createdAt, label: showHidden(note), text, item, expanded: expanded.has(id) }];
 };
 
@@ -393,7 +404,7 @@ function answersWithin(parts: ReadonlyArray<Part>) {
   const take = (messages: ReadonlyArray<Message>, isWithin = true, spent?: Shown["spent"]) => {
     const tail = messages.at(-1);
     if (tail !== undefined) {
-      const answer = messages.map(({ text, item }) => ({ text, item }));
+      const answer = messages.map(({ text, item, told }) => ({ text, item, ...(told && { told }) }));
       answers.set(tail, { answer, final: true, isWithin, spent });
       for (const message of messages) {
         said.add(message);
@@ -528,7 +539,10 @@ function activity(parts: ReadonlyArray<Part>, lastWord: number) {
 /** `goesOn` is for a part of a turn that has not its end. */
 export function turnRows(turn: Shown, isLatest: boolean, given: View, goesOn = false): ReadonlyArray<Row | QuietTurn> {
   const { expanded, look } = given;
-  const rows = [...promptRows(turn.prompt, false, expanded), ...turn.woken.map((woken) => wokenRow(woken, expanded))];
+  const rows = [
+    ...promptRows(turn.prompt, turn.mail, false, given),
+    ...turn.woken.map((woken) => wokenRow(woken, expanded)),
+  ];
   const parts = turn.entries.map((entry) => classify(entry, look));
 
   if (isLatest && turn.isWorking) {
@@ -579,7 +593,7 @@ function bodyRows(
   const finished = !live && mode !== "partial";
   const view = finished && look.now?.turn === turn.first ? { ...given, now: look.now } : given;
   const { now } = view;
-  if (finished && !turn.saidNothing) {
+  if (finished && !turn.saidNothing && turn.quietAt === undefined) {
     take(
       last,
       parts.some((part) => part.beside),
@@ -805,9 +819,20 @@ function quietRows(turn: Shown, parts: ReadonlyArray<Part>, view: View): Readonl
   ];
 }
 
-/** What there is to see of a message by now, where more of it may come. */
-const saidOf = ({ text, streaming, isSaid = false }: Message, { answers }: ThreadLook): string =>
-  !streaming || isSaid || answers === "written" ? text : answers === "paragraphs" ? endedOf(text) : "";
+/** What there is to see of a text by now, while more of it comes. */
+const writtenOf = (text: string, { answers }: ThreadLook): string =>
+  answers === "written" ? text : answers === "paragraphs" ? endedOf(text) : "";
+
+const saidOf = ({ text, streaming, isSaid = false }: Message, look: ThreadLook): string =>
+  !streaming || isSaid ? text : writtenOf(text, look);
+
+const mailNow = (mail: Mail, look: ThreadLook): Mail => ({
+  ...mail,
+  answers: mail.answers.flatMap((answer) => {
+    const text = answer.item === undefined ? writtenOf(answer.text, look) : answer.text;
+    return text === "" && answer.item === undefined ? [] : [{ ...answer, text }];
+  }),
+});
 
 /** Entries as rows, with neighboring work in one group and neighboring subagents in one list. */
 function rowsOf(entries: ReadonlyArray<Part>, view: View, answers?: ReadonlyMap<Message, Answer>): Row[] {
@@ -842,6 +867,7 @@ function rowsOf(entries: ReadonlyArray<Part>, view: View, answers?: ReadonlyMap<
           id: entry.id,
           at: entry.at,
           text: said,
+          ...(entry.told && { told: entry.told }),
           streaming,
           ...(answers?.get(entry) ?? NO_ANSWER),
           item: entry.item,
@@ -850,7 +876,7 @@ function rowsOf(entries: ReadonlyArray<Part>, view: View, answers?: ReadonlyMap<
         break;
       }
       case "Steer":
-        rows.push(...promptRows(entry.message, true, expanded));
+        rows.push(...promptRows(entry.message, entry.mail, true, view));
         break;
       case "Woken":
         rows.push(wokenRow(entry.woken, expanded));

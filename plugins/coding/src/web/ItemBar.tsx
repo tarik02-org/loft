@@ -35,7 +35,7 @@ import { isOver, isPull, shortNameOf } from "../contract/Forge.ts";
 import type { Issue, ItemRef, Pull } from "../contract/Forge.ts";
 import { PageLink, StateIcon, lookOf } from "./presentation.tsx";
 import { DoingRows } from "./useDoings.tsx";
-import type { Doing } from "./useDoings.tsx";
+import type { Doing, NotNow } from "./useDoings.tsx";
 import { useItemMention } from "./useItemLabel.tsx";
 
 interface ItemBarProps {
@@ -49,7 +49,7 @@ interface ItemBarProps {
   /** What only some have, before the menu. */
   readonly children?: ReactNode;
   /** What can be done with it, in the menu. */
-  readonly doings: ReadonlyArray<Doing>;
+  readonly doings: ReadonlyArray<Doing | NotNow>;
   /** What only some have in the menu, after what all have. */
   readonly rows?: ReactNode;
 }

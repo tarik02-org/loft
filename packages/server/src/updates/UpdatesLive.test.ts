@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { CredentialRef } from "@loft/domain/Credential";
-import { downloadsOf } from "@loft/domain/ReleaseFiles";
+import { downloadsOf, edgeNotes } from "@loft/domain/ReleaseFiles";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { ThreadId } from "@loft/domain/Thread";
 import type { UpdateSettings } from "@loft/domain/Update";
@@ -51,6 +51,9 @@ const TAG = "v0.1.0-nightly.20261226.1234567";
 const download = `https://github.com/tarik02-org/loft/releases/download/${TAG}`;
 const REF = CredentialRef.make("loft/github");
 const at = (hour: number) => DateTime.makeUnsafe(`2026-12-26T${hour}:00:00Z`);
+
+/** What an Edge build of that day is called. */
+const edgeOf = (commit: string) => `0.1.0-edge.20261226.${commit}`;
 
 const archiveOf = (files: Readonly<Record<string, string>>) =>
   Stream.fromIterable(Object.entries(files)).pipe(
@@ -236,6 +239,8 @@ const makeSigner = Effect.gen(function* () {
   yield* spawner.string(ChildProcess.make("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "", "-f", key]));
   return {
     publicKey: (yield* fs.readFileString(`${key}.pub`)).trim(),
+    signed: (about: Uint8Array) =>
+      Effect.map(SshSignature.sign(about, { key, namespace: NAMESPACES.bundle }), ({ signature }) => signature),
     sign: Effect.fnUntraced(function* (there: Map<string, Uint8Array | object>, namespace: string = NAMESPACES.bundle) {
       const about = new TextEncoder().encode(JSON.stringify(there.get(`${API}/assets/1`)));
       const { signature } = yield* SshSignature.sign(about, { key, namespace });
@@ -401,6 +406,66 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       expect(yield* updates.state).toMatchObject({ newer: TAG.slice(1), problem: null });
       expect((yield* updates.state).notes).toEqual({ changes: "## New boats", page: "https://github.com/boats" });
       expect(asked).toEqual([NIGHTLY, `${download}/bundle.json`]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("takes the Edge build that the prerelease names, and tells what has changed since its own commit", () =>
+    Effect.gen(function* () {
+      const digest = yield* Digest.Digest;
+      const signer = yield* makeSigner;
+      const { updates, set, there, started } = yield* machineWith(null, OWN.version, [signer.publicKey]);
+      const files = "https://github.com/tarik02-org/loft/releases/download/edge";
+      const names = new Set<string>();
+      const add = Effect.fnUntraced(function* (commit: string, hour: number) {
+        const version = edgeOf(commit);
+        const archive = yield* archiveOf({ "server/server.mjs": version });
+        const sha256 = yield* digest.digestHex(Digest.sha256, archive);
+        const said = { version, built: DateTime.formatIso(at(hour)), file: `loft-update-${version}.zip`, sha256 };
+        const about = new TextEncoder().encode(JSON.stringify(said));
+        const all = {
+          [said.file]: archive,
+          [`bundle-${version}.json`]: about,
+          [`bundle-${version}.json.sig`]: new TextEncoder().encode(yield* signer.signed(about)),
+        };
+        for (const [name, bytes] of Object.entries(all)) {
+          names.add(name);
+          there.set(`${files}/${name}`, bytes);
+        }
+      });
+      const show = (commit: string, commits: ReadonlyArray<string>) =>
+        there.set(`${API}/tags/edge`, {
+          name: edgeOf(commit),
+          // Of the first build there ever was.
+          published_at: "2026-12-01T10:00:00Z",
+          body: edgeNotes(
+            "https://github.com/boats",
+            commits.map((one) => ({ commit: one, title: `row ${one}` })),
+          ),
+          assets: [...names].map((name) => ({ name, url: `${API}/${name}`, browser_download_url: `${files}/${name}` })),
+        });
+      set({ mode: "tell", from: { _tag: "Edge" } });
+
+      yield* add(OWN.commit, 10);
+      show(OWN.commit, [OWN.commit]);
+      yield* updates.check;
+      // The nightly that runs is of the same commit.
+      expect(yield* updates.state).toMatchObject({ newer: null, problem: null });
+
+      yield* add("bbbbbbb", 11);
+      yield* add("ddddddd", 12);
+      // The files of a third one are there already, and it isn't shown yet.
+      show("bbbbbbb", ["bbbbbbb", "fffffff", OWN.commit, "aaaaaaa"]);
+      yield* updates.check;
+      const state = yield* updates.state;
+      expect(state).toMatchObject({
+        newer: edgeOf("bbbbbbb"),
+        problem: null,
+        release: { publishedAt: DateTime.formatIso(at(11)) },
+      });
+      expect(state.notes?.changes.trim()).toBe("- bbbbbbb row bbbbbbb\n- fffffff row fffffff");
+
+      yield* updates.update;
+      expect(started).toEqual([edgeOf("bbbbbbb")]);
     }).pipe(Effect.scoped),
   );
 
