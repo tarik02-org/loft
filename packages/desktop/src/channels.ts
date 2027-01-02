@@ -30,6 +30,9 @@ export const DESKTOP = "loft/desktop";
 /** What the shell is at as it installs Loft on this computer. */
 export const LOCAL_STEP = "loft/local-step";
 
+/** Something that the shell's own pages show is another one now. */
+export const SHOWN_CHANGED = "loft/shown-changed";
+
 /** What the shell's own pages ask. */
 export const asks = (name: string): string => `loft/pages/${name}`;
 

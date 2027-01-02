@@ -107,6 +107,9 @@ export function EquipmentMenu({
       }}
       isBusy={isBusy}
       onToggle={toggle}
+      onLeave={() => {
+        setOpen(false);
+      }}
     />
   );
   return isPhone ? (
@@ -135,9 +138,10 @@ interface ChoicesProps {
   readonly saidIn: (instance: Instance) => string | undefined;
   readonly isBusy: boolean;
   readonly onToggle: (one: Placed) => void;
+  readonly onLeave: () => void;
 }
 
-function Choices({ begins, all, ofThread, saidIn, isBusy, onToggle }: ChoicesProps) {
+function Choices({ begins, all, ofThread, saidIn, isBusy, onToggle, onLeave }: ChoicesProps) {
   const [query, setQuery] = useState(begins);
   const groups = groupsOf(all, query, ofThread);
   const found = groups.flatMap(([, own]) => own);
@@ -228,6 +232,7 @@ function Choices({ begins, all, ofThread, saidIn, isBusy, onToggle }: ChoicesPro
       <div className="flex shrink-0 items-center gap-1 border-t p-1">
         <SettingsLink
           section="general"
+          onClick={onLeave}
           className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-sm px-2 text-sm text-muted-foreground max-md:h-12 max-md:gap-3 max-md:px-4 max-md:text-base outline-none hover:bg-accent hover:text-foreground focus-visible:bg-accent"
         >
           <Settings2Icon aria-hidden className="size-4" />

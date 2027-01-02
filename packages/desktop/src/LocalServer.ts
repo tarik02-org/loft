@@ -1,10 +1,18 @@
 import type { LocalServerState } from "@loft/domain/LocalServer";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type * as Stream from "effect/Stream";
 
 import type { Server } from "./address.ts";
 import type { LocalProgressStep } from "./contract.ts";
 import type { ServerProblem } from "./ServerProblem.ts";
+
+export interface LocalDoing {
+  /** What the person has it do now; nothing if it is left alone. */
+  readonly doing: "starting" | "stopping" | "restarting" | "deleting" | null;
+  /** Why the last of these came to nothing. */
+  readonly problem: string | null;
+}
 
 /** Loft on this computer, as the app has it: it runs apart from the app, which installs it and signs its person in. */
 export class LocalServer extends Context.Service<
@@ -31,6 +39,13 @@ export class LocalServer extends Context.Service<
     readonly isRunning: Effect.Effect<boolean>;
     /** Takes it off this computer. What it keeps stays. */
     readonly remove: Effect.Effect<void, ServerProblem>;
+    /** Takes it off this computer with all that it keeps. Done again, it deletes what was left. */
+    readonly deleteData: Effect.Effect<void, ServerProblem>;
+    readonly now: Effect.Effect<LocalDoing>;
+    /** Tells whenever `now` is another one, or its state may be. */
+    readonly changes: Stream.Stream<void>;
+    /** How many agents are at work there; none if it can't be asked. */
+    readonly agentsAtWork: Effect.Effect<number>;
     /** Opens the file with what it says. */
     readonly showLog: Effect.Effect<void>;
   }
