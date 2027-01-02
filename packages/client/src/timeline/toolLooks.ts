@@ -187,6 +187,7 @@ function typedIn({ name, arguments: given }: ToolCall): string | undefined {
 
 const STOP = words("Stopping", "Stopped", "Didn't stop", "stopping");
 const FINISH = words("Finishing", "Finished", "Hasn't finished yet", "finishing");
+const SAY = words("Saying something", "Said something", "Didn't say something", "saying something");
 const LOOK = words("Looking at", "Looked at", "Didn't look at", "looking at");
 const MUTE = words("Muting", "Muted", "Didn't mute", "muting");
 
@@ -482,6 +483,7 @@ const OWN: Readonly<Record<OwnTool, ToolLook>> = {
     icon: "terminal",
     kind: "command",
   },
+  say: other(({ status }) => SAY[status]),
   finish: other(({ status }) => FINISH[status]),
   left_call: other(({ call: { name, arguments: given }, status }) => {
     const call = ownCall(name, given);

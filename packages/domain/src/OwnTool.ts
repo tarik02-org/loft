@@ -43,6 +43,7 @@ export const OwnTool = Schema.Literals([
   "run_build",
   "save_attachment",
   "save_credential",
+  "say",
   "search_threads",
   "see_terminal",
   "show_credentials",
@@ -71,6 +72,16 @@ export const LEFT_TOOL = "left_call" satisfies OwnTool;
 
 /** With which an agent that another one gave work says that it is over. */
 export const FINISH_TOOL = "finish" satisfies OwnTool;
+/** With which an agent says something to the person in the middle of its work. */
+export const SAY_TOOL = "say" satisfies OwnTool;
+/**
+ * What an agent says with a tool is in this argument. Once the call is kept, it is the text beside it instead, and not in
+ * the arguments any more: it is read, found and quoted as anything else that the agent says.
+ */
+export const SPOKEN_ARGUMENTS: ReadonlyMap<string, string> = new Map([
+  [FINISH_TOOL, "answer"],
+  [SAY_TOOL, "text"],
+]);
 
 const Text = Schema.String;
 const optional = Schema.optionalKey(Text);

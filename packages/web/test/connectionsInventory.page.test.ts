@@ -41,3 +41,11 @@ it("offers in Add the same port that the service found for Overview", async () =
     offers().find((title) => title.startsWith("Port ")),
   );
 });
+
+it("names each kind with how many there are, and has what the page stays at", () => {
+  const list = document.querySelector("[data-app-page]");
+  expect([...(list?.querySelectorAll("section h2:not(.sr-only)") ?? [])].map((one) => one.textContent)).toEqual([
+    "Other1",
+  ]);
+  expect(list?.querySelector("[data-list-row]")?.getAttribute("data-anchor")).toBe("harbour:port");
+});

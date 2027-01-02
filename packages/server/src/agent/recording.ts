@@ -1,7 +1,7 @@
 import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import type { EngineSessionId } from "@loft/domain/Engine";
-import { FINISH_TOOL, SCRIPT_TOOL, SECRET_ARGUMENT, secretIn, SHOW_TOOL } from "@loft/domain/OwnTool";
+import { SAY_TOOL, SCRIPT_TOOL, SECRET_ARGUMENT, secretIn, SHOW_TOOL, SPOKEN_ARGUMENTS } from "@loft/domain/OwnTool";
 import { withoutNothing } from "@loft/domain/quietEnd";
 import { toAgentsIn } from "@loft/domain/replies";
 import { atomically, throughOutages } from "@loft/database/statements";
@@ -21,6 +21,7 @@ import { History } from "../history/History.ts";
 import { SentCalls } from "../mcp/SentCalls.ts";
 import { ProviderHealth } from "../providers/ProviderHealth.ts";
 import { Repositories } from "../repositories/Repositories.ts";
+import { KnownSecrets } from "../secrets/KnownSecrets.ts";
 import { traceOf } from "../folders/work.ts";
 import type { Scripts } from "../scripts/Scripts.ts";
 import { ThreadEvents } from "../threads/ThreadEvents.ts";
@@ -53,27 +54,43 @@ const withoutSecrets = <Content extends Thread.ItemContent>(content: Content): C
       }
     : content;
 
-/** The answer that an agent finishes with is what it says, as any other: it is read, found and quoted as that. */
-const withAnswer = <Content extends Thread.ItemContent>(content: Content): Content => {
-  const answers =
+/**
+ * What an agent says with a call is what it says, as any other: it is read, found and quoted as that. At work it is so
+ * only once it is whole, as nobody can tell a secret by its half.
+ */
+const withSpoken = <Content extends Thread.ItemContent>(
+  content: Content,
+  isWhole: boolean,
+  hide: (text: string) => string,
+): Content => {
+  const spoken =
     content._tag === "Assistant"
-      ? content.toolCalls.flatMap(({ name, arguments: { answer } }) =>
-          name === FINISH_TOOL && typeof answer === "string" ? [answer] : [],
-        )
+      ? content.toolCalls.flatMap(({ name, arguments: given }) => {
+          const text = given[SPOKEN_ARGUMENTS.get(name) ?? ""];
+          if (typeof text !== "string") {
+            return [];
+          }
+          return name !== SAY_TOOL ? [text] : isWhole ? [hide(text)] : [];
+        })
       : [];
-  return content._tag !== "Assistant" || answers.length === 0
+  return content._tag !== "Assistant" || spoken.length === 0
     ? content
     : {
         ...content,
-        text: [content.text, ...answers].filter((text) => text.trim() !== "").join("\n\n"),
-        toolCalls: content.toolCalls.map((call) =>
-          call.name === FINISH_TOOL ? { ...call, arguments: Struct.omit(call.arguments, ["answer"]) } : call,
-        ),
+        text: [content.text, ...spoken].filter((text) => text.trim() !== "").join("\n\n"),
+        toolCalls: content.toolCalls.map((call) => {
+          const argument = SPOKEN_ARGUMENTS.get(call.name);
+          return argument === undefined ? call : { ...call, arguments: Struct.omit(call.arguments, [argument]) };
+        }),
       };
 };
 /** What was cut off may end with a part of the mark, as what is still being written. */
-const asKept = <Content extends Thread.ItemContent>(given: Content, isWhole: boolean): Content => {
-  const content = withAnswer(withoutSecrets(given));
+const asKept = <Content extends Thread.ItemContent>(
+  given: Content,
+  isWhole: boolean,
+  hide: (text: string) => string,
+): Content => {
+  const content = withSpoken(withoutSecrets(given), isWhole, hide);
   if (content._tag !== "Assistant") {
     return content;
   }
@@ -89,9 +106,9 @@ const withPrinted = (content: Thread.ToolResultItem, { printedBy }: Pick<Bench, 
     ? { ...content, text: printedBy(content.callId).trimEnd() }
     : content;
 
-const asShown = (live: EngineLive): EngineLive => ({
+const asShown = (live: EngineLive, hide: (text: string) => string): EngineLive => ({
   ...live,
-  partial: live.partial === null ? null : asKept(live.partial, false),
+  partial: live.partial === null ? null : asKept(live.partial, false, hide),
 });
 
 /** How what engines tell of their sessions comes into the history of threads, with what only Loft knows of it. */
@@ -108,6 +125,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
   const requests = yield* Requests;
   const threads = yield* Threads;
   const inbox = yield* ThreadInbox;
+  const { hide } = yield* KnownSecrets;
   const context = yield* Effect.context<Effect.Services<ReturnType<typeof makeHandingOn>>>();
   const { measured } = yield* Measuring;
 
@@ -235,7 +253,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
           last = live;
           return Effect.andThen(
             isStored ? events.publish({ _tag: "Stored", threadId: id }) : Effect.void,
-            show(asShown(names.live(live))),
+            show(asShown(names.live(live), hide)),
           );
         }),
       measured: (work) => measured(id, work),
@@ -267,7 +285,7 @@ export const makeRecording = Effect.fn("makeRecording")(function* () {
           whole.push(event);
           continue;
         }
-        const content = asKept(event.content, true);
+        const content = asKept(event.content, true, hide);
         const left = content._tag === "ToolResult" ? calls.toldOf(content.callId) : undefined;
         if (content._tag === "ToolResult" && left !== undefined) {
           // The call goes on, or never began.

@@ -1,3 +1,4 @@
+import { PicturePlace } from "@loft/domain/LineComment";
 import * as Schema from "effect/Schema";
 
 import { Glance } from "./Link.ts";
@@ -12,6 +13,9 @@ const Markdown = Schema.String.annotate({ description: "Markdown" });
 const pull = Schema.String.annotate({ description: "As `acme/app#12`" });
 const issue = Schema.String.annotate({ description: "As `acme/app#12` or `ABC-12`" });
 
+const PLACE =
+  "Where in the picture `file`: in pixels from its top left corner, with how large the picture is. `old` is as it was before";
+
 /** What was said about it: comments, reviews, and discussions about the code. */
 export const Said = Schema.Struct({
   discussion: Schema.optionalKey(Schema.String.annotate({ description: "By which it is answered" })),
@@ -20,6 +24,7 @@ export const Said = Schema.Struct({
   isOnFile: Schema.optionalKey(
     Schema.Literal(true).annotate({ description: "It is about `file` as a whole, and not about a line" }),
   ),
+  place: Schema.optionalKey(PicturePlace.annotate({ description: PLACE })),
   isResolved: Schema.optionalKey(Schema.Literal(true)),
   isOutdated: Schema.optionalKey(Schema.Literal(true)),
   review: Schema.optionalKey(Entry.members[1].fields.verdict),
