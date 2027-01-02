@@ -32,8 +32,14 @@ const hasSpan = (declaration: ts.Node): boolean =>
       // `Effect.fn("…")(…)`, as `fnUntraced` and `Effect.fn(…)` have none.
       ts.isCallExpression(declaration.initializer.expression);
 
-/** Whether all that a function does is to call another one that has a span, so that one of its own would say it twice. */
-export const onlyHandsOn = (checker: Checker, body: ts.Node): boolean => {
+/** `Effect.sync(…)` and `Effect.succeed(…)`: it asks nobody, and is over at once, unless it runs something by itself. */
+const isInMemory = (body: ts.Node): boolean =>
+  ts.isCallExpression(body) &&
+  /^(?:succeed|sync)$/.test(effectApi(body.expression) ?? "") &&
+  !/\bEffect\.run[A-Z]/.test(body.getText(body.getSourceFile()));
+
+/** Whether all that it does is to call another one that has a span. */
+const onlyHandsOn = (checker: Checker, body: ts.Node): boolean => {
   if (!ts.isCallExpression(body)) {
     return false;
   }
@@ -53,3 +59,10 @@ export const onlyHandsOn = (checker: Checker, body: ts.Node): boolean => {
   const declaration = origin?.valueDeclaration?.resolve();
   return declaration !== undefined && hasSpan(declaration);
 };
+
+/**
+ * Whether a span of its own would tell nothing: it only hands on to what has one, asks nobody, or its work has one of the
+ * same name already.
+ */
+export const needsNoSpan = (checker: Checker, source: ts.SourceFile, name: string, body: ts.Node): boolean =>
+  isInMemory(body) || source.text.includes(`Effect.fn("${name}")`) || onlyHandsOn(checker, body);

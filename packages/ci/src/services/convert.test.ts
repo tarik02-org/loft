@@ -112,8 +112,8 @@ export const makeStore = Effect.fn("makeStore")(function* () {
 
   // Without a word of the store.
   const nameOf = (id: Id) => id.id.trim();
-  const add: Store["Service"]["add"] = Effect.fn("Store.add")(({ name }) => Effect.succeed({ id: name }));
-  const same: Store["Service"]["same"] = Effect.fn("Store.same")((value) => Effect.succeed(value));
+  const add: Store["Service"]["add"] = Effect.fnUntraced(function* ({ name }) { return yield* Effect.succeed({ id: name }); });
+  const same: Store["Service"]["same"] = Effect.fnUntraced(function* (value) { return yield* Effect.succeed(value); });
   const old: Store["Service"]["old"] = Effect.fn("Store.old")(({ id }) => get(id));
 
   // What there is.
@@ -164,13 +164,16 @@ it.live(
 import { Store } from "./Store.ts";
 
 declare const inner: Store["Service"];
-declare const rest: Omit<Store["Service"], "get" | "change" | "state">;
-const { all, nameOf, add, same, old } = rest;
+declare const rest: Omit<Store["Service"], "get" | "change" | "state" | "add" | "old">;
+const { all, nameOf, same } = rest;
 const write = Effect.fn("write")((id: string) => Effect.log(id));
 const told = Effect.fnUntraced(function* () { return yield* Effect.succeed("on" as const); });
+const read = Effect.fn("Store.old")((id: string) => Effect.succeed(id));
 
 export const store = Store.of({
-  all, nameOf, add, same, old,
+  all, nameOf, same,
+  add: ({ name }) => Effect.sync(() => ({ id: name })),
+  old: ({ id }) => read(id).pipe(Effect.orDie),
   get: (id) => inner.get(id),
   change: ({ id }) => Effect.asVoid(write(id)),
   state: () => told(),
@@ -183,6 +186,11 @@ export const store = Store.of({
         "const change = Effect.fnUntraced(function* ({ id }: Id) { return yield* Effect.asVoid(write(id)); });",
       );
       expect(text).toContain('const state = Effect.fn("Store.state")(() => told());');
+      // What is only in memory, and one whose work has the same name already.
+      expect(text).toContain(
+        "Effect.fnUntraced(function* ({ name }) { return yield* Effect.sync(() => ({ id: name })); });",
+      );
+      expect(text).toContain("Effect.fnUntraced(function* ({ id }) { return yield* read(id).pipe(Effect.orDie); });");
     }),
   60_000,
 );
