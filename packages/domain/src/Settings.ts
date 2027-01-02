@@ -18,6 +18,7 @@ import { Restriction, Runner, Which } from "./Restriction.ts";
 import { MachineSettings, USUAL } from "./Retention.ts";
 import type { Retention } from "./Retention.ts";
 import { repositoryOf } from "./remote.ts";
+import { LONGEST_WORD, MOST_WORDS } from "./speech.ts";
 import { TemplateId } from "./TemplateId.ts";
 import { SaidView } from "./ThreadView.ts";
 import { UpdateSettings } from "./Update.ts";
@@ -32,10 +33,14 @@ const Remote = Schema.String.check(
 
 export const NO_APPROVER = "nobody";
 
-/** A model that makes images, by its ID, which has a slash, or none at all. */
-export const NO_IMAGES = "nothing";
-export const ImageMaker = Schema.Union([Schema.Literal(NO_IMAGES), ModelId.check(Schema.isNonEmpty())]);
-export type ImageMaker = typeof ImageMaker.Type;
+export const NOTHING = "nothing";
+/** A model that does one thing beside threads, such as making images, by its ID, which has a slash, or none at all. */
+export const ModelForOne = Schema.Union([Schema.Literal(NOTHING), ModelId.check(Schema.isNonEmpty())]);
+export type ModelForOne = typeof ModelForOne.Type;
+
+const SpeechWords = Schema.Array(Schema.NonEmptyString.check(Schema.isMaxLength(LONGEST_WORD))).check(
+  Schema.isMaxLength(MOST_WORDS),
+);
 
 /** The most that can be said for a number of wakes. */
 export const MOST_WAKES = 1000;
@@ -76,7 +81,11 @@ export const Settings = Schema.Struct({
   /** What models are asked beside the conversations, for small things such as the title of a thread. */
   smallModel: Schema.optionalKey(Chosen),
   /** What makes images where an agent wants one. Without it, `imageModels.ts` says which. */
-  imageModel: Schema.optionalKey(ImageMaker),
+  imageModel: Schema.optionalKey(ModelForOne),
+  /** What writes down speech. Without it, `speechModels.ts` says which. */
+  speechModel: Schema.optionalKey(ModelForOne),
+  /** Names that come up there, to be spelled so. Those of all places count. */
+  speechWords: Schema.optionalKey(SpeechWords),
   failover: Schema.optionalKey(Failover),
   /** How a conversation is handed over to another engine: the ID of a way, see `Handover.ts`. */
   handover: Schema.optionalKey(Schema.NonEmptyString),
@@ -419,6 +428,8 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     subagentModel: replacing(said("subagentModel")),
     smallModel: replacing(said("smallModel")),
     imageModel: replacing(said("imageModel")),
+    speechModel: replacing(said("speechModel")),
+    speechWords: adding(said("speechWords")),
     failover,
     handover: handover.at("handover"),
     handoverOptions: byName(options === undefined ? [] : [options]),

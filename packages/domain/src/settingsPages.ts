@@ -29,6 +29,16 @@ export const PLACE = settingsParts({
     description: "Agents ask this model, whichever model they use themselves.",
     words: "image picture generate draw art generation photo",
   },
+  speechModel: {
+    title: "What writes down speech",
+    description: "For the microphone in the message field.",
+    words: "dictation dictate voice microphone transcribe transcription speech to text talk whisper",
+  },
+  speechWords: {
+    title: "Names in dictation",
+    description: "Spelled the way you write them here.",
+    words: "voice speech words vocabulary dictionary spelling keywords hints",
+  },
   handover: {
     title: "Handoff",
     description: "What a harness gets when it takes over a thread.",

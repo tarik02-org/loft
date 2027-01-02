@@ -1,5 +1,8 @@
+import { imageChoices } from "@loft/client/models/imageChoices";
+import { speechChoices } from "@loft/client/models/speechChoices";
 import { useHandoverWays } from "@loft/client/queries/handover";
 import { useModels, useProfiles } from "@loft/client/queries/lists";
+import { useImageModels, useSpeechModels } from "@loft/client/queries/models";
 import { AUTOMATIC } from "@loft/domain/Handover";
 import { MACHINE_SPANS, USUAL } from "@loft/domain/Retention";
 import type * as Settings from "@loft/domain/Settings";
@@ -48,7 +51,8 @@ import { EquipmentTable } from "#/components/settings/EquipmentTable.tsx";
 import { ConnectionChoices } from "#/components/settings/connections/ConnectionChoices.tsx";
 import { allServices } from "#/components/connections/services.ts";
 import { PlaceChoices } from "#/components/settings/PlaceChoices.tsx";
-import { ImageModelRow } from "#/components/settings/agents/ImageModelRow.tsx";
+import { ModelForOneRow } from "#/components/settings/agents/ModelForOneRow.tsx";
+import { SpeechWordsRow } from "#/components/settings/agents/SpeechWordsRow.tsx";
 import { ModelRow, wordsOf } from "#/components/settings/agents/ModelRow.tsx";
 import { ModelRules } from "#/components/settings/agents/ModelRules.tsx";
 import { TaskModels } from "#/components/settings/agents/TaskModels.tsx";
@@ -138,6 +142,8 @@ export function SettingsFields({ section = "all", projectIds }: SettingsFieldsPr
   const hasRules = kind === "project";
   const choicesOnly = useChoicesOnly();
   const models = useModels();
+  const imageModels = useImageModels();
+  const speechModels = useSpeechModels();
   const profiles = useProfiles();
   const ways = useHandoverWays();
   const names = useProviderNames();
@@ -197,14 +203,37 @@ export function SettingsFields({ section = "all", projectIds }: SettingsFieldsPr
             change({ subagentModel });
           }}
         />
-        <ImageModelRow
+        <ModelForOneRow
           part={PLACE.images}
           said={local.imageModel}
-          inherited={inherited}
-          there={there}
+          above={inherited.imageModel}
+          choices={imageChoices(imageModels, {
+            settings: there,
+            chosen: shownValue(local.imageModel, inherited.imageModel),
+            isSaidAbove: inherited.imageModel !== undefined,
+          })}
           onSay={(imageModel) => {
             change({ imageModel });
           }}
+        />
+        <ModelForOneRow
+          part={PLACE.speechModel}
+          said={local.speechModel}
+          above={inherited.speechModel}
+          choices={speechChoices(speechModels, {
+            settings: there,
+            chosen: shownValue(local.speechModel, inherited.speechModel),
+            isSaidAbove: inherited.speechModel !== undefined,
+          })}
+          onSay={(speechModel) => {
+            change({ speechModel });
+          }}
+        />
+        <SpeechWordsRow
+          part={PLACE.speechWords}
+          said={local.speechWords}
+          above={inherited.speechWords}
+          onSay={(speechWords) => keep({ speechWords })}
         />
         <SettingsRow
           {...PLACE.handover}

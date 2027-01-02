@@ -7,6 +7,7 @@ import { useShells } from "@loft/client/queries/terminals";
 import { branchNow, knownNow } from "@loft/client/queries/together";
 import type { Instance } from "@loft/domain/Instance";
 import type * as Project from "@loft/domain/Project";
+import type { SpeechPlace } from "@loft/domain/SpeechRpcs";
 import type * as Thread from "@loft/domain/Thread";
 import type { ZoneId } from "@loft/domain/Zone";
 import { Button } from "@loft/ui/button";
@@ -29,6 +30,7 @@ import { SkillCalls } from "#/components/editor/SkillCalls.tsx";
 import { canMention, suggested } from "@loft/client/message/mentionable";
 import { useServerSkills } from "@loft/client/message/useServerSkills";
 import type { StartPlace } from "@loft/client/choosing/environmentChoice";
+import { modelIn } from "@loft/client/models/modelChoice";
 import { EquipmentMenu } from "#/components/equipment/EquipmentMenu.tsx";
 import type { ProjectNaming } from "#/components/home/ProjectStart.tsx";
 import { ProjectStart } from "#/components/home/ProjectStart.tsx";
@@ -176,6 +178,9 @@ function StartPage({
   onStarted,
 }: StartProps) {
   const { zoneId } = at;
+  // One that is made with the message has what its parent says.
+  const parentId = project?.id ?? at.parentId;
+  const speechAt: SpeechPlace = parentId === null ? { _tag: "Zone", zoneId } : { _tag: "Project", projectId: parentId };
   const thread = useNewThread({ id, place, at, name, gone, onEquip });
   const { settings, offered, choice, equipped, equip, apart, missed, isStarting } = thread;
   const terminals = useShells(project?.id) ?? [];
@@ -222,6 +227,7 @@ function StartPage({
           projectId={project?.id}
           zoneId={zoneId}
           writtenIn={thread.writtenIn}
+          speaksTo={{ key: id, at: speechAt, settings, uses: modelIn(offered, choice?.model) }}
           placeholder="Ask, or describe a task"
           disabled={choice === undefined || isStarting || isCreating}
           model={<ModelPicker isOfMessage {...offered} value={choice} level={thread.levels} onChange={thread.choose} />}

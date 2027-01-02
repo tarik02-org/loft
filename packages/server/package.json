@@ -55,6 +55,7 @@
     "@loft/plugin-problems": "workspace:^",
     "@loft/plugin-s3": "workspace:^",
     "@loft/plugin-slack": "workspace:^",
+    "@loft/plugin-speech": "workspace:^",
     "@loft/plugin-ssh": "workspace:^",
     "@loft/plugin-suggestions": "workspace:^",
     "@loft/plugin-telegram": "workspace:^",

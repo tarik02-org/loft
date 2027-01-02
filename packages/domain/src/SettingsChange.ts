@@ -104,6 +104,8 @@ const changes = Schema.Struct({
   subagentModel: said(fields.subagentModel),
   smallModel: said(fields.smallModel),
   imageModel: said(fields.imageModel),
+  speechModel: said(fields.speechModel),
+  speechWords: said(fields.speechWords),
   handover: said(fields.handover),
   handoverOptions: said(fields.handoverOptions),
   restrictions: said(fields.restrictions),

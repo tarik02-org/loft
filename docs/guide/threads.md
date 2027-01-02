@@ -29,6 +29,14 @@ You can also drag tabs, files, [threads of a project](workspace.md#the-threads-o
 
 **While the agent works**, a message you send reaches it between two steps. Until the agent has it, the message says **Waits**, on all your devices. If the agent stops before that, the message goes along with your next one, and **Take back** returns it to the field.
 
+### Speak instead of typing
+
+Press the microphone in the message field, or `Mod+Shift+L`, and speak. Press **✓** or the same keys when you're done. The text appears at the cursor, and you send it yourself. **✕** or `Escape` deletes the recording.
+
+A recording can be 10 minutes long, and ends by itself when you leave the thread. It stays on your device for up to a week, until its text is there. So if the connection, the page or the service fails, you can try again, also with another model.
+
+Browsers only allow the microphone over [HTTPS](../server/https.md) or on `localhost`. Which model listens is up to you: [What writes down speech](models.md#what-writes-down-speech).
+
 ### Quote something
 
 Press **Reply** under your message or an agent's answer to quote the whole message. To quote only part of an answer, select text and choose **Cite**. For a whole paragraph or list item, point at it or the margin to its left and press the reply button beside it. The words appear below your message, with room for a comment on each. To send words to another thread, choose **Forward…**, with a line of your own if you like. They keep a link to where they came from.
