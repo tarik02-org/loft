@@ -1,15 +1,15 @@
 import { useTemplates } from "@loft/client/queries/lists";
 import { withSaid } from "@loft/domain/SettingsChange";
+import { PAGES, PARTS_ON, PROJECT } from "@loft/domain/settingsPages";
 import { Problem } from "@loft/ui/notes";
 import { OpenSource, SettingsSection } from "@loft/ui/settingsLayout";
 import { Settings2Icon } from "lucide-react";
 
 import type { OwnPage } from "#/components/frame/page.ts";
-import { PARTS as PROJECT, Repositories, TemplateSetting } from "#/components/projects/ProjectSettings.tsx";
-import { COMMITS } from "#/components/settings/KeyFields.tsx";
+import { Repositories, TemplateSetting } from "#/components/projects/ProjectSettings.tsx";
 import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
-import { PLACE, SettingsFields } from "#/components/settings/SettingsFields.tsx";
+import { SettingsFields } from "#/components/settings/SettingsFields.tsx";
 
 function PresetTemplate() {
   const { settings } = usePlaceSettings();
@@ -44,14 +44,8 @@ function General() {
 }
 
 export const generalPage: OwnPage = {
-  name: "general",
-  title: "General",
-  isByPlace: true,
+  ...PAGES.general,
   icon: Settings2Icon,
-  words: "defaults everywhere preferences",
-  parts: [
-    ...Object.values(PLACE).filter((part) => part !== PLACE.level && part !== PLACE.atOnce),
-    ...Object.values(COMMITS),
-  ],
+  parts: PARTS_ON.general,
   body: General,
 };

@@ -44,10 +44,14 @@ jobs:
           name: server-bundle
           path: server
 
+      # With the program that Loft itself needs where it runs. It gets those for other systems when it reaches one.
       - name: Unpack the bundle
         run: |
           mkdir --parents packages/server/dist
-          unzip -q server/loft-bundle-*.zip -d packages/server/dist/loft
+          unzip -q server/loft-update-*.zip -d packages/server/dist/loft
+          gunzip --stdout "server/loft-support-link-linux-$MACHINE.gz" > "packages/server/dist/loft/link/loft-cli-linux-$MACHINE"
+        env:
+          MACHINE: ${{ matrix.kind == 'amd64' && 'x64' || matrix.kind }}
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 

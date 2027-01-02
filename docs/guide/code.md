@@ -8,7 +8,7 @@ In an issue or pull request, choose **… → New thread** to start with it in t
 
 Add GitHub, GitLab or Atlassian in **Connections → Coding**, on their page or with a token. Servers you host yourself work, too. You can add several accounts, and Loft picks one that can see the repository.
 
-Open a GitHub.com account to see **PR updates**. Loft polls watched pull requests even when GitHub Event Streams are connected. If GitHub hasn't enabled the preview for your account, **Retry now** lets you try again as soon as you get access.
+Open a GitHub.com account to see **PR updates**. Loft polls watched pull requests even when GitHub Event Streams are connected. If GitHub hasn't enabled the preview for your account, **Retry now** lets you try again as soon as you get access. A GitLab account says there whether your server sends live events. Loft then asks it less often, and threads hear of changes sooner.
 
 The account belongs to [zones](projects.md#zones), so your work account isn't used for private projects. Agents work with it, but don't see its token.
 
@@ -35,7 +35,7 @@ To comment on a line, use the **+** at its number. Drag over several numbers to 
 
 When an agent works on a branch, its pull request appears in the thread's [Glance](workspace.md#glance). Its tab says what blocks the merge: failed checks, conflicts, open comments. **Fix** puts one of these into your message to the agent.
 
-Pictures and videos of private repositories show there, too: Loft gets them with your account. Press a picture to open it in a tab. Agents can look at them as well.
+Pictures and videos of private repositories show there, too: Loft gets them with your account. Press one to [see it large](threads.md#write-a-message). Agents can look at them as well.
 
 What you'd open the host for, you can do right there:
 
@@ -119,10 +119,10 @@ Loft can't take a picture back. Changing the text later doesn't delete the file 
 
 ## What agents can do
 
-|                                       |                                                                                                                                                  |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Without asking**, on level Standard | read and search, clone, pull, push to a branch, open and change pull requests and issues, comment, review, run failed checks again               |
-| **After asking you**                  | push to the main or a protected branch, replace commits, delete a branch, merge, create a public repository, publish a release, start a workflow |
+|                                       |                                                                                                                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Without asking**, on level Standard | read and search, clone, pull, push to a branch, open and change pull requests and issues, comment, review, run failed checks again, get what a run has left, cancel a run that the conversation started |
+| **After asking you**                  | push to the main or a protected branch, replace commits, delete a branch, merge, create a public repository, publish a release, start a workflow, cancel any other run                                  |
 
 [Permissions](permissions.md) can change both.
 

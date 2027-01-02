@@ -1,4 +1,5 @@
 // @module-tag database
+import { CreatedToken } from "@loft/domain/Auth";
 import { MethodId, ServiceId } from "@loft/domain/Connection";
 import { CredentialName } from "@loft/domain/Keychain";
 import type { NewValue } from "@loft/domain/Keychain";
@@ -64,10 +65,12 @@ const Answer = <S extends Schema.Top>(value: S) =>
   Schema.fromJsonString(Schema.Struct({ exit: Schema.Struct({ value }) }));
 const decodeList = Schema.decodeUnknownSync(Answer(SecretList));
 const decodeKey = Schema.decodeUnknownSync(Answer(ServerKey));
-const decodeToken = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ secret: Schema.String })));
+const decodeToken = Schema.decodeUnknownSync(Schema.fromJsonString(CreatedToken));
 
 /** What must be in no answer beside the values: what is secret, but made by the server. */
 const made: Array<string> = [];
+/** IDs that are no secret, and are in the answers. */
+const ids: Array<string> = [];
 
 const create = (name: string, value: NewValue) =>
   loft["credentials.create"]({
@@ -99,7 +102,7 @@ beforeAll(() =>
       offersAll: true,
       anyway: true,
     });
-    const { hook } = yield* ofAutomations("create", {
+    const { id, hook } = yield* ofAutomations("create", {
       projectId: null,
       title: "Deploy",
       prompt: "Look",
@@ -108,15 +111,18 @@ beforeAll(() =>
       isOn: true,
       secret: VALUES.hook,
     });
+    ids.push(id);
     made.push(hook?.path.split("/").at(-1) ?? "");
     const [service, address] = [ServiceId.make("octo"), octo.origin];
-    yield* loft["connections.createApp"]({
-      name: null,
-      service,
-      address,
-      clientId: CLIENT.id,
-      secret: Redacted.make(VALUES.client),
-    });
+    ids.push(
+      yield* loft["connections.createApp"]({
+        name: null,
+        service,
+        address,
+        clientId: CLIENT.id,
+        secret: Redacted.make(VALUES.client),
+      }),
+    );
     yield* loft["connections.connect"]({
       service,
       address,
@@ -131,7 +137,9 @@ beforeAll(() =>
       headers: session,
       body: { name: "script", limits: null, days: 30 },
     });
-    made.push(decodeToken(token.text).secret);
+    const created = decodeToken(token.text);
+    ids.push(created.token.id);
+    made.push(created.secret);
   }),
 );
 
@@ -188,9 +196,9 @@ const hashed = Effect.fnUntraced(function* (value: string) {
 
 it.live("has no value in any answer, no part of one, and no hash", () =>
   Effect.gen(function* () {
-    const answers = [yield* ask("secrets.list"), yield* ask("secrets.serverKey"), yield* ask("credentials.list")].join(
-      "\n",
-    );
+    const given = [yield* ask("secrets.list"), yield* ask("secrets.serverKey"), yield* ask("credentials.list")];
+    // The key of a hook is a UUID as they are, and shares a part such as `-4abc-8` with one of them by chance.
+    const answers = ids.reduce((text, id) => text.replaceAll(id, "an ID"), given.join("\n"));
     // So that it is known to be looked for in the right text.
     expect(answers).toContain("about a-secret");
     const all = [...Object.values(VALUES), ...made, PERSONAL_TOKEN, PASSWORD];

@@ -1,11 +1,13 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { CredentialRef } from "@loft/domain/Credential";
+import { downloadsOf } from "@loft/domain/ReleaseFiles";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { ThreadId } from "@loft/domain/Thread";
 import type { UpdateSettings } from "@loft/domain/Update";
 import type { UpdateState } from "@loft/domain/UpdateState";
 import { waitUntil } from "@loft/domain/testing/waiting";
+import { SetupFailed } from "@loft/plugin/server/Setup";
 import * as SshSignature from "@loft/utils/SshSignature";
 import { serveHere } from "@loft/utils/testing/serveHere";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -32,6 +34,7 @@ import { expect, layer } from "@effect/vitest";
 
 import { Catalog } from "../catalog/Catalog.ts";
 import { Changes } from "../changes/Changes.ts";
+import { SupportPrograms } from "../environments/SupportPrograms.ts";
 import { Credentials } from "../credentials/Credentials.ts";
 import { CredentialUses } from "../credentials/CredentialUses.ts";
 import { DataDirectory } from "../site/DataDirectory.ts";
@@ -135,10 +138,23 @@ const machineWith = Effect.fnUntraced(function* (
     }),
   );
   const messages: Array<unknown> = [];
+  const prepared: Array<string> = [];
+  let trouble: string | undefined;
+  const support = Layer.mock(SupportPrograms, {
+    prepare: (bundle) =>
+      Effect.suspend(() => {
+        if (trouble !== undefined) {
+          return Effect.fail(new SetupFailed({ detail: trouble }));
+        }
+        prepared.push(bundle);
+        return Effect.void;
+      }),
+  });
   const updates = yield* makeUpdates(signedBy, (message) => Effect.sync(() => void messages.push(message))).pipe(
     Effect.provide(successorOf(started, build, signedBy !== undefined, isClustered)),
     Effect.provide([Layer.succeed(HttpClient.HttpClient, http), inside(dataDir, () => settings)]),
     Effect.provideService(Stopping, stopping),
+    Effect.provide(support),
     Effect.provideService(
       ConfigProvider.ConfigProvider,
       ConfigProvider.fromUnknown({
@@ -159,6 +175,17 @@ const machineWith = Effect.fnUntraced(function* (
     started,
     there,
     stopping,
+    /** What gets the programs for other systems. */
+    support: {
+      prepared,
+      fail: (why: string) =>
+        Effect.sync(() => {
+          trouble = why;
+        }),
+      mend: Effect.sync(() => {
+        trouble = undefined;
+      }),
+    },
     send: (how: typeof atOnce) => {
       comes = how;
     },
@@ -168,7 +195,7 @@ const machineWith = Effect.fnUntraced(function* (
     /** Has a nightly of that hour there. */
     release: Effect.fnUntraced(function* (version: string, hour: number, sum?: string) {
       const archive = yield* archiveOf({ "server/server.mjs": version, "bin/pi": "" });
-      const file = `loft-bundle-${version}.zip`;
+      const file = `loft-update-${version}.zip`;
       const sha256 = sum ?? (yield* digest.digestHex(Digest.sha256, archive));
       there.set(`${API}/assets/1`, { version, built: DateTime.formatIso(at(hour)), file, sha256 });
       there.set(`${API}/assets/2`, archive);
@@ -364,7 +391,11 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         { ...other, tag_name: "v0.1.0-nightly.20261226.aaaaaaa", draft: true, published_at: null },
         { ...other, tag_name: "v0.1.0", prerelease: false },
         { ...other, tag_name: "v0.1.0-nightly.20261226.fffffff", published_at: DateTime.formatIso(at(10)) },
-        { ...latest, body: "## New boats", html_url: "https://github.com/boats" },
+        {
+          ...latest,
+          body: `${downloadsOf("https://github.com/boats", TAG, { isSigned: true })}\n\n## New boats`,
+          html_url: "https://github.com/boats",
+        },
       ]);
       yield* updates.look;
       expect(yield* updates.state).toMatchObject({ newer: TAG.slice(1), problem: null });
@@ -396,6 +427,34 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       expect(yield* files).toEqual(started);
       expect(yield* read(`${started[0]}/server/server.mjs`)).toBe(started[0]);
       expect(yield* updates.state).toMatchObject({ isUpdating: true });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("doesn't start a version before its programs for other systems are here", () =>
+    Effect.gen(function* () {
+      const { updates, started, release, there, support, files } = yield* machine;
+      yield* release("0.1.0-nightly.20261226.1234567", 11);
+      yield* support.fail("GitHub can't be reached.");
+      expect(yield* Effect.flip(updates.update)).toMatchObject({
+        detail: "Downloading failed. GitHub can't be reached.",
+      });
+      expect(started).toEqual([]);
+      expect(yield* updates.state).toMatchObject({
+        isUpdating: false,
+        problem: "Downloading failed. GitHub can't be reached.",
+      });
+
+      // One that never ran doesn't stay beside the next.
+      yield* release("0.1.0-nightly.20261226.2345678", 12);
+      yield* Effect.flip(updates.update);
+      expect(yield* files).toEqual(["0.1.0-nightly.20261226.2345678"]);
+
+      // The bundle itself is here by now.
+      there.delete(`${download}/loft-update-0.1.0-nightly.20261226.2345678.zip`);
+      yield* support.mend;
+      yield* updates.update;
+      expect(support.prepared).toEqual([expect.stringMatching(/versions\/0\.1\.0-nightly\.20261226\.2345678$/)]);
+      expect(started).toEqual(["0.1.0-nightly.20261226.2345678"]);
     }).pipe(Effect.scoped),
   );
 
@@ -517,7 +576,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       yield* isRefused;
       // Nor is any of it fetched.
       expect(asked).toContain(`${download}/bundle.json.sig`);
-      expect(asked).not.toContain(`${download}/loft-bundle-two.zip`);
+      expect(asked).not.toContain(`${download}/loft-update-two.zip`);
 
       there.set(`${download}/bundle.json`, Object(said));
       yield* second.sign(there);
@@ -664,6 +723,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       const { update } = yield* makeUpdates().pipe(
         Effect.provide(successorOf(started)),
         Effect.provide([FetchHttpClient.layer, StoppingLive, inside(dataDir, () => settings)]),
+        Effect.provide(Layer.mock(SupportPrograms, { prepare: () => Effect.void })),
       );
       yield* update;
       expect(started).toEqual(["two"]);

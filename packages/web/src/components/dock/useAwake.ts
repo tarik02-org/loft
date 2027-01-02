@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import { startTransition, useEffect, useState } from "react";
 
-import { isLineGood } from "#/connection/line.ts";
+import { isLineGood } from "@loft/ui/line";
 
 /** So long the tab in front has the page to itself. */
 const FIRST_MOMENTS = "500 millis";

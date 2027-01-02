@@ -23,6 +23,17 @@ const every = (gap: number, size: number, count: number) =>
 const steps = (frames: ReturnType<typeof played>) =>
   frames.slice(1).map(({ shown }, index) => shown - (frames[index]?.shown ?? 0));
 
+it("shows at once what came while nobody saw the page", () => {
+  const pace = makePace(0, 0);
+  pace.came(100, 100);
+  expect(pace.shownAt(1000)).toBe(100);
+  pace.came(9000, 80_000);
+  expect(pace.shownAt(80_001)).toBe(9000);
+  // And goes on evenly from there.
+  pace.came(9100, 80_200);
+  expect(pace.shownAt(80_210)).toBeLessThan(9100);
+});
+
 it("shows lumps evenly once it knows how they come", () => {
   const frames = played(every(200, 100, 20), 4000).filter(({ at }) => at > 1000);
   // 100 letters in 200 ms are 8 in a frame.

@@ -14,7 +14,7 @@ There is no stable release yet. Every three hours, if `master` has changed, a **
 
 ## On your own computer
 
-Get the desktop app for your Mac with Apple silicon or for Windows on x64 from the [latest nightly](https://github.com/tarik02-org/loft/releases), start it, and choose **Use this computer**. On Windows, commands run in PowerShell unless you install Git for Windows for its Bash. [The first start](../guide/your-computer.md#the-desktop-app) needs a confirmation, as the app isn't signed by Apple or Microsoft.
+Get the desktop app from the [latest nightly](https://github.com/tarik02-org/loft/releases), `loft-desktop-macos-arm64.zip` for a Mac with Apple silicon or `loft-desktop-windows-x64-setup.exe` for Windows on x64, start it, and choose **Use this computer**. On Windows, commands run in PowerShell unless you install Git for Windows for its Bash. [The first start](../guide/your-computer.md#the-desktop-app) needs a confirmation, as the app isn't signed by Apple or Microsoft.
 
 - **It runs apart from the app**, from when you sign in to the computer. Agents continue while the app is closed, moved or deleted. It never runs as an administrator.
 - **You need no password.** The app signs you in, because it can read your files. Other users of the computer, and web pages, can't get in. To use Loft in a browser too, set a password in **Settings → Sign-in**.
@@ -71,7 +71,7 @@ With `jq`, this gets the one for your system from the newest nightly in [Release
 ```sh
 tag=$(curl -fsSL 'https://api.github.com/repos/tarik02-org/loft/releases?per_page=100' |
   jq -er '[.[] | select(.prerelease and (.draft | not) and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+-nightly[.][0-9]{8}[.][0-9a-f]{7}$")))] | max_by(.published_at).tag_name') &&
-  curl -fsSL "https://github.com/tarik02-org/loft/releases/download/$tag/loft-$(uname -sm | tr ' ' -).tar.gz" | tar xz loft &&
+  curl -fsSL "https://github.com/tarik02-org/loft/releases/download/$tag/loft-server-$(uname -sm | sed 's/Darwin/macos/;s/Linux/linux/;s/ /-/').tar.gz" | tar xz loft &&
 LOFT_DATA_DIR=$HOME/loft-data LOFT_ORIGIN=https://loft.example.com ./loft
 ```
 
@@ -79,7 +79,7 @@ It unpacks itself into `program` in the data folder at the first start. Alpine i
 
 **On a Mac**, get it with `curl`, as above. If a browser downloads it, macOS refuses to start it, since Apple hasn't signed it: run `xattr -d com.apple.quarantine loft` once.
 
-**On Windows**, it's new, and nobody has tried it yet. Get `loft-Windows-x86_64.zip` from the same release, unpack it, and start `loft.exe`. Git for Windows gives agents a Bash; without it, their commands run in PowerShell.
+**On Windows**, it's new, and nobody has tried it yet. Get `loft-server-windows-x64.zip` from the same release, unpack it, and start `loft.exe`. Git for Windows gives agents a Bash; without it, their commands run in PowerShell.
 
 ### Check the download
 
@@ -90,6 +90,25 @@ echo "loft ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAzjQV57oW2lnfDPYd+Jy/eZy8DCODQt8
 ssh-keygen -Y verify -f allowed -I loft -n file -s SHA256SUMS.sig < SHA256SUMS \
   && sha256sum --check --ignore-missing SHA256SUMS
 ```
+
+## Without the internet
+
+Loft downloads programs for other systems from its own release at GitHub when it first needs them: for a computer with Loft Link, a server for sandboxes, or an SSH host that runs macOS or Windows. If its server can't reach GitHub, do one of these:
+
+- **Put them there by hand.** This gets all of them, about 80 MB. Use the version that **Settings → Updates** shows, and copy the files into the folder `support` in Loft's data folder:
+
+  ```sh
+  from=https://github.com/tarik02-org/loft/releases/download/v<version>
+  curl -fsSL $from/SHA256SUMS | grep -o 'loft-support-.*' | xargs -I{} curl -fsSLO $from/{}
+  ```
+
+  Before you update Loft, put those of the new version there. Loft checks each file and ignores one of another version.
+
+- **Use a mirror.** Put all files of a release at an address that Loft reaches, and set it as the [channel for updates](updates.md#let-loft-update-itself). Loft then gets these programs there too.
+
+If Loft can't get a program, it says which file is missing and where to put it. Everything else continues to work.
+
+Loft Microsandbox also needs [a release of microsandbox](sandboxes.md), which has a mirror of its own.
 
 ## Set the password
 

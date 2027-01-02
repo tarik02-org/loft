@@ -1,8 +1,10 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -18,6 +20,7 @@ import { SHARED } from "@loft/plugin-build/shared";
 import { loftVersion } from "../src/site/version.ts";
 import { BundleAbout, NAME } from "../src/site/BundleAbout.ts";
 import { pack } from "./pack.ts";
+import { takeOut } from "./support.ts";
 
 // `pnpm bundle`: puts all that runs Loft into `dist/loft`. The JavaScript is made by `vp pack`, as `vite.config.ts` says,
 // and goes into `server`. Around it come only files that some package looks for by itself, in the place where it looks.
@@ -178,6 +181,11 @@ const bundle = Effect.gen(function* () {
       byHand.push(...(yield* read(path.join(crate, NOTICES_FILE))));
     }
   }
+  // Who builds for no release keeps all, as there is nowhere to get them from.
+  const release = yield* Config.option(Config.String("LOFT_RELEASE"));
+  if (Option.isSome(release)) {
+    yield* takeOut(out, path.join(server, "dist/support"), release.value);
+  }
   yield* take(path.join(server, "../.."), ["LICENSE"], "");
 
   // The binaries have it in them, and the image is made on it.
@@ -203,4 +211,4 @@ const bundle = Effect.gen(function* () {
   yield* fs.writeFileString(path.join(out, "THIRD_PARTY_NOTICES.md"), noticesOf(all));
 });
 
-bundle.pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);
+bundle.pipe(Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)), NodeRuntime.runMain);

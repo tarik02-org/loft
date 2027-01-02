@@ -16,6 +16,7 @@ import { startsIn } from "@loft/domain/accessWords";
 import { showHidden } from "@loft/domain/hiddenText";
 import { isLeave, isYesOrNo, leaveTexts, RequestId } from "@loft/domain/Request";
 import type { LeaveAnswer, LeaveAsk } from "@loft/domain/Request";
+import { PERMISSIONS } from "@loft/domain/settingsPages";
 import { within } from "@loft/ui/kept";
 import { Button } from "@loft/ui/button";
 import { LogRow, RowChevron, RowDetails } from "@loft/ui/LogRow";
@@ -28,7 +29,6 @@ import type { ReactNode } from "react";
 
 import { ActionWords, GoesByFacts, KeyFacts, SignUpFacts } from "#/components/requests/ApprovalFacts.tsx";
 import { Words } from "#/components/requests/Words.tsx";
-import { PART as INSTRUCTIONS } from "#/components/permissions/ApproverInstructions.tsx";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { TimelineContext } from "#/components/timeline/context.ts";
@@ -184,7 +184,7 @@ function LeaveDetails({ of }: { readonly of: Leave }) {
               if (by !== undefined) {
                 goToWords(by, openThread);
               } else if (standing !== undefined) {
-                openSource(standing, INSTRUCTIONS.id);
+                openSource(standing, PERMISSIONS.approverInstructions.id);
               }
             }}
           >

@@ -87,6 +87,7 @@ export const offersOf = (ask: Ask, always: ProjectId | undefined): ReadonlyArray
     case "Visit":
     case "Credential":
     case "Install":
+    case "Change":
       return [];
   }
 };
@@ -203,6 +204,11 @@ export const shownOf = (
     }
     case "Install":
       return whole(head, "The agent wants to add something to Loft itself. Allow or decline this in Loft.");
+    case "Change":
+      return whole(
+        head,
+        "The agent proposes a change to settings of Loft. Look at it in Loft, where you can also make it.",
+      );
     case "Credential":
       return whole(head, "The agent needs a credential. Give it in Loft, never here.");
   }
@@ -263,7 +269,10 @@ export const endOf = (ending: Ending | null): string => {
     case "Filled":
     case "Visited":
     case "Given":
+    case "Changed":
       return "**Done in Loft.**";
+    case "Outdated":
+      return "**Nothing was changed.**";
     case "Withdrawn":
     case undefined:
       return "**This is not asked any more.**";

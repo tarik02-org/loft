@@ -21,7 +21,7 @@ export function PicturesOf({ of, children }: { readonly of: RepositoryRef; reado
     <PicturesContext
       value={{
         ...known,
-        open: ({ page, name }) => {
+        openTab: ({ page, name }) => {
           start(tabs.open(PICTURE_TAB.at({ accountId, repository, address: page, name })));
         },
       }}

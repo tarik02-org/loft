@@ -1,19 +1,12 @@
 import { UNANSWERED } from "@loft/client/projects/projectFacts";
 import type { Said, Unanswered } from "@loft/domain/Settings";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { PERMISSIONS } from "@loft/domain/settingsPages";
 import { Select } from "@loft/ui/select";
 import { shownValue, fromOrReset, OpenSource, SettingsRow } from "@loft/ui/settingsLayout";
 
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 
-export const { unanswered: PART } = settingsParts({
-  unanswered: {
-    title: "When you don't answer",
-    description:
-      "After 2 to 10 minutes, depending on the risk, agents continue with something else. Nothing is allowed by that, and you can still answer.",
-    words: "requests approvals timeout wait time block unanswered continue go on allow decline",
-  },
-});
+const PART = PERMISSIONS.unanswered;
 
 interface UnansweredRowProps {
   readonly said: Unanswered | undefined;

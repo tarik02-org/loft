@@ -40,6 +40,7 @@ import type { OfferedHarness } from "../../../src/providers/Harnesses.ts";
 import { ProviderHealth } from "../../../src/providers/ProviderHealth.ts";
 import { ProviderHealthMemory } from "../../../src/providers/ProviderHealthLive.ts";
 import { Providers } from "../../../src/providers/Providers.ts";
+import { PluginRegistryLive } from "../../../src/registry/PluginRegistry.ts";
 import { makeFallingBack } from "../../../src/threads/fallingBack.ts";
 import { Mentioned } from "../../../src/threads/Mentioned.ts";
 import { MissedStore } from "../../../src/threads/MissedStore.ts";
@@ -155,6 +156,7 @@ export const makeModelsHere = Effect.gen(function* () {
 
   const around = Layer.mergeAll(
     WithoutDatabase,
+    PluginRegistryLive,
     ProviderHealthMemory,
     Layer.mock(Changes, { server: "here", tell: () => Effect.void }),
     Layer.mock(Providers, {

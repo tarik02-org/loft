@@ -1,5 +1,5 @@
 import { storable } from "@loft/database/storable";
-import { isList, isObject, putParts, under } from "@loft/domain/itemParts";
+import { isList, isObject, KEPT_TEXT, putParts, under } from "@loft/domain/itemParts";
 import { ItemContent } from "@loft/domain/Thread";
 import type { PartContent } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
@@ -7,7 +7,6 @@ import * as Schema from "effect/Schema";
 
 /** Above so many characters a text or a list is kept apart, and the head has as many of its first ones. */
 const LONGEST = 4000;
-const KEPT = 1000;
 
 const FILES_OF_QUOTED = /\/citations\/\d+\/files$/;
 /** Lists that a row is drawn from: the head has all of them, with their own long texts cut. */
@@ -50,7 +49,7 @@ const foldAt = (value: Schema.Json, path: string): Folded => {
   if (typeof value === "string") {
     return value.length > LONGEST
       ? {
-          head: storable(value.slice(0, KEPT)),
+          head: storable(value.slice(0, KEPT_TEXT)),
           parts: [{ path, mediaType: "text/plain", bytes: encodeText(value) }],
         }
       : { head: storable(value), parts: [] };

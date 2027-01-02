@@ -320,7 +320,9 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
               WHERE i.thread_id = t.id AND i.delivered_at IS NULL AND NOT i.held AND NOT i.throttled
             ), 0)::text AS newest
           FROM (
-            SELECT o.id, coalesce(l.epoch, 0)::text AS epoch, ${isUnfinished} AS is_unfinished,
+            SELECT o.id, coalesce(l.epoch, 0)::text AS epoch,
+              -- Whoever asked was told that it failed, and would not hear of what it does after that by itself.
+              o.state <> 'failed' AND ${isUnfinished} AS is_unfinished,
               -- One without a lease may just have been made by a server that is about to run it.
               CASE WHEN l.thread_id IS NULL THEN o.created_at < ${time} - interval '30 seconds'
                 ELSE l.holder = ${server} OR l.expires_at <= ${databaseNow} END AS available,

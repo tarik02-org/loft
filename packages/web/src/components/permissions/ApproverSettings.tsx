@@ -1,21 +1,15 @@
 import { NO_APPROVER } from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { PERMISSIONS } from "@loft/domain/settingsPages";
 import { Select } from "@loft/ui/select";
 import { fromOrReset, OpenSource, SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
 
 import { usePlaceSettings, useChoicesOnly } from "#/components/settings/place.tsx";
-import { PART as INSTRUCTIONS, ApproverInstructions } from "#/components/permissions/ApproverInstructions.tsx";
+import { ApproverInstructions } from "#/components/permissions/ApproverInstructions.tsx";
 import { useApprovers } from "#/components/permissions/useApprovers.ts";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 
-export const { approver: PART } = settingsParts({
-  approver: {
-    title: "Approver",
-    description: "Approves what your own messages ask for.",
-    words: "before you are asked automatic approval small model decides automatic allow nobody",
-  },
-});
+const PART = PERMISSIONS.approver;
 
 export function ApproverSettings() {
   const { settings: value, local, inherited, change: onChange } = usePlaceSettings();
@@ -54,7 +48,7 @@ export function ApproverSettings() {
         </SettingsSection>
       )}
       {instructions && (
-        <OpenSource value={(source) => openSource(source, INSTRUCTIONS.id)}>
+        <OpenSource value={(source) => openSource(source, PERMISSIONS.approverInstructions.id)}>
           <ApproverInstructions />
         </OpenSource>
       )}

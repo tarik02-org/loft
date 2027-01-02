@@ -1,7 +1,8 @@
-import type { Environment } from "@loft/domain/Environment";
+import type { Environment, EnvironmentUnavailable } from "@loft/domain/Environment";
 import { printedText } from "@loft/plugin/server/EnvironmentProvider";
 import type { ProgramStart } from "@loft/plugin/server/EnvironmentProvider";
 import { Caller } from "@loft/plugin/server/Caller";
+import { Checkouts } from "@loft/plugin/server/Checkouts";
 import { Environments } from "@loft/plugin/server/Environments";
 import { Keychain } from "@loft/plugin/server/Keychain";
 import { Threads } from "@loft/plugin/server/Threads";
@@ -58,11 +59,12 @@ export interface Synced extends RepositoryRef {
 export const remoteOf = ({ address }: Pick<AccountHere, "address">, repository: string) =>
   `${address.replace(/\/$/, "")}/${repository}.git`;
 
-/** Programs start in the home folder. */
-const fromHome = (path: string) => path.replace(/^~\/+/, "").replace(/^~$/, ".");
+const unavailable = ({ message }: EnvironmentUnavailable) =>
+  new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: message });
 
 /** What brings commits between checkouts of a thread and their hosts, as an account that it has. */
 export const makeSyncing = Effect.fn("makeSyncing")(function* () {
+  const checkouts = yield* Checkouts;
   const environments = yield* Environments;
   const keychain = yield* Keychain;
   const repositories = yield* Repositories;
@@ -83,10 +85,20 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
       return { exitCode: yield* program.exited, text: printed.whole().text, why: progress.why() };
     },
     Effect.scoped,
-    Effect.catchTag(
-      "EnvironmentUnavailable",
-      ({ message }) => new ForgeProblem({ reason: { _tag: "Unavailable" }, detail: message }),
-    ),
+    Effect.catchTag("EnvironmentUnavailable", unavailable),
+  );
+  /** The same path without `~`. */
+  const written = Effect.fnUntraced(
+    function* (environment: Environment, path: string) {
+      if (!path.startsWith("~")) {
+        return path;
+      }
+      yield* environments.use(environment);
+      const home = yield* environments.home(environment);
+      return PosixPath.resolve(home, home, path);
+    },
+    Effect.scoped,
+    Effect.catchTag("EnvironmentUnavailable", unavailable),
   );
   /** What it prints, or why it failed. */
   const printedBy = Effect.fnUntraced(function* (environment: Environment, start: ProgramStart, input?: string) {
@@ -110,30 +122,58 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
     );
   });
 
+  /** It wakes nothing. Of one that nobody can ask about, it is not known. */
+  const isGone = Effect.fnUntraced(
+    function* (environment: Environment, path: string) {
+      const program = yield* environments.open(
+        environment,
+        { argv: ["git", "-C", path, "--version"] },
+        { stdout: () => {}, stderr: () => {} },
+      );
+      return (yield* program.exited) === 128;
+    },
+    Effect.scoped,
+    Effect.catchTag("EnvironmentUnavailable", () => Effect.succeed(false)),
+  );
+
   /** The checkout that is meant without a path. */
   const onlyCheckout = Effect.fnUntraced(function* ({ at, repository }: Meant, among: ReadonlyArray<AccountHere>) {
     const { projectId, threadId } = yield* Caller;
-    const { all } = yield* environments.ofProject(projectId, threadId);
-    const fitting = (yield* threads.checkouts(projectId)).flatMap(({ environmentId, path, remote }) => {
+    const { main, all } = yield* environments.ofProject(projectId, threadId);
+    const known = (yield* threads.checkouts(projectId)).flatMap(({ environmentId, path, remote, branch }) => {
       const environment = all.find(({ id }) => id === environmentId);
       const names = among.flatMap(({ address }) => repositoryOn(address, remote ?? "") ?? []);
       return environment !== undefined &&
         (at === undefined || environment.name === at) &&
         names.some((name) => repository === undefined || isSameRepository(name, repository))
-        ? [{ environment, path }]
+        ? [{ environment, path, branch }]
         : [];
     });
+    // One that is on a branch is there.
+    const fitting = yield* Effect.filter(
+      known,
+      ({ environment, path, branch }) =>
+        branch === null ? Effect.map(isGone(environment, path), (gone) => !gone) : Effect.succeed(true),
+      { concurrency: 4 },
+    );
     const [found, ...others] = fitting;
     if (found === undefined) {
       return yield* refused(
         "No such repository is checked out here that Loft has an account for. Say in `path` where it is.",
       );
     }
-    if (others.length > 0) {
+    if (others.length === 0) {
+      return found;
+    }
+
+    const meantAt = at === undefined ? main : all.find(({ name }) => name === at);
+    const begin = meantAt === undefined ? undefined : yield* checkouts.beginOf({ threadId, projectId }, meantAt);
+    const own = fitting.find(({ environment, path }) => environment.id === meantAt?.id && path === begin);
+    if (own === undefined) {
       const places = fitting.map(({ environment, path }) => `${path} at ${environment.name}`).join(", ");
       return yield* refused(`Several checkouts could be meant: ${places}. Say one in \`path\`, and \`at\`.`);
     }
-    return found;
+    return own;
   });
 
   /** Runs one of the programs that sign in. */
@@ -165,9 +205,12 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
     place,
     /** The full path of a folder there. */
     fullPath: Effect.fnUntraced(function* (environment: Environment, path: string) {
+      if (path.startsWith("~")) {
+        return yield* written(environment, path);
+      }
       return path.startsWith("/")
         ? PosixPath.normalize(path)
-        : PosixPath.normalize(fromHome(path), (yield* printedBy(environment, { argv: ["pwd"] })).trim());
+        : PosixPath.normalize(path, (yield* printedBy(environment, { argv: ["pwd"] })).trim());
     }),
     /** An account with the repository, whether or not it is checked out. */
     repository: Effect.fnUntraced(function* (repository: string, account: string | undefined) {
@@ -177,7 +220,7 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
       return own === undefined ? yield* refused("The account was removed.") : { ...ref, account: own };
     }),
     look: Effect.fnUntraced(function* (environment: Environment, path: string, branch?: string) {
-      return lookedIn(yield* printedBy(environment, looking(fromHome(path), branch)));
+      return lookedIn(yield* printedBy(environment, looking(yield* written(environment, path), branch)));
     }),
     /** Finds what a call is about. `branch` is one of the checkout. */
     find: Effect.fn("Syncing.find")(function* (wanted: Meant, branch: string | undefined) {
@@ -186,7 +229,7 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
         wanted.path === undefined
           ? yield* onlyCheckout(wanted, among)
           : { environment: yield* place(wanted.at), path: wanted.path };
-      const looked = lookedIn(yield* printedBy(environment, looking(fromHome(path), branch)));
+      const looked = lookedIn(yield* printedBy(environment, looking(yield* written(environment, path), branch)));
       const known = looked.remotes.flatMap(({ name, url, hasAll }) =>
         [...new Set(among.map(({ address }) => address))].flatMap((address) => {
           const repository = repositoryOn(address, url);

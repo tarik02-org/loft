@@ -22,6 +22,7 @@ export const OwnTool = Schema.Literals([
   "end_subscription",
   "equip",
   "find_login",
+  "find_settings",
   "finish",
   "folder",
   "generate_image",
@@ -33,6 +34,7 @@ export const OwnTool = Schema.Literals([
   "list_subscriptions",
   "look",
   "make_credential",
+  "propose_setting",
   "read",
   "read_docs",
   "read_mention",
@@ -105,6 +107,7 @@ const READ_ARGUMENTS = {
   edit: Schema.Struct({ at: optional, path: Text, edits: Schema.optionalKey(Schema.Unknown) }),
   equip: Schema.Struct({ what: Text }),
   find_login: Schema.Struct({ site: optional }),
+  find_settings: Schema.Struct({ words: optional }),
   finish: Schema.Struct({ status: Schema.Literals(["completed", "blocked"]), answer: optional, files }),
   folder: Schema.Struct({ at: optional, do: Schema.Literals(["add", "main", "remove"]), path: Text }),
   generate_image: Schema.Struct({

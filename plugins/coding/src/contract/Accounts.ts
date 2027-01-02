@@ -63,6 +63,11 @@ export class Accounts extends Context.Service<
      * others go on.
      */
     readonly resting: Effect.Effect<ReadonlyArray<{ readonly id: AccountId; readonly detail: string }>>;
+    /**
+     * Those whose hosts have said that no more is left than what looks leave to agents and people, and until when, in
+     * milliseconds since the epoch.
+     */
+    readonly scarce: Effect.Effect<ReadonlyArray<{ readonly id: AccountId; readonly until: number | null }>>;
     /** How each does, by its ID, as far as this server knows: what it asked itself. */
     readonly statuses: Effect.Effect<ConnectionStatuses>;
     /** Asks the host whose account it is, if it has not said anything since this server runs. */

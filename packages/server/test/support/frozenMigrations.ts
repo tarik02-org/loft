@@ -49,6 +49,7 @@ export const FROZEN: Readonly<Record<string, string>> = {
   "loft/0044_WaitForLimits": "78e35e39cbef",
   "loft/0045_TurnSlots": "92f6726872a8",
   "loft/0046_SharedByServers": "69590b795561",
+  "loft/0047_BalanceByLimits": "ff2f2859b950",
   "antigravity/0001_Tables": "5ce5cbf37d42",
   "aperture/0001_Tables": "fa22b1f6f1d7",
   "automation/0001_Tables": "840b43216595",
@@ -67,6 +68,8 @@ export const FROZEN: Readonly<Record<string, string>> = {
   "coding/0006_OneLinkKey": "3f87df32ce86",
   "coding/0007_PassiveWatches": "30f3c43b19b5",
   "coding/0008_Rests": "c2838a3aa472",
+  "coding/0009_HeardUntil": "5b7cdcb9887e",
+  "coding/0010_StartedRuns": "ee87a131d8a2",
   "contacts/0001_Tables": "945cb2ba1039",
   "cpa/0001_Tables": "b29aa00a8793",
   "crafts/0001_Tables": "d3c9a4294b8e",
@@ -94,4 +97,5 @@ export const FROZEN: Readonly<Record<string, string>> = {
   "ssh/0004_DropJumpForeignKey": "044fd25c2726",
   "telegram/0001_Tables": "b5d97e216e60",
   "usage/0001_Tables": "aee6bfe0f4fd",
+  "usage/0002_Starts": "15f4dbbef94c",
 };

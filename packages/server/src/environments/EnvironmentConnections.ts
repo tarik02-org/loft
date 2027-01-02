@@ -10,6 +10,8 @@ export const sameTarget = (one: Environment.Target, other: Environment.Target) =
 
 /** A connection, and where one is there. */
 export interface Opened extends Pick<RemoteInfo, "home" | "os"> {
+  /** What `~` is at the beginning of a path. Only on a computer of a person it is not the home folder of what runs there. */
+  readonly personHome: string;
   readonly connection: Connection;
 }
 

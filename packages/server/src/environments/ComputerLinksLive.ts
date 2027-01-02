@@ -22,7 +22,7 @@ export const makeComputerLinks = Effect.fn("makeComputerLinks")(function* () {
   const tell = (yield* Changes).tell("computers");
   const invitation = yield* makeComputerInvitation(tell);
   const door = yield* makeComputerDoor({ invitation, tell });
-  const updates = yield* makeComputerUpdates();
+  const updates = yield* makeComputerUpdates(tell);
   const open = yield* makeOpenComputers(tell, updates);
 
   const local = ComputerLinks.of({
@@ -71,6 +71,7 @@ export const makeComputerLinks = Effect.fn("makeComputerLinks")(function* () {
     say: open.say,
     giveBack: open.giveBack,
     besides: open.besides,
+    home: open.home,
     dismiss: open.dismiss,
     present: open.ids,
     tellRunning: open.tellRunning,

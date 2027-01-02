@@ -1,5 +1,5 @@
-import { settingsParts } from "@loft/domain/SettingsPart";
 import type { Chosen } from "@loft/domain/Theme";
+import { PAGES, VIEW } from "@loft/domain/settingsPages";
 import { Choice } from "@loft/ui/Choice";
 import { Problem } from "@loft/ui/notes";
 import { SettingsRow, SettingsSection } from "@loft/ui/settingsLayout";
@@ -20,17 +20,7 @@ import { ChoiceLine, FieldsOf } from "#/components/view/ViewFields.tsx";
 import { ViewSettings } from "#/components/view/ViewSettings.tsx";
 import { VIEW_WORDS } from "#/components/view/words.ts";
 
-const PARTS = settingsParts({
-  view: {
-    title: "View",
-    description: "What of an agent's work threads show. What isn't in sight is one press away.",
-    words: VIEW_WORDS,
-  },
-  said: { title: "Answers and questions" },
-  answers: { title: "Answers", words: "streaming live word by word paragraph chunks whole at once writing fade" },
-  questions: { title: "Questions", words: "ask agent tabs list layout one at a time all at once" },
-  answeredQuestions: { title: "Answered questions", words: "ask agent answers message quote row line fold" },
-});
+const PARTS = { ...VIEW, view: { ...VIEW.view, words: VIEW_WORDS } };
 
 interface AskedFieldProps<Of extends Asked> {
   readonly of: Of;
@@ -103,11 +93,8 @@ function View() {
 }
 
 export const viewPage: OwnPage = {
-  name: "view",
-  isByPlace: true,
-  title: "Thread view",
+  ...PAGES.view,
   icon: MessagesSquareIcon,
-  words: "conversation messages timeline chat",
   parts: Object.values(PARTS),
   body: View,
 };

@@ -38,12 +38,18 @@ export interface Link {
   readonly end: Effect.Effect<void>;
   /** Of Pi's daemons there, by the numbers of their channels. */
   readonly channels: Map<number, TransportEvents>;
+  /** Of these, the ones that nothing has come from yet: the computer may not have the daemon. */
+  readonly unheard: Set<number>;
+  /** Sends the daemon that the computer has asked for, and that Loft couldn't get then. */
+  owed: Effect.Effect<void> | undefined;
   /** Nothing if it cannot reach any. */
   readonly ports: ReturnType<typeof makeLinkPorts> | undefined;
   /** Whether it can reach other hosts from there. */
   readonly reaches: boolean;
   /** What stands before a command there that is to leave nothing. Nothing if there can be none. */
   readonly traceless: ReadonlyArray<string> | undefined;
+  /** The home folder of its person, if it says so. */
+  readonly home: string | undefined;
   /** Nothing if it cannot say how it does. */
   readonly vitals: ReturnType<typeof makeLinkVitals> | undefined;
   /** Nothing if there is none for it. */
@@ -60,10 +66,12 @@ export interface Link {
   running?: RunningWord["commands"];
 }
 export const newLink = (
-  given: Pick<Link, "say" | "send" | "end" | "ports" | "reaches" | "traceless" | "vitals" | "daemon">,
+  given: Pick<Link, "say" | "send" | "end" | "ports" | "reaches" | "traceless" | "home" | "vitals" | "daemon">,
 ): Link => ({
   ...given,
   channels: new Map(),
+  unheard: new Set(),
+  owed: undefined,
   last: FILE,
   isPaused: false,
   besides: [],
@@ -177,6 +185,7 @@ export const makeOpenComputers = Effect.fn("makeOpenComputers")(function* (
         links.get(id)?.say({ type: "giveBack", path });
       }),
     besides: (id: EnvironmentId) => Effect.sync(() => links.get(id)?.besides ?? []),
+    home: (id: EnvironmentId) => Effect.sync(() => links.get(id)?.home),
     dismiss,
     tellRunning: (id: EnvironmentId, commands: RunningWord["commands"]) =>
       Effect.sync(() => {
@@ -219,11 +228,15 @@ export const makeOpenComputers = Effect.fn("makeOpenComputers")(function* (
       { beside = false }: { readonly beside?: boolean } = {},
     ) {
       const link = yield* present(environment);
-      const program = yield* link.daemon?.hash ?? Effect.succeed("");
+      const program = link.daemon?.hash ?? "";
       link.last += 1;
       const id = link.last;
       link.channels.set(id, events);
+      link.unheard.add(id);
       link.say({ type: "open", id, token, program, ...(beside ? { beside } : {}) });
+      const { owed } = link;
+      link.owed = undefined;
+      yield* owed ?? Effect.void;
       const transport: Transport = {
         write: (bytes) => {
           if (link.channels.has(id)) {
@@ -231,6 +244,7 @@ export const makeOpenComputers = Effect.fn("makeOpenComputers")(function* (
           }
         },
         close: () => {
+          link.unheard.delete(id);
           if (link.channels.delete(id)) {
             link.say({ type: "close", id });
           }

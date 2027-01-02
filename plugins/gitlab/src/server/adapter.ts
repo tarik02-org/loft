@@ -8,7 +8,7 @@ import * as Notes from "@distilled.cloud/gitlab/notes";
 import * as Projects from "@distilled.cloud/gitlab/projects";
 import * as Users from "@distilled.cloud/gitlab/users";
 import { ServiceId } from "@loft/domain/Connection";
-import type { ForgeAdapter, Host } from "@loft/plugin-coding/contract/Adapters";
+import type { ForgeAdapter, Host, ItemAt } from "@loft/plugin-coding/contract/Adapters";
 import { ForgeKind, ForgeProblem } from "@loft/plugin-coding/contract/Forge";
 import type { AsSeen, Forge } from "@loft/plugin-coding/contract/Forge";
 import {
@@ -17,17 +17,20 @@ import {
   asking as askingHost,
   logOf,
   pictureFrom,
+  storedFrom,
   upTo,
   wholeFrom,
 } from "@loft/plugin-coding/contract/adapting";
 import { counting } from "@loft/plugin-coding/contract/counting";
 import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { deleteBranch, headBranch, rebase, restoreBranch, revert } from "./branches.ts";
 import { dontMerge } from "./dontMerge.ts";
+import { makeEvents } from "./events.ts";
 import { find } from "./finding.ts";
 import { findAll } from "./found.ts";
 import { createIssue, listIssues, readIssue, readMyIssues, updateIssue } from "./issues.ts";
@@ -36,6 +39,7 @@ import { commentOf, foundOf, listedFound, namedOf, personOf } from "./mapping.ts
 import type { Note } from "./mapping.ts";
 import { makeMarks } from "./marks.ts";
 import { placesOfPicture } from "./pictures.ts";
+import { makeJobsOnce } from "./pipelines.ts";
 import {
   compare,
   discussOnPull,
@@ -91,11 +95,27 @@ const PEOPLE = 20;
 /** As many branches are. */
 const BRANCHES = 30;
 
+/** The part of what an account may ask that is kept for agents and the person. */
+const RESERVE = 0.5;
+
 const count = counting("ratelimit", () => "API");
 
 export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
   const http = HttpClient.tap(yield* HttpClient.HttpClient, count);
-  const { marks, checks } = makeMarks(http);
+  const { listen, hears, learn, read } = yield* makeEvents();
+  const { marks, checks } = makeMarks(http, learn);
+
+  const jobsOnce = yield* makeJobsOnce();
+  /** Whose tokens these are, which the lists ask for once a minute. */
+  const ids = new Map<string, number>();
+  const idOf = Effect.fnUntraced(function* ({ address, token }: Host) {
+    const key = `${address} ${Redacted.value(token)}`;
+    const id = ids.get(key) ?? (yield* Users.getUser2({})).id;
+    if (id !== undefined) {
+      ids.set(key, id);
+    }
+    return id;
+  });
 
   /** Runs what asks GitLab, as whom the host says. */
   const asking = ({ address, token }: Host) =>
@@ -198,10 +218,14 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
           asking(at),
         ),
       review: (at, said) => asking(at)(review(at, said)),
-      pull: (at) => asking(at)(readPull(at)),
+      pull: (at: ItemAt, options?: { readonly isLook: boolean }) =>
+        Effect.andThen(options?.isLook === true ? read(at) : Effect.void, asking(at)(readPull(at, jobsOnce))),
       marks,
+      listen,
+      hears,
+      reserve: RESERVE,
       mine: Effect.fnUntraced(function* (host: Host) {
-        const list = yield* asking(host)(readMine);
+        const list = yield* asking(host)(Effect.flatMap(idOf(host), readMine));
         const results = yield* Effect.orElseSucceed(checks(host, list.items), () => undefined);
         const items = list.items.map((item, index) => {
           const checked = results?.[index];
@@ -332,6 +356,20 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
       runOf: (at, workflow) => asking(at)(repos.runOf(at, workflow)),
       start: (at, run) => asking(at)(repos.start(at, run)),
       run: (at, id) => asking(at)(repos.run(at, id)),
+      ofRun: (at, id) => asking(at)(repos.ofRun(at, id)),
+      runs: (at, of) => asking(at)(repos.runs(at, of)),
+      cancel: (at, id) => asking(at)(repos.cancel(at, id)),
+      artifact: (at, id) => {
+        const place = UrlPath.make`${UrlPath.raw(at.address)}/api/v4/projects/${at.repository}/jobs/${id}/artifacts`;
+        return storedFrom({
+          http,
+          name: "GitLab",
+          token: at.token,
+          range: undefined,
+          places: [HttpClientRequest.get(place)],
+          what: "artifact",
+        });
+      },
     },
   } satisfies ForgeAdapter;
 });

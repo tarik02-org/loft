@@ -10,7 +10,19 @@ What is published, how a version comes about, and how it is signed.
 | `:pr-<number>`                                   | a pull request with the label `preview`      | `preview.yml`  |
 | `:deployed`                                      | a person, for the nightly that is rolled out | `deployed.yml` |
 
-Each nightly is a prerelease with a tag such as `v0.1.0-nightly.20261231.226bfe8`. It has the single files for Linux, macOS and Windows, the bundle, the desktop app, Claude Agent, the documentation (`loft-docs.tar.gz`) and `SHA256SUMS`.
+Each nightly is a prerelease with a tag such as `v0.1.0-nightly.20261231.226bfe8`. Its notes begin with what people download, and have the changes below. The app leaves the first part out.
+
+| File                                             | What it is                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------- |
+| `loft-desktop-<system>-<machine>`                | the desktop app                                             |
+| `loft-server-<system>-<machine>`                 | the single file                                             |
+| `loft-update-<version>.zip`, `bundle.json`       | the bundle, and what a Loft that updates itself reads first |
+| `loft-support-<program>-<system>-<machine>.gz`   | a [program for another system](#programs-for-other-systems) |
+| `claude-<version>.loft`                          | Claude Agent                                                |
+| `loft-docs.tar.gz`                               | the documentation                                           |
+| `SHA256SUMS`, and `.sig` of it and `bundle.json` | checksums of all files, and [signatures](#signatures)       |
+
+`domain/src/ReleaseFiles.ts` has the names, with `linux`, `macos`, `windows` and `x64`, `arm64`. Only the single files for Linux say `x86_64` and `aarch64`, so that the command in [Install](../server/install.md#run-the-single-file) can make the name from `uname -sm`. Never rename `bundle.json`: it's the one name that every older Loft looks for, and it says what the bundle is called. GitHub lists files by name, so what Loft gets for itself should come after `loft-server`.
 
 Only the newest 12 nightlies stay. `prune-nightlies` deletes older releases and their tags, and old images with their manifests. Try it with `--dry-run`. To keep an image that is in use, give it the tag `deployed`:
 
@@ -70,16 +82,34 @@ There is none yet, and no workflow for it: only nightlies are published. What it
 
 `pnpm bundle` puts everything into `packages/server/dist/loft`. It needs only Node.js, and is the same for all systems. The image is this folder.
 
-| In it                                 |                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------ |
-| `server`                              | all JavaScript, with a launcher, and Loft's plugins as files       |
-| `server/shared`                       | the modules that plugins share with the server                     |
-| `web`                                 | the app, and [the documentation](web-app.md#the-documentation)     |
-| `plugins`                             | plugins that come along, turned off                                |
-| `link`                                | the programs for computers and sandbox servers, if they were built |
-| `bin`, `vendor`, `node_modules`       | what packages look for in a fixed place                            |
-| `about.json`                          | version, commit and migrations                                     |
-| `LICENSE`, `THIRD_PARTY_NOTICES.json` | Loft's terms, and those of everything in it                        |
+| In it                                 |                                                                |
+| ------------------------------------- | -------------------------------------------------------------- |
+| `server`                              | all JavaScript, with a launcher, and Loft's plugins as files   |
+| `server/shared`                       | the modules that plugins share with the server                 |
+| `web`                                 | the app, and [the documentation](web-app.md#the-documentation) |
+| `plugins`                             | plugins that come along, turned off                            |
+| `link`                                | [programs for other machines](#programs-for-other-systems)     |
+| `bin`, `vendor`, `node_modules`       | what packages look for in a fixed place                        |
+| `about.json`                          | version, commit and migrations                                 |
+| `LICENSE`, `THIRD_PARTY_NOTICES.json` | Loft's terms, and those of everything in it                    |
+
+### Programs for other systems
+
+Loft puts programs on other machines: Loft Link, Loft Microsandbox and Pi's daemon, each for several systems. Most servers need two or three of them, so a release has them as files of their own:
+
+| Where                     | What is in it                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| The bundle, so everything | Pi's daemon for Linux, as almost every sandbox and server needs it. All `.sig` files |
+| A single file, the image  | besides, Loft Link's program and Pi's daemon for the system that it runs on          |
+| `loft-support-…`          | all others, which `SUPPORT` in `domain/src/ReleaseFiles.ts` names                    |
+
+- **`link/support.json`** in the bundle has the release, and the hash of each file. As the signature of `bundle.json` and `SHA256SUMS` cover the bundle, they cover these hashes too. Nothing is unpacked before its hash was compared.
+- **`SupportPrograms`** gets them with `makeDownload`, as plugins get theirs, and keeps them in `support/ready` of the data folder by their hashes. So a program that hasn't changed isn't downloaded again with the next version.
+- **When:** as soon as a computer or sandbox server connects, or else with the first use. Before an update starts the next version, `prepare` gets for that one all that this version has downloaded or used. If that fails, the update doesn't go on.
+- **Cleaned up** a day after the last server that has them in its `support.json`, so the version before finds its own if it comes back.
+- **Without `LOFT_RELEASE`**, as `pnpm bundle` runs on your computer, nothing is taken out and nothing is downloaded. Only `server.yml` sets it.
+
+### Single files
 
 `pnpm binaries` makes the single files from it, all on Linux: Node.js for the other system comes from nodejs.org. They unpack themselves at the first start, since threads and WebAssembly have to be files. The one for Macs is signed without a certificate, as Macs with Apple silicon start nothing without a signature.
 

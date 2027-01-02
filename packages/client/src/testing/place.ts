@@ -31,6 +31,10 @@ export const placeOf = (more: Partial<Place> = {}): Place => ({
     tell(true);
     return () => undefined;
   },
+  followSight: (tell) => {
+    tell(true);
+    return () => undefined;
+  },
   onLeaving: () => () => undefined,
   onUnread: () => undefined,
   signInAt: () => Effect.void,

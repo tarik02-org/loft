@@ -29,7 +29,8 @@ export interface Intent extends Pick<Action, "target" | "detail"> {
   readonly isForPerson?: boolean;
   /**
    * Set for what goes to whom the agent answers anyway, as the words of an answer do, and holds nothing that it could not
-   * say there. Nobody is asked then, on any level, unless somebody has a word for this very tool, its target or its set.
+   * say there, and for what ends something that the same conversation was let begin. Nobody is asked then, on any level,
+   * unless somebody has a word for this very tool, its target or its set.
    */
   readonly isAnswer?: boolean;
   /**

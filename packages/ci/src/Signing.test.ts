@@ -32,7 +32,7 @@ const made = Effect.gen(function* () {
     Stream.mkUint8Array,
   );
   yield* fs.writeFile(`${folder}/release/claude-1.0.0.loft`, plugin);
-  yield* fs.writeFileString(`${folder}/release/loft-linux-x64.tar.gz`, "all of Loft");
+  yield* fs.writeFileString(`${folder}/release/loft-server-linux-x86_64.tar.gz`, "all of Loft");
   return {
     folder,
     plugin,
@@ -119,7 +119,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const { folder, key, publicKey } = yield* made;
-      yield* fs.remove(`${folder}/release/loft-linux-x64.tar.gz`);
+      yield* fs.remove(`${folder}/release/loft-server-linux-x86_64.tar.gz`);
       yield* withKey(key)(Signing.sign(`${folder}/release`, `${folder}/signed`, [publicKey]));
       expect(yield* fs.readDirectory(`${folder}/signed`)).toEqual(["claude-1.0.0.loft"]);
     }),
