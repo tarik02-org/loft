@@ -4,6 +4,7 @@ import { makeFitting, rows, uuid } from "@loft/database/Store";
 import { profileIn } from "@loft/domain/whoRuns";
 import { NotFound, Rejected } from "@loft/domain/error";
 import * as Profile from "@loft/domain/Profile";
+import type { Chosen, ProfileId, SaveProfile } from "@loft/domain/Profile";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -16,6 +17,7 @@ import { ThreadStore } from "../history/ThreadStore.ts";
 import { ThreadStoreLive } from "../history/ThreadStoreLive.ts";
 import { makeBalancing } from "./balancing.ts";
 import { Profiles } from "./Profiles.ts";
+import type { PlainChoice } from "./Profiles.ts";
 import { makeEligibility, poolOf, primary, setupOf } from "./targets.ts";
 
 const encodeCompactAt = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Profile.CompactAt)));
@@ -83,7 +85,7 @@ export const storedProfiles = Effect.flatMap(SqlClient.SqlClient, (sql) =>
 /** Profiles as people save them. */
 export const makeProfileQueries = Effect.fn("makeProfileQueries")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("profiles", Row);
+  const fitting = (yield* makeFitting())("profiles", Row);
   const { checkName, saveZones } = yield* makeScopes(PLACES, {
     taken: "A profile with this name is already available there.",
   });
@@ -136,7 +138,7 @@ export type ProfileQueries = Effect.Success<ReturnType<typeof makeProfileQueries
 export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQueries) {
   const engines = yield* Engines;
   const threads = yield* ThreadStore;
-  const eligibility = yield* makeEligibility;
+  const eligibility = yield* makeEligibility();
   const balancing = yield* makeBalancing();
   const provideSql = Effect.provideService(SqlClient.SqlClient, yield* SqlClient.SqlClient);
 
@@ -166,81 +168,85 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
     );
   });
 
-  return Profiles.of({
-    // Whoever chooses a model reads them all.
-    list: query(store.list),
-    create: Effect.fn("Profiles.create")(function* (input, newId) {
-      yield* checkProfile(input);
-      const id = yield* store.add(input, newId);
-      return yield* Effect.orDie(get(id));
-    }),
-    update: Effect.fn("Profiles.update")(function* (id, input) {
-      yield* checkProfile(input);
-      const { engine, model, effort, speed = "normal" } = input;
-      yield* Effect.gen(function* () {
-        yield* store.change(id, input);
-        yield* query(
-          threads.followProfile(
-            id,
-            {
-              engine,
-              model,
-              effort,
-              speed,
-              setup: setupOf(input),
-            },
-            input,
-          ),
-        );
-      }).pipe(atomically, provideSql);
-      return yield* get(id);
-    }),
-    remove: Effect.fn("Profiles.remove")(function* (id) {
-      yield* query(store.remove(id));
-      yield* balancing.forget(id);
-    }),
-    choose: Effect.fn("Profiles.choose")(function* (
-      chosen,
-      { settings, starting, engine, preferred, effort, speed = "normal", context = null, cache = null },
-    ) {
-      if (typeof chosen === "string") {
-        // Who says the engine says all of it. Otherwise the provider may be another one that has the same model.
-        const route = engine === undefined ? yield* engines.route(settings, chosen, preferred) : undefined;
-        const runs = engine ?? route?.engine ?? preferred ?? null;
-        return {
-          model: route?.id ?? chosen,
-          engine: runs,
-          effort,
-          ...(speed === "normal" ? {} : { speed }),
-          context,
-          cache,
-          profileId: null,
-          setup: null,
-        };
-      }
-      const profile = yield* get(chosen.profile);
-      if (!profileIn(settings, profile)) {
-        return yield* new NotFound({ entity: "Profile", id: chosen.profile });
-      }
-      const first = primary(profile);
-      const fallback = Profile.fallbackOf(profile);
-      if (fallback._tag !== "Pool" || fallback.targets.length === 0) {
-        return first;
-      }
+  // Whoever chooses a model reads them all.
+  const list = query(store.list);
 
-      const known = { settings, models: yield* engines.models };
-      const eligible = yield* eligibility(known, starting ? undefined : first);
-      const all = fallback.targets.some((target) => typeof target !== "string") ? yield* query(store.list) : [];
-      const order = poolOf(
-        profile,
-        all.filter((one) => profileIn(settings, one)),
-        known,
-      );
-      const healthy = yield* Effect.filter(order, (one) => Effect.map(eligible(one), (result) => result !== undefined));
-      const picked = starting ? yield* balancing.pick(profile.id, fallback.strategy, healthy) : healthy[0];
-      return picked ?? first;
-    }),
+  const create = Effect.fn("Profiles.create")(function* (input: SaveProfile, newId?: string) {
+    yield* checkProfile(input);
+    const id = yield* store.add(input, newId);
+    return yield* Effect.orDie(get(id));
   });
+
+  const update = Effect.fn("Profiles.update")(function* (id: ProfileId, input: SaveProfile) {
+    yield* checkProfile(input);
+    const { engine, model, effort, speed = "normal" } = input;
+    yield* Effect.gen(function* () {
+      yield* store.change(id, input);
+      yield* query(
+        threads.followProfile(
+          id,
+          {
+            engine,
+            model,
+            effort,
+            speed,
+            setup: setupOf(input),
+          },
+          input,
+        ),
+      );
+    }).pipe(atomically, provideSql);
+    return yield* get(id);
+  });
+
+  const remove = Effect.fn("Profiles.remove")(function* (id: ProfileId) {
+    yield* query(store.remove(id));
+    yield* balancing.forget(id);
+  });
+
+  const choose = Effect.fn("Profiles.choose")(function* (
+    chosen: Chosen,
+    { settings, starting, engine, preferred, effort, speed = "normal", context = null, cache = null }: PlainChoice,
+  ) {
+    if (typeof chosen === "string") {
+      // Who says the engine says all of it. Otherwise the provider may be another one that has the same model.
+      const route = engine === undefined ? yield* engines.route(settings, chosen, preferred) : undefined;
+      const runs = engine ?? route?.engine ?? preferred ?? null;
+      return {
+        model: route?.id ?? chosen,
+        engine: runs,
+        effort,
+        ...(speed === "normal" ? {} : { speed }),
+        context,
+        cache,
+        profileId: null,
+        setup: null,
+      };
+    }
+    const profile = yield* get(chosen.profile);
+    if (!profileIn(settings, profile)) {
+      return yield* new NotFound({ entity: "Profile", id: chosen.profile });
+    }
+    const first = primary(profile);
+    const fallback = Profile.fallbackOf(profile);
+    if (fallback._tag !== "Pool" || fallback.targets.length === 0) {
+      return first;
+    }
+
+    const known = { settings, models: yield* engines.models };
+    const eligible = yield* eligibility(known, starting ? undefined : first);
+    const all = fallback.targets.some((target) => typeof target !== "string") ? yield* query(store.list) : [];
+    const order = poolOf(
+      profile,
+      all.filter((one) => profileIn(settings, one)),
+      known,
+    );
+    const healthy = yield* Effect.filter(order, (one) => Effect.map(eligible(one), (result) => result !== undefined));
+    const picked = starting ? yield* balancing.pick(profile.id, fallback.strategy, healthy) : healthy[0];
+    return picked ?? first;
+  });
+
+  return Profiles.of({ list, create, update, remove, choose });
 });
 
 export const ProfilesLive = Layer.effect(Profiles, Effect.flatMap(makeProfileQueries(), makeProfiles)).pipe(

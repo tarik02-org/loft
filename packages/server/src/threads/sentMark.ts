@@ -12,7 +12,7 @@ import { ThreadStore } from "../history/ThreadStore.ts";
 import { Projects } from "../projects/Projects.ts";
 
 /** What stands behind that which the agent of one thread writes to another: the limits of others, and its own level for what it begins. */
-export const makeSentMark = Effect.gen(function* () {
+export const makeSentMark = Effect.fn("makeSentMark")(function* () {
   const store = yield* ThreadStore;
   const marks = yield* MarkStore;
   const projects = yield* Projects;

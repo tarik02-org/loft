@@ -32,7 +32,7 @@ const mustBePerson = (standing: Standing) =>
 export const handlers = Answered.toLayer(
   Effect.gen(function* () {
     const store = yield* ChatStore;
-    const meaning = yield* makeMeaning;
+    const meaning = yield* makeMeaning();
     const { known: connections, statusOf, link, handing, groups, asksOf, knownIn } = yield* Chats;
     const find = Effect.fnUntraced(function* (id: ConnectionId) {
       const found = (yield* connections).find((one) => one.id === id);

@@ -43,7 +43,7 @@ const whyAway = ({ reason }: EnvironmentUnavailable): string =>
     : "The environment behind this page can't be reached right now";
 
 /** Answers requests for the host of a portal: lets in who may see it, and passes on what they ask. */
-export const makeAnswering = Effect.gen(function* () {
+export const makeAnswering = Effect.fn("makeAnswering")(function* () {
   const portals = yield* Portals;
   const environments = yield* Environments;
   const crafts = yield* Crafts;

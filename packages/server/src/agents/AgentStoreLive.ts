@@ -50,7 +50,7 @@ export const storedAgents = Effect.flatMap(SqlClient.SqlClient, (sql) => agentRo
 
 export const makeAgentStore = Effect.fn("makeAgentStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("agents", Row);
+  const fitting = (yield* makeFitting())("agents", Row);
   const { checkName, saveZones } = yield* makeScopes(PLACES, {
     named: sql`removed_at IS NULL`,
     taken: "An agent with this name is already available there.",

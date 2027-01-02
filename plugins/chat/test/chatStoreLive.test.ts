@@ -132,7 +132,7 @@ layer(Stored)("the tables of the chat", (it) => {
         called: "#dock",
       });
       const ids = new Set([pier.threadId, threadId]);
-      const known = (yield* (yield* makeKnown).all).filter((one) => ids.has(one.threadId));
+      const known = (yield* (yield* makeKnown()).all).filter((one) => ids.has(one.threadId));
       expect(known).toEqual([
         {
           _tag: "NotYet",

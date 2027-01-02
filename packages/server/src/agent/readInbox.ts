@@ -13,7 +13,7 @@ import { boundaryOf, renderMessage } from "../history/render/message.ts";
 
 const isId = Schema.is(Schema.String.check(Schema.isUUID()));
 
-export const makeReadInbox = Effect.gen(function* () {
+export const makeReadInbox = Effect.fn("makeReadInbox")(function* () {
   const inbox = yield* ThreadInbox;
   const history = yield* History;
   const threads = yield* Threads;

@@ -42,17 +42,17 @@ export const makeConnections = Effect.fn("makeConnections")(function* () {
     idleTimeToLive: KEPT,
   });
 
-  return Connections.of({
-    to: Effect.fn("Connections.to")(function* (id: HostId) {
-      const way = yield* hosts.mustBeTrusted(id);
-      const key = keyOf(way);
-      ways.set(key, way);
-      // One that could not be made is not kept, as it may be the next time.
-      const get = Effect.tapError(RcMap.get(open, key), () => RcMap.invalidate(open, key));
-      const one: Connected & { readonly hasEnded: () => boolean } = yield* get;
-      return one.hasEnded() ? yield* Effect.andThen(RcMap.invalidate(open, key), get) : one;
-    }),
+  const to = Effect.fn("Connections.to")(function* (id: HostId) {
+    const way = yield* hosts.mustBeTrusted(id);
+    const key = keyOf(way);
+    ways.set(key, way);
+    // One that could not be made is not kept, as it may be the next time.
+    const get = Effect.tapError(RcMap.get(open, key), () => RcMap.invalidate(open, key));
+    const one: Connected & { readonly hasEnded: () => boolean } = yield* get;
+    return one.hasEnded() ? yield* Effect.andThen(RcMap.invalidate(open, key), get) : one;
   });
+
+  return Connections.of({ to });
 });
 
 export const ConnectionsLive = Layer.effect(Connections, makeConnections());

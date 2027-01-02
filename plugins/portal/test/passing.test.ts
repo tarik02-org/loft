@@ -147,7 +147,7 @@ class Door extends Context.Service<Door, { readonly port: number }>()("@loft/plu
 const DoorLive = Layer.unwrap(
   Effect.gen(function* () {
     yield* Effect.orDie((yield* PortalStore).setDomain(DOMAIN));
-    const answer = yield* makeAnswering;
+    const answer = yield* makeAnswering();
     const App = HttpServer.serve(
       Effect.gen(function* () {
         const { headers } = yield* HttpServerRequest.HttpServerRequest;

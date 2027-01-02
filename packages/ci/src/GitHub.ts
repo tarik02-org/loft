@@ -199,21 +199,25 @@ export const make = Effect.fn("GitHub.make")(function* () {
     );
   });
 
-  const deletePackageVersion = (id: number) =>
+  const deletePackageVersion = Effect.fn("GitHub.deletePackageVersion")((id: number) =>
     Effect.asVoid(
       ask(`delete version ${id}`, Packages.deletePackageVersionForOrg({ ...image, package_version_id: id })),
-    );
+    ),
+  );
 
-  const hasTag = (tag: string) =>
+  const hasTag = Effect.fn("GitHub.hasTag")((tag: string) =>
     ask(
       `say whether there is the tag ${tag}`,
       Git.getRef({ ...here, ref: `tags/${tag}` }).pipe(
         Effect.as(true),
         Effect.catchTag("NotFound", () => Effect.succeed(false)),
       ),
-    );
+    ),
+  );
   const newTag = (tag: string, commit: string) => Git.createRef({ ...here, ref: `refs/tags/${tag}`, sha: commit });
-  const createTag = (tag: string, commit: string) => Effect.asVoid(ask(`make the tag ${tag}`, newTag(tag, commit)));
+  const createTag = Effect.fn("GitHub.createTag")((tag: string, commit: string) =>
+    Effect.asVoid(ask(`make the tag ${tag}`, newTag(tag, commit))),
+  );
 
   /** The library has this one without what is in the file. `address` ends with a template, as `{?name,label}`. */
   const upload = (address: string, { name, bytes }: ReleaseFile) =>
@@ -288,10 +292,12 @@ export const make = Effect.fn("GitHub.make")(function* () {
       ),
     );
 
-  const createRelease = (tag: string, notes: string, files: ReadonlyArray<ReleaseFile>, isLatest: boolean) =>
-    Effect.flatMap(draftRelease({ tag_name: tag, name: tag, body: notes, prerelease: false }, files), (draft) =>
-      publishDraft(draft, isLatest),
-    );
+  const createRelease = Effect.fn("GitHub.createRelease")(
+    (tag: string, notes: string, files: ReadonlyArray<ReleaseFile>, isLatest: boolean) =>
+      Effect.flatMap(draftRelease({ tag_name: tag, name: tag, body: notes, prerelease: false }, files), (draft) =>
+        publishDraft(draft, isLatest),
+      ),
+  );
 
   const releases = ask(
     "list the releases",
@@ -325,9 +331,9 @@ export const make = Effect.fn("GitHub.make")(function* () {
       files,
     );
   });
-  const publishNightly = (id: number) => publishDraft(id, false);
+  const publishNightly = Effect.fn("GitHub.publishNightly")((id: number) => publishDraft(id, false));
 
-  const releaseDigests = (owner: string, repo: string, tag: string) =>
+  const releaseDigests = Effect.fn("GitHub.releaseDigests")((owner: string, repo: string, tag: string) =>
     ask(`read ${owner}/${repo} ${tag}`, Repos.getReleaseByTag({ owner, repo, tag })).pipe(
       Effect.map(({ assets }) => {
         const digests = new Map<string, string>();
@@ -338,7 +344,8 @@ export const make = Effect.fn("GitHub.make")(function* () {
         }
         return digests;
       }),
-    );
+    ),
+  );
 
   const shownRelease = (tag: string) =>
     ask(
@@ -423,7 +430,9 @@ export const make = Effect.fn("GitHub.make")(function* () {
     return true;
   });
 
-  const titleOf = (tag: string) => Effect.map(shownRelease(tag), (shown) => shown?.name ?? undefined);
+  const titleOf = Effect.fn("GitHub.titleOf")((tag: string) =>
+    Effect.map(shownRelease(tag), (shown) => shown?.name ?? undefined),
+  );
 
   const advancePrerelease = Effect.fnUntraced(function* ({ tag, commit, title, notes, files, stale }: Advance) {
     const said = { tag_name: tag, name: title, body: notes };
@@ -491,7 +500,7 @@ export const make = Effect.fn("GitHub.make")(function* () {
     });
   });
 
-  const hasPassedCheck = (commit: string, name: string) =>
+  const hasPassedCheck = Effect.fn("GitHub.hasPassedCheck")((commit: string, name: string) =>
     ask(
       `list the check runs for ${commit}`,
       Checks.listForRef.items({ ...here, ref: commit, check_name: name, per_page: 100 }).pipe(
@@ -501,7 +510,8 @@ export const make = Effect.fn("GitHub.make")(function* () {
         ),
         Stream.runHead,
       ),
-    ).pipe(Effect.map(Option.isSome));
+    ).pipe(Effect.map(Option.isSome)),
+  );
 
   return GitHub.of({
     packageVersions,

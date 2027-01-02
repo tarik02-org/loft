@@ -636,7 +636,7 @@ layer(
         }),
       );
       yield* stopServer;
-      yield* runOutside(Effect.flatMap(makeLeftStops, (stops) => stops.leave(id)));
+      yield* runOutside(Effect.flatMap(makeLeftStops(), (stops) => stops.leave(id)));
 
       stopping = yield* Deferred.make<void>();
       yield* restart({ plugins });

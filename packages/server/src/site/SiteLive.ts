@@ -61,55 +61,59 @@ export const makeSite = (options: {
     return called === undefined || called.pin === null ? called?.origin : overTls(called.origin);
   };
   const publicHome = configured !== undefined && secure && looksPublic(configured.hostname) ? configured.origin : null;
-  return Site.of({
-    home: options.origin ?? (options.servesApp === true ? `http://localhost:${options.port}` : DEV_HOME),
-    publicHome,
-    isReached: publicHome === null ? Effect.succeed(false) : isPublicOrigin(publicHome),
-    originOf,
-    calledAt,
-    isOwn: (headers) => {
-      const origin = originOf(headers);
-      const page = headers["origin"];
-      if (origin === undefined || page === undefined || page === origin) {
-        return origin !== undefined;
-      }
-      // The same origin, not any local one: a page of another program on this machine could open shells otherwise. A portal
-      // writes the one of a WebSocket anew, and only if it was that of the portal.
-      return headers["upgrade"] !== undefined && isPassedOn(headers) && page === `http://${headers["host"] ?? ""}`;
-    },
-    besides: (host) => {
-      const port = configured === undefined ? String(options.port) : configured.port;
-      return `${configured?.protocol ?? "http:"}//${host}${port === "" ? "" : `:${port}`}`;
-    },
-    visitorOf: ({ headers, remoteAddress }) => {
-      // A proxy adds the address it sees to the end, and whoever sends the request can write what is before it.
-      const forwarded = configured === undefined ? undefined : headers["x-forwarded-for"]?.split(",").at(-1)?.trim();
-      const address =
-        forwarded === undefined || forwarded === "" ? Option.getOrElse(remoteAddress, () => "") : forwarded;
-      return {
-        address: address.replace(/^::ffff:/, "").slice(0, 100),
-        userAgent: (headers["user-agent"] ?? "").slice(0, 500),
-      };
-    },
-    // Ports of one host share cookies, so the name tells apart servers on this machine: by the port that browsers use, as
-    // two servers behind one address are one for them.
-    cookie: {
-      name: secure ? "__Host-loft" : `loft-${configured === undefined ? options.port : configured.port || 80}`,
-      secure,
-    },
-  });
+
+  const home = options.origin ?? (options.servesApp === true ? `http://localhost:${options.port}` : DEV_HOME);
+  const isReached = publicHome === null ? Effect.succeed(false) : isPublicOrigin(publicHome);
+
+  const isOwn: Site["Service"]["isOwn"] = (headers) => {
+    const origin = originOf(headers);
+    const page = headers["origin"];
+    if (origin === undefined || page === undefined || page === origin) {
+      return origin !== undefined;
+    }
+    // The same origin, not any local one: a page of another program on this machine could open shells otherwise. A portal
+    // writes the one of a WebSocket anew, and only if it was that of the portal.
+    return headers["upgrade"] !== undefined && isPassedOn(headers) && page === `http://${headers["host"] ?? ""}`;
+  };
+
+  const besides = (host: string) => {
+    const port = configured === undefined ? String(options.port) : configured.port;
+    return `${configured?.protocol ?? "http:"}//${host}${port === "" ? "" : `:${port}`}`;
+  };
+
+  const visitorOf: Site["Service"]["visitorOf"] = ({ headers, remoteAddress }) => {
+    // A proxy adds the address it sees to the end, and whoever sends the request can write what is before it.
+    const forwarded = configured === undefined ? undefined : headers["x-forwarded-for"]?.split(",").at(-1)?.trim();
+    const address = forwarded === undefined || forwarded === "" ? Option.getOrElse(remoteAddress, () => "") : forwarded;
+    return {
+      address: address.replace(/^::ffff:/, "").slice(0, 100),
+      userAgent: (headers["user-agent"] ?? "").slice(0, 500),
+    };
+  };
+
+  // Ports of one host share cookies, so the name tells apart servers on this machine: by the port that browsers use, as
+  // two servers behind one address are one for them.
+  const cookie = {
+    name: secure ? "__Host-loft" : `loft-${configured === undefined ? options.port : configured.port || 80}`,
+    secure,
+  };
+
+  return Site.of({ home, publicHome, isReached, originOf, calledAt, isOwn, besides, visitorOf, cookie });
 };
 
 export const SiteLive = Layer.effect(
   Site,
   Effect.gen(function* () {
     const origin = yield* Config.option(Config.schema(Origin, "LOFT_ORIGIN"));
-    const site = makeSite({
+    const { isReached: isReachedNow, ...site } = makeSite({
       origin: Option.getOrUndefined(origin),
       port: yield* serverPort,
       servesApp: Option.isSome(yield* webDirectory),
     });
-    return Site.of({ ...site, isReached: yield* Effect.cachedWithTTL(site.isReached, Duration.hours(1)) });
+    const isReached = yield* Effect.cachedWithTTL(isReachedNow, Duration.hours(1));
+    const { home, publicHome, originOf, calledAt, isOwn, besides, visitorOf, cookie } = site;
+
+    return Site.of({ home, publicHome, isReached, originOf, calledAt, isOwn, besides, visitorOf, cookie });
   }),
 );
 

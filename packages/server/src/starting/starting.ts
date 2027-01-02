@@ -82,7 +82,7 @@ interface Asking<E> {
 }
 
 /** What can be started where, and what somebody asks for of that: for agents and for programs outside. */
-export const makeStarting = Effect.gen(function* () {
+export const makeStarting = Effect.fn("makeStarting")(function* () {
   const agents = yield* AgentStore;
   const givenTo = (place: Equipped) => Effect.provideService(agentsIn(place), AgentStore, agents);
   const catalog = yield* Catalog;

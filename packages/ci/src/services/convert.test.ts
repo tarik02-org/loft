@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import { expect, it } from "@effect/vitest";
 
 import { convertMakers, convertMembers } from "./convert.ts";
+import { spansIn } from "./handing.ts";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const PROJECT = [`${ROOT}tsconfig.json`];
@@ -35,7 +36,7 @@ export class Store extends Context.Service<
 
 const inOneLine = (text: string | undefined) => text?.replaceAll(/\s+/g, " ").trim();
 
-const members = (live: string) =>
+const members = (live: string, beside = "") =>
   Effect.gen(function* () {
     const file = `${FOLDER}StoreLive.ts`;
     const done = yield* convertMembers(
@@ -46,6 +47,7 @@ const members = (live: string) =>
         [store, STORE],
         [file, live],
       ]),
+      spansIn([[`${FOLDER}beside.ts`, beside]]),
     );
     return { text: inOneLine(done.texts.get(file)), left: done.left.map(({ what, why }) => `${what}: ${why}`) };
   });
@@ -112,8 +114,8 @@ export const makeStore = Effect.fn("makeStore")(function* () {
 
   // Without a word of the store.
   const nameOf = (id: Id) => id.id.trim();
-  const add: Store["Service"]["add"] = Effect.fn("Store.add")(({ name }) => Effect.succeed({ id: name }));
-  const same: Store["Service"]["same"] = Effect.fn("Store.same")((value) => Effect.succeed(value));
+  const add: Store["Service"]["add"] = Effect.fnUntraced(function* ({ name }) { return yield* Effect.succeed({ id: name }); });
+  const same: Store["Service"]["same"] = Effect.fnUntraced(function* (value) { return yield* Effect.succeed(value); });
   const old: Store["Service"]["old"] = Effect.fn("Store.old")(({ id }) => get(id));
 
   // What there is.
@@ -157,6 +159,52 @@ export const store = Store.of({
 );
 
 it.live(
+  "gives no span to what only hands on to something that has one",
+  () =>
+    Effect.gen(function* () {
+      const { text, left } = yield* members(
+        `${EFFECT}
+import { Store } from "./Store.ts";
+
+declare const inner: Store["Service"];
+declare const more: (id: string) => Effect.Effect<string>;
+declare const rest: Omit<Store["Service"], "get" | "change" | "state" | "add" | "old" | "same">;
+const { all, nameOf } = rest;
+const write = Effect.fn("write")((id: string) => Effect.log(id));
+const told = Effect.fnUntraced(function* () { return yield* Effect.succeed("on" as const); });
+const read = Effect.fn("Store.old")((id: string) => Effect.succeed(id));
+
+export const store = Store.of({
+  all, nameOf,
+  add: ({ name }) => Effect.sync(() => ({ id: name })),
+  old: ({ id }) => read(id).pipe(Effect.orDie),
+  same: (value) => Effect.as(more("a"), value),
+  get: (id) => inner.get(id),
+  change: ({ id }) => Effect.asVoid(write(id)),
+  state: () => told(),
+});
+`,
+        `export const same = Effect.fn("Store.same")(function* () {});
+const read = Effect.fn("Store.old")(function* () {});`,
+      );
+
+      expect(left).toEqual([]);
+      expect(text).toContain("const get = Effect.fnUntraced(function* (id: Id) { return yield* inner.get(id); });");
+      expect(text).toContain(
+        "const change = Effect.fnUntraced(function* ({ id }: Id) { return yield* Effect.asVoid(write(id)); });",
+      );
+      expect(text).toContain('const state = Effect.fn("Store.state")(() => told());');
+      // What is only in memory, and one whose work has the same name already.
+      expect(text).toContain(
+        "Effect.fnUntraced(function* ({ name }) { return yield* Effect.sync(() => ({ id: name })); });",
+      );
+      expect(text).toContain("Effect.fnUntraced(function* ({ id }) { return yield* read(id).pipe(Effect.orDie); });");
+      expect(text).toContain('Effect.fnUntraced(function* (value) { return yield* Effect.as(more("a"), value); });');
+    }),
+  60_000,
+);
+
+it.live(
   "leaves a member that has a span of its own",
   () =>
     Effect.gen(function* () {
@@ -174,6 +222,52 @@ export const store = Store.of({
 
       expect(text).toContain('const get = ({ id }: Id) => Effect.succeed(id).pipe(Effect.withSpan("Store.get"));');
       expect(left).toEqual(["Store.get: It answers with an effect, and is no `Effect.fn`."]);
+    }),
+  60_000,
+);
+
+it.live(
+  "calls makers that were functions before, where a file still takes them for effects",
+  () =>
+    Effect.gen(function* () {
+      const makers = `${FOLDER}makers.ts`;
+      const file = `${FOLDER}user.ts`;
+      const texts = new Map([
+        [
+          makers,
+          `${EFFECT}
+export const makeOne = Effect.fn("makeOne")(function* () { return yield* Effect.succeed(1); });
+export const makeTwo = Effect.fn("makeTwo")(function* (by: number) { return yield* Effect.succeed(by); });
+`,
+        ],
+        [
+          file,
+          `${EFFECT}
+import * as Layer from "effect/Layer";
+import { makeOne, makeTwo } from "./makers.ts";
+export const all = Effect.gen(function* () {
+  const one = yield* makeOne;
+  return [one, yield* makeOne(), yield* makeOne.pipe(Effect.orDie), yield* makeTwo(2)];
+});
+export const layer = Layer.effectDiscard(makeOne);
+export const handed = [makeOne, makeTwo];
+`,
+        ],
+      ]);
+      const done = yield* convertMakers(PROJECT, [file], texts, texts);
+
+      expect(inOneLine(done.texts.get(file))).toBe(
+        inOneLine(`${EFFECT}
+import * as Layer from "effect/Layer";
+import { makeOne, makeTwo } from "./makers.ts";
+export const all = Effect.gen(function* () {
+  const one = yield* makeOne();
+  return [one, yield* makeOne(), yield* makeOne().pipe(Effect.orDie), yield* makeTwo(2)];
+});
+export const layer = Layer.effectDiscard(makeOne());
+export const handed = [makeOne, makeTwo];
+`),
+      );
     }),
   60_000,
 );

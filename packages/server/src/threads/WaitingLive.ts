@@ -316,39 +316,42 @@ export const makeWaiting = (store: WaitingQueries) => {
     }));
   });
 
-  return Waiting.of({
-    of: Effect.fn("Waiting.of")(function* (id) {
-      const ids = new Set([id]);
-      let found: ReadonlyArray<KnownWaits> = [];
-      let before = 0;
-      // With those that are to answer it, those that are to answer these, and so on. All of them anew each time, so that
-      // what counts is of one moment: one that has answered and rests since would look as if it never answered.
-      while (before !== ids.size) {
-        before = ids.size;
-        found = yield* known([...ids]);
-        found.forEach(({ owed }) => {
-          owed.forEach(({ threadId }) => ids.add(threadId));
-        });
-      }
-      const asRested = found.map((one) => (one.id === id ? Object.assign({}, one, { isWorking: false }) : one));
-      return waitsAmong(asRested).get(id) ?? [];
-    }),
-    all: Effect.map(
-      Effect.suspend(() => known()),
-      (all) => new Map([...waitsAmong(all)].filter(([, waits]) => waits.length > 0)),
-    ),
-    register: (plugin, waits) =>
-      Effect.asVoid(
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            const one = { plugin, waits };
-            ofPlugins.add(one);
-            return one;
-          }),
-          (one) => Effect.sync(() => ofPlugins.delete(one)),
-        ),
-      ),
+  const of = Effect.fn("Waiting.of")(function* (id: ThreadId) {
+    const ids = new Set([id]);
+    let found: ReadonlyArray<KnownWaits> = [];
+    let before = 0;
+    // With those that are to answer it, those that are to answer these, and so on. All of them anew each time, so that
+    // what counts is of one moment: one that has answered and rests since would look as if it never answered.
+    while (before !== ids.size) {
+      before = ids.size;
+      found = yield* known([...ids]);
+      found.forEach(({ owed }) => {
+        owed.forEach(({ threadId }) => ids.add(threadId));
+      });
+    }
+    const asRested = found.map((one) => (one.id === id ? Object.assign({}, one, { isWorking: false }) : one));
+    return waitsAmong(asRested).get(id) ?? [];
   });
+
+  const allInWaiting = Effect.map(
+    Effect.suspend(() => known()),
+    (all) => new Map([...waitsAmong(all)].filter(([, waits]) => waits.length > 0)),
+  );
+
+  const register = Effect.fn("Waiting.register")((plugin: PluginId, waits: WaitingFor) =>
+    Effect.asVoid(
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const one = { plugin, waits };
+          ofPlugins.add(one);
+          return one;
+        }),
+        (one) => Effect.sync(() => ofPlugins.delete(one)),
+      ),
+    ),
+  );
+
+  return Waiting.of({ of, all: allInWaiting, register });
 };
 
 export const WaitingLive = Layer.effect(Waiting, Effect.map(makeWaitingQueries(), makeWaiting));

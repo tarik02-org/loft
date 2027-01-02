@@ -27,20 +27,20 @@ import type { LimitedResult, LimitedStart, NewMessage, Prepare, Start, Started, 
 import { titleOf } from "./threadTitles.ts";
 
 /** How threads begin: each with its first message, for a person, an automation, a program outside or another agent. */
-export const makeBeginning = Effect.gen(function* () {
+export const makeBeginning = Effect.fn("makeBeginning")(function* () {
   const store = yield* ThreadStore;
   const inbox = yield* ThreadInbox;
   const history = yield* History;
   const projects = yield* Projects;
   const profiles = yield* Profiles;
   const instances = yield* Instances;
-  const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, meta } = yield* makeOneThread;
+  const transaction = flow(yield* makeAtomically(), orDieAway);
+  const { get, meta } = yield* makeOneThread();
   const chosenAgent = yield* makeChosenAgent();
   const holdLevels = yield* makeHoldingLevels();
-  const { checkModel, choiceBy, choiceForChild } = yield* makeModelChoice;
-  const { claim, postWith, post, isForOutside } = yield* makePosting;
-  const { queueIfFull } = yield* makeQueueing;
+  const { checkModel, choiceBy, choiceForChild } = yield* makeModelChoice();
+  const { claim, postWith, post, isForOutside } = yield* makePosting();
+  const { queueIfFull } = yield* makeQueueing();
 
   const beginWith = Effect.fnUntraced(function* ({ equipment = [], folders: _folders, ...place }: Project.Beginning) {
     const isHere = new Map(equipment.map((one) => [one.ref, one.isHere]));

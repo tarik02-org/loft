@@ -22,16 +22,17 @@ export const makeLinkProgram = Effect.fn("makeLinkProgram")(function* () {
   const program = path.join(yield* app.resources, "cli", app.isWindows ? "loft.exe" : "loft");
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-  return LinkProgram.of({
-    isThere: Effect.orElseSucceed(fs.exists(program), () => false),
-    ask: (args) =>
-      spawner.spawn(ChildProcess.make(program, ["link", ...args, "--json"])).pipe(
-        decode,
-        Stream.catchTag(["PlatformError", "SchemaError"], (error) =>
-          Stream.succeed<LinkAnswer>({ type: "problem", words: ErrorText.of(error) }),
-        ),
+  const isThere = Effect.orElseSucceed(fs.exists(program), () => false);
+
+  const ask = (args: ReadonlyArray<string>) =>
+    spawner.spawn(ChildProcess.make(program, ["link", ...args, "--json"])).pipe(
+      decode,
+      Stream.catchTag(["PlatformError", "SchemaError"], (error) =>
+        Stream.succeed<LinkAnswer>({ type: "problem", words: ErrorText.of(error) }),
       ),
-  });
+    );
+
+  return LinkProgram.of({ isThere, ask });
 });
 
 export const LinkProgramLive = Layer.effect(LinkProgram, makeLinkProgram());

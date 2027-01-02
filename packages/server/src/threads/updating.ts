@@ -44,15 +44,15 @@ function temporarySettings(
 }
 
 /** What a person says of a thread: how it works, what it is called, and whether they are done with it. */
-export const makeUpdate = Effect.gen(function* () {
+export const makeUpdate = Effect.fn("makeUpdate")(function* () {
   const store = yield* ThreadStore;
   const projects = yield* Projects;
   const profiles = yield* Profiles;
-  const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, meta, turn } = yield* makeOneThread;
+  const transaction = flow(yield* makeAtomically(), orDieAway);
+  const { get, meta, turn } = yield* makeOneThread();
   const chosenAgent = yield* makeChosenAgent();
   const holdLevels = yield* makeHoldingLevels();
-  const { checkModel, usableDefault } = yield* makeModelChoice;
+  const { checkModel, usableDefault } = yield* makeModelChoice();
 
   const setTitle = Effect.fnUntraced(function* (
     { id, projectId }: Pick<Thread.Thread, "id" | "projectId">,

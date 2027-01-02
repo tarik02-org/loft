@@ -7,7 +7,9 @@ import { NotFound, Rejected } from "@loft/domain/error";
 import type * as Machine from "@loft/domain/Machine";
 import type { ShownRoom } from "@loft/domain/Room";
 import { sizeOf } from "@loft/domain/Template";
+import type { ThreadId } from "@loft/domain/Thread";
 import { isIn, isInNone, NO_ZONE, onlyIn } from "@loft/domain/Zones";
+import type { ProjectId } from "@loft/domain/Project";
 import type { EnvironmentProvider, ProviderError } from "@loft/plugin/server/EnvironmentProvider";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -96,7 +98,7 @@ const shownRoom = (room: MakingRoom): ShownRoom => ({
 
 export const makeMachines = Effect.fn("makeMachines")(function* () {
   const store = yield* MachineStore;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const catalog = yield* Catalog;
   const providers = yield* EnvironmentProviders;
   const records = yield* MachineRecords;
@@ -379,220 +381,285 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
     },
   );
 
+  const giveTurn = Effect.fn("Machines.giveTurn")((by: MachineCall) =>
+    Effect.suspend(() => {
+      const turn = turns.get(keyOf(by));
+      return turn === undefined ? Effect.succeed(false) : Queue.offer(turn, undefined);
+    }),
+  );
+
+  const resumeCreation = Effect.fnUntraced(function* (by: MachineCall) {
+    const request = yield* ask(store.creation(by));
+    if (request !== undefined) {
+      // Plugins register after calls have already been taken up.
+      yield* providers.changes.pipe(
+        Stream.filterEffect(() => Effect.isSuccess(providers.get(request.provider))),
+        Stream.runHead,
+      );
+    }
+    return request;
+  });
+
+  const endCreation = Effect.fnUntraced(function* (by: MachineCall, cancel: boolean) {
+    if (cancel) {
+      const id = yield* ask(store.madeBy(by));
+      if (id !== undefined) {
+        yield* Effect.ignore(remove(id));
+      }
+    }
+    yield* ask(store.endCreation(by));
+  });
+
+  const providersInMachines = Effect.gen(function* () {
+    const alive = yield* records.alive;
+    const rooms = yield* ask(store.rooms);
+    const shown =
+      (isOff: boolean) =>
+      ({ id, name, can, most, gives, copies = "always" }: EnvironmentProvider): Machine.ShownProvider => {
+        const made = alive.filter(({ spec }) => spec.provider === id).length;
+        const room = rooms.find((one) => one.provider === id);
+        return {
+          id,
+          name,
+          ...(isOff ? { isOff } : {}),
+          can,
+          ...(most === undefined ? {} : { most }),
+          gives,
+          copies,
+          made,
+          ...keeper.standingOf(id),
+          ...(room === undefined ? {} : { room: shownRoom(room) }),
+        };
+      };
+    return [...(yield* providers.all).map(shown(false)), ...(yield* providers.off).map(shown(true))];
+  });
+
+  const createInMachines: Machines["Service"]["create"] = Effect.fnUntraced(function* (input, by, newId) {
+    return yield* create(input, by, newId).pipe(Effect.tap(hasIt(null)), Effect.catchTag("Rejected", refusal(input)));
+  });
+
+  const listInMachines = Effect.gen(function* () {
+    const all = yield* providers.all;
+    const off = new Set((yield* providers.off).map(({ id }) => id));
+    const alive = yield* records.alive;
+    const looked = alive.filter((record) => record.state !== "hot" && record.checkouts !== null).map(({ id }) => id);
+    const places = Map.groupBy(yield* ask(checkouts.at(looked)), ({ environmentId }) => environmentId);
+    const list = Effect.forEach(
+      alive,
+      Effect.fnUntraced(function* (record) {
+        const { id: environmentId, spec, state, archive } = record;
+        const { shown, early } = phase(record);
+        const takes = record.ref === null ? undefined : keeper.takenBy(environmentId);
+        const { can, away } = all.find(({ id }) => id === spec.provider) ?? {};
+        return {
+          environmentId,
+          ...Struct.pick(record, ["spec", "fromTemplate", "projectId", "kept", "wanted", "problem", "heldUntil"]),
+          ...(record.renewing === null ? {} : { isRenewing: true as const }),
+          state: shown,
+          isAway: can === undefined || away !== undefined,
+          ...(away === undefined ? {} : { whyAway: away }),
+          ...(off.has(spec.provider) ? { isOff: true as const } : {}),
+          keepsPrograms: state === "cold" ? record.keepsPrograms : (can?.suspend ?? false),
+          archive: archive === null ? null : { at: archive.at, size: sizeOfArchive(archive) },
+          ...(early ? { isEarly: true as const } : {}),
+          next: yield* limits.nextFor(record),
+          ...(record.queued === null ? {} : { queued: { to: record.queued.to, refused: record.queued.refused } }),
+          ...(record.checkouts === null || state === "hot"
+            ? {}
+            : { unsaved: unsavedIn(record.checkouts, places.get(environmentId) ?? []) }),
+          ...(takes === undefined ? {} : { takes }),
+        };
+      }),
+    );
+    // Most are of a few projects, and the settings of each are asked for once.
+    return yield* makeMoment().within(list);
+  });
+
+  const use = Effect.fn("Machines.use")(function* (environment: Environment) {
+    if (!isMade(environment)) {
+      return;
+    }
+    const { id } = environment;
+    const record = (yield* holds.touchAwake(id)) ?? (yield* deleted(environment));
+    const present = makerOf(environment, record);
+    if (!isAwake(record)) {
+      const reason = closedBecause(environment, record);
+      if (reason?.reason._tag === "Gone") {
+        return yield* reason;
+      }
+      yield* present;
+      yield* Effect.catchTag(wake(record), "Rejected", (error) => refuse(environment, record, "Asleep", error));
+    }
+    const provider = yield* present;
+    const settled = records.until(id, (now) => !now || phase(now).wakeResolved);
+    const latest =
+      (yield* Effect.raceFirst(
+        settled,
+        // If it was replaced while waking, only a fresh row can say whether the wake succeeded.
+        Effect.andThen(providers.gone(provider), Effect.andThen(present, records.get(id))),
+      )) ?? (yield* deleted(environment));
+    const closed = closedBecause(environment, latest);
+    if (closed !== undefined) {
+      return yield* closed;
+    }
+    const { longestRunHours } = yield* limits.settingsOf(latest);
+    yield* holds.hold(id, Duration.hours(longestRunHours));
+    yield* hasIt(id);
+  });
+
+  const mayBeReached = Effect.fn("Machines.mayBeReached")(function* (environment: Environment) {
+    const record = isMade(environment) ? yield* records.get(environment.id) : undefined;
+    yield* record === undefined ? Effect.void : makerOf(environment, record);
+  });
+
+  const gives: Machines["Service"]["gives"] = Effect.fn("Machines.gives")(function* ({ id, target }) {
+    switch (target._tag) {
+      case "Local":
+      case "Ssh":
+        return ["agent", "environment"];
+      case "Computer":
+        return ["environment"];
+      case "Made": {
+        const record = yield* records.get(id);
+        const provider = (yield* providers.all).find((one) => one.id === record?.spec.provider);
+        // The way for keys is Loft's own: over the daemon, whoever made the machine.
+        return provider === undefined ? [] : ["agent", ...provider.gives];
+      }
+    }
+  });
+
+  const copiesInMachines = Effect.fn("Machines.copies")(function* ({ id, target, copies = "bySize" }: Environment) {
+    if (target._tag !== "Made") {
+      return copies;
+    }
+    const spec = (yield* records.get(id))?.spec;
+    return (
+      spec?.copies ?? (yield* providers.all).find((provider) => provider.id === spec?.provider)?.copies ?? "always"
+    );
+  });
+
+  const watch = Effect.fn("Machines.watch")(function* (environment: Environment, projectId: ProjectId) {
+    const record = isMade(environment) ? yield* records.get(environment.id) : undefined;
+    if (record !== undefined) {
+      const { longestRunHours } = yield* limits.settingsOf(record);
+      yield* holds.hold(environment.id, Duration.hours(longestRunHours), projectId);
+    }
+  });
+
+  const slept = Effect.fnUntraced(function* (environment: Environment) {
+    return yield* isMade(environment)
+      ? Effect.asVoid(records.until(environment.id, (record) => record === undefined || !isAwake(record)))
+      : Effect.never;
+  });
+
+  const rested = Effect.fnUntraced(function* (environment: Environment) {
+    return yield* isMade(environment)
+      ? Effect.map(
+          records.until(
+            environment.id,
+            (record) =>
+              closedBecause(environment, record) === undefined ||
+              closedBecause(environment, record)?.reason._tag === "Gone" ||
+              (record?.state !== "hot" && record?.keepsPrograms !== true),
+          ),
+          (record) => record !== undefined && isAwake(record),
+        )
+      : Effect.succeed(true);
+  });
+
+  const updateInMachines: Machines["Service"]["update"] = Effect.fnUntraced(function* (id, change) {
+    return yield* update(id, change);
+  });
+
+  const resize: Machines["Service"]["resize"] = Effect.fn("Machines.resize")(function* (id, change) {
+    const record = yield* find(id);
+    return yield* resizing(record, yield* providerOf(record.spec), change);
+  });
+
+  const renewInMachines: Machines["Service"]["renew"] = Effect.fnUntraced(function* (id, change) {
+    return yield* renew(id, change);
+  });
+
+  const removeInMachines = Effect.fnUntraced(function* (id: EnvironmentId) {
+    return yield* remove(id);
+  });
+
+  const changeMany: Machines["Service"]["changeMany"] = Effect.fn("Machines.changeMany")(function* ({
+    environmentIds,
+    to,
+    may,
+    newId,
+  }) {
+    const at = yield* Clock.currentTimeMillis;
+    const change = ({ projectId, state, wanted, askedBy }: MachineRecord): MachineChange | undefined => {
+      // Somebody may have woken it since the same request came first, and this would delete what is new in it.
+      if (wanted === "deleted" || (newId !== undefined && askedBy === newId)) {
+        return undefined;
+      }
+      const by = newId === undefined ? {} : { askedBy: newId };
+      switch (to) {
+        case "kept":
+          return { ...by, kept: true };
+        case "released":
+          return projectId === null ? undefined : { ...by, ...released(state) };
+        case "cold":
+        case "archived":
+        case "deleted":
+        case "renewed":
+          return { ...by, queued: { to, ...(may === undefined ? {} : { may }), at, refused: null } };
+      }
+    };
+    yield* Effect.forEach(environmentIds, (id) => records.change(id, change), { discard: true });
+    yield* queue.stir;
+  });
+
+  const stopMany = Effect.fn("Machines.stopMany")(function* (ids: ReadonlyArray<EnvironmentId>) {
+    for (const id of ids) {
+      yield* records.change(id, ({ queued }) => (queued === null ? undefined : { queued: null }));
+    }
+  });
+
+  const isDeleted = Effect.fn("Machines.isDeleted")((projectId: ProjectId, name: string) =>
+    orDieAway(asked(store.hadDeleted(projectId, name))),
+  );
+
+  const needsNone = Effect.fnUntraced(function* (id: ThreadId) {
+    waiting.delete(id);
+    yield* orDieAway(asked(store.endWait(id)));
+  });
+
+  const { restOnSettle, inUseOnSettle, checkOnSettle } = yield* makeRestOnSettle(holds, keeper);
+  const { touch } = holds;
+  const look = Effect.andThen(keeper.look, queue.stir);
+
   return Machines.of({
     waitToCreate,
-    giveTurn: (by) =>
-      Effect.suspend(() => {
-        const turn = turns.get(keyOf(by));
-        return turn === undefined ? Effect.succeed(false) : Queue.offer(turn, undefined);
-      }),
-    resumeCreation: Effect.fnUntraced(function* (by) {
-      const request = yield* ask(store.creation(by));
-      if (request !== undefined) {
-        // Plugins register after calls have already been taken up.
-        yield* providers.changes.pipe(
-          Stream.filterEffect(() => Effect.isSuccess(providers.get(request.provider))),
-          Stream.runHead,
-        );
-      }
-      return request;
-    }),
-    endCreation: Effect.fnUntraced(function* (by, cancel) {
-      if (cancel) {
-        const id = yield* ask(store.madeBy(by));
-        if (id !== undefined) {
-          yield* Effect.ignore(remove(id));
-        }
-      }
-      yield* ask(store.endCreation(by));
-    }),
-    providers: Effect.gen(function* () {
-      const alive = yield* records.alive;
-      const rooms = yield* ask(store.rooms);
-      const shown =
-        (isOff: boolean) =>
-        ({ id, name, can, most, gives, copies = "always" }: EnvironmentProvider): Machine.ShownProvider => {
-          const made = alive.filter(({ spec }) => spec.provider === id).length;
-          const room = rooms.find((one) => one.provider === id);
-          return {
-            id,
-            name,
-            ...(isOff ? { isOff } : {}),
-            can,
-            ...(most === undefined ? {} : { most }),
-            gives,
-            copies,
-            made,
-            ...keeper.standingOf(id),
-            ...(room === undefined ? {} : { room: shownRoom(room) }),
-          };
-        };
-      return [...(yield* providers.all).map(shown(false)), ...(yield* providers.off).map(shown(true))];
-    }),
-    create: (input, by, newId) =>
-      create(input, by, newId).pipe(Effect.tap(hasIt(null)), Effect.catchTag("Rejected", refusal(input))),
-    list: Effect.gen(function* () {
-      const all = yield* providers.all;
-      const off = new Set((yield* providers.off).map(({ id }) => id));
-      const alive = yield* records.alive;
-      const looked = alive.filter((record) => record.state !== "hot" && record.checkouts !== null).map(({ id }) => id);
-      const places = Map.groupBy(yield* ask(checkouts.at(looked)), ({ environmentId }) => environmentId);
-      const list = Effect.forEach(
-        alive,
-        Effect.fnUntraced(function* (record) {
-          const { id: environmentId, spec, state, archive } = record;
-          const { shown, early } = phase(record);
-          const takes = record.ref === null ? undefined : keeper.takenBy(environmentId);
-          const { can, away } = all.find(({ id }) => id === spec.provider) ?? {};
-          return {
-            environmentId,
-            ...Struct.pick(record, ["spec", "fromTemplate", "projectId", "kept", "wanted", "problem", "heldUntil"]),
-            ...(record.renewing === null ? {} : { isRenewing: true as const }),
-            state: shown,
-            isAway: can === undefined || away !== undefined,
-            ...(away === undefined ? {} : { whyAway: away }),
-            ...(off.has(spec.provider) ? { isOff: true as const } : {}),
-            keepsPrograms: state === "cold" ? record.keepsPrograms : (can?.suspend ?? false),
-            archive: archive === null ? null : { at: archive.at, size: sizeOfArchive(archive) },
-            ...(early ? { isEarly: true as const } : {}),
-            next: yield* limits.nextFor(record),
-            ...(record.queued === null ? {} : { queued: { to: record.queued.to, refused: record.queued.refused } }),
-            ...(record.checkouts === null || state === "hot"
-              ? {}
-              : { unsaved: unsavedIn(record.checkouts, places.get(environmentId) ?? []) }),
-            ...(takes === undefined ? {} : { takes }),
-          };
-        }),
-      );
-      // Most are of a few projects, and the settings of each are asked for once.
-      return yield* makeMoment().within(list);
-    }),
-    use: Effect.fn("Machines.use")(function* (environment) {
-      if (!isMade(environment)) {
-        return;
-      }
-      const { id } = environment;
-      const record = (yield* holds.touchAwake(id)) ?? (yield* deleted(environment));
-      const present = makerOf(environment, record);
-      if (!isAwake(record)) {
-        const reason = closedBecause(environment, record);
-        if (reason?.reason._tag === "Gone") {
-          return yield* reason;
-        }
-        yield* present;
-        yield* Effect.catchTag(wake(record), "Rejected", (error) => refuse(environment, record, "Asleep", error));
-      }
-      const provider = yield* present;
-      const settled = records.until(id, (now) => !now || phase(now).wakeResolved);
-      const latest =
-        (yield* Effect.raceFirst(
-          settled,
-          // If it was replaced while waking, only a fresh row can say whether the wake succeeded.
-          Effect.andThen(providers.gone(provider), Effect.andThen(present, records.get(id))),
-        )) ?? (yield* deleted(environment));
-      const closed = closedBecause(environment, latest);
-      if (closed !== undefined) {
-        return yield* closed;
-      }
-      const { longestRunHours } = yield* limits.settingsOf(latest);
-      yield* holds.hold(id, Duration.hours(longestRunHours));
-      yield* hasIt(id);
-    }),
-    mayBeReached: Effect.fn("Machines.mayBeReached")(function* (environment) {
-      const record = isMade(environment) ? yield* records.get(environment.id) : undefined;
-      yield* record === undefined ? Effect.void : makerOf(environment, record);
-    }),
-    gives: Effect.fn("Machines.gives")(function* ({ id, target }) {
-      switch (target._tag) {
-        case "Local":
-        case "Ssh":
-          return ["agent", "environment"];
-        case "Computer":
-          return ["environment"];
-        case "Made": {
-          const record = yield* records.get(id);
-          const provider = (yield* providers.all).find((one) => one.id === record?.spec.provider);
-          // The way for keys is Loft's own: over the daemon, whoever made the machine.
-          return provider === undefined ? [] : ["agent", ...provider.gives];
-        }
-      }
-    }),
-    copies: Effect.fn("Machines.copies")(function* ({ id, target, copies = "bySize" }) {
-      if (target._tag !== "Made") {
-        return copies;
-      }
-      const spec = (yield* records.get(id))?.spec;
-      return (
-        spec?.copies ?? (yield* providers.all).find((provider) => provider.id === spec?.provider)?.copies ?? "always"
-      );
-    }),
-    ...(yield* makeRestOnSettle(holds, keeper)),
-    watch: Effect.fn("Machines.watch")(function* (environment, projectId) {
-      const record = isMade(environment) ? yield* records.get(environment.id) : undefined;
-      if (record !== undefined) {
-        const { longestRunHours } = yield* limits.settingsOf(record);
-        yield* holds.hold(environment.id, Duration.hours(longestRunHours), projectId);
-      }
-    }),
-    touch: holds.touch,
-    slept: (environment) =>
-      isMade(environment)
-        ? Effect.asVoid(records.until(environment.id, (record) => record === undefined || !isAwake(record)))
-        : Effect.never,
-    rested: (environment) =>
-      isMade(environment)
-        ? Effect.map(
-            records.until(
-              environment.id,
-              (record) =>
-                closedBecause(environment, record) === undefined ||
-                closedBecause(environment, record)?.reason._tag === "Gone" ||
-                (record?.state !== "hot" && record?.keepsPrograms !== true),
-            ),
-            (record) => record !== undefined && isAwake(record),
-          )
-        : Effect.succeed(true),
-    update: (id, change) => update(id, change),
-    resize: Effect.fn("Machines.resize")(function* (id, change) {
-      const record = yield* find(id);
-      return yield* resizing(record, yield* providerOf(record.spec), change);
-    }),
-    renew: (id, change) => renew(id, change),
-    remove: (id) => remove(id),
-    changeMany: Effect.fn("Machines.changeMany")(function* ({ environmentIds, to, may, newId }) {
-      const at = yield* Clock.currentTimeMillis;
-      const change = ({ projectId, state, wanted, askedBy }: MachineRecord): MachineChange | undefined => {
-        // Somebody may have woken it since the same request came first, and this would delete what is new in it.
-        if (wanted === "deleted" || (newId !== undefined && askedBy === newId)) {
-          return undefined;
-        }
-        const by = newId === undefined ? {} : { askedBy: newId };
-        switch (to) {
-          case "kept":
-            return { ...by, kept: true };
-          case "released":
-            return projectId === null ? undefined : { ...by, ...released(state) };
-          case "cold":
-          case "archived":
-          case "deleted":
-          case "renewed":
-            return { ...by, queued: { to, ...(may === undefined ? {} : { may }), at, refused: null } };
-        }
-      };
-      yield* Effect.forEach(environmentIds, (id) => records.change(id, change), { discard: true });
-      yield* queue.stir;
-    }),
-    stopMany: Effect.fn("Machines.stopMany")(function* (ids) {
-      for (const id of ids) {
-        yield* records.change(id, ({ queued }) => (queued === null ? undefined : { queued: null }));
-      }
-    }),
-    isDeleted: (projectId, name) => orDieAway(asked(store.hadDeleted(projectId, name))),
-    needsNone: Effect.fnUntraced(function* (id) {
-      waiting.delete(id);
-      yield* orDieAway(asked(store.endWait(id)));
-    }),
-    look: Effect.andThen(keeper.look, queue.stir),
+    giveTurn,
+    resumeCreation,
+    endCreation,
+    providers: providersInMachines,
+    create: createInMachines,
+    list: listInMachines,
+    use,
+    mayBeReached,
+    gives,
+    copies: copiesInMachines,
+    restOnSettle,
+    inUseOnSettle,
+    checkOnSettle,
+    watch,
+    touch,
+    slept,
+    rested,
+    update: updateInMachines,
+    resize,
+    renew: renewInMachines,
+    remove: removeInMachines,
+    changeMany,
+    stopMany,
+    isDeleted,
+    needsNone,
+    look,
   });
 });
 

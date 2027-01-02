@@ -38,22 +38,24 @@ const fitted = (bytes: Uint8Array, length: number): Buffer | undefined => {
   return number.length > length ? undefined : Buffer.concat([Buffer.alloc(length - number.length), number]);
 };
 
+const sign = Effect.fnUntraced(function* (key: RsaKey, digestInfo: Uint8Array) {
+  return yield* Effect.sync(() =>
+    privateEncrypt({ key: keyOf(key), padding: constants.RSA_PKCS1_PADDING }, digestInfo),
+  );
+});
+
+const open = Effect.fnUntraced(function* (key: RsaKey, sealed: Uint8Array) {
+  const input = fitted(sealed, key.n.length);
+  if (input === undefined) {
+    return undefined;
+  }
+  const privateKey = yield* Effect.sync(() => keyOf(key));
+  // It refuses a number that is not below `n`.
+  return yield* Effect.try(() => privateDecrypt({ key: privateKey, padding: constants.RSA_NO_PADDING }, input)).pipe(
+    Effect.option,
+    Effect.map(Option.getOrUndefined),
+  );
+});
+
 /** By the OpenSSL that is in Node. */
-export const layer = Layer.succeed(
-  RsaKeys,
-  RsaKeys.of({
-    sign: (key, digestInfo) =>
-      Effect.sync(() => privateEncrypt({ key: keyOf(key), padding: constants.RSA_PKCS1_PADDING }, digestInfo)),
-    open: Effect.fnUntraced(function* (key, sealed) {
-      const input = fitted(sealed, key.n.length);
-      if (input === undefined) {
-        return undefined;
-      }
-      const privateKey = yield* Effect.sync(() => keyOf(key));
-      // It refuses a number that is not below `n`.
-      return yield* Effect.try(() =>
-        privateDecrypt({ key: privateKey, padding: constants.RSA_NO_PADDING }, input),
-      ).pipe(Effect.option, Effect.map(Option.getOrUndefined));
-    }),
-  }),
-);
+export const layer = Layer.succeed(RsaKeys, RsaKeys.of({ sign, open }));

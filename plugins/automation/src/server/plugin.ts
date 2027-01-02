@@ -36,7 +36,7 @@ const work = Layer.effectDiscard(Effect.flatMap(Automations, (automations) => Ef
 const hook = Hooks.addMade(
   Effect.gen(function* () {
     const { at, list, runs } = yield* Automations;
-    const shownBy = yield* makeShown;
+    const shownBy = yield* makeShown();
     return {
       name: HOOK,
       longest: LONGEST,

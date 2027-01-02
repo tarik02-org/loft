@@ -32,7 +32,7 @@ export const ruleTools = Tools.addMade(
   Effect.gen(function* () {
     const store = yield* ChatStore;
     const { groups, placesFor, openOwners, within, writingBack } = yield* Chats;
-    const turnOf = yield* makeTurnNow;
+    const turnOf = yield* makeTurnNow();
     const planOf = yield* makeProposing();
     return {
       set: "chat-rules",

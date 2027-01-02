@@ -21,19 +21,19 @@ import type { Threads } from "./Threads.ts";
 import { forkedTitle } from "./threadTitles.ts";
 
 /** Other versions of a conversation: in the same thread, or in one beside it. */
-export const makeBranching = Effect.gen(function* () {
+export const makeBranching = Effect.fn("makeBranching")(function* () {
   const store = yield* ThreadStore;
   const tickets = yield* TicketStore;
   const inbox = yield* ThreadInbox;
   const history = yield* History;
   const projects = yield* Projects;
   const engines = yield* Engines;
-  const transaction = flow(yield* makeAtomically, orDieAway);
-  const { get, meta, turn } = yield* makeOneThread;
+  const transaction = flow(yield* makeAtomically(), orDieAway);
+  const { get, meta, turn } = yield* makeOneThread();
   const holdLevels = yield* makeHoldingLevels();
-  const { checkThread } = yield* makeModelChoice;
-  const { post } = yield* makePosting;
-  const { giveUpStrays } = yield* makeMissed;
+  const { checkThread } = yield* makeModelChoice();
+  const { post } = yield* makePosting();
+  const { giveUpStrays } = yield* makeMissed();
 
   const itemAt = Effect.fnUntraced(function* (id: Thread.ThreadId, position: number) {
     const found = (yield* history.itemsAround(id, position, 0)).find((item) => item.position === position);

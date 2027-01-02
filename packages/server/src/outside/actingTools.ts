@@ -75,14 +75,14 @@ const STOP = Tool.describe({
 const notStarted = (error: NotFound | Rejected) => (error._tag === "NotFound" ? noProject : Tool.failed(error.message));
 
 /** With which a program outside has agents do something. */
-export const makeActingTools = Effect.gen(function* () {
+export const makeActingTools = Effect.fn("makeActingTools")(function* () {
   const engines = yield* Engines;
   const outside = yield* Outside;
   const projects = yield* Projects;
-  const finding = yield* makeFinding;
-  const starting = yield* makeStarting;
-  const { usableDefault } = yield* makeModelChoice;
-  const whenRead = yield* makeWhenRead;
+  const finding = yield* makeFinding();
+  const starting = yield* makeStarting();
+  const { usableDefault } = yield* makeModelChoice();
+  const whenRead = yield* makeWhenRead();
   /** With which it begins threads where it says nothing. */
   const usualIn = Effect.fnUntraced(function* (settings: Resolved) {
     return settings.model?.value ?? (yield* engines.allowed(settings))[0]?.id;

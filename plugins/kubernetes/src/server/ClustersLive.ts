@@ -84,7 +84,7 @@ export const makeClusters = Effect.fn("makeClusters")(function* () {
   const turnedOff = yield* TurnedOff;
   const waysOut = yield* WaysOut;
   const random = yield* SecureRandom.SecureRandom;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { tell } = yield* Self;
 
   const list = ask(store.all);

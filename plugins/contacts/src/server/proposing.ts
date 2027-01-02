@@ -35,7 +35,7 @@ export const makeProposing = Effect.fn("makeProposing")(function* (
   { mustBe, locked, joined }: Joining,
   lines: Effect.Effect<ReadonlyArray<ContactLine>>,
 ) {
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   /** Why something would be no use, or wrong. */
   const troubleWith = Effect.fnUntraced(function* (id: ContactId, about: About) {

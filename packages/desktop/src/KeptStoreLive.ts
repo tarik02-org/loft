@@ -8,6 +8,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import { ElectronApp } from "./electron/ElectronApp.ts";
 import { readKept, writeKept } from "./Kept.ts";
+import type { Kept } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
 
 export const makeKeptStore = Effect.fn("makeKeptStore")(function* () {
@@ -39,10 +40,12 @@ export const makeKeptStore = Effect.fn("makeKeptStore")(function* () {
   );
   yield* Effect.addFinalizer(() => write);
 
-  return KeptStore.of({
-    now: Ref.get(kept),
-    change: (change) => Effect.andThen(Ref.update(kept, change), Effect.asVoid(Effect.forkIn(write, scope))),
-  });
+  const now = Ref.get(kept);
+  const changeInStore = Effect.fn("KeptStore.change")((change: (before: Kept) => Kept) =>
+    Effect.andThen(Ref.update(kept, change), Effect.asVoid(Effect.forkIn(write, scope))),
+  );
+
+  return KeptStore.of({ now, change: changeInStore });
 });
 
 export const KeptStoreLive = Layer.effect(KeptStore, makeKeptStore());

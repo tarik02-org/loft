@@ -14,7 +14,7 @@ const PATIENCE = Duration.seconds(90);
 const LOOK_AGAIN = Duration.millis(500);
 
 /** Finds the way to a browser's session, and has it start if it sleeps. */
-export const makeReaching = Effect.gen(function* () {
+export const makeReaching = Effect.fn("makeReaching")(function* () {
   const servers = yield* Servers;
 
   const reach = Effect.fn("Browsers.reach")(function* (

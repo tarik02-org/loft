@@ -83,7 +83,10 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
 }: ThreadContextOptions) {
   const plugins = yield* Plugins;
   const contexts = yield* Contexts;
-  const caller = Caller.of({ threadId, projectId, isSubagent: parent !== null });
+
+  const isSubagent = parent !== null;
+
+  const caller = Caller.of({ threadId, projectId, isSubagent });
 
   /** What it says, or why it is left out; nothing if it has nothing to say. */
   const hear = Effect.fnUntraced(function* <Said>(

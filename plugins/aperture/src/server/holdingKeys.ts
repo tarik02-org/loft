@@ -19,7 +19,7 @@ interface KeyHeld {
 }
 
 /** Holds a key for passkeys in tabs, one in each, and keeps what sites change of it. Answers once it is there. */
-export const makeHolding = Effect.gen(function* () {
+export const makeHolding = Effect.fn("makeHolding")(function* () {
   const held = yield* FiberMap.make<string>();
   return Effect.fnUntraced(function* (tab: string, { routes, target, login }: KeyHeld) {
     const isThere = yield* Deferred.make<true, ApertureProblem>();

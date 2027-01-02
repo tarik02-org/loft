@@ -61,16 +61,16 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
   readonly forThread: WhatToStart["forThread"];
 }) {
   const { id: threadId, projectId } = options.thread;
-  const sending = yield* makeSendingWork;
+  const sending = yield* makeSendingWork();
   const folders = yield* Folders;
-  const handingOver = yield* makeHandingOver;
+  const handingOver = yield* makeHandingOver();
   const handing = yield* makeHandingOn(options.thread);
   const kept = yield* WorkspaceFiles;
   const projects = yield* Projects;
   const readable = yield* makeReadable(projectId);
   const threads = yield* Threads;
   const threadStore = yield* ThreadStore;
-  const begin = yield* makeBegin;
+  const begin = yield* makeBegin();
 
   const startedAs = Effect.fnUntraced(function* (
     thread: Thread.Thread,

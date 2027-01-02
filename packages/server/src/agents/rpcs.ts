@@ -14,7 +14,7 @@ export const agentRpcs = AgentRpcs.toLayer(
   Effect.gen(function* () {
     const store = yield* AgentStore;
     const threads = yield* Threads;
-    const transaction = flow(yield* makeAtomically, orDieAway);
+    const transaction = flow(yield* makeAtomically(), orDieAway);
     const there = (id: AgentId) => Effect.flatMap(ask(store.get(id)), mustBeThere("agent"));
     return AgentRpcs.of({
       "agents.list": () => ask(store.list),

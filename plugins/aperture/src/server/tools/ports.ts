@@ -44,7 +44,7 @@ const doubtAbout = (name: string, { environment, port }: Meant, attached: Readon
   ].join(" ");
 
 /** Lets browsers reach ports of environments, also under other names. */
-export const makePortTools = Effect.gen(function* () {
+export const makePortTools = Effect.fn("makePortTools")(function* () {
   const browsers = yield* Browsers;
   const ports = yield* Ports;
   const tunnels = yield* Tunnels;

@@ -9,8 +9,12 @@ import { ID } from "../Suggestion.ts";
 import { SuggestionRpcs } from "../SuggestionRpcs.ts";
 
 /** Asks the server's half. */
-export const makeShared = Effect.map(clientOf(SuggestionRpcs, { next: "read" }), (client) => ({ client }));
-export const { within, useShared } = makePluginContext<Effect.Success<typeof makeShared>>();
+export const makeShared = Effect.fn("makeShared")(function* () {
+  const client = yield* clientOf(SuggestionRpcs, { next: "read" });
+
+  return { client };
+});
+export const { within, useShared } = makePluginContext<Effect.Success<ReturnType<typeof makeShared>>>();
 
 /** What the person would probably write next, asked for once at each end of a thread. */
 export function Next({ threadId, at, isWanted, children }: HintProps) {

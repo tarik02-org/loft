@@ -63,7 +63,7 @@ export const engineOf = Effect.fnUntraced(function* ({
   return yield* makeClaudeEngine({
     command: Effect.succeed(program),
     claudeCode: yield* makeClaudeCode(NO_REGISTRY),
-    plans: (yield* makePlans).plans,
+    plans: (yield* makePlans()).plans,
     mostPrograms,
     wall: (yield* Wall).url,
     app: APP,
