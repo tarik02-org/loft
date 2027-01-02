@@ -73,8 +73,6 @@ Deferred cleanup is tried on a later startup, not when a listener disconnects. B
 
 ## Boundary compatibility shims
 
-Until the first stable release, write nothing for an older Loft that comes back to a database: [nightlies have no guarantees](../server/compatibility.md#nightlies). Reading what published versions have saved stays wanted, and that is what `compat` marks.
-
 Rolling-update decoders and dual-read adapters stay strictly at boundaries (stores, schemas, RPCs, routers, or one-shot upgrade tasks — organized in `compat/` modules when a subsystem needs more than one), never as `if (isLegacy)` branches inside business services.
 
 Mark each temporary boundary shim with `compat({ since, kind, description, removeWhen }, shim)` from `Compat.ts` (`@loft/utils/Compat`). `git grep -A8 "compat("` lists them. What migrations took away all the same is in `UNUSED_SINCE` and `EXISTING_WRITERS` of `addingMigrations.test.ts`. Neither finds unmarked reads or proves that an adapter is safe to remove.
