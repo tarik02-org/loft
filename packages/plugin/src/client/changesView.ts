@@ -1,3 +1,4 @@
+import type { ChangedFile } from "@loft/domain/Repository";
 import { CodeAnchor } from "@loft/domain/codeAnchor";
 import * as Plural from "@loft/utils/Plural";
 import { isTestPath } from "@loft/utils/TestPath";
@@ -26,20 +27,42 @@ export const useChangesLooks = () => ({
 /** What is folded in changes, and where they are scrolled to. */
 export const useChangesPlace = () => ({ folded: useViewSet("folded"), scroll: useViewRef("scroll", CodeAnchor) });
 
-/** The same once files are marked as seen: those are folded, until the person opens one all the same. */
+type Foldable = Pick<ChangedFile, "path" | "folds">;
+
+const neverSeen = () => false;
+
+/**
+ * What is folded: also those files that are marked as seen, and those that nobody has to read, until the person opens one
+ * all the same.
+ */
 export function useFolding(
   folded: ReturnType<typeof useViewSet>,
-  paths: ReadonlyArray<string>,
-  isSeen: (path: string) => boolean,
+  files: ReadonlyArray<Foldable>,
+  isSeen: (path: string) => boolean = neverSeen,
 ) {
   const opened = useViewSet("seen/opened");
-  const listOf = (path: string) => (isSeen(path) ? opened : folded);
-  const has = (path: string) => listOf(path).has(path) !== isSeen(path);
+  const folding = new Set(files.filter(({ folds }) => folds !== undefined).map(({ path }) => path));
+  const isFoldedAtFirst = (path: string) => isSeen(path) || folding.has(path);
+  const listOf = (path: string) => (isFoldedAtFirst(path) ? opened : folded);
+  const has = (path: string) => listOf(path).has(path) !== isFoldedAtFirst(path);
   return {
-    names: new Set(paths.filter(has)),
+    names: new Set(files.map(({ path }) => path).filter(has)),
     has,
     toggle: (path: string) => {
       listOf(path).toggle(path);
+    },
+    foldAll: () => {
+      opened.set(new Set());
+      folded.set(new Set(files.map(({ path }) => path)));
+    },
+    unfoldAll: () => {
+      opened.set(new Set([...opened.names, ...folding]));
+      folded.set(new Set());
+    },
+    /** Those that nobody has to read, as long as they are folded for that alone. */
+    isUnread: (path: string) => folding.has(path) && !isSeen(path) && has(path),
+    openUnread: () => {
+      opened.set(new Set([...opened.names, ...folding]));
     },
     /** Lets go of what the person has done to one, as it is marked. */
     forget: (path: string) => {

@@ -2,6 +2,7 @@ import type { EnvironmentUnavailable } from "@loft/domain/Environment";
 import type { ProjectId } from "@loft/domain/Project";
 import type { Patch, RepositoryId, RepositoryProblem, Since } from "@loft/domain/Repository";
 import type { NotFound } from "@loft/domain/error";
+import type { ByteSource } from "@loft/utils/ByteSource";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -33,5 +34,7 @@ export class CheckoutChanges extends Context.Service<
         readonly isWhole?: boolean | undefined;
       },
     ) => Effect.Effect<Patch, Trouble>;
+    /** What Git keeps under this name, as it is. */
+    readonly blob: (id: RepositoryId, blob: string) => Effect.Effect<ByteSource<Trouble>, Trouble>;
   }
 >()("coding/CheckoutChanges") {}

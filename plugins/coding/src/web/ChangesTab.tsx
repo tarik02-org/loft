@@ -31,6 +31,7 @@ import type { ReactNode } from "react";
 
 import type { Changes, Checkout } from "../Changes.ts";
 import { useCheckouts } from "../client/changes.ts";
+import { picturesThere } from "../client/changedPictures.ts";
 import { carriedChanges } from "../client/changesShown.ts";
 import { ChangesPane } from "@loft/plugin/kit/ChangesPane";
 import { useCheckoutChanges } from "../client/checkoutChanges.ts";
@@ -248,6 +249,13 @@ function Shown({ projectId, checkout, since, shown, onSince, pickers }: ShownPro
       onOpen={(path) => {
         const id = fileId(projectId, { place: { _tag: "Repository", repositoryId: checkout.id }, path });
         openMention?.({ kind: "file", id });
+      }}
+      pictures={(path) => {
+        const file = changes?.files.find((one) => one.path === path);
+        const patch = loaded.get(path)?.source;
+        return file === undefined || patch === undefined
+          ? undefined
+          : picturesThere({ projectId, checkoutId: checkout.id }, file, patch);
       }}
       onCarry={(transfer, paths) => {
         carry(transfer, carriedChanges(projectId, checkout, paths));

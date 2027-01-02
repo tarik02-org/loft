@@ -1,6 +1,7 @@
 import { makeAdded } from "@loft/plugin/Opening";
 import { Requests } from "@loft/plugin/server/Requests";
 import type { AnsweredRequests } from "@loft/plugin/server/Requests";
+import * as ByteSource from "@loft/utils/ByteSource";
 import { serveHere } from "@loft/utils/testing/serveHere";
 import { afterEach, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -14,7 +15,9 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { pictureFrom } from "../src/contract/adapting.ts";
-import { requests, LARGEST } from "../src/server/pictures.ts";
+import { CheckoutChanges } from "../src/server/CheckoutChanges.ts";
+import { LARGEST } from "../src/server/pictures.ts";
+import { requests } from "../src/server/requests.ts";
 import {
   FORGE_ADDRESS,
   TRACKER_ADDRESS,
@@ -32,17 +35,20 @@ const PNG = `${FORGE_ADDRESS}/pictures/map.png`;
 const answers = (address: string, body: string, headers: Record<string, string>, status = 200) =>
   pictures.set(address, () => new Response(body, { status, headers }));
 
-/** What a page gets that asks Loft for a picture. */
-const makeShown = Effect.gen(function* () {
+/** What a page gets that asks Loft for a picture, or for a file of a checkout that has these. */
+const makeAnswering = Effect.fnUntraced(function* (blobs: Partial<CheckoutChanges["Service"]> = {}) {
   const host = yield* makeCodingHost();
   const added = yield* makeAdded<AnsweredRequests>();
   yield* Layer.build(
-    requests.pipe(Layer.provide(Layer.succeed(Requests, { add: added.add })), Layer.provide(host.layer)),
+    requests.pipe(
+      Layer.provide(Layer.succeed(Requests, { add: added.add })),
+      Layer.provide(Layer.mock(CheckoutChanges, blobs)),
+      Layer.provide(host.layer),
+    ),
   );
   const account = yield* host.account([]);
-  return Effect.fnUntraced(function* (address: string, range?: string, by: string = account.id) {
-    const query = new URLSearchParams({ account: by, repository: "acme/app", address });
-    const url = new URL(`http://loft.example/api/plugins/coding/at/picture?${query.toString()}`);
+  const ask = Effect.fnUntraced(function* (path: string, query: Record<string, string>, range?: string) {
+    const url = new URL(`http://loft.example/api/plugins/coding/at/${path}?${new URLSearchParams(query).toString()}`);
     const [answer] = yield* added.all;
     const request = HttpServerRequest.fromWeb(new Request(url, range === undefined ? {} : { headers: { range } }));
     const response = yield* (answer?.thing ?? Effect.die("Nobody answers")).pipe(
@@ -51,7 +57,47 @@ const makeShown = Effect.gen(function* () {
     );
     return HttpServerResponse.toWeb(response);
   });
+  return { account, ask };
 });
+
+const makeShown = Effect.map(
+  makeAnswering(),
+  ({ account, ask }) =>
+    (address: string, range?: string, by: string = account.id) =>
+      ask("picture", { account: by, repository: "acme/app", address }, range),
+);
+
+it.effect("gives a file as it was in a checkout, and nothing of it that runs", () =>
+  Effect.gen(function* () {
+    const hostile = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+    const read: Array<string> = [];
+    const { ask } = yield* makeAnswering({
+      blob: (checkout, blob) =>
+        Effect.sync(() => {
+          read.push(`${checkout} ${blob}`);
+          return ByteSource.fromBytes(new TextEncoder().encode(hostile));
+        }),
+    });
+    const drawing = { checkout: "boats", blob: "1ab2", path: "art/logo.svg" };
+    const answer = yield* ask("blob", drawing);
+    expect(yield* Effect.promise(() => answer.text())).toBe(hostile);
+    expect(Object.fromEntries(answer.headers)).toMatchObject({
+      "content-type": "image/svg+xml",
+      "content-disposition": "attachment; filename*=UTF-8''logo.svg",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "x-content-type-options": "nosniff",
+    });
+    const first = yield* ask("blob", drawing, "bytes=0-0");
+    expect([first.status, first.headers.get("content-range")]).toEqual([206, `bytes 0-0/${hostile.length}`]);
+    const page = yield* ask("blob", { ...drawing, path: "index.html" });
+    expect(page.headers.get("content-type")).toBe("application/octet-stream");
+    expect(new Set(read)).toEqual(new Set(["boats 1ab2"]));
+    // It becomes a part of a command.
+    for (const blob of ["HEAD", "1ab2; ls", "--batch"]) {
+      expect((yield* ask("blob", { ...drawing, blob })).status).toBe(400);
+    }
+  }).pipe(Effect.scoped),
+);
 
 it.effect("gives a page a picture of the host, which only its account sees, and nothing that runs", () =>
   Effect.gen(function* () {

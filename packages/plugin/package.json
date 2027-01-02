@@ -78,6 +78,7 @@
     "./kit/WorkFields": "./src/kit/WorkFields.ts",
     "./kit/AccountZones": "./src/kit/AccountZones.tsx",
     "./kit/AppFields": "./src/kit/AppFields.tsx",
+    "./kit/ChangedPicture": "./src/kit/ChangedPicture.tsx",
     "./kit/ChangesLooks": "./src/kit/ChangesLooks.tsx",
     "./kit/ChangesPane": "./src/kit/ChangesPane.tsx",
     "./kit/changesView": "./src/kit/changesView.ts",

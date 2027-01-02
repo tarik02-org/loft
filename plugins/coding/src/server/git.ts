@@ -2,6 +2,7 @@ import type { ChangedFile } from "@loft/domain/Repository";
 import { SAFE_GIT } from "@loft/plugin/server/Checkouts";
 
 import type { Counted } from "../Changes.ts";
+import type { Attributes } from "./folds.ts";
 
 /** The most files that are listed. */
 export const MOST_FILES = 1000;
@@ -153,6 +154,28 @@ export const countLines = (paths: ReadonlyArray<string>, largest: number): Reado
 /** Reads what `countLines` prints: names, which may have line breaks, with their lines. */
 export const parseCounts = (printed: string): ReadonlyMap<string, number> =>
   new Map([...printed.matchAll(/([^\0]+)\0(\d+)\n/g)].map(([, path = "", count]) => [path, Number(count)] as const));
+
+/** Reads `git check-attr -z`: a path, an attribute and what is said of it, one after another. Those that nothing is said of are left out. */
+export function parseAttributes(printed: string): ReadonlyMap<string, Attributes> {
+  const files = new Map<string, Map<string, string>>();
+  const parts = partsOf(printed);
+  for (let index = 0; index + 2 < parts.length; index += 3) {
+    const [path = "", attribute = "", said = ""] = parts.slice(index, index + 3);
+    const its = files.get(path) ?? new Map<string, string>();
+    files.set(path, said === "unspecified" ? its : its.set(attribute, said));
+  }
+  return files;
+}
+
+/**
+ * Prints a part of what Git keeps, as text: what is printed in an environment is read as that. Git runs the shell, which it
+ * brings along where a system has none.
+ */
+export const printPart = (blob: string, { from, size }: { readonly from: number; readonly size: number }) => [
+  "-c",
+  `alias.part=!git cat-file blob ${blob} | tail -c +${from + 1} | head -c ${size} | base64`,
+  "part",
+];
 
 /** The main branch as far as this checkout knows, from `git for-each-ref` with names and what they point to. */
 export function mainBranchOf(printed: string): string | undefined {
