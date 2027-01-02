@@ -71,7 +71,7 @@ export const makeElectron = ({
     }
     const about = `${partition} ${shown}`;
     const by = taken.get(partition);
-    const verdict = verdicts.get(about) ?? (by === shown || by === signers.get(shown));
+    const verdict = verdicts.get(about) ?? (by !== undefined && (by === shown || by === signers.get(shown)));
     verdicts.set(about, verdict);
     return !verdict;
   };
