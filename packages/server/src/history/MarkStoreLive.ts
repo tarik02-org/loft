@@ -1,4 +1,5 @@
 import { CallId } from "@loft/domain/CallId";
+import { mustBeThere } from "@loft/database/statements";
 import { rows, uuid } from "@loft/database/Store";
 import type { ThreadId } from "@loft/domain/Thread";
 import type { TokenId } from "@loft/domain/Auth";
@@ -27,12 +28,17 @@ import { LastOfThread } from "./TurnStore.ts";
 const asMarks = rows(Schema.Struct({ ceiling: Mark, isNewWord: Schema.Boolean }));
 const asTurns = rows(LastOfThread);
 const asSaid = rows(Schema.Struct({ isPerson: Schema.Boolean }));
-const asBegun = rows(
+const asGoing = rows(
   Schema.Struct({
-    ceiling: MarkColumn,
-    isPerson: Schema.Boolean,
-    isNewWord: Schema.Boolean,
-    staysInPlace: Schema.Boolean,
+    turn: Schema.NullOr(LastOfThread),
+    begun: Schema.Array(
+      Schema.Struct({
+        ceiling: MarkColumn,
+        isPerson: Schema.Boolean,
+        isNewWord: Schema.Boolean,
+        staysInPlace: Schema.Boolean,
+      }),
+    ),
   }),
 );
 
@@ -60,38 +66,43 @@ export const makeMarkStore = Effect.fn("makeMarkStore")(function* () {
    * The turn of a call. One that is not written down yet is of the last turn, which has all that the next one begins
    * with.
    */
-  const turnOf = Effect.fnUntraced(function* ({ threadId, callId = CallId.make("") }: MarkedPlace) {
-    const [turn] = yield* sql`
-      WITH RECURSIVE ${lineOf({ threadId })}, called AS (
-        SELECT max(o.position) AS position FROM ${visible(sql`items`, sql`o.position`)}
-        CROSS JOIN LATERAL jsonb_array_elements(o.head->'toolCalls') AS made
-        WHERE ${callId}::text <> '' AND o.kind = 'Assistant' AND (
-          made->>'callId' = ${callId} OR starts_with(${callId}::text, (made->>'callId') || '/')
-        )
+  const turnAt = ({ threadId, callId = CallId.make("") }: MarkedPlace) => sql`
+    WITH RECURSIVE ${lineOf({ threadId })}, called AS (
+      SELECT max(o.position) AS position FROM ${visible(sql`items`, sql`o.position`)}
+      CROSS JOIN LATERAL jsonb_array_elements(o.head->'toolCalls') AS made
+      WHERE ${callId}::text <> '' AND o.kind = 'Assistant' AND (
+        made->>'callId' = ${callId} OR starts_with(${callId}::text, (made->>'callId') || '/')
       )
-      SELECT o.branch_id::text AS "branchId", o.ordinal, o.state, o.ceiling, o.leaves, l.upper IS NULL AS "isOwn",
-        o.first_position::float8 AS first
-      FROM ${shownTurns} WHERE o.first_position <= coalesce((SELECT position FROM called), o.first_position)
-      ORDER BY o.first_position DESC LIMIT 1
-    `.pipe(asTurns);
-    return turn;
-  });
+    )
+    SELECT o.branch_id::text AS "branchId", o.ordinal, o.state, o.ceiling, o.leaves, l.upper IS NULL AS "isOwn",
+      o.first_position::float8 AS first
+    FROM ${shownTurns} WHERE o.first_position <= coalesce((SELECT position FROM called), o.first_position)
+    ORDER BY o.first_position DESC LIMIT 1
+  `;
+  const turnOf = (place: MarkedPlace) => Effect.map(turnAt(place).pipe(asTurns), ([turn]) => turn);
 
   const going = Effect.fn("MarkStore.going")(function* (threadId: ThreadId) {
-    const turn = yield* turnOf({ threadId });
+    const { turn, begun } = yield* sql`
+      SELECT (SELECT to_json(t) FROM (${turnAt({ threadId })}) t) AS turn, (
+        SELECT coalesce(json_agg(b), '[]') FROM (
+          SELECT ceiling, message->>'_tag' = 'User' AND message->>'from' IS NULL AS "isPerson",
+            ${isNewWord} AS "isNewWord", ceiling IS NULL AND (
+              message->>'_tag' = 'Restart' OR message->>'note' IS NOT NULL
+                OR coalesce(message->'happenings' = '[]', false)
+            ) AS "staysInPlace"
+          FROM thread_inbox
+          WHERE thread_id = ${uuid(threadId)} AND message IS NOT NULL AND delivered_at IS NULL AND NOT throttled
+          ORDER BY seq
+        ) b
+      ) AS begun
+    `.pipe(
+      asGoing,
+      Effect.flatMap(([row]) => mustBeThere()(row)),
+    );
     if (turn?.state === "running") {
       // One that goes on in a branch that this one left is over here.
       return { isRunning: turn.isOwn, mark: turn.ceiling };
     }
-    const begun = yield* sql`
-      SELECT ceiling, message->>'_tag' = 'User' AND message->>'from' IS NULL AS "isPerson",
-        ${isNewWord} AS "isNewWord", ceiling IS NULL AND (
-          message->>'_tag' = 'Restart' OR message->>'note' IS NOT NULL OR coalesce(message->'happenings' = '[]', false)
-        ) AS "staysInPlace"
-      FROM thread_inbox
-      WHERE thread_id = ${uuid(threadId)} AND message IS NOT NULL AND delivered_at IS NULL AND NOT throttled
-      ORDER BY seq
-    `.pipe(asBegun);
     const isFreed = begun.some(({ isPerson }) => isPerson);
     // As it is written down once the turn begins: `recording.ts`.
     const before = turn?.leaves ?? null;

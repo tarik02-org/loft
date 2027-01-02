@@ -277,10 +277,10 @@ export class ThreadStore extends Context.Service<
     /** That its agent, which was only woken, ended with nothing to tell: all is as it was before. */
     readonly endQuietly: (id: ThreadId) => Stored<void>;
     /**
-     * Has nobody else write in the thread until the transaction ends, as `takePositions` does. Answers with its project if
-     * its agent was only woken.
+     * Has nobody else write in the thread until the transaction ends, as `takePositions` does. Answers with how it
+     * is: whether it came to rest already, and its project if its agent was only woken.
      */
-    readonly holdWoken: (id: ThreadId) => Stored<ProjectId | undefined>;
+    readonly hold: (id: ThreadId) => Stored<{ readonly isAtRest: boolean; readonly woken: ProjectId | undefined }>;
     /** That its agent has work. */
     readonly stir: (id: ThreadId, by: Stirring) => Stored<void>;
     /** Counts what a model was asked beside the conversation. Answers with its project; nothing if it is gone. */
