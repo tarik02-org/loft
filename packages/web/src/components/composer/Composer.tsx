@@ -53,6 +53,8 @@ import { bringsKeyboard, useIsPhone, useIsSideways } from "@loft/ui/useIsPhone";
 import { StashButton } from "#/components/composer/StashList.tsx";
 import { useTickets } from "#/components/environments/useTickets.ts";
 import { useGivenFiles } from "#/components/composer/useGivenFiles.ts";
+import { useDictating } from "#/components/composer/useDictating.tsx";
+import type { SpeaksTo } from "#/components/composer/useDictating.tsx";
 import { useSendWritten } from "@loft/client/message/useSendWritten";
 import type { MessageEditing } from "@loft/client/drafts/useVersions";
 import { useStash } from "@loft/client/drafts/useStash";
@@ -103,6 +105,8 @@ export interface ComposerProps {
   readonly zoneId: ZoneId;
   /** What it is written in, for whoever puts it away. */
   readonly writtenIn: WrittenIn;
+  /** Who writes down what is spoken into it. */
+  readonly speaksTo: SpeaksTo;
   /** Under the card at the right end: the model that the message is for. */
   readonly model: ReactNode;
   /** Under the card, before it. On a phone it is in the sheet of the "+", unless the message has all of the page. */
@@ -144,6 +148,7 @@ function Fields({
   projectId,
   zoneId,
   writtenIn,
+  speaksTo,
   model,
   context,
   onSuggest,
@@ -273,6 +278,20 @@ function Fields({
     { when: () => field.current?.contains(document.activeElement) === true },
   );
 
+  const card = useRef<HTMLDivElement>(null);
+  const {
+    bar: dictation,
+    button: dictate,
+    isHeld: isSpeechHeld,
+    banners: recordings,
+  } = useDictating({
+    ...speaksTo,
+    draft,
+    isDisabled: disabled,
+    editor,
+    around: card,
+  });
+  const isDictating = dictation !== undefined;
   const { something, isReady, slash, send } = useSendWritten({
     draft: kept,
     files,
@@ -280,7 +299,8 @@ function Fields({
     forgetUploads,
     threadId,
     projectId,
-    isDisabled: disabled,
+    // What is being said belongs to the message too.
+    isDisabled: disabled || isDictating,
     isEditing: editing !== undefined,
     tell: TOASTS,
     textNow: () => editor.current?.markdown() ?? "",
@@ -335,8 +355,8 @@ function Fields({
   const hint = something ? undefined : hintOfAll;
   const isSideways = useIsSideways();
   /** All in one line: until somebody writes, or also then where a keyboard leaves no room for more. */
-  const isLine = isFloating && editing === undefined && !hasMore && (isSideways || (!isWithin && !something));
-  const card = useRef<HTMLDivElement>(null);
+  const isLine =
+    isFloating && editing === undefined && !hasMore && !isDictating && (isSideways || (!isWithin && !something));
   const rememberLook = useUnfolding(card, isLine);
   /** Whether somebody means the field, whose box looks as large as all of it: they press what is only around it. */
   const isAtField = ({ target }: { readonly target: EventTarget }): boolean =>
@@ -416,6 +436,7 @@ function Fields({
       <Banners
         banners={[
           ...banners,
+          ...recordings,
           ...(isOtherThere
             ? [
                 {
@@ -627,61 +648,70 @@ function Fields({
               : cn(
                   "flex min-w-0 items-center gap-1",
                   isPage ? "shrink-0 border-t border-edge p-1.5" : isFloating ? "p-1" : "px-2 pb-2",
+                  isSpeechHeld && "[&>:not([data-held])]:hidden",
                 )
           }
         >
-          <AttachMenu
-            around={card}
-            zoneId={zoneId}
-            projectId={projectId}
-            secrets={secrets}
-            stash={editing === undefined ? stash : undefined}
-            controls={isFloating ? context : undefined}
-            onFiles={() => picker.current?.click()}
-            onGive={giveSecret}
-          />
-          {editing === undefined && <StashButton stash={stash} />}
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            onChange={(event) => {
-              editor.current?.insertAttached(addFiles([...(event.currentTarget.files ?? [])]));
-              // On a phone the keyboard would come over what was just added.
-              if (!bringsKeyboard()) {
-                editor.current?.focus();
-              }
-              // So the same file can be chosen again.
-              event.currentTarget.value = "";
-            }}
-          />
-          {isFloating ? (
-            <div className={cn("min-w-0", isLine ? "order-2" : "flex flex-1 justify-end")}>{model}</div>
-          ) : (
-            <div {...(isWide ? { [BESIDE]: "" } : {})} className="flex min-w-0 flex-1 justify-end">
-              {isPage && model}
-            </div>
+          {dictation}
+          {(!isDictating || isSpeechHeld) && (
+            <>
+              <AttachMenu
+                around={card}
+                zoneId={zoneId}
+                projectId={projectId}
+                secrets={secrets}
+                stash={editing === undefined ? stash : undefined}
+                controls={isFloating ? context : undefined}
+                onFiles={() => picker.current?.click()}
+                onGive={giveSecret}
+              />
+              {editing === undefined && <StashButton stash={stash} />}
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                onChange={(event) => {
+                  editor.current?.insertAttached(addFiles([...(event.currentTarget.files ?? [])]));
+                  // On a phone the keyboard would come over what was just added.
+                  if (!bringsKeyboard()) {
+                    editor.current?.focus();
+                  }
+                  // So the same file can be chosen again.
+                  event.currentTarget.value = "";
+                }}
+              />
+              {isFloating ? (
+                <div className={cn("min-w-0", isLine ? "order-2" : "flex flex-1 justify-end")}>{model}</div>
+              ) : (
+                <div {...(isWide ? { [BESIDE]: "" } : {})} className="flex min-w-0 flex-1 justify-end">
+                  {isPage && model}
+                </div>
+              )}
+              <div
+                {...{ [MOVES]: "" }}
+                data-held=""
+                className={cn(
+                  isFloating ? "flex items-center gap-1" : "contents",
+                  isSpeechHeld && "[&>:has(~[data-held])]:hidden [&>[data-held]~*]:invisible",
+                  // The model beside it needs the room once it has its name.
+                  isLine ? "order-3 ps-1" : isFloating && "[&_[data-yields]]:hidden",
+                )}
+              >
+                {before}
+                {dictate}
+                <SendButton
+                  isEmpty={!something}
+                  isReady={isReady}
+                  onSend={() => send()}
+                  onStop={onStop}
+                  stopSays={withKeys("Stop", labelOf("agent.stop"))}
+                  goOn={goOn}
+                  onLeave={() => editor.current?.focus()}
+                />
+              </div>
+            </>
           )}
-          <div
-            {...{ [MOVES]: "" }}
-            className={cn(
-              isFloating ? "flex items-center gap-1" : "contents",
-              // The model beside it needs the room once it has its name.
-              isLine ? "order-3 ps-1" : isFloating && "[&_[data-yields]]:hidden",
-            )}
-          >
-            {before}
-            <SendButton
-              isEmpty={!something}
-              isReady={isReady}
-              onSend={() => send()}
-              onStop={onStop}
-              stopSays={withKeys("Stop", labelOf("agent.stop"))}
-              goOn={goOn}
-              onLeave={() => editor.current?.focus()}
-            />
-          </div>
         </div>
       </div>
       {isWide && <ComposerStrip model={model}>{context}</ComposerStrip>}

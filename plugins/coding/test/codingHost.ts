@@ -2,6 +2,7 @@ import { CredentialRef } from "@loft/domain/Credential";
 import { EnvironmentId } from "@loft/domain/Environment";
 import { PluginId } from "@loft/domain/Plugin";
 import type { ProjectId } from "@loft/domain/Project";
+import { FolderId } from "@loft/domain/ProjectFolder";
 import { ThreadId } from "@loft/domain/Thread";
 import type { Thread } from "@loft/domain/Thread";
 import { passing, waitUntil } from "@loft/domain/testing/waiting";
@@ -224,6 +225,11 @@ export const makeCoding = Effect.fnUntraced(function* (
       path.startsWith("/tmp/")
         ? Effect.fail(Tool.failed(`${path} is in no folder of this project`))
         : Effect.succeed({ place: null, path }),
+    stat: (_, { place, path }) =>
+      Effect.sync(() => {
+        const size = files.get(place === null ? path : `/work/app/${path}`)?.length;
+        return size === undefined ? undefined : { size, modifiedAt: 0 };
+      }),
     put: ({ path }, content) =>
       Effect.map(Stream.mkUint8Array(ByteSource.content(content)), (bytes) => void files.set(path, bytes)),
   });
@@ -238,6 +244,17 @@ export const makeCoding = Effect.fnUntraced(function* (
         Layer.mock(CheckoutChanges, {}),
         Layer.mock(Checkouts, {
           beginOf: (_, environment) => Effect.sync(() => begins.get(environment.id)),
+          ofProject: () =>
+            Effect.succeed([
+              {
+                id: FolderId.make("app"),
+                environmentId: EnvironmentId.make("00000000-0000-4000-8000-000000000001"),
+                path: "/work/app",
+                isRepository: true,
+                remote: null,
+                isMain: true,
+              },
+            ]),
         }),
         Layer.mock(Mine, { note: () => Effect.void, changed: () => Effect.void }),
         Layer.mock(Projects, {}),

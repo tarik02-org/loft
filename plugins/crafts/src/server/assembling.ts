@@ -12,6 +12,7 @@ import { parse } from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 
 import { MOST } from "../Craft.ts";
+import { undefinedIn } from "./variables.ts";
 
 /** The files of the folder that a page is in, by their paths from there. */
 interface Beside<E> {
@@ -27,6 +28,8 @@ export interface Assembled {
   readonly missing: ReadonlyArray<string>;
   /** What it would load from elsewhere, as it names it. */
   readonly outside: ReadonlyArray<string>;
+  /** Variables of styles that are not there. */
+  readonly unknown: ReadonlyArray<string>;
 }
 
 export class NoSuchPage extends Schema.TaggedError<NoSuchPage>()("NoSuchPage", { path: Schema.String }) {
@@ -132,6 +135,7 @@ export const assemble = Effect.fn("assemble")(function* <E>(name: string, beside
   const taken: Array<TooLarge["parts"][number]> = [];
   const missing = new Set<string>();
   const outside = new Set<string>();
+  const texts: Array<string> = [];
 
   /** What is in a file; nothing once all together is too large. */
   const take = Effect.fnUntraced(function* (path: string, size: number) {
@@ -170,6 +174,9 @@ export const assemble = Effect.fn("assemble")(function* <E>(name: string, beside
       const bytes = yield* take(path, found.size);
       if (bytes === undefined) {
         return undefined;
+      }
+      if (type === CSS || type === SCRIPT) {
+        texts.push(new TextDecoder().decode(bytes));
       }
       const content =
         type === CSS ? yield* styled(new TextDecoder().decode(bytes), folderOf(path), [...within, path]) : bytes;
@@ -251,6 +258,11 @@ export const assemble = Effect.fn("assemble")(function* <E>(name: string, beside
   if (taken.reduce((sum, part) => sum + part.size, 0) > MOST) {
     return yield* new TooLarge({ parts: taken });
   }
-  const assembled: Assembled = { page: edited(html, edits.flat()), missing: [...missing], outside: [...outside] };
+  const assembled: Assembled = {
+    page: edited(html, edits.flat()),
+    missing: [...missing],
+    outside: [...outside],
+    unknown: undefinedIn([html, ...texts]),
+  };
   return assembled;
 });
