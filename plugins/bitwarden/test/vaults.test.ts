@@ -172,7 +172,7 @@ it.live("has notes and hidden fields as secrets, by the name of the entry and th
   Effect.gen(function* () {
     const { vaults, id, store, saveThere } = yield* open;
     const more = { folderId: FOLDER.id, type: 2 };
-    const codes = { ...more, id: "6", name: "Recovery codes", notes: "one\ntwo", fields: [hidden("PIN", "4711")] };
+    const codes = { ...more, id: "6", name: "Recovery codes", notes: "first code\nsecond code", fields: [hidden("PIN", "4711")] };
     const figma = {
       ...FIGMA_THERE,
       id: "1",
@@ -195,11 +195,11 @@ it.live("has notes and hidden fields as secrets, by the name of the entry and th
       Effect.map(vaults.open(id, CredentialRef.make(name)), (one) =>
         one._tag === "Secret" ? Redacted.value(one.value) : undefined,
       );
-    expect(yield* secretOf("bitwarden/recovery-codes")).toBe("one\ntwo");
+    expect(yield* secretOf("bitwarden/recovery-codes")).toBe("first code\nsecond code");
     expect(yield* secretOf("bitwarden/recovery-codes-pin")).toBe("4711");
     expect(yield* secretOf("bitwarden/figma-api-key")).toBe("fig-123");
     const kept = (yield* store.loginsOf(id)).map(({ known }) => new TextDecoder().decode(Uint8Array.from(known)));
-    expect(kept.join("\n")).not.toMatch(/4711|fig-123|one/);
+    expect(kept.join("\n")).not.toMatch(/4711|fig-123|first code/);
 
     // A field that is emptied goes, and what is written anew is there at once.
     yield* saveThere({ items: [{ ...codes, notes: "three", fields: [hidden("PIN", "")] }] });

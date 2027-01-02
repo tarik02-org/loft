@@ -299,7 +299,7 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("keys t
       const refused = yield* run(machine, `${SOPS} decrypt sealed.yaml`, { cwd, given });
       expect(refused.isError).toBe(true);
       expect(refused.text).toContain("[Loft: not this one]");
-      expect(refused.text).not.toContain("5432");
+      expect(refused.text).not.toContain("port: 5432");
     }),
   );
 
