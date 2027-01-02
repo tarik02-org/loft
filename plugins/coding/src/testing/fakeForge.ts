@@ -315,6 +315,7 @@ export const adapter: ForgeAdapter = {
         "pulls",
       ),
     mine: ({ token }) => signedIn(token, listingOf(mine, token), "mine"),
+    numbered: () => Effect.succeed([]),
     pull: ({ token, number }) =>
       signedIn(
         token,

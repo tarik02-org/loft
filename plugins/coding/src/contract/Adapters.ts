@@ -50,7 +50,7 @@ import type {
   WaitingRun,
   WholeFile,
 } from "./Forge.ts";
-import type { HostSearch, UnplacedFound } from "./finding.ts";
+import type { HostSearch, Numbered, UnplacedFound } from "./finding.ts";
 import type { LogRead, LogWanted } from "./jobLog.ts";
 
 /** Where an adapter asks, and as whom. */
@@ -243,6 +243,8 @@ export interface PullRequests {
   readonly updates?: (id: AccountId) => Effect.Effect<PullUpdates>;
   readonly retryEvents?: (id: AccountId) => Effect.Effect<void>;
   readonly pulls: (at: RepositoryAt, wanted: PullSearch) => Asked<ReadonlyArray<Unplaced<PullItem>>>;
+  /** What has a number there, in few requests: a pull request or an issue, or both on hosts that count them apart. */
+  readonly numbered: (at: ItemAt) => Asked<ReadonlyArray<Numbered>>;
   /**
    * With `isLook` nobody reads it, and it is only compared with what it was: whether discussions are resolved may then be
    * from before, if that takes a request that could be saved.

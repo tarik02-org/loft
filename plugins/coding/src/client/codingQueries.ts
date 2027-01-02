@@ -1,8 +1,17 @@
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { ProjectId } from "@loft/domain/Project";
 import { asking } from "@loft/plugin/client/ask";
-import { keepPreviousData, queryOptions, skipToken, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  hashKey,
+  keepPreviousData,
+  queryOptions,
+  skipToken,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import * as Effect from "effect/Effect";
+import { useState } from "react";
 
 import { ForgeProblem } from "../contract/Forge.ts";
 import type {
@@ -13,10 +22,12 @@ import type {
   FileRef,
   ForgeKind,
   Issue,
+  IssueItem,
   IssueSearch,
   ItemList,
   ItemRef,
   Pull,
+  PullItem,
   RepositoryRef,
   WholeFile,
 } from "../contract/Forge.ts";
@@ -182,25 +193,31 @@ export function useCheckLog(of: RepositoryRef & { readonly check: string }, want
   });
 }
 
-export function useRepositories(projectId: ProjectId, shown: boolean) {
+export function useRepositories(projectId: ProjectId | undefined, shown: boolean) {
   const { client } = useCoding();
   return useQuery({
     queryKey: [ALL, TOPICS.repositories, projectId],
-    queryFn: asking(() => client.repositories({ projectId })),
+    queryFn: projectId === undefined ? skipToken : asking(() => client.repositories({ projectId })),
     enabled: shown,
     // An account may have lost its access, and another one be taken.
     refetchInterval: LATER,
   });
 }
 
-export function usePulls(of: RepositoryRef | undefined, state: ItemList, shown: boolean) {
-  const { client } = useCoding();
-  return useQuery({
+const pullsOf = (client: Coding["client"], of: RepositoryRef | undefined, state: ItemList) =>
+  queryOptions({
     queryKey: [ALL, "pulls", of, state],
     queryFn: of === undefined ? skipToken : asking(() => client.pulls({ ...of, state })),
-    enabled: shown,
-    refetchInterval: LATER,
   });
+const issuesOf = (client: Coding["client"], of: RepositoryRef | undefined, state: ItemList) =>
+  queryOptions({
+    queryKey: [ALL, "issues", of, state],
+    queryFn: of === undefined ? skipToken : asking(() => client.issues({ ...of, state })),
+  });
+
+export function usePulls(of: RepositoryRef | undefined, state: ItemList, shown: boolean) {
+  const { client } = useCoding();
+  return useQuery({ ...pullsOf(client, of, state), enabled: shown, refetchInterval: LATER });
 }
 
 /** The open ones that the person has to do with, on all accounts, as they were read last. This asks no host. */
@@ -236,11 +253,50 @@ export function useLookAtMine() {
 
 export function useIssues(of: RepositoryRef | undefined, state: ItemList, shown: boolean) {
   const { client } = useCoding();
-  return useQuery({
-    queryKey: [ALL, "issues", of, state],
-    queryFn: of === undefined ? skipToken : asking(() => client.issues({ ...of, state })),
-    enabled: shown,
-    refetchInterval: LATER,
+  return useQuery({ ...issuesOf(client, of, state), enabled: shown, refetchInterval: LATER });
+}
+
+/**
+ * The open ones of several repositories, which are asked for at most once a minute, and apart from those the lists that
+ * were at hand as this was shown first: they stay as they were, so that nobody sees them move.
+ */
+export function useOpenItems(repositories: ReadonlyArray<{ readonly of: RepositoryRef; readonly hasIssues: boolean }>) {
+  const { client } = useCoding();
+  const cache = useQueryClient();
+  const [atHand] = useState(() =>
+    [
+      ...cache.getQueriesData<ReadonlyArray<PullItem>>({ queryKey: [ALL, "pulls"] }),
+      ...cache.getQueriesData<ReadonlyArray<IssueItem>>({ queryKey: [ALL, "issues"] }),
+    ].flatMap(([key, items]) => (items === undefined ? [] : [{ key: hashKey(key), items }])),
+  );
+  const wanted = repositories.flatMap(({ of, hasIssues }) => [
+    { of, query: pullsOf(client, of, "open") },
+    ...(hasIssues ? [{ of, query: issuesOf(client, of, "open") }] : []),
+  ]);
+  const answers = useQueries({
+    queries: wanted.map(({ query }) => ({ ...query, staleTime: LATER, retry: false })),
+  });
+  return {
+    atHand: atHand.flatMap(({ items }): ReadonlyArray<PullItem | IssueItem> => items),
+    later: wanted.flatMap(({ of, query }, at) => {
+      const answer = answers[at];
+      return answer === undefined || atHand.some(({ key }) => key === hashKey(query.queryKey))
+        ? []
+        : [{ accountId: of.accountId, items: answer.data ?? [], isPending: answer.isPending, error: answer.error }];
+    }),
+  };
+}
+
+/** What has a number in each of these repositories. */
+export function useNumbered(items: ReadonlyArray<RepositoryRef & { readonly number: number }>) {
+  const { client } = useCoding();
+  return useQueries({
+    queries: items.map((of) => ({
+      queryKey: [FOUND, "number", of],
+      queryFn: asking(() => client.numbered(of)),
+      staleTime: LATER,
+      retry: false,
+    })),
   });
 }
 
