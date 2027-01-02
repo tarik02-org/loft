@@ -77,7 +77,7 @@ export const makeFallingBack = Effect.gen(function* () {
     let fallback = fallbackOf(own);
     if (own !== undefined && fallback._tag === "Pool") {
       const pool = poolOf(own, all, known);
-      if (fallback.strategy === "balance") {
+      if (fallback.strategy !== "failover") {
         const start = pool.findIndex((one) => isSame(one, first)) + 1;
         return [...pool.slice(start), ...pool.slice(0, start)];
       }

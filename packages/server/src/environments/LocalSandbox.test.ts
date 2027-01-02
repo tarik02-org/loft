@@ -18,6 +18,8 @@ import { FileFailed } from "./EnvironmentFiles.ts";
 import { EnvironmentPrograms } from "./EnvironmentPrograms.ts";
 import { LocalSandbox, localSandboxArgs } from "./LocalSandbox.ts";
 import { LocalSandboxLive } from "./LocalSandboxLive.ts";
+import { SupportProgramsLive } from "./SupportProgramsLive.ts";
+import { ReleaseAddress } from "./ReleaseAddress.ts";
 import { ProgramFiles, ProgramFilesLive } from "./ProgramFiles.ts";
 import { makePrograms } from "../../test/support/kits/programLoftHere.ts";
 
@@ -32,7 +34,10 @@ const filesIn = (folder: string) =>
   ProgramFiles.pipe(
     Effect.provide(
       ProgramFilesLive.pipe(
+        Layer.provide(SupportProgramsLive),
         Layer.provide([
+          Layer.succeed(DataDirectory, { path: `${folder}/data` }),
+          Layer.succeed(ReleaseAddress, { now: Effect.undefined }),
           NodeServices.layer,
           NodeCrypto.layer,
           ConfigProvider.layer(ConfigProvider.fromUnknown({ LOFT_LINK_DIR: folder })),

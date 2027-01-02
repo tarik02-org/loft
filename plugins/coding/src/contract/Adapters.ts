@@ -223,13 +223,23 @@ export interface Listing<One> {
 
 /** Of hosts of code. */
 export interface PullRequests {
-  /** On the default host, ask for a fresh look on each change. Polling continues independently. */
+  /**
+   * Ask for a fresh look on each change. Polling continues independently. It is for the default host, and for all where
+   * there is `hears`.
+   */
   readonly listen?: (
     ref: ItemRef,
     signIn: Effect.Effect<Host, ForgeProblem>,
     changed: Effect.Effect<void>,
     statusChanged: Effect.Effect<void>,
   ) => Effect.Effect<void>;
+  /** Whether this server now hears of all that a look would find, so that one is only needed rarely. */
+  readonly hears?: (ref: ItemRef) => Effect.Effect<boolean>;
+  /**
+   * Of hosts that count each request, also one that finds nothing new: the part of what an account may ask, from 0 to 1,
+   * that looks leave to agents and people.
+   */
+  readonly reserve?: number;
   readonly updates?: (id: AccountId) => Effect.Effect<PullUpdates>;
   readonly retryEvents?: (id: AccountId) => Effect.Effect<void>;
   readonly pulls: (at: RepositoryAt, wanted: PullSearch) => Asked<ReadonlyArray<Unplaced<PullItem>>>;
@@ -380,15 +390,34 @@ export interface RunOf extends Pick<RepositoryAt, "repository"> {
   /** The name of its file; none on hosts that have only one. */
   readonly workflow: string | undefined;
 }
-/** A run of a workflow, or a pipeline. */
-export interface Run {
+/** A run of a workflow, or a pipeline, as it is in a list. */
+export interface ListedRun {
   readonly id: number;
   readonly url: string;
+  /** As in `RunOf`. */
+  readonly workflow: string | undefined;
   /** The branch or the tag that it is of, if its host says so. */
   readonly ref: string | undefined;
   readonly commit: string | undefined;
   readonly state: CheckState;
+}
+/** What a run has left for others to get: an archive of files. */
+export interface Artifact {
+  readonly id: string;
+  readonly name: string;
+  /** In bytes, if its host says so. */
+  readonly size: number | undefined;
+}
+export interface Run extends ListedRun {
   readonly jobs: ReadonlyArray<Check>;
+  /** Those that are still there. */
+  readonly artifacts: ReadonlyArray<Artifact>;
+}
+/** What runs are looked for by. */
+export interface RunsOf {
+  /** Its whole ID. */
+  readonly commit: string | undefined;
+  readonly branch: string | undefined;
 }
 
 /** How a branch stands on its host, also one that is not there yet. */
@@ -416,6 +445,14 @@ export interface Repos {
   readonly runOf: (at: RepositoryAt, workflow: string | undefined) => Asked<RunOf>;
   readonly start: (at: RepositoryAt, run: NewRun) => Asked<Pick<Run, "id" | "url">>;
   readonly run: (at: RepositoryAt, id: number) => Asked<Run>;
+  /** What a run that is there is of. */
+  readonly ofRun: (at: RepositoryAt, id: number) => Asked<RunOf>;
+  /** The newest first, as many as fit in a list. */
+  readonly runs: (at: RepositoryAt, of: RunsOf) => Asked<ReadonlyArray<ListedRun>>;
+  /** It may go on for some moments. */
+  readonly cancel: (at: RepositoryAt, id: number) => Asked<void>;
+  /** Gets an artifact as the archive that it is. */
+  readonly artifact: (at: RepositoryAt, id: string) => Asked<HttpClientResponse.HttpClientResponse>;
 }
 
 /** Of hosts whose issues go through a workflow. */

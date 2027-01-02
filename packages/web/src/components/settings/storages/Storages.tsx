@@ -7,9 +7,9 @@ import {
   useStorages,
   useUseStorage,
 } from "@loft/client/queries/storages";
-import { settingsParts } from "@loft/domain/SettingsPart";
 import { pluginOfKind } from "@loft/domain/Storage";
 import type { Storage, Unmoved } from "@loft/domain/Storage";
+import { FILES } from "@loft/domain/settingsPages";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { StorageKinds } from "@loft/plugin/web/StorageKinds";
@@ -29,13 +29,6 @@ import { usePlugins } from "#/plugins/plugins.ts";
 import { PluginDialog } from "#/components/plugins/PluginDialog.tsx";
 
 const NONE: ReadonlyArray<never> = [];
-export const { storages: STORAGES } = settingsParts({
-  storages: {
-    title: "Storages",
-    description: "Where files from threads and archives of sandboxes are kept.",
-    words: "bucket storage backup cloud folder server where move migrate size usage disk space taken",
-  },
-});
 
 /** Whether it can have new files, and those of others. */
 const isOpen = ({ moving, isAway }: Storage) => moving === null && !isAway;
@@ -96,8 +89,8 @@ export function Storages() {
   const nameOf = (id: string) => storages.find((one) => one.id === id)?.name ?? "";
   const list = (
     <Things
-      {...STORAGES}
-      words={[STORAGES.words, ...kinds.map(({ thing: { title, words = "" } }) => `${title} ${words}`)].join(" ")}
+      {...FILES.storages}
+      words={[FILES.storages.words, ...kinds.map(({ thing: { title, words = "" } }) => `${title} ${words}`)].join(" ")}
       learnMore="Everything is encrypted before it is stored."
       empty={null}
       things={storages}

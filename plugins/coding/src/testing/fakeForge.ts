@@ -165,9 +165,15 @@ export const aRun = (id: number, more: Partial<Run> = {}): Run => ({
   ref: "main",
   commit: "c0ffee1",
   state: "pending",
+  workflow: RELEASES.file,
   jobs: [],
+  artifacts: [],
   ...more,
 });
+/** What was told to end. */
+export const cancelled: Array<number> = [];
+/** What runs have left, by its ID: the answer of the host. */
+export const artifacts = new Map<string, () => Response>();
 /** How many looks at a run find nothing, though it was started. */
 export const whileStarting = { hides: 0 };
 const madeAs = (repository: string, isPublic: boolean) =>
@@ -588,6 +594,44 @@ export const adapter: ForgeAdapter = {
         }),
         "run",
       ),
+    ofRun: ({ token, repository }, id) =>
+      signedIn(
+        token,
+        Effect.suspend(() => {
+          const run = runs.get(id);
+          return run === undefined
+            ? missing
+            : Effect.succeed({ repository: repository.toLowerCase(), workflow: run.workflow });
+        }),
+        "ofRun",
+      ),
+    runs: ({ token }, { commit, branch }) =>
+      signedIn(
+        token,
+        Effect.sync(() =>
+          [...runs.values()].filter(
+            (run) => (commit === undefined || run.commit === commit) && (branch === undefined || run.ref === branch),
+          ),
+        ),
+        "runs",
+      ),
+    cancel: ({ token }, id) =>
+      signedIn(
+        token,
+        Effect.sync(() => void cancelled.push(id)),
+        "cancel",
+      ),
+    artifact: ({ token }, id) =>
+      signedIn(
+        token,
+        Effect.suspend(() => {
+          const answer = artifacts.get(id);
+          return answer === undefined
+            ? missing
+            : Effect.succeed(HttpClientResponse.fromWeb(HttpClientRequest.get(FORGE_ADDRESS), answer()));
+        }),
+        "artifact",
+      ),
   },
 };
 
@@ -772,6 +816,8 @@ export const codeHost: ForgeAdapter = {
 export const MARKING_ADDRESS = "https://marking.example";
 /** Those of which it does not say how they are, for tests to change. */
 export const unmarked = new Set<number>();
+/** Those of whose changes it tells. */
+export const heard = new Set<number>();
 /** The pull requests that it was asked for at once, each time. */
 export const askedAtOnce: Array<ReadonlyArray<number>> = [];
 
@@ -784,6 +830,8 @@ export const markingHost: ForgeAdapter = {
     : {
         code: {
           ...adapter.code,
+          listen: () => Effect.never,
+          hears: ({ number }) => Effect.sync(() => heard.has(number)),
           marks: ({ token }, items) =>
             signedIn(
               token,
@@ -832,7 +880,9 @@ export const resetForge = (): void => {
     onHost,
     repositories,
     runs,
+    artifacts,
     unmarked,
+    heard,
     pictures,
     guarded,
     heads,
@@ -843,7 +893,19 @@ export const resetForge = (): void => {
   whileMerging.happens = Effect.void;
   whileStarting.hides = 0;
   Object.assign(takes, TAKES);
-  for (const all of [uploaded, asked, merged, searches, lookedFor, reviews, reruns, releases, started, askedAtOnce]) {
+  for (const all of [
+    uploaded,
+    asked,
+    merged,
+    searches,
+    lookedFor,
+    reviews,
+    reruns,
+    releases,
+    started,
+    cancelled,
+    askedAtOnce,
+  ]) {
     all.length = 0;
   }
 };

@@ -114,6 +114,8 @@ export const PullUpdates = Schema.Struct({
   streams: Schema.Int,
   retryAt: Schema.optionalKey(Schema.Finite),
   canRetry: Schema.Boolean,
+  /** What tells of them, if not GitHub's Event Streams. */
+  name: Schema.optionalKey(Schema.String),
 });
 export type PullUpdates = typeof PullUpdates.Type;
 

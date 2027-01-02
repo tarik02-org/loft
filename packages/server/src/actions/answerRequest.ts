@@ -8,7 +8,7 @@ import type { Answer, Request, RequestId } from "@loft/domain/Request";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 
-import { Requests } from "../access/Requests.ts";
+import { ONLY_SIGNED_IN, Requests } from "../access/Requests.ts";
 import { GivenCredentials } from "../credentials/GivenCredentials.ts";
 import { Attachments } from "../files/Attachments.ts";
 import type { Party } from "../history/Mark.ts";
@@ -53,9 +53,9 @@ export const answerRequest = Effect.fn("answerRequest")(function* (
   const { attachmentIds = [], credentials = [] } = along;
   const requests = yield* Requests;
   const { answer: before, ask: about, programs } = yield* requests.get(id);
-  if (through !== undefined && (programs !== undefined || about._tag === "Install")) {
+  if (through !== undefined && (programs !== undefined || about._tag === "Install" || about._tag === "Change")) {
     // It may be the very program that has the agent ask. And what is put into Loft gets all that the person has here.
-    return yield* invalid("Only a person can answer this, signed in to Loft.");
+    return yield* invalid(ONLY_SIGNED_IN);
   }
   // The thread says who it was: a program is not the person, whatever it may do.
   const answer = through === undefined ? entered : { ...entered, access: through.name };

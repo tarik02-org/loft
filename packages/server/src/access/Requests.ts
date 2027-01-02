@@ -8,6 +8,9 @@ import type * as Effect from "effect/Effect";
 
 import type { OnCard, OpenLeave, RequestPlace } from "./RequestStore.ts";
 
+/** What is said of what neither a program nor a chat may answer. */
+export const ONLY_SIGNED_IN = "Only a person can answer this, signed in to Loft.";
+
 export interface NewRequest<Asked extends Ask = Ask> extends RequestPlace {
   readonly ask: Asked;
 }
@@ -108,6 +111,14 @@ export class Requests extends Context.Service<
      * part of a transaction: who waits is told once that is over.
      */
     readonly answer: (id: RequestId, answer: Answer) => Effect.Effect<void, NotFound | Rejected>;
+    /**
+     * Writes what came of a change that was proposed, which `answer` takes from nobody, and that it was undone. Whoever
+     * asks for it has made sure that the person is signed in, and does it together with the change.
+     */
+    readonly conclude: (
+      id: RequestId,
+      ending: Extract<Answer, { readonly _tag: "Changed" | "Outdated" }>,
+    ) => Effect.Effect<void, NotFound | Rejected>;
     /** The person is there, so the time stands still for a while after which its agent goes on. */
     readonly hold: (id: RequestId) => Effect.Effect<void>;
     /** Takes back what no agent waits for in settled projects. */

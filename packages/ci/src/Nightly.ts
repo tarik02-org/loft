@@ -158,7 +158,8 @@ export const publish = Effect.fn("Nightly.publish")(function* (version: string, 
   }
   const github = yield* GitHub.GitHub;
   const tag = `${Release.LOFT.tags}${version}`;
-  const draft = yield* github.draftNightly(tag, yield* Workflow.commit, notes(lines), yield* Release.filesIn(folder));
+  const said = yield* Release.withDownloads(tag, notes(lines));
+  const draft = yield* github.draftNightly(tag, yield* Workflow.commit, said, yield* Release.filesIn(folder));
   yield* Image.join(images, [version, "nightly"]);
   yield* github.publishNightly(draft);
 });

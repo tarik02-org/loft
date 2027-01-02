@@ -1,3 +1,4 @@
+import * as ReleaseFiles from "@loft/domain/ReleaseFiles";
 import * as ChildProcessUtils from "@loft/utils/ChildProcessUtils";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -30,28 +31,32 @@ const encodeReleased = Schema.encodeEffect(
   ),
 );
 
-/** What the archive of each is called: by what `uname -sm` says there, so that one line gets the right one everywhere. */
+/** What the archive of each is called. */
 const ARCHIVES: Readonly<Record<string, string>> = {
-  "loft-linux-x64": "loft-Linux-x86_64.tar.gz",
-  "loft-linux-arm64": "loft-Linux-aarch64.tar.gz",
-  "loft-darwin-arm64": "loft-Darwin-arm64.tar.gz",
-  "loft-win-x64.exe": "loft-Windows-x86_64.zip",
+  "loft-linux-x64": ReleaseFiles.SERVER_LINUX_X64,
+  "loft-linux-arm64": ReleaseFiles.SERVER_LINUX_ARM64,
+  "loft-darwin-arm64": ReleaseFiles.SERVER_MACOS,
+  "loft-win-x64.exe": ReleaseFiles.SERVER_WINDOWS,
 };
 
 /** The same files make the same archive. */
 const mtime = DateTime.toDate(DateTime.makeUnsafe("2000-01-01T00:00:00Z"));
 
-/** The bundle, and what `bundle.json` says of it, for a Loft that updates itself. */
+/** The bundle, what `bundle.json` says of it for a Loft that updates itself, and the programs that it gets besides. */
 export const archiveBundle = Effect.fn("Binaries.archiveBundle")(function* (dist: string, out: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const digest = yield* Digest.Digest;
   yield* fs.makeDirectory(out, { recursive: true });
   const about = yield* decodeAbout(yield* fs.readFileString(path.join(dist, "loft/about.json")));
-  const file = `loft-bundle-${about.version}.zip`;
+  const file = ReleaseFiles.updateFile(about.version);
   yield* fs.copyFile(path.join(dist, "binary/bundle.zip"), path.join(out, file));
   const sha256 = yield* digest.digestHex(Digest.sha256, yield* fs.readFile(path.join(out, file)));
   yield* fs.writeFileString(path.join(out, "bundle.json"), yield* encodeReleased({ ...about, file, sha256 }));
+  const support = path.join(dist, "support");
+  for (const name of (yield* fs.exists(support)) ? yield* fs.readDirectory(support) : []) {
+    yield* fs.copyFile(path.join(support, name), path.join(out, name));
+  }
 });
 
 /** The documentation as it is in the bundle, for whoever shows it elsewhere. The same files make the same archive. */
@@ -69,7 +74,7 @@ export const archiveDocs = Effect.fn("Binaries.archiveDocs")(function* (dist: st
     Stream.mkUint8Array,
   );
   const packed = new Blob([new Uint8Array(archive)]).stream().pipeThrough(new CompressionStream("gzip"));
-  yield* fs.writeFile(path.join(out, "loft-docs.tar.gz"), yield* Effect.promise(() => new Response(packed).bytes()));
+  yield* fs.writeFile(path.join(out, ReleaseFiles.DOCS), yield* Effect.promise(() => new Response(packed).bytes()));
 });
 
 /** An archive of each binary, with the binary as `loft` in it, as downloads forget which files are programs. */

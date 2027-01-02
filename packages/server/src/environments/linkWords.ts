@@ -113,6 +113,8 @@ export const Hello = Schema.Struct({
   reaches: Schema.optionalKey(Schema.Boolean),
   /** What stands before a command that is to leave nothing, if there can be one. */
   traceless: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The home folder of its person. What runs in the sandbox has another one. */
+  home: Schema.optionalKey(Schema.String),
   /** Whether it can say how the computer does. */
   vitals: Schema.optionalKey(Schema.Boolean),
   /** Whether it takes a newer program from Loft. One that says nothing of it knows no `update`. */

@@ -10,6 +10,7 @@ const HOST = { address: "https://git.acme.dev", token: Redacted.make("secret"), 
 const APP = "acme/web/app";
 
 const merge = {
+  id: "gid://gitlab/MergeRequest/500",
   iid: "5",
   state: "opened",
   draft: false,
@@ -25,11 +26,24 @@ const merge = {
     status: "RUNNING",
     updatedAt: "2026-01-02T10:00:00Z",
     jobs: { nodes: [{ id: "gid://gitlab/Ci::Build/1" }] },
+    stages: {
+      nodes: [
+        { id: "gid://gitlab/Ci::Stage/1", status: "success" },
+        { id: "gid://gitlab/Ci::Stage/2", status: "running" },
+        { id: "gid://gitlab/Ci::Stage/3", status: "created" },
+      ],
+    },
   },
 };
 const projects = (all: Readonly<Record<string, ReadonlyArray<object>>>) => ({
   data: {
-    projects: { nodes: Object.entries(all).map(([fullPath, nodes]) => ({ fullPath, mergeRequests: { nodes } })) },
+    projects: {
+      nodes: Object.entries(all).map(([fullPath, nodes]) => ({
+        id: `gid://gitlab/Project/${fullPath.length}`,
+        fullPath,
+        mergeRequests: { nodes },
+      })),
+    },
   },
 });
 /** GitLab, as far as it answers queries: with what is said now. */
@@ -39,8 +53,13 @@ const gitlab = (first: unknown) => {
     answers: { "POST git.acme.dev/api/graphql": () => now.answer },
     missing: { message: "404 Not found" },
   });
-  const { marks, checks } = makeMarks(http);
-  return { now, asked, checks, of: (...items: Parameters<typeof marks>[1]) => marks(HOST, items) };
+  const learned: Array<unknown> = [];
+  const { marks, checks } = makeMarks(http, (address, item, place) =>
+    Effect.sync(() => {
+      learned.push([address, item, place]);
+    }),
+  );
+  return { now, asked, learned, checks, of: (...items: Parameters<typeof marks>[1]) => marks(HOST, items) };
 };
 const five = { repository: APP, number: 5 };
 
@@ -86,6 +105,21 @@ it.effect("tells of merge requests in several projects by one query, and nothing
     expect(app).toContain("abc");
     expect(api).toContain("def");
     expect([none, gone]).toEqual([null, null]);
+  }),
+);
+
+it.effect("learns what its live events are asked with, and only of stages that go on, without a mark of its own", () =>
+  Effect.gen(function* () {
+    const { now, learned, of } = gitlab(projects({ [APP]: [merge] }));
+    const before = yield* of(five);
+    const headPipeline = { ...merge.headPipeline, stages: { nodes: [] } };
+    now.answer = projects({ [APP]: [{ ...merge, headPipeline }] });
+    expect(yield* of(five)).toEqual(before);
+    const place = { project: `gid://gitlab/Project/${APP.length}`, merge: merge.id };
+    expect(learned).toEqual([
+      [HOST.address, five, { ...place, stages: ["gid://gitlab/Ci::Stage/2", "gid://gitlab/Ci::Stage/3"] }],
+      [HOST.address, five, { ...place, stages: [] }],
+    ]);
   }),
 );
 

@@ -1,5 +1,5 @@
 import type { Notice, SignalState } from "@loft/domain/Diagnostics";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { DIAGNOSTICS as PARTS, PAGES } from "@loft/domain/settingsPages";
 import { Collapsible } from "@loft/ui/Collapsible";
 import { Tip } from "@loft/ui/Tip";
 import { Empty, Note, State } from "@loft/ui/notes";
@@ -16,23 +16,6 @@ import { useState } from "react";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { ownLinesFirst } from "#/components/settings/ownLinesFirst.ts";
 import { asText, detailOf, useDiagnostics } from "#/components/settings/useDiagnostics.ts";
-
-const PARTS = settingsParts({
-  version: { title: "Version", words: "loft release update runs since uptime" },
-  notices: {
-    title: "Warnings and errors",
-    description: "Recent problems in Loft's server and the app.",
-    words: "log problems failures debug",
-  },
-  telemetry: {
-    title: "OpenTelemetry export",
-    description: "Where logs, traces and metrics are sent. Set by the server's OTEL_* variables.",
-    words: "otlp monitoring observability",
-  },
-  logs: { title: "Logs", description: "What the server and the app are doing." },
-  traces: { title: "Traces", description: "The steps of each request or run, and how long they took." },
-  metrics: { title: "Metrics", description: "Counts and durations, such as tokens and model calls." },
-});
 
 /** How the server and the app are. */
 function Diagnostics() {
@@ -184,10 +167,8 @@ const Sending = ({ state: { signal, to, problem, dropped } }: { readonly state: 
 );
 
 export const diagnosticsPage: OwnPage = {
-  name: "diagnostics",
-  title: "Diagnostics",
+  ...PAGES.diagnostics,
   icon: ActivityIcon,
-  words: "logs errors telemetry version health status server",
   parts: Object.values(PARTS),
   body: Diagnostics,
 };

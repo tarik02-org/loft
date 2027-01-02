@@ -34,7 +34,9 @@ export const makeBroughtProgram = Effect.fn("makeBroughtProgram")(function* () {
 
   const bring = <E>(environment: Environment, begins: Effect.Effect<void, E>) =>
     Effect.gen(function* () {
-      const { os, arch, home } = yield* connections.status(environment);
+      const { os, arch } = yield* connections.status(environment);
+      // Nothing may be written in the home folder of a person.
+      const { home } = yield* connections.opened(environment);
       const name = FILES.get(`${os} ${arch}`);
       const hash = name === undefined ? undefined : (yield* own.hashes("loft"))?.get(name);
       if (name === undefined || hash === undefined) {
@@ -61,7 +63,9 @@ export const makeBroughtProgram = Effect.fn("makeBroughtProgram")(function* () {
         return path;
       }
       yield* begins;
-      const bytes = yield* own.read(name);
+      const bytes = yield* Effect.catchTag(own.read(name), "SetupFailed", ({ detail }) =>
+        Effect.fail(unavailable(environment, "Unreachable", `this needs the program loft there. ${detail}`)),
+      );
       const brought = Effect.gen(function* () {
         yield* files.writeFile(environment, path, ByteSource.fromBytes(bytes ?? new Uint8Array()));
         yield* files.makeExecutable(environment, [path]);

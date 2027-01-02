@@ -1,4 +1,4 @@
-import * as Checks from "@distilled.cloud/github/checks";
+import type * as Checks from "@distilled.cloud/github/checks";
 import * as Issues from "@distilled.cloud/github/issues";
 import * as Pulls from "@distilled.cloud/github/pulls";
 import * as Repos from "@distilled.cloud/github/repos";
@@ -8,6 +8,7 @@ import type { Check, CheckState, Entry, Reviewed } from "@loft/plugin-coding/con
 import { inOrder, saidOf, upTo } from "@loft/plugin-coding/contract/adapting";
 import * as Effect from "effect/Effect";
 
+import { readChecks, runOf } from "./checks.ts";
 import { authorOf, commentOf, itemOf, personOf, placeOf, time } from "./meant.ts";
 import { readStack } from "./stacks.ts";
 import type { makeThreads, Thread } from "./threads.ts";
@@ -31,17 +32,24 @@ export const stateOf = (status: string | null, conclusion: string | null): Check
     : (Object.entries(CONCLUSIONS).find(([name]) => name === conclusion)?.[1] ?? "failure");
 const STATUSES: Readonly<Record<string, CheckState>> = { success: "success", failure: "failure", error: "failure" };
 
-export const checkOf = (run: Checks.CheckRun): Check => ({
-  id: String(run.id),
-  name: run.name,
-  state: stateOf(run.status, run.conclusion),
-  description: run.output.title,
-  url: run.html_url ?? run.details_url,
-  took: run.started_at === null || run.completed_at === null ? null : time(run.completed_at) - time(run.started_at),
-  // One of a job has its number, and the job its output. Actions also make checks that are of no job.
-  canRunAgain: run.completed_at !== null,
-  hasLog: /\/actions\/runs\/\d+\/job\//.test(run.html_url ?? "") && run.completed_at !== null,
-});
+export const checkOf = (check: Checks.CheckRun): Check => {
+  const run = runOf(check);
+  return {
+    id: String(check.id),
+    name: check.name,
+    state: stateOf(check.status, check.conclusion),
+    description: check.output.title,
+    url: check.html_url ?? check.details_url,
+    took:
+      check.started_at === null || check.completed_at === null
+        ? null
+        : time(check.completed_at) - time(check.started_at),
+    canRunAgain: check.completed_at !== null,
+    // One of a job has its number, and the job its output. Actions also make checks that are of no job.
+    hasLog: run !== undefined && check.completed_at !== null,
+    ...(run === undefined ? {} : { run }),
+  };
+};
 
 const VERDICTS = {
   APPROVED: "approved",
@@ -128,7 +136,7 @@ export const readPull = Effect.fn("GitHub.pull")(function* (
   const ref = read.head.sha;
   const [runs, status, comments, reviews, onCode, stack] = yield* Effect.all(
     [
-      upTo(Checks.listForRef.items({ ...place, ref, per_page: 100 })),
+      readChecks(place, ref),
       upTo(Repos.getCombinedStatusForRef.items({ ...place, ref, per_page: 100 })),
       upTo(Issues.listComments.items({ ...place, issue_number: number, per_page: 100 })),
       upTo(Pulls.listReviews.items({ ...of, per_page: 100 })),

@@ -6,6 +6,7 @@ import { PROVIDERS } from "@loft/domain/TurnedOff";
 import { GivenProviderName, ProviderName } from "@loft/domain/Provider";
 import type { MarkedProvider, Provider, ProviderCheck } from "@loft/domain/Provider";
 import { isIn, zonesInRow } from "@loft/domain/Zones";
+import { HEALTH, PAGES } from "@loft/domain/settingsPages";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useView } from "@loft/plugin/client/view";
 import { useTurnedOff } from "@loft/plugin/kit/TurnedOff";
@@ -47,7 +48,7 @@ import {
 } from "#/components/settings/providers/HarnessPage.tsx";
 import { MarkDialog } from "#/components/settings/providers/MarkDialog.tsx";
 import { FoundModels, ModelList } from "#/components/settings/providers/ModelList.tsx";
-import { HEALTH, ProviderHealth } from "#/components/settings/providers/ProviderHealth.tsx";
+import { ProviderHealth } from "#/components/settings/providers/ProviderHealth.tsx";
 import { ProviderDialog } from "#/components/settings/providers/ProviderDialog.tsx";
 import { limitsInShort, TurnLimitsDialog } from "#/components/settings/providers/TurnLimitsDialog.tsx";
 import { useZonesOfProviders } from "#/components/settings/providers/zonesOfProviders.ts";
@@ -511,14 +512,12 @@ const FromVariable = ({ provider, variable, onClose }: FromVariableProps) => (
 );
 
 export const providersPage: OwnPage = {
-  name: PROVIDERS,
-  title: "Providers",
+  ...PAGES.apis,
   icon: BotIcon,
-  words: "models api key gateway vendor llm price window anthropic openai google",
   Things: thingsOf(
     () => ({ providers: useProviders(), harnesses: useHarnesses() }),
     ({ providers, harnesses }) => [
-      { key: HEALTH.id, title: HEALTH.title, words: HEALTH.words ?? "" },
+      { key: HEALTH.providerHealth.id, title: HEALTH.providerHealth.title, words: HEALTH.providerHealth.words ?? "" },
       ...providers.flatMap((provider) => [
         { key: provider.name, title: provider.name, words: provider.baseUrl },
         ...provider.models.map((model) => ({

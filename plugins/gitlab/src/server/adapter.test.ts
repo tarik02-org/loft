@@ -7,6 +7,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Redacted from "effect/Redacted";
+import * as Scope from "effect/Scope";
 import * as HttpClient from "effect/http/HttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
@@ -33,7 +34,11 @@ const adapterFor = (answers: Readonly<Record<string, unknown>>) => {
     missing: { message: "404 Not found" },
     addressOf: ({ pathname }) => pathname.replace("/api/v4/projects/acme%2Fweb%2Fapp", ""),
   });
-  return { asked, adapter: Effect.runSync(makeAdapter().pipe(Effect.provideService(HttpClient.HttpClient, http))) };
+  const making = makeAdapter().pipe(
+    Effect.provideService(HttpClient.HttpClient, http),
+    Effect.provideService(Scope.Scope, Scope.makeUnsafe()),
+  );
+  return { asked, adapter: Effect.runSync(making) };
 };
 
 const APP = {
@@ -131,6 +136,7 @@ it.live("reads a merge request with its pipeline and discussions, without what G
       merging: "blocked",
       files: 3,
     });
+    expect(read.checks.at(-1)).toMatchObject({ name: "Pipeline", run: 70 });
     expect(read.checks.map(({ name, state, took, hasLog }) => [name, state, took, hasLog])).toEqual([
       ["job 1", "success", 1500, true],
       // It may fail.
@@ -645,6 +651,37 @@ it.live("lists the merge requests that the person has to do with, wherever they 
   }),
 );
 
+it.live("reads the jobs of a pipeline once it is over only once, until it runs again, and for each token", () =>
+  Effect.gen(function* () {
+    const pipeline = { id: 70, project_id: 7, status: "success", updated_at: "2026-01-02T10:00:00Z" };
+    const now = { pipeline };
+    const jobs = "GET /api/v4/projects/7/pipelines/70/jobs";
+    const { adapter, asked } = adapterFor({
+      "GET /merge_requests/5": () => ({ ...merge, head_pipeline: now.pipeline }),
+      "GET /merge_requests/5/discussions": [],
+      "GET /merge_requests/5/approvals": {},
+      [jobs]: () => [job(1, now.pipeline.status)],
+    });
+    const read = (token = "secret") => adapter.code.pull({ ...APP, token: Redacted.make(token), number: 5 });
+    const timesRead = () => asked.filter(({ route }) => route === jobs).length;
+    const times: Array<number> = [];
+    for (const [next, token] of [
+      [pipeline, "secret"],
+      [pipeline, "secret"],
+      [pipeline, "another"],
+      [{ ...pipeline, status: "running" }, "secret"],
+      [{ ...pipeline, status: "running" }, "secret"],
+      [{ ...pipeline, updated_at: "2026-01-02T10:05:00Z" }, "secret"],
+    ] as const) {
+      now.pipeline = next;
+      const { checks } = yield* read(token);
+      expect(checks).toMatchObject([{ state: next.status === "running" ? "pending" : "success" }]);
+      times.push(timesRead());
+    }
+    expect(times).toEqual([1, 1, 2, 3, 4, 5]);
+  }),
+);
+
 it.live("lists the open issues of the person, wherever they are", () =>
   Effect.gen(function* () {
     const issue = { ...merge, state: "opened", assignees: [user("ann")] };
@@ -897,7 +934,10 @@ it.live("runs a pipeline with inputs and variables, and reads how it is", () =>
     const { adapter, asked } = adapterFor({
       "POST /pipeline": { id: 70, web_url: "https://git.acme.dev/p/70" },
       "GET /pipelines/70": { id: 70, status: "manual", web_url: "https://git.acme.dev/p/70" },
-      "GET /pipelines/70/jobs": [job(1, "success"), job(2, "manual", { started_at: null })],
+      "GET /pipelines/70/jobs": [
+        job(1, "success", { pipeline: { id: 70 }, artifacts_file: { filename: "artifacts.zip", size: 1200 } }),
+        job(2, "manual", { started_at: null }),
+      ],
     });
     const wanted = { workflow: undefined, ref: "main", inputs: { dry: true }, variables: { TIDE: "high" } };
     expect(yield* adapter.repos.start(APP, wanted)).toEqual({ id: 70, url: "https://git.acme.dev/p/70" });
@@ -909,13 +949,40 @@ it.live("runs a pipeline with inputs and variables, and reads how it is", () =>
     expect(yield* adapter.repos.run(APP, 70)).toMatchObject({
       state: "waiting",
       jobs: [
-        { id: "1", state: "success", hasLog: true },
+        { id: "1", state: "success", hasLog: true, run: 70 },
         { id: "2", state: "waiting", hasLog: false },
       ],
+      artifacts: [{ id: "1", name: "job 1", size: 1200 }],
     });
     expect(yield* Effect.flip(adapter.repos.start(APP, { ...wanted, workflow: "release.yml" }))).toMatchObject({
       reason: { _tag: "Refused" },
     });
+  }),
+);
+
+it.live("finds the pipelines of a branch, and cancels one", () =>
+  Effect.gen(function* () {
+    const pipeline = { id: 70, status: "running", ref: "main", sha: "abc", web_url: "https://git.acme.dev/p/70" };
+    const { adapter, asked } = adapterFor({
+      "GET /pipelines": [pipeline],
+      "POST /pipelines/70/cancel": pipeline,
+    });
+    expect(yield* adapter.repos.runs(APP, { commit: undefined, branch: "main" })).toEqual([
+      { id: 70, url: pipeline.web_url, workflow: undefined, ref: "main", commit: "abc", state: "pending" },
+    ]);
+    expect(asked[0]?.query).toMatchObject({ ref: "main" });
+    yield* adapter.repos.cancel(APP, 70);
+    expect(asked.at(-1)?.route).toBe("POST /pipelines/70/cancel");
+  }),
+);
+
+it.live("gets what a job has left from where GitLab keeps it, which never sees the token", () =>
+  Effect.gen(function* () {
+    const { adapter, asked } = adapterFor({
+      "GET /jobs/1/artifacts": reply(302, "", { location: "https://storage.example/1" }),
+    });
+    yield* Effect.exit(adapter.repos.artifact(APP, "1"));
+    expect(asked.map(({ authorization }) => authorization)).toEqual(["Bearer secret", undefined]);
   }),
 );
 

@@ -5,6 +5,10 @@ export const isFull = (path: string): boolean => /^(?:[/\\~]|[A-Za-z]:)/.test(pa
 /** The same path for who is not in that folder. */
 export const meantFrom = (folder: string, path: string): string => (isFull(path) ? path : PosixPath.join(folder, path));
 
+/** Where something begins to run. By `~` alone it is at home there, and by a path of `~` in a folder of the person. */
+export const beginsIn = (folder: string, { home, personHome }: Record<"home" | "personHome", string>): string =>
+  folder === "~" ? home : meantFrom(home, PosixPath.expandHome(folder, personHome));
+
 /** Whether a path from a folder may name something outside of it, on any system. */
 export const leadsOut = (path: string): boolean => /^(?:[/\\]|[A-Za-z]:)|(?:^|[/\\])\.\.(?:[/\\]|$)/.test(path);
 

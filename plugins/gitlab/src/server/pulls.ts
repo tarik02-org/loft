@@ -6,7 +6,6 @@ import * as Approvals from "@distilled.cloud/gitlab/merge_request_approvals";
 import * as Pipelines from "@distilled.cloud/gitlab/pipelines";
 import * as Projects from "@distilled.cloud/gitlab/projects";
 import * as Repositories from "@distilled.cloud/gitlab/repositories";
-import * as Users from "@distilled.cloud/gitlab/users";
 import type {
   CommitAt,
   ForgeAdapter,
@@ -36,6 +35,7 @@ import {
   titled,
 } from "./mapping.ts";
 import { checkOf, jobsOf, time } from "./pipelines.ts";
+import type { JobsOnce } from "./pipelines.ts";
 import { discuss } from "./review.ts";
 
 /** What makes a merge request a draft, at the beginning of its title. */
@@ -43,7 +43,8 @@ const DRAFT = /^(?:\s*(?:\[draft\]|\(draft\)|draft:))+\s*/i;
 
 type CodeAdapter = NonNullable<ForgeAdapter["code"]>;
 
-export const readPull = Effect.fn("GitLab.pull")(function* ({ repository: id, number }: ItemAt) {
+export const readPull = Effect.fn("GitLab.pull")(function* (item: ItemAt, jobsOnce: JobsOnce) {
+  const { repository: id, number } = item;
   const of = { id, merge_request_iid: number };
   const read = yield* MergeRequests.getProjectMergeRequest(of);
   const pipeline = read.head_pipeline;
@@ -55,7 +56,14 @@ export const readPull = Effect.fn("GitLab.pull")(function* ({ repository: id, nu
       pipeline?.id === undefined
         ? Effect.succeed([])
         : // That of a fork runs there.
-          jobsOf(String(pipeline.project_id ?? id), pipeline.id),
+          jobsOnce({
+            address: item.address,
+            token: item.token,
+            project: String(pipeline.project_id ?? id),
+            id: pipeline.id,
+            status: pipeline.status,
+            updatedAt: pipeline.updated_at,
+          }),
     ],
     { concurrency: "unbounded" },
   );
@@ -102,6 +110,7 @@ export const readPull = Effect.fn("GitLab.pull")(function* ({ repository: id, nu
               url: pipeline.web_url ?? null,
               took: null,
               hasLog: false,
+              ...(pipeline.id === undefined ? {} : { run: pipeline.id }),
             },
           ]
         : []),
@@ -186,8 +195,7 @@ const listed = (why: MyPull["why"], wanted: Pick<MergeRequests.GetMergeRequestsR
     ),
   );
 
-export const readMine = Effect.gen(function* () {
-  const { id } = yield* Users.getUser2({});
+export const readMine = Effect.fnUntraced(function* (id: number | undefined) {
   const all = yield* Effect.all(
     [
       ...(id === undefined ? [] : [listed("asked", { scope: "all", reviewer_id: id })]),

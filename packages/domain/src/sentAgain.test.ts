@@ -31,7 +31,9 @@ it("has an identity for all that is made once, and for nothing else", () => {
 });
 
 it("sends no stream again", () => {
-  expect(tagsOf(({ successSchema }) => RpcSchema.isStreamSchema(successSchema))).toEqual(said("stream"));
+  expect(tagsOf(({ successSchema }) => RpcSchema.isStreamSchema(successSchema))).toEqual(
+    [...said("stream"), ...said("sight")].toSorted(),
+  );
 });
 
 it("takes no answer from anybody for what is gone already", () => {

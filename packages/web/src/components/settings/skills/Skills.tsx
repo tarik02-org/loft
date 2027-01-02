@@ -12,6 +12,7 @@ import { changedBy } from "@loft/domain/SettingsChange";
 import { describeSource } from "@loft/domain/Skill";
 import type { Skill } from "@loft/domain/Skill";
 import { ALL_ZONES } from "@loft/domain/Zones";
+import { PAGES } from "@loft/domain/settingsPages";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { useFormDrafts } from "@loft/plugin/kit/FormDraft";
 import { Things } from "@loft/ui/Things";
@@ -241,10 +242,8 @@ function Availability({ skill, onClose }: { readonly skill: Skill; readonly onCl
 }
 
 export const skillsPage: OwnPage = {
-  name: "skills",
-  title: "Skills",
+  ...PAGES.skills,
   icon: BookOpenTextIcon,
-  words: "instructions SKILL.md import repository upload write version",
   Things: thingsOf(useSkills, (skills) =>
     skills.map(({ name, current }) => ({
       key: name,
