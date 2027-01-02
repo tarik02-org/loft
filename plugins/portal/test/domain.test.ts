@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Stands for a cluster. */
 import { expect, layer } from "@effect/vitest";
 import { ask } from "@loft/database/Store";
 import { PluginId } from "@loft/domain/Plugin";

@@ -92,6 +92,11 @@
       ]
     },
     {
+      "description": "0.6 is PostgreSQL 19, which does not open what 18 has written, and @effect/sql-pglite wants 0.5.",
+      "matchPackageNames": ["@electric-sql/pglite"],
+      "allowedVersions": "<0.6"
+    },
+    {
       "matchPackageNames": [
         "@anthropic-ai/claude-agent-sdk*",
         "anomalyco/opencode",

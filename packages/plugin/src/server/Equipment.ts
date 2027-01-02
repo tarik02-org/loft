@@ -83,6 +83,11 @@ export class Equipment extends Opening<
     /** To be called as one gets another name by a form of the plugin: what settings and threads say of it moves. */
     readonly renamed: (instance: Pick<InstanceHere, "kind" | "name">, name: string) => Effect.Effect<void>;
     /** To be called as one is deleted: what settings and threads say of it goes too. */
-    readonly forget: (instance: Pick<InstanceHere, "kind" | "name">) => Effect.Effect<void>;
+    readonly forget: (
+      instance: Pick<InstanceHere, "kind" | "name"> & {
+        /** Its tools name what is in it behind its name, `home/shop/web`, and have it as a group: that goes too. */
+        readonly hasParts?: true;
+      },
+    ) => Effect.Effect<void>;
   }
 >()("@loft/plugin/server/Equipment") {}

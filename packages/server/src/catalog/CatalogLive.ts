@@ -321,12 +321,14 @@ export const makeCatalog = Effect.fn("makeCatalog")(function* () {
 
         const level = yield* Effect.flatMap(written(ids, levelRows), mustBeThere());
         if (hideOriginal !== undefined || makeDefault) {
-          yield* changeSettings(["global_settings"], ({ hiddenLevels = [] }) => ({
-            ...(makeDefault ? { level: level.id } : {}),
-            ...(hideOriginal !== undefined && !hiddenLevels.includes(hideOriginal)
-              ? { hiddenLevels: [...hiddenLevels, hideOriginal] }
-              : {}),
-          }));
+          yield* changeSettings(["global_settings"], ({ hiddenLevels = [] }) =>
+            Effect.succeed({
+              ...(makeDefault ? { level: level.id } : {}),
+              ...(hideOriginal !== undefined && !hiddenLevels.includes(hideOriginal)
+                ? { hiddenLevels: [...hiddenLevels, hideOriginal] }
+                : {}),
+            }),
+          );
         }
 
         return level;

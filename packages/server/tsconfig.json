@@ -21,6 +21,7 @@
     { "path": "../../plugins/github" },
     { "path": "../../plugins/gitlab" },
     { "path": "../../plugins/handover" },
+    { "path": "../../plugins/kubernetes" },
     { "path": "../../plugins/compaction" },
     { "path": "../../plugins/approver" },
     { "path": "../../plugins/crafts" },

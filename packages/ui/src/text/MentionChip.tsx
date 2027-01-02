@@ -13,6 +13,7 @@ import {
   QuoteIcon,
   ScanTextIcon,
   ServerIcon,
+  Settings2Icon,
   SquareTerminalIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -36,6 +37,7 @@ export const MENTION_ICONS: Readonly<Record<MentionKind, LucideIcon>> = {
   message: QuoteIcon,
   attachment: FileIcon,
   capture: ScanTextIcon,
+  settings: Settings2Icon,
 };
 
 /** Shows what a text speaks of. There is none where there are no tabs. */

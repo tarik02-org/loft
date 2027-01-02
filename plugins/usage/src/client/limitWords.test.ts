@@ -2,7 +2,8 @@ import { ModelId } from "@loft/domain/Model";
 import { expect, it } from "vite-plus/test";
 
 import type { HeardLimit, ProviderLimits } from "../LimitRpcs.ts";
-import { apart, quotaRing, limitOfModel, nameOf, resetTime, usedOf } from "./limitWords.ts";
+import { usedOf } from "../whatIsUsed.ts";
+import { apart, quotaRing, limitOfModel, nameOf, resetTime } from "./limitWords.ts";
 
 const [NOW, HOUR] = [1_800_000_000_000, 3_600_000];
 const limit = (more: Partial<HeardLimit> = {}): HeardLimit => ({

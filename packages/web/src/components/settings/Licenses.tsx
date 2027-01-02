@@ -1,6 +1,6 @@
 import { useLicense, useLicenses } from "@loft/client/queries/licenses";
 import type { Listed } from "@loft/domain/Licenses";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { LICENSES as PARTS, PAGES } from "@loft/domain/settingsPages";
 import { LicenseDialog, LicenseList } from "@loft/ui/Licenses";
 import { SettingsOutline } from "@loft/ui/SettingsOutline";
 import { DialogPresence } from "@loft/ui/dialogs";
@@ -13,11 +13,6 @@ import { useState } from "react";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { host } from "#/host/here.ts";
 
-const PARTS = settingsParts({
-  loft: { title: "Loft", words: "license mit open source copyright" },
-  desktop: { title: "Desktop app", words: "license electron chromium notices" },
-  others: { title: "Third-party software", words: "licenses notices open source copyright third party packages" },
-});
 const OWN = { name: PARTS.loft.title, version: "", license: "MIT" };
 
 /** The terms of Loft, and of what others made that is in it. */
@@ -83,10 +78,8 @@ function OpenLicense({ one, onClose }: { readonly one: Listed; readonly onClose:
 }
 
 export const licensesPage: OwnPage = {
-  name: "licenses",
-  title: "Licenses",
+  ...PAGES.licenses,
   icon: ScaleIcon,
-  words: "license notices open source copyright third party",
   parts: [PARTS.loft, PARTS.others],
   body: Licenses,
 };

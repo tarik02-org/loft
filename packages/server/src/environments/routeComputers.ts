@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Effect Cluster */
 import type { Transport, TransportEvents } from "@earendil-works/pi-env";
 import { Computer, Invitation, WaitingComputer } from "@loft/domain/Computer";
 import type { Environment } from "@loft/domain/Environment";

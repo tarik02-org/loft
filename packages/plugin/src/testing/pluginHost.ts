@@ -204,6 +204,12 @@ export const makePluginHost = Effect.fnUntraced(function* (plugin: string) {
       const tool = yield* needed(thread, name);
       return yield* answered(tool.run(input, { ...(yield* nextCall), letter })).pipe(by(thread));
     }),
+    /** The same from a script, which gets a value and no words. */
+    value: Effect.fnUntraced(function* (thread: Thread, name: string, input: object = {}) {
+      const tool = yield* needed(thread, name);
+      const said = yield* Effect.orDie(tool.run(input, { ...(yield* nextCall), inScript: true })).pipe(by(thread));
+      return Tool.outputOf(said).value;
+    }),
     /** What the person is shown of such a call before they decide. */
     shown: Effect.fnUntraced(function* (thread: Thread, name: string, input: object = {}) {
       const { shows } = yield* needed(thread, name);

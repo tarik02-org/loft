@@ -14,6 +14,7 @@ import type { Approvers } from "./Approvers.ts";
 import type { Origins } from "./Origins.ts";
 import type { NotificationChannels } from "./NotificationChannels.ts";
 import type { Asked } from "./Asker.ts";
+import type { Balancers } from "./Balancers.ts";
 import type { Belongings } from "./Belongings.ts";
 import type { Engines } from "./Engines.ts";
 import type { Environments } from "./Environments.ts";
@@ -59,12 +60,14 @@ import type { Updatables } from "./Updatables.ts";
 import type { Versions } from "./Versions.ts";
 import type { Waits } from "./Waits.ts";
 import type { Wants } from "./Wants.ts";
+import type { WaysOut } from "./WaysOut.ts";
 import type { WhoIs } from "./WhoIs.ts";
 import type { Work } from "./Work.ts";
 
 /** Where plugins add to the server. Some of these say something too. */
 export type ServerOpenings =
   | AboutThreads
+  | Balancers
   | Belongings
   | Engines
   | Environments
@@ -99,6 +102,7 @@ export type ServerOpenings =
   | Tools
   | Waits
   | Wants
+  | WaysOut
   | WhoIs;
 
 /** What the server has for its plugins. They are as trusted as the server itself. */

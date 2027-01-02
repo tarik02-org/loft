@@ -1,5 +1,6 @@
 import type { Zone } from "@loft/domain/Zone";
 import { isIn } from "@loft/domain/Zones";
+import { PAGES } from "@loft/domain/settingsPages";
 import * as Plural from "@loft/utils/Plural";
 import { Things } from "@loft/ui/Things";
 import { State } from "@loft/ui/notes";
@@ -113,10 +114,8 @@ function Zones() {
 }
 
 export const zonesPage: OwnPage = {
-  name: "zones",
-  title: "Zones",
+  ...PAGES.zones,
   icon: ShieldIcon,
-  words: "boundary separate isolation access",
   Things: thingsOf(useZones, (zones) => zones.map(({ id, name }) => ({ key: id, title: name }))),
   body: Zones,
 };

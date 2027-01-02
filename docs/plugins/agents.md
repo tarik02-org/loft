@@ -142,6 +142,8 @@ PluginTool.make({
 });
 ```
 
+- `group` beside `target` is what people have put it into, or several of these, the nearest first. Rules can name it in place of each target.
+- `detailAs` of the action says what `detail` is, if it comes from you and not from the agent: a `command`, or a `diff` as Git writes it. The card then shows it as that.
 - Without any target, nobody is asked.
 - `does` is the sentence for this one call, after "Allow the agent to", if that of the action says too little: "push 2 commits to main of acme/app".
 - `of` runs again after the answer, which may take days. If the call would do something else by then, it fails.
@@ -292,6 +294,7 @@ const { answer } = yield * models.ask({ of: { threadId }, task: TASK, instructio
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `Rests`                         | runs an effect while a thread rests, until it continues. `plugins/compaction` compacts just before the provider's cache ends |
 | `Returns`                       | decides whether to compact when a person comes back later                                                                    |
+| `Balancers`                     | picks the model of a new thread, for a profile that goes by limits. `plugins/usage` does                                     |
 | `begun`, `settled` of `Threads` | streams of threads that begin and end                                                                                        |
 | `ended` of `Threads`            | what the person asked last and what the agent answered, for suggesting the next step                                         |
 | `Spending`                      | is told of all tokens and costs, as `plugins/usage` needs them                                                               |

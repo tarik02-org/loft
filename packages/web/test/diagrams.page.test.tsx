@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Effect workers. */
 import { afterwards, draw } from "./draw.ts";
 
 import * as BrowserWorkerRunner from "@effect/platform-browser/BrowserWorkerRunner";

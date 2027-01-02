@@ -274,6 +274,10 @@ export const requestStoreTest = (threads: ReadonlyMap<ThreadId, Asking>) =>
           }
           return Equal.equals(before, endingOf(answer)) ? "same" : "late";
         }),
+      amend: (id, answer) =>
+        Effect.sync(() => {
+          change((row) => row.request.id === id && !isOpen(row), answered(answer));
+        }),
       withdraw: (which, by) =>
         Effect.sync(() => {
           const unwanted = new Set(rows.filter(isOpen).filter(isUnwanted(which)));

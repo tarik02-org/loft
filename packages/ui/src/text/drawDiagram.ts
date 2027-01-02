@@ -1,4 +1,3 @@
-/* oxlint-disable effecttsgo/unstable-api-usage -- Effect workers. */
 import * as BrowserWorker from "@effect/platform-browser/BrowserWorker";
 import * as Cache from "effect/Cache";
 import * as Effect from "effect/Effect";

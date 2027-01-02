@@ -2,7 +2,7 @@ import { useModels, useProfiles, useSettings } from "@loft/client/queries/lists"
 import { offeredBy } from "@loft/client/models/modelChoice";
 import { modelNamed, restrictionInWords } from "@loft/domain/Restriction";
 import { withSaid } from "@loft/domain/SettingsChange";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { BACKUPS, HARNESSES as PARTS, PAGES } from "@loft/domain/settingsPages";
 import type { SettingsThing } from "@loft/plugin/web/SettingsPage";
 import { Problem } from "@loft/ui/notes";
 import { OpenSource } from "@loft/ui/settingsLayout";
@@ -12,27 +12,12 @@ import { useProviderNames } from "#/components/settings/providers/providerNames.
 import { usePlaceSettings } from "#/components/settings/place.tsx";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { BACKUPS, Failover } from "#/components/settings/agents/Failover.tsx";
+import { Failover } from "#/components/settings/agents/Failover.tsx";
 import { Agents } from "#/components/settings/agents/Agents.tsx";
 import { Restrictions, limitKey, restrictionKey } from "#/components/settings/agents/Restrictions.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { limitInWords } from "@loft/client/models/settingsWords";
 import { useEngineNames } from "@loft/client/queries/engineNames";
-
-const PARTS = settingsParts({
-  agents: {
-    title: "Harnesses",
-    description: "Which harness runs which models, and how. You can choose another one in any thread.",
-    words:
-      "agents default engine family claude gpt gemini run on reasoning effort thinking context window size options",
-  },
-  restrictions: {
-    title: "Restrictions",
-    description:
-      "What can't be used with certain models. Zones and projects can add restrictions, but can't loosen these.",
-    words: "agents engine provider only never forbid models allow most limit reasoning effort context window",
-  },
-});
 
 /** Which harness runs which models in a place, and what to try next. */
 export function ModelRules() {
@@ -85,11 +70,8 @@ function useListed(): ReadonlyArray<SettingsThing> {
 }
 
 export const agentsPage: OwnPage = {
-  name: "agents",
-  title: "Harnesses",
+  ...PAGES.agents,
   icon: WaypointsIcon,
-  words: "agents harness engine default restrictions which model runs",
   Things: thingsOf(useListed, (listed) => listed),
-  isByPlace: true,
   body: ModelRules,
 };
