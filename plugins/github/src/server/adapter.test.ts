@@ -1912,8 +1912,14 @@ it.live("gets what Git LFS has where GitHub says that it is, and leaves the toke
       ["GET storage.example/lfs/1", undefined],
     ]);
 
-    for (const answer of [{ objects: [{ ...stored, error: { code: 404 } }] }, batch({ href: "file:///etc/passwd" })]) {
-      const none = adapterFor({ "POST github.com/acme/app.git/info/lfs/objects/batch": answer });
+    for (const answer of [
+      { objects: [{ ...stored, error: { code: 404 } }] },
+      batch({ href: "http://storage.example/lfs/1" }),
+    ]) {
+      const none = adapterFor({
+        "POST github.com/acme/app.git/info/lfs/objects/batch": answer,
+        "GET storage.example/lfs/1": IMAGE,
+      });
       expect(yield* Effect.flip(none.adapter.picture(APP, { address, stored }))).toMatchObject({
         reason: { _tag: "Missing" },
       });
