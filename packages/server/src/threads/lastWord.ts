@@ -1,7 +1,9 @@
 import { labelOf } from "@loft/domain/Citation";
 import type { Along, Citation } from "@loft/domain/Citation";
+import { mentionsIn } from "@loft/domain/Mention";
 import { FINISH_TOOL, ownCall } from "@loft/domain/OwnTool";
 import { isNothingToTell } from "@loft/domain/quietEnd";
+import { agentName, answerIn, withoutAnswers } from "@loft/domain/replies";
 import * as Thread from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 
@@ -11,6 +13,7 @@ import type { HandedOn } from "./Forwards.ts";
 
 /** For an agent that asked, where it has nothing. */
 const NOTHING_TOLD = "It had nothing to tell.";
+const NOT_ANSWERED = { state: "stopped", text: "It was stopped before it answered." } as const;
 
 interface LastWord {
   readonly state: Thread.ReportState;
@@ -111,7 +114,68 @@ export function lastWordOf(items: ReadonlyArray<Thread.Item>, failed: boolean): 
   }
   return last?._tag === "Assistant" && last.error === null && last.toolCalls.length === 0 && last.text !== ""
     ? { state: "done", text: last.text, ...handedIn(last.citations) }
-    : { state: "stopped", text: "It was stopped before it answered." };
+    : NOT_ANSWERED;
+}
+
+const idsIn = (text: string) => new Set(mentionsIn(text).map(({ id }) => id));
+
+/** Of what is quoted, only what these words quote: the rest of it was said to others. */
+const quotedIn = (text: string, citations: ReadonlyArray<Citation> = []) => {
+  const ids = idsIn(text);
+  return citations.filter(({ id }) => ids.has(id));
+};
+
+/** What the agent told another one that asked, since a position; nothing if it addressed no words to it. */
+export function answerTo(
+  items: ReadonlyArray<Thread.Item>,
+  asker: Thread.ThreadId,
+  since: number,
+): LastWord | undefined {
+  const said = items.flatMap(({ position, content }) =>
+    position > since && content._tag === "Assistant" ? [content] : [],
+  );
+  const last = said.at(-1);
+  const answers = said.flatMap((content) => {
+    const isCutOff = content.stopped === true || content.error !== null;
+    // An agent that goes on after that says it anew.
+    const text = isCutOff && content !== last ? "" : answerIn(content.text, agentName(asker), { isCutOff });
+    return text === "" ? [] : [{ text, citations: quotedIn(text, content.citations) }];
+  });
+  return answers.length === 0
+    ? undefined
+    : {
+        state: "done",
+        text: answers.map(({ text }) => text).join("\n\n"),
+        ...handedIn(answers.flatMap(({ citations }) => citations)),
+      };
+}
+
+/** What one who asked gets of a last word that is not, or not wholly, told to them: nothing of what it told others. */
+export function wordFor(word: LastWord, asker: Thread.ThreadId, isStopped: boolean): LastWord {
+  const own = answerIn(word.text, agentName(asker));
+  if (own !== "" && isStopped) {
+    return NOT_ANSWERED;
+  }
+  const text = own === "" ? withoutAnswers(word.text) : own;
+  if (text === word.text) {
+    return word;
+  }
+
+  const { handed } = word;
+  const kept = idsIn(text);
+  const gone = new Set([...idsIn(word.text)].filter((id) => !kept.has(id)));
+  const files = new Set(handed?.citations.flatMap(({ id, files: of = [] }) => (gone.has(id) ? of : [])));
+  return {
+    state: word.state,
+    text: text === "" ? NOTHING_TOLD : text,
+    ...(handed && {
+      handed: {
+        ...handed,
+        citations: handed.citations.filter(({ id }) => !gone.has(id)),
+        attachments: handed.attachments.filter((file) => !files.has(file)),
+      },
+    }),
+  };
 }
 
 export const lastAnswer = Effect.fnUntraced(function* (

@@ -1,4 +1,4 @@
-import { isSentOut } from "@loft/domain/replies";
+import { isSentOut, withoutAnswers } from "@loft/domain/replies";
 import type * as Thread from "@loft/domain/Thread";
 import type { ThreadCard } from "@loft/domain/ThreadCard";
 import { wordsSaid } from "@loft/domain/wordsSaid";
@@ -16,7 +16,7 @@ function saidIn({ content, parts }: Thread.ItemHead): ThreadCard["said"] {
     return { text: Excerpt.start(content.error, LONGEST_SAID), isError: true, isSentOut: false };
   }
   const isWhole = content.stopped !== true && !parts.some(({ path }) => path === "/text");
-  const words = wordsSaid(content.text, isWhole);
+  const words = wordsSaid(withoutAnswers(content.text), isWhole);
   return words === ""
     ? null
     : { text: Excerpt.start(words, LONGEST_SAID), isError: false, isSentOut: isSentOut(content.text, isWhole) };

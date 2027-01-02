@@ -121,13 +121,13 @@ export const KeptOfThread = Schema.Struct({
 export type KeptOfThread = typeof KeptOfThread.Type;
 
 /**
- * What gives an agent work: a word of the `person`, a `message` of somebody else who is told how that ends, something that
- * only `woke` it, a `result` that it waited for, or `goingOn` with what it had. The last two leave it as woken as it was, and so does what woke it
- * where it was at work already. A message opens a thread
- * that was closed, and so does a result where the agent was not only woken. One that waits for its turn begins only for the
- * person.
+ * What gives an agent work: a word of the `person`, a `message` of somebody else who is told how that ends, one by which the
+ * agent of another thread `asked`, something that only `woke` it, a `result` that it waited for, or `goingOn` with what it
+ * had. The last two leave it as woken as it was, and so do the two before where it was at work already: a person need not
+ * hear how that ends. A message opens a thread that was closed, also where it was asked, and so does a result where the
+ * agent was not only woken. One that waits for its turn begins only for the person.
  */
-export type Stirring = "person" | "message" | "woke" | "result" | "goingOn";
+export type Stirring = "person" | "message" | "asked" | "woke" | "result" | "goingOn";
 
 /**
  * The table `threads`. It is here as the history is the lowest that needs it. Lists are in the order in which threads

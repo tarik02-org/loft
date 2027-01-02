@@ -567,6 +567,8 @@ export const AssistantItem = Schema.TaggedStruct("Assistant", {
   retriesHandled: Schema.optionalKey(Schema.Literal(true)),
   /** It had nothing for a person, and said so by a mark that is not in its text (`quietEnd.ts`). */
   nothing: Schema.optionalKey(Schema.Literal(true)),
+  /** The agents that its text answers, by their short names, and whether it has nothing else: `replies.ts`. */
+  toAgents: Schema.optionalKey(Schema.Struct({ names: Schema.Array(Schema.String), isAll: Schema.Boolean })),
   /** The agent was stopped while it wrote this. */
   stopped: Schema.optionalKey(Schema.Literal(true)),
   /** What its text quotes. Of a link that is not among them, nobody has said the words. */
