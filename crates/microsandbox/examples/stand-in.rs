@@ -188,6 +188,7 @@ impl Rpcs for StandIn {
             id: id.clone(),
             state: MachineState::Awake,
             takes: None,
+            to_wake: None,
         };
         held(&self.machines).insert(id.to_string(), machine);
         Ok(())

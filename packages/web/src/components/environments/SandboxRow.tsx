@@ -58,6 +58,7 @@ export function SandboxRow({ sandbox, choice, namesServer, onOpen, onMenu }: San
     machine === undefined || group === "away" || (visited !== "" && isAwake(machine)) ? "" : nextOf(machine, now);
   const { waiting, refused } = machine === undefined ? { waiting: "", refused: "" } : describeQueued(machine);
   const takes = machine?.takes === undefined ? "" : sizeText(machine.takes);
+  const toWake = machine?.toWake === undefined ? "" : `Needs ${sizeText(machine.toWake)} to wake`;
   const why = refused === "" ? (group === "trouble" ? next : "") : refused;
   const detail = [
     project === undefined ? "" : name,
@@ -159,7 +160,11 @@ export function SandboxRow({ sandbox, choice, namesServer, onOpen, onMenu }: San
               {detail.join(" · ")}
               {isAtRest && waiting === "" && next !== "" && <span className={cn("md:hidden", ends)}> · {next}</span>}
             </span>
-            {takes !== "" && <span className="shrink-0 tabular-nums max-md:hidden">{takes}</span>}
+            {takes !== "" && (
+              <Tip says={toWake}>
+                <span className="shrink-0 tabular-nums max-md:hidden">{takes}</span>
+              </Tip>
+            )}
           </span>
           {why !== "" && <span className="line-clamp-2 text-muted-foreground max-md:text-sm md:text-xs">{why}</span>}
         </span>
