@@ -62,6 +62,8 @@ export const makePlace = Effect.fn("makePlace")(function* (system: System) {
     /** Where a version is unpacked that the launcher is to take. */
     coming: path.join(root, "coming"),
     data: path.join(root, "data"),
+    /** What is being deleted of it. A new Loft never takes this for its own, should a part of it stay. */
+    deleting: path.join(root, "deleting"),
     failed: path.join(root, "data", VERSIONS, FAILED),
     logs: path.join(root, "logs"),
     log: path.join(root, "logs", "server.log"),

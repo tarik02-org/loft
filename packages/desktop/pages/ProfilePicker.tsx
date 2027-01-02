@@ -1,7 +1,5 @@
 import { DndContext, pointerWithin, useDraggable, useDroppable } from "@dnd-kit/core";
-import type { LocalServerState } from "@loft/domain/LocalServer";
 import { Button } from "@loft/ui/button";
-import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
 import { Flying, useDragSensors } from "@loft/ui/dragging";
 import { Note } from "@loft/ui/notes";
 import { Spinner } from "@loft/ui/spinner";
@@ -21,9 +19,11 @@ import {
 import { useRef, useState } from "react";
 
 import type { Server } from "../src/address.ts";
+import type { LocalState } from "../src/contract.ts";
 import { orderedServers } from "../src/Kept.ts";
 import type { ServerUsed } from "../src/Kept.ts";
 import type { Problem } from "../src/ServerProblem.ts";
+import { isMoving, LocalMenu } from "./LocalMenu.tsx";
 import { nameOf, tell } from "./problems.ts";
 import { Stage } from "./Stage.tsx";
 
@@ -38,7 +38,8 @@ interface ProfilePickerProps {
   readonly askOnLaunch: boolean;
   readonly local: Server | null;
   readonly hasLocal: boolean;
-  readonly localState: LocalServerState["state"];
+  readonly localState: LocalState;
+  readonly localProblem: string | null;
   readonly asked: Server | undefined;
   readonly failed: { readonly server: Server; readonly problem: Problem } | null;
   readonly trouble: string | undefined;
@@ -76,7 +77,7 @@ export function nextPinnedOrder(
   return to < 0 ? others : others.toSpliced(to, 0, activeId);
 }
 
-const localStatusText = (state: LocalServerState["state"]): string => {
+const localStatusText = (state: LocalState): string => {
   switch (state) {
     case "running":
       return "Running";
@@ -84,6 +85,12 @@ const localStatusText = (state: LocalServerState["state"]): string => {
       return "Stopped";
     case "starting":
       return "Starting…";
+    case "stopping":
+      return "Stopping…";
+    case "restarting":
+      return "Restarting…";
+    case "deleting":
+      return "Deleting…";
     case "failing":
       return "Needs attention";
     case "none":
@@ -93,13 +100,15 @@ const localStatusText = (state: LocalServerState["state"]): string => {
 
 interface RowProps {
   readonly server: Server;
-  readonly localState: LocalServerState["state"] | undefined;
+  readonly localState: LocalState | undefined;
+  readonly localProblem: string | null;
   readonly isPinned: boolean;
   readonly isMostRecent: boolean;
   readonly asked: Server | undefined;
   readonly onConnect: () => void;
   readonly onTogglePin: () => void;
   readonly onRemove: () => void;
+  readonly onRemoveLocal: () => Promise<void>;
   readonly offset: number | undefined;
   readonly isLastPin: boolean;
 }
@@ -107,12 +116,14 @@ interface RowProps {
 function ProfileRow({
   server,
   localState,
+  localProblem,
   isPinned,
   isMostRecent,
   asked,
   onConnect,
   onTogglePin,
   onRemove,
+  onRemoveLocal,
   offset,
   isLastPin,
 }: RowProps) {
@@ -144,18 +155,25 @@ function ProfileRow({
         <button
           {...listeners}
           type="button"
-          className="flex h-13 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-2 text-left text-sm select-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
-          disabled={disabled}
+          className="flex min-h-13 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-2 text-left text-sm select-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+          disabled={disabled || (localState !== undefined && isMoving(localState))}
           onClick={onConnect}
         >
-          {asked === server ? (
+          {asked === server || (localState !== undefined && isMoving(localState)) ? (
             <Spinner size="sm" tone="muted" />
           ) : localState !== undefined ? (
             <LaptopIcon aria-hidden className="size-5 shrink-0 text-primary" />
           ) : (
             <ServerIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
           )}
-          <span className="truncate font-medium">{title}</span>
+          <span className="min-w-0 py-2">
+            <span className="block truncate font-medium">{title}</span>
+            {localProblem !== null && (
+              <span role="alert" className="block text-xs text-destructive-foreground">
+                {localProblem.split("\n")[0]}
+              </span>
+            )}
+          </span>
           {localState !== undefined ? (
             <span className="ms-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
               {localState === "running" && <span aria-hidden className="size-1.5 rounded-full bg-success" />}
@@ -180,18 +198,22 @@ function ProfileRow({
             {isPinned ? <PinOffIcon /> : <PinIcon />}
           </Button>
         </Tip>
-        <Tip says={localState !== undefined ? "Remove Loft from this computer" : "Remove this server and sign out"}>
-          <Button
-            variant="ghost-muted"
-            size="icon-sm"
-            aria-label={`Remove ${title}`}
-            disabled={disabled}
-            onClick={onRemove}
-            className="transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-destructive-foreground pointer-fine:opacity-0"
-          >
-            <XIcon />
-          </Button>
-        </Tip>
+        {localState === undefined ? (
+          <Tip says="Remove this server and sign out">
+            <Button
+              variant="ghost-muted"
+              size="icon-sm"
+              aria-label={`Remove ${title}`}
+              disabled={disabled}
+              onClick={onRemove}
+              className="transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-destructive-foreground pointer-fine:opacity-0"
+            >
+              <XIcon />
+            </Button>
+          </Tip>
+        ) : (
+          <LocalMenu state={localState} isDisabled={disabled} onRemove={onRemoveLocal} />
+        )}
       </div>
     </li>
   );
@@ -242,6 +264,7 @@ export function ProfilePicker({
   local,
   hasLocal,
   localState,
+  localProblem,
   asked,
   failed,
   trouble,
@@ -253,7 +276,6 @@ export function ProfilePicker({
   onPinChange,
   onAskOnLaunchChange,
 }: ProfilePickerProps) {
-  const [removing, setRemoving] = useState(false);
   const wasDragged = useRef(false);
   const [dragged, setDragged] = useState<Server>();
   const [target, setTarget] = useState<string>();
@@ -283,16 +305,12 @@ export function ProfilePicker({
       isPinned={isPinned}
       isMostRecent={server === servers[0]}
       localState={server === local ? localState : undefined}
+      localProblem={server === local ? localProblem : null}
       asked={asked}
       onConnect={() => onConnect(server, false)}
       onTogglePin={() => onPinChange(isPinned ? pinned.filter((other) => other !== server) : [server, ...pinned])}
-      onRemove={() => {
-        if (server === local) {
-          setRemoving(true);
-        } else {
-          onForget(server);
-        }
-      }}
+      onRemove={() => onForget(server)}
+      onRemoveLocal={onRemoveLocal}
     />
   );
 
@@ -391,20 +409,6 @@ export function ProfilePicker({
           </label>
         )}
       </footer>
-
-      <DialogPresence>
-        {removing ? (
-          <ConfirmDialog
-            title="Remove Loft from this computer?"
-            description="Loft stops, and running agents with it. Your threads, settings and credentials stay on this computer, and are back if you use Loft here again."
-            action="Remove"
-            onConfirm={onRemoveLocal}
-            onClose={() => {
-              setRemoving(false);
-            }}
-          />
-        ) : undefined}
-      </DialogPresence>
     </Stage>
   );
 }

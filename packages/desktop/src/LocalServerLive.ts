@@ -1,22 +1,33 @@
 import { AuthStatus } from "@loft/domain/Auth";
 import type { LocalServerAnswer } from "@loft/domain/LocalServer";
+import { isAtWork } from "@loft/domain/Thread";
+import { ThreadRpcs } from "@loft/domain/ThreadRpcs";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as RpcClient from "effect/rpc/RpcClient";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
 
 import { readAddress } from "./address.ts";
+import type { Server } from "./address.ts";
 import { ElectronSession } from "./electron/ElectronSession.ts";
 import { ElectronShell } from "./electron/ElectronShell.ts";
 import { KeptStore } from "./KeptStore.ts";
 import { LocalServer } from "./LocalServer.ts";
+import type { LocalDoing } from "./LocalServer.ts";
 import { partitionOf } from "./partition.ts";
 import { ServerProblem } from "./ServerProblem.ts";
 import { ServerProgram } from "./ServerProgram.ts";
@@ -28,15 +39,43 @@ const SILENT = problem("The program of Loft's server isn't responding");
 /** With less left than this of a session, the person gets another one, so that none ends in the middle of their work. */
 const LEFT_AT_LEAST = Duration.days(7);
 
+/** It is only for a word in a question, which nobody is to wait for. */
+const COUNTS_WITHIN = Duration.seconds(3);
+
 export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
   const program = yield* ServerProgram;
   const session = yield* ElectronSession;
   const system = yield* ElectronShell;
   const servers = yield* Servers;
   const kept = yield* KeptStore;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const doings = yield* Ref.make<LocalDoing>({ doing: null, problem: null });
+  const changed = yield* PubSub.unbounded<void>();
   // Two at once would each install it.
   const turn = yield* Semaphore.make(1);
   const inTurn = <A, E, R>(doing: Effect.Effect<A, E, R>) => turn.withPermit(doing);
+
+  const tell = Effect.asVoid(PubSub.publish(changed, undefined));
+  /** Says what is done for as long as it is, and then why it was not. */
+  const during =
+    (doing: NonNullable<LocalDoing["doing"]>) =>
+    <A, R>(action: Effect.Effect<A, ServerProblem, R>) =>
+      Ref.set(doings, { doing, problem: null }).pipe(
+        Effect.andThen(tell),
+        Effect.andThen(action),
+        Effect.asVoid,
+        Effect.onExit((exit) =>
+          Ref.update(doings, (now) =>
+            now.doing === doing
+              ? {
+                  doing: null,
+                  problem: Option.getOrNull(Option.map(Exit.findErrorOption(exit), ({ detail }) => detail)),
+                }
+              : now,
+          ).pipe(Effect.andThen(tell)),
+        ),
+      );
 
   /** The last that it answers, after what it says on the way. */
   const ask = Effect.fnUntraced(function* (
@@ -56,6 +95,16 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
       () => SILENT,
     ),
   );
+
+  /** The cookies of the partition go along, and those that come are kept there. */
+  const signedInAt = (server: Server) =>
+    Layer.merge(
+      Layer.provide(
+        FetchHttpClient.layer,
+        Layer.sync(FetchHttpClient.Fetch, () => session.fetchIn(partitionOf(server))),
+      ),
+      Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include", redirect: "error" }),
+    );
 
   /**
    * Has the cookies of its pages be those of a session, by what only the person's own programs get. Where the app has to
@@ -93,10 +142,6 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
       return server;
     }
     const origin = yield* servers.prepare(server);
-    const own = Layer.provide(
-      FetchHttpClient.layer,
-      Layer.sync(FetchHttpClient.Fetch, () => session.fetchIn(partitionOf(server))),
-    );
     yield* Effect.gen(function* () {
       const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
       const status = yield* Effect.flatMap(
@@ -112,9 +157,7 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
         http.execute,
       );
     }).pipe(
-      Effect.provide(own),
-      // The cookies of the partition go along, and those that come are kept there.
-      Effect.provideService(FetchHttpClient.RequestInit, { credentials: "include", redirect: "error" }),
+      Effect.provide(signedInAt(server)),
       Effect.catchTag(["HttpClientError", "SchemaError"], ({ message }) =>
         Effect.fail(
           problem(`Couldn't sign you in to Loft on this computer. Quit the app and open it again\n${message}`),
@@ -137,15 +180,18 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
         return yield* SILENT;
       }
     }
+    yield* Ref.update(doings, (now) => ({ ...now, problem: null }));
+    yield* tell;
     yield* say("signingIn");
     return yield* signIn();
   }, inTurn);
 
-  const start = Effect.asVoid(inTurn(ask(["start", "--json"]))).pipe(Effect.withSpan("LocalServer.start"));
+  const start = inTurn(ask(["start", "--json"])).pipe(during("starting"), Effect.withSpan("LocalServer.start"));
 
-  const stop = Effect.asVoid(inTurn(ask(["stop", "--json"]))).pipe(Effect.withSpan("LocalServer.stop"));
+  const stop = inTurn(ask(["stop", "--json"])).pipe(during("stopping"), Effect.withSpan("LocalServer.stop"));
 
-  const restart = Effect.asVoid(inTurn(Effect.andThen(ask(["stop", "--json"]), ask(["start", "--json"])))).pipe(
+  const restart = inTurn(Effect.andThen(ask(["stop", "--json"]), ask(["start", "--json"]))).pipe(
+    during("restarting"),
     Effect.withSpan("LocalServer.restart"),
   );
 
@@ -163,11 +209,71 @@ export const makeLocalServer = Effect.fn("makeLocalServer")(function* () {
     Effect.withSpan("LocalServer.update"),
   );
 
-  const remove = Effect.asVoid(inTurn(ask(["remove", "--json"]))).pipe(Effect.withSpan("LocalServer.remove"));
+  /** Whether nothing of it is on this computer, as after `loft service remove --delete-data` at a terminal. */
+  const isGone = state.pipe(
+    Effect.flatMap((now) =>
+      now.state === "none" ? Effect.map(fs.exists(path.dirname(now.data)), (is) => !is) : Effect.succeed(false),
+    ),
+    Effect.orElseSucceed(() => false),
+  );
+  const takeOff = (args: ReadonlyArray<string>) =>
+    inTurn(
+      ask(["remove", ...args, "--json"]).pipe(
+        Effect.asVoid,
+        Effect.catchTag("ServerProblem", (why) =>
+          Effect.flatMap(isGone, (is) => (is ? Effect.void : Effect.fail(why))),
+        ),
+      ),
+    );
+
+  const remove = Effect.ensuring(takeOff([]), tell).pipe(Effect.withSpan("LocalServer.remove"));
+
+  const deleteData = takeOff(["--delete-data"]).pipe(during("deleting"), Effect.withSpan("LocalServer.deleteData"));
+
+  const agentsAtWork = Effect.gen(function* () {
+    const { local: server } = yield* kept.now;
+    if (server === null || !(yield* isRunning)) {
+      return 0;
+    }
+    const origin = yield* servers.prepare(server);
+    const http = Effect.map(
+      HttpClient.HttpClient,
+      HttpClient.mapRequest(HttpClientRequest.prependUrl(`${origin}/api/rpc`)),
+    );
+    const loft = yield* RpcClient.make(ThreadRpcs).pipe(
+      Effect.provideServiceEffect(RpcClient.Protocol, Effect.flatMap(http, RpcClient.makeProtocolHttp)),
+      Effect.provide([signedInAt(server), RpcSerialization.layerJson]),
+    );
+    return (yield* loft["threads.list"]()).filter(isAtWork).length;
+  }).pipe(
+    Effect.scoped,
+    Effect.timeout(COUNTS_WITHIN),
+    Effect.orElseSucceed(() => 0),
+    Effect.withSpan("LocalServer.agentsAtWork"),
+  );
+
+  const now = Ref.get(doings);
+
+  const changes = Stream.fromPubSub(changed);
 
   const showLog = Effect.flatMap(state, ({ log }) => system.openFile(log)).pipe(Effect.ignore);
 
-  return LocalServer.of({ isThere, status, isRunning, bring, start, stop, restart, update, remove, showLog });
+  return LocalServer.of({
+    isThere,
+    status,
+    isRunning,
+    bring,
+    start,
+    stop,
+    restart,
+    update,
+    remove,
+    deleteData,
+    now,
+    changes,
+    agentsAtWork,
+    showLog,
+  });
 });
 
 export const LocalServerLive = Layer.effect(LocalServer, makeLocalServer());

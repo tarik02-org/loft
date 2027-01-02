@@ -80,6 +80,10 @@ When several servers are saved and `askOnLaunch` is on, launching opens the serv
 
 The Loft menu in the sidebar and **Settings → Desktop app** share one `ShellDesktop` subscription (`heedDesktop`). Both let the person switch servers (`SwitchServer`), start or stop the local server and see its log (`LocalAction`). Only the settings offer restart, removal with confirmation by the shell, and the choice of whether to ask on launch (`SetAskOnLaunch`).
 
+**Stopping the local server on purpose leaves it.** `Apps.stopLocal` has each of its windows show the picker before the service stops, so that a page can still send what it has. If the person stays in one of them, nothing is stopped. It is the same from the sidebar, the settings and the picker, and doesn't go by `askOnLaunch`, which would lead straight back. A server that ends by itself, restarts or updates keeps its pages. `LocalServer.now` has what the person is having it do and why that failed, and each picker asks again when the shell tells `ShownChanged`.
+
+**Only the picker deletes its data**, as the page of a server isn't trusted with that. The program does it (`loft service remove --delete-data`): it stops the service, moves the data folder to `deleting`, and then deletes that. So if a part can't be deleted, no new Loft takes the rest for its own, and doing it again deletes what was left.
+
 ## The first start
 
 `domain/src/Onboarding.ts` has the steps, each with its state and how one knows that it is done. The shell keeps the states in `shell.json`, and its page draws the first step that isn't done. It has nothing of Electron, so that another app can go by it too. To add a step, give it a line in `STEPS` and `ORDER`, and a page in `packages/desktop/pages`. Forgetting the last server starts it over.

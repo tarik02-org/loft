@@ -31,7 +31,9 @@ import { makeOpenApps } from "./openApps.ts";
 import type { OpenApp } from "./openApps.ts";
 import { OwnPage } from "./OwnPage.ts";
 import { Servers } from "./Servers.ts";
+import { ServerProblem } from "./ServerProblem.ts";
 import { ThisComputer } from "./ThisComputer.ts";
+import { workingWords } from "./workingWords.ts";
 import type { Sender } from "./hearing.ts";
 
 const decodeServer = Schema.decodeUnknownOption(Server);
@@ -43,6 +45,13 @@ const REMOVE_LOCAL = {
   leave: "Remove",
   stay: "Cancel",
 } as const;
+
+const stopQuestion = (agents: number) => ({
+  message: "Stop Loft on this computer?",
+  detail: workingWords(agents, "continue when you start Loft again"),
+  leave: "Stop",
+  stay: "Cancel",
+});
 
 const hostNameOf = (server: Server, local: Server | null): string =>
   server === local ? "This computer" : new URL(server).host;
@@ -84,6 +93,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     const now = yield* kept.now;
     const isAvailable = yield* local.isThere;
     const status = isAvailable ? yield* local.status : null;
+    const { problem } = yield* local.now;
     return {
       servers: yield* serversFor(current),
       local: {
@@ -92,7 +102,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         version: status?.version ?? null,
         address: current === now.local ? (status?.address ?? null) : null,
         data: current === now.local ? (status?.data ?? null) : null,
-        problem: status?.problem ?? null,
+        problem: problem ?? status?.problem ?? null,
       },
       askOnLaunch: now.askOnLaunch,
     };
@@ -199,6 +209,54 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     const picker = contents === undefined ? undefined : yield* page.windowFor(contents);
     yield* page.open({ reuse: app?.window ?? picker });
   });
+
+  /** Has all windows of a server ask for one instead; or not, if the person stays in one. */
+  const leaveAll = Effect.fnUntraced(function* (server: Server) {
+    for (const { window, isOfApp } of (yield* apps.all).filter((app) => app.server === server)) {
+      const isInSight = isOfApp && !(yield* window.isPutAway);
+      if (!(yield* window.askLeave)) {
+        return false;
+      }
+      yield* isInSight ? page.open({ reuse: window }) : window.close;
+    }
+    return true;
+  });
+
+  const stopLocal = Effect.gen(function* () {
+    const { local: own } = yield* kept.now;
+    // What is typed in a page is sent as it goes, so that is before the server does.
+    if (own !== null && !(yield* leaveAll(own))) {
+      return false;
+    }
+    yield* Effect.ignore(local.stop);
+    yield* tellDesktop;
+    return true;
+  }).pipe(Effect.withSpan("Apps.stopLocal"));
+
+  const deleteLocal = Effect.gen(function* () {
+    const { local: own } = yield* kept.now;
+    if (own !== null && !(yield* close(own))) {
+      return yield* new ServerProblem({
+        reason: "local",
+        detail: "Nothing was deleted, as a window of Loft is still open",
+      });
+    }
+    yield* local.deleteData;
+    if (own !== null) {
+      yield* Effect.catchTag(
+        servers.forget(own),
+        "NotForgotten",
+        ({ cause }) =>
+          new ServerProblem({
+            reason: "local",
+            detail: `Your data is deleted, but not the app's sign-in. Try again\n${String(cause)}`,
+          }),
+      );
+    }
+    yield* page.tellChanged;
+    yield* tellDesktop;
+    return undefined;
+  }).pipe(Effect.withSpan("Apps.deleteLocal"));
 
   const openLast = Effect.gen(function* () {
     const all = yield* apps.all;
@@ -307,10 +365,13 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         yield* Effect.ignore(local.start);
         yield* tellDesktop;
         return;
-      case "stop":
-        yield* Effect.ignore(local.stop);
-        yield* tellDesktop;
+      case "stop": {
+        const agents = yield* local.agentsAtWork;
+        if (agents === 0 || (yield* from.window.confirm(stopQuestion(agents)))) {
+          yield* stopLocal;
+        }
         return;
+      }
       case "restart":
         yield* Effect.ignore(local.restart);
         yield* tellDesktop;
@@ -333,6 +394,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         const removed = yield* Effect.result(local.remove);
         if (Result.isSuccess(removed) && own !== null) {
           yield* Effect.ignore(servers.forget(own));
+          yield* page.tellChanged;
         }
         if (here) {
           const failed = Result.isFailure(removed)
@@ -476,6 +538,8 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     restart,
     change,
     close,
+    stopLocal,
+    deleteLocal,
     openLink,
     openLast,
     hear,
