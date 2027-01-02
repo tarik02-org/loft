@@ -1,9 +1,11 @@
 import * as Api from "@distilled.cloud/s3";
 import { BlobProblem, storageKind } from "@loft/plugin/server/StorageKinds";
 import type { BlobStore, StorageSignIn } from "@loft/plugin/server/StorageKinds";
+import * as ErrorText from "@loft/utils/ErrorText";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
 
 import { ABOUT, Bucket, S3 } from "../Bucket.ts";
 import { withoutKey } from "./refusal.ts";
@@ -12,6 +14,15 @@ import type { Operation } from "./signedAs.ts";
 
 const unavailable = (detail: string, cause?: unknown) =>
   new BlobProblem({ reason: { _tag: "Unavailable" }, detail, ...(cause === undefined ? {} : { cause }) });
+
+const isOfConnection = (error: unknown): boolean =>
+  HttpClientError.isHttpClientError(error) && error.reason._tag === "TransportError";
+
+/** An error with all that led to it, where the code of a broken connection is. */
+const wholeOf = (error: unknown): string =>
+  ErrorText.causesOf(error)
+    .map((one) => ("code" in one ? `${String(one.code)}: ${one.message}` : one.message))
+    .join(" <- ");
 
 const bucketStore = (
   { endpoint, region, bucket, prefix }: Bucket,
@@ -34,8 +45,12 @@ const bucketStore = (
           return new BlobProblem({ reason: { _tag: "Missing" }, detail: "The file isn't in the bucket" });
         }
         // The raw response may repeat the access key, even in the cause kept for the log.
-        const cause = { name: withoutKey(error._tag, key), message: withoutKey(error.message, key) };
-        return unavailable(`The bucket ${bucket} can't be used: ${cause.message || cause.name}`, cause);
+        const cause = { name: withoutKey(error._tag, key), message: withoutKey(wholeOf(error), key) };
+        if (isOfConnection(error)) {
+          return unavailable(`The connection to the bucket ${bucket} failed`, cause);
+        }
+        const said = withoutKey(error.message, key) || cause.name;
+        return unavailable(`The bucket ${bucket} can't be used: ${said}`, cause);
       }),
     );
   });

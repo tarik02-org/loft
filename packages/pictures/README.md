@@ -13,7 +13,7 @@ All that is in a window is the real app, on made-up data. Only the devices aroun
 | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `src/stage/Story.ts` | The spaceport: its folders, projects and threads, and what the model answers                                       |
 | `src/stage/`         | Starts a real Loft with that, a model that says what the story has, and a clock that moves only when it is told to |
-| `src/stage/made/`    | The page and the chart that the agents of the story make                                                           |
+| `src/stage/made/`    | The page that an agent of the story makes                                                                          |
 | `src/shots.ts`       | Which windows are taken, how large, and what a person has opened there                                             |
 | `src/frames/`        | The devices, and how they lie in each picture                                                                      |
 

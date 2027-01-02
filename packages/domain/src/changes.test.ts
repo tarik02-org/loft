@@ -44,6 +44,10 @@ it("says why there is nothing to see of a file", () => {
   expect(remark("diff --git a/o b/n\nsimilarity index 100%\n", { kind: "Renamed", from: "o" })).toBeUndefined();
   expect(remark("diff --git a/x b/x\nnew file mode 100644\n", { kind: "Added" })).toBe("Empty");
   expect(loadedFrom(file(), { text: "", isTooLong: true }).remark).toBe("Too long to show");
+
+  const pointer = `version https://git-lfs.github.com/spec/v1\n+oid sha256:${"1".repeat(64)}\n+size 2048\n`;
+  const stored = loadedFrom(file(), patch(`--- /dev/null\n+++ b/x\n@@ -0,0 +1,3 @@\n+${pointer}`));
+  expect(stored).toMatchObject({ remark: "Git LFS, 2.0 KB", isBinary: true, diff: { hunks: [] } });
 });
 
 it("names the folders of files, each once", () => {

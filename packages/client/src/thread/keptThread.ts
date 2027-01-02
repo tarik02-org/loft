@@ -92,6 +92,8 @@ export interface KeptThread {
   readonly at: () => number | undefined;
   /** What is kept before the position that the view begins after. */
   readonly before: (upTo: number) => Effect.Effect<Window | undefined>;
+  /** The view begins anew: nothing that is kept goes before it. */
+  readonly letGo: () => void;
   /** Writes what has changed, and when something has last happened in that. */
   readonly write: (view: ThreadView, at?: number) => Effect.Effect<void>;
 }
@@ -194,6 +196,9 @@ export function keptThread(threadId: ThreadId): KeptThread {
     }),
     at: () => end?.at,
     before,
+    letGo: () => {
+      isBegun = false;
+    },
     write: (view, at) =>
       Effect.gen(function* () {
         const { branchId, state } = view;

@@ -1,6 +1,14 @@
-import type { Api, Model, ProviderResponse, SimpleStreamOptions, ThinkingLevelMap } from "@earendil-works/pi-ai";
+import type {
+  Api,
+  AssistantMessageEvent,
+  Model,
+  ProviderResponse,
+  SimpleStreamOptions,
+  ThinkingLevelMap,
+} from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
+import { lazyStream } from "@earendil-works/pi-ai/api/lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { createProvider } from "@earendil-works/pi-ai/models";
@@ -11,6 +19,7 @@ import type { AgentProtocol } from "@loft/domain/Provider";
 import type { ChosenModel } from "@loft/engine/Engine";
 import { openedHeaders, openedKey } from "@loft/plugin/server/Models";
 import type { ModelProvider, ProvidedModel } from "@loft/plugin/server/Models";
+import * as Excerpt from "@loft/utils/Excerpt";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -150,6 +159,15 @@ const sampled = (
   },
 });
 
+/** Pi itself cuts some refusals at 4000 characters, and says so behind them. */
+const LONGEST_REFUSAL = 5000;
+/** Some services say the whole request back with why they refuse it, and with it all pictures of the conversation. */
+const shortenRefusal = (event: AssistantMessageEvent): void => {
+  if (event.type === "error" && event.error.errorMessage !== undefined) {
+    event.error.errorMessage = Excerpt.counted(event.error.errorMessage, LONGEST_REFUSAL);
+  }
+};
+
 /** A provider with the one model that a session uses, and all that a person said of how to ask it. */
 export function piProvider(
   offered: ModelProvider,
@@ -176,6 +194,14 @@ export function piProvider(
   return {
     ...provider,
     streamSimple: (asked, context, asking) =>
-      provider.streamSimple(asked, context, sampled(asked, options, longestAnswer !== null, onAnswered, asking)),
+      lazyStream(
+        asked,
+        () =>
+          Promise.resolve(
+            provider.streamSimple(asked, context, sampled(asked, options, longestAnswer !== null, onAnswered, asking)),
+          ),
+        { onEvent: shortenRefusal },
+        asking?.signal,
+      ),
   };
 }

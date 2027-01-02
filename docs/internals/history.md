@@ -89,6 +89,8 @@ In its own answer an agent quotes by a link, `[@…](loft:message/<thread>/<posi
 
 `threads.events` sends a page of items, then everything new, and what is being written right now (`Live`). While an answer streams, only what's new in it is sent. The app starts with what the device still has, and asks for what follows its last position.
 
+**Who was away for long gets only the end.** If more follows that position than a page takes (`LAST` in `paging.ts`: by turns, by items and by size), the server answers with the last page, marked `isAnew`. It finds that out from positions and sizes, without reading the rest. The app then lets go of all it had, also on the device, as nothing says what is between, and reads older pages as somebody scrolls up. Who was reading further up keeps their rows until the page around them is there too, and both change in one step. If the thread doesn't show that place any more, it goes to the end. Only who asks with `mayBeginAnew` is told so: apps and scripts that follow a thread get everything.
+
 A message is no item before an engine has taken it. Until then it stands in `waiting` of `State`, which is read before the items: a message that is taken at that moment is told of twice, and never not at all. The app shows it once, by `sentAs`. What a page has sent itself it shows from the press on, until the server tells of it.
 
 Messages arrive through the inbox between steps, not by polling from the model. A long message points back to its own `read_thread({ inbox })` entry, not to the sender's history. A delivered message in this branch gives no right to read any other branch.
