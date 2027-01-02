@@ -1,5 +1,5 @@
 import * as ts from "typescript/ast";
-import type { Checker, Symbol as Named } from "typescript/sync";
+import type { Checker, Symbol as Named, Type } from "typescript/sync";
 
 import type { Names } from "./names.ts";
 import { namesIn } from "./names.ts";
@@ -7,7 +7,7 @@ import { typedParameters } from "./parameters.ts";
 import type { Wanted } from "./parameters.ts";
 import { asFn, generatedBy } from "./makers.ts";
 import { bodyOfFn, edited, everyNode, isEffect, isInline, isWithin } from "./source.ts";
-import type { Edit, Left } from "./source.ts";
+import type { Edit, Inline, Left } from "./source.ts";
 
 /**
  * How a member is written. Each is tried once the one before did not pass the types: with types at its parameters, with
@@ -102,6 +102,13 @@ const lineStart = (source: ts.SourceFile, node: ts.Node): number => {
   return line.length - line.trimStart().length;
 };
 
+/** How far the members come out with their place before the service. */
+const shiftOf = (source: ts.SourceFile, { properties: [first] }: ts.ObjectLiteralExpression, anchor: Anchor): number =>
+  first === undefined
+    ? 0
+    : columnOf(source, first) -
+      (anchor._tag === "Arrow" ? lineStart(source, anchor.arrow) + 2 : lineStart(source, anchor.statement));
+
 /** Statements of SQL move with what they stand in, which the formatter leaves to us. Spaces mean nothing in them. */
 const movedQueries = (source: ts.SourceFile, value: ts.Node, shift: number): ReadonlyArray<Edit> => {
   if (shift <= 0) {
@@ -125,193 +132,221 @@ const movedQueries = (source: ts.SourceFile, value: ts.Node, shift: number): Rea
   return [...edits.values()];
 };
 
-const planned = (
-  service: Service,
-  context: { readonly checker: Checker; readonly source: ts.SourceFile; readonly names: Names; readonly ways: Ways },
-): Planned => {
+interface Context {
+  readonly checker: Checker;
+  readonly source: ts.SourceFile;
+  readonly names: Names;
+  readonly ways: Ways;
+}
+
+const answersWithEffect = (checker: Checker, body: Inline): boolean =>
+  isEffect(checker.getTypeAtLocation(body).getCallSignatures()[0]?.getReturnType());
+
+interface Written {
+  /** What comes behind `const change`. */
+  readonly text: string;
+  readonly wanted: ReadonlyArray<Wanted>;
+  /** Whether it answers with an effect, and could be made no `Effect.fn`. */
+  readonly isPlain: boolean;
+}
+
+/** One member as it is declared, in the way that is its turn. */
+const written = (
+  { checker, source, names, ways }: Context,
+  {
+    tag,
+    span,
+    shape,
+    shift,
+  }: { readonly tag: string; readonly span: string; readonly shape: Type | undefined; readonly shift: number },
+  key: string,
+  value: ts.Expression,
+): Written => {
+  const way = ways.get(`${tag}.${key}`) ?? "parameters";
+  const body = isInline(value) ? value : bodyOfFn(value);
+  const typed =
+    body !== undefined && way === "parameters"
+      ? typedParameters({ checker, source, names, tag, member: shape?.getProperty(key), body })
+      : undefined;
+  const isWhole = body === undefined ? way !== "parameters" : typed === undefined;
+  const as = (text: string, isPlain = false): Written => ({
+    text: `${isWhole ? `: ${tag}["Service"]["${key}"]` : ""} = ${text}`,
+    wanted: typed?.wanted ?? [],
+    isPlain,
+  });
+  const moved = (by: number, more: ReadonlyArray<Edit> = []) =>
+    edited(
+      source.text,
+      [...(typed?.edits ?? []), ...movedQueries(source, value, by), ...more],
+      value.getStart(source),
+      value.end,
+    );
+
+  if (!isInline(value) || !answersWithEffect(checker, value)) {
+    return as(moved(shift));
+  }
+  if (way === "plain" || ts.isBlock(value.body) || value.typeParameters !== undefined) {
+    return as(moved(shift), true);
+  }
+  const name = `${span}.${key}`;
+  // What is in `(id) => Effect.gen(function* () { … })` comes out by one step more.
+  return generatedBy(value.body)?.piped.length === 0
+    ? as(moved(shift + 2, asFn(checker, source, name, value)))
+    : as(`Effect.fn("${name}")(${moved(shift)})`);
+};
+
+/** For one that is declared already, but as a plain function. Nothing if it is well as it is. */
+const declaredAs = ({ checker, source, ways }: Context, member: string, span: string, named: Named | undefined) => {
+  const declaration = named?.valueDeclaration?.resolve();
+  if (
+    declaration === undefined ||
+    declaration.getSourceFile().fileName !== source.fileName ||
+    !ts.isVariableDeclaration(declaration) ||
+    !isInline(declaration.initializer) ||
+    !answersWithEffect(checker, declaration.initializer)
+  ) {
+    return undefined;
+  }
+  const plain = declaration.initializer;
+  const isLeft =
+    ts.isBlock(plain.body) ||
+    plain.typeParameters !== undefined ||
+    plain.type !== undefined ||
+    ways.get(member) === "plain";
+  return { name: declaration.name.getText(source), edits: isLeft ? [] : asFn(checker, source, span, plain), isLeft };
+};
+
+/** Puts the members before the service, and their names into it. */
+const placed = (
+  source: ts.SourceFile,
+  { given }: Service,
+  anchor: Anchor,
+  members: string,
+  entries: ReadonlyArray<string>,
+) => {
+  const last = given.properties.at(-1);
+  const after = source.text
+    .slice(last?.end ?? given.pos, given.end - 1)
+    .replace(/^\s*,/, "")
+    .trim();
+  const object = {
+    from: given.getStart(source),
+    to: given.end,
+    text: `{ ${entries.join(", ")}${after === "" ? "" : `,\n${after}\n`} }`,
+  };
+  if (anchor._tag === "Arrow") {
+    const { body } = anchor.arrow;
+    const start = body.getStart(source);
+    return [
+      { from: start, to: start, text: `{\n${members}\n\nreturn ` },
+      object,
+      { from: body.end, to: body.end, text: ";\n}" },
+    ];
+  }
+  // Behind what stands on the line of the statement before, and before what is said of this one.
+  const { statement } = anchor;
+  const lead = source.text.slice(statement.pos, statement.getStart(source));
+  const at = statement.pos + Math.max(lead.indexOf("\n"), 0);
+  return [{ from: at, to: at, text: `\n\n${members}\n` }, object];
+};
+
+const planned = (service: Service, context: Context): Planned => {
   const { call, tag, given } = service;
-  const { checker, source, names, ways } = context;
-  const text = source.text;
+  const { checker, source, names } = context;
   const left: Array<Left> = [];
   const leave = (what: string, why: string) => {
     left.push({ file: source.fileName, what: `${tag}.${what}`, why });
   };
-  const nothing = { edits: [], wanted: [], left, made: new Map<string, string>() };
 
   const anchor = anchorOf(call);
   if (anchor === undefined) {
     leave("of", "It is no value of its own there, so nothing can be declared before it.");
-    return nothing;
+    return { edits: [], wanted: [], left, made: new Map() };
   }
 
-  const shape = checker.getContextualType(given);
-  const prefix = spanOf(service, source);
+  const span = spanOf(service, source);
+  const at = { tag, span, shape: checker.getContextualType(given), shift: shiftOf(source, given, anchor) };
+  const edits: Array<Edit> = [];
   const wanted: Array<Wanted> = [];
   const made = new Map<string, string>();
   const entries: Array<string> = [];
-  const declared: Array<string> = [];
-  const keys = new Set<string>();
-  const used = new Set<string>();
-  const [first] = given.properties;
-  const shift =
-    first === undefined
-      ? 0
-      : columnOf(source, first) -
-        (anchor._tag === "Arrow" ? lineStart(source, anchor.arrow) + 2 : lineStart(source, anchor.statement));
-  /** Edits of what is declared there already. */
-  const others: Array<Edit> = [];
+  const members: Array<string> = [];
   let isAfterSpread = false;
 
-  /** One that is declared there already, as a plain function. */
-  const look = (key: string, named: Named | undefined) => {
-    const declaration = named?.valueDeclaration?.resolve();
-    if (
-      declaration === undefined ||
-      declaration.getSourceFile().fileName !== source.fileName ||
-      !ts.isVariableDeclaration(declaration) ||
-      !isInline(declaration.initializer)
-    ) {
-      return;
-    }
-    const plain = declaration.initializer;
-    if (!isEffect(checker.getTypeAtLocation(plain).getCallSignatures()[0]?.getReturnType())) {
-      return;
-    }
-    const member = `${tag}.${key}`;
-    if (
-      ts.isBlock(plain.body) ||
-      plain.typeParameters !== undefined ||
-      plain.type !== undefined ||
-      ways.get(member) === "plain"
-    ) {
-      leave(key, PLAIN);
-    } else {
-      others.push(...asFn(checker, source, `${prefix}.${key}`, plain));
-      made.set(declaration.name.getText(source), member);
-    }
-  };
+  /** Why a member stays where it is. */
+  const whyNot = (key: string, value: ts.Expression): string | undefined =>
+    !isInline(value) && bodyOfFn(value) === undefined && (!anchor.isFirst || isAfterSpread)
+      ? "Something before it may have to be worked out first."
+      : [...made.values()].includes(`${tag}.${key}`)
+        ? "It is there twice."
+        : undefined;
 
-  for (const [index, property] of given.properties.entries()) {
-    const leading = text.slice(property.pos, property.getStart(source));
-    const isApart = /\n[^\S\n]*\n/.test(leading);
+  for (const property of given.properties) {
+    const leading = source.text.slice(property.pos, property.getStart(source));
     const comment = leading.trim();
-    const stays = () => {
-      entries.push(`${comment === "" ? "" : `\n${comment}\n`}${property.getText(source)}`);
+    const keep = (text = property.getText(source)) => {
+      entries.push(comment === "" ? text : `\n${comment}\n${text}`);
     };
 
-    if (ts.isShorthandPropertyAssignment(property)) {
-      look(property.name.getText(source), checker.getShorthandAssignmentValueSymbol(property));
-      stays();
-      continue;
-    }
-    if (ts.isSpreadAssignment(property)) {
-      isAfterSpread = true;
-      leave(`of, …${property.expression.getText(source).slice(0, 40)}`, "Name what is spread.");
-      stays();
+    const isShort = ts.isShorthandPropertyAssignment(property);
+    if (isShort || (ts.isPropertyAssignment(property) && ts.isIdentifier(property.initializer))) {
+      const key = property.name.getText(source);
+      const value = isShort
+        ? checker.getShorthandAssignmentValueSymbol(property)
+        : checker.getSymbolAtLocation(property.initializer);
+      const known = declaredAs(context, `${tag}.${key}`, `${span}.${key}`, value);
+      if (known !== undefined) {
+        edits.push(...known.edits);
+        made.set(known.name, `${tag}.${key}`);
+        if (known.isLeft) {
+          leave(key, PLAIN);
+        }
+      }
+      keep(!isShort && property.initializer.getText(source) === key ? key : undefined);
       continue;
     }
     if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name)) {
-      leave("of", "Only `key: value` is moved.");
-      stays();
+      if (ts.isSpreadAssignment(property)) {
+        isAfterSpread = true;
+        leave(`of, …${property.expression.getText(source).slice(0, 40)}`, "Name what is spread.");
+      } else {
+        leave("of", "Only `key: value` is moved.");
+      }
+      keep();
       continue;
     }
+
     const key = property.name.text;
     const value = property.initializer;
-    if (ts.isIdentifier(value)) {
-      look(key, checker.getSymbolAtLocation(value));
-      entries.push(`${comment === "" ? "" : `\n${comment}\n`}${value.text === key ? key : `${key}: ${value.text}`}`);
-      continue;
-    }
-
-    const isFunction = isInline(value) || bodyOfFn(value) !== undefined;
-    if (!isFunction && (!anchor.isFirst || isAfterSpread)) {
-      leave(key, "Something before it may have to be worked out first.");
-      stays();
-      continue;
-    }
-    if (keys.has(key)) {
-      leave(key, "It is there twice.");
-      stays();
-      continue;
-    }
-    keys.add(key);
-
-    const isTaken = (name: string) => used.has(name) || names.isTaken(name, anchor.block, property.pos);
+    const isTaken = (one: string) => made.has(one) || names.isTaken(one, anchor.block, property.pos);
     const name = isTaken(key) ? otherName(key, tag) : key;
-    if (isTaken(name)) {
-      leave(key, `\`${key}\` and \`${name}\` are something else there.`);
-      stays();
+    const why =
+      whyNot(key, value) ?? (isTaken(name) ? `\`${key}\` and \`${name}\` are something else there.` : undefined);
+    if (why !== undefined) {
+      leave(key, why);
+      keep();
       continue;
     }
 
-    const member: Named | undefined = shape?.getProperty(key);
-    const way = ways.get(`${tag}.${key}`) ?? "parameters";
-    const body = isInline(value) ? value : bodyOfFn(value);
-    const typed =
-      body === undefined || way !== "parameters"
-        ? undefined
-        : typedParameters({ checker, source, names, tag, member, body });
-    wanted.push(...(typed?.wanted ?? []));
-    const whole = (body !== undefined && typed === undefined) || (body === undefined && way !== "parameters");
-
-    const generated = isInline(value) ? generatedBy(value.body) : undefined;
-    const isGenerated = generated !== undefined && generated.piped.length === 0 && way !== "plain";
-    const inner = [...(typed?.edits ?? []), ...movedQueries(source, value, isGenerated ? shift + 2 : shift)];
-    let written = edited(text, inner, value.getStart(source), value.end);
-    if (isInline(value)) {
-      const [signature] = checker.getTypeAtLocation(value).getCallSignatures();
-      if (isEffect(signature?.getReturnType())) {
-        if (way === "plain" || ts.isBlock(value.body) || value.typeParameters !== undefined) {
-          leave(key, PLAIN);
-        } else {
-          const edits = [...inner, ...asFn(checker, source, `${prefix}.${key}`, value)];
-          written = isGenerated
-            ? edited(text, edits, value.getStart(source), value.end)
-            : `Effect.fn("${prefix}.${key}")(${written})`;
-        }
-      }
+    const one = written(context, at, key, value);
+    if (one.isPlain) {
+      leave(key, PLAIN);
     }
-
-    used.add(name);
+    wanted.push(...one.wanted);
     made.set(name, `${tag}.${key}`);
     entries.push(name === key ? key : `${key}: ${name}`);
-    declared.push(
-      `${index > 0 && (isApart || written.includes("\n") || declared.at(-1)?.includes("\n")) ? "\n" : ""}${
-        comment === "" ? "" : `${comment}\n`
-      }const ${name}${whole ? `: ${tag}["Service"]["${key}"]` : ""} = ${written};`,
-    );
+    const before = members.at(-1);
+    const isApart =
+      before !== undefined && (/\n[^\S\n]*\n/.test(leading) || one.text.includes("\n") || before.includes("\n"));
+    members.push(`${isApart ? "\n" : ""}${comment === "" ? "" : `${comment}\n`}const ${name}${one.text};`);
   }
 
-  if (declared.length === 0) {
-    return { edits: others, wanted, left, made };
-  }
-
-  const last = given.properties.at(-1);
-  const after = text
-    .slice(last?.end ?? given.pos, given.end - 1)
-    .replace(/^\s*,/, "")
-    .trim();
-  const object = `{ ${entries.join(", ")}${after === "" ? "" : `,\n${after}\n`} }`;
-  const inPlace = { from: given.getStart(source), to: given.end, text: object };
-  const members = declared.join("\n");
-  if (anchor._tag === "Arrow") {
-    const { body } = anchor.arrow;
-    return {
-      edits: [
-        { from: body.getStart(source), to: body.getStart(source), text: `{\n${members}\n\nreturn ` },
-        inPlace,
-        ...others,
-        { from: body.end, to: body.end, text: ";\n}" },
-      ],
-      wanted,
-      left,
-      made,
-    };
-  }
-  // Behind what stands on the line of the statement before, and before what is said of this one.
-  const lead = text.slice(anchor.statement.pos, anchor.statement.getStart(source));
-  const at = anchor.statement.pos + Math.max(lead.indexOf("\n"), 0);
-  return { edits: [{ from: at, to: at, text: `\n\n${members}\n` }, inPlace, ...others], wanted, left, made };
+  return {
+    edits: [...edits, ...(members.length === 0 ? [] : placed(source, service, anchor, members.join("\n"), entries))],
+    wanted,
+    left,
+    made,
+  };
 };
 
 /** Takes the members out of `X.of({ … })`, each as a `const` before it. */
