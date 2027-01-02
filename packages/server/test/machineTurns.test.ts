@@ -4,7 +4,8 @@ import type { News } from "@loft/domain/Change";
 import { EnvironmentId } from "@loft/domain/Environment";
 import { ProjectId } from "@loft/domain/Project";
 import * as Settings from "@loft/domain/Settings";
-import { ProviderId } from "@loft/domain/Template";
+import { ProviderId, TemplateId, TemplateName } from "@loft/domain/Template";
+import type { Template } from "@loft/domain/Template";
 import { threadOf } from "@loft/domain/testing/threads";
 import { ThreadId } from "@loft/domain/Thread";
 import { NotFound } from "@loft/domain/error";
@@ -44,6 +45,7 @@ const goesBy = (seconds: number) => Effect.repeat(TestClock.adjust("1 second"), 
 
 const PIER = ProjectId.make("pier");
 const FOLDERS = ProviderId.make("folders");
+const CELLAR = ProviderId.make("cellar");
 
 /** A project with so many machines awake as `atOnce` says, and agents that were refused one. */
 const place = Effect.fnUntraced(function* (atOnce: number) {
@@ -54,6 +56,7 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
   const gone = new Set<ThreadId>();
   const detached = new Set<EnvironmentId>();
   const told: Array<string> = [];
+  const templates = new Map<TemplateId, Template>();
   const SIZE = { provider: FOLDERS, cpus: 1, memoryMb: 512 };
 
   const services = Layer.mergeAll(
@@ -62,7 +65,11 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
     Layer.mock(Catalog, {}),
     Layer.mock(EnvironmentProviders, {
       // SAFETY: only what is said here is asked of it.
-      all: Effect.sync(() => [{ id: FOLDERS, together: { sandboxes: atOnce }, ...provider } as EnvironmentProvider]),
+      all: Effect.sync(() => [
+        { id: FOLDERS, together: { sandboxes: atOnce }, ...provider } as EnvironmentProvider,
+        // SAFETY: as above.
+        { id: CELLAR, together: { sandboxes: 1 } } as EnvironmentProvider,
+      ]),
       changes: Stream.fromPubSub(came),
     }),
     Layer.mock(Projects, {
@@ -74,7 +81,10 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
           }),
         ),
     }),
-    Layer.mock(MachineTemplates, {}),
+    Layer.mock(MachineTemplates, {
+      get: (id) =>
+        Effect.fromNullishOr(templates.get(id)).pipe(Effect.mapError(() => new NotFound({ entity: "Template", id }))),
+    }),
     Layer.mock(Threads, {
       get: (id) =>
         gone.has(id)
@@ -97,11 +107,11 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
   const store = yield* here(MachineStore);
   const { checkLimit } = yield* here(makeMachineLimits());
 
-  const machine = Effect.fnUntraced(function* (name: string, state: "hot" | "cold") {
+  const machine = Effect.fnUntraced(function* (name: string, state: "hot" | "cold", on = FOLDERS) {
     const id = EnvironmentId.make(name);
     rows.environments.set(id, { id, name, target: { _tag: "Local" }, zones: NO_ZONE });
     const spec = {
-      provider: FOLDERS,
+      provider: on,
       image: "",
       cpus: 1,
       memoryMb: 512,
@@ -119,6 +129,22 @@ const place = Effect.fnUntraced(function* (atOnce: number) {
     detached,
     machine,
     begins: here(makeMachineTurns()),
+    /** As `begins`, with agents whose calls wait to create one: each that has its turn is in `told`. */
+    beginsWithCalls: here(makeMachineTurns(undefined, ({ threadId }) => Effect.sync(() => told.push(threadId) > 0))),
+    /** A call waits for one of a template that was of `FOLDERS` then, and is `on` another server by now. */
+    creates: (name: string, on = FOLDERS) => {
+      const templateId = TemplateId.make(name);
+      const size = { image: "debian", cpus: 1, memoryMb: 512, setup: "", folders: ["~/work"] as const, retention: {} };
+      templates.set(templateId, {
+        id: templateId,
+        name: TemplateName.make(name),
+        zones: NO_ZONE,
+        ...size,
+        provider: on,
+      });
+      const by = { threadId: ThreadId.make(name), callId: CallId.make("a") };
+      return Effect.andThen(store.queueCreation(by, { templateId, provider: FOLDERS }, PIER), goesBy(1));
+    },
     /** It is saving its memory. */
     leaves: (id: EnvironmentId) =>
       Effect.andThen(
@@ -191,6 +217,18 @@ it.effect("gives a place only once who had it sleeps, as its memory is taken unt
     yield* sleeps(box);
     yield* goesBy(120);
     expect(told).toEqual(["first"]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("looks for a place where a template makes them by now, and keeps nobody waiting for where it did", () =>
+  Effect.gen(function* () {
+    const { told, beginsWithCalls, machine, creates } = yield* place(1);
+    yield* machine("full", "hot", CELLAR);
+    yield* creates("moved", CELLAR);
+    yield* creates("stayed");
+    yield* beginsWithCalls;
+    yield* goesBy(60);
+    expect(new Set(told)).toEqual(new Set(["stayed"]));
   }).pipe(Effect.scoped),
 );
 

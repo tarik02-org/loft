@@ -439,6 +439,7 @@ export function SettingsFields({ section = "all", projectIds }: SettingsFieldsPr
   const times = (
     <EnvironmentTimes
       hasShare={kind !== "global"}
+      share={place.share}
       own={local.machines ?? {}}
       inherited={inherited.machines}
       onChange={(machines) => keep({ machines })}
@@ -497,15 +498,15 @@ type Times = NonNullable<Settings.Settings["machines"]>;
 interface EnvironmentTimesProps {
   /** Of everywhere, each server has limits of its own. */
   readonly hasShare: boolean;
+  /** Shares of the places around it hold beside its own, and not in its place. Only a preset that is used here does. */
+  readonly share: Settings.Said<number> | undefined;
   readonly own: Times;
   readonly inherited: Settings.Resolved["machines"];
   readonly onChange: (own: Times) => Promise<unknown> | void;
 }
 
 /** How long environments that Loft makes stay as they are. */
-const EnvironmentTimes = ({ hasShare, own, inherited, onChange }: EnvironmentTimesProps) => {
-  // Shares of the places around it hold beside its own, and not in its place. Only a preset stands in for that.
-  const share = inherited.get("atOnce");
+const EnvironmentTimes = ({ hasShare, share, own, inherited, onChange }: EnvironmentTimesProps) => {
   return (
     <SettingsSection {...PLACE.templates}>
       {TIMES.map((key) => (
@@ -525,7 +526,7 @@ const EnvironmentTimes = ({ hasShare, own, inherited, onChange }: EnvironmentTim
           isKept
           part={PLACE.atOnce}
           said={own.atOnce}
-          above={share?.source.kind === "preset" ? share : undefined}
+          above={share}
           placeholder="Any"
           {...MACHINE_SPANS.atOnce}
           onSay={(atOnce) => onChange(withSaid(own, { atOnce }))}

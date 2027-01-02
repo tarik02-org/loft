@@ -96,26 +96,24 @@ export const makeMachineLimits = Effect.fn("makeMachineLimits")(function* () {
     });
   });
 
-  const UNKNOWN = { cpus: 0, memoryMb: 0 };
-  /** One that was refused before it was known to be made from which template asks again, and is counted then. */
+  /** A new one is made as its template says by now. Of one that isn't known, its agent asks again, and it is counted then. */
   const waiting = Effect.fnUntraced(function* (wait: MachineWait) {
     const { environmentId, projectId, provider, templateId } = wait;
     const record = environmentId === null ? undefined : yield* records.get(environmentId);
     if (record !== undefined) {
       return { ...wait, wish: yield* wishOf(environmentId, record, record.spec) };
     }
-    const size =
+    const template =
       templateId === undefined
-        ? UNKNOWN
-        : yield* Effect.catchTag(templates.get(templateId), "NotFound", () => Effect.succeed(UNKNOWN));
-    return { ...wait, wish: yield* wishOf(null, { projectId, zones: NO_ZONE }, { ...size, provider }) };
+        ? undefined
+        : yield* Effect.catchTag(templates.get(templateId), "NotFound", () => Effect.undefined);
+    const size = template ?? { provider, cpus: 0, memoryMb: 0 };
+    return { ...wait, wish: yield* wishOf(null, { projectId, zones: NO_ZONE }, size) };
   });
   const waits = Effect.gen(function* () {
     const there = yield* present;
-    return yield* Effect.forEach(
-      (yield* store.waits).filter(({ provider }) => there.has(provider)),
-      waiting,
-    );
+    const all = yield* Effect.forEach(yield* store.waits, waiting);
+    return all.filter(({ wish }) => there.has(wish.provider));
   });
 
   /**

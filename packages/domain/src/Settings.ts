@@ -353,6 +353,8 @@ function picker<K extends keyof Settings>(layers: ReadonlyArray<Layer>, keys: re
 /** How many sandboxes of a zone or a project may be awake at once. */
 export interface AwakeShare {
   readonly place: Source;
+  /** The place itself, or a preset that is used there. */
+  readonly source: Source;
   readonly most: number;
 }
 
@@ -362,7 +364,7 @@ const awakeSharesIn = (layers: ReadonlyArray<Layer>): ReadonlyArray<AwakeShare> 
   for (const { source, at: place = source, settings } of layers) {
     const most = settings.machines?.atOnce;
     if (most !== undefined && place.id !== null && (place.kind === "zone" || place.kind === "project")) {
-      shares.set(place.id, { place, most });
+      shares.set(place.id, { place, source, most });
     }
   }
   return [...shares.values()];

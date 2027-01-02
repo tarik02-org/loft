@@ -9,7 +9,10 @@ import type { Wish } from "./awakePlaces.ts";
 
 const GB = 1024;
 const [NIMBUS, CIRRUS] = [ProviderId.make("nimbus"), ProviderId.make("cirrus")];
-const share = (id: string, most: number): AwakeShare => ({ place: { kind: "project", id, name: id }, most });
+const share = (id: string, most: number): AwakeShare => {
+  const place = { kind: "project", id, name: id } as const;
+  return { place, source: place, most };
+};
 const wish = (name: string, more: Partial<Wish> = {}): Wish => ({
   id: EnvironmentId.make(name),
   provider: NIMBUS,
