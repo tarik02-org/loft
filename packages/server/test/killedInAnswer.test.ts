@@ -11,7 +11,8 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, it } from "@effect/vitest";
 
-import { askedWith, CLAUDE, turnOnClaudeIn } from "./support/kits/claude.ts";
+import { askedWith } from "./support/kits/asked.ts";
+import { CLAUDE, turnOnClaudeIn } from "./support/kits/claude.ts";
 import { forFile } from "./support/forFile.ts";
 import { LONGEST_START, makeSpawned } from "./support/loft/spawnedServer.ts";
 
