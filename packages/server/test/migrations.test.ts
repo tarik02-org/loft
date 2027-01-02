@@ -5,6 +5,7 @@ import { DatabaseTest } from "@loft/database/testing/DatabaseTest";
 import { now as timeNow } from "@loft/database/time";
 import { unwatched } from "@loft/database/unwatched";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { expect, it } from "@effect/vitest";
 
@@ -12,6 +13,7 @@ import { watchTopics } from "../src/changes/watchedTables.ts";
 import TakesAndMakes from "../src/database/migrations/0011_TakesAndMakes.ts";
 import ViewOfThreads from "../src/database/migrations/0025_ViewOfThreads.ts";
 import { migrate, migrations } from "../src/database/Database.ts";
+import { MakingRoom } from "../src/environments/MakingRoom.ts";
 import { installedPlugins } from "./support/installed.ts";
 import { threadRow } from "./support/loft/threadRow.ts";
 
@@ -109,6 +111,53 @@ it.live("keeps how a person wanted threads to look, and says nothing for who nev
         view: { isTogether: false, folds: false, "shows.thinking": false, line: "below" },
       },
     });
+  }),
+);
+
+const asRoom = Schema.decodeUnknownEffect(MakingRoom);
+it.live("goes on with the room that is made at a server, and ends a pause that was for nothing", () =>
+  Effect.gen(function* () {
+    const environment = "6f0c7a2e-5a0e-4a57-9a39-0f6f7e1c5b11";
+    const room = {
+      since: 1,
+      until: null,
+      archived: 9,
+      bytes: 30,
+      stuck: null,
+      going: null,
+      endedAt: 2,
+      tried: { free: 15, archived: 3, bytes: 10 },
+      failed: [environment],
+      failures: 0,
+      failure: null,
+      toldAt: 3,
+    };
+    const before = [
+      { ...room, provider: "archiving", going: { id: environment, bytes: 10 } },
+      { ...room, provider: "failed", stuck: { why: "failed", detail: "It's full", at: 2, again: 9 } },
+      { ...room, provider: "idle", until: 4 },
+      { ...room, provider: "vain", stuck: { why: "vain", detail: null, at: 2, again: 9 } },
+    ];
+    const after = yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { "0050_RoomTaken": RoomTaken, ...earlier } = migrations;
+      yield* runMigrations("effect_sql_migrations", unwatched(null, earlier));
+      for (const one of before) {
+        yield* sql`INSERT INTO making_room (provider, state) VALUES (${one.provider}, ${JSON.stringify(one)}::text::jsonb)`;
+      }
+      yield* RoomTaken;
+      const found = yield* sql<{ state: unknown }>`SELECT state FROM making_room ORDER BY provider`;
+      return yield* Effect.forEach(found, ({ state }) => asRoom(state));
+    }).pipe(Effect.provide(DatabaseTest), Effect.scoped);
+
+    const tried = { free: 0, taken: 0, archived: 0, bytes: 0 };
+    const [archiving, failed, idle, vain] = before.map((one) => Object.assign({}, one, { tried }));
+    expect(after).toEqual([
+      { ...archiving, _tag: "Archiving" },
+      { ...failed, _tag: "Stuck" },
+      { ...idle, _tag: "Idle" },
+      { ...vain, _tag: "Stuck", stuck: { why: "vain", detail: null, at: 2, again: 0 } },
+    ]);
   }),
 );
 
