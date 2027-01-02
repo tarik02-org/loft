@@ -93,6 +93,11 @@ it("keeps a legacy fallback when adding a model, moving it first and balancing n
   expect(careful.next).toBeUndefined();
 
   await app.press("Careful");
+  await app.press("By limits");
+  await app.press("Save");
+  await app.until("balanced by limits", () => careful.strategy === "mostLeft");
+
+  await app.press("Careful");
   await app.press("Remove Echo");
   await app.press("Failover");
   await app.press("Save");

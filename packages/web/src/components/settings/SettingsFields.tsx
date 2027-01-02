@@ -1,7 +1,9 @@
+import { roleTitle } from "@loft/client/projects/projectFacts";
 import { useHandoverWays } from "@loft/client/queries/handover";
 import { useModels, useProfiles } from "@loft/client/queries/lists";
 import { AUTOMATIC } from "@loft/domain/Handover";
 import { MACHINE_SPANS, USUAL } from "@loft/domain/Retention";
+import { SubagentRole } from "@loft/domain/SubagentRole";
 import type * as Settings from "@loft/domain/Settings";
 import {
   PICKERS,
@@ -52,6 +54,7 @@ import { PlaceChoices } from "#/components/settings/PlaceChoices.tsx";
 import { ImageModelRow } from "#/components/settings/agents/ImageModelRow.tsx";
 import { ModelRow, wordsOf } from "#/components/settings/agents/ModelRow.tsx";
 import { ModelRules } from "#/components/settings/agents/ModelRules.tsx";
+import { RoleRow } from "#/components/settings/agents/RoleRow.tsx";
 import { TaskModels } from "#/components/settings/agents/TaskModels.tsx";
 import { useProviderNames } from "#/components/settings/providers/providerNames.ts";
 import { useZonesOfProviders } from "#/components/settings/providers/zonesOfProviders.ts";
@@ -78,6 +81,18 @@ export const PLACE = settingsParts({
     title: "Subagents",
     description: "What they use unless the agent chooses.",
     words: "default model",
+  },
+  quick: {
+    title: roleTitle("quick"),
+    words: "roles kinds of work model cheap fast search read",
+  },
+  hard: {
+    title: roleTitle("hard"),
+    words: "roles kinds of work model strong design debug",
+  },
+  review: {
+    title: roleTitle("review"),
+    words: "roles kinds of work model reviewer another vendor",
   },
   images: {
     title: "What makes images",
@@ -298,6 +313,18 @@ export function SettingsFields({ section = "all", projectIds }: SettingsFieldsPr
             change({ subagentModel });
           }}
         />
+        {SubagentRole.literals.map((role) => (
+          <RoleRow
+            key={role}
+            part={PLACE[role]}
+            role={role}
+            said={local.roles?.[role]}
+            above={inherited.roles[role]}
+            offered={offered}
+            onSay={(said) => change({ roles: withSaid(value.roles ?? {}, { [role]: said }) })}
+            onTell={(said) => keep({ roles: withSaid(value.roles ?? {}, { [role]: said }) })}
+          />
+        ))}
         <ImageModelRow
           part={PLACE.images}
           said={local.imageModel}

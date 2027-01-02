@@ -1,10 +1,13 @@
 import { EngineId } from "@loft/domain/Engine";
 import { ModelId } from "@loft/domain/Model";
+import { PluginId } from "@loft/domain/Plugin";
 import { ProfileId } from "@loft/domain/Profile";
 import { expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { PluginRegistry } from "../src/registry/PluginRegistry.ts";
 import { profileOf } from "./support/contracts/profileStore.ts";
 import { engineNamed, makeModelsHere, providing } from "./support/kits/modelsHere.ts";
 
@@ -89,5 +92,71 @@ it.effect("finds who runs a model as settings say, unless somebody says the engi
     // Nobody offers it now.
     offers.providers = [];
     expect(yield* choose()).toEqual([PIER, null, "low", 1000, null]);
+  }),
+);
+
+/** A profile with these models as its targets, which can all be used now. */
+const makePool = Effect.fnUntraced(function* (
+  names: readonly [string, ...Array<string>],
+  strategy: "balance" | "failover" | "mostLeft",
+) {
+  const here = yield* makeModelsHere;
+  here.offers.providers = [providing("pier", Object.fromEntries(names.map((name) => [name, {}])))];
+  yield* here.engines.register(engineNamed("rowing", ["anthropic-messages"]));
+  const [first, ...others] = names.map((name) => ModelId.make(`pier/${name}`));
+  const { id } = yield* here.profiles.create(
+    profileOf({ ...(first === undefined ? {} : { model: first }), targets: others, strategy }),
+  );
+  const choose = Effect.fnUntraced(function* (more: { readonly starting?: boolean; readonly otherThan?: string }) {
+    const plain = { settings: yield* here.settings, effort: null, ...more };
+    return (yield* here.profiles.choose({ profile: id }, plain)).model;
+  });
+  return { ...here, choose, start: choose({ starting: true }) };
+});
+
+it.effect("has a plugin say which target a new thread gets, and takes turns where none can", () =>
+  Effect.gen(function* () {
+    const { context, choose, start } = yield* makePool(["one", "two", "three"], "mostLeft");
+    const { balancers } = Context.get(context, PluginRegistry);
+    expect([yield* start, yield* start]).toEqual(["pier/one", "pier/two"]);
+
+    const answers: Array<Effect.Effect<number | undefined>> = [
+      Effect.succeed(2),
+      Effect.undefined,
+      Effect.die(new Error("It broke")),
+      Effect.succeed(7),
+    ];
+    const asked: Array<ReadonlyArray<ModelId>> = [];
+    yield* balancers.register({
+      plugin: PluginId.make("scales"),
+      run: (models) => {
+        asked.push(models);
+        return answers.shift() ?? Effect.succeed(0);
+      },
+    });
+    // Who only looks uses up nobody's turn.
+    expect(yield* choose({})).toBe("pier/one");
+    expect(asked).toEqual([]);
+    expect([yield* start, yield* start, yield* start, yield* start]).toEqual([
+      "pier/three",
+      "pier/three",
+      "pier/one",
+      "pier/two",
+    ]);
+    expect(asked[0]).toEqual(["pier/one", "pier/two", "pier/three"]);
+  }),
+);
+
+it.effect("takes a target of another vendor first, as the strategy says among these, and else what there is", () =>
+  Effect.gen(function* () {
+    const names = ["claude-opus-5-6", "gpt-6", "gemini-3"] as const;
+    const ordered = yield* makePool(names, "failover");
+    expect(yield* ordered.choose({ starting: true, otherThan: "Claude" })).toBe("pier/gpt-6");
+    expect(yield* ordered.choose({ starting: true, otherThan: "GPT" })).toBe("pier/claude-opus-5-6");
+    const turns = yield* makePool(names, "balance");
+    const other = turns.choose({ starting: true, otherThan: "Claude" });
+    expect([yield* other, yield* other, yield* other]).toEqual(["pier/gpt-6", "pier/gemini-3", "pier/gpt-6"]);
+    const alone = yield* makePool(["claude-opus-5-6", "claude-sonnet-5-6"], "failover");
+    expect(yield* alone.choose({ starting: true, otherThan: "Claude" })).toBe("pier/claude-opus-5-6");
   }),
 );

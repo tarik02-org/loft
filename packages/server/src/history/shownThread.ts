@@ -3,6 +3,7 @@ import { ProfileId } from "@loft/domain/Profile";
 import { ThreadSettings } from "@loft/domain/Settings";
 import { PendingFailover, Thread } from "@loft/domain/Thread";
 import type { InsteadOf } from "@loft/domain/Thread";
+import { SubagentRole } from "@loft/domain/SubagentRole";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
@@ -14,6 +15,7 @@ export type ThreadMeta = Omit<Thread, "forkedFrom" | "held" | "leftCalls" | "end
 export const ThreadMetaRow = Schema.Struct({
   ...Struct.omit(Thread.fields, ["forkedFrom", "held", "leftCalls", "endedCalls", "equipment", "slot"]),
   result: Schema.NullOr(Thread.fields.result.schema),
+  role: Schema.NullOr(SubagentRole),
   context: Schema.NullOr(Schema.Int),
   cache: Schema.NullOr(Schema.Int),
   resumesAt: Schema.NullOr(Schema.Finite),
@@ -55,6 +57,7 @@ export const metaOf = ({
   profile,
   result,
   speed = "normal",
+  role,
   context,
   cache,
   resumesAt,
@@ -76,6 +79,7 @@ export const metaOf = ({
   ...(result === null ? {} : { result }),
   ...(profile === null ? {} : { profile }),
   ...(speed === "normal" ? {} : { speed }),
+  ...(role === null ? {} : { role }),
   ...(context === null ? {} : { context }),
   ...(cache === null ? {} : { cache }),
   ...(resumesAt === null ? {} : { resumesAt }),

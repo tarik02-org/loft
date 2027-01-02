@@ -47,6 +47,9 @@ const named = {
       delaySeconds: said(Failover.fields.delaySeconds),
     } satisfies Record<keyof Failover, unknown>),
   ),
+  roles: Schema.optionalKey(
+    Schema.Record(fields.roles.schema.key, Schema.optionalKey(Schema.NullOr(fields.roles.schema.value.schema))),
+  ),
   providers: saidOfNames(fields.providers),
   engines: saidOfNames(fields.engines),
   modelSettings: Schema.optionalKey(Schema.Record(fields.modelSettings.schema.key, Schema.NullOr(modelChange))),

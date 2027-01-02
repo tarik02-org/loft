@@ -10,6 +10,7 @@ import type { EnvironmentId } from "@loft/domain/Environment";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import type { HealthKey, ProviderIssue } from "@loft/domain/ProviderHealth";
 import type { Chosen, Setup } from "@loft/domain/Profile";
+import type { SubagentRole } from "@loft/domain/SubagentRole";
 import type * as Thread from "@loft/domain/Thread";
 import type { ToolFacts } from "@loft/domain/ToolFacts";
 import type { Forwarded, Known } from "@loft/domain/Who";
@@ -132,6 +133,8 @@ export type NewMessage = (
 /** What an agent asks for as it starts another one. What it leaves out is as settings say. */
 export interface AskedWork {
   readonly model?: Chosen;
+  /** Of a subagent: what it asks for beside it goes with the model of this role. */
+  readonly role?: SubagentRole;
   /** Only with a model by its ID. */
   readonly engine?: EngineId;
   readonly effort?: Effort;

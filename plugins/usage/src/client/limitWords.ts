@@ -5,6 +5,7 @@ import { wakeTime } from "@loft/utils/wallClock";
 import * as Duration from "effect/Duration";
 
 import type { AccountLimits, HeardLimit, ProviderLimits } from "../LimitRpcs.ts";
+import { countingFor, usedOf } from "../whatIsUsed.ts";
 
 const [HOUR, DAY, WEEK] = [Duration.toMillis("1 hour"), Duration.toMillis("1 day"), Duration.toMillis("7 days")];
 const percent = new Intl.NumberFormat("en", { style: "percent" });
@@ -19,10 +20,6 @@ const windowOf = (window: number | null): string =>
 /** `5 hours`, `Week`, `Week, Opus`. */
 export const nameOf = ({ window, pool }: Pick<HeardLimit, "pool" | "window">): string =>
   pool === null ? windowOf(window) : `${windowOf(window)}, ${pool}`;
-
-/** The part of it that is used now; `null` where nobody knows, as once the window has begun anew. */
-export const usedOf = ({ used, until, isReached }: HeardLimit, now: number): number | null =>
-  until !== null && until <= now ? null : isReached ? 1 : used === null ? null : Math.min(1, Math.max(0, used));
 
 export const usedWords = (used: number): string => `${percent.format(used)} used`;
 
@@ -77,12 +74,6 @@ export const apart = (all: ReadonlyArray<ProviderLimits>, now: number) => {
 export const resetTime = ({ until }: Pick<HeardLimit, "until">, now: number): string | undefined =>
   until === null || until <= now ? undefined : wakeTime(until, now);
 
-const countsFor = ({ pool, models }: HeardLimit, name: string): boolean =>
-  pool === null || models?.includes(name) === true;
-/** Whether an account may answer for a model: not if all that it has is for other ones. */
-const isFor = ({ limits }: AccountLimits, name: string): boolean =>
-  limits.some(({ pool, models }) => pool === null || models === null || models.includes(name));
-
 /** The most that is used of any of them, if something is known of one. */
 const fullest = (limits: ReadonlyArray<HeardLimit>, now: number): number | null =>
   limits.reduce((most: number | null, limit) => {
@@ -110,14 +101,12 @@ export const limitOfModel = (
   model: ModelId,
   now: number,
 ): ModelLimit | undefined => {
-  const { provider, name } = partsOf(model);
-  const accounts = (heard.find((one) => one.provider === provider)?.accounts ?? [])
-    .filter((one) => isFor(one, name))
-    .map(({ account, limits, problems }) => ({
-      account,
-      limits: limits.filter((limit) => countsFor(limit, name)),
-      problems,
-    }));
+  const { provider } = partsOf(model);
+  const offered = heard.find((one) => one.provider === provider)?.accounts ?? [];
+  const accounts = offered.flatMap(({ account, limits, problems }) => {
+    const counting = countingFor(limits, model);
+    return counting === undefined ? [] : [{ account, limits: counting, problems }];
+  });
   const lines = accounts.flatMap((one) => linesOf(one, now));
   const each = accounts.map(({ limits }) => fullest(limits, now));
   return lines.length === 0
