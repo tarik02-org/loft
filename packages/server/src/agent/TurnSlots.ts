@@ -9,8 +9,8 @@ import type * as Scope from "effect/Scope";
 
 import type { KeptLease } from "./keptLeases.ts";
 
-/** What came of waiting for a slot. `left`: somebody ended the wait. */
-export type Taken = { readonly _tag: "Slot" } | { readonly _tag: "Left" };
+/** What came of waiting for a slot: for which model it is by then, or that somebody ended the wait. */
+export type Taken = { readonly _tag: "Slot"; readonly model: ModelId } | { readonly _tag: "Left" };
 
 /** Who may be at work at a provider now, and who waits: `docs/internals/models.md`. */
 export class TurnSlots extends Context.Service<

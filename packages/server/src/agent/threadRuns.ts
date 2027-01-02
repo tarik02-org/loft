@@ -137,7 +137,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
 
   const tryModel = Effect.fnUntraced(function* (
     id: Thread.ThreadId,
-    model: ModelId,
+    chosen: ModelId,
     isShown: boolean,
     { trace, waits }: Pick<NextAttempt, "trace" | "waits">,
     mayWait: boolean,
@@ -145,8 +145,9 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
   ) {
     const stops = yield* sessions.stops(id);
     const before = stops();
-    // A model that is paused needs no slot to be found so.
-    if (mayWait && (yield* health.blocked(model)) === undefined) {
+    let model = chosen;
+    // A model that is paused needs no slot to be found so. One that another thread tries again is waited for with one.
+    if (mayWait && ((yield* health.blocked(model))?.state ?? "half_open") === "half_open") {
       const isPersons = (yield* pending(inbox, id)).some(
         (one) => beginsTurn(one) && one.message._tag === "User" && writerOf(one.message) === "person",
       );
@@ -158,6 +159,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         yield* sayNotBegun(id, lease);
         return "stopped" as const;
       }
+      ({ model } = taken);
     }
     let reservation = yield* health.reserve(model, id);
     // Wait for a simultaneous reset or for this thread’s probe on its previous server to expire.

@@ -9,6 +9,7 @@ import { givenSlots, inLine, inTheWay, TurnLimits, TurnSlot } from "@loft/domain
 import type { TurnFor } from "@loft/domain/TurnSlot";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import { flow } from "effect/Function";
 import * as Layer from "effect/Layer";
@@ -19,6 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import { Changes } from "../changes/Changes.ts";
+import { Stopping } from "../site/Stopping.ts";
 import { TurnSlots } from "./TurnSlots.ts";
 import type { Taken } from "./TurnSlots.ts";
 
@@ -32,10 +34,9 @@ const asSlots = rows(
 );
 const asLimits = rows(Schema.Struct({ provider: Schema.String, limits: TurnLimits }));
 const asAbout = rows(Schema.Struct({ isCounted: Schema.Boolean }));
-const asStates = rows(Schema.Struct({ state: TurnSlot.fields.state }));
+const asStates = rows(Schema.Struct({ state: TurnSlot.fields.state, model: TurnSlot.fields.model }));
 const asLeft = rows(Schema.Struct({ turnFor: TurnSlot.fields.turnFor }));
 
-const SLOT: Taken = { _tag: "Slot" };
 const LEFT: Taken = { _tag: "Left" };
 
 /** What this server has going on for a thread. */
@@ -50,6 +51,7 @@ interface Held {
 export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { server, topics } = yield* Changes;
+  const stopping = yield* Stopping;
   const transaction = flow(yield* makeAtomically, orDieAway);
   const scope = yield* Effect.scope;
   const held = new Map<ThreadId, Held>();
@@ -79,12 +81,17 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
     }
   });
   const stateOf = Effect.fnUntraced(function* (id: ThreadId) {
-    const [found] = yield* asStates(sql`SELECT state FROM turn_slots WHERE thread_id = ${uuid(id)}`);
-    return found?.state;
+    const [found] = yield* asStates(sql`SELECT state, model FROM turn_slots WHERE thread_id = ${uuid(id)}`);
+    return found;
   });
+  /** One that has not begun waits for the model that its thread has now, in the same place. */
+  const followModel = (id: ThreadId) => sql`
+    UPDATE turn_slots s SET model = t.model, state = 'waits' FROM threads t
+    WHERE s.thread_id = ${uuid(id)} AND t.id = s.thread_id AND t.model <> s.model
+  `;
 
   /** Until it has a slot, or is out of the line. */
-  const untilGiven = Effect.fnUntraced(function* (id: ThreadId) {
+  const untilGiven = Effect.fnUntraced(function* (id: ThreadId, hasBegun: boolean) {
     const changed = yield* Queue.sliding<void>(1);
     yield* topics.pipe(
       Stream.filter((news) =>
@@ -96,9 +103,11 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
       Effect.forkScoped({ startImmediately: true }),
     );
     for (;;) {
-      const state = yield* transaction(Effect.andThen(settle, stateOf(id)));
-      if (state !== "waits") {
-        return state === undefined ? LEFT : SLOT;
+      const slot = yield* transaction(
+        Effect.andThen(Effect.andThen(hasBegun ? Effect.void : followModel(id), settle), stateOf(id)),
+      );
+      if (slot?.state !== "waits") {
+        return slot === undefined ? LEFT : ({ _tag: "Slot", model: slot.model } as const);
       }
       yield* Queue.take(changed).pipe(Effect.timeoutOption(LOOK_AGAIN));
     }
@@ -125,7 +134,11 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
     `;
   });
 
-  const release = Effect.fnUntraced(function* (id: ThreadId, one: Held) {
+  const release = Effect.fnUntraced(function* (id: ThreadId, one: Held, exit: Exit.Exit<unknown, unknown>) {
+    // Its session goes on to the end of a step, and the slot is free once that gives the thread away.
+    if (stopping.isStopping() && Exit.hasInterrupts(exit)) {
+      return;
+    }
     one.runs -= 1;
     if (one.runs > 0) {
       return;
@@ -162,14 +175,15 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
         WHERE thread_id = ${uuid(id)} AND server = ${server} AND state = 'rests'
       `),
     );
-    yield* throughOutages(untilGiven(id));
+    // A server that stops waits until the agent has what the call came to, and then asks its model nothing more.
+    yield* throughOutages(Effect.raceFirst(untilGiven(id, true), stopping.begun));
     one.rests = false;
   });
 
   return TurnSlots.of({
     take: Effect.fn("TurnSlots.take")(function* (id, { model, turnFor }, lease) {
       if (!held.has(id) && !(yield* ask(isCounted(id, model)))) {
-        return SLOT;
+        return { _tag: "Slot", model };
       }
       const { isFirst } = yield* Effect.acquireRelease(
         Effect.sync(() => {
@@ -178,15 +192,15 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
           one.runs += 1;
           return { one, isFirst: one.runs === 1 };
         }).pipe(Semaphore.withPermits(turning, 1)),
-        ({ one }) => Semaphore.withPermits(turning, 1)(release(id, one)),
+        ({ one }, exit) => Semaphore.withPermits(turning, 1)(release(id, one, exit)),
       );
       // A message to an agent in a turn goes with that, also while its calls take long.
-      const state = isFirst ? undefined : yield* ask(stateOf(id));
-      if (state === "works" || state === "rests") {
-        return SLOT;
+      const slot = isFirst ? undefined : yield* ask(stateOf(id));
+      if (slot?.state === "works" || slot?.state === "rests") {
+        return { _tag: "Slot", model };
       }
       yield* lease.guarded(enter(id, model, turnFor));
-      return yield* untilGiven(id);
+      return yield* untilGiven(id, false);
     }),
     during: (id) => (call) =>
       Effect.suspend(() => {
@@ -230,7 +244,7 @@ export const makeTurnSlots = Effect.fn("makeTurnSlots")(function* () {
     startNow: Effect.fn("TurnSlots.startNow")(function* (id) {
       const started = yield* ask(
         asStates(
-          sql`UPDATE turn_slots SET state = 'works' WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING state`,
+          sql`UPDATE turn_slots SET state = 'works' WHERE thread_id = ${uuid(id)} AND state = 'waits' RETURNING state, model`,
         ),
       );
       if (started.length === 0) {

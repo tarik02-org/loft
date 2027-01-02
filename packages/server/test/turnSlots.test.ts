@@ -1,7 +1,10 @@
 // @module-tag database
 import { databaseNow } from "@loft/database/time";
+import { ModelId } from "@loft/domain/Model";
 import type * as Thread from "@loft/domain/Thread";
 import { waitUntil } from "@loft/domain/testing/waiting";
+import { modern } from "@loft/mcp/testing/servers";
+import { letGo, makeWorkshop, makeWorkshopServer } from "@loft/mcp/testing/workshop";
 import * as JsonText from "@loft/utils/JsonText";
 import { expect, layer } from "@effect/vitest";
 import * as Duration from "effect/Duration";
@@ -11,11 +14,16 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { TurnSlots } from "../src/agent/TurnSlots.ts";
 import { pending, ThreadInbox } from "../src/history/ThreadInbox.ts";
+import { ProviderHealth } from "../src/providers/ProviderHealth.ts";
+import { Stopping } from "../src/site/Stopping.ts";
 import { Threads } from "../src/threads/Threads.ts";
 import { hastenedTo } from "./support/hastened.ts";
-import { quiet, settled, start, thread } from "./support/loft/acting.ts";
+import { added, startOutside, zoned } from "./support/kits/mcpServer.ts";
+import { provide } from "./support/kits/modelKit.ts";
+import { quiet, settled, start, thread, unasked } from "./support/loft/acting.ts";
 import { LoftThatStops, onServer, restart, startAnother } from "./support/loft/loftTest.ts";
 import { call, reportsIn, resultOf } from "./support/plain.ts";
+import { EVERYTHING } from "./support/policies.ts";
 import { itemsOf, lastPosition } from "./support/threads.ts";
 
 const options = { clock: hastenedTo(0.02, Duration.seconds(10)) };
@@ -212,5 +220,107 @@ layer(LoftThatStops(options), { excludeTestServices: true, timeout: "1 minute" }
         }),
       );
     }),
+  );
+
+  it.effect("goes on with another model that is chosen while it waits for a full one", () =>
+    onServer(
+      withOne(
+        Effect.gen(function* () {
+          const [busy, next] = [yield* thread(), yield* thread()];
+          const { apis, model } = yield* provide({ opus: {} });
+          yield* start(busy.id, TALKS);
+          yield* until(busy.id, "works");
+          yield* start(next.id, "and now");
+          yield* until(next.id, "waits");
+          yield* (yield* Threads).update(next.id, { model: model("opus") });
+          yield* Effect.sync(() => apis.asked.length).pipe(waitUntil("the other model asked", (count) => count > 0));
+          expect((yield* get(busy.id)).slot).toMatchObject({ state: "works" });
+          yield* (yield* AgentRunner).stop(busy.id);
+        }),
+      ),
+    ),
+  );
+
+  it.effect("waits for its turn also while another thread tries the model again after its limit", () =>
+    onServer(
+      withOne(
+        Effect.gen(function* () {
+          const [busy, next, probing] = [yield* thread(), yield* thread(), yield* thread()];
+          const health = yield* ProviderHealth;
+          const ECHO = ModelId.make("demo/echo");
+          yield* start(busy.id, TALKS);
+          yield* until(busy.id, "works");
+          const refused = yield* health.reserve(ECHO, probing.id);
+          if (refused._tag === "Reserved") {
+            yield* refused.failed("rate_limit", { resetsAt: Date.now() + 500 });
+          }
+          yield* health.blocked(ECHO).pipe(waitUntil("the model to be tried again", (issue) => issue === undefined));
+          const probe = yield* health.reserve(ECHO, probing.id);
+          yield* start(next.id, "and now");
+          yield* until(next.id, "waits");
+          if (probe._tag === "Reserved") {
+            yield* probe.healthy;
+          }
+          yield* (yield* AgentRunner).stop(busy.id);
+          yield* slotsLeft.pipe(waitUntil("no slot taken", (all) => all.length === 0));
+        }).pipe(Effect.scoped),
+      ),
+    ),
+  );
+
+  it.effect("gives an agent at once what a call came to that nobody can repeat, where the server stops", () =>
+    Effect.gen(function* () {
+      const workshop = makeWorkshop();
+      const { url } = yield* startOutside(() => modern(() => makeWorkshopServer(workshop)).serve);
+      yield* onServer(
+        withOne(
+          Effect.gen(function* () {
+            const { zoneId, started: asker } = yield* zoned(...EVERYTHING);
+            const { name } = yield* added(url, [zoneId]);
+            const busy = yield* unasked();
+            yield* start(asker.id, call(`${name}__send`, {}));
+            yield* until(asker.id, "rests");
+            yield* start(busy.id, TALKS);
+            yield* until(busy.id, "works");
+            letGo(workshop);
+            yield* until(asker.id, "waits");
+
+            yield* (yield* Stopping).begin;
+            yield* itemsOf(asker.id).pipe(waitUntil("what the call came to", (items) => resultOf(items) !== undefined));
+            expect((yield* get(busy.id)).slot).toMatchObject({ state: "works" });
+          }),
+        ),
+      );
+      yield* restart(options);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("lets nobody in for a turn of a server that stops before its answer is complete", () =>
+    Effect.gen(function* () {
+      const other = yield* startAnother(options);
+      yield* onServer(
+        withOne(
+          Effect.gen(function* () {
+            const [busy, next] = [yield* thread(), yield* thread()];
+            const before = yield* lastPosition(next.id);
+            yield* start(busy.id, TALKS);
+            yield* until(busy.id, "works");
+            // It has its message, and its model answers.
+            yield* lastPosition(busy.id).pipe(waitUntil("the turn to begin", (position) => position > before));
+            yield* other.run(start(next.id, "and now"));
+            yield* until(next.id, "waits");
+
+            yield* (yield* Stopping).begin;
+            yield* Effect.forkScoped((yield* AgentRunner).pause);
+            const [itsEnd, nextEnd] = yield* Effect.all([answeredAt(busy.id, before), answeredAt(next.id, before)], {
+              concurrency: 2,
+            });
+            expect(itsEnd).toBeLessThanOrEqual(nextEnd);
+          }),
+        ),
+      );
+      yield* other.stop;
+      yield* restart(options);
+    }).pipe(Effect.scoped),
   );
 });
