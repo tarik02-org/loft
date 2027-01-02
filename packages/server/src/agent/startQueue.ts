@@ -22,7 +22,7 @@ import { Subagents } from "./Subagents.ts";
 const LOOK_AGAIN = Duration.minutes(1);
 
 /** What may let one begin, or never: how many may be at work, what is allowed, and whether who asked is still there. */
-const DECIDES: ReadonlySet<Change> = new Set(["settings", "presets", "zones", "policies", "projects"]);
+const DECIDES: ReadonlySet<Change> = new Set(["agents", "settings", "presets", "zones", "policies", "projects"]);
 
 /** Why one does not begin, for the agent that started it, and for the person who looks at it. */
 interface Refusal {

@@ -3,7 +3,7 @@ import { oncePerMoment } from "@loft/database/Moment";
 import { ENV, inheritedIn, refOf } from "@loft/domain/Equipment";
 import type { EquipmentWord, InstanceRef, WordsOfThread } from "@loft/domain/Equipment";
 import { NotFound } from "@loft/domain/error";
-import { withThreadWords } from "@loft/domain/Instance";
+import { isWithoutEnvironment, withThreadWords } from "@loft/domain/Instance";
 import { sayingsIn } from "@loft/domain/Policy";
 import type * as Project from "@loft/domain/Project";
 import { byId, lineTo } from "@loft/domain/projectTree";
@@ -12,6 +12,7 @@ import type { ThreadId } from "@loft/domain/Thread";
 import { isIn } from "@loft/domain/Zones";
 import * as Effect from "effect/Effect";
 
+import { AgentStore } from "../agents/AgentStore.ts";
 import { Catalog } from "../catalog/Catalog.ts";
 import type { Equipped, Projects } from "./Projects.ts";
 import { ProjectStore } from "./ProjectStore.ts";
@@ -35,6 +36,7 @@ const inWork = (
 export const makeEquipped = Effect.fn("makeEquipped")(function* () {
   const store = yield* ProjectStore;
   const catalog = yield* Catalog;
+  const agents = yield* AgentStore;
 
   /** What settings say there, for who needs nothing else. */
   const configured = oncePerMoment(
@@ -48,6 +50,21 @@ export const makeEquipped = Effect.fn("makeEquipped")(function* () {
       return { own, parents, settings: Settings.resolve(layers), layers };
     }),
   );
+  const agentsOver = oncePerMoment((id: ThreadId) => ask(agents.over(id)));
+  /** The same with the agents that hold a thread, and with what it says itself. */
+  const configuredFor = Effect.fnUntraced(function* (
+    id: Project.ProjectId,
+    threadId: ThreadId,
+    own: ReadonlyArray<Settings.Layer> = [],
+  ) {
+    const project = yield* configured(id);
+    const over = yield* agentsOver(threadId);
+    if (over.line.length === 0 && own.length === 0) {
+      return project;
+    }
+    const { layers, within } = Settings.withAgents(project.layers, over);
+    return { ...project, layers, settings: Settings.resolve([...layers, ...own], within) };
+  });
   const ofProject = oncePerMoment(
     Effect.fnUntraced(function* (id: Project.ProjectId) {
       const project = yield* configured(id);
@@ -66,7 +83,9 @@ export const makeEquipped = Effect.fn("makeEquipped")(function* () {
   const ofAll = oncePerMoment((id: Project.ProjectId) => ask(store.wordsWithin(id)));
 
   const equipped: Projects["Service"]["equipped"] = Effect.fn("Projects.equipped")(function* (id, whose) {
-    const { project, environments } = yield* ofProject(id);
+    const threadId = whose === "any" ? undefined : whose;
+    const { project: ofAnyThread, environments } = yield* ofProject(id);
+    const project = threadId === undefined ? ofAnyThread : yield* configuredFor(id, threadId);
     const { own, settings } = project;
     const attached = environments
       .filter((one) => own.environmentIds.includes(one.id))
@@ -86,15 +105,23 @@ export const makeEquipped = Effect.fn("makeEquipped")(function* () {
       { zoneId: own.zoneId, words: own.equipment, settings, attached: new Set(attached) },
       said,
     );
-    const here = environments.filter(
-      ({ name, zones }) => view.attached.has(refOf(ENV, name)) && isIn(zones, own.zoneId),
-    );
+    const byHand = threadId === undefined ? [] : ((yield* ofThread(threadId))[0]?.words ?? []);
+    const broughtByHand = {
+      agentId: threadId === undefined ? undefined : (yield* agentsOver(threadId)).first,
+      refs: new Set(byHand.filter(({ isHere, by }) => isHere && by === "person").map(({ ref }) => ref)),
+    };
+    const here = environments.filter(({ name, zones }) => {
+      const ref = refOf(ENV, name);
+      return (
+        view.attached.has(ref) && isIn(zones, own.zoneId) && !isWithoutEnvironment({ ...view, broughtByHand }, ref)
+      );
+    });
     const answer: Equipped = {
       ...project,
       environments: here,
-      view: { ...view, attached: new Set(here.map(({ name }) => refOf(ENV, name))) },
+      view: { ...view, broughtByHand, attached: new Set(here.map(({ name }) => refOf(ENV, name))) },
     };
     return answer;
   });
-  return { equipped, saidIn, configured };
+  return { equipped, saidIn, configured, configuredFor };
 });

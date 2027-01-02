@@ -67,6 +67,9 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
   const fitting = makeFits("threads", ThreadRow);
   const fittingQueued = makeFits("threads", QueuedThread);
 
+  // `level` may be what an agent holds it to: see the migration `0047_Agents`.
+  const ownLevel = sql`CASE WHEN held_level IS NOT NULL AND level = held_level THEN own_level ELSE level END`;
+
   const metaColumns = sql`
     o.id::text, o.project_id::text AS "projectId", o.title, o.model, o.engine, o.effort, o.speed, o.context, o.cache,
     CASE WHEN o.setup IS NOT NULL THEN json_build_object('id', o.profile_id, 'name', o.setup->'profile') END AS profile,
@@ -78,7 +81,12 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     ) END AS "startedBy",
     ${millisOf(sql, "o.resume_at")} AS "resumesAt", ${millisOf(sql, "o.wakes_at")} AS "wakesAt",
     o.wakes_count AS "wakesCount", ${millisOf(sql, "o.queued_at")} AS "queuedAt", o.settings,
-    ${millisOf(sql, "o.settings_until")} AS "settingsUntil", o.level,
+    ${millisOf(sql, "o.settings_until")} AS "settingsUntil", ${ownLevel} AS level,
+    (
+      SELECT json_build_object(
+        'id', a.id, 'name', a.name, 'level', a.settings->'level', 'isRemoved', a.removed_at IS NOT NULL
+      ) FROM agents a WHERE a.id = o.agent_id
+    ) AS agent,
     ${millisOf(sql, "o.level_chosen_at")} AS "levelChosenAt",
     ${millisOf(sql, "o.closed_at")} AS "closedAt", ${millisOf(sql, "o.reopened_at")} AS "reopenedAt",
     o.is_kept_open AS "isKeptOpen",
@@ -359,8 +367,37 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     }),
     setLevel: Effect.fn("ThreadStore.setLevel")(function* (id, level, isChosen = false) {
       const chosenAt = isChosen && level !== null ? yield* now : sql`NULL`;
-      yield* sql`UPDATE threads SET level = ${level}, level_chosen_at = ${chosenAt} WHERE id = ${uuid(id)}`;
+      yield* sql`
+        UPDATE threads SET level = ${level}, own_level = NULL, held_level = NULL, level_chosen_at = ${chosenAt}
+        WHERE id = ${uuid(id)}
+      `;
     }),
+    holdLevel: Effect.fn("ThreadStore.holdLevel")(function* (id, level) {
+      yield* level === null
+        ? sql`
+            UPDATE threads SET level = ${ownLevel}, own_level = NULL, held_level = NULL
+            WHERE id = ${uuid(id)} AND held_level IS NOT NULL
+          `
+        : sql`
+            UPDATE threads SET own_level = ${ownLevel}, level = ${level}, held_level = ${level}
+            WHERE id = ${uuid(id)} AND (held_level IS DISTINCT FROM ${level} OR level IS DISTINCT FROM ${level})
+          `;
+    }),
+    setAgent: Effect.fn("ThreadStore.setAgent")(function* (id, agent) {
+      yield* sql`
+        UPDATE threads SET agent_id = ${agent?.id ?? null}, agent_by_person = ${agent?.isByPerson ?? false},
+          agent_takes = ${agent?.takes ?? []}::text[]
+        WHERE id = ${uuid(id)}
+      `;
+    }),
+    heldBy: (held) =>
+      sql`
+        WITH RECURSIVE held AS (
+          SELECT id FROM threads
+          WHERE ${"agentId" in held ? sql`agent_id = ${uuid(held.agentId)}` : sql`id = ${uuid(held.threadId)}`}
+          UNION SELECT t.id FROM threads t JOIN held ON t.parent_id = held.id
+        ) SELECT id::text FROM held
+      `.pipe(asIds, Effect.map(idsOf)),
     stirIfWorking: Effect.fn("ThreadStore.stirIfWorking")(function* (id) {
       yield* sql`
         UPDATE threads SET updated_at = ${yield* now}, closed_at = NULL
@@ -380,15 +417,16 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       return before === undefined ? undefined : before.last + 1;
     }),
 
-    add: Effect.fn("ThreadStore.add")(function* ({ projectId, title, startedBy, newId, ...choice }) {
+    add: Effect.fn("ThreadStore.add")(function* ({ projectId, title, startedBy, agent, newId, ...choice }) {
       const time = yield* now;
       const { id } = yield* sql`
         INSERT INTO threads (
           id, project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, started_by, started_call_id,
-          is_awaited, created_at, updated_at
+          is_awaited, agent_id, agent_by_person, agent_takes, created_at, updated_at
         ) VALUES (
           ${newId ?? sql`DEFAULT`}, ${projectId}, ${title}, ${yield* columnsOf(choice)}, ${startedBy?.threadId ?? null},
-          ${startedBy?.callId ?? null}, ${startedBy?.isAwaited ?? false}, ${time}, ${time}
+          ${startedBy?.callId ?? null}, ${startedBy?.isAwaited ?? false}, ${agent?.id ?? null}, ${agent?.isByPerson ?? false},
+          ${agent?.takes ?? []}::text[], ${time}, ${time}
         ) RETURNING id::text
       `.pipe(asIds, inserted);
       return id;
@@ -398,16 +436,17 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const [created] = yield* sql`
         INSERT INTO threads (
           id, project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, level,
-          level_chosen_at, created_at, updated_at
+          own_level, held_level, level_chosen_at, agent_id, agent_by_person, agent_takes, created_at, updated_at
         )
         SELECT coalesce(${newId ?? null}::uuid, gen_random_uuid()), project_id, ${title}, model, engine, effort, speed, context,
-          cache, profile_id, setup, instead_of, level, level_chosen_at, ${time}, ${time}
+          cache, profile_id, setup, instead_of, level, own_level, held_level, level_chosen_at, agent_id, agent_by_person,
+          agent_takes, ${time}, ${time}
         FROM threads WHERE id = ${uuid(id)}
         RETURNING id::text
       `.pipe(asIds);
       return created?.id;
     }),
-    addChild: Effect.fn("ThreadStore.addChild")(function* ({ parentId, callId, title, choice }) {
+    addChild: Effect.fn("ThreadStore.addChild")(function* ({ parentId, callId, title, choice, agent }) {
       const time = yield* now;
       const what =
         choice === undefined
@@ -417,9 +456,11 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const [created] = yield* sql`
         INSERT INTO threads (
           project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, state, parent_id,
-          parent_call_id, level, created_at, updated_at
+          parent_call_id, level, agent_id, agent_takes, created_at, updated_at
         )
-        SELECT project_id, ${title}, ${what}, 'running', id, ${callId}, level, ${time}, ${time} FROM threads WHERE id = ${uuid(parentId)}
+        SELECT project_id, ${title}, ${what}, 'running', id, ${callId}, ${ownLevel}, ${agent?.id ?? null}::uuid,
+          ${agent?.takes ?? []}::text[], ${time}, ${time}
+        FROM threads WHERE id = ${uuid(parentId)}
         ON CONFLICT (parent_id, parent_call_id) DO NOTHING RETURNING id::text
       `.pipe(asIds);
       return created?.id;

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { ENV, InstanceRef, kindOf, Level, levelOf, standingOf } from "./Equipment.ts";
+import { ENV, InstanceRef, isLess, kindOf, Level, levelOf, standingOf } from "./Equipment.ts";
 import type { EquipmentWord, Standing, Standpoint } from "./Equipment.ts";
 import { PluginId } from "./Plugin.ts";
 import { ProjectId } from "./ProjectId.ts";
@@ -62,7 +62,10 @@ export interface Placed {
 export interface View {
   readonly zoneId: Standpoint["zoneId"];
   readonly words: ReadonlyArray<EquipmentWord>;
-  readonly settings: Pick<Resolved, "equipment" | "plugins" | "projectIds">;
+  readonly settings: Pick<Resolved, "equipment" | "plugins" | "projectIds"> &
+    Partial<Pick<Resolved, "equipmentWithin" | "takenAlong">>;
+  /** Refs of what a person brought in for the thread alone, in spite of the agent there that has them Off. */
+  readonly broughtByHand?: { readonly agentId: string | undefined; readonly refs: ReadonlySet<string> };
   /** Refs of the environments that are attached there. Settings bring those only into new projects. */
   readonly attached: ReadonlySet<string>;
 }
@@ -96,24 +99,43 @@ const usualIn = (settings: View["settings"], usual: Instance["usual"]): Level | 
 export const levelIn = (
   settings: View["settings"],
   { ref, usual, group }: Pick<Instance, "usual" | "group"> & { readonly ref: string },
-) => levelOf(settings.equipment, ref, { usual: usualIn(settings, usual), group: group?.key });
+) =>
+  [settings.equipment, ...(settings.equipmentWithin ?? [])]
+    .map((said) => levelOf(said, ref, { usual: usualIn(settings, usual), group: group?.key }))
+    .reduce((least, one) =>
+      isLess(one.level, least.level) && !(one.level === "demand" && settings.takenAlong?.has(ref)) ? one : least,
+    );
+
+const isHeldOff = (
+  { level, source }: ReturnType<typeof levelIn>,
+  { ref, broughtByHand }: Pick<View, "broughtByHand"> & { readonly ref: string },
+): boolean =>
+  level === "off" &&
+  source?.kind === "agent" &&
+  !(broughtByHand?.agentId === source.id && broughtByHand.refs.has(ref));
+
+/** Whether an agent has the environment Off, though its project has it. */
+export const isWithoutEnvironment = ({ settings, broughtByHand }: View, ref: InstanceRef): boolean =>
+  isHeldOff(levelIn(settings, { ref, usual: null }), { ref, broughtByHand });
 
 /** How an instance is for a project, and which place said its level. */
 export function standingIn(
-  { zoneId, words, settings, attached }: View,
+  { zoneId, words, settings, attached, broughtByHand }: View,
   instance: Pick<Instance, "ref" | "zones" | "projectId" | "usual" | "group" | "isTemporary" | "isTurnedOff">,
 ): { readonly standing: Standing; readonly level: Level; readonly source: Source | undefined } {
   const { ref, isTemporary, isTurnedOff } = instance;
   const { projectIds } = settings;
-  const { level, source } = levelIn(settings, instance);
-  const word = words.find((one) => one.ref === ref);
+  const spoken = levelIn(settings, instance);
+  const { level, source } = spoken;
+  const isHeld = isHeldOff(spoken, { ref, broughtByHand });
+  const word = words.find((one) => one.ref === ref && !(isHeld && one.isHere));
   const said = { level, source };
   if (kindOf(ref) !== ENV) {
     return isTurnedOff === true
       ? { ...said, standing: "outside" }
       : { ...said, standing: standingOf({ zoneId, projectIds, word, level }, instance) };
   }
-  if (attached.has(ref)) {
+  if (attached.has(ref) && !isHeld) {
     return { ...said, standing: "here" };
   }
   if (isTemporary) {

@@ -21,6 +21,10 @@ type Tag = RpcGroup.Rpcs<typeof LoftRpcs>["_tag"];
 
 /** Every request says here what it is. */
 export const SENT_AGAIN = {
+  "agents.create": "once",
+  "agents.list": "read",
+  "agents.remove": "gone",
+  "agents.update": "same",
   "changes.watch": "stream",
   "computers.allow": "once",
   "computers.deny": "gone",
