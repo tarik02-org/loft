@@ -7,7 +7,7 @@ import type { Program } from "typescript/sync";
 import { callsOf, editsOfMaker, lateCallsOf, makersIn } from "./makers.ts";
 import { importing, planMembers, WAYS } from "./members.ts";
 import type { Planned, Way } from "./members.ts";
-import { edited, everyNode } from "./source.ts";
+import { edited, everyNode, isForTests } from "./source.ts";
 import type { Left } from "./source.ts";
 
 /** Files by their whole path, with what is to be in them. */
@@ -71,7 +71,7 @@ export const convertMakers = Effect.fn("convertMakers")(function* (
     yield* Effect.gen(function* () {
       const { program, checker } = yield* opened(config, texts);
       for (const source of sourcesIn(program, own)) {
-        const found = makersIn(source);
+        const found = isForTests(source.fileName) ? { makers: [], left: [] } : makersIn(source);
         left.push(...found.left);
         const called = found.makers.filter(({ isCalledNow }) => isCalledNow);
         const keyOf = ({ name }: { readonly name: string }) => `${source.fileName}#${name}`;
