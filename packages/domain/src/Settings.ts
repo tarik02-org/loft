@@ -18,8 +18,6 @@ import { Restriction, Runner, Which } from "./Restriction.ts";
 import { MachineSettings, USUAL } from "./Retention.ts";
 import type { Retention } from "./Retention.ts";
 import { repositoryOf } from "./remote.ts";
-import { modelOfRole, RoleSettings, SubagentRole } from "./SubagentRole.ts";
-import type { Roles, SaidRole } from "./SubagentRole.ts";
 import { TemplateId } from "./TemplateId.ts";
 import { SaidView } from "./ThreadView.ts";
 import { UpdateSettings } from "./Update.ts";
@@ -75,8 +73,6 @@ export const Settings = Schema.Struct({
   speed: Schema.optionalKey(Speed),
   /** What subagents use when their agent does not say. */
   subagentModel: Schema.optionalKey(Chosen),
-  /** What they use for a kind of work that their agent names. */
-  roles: Schema.optionalKey(Schema.Record(SubagentRole, Schema.optionalKey(RoleSettings))),
   /** What models are asked beside the conversations, for small things such as the title of a thread. */
   smallModel: Schema.optionalKey(Chosen),
   /** What makes images where an agent wants one. Without it, `imageModels.ts` says which. */
@@ -380,26 +376,6 @@ const awakeSharesIn = (layers: ReadonlyArray<Layer>): ReadonlyArray<AwakeShare> 
   return [...shares.values()];
 };
 
-function rolesIn(all: ReadonlyArray<Said<NonNullable<Settings["roles"]>>>): Roles {
-  const roleIn = (role: SubagentRole): SaidRole => {
-    const said = all.flatMap(({ source, value: { [role]: value } }) =>
-      value === undefined ? [] : [{ source, value }],
-    );
-    return {
-      model: replacing(
-        said.flatMap(({ source, value }) => {
-          const model = modelOfRole(value);
-          return model === undefined ? [] : [{ source, value: model }];
-        }),
-      ),
-      purpose: replacing(
-        said.flatMap(({ source, value: { purpose } }) => (purpose === undefined ? [] : [{ source, value: purpose }])),
-      ),
-    };
-  };
-  return { quick: roleIn("quick"), hard: roleIn("hard"), review: roleIn("review") };
-}
-
 /** What the layers say together. A new setting is a field above and its rule here. */
 export function resolve(layers: ReadonlyArray<Layer>) {
   const said = <Key extends keyof Settings>(key: Key): ReadonlyArray<Said<NonNullable<Settings[Key]>>> =>
@@ -441,7 +417,6 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     effort: model.at("effort"),
     speed: model.at("speed"),
     subagentModel: replacing(said("subagentModel")),
-    roles: rolesIn(said("roles")),
     smallModel: replacing(said("smallModel")),
     imageModel: replacing(said("imageModel")),
     failover,

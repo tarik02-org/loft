@@ -7,7 +7,6 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import { Settings, allowsModel, layerOfThread, layersOf, modelOption, resolve, wakeLimitsIn } from "./Settings.ts";
-import { setRoles } from "./SubagentRole.ts";
 
 const place = (name: string, settings: Settings) => ({ id: name.toLowerCase(), name, settings });
 const all = { model: ModelId.make("cpa/opus"), effort: "high", instructions: "Answer in Ukrainian." } as const;
@@ -36,19 +35,6 @@ it("takes a profile wherever it takes a model", () => {
   const settings = resolve(layersOf(all, zone, []));
   expect(settings.model?.value).toEqual({ profile });
   expect(modelOption(settings, "notes/tidy")?.value).toEqual({ profile });
-});
-
-it("takes the model of a role with its effort, and its words by themselves", () => {
-  const [strong, cheap] = [ModelId.make("cpa/opus"), ModelId.make("cpa/haiku")];
-  const { roles } = resolve(
-    layersOf({ roles: { quick: { model: strong, effort: "high" }, hard: { purpose: "Puzzles" } } }, undefined, [
-      place("Site", { roles: { quick: { model: cheap } } }),
-      place("Dock", { roles: { quick: { purpose: "Counting boats" } } }),
-    ]),
-  );
-  expect(roles.quick.model).toMatchObject({ source: { name: "Site" }, value: { model: cheap } });
-  expect(roles.quick.model?.value.effort).toBeUndefined();
-  expect(setRoles(roles)).toEqual([{ role: "quick", purpose: "Counting boats" }]);
 });
 
 it("adds instructions up, the widest first", () => {

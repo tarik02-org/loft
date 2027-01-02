@@ -14,7 +14,6 @@ import type { Unanswered } from "@loft/domain/Settings";
 import type { MachineSettings } from "@loft/domain/Retention";
 import { chosenIn } from "@loft/domain/Profile";
 import type { Chosen } from "@loft/domain/Profile";
-import type { SubagentRole } from "@loft/domain/SubagentRole";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
@@ -76,13 +75,6 @@ const TITLES = {
   template: "Template",
   repositories: "Repository",
 } as const;
-/** Roles of subagents, as people see them. */
-export const ROLES: Readonly<Record<SubagentRole, string>> = {
-  quick: "Quick work",
-  hard: "Hard work",
-  review: "Review",
-};
-export const roleTitle = (role: SubagentRole): string => `Subagents for ${ROLES[role].toLowerCase()}`;
 /** What an agent does then. */
 export const UNANSWERED: Readonly<Record<Unanswered, string>> = {
   goOn: "Continue without it",
@@ -203,15 +195,6 @@ export function describeFact(
         title: TITLES[fact.setting],
         value: modelName(fact.value, { models, profiles }),
       };
-    case "roles": {
-      const { model: chosen, effort, purpose } = fact.value;
-      return chosen === undefined
-        ? { title: `What ${ROLES[fact.name].toLowerCase()} is`, value: purpose ?? "" }
-        : {
-            title: roleTitle(fact.name),
-            value: [modelName(chosen, { models, profiles }), ...(effort === undefined ? [] : [effort])].join(", "),
-          };
-    }
     case "imageModel":
       return { title: TITLES.imageModel, value: fact.value === NO_IMAGES ? "Nothing" : fact.value };
     case "commits":

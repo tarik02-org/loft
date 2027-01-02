@@ -2,7 +2,6 @@ import { ask } from "@loft/database/Store";
 import type { CallId } from "@loft/domain/CallId";
 import type { ProjectId } from "@loft/domain/Project";
 import type { Resolved } from "@loft/domain/Settings";
-import type { SubagentRole } from "@loft/domain/SubagentRole";
 import type { Thread, ThreadId } from "@loft/domain/Thread";
 import { SUBAGENTS_AT_ONCE } from "@loft/domain/TurnSlot";
 import * as Tool from "@loft/engine/Tool";
@@ -46,9 +45,9 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
     return { ...choice, profile: choice.setup?.profile };
   });
   /** The same of a subagent. */
-  const usualChild = Effect.fnUntraced(function* (settings: Resolved, role?: SubagentRole) {
+  const usualChild = Effect.fnUntraced(function* (settings: Resolved) {
     const own = yield* self;
-    const { choice } = yield* choiceForChild(own, settings, role && { role });
+    const choice = yield* choiceForChild(own, settings);
     return choice === undefined
       ? { ...own, profile: own.profile?.name }
       : { ...choice, profile: choice.setup?.profile };
@@ -57,23 +56,14 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
   return {
     forThread: (asked: Asked, settings: Resolved, callId: CallId) =>
       starting.pick(asked, { settings, levels: levelsOf(callId), usual: usualThread(settings) }),
-    forChild: Effect.fnUntraced(function* (asked: Asked, settings: Resolved, callId: CallId, named?: SubagentRole) {
+    forChild: Effect.fnUntraced(function* (asked: Asked, settings: Resolved, callId: CallId) {
       const { engine: preferred } = yield* self;
-      const role = asked.model === undefined && asked.profile === undefined ? named : undefined;
-      const ofRole = role && settings.roles[role].model?.value.model;
-      if (typeof ofRole === "object" && (asked.agent !== undefined || asked.effort !== undefined)) {
-        return yield* Tool.failed(
-          `The role “${role}” has a profile, with an agent and an effort of its own. Give \`role\` without them.`,
-        );
-      }
-
-      const { work, ...picked } = yield* starting.pick(asked, {
+      return yield* starting.pick(asked, {
         settings,
         levels: levelsOf(callId),
-        usual: usualChild(settings, role),
+        usual: usualChild(settings),
         preferred,
       });
-      return { ...picked, work: { ...work, ...(role && { role }) } };
     }),
     tool: Tool.own({
       name: "start_options",

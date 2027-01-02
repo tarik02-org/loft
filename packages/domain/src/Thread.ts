@@ -18,7 +18,6 @@ import { Context, Lifetime } from "./ModelSettings.ts";
 import { Chosen, ProfileId } from "./Profile.ts";
 import { Beginning, ProjectId, FolderAt } from "./Project.ts";
 import { LevelId } from "./LevelId.ts";
-import { SubagentRole } from "./SubagentRole.ts";
 import { Lasting, ThreadSettings } from "./Settings.ts";
 import { SettingsPlace } from "./SettingsPlace.ts";
 import { TokenId } from "./Auth.ts";
@@ -177,8 +176,6 @@ export const Thread = Schema.Struct({
   levelChosenAt: Schema.optionalKey(Schema.Finite),
   /** The thread whose agent started this one, and the call that did. */
   parent: Schema.NullOr(Schema.Struct({ threadId: ThreadId, callId: CallId })),
-  /** Of a subagent: the kind of work that gave it its model. */
-  role: Schema.optionalKey(SubagentRole),
   /** The thread it was forked from, while that is there, and the last position it shows of it. */
   forkedFrom: Schema.NullOr(Schema.Struct({ threadId: ThreadId, position: Schema.Int })),
   /** The thread whose agent began the project that this one is the first of, and the call that did. */

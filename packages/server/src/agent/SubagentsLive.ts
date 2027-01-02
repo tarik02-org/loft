@@ -1,8 +1,4 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
-import { vendorIn } from "@loft/domain/Model";
-import type { ModelId } from "@loft/domain/Model";
-import { setRoles } from "@loft/domain/SubagentRole";
-import type { SetRole } from "@loft/domain/SubagentRole";
 import { modelWaitOf } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 import { SUBAGENTS_AT_ONCE } from "@loft/domain/TurnSlot";
@@ -14,7 +10,6 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
-import { Engines } from "../engines/Engines.ts";
 import { History } from "../history/History.ts";
 import type { Question, Unanswered } from "../history/ThreadInbox.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
@@ -51,51 +46,10 @@ const NOT_BEGUN = { state: "stopped", text: "It was stopped before it began." } 
 /** For so long nothing has happened in a thread that waits, and somebody for it. In milliseconds. */
 const TOO_LONG = 2 * 3_600_000;
 
-const TASK = {
-  title: Schema.String.annotate({ description: "For the person, in a few words" }),
-  task: Schema.NonEmptyString,
-  forward: Forward,
-  ...WORK,
-  mcp_servers: Schema.optionalKey(
-    Schema.Array(Schema.String).annotate({
-      description: "Of those that you have connected with `connect_mcp`, the names of what it is to have too",
-    }),
-  ),
-  with_conversation: Schema.optionalKey(
-    Schema.Boolean.annotate({
-      description:
-        "It knows all that was said and done here, where that is too much to repeat. It costs as much as reading that again",
-    }),
-  ),
-};
-const withRoles = (roles: ReadonlyArray<SetRole>) => {
-  const role = Schema.Literals(roles.map((one) => one.role)).annotate({
-    description: `If it is work of one of these kinds, which each have a model. ${roles
-      .map((one) => `\`${one.role}\`: ${one.purpose}`)
-      .join("; ")}`,
-  });
-  return {
-    input: Schema.Struct({ ...TASK, role: Schema.optionalKey(role) }),
-    output: Schema.Struct({
-      ...Started.fields,
-      isOfYourVendor: Schema.optionalKey(
-        Schema.Literal(true).annotate({ description: "No model of another vendor than that of yours was available" }),
-      ),
-    }),
-  };
-};
-/** Agents hear of roles only where one is set. */
-const inRoles = (roles: ReadonlyArray<SetRole>): ReturnType<typeof withRoles> =>
-  roles.length > 0
-    ? withRoles(roles)
-    : // SAFETY: what only the others have may be left out.
-      ({ input: Schema.Struct(TASK), output: Started } as ReturnType<typeof withRoles>);
-
 export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   const atomically = yield* makeAtomically;
   const { wake, stop } = yield* ThreadWakes;
   const events = yield* ThreadEvents;
-  const engines = yield* Engines;
   const going = yield* GoingCalls;
   const forwards = yield* Forwards;
   const threads = yield* Threads;
@@ -120,19 +74,10 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     yield* stop(id);
   });
 
-  /** Whether the same vendor made a model and that of a thread. */
-  const isLike = Effect.fnUntraced(function* (model: ModelId, id: Thread.ThreadId) {
-    const models = yield* engines.models;
-    const { model: other } = yield* Effect.orDie(threads.meta(id));
-    return vendorIn(models, model) === vendorIn(models, other);
-  });
-
   const tools: Subagents["Service"]["tools"] = Effect.fnUntraced(function* (
     { id: parentId, projectId },
     { forChild, take },
   ) {
-    const { settings: now } = yield* Effect.orDie(projects.equipped(projectId));
-    const { input, output } = inRoles(setRoles(now.roles));
     // A script may start several at once, which must count each other.
     const starting = yield* Semaphore.make(1);
     return [
@@ -140,18 +85,34 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
         name: "delegate",
         description:
           "Give a self-contained task to a subagent. It has the environments and the same `workspace` files you have, and works beside you: hand over large input and results as files there, and give parallel subagents different files, or a Git worktree each.",
-        input,
-        output,
+        input: Schema.Struct({
+          title: Schema.String.annotate({ description: "For the person, in a few words" }),
+          task: Schema.NonEmptyString,
+          forward: Forward,
+          ...WORK,
+          mcp_servers: Schema.optionalKey(
+            Schema.Array(Schema.String).annotate({
+              description: "Of those that you have connected with `connect_mcp`, the names of what it is to have too",
+            }),
+          ),
+          with_conversation: Schema.optionalKey(
+            Schema.Boolean.annotate({
+              description:
+                "It knows all that was said and done here, where that is too much to repeat. It costs as much as reading that again",
+            }),
+          ),
+        }),
+        output: Started,
         // The thread is found by the call, so a call that runs again starts no second one.
         resumable: true,
         run: Effect.fnUntraced(function* (
-          { title, task, forward, mcp_servers: given = [], with_conversation: isTold = false, role, ...asked },
+          { title, task, forward, mcp_servers: given = [], with_conversation: isTold = false, ...asked },
           call,
         ) {
           const { callId } = call;
           // Asked again at every call: settings and providers change while the thread's session is open.
           const { settings } = yield* Effect.orDie(projects.equipped(projectId));
-          const { work } = yield* forChild(asked, settings, callId, role);
+          const { work } = yield* forChild(asked, settings, callId);
           const own = given.length === 0 ? [] : yield* ask(connected.ofThread(parentId));
           const servers = own.filter(({ name }) => given.some((one) => one === name));
           if (servers.length < new Set(given).size) {
@@ -193,13 +154,9 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
                 working.length < SUBAGENTS_AT_ONCE
                   ? ""
                   : `. It waits for its turn, as ${SUBAGENTS_AT_ONCE} of your subagents work already. It begins by itself once one of them is done: do not start it again.`;
-              const isOfYourVendor = work.role === "review" && (yield* isLike(child.model, parentId));
-              const vendor = isOfYourVendor
-                ? ". No model of another vendor than that of yours was available for the review."
-                : "";
               return {
-                value: { ...startedOf(child.id), ...(isOfYourVendor ? { isOfYourVendor } : {}) },
-                text: `Started subagent ${child.id}${waits}${vendor}`,
+                value: startedOf(child.id),
+                text: `Started subagent ${child.id}${waits}`,
                 ...alongOf(handed),
               };
             }),

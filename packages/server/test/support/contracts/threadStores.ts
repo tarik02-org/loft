@@ -199,15 +199,14 @@ export const threadStoresContract = <E>(
         const [one, two] = [CallId.make("one"), CallId.make("two")];
         const first = yield* store.addChild({ ...child, callId: one });
         const other = { ...PLAIN, model: ModelId.make("demo/other") };
-        yield* store.addChild({ ...child, callId: two, choice: other, role: "review" });
+        yield* store.addChild({ ...child, callId: two, choice: other });
         expect(yield* store.addChild({ ...child, callId: one })).toBeUndefined();
         expect(yield* store.addChild({ ...child, parentId: NOBODY, callId: one })).toBeUndefined();
         expect((yield* store.childOf(parentId, one))?.id).toBe(first);
         const children = yield* store.children(parentId);
         expect(
-          children.map(({ model, effort, speed, cache, state, parent, role }) => [
+          children.map(({ model, effort, speed, cache, state, parent }) => [
             parent?.callId,
-            role,
             model,
             effort,
             speed,
@@ -215,8 +214,8 @@ export const threadStoresContract = <E>(
             state,
           ]),
         ).toEqual([
-          ["one", undefined, "demo/echo", "high", "fast", undefined, "running"],
-          ["two", "review", "demo/other", null, undefined, undefined, "running"],
+          ["one", "demo/echo", "high", "fast", undefined, "running"],
+          ["two", "demo/other", null, undefined, undefined, "running"],
         ]);
         yield* store.choose(parentId, { ...PLAIN, speed: "normal" });
         expect((yield* store.get(parentId))?.speed).toBeUndefined();

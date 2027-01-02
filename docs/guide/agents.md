@@ -10,10 +10,6 @@ When one is done, its answer goes to the agent that asked, which then continues.
 
 **Settings → General** says which model subagents use. You can also name one in your message: "let a cheap model check each file".
 
-Below that, you can set models for kinds of work: **Subagents for quick work**, **hard work** and **review**. The agent then says what kind of work it gives away, and your model for it is used. Change the words beside a model to say when agents should use it. Agents hear only of the kinds that have a model. All else goes to the usual model for subagents.
-
-A review goes to a model of another vendor than the agent’s own. For that, choose a [profile](models.md#profiles) with targets of two vendors. If no other vendor is available, the review still starts, and the agent is told.
-
 ## Other threads and projects
 
 Agents can find, read and message threads in their **project family**: their own project, its parent, its direct children and other projects with that same parent. Top-level projects aren't siblings. Moving a project changes who can see it, even for agents that started work there.

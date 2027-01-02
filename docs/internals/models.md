@@ -63,8 +63,6 @@ A profile's primary model and ordered `targets` come before the place's backup p
 
 `plugins/usage` has the rule of `mostLeft`, a pure function in `mostLeft.ts`, over the limits that it keeps anyway. Each start of the last ten minutes counts as five points more, since a limit shows its use only later. `plugin_usage.starts` tells other servers of them. In the database, such a profile has the strategy `balance` and `by_what_is_left`, as an older server knows no third word.
 
-A `role` of `delegate` gives a subagent the model of `settings.roles`. Roles are in the tool only where one has a model. A review prefers targets of another vendor than that of the delegating thread (`otherThan`), before balancing picks among them. A model or profile that the agent names wins, and the thread then has no role.
-
 Each field comes from the nearest place that sets it. Only offered, permitted profiles count. Only a switch in an existing thread needs explicit permission to change harnesses and uses the ordinary handoff. Switching to a profile writes the choice itself; a temporary provider route still keeps `threads.instead_of`. A turn that runs out of choices fails with its attempts. Messages that reached no provider stay in the inbox.
 
 ## Turns at once

@@ -16,7 +16,6 @@ const NEW = {
   result: null,
   isQuiet: false,
   parent: null,
-  role: null,
   forkedFrom: null,
   startedBy: null,
   closedAt: null,
@@ -242,7 +241,7 @@ export const ThreadStoreTest = Layer.unwrap(
 
       add: ({ projectId, title, startedBy, newId, ...choice }) =>
         insert({ ...NEW, ...choiceIn(choice), projectId, title, startedBy }, newId),
-      addChild: ({ parentId, callId, title, choice, role = null }) =>
+      addChild: ({ parentId, callId, title, choice }) =>
         Effect.suspend(() => {
           const row = threads.get(parentId);
           const has = [...threads.values()].some(
@@ -258,7 +257,6 @@ export const ThreadStoreTest = Layer.unwrap(
                 insteadOf: choice === undefined ? row.insteadOf : null,
                 state: "running",
                 parent: { threadId: parentId, callId },
-                role,
                 level: row.level,
               });
         }),

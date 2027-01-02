@@ -12,7 +12,6 @@ import { Effort, Speed } from "./Model.ts";
 import { Chosen } from "./Profile.ts";
 import { Limit, ModelSettings } from "./ModelSettings.ts";
 import { Restriction, Runner } from "./Restriction.ts";
-import { RoleSettings, SubagentRole } from "./SubagentRole.ts";
 import { ProjectId } from "./Project.ts";
 import { MachineSettings } from "./Retention.ts";
 import { TemplateId } from "./TemplateId.ts";
@@ -41,8 +40,6 @@ export const Fact = Schema.Union([
   said("effort", alone, Effort),
   said("speed", alone, Speed),
   said("subagentModel", alone, Chosen),
-  /** Its model and what it is for, each by itself. */
-  said("roles", SubagentRole, RoleSettings),
   said("smallModel", alone, Chosen),
   said("imageModel", alone, ImageMaker),
   said("failover", Schema.Literal("profiles"), Failover.fields.profiles.schema),
@@ -155,11 +152,6 @@ export function factsOf(
     effort: one("effort", settings.effort),
     speed: one("speed", settings.speed),
     subagentModel: one("subagentModel", settings.subagentModel),
-    roles: SubagentRole.literals.flatMap((role) => {
-      const { model, purpose } = settings.roles[role];
-      const words = purpose && { source: purpose.source, value: { purpose: purpose.value } };
-      return [model, words].flatMap((part: Said<RoleSettings> | undefined) => field("roles", role, part));
-    }),
     smallModel: one("smallModel", settings.smallModel),
     imageModel: one("imageModel", settings.imageModel),
     failover: [

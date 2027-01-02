@@ -1,5 +1,4 @@
 import { Rejected } from "@loft/domain/error";
-import { vendorIn } from "@loft/domain/Model";
 import type { Chosen } from "@loft/domain/Profile";
 import { modelNamed, restrictionInWords } from "@loft/domain/Restriction";
 import { defaultChoice } from "@loft/domain/Settings";
@@ -120,42 +119,18 @@ export const makeModelChoice = Effect.gen(function* () {
       context: chosen === from.model ? (from.context ?? null) : null,
     };
   });
-  /** The same of a subagent, with the role if that gave it; nothing if it works as its parent does. */
+  /** The same of a subagent; nothing if it works as its parent does. */
   const choiceForChild = Effect.fnUntraced(function* (
-    parent: Pick<Thread.Thread, "engine" | "model">,
+    parent: Pick<Thread.Thread, "engine">,
     settings: Resolved,
-    { model, engine, effort, role }: AskedWork = {},
+    { model, engine, effort }: AskedWork = {},
     starting = false,
   ) {
-    const ofRole = role && settings.roles[role].model?.value;
-    if (ofRole !== undefined) {
-      const otherThan = role === "review" ? vendorIn(yield* engines.models, parent.model) : undefined;
-      const choice = yield* usableChoice(model ?? ofRole.model, {
-        starting,
-        settings,
-        engine,
-        preferred: parent.engine,
-        effort: effort ?? ofRole.effort ?? null,
-        otherThan,
-      });
-      if (choice !== undefined) {
-        return { choice, role };
-      }
-    }
-
     const asked = model ?? settings.subagentModel?.value;
     // What the settings say may be gone or turned off since.
     return asked === undefined
-      ? { choice: undefined }
-      : {
-          choice: yield* usableChoice(asked, {
-            starting,
-            settings,
-            engine,
-            preferred: parent.engine,
-            effort: effort ?? null,
-          }),
-        };
+      ? undefined
+      : yield* usableChoice(asked, { starting, settings, engine, preferred: parent.engine, effort: effort ?? null });
   });
 
   return { checkModel, checkThread, usableChoice, usableDefault, choiceBy, choiceForChild };

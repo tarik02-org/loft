@@ -6,7 +6,6 @@ One name for each thing, in the app, its messages, the command line and the docs
 
 - **Agent**: who you talk to, and who does the work. _Avoid_: engine, bot, assistant
 - **Subagent**: an **agent** that another one has started for a part of its work. _Avoid_: child, worker
-- **Role**: the kind of work that an **agent** gives to a **subagent**, such as a review, for which the person has set a **model**. _Avoid_: task type, tier
 - **Harness**: the software that runs a **model** as an **agent**: Claude Agent, Pi, OpenCode, Antigravity. _Avoid_: engine, agent, runner
 - **Model**: what a **harness** asks, such as Claude Opus. _Avoid_: agent
 - **Provider**: where **models** come from, added with an API key or with your own account. _Avoid_: program, service

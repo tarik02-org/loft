@@ -72,7 +72,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     CASE WHEN o.setup IS NOT NULL THEN json_build_object('id', o.profile_id, 'name', o.setup->'profile') END AS profile,
     o.instead_of AS "insteadOf", o.pending_failover AS "pendingFailover", o.state, o.result, o.unread, o.is_quiet AS "isQuiet",
     CASE WHEN o.parent_id IS NOT NULL
-      THEN json_build_object('threadId', o.parent_id, 'callId', o.parent_call_id) END AS parent, o.role,
+      THEN json_build_object('threadId', o.parent_id, 'callId', o.parent_call_id) END AS parent,
     CASE WHEN o.started_by IS NOT NULL THEN json_build_object(
       'threadId', o.started_by, 'callId', o.started_call_id, 'isAwaited', o.is_awaited
     ) END AS "startedBy",
@@ -407,7 +407,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       `.pipe(asIds);
       return created?.id;
     }),
-    addChild: Effect.fn("ThreadStore.addChild")(function* ({ parentId, callId, title, choice, role = null }) {
+    addChild: Effect.fn("ThreadStore.addChild")(function* ({ parentId, callId, title, choice }) {
       const time = yield* now;
       const what =
         choice === undefined
@@ -417,9 +417,9 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const [created] = yield* sql`
         INSERT INTO threads (
           project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, state, parent_id,
-          parent_call_id, role, level, created_at, updated_at
+          parent_call_id, level, created_at, updated_at
         )
-        SELECT project_id, ${title}, ${what}, 'running', id, ${callId}, ${role}, level, ${time}, ${time} FROM threads WHERE id = ${uuid(parentId)}
+        SELECT project_id, ${title}, ${what}, 'running', id, ${callId}, level, ${time}, ${time} FROM threads WHERE id = ${uuid(parentId)}
         ON CONFLICT (parent_id, parent_call_id) DO NOTHING RETURNING id::text
       `.pipe(asIds);
       return created?.id;

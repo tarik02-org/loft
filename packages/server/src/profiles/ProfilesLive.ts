@@ -1,7 +1,6 @@
 import { atomically, inserted, query, rejectable } from "@loft/database/statements";
 import { makeFitting, rows, uuid, uuids } from "@loft/database/Store";
 import { setZones, zonesOf } from "@loft/database/zones";
-import { vendorIn } from "@loft/domain/Model";
 import { ProjectId } from "@loft/domain/Project";
 import { profileIn } from "@loft/domain/whoRuns";
 import { ZoneId } from "@loft/domain/Zone";
@@ -250,7 +249,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
     }),
     choose: Effect.fn("Profiles.choose")(function* (
       chosen,
-      { settings, starting, engine, preferred, effort, speed = "normal", context = null, cache = null, otherThan },
+      { settings, starting, engine, preferred, effort, speed = "normal", context = null, cache = null },
     ) {
       if (typeof chosen === "string") {
         // Who says the engine says all of it. Otherwise the provider may be another one that has the same model.
@@ -286,10 +285,7 @@ export const makeProfiles = Effect.fn("makeProfiles")(function* (store: ProfileQ
         known,
       );
       const healthy = yield* Effect.filter(order, (one) => Effect.map(eligible(one), (result) => result !== undefined));
-      const others =
-        otherThan === undefined ? [] : healthy.filter(({ model }) => vendorIn(known.models, model) !== otherThan);
-      const able = others.length === 0 ? healthy : others;
-      const picked = starting ? yield* balancing.pick(profile.id, fallback.strategy, able) : able[0];
+      const picked = starting ? yield* balancing.pick(profile.id, fallback.strategy, healthy) : healthy[0];
       return picked ?? first;
     }),
   });

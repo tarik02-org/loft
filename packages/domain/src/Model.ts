@@ -173,10 +173,6 @@ export const Model = Schema.Struct({
 });
 export type Model = typeof Model.Type;
 
-/** The same by its ID, also of one that nobody offers any more. */
-export const vendorIn = (models: ReadonlyArray<Pick<Model, "id" | "vendor">>, id: ModelId): string =>
-  models.find((one) => one.id === id)?.vendor ?? vendorOf({ id });
-
 export const speedFor = (model: Model | undefined, wanted: Speed = "normal"): Speed =>
   model?.speeds?.includes(wanted) ? wanted : "normal";
 

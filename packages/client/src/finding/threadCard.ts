@@ -21,7 +21,6 @@ import type { KnownEnvironment } from "#/equipment/environments.ts";
 import { withWords, wordsOf } from "#/equipment/ofThread.ts";
 import { usePluginActions } from "#/plugins/plugins.ts";
 import { awaitsWords, MARK_WORDS } from "#/projects/markWords.ts";
-import { ROLES } from "#/projects/projectFacts.ts";
 import { byPress, withHelpers, pathOf } from "#/projects/threadList.ts";
 import type { Mark } from "#/projects/threadList.ts";
 import { useTitleOf } from "#/queries/broughtThreads.ts";
@@ -268,7 +267,6 @@ interface FactsOfThread {
   readonly starter: string | undefined;
   /** What it works for, if it is a subagent. */
   readonly parent: string | undefined;
-  readonly role: Thread.Thread["role"];
   readonly environments: ReadonlyArray<KnownEnvironment>;
   readonly below: number;
   readonly running: number;
@@ -280,7 +278,6 @@ export function ownFacts({
   within,
   starter,
   parent,
-  role,
   environments,
   below,
   running,
@@ -293,13 +290,7 @@ export function ownFacts({
       facts: [
         ...(parent === undefined
           ? []
-          : [
-              {
-                id: "parent",
-                sign: "subagents",
-                text: `Subagent of ${parent}${role === undefined ? "" : ` · ${ROLES[role]}`}`,
-              } satisfies CardFact,
-            ]),
+          : [{ id: "parent", sign: "subagents", text: `Subagent of ${parent}` } satisfies CardFact]),
         ...(within.length === 0
           ? []
           : [{ id: "project", sign: "project", text: `In ${pathOf(within)}` } satisfies CardFact]),
@@ -402,7 +393,6 @@ export function useCardOfThread(
               .map(({ name }) => name),
       starter: useTitleOf(thread.startedBy?.threadId),
       parent: useTitleOf(thread.parent?.threadId),
-      role: thread.role,
       environments,
       running: family?.running ?? 0,
       below: family?.below ?? 0,

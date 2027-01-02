@@ -9,7 +9,6 @@ import { ProjectId } from "@loft/domain/Project";
 import type { LevelId } from "@loft/domain/LevelId";
 import type { HealthKey } from "@loft/domain/ProviderHealth";
 import type { Lasting } from "@loft/domain/Settings";
-import type { SubagentRole } from "@loft/domain/SubagentRole";
 import { PendingFailover, ThreadId } from "@loft/domain/Thread";
 import type { OlderInProject, Thread, ThreadState } from "@loft/domain/Thread";
 import * as Context from "effect/Context";
@@ -66,8 +65,6 @@ export interface AddChild {
   readonly title: string;
   /** As its parent works without it. */
   readonly choice: ThreadChoice | undefined;
-  /** If that gave the choice. */
-  readonly role?: SubagentRole | undefined;
 }
 
 /** What an agent does as it starts one, and what a policy says of that. */

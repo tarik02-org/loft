@@ -44,8 +44,6 @@ export interface PlainChoice {
   readonly speed?: Speed | undefined;
   readonly context?: number | null | undefined;
   readonly cache?: number | null | undefined;
-  /** Of several targets, one whose model this vendor did not make goes first. */
-  readonly otherThan?: string | undefined;
 }
 
 /** Engines and models with how they work, by names. */

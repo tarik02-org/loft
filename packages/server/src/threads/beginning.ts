@@ -169,10 +169,10 @@ export const makeBeginning = Effect.gen(function* () {
     }) {
       const parent = yield* meta(parentId);
       const { settings } = yield* projects.equipped(parent.projectId);
-      const { choice, role } = yield* choiceForChild(parent, settings, work, true);
+      const chosen = yield* choiceForChild(parent, settings, work, true);
       yield* transaction(
         Effect.gen(function* () {
-          const id = yield* store.addChild({ parentId, callId, title: storable(title), choice, role });
+          const id = yield* store.addChild({ parentId, callId, title: storable(title), choice: chosen });
           if (id !== undefined) {
             if (work?.level !== undefined && !settings.level?.source.enforced) {
               yield* store.setLevel(id, work.level);
