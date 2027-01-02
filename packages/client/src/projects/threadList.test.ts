@@ -3,7 +3,8 @@ import { EnvironmentId } from "@loft/domain/Environment";
 import { SubscriptionId } from "@loft/domain/Subscription";
 import type { Subscription } from "@loft/domain/Subscription";
 import { ThreadId } from "@loft/domain/Thread";
-import type { Thread } from "@loft/domain/Thread";
+import type { PendingFailover, Thread } from "@loft/domain/Thread";
+import { ModelId } from "@loft/domain/Model";
 import { ProjectId } from "@loft/domain/Project";
 import type { Project } from "@loft/domain/Project";
 import type { Outcome } from "@loft/domain/ProjectOutcome";
@@ -613,6 +614,28 @@ it("says that a thread waits for what its agent has begun only where nothing els
   expect(
     entry !== undefined && one !== undefined && [markOfThread(entry, one), markOfThread(entry, one, true)],
   ).toEqual(["awaits", "awaits"]);
+});
+
+const pausedIn = (phase: PendingFailover["phase"]): Partial<Thread> => ({
+  state: "running",
+  pendingFailover: {
+    id: "one",
+    model: ModelId.make("north/opus"),
+    target: ModelId.make("north/opus"),
+    profileId: null,
+    name: "opus",
+    reason: "rate_limit",
+    until: now + DAY,
+    deadline: 0,
+    phase,
+    trace: [],
+    blocked: false,
+  },
+});
+
+it("says of an agent whose model is paused that it waits, and not that it works", () => {
+  expect(marks([pausedIn("waiting")])).toEqual([undefined, "awaits"]);
+  expect(marks([pausedIn("countdown")])).toEqual([undefined, "running"]);
 });
 
 it("tells of news in a thread that only listens to something, and that it does", () => {

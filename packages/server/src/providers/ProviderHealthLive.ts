@@ -148,7 +148,7 @@ const make = (shared?: Access): Health => {
   const blocked = (model: ModelId) => access((state, now) => state.blocking(model, now), true);
   const current = (key: HealthKey) => access((state) => state.lookup(key), true);
 
-  const restore = ({ model, reason, until }: PendingFailover) =>
+  const restore = ({ model, reason, until, phase }: PendingFailover) =>
     access((state, now) => {
       const { provider } = partsOf(model);
       if (!isProviderFailure(reason) || (reason === "auth" && until !== null)) {
@@ -161,11 +161,13 @@ const make = (shared?: Access): Health => {
 
         return state.auth.get(provider);
       }
-      if (until === null || until <= now) {
-        return;
+      const known = state.models.get(model);
+      // All that waited while no server ran are due at once. Without an issue, none of them would try first alone.
+      if (until === null || (until <= now && (phase !== "waiting" || known !== undefined))) {
+        return known?.issue ?? undefined;
       }
 
-      const circuit = state.models.get(model) ?? { active: [], probing: null, issue: null };
+      const circuit = known ?? { active: [], probing: null, issue: null };
       if ((circuit.issue?.until ?? 0) < until) {
         circuit.probing = null;
         circuit.issue = { provider, model, reason, failures: 1, state: "cooling", until };

@@ -24,6 +24,7 @@ import { useOfferedTemplates } from "#/components/environments/newWays.ts";
 import type { NewWay } from "#/components/environments/newWays.ts";
 import { NewRows } from "#/components/equipment/NewRows.tsx";
 import type { Making } from "#/components/equipment/NewRows.tsx";
+import { passable } from "#/components/environments/pastLimit.ts";
 import { PickerGroup } from "#/components/equipment/PickerGroup.tsx";
 import { ROW } from "#/components/equipment/pickerRow.ts";
 import { NewEnvironmentDialog } from "#/components/kit/laterDialogs.ts";
@@ -57,6 +58,11 @@ export interface EnvironmentPickerProps {
 const MANY = 8;
 const NONE: ReadonlyArray<Template> = [];
 
+const failedBy = (error: Error): Making => {
+  const why = passable(error);
+  return { _tag: "Failed", why: why ?? error.message, mayPass: why !== undefined };
+};
+
 /** What the popup shows: all environments, or for one of them the folders chosen before, or all that it has. */
 type Shown =
   | { readonly _tag: "Environments"; /** Whose folders were shown before. */ readonly from: EnvironmentId | undefined }
@@ -88,16 +94,17 @@ export function EnvironmentPicker({ value, zoneId, projectId, folders, ofThread,
     if (making.variables?.templateId !== id) {
       return undefined;
     }
-    return making.isPending
-      ? { _tag: "Asked" }
-      : making.error === null
-        ? undefined
-        : { _tag: "Failed", why: making.error.message };
+    return making.isPending ? { _tag: "Asked" } : making.error === null ? undefined : failedBy(making.error);
   };
-  const make = ({ id: templateId }: Template) => {
+  const make = ({ id: templateId }: Template, anyway = false) => {
     if (projectId !== undefined && !making.isPending) {
       making.mutate(
-        { templateId, projectId, ...(ofThread === undefined ? {} : { threadId: ofThread.id }) },
+        {
+          templateId,
+          projectId,
+          ...(ofThread === undefined ? {} : { threadId: ofThread.id }),
+          ...(anyway ? { anyway } : {}),
+        },
         {
           failed: SHOWN_HERE,
           onSuccess: ({ id }) => {
@@ -324,7 +331,7 @@ interface EnvironmentListProps {
   readonly onToggle: (id: EnvironmentId) => void;
   readonly templates: ReadonlyArray<Template>;
   readonly makingOf: (template: Template) => Making | undefined;
-  readonly onMake: (template: Template) => void;
+  readonly onMake: (template: Template, anyway?: boolean) => void;
   readonly onWay: (way: NewWay) => void;
   readonly ofThread: OfThread | undefined;
   /** Goes into the folders of one with a key, as into a submenu. */

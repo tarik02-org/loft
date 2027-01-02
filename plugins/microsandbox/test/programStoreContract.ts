@@ -10,6 +10,7 @@ const UNLIMITED = {
   mostCpus: null,
   mostMemoryMb: null,
   mostDiskGb: null,
+  togetherAwake: null,
   togetherCpus: null,
   togetherMemoryMb: null,
   togetherDiskGb: null,
@@ -17,6 +18,7 @@ const UNLIMITED = {
   roomBelowGb: null,
   roomUntilGb: null,
 };
+const memoryMb = null;
 const seenAt: unknown = expect.any(Number);
 const saying = (more: Partial<Said> = {}): Said => ({ name: "kvm", version: "1.0.0", problem: null, ...more });
 
@@ -30,7 +32,7 @@ export const programStoreContract = <E>(store: Layer.Layer<ProgramStore, E>) => 
         const second = yield* add(newKey(), saying({ name: "second" }));
         const own = Effect.map(all, (found) => found.filter(({ id }) => id === first.id || id === second.id));
         const said = { name: "first", version: "1.0.0", problem: "No KVM" };
-        expect(first).toEqual({ id: first.id, ...said, ...UNLIMITED, seenAt });
+        expect(first).toEqual({ id: first.id, ...said, ...UNLIMITED, memoryMb, seenAt });
         expect(yield* own).toEqual([first, second]);
         yield* remove(first.id);
         expect(yield* own).toEqual([second]);
@@ -45,9 +47,9 @@ export const programStoreContract = <E>(store: Layer.Layer<ProgramStore, E>) => 
         const { id } = yield* add(key, saying({ problem: "No KVM" }));
         const beside = yield* add(newKey(), saying({ name: "beside" }));
         const now = saying({ name: "attic", version: "1.1.0" });
-        expect(yield* called(key, now)).toEqual({ id, ...now, ...UNLIMITED, seenAt });
+        expect(yield* called(key, now)).toEqual({ id, ...now, ...UNLIMITED, memoryMb, seenAt });
         const before = yield* all;
-        expect(before).toEqual(expect.arrayContaining([{ id, ...now, ...UNLIMITED, seenAt }, beside]));
+        expect(before).toEqual(expect.arrayContaining([{ id, ...now, ...UNLIMITED, memoryMb, seenAt }, beside]));
         expect(yield* called(stranger, now)).toBeUndefined();
         expect(yield* all).toEqual(before);
       }),
@@ -55,15 +57,23 @@ export const programStoreContract = <E>(store: Layer.Layer<ProgramStore, E>) => 
 
     it.effect("keeps the limits that a person has set, whatever a program says", () =>
       Effect.gen(function* () {
-        const { add, called, limit } = yield* ProgramStore;
+        const { add, called, limit, measured } = yield* ProgramStore;
         const key = newKey();
         const { id } = yield* add(key, saying());
-        const most = { ...UNLIMITED, mostCpus: 4, mostDiskGb: 64, togetherCpus: 8, togetherMemoryMb: 16_384 };
+        const most = {
+          ...UNLIMITED,
+          mostCpus: 4,
+          mostDiskGb: 64,
+          togetherAwake: 12,
+          togetherCpus: 8,
+          togetherMemoryMb: 16_384,
+        };
         const room = { keepsRoom: false, roomBelowGb: 100, roomUntilGb: 150 };
-        expect(yield* limit(id, most)).toEqual({ id, ...saying(), ...most, seenAt });
+        expect(yield* limit(id, most)).toEqual({ id, ...saying(), ...most, memoryMb, seenAt });
         expect(yield* called(key, saying({ name: "attic" }))).toMatchObject({ name: "attic", ...most });
         expect(yield* limit(id, { ...UNLIMITED, ...room })).toMatchObject(room);
-        expect(yield* limit(id, UNLIMITED)).toMatchObject(UNLIMITED);
+        yield* measured(id, 131_072);
+        expect(yield* limit(id, UNLIMITED)).toMatchObject({ ...UNLIMITED, memoryMb: 131_072 });
         expect(yield* limit(crypto.randomUUID(), most)).toBeUndefined();
       }),
     );

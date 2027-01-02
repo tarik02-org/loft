@@ -133,6 +133,17 @@ export function printedText({ most = Infinity, from = "start" }: { most?: number
   };
 }
 
+/** What machines that are awake may have together. Without a number there is no such limit. */
+export interface AwakeLimits {
+  /** How many. A person may have one more all the same, as with `usualMemoryMb`. */
+  readonly sandboxes?: number;
+  /** A person has set this and the next, or the provider goes by it: nobody has more. */
+  readonly cpus?: number;
+  readonly memoryMb?: number;
+  /** Where nobody has said how much memory. One that is alone may have more. */
+  readonly usualMemoryMb?: number;
+}
+
 /**
  * Makes the machines that are behind environments. It decides nothing by itself: when they sleep and end is Loft's to
  * say, and so is all that is done in them.
@@ -155,6 +166,8 @@ export interface EnvironmentProvider {
   readonly connecting?: boolean;
   /** What a person lets one machine have there, if they can say so. Loft makes none that is larger. */
   readonly most?: MostSize;
+  /** What those that are awake there may have together. Loft counts them, by what it has asked for itself. */
+  readonly together?: AwakeLimits;
   /** That commands can work with keys is Loft's own doing, whoever made the machine. */
   readonly gives: ReadonlyArray<Exclude<Machine.CredentialWay, "agent">>;
   /**

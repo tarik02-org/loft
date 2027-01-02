@@ -49,7 +49,7 @@ Press `1`, `2` and so on to choose, and Enter to confirm. The agent hears your f
 
 `Escape` stops the agent. While the message field is empty, the send button then lets it continue from where it was. The same button is there after a failure.
 
-If a provider's **limit** is reached, you can continue right away with another model, or choose **Resume at reset**. The agent then continues by itself about a minute after the limit ends.
+If a provider's **limit** is reached, the thread [waits for it or switches to a backup](models.md#if-a-provider-cant-answer). If its turn has ended at a limit all the same, you can continue right away with another model, or choose **Resume at reset**. The agent then continues by itself about a minute after the limit ends.
 
 ## Try again another way
 

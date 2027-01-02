@@ -4,6 +4,7 @@ import type { Request } from "@loft/domain/Request";
 import { isWaitedFor } from "@loft/domain/Request";
 import { wakeLimitsIn } from "@loft/domain/Settings";
 import { inLine } from "@loft/domain/setOff";
+import { modelWaitOf } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 import * as Elapsed from "@loft/utils/Elapsed";
 import * as Excerpt from "@loft/utils/Excerpt";
@@ -132,6 +133,11 @@ export const makeWhenRead = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       if (thread.queuedAt !== undefined) {
         return "It waits for its turn, and reads this as it begins.";
+      }
+      const limit = modelWaitOf(thread);
+      if (limit !== undefined) {
+        const from = limit.until === null ? "" : `, from ${Iso.minute(limit.until)} UTC on`;
+        return `It waits for ${limit.model} to answer again, and reads this after that${from}.`;
       }
       const isWorking = thread.state === "running";
       const isStopped =

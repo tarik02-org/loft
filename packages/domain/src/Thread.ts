@@ -65,6 +65,7 @@ export type FailureKind = typeof FailureKind.Type;
 export const PendingFailover = Schema.Struct({
   id: Schema.String,
   model: ModelId,
+  /** What takes over, or the model itself where there is no backup: older versions need one. See `hasBackup`. */
   target: ModelId,
   profileId: Schema.NullOr(ProfileId),
   /** The name of the target model or profile. */
@@ -77,8 +78,12 @@ export const PendingFailover = Schema.Struct({
   phase: Schema.Literals(["countdown", "waiting", "switch", "stop"]),
   trace: Schema.Array(Schema.String),
   blocked: Schema.Boolean,
+  /** How often it has waited in a row without an answer, with this time. */
+  waits: Schema.optionalKey(Schema.Int),
 });
 export type PendingFailover = typeof PendingFailover.Type;
+
+export const hasBackup = ({ model, target }: Pick<PendingFailover, "model" | "target">): boolean => target !== model;
 
 export const failoverAt = ({ phase, deadline, until, model }: PendingFailover, current: ModelId) => {
   if (model !== current) {
@@ -86,6 +91,14 @@ export const failoverAt = ({ phase, deadline, until, model }: PendingFailover, c
   }
   return phase === "countdown" ? deadline : phase === "waiting" ? until : 0;
 };
+
+/** What it waits for where its model cannot answer now. It is `running` for as long, and asks for nothing. */
+export const modelWaitOf = ({ pendingFailover }: Pick<Thread, "pendingFailover">): PendingFailover | undefined =>
+  pendingFailover?.phase === "waiting" ? pendingFailover : undefined;
+
+/** Whether its agent does something now, and does not only wait for its provider. */
+export const isAtWork = (thread: Pick<Thread, "state" | "pendingFailover">): boolean =>
+  thread.state === "running" && modelWaitOf(thread) === undefined;
 
 /** A conversation with an agent. It needs nothing else: a project and environments can be added later, or never. */
 export const Thread = Schema.Struct({

@@ -8,7 +8,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 
-import type { Invitation, Server, Together } from "../Server.ts";
+import type { Invitation, Server, Allowed } from "../Server.ts";
 
 /** The servers that people let make environments. Each is a provider, whether it answers or not. */
 export class Servers extends Context.Service<
@@ -33,7 +33,7 @@ export class Servers extends Context.Service<
     /** Says the most that one sandbox there may have, all together where that is not `null`, and how much stays free. */
     readonly limit: (
       id: ProviderId,
-      said: { readonly most: MostSize; readonly together: Together | null; readonly room: SaidRoom },
+      said: { readonly most: MostSize; readonly together: Allowed | null; readonly room: SaidRoom },
     ) => Effect.Effect<void, NotFound | Rejected>;
     /** With all that is there of it; refused while an environment is left. */
     readonly remove: (id: ProviderId) => Effect.Effect<void, NotFound | Rejected>;

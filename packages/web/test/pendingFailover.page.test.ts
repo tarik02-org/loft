@@ -7,7 +7,7 @@ import { beforeAll, expect, it, vi } from "vite-plus/test";
 let app: Awaited<ReturnType<typeof openApp>>;
 
 beforeAll(async () => {
-  app = await openApp(["switching", "waiting", "clock", "stopped"], (server) => {
+  app = await openApp(["switching", "waiting", "clock", "stopped", "days", "probed"], (server) => {
     server.answer("threads.decideFailover", () => undefined);
   });
 });
@@ -107,4 +107,32 @@ it("counts down to the server's deadline without asking to switch a second time"
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("says when a limit of days lifts, and offers only to stop where there is no backup", async () => {
+  const id = "days";
+  const at = new Date(Date.now() + 60 * 3_600_000 + 60_000);
+  const time = at.toLocaleString(undefined, { weekday: "short" });
+  app.say(id, "running", [user("Check the logs")]);
+  app.know(id, {
+    pendingFailover: { ...offer("days"), target: ModelId.make("demo/echo"), phase: "waiting", until: at.getTime() },
+  });
+  await app.open(id);
+  await app.sees(`Waiting for reset · ${time}`);
+  await app.sees("Tries again in 2d");
+  expect(app.count("Switch to")).toBe(0);
+  await app.button("Stop thread");
+});
+
+it("can still switch while it waits, and says that another thread tries first", async () => {
+  const id = "probed";
+  app.say(id, "running", [user("Check the logs")]);
+  app.know(id, { pendingFailover: { ...offer("probed"), phase: "waiting", until: Date.now() - 1000 } });
+  await app.open(id);
+  await app.sees("Another thread tries it first");
+  await app.press("Switch to Spare");
+  await app.until("the switch", () => app.server.asked("threads.decideFailover", (p) => p.id === id).length > 0);
+  expect(app.server.asked("threads.decideFailover", (p) => p.id === id)).toEqual([
+    { id, pendingId: "probed", decision: "switch" },
+  ]);
 });
