@@ -17,6 +17,7 @@ export function PlacePicked({ ask, state }: { readonly ask: ChangeAsk; readonly 
   ) : (
     <Select
       aria-label="Where it counts"
+      className="max-w-full"
       options={places.map((place, index) => [String(index), placeInWords(place)] as const)}
       value={String(places.indexOf(picked))}
       onChange={(index) => {

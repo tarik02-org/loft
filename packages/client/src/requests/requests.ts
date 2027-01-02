@@ -201,7 +201,7 @@ const describeChange = (ask: AskOf<"Change">, answer: Ending, note: string): str
   switch (answer._tag) {
     case "Changed": {
       const place = placeWanted(ask, answer.at);
-      return `${whoIn(answer)} changed “${title}” to ${value}${place === undefined ? "" : ` · ${placeInWords(place)}`}${answer.isUndone ? " · undone" : ""}`;
+      return `${whoIn(answer)} agreed to change “${title}” to ${value}${place === undefined ? "" : ` · ${placeInWords(place)}`}${answer.isUndone ? " · undone" : ""}`;
     }
     case "Outdated":
       return `“${title}” had been changed since it was proposed, so nothing was changed`;

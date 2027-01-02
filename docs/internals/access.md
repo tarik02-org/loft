@@ -105,8 +105,21 @@ A script gets the refusal as an error of that one call, after the same time, and
 | A new account                                          | no          | they choose its name                                                                          |
 | Use of an SSH key, a new host                          | no          | a command stands in the middle of its work, and would be cut off there                        |
 | A credential, a locked place, a sign-in, a form        | no          | they type, or do something elsewhere                                                          |
+| A change to settings                                   | no          | only they can make it, and the agent doesn't need it to go on                                 |
 | An agent's own questions                               | no          | `ask_person` has `wait` and `until`, by which the agent says itself what it does without them |
 | A call that saves a secret                             | no          | nothing of it may be kept, not even a hash                                                    |
+
+## Changes that agents propose
+
+With `propose_setting` an agent shows the person a card (`ChangeAsk`), and `find_settings` gives it the settings by words. The card never passes `Access.check`. So no level, rule, automation or approver is asked, and none can say yes.
+
+- **What can be proposed is a list**: what has `proposable` in `settingValues.ts` of the domain. A new setting isn't on it until somebody adds it, and nothing that widens what agents may do ever is. For all else the agent has the link.
+- **Only who is signed in makes the change**, with the answer `Changed` (`actions/changeProposed.ts`). `Requests.answer` takes nothing but a "no" for such a card, so a chat, a plugin or a token can't.
+- **What is stored is what the card showed.** Each place on the card has its value, where that came from, and what the place itself said (`before`). They are compared under the lock of the row. If anything differs, nothing is written and the answer is `Outdated`.
+- **Undo** has the place say `before` again, if it still says what was changed. The request keeps the thread, the place and both values.
+- **Places** are those whose settings count for the project, as far as everybody who has a hand in the turn reaches them. One where a nearer or an enforced value would win isn't offered.
+
+`of` of the card says what kind of thing changes. Another kind is one more member of that union: the card, the choice of the place and these rules stay.
 
 ## One work
 

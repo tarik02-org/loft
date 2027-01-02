@@ -112,16 +112,19 @@ export function Answered({ row }: { readonly row: RowOf<"answered"> }) {
   const Icon =
     answer._tag === "Declined" || answer._tag === "Outdated"
       ? XIcon
-      : answer._tag === "Withdrawn"
+      : answer._tag === "Withdrawn" || (answer._tag === "Changed" && answer.isUndone)
         ? Undo2Icon
         : CheckIcon;
   const text = showHidden(`${describeAnswer(inWords(ask), answer)}${by === undefined ? "" : ` · ${by}`}`);
+  // What a setting is by now stands at the end of it, and on a phone that would be cut.
+  const isWhole = ask._tag === "Change";
   return (
     <LogRow
       icon={<Icon aria-hidden className="size-4 text-icon-muted" />}
+      wrapLabel={isWhole}
       label={
         <Tip says={text} whenCut>
-          <span className="block truncate">{text}</span>
+          <span className={isWhole ? "block" : "block truncate"}>{text}</span>
         </Tip>
       }
       trailing={ask._tag === "Change" && answer._tag === "Changed" && !answer.isUndone && <UndoButton id={row.id} />}

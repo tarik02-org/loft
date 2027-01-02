@@ -31,7 +31,7 @@ export function ChangeCard({ ask, ...card }: CardProps & { readonly ask: AskOf<"
         <dt className="text-muted-foreground">New</dt>
         <dd className="font-medium wrap-anywhere">{showHidden(of.value)}</dd>
         <dt className="text-muted-foreground">Where</dt>
-        <dd className="min-w-0">
+        <dd className="min-w-0 wrap-anywhere">
           <PlacePicked ask={ask} state={state} />
         </dd>
       </dl>
