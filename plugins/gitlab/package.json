@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@distilled.cloud/gitlab": "catalog:",
+    "@effect/platform-node": "catalog:",
     "@loft/domain": "workspace:^",
     "@loft/plugin": "workspace:^",
     "@loft/plugin-coding": "workspace:^",

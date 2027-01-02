@@ -4,10 +4,15 @@ import * as Option from "effect/Option";
 import type { HttpClientResponse } from "effect/http/HttpClientResponse";
 
 import { Counting } from "./Adapters.ts";
+import type { Counted } from "./Adapters.ts";
 
 /** Seconds since the epoch, or a time as text. */
 const timeOf = (text: string): number | null =>
   /^\d+$/.test(text) ? Number(text) * 1000 : Option.getOrNull(Option.map(DateTime.make(text), DateTime.toEpochMillis));
+
+/** Whether no more is left of something than this part of it, until there is more again. */
+export const isScarce = ({ left, most, resetsAt }: Counted, reserve: number, now: number): boolean =>
+  left < most * reserve && (resetsAt === null || resetsAt > now);
 
 /** Tells what the headers of an answer say is left, which begin alike: `x-ratelimit-limit`, `-remaining`, `-reset`. */
 export const counting =

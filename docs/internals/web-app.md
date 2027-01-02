@@ -22,6 +22,8 @@ All requests go over one WebSocket, `/api/rpc`, with Effect RPC. Each area has a
 
 **Changes are told.** `changes.watch` names what changed, and the app reads those lists again. See [Database](database.md#how-changes-are-heard).
 
+**A page that nobody sees rests.** After a minute out of sight, streams that only tell what somebody sees end in the server too, such as the live text of a thread. They are marked `sight` in `sentAgain.ts`, or in the second argument of a plugin's `clientOf`. `connection/sight.ts` asks for them anew once the page can be seen, and each follower says from where on, as after a lost connection. Until the server has answered, a thread counts as kept, as one that is opened from this device: nothing in it looks as if it worked, and nobody can answer a request in it. All else goes on, as counts, titles and notifications live by it, and `changes.watch` keeps what waits for the person current.
+
 **The list of threads has only those at hand:** from the last 30 days, whatever works, waits or is unread, and the open ones of projects that are pinned or snoozed. So never look for a thread by its ID in the list. Use `useThread` or `useBringThreads`, which fetch it.
 
 **Reading a list.** `projects/indexes.ts` indexes an immutable query result by ID once. Groups, such as the threads of a project, are made on demand. A group can keep its identity across two lists if its members are the same objects in the same order. The keys are the lists themselves, held weakly, not the IDs of a person's threads. A new list may still cost a pass over all its entries. A component that needs only one title or project selects it, rather than following the whole list.

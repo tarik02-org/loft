@@ -154,15 +154,20 @@ export function Accounts() {
   );
 }
 
-function howUpdated({ watching, streams, retryAt }: PullUpdates, now: number): string {
+const EVENT_STREAMS = "Event Streams";
+
+function howUpdated({ watching, streams, retryAt, name = EVENT_STREAMS }: PullUpdates, now: number): string {
   if (watching === 0) {
     return "Not watching any pull requests";
   }
   if (streams === watching) {
-    return "Event Streams + polling";
+    return `${name} + polling`;
   }
   if (streams > 0) {
-    return `Event Streams (${streams} of ${watching}) + polling`;
+    return `${name} (${streams} of ${watching}) + polling`;
+  }
+  if (name !== EVENT_STREAMS) {
+    return "Polling";
   }
   return retryAt !== undefined && retryAt > now
     ? `Polling · Event Streams unavailable · retry at ${wakeTime(retryAt, now).replaceAll(" ", "\u00a0")}`

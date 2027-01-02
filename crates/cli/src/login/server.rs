@@ -25,6 +25,8 @@ type Client = BasicClient<EndpointSet, EndpointSet, EndpointNotSet, EndpointNotS
 pub const NOWHERE: &str = "http://127.0.0.1/";
 /// Loft gives a token for an hour. One that is about to end is not used any more.
 const SPARE: u64 = 60;
+/// Of what Loft says in the place of a file.
+const LONGEST_REASON: usize = 300;
 
 pub struct Server {
     loft: Loft,
@@ -112,6 +114,15 @@ impl Server {
             // It is some megabytes, also over a slow line.
             .timeout(Duration::from_secs(15 * 60));
         let answer = asked.send().await.map_err(|error| self.away(&error))?;
+        let is_said = answer
+            .headers()
+            .get(CONTENT_TYPE)
+            .is_some_and(|kind| kind.as_bytes().starts_with(b"text/plain"));
+        if answer.status() == StatusCode::SERVICE_UNAVAILABLE && is_said {
+            // Loft couldn't get it itself, and says so.
+            let said = answer.text().await.map_err(|error| self.away(&error))?;
+            return Err(Problem::said(said.chars().take(LONGEST_REASON).collect::<String>()));
+        }
         if !answer.status().is_success() {
             return Ok(None);
         }

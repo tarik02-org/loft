@@ -5,6 +5,8 @@ const LONGEST = 280;
 const SHORTEST = 80;
 /** How much longer than from one lump to the next it takes to show one, as the next may be late. */
 const SPARE = 1.25;
+/** What comes after so long a pause is shown at once: it may be all that was said while nobody saw the page. */
+const LONG_PAUSE = 30_000;
 
 interface Pace {
   /** Tells how long the text is by now. */
@@ -38,8 +40,9 @@ export function makePace(first: number, start: number): Pace {
         return;
       }
       shownAt(now);
-      if (next < length) {
-        // An answer may begin again.
+      // An answer may also begin again.
+      if (next < length || now - cameAt > LONG_PAUSE) {
+        cameAt = now;
         length = next;
         shown = next;
         due = [];

@@ -89,6 +89,10 @@ export const makeLinks = Effect.fn("makeLinks")(function* () {
       Effect.suspend(() => ask(store.list())),
       (all) => all.map(shownAs),
     ),
+    updates: Effect.fn("Links.updates")(function* (id) {
+      const heard = yield* ask(store.heard(id, yield* Clock.currentTimeMillis));
+      return { ...heard, canRetry: false, name: "Live events" };
+    }),
     ofThread: (id) => Effect.map(ask(store.list({ threadId: id })), (all) => all.map(shownAs)),
     shown,
     checkouts: finding.checkouts,

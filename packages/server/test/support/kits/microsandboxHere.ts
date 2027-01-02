@@ -54,6 +54,7 @@ const makeKept = Effect.gen(function* () {
           Effect.succeed({ path: `/link/${reader === "powershell" ? "windows/" : ""}${name}/${word}`, pin: null }),
         newer: () => Effect.undefined,
         signed: (name, { arch }) => Effect.succeed({ file: `${name}-${arch}`, sha256: "of it", signature: "by loft" }),
+        ready: () => Effect.void,
       }),
       Layer.effect(
         Environments,

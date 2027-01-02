@@ -4,7 +4,7 @@ import { expect, it } from "@effect/vitest";
 
 import { Counting } from "./Adapters.ts";
 import type { Counted } from "./Adapters.ts";
-import { counting } from "./counting.ts";
+import { counting, isScarce } from "./counting.ts";
 
 const told = Effect.fnUntraced(function* (prefix: string, headers: Record<string, string>) {
   const all: Array<Counted> = [];
@@ -33,6 +33,18 @@ it.effect("reads what hosts say is left, with a time in seconds as GitLab has it
     ]);
   }),
 );
+
+const isLow = (left: number, resetsAt: number | null, now: number) =>
+  isScarce({ name: "API", left, most: 2000, resetsAt }, 0.5, now);
+
+it("finds little left only below what is kept, and until there is more again", () => {
+  expect([isLow(1000, 60, 0), isLow(999, 60, 0), isLow(0, 60, 61), isLow(999, null, 0)]).toEqual([
+    false,
+    true,
+    false,
+    true,
+  ]);
+});
 
 it.effect("says nothing where a host does not", () =>
   Effect.gen(function* () {
