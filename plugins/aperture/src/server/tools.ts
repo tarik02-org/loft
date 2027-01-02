@@ -12,11 +12,11 @@ import { makeWayTools } from "./tools/ways.ts";
 /** What agents do in browsers. People who watch see it. */
 export const tools = Tools.addMade(
   Effect.gen(function* () {
-    const { openBrowser, execute, screenshot, listBrowsers } = yield* makePageTools;
-    const fillLogin = yield* makeFillLogin;
-    const { makeLogin, changePassword } = yield* makeNewLogins;
-    const { openPort, useAddress } = yield* makePortTools;
-    const { goOut } = yield* makeWayTools;
+    const { openBrowser, execute, screenshot, listBrowsers } = yield* makePageTools();
+    const fillLogin = yield* makeFillLogin();
+    const { makeLogin, changePassword } = yield* makeNewLogins();
+    const { openPort, useAddress } = yield* makePortTools();
+    const { goOut } = yield* makeWayTools();
     const own = [
       openBrowser,
       execute,

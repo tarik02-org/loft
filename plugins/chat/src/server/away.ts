@@ -16,7 +16,7 @@ import { isPersonsOwn } from "./telling.ts";
 import { makeTurnNow } from "./turnNow.ts";
 
 /** Has a thread know who was turned away since, above the message of the owner that may mean one. Within a transaction. */
-export const makeTellingAway = Effect.gen(function* () {
+export const makeTellingAway = Effect.fn("makeTellingAway")(function* () {
   const store = yield* ChatStore;
   const threads = yield* Threads;
   return Effect.fnUntraced(function* (
@@ -49,7 +49,7 @@ export const makeWritingBack = Effect.fn("makeWritingBack")(function* (
   connections: Effect.Effect<ReadonlyArray<ChatConnection>>,
 ) {
   const store = yield* ChatStore;
-  const turnOf = yield* makeTurnNow;
+  const turnOf = yield* makeTurnNow();
 
   /** Makes sure that it may be now, and says to whom it goes. */
   const find = Effect.fn("Chat.findTurnedAway")(function* (threadId: ThreadId, name: string) {

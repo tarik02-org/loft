@@ -2,7 +2,9 @@ import * as PgClient from "@effect/sql-pg/PgClient";
 import { Change, ChangedRows, PluginTopic, Topic } from "@loft/domain/Change";
 import type { News as Told } from "@loft/domain/Change";
 import { ThreadId } from "@loft/domain/Thread";
+import type { PluginId } from "@loft/domain/Plugin";
 import { schemaOf } from "@loft/plugin/server/Tables";
+import type { Topics } from "@loft/plugin/server/Tables";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -167,90 +169,112 @@ export const makeChanges = Effect.fn("makeChanges")(function* () {
     Effect.forkScoped,
   );
 
-  return Changes.of({
-    server,
-    ownListeners: Effect.andThen(
-      Effect.timeoutOption(Deferred.await(listenReady), Duration.seconds(5)),
-      Effect.sync(() => (isOwnListening ? 1 : 0)),
-    ),
-    signal: Effect.fn("Changes.signal")(function* (signal) {
-      const text = yield* Effect.orDie(encodeSignal({ ...signal, from: server }));
-      // Whoever waits for it looks again after a while anyway.
-      yield* Effect.ignore(sql`SELECT pg_notify(${CHANNEL}, ${`${SERVER}${text}`})`, {
-        log: "Debug",
-        message: "Other servers were not told",
+  const ownListeners = Effect.andThen(
+    Effect.timeoutOption(Deferred.await(listenReady), Duration.seconds(5)),
+    Effect.sync(() => (isOwnListening ? 1 : 0)),
+  );
+
+  const signalInChanges = Effect.fn("Changes.signal")(function* (signal: OwnSignal) {
+    const text = yield* Effect.orDie(encodeSignal({ ...signal, from: server }));
+    // Whoever waits for it looks again after a while anyway.
+    yield* Effect.ignore(sql`SELECT pg_notify(${CHANNEL}, ${`${SERVER}${text}`})`, {
+      log: "Debug",
+      message: "Other servers were not told",
+    });
+  });
+
+  const signalsInChanges = Effect.map(PubSub.subscribe(signals), (own) => ({ next: PubSub.take(own) }));
+
+  const topicsInChanges = Stream.unwrap(
+    Effect.gen(function* () {
+      const { take } = yield* board.read<Untold>((untold, news) => {
+        switch (news._tag) {
+          case "Topic":
+            return withTopic(untold ?? NOTHING, news.topic);
+          case "Row":
+            return withRow(untold ?? NOTHING, news.row);
+          case "Anything":
+            return { ...NOTHING, topics: new Set(all()) };
+          case "Thread":
+          case "Turn":
+            return untold;
+        }
       });
-    }),
-    signals: Effect.map(PubSub.subscribe(signals), (own) => ({ next: PubSub.take(own) })),
-    topics: Stream.unwrap(
-      Effect.gen(function* () {
-        const { take } = yield* board.read<Untold>((untold, news) => {
-          switch (news._tag) {
-            case "Topic":
-              return withTopic(untold ?? NOTHING, news.topic);
-            case "Row":
-              return withRow(untold ?? NOTHING, news.row);
-            case "Anything":
-              return { ...NOTHING, topics: new Set(all()) };
-            case "Thread":
-            case "Turn":
-              return untold;
-          }
-        });
-        return Stream.concat(
-          Stream.succeed<ReadonlyArray<Told>>(all()),
-          Stream.fromEffectRepeat(Effect.map(Effect.andThen(Effect.sleep(PAUSE), take), asTold)),
-        );
-      }),
-    ),
-    threads: Stream.unwrap(
-      Effect.map(
-        board.read<ReadonlySet<ThreadId> | "all">((threads, news) => {
-          switch (news._tag) {
-            case "Thread":
-              return threads === "all" ? threads : new Set(threads).add(news.threadId);
-            case "Anything":
-              return "all";
-            case "Topic":
-            case "Row":
-            case "Turn":
-              return threads;
-          }
-        }),
-        ({ take }) => Stream.fromEffectRepeat(take),
-      ),
-    ),
-    turns: Stream.unwrap(
-      Effect.map(
-        // After an outage all topics are told anyway.
-        board.read<true>((turned, { _tag }) => (_tag === "Turn" ? true : turned)),
-        ({ take }) => Stream.fromEffectRepeat(Effect.asVoid(take)),
-      ),
-    ),
-    tell: (topic) => board.tell({ _tag: "Topic", topic }),
-    tellOf: (plugin, topic) => board.tell({ _tag: "Topic", topic: PluginTopic.make(`${plugin}/${topic}`) }),
-    watch: Effect.fn("Changes.watch")(function* (plugin, topics) {
-      const named = Object.fromEntries(
-        Object.entries(topics).map(([topic, tables]) => [PluginTopic.make(`${plugin}/${topic}`), tables]),
+      return Stream.concat(
+        Stream.succeed<ReadonlyArray<Told>>(all()),
+        Stream.fromEffectRepeat(Effect.map(Effect.andThen(Effect.sleep(PAUSE), take), asTold)),
       );
-      yield* Effect.provideService(watchTopics(named, schemaOf(plugin)), SqlClient.SqlClient, sql);
-      const names = Object.keys(named).map((name) => PluginTopic.make(name));
-      yield* Effect.acquireRelease(
+    }),
+  );
+
+  const threadsInChanges = Stream.unwrap(
+    Effect.map(
+      board.read<ReadonlySet<ThreadId> | "all">((threads, news) => {
+        switch (news._tag) {
+          case "Thread":
+            return threads === "all" ? threads : new Set(threads).add(news.threadId);
+          case "Anything":
+            return "all";
+          case "Topic":
+          case "Row":
+          case "Turn":
+            return threads;
+        }
+      }),
+      ({ take }) => Stream.fromEffectRepeat(take),
+    ),
+  );
+
+  const turns = Stream.unwrap(
+    Effect.map(
+      // After an outage all topics are told anyway.
+      board.read<true>((turned, { _tag }) => (_tag === "Turn" ? true : turned)),
+      ({ take }) => Stream.fromEffectRepeat(Effect.asVoid(take)),
+    ),
+  );
+
+  const tell = Effect.fnUntraced(function* (topic: Topic) {
+    return yield* board.tell({ _tag: "Topic", topic });
+  });
+
+  const tellOf = Effect.fnUntraced(function* (plugin: PluginId, topic: string) {
+    return yield* board.tell({ _tag: "Topic", topic: PluginTopic.make(`${plugin}/${topic}`) });
+  });
+
+  const watch = Effect.fn("Changes.watch")(function* (plugin: PluginId, topics: Topics) {
+    const named = Object.fromEntries(
+      Object.entries(topics).map(([topic, tables]) => [PluginTopic.make(`${plugin}/${topic}`), tables]),
+    );
+    yield* Effect.provideService(watchTopics(named, schemaOf(plugin)), SqlClient.SqlClient, sql);
+    const names = Object.keys(named).map((name) => PluginTopic.make(name));
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        for (const name of names) {
+          ofPlugins.add(name);
+        }
+      }),
+      () =>
         Effect.sync(() => {
           for (const name of names) {
-            ofPlugins.add(name);
+            ofPlugins.delete(name);
           }
         }),
-        () =>
-          Effect.sync(() => {
-            for (const name of names) {
-              ofPlugins.delete(name);
-            }
-          }),
-      );
-      // While it did not run, nobody could ask.
-      yield* Effect.forEach(names, (topic) => board.tell({ _tag: "Topic", topic }), { discard: true });
-    }),
+    );
+    // While it did not run, nobody could ask.
+    yield* Effect.forEach(names, (topic) => board.tell({ _tag: "Topic", topic }), { discard: true });
+  });
+
+  return Changes.of({
+    server,
+    ownListeners,
+    signal: signalInChanges,
+    signals: signalsInChanges,
+    topics: topicsInChanges,
+    threads: threadsInChanges,
+    turns,
+    tell,
+    tellOf,
+    watch,
   });
 });
 

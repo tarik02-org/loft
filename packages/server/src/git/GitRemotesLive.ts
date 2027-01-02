@@ -30,7 +30,7 @@ const decoder = new TextDecoder();
 const FETCH = ["fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules"];
 
 export const makeGitRemotes = Effect.fn("makeGitRemotes")(function* () {
-  const open = yield* makeBareRepositories;
+  const open = yield* makeBareRepositories();
 
   /** The commit a branch or a tag is at now, with the full name to fetch it by. */
   const find = Effect.fnUntraced(function* ({ git, output }: BareRepository, { url, ref }: Remote) {
@@ -49,102 +49,99 @@ export const makeGitRemotes = Effect.fn("makeGitRemotes")(function* () {
       : { name, commit };
   });
 
-  return GitRemotes.of({
-    refs: Effect.fn("GitRemotes.refs")(
-      function* (remote: Omit<Remote, "ref">) {
-        const { git, output } = yield* open(remote);
-        const listing = yield* git([
-          "ls-remote",
-          "--quiet",
-          "--symref",
-          "--",
-          remote.url,
-          "HEAD",
-          `${BRANCHES}*`,
-          `${TAGS}*`,
-        ]).pipe(output(MAX_REFS), Effect.timeout("45 seconds"));
-        const names = [...refsIn(listing).keys()].filter((name) => !name.endsWith(pointed("")));
-        const under = (start: string) =>
-          names.flatMap((name) => (name.startsWith(start) ? [name.slice(start.length)] : []));
-        const main = mainIn(listing);
-        return {
-          main: main?.startsWith(BRANCHES) === true ? main.slice(BRANCHES.length) : null,
-          branches: under(BRANCHES),
-          tags: under(TAGS),
-        };
-      },
-      Effect.scoped,
-      (effect, { url }) => Effect.catchTags(effect, translations(url)),
-    ),
+  const refs = Effect.fn("GitRemotes.refs")(
+    function* (remote: Omit<Remote, "ref">) {
+      const { git, output } = yield* open(remote);
+      const listing = yield* git([
+        "ls-remote",
+        "--quiet",
+        "--symref",
+        "--",
+        remote.url,
+        "HEAD",
+        `${BRANCHES}*`,
+        `${TAGS}*`,
+      ]).pipe(output(MAX_REFS), Effect.timeout("45 seconds"));
+      const names = [...refsIn(listing).keys()].filter((name) => !name.endsWith(pointed("")));
+      const under = (start: string) =>
+        names.flatMap((name) => (name.startsWith(start) ? [name.slice(start.length)] : []));
+      const main = mainIn(listing);
+      return {
+        main: main?.startsWith(BRANCHES) === true ? main.slice(BRANCHES.length) : null,
+        branches: under(BRANCHES),
+        tags: under(TAGS),
+      };
+    },
+    Effect.scoped,
+    (effect, { url }) => Effect.catchTags(effect, translations(url)),
+  );
 
-    latest: Effect.fn("GitRemotes.latest")(
-      function* (remote: Remote) {
-        const { commit } = yield* find(yield* open(remote), remote);
-        return commit;
-      },
-      Effect.scoped,
-      (effect, { url }) => Effect.catchTags(effect, translations(url)),
-    ),
+  const latest = Effect.fn("GitRemotes.latest")(
+    function* (remote: Remote) {
+      const { commit } = yield* find(yield* open(remote), remote);
+      return commit;
+    },
+    Effect.scoped,
+    (effect, { url }) => Effect.catchTags(effect, translations(url)),
+  );
 
-    tree: Effect.fn("GitRemotes.tree")(
-      function* (remote: Remote) {
-        const { url } = remote;
-        const opened = yield* open(remote);
-        const { git, output } = opened;
+  const treeInRemotes = Effect.fn("GitRemotes.tree")(
+    function* (remote: Remote) {
+      const { url } = remote;
+      const opened = yield* open(remote);
+      const { git, output } = opened;
 
-        const { name } = yield* find(opened, remote);
-        yield* git([...FETCH, "--filter=blob:none", "--", url, name]).pipe(
-          output(MAX_SAID),
-          Effect.timeout("3 minutes"),
+      const { name } = yield* find(opened, remote);
+      yield* git([...FETCH, "--filter=blob:none", "--", url, name]).pipe(output(MAX_SAID), Effect.timeout("3 minutes"));
+      const fetched = yield* git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]).pipe(
+        output(MAX_SAID),
+        Effect.timeout("10 seconds"),
+      );
+      const commit = decoder.decode(fetched).trim();
+      const listing = yield* git(["ls-tree", "-r", "-z", "--full-tree", commit]).pipe(
+        output(MAX_LISTING),
+        Effect.timeout("1 minute"),
+      );
+
+      const sizesOf = Effect.fnUntraced(function* (ids: ReadonlyArray<string>) {
+        return sizesIn(
+          yield* git(["cat-file", "--batch-check"], lines(ids)).pipe(output(MAX_LISTING), Effect.timeout("1 minute")),
         );
-        const fetched = yield* git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]).pipe(
-          output(MAX_SAID),
-          Effect.timeout("10 seconds"),
-        );
-        const commit = decoder.decode(fetched).trim();
-        const listing = yield* git(["ls-tree", "-r", "-z", "--full-tree", commit]).pipe(
-          output(MAX_LISTING),
-          Effect.timeout("1 minute"),
-        );
+      });
 
-        const sizesOf = Effect.fnUntraced(function* (ids: ReadonlyArray<string>) {
-          return sizesIn(
-            yield* git(["cat-file", "--batch-check"], lines(ids)).pipe(output(MAX_LISTING), Effect.timeout("1 minute")),
-          );
-        });
+      const tree: CommitTree = {
+        commit,
+        entries: entriesIn(listing),
+        measure: Effect.fnUntraced(
+          function* (ids) {
+            const here = yield* sizesOf(ids);
+            const missing = ids.filter((id) => !here.has(id));
+            if (missing.length === 0) {
+              return here;
+            }
+            yield* git([...FETCH, "--no-write-fetch-head", "--stdin", "--", url], lines(missing)).pipe(
+              output(MAX_SAID),
+              Effect.timeout("3 minutes"),
+            );
+            return yield* sizesOf(ids);
+          },
+          Effect.catchTags(translations(url)),
+        ),
+        read: Effect.fnUntraced(
+          function* (ids) {
+            return blobsIn(
+              yield* git(["cat-file", "--batch"], lines(ids)).pipe(output(MAX_PACK), Effect.timeout("1 minute")),
+            );
+          },
+          Effect.catchTags(translations(url)),
+        ),
+      };
+      return tree;
+    },
+    (effect, { url }) => Effect.catchTags(effect, translations(url)),
+  );
 
-        const tree: CommitTree = {
-          commit,
-          entries: entriesIn(listing),
-          measure: Effect.fnUntraced(
-            function* (ids) {
-              const here = yield* sizesOf(ids);
-              const missing = ids.filter((id) => !here.has(id));
-              if (missing.length === 0) {
-                return here;
-              }
-              yield* git([...FETCH, "--no-write-fetch-head", "--stdin", "--", url], lines(missing)).pipe(
-                output(MAX_SAID),
-                Effect.timeout("3 minutes"),
-              );
-              return yield* sizesOf(ids);
-            },
-            Effect.catchTags(translations(url)),
-          ),
-          read: Effect.fnUntraced(
-            function* (ids) {
-              return blobsIn(
-                yield* git(["cat-file", "--batch"], lines(ids)).pipe(output(MAX_PACK), Effect.timeout("1 minute")),
-              );
-            },
-            Effect.catchTags(translations(url)),
-          ),
-        };
-        return tree;
-      },
-      (effect, { url }) => Effect.catchTags(effect, translations(url)),
-    ),
-  });
+  return GitRemotes.of({ refs, latest, tree: treeInRemotes });
 });
 
 export const GitRemotesLive = Layer.effect(GitRemotes, makeGitRemotes());

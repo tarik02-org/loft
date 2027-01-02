@@ -409,7 +409,7 @@ type MakeReady = (
 ) => Promise<unknown> | undefined;
 /** Has a project and its thread made beside what is there, which stays for as long as this waits. */
 const makingReady = Effect.fnUntraced(function* (threads: OpenThreads["Service"]) {
-  const run = yield* makeRunning;
+  const run = yield* makeRunning();
   const runPromise = yield* FiberSet.makeRuntimePromise();
   const makeReady: MakeReady = (address) => {
     const { threadId } = address;

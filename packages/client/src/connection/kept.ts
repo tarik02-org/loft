@@ -51,12 +51,13 @@ export const forgetKept: Effect.Effect<void> = attempt(({ clear }) => clear, und
  * Makes room now and then, from now on. What a person waits for goes first. The store is there at once, though: if a page
  * made it only as it is left, Chrome would hold it back, and the next page could keep nothing.
  */
-export const makeRoom: Effect.Effect<void> = attempt(() => Effect.void, undefined).pipe(
-  Effect.andThen(Effect.sleep("10 seconds")),
-  Effect.andThen(attempt(({ trim }) => trim, undefined)),
-  Effect.repeat(Schedule.spaced("1 hour")),
-  Effect.asVoid,
-);
+export const makeRoom = Effect.fnUntraced(function* () {
+  yield* attempt(() => Effect.void, undefined).pipe(
+    Effect.andThen(Effect.sleep("10 seconds")),
+    Effect.andThen(attempt(({ trim }) => trim, undefined)),
+    Effect.repeat(Schedule.spaced("1 hour")),
+  );
+});
 
 /** What a device keeps of one kind, by keys. */
 export interface Kind<Value> {

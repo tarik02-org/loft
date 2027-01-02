@@ -7,7 +7,7 @@ import * as Base64 from "effect/encoding/Base64";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type { HttpClientResponse } from "effect/http/HttpClientResponse";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { identity } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -74,7 +74,7 @@ const requestFor = ({ provider, model, prompt, references, shape, quality }: Wan
   return HttpClientRequest.post(`${model.baseUrl}/images/edits`).pipe(signedIn, HttpClientRequest.bodyFormData(form));
 };
 
-const refusal = Effect.fnUntraced(function* (provider: string, response: HttpClientResponse) {
+const refusal = Effect.fnUntraced(function* (provider: string, response: HttpClientResponse.HttpClientResponse) {
   const said = Option.getOrUndefined(readRefusal(yield* Effect.orElseSucceed(response.json, () => undefined)))?.error;
   const words = typeof said === "string" ? said : said?.message;
   const why = words === undefined ? "" : `: ${Excerpt.start(Excerpt.line(words), LONGEST_REFUSAL)}`;
@@ -82,7 +82,7 @@ const refusal = Effect.fnUntraced(function* (provider: string, response: HttpCli
 });
 
 /** Asks for one image as OpenAI's Images API has it, which many gateways have too. */
-export const makeAsking = Effect.gen(function* () {
+export const makeAsking = Effect.fn("makeAsking")(function* () {
   const http = yield* HttpClient.HttpClient;
 
   return Effect.fn("openai-images.make")(function* (wanted: WantedImage): Effect.fn.Return<MadeImage, NotMade> {
@@ -96,10 +96,10 @@ export const makeAsking = Effect.gen(function* () {
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
       Effect.catchTag("HttpClientError", lost),
     );
-    if (response.status !== 200) {
-      return yield* refusal(name, response);
-    }
-    const answer = yield* Effect.catchTag(response.json, "HttpClientError", lost);
+    const answer = yield* HttpClientResponse.matchStatus(response, {
+      200: ({ json }) => Effect.catchTag(json, "HttpClientError", lost),
+      orElse: (refused) => refusal(name, refused),
+    });
     const {
       data: [{ b64_json: inside, url }],
     } = yield* Effect.catchTag(decodeImage(answer), "SchemaError", strange);

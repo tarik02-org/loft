@@ -28,7 +28,7 @@ const Begun = Schema.Struct({
 export type BegunWork = typeof Begun.Type;
 const asBegun = rows(Begun);
 
-export const makeBegunWork = Effect.gen(function* () {
+export const makeBegunWork = Effect.fn("makeBegunWork")(function* () {
   const sql = yield* SqlClient.SqlClient;
   return Effect.fn("Threads.begunWork")((id: ThreadId) =>
     sql`

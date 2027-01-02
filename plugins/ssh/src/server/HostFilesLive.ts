@@ -1,5 +1,5 @@
 import { FileMovedOn, LONGEST_EDITED, markOfText } from "@loft/domain/FilePlace";
-import type { Folder } from "@loft/domain/FilePlace";
+import type { Folder, EditedText } from "@loft/domain/FilePlace";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -117,108 +117,120 @@ export const makeHostFiles = Effect.fn("makeHostFiles")(function* () {
       return yield* sftp.removeFolder(path);
     });
 
-  return HostFiles.of({
-    home: Effect.fn("HostFiles.home")((id) => about(id, "~", (sftp) => sftp.realPath("."))),
-    folder: Effect.fn("HostFiles.folder")((id, path) =>
-      about(id, path, (sftp) =>
-        Effect.gen(function* () {
-          const all = (yield* sftp.entries(path))
-            .filter(({ filename }) => filename !== "." && filename !== "..")
-            .toSorted((one, other) => (one.filename < other.filename ? -1 : 1));
-          const entries = yield* Effect.forEach(
-            all.slice(0, MOST),
-            ({ filename, attrs }) =>
-              attrs.isSymbolicLink()
-                ? Effect.map(
-                    // One that leads nowhere is shown as what it is.
-                    Effect.orElseSucceed(sftp.stat(`${path === "/" ? "" : path}/${filename}`), () => attrs),
-                    (stats) => entryOf(filename, stats),
-                  )
-                : Effect.succeed(entryOf(filename, attrs)),
-            { concurrency: AT_ONCE },
-          );
-          return {
-            entries,
-            isCut: all.length > MOST,
-          } satisfies Folder;
-        }),
-      ),
+  const home = Effect.fn("HostFiles.home")((id: HostId) => about(id, "~", (sftp) => sftp.realPath(".")));
+
+  const folder = Effect.fn("HostFiles.folder")((id: HostId, path: string) =>
+    about(id, path, (sftp) =>
+      Effect.gen(function* () {
+        const all = (yield* sftp.entries(path))
+          .filter(({ filename }) => filename !== "." && filename !== "..")
+          .toSorted((one, other) => (one.filename < other.filename ? -1 : 1));
+        const entries = yield* Effect.forEach(
+          all.slice(0, MOST),
+          ({ filename, attrs }) =>
+            attrs.isSymbolicLink()
+              ? Effect.map(
+                  // One that leads nowhere is shown as what it is.
+                  Effect.orElseSucceed(sftp.stat(`${path === "/" ? "" : path}/${filename}`), () => attrs),
+                  (stats) => entryOf(filename, stats),
+                )
+              : Effect.succeed(entryOf(filename, attrs)),
+          { concurrency: AT_ONCE },
+        );
+        return {
+          entries,
+          isCut: all.length > MOST,
+        } satisfies Folder;
+      }),
     ),
-    read: Effect.fn("HostFiles.read")((id, path) => about(id, path, (sftp) => readNow(sftp, path))),
-    open: Effect.fn("HostFiles.open")(function* (id, path) {
-      const { sftp, user } = yield* sftpTo(id);
-      const say = refused(user, path);
-      const stats = yield* Effect.catchTag(sftp.stat(path), "SftpRefusal", (error) => Effect.fail(say(error)));
-      if (stats.isDirectory()) {
-        return yield* new HostProblem({ detail: `${path} is a folder` });
-      }
-      return {
-        source: {
-          size: stats.size,
-          read: (from, length) =>
-            Stream.catchTag(sftp.read(path, from, length), "SftpRefusal", (error) => Stream.fail(say(error))),
-        },
-        modifiedAt: stats.mtime * 1000,
-      };
-    }),
-    save: Effect.fn("HostFiles.save")((id, path, { before, text }) =>
-      about(id, path, (sftp) =>
-        Effect.gen(function* () {
-          const now = yield* readNow(sftp, path);
-          const mark = now._tag === "Text" ? markOfText(now.text) : null;
-          if (mark !== before || now._tag === "Other") {
-            return yield* new FileMovedOn();
-          }
-          return yield* sftp.write(path, "w", 0, Stream.make(new TextEncoder().encode(text)), () => undefined);
-        }),
-      ),
-    ),
-    makeFolder: Effect.fn("HostFiles.makeFolder")((id, path) =>
-      about(id, path, (sftp) =>
-        Effect.gen(function* () {
-          if ((yield* statOf(sftp, path)) !== undefined) {
-            return yield* new HostProblem({ detail: `There is a ${PosixPath.name(path)} already` });
-          }
-          return yield* sftp.makeFolder(path);
-        }),
-      ),
-    ),
-    rename: Effect.fn("HostFiles.rename")((id, from, to) =>
-      about(id, from, (sftp) =>
-        Effect.gen(function* () {
-          if ((yield* statOf(sftp, to)) !== undefined) {
-            return yield* new HostProblem({ detail: `There is a ${PosixPath.name(to)} already` });
-          }
-          return yield* sftp.rename(from, to);
-        }),
-      ),
-    ),
-    remove: Effect.fn("HostFiles.remove")((id, path) =>
-      path === "/"
-        ? Effect.fail(new HostProblem({ detail: "All of the host is not deleted" }))
-        : about(id, path, (sftp) =>
-            Effect.catchReason(removeAll(sftp, path), "SftpRefusal", "Missing", () => Effect.void),
-          ),
-    ),
-    isThere: Effect.fn("HostFiles.isThere")((id, path) =>
-      about(id, path, (sftp) => Effect.map(statOf(sftp, path), (stats) => stats !== undefined)),
-    ),
-    write: Effect.fn("HostFiles.write")((id, path, from, bytes, onWritten) =>
-      // What was there of it before is cut off by `w`, and kept by `r+`.
-      about(id, path, (sftp) => sftp.write(path, from === 0 ? "w" : "r+", from, bytes, onWritten)),
-    ),
-    replace: Effect.fn("HostFiles.replace")((id, from, to) =>
-      about(id, to, (sftp) =>
-        Effect.gen(function* () {
-          const before = yield* statOf(sftp, to);
-          if (before === undefined) {
-            return yield* sftp.rename(from, to);
-          }
-          return yield* replaceExisting(sftp, from, to, before.mode);
-        }),
-      ),
-    ),
+  );
+
+  const read = Effect.fn("HostFiles.read")((id: HostId, path: string) =>
+    about(id, path, (sftp) => readNow(sftp, path)),
+  );
+
+  const open: HostFiles["Service"]["open"] = Effect.fn("HostFiles.open")(function* (id, path) {
+    const { sftp, user } = yield* sftpTo(id);
+    const say = refused(user, path);
+    const stats = yield* Effect.catchTag(sftp.stat(path), "SftpRefusal", (error) => Effect.fail(say(error)));
+    if (stats.isDirectory()) {
+      return yield* new HostProblem({ detail: `${path} is a folder` });
+    }
+    return {
+      source: {
+        size: stats.size,
+        read: (from, length) =>
+          Stream.catchTag(sftp.read(path, from, length), "SftpRefusal", (error) => Stream.fail(say(error))),
+      },
+      modifiedAt: stats.mtime * 1000,
+    };
   });
+
+  const save = Effect.fn("HostFiles.save")((id: HostId, path: string, { before, text }: EditedText) =>
+    about(id, path, (sftp) =>
+      Effect.gen(function* () {
+        const now = yield* readNow(sftp, path);
+        const mark = now._tag === "Text" ? markOfText(now.text) : null;
+        if (mark !== before || now._tag === "Other") {
+          return yield* new FileMovedOn();
+        }
+        return yield* sftp.write(path, "w", 0, Stream.make(new TextEncoder().encode(text)), () => undefined);
+      }),
+    ),
+  );
+
+  const makeFolder = Effect.fn("HostFiles.makeFolder")((id: HostId, path: string) =>
+    about(id, path, (sftp) =>
+      Effect.gen(function* () {
+        if ((yield* statOf(sftp, path)) !== undefined) {
+          return yield* new HostProblem({ detail: `There is a ${PosixPath.name(path)} already` });
+        }
+        return yield* sftp.makeFolder(path);
+      }),
+    ),
+  );
+
+  const rename = Effect.fn("HostFiles.rename")((id: HostId, from: string, to: string) =>
+    about(id, from, (sftp) =>
+      Effect.gen(function* () {
+        if ((yield* statOf(sftp, to)) !== undefined) {
+          return yield* new HostProblem({ detail: `There is a ${PosixPath.name(to)} already` });
+        }
+        return yield* sftp.rename(from, to);
+      }),
+    ),
+  );
+
+  const remove = Effect.fn("HostFiles.remove")((id: HostId, path: string) =>
+    path === "/"
+      ? Effect.fail(new HostProblem({ detail: "All of the host is not deleted" }))
+      : about(id, path, (sftp) =>
+          Effect.catchReason(removeAll(sftp, path), "SftpRefusal", "Missing", () => Effect.void),
+        ),
+  );
+
+  const isThere = Effect.fn("HostFiles.isThere")((id: HostId, path: string) =>
+    about(id, path, (sftp) => Effect.map(statOf(sftp, path), (stats) => stats !== undefined)),
+  );
+
+  const write: HostFiles["Service"]["write"] = Effect.fn("HostFiles.write")((id, path, from, bytes, onWritten) =>
+    // What was there of it before is cut off by `w`, and kept by `r+`.
+    about(id, path, (sftp) => sftp.write(path, from === 0 ? "w" : "r+", from, bytes, onWritten)),
+  );
+
+  const replace = Effect.fn("HostFiles.replace")((id: HostId, from: string, to: string) =>
+    about(id, to, (sftp) =>
+      Effect.gen(function* () {
+        const before = yield* statOf(sftp, to);
+        if (before === undefined) {
+          return yield* sftp.rename(from, to);
+        }
+        return yield* replaceExisting(sftp, from, to, before.mode);
+      }),
+    ),
+  );
+
+  return HostFiles.of({ home, folder, read, open, save, makeFolder, rename, remove, isThere, write, replace });
 });
 
 export const HostFilesLive = Layer.effect(HostFiles, makeHostFiles());

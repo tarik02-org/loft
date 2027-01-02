@@ -11,7 +11,7 @@ import type * as Statement from "effect/sql/Statement";
 
 import type { MemoryCall, Reach } from "./Memories.ts";
 import { CalledMemory, MemoryStore, PlacedMemory } from "./MemoryStore.ts";
-import type { Which } from "./MemoryStore.ts";
+import type { Which, NewBatch } from "./MemoryStore.ts";
 import { projectIdsOf } from "./reach.ts";
 
 const asMemories = rows(Domain.Memory);
@@ -43,7 +43,7 @@ const rank = ({ before, after }: Domain.MemoryStep) => (after === null ? 0 : bef
 
 export const makeMemoryStore = Effect.fn("makeMemoryStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("plugin_memory.memories", Domain.Memory);
+  const fitting = (yield* makeFitting())("plugin_memory.memories", Domain.Memory);
 
   const within = (reach: Reach | undefined): Statement.Fragment => {
     if (reach === undefined) {
@@ -118,85 +118,123 @@ export const makeMemoryStore = Effect.fn("makeMemoryStore")(function* () {
         `;
   });
 
+  const all = Effect.all({
+    memories: asMemories(memories({})),
+    batches: wholeBatches(sql`true`, null),
+  });
+
+  const find = Effect.fn("MemoryStore.find")((which: Which) => Effect.map(fitting(memories(which)), toldIn(which)));
+
+  const read = Effect.fn("MemoryStore.read")((which: Which) => Effect.map(asMemories(memories(which)), toldIn(which)));
+
+  const called = Effect.fn("MemoryStore.called")((names: ReadonlyArray<string>) =>
+    sql`
+      SELECT m.id::text, m.name, m.version, ${scopeOf} AS scope FROM plugin_memory.memories m
+      WHERE m.name = ANY(${names}::text[]) ORDER BY m.id
+    `.pipe(asCalled),
+  );
+
+  const locked = Effect.fn("MemoryStore.locked")((which: Which) =>
+    Effect.map(asMemories(memories(which, sql`FOR UPDATE`)), toldIn(which)),
+  );
+
+  const noteRead: MemoryStore["Service"]["noteRead"] = Effect.fn("MemoryStore.noteRead")(function* (ids) {
+    yield* sql`
+      UPDATE plugin_memory.memories SET last_read_at = ${yield* now}, read_count = read_count + 1 WHERE id = ANY(${uuids(ids)}::text[]::uuid[])
+    `;
+  });
+
+  const pin: MemoryStore["Service"]["pin"] = Effect.fn("MemoryStore.pin")(function* (id, isPinned) {
+    const pinned =
+      yield* sql`UPDATE plugin_memory.memories SET pinned = ${isPinned} WHERE id = ${uuid(id)} RETURNING id`;
+    return pinned.length > 0;
+  });
+
+  const write = Effect.fn("MemoryStore.write")(function* ({ id, message, steps, by, undoes }: NewBatch) {
+    yield* sql`
+      INSERT INTO plugin_memory.memory_batches (id, message, by_agent, thread_id, call_id, undoes, created_at)
+      VALUES (${id}, ${message}, ${by !== undefined}, ${by?.threadId ?? null}, ${by?.callId ?? null}, ${undoes}, ${yield* now})
+    `;
+    // All let go of their names before one takes that of another, also where two swap theirs.
+    const renamed = steps.flatMap(({ memoryId, before, after }) =>
+      before !== null && after !== null && before.name !== after.name ? [memoryId] : [],
+    );
+    yield* sql`UPDATE plugin_memory.memories SET name = id::text WHERE id = ANY(${uuids(renamed)}::text[]::uuid[])`;
+    yield* Effect.forEach(
+      steps.toSorted((one, other) => rank(one) - rank(other)),
+      (step) => writeStep(step, by),
+      { discard: true },
+    );
+    for (const [position, { memoryId, before, after, mergedInto }] of steps.entries()) {
+      yield* sql`
+        INSERT INTO plugin_memory.memory_steps (batch_id, position, memory_id, before, after, merged_into)
+        VALUES (${id}, ${position}, ${memoryId}, ${yield* stateJson(before)}::text::jsonb,
+          ${yield* stateJson(after)}::text::jsonb, ${mergedInto})
+      `;
+    }
+    yield* sql`DELETE FROM plugin_memory.memory_batches WHERE created_at < ${yield* now} - interval '90 days'`;
+  }, sql.withTransaction);
+
+  const batch: MemoryStore["Service"]["batch"] = Effect.fn("MemoryStore.batch")((id) =>
+    oneBatch(sql`b.id = ${uuid(id)}`),
+  );
+
+  const batchOf = Effect.fn("MemoryStore.batchOf")(({ threadId, callId }: MemoryCall) =>
+    oneBatch(sql`b.thread_id = ${threadId} AND b.call_id = ${callId}`),
+  );
+
+  const history = Effect.fn("MemoryStore.history")((most: number) =>
+    batches(
+      sql`true`,
+      sql`
+        'before', CASE WHEN s.before IS NOT NULL THEN json_build_object('name', s.before->'name', 'scope', s.before->'scope') END,
+        'after', CASE WHEN s.after IS NOT NULL THEN json_build_object('name', s.after->'name', 'scope', s.after->'scope') END
+      `,
+      most,
+    ).pipe(asBatchLines),
+  );
+
+  const lockBatch: MemoryStore["Service"]["lockBatch"] = Effect.fn("MemoryStore.lockBatch")((id) =>
+    sql`SELECT undoes::text FROM plugin_memory.memory_batches WHERE id = ${uuid(id)} FOR UPDATE`.pipe(
+      asUndoing,
+      Effect.map(([row]) => row?.undoes ?? null),
+    ),
+  );
+
+  const setUndone: MemoryStore["Service"]["setUndone"] = Effect.fn("MemoryStore.setUndone")(function* (id, isUndone) {
+    yield* sql`UPDATE plugin_memory.memory_batches SET undone = ${isUndone} WHERE id = ${uuid(id)}`;
+  });
+
+  const ofProjects = Effect.fn("MemoryStore.ofProjects")((ids: ReadonlyArray<ProjectId>) =>
+    sql`
+      SELECT project_id::text AS "projectId", zone_id::text AS "zoneId", count(*)::int AS count FROM plugin_memory.memories
+      WHERE project_id = ANY(${uuids(ids)}::text[]::uuid[]) GROUP BY project_id, zone_id ORDER BY 1, 2
+    `.pipe(asKept),
+  );
+
+  const placed = sql`
+    SELECT DISTINCT m.id::text AS "memoryId", m.name, o->'reference'->>'threadId' AS "threadId",
+      (o->'reference'->>'position')::float8 AS position
+    FROM plugin_memory.memories m CROSS JOIN LATERAL jsonb_array_elements(m.origins) AS o
+    WHERE jsonb_typeof(o->'reference') = 'object' ORDER BY position, name
+  `.pipe(asPlaced);
+
   return MemoryStore.of({
-    all: Effect.all({
-      memories: asMemories(memories({})),
-      batches: wholeBatches(sql`true`, null),
-    }),
-    find: (which) => Effect.map(fitting(memories(which)), toldIn(which)),
-    read: (which) => Effect.map(asMemories(memories(which)), toldIn(which)),
-    called: (names) =>
-      sql`
-        SELECT m.id::text, m.name, m.version, ${scopeOf} AS scope FROM plugin_memory.memories m
-        WHERE m.name = ANY(${names}::text[]) ORDER BY m.id
-      `.pipe(asCalled),
-    locked: (which) => Effect.map(asMemories(memories(which, sql`FOR UPDATE`)), toldIn(which)),
-    noteRead: Effect.fn("MemoryStore.noteRead")(function* (ids) {
-      yield* sql`
-        UPDATE plugin_memory.memories SET last_read_at = ${yield* now}, read_count = read_count + 1 WHERE id = ANY(${uuids(ids)}::text[]::uuid[])
-      `;
-    }),
-    pin: Effect.fn("MemoryStore.pin")(function* (id, isPinned) {
-      const pinned =
-        yield* sql`UPDATE plugin_memory.memories SET pinned = ${isPinned} WHERE id = ${uuid(id)} RETURNING id`;
-      return pinned.length > 0;
-    }),
-
-    write: Effect.fn("MemoryStore.write")(function* ({ id, message, steps, by, undoes }) {
-      yield* sql`
-        INSERT INTO plugin_memory.memory_batches (id, message, by_agent, thread_id, call_id, undoes, created_at)
-        VALUES (${id}, ${message}, ${by !== undefined}, ${by?.threadId ?? null}, ${by?.callId ?? null}, ${undoes}, ${yield* now})
-      `;
-      // All let go of their names before one takes that of another, also where two swap theirs.
-      const renamed = steps.flatMap(({ memoryId, before, after }) =>
-        before !== null && after !== null && before.name !== after.name ? [memoryId] : [],
-      );
-      yield* sql`UPDATE plugin_memory.memories SET name = id::text WHERE id = ANY(${uuids(renamed)}::text[]::uuid[])`;
-      yield* Effect.forEach(
-        steps.toSorted((one, other) => rank(one) - rank(other)),
-        (step) => writeStep(step, by),
-        { discard: true },
-      );
-      for (const [position, { memoryId, before, after, mergedInto }] of steps.entries()) {
-        yield* sql`
-          INSERT INTO plugin_memory.memory_steps (batch_id, position, memory_id, before, after, merged_into)
-          VALUES (${id}, ${position}, ${memoryId}, ${yield* stateJson(before)}::text::jsonb,
-            ${yield* stateJson(after)}::text::jsonb, ${mergedInto})
-        `;
-      }
-      yield* sql`DELETE FROM plugin_memory.memory_batches WHERE created_at < ${yield* now} - interval '90 days'`;
-    }, sql.withTransaction),
-    batch: (id) => oneBatch(sql`b.id = ${uuid(id)}`),
-    batchOf: ({ threadId, callId }) => oneBatch(sql`b.thread_id = ${threadId} AND b.call_id = ${callId}`),
-    history: (most) =>
-      batches(
-        sql`true`,
-        sql`
-          'before', CASE WHEN s.before IS NOT NULL THEN json_build_object('name', s.before->'name', 'scope', s.before->'scope') END,
-          'after', CASE WHEN s.after IS NOT NULL THEN json_build_object('name', s.after->'name', 'scope', s.after->'scope') END
-        `,
-        most,
-      ).pipe(asBatchLines),
-    lockBatch: (id) =>
-      sql`SELECT undoes::text FROM plugin_memory.memory_batches WHERE id = ${uuid(id)} FOR UPDATE`.pipe(
-        asUndoing,
-        Effect.map(([row]) => row?.undoes ?? null),
-      ),
-    setUndone: Effect.fn("MemoryStore.setUndone")(function* (id, isUndone) {
-      yield* sql`UPDATE plugin_memory.memory_batches SET undone = ${isUndone} WHERE id = ${uuid(id)}`;
-    }),
-
-    ofProjects: (ids) =>
-      sql`
-        SELECT project_id::text AS "projectId", zone_id::text AS "zoneId", count(*)::int AS count FROM plugin_memory.memories
-        WHERE project_id = ANY(${uuids(ids)}::text[]::uuid[]) GROUP BY project_id, zone_id ORDER BY 1, 2
-      `.pipe(asKept),
-    placed: sql`
-      SELECT DISTINCT m.id::text AS "memoryId", m.name, o->'reference'->>'threadId' AS "threadId",
-        (o->'reference'->>'position')::float8 AS position
-      FROM plugin_memory.memories m CROSS JOIN LATERAL jsonb_array_elements(m.origins) AS o
-      WHERE jsonb_typeof(o->'reference') = 'object' ORDER BY position, name
-    `.pipe(asPlaced),
+    all,
+    find,
+    read,
+    called,
+    locked,
+    noteRead,
+    pin,
+    write,
+    batch,
+    batchOf,
+    history,
+    lockBatch,
+    setUndone,
+    ofProjects,
+    placed,
   });
 });
 

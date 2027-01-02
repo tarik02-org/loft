@@ -36,7 +36,7 @@ export const handlers = CodingRpcs.toLayer(
     const reading = yield* makeReading();
     const clones = yield* Clones;
     const mine = yield* Mine;
-    const putPicture = yield* makePutting;
+    const putPicture = yield* makePutting();
 
     const codeOf = Effect.fnUntraced(function* (id: AccountId) {
       const account = (yield* accounts.list).find((one) => one.id === id);
@@ -142,6 +142,7 @@ export const handlers = CodingRpcs.toLayer(
       projects: ({ accountId }) => accounts.askTracker(accountId, (tracker, host) => tracker.projects(host)),
       search: ({ accountId, ...wanted }) => reading.search(accountId, wanted),
       find: ({ accountId, ...wanted }) => reading.find(accountId, wanted),
+      numbered: ({ number, ...of }) => reading.numbered(of, number),
       move: ({ ref, to }) => Effect.asVoid(links.move(ref, to)),
       access: (ref) => repositories.access(ref),
       people: ({ ref, text }) =>

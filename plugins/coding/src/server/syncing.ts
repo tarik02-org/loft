@@ -69,8 +69,8 @@ export const makeSyncing = Effect.fn("makeSyncing")(function* () {
   const keychain = yield* Keychain;
   const repositories = yield* Repositories;
   const threads = yield* Threads;
-  const meant = yield* makeMeantRepository;
-  const usable = yield* makeUsable;
+  const meant = yield* makeMeantRepository();
+  const usable = yield* makeUsable();
 
   const run = Effect.fnUntraced(
     function* (environment: Environment, start: ProgramStart, input?: string) {

@@ -11,5 +11,5 @@ export const craftsClient = ClientPlugin.make({
   id: PLUGIN,
   name: "Crafts",
   description: "Pages made by agents, in tabs beside the thread.",
-  layer: Layer.mergeAll(Layer.effect(Client, makeCrafts), Calls.add(CALLS)),
+  layer: Layer.mergeAll(Layer.effect(Client, makeCrafts()), Calls.add(CALLS)),
 });

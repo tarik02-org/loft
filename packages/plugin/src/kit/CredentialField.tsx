@@ -475,14 +475,15 @@ export function useCredentialField(options: CredentialOptions) {
       name: text(form, `${prefix}name`) || proposed,
       taken,
     });
-  const make = (form: FormData, wanted: NewWay) =>
+  const make = Effect.fn("make")((form: FormData, wanted: NewWay) =>
     Effect.flatMap(
       readBy(() => enter(form, wanted)),
       ({ name: called, value }) => {
         setMaking(called);
         return createCredential({ store: OWN_STORE, name: called, description: purpose, zones: NO_ZONE, value });
       },
-    );
+    ),
+  );
   /** The same as `save` has, for who makes it another way. */
   const read = (form: FormData): Entered => {
     const stored = choice?._tag === "Stored" ? credentials.find(({ ref }) => ref === choice.ref) : undefined;

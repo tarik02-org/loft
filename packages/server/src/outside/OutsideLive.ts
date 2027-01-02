@@ -1,11 +1,13 @@
 import { ask } from "@loft/database/Store";
 import { ChangedRows } from "@loft/domain/Change";
 import type { News } from "@loft/domain/Change";
+import type { Step } from "@loft/domain/Citation";
 import { NotFound, Rejected } from "@loft/domain/error";
 import type { Limits } from "@loft/domain/Auth";
 import { actsSomewhere } from "@loft/domain/grants";
 import type { Project, ProjectId } from "@loft/domain/Project";
 import { EVENT_WAKES_PER_HOUR } from "@loft/domain/Settings";
+import type { SearchFor } from "@loft/domain/Search";
 import type { Model } from "@loft/domain/Model";
 import type { Fragment } from "@loft/domain/Reference";
 import { allowedIn } from "@loft/domain/whoRuns";
@@ -41,6 +43,7 @@ import { ThreadEvents } from "../threads/ThreadEvents.ts";
 import { Threads } from "../threads/Threads.ts";
 import { makeWithin } from "../threads/within.ts";
 import { Outside } from "./Outside.ts";
+import type { StartFromOutside, StartProjectFromOutside } from "./Outside.ts";
 import { projectRefusal } from "./projectRefusal.ts";
 
 /** An agent is not to read a book for each message, whichever way it comes. */
@@ -148,7 +151,7 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
   const resumes = yield* Resumes;
   const runner = yield* AgentRunner;
   const engines = yield* Engines;
-  const handingOver = yield* makeHandingOver;
+  const handingOver = yield* makeHandingOver();
   const history = yield* History;
   const projects = yield* Projects;
   const search = yield* Search;
@@ -197,10 +200,11 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
       ? yield* new NotFound({ entity: "Content", id: `${position}${path}` })
       : content;
   });
-  const turnsOf = (who: Outsider, turns: ReadonlyArray<Turn>) =>
+  const turnsOf = Effect.fn("Outside.turns")((who: Outsider, turns: ReadonlyArray<Turn>) =>
     Effect.flatMap(scopeOf(who), (scope) =>
       Effect.forEach(turns, (turn) => Effect.map(scope.items(turn.items), (items) => turnTold(turn, items))),
-    );
+    ),
+  );
 
   const mostIn = (id: ProjectId) =>
     Effect.map(projects.equipped(id), ({ settings }) => settings.eventWakesPerHour?.value ?? EVENT_WAKES_PER_HOUR);
@@ -252,169 +256,212 @@ export const makeOutside = Effect.fn("makeOutside")(function* () {
       Effect.andThen(Effect.never),
     );
 
-  return Outside.of({
-    projects: projectsOf,
-    mayAct: Effect.fn("Outside.mayAct")(function* (who) {
-      return actsSomewhere(yield* limitsNow(who), yield* catalog.levels);
-    }),
-    acting: actingIn,
-    levelsIn: (who, id) => Effect.flatMap(scopeOf(who), ({ levelsIn }) => levelsIn(id)),
-    threads: threadsOf,
-    thread: threadOf,
-    items: (who, items) => Effect.flatMap(scopeOf(who), (scope) => scope.items(items)),
-    way: (who, way) => Effect.flatMap(scopeOf(who), (scope) => scope.way(way)),
-    turns: turnsOf,
-    content: Effect.fn("Outside.content")(function* (who, { threadId, position, path }) {
-      yield* threadOf(who, threadId);
-      const content = yield* toldAt({ threadId, position, path });
-      const part = yield* history.content(threadId, { position, path });
-      if (linkingText(content) === "" || !["/text", "/summary"].includes(path)) {
-        return part;
-      }
-      // It may link to what is out of reach, as in its head.
-      const [told] = yield* (yield* scopeOf(who)).items([{ content }]);
-      return told === undefined ? part : { ...part, text: linkingText(told.content) };
-    }),
-    mustTell: Effect.fn("Outside.mustTell")((place) => Effect.asVoid(toldAt(place))),
-    models: Effect.fn("Outside.models")(function* (who) {
-      const all = yield* engines.models;
-      const usable = new Set<Model>();
-      for (const { id } of yield* actingIn(who)) {
-        if (usable.size === all.length) {
-          break;
-        }
-        const settings = Option.getOrUndefined(yield* Effect.option(projects.equipped(id)))?.settings;
-        if (settings !== undefined) {
-          for (const model of allowedIn(settings, all)) {
-            usable.add(model);
-          }
-        }
-      }
-      return all.filter((model) => usable.has(model));
-    }),
-    find: Effect.fn("Outside.find")(function* (who, wanted) {
-      const { projects: inReach, items: tell } = yield* scopeOf(who);
-      return yield* search.find(wanted, { limits: { within: (yield* inReach).map(({ id }) => id), tell } });
-    }),
+  const mayAct = Effect.fn("Outside.mayAct")(function* (who: Outsider) {
+    return actsSomewhere(yield* limitsNow(who), yield* catalog.levels);
+  });
 
-    events: (who, id, known, from) =>
-      Stream.unwrap(
-        Effect.as(
-          threadOf(who, id),
-          events.after(id, known, from).pipe(
-            // What is told of a change may come after what it is about, so what is stored is not told on trust.
-            Stream.tap((event) => (event._tag === "Live" ? Effect.void : threadOf(who, id))),
-            Stream.mapEffect((event): Effect.Effect<ThreadEvent> => {
-              switch (event._tag) {
-                case "Turns": {
-                  const { _tag, branchId, after } = event;
-                  return Effect.map(turnsOf(who, event.turns), (turns) => ({ _tag, branchId, after, turns }));
-                }
-                case "Live": {
-                  const { partial, tools } = liveWithin(event.live);
-                  // It comes many times a second, and mostly links to nothing.
-                  return partial === null || threadsBeside(partial).length + projectsBeside(partial).length === 0
-                    ? Effect.succeed({ _tag: "Live", live: { partial, tools } })
-                    : Effect.map(
-                        Effect.flatMap(scopeOf(who), (scope) => scope.items([{ content: partial }])),
-                        ([told]) => {
-                          const text = told === undefined ? "" : linkingText(told.content);
-                          return { _tag: "Live", live: { partial: { ...partial, text }, tools } };
-                        },
-                      );
-                }
-                case "State":
-                  return Effect.succeed({ _tag: "State", state: event.state });
+  const levelsInInOutside = Effect.fn("Outside.levelsIn")((who: Outsider, id: ProjectId) =>
+    Effect.flatMap(scopeOf(who), ({ levelsIn }) => levelsIn(id)),
+  );
+
+  const itemsInOutside: Outside["Service"]["items"] = Effect.fn("Outside.items")((who, items) =>
+    Effect.flatMap(scopeOf(who), (scope) => scope.items(items)),
+  );
+
+  const wayInOutside = Effect.fn("Outside.way")((who: Outsider, way: ReadonlyArray<Step>) =>
+    Effect.flatMap(scopeOf(who), (scope) => scope.way(way)),
+  );
+
+  const contentInOutside = Effect.fn("Outside.content")(function* (
+    who: Outsider,
+    { threadId, position, path }: Pick<Fragment, "threadId" | "position" | "path">,
+  ) {
+    yield* threadOf(who, threadId);
+    const content = yield* toldAt({ threadId, position, path });
+    const part = yield* history.content(threadId, { position, path });
+    if (linkingText(content) === "" || !["/text", "/summary"].includes(path)) {
+      return part;
+    }
+    // It may link to what is out of reach, as in its head.
+    const [told] = yield* (yield* scopeOf(who)).items([{ content }]);
+    return told === undefined ? part : { ...part, text: linkingText(told.content) };
+  });
+
+  const mustTell = Effect.fn("Outside.mustTell")((place: Pick<Fragment, "threadId" | "position" | "path">) =>
+    Effect.asVoid(toldAt(place)),
+  );
+
+  const models = Effect.fn("Outside.models")(function* (who: Outsider) {
+    const all = yield* engines.models;
+    const usable = new Set<Model>();
+    for (const { id } of yield* actingIn(who)) {
+      if (usable.size === all.length) {
+        break;
+      }
+      const settings = Option.getOrUndefined(yield* Effect.option(projects.equipped(id)))?.settings;
+      if (settings !== undefined) {
+        for (const model of allowedIn(settings, all)) {
+          usable.add(model);
+        }
+      }
+    }
+    return all.filter((model) => usable.has(model));
+  });
+
+  const find = Effect.fn("Outside.find")(function* (who: Outsider, wanted: SearchFor) {
+    const { projects: inReach, items: tell } = yield* scopeOf(who);
+    return yield* search.find(wanted, { limits: { within: (yield* inReach).map(({ id }) => id), tell } });
+  });
+
+  const eventsInOutside: Outside["Service"]["events"] = (who, id, known, from) =>
+    Stream.unwrap(
+      Effect.as(
+        threadOf(who, id),
+        events.after(id, known, from).pipe(
+          // What is told of a change may come after what it is about, so what is stored is not told on trust.
+          Stream.tap((event) => (event._tag === "Live" ? Effect.void : threadOf(who, id))),
+          Stream.mapEffect((event): Effect.Effect<ThreadEvent> => {
+            switch (event._tag) {
+              case "Turns": {
+                const { _tag, branchId, after } = event;
+                return Effect.map(turnsOf(who, event.turns), (turns) => ({ _tag, branchId, after, turns }));
               }
-            }),
-            Stream.interruptWhen(leaves(who, id)),
-          ),
+              case "Live": {
+                const { partial, tools } = liveWithin(event.live);
+                // It comes many times a second, and mostly links to nothing.
+                return partial === null || threadsBeside(partial).length + projectsBeside(partial).length === 0
+                  ? Effect.succeed({ _tag: "Live", live: { partial, tools } })
+                  : Effect.map(
+                      Effect.flatMap(scopeOf(who), (scope) => scope.items([{ content: partial }])),
+                      ([told]) => {
+                        const text = told === undefined ? "" : linkingText(told.content);
+                        return { _tag: "Live", live: { partial: { ...partial, text }, tools } };
+                      },
+                    );
+              }
+              case "State":
+                return Effect.succeed({ _tag: "State", state: event.state });
+            }
+          }),
+          Stream.interruptWhen(leaves(who, id)),
         ),
       ),
-    changes: (who) =>
-      Stream.suspend(() => {
-        let before: Seen | undefined;
-        const look = Effect.fnUntraced(function* (news: ReadonlyArray<News>) {
-          const known = before;
-          const now = keyed(yield* projectsOf(who));
-          const rows = news.flatMap((one) => (typeof one !== "string" && one.topic === "threads" ? one.ids : []));
-          const isAll =
-            known === undefined ||
-            news.includes("threads") ||
-            known.projects.size !== now.size ||
-            [...now.keys()].some((id) => !known.projects.has(id));
-          const found = keyed(yield* threadsOf(who, isAll ? undefined : rows));
-          const others = isAll ? [] : [...known.threads].filter(([id]) => !rows.includes(id));
-          const threadsNow = new Map([...others, ...found]);
-          before = { projects: now, threads: threadsNow };
-          return known === undefined
-            ? LISTED
-            : [...toldOf("projects", known.projects, now), ...toldOf("threads", known.threads, threadsNow)];
-        });
-        return changes.topics.pipe(
-          Stream.filter((news) => news.some((one) => LISTED.some((topic) => isAbout(topic)(one)))),
-          // What it reaches may be something else then, with nothing new in it.
-          Stream.merge(Stream.map(limited, (): ReadonlyArray<News> => [])),
-          Stream.mapEffect(look),
-          Stream.filter((news) => news.length > 0),
-        );
-      }),
+    );
 
-    tell: Effect.fn("Outside.tell")(function* (who, id, text, options) {
-      const { newId, wake = true } = options ?? {};
-      yield* mustBeShort(text);
-      yield* mustAct(who, (yield* threadOf(who, id)).projectId);
-      // Whoever wrote may be gone once it is stored, and it is answered all the same.
-      const named = newId === undefined ? {} : { key: `outside:${who.id}:${newId}` };
-      yield* Effect.uninterruptible(
-        Effect.gen(function* () {
-          const signal = yield* threads.tell(id, { by: { access: who }, text, wake, ...named });
-          if (signal) {
-            yield* runner.wake(id);
-          }
-          if (wake) {
-            yield* events.publish({ _tag: "Wakes" });
-          }
-        }),
+  const changesInOutside = (who: Outsider) =>
+    Stream.suspend(() => {
+      let before: Seen | undefined;
+      const look = Effect.fnUntraced(function* (news: ReadonlyArray<News>) {
+        const known = before;
+        const now = keyed(yield* projectsOf(who));
+        const rows = news.flatMap((one) => (typeof one !== "string" && one.topic === "threads" ? one.ids : []));
+        const isAll =
+          known === undefined ||
+          news.includes("threads") ||
+          known.projects.size !== now.size ||
+          [...now.keys()].some((id) => !known.projects.has(id));
+        const found = keyed(yield* threadsOf(who, isAll ? undefined : rows));
+        const others = isAll ? [] : [...known.threads].filter(([id]) => !rows.includes(id));
+        const threadsNow = new Map([...others, ...found]);
+        before = { projects: now, threads: threadsNow };
+        return known === undefined
+          ? LISTED
+          : [...toldOf("projects", known.projects, now), ...toldOf("threads", known.threads, threadsNow)];
+      });
+      return changes.topics.pipe(
+        Stream.filter((news) => news.some((one) => LISTED.some((topic) => isAbout(topic)(one)))),
+        // What it reaches may be something else then, with nothing new in it.
+        Stream.merge(Stream.map(limited, (): ReadonlyArray<News> => [])),
+        Stream.mapEffect(look),
+        Stream.filter((news) => news.length > 0),
       );
-    }),
-    start: Effect.fn("Outside.start")(function* (who, { projectId, text, title, newId, ...choice }) {
-      yield* mustBegin(who, projectId, text);
-      return yield* beginIn(who, projectId, (most) =>
-        once(
-          newId,
-          (id) => Effect.map(threadsOf(who, [ThreadId.make(id)]), ([made]) => made),
-          threads.start("outside", {
-            ...choice,
-            newId,
-            place: { projectId },
-            message: { text, access: who },
-            ...(title === undefined ? {} : { title }),
-            most,
-          }),
-        ),
-      );
-    }),
-    startProject: Effect.fn("Outside.startProject")(function* (who, { parentId, name, text, environments, ...choice }) {
-      yield* mustBegin(who, parentId, text);
-      yield* mustLetStart(who, parentId);
-      const attached = yield* handingOver.named(parentId, environments, { seesSetup: false });
-      const environmentIds = yield* handingOver.withUsual(parentId, attached);
-      return yield* beginIn(who, parentId, (most) =>
+    });
+
+  const tell: Outside["Service"]["tell"] = Effect.fn("Outside.tell")(function* (who, id, text, options) {
+    const { newId, wake = true } = options ?? {};
+    yield* mustBeShort(text);
+    yield* mustAct(who, (yield* threadOf(who, id)).projectId);
+    // Whoever wrote may be gone once it is stored, and it is answered all the same.
+    const named = newId === undefined ? {} : { key: `outside:${who.id}:${newId}` };
+    yield* Effect.uninterruptible(
+      Effect.gen(function* () {
+        const signal = yield* threads.tell(id, { by: { access: who }, text, wake, ...named });
+        if (signal) {
+          yield* runner.wake(id);
+        }
+        if (wake) {
+          yield* events.publish({ _tag: "Wakes" });
+        }
+      }),
+    );
+  });
+
+  const start = Effect.fn("Outside.start")(function* (
+    who: Outsider,
+    { projectId, text, title, newId, ...choice }: StartFromOutside,
+  ) {
+    yield* mustBegin(who, projectId, text);
+    return yield* beginIn(who, projectId, (most) =>
+      once(
+        newId,
+        (id) => Effect.map(threadsOf(who, [ThreadId.make(id)]), ([made]) => made),
         threads.start("outside", {
           ...choice,
-          place: { parentId, environmentIds, name },
+          newId,
+          place: { projectId },
           message: { text, access: who },
-          title: name,
+          ...(title === undefined ? {} : { title }),
           most,
         }),
-      );
-    }),
-    stop: Effect.fn("Outside.stop")(function* (who, id) {
-      yield* mustAct(who, (yield* threadOf(who, id)).projectId);
-      yield* resumes.cancel(id);
-      yield* runner.stop(id);
-    }),
+      ),
+    );
+  });
+
+  const startProject = Effect.fn("Outside.startProject")(function* (
+    who: Outsider,
+    { parentId, name, text, environments, ...choice }: StartProjectFromOutside,
+  ) {
+    yield* mustBegin(who, parentId, text);
+    yield* mustLetStart(who, parentId);
+    const attached = yield* handingOver.named(parentId, environments, { seesSetup: false });
+    const environmentIds = yield* handingOver.withUsual(parentId, attached);
+    return yield* beginIn(who, parentId, (most) =>
+      threads.start("outside", {
+        ...choice,
+        place: { parentId, environmentIds, name },
+        message: { text, access: who },
+        title: name,
+        most,
+      }),
+    );
+  });
+
+  const stop: Outside["Service"]["stop"] = Effect.fn("Outside.stop")(function* (who, id) {
+    yield* mustAct(who, (yield* threadOf(who, id)).projectId);
+    yield* resumes.cancel(id);
+    yield* runner.stop(id);
+  });
+
+  return Outside.of({
+    projects: projectsOf,
+    mayAct,
+    acting: actingIn,
+    levelsIn: levelsInInOutside,
+    threads: threadsOf,
+    thread: threadOf,
+    items: itemsInOutside,
+    way: wayInOutside,
+    turns: turnsOf,
+    content: contentInOutside,
+    mustTell,
+    models,
+    find,
+    events: eventsInOutside,
+    changes: changesInOutside,
+    tell,
+    start,
+    startProject,
+    stop,
   });
 });
 

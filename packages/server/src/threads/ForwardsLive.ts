@@ -7,6 +7,7 @@ import { citedBelow } from "@loft/domain/Mention";
 import { fragmentId, parseFragmentId } from "@loft/domain/Reference";
 import type { Fragment } from "@loft/domain/Reference";
 import type * as Thread from "@loft/domain/Thread";
+import type { ThreadId } from "@loft/domain/Thread";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -182,46 +183,49 @@ export const makeForwards = Effect.fn("makeForwards")(function* () {
     } satisfies HandedOn;
   });
 
-  return Forwards.of({
-    look: Effect.fn("Forwards.look")(look),
-    gather: Effect.fn("Forwards.gather")(function* (places, told) {
-      const handed = yield* look(places, told);
-      const copies = yield* Effect.forEach(handed.attachments, ({ id, name }) =>
-        attachments.again(id).pipe(
-          Effect.catchTag(UNREADABLE, unreadable(`The file “${name}” could not be read: `)),
-          Effect.map((copy) => [[id, copy] as const]),
-          // An answer quotes files of another project, which may be deleted since. The words are here all the same.
-          Effect.catchTag("NotFound", () => Effect.succeed([])),
-        ),
-      );
-      return withFiles(handed, new Map(copies.flat()));
-    }),
-    again: Effect.fn("Forwards.again")(function* (handed) {
-      const copies = yield* Effect.forEach(handed.attachments, (file) =>
-        Effect.map(Effect.option(attachments.again(file.id)), (copy) => [file, Option.getOrUndefined(copy)] as const),
-      );
-      return {
-        handed: withFiles(
-          handed,
-          new Map(copies.flatMap(([{ id }, copy]) => (copy === undefined ? [] : [[id, copy] as const]))),
-        ),
-        missing: copies.flatMap(([{ name }, copy]) => (copy === undefined ? [name] : [])),
-      };
-    }),
-    wholeAt: Effect.fn("Forwards.wholeAt")(function* (threadId, position) {
-      const found = yield* history.itemAt(threadId, position);
-      const texts = found === undefined ? [] : textsOf({ position, content: found.item.content });
-      const main = texts.find(({ path }) => path === TEXT);
-      const hasFiles = found !== undefined && "attachments" in found.item.content;
-      const said =
-        main !== undefined && (main.text !== "" || hasFiles)
-          ? [main]
-          : texts.filter(({ path, text }) => text !== "" && /^\/(?:summary$|happenings\/)/.test(path));
-      return said.length === 0
-        ? yield* new NotFound({ entity: "Message", id: `${threadId}/${position}` })
-        : said.map(({ path, text }) => fragmentId({ threadId, position, ...allOf(path, text) }));
-    }),
+  const lookInForwards = Effect.fn("Forwards.look")(look);
+
+  const gather = Effect.fn("Forwards.gather")(function* (places: ReadonlyArray<string>, told?: ToldOf) {
+    const handed = yield* look(places, told);
+    const copies = yield* Effect.forEach(handed.attachments, ({ id, name }) =>
+      attachments.again(id).pipe(
+        Effect.catchTag(UNREADABLE, unreadable(`The file “${name}” could not be read: `)),
+        Effect.map((copy) => [[id, copy] as const]),
+        // An answer quotes files of another project, which may be deleted since. The words are here all the same.
+        Effect.catchTag("NotFound", () => Effect.succeed([])),
+      ),
+    );
+    return withFiles(handed, new Map(copies.flat()));
   });
+
+  const again = Effect.fn("Forwards.again")(function* (handed: HandedOn) {
+    const copies = yield* Effect.forEach(handed.attachments, (file) =>
+      Effect.map(Effect.option(attachments.again(file.id)), (copy) => [file, Option.getOrUndefined(copy)] as const),
+    );
+    return {
+      handed: withFiles(
+        handed,
+        new Map(copies.flatMap(([{ id }, copy]) => (copy === undefined ? [] : [[id, copy] as const]))),
+      ),
+      missing: copies.flatMap(([{ name }, copy]) => (copy === undefined ? [name] : [])),
+    };
+  });
+
+  const wholeAt = Effect.fn("Forwards.wholeAt")(function* (threadId: ThreadId, position: number) {
+    const found = yield* history.itemAt(threadId, position);
+    const texts = found === undefined ? [] : textsOf({ position, content: found.item.content });
+    const main = texts.find(({ path }) => path === TEXT);
+    const hasFiles = found !== undefined && "attachments" in found.item.content;
+    const said =
+      main !== undefined && (main.text !== "" || hasFiles)
+        ? [main]
+        : texts.filter(({ path, text }) => text !== "" && /^\/(?:summary$|happenings\/)/.test(path));
+    return said.length === 0
+      ? yield* new NotFound({ entity: "Message", id: `${threadId}/${position}` })
+      : said.map(({ path, text }) => fragmentId({ threadId, position, ...allOf(path, text) }));
+  });
+
+  return Forwards.of({ look: lookInForwards, gather, again, wholeAt });
 });
 
 export const ForwardsLive = Layer.effect(Forwards, makeForwards());

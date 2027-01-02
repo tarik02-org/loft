@@ -4,10 +4,16 @@ import { databaseNow, now, timeOf } from "@loft/database/time";
 import { UsageByModel } from "@loft/domain/Engine";
 import { partsOf } from "@loft/domain/Model";
 import { ProjectId } from "@loft/domain/Project";
+import type { HealthKey } from "@loft/domain/ProviderHealth";
 import { ThreadSettings } from "@loft/domain/Settings";
+import type { Lasting } from "@loft/domain/Settings";
 import { ThreadId, OlderInProject, PendingFailover } from "@loft/domain/Thread";
+import type { Thread, ThreadState } from "@loft/domain/Thread";
 import { addUsed } from "@loft/domain/Usage";
 import { namedIn } from "@loft/domain/Zones";
+import type { CallId } from "@loft/domain/CallId";
+import type { LevelId } from "@loft/domain/LevelId";
+import type { HandoverChoice } from "@loft/domain/Handover";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -24,6 +30,7 @@ import {
   ThreadStore,
   WorkOfThread,
 } from "./ThreadStore.ts";
+import type { AddChild, AddThread, Starting, Stirring } from "./ThreadStore.ts";
 import { setupColumn } from "./setupColumn.ts";
 import { metaOf, shownOf, ThreadMetaRow, ThreadRow } from "./shownThread.ts";
 import { isThere, isThreadThere } from "./thatAreThere.ts";
@@ -42,7 +49,7 @@ const encodeInstead = Schema.encodeEffect(Schema.fromJsonString(KeptInstead));
 const asOlder = rows(OlderInProject);
 const asIds = rows(Schema.Struct({ id: ThreadId }));
 const asStanding = rows(Schema.Struct({ id: ThreadId, is: Schema.Literals(["working", "resting", "stopped"]) }));
-const asWoken = rows(Schema.Struct({ projectId: Schema.NullOr(ProjectId) }));
+const asHeld = rows(Schema.Struct({ isAtRest: Schema.Boolean, woken: Schema.NullOr(ProjectId) }));
 const asProjects = rows(Schema.Struct({ id: ProjectId }));
 const asTitles = rows(Schema.Struct({ title: Schema.String }));
 const asLast = rows(Schema.Struct({ last: Schema.Int }));
@@ -63,7 +70,7 @@ const idsOf = (found: ReadonlyArray<{ readonly id: ThreadId }>) => found.map(({ 
 
 export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const makeFits = yield* makeFitting;
+  const makeFits = yield* makeFitting();
   const fitting = makeFits("threads", ThreadRow);
   const fittingQueued = makeFits("threads", QueuedThread);
 
@@ -182,432 +189,582 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     `;
   });
 
-  return ThreadStore.of({
-    all: Effect.all({
-      shown: strict(sql`true`),
-      kept: sql`
-        SELECT id::text, setup, handover, handover_options AS "handoverOptions", last_position::float8 AS "lastPosition",
-          side_used AS "sideUsed"
-        FROM threads ORDER BY created_at, id
-      `.pipe(asKept),
-    }),
-    list: listed(sql`true`),
-    some: (ids) => listed(sql`o.id = ANY(${uuids(ids)}::text[]::uuid[])`),
-    atHand: (since) => listed(sql`o.id IN (${atHand(since)})`),
-    older: (since) =>
-      sql`
-        SELECT o.project_id::text AS "projectId", count(*)::integer AS count,
-          ${millisOf(sql, sql`max(o.updated_at)`)} AS "lastAt",
-          (array_agg(o.id::text ORDER BY o.created_at, o.id) FILTER (WHERE o.closed_at IS NULL))[1] AS "leadsTo"
-        FROM threads o WHERE o.parent_id IS NULL AND ${isThere(sql, sql`o.project_id`)}
-        GROUP BY o.project_id HAVING bool_or(o.id NOT IN (${atHand(since)}))
-      `.pipe(asOlder),
-    ofProject: (id) =>
-      Effect.map(
-        asIds(
-          sql`SELECT id::text FROM threads WHERE project_id = ${uuid(id)} AND parent_id IS NULL AND ${isThere(sql, sql`project_id`)}`,
-        ),
-        idsOf,
+  const all = Effect.all({
+    shown: strict(sql`true`),
+    kept: sql`
+      SELECT id::text, setup, handover, handover_options AS "handoverOptions", last_position::float8 AS "lastPosition",
+        side_used AS "sideUsed"
+      FROM threads ORDER BY created_at, id
+    `.pipe(asKept),
+  });
+
+  const list = listed(sql`true`);
+
+  const some = Effect.fn("ThreadStore.some")((ids: ReadonlyArray<ThreadId>) =>
+    listed(sql`o.id = ANY(${uuids(ids)}::text[]::uuid[])`),
+  );
+
+  const atHandInStore = Effect.fn("ThreadStore.atHand")((since: number) => listed(sql`o.id IN (${atHand(since)})`));
+
+  const older = Effect.fn("ThreadStore.older")((since: number) =>
+    sql`
+      SELECT o.project_id::text AS "projectId", count(*)::integer AS count,
+        ${millisOf(sql, sql`max(o.updated_at)`)} AS "lastAt",
+        (array_agg(o.id::text ORDER BY o.created_at, o.id) FILTER (WHERE o.closed_at IS NULL))[1] AS "leadsTo"
+      FROM threads o WHERE o.parent_id IS NULL AND ${isThere(sql, sql`o.project_id`)}
+      GROUP BY o.project_id HAVING bool_or(o.id NOT IN (${atHand(since)}))
+    `.pipe(asOlder),
+  );
+
+  const ofProject = Effect.fn("ThreadStore.ofProject")((id: ProjectId) =>
+    Effect.map(
+      asIds(
+        sql`SELECT id::text FROM threads WHERE project_id = ${uuid(id)} AND parent_id IS NULL AND ${isThere(sql, sql`project_id`)}`,
       ),
-    around: (id) =>
-      Effect.map(
-        asIds(sql`
-          WITH RECURSIVE down AS (
-            SELECT id FROM threads WHERE id = ${uuid(id)}
-            UNION SELECT w.id FROM threads w JOIN down ON w.parent_id = down.id
-          ), up AS (
-            SELECT id, parent_id, started_by FROM threads WHERE id = ${uuid(id)}
-            UNION SELECT w.id, w.parent_id, w.started_by FROM threads w JOIN up ON w.id IN (up.parent_id, up.started_by)
-          ), forks AS (
-            SELECT b.thread_id AS fork, p.thread_id AS origin FROM branches b JOIN branches p ON p.id = b.parent_id
-            WHERE b.thread_id <> p.thread_id AND ${uuid(id)} IN (b.thread_id, p.thread_id)
-          )
-          SELECT id::text FROM (
-            SELECT id FROM down UNION SELECT id FROM up UNION SELECT fork FROM forks UNION SELECT origin FROM forks
-            UNION SELECT id FROM threads WHERE started_by IN (SELECT id FROM down)
-          ) AS near WHERE id <> ${uuid(id)} AND ${isThreadThere(sql, sql`near.id`)}
-        `),
-        idsOf,
-      ),
-    get: (id) => Effect.map(strict(sql`o.id = ${uuid(id)}`), ([thread]) => thread),
-    meta: (id) =>
-      Effect.map(
-        asMeta(sql`
-          SELECT ${metaColumns}
-          FROM threads o JOIN projects p ON p.id = o.project_id
-          WHERE o.id = ${uuid(id)} AND p.deleted_at IS NULL
-        `),
-        ([thread]) => (thread === undefined ? undefined : metaOf(thread)),
-      ),
-    children: (id) => listed(sql`o.parent_id = ${uuid(id)}`),
-    childOf: (id, callId) =>
-      Effect.map(strict(sql`o.parent_id = ${uuid(id)} AND o.parent_call_id = ${callId}`), ([thread]) => thread),
-    startedBy: (id) => strict(sql`o.started_by = ${uuid(id)}`),
-    countStarted: Effect.fn("ThreadStore.countStarted")(function* (id, except) {
-      const [counts] = yield* sql`
-        WITH RECURSIVE work (id, root) AS (
-          SELECT t.id, t.id FROM threads t
-          WHERE t.started_by = ${uuid(id)} AND t.id IS DISTINCT FROM ${uuid(except ?? null)}::uuid
-            AND ${isThere(sql, sql`t.project_id`)}
-          UNION ALL SELECT c.id, work.root FROM work JOIN threads c ON c.parent_id = work.id
-        )
-        SELECT count(DISTINCT work.root) FILTER (WHERE t.state = 'running')::integer AS "atWork",
-          count(*) FILTER (WHERE t.queued_at IS NOT NULL)::integer AS queued
-        FROM work JOIN threads t ON t.id = work.id
-      `.pipe(asCounts);
-      return counts ?? { atWork: 0, queued: 0 };
-    }),
-    queued: fittingQueued(sql`
-      SELECT t.id::text, t.project_id::text AS "projectId", t.started_by::text AS "askedBy", t.started_call_id AS "callId",
-        t.queued_for AS "by"
-      FROM threads t WHERE t.queued_at IS NOT NULL AND ${isThere(sql, sql`t.project_id`)} ORDER BY t.queued_at, t.id
-    `),
-    queue: Effect.fn("ThreadStore.queue")(function* (id, by) {
-      yield* sql`
-        UPDATE threads SET result = NULL, state = 'idle', queued_at = ${yield* now}, queued_for = ${by} WHERE id = ${uuid(id)}
-      `;
-    }),
-    leaveQueue: Effect.fn("ThreadStore.leaveQueue")(function* (id, state) {
-      const left = yield* sql`
-        UPDATE threads SET state = ${state}, queued_at = NULL, queued_for = NULL, updated_at = ${yield* now}
-        WHERE id = ${uuid(id)} AND queued_at IS NOT NULL RETURNING id
-      `;
-      return left.length > 0;
-    }),
-    projectsOf: (ids) =>
-      sql`SELECT DISTINCT project_id::text AS id FROM threads WHERE id = ANY(${uuids(ids)}::text[]::uuid[])`.pipe(
-        asProjects,
-        Effect.map((found) => found.map(({ id }) => id)),
-      ),
-    titles: (id) =>
-      sql`SELECT title FROM threads WHERE project_id = ${id}`.pipe(
-        asTitles,
-        Effect.map((found) => found.map(({ title }) => title)),
-      ),
-    setup: (id) =>
-      sql`SELECT setup, handover, handover_options AS "handoverOptions" FROM threads WHERE id = ${uuid(id)}`.pipe(
-        asSetups,
-        Effect.map(([setup]) => setup),
-      ),
-    unfinished: Effect.map(
-      asIds(sql`SELECT o.id::text FROM threads o WHERE ${isUnfinished} AND ${isThere(sql, sql`o.project_id`)}`),
       idsOf,
     ),
-    workOf: Effect.fn("ThreadStore.workOf")(function* (id) {
-      const [found] = yield* sql`
-        SELECT ${isUnfinished} AS "isUnfinished",
-          o.state = 'running' AND o.resume_at IS NULL AND o.wakes_at IS NULL AS "isShown",
-          o.instead_of IS NOT NULL AS "standsIn", o.model, o.pending_failover AS "pendingFailover",
-          EXISTS (
-            SELECT 1 FROM turns t JOIN branches b ON b.id = t.branch_id WHERE b.thread_id = o.id AND t.state = 'done'
-          ) AS "hasAnswered",
-          o.parent_id IS NOT NULL OR EXISTS (SELECT 1 FROM provider_limits)
-            OR EXISTS (SELECT 1 FROM turn_slots s WHERE s.thread_id = o.id) AS "mayWait"
-        FROM threads o WHERE o.id = ${uuid(id)}
-      `.pipe(asWork);
-      if (found === undefined) {
-        return { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true, mayWait: false };
-      }
-      const { pendingFailover, ...work } = found;
-      return pendingFailover === null ? work : { ...work, pendingFailover };
-    }),
-    leftBehind: (server) =>
-      Effect.flatMap(now, (time) =>
-        sql`
-          SELECT id::text, epoch, is_unfinished AS "isUnfinished",
-            coalesce((
-              SELECT max(i.seq) FROM thread_inbox i
-              WHERE i.thread_id = t.id AND i.delivered_at IS NULL AND NOT i.held AND NOT i.throttled
-            ), 0)::text AS newest
-          FROM (
-            SELECT o.id, coalesce(l.epoch, 0)::text AS epoch,
-              -- Whoever asked was told that it failed, and would not hear of what it does after that by itself.
-              o.state <> 'failed' AND ${isUnfinished} AS is_unfinished,
-              -- One without a lease may just have been made by a server that is about to run it.
-              CASE WHEN l.thread_id IS NULL THEN o.created_at < ${time} - interval '30 seconds'
-                ELSE l.holder = ${server} OR l.expires_at <= ${databaseNow} END AS available,
-              o.id IN (SELECT c.thread_id FROM left_calls c WHERE c.outcome IS NULL) AS has_calls
-            FROM threads o LEFT JOIN thread_leases l ON l.thread_id = o.id
-            WHERE ${isThere(sql, sql`o.project_id`)}
-          ) t
-          WHERE available AND (is_unfinished OR has_calls)
-        `.pipe(asLeft),
-      ),
-    standing: (ids) =>
+  );
+
+  const around = Effect.fn("ThreadStore.around")((id: ThreadId) =>
+    Effect.map(
+      asIds(sql`
+        WITH RECURSIVE down AS (
+          SELECT id FROM threads WHERE id = ${uuid(id)}
+          UNION SELECT w.id FROM threads w JOIN down ON w.parent_id = down.id
+        ), up AS (
+          SELECT id, parent_id, started_by FROM threads WHERE id = ${uuid(id)}
+          UNION SELECT w.id, w.parent_id, w.started_by FROM threads w JOIN up ON w.id IN (up.parent_id, up.started_by)
+        ), forks AS (
+          SELECT b.thread_id AS fork, p.thread_id AS origin FROM branches b JOIN branches p ON p.id = b.parent_id
+          WHERE b.thread_id <> p.thread_id AND ${uuid(id)} IN (b.thread_id, p.thread_id)
+        )
+        SELECT id::text FROM (
+          SELECT id FROM down UNION SELECT id FROM up UNION SELECT fork FROM forks UNION SELECT origin FROM forks
+          UNION SELECT id FROM threads WHERE started_by IN (SELECT id FROM down)
+        ) AS near WHERE id <> ${uuid(id)} AND ${isThreadThere(sql, sql`near.id`)}
+      `),
+      idsOf,
+    ),
+  );
+
+  const get = Effect.fn("ThreadStore.get")((id: ThreadId) =>
+    Effect.map(strict(sql`o.id = ${uuid(id)}`), ([thread]) => thread),
+  );
+
+  const meta = Effect.fn("ThreadStore.meta")((id: ThreadId) =>
+    Effect.map(
+      asMeta(sql`
+        SELECT ${metaColumns}
+        FROM threads o JOIN projects p ON p.id = o.project_id
+        WHERE o.id = ${uuid(id)} AND p.deleted_at IS NULL
+      `),
+      ([thread]) => (thread === undefined ? undefined : metaOf(thread)),
+    ),
+  );
+
+  const children = Effect.fn("ThreadStore.children")((id: ThreadId) => listed(sql`o.parent_id = ${uuid(id)}`));
+
+  const childOf = Effect.fn("ThreadStore.childOf")((id: ThreadId, callId: CallId) =>
+    Effect.map(strict(sql`o.parent_id = ${uuid(id)} AND o.parent_call_id = ${callId}`), ([thread]) => thread),
+  );
+
+  const startedByInStore = Effect.fn("ThreadStore.startedBy")((id: ThreadId) =>
+    strict(sql`o.started_by = ${uuid(id)}`),
+  );
+
+  const countStarted = Effect.fn("ThreadStore.countStarted")(function* (id: ThreadId, except?: ThreadId) {
+    const [counts] = yield* sql`
+      WITH RECURSIVE work (id, root) AS (
+        SELECT t.id, t.id FROM threads t
+        WHERE t.started_by = ${uuid(id)} AND t.id IS DISTINCT FROM ${uuid(except ?? null)}::uuid
+          AND ${isThere(sql, sql`t.project_id`)}
+        UNION ALL SELECT c.id, work.root FROM work JOIN threads c ON c.parent_id = work.id
+      )
+      SELECT count(DISTINCT work.root) FILTER (WHERE t.state = 'running')::integer AS "atWork",
+        count(*) FILTER (WHERE t.queued_at IS NOT NULL)::integer AS queued
+      FROM work JOIN threads t ON t.id = work.id
+    `.pipe(asCounts);
+    return counts ?? { atWork: 0, queued: 0 };
+  });
+
+  const queued = fittingQueued(sql`
+    SELECT t.id::text, t.project_id::text AS "projectId", t.started_by::text AS "askedBy", t.started_call_id AS "callId",
+      t.queued_for AS "by"
+    FROM threads t WHERE t.queued_at IS NOT NULL AND ${isThere(sql, sql`t.project_id`)} ORDER BY t.queued_at, t.id
+  `);
+
+  const queue = Effect.fn("ThreadStore.queue")(function* (id: ThreadId, by: Starting) {
+    yield* sql`
+      UPDATE threads SET result = NULL, state = 'idle', queued_at = ${yield* now}, queued_for = ${by} WHERE id = ${uuid(id)}
+    `;
+  });
+
+  const leaveQueue = Effect.fn("ThreadStore.leaveQueue")(function* (
+    id: ThreadId,
+    state: Exclude<ThreadState, "failed">,
+  ) {
+    const left = yield* sql`
+      UPDATE threads SET state = ${state}, queued_at = NULL, queued_for = NULL, updated_at = ${yield* now}
+      WHERE id = ${uuid(id)} AND queued_at IS NOT NULL RETURNING id
+    `;
+    return left.length > 0;
+  });
+
+  const projectsOf = Effect.fn("ThreadStore.projectsOf")((ids: ReadonlyArray<string>) =>
+    sql`SELECT DISTINCT project_id::text AS id FROM threads WHERE id = ANY(${uuids(ids)}::text[]::uuid[])`.pipe(
+      asProjects,
+      Effect.map((found) => found.map(({ id }) => id)),
+    ),
+  );
+
+  const titles = Effect.fn("ThreadStore.titles")((id: ProjectId) =>
+    sql`SELECT title FROM threads WHERE project_id = ${id}`.pipe(
+      asTitles,
+      Effect.map((found) => found.map(({ title }) => title)),
+    ),
+  );
+
+  const setupInStore = Effect.fn("ThreadStore.setup")((id: ThreadId) =>
+    sql`SELECT setup, handover, handover_options AS "handoverOptions" FROM threads WHERE id = ${uuid(id)}`.pipe(
+      asSetups,
+      Effect.map(([setup]) => setup),
+    ),
+  );
+
+  const unfinished = Effect.map(
+    asIds(sql`SELECT o.id::text FROM threads o WHERE ${isUnfinished} AND ${isThere(sql, sql`o.project_id`)}`),
+    idsOf,
+  );
+
+  const workOf = Effect.fn("ThreadStore.workOf")(function* (id: ThreadId) {
+    const [found] = yield* sql`
+      SELECT ${isUnfinished} AS "isUnfinished",
+        o.state = 'running' AND o.resume_at IS NULL AND o.wakes_at IS NULL AS "isShown",
+        o.instead_of IS NOT NULL AS "standsIn", o.model, o.pending_failover AS "pendingFailover",
+        EXISTS (
+          SELECT 1 FROM turns t JOIN branches b ON b.id = t.branch_id WHERE b.thread_id = o.id AND t.state = 'done'
+        ) AS "hasAnswered",
+        o.parent_id IS NOT NULL OR EXISTS (SELECT 1 FROM provider_limits)
+          OR EXISTS (SELECT 1 FROM turn_slots s WHERE s.thread_id = o.id) AS "mayWait"
+      FROM threads o WHERE o.id = ${uuid(id)}
+    `.pipe(asWork);
+    if (found === undefined) {
+      return { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true, mayWait: false };
+    }
+    const { pendingFailover, ...work } = found;
+    return pendingFailover === null ? work : { ...work, pendingFailover };
+  });
+
+  const leftBehind = Effect.fn("ThreadStore.leftBehind")((server: string) =>
+    Effect.flatMap(now, (time) =>
       sql`
-        SELECT t.id::text, CASE WHEN t.state = 'running' THEN 'working' WHEN t.state = 'failed' OR NOT EXISTS (
-          SELECT 1 FROM thread_inbox i WHERE i.thread_id = t.id AND i.delivered_at IS NULL AND NOT i.throttled
-        ) THEN 'resting' ELSE 'stopped' END AS "is"
-        FROM threads t WHERE t.id = ANY(${uuids(ids)}::text[]::uuid[])
-      `.pipe(asStanding),
-    setWakesAt: Effect.fn("ThreadStore.setWakesAt")(function* (id, at, count) {
-      yield* sql`UPDATE threads SET wakes_at = ${timeOf(at)}, wakes_count = ${count} WHERE id = ${uuid(id)}`;
-    }),
-    forgetWakesAt: Effect.fn("ThreadStore.forgetWakesAt")(function* (but) {
-      yield* sql`
-        UPDATE threads SET wakes_at = NULL
-        WHERE wakes_at IS NOT NULL AND NOT id = ANY(${uuids(but)}::text[]::uuid[])
-      `;
-    }),
-    setSettings: Effect.fn("ThreadStore.setSettings")(function* (id, own) {
-      const json = own === null ? null : yield* Effect.orDie(encodeSettings(own.settings));
-      yield* sql`
-        UPDATE threads SET settings = ${json}::text::jsonb,
-          settings_until = ${timeOf(own?.until ?? null)}
-        WHERE id = ${uuid(id)}
-      `;
-    }),
-    setLevel: Effect.fn("ThreadStore.setLevel")(function* (id, level, isChosen = false) {
-      const chosenAt = isChosen && level !== null ? yield* now : sql`NULL`;
-      yield* sql`UPDATE threads SET level = ${level}, level_chosen_at = ${chosenAt} WHERE id = ${uuid(id)}`;
-    }),
-    stirIfWorking: Effect.fn("ThreadStore.stirIfWorking")(function* (id) {
-      yield* sql`
-        UPDATE threads SET updated_at = ${yield* now}, closed_at = NULL
-        WHERE id = ${uuid(id)} AND state = 'running' AND NOT woken
-      `;
-    }),
+        SELECT id::text, epoch, is_unfinished AS "isUnfinished",
+          coalesce((
+            SELECT max(i.seq) FROM thread_inbox i
+            WHERE i.thread_id = t.id AND i.delivered_at IS NULL AND NOT i.held AND NOT i.throttled
+          ), 0)::text AS newest
+        FROM (
+          SELECT o.id, coalesce(l.epoch, 0)::text AS epoch,
+            -- Whoever asked was told that it failed, and would not hear of what it does after that by itself.
+            o.state <> 'failed' AND ${isUnfinished} AS is_unfinished,
+            -- One without a lease may just have been made by a server that is about to run it.
+            CASE WHEN l.thread_id IS NULL THEN o.created_at < ${time} - interval '30 seconds'
+              ELSE l.holder = ${server} OR l.expires_at <= ${databaseNow} END AS available,
+            o.id IN (SELECT c.thread_id FROM left_calls c WHERE c.outcome IS NULL) AS has_calls
+          FROM threads o LEFT JOIN thread_leases l ON l.thread_id = o.id
+          WHERE ${isThere(sql, sql`o.project_id`)}
+        ) t
+        WHERE available AND (is_unfinished OR has_calls)
+      `.pipe(asLeft),
+    ),
+  );
 
-    takePositions: Effect.fn("ThreadStore.takePositions")(function* (id, count) {
-      const [before] = yield* (
-        count === 0
-          ? sql`SELECT last_position::float8 AS last FROM threads WHERE id = ${uuid(id)} FOR NO KEY UPDATE`
-          : sql`
-              UPDATE threads SET last_position = last_position + ${count}::bigint WHERE id = ${uuid(id)}
-              RETURNING (last_position - ${count}::bigint)::float8 AS last
-            `
-      ).pipe(asLast);
-      return before === undefined ? undefined : before.last + 1;
-    }),
+  const standing = Effect.fn("ThreadStore.standing")((ids: ReadonlyArray<ThreadId>) =>
+    sql`
+      SELECT t.id::text, CASE WHEN t.state = 'running' THEN 'working' WHEN t.state = 'failed' OR NOT EXISTS (
+        SELECT 1 FROM thread_inbox i WHERE i.thread_id = t.id AND i.delivered_at IS NULL AND NOT i.throttled
+      ) THEN 'resting' ELSE 'stopped' END AS "is"
+      FROM threads t WHERE t.id = ANY(${uuids(ids)}::text[]::uuid[])
+    `.pipe(asStanding),
+  );
 
-    add: Effect.fn("ThreadStore.add")(function* ({ projectId, title, startedBy, newId, ...choice }) {
-      const time = yield* now;
-      const { id } = yield* sql`
-        INSERT INTO threads (
-          id, project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, started_by, started_call_id,
-          is_awaited, created_at, updated_at
-        ) VALUES (
-          ${newId ?? sql`DEFAULT`}, ${projectId}, ${title}, ${yield* columnsOf(choice)}, ${startedBy?.threadId ?? null},
-          ${startedBy?.callId ?? null}, ${startedBy?.isAwaited ?? false}, ${time}, ${time}
-        ) RETURNING id::text
-      `.pipe(asIds, inserted);
-      return id;
-    }),
-    addBeside: Effect.fn("ThreadStore.addBeside")(function* (id, title, newId) {
-      const time = yield* now;
-      const [created] = yield* sql`
-        INSERT INTO threads (
-          id, project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, level,
-          level_chosen_at, created_at, updated_at
-        )
-        SELECT coalesce(${newId ?? null}::uuid, gen_random_uuid()), project_id, ${title}, model, engine, effort, speed, context,
-          cache, profile_id, setup, instead_of, level, level_chosen_at, ${time}, ${time}
-        FROM threads WHERE id = ${uuid(id)}
-        RETURNING id::text
-      `.pipe(asIds);
-      return created?.id;
-    }),
-    addChild: Effect.fn("ThreadStore.addChild")(function* ({ parentId, callId, title, choice }) {
-      const time = yield* now;
-      const what =
-        choice === undefined
-          ? // How long is chosen for a conversation that waits for a person, which this one does not.
-            sql`model, engine, effort, speed, context, NULL::integer, profile_id, setup, instead_of`
-          : sql`${yield* columnsOf(choice)}, NULL::jsonb`;
-      const [created] = yield* sql`
-        INSERT INTO threads (
-          project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, state, parent_id,
-          parent_call_id, level, created_at, updated_at
-        )
-        SELECT project_id, ${title}, ${what}, 'running', id, ${callId}, level, ${time}, ${time} FROM threads WHERE id = ${uuid(parentId)}
-        ON CONFLICT (parent_id, parent_call_id) DO NOTHING RETURNING id::text
-      `.pipe(asIds);
-      return created?.id;
-    }),
+  const setWakesAt = Effect.fn("ThreadStore.setWakesAt")(function* (id: ThreadId, at: number, count: number) {
+    yield* sql`UPDATE threads SET wakes_at = ${timeOf(at)}, wakes_count = ${count} WHERE id = ${uuid(id)}`;
+  });
 
-    setTitle: Effect.fn("ThreadStore.setTitle")(function* (id, title) {
-      yield* sql`UPDATE threads SET title = ${title} WHERE id = ${uuid(id)}`;
-    }),
-    setUnread: Effect.fn("ThreadStore.setUnread")(function* (id, unread) {
-      yield* sql`UPDATE threads SET unread = ${unread} WHERE id = ${uuid(id)}`;
-    }),
-    setQuiet: Effect.fn("ThreadStore.setQuiet")(function* (id, isQuiet) {
-      yield* sql`UPDATE threads SET is_quiet = ${isQuiet} WHERE id = ${uuid(id)}`;
-    }),
-    choiceOf: Effect.fn("ThreadStore.choiceOf")(function* (id) {
-      const [found] = yield* sql`
-        SELECT model, engine, effort, speed, context, cache, profile_id::text AS "profileId", setup, instead_of AS "insteadOf"
-        FROM threads WHERE id = ${uuid(id)}
-      `.pipe(asChoices);
-      if (found === undefined) {
-        return undefined;
-      }
-      const { insteadOf, ...choice } = found;
-      return { choice, insteadOf };
-    }),
-    choose: (id, choice) => choose(id, choice, null),
-    lockFailovers: (provider) =>
-      Effect.asVoid(sql`SELECT pg_advisory_xact_lock(hashtext(${`loft: failover ${provider}`}))`),
-    setPendingFailover: Effect.fn("ThreadStore.setPendingFailover")(function* (id, pending) {
-      const json = pending === null ? null : yield* Effect.orDie(encodePending(pending));
-      yield* sql`UPDATE threads SET pending_failover = ${json}::text::jsonb WHERE id = ${uuid(id)}`;
-    }),
-    resetFailovers: Effect.fn("ThreadStore.resetFailovers")(function* ({ provider, model }, at) {
-      if (model !== null && partsOf(model).provider !== provider) {
-        return;
-      }
+  const forgetWakesAt = Effect.fn("ThreadStore.forgetWakesAt")(function* (but: ReadonlyArray<ThreadId>) {
+    yield* sql`
+      UPDATE threads SET wakes_at = NULL
+      WHERE wakes_at IS NOT NULL AND NOT id = ANY(${uuids(but)}::text[]::uuid[])
+    `;
+  });
 
-      const matches =
-        model === null
-          ? sql`pending_failover->>'reason' = 'auth' AND starts_with(pending_failover->>'model', ${`${provider}/`})`
-          : sql`pending_failover->>'reason' <> 'auth' AND pending_failover->>'model' = ${model}`;
-      yield* sql`
-        UPDATE threads SET pending_failover = jsonb_set(pending_failover, '{until}', to_jsonb(${at}::bigint))
-        WHERE pending_failover IS NOT NULL AND ${matches}
-      `;
-    }),
-    standIn: choose,
-    followProfile: Effect.fn("ThreadStore.followProfile")(function* (
-      id,
-      { model, engine, effort, speed = "normal", setup },
-      { projectId, zones },
-    ) {
-      if (projectId !== undefined) {
-        yield* sql`
-          WITH RECURSIVE inside AS (
-            SELECT ${projectId}::uuid AS id UNION ALL SELECT p.id FROM projects p JOIN inside ON p.parent_id = inside.id
-          ) UPDATE threads SET profile_id = NULL WHERE profile_id = ${uuid(id)} AND project_id NOT IN (SELECT id FROM inside)
-        `;
-      } else if (zones !== undefined) {
-        yield* sql`
-          UPDATE threads t SET profile_id = NULL FROM projects p
-          WHERE t.profile_id = ${uuid(id)} AND t.project_id = p.id
-            AND (p.zone_id = ANY(${uuids(namedIn(zones))}::text[]::uuid[])) = ${zones._tag === "All"}
-        `;
-      }
-      yield* sql`
-        UPDATE threads SET engine = ${engine}, model = ${model}, effort = ${effort}, speed = ${speed}, context = NULL, cache = NULL,
-          setup = ${yield* setupColumn(sql, setup)},
-          -- As where a person chooses another model for one of them.
-          resume_at = CASE WHEN model = ${model} THEN resume_at END
-        WHERE profile_id = ${uuid(id)}
-      `;
-    }),
-    setHandover: Effect.fn("ThreadStore.setHandover")(function* (id, handover) {
-      const options = yield* Effect.orDie(encodeOptions(handover?.options ?? null));
-      yield* sql`
-        UPDATE threads SET handover = ${handover?.way ?? null},
-          handover_options = nullif(${options}::text::jsonb, 'null')
-        WHERE id = ${uuid(id)}
-      `;
-    }),
-    touch: Effect.fn("ThreadStore.touch")(function* (id) {
-      yield* sql`UPDATE threads SET updated_at = ${yield* now} WHERE id = ${uuid(id)}`;
-    }),
-    settle: Effect.fn("ThreadStore.settle")(function* (id, isSettled) {
-      const time = yield* now;
-      yield* isSettled
-        ? sql`
-            UPDATE threads SET closed_at = coalesce(closed_at, ${time}), is_kept_open = false, resume_at = NULL
-            WHERE id = ${uuid(id)}
+  const setSettings = Effect.fn("ThreadStore.setSettings")(function* (id: ThreadId, own: Lasting | null) {
+    const json = own === null ? null : yield* Effect.orDie(encodeSettings(own.settings));
+    yield* sql`
+      UPDATE threads SET settings = ${json}::text::jsonb,
+        settings_until = ${timeOf(own?.until ?? null)}
+      WHERE id = ${uuid(id)}
+    `;
+  });
+
+  const setLevel = Effect.fn("ThreadStore.setLevel")(function* (id: ThreadId, level: LevelId | null, isChosen = false) {
+    const chosenAt = isChosen && level !== null ? yield* now : sql`NULL`;
+    yield* sql`UPDATE threads SET level = ${level}, level_chosen_at = ${chosenAt} WHERE id = ${uuid(id)}`;
+  });
+
+  const stirIfWorking = Effect.fn("ThreadStore.stirIfWorking")(function* (id: ThreadId) {
+    yield* sql`
+      UPDATE threads SET updated_at = ${yield* now}, closed_at = NULL
+      WHERE id = ${uuid(id)} AND state = 'running' AND NOT woken
+    `;
+  });
+
+  const takePositions = Effect.fn("ThreadStore.takePositions")(function* (id: ThreadId, count: number) {
+    const [before] = yield* (
+      count === 0
+        ? sql`SELECT last_position::float8 AS last FROM threads WHERE id = ${uuid(id)} FOR NO KEY UPDATE`
+        : sql`
+            UPDATE threads SET last_position = last_position + ${count}::bigint WHERE id = ${uuid(id)}
+            RETURNING (last_position - ${count}::bigint)::float8 AS last
           `
-        : sql`UPDATE threads SET closed_at = NULL, is_kept_open = true, reopened_at = ${time} WHERE id = ${uuid(id)}`;
-    }),
-    openWithParent: Effect.fn("ThreadStore.openWithParent")(function* (id) {
-      yield* sql`
-        UPDATE threads SET closed_at = NULL WHERE closed_at IS NOT NULL AND id IN (
-          SELECT o.id FROM threads o WHERE o.id = ${uuid(id)}
-          UNION SELECT o.parent_id FROM threads o WHERE o.id = ${uuid(id)}
-        )
-      `;
-    }),
-    setState: Effect.fn("ThreadStore.setState")(function* (id, state, result) {
-      yield* sql`
-        UPDATE threads SET state = ${state}, result = ${result ?? null}, resume_at = NULL, wakes_at = NULL,
-          woken = woken AND ${state} = 'running',
-          updated_at = CASE WHEN woken AND ${state} = 'running' THEN updated_at ELSE ${yield* now} END,
-          closed_at = CASE WHEN NOT woken OR ${state} = 'running' THEN closed_at END,
-          unread = parent_id IS NULL AND (unread OR (state = 'running' AND ${state} <> 'running'))
-        WHERE id = ${uuid(id)}
-      `;
-    }),
-    showState: Effect.fn("ThreadStore.showState")(function* (id, state) {
-      // Who follows the thread is told by the write, also if this is no other state.
-      yield* sql`UPDATE threads SET result = NULL, state = ${state}, resume_at = NULL WHERE id = ${uuid(id)}`;
-    }),
-    endQuietly: Effect.fn("ThreadStore.endQuietly")(function* (id) {
-      yield* sql`UPDATE threads SET state = 'idle', woken = false WHERE id = ${uuid(id)}`;
-    }),
-    holdWoken: Effect.fn("ThreadStore.holdWoken")(function* (id) {
-      const [held] = yield* sql`
-        SELECT CASE WHEN woken THEN project_id::text END AS "projectId" FROM threads
-        WHERE id = ${uuid(id)} FOR NO KEY UPDATE
-      `.pipe(asWoken);
-      return held?.projectId ?? undefined;
-    }),
-    stir: Effect.fn("ThreadStore.stir")(function* (id, by) {
-      const isPersons = by === "person";
-      const isOnlyWoken =
-        isPersons || by === "message"
-          ? sql`false`
-          : by === "woke" || by === "asked"
-            ? sql`(woken OR state <> 'running')`
-            : sql`woken`;
-      const isUnseen = by === "asked" ? sql`false` : isOnlyWoken;
-      yield* sql`
-        UPDATE threads SET result = NULL, state = CASE WHEN queued_at IS NULL OR ${isPersons}::boolean THEN 'running' ELSE state END,
-          queued_at = CASE WHEN NOT ${isPersons}::boolean THEN queued_at END,
-          queued_for = CASE WHEN NOT ${isPersons}::boolean THEN queued_for END,
-          resume_at = NULL, wakes_at = NULL, woken = ${isOnlyWoken},
-          updated_at = CASE WHEN ${isUnseen} THEN updated_at ELSE ${yield* now} END,
-          closed_at = CASE WHEN ${isUnseen} OR ${by === "goingOn"}::boolean THEN closed_at END,
-          is_kept_open = is_kept_open AND NOT ${isPersons}::boolean,
-          reopened_at = CASE WHEN ${isPersons}::boolean THEN ${yield* now} ELSE reopened_at END
-        WHERE id = ${id}
-      `;
-    }),
-    addSideUse: Effect.fn("ThreadStore.addSideUse")(function* (id, used) {
-      const [before] = yield* sql`
-        SELECT side_used AS used, project_id::text AS "projectId" FROM threads WHERE id = ${uuid(id)} FOR NO KEY UPDATE
-      `.pipe(asUsed);
-      if (before === undefined) {
-        return undefined;
-      }
-      const sum = yield* Effect.orDie(encodeUsed(addUsed(before.used, used)));
-      yield* sql`UPDATE threads SET side_used = ${sum}::text::jsonb WHERE id = ${uuid(id)}`;
-      return before.projectId;
-    }, sql.withTransaction),
+    ).pipe(asLast);
+    return before === undefined ? undefined : before.last + 1;
+  });
 
-    setResume: Effect.fn("ThreadStore.setResume")(function* (id, at) {
-      yield* sql`UPDATE threads SET resume_at = ${timeOf(at)} WHERE id = ${uuid(id)}`;
-    }),
-    cancelResume: Effect.fn("ThreadStore.cancelResume")(function* (id) {
-      yield* sql`UPDATE threads SET resume_at = NULL WHERE id = ${uuid(id)} AND resume_at IS NOT NULL`;
-    }),
-    cancelResumesIn: Effect.fn("ThreadStore.cancelResumesIn")(function* (ids) {
-      yield* sql`UPDATE threads SET resume_at = NULL WHERE resume_at IS NOT NULL AND project_id = ANY(${uuids(ids)}::text[]::uuid[])`;
-    }),
-    failResume: Effect.fn("ThreadStore.failResume")(function* (id) {
-      yield* sql`UPDATE threads SET resume_at = NULL, unread = true WHERE id = ${uuid(id)}`;
-    }),
-    due: (at) =>
-      sql`SELECT id::text FROM threads WHERE resume_at <= ${timeOf(at)} ORDER BY resume_at, id`.pipe(
-        asIds,
-        Effect.map(idsOf),
-      ),
-    dueSince: (id, at) =>
-      sql`
-        SELECT ${millisOf(sql, "resume_at")} AS at FROM threads
-        WHERE id = ${uuid(id)} AND resume_at <= ${timeOf(at)} FOR NO KEY UPDATE
-      `.pipe(
-        asTimes,
-        Effect.map(([due]) => due?.at ?? undefined),
-      ),
-    nextResume: (after) =>
-      sql`SELECT ${millisOf(sql, sql`min(resume_at)`)} AS at FROM threads WHERE resume_at > ${timeOf(after)}`.pipe(
-        asTimes,
-        Effect.map(([first]) => first?.at ?? undefined),
-      ),
+  const add = Effect.fn("ThreadStore.add")(function* ({ projectId, title, startedBy, newId, ...choice }: AddThread) {
+    const time = yield* now;
+    const { id } = yield* sql`
+      INSERT INTO threads (
+        id, project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, started_by, started_call_id,
+        is_awaited, created_at, updated_at
+      ) VALUES (
+        ${newId ?? sql`DEFAULT`}, ${projectId}, ${title}, ${yield* columnsOf(choice)}, ${startedBy?.threadId ?? null},
+        ${startedBy?.callId ?? null}, ${startedBy?.isAwaited ?? false}, ${time}, ${time}
+      ) RETURNING id::text
+    `.pipe(asIds, inserted);
+    return id;
+  });
+
+  const addBeside = Effect.fn("ThreadStore.addBeside")(function* (id: ThreadId, title: string, newId?: string) {
+    const time = yield* now;
+    const [created] = yield* sql`
+      INSERT INTO threads (
+        id, project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, level,
+        level_chosen_at, created_at, updated_at
+      )
+      SELECT coalesce(${newId ?? null}::uuid, gen_random_uuid()), project_id, ${title}, model, engine, effort, speed, context,
+        cache, profile_id, setup, instead_of, level, level_chosen_at, ${time}, ${time}
+      FROM threads WHERE id = ${uuid(id)}
+      RETURNING id::text
+    `.pipe(asIds);
+    return created?.id;
+  });
+
+  const addChild = Effect.fn("ThreadStore.addChild")(function* ({ parentId, callId, title, choice }: AddChild) {
+    const time = yield* now;
+    const what =
+      choice === undefined
+        ? // How long is chosen for a conversation that waits for a person, which this one does not.
+          sql`model, engine, effort, speed, context, NULL::integer, profile_id, setup, instead_of`
+        : sql`${yield* columnsOf(choice)}, NULL::jsonb`;
+    const [created] = yield* sql`
+      INSERT INTO threads (
+        project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, state, parent_id,
+        parent_call_id, level, created_at, updated_at
+      )
+      SELECT project_id, ${title}, ${what}, 'running', id, ${callId}, level, ${time}, ${time} FROM threads WHERE id = ${uuid(parentId)}
+      ON CONFLICT (parent_id, parent_call_id) DO NOTHING RETURNING id::text
+    `.pipe(asIds);
+    return created?.id;
+  });
+
+  const setTitle = Effect.fn("ThreadStore.setTitle")(function* (id: ThreadId, title: string) {
+    yield* sql`UPDATE threads SET title = ${title} WHERE id = ${uuid(id)}`;
+  });
+
+  const setUnread = Effect.fn("ThreadStore.setUnread")(function* (id: ThreadId, unread: boolean) {
+    yield* sql`UPDATE threads SET unread = ${unread} WHERE id = ${uuid(id)}`;
+  });
+
+  const setQuiet = Effect.fn("ThreadStore.setQuiet")(function* (id: ThreadId, isQuiet: boolean) {
+    yield* sql`UPDATE threads SET is_quiet = ${isQuiet} WHERE id = ${uuid(id)}`;
+  });
+
+  const choiceOf = Effect.fn("ThreadStore.choiceOf")(function* (id: ThreadId) {
+    const [found] = yield* sql`
+      SELECT model, engine, effort, speed, context, cache, profile_id::text AS "profileId", setup, instead_of AS "insteadOf"
+      FROM threads WHERE id = ${uuid(id)}
+    `.pipe(asChoices);
+    if (found === undefined) {
+      return undefined;
+    }
+    const { insteadOf, ...choice } = found;
+    return { choice, insteadOf };
+  });
+
+  const chooseInStore = Effect.fnUntraced(function* (id: ThreadId, choice: ThreadChoice) {
+    return yield* choose(id, choice, null);
+  });
+
+  const lockFailovers = Effect.fn("ThreadStore.lockFailovers")((provider: string) =>
+    Effect.asVoid(sql`SELECT pg_advisory_xact_lock(hashtext(${`loft: failover ${provider}`}))`),
+  );
+
+  const setPendingFailover = Effect.fn("ThreadStore.setPendingFailover")(function* (
+    id: ThreadId,
+    pending: PendingFailover | null,
+  ) {
+    const json = pending === null ? null : yield* Effect.orDie(encodePending(pending));
+    yield* sql`UPDATE threads SET pending_failover = ${json}::text::jsonb WHERE id = ${uuid(id)}`;
+  });
+
+  const resetFailovers = Effect.fn("ThreadStore.resetFailovers")(function* (
+    { provider, model }: HealthKey,
+    at: number,
+  ) {
+    if (model !== null && partsOf(model).provider !== provider) {
+      return;
+    }
+
+    const matches =
+      model === null
+        ? sql`pending_failover->>'reason' = 'auth' AND starts_with(pending_failover->>'model', ${`${provider}/`})`
+        : sql`pending_failover->>'reason' <> 'auth' AND pending_failover->>'model' = ${model}`;
+    yield* sql`
+      UPDATE threads SET pending_failover = jsonb_set(pending_failover, '{until}', to_jsonb(${at}::bigint))
+      WHERE pending_failover IS NOT NULL AND ${matches}
+    `;
+  });
+
+  const followProfile: ThreadStore["Service"]["followProfile"] = Effect.fn("ThreadStore.followProfile")(function* (
+    id,
+    { model, engine, effort, speed = "normal", setup },
+    { projectId, zones },
+  ) {
+    if (projectId !== undefined) {
+      yield* sql`
+        WITH RECURSIVE inside AS (
+          SELECT ${projectId}::uuid AS id UNION ALL SELECT p.id FROM projects p JOIN inside ON p.parent_id = inside.id
+        ) UPDATE threads SET profile_id = NULL WHERE profile_id = ${uuid(id)} AND project_id NOT IN (SELECT id FROM inside)
+      `;
+    } else if (zones !== undefined) {
+      yield* sql`
+        UPDATE threads t SET profile_id = NULL FROM projects p
+        WHERE t.profile_id = ${uuid(id)} AND t.project_id = p.id
+          AND (p.zone_id = ANY(${uuids(namedIn(zones))}::text[]::uuid[])) = ${zones._tag === "All"}
+      `;
+    }
+    yield* sql`
+      UPDATE threads SET engine = ${engine}, model = ${model}, effort = ${effort}, speed = ${speed}, context = NULL, cache = NULL,
+        setup = ${yield* setupColumn(sql, setup)},
+        -- As where a person chooses another model for one of them.
+        resume_at = CASE WHEN model = ${model} THEN resume_at END
+      WHERE profile_id = ${uuid(id)}
+    `;
+  });
+
+  const setHandover = Effect.fn("ThreadStore.setHandover")(function* (id: ThreadId, handover: HandoverChoice | null) {
+    const options = yield* Effect.orDie(encodeOptions(handover?.options ?? null));
+    yield* sql`
+      UPDATE threads SET handover = ${handover?.way ?? null},
+        handover_options = nullif(${options}::text::jsonb, 'null')
+      WHERE id = ${uuid(id)}
+    `;
+  });
+
+  const touch = Effect.fn("ThreadStore.touch")(function* (id: ThreadId) {
+    yield* sql`UPDATE threads SET updated_at = ${yield* now} WHERE id = ${uuid(id)}`;
+  });
+
+  const settle = Effect.fn("ThreadStore.settle")(function* (id: ThreadId, isSettled: boolean) {
+    const time = yield* now;
+    yield* isSettled
+      ? sql`
+          UPDATE threads SET closed_at = coalesce(closed_at, ${time}), is_kept_open = false, resume_at = NULL
+          WHERE id = ${uuid(id)}
+        `
+      : sql`UPDATE threads SET closed_at = NULL, is_kept_open = true, reopened_at = ${time} WHERE id = ${uuid(id)}`;
+  });
+
+  const openWithParent = Effect.fn("ThreadStore.openWithParent")(function* (id: ThreadId) {
+    yield* sql`
+      UPDATE threads SET closed_at = NULL WHERE closed_at IS NOT NULL AND id IN (
+        SELECT o.id FROM threads o WHERE o.id = ${uuid(id)}
+        UNION SELECT o.parent_id FROM threads o WHERE o.id = ${uuid(id)}
+      )
+    `;
+  });
+
+  const setState = Effect.fn("ThreadStore.setState")(function* (
+    id: ThreadId,
+    state: ThreadState,
+    result?: Thread["result"],
+  ) {
+    yield* sql`
+      UPDATE threads SET state = ${state}, result = ${result ?? null}, resume_at = NULL, wakes_at = NULL,
+        woken = woken AND ${state} = 'running',
+        updated_at = CASE WHEN woken AND ${state} = 'running' THEN updated_at ELSE ${yield* now} END,
+        closed_at = CASE WHEN NOT woken OR ${state} = 'running' THEN closed_at END,
+        unread = parent_id IS NULL AND (unread OR (state = 'running' AND ${state} <> 'running'))
+      WHERE id = ${uuid(id)}
+    `;
+  });
+
+  const showState = Effect.fn("ThreadStore.showState")(function* (
+    id: ThreadId,
+    state: Exclude<ThreadState, "running">,
+  ) {
+    // Who follows the thread is told by the write, also if this is no other state.
+    yield* sql`UPDATE threads SET result = NULL, state = ${state}, resume_at = NULL WHERE id = ${uuid(id)}`;
+  });
+
+  const endQuietly = Effect.fn("ThreadStore.endQuietly")(function* (id: ThreadId) {
+    yield* sql`UPDATE threads SET state = 'idle', woken = false WHERE id = ${uuid(id)}`;
+  });
+
+  const hold = Effect.fn("ThreadStore.hold")(function* (id: ThreadId) {
+    const [held] = yield* sql`
+      SELECT state = 'idle' AS "isAtRest", CASE WHEN woken THEN project_id::text END AS woken FROM threads
+      WHERE id = ${uuid(id)} FOR NO KEY UPDATE
+    `.pipe(asHeld);
+    return { isAtRest: held?.isAtRest === true, woken: held?.woken ?? undefined };
+  });
+
+  const stir = Effect.fn("ThreadStore.stir")(function* (id: ThreadId, by: Stirring) {
+    const isPersons = by === "person";
+    const isOnlyWoken =
+      isPersons || by === "message"
+        ? sql`false`
+        : by === "woke" || by === "asked"
+          ? sql`(woken OR state <> 'running')`
+          : sql`woken`;
+    const isUnseen = by === "asked" ? sql`false` : isOnlyWoken;
+    yield* sql`
+      UPDATE threads SET result = NULL, state = CASE WHEN queued_at IS NULL OR ${isPersons}::boolean THEN 'running' ELSE state END,
+        queued_at = CASE WHEN NOT ${isPersons}::boolean THEN queued_at END,
+        queued_for = CASE WHEN NOT ${isPersons}::boolean THEN queued_for END,
+        resume_at = NULL, wakes_at = NULL, woken = ${isOnlyWoken},
+        updated_at = CASE WHEN ${isUnseen} THEN updated_at ELSE ${yield* now} END,
+        closed_at = CASE WHEN ${isUnseen} OR ${by === "goingOn"}::boolean THEN closed_at END,
+        is_kept_open = is_kept_open AND NOT ${isPersons}::boolean,
+        reopened_at = CASE WHEN ${isPersons}::boolean THEN ${yield* now} ELSE reopened_at END
+      WHERE id = ${id}
+    `;
+  });
+
+  const addSideUse = Effect.fn("ThreadStore.addSideUse")(function* (id: ThreadId, used: UsageByModel) {
+    const [before] = yield* sql`
+      SELECT side_used AS used, project_id::text AS "projectId" FROM threads WHERE id = ${uuid(id)} FOR NO KEY UPDATE
+    `.pipe(asUsed);
+    if (before === undefined) {
+      return undefined;
+    }
+    const sum = yield* Effect.orDie(encodeUsed(addUsed(before.used, used)));
+    yield* sql`UPDATE threads SET side_used = ${sum}::text::jsonb WHERE id = ${uuid(id)}`;
+    return before.projectId;
+  }, sql.withTransaction);
+
+  const setResume = Effect.fn("ThreadStore.setResume")(function* (id: ThreadId, at: number) {
+    yield* sql`UPDATE threads SET resume_at = ${timeOf(at)} WHERE id = ${uuid(id)}`;
+  });
+
+  const cancelResume = Effect.fn("ThreadStore.cancelResume")(function* (id: ThreadId) {
+    yield* sql`UPDATE threads SET resume_at = NULL WHERE id = ${uuid(id)} AND resume_at IS NOT NULL`;
+  });
+
+  const cancelResumesIn = Effect.fn("ThreadStore.cancelResumesIn")(function* (ids: ReadonlyArray<ProjectId>) {
+    yield* sql`UPDATE threads SET resume_at = NULL WHERE resume_at IS NOT NULL AND project_id = ANY(${uuids(ids)}::text[]::uuid[])`;
+  });
+
+  const failResume = Effect.fn("ThreadStore.failResume")(function* (id: ThreadId) {
+    yield* sql`UPDATE threads SET resume_at = NULL, unread = true WHERE id = ${uuid(id)}`;
+  });
+
+  const dueInStore = Effect.fn("ThreadStore.due")((at: number) =>
+    sql`SELECT id::text FROM threads WHERE resume_at <= ${timeOf(at)} ORDER BY resume_at, id`.pipe(
+      asIds,
+      Effect.map(idsOf),
+    ),
+  );
+
+  const dueSince = Effect.fn("ThreadStore.dueSince")((id: ThreadId, at: number) =>
+    sql`
+      SELECT ${millisOf(sql, "resume_at")} AS at FROM threads
+      WHERE id = ${uuid(id)} AND resume_at <= ${timeOf(at)} FOR NO KEY UPDATE
+    `.pipe(
+      asTimes,
+      Effect.map(([due]) => due?.at ?? undefined),
+    ),
+  );
+
+  const nextResume = Effect.fn("ThreadStore.nextResume")((after: number) =>
+    sql`SELECT ${millisOf(sql, sql`min(resume_at)`)} AS at FROM threads WHERE resume_at > ${timeOf(after)}`.pipe(
+      asTimes,
+      Effect.map(([first]) => first?.at ?? undefined),
+    ),
+  );
+
+  return ThreadStore.of({
+    all,
+    list,
+    some,
+    atHand: atHandInStore,
+    older,
+    ofProject,
+    around,
+    get,
+    meta,
+    children,
+    childOf,
+    startedBy: startedByInStore,
+    countStarted,
+    queued,
+    queue,
+    leaveQueue,
+    projectsOf,
+    titles,
+    setup: setupInStore,
+    unfinished,
+    workOf,
+    leftBehind,
+    standing,
+    setWakesAt,
+    forgetWakesAt,
+    setSettings,
+    setLevel,
+    stirIfWorking,
+    takePositions,
+    add,
+    addBeside,
+    addChild,
+    setTitle,
+    setUnread,
+    setQuiet,
+    choiceOf,
+    choose: chooseInStore,
+    lockFailovers,
+    setPendingFailover,
+    resetFailovers,
+    standIn: choose,
+    followProfile,
+    setHandover,
+    touch,
+    settle,
+    openWithParent,
+    setState,
+    showState,
+    endQuietly,
+    hold,
+    stir,
+    addSideUse,
+    setResume,
+    cancelResume,
+    cancelResumesIn,
+    failResume,
+    due: dueInStore,
+    dueSince,
+    nextResume,
   });
 });
 

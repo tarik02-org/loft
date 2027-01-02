@@ -14,7 +14,7 @@ export const makeFolderBegins = Effect.fn("makeFolderBegins")(function* () {
   const store = yield* FolderStore;
   const told = yield* ToldFolderStore;
   const machines = yield* MachineRecords;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
 
   const begin = Effect.fn("Folders.begin")(function* (
     id: ProjectId,

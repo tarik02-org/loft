@@ -21,40 +21,40 @@ export const makeGiven = () => {
   const following = new Set<Following>();
   const followersOf = ({ gives }: Plugin) => [...following].filter(({ key }) => gives.some((tag) => tag.key === key));
 
-  const others = Others.of({
-    follow: Effect.fnUntraced(function* <Id, Service>(tag: Context.Key<Id, Service>, follower: Follower<Service>) {
-      const around = yield* Effect.scope;
-      let part: Scope.Closeable | undefined;
-      const one: Following = {
-        key: tag.key,
-        begin: Effect.gen(function* () {
-          const scope = yield* Scope.fork(around);
-          part = scope;
-          // SAFETY: what is under the key of a tag was given under that tag.
-          const service = given.get(tag.key) as Service;
-          const exit = yield* Effect.exit(
-            Scope.provide(
-              Effect.suspend(() => follower(service)),
-              scope,
-            ),
-          );
-          if (Exit.isFailure(exit)) {
-            yield* Scope.close(scope, exit);
-            // The plugin was made to do without.
-            yield* Effect.logError("A part of a plugin did not start", { part: tag.key }, exit.cause);
-          }
-        }),
-        end: Effect.suspend(() => (part === undefined ? Effect.void : Scope.close(part, Exit.void))),
-      };
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          following.add(one);
-        }),
-        () => Effect.sync(() => following.delete(one)),
-      );
-      yield* given.has(tag.key) ? one.begin : Effect.void;
-    }),
+  const follow = Effect.fnUntraced(function* <Id, Service>(tag: Context.Key<Id, Service>, follower: Follower<Service>) {
+    const around = yield* Effect.scope;
+    let part: Scope.Closeable | undefined;
+    const one: Following = {
+      key: tag.key,
+      begin: Effect.gen(function* () {
+        const scope = yield* Scope.fork(around);
+        part = scope;
+        // SAFETY: what is under the key of a tag was given under that tag.
+        const service = given.get(tag.key) as Service;
+        const exit = yield* Effect.exit(
+          Scope.provide(
+            Effect.suspend(() => follower(service)),
+            scope,
+          ),
+        );
+        if (Exit.isFailure(exit)) {
+          yield* Scope.close(scope, exit);
+          // The plugin was made to do without.
+          yield* Effect.logError("A part of a plugin did not start", { part: tag.key }, exit.cause);
+        }
+      }),
+      end: Effect.suspend(() => (part === undefined ? Effect.void : Scope.close(part, Exit.void))),
+    };
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        following.add(one);
+      }),
+      () => Effect.sync(() => following.delete(one)),
+    );
+    yield* given.has(tag.key) ? one.begin : Effect.void;
   });
+
+  const others = Others.of({ follow });
   return {
     others,
     has: ({ key }: AnyTag) => given.has(key),

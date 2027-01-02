@@ -82,32 +82,32 @@ export const makePutAway = Effect.fn("makePutAway")(function* () {
     return new Set(byHand.map(({ id }) => id).filter((id) => all.has(id)));
   });
 
-  return PutAway.of({
-    settled,
-    among: Effect.fn("PutAway.among")(function* (ids) {
-      if (ids.length === 0) {
-        return new Map<ThreadId, PutAwayBy>();
-      }
-      const resting = yield* sql`
-        SELECT t.id::text, t.project_id::text AS "projectId", t.closed_at IS NOT NULL AS "isClosed" FROM threads t
-        WHERE t.id = ANY(${uuids(ids)}::text[]::uuid[]) AND t.state <> 'running'
-      `.pipe(asResting, ask);
-      const open = new Set(resting.flatMap(({ projectId, isClosed }) => (isClosed ? [] : [projectId])));
-      const done = yield* settled([...open]);
-      return new Map(
-        resting.flatMap(({ id, projectId, isClosed }): ReadonlyArray<readonly [ThreadId, PutAwayBy]> =>
-          isClosed ? [[id, "thread"]] : done.has(projectId) ? [[id, "project"]] : [],
-        ),
-      );
-    }),
-    changes: Stream.merge(
-      putAways,
-      topics.pipe(
-        Stream.filter((news) => news.some((one) => (typeof one === "string" ? one : one.topic) === "projects")),
-        Stream.map(() => undefined),
+  const among = Effect.fn("PutAway.among")(function* (ids: ReadonlyArray<ThreadId>) {
+    if (ids.length === 0) {
+      return new Map<ThreadId, PutAwayBy>();
+    }
+    const resting = yield* sql`
+      SELECT t.id::text, t.project_id::text AS "projectId", t.closed_at IS NOT NULL AS "isClosed" FROM threads t
+      WHERE t.id = ANY(${uuids(ids)}::text[]::uuid[]) AND t.state <> 'running'
+    `.pipe(asResting, ask);
+    const open = new Set(resting.flatMap(({ projectId, isClosed }) => (isClosed ? [] : [projectId])));
+    const done = yield* settled([...open]);
+    return new Map(
+      resting.flatMap(({ id, projectId, isClosed }): ReadonlyArray<readonly [ThreadId, PutAwayBy]> =>
+        isClosed ? [[id, "thread"]] : done.has(projectId) ? [[id, "project"]] : [],
       ),
-    ),
+    );
   });
+
+  const changes = Stream.merge(
+    putAways,
+    topics.pipe(
+      Stream.filter((news) => news.some((one) => (typeof one === "string" ? one : one.topic) === "projects")),
+      Stream.map(() => undefined),
+    ),
+  );
+
+  return PutAway.of({ settled, among, changes });
 });
 
 export const PutAwayLive = Layer.effect(PutAway, makePutAway()).pipe(Layer.provide(OldThreadStoreLive));

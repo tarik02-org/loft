@@ -1,4 +1,4 @@
-import type { ShellDesktop, ShellServer } from "@loft/domain/Shell";
+import type { ShellDesktop, ShellServer, ShellMessage } from "@loft/domain/Shell";
 import type { Chosen } from "@loft/domain/Theme";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -32,6 +32,7 @@ import type { OpenApp } from "./openApps.ts";
 import { OwnPage } from "./OwnPage.ts";
 import { Servers } from "./Servers.ts";
 import { ThisComputer } from "./ThisComputer.ts";
+import type { Sender } from "./hearing.ts";
 
 const decodeServer = Schema.decodeUnknownOption(Server);
 
@@ -381,92 +382,112 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     Licenses: () => licenses.open,
   });
 
+  const hear = Effect.fn("Apps.hear")(function* (message: ShellMessage, sender: Sender) {
+    const from = yield* apps.from(sender);
+    if (from === undefined) {
+      return;
+    }
+    const known = yield* kept.now;
+    yield* Match.valueTags(message, {
+      Unread: ({ count }) => notices.unread(from.server, count),
+      Mode: ({ mode }) => showMode(mode),
+      OtherServer: () => offer(sender.contents),
+      SwitchServer: ({ server }) => switchServer(server, from),
+      LocalAction: ({ action }) => runLocalAction(action, from),
+      SetAskOnLaunch: ({ ask }) =>
+        Effect.andThen(
+          kept.change((now) => withAskOnLaunch(now, ask)),
+          tellDesktop,
+        ),
+      Licenses: () => licenses.open,
+      // In the browser of the person, who may be signed in there already, and has their passwords.
+      SignInAt: ({ address }) => (isSignInPage(address) ? system.openOutside(address) : Effect.void),
+      Told: ({ all: told }) => (told === null ? endNotices(from) : notices.tell(from.server, told, heedingOf(from))),
+      Notify: ({ one }) => notices.show(from.server, one, heedingOf(from)),
+      // For the server that the window is of, whatever the page says of itself.
+      ThisComputer: ({ word }) => computer.open(from.server, word),
+      Chosen: ({ chosen }) => from.window.answerMenu(chosen),
+      AppMenu: ({ menu }) => Effect.andThen(apps.showMenu(sender.contents, menu), menus.show),
+      Do: ({ doing }) =>
+        doing === "newWindow" ? page.open() : doing === "licenses" ? licenses.open : from.window.act(doing),
+      SignInHere: () => (known.local === from.server ? signInHere(from) : Effect.void),
+    });
+  });
+
+  const hearFollowing = Effect.fn("Apps.hearFollowing")(function* (follows: boolean, sender: Sender) {
+    if ((yield* apps.from(sender)) !== undefined) {
+      yield* apps.follow(sender.contents, follows);
+    }
+  });
+
+  const hearHeeding = Effect.fn("Apps.hearHeeding")(function* (heeds: boolean, sender: Sender) {
+    const from = yield* apps.from(sender);
+    if (from !== undefined) {
+      yield* apps.heed(sender.contents, heeds);
+      yield* heeds ? tellOf(from) : Effect.void;
+    }
+  });
+
+  const hearHeedingDesktop = Effect.fn("Apps.hearHeedingDesktop")(function* (heeds: boolean, sender: Sender) {
+    const from = yield* apps.from(sender);
+    if (from !== undefined) {
+      yield* apps.heedDesktop(sender.contents, heeds);
+      yield* heeds ? tellDesktopOf(from) : Effect.void;
+    }
+  });
+
+  const hearMenus = Effect.fn("Apps.hearMenus")(function* (hasMenus: boolean, sender: Sender) {
+    if ((yield* apps.from(sender)) !== undefined) {
+      yield* apps.drawMenus(sender.contents, hasMenus);
+    }
+  });
+
+  const hearAppMenu = Effect.fn("Apps.hearAppMenu")(function* (hasMenu: boolean, sender: Sender) {
+    if ((yield* apps.from(sender)) !== undefined) {
+      yield* apps.heedAppMenu(sender.contents, hasMenu);
+    }
+  });
+
+  const serveMenu = Effect.gen(function* () {
+    yield* systemMenu.hear(chooseInMenu);
+    yield* windows.hearFront(menus.come);
+    yield* menus.show;
+  });
+
+  const give = Effect.fn("Apps.give")(function* (path: string, sender: Sender) {
+    const from = yield* apps.from(sender);
+    return from === undefined ? Option.none() : Option.some(yield* computer.give(from.server, path));
+  });
+
+  const takeBack = Effect.fn("Apps.takeBack")(function* (path: string, mayEnd: boolean, sender: Sender) {
+    const from = yield* apps.from(sender);
+    return from === undefined ? Option.none() : Option.some(yield* computer.takeBack(from.server, path, mayEnd));
+  });
+
+  const tellComputer = Effect.flatMap(apps.all, (all) =>
+    Effect.forEach(
+      all.filter(({ isHeeding }) => isHeeding),
+      tellOf,
+      { discard: true },
+    ),
+  );
+
   return Apps.of({
     restart,
     change,
     close,
     openLink,
     openLast,
-    hear: Effect.fn("Apps.hear")(function* (message, sender) {
-      const from = yield* apps.from(sender);
-      if (from === undefined) {
-        return;
-      }
-      const known = yield* kept.now;
-      yield* Match.valueTags(message, {
-        Unread: ({ count }) => notices.unread(from.server, count),
-        Mode: ({ mode }) => showMode(mode),
-        OtherServer: () => offer(sender.contents),
-        SwitchServer: ({ server }) => switchServer(server, from),
-        LocalAction: ({ action }) => runLocalAction(action, from),
-        SetAskOnLaunch: ({ ask }) =>
-          Effect.andThen(
-            kept.change((now) => withAskOnLaunch(now, ask)),
-            tellDesktop,
-          ),
-        Licenses: () => licenses.open,
-        // In the browser of the person, who may be signed in there already, and has their passwords.
-        SignInAt: ({ address }) => (isSignInPage(address) ? system.openOutside(address) : Effect.void),
-        Told: ({ all: told }) => (told === null ? endNotices(from) : notices.tell(from.server, told, heedingOf(from))),
-        Notify: ({ one }) => notices.show(from.server, one, heedingOf(from)),
-        // For the server that the window is of, whatever the page says of itself.
-        ThisComputer: ({ word }) => computer.open(from.server, word),
-        Chosen: ({ chosen }) => from.window.answerMenu(chosen),
-        AppMenu: ({ menu }) => Effect.andThen(apps.showMenu(sender.contents, menu), menus.show),
-        Do: ({ doing }) =>
-          doing === "newWindow" ? page.open() : doing === "licenses" ? licenses.open : from.window.act(doing),
-        SignInHere: () => (known.local === from.server ? signInHere(from) : Effect.void),
-      });
-    }),
-    hearFollowing: Effect.fn("Apps.hearFollowing")(function* (follows, sender) {
-      if ((yield* apps.from(sender)) !== undefined) {
-        yield* apps.follow(sender.contents, follows);
-      }
-    }),
-    hearHeeding: Effect.fn("Apps.hearHeeding")(function* (heeds, sender) {
-      const from = yield* apps.from(sender);
-      if (from !== undefined) {
-        yield* apps.heed(sender.contents, heeds);
-        yield* heeds ? tellOf(from) : Effect.void;
-      }
-    }),
-    hearHeedingDesktop: Effect.fn("Apps.hearHeedingDesktop")(function* (heeds, sender) {
-      const from = yield* apps.from(sender);
-      if (from !== undefined) {
-        yield* apps.heedDesktop(sender.contents, heeds);
-        yield* heeds ? tellDesktopOf(from) : Effect.void;
-      }
-    }),
-    hearMenus: Effect.fn("Apps.hearMenus")(function* (hasMenus, sender) {
-      if ((yield* apps.from(sender)) !== undefined) {
-        yield* apps.drawMenus(sender.contents, hasMenus);
-      }
-    }),
-    hearAppMenu: Effect.fn("Apps.hearAppMenu")(function* (hasMenu, sender) {
-      if ((yield* apps.from(sender)) !== undefined) {
-        yield* apps.heedAppMenu(sender.contents, hasMenu);
-      }
-    }),
-    serveMenu: Effect.gen(function* () {
-      yield* systemMenu.hear(chooseInMenu);
-      yield* windows.hearFront(menus.come);
-      yield* menus.show;
-    }),
-    give: Effect.fn("Apps.give")(function* (path, sender) {
-      const from = yield* apps.from(sender);
-      return from === undefined ? Option.none() : Option.some(yield* computer.give(from.server, path));
-    }),
-    takeBack: Effect.fn("Apps.takeBack")(function* (path, mayEnd, sender) {
-      const from = yield* apps.from(sender);
-      return from === undefined ? Option.none() : Option.some(yield* computer.takeBack(from.server, path, mayEnd));
-    }),
-    tellComputer: Effect.flatMap(apps.all, (all) =>
-      Effect.forEach(
-        all.filter(({ isHeeding }) => isHeeding),
-        tellOf,
-        { discard: true },
-      ),
-    ),
+    hear,
+    hearFollowing,
+    hearHeeding,
+    hearHeedingDesktop,
+    hearMenus,
+    hearAppMenu,
+    serveMenu,
+    give,
+    takeBack,
+    tellComputer,
     tellDesktop,
   });
 });

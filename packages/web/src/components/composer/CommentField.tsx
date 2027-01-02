@@ -23,7 +23,7 @@ export function CommentField({
   ...more
 }: CommentFieldProps &
   Pick<BesideText, "over"> &
-  Pick<EditorProps, "zoneId" | "onSend" | "onFiles" | "onSuggest" | "ofServers">) {
+  Pick<EditorProps, "zoneId" | "projectId" | "threadId" | "onSend" | "onFiles" | "onSuggest" | "ofServers">) {
   const editor = useRef<EditorHandle>(null);
   const [initial] = useState(() => documentOf(value));
   useImperativeHandle(ref, () => ({

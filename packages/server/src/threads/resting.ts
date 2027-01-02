@@ -2,7 +2,6 @@ import { partOf } from "@loft/database/statements";
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import type { TokenId } from "@loft/domain/Auth";
 import { NotFound, Rejected } from "@loft/domain/error";
-import type { ProjectId } from "@loft/domain/Project";
 import { hasNothingForPerson, isForAgents } from "@loft/domain/quietEnd";
 import { writerOf } from "@loft/domain/Speaker";
 import type * as Thread from "@loft/domain/Thread";
@@ -20,15 +19,15 @@ import { makePosting } from "./posting.ts";
 import type { Threads } from "./Threads.ts";
 
 /** How an agent comes to rest, and goes on with what it had. */
-export const makeResting = Effect.gen(function* () {
+export const makeResting = Effect.fn("makeResting")(function* () {
   const store = yield* ThreadStore;
   const inbox = yield* ThreadInbox;
   const marks = yield* MarkStore;
   const history = yield* History;
-  const transaction = flow(yield* makeAtomically, orDieAway);
-  const { meta, turn } = yield* makeOneThread;
-  const { checkThread } = yield* makeModelChoice;
-  const { post } = yield* makePosting;
+  const transaction = flow(yield* makeAtomically(), orDieAway);
+  const { meta, turn } = yield* makeOneThread();
+  const { checkThread } = yield* makeModelChoice();
+  const { post } = yield* makePosting();
   const projects = yield* Projects;
 
   const lift = Effect.fnUntraced(function* (id: Thread.ThreadId, asker: TokenId, isLifted: boolean) {
@@ -109,15 +108,14 @@ export const makeResting = Effect.gen(function* () {
     return undefined;
   }, transaction);
 
-  /** `woken` is its project, if its agent was only woken. */
   const comeToRest = Effect.fnUntraced(function* (
     id: Thread.ThreadId,
     state: "idle" | "failed",
-    woken: ProjectId | undefined,
+    { isAtRest, woken }: Effect.Success<ReturnType<ThreadStore["Service"]["hold"]>>,
     result?: Thread.Thread["result"],
   ) {
     // Two runs may end with one turn: what the first ended quietly the second one does not tell either.
-    const mayEndQuietly = woken !== undefined || (yield* ask(store.meta(id)))?.state === "idle";
+    const mayEndQuietly = woken !== undefined || isAtRest;
     if (mayEndQuietly && state === "idle" && (yield* hasNothingToTell(id))) {
       return yield* ask(store.endQuietly(id));
     }
@@ -141,7 +139,7 @@ export const makeResting = Effect.gen(function* () {
     setState: Effect.fn("Threads.setState")(function* (id, state) {
       return yield* state === "running"
         ? ask(store.setState(id, state))
-        : transaction(Effect.flatMap(ask(store.holdWoken(id)), (woken) => comeToRest(id, state, woken)));
+        : transaction(Effect.flatMap(ask(store.hold(id)), (held) => comeToRest(id, state, held)));
     }),
     waiting: Effect.fn("Threads.waiting")(function* (id) {
       const untaken = yield* ask(inbox.untaken(id));
@@ -186,7 +184,7 @@ export const makeResting = Effect.gen(function* () {
     goOn,
     rest: Effect.fn("Threads.rest")(function* (id, state, isAtWork = () => false, result) {
       // Whoever stores a message writes the thread's row too, and so comes before this or after it.
-      const woken = yield* ask(store.holdWoken(id));
+      const held = yield* ask(store.hold(id));
       if (isAtWork()) {
         return false;
       }
@@ -205,7 +203,7 @@ export const makeResting = Effect.gen(function* () {
           }),
         { discard: true },
       );
-      yield* comeToRest(id, state, woken, result);
+      yield* comeToRest(id, state, held, result);
       return true;
     }, partOf(transaction)),
   } satisfies Pick<Threads["Service"], "change" | "goOn" | "lift" | "rest" | "setState" | "takeOut" | "waiting">;

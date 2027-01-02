@@ -37,7 +37,7 @@ export const WHY = Schema.NonEmptyString.annotate({
 });
 
 /** The browsers of the conversation that an agent works in. */
-export const makeKit = Effect.gen(function* () {
+export const makeKit = Effect.fn("makeKit")(function* () {
   const servers = yield* Servers;
   const browsers = yield* Browsers;
   const tunnels = yield* Tunnels;

@@ -32,6 +32,7 @@ function LineField({ isFresh, ...field }: LineFieldProps) {
         {...field}
         ref={handle}
         zoneId={at.zoneId}
+        projectId={project?.id}
         onAbove={none}
         onBelow={none}
         onSend={field.onLeave}

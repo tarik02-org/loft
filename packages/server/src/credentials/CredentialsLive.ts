@@ -14,13 +14,14 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { NoRedirects } from "../site/askOnce.ts";
 import { carryNames } from "./carryNames.ts";
 import { Credentials, NoToken, StoreUnavailable } from "./Credentials.ts";
+import type { NewCredential, NewHome } from "./Credentials.ts";
 import { CredentialStoreLive } from "./CredentialStoreLive.ts";
 import { CredentialUses } from "./CredentialUses.ts";
 import { OAuthApps } from "./OAuthApps.ts";
 import { codeNow } from "./oneTimeCode.ts";
 import { makeOwnStore, sameToken } from "./OwnStore.ts";
 import { lasts, lastsLong, problemOf, renewed } from "./serviceTokens.ts";
-import type { OAuthValue } from "./value.ts";
+import type { OAuthValue, CredentialValue } from "./value.ts";
 
 /** How often to look whether another server is done with renewing. */
 const LOOK = Duration.millis(250);
@@ -87,13 +88,14 @@ export const makeCredentials = Effect.fn("makeCredentials")(function* () {
     );
   });
 
-  const renew: Credentials["Service"]["renew"] = (ref, stale, renewWith) =>
+  const renew: Credentials["Service"]["renew"] = Effect.fn("Credentials.renew")((ref, stale, renewWith) =>
     renewNow(ref, stale, renewWith).pipe(
       oneAtATime(ref),
       // Not a child of who asks: a person who stops an agent must not stop this halfway.
       Effect.forkIn(scope),
       Effect.flatMap(Fiber.join),
-    );
+    ),
+  );
 
   const current = Effect.fn("Credentials.current")(function* (ref: CredentialRef) {
     const value = yield* read(ref);
@@ -133,55 +135,86 @@ export const makeCredentials = Effect.fn("makeCredentials")(function* () {
       : yield* new NoToken({ ref, reason: "SignIn", detail: problemOf(next, now) ?? "Sign in again." });
   });
 
+  const list = store.list;
+  const madeAs = Effect.fn("Credentials.madeAs")((newId: string) =>
+    Effect.map(store.list, (kept) => kept.find((one) => one.madeAs === newId)?.ref),
+  );
+
+  const codeNowInCredentials = Effect.fn("Credentials.codeNow")(function* (ref: CredentialRef) {
+    const seed = yield* store.readCode(ref);
+    return seed === undefined ? undefined : yield* codeNow(seed);
+  });
+
+  const passkey = store.readPasskey;
+
+  const savePasskey = store.savePasskey;
+
+  const previous = store.readPrevious;
+
+  const forgetPrevious = store.forgetPrevious;
+
+  const create = Effect.fn("Credentials.create")(function* (credential: NewCredential, value: CredentialValue) {
+    return (yield* store.create(credential, value)) ? undefined : yield* taken(credential.ref);
+  });
+
+  const put = Effect.fn("Credentials.put")(function* (
+    before: CredentialRef | null,
+    credential: NewCredential,
+    value: CredentialValue,
+  ) {
+    if (before !== null) {
+      const isThere = yield* store.write({ ...credential, ref: before }, value).pipe(
+        Effect.as(true),
+        Effect.catchReason("NotFound", "Credential", () => Effect.succeed(false)),
+      );
+      if (isThere) {
+        return before;
+      }
+    }
+    for (let count = 1; ; count += 1) {
+      const ref = count === 1 ? credential.ref : CredentialRef.make(`${credential.ref}-${count}`);
+      if (yield* store.create({ ...credential, ref }, value)) {
+        return ref;
+      }
+    }
+  });
+
+  const write = store.write;
+
+  const keepFor = store.keepFor;
+
+  const move = Effect.fn("Credentials.move")(
+    function* (ref: CredentialRef, home: NewHome) {
+      return (yield* store.move(ref, home)) ? yield* carryNames(ref, home.to, home.projectId) : yield* taken(home.to);
+    },
+    atomically,
+    Effect.provideService(SqlClient.SqlClient, sql),
+  );
+
+  const remove = Effect.fn("Credentials.remove")(function* (ref: CredentialRef) {
+    yield* store.remove(ref);
+    // Another one may get its name.
+    yield* uses.forget(ref);
+  });
+
   return Credentials.of({
-    list: store.list,
-    madeAs: (newId) => Effect.map(store.list, (kept) => kept.find((one) => one.madeAs === newId)?.ref),
+    list,
+    madeAs,
     read,
     current,
-    codeNow: Effect.fn("Credentials.codeNow")(function* (ref) {
-      const seed = yield* store.readCode(ref);
-      return seed === undefined ? undefined : yield* codeNow(seed);
-    }),
-    passkey: store.readPasskey,
-    savePasskey: store.savePasskey,
-    previous: store.readPrevious,
-    forgetPrevious: store.forgetPrevious,
-    create: Effect.fn("Credentials.create")(function* (credential, value) {
-      return (yield* store.create(credential, value)) ? undefined : yield* taken(credential.ref);
-    }),
-    put: Effect.fn("Credentials.put")(function* (before, credential, value) {
-      if (before !== null) {
-        const isThere = yield* store.write({ ...credential, ref: before }, value).pipe(
-          Effect.as(true),
-          Effect.catchReason("NotFound", "Credential", () => Effect.succeed(false)),
-        );
-        if (isThere) {
-          return before;
-        }
-      }
-      for (let count = 1; ; count += 1) {
-        const ref = count === 1 ? credential.ref : CredentialRef.make(`${credential.ref}-${count}`);
-        if (yield* store.create({ ...credential, ref }, value)) {
-          return ref;
-        }
-      }
-    }),
-    write: store.write,
-    keepFor: store.keepFor,
-    move: Effect.fn("Credentials.move")(
-      function* (ref, home) {
-        return (yield* store.move(ref, home)) ? yield* carryNames(ref, home.to, home.projectId) : yield* taken(home.to);
-      },
-      atomically,
-      Effect.provideService(SqlClient.SqlClient, sql),
-    ),
+    codeNow: codeNowInCredentials,
+    passkey,
+    savePasskey,
+    previous,
+    forgetPrevious,
+    create,
+    put,
+    write,
+    keepFor,
+    move,
     renew,
     noteNotRenewed,
-    remove: Effect.fn("Credentials.remove")(function* (ref) {
-      yield* store.remove(ref);
-      // Another one may get its name.
-      yield* uses.forget(ref);
-    }),
+    remove,
   });
 });
 

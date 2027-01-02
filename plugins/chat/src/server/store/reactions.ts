@@ -31,7 +31,7 @@ export interface NewReaction {
 const asReactions = rows(HeardReaction);
 
 /** Which reactions there are now on what agents have written. */
-export const makeReactions = Effect.gen(function* () {
+export const makeReactions = Effect.fn("makeReactions")(function* () {
   const sql = yield* SqlClient.SqlClient;
   return {
     add: Effect.fn("Reactions.add")(function* (
