@@ -34,10 +34,10 @@ export const PLACE = settingsParts({
     description: "For the microphone in the message field.",
     words: "dictation dictate voice microphone transcribe transcription speech to text talk whisper",
   },
-  speechWords: {
-    title: "Names in dictation",
-    description: "Spelled the way you write them here.",
-    words: "voice speech words vocabulary dictionary spelling keywords hints",
+  speechInstructions: {
+    title: "Dictation instructions",
+    description: "Names that come up, and how your words should be written.",
+    words: "voice speech prompt cleaning cleanup names vocabulary dictionary spelling keywords hints style",
   },
   handover: {
     title: "Handoff",

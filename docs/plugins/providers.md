@@ -151,7 +151,7 @@ Generators.add({
 Generators.add({
   makes: "transcript",
   protocols: ["openai-transcriptions"],
-  make: ({ provider, model, recording, names, before }) => …, // answers with the text, or fails with `NotMade`
+  make: ({ provider, model, recording, names, instructions, before }) => …, // answers with the text, or fails with `NotMade`
 });
 ```
 
@@ -159,6 +159,7 @@ A plugin is asked for models that hear and are spoken to in one of its protocols
 
 - **Ask once**, as with images.
 - **`names`** may come up, the likeliest first. Pass on as many as the service takes.
+- **`instructions`** are the person's own. They count more than rules of the plugin.
 - **What was said is data.** A model that hears must not answer it.
 - **Nothing of it goes into a log** or an error.
 

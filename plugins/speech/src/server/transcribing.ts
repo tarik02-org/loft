@@ -16,7 +16,7 @@ const readUsage = Schema.decodeUnknownOption(
 /** Newer models of OpenAI take names apart from the text before. All others would refuse a field that they don't know. */
 const takesKeywords = (model: string) => /(?:^|\/)gpt-transcribe/.test(model);
 
-const requestFor = ({ provider, model, recording, names, before }: WantedTranscript) => {
+const requestFor = ({ provider, model, recording, names, instructions, before }: WantedTranscript) => {
   const form = new FormData();
   form.append("model", model.id);
   form.append(
@@ -31,7 +31,9 @@ const requestFor = ({ provider, model, recording, names, before }: WantedTranscr
     });
   }
   // The end counts most to them, and that is what was written last.
-  const prompt = [hasKeywords ? "" : names.join(", "), before].filter((part) => part !== "").join(". ");
+  const prompt = [instructions, hasKeywords || names.length === 0 ? "" : `${names.join(", ")}.`, before]
+    .filter((part) => part !== "")
+    .join(" ");
   if (prompt !== "") {
     form.append("prompt", prompt);
   }

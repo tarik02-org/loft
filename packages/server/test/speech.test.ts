@@ -71,7 +71,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       yield* configure(projectId, {
         settings: {
           speechModel: model("whisper-large-v3-turbo"),
-          speechWords: ["nimbus"],
+          speechInstructions: "nimbus, without a full stop",
           repositories: ["https://github.com/acme/pier"],
         },
       });
@@ -80,7 +80,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       expect(written).toMatchObject({ success: { text: SAID, model: model("whisper-large-v3-turbo") } });
       expect(yield* isThere(id)).toBe(false);
       const prompt = apis.asked[0]?.body["prompt"];
-      expect(prompt).toMatch(/^nimbus, /);
+      expect(prompt).toMatch(/^nimbus, without a full stop /);
       expect(prompt).toContain("pier");
       expect(prompt).toContain(title.slice(0, 20));
       expect(prompt).toMatch(/And then$/);

@@ -142,7 +142,9 @@ When you [speak instead of typing](threads.md#speak-instead-of-typing), a model 
 
 If you choose none, Loft only takes a model from the thread's own provider, so no other company hears you. If that one has none, the microphone leads you to the choice. Without any model that can, there is no microphone.
 
-If a name keeps coming out wrong, add it under **Names in dictation**. Loft also passes on the names of the project, the thread, its branches and repositories, and the end of your draft.
+Under **Dictation instructions**, say in your own words what comes up and how you want it written, such as `Loft, kubectl, Grafana. Write numbers as digits.` Models that hear follow all of it. For services, it is only a hint how words are spelled.
+
+Loft also passes on the names of the project, the thread, its branches and repositories, and the end of your draft.
 
 If your provider doesn't list a model that it has, add it by its name in **Settings → Models**.
 

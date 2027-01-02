@@ -93,7 +93,6 @@ export const makeSpeech = Effect.fn("makeSpeech")(function* () {
   const namesIn = (settings: Resolved, { remotes, ...around }: Effect.Success<ReturnType<typeof placeOf>>["around"]) =>
     namesFor({
       ...around,
-      words: settings.speechWords.flatMap(({ value }) => value),
       repositories: [...repositoriesIn(settings).map(({ value }) => value), ...remotes],
     });
 
@@ -110,7 +109,8 @@ export const makeSpeech = Effect.fn("makeSpeech")(function* () {
     }
 
     const names = namesIn(settings, place.around);
-    const { text, used } = yield* models.make(model.id, { recording, names, before }).pipe(
+    const instructions = settings.speechInstructions.map(({ value }) => value).join("\n\n");
+    const { text, used } = yield* models.make(model.id, { recording, names, instructions, before }).pipe(
       Effect.timeoutOrElse({
         duration: PATIENCE,
         orElse: () =>

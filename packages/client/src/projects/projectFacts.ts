@@ -61,7 +61,7 @@ const TITLES = {
   smallModel: "Default model for tasks",
   imageModel: "What makes images",
   speechModel: "What writes down speech",
-  speechWords: "Name in dictation",
+  speechInstructions: "Dictation instructions",
   handover: "Handoff",
   settleAfterDays: "Settle after, days",
   settleWhenDone: "Settle when the work is done",
@@ -219,7 +219,7 @@ export function describeFact(
     case "approverInstructions":
     case "speed":
     case "effort":
-    case "speechWords":
+    case "speechInstructions":
     case "settleAfterDays":
     case "eventWakesPerMinute":
     case "eventWakesPerHour":

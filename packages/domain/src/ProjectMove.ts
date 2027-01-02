@@ -43,7 +43,7 @@ export const Fact = Schema.Union([
   said("smallModel", alone, Chosen),
   said("imageModel", alone, ModelForOne),
   said("speechModel", alone, ModelForOne),
-  said("speechWords", alone, Schema.String),
+  said("speechInstructions", alone, Schema.String),
   said("failover", Schema.Literal("profiles"), Failover.fields.profiles.schema),
   said("failover", Schema.Literal("allowHarnessSwitch"), Failover.fields.allowHarnessSwitch.schema),
   said("failover", Schema.Literal("maxFailoversPerTurn"), Failover.fields.maxFailoversPerTurn.schema),
@@ -157,7 +157,7 @@ export function factsOf(
     smallModel: one("smallModel", settings.smallModel),
     imageModel: one("imageModel", settings.imageModel),
     speechModel: one("speechModel", settings.speechModel),
-    speechWords: each("speechWords", eachOf(settings.speechWords)),
+    speechInstructions: each("speechInstructions", settings.speechInstructions),
     failover: [
       ...field("failover", "profiles", settings.failoverFrom.profiles),
       ...field("failover", "allowHarnessSwitch", settings.failoverFrom.allowHarnessSwitch),

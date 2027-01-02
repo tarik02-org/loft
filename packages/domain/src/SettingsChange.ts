@@ -105,7 +105,7 @@ const changes = Schema.Struct({
   smallModel: said(fields.smallModel),
   imageModel: said(fields.imageModel),
   speechModel: said(fields.speechModel),
-  speechWords: said(fields.speechWords),
+  speechInstructions: said(fields.speechInstructions),
   handover: said(fields.handover),
   handoverOptions: said(fields.handoverOptions),
   restrictions: said(fields.restrictions),

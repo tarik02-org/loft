@@ -23,7 +23,7 @@ const INSTRUCTIONS = `You write down what a person says. Answer with their words
 
 const asJson = Schema.encodeSync(Schema.fromJsonString(Schema.String));
 /** What goes along is data too: a name may be anything. */
-const told = ({ names, before }: Pick<WantedTranscript, "names" | "before">) =>
+const told = ({ names, instructions, before }: Pick<WantedTranscript, "names" | "instructions" | "before">) =>
   [
     INSTRUCTIONS,
     ...(names.length === 0
@@ -31,6 +31,9 @@ const told = ({ names, before }: Pick<WantedTranscript, "names" | "before">) =>
       : [
           `These names may come up. If one is said, write it exactly so, without an ending and in these letters, whatever the language around it:\n${names.map((name) => `- ${name}`).join("\n")}`,
         ]),
+    ...(instructions === ""
+      ? []
+      : [`The person wants it so, which counts where it differs from the rules above:\n${instructions}`]),
     ...(before === ""
       ? []
       : [`The person has written this before, as JSON, and goes on from there. Do not repeat it:\n${asJson(before)}`]),

@@ -7,9 +7,6 @@ export const LONGEST_RECORDING = 10 * 60;
 /** In characters, of the draft that goes along so that names are spelled as they are there. */
 export const MOST_AROUND = 300;
 
-export const LONGEST_WORD = 60;
-export const MOST_WORDS = 100;
-
 /** How recordings come, by the endings of their files. */
 const TYPES = [
   ["webm", "audio/webm"],

@@ -52,7 +52,6 @@ import { ConnectionChoices } from "#/components/settings/connections/ConnectionC
 import { allServices } from "#/components/connections/services.ts";
 import { PlaceChoices } from "#/components/settings/PlaceChoices.tsx";
 import { ModelForOneRow } from "#/components/settings/agents/ModelForOneRow.tsx";
-import { SpeechWordsRow } from "#/components/settings/agents/SpeechWordsRow.tsx";
 import { ModelRow, wordsOf } from "#/components/settings/agents/ModelRow.tsx";
 import { ModelRules } from "#/components/settings/agents/ModelRules.tsx";
 import { TaskModels } from "#/components/settings/agents/TaskModels.tsx";
@@ -90,7 +89,7 @@ export function Instructions({
   return <Textarea rows={rows} aria-label={label} placeholder={placeholder} {...field} />;
 }
 
-/** The two instruction fields share inheritance, search and enforcement. */
+/** The instruction fields share inheritance, search and enforcement. */
 export function InstructionsSection({
   part,
   name,
@@ -98,7 +97,7 @@ export function InstructionsSection({
   ...props
 }: {
   readonly part: SettingsPart;
-  readonly name: "instructions" | "approverInstructions";
+  readonly name: "instructions" | "approverInstructions" | "speechInstructions";
   readonly prefix: string;
 } & Pick<InstructionsProps, "placeholder" | "rows">) {
   const { local, kept, settings, inherited, changed } = usePlaceSettings();
@@ -229,12 +228,6 @@ export function SettingsFields({ section = "all", projectIds }: SettingsFieldsPr
             change({ speechModel });
           }}
         />
-        <SpeechWordsRow
-          part={PLACE.speechWords}
-          said={local.speechWords}
-          above={inherited.speechWords}
-          onSay={(speechWords) => keep({ speechWords })}
-        />
         <SettingsRow
           {...PLACE.handover}
           {...picker("handover")}
@@ -267,6 +260,13 @@ export function SettingsFields({ section = "all", projectIds }: SettingsFieldsPr
           }
         />
       </SettingsSection>
+      <InstructionsSection
+        part={PLACE.speechInstructions}
+        name="speechInstructions"
+        prefix="Added to those from"
+        rows={3}
+        placeholder="Loft, kubectl, Grafana. Write numbers as digits."
+      />
       <PlaceChoices options={addedTo(contributed, PlaceOptions).map(({ thing }) => thing)} />
       {(hasRules || choicesOnly) && <ConnectionChoices services={allServices(contributed)} />}
       {hasRules && <TaskModels />}

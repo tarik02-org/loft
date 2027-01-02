@@ -44,6 +44,8 @@ export interface WantedTranscript {
   readonly recording: { readonly mimeType: RecordingType; readonly bytes: Uint8Array };
   /** Names and words that may come up, the likeliest first. They are to be spelled so, and not to be put in. */
   readonly names: ReadonlyArray<string>;
+  /** What the person wants of it in their own words, which a service that only writes down can't follow; empty if nothing. */
+  readonly instructions: string;
   /** What was written before it, to go by; empty if nothing was. */
   readonly before: string;
 }

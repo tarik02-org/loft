@@ -128,7 +128,7 @@ How a model is asked is its protocol, and a plugin that adds to `Generators` kno
 
 **Compared on 2026-12-30** with Ukrainian speech: GPT-6.3 Astra had 3 to 4% of the words wrong in 3.5 seconds, and `gpt-4o-transcribe` behind codex-lb 19% in 0.8 seconds. Of names in English among Ukrainian words, which a synthetic voice said, Astra had 14 of 17 right, all 17 once they went along as hints, and the other 3 of 17. That gateway passes on no hints.
 
-**Names are what goes wrong**, so they go along: words from the settings, branches, the project, the thread and its repositories, 1500 characters at most (`namesFor.ts`). Branches are those that somebody asked for last, as looking would wake a sandbox. Of the draft, 300 characters before the caret go along, without what is evidently a secret.
+**Names are what goes wrong**, so they go along: branches, the project, the thread and its repositories, 1500 characters at most (`namesFor.ts`). What is missing there, a person adds to the instructions for dictation, which also say what to do with the words. One field is enough, as a model that hears reads both in one request. In a service's `prompt` they come first, where they count least. Branches are those that somebody asked for last, as looking would wake a sandbox. Of the draft, 300 characters before the caret go along, without what is evidently a secret.
 
 **Loft pays once.** The request goes on when its connection breaks, and whoever asks with the same `newId` within ten minutes gets the same answer. After a failure only the person asks again. What it took is counted for the thread, by the price of the model's tokens. That is right for GPT-6.3 Astra, where audio costs as much as text, and a little low where a provider takes more for audio.
 

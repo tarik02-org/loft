@@ -17,7 +17,11 @@ const NOTHING_KNOWN = {
   makes: null,
   price: null,
 };
-const HINTS = { names: ["speech-to-text", "nimbus"], before: "Then look at the logs." };
+const HINTS = {
+  names: ["speech-to-text", "nimbus"],
+  instructions: "No full stop at the end.",
+  before: "Then look at the logs.",
+};
 
 /** A gateway, and what it writes down of a recording. */
 const gateway = Effect.gen(function* () {
@@ -35,6 +39,7 @@ const gateway = Effect.gen(function* () {
     },
     recording: { mimeType: "audio/webm", bytes: new Uint8Array([1, 2, 3]) },
     names: [],
+    instructions: "",
     before: "",
     ...more,
   });
@@ -55,14 +60,14 @@ it.live("sends a service the recording under a name that says what it is, and no
   }),
 );
 
-it.live("gives names in the prompt, or apart from it to a model that takes them so", () =>
+it.live("gives what it can go by in the prompt, and names apart from it to a model that takes them so", () =>
   Effect.gen(function* () {
     const { apis, transcribe } = yield* gateway;
     yield* transcribe("whisper-large-v3", HINTS);
     yield* transcribe("openai/gpt-transcribe", HINTS);
     expect(apis.asked.map(({ body: { model: _model, file: _file, ...hints } }) => hints)).toEqual([
-      { prompt: "speech-to-text, nimbus. Then look at the logs." },
-      { prompt: "Then look at the logs.", "keywords[]": ["speech-to-text", "nimbus"] },
+      { prompt: "No full stop at the end. speech-to-text, nimbus. Then look at the logs." },
+      { prompt: "No full stop at the end. Then look at the logs.", "keywords[]": ["speech-to-text", "nimbus"] },
     ]);
   }),
 );
@@ -82,7 +87,7 @@ const WAYS = [
   ["openai-completions", ["messages", 1, "content", 0], { input_audio: { data: "AQID", format: "webm" } }],
 ] as const;
 for (const [protocol, place, audio] of WAYS) {
-  it.live(`has a model write down what it hears by ${protocol}, with names as data`, () =>
+  it.live(`has a model write down what it hears by ${protocol}, with names and what the person wants`, () =>
     Effect.gen(function* () {
       const { apis, hear } = yield* gateway;
       const heard = yield* hear({ protocol }, HINTS);
@@ -92,6 +97,7 @@ for (const [protocol, place, audio] of WAYS) {
       expect(asked).toMatchObject({ protocol, model: "gpt-6.3-astra" });
       expect(asked?.body).toHaveProperty([...place], expect.objectContaining(audio));
       expect(asked?.text).toContain("- nimbus");
+      expect(asked?.text).toContain("No full stop at the end.");
       expect(asked?.text).toContain('\n"Then look at the logs."');
     }),
   );
