@@ -21,7 +21,12 @@
   view-transition-name: toasts;
 }
 
-::view-transition-old(toasts) {
+:root[data-turns] .spotlight {
+  view-transition-name: spotlight;
+}
+
+::view-transition-old(toasts),
+::view-transition-old(spotlight) {
   display: none;
 }
 

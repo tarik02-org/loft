@@ -102,7 +102,6 @@ export function Spotlight({
   onLeave,
 }: SpotlightProps) {
   const words = useRef<HTMLDivElement>(null);
-  const layer = target === undefined ? "z-60" : "z-50";
   const anchor = useMemo(
     () => ({
       ...(target && { contextElement: target }),
@@ -134,46 +133,48 @@ export function Spotlight({
       }}
     >
       <Popover.Portal>
-        <SpotlightRing target={target} place={place.ring} className={layer} />
-        <Popover.Positioner
-          anchor={anchor}
-          side={side}
-          align={side === "left" || side === "right" ? "start" : "end"}
-          // With no room above the target or below it, they are in the middle of it.
-          sideOffset={({ side: shown, anchor: { height }, positioner }) =>
-            (shown === "top" || shown === "bottom") && height + positioner.height + GAP + EDGE > window.innerHeight
-              ? -(height + positioner.height) / 2
-              : GAP
-          }
-          collisionPadding={EDGE}
-          sticky
-          className={cn("max-w-(--available-width)", layer)}
-          render={(props) => <Glider {...props} place={place.words} goal={target && anchor} />}
-        >
-          <Popover.Popup
-            ref={words}
-            data-slot="spotlight"
-            data-coming={target === undefined ? "" : undefined}
-            // Not its first button, which may lead out of it.
-            initialFocus={leavesFocus ? false : words}
-            finalFocus={false}
-            className="flex max-h-(--available-height) w-88 max-w-full flex-col gap-2.5 overflow-y-auto rounded-xl border bg-card p-4 text-foreground shadow-xl outline-none [-webkit-app-region:no-drag]"
+        <div className={cn("spotlight pointer-events-none fixed inset-0", target === undefined ? "z-60" : "z-50")}>
+          <SpotlightRing target={target} place={place.ring} />
+          <Popover.Positioner
+            anchor={anchor}
+            side={side}
+            align={side === "left" || side === "right" ? "start" : "end"}
+            // With no room above the target or below it, they are in the middle of it.
+            sideOffset={({ side: shown, anchor: { height }, positioner }) =>
+              (shown === "top" || shown === "bottom") && height + positioner.height + GAP + EDGE > window.innerHeight
+                ? -(height + positioner.height) / 2
+                : GAP
+            }
+            collisionPadding={EDGE}
+            sticky
+            className="pointer-events-auto max-w-(--available-width)"
+            render={(props) => <Glider {...props} place={place.words} goal={target && anchor} />}
           >
-            {head !== undefined && (
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">{head}</div>
-            )}
-            <div aria-live="polite" className="space-y-1">
-              <Popover.Title className="text-sm font-semibold tracking-tight">{title}</Popover.Title>
-              <Popover.Description
-                render={<div />}
-                className="text-xs leading-relaxed text-pretty text-muted-foreground"
-              >
-                {children}
-              </Popover.Description>
-            </div>
-            <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">{actions}</div>
-          </Popover.Popup>
-        </Popover.Positioner>
+            <Popover.Popup
+              ref={words}
+              data-slot="spotlight"
+              data-coming={target === undefined ? "" : undefined}
+              // Not its first button, which may lead out of it.
+              initialFocus={leavesFocus ? false : words}
+              finalFocus={false}
+              className="flex max-h-(--available-height) w-88 max-w-full flex-col gap-2.5 overflow-y-auto rounded-xl border bg-card p-4 text-foreground shadow-xl outline-none [-webkit-app-region:no-drag]"
+            >
+              {head !== undefined && (
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">{head}</div>
+              )}
+              <div aria-live="polite" className="space-y-1">
+                <Popover.Title className="text-sm font-semibold tracking-tight">{title}</Popover.Title>
+                <Popover.Description
+                  render={<div />}
+                  className="text-xs leading-relaxed text-pretty text-muted-foreground"
+                >
+                  {children}
+                </Popover.Description>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">{actions}</div>
+            </Popover.Popup>
+          </Popover.Positioner>
+        </div>
       </Popover.Portal>
     </Popover.Root>
   );

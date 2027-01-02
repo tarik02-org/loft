@@ -41,16 +41,16 @@ interface SpotlightRingProps {
   /** Without one the shade is closed. */
   readonly target: Element | undefined;
   readonly place: SpotlightPlace["ring"];
-  readonly className: string;
 }
 
 /** A ring around the target, and a shade over all else that lets every press through. */
-export function SpotlightRing({ target, place, className }: SpotlightRingProps) {
+export function SpotlightRing({ target, place }: SpotlightRingProps) {
   const root = useRef<HTMLDivElement>(null);
   const pieces = useRef<Array<HTMLDivElement | null>>([]);
   const lid = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const radius = useRef(0);
+  const moves = useRef<Array<Animation>>([]);
 
   useLayoutEffect(() => {
     let drawn: RingAt | undefined;
@@ -61,12 +61,25 @@ export function SpotlightRing({ target, place, className }: SpotlightRingProps) 
         usual && to.shut === 1 ? { ...usual, delay: SHUTS_AFTER, fill: "backwards" } : usual;
       // What only scrolls is followed at once, unless it is on its way.
       const glides = from !== undefined && timing !== undefined && (drawn === undefined || place.isGoing());
+      if (from !== undefined) {
+        // One that shuts later would take over again once the new ones are over.
+        place.go(from);
+      }
+      for (const move of moves.current) {
+        move.cancel();
+      }
+      moves.current = [];
       const set = (one: HTMLElement | null, name: "opacity" | "transform", how: (at: RingAt) => string) => {
         if (one === null) {
           return undefined;
         }
         one.style[name] = how(to);
-        return glides ? one.animate({ [name]: [how(from), how(to)] }, timing) : undefined;
+        if (!glides) {
+          return undefined;
+        }
+        const move = one.animate({ [name]: [how(from), how(to)] }, timing);
+        moves.current.push(move);
+        return move;
       };
 
       element.style.setProperty("--corner", `${radius.current}px`);
@@ -116,7 +129,7 @@ export function SpotlightRing({ target, place, className }: SpotlightRingProps) 
       ref={root}
       aria-hidden
       data-slot="spotlight-ring"
-      className={cn("pointer-events-none fixed inset-0 [--shade:48%] dark:[--shade:62%]", className)}
+      className="absolute inset-0 [--shade:48%] dark:[--shade:62%]"
     >
       {/* All of it is see-through together, so that no seam shows between its parts. */}
       <div data-slot="spotlight-shade" className="absolute inset-0 opacity-(--shade) *:size-full *:bg-black">

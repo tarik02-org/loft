@@ -9,6 +9,7 @@ interface Piece {
   readonly at: (ring: Box, radius: number) => string;
 }
 
+/** As thick as in the classes below and in `ring-corner`, whatever the spacing of the theme. */
 const LINE = 2;
 const move = (x: number, y: number, wide = 1, high = 1) => `translate(${x}px, ${y}px) scale(${wide}, ${high})`;
 
@@ -23,12 +24,12 @@ export const SHADES: ReadonlyArray<Piece> = [
 /** The four lines, a pixel long until they are stretched, and then the corners, with the shade outside of the line. */
 export const LINES: ReadonlyArray<Piece> = [
   ...(["top", "bottom"] as const).map((side) => ({
-    className: "h-0.5 w-px bg-primary",
+    className: "h-[2px] w-px bg-primary",
     at: (ring: Box, radius: number) =>
       move(ring.left + radius, side === "top" ? ring.top : ring.bottom - LINE, ring.right - ring.left - 2 * radius),
   })),
   ...(["left", "right"] as const).map((side) => ({
-    className: "h-px w-0.5 bg-primary",
+    className: "h-px w-[2px] bg-primary",
     at: (ring: Box, radius: number) =>
       move(side === "left" ? ring.left : ring.right - LINE, ring.top + radius, 1, ring.bottom - ring.top - 2 * radius),
   })),
