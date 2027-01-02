@@ -97,7 +97,7 @@ const messageIn = (call: ToolCall): string | undefined => {
 };
 
 /** Before words of the agent's own. */
-const DESCRIBED: Words = { running: "Running · ", done: "", failed: "Failed · ", stopped: "Stopped · " };
+export const DESCRIBED: Words = { running: "Running · ", done: "", failed: "Failed · ", stopped: "Stopped · " };
 
 const READ: Words = { running: "Reading", done: "Read", failed: "Read", stopped: "Read" };
 
