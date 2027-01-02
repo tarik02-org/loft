@@ -1,4 +1,4 @@
-import * as NodeWS from "@effect/platform-node/NodeWS";
+import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import type { Host } from "@loft/plugin-coding/contract/Adapters";
 import * as JsonText from "@loft/utils/JsonText";
 import * as UrlPath from "@loft/utils/UrlPath";
@@ -28,15 +28,12 @@ const Frame = Schema.Union([
 export type Frame = typeof Frame.Type;
 const decodeFrame = Schema.decodeUnknownOption(Schema.fromJsonString(Frame));
 
-/** The server, something before it, or the token does not allow it, and trying again soon changes nothing. */
+/** GitLab does not take the token for it, and trying again soon changes nothing. */
 export class CableRefused extends Schema.TaggedError<CableRefused>()("CableRefused", { detail: Schema.String }) {}
-/** It broke off, or was never there. */
+/** It broke off, or was never there: nothing says which, nor with what status a server has refused it. */
 export class CableBroken extends Schema.TaggedError<CableBroken>()("CableBroken", { detail: Schema.String }) {}
 
-const problemOf = ({ reason, message }: Socket.SocketError) =>
-  reason._tag === "SocketOpenError" && reason.status !== undefined && reason.status < 500
-    ? new CableRefused({ detail: message })
-    : new CableBroken({ detail: message });
+const brokenBy = ({ message }: Socket.SocketError) => Effect.fail(new CableBroken({ detail: message }));
 
 /** The socket by which GitLab's own pages hear of changes, for as long as the scope is there. */
 export const openCable = Effect.fnUntraced(
@@ -50,9 +47,7 @@ export const openCable = Effect.fnUntraced(
     const pull = yield* Socket.readerString(socket);
     const { write } = yield* socket.writer;
     const tell = (command: "subscribe" | "unsubscribe") => (identifier: string) =>
-      Effect.catchTag(write(JsonText.of({ command, identifier })), "SocketError", (error) =>
-        Effect.fail(problemOf(error)),
-      );
+      Effect.catchTag(write(JsonText.of({ command, identifier })), "SocketError", brokenBy);
 
     return {
       /** The next ones. */
@@ -60,7 +55,7 @@ export const openCable = Effect.fnUntraced(
         Effect.timeout(SILENT),
         Effect.map((texts) => texts.flatMap((text) => Option.toArray(decodeFrame(text)))),
         Effect.catchTags({
-          SocketError: (error) => Effect.fail(problemOf(error)),
+          SocketError: brokenBy,
           TimeoutError: () => new CableBroken({ detail: "Nothing was heard for too long" }),
         }),
       ),
@@ -68,7 +63,6 @@ export const openCable = Effect.fnUntraced(
       unsubscribe: tell("unsubscribe"),
     };
   },
-  Effect.catchTag("SocketError", (error) => Effect.fail(problemOf(error))),
-  // oxlint-disable-next-line effecttsgo/unstable-api-usage -- Node's own doesn't say with which status it was refused.
-  Effect.provide(NodeWS.layerWebSocketConstructor),
+  Effect.catchTag("SocketError", brokenBy),
+  Effect.provide(NodeSocket.layerWebSocketConstructor),
 );

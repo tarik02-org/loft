@@ -19,7 +19,7 @@ import type { Place } from "./marks.ts";
 
 /** For how long a server is left alone that has no live events for this token. */
 const WITHOUT = Duration.hours(1);
-/** One that never let us in is taken for one of those after so many times. */
+/** After so many times in a row it is taken for one of those, and not for one that only starts again. */
 const TRIES = 6;
 const LONGEST_PAUSE = Duration.toMillis(Duration.minutes(5));
 const MINUTE = Duration.toMillis(Duration.minutes(1));
@@ -27,11 +27,13 @@ const MINUTE = Duration.toMillis(Duration.minutes(1));
 /** A merge tells of itself several times within a moment. */
 const TOGETHER = "2 seconds";
 /**
- * Without events there is a look every 45 seconds. Those that were not needed are saved up, a few of them, so there are
- * never more looks than without, however much happens.
+ * Without events there is a query about every 50 seconds for each 40 that are waited for, which is as many as fit into
+ * one. Those that were not needed are saved up, a few of them. So there are never more than without, however much happens.
  */
-const LOOK_EVERY = Duration.toMillis(Duration.seconds(45));
+const QUERY_EVERY = Duration.toMillis(Duration.seconds(55));
+const IN_QUERY = 40;
 const SAVED = 4;
+const queriesFor = (count: number) => Math.max(1, Math.ceil(count / IN_QUERY));
 
 /** Commits, comments, reviews and whatever else GitLab writes into the conversation. */
 const notesOf = ({ project, merge }: Place) =>
@@ -96,7 +98,7 @@ interface Hub {
 const placeKey = (address: string, key: string) => `${address} ${key}`;
 
 /** Has those looked at that something happened to. */
-export const makeLooks = Effect.fnUntraced(function* (look: (key: string) => Effect.Effect<void>) {
+export const makeLooks = Effect.fnUntraced(function* (look: (key: string) => Effect.Effect<void>, size: () => number) {
   const news = new Set<string>();
   const happened = yield* Queue.sliding<void>(1);
 
@@ -109,21 +111,23 @@ export const makeLooks = Effect.fnUntraced(function* (look: (key: string) => Eff
     run: Effect.gen(function* () {
       let saved = 1;
       let counted = yield* Clock.currentTimeMillis;
-      const count = Effect.map(Clock.currentTimeMillis, (now) => {
-        saved = Math.min(SAVED, saved + (now - counted) / LOOK_EVERY);
-        counted = now;
-      });
+      /** How long until there are so many, if nothing is asked until then. */
+      const untilSaved = (wanted: number) =>
+        Effect.map(Clock.currentTimeMillis, (now) => {
+          const atOnce = queriesFor(size());
+          saved = Math.min(SAVED * atOnce, saved + (atOnce * (now - counted)) / QUERY_EVERY);
+          counted = now;
+          return Math.ceil((Math.max(0, wanted - saved) * QUERY_EVERY) / atOnce);
+        });
+
       for (;;) {
         yield* Queue.take(happened);
         yield* Effect.sleep(TOGETHER);
-        yield* count;
-        if (saved < 1) {
-          yield* Effect.sleep(Math.ceil((1 - saved) * LOOK_EVERY));
-          yield* count;
-        }
-        saved -= 1;
+        yield* Effect.sleep(yield* untilSaved(queriesFor(news.size)));
         const keys = [...news];
         news.clear();
+        yield* untilSaved(0);
+        saved -= queriesFor(keys.length);
         yield* Effect.forEach(keys, look, { discard: true });
       }
     }),
@@ -140,7 +144,10 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
   const makeHub = Effect.fnUntraced(function* (id: AccountId) {
     const watches = new Map<string, Watch>();
     const stirred = yield* Queue.sliding<void>(1);
-    const looks = yield* makeLooks((key) => watches.get(key)?.changed ?? Effect.void);
+    const looks = yield* makeLooks(
+      (key) => watches.get(key)?.changed ?? Effect.void,
+      () => watches.size,
+    );
     /** By what was asked for on the socket that is open. */
     const asked = new Map<string, Asked>();
     let address = "";
@@ -182,7 +189,7 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
       }
     });
 
-    const session = Effect.fnUntraced(function* (host: Host, signIn: Watch["signIn"], opened: () => void) {
+    const session = Effect.fnUntraced(function* (host: Host, signIn: Watch["signIn"]) {
       yield* Effect.addFinalizer(() => Effect.sync(() => asked.clear()));
       address = host.address;
       const cable = yield* openCable(host);
@@ -225,13 +232,11 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
         yield* Effect.forEach(frames, take, { discard: true });
         isWelcome = frames.some(({ type }) => type === "welcome");
       }
-      opened();
       return yield* Effect.raceAllFirst([hear, ask, otherToken(host, signIn)]);
     }, Effect.scoped);
 
     const run = Effect.gen(function* () {
       let failures = 0;
-      const known = { hasWorked: false };
       for (;;) {
         const [watch] = watches.values();
         if (watch === undefined) {
@@ -245,26 +250,21 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
         }
 
         const since = yield* Clock.currentTimeMillis;
-        const ended = yield* Effect.result(
-          session(host.value, watch.signIn, () => {
-            known.hasWorked = true;
-          }),
-        );
+        const ended = yield* Effect.result(session(host.value, watch.signIn));
         if (ended._tag === "Success") {
           continue;
         }
-        failures = (yield* Clock.currentTimeMillis) - since > MINUTE ? 1 : failures + 1;
         const { _tag, detail } = ended.failure;
-        if (_tag === "CableRefused" || (!known.hasWorked && failures >= TRIES)) {
-          yield* Effect.logInfo("GitLab refuses live events for this account, which goes on without them", {
+        failures = (yield* Clock.currentTimeMillis) - since > MINUTE ? 1 : failures + 1;
+        if (_tag === "CableRefused" || failures >= TRIES) {
+          yield* Effect.logInfo("GitLab has no live events for this account, which goes on without them", {
             accountId: id,
             detail,
           });
           yield* Effect.timeoutOption(otherToken(host.value, watch.signIn), WITHOUT);
-          failures = 0;
         } else {
           yield* Effect.logDebug("Live events of GitLab broke off", { accountId: id, detail });
-          const pause = Math.min(1000 * 2 ** (failures - 1), LONGEST_PAUSE);
+          const pause = Math.min(1000 * 4 ** (failures - 1), LONGEST_PAUSE);
           yield* Effect.sleep(yield* Random.nextBetween(pause, 2 * pause));
         }
       }

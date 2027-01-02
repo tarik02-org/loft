@@ -176,7 +176,10 @@ it.effect(
 it.effect("has what comes together looked at once, soon, and never more often than without events", () =>
   Effect.gen(function* () {
     const all: Array<string> = [];
-    const { add, run } = yield* makeLooks((key) => Effect.sync(() => all.push(key)));
+    const { add, run } = yield* makeLooks(
+      (key) => Effect.sync(() => all.push(key)),
+      () => 2,
+    );
     yield* Effect.forkScoped(run, { startImmediately: true });
     yield* TestClock.adjust("10 minutes");
     yield* add("one");
@@ -190,8 +193,8 @@ it.effect("has what comes together looked at once, soon, and never more often th
       yield* add("one");
       yield* TestClock.adjust("1 second");
     }
-    expect(all.length).toBeGreaterThan(75);
-    expect(all.length).toBeLessThanOrEqual(3600 / 45 + 3);
+    expect(all.length).toBeGreaterThan(60);
+    expect(all.length).toBeLessThanOrEqual(3600 / 50);
   }),
 );
 
@@ -220,15 +223,22 @@ it.effect("looks again after a gap, and signs in anew once the account has anoth
 
 it.effect("leaves a server alone for an hour that refuses the socket or the token, but not a new token", () =>
   Effect.gen(function* () {
-    for (const refusal of [{ status: 404 }, { status: 429 }, { token: "another" }]) {
+    const refusals = [
+      { refusal: { status: 404 }, times: 6 },
+      { refusal: { token: "another" }, times: 1 },
+    ];
+    for (const { refusal, times } of refusals) {
       yield* Effect.gen(function* () {
         const { cable, own, learn, listen, heard, hears } = yield* makeLoft;
         Object.assign(cable.now, refusal);
         yield* learn(1);
         yield* listen(1);
-        yield* Effect.sync(cable.handshakes).pipe(waitUntil("a handshake", (count) => count === 1));
+        yield* Effect.sync(cable.handshakes).pipe(
+          passing("10 seconds"),
+          waitUntil("the last handshake", (count) => count === times),
+        );
         yield* TestClock.adjust("50 minutes");
-        expect([cable.handshakes(), yield* hears(1)]).toEqual([1, false]);
+        expect([cable.handshakes(), yield* hears(1)]).toEqual([times, false]);
 
         Object.assign(cable.now, { status: 101, token: "new" });
         own.token = "new";
