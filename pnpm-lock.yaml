@@ -2428,9 +2428,6 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.2
-      lru-cache:
-        specifier: 'catalog:'
-        version: 11.6.8
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'

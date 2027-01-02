@@ -194,79 +194,57 @@ const makeLooking = Effect.fnUntraced(function* (now: { isNew: boolean }) {
   yield* Effect.forkScoped(looks.run, { startImmediately: true });
   return {
     add: looks.add,
-    read: looks.read,
     after: (time: Duration.Input) => Effect.map(TestClock.adjust(time), () => all.splice(0)),
   };
 });
 
-it.effect("looks at once at what happens around a push, and never more often in an hour than without events", () =>
+const makeHappening = ({ add, after }: Effect.Success<ReturnType<typeof makeLooking>>) =>
+  /** Something happens each time, and answers what was looked at until the next. */
+  Effect.fnUntraced(function* (times: number, every: Duration.Input) {
+    const all: Array<string> = [];
+    for (let count = 0; count < times; count += 1) {
+      yield* add("one");
+      all.push(...(yield* after(every)));
+    }
+    return all.length;
+  });
+
+it.effect("has what comes together looked at once, and soon again while there are saved looks", () =>
   Effect.gen(function* () {
-    const now = { isNew: true };
-    const { add, after } = yield* makeLooking(now);
-    yield* add("one");
-    yield* add("one");
-    yield* add("two");
-    expect(yield* after("2 seconds")).toEqual(["one", "two"]);
-    yield* add("one");
-    expect(yield* after("2 seconds")).toEqual(["one"]);
-
-    yield* after("1 hour");
-    const ofHour: Array<string> = [];
-    for (let second = 0; second < 3600; second += 1) {
-      yield* add("one");
-      ofHour.push(...(yield* after("1 second")));
-    }
-    expect(ofHour.length).toBeGreaterThan(50);
-    expect(ofHour.length).toBeLessThanOrEqual(72);
-
-    yield* after("1 hour");
-    now.isNew = false;
-    ofHour.length = 0;
-    for (let second = 0; second < 3600; second += 1) {
-      yield* add("one");
-      ofHour.push(...(yield* after("1 second")));
-    }
-    expect(ofHour.length).toBeLessThanOrEqual(72);
+    const looking = yield* makeLooking({ isNew: true });
+    yield* looking.add("one");
+    yield* looking.add("one");
+    yield* looking.add("two");
+    expect(yield* looking.after("2 seconds")).toEqual(["one", "two"]);
+    const happening = makeHappening(looking);
+    expect(yield* happening(2, "10 seconds")).toBe(2);
   }),
 );
 
-it.effect("has one wait that changes again and again once the saved looks are used up, but no other one", () =>
-  Effect.gen(function* () {
-    const { add, after } = yield* makeLooking({ isNew: true });
-    const again = Effect.gen(function* () {
-      yield* add("one");
-      return yield* after("5 seconds");
-    });
-    const first = yield* Effect.replicateEffect(again, 5);
-    expect(first.flat()).toEqual(["one", "one", "one"]);
-    yield* add("two");
-    expect(yield* after("2 seconds")).toEqual(["two"]);
-    expect(yield* after("50 seconds")).toEqual(["one"]);
-  }),
+it.effect(
+  "is never later than without events, and after a calm time never more often than that and what was saved",
+  () =>
+    Effect.gen(function* () {
+      for (const isNew of [true, false]) {
+        const looking = yield* makeLooking({ isNew });
+        const happening = makeHappening(looking);
+        const first = yield* happening(3600, "1 second");
+        const second = yield* happening(3600, "1 second");
+        // So often there is a look without events.
+        expect(second).toBeGreaterThanOrEqual(68);
+        expect(second).toBeLessThanOrEqual(72);
+        expect(first).toBeLessThanOrEqual(isNew ? 76 : 92);
+      }
+    }),
 );
 
-it.effect("is not held up for long by all that one look has found", () =>
+it.effect("saves up again while nothing happens", () =>
   Effect.gen(function* () {
-    const { add, read, after } = yield* makeLooking({ isNew: false });
-    yield* add("one");
-    yield* after("2 seconds");
-    for (const key of ["a", "b", "c", "d", "e", "f"]) {
-      yield* read(key);
-      yield* read(key);
-    }
-    yield* add("one");
-    expect(yield* after("75 seconds")).toEqual(["one"]);
-  }),
-);
-
-it.effect("counts a look that finds nothing new only as the query that it is", () =>
-  Effect.gen(function* () {
-    const { add, after } = yield* makeLooking({ isNew: false });
-    const again = Effect.gen(function* () {
-      yield* add("one");
-      return yield* after("3 seconds");
-    });
-    expect((yield* Effect.replicateEffect(again, 12)).flat()).toHaveLength(12);
+    const looking = yield* makeLooking({ isNew: true });
+    const happening = makeHappening(looking);
+    yield* happening(60, "1 second");
+    yield* looking.after("20 minutes");
+    expect(yield* happening(3, "10 seconds")).toBe(3);
   }),
 );
 

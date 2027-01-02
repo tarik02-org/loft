@@ -26,18 +26,14 @@ const MINUTE = Duration.toMillis(Duration.minutes(1));
 
 /** A merge tells of itself several times within a moment. */
 const TOGETHER = "2 seconds";
-/**
- * Without events there are 72 queries in an hour for each 40 that are waited for, which is as many as fit into one. With
- * them there are no more: 20 may be saved up for when much happens at once, as around a push, and 52 come in an hour.
- *
- * Without events, one that changes again and again is also read only as often. To read it sooner costs six more of these,
- * as that takes four requests, and would else mostly be read together with what comes next.
- */
-const SAVED = 20;
-const QUERY_EVERY = Duration.toMillis(Duration.seconds(70));
-const IN_QUERY = 40;
+/** As often there is a look without events. So with them one is never later, and as often it costs nothing more. */
 const POLLED_EVERY = Duration.toMillis(Duration.seconds(50));
-const TO_READ = 6;
+/** Each look that was not needed is saved, up to so many requests, for what happens in quick succession, as around a push. */
+const SAVED = 20;
+/** What it takes to read one again that was just read: without events, both changes would mostly be read together. */
+const TO_READ = 4;
+const JUST = 2 * POLLED_EVERY;
+const IN_QUERY = 40;
 const queriesFor = (count: number) => Math.max(1, Math.ceil(count / IN_QUERY));
 
 /** Commits, comments, reviews and whatever else GitLab writes into the conversation. */
@@ -111,37 +107,26 @@ export const makeLooks = Effect.fnUntraced(function* (look: (key: string) => Eff
 
   const readAt = new Map<string, number>();
   let saved = SAVED;
-  let counted = yield* Clock.currentTimeMillis;
+  let lookedAt = (yield* Clock.currentTimeMillis) - POLLED_EVERY;
 
-  /** Looks at what can be looked at now, and answers how long to wait for the rest. */
+  const wasJustRead = (key: string, now: number) => {
+    const before = readAt.get(key);
+    return before !== undefined && now - before < JUST;
+  };
+
+  /** Looks if it is time or there is enough saved, and answers how long to wait otherwise. */
   const turn = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
-    const atOnce = queriesFor(size());
-    saved = Math.min(SAVED * atOnce, saved + (atOnce * (now - counted)) / QUERY_EVERY);
-    counted = now;
-    const until = (wanted: number) => Math.ceil(((wanted - saved) * QUERY_EVERY) / atOnce);
-    for (const [key, time] of readAt) {
-      if (now - time >= POLLED_EVERY) {
-        readAt.delete(key);
-      }
+    const keys = [...news];
+    const queries = queriesFor(size());
+    const passed = (now - lookedAt) / POLLED_EVERY;
+    const again = keys.filter((key) => wasJustRead(key, now)).length;
+    if (passed < 1 && saved < queries + TO_READ * again) {
+      return Math.ceil((1 - passed) * POLLED_EVERY);
     }
-
-    const again = [...news].filter((key) => readAt.has(key));
-    const first = [...news].filter((key) => !readAt.has(key));
-    const queries = queriesFor(first.length);
-    if (saved < queries) {
-      return until(queries);
-    }
-    const keys = [...first, ...again.slice(0, Math.floor((saved - queries) / TO_READ))];
-    if (keys.length === 0) {
-      const oldest = Math.min(...again.map((key) => readAt.get(key) ?? now));
-      return Math.min(until(queries + TO_READ), oldest + POLLED_EVERY - now);
-    }
-
-    saved -= queriesFor(keys.length);
-    for (const key of keys) {
-      news.delete(key);
-    }
+    saved = Math.min(SAVED, passed < 1 ? saved - queries : saved + Math.floor(passed - 1) * queries);
+    lookedAt = now;
+    news.clear();
     yield* Effect.forEach(keys, look, { discard: true });
     return 0;
   });
@@ -155,8 +140,7 @@ export const makeLooks = Effect.fnUntraced(function* (look: (key: string) => Eff
     /** A look has found something new, and read it. */
     read: (key: string) =>
       Effect.map(Clock.currentTimeMillis, (now) => {
-        const before = readAt.get(key);
-        if (before !== undefined && now - before < POLLED_EVERY) {
+        if (wasJustRead(key, now)) {
           saved = Math.max(0, saved - TO_READ);
         }
         readAt.set(key, now);
@@ -166,10 +150,7 @@ export const makeLooks = Effect.fnUntraced(function* (look: (key: string) => Eff
         yield* Queue.take(happened);
         yield* Effect.sleep(TOGETHER);
         while (news.size > 0) {
-          const wait = yield* turn;
-          // What is new of another one does not wait along.
-          const more = yield* wait === 0 ? Effect.succeedNone : Effect.timeoutOption(Queue.take(happened), wait);
-          yield* Option.isSome(more) ? Effect.sleep(TOGETHER) : Effect.void;
+          yield* Effect.sleep(yield* turn);
         }
       }
     }),
@@ -363,9 +344,12 @@ export const makeEvents = Effect.fn("makeGitLabEvents")(function* () {
       Effect.sync(() => hubs.get(accountId)?.hears(keyOf(repository, number)) ?? false),
     /** A look has read a merge request, which costs more than asking whether there is something new. */
     read: ({ repository, number }: Pick<ItemRef, "repository" | "number">) =>
-      Effect.suspend(() =>
-        Effect.forEach(hubs.values(), (hub) => hub.read(keyOf(repository, number)), { discard: true }),
-      ),
+      Effect.suspend(() => {
+        const key = keyOf(repository, number);
+        return Effect.forEach(hubs.values(), ({ watches, read }) => (watches.has(key) ? read(key) : Effect.void), {
+          discard: true,
+        });
+      }),
     /** What a query has said besides of a merge request on a server. */
     learn: (server: string, { repository, number }: Pick<ItemRef, "repository" | "number">, place: Place) =>
       Effect.suspend(() => {

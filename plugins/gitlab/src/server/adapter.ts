@@ -104,7 +104,7 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
   const { listen, hears, learn, read } = yield* makeEvents();
   const { marks, checks } = makeMarks(http, learn);
 
-  const jobsOnce = makeJobsOnce();
+  const jobsOnce = yield* makeJobsOnce();
   /** Whose tokens these are, which the lists ask for once a minute. */
   const ids = new Map<string, number>();
   const idOf = Effect.fnUntraced(function* ({ address, token }: Host) {

@@ -56,7 +56,10 @@ export const readPull = Effect.fn("GitLab.pull")(function* (item: ItemAt, jobsOn
       pipeline?.id === undefined
         ? Effect.succeed([])
         : // That of a fork runs there.
-          jobsOnce(item, String(pipeline.project_id ?? id), {
+          jobsOnce({
+            address: item.address,
+            token: item.token,
+            project: String(pipeline.project_id ?? id),
             id: pipeline.id,
             status: pipeline.status,
             updatedAt: pipeline.updated_at,
