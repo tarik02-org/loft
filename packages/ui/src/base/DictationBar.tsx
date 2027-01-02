@@ -21,6 +21,8 @@ export type DictationState =
     }
   | { readonly _tag: "Writing" };
 
+export type HeldBy = "pointer" | "key";
+
 interface DictationBarProps {
   readonly state: DictationState;
   /** In seconds. It ends by itself after them. */
@@ -29,6 +31,8 @@ interface DictationBarProps {
   readonly onDrop: () => void;
   /** Said of ending it, with the keys for it. */
   readonly endSays: string;
+  /** What is held down, if it ends once that is let go. The button that is held takes the place of those here. */
+  readonly heldBy: HeldBy | undefined;
 }
 
 const WRITING = "Writing it down…";
@@ -38,19 +42,26 @@ const timeOf = (seconds: number, longest: number) =>
   longest - seconds > SOON ? Elapsed.clock(seconds) : `${Elapsed.clock(seconds)} of ${Elapsed.clock(longest)}`;
 
 /** Takes the place of the buttons of a message field while somebody speaks into it. */
-export function DictationBar({ state, longest, onEnd, onDrop, endSays }: DictationBarProps) {
+export function DictationBar({ state, longest, onEnd, onDrop, endSays, heldBy }: DictationBarProps) {
   const isWriting = state._tag === "Writing";
+  const hasButtons = heldBy !== "pointer";
   return (
     <>
-      <ComposerControl
-        aria-label={isWriting ? "Cancel" : "Delete the recording"}
-        title={isWriting ? "Cancel" : "Delete the recording (Esc)"}
-        className="w-7 px-0"
-        onClick={onDrop}
+      {hasButtons && (
+        <ComposerControl
+          aria-label={isWriting ? "Cancel" : "Delete the recording"}
+          title={isWriting ? "Cancel" : "Delete the recording (Esc)"}
+          className="w-7 px-0"
+          onClick={onDrop}
+        >
+          <XIcon />
+        </ComposerControl>
+      )}
+      <div
+        role="status"
+        data-held=""
+        className="flex h-8 min-w-0 flex-1 items-center gap-2 px-1 text-sm text-muted-foreground"
       >
-        <XIcon />
-      </ComposerControl>
-      <div role="status" className="flex h-8 min-w-0 flex-1 items-center gap-2 px-1 text-sm text-muted-foreground">
         {state._tag === "Listening" ? (
           <>
             <Meter loudness={state.loudness} />
@@ -58,6 +69,10 @@ export function DictationBar({ state, longest, onEnd, onDrop, endSays }: Dictati
             <span aria-hidden className="text-foreground tabular-nums">
               <ElapsedTime since={state.since} format={(milliseconds) => timeOf(milliseconds / 1000, longest)} />
             </span>
+            {heldBy !== undefined && (
+              // A tap is over before it is there.
+              <span className="truncate transition-opacity delay-300 starting:opacity-0">Release to write it down</span>
+            )}
           </>
         ) : isWriting ? (
           <span className="relative">
@@ -68,20 +83,22 @@ export function DictationBar({ state, longest, onEnd, onDrop, endSays }: Dictati
           "Turning on the microphone…"
         )}
       </div>
-      <Tip says={endSays}>
-        <button
-          type="button"
-          aria-label="Write it down"
-          disabled={state._tag !== "Listening"}
-          className={cn(
-            ROUND,
-            "bg-primary text-primary-foreground enabled:shadow-primary/24 hover:bg-primary/90 disabled:bg-foreground/12 disabled:text-muted-foreground",
-          )}
-          onClick={onEnd}
-        >
-          <CheckIcon className="size-4" />
-        </button>
-      </Tip>
+      {hasButtons && (
+        <Tip says={endSays}>
+          <button
+            type="button"
+            aria-label="Write it down"
+            disabled={state._tag !== "Listening"}
+            className={cn(
+              ROUND,
+              "bg-primary text-primary-foreground enabled:shadow-primary/24 hover:bg-primary/90 disabled:bg-foreground/12 disabled:text-muted-foreground",
+            )}
+            onClick={onEnd}
+          >
+            <CheckIcon className="size-4" />
+          </button>
+        </Tip>
+      )}
     </>
   );
 }

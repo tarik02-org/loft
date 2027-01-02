@@ -31,7 +31,7 @@ You can also drag tabs, files, [threads of a project](workspace.md#the-threads-o
 
 ### Speak instead of typing
 
-Press the microphone in the message field, or `Mod+Shift+L`, and speak. Press **✓** or the same keys when you're done. The text appears at the cursor, and you send it yourself. **✕** or `Escape` deletes the recording.
+Press the microphone in the message field, or `Mod+Shift+L`, and speak. Press **✓** or the same keys when you're done. Or hold the button or the keys while you speak, and let go. The text appears at the cursor, and you send it yourself. **✕** or `Escape` deletes the recording.
 
 A recording can be 10 minutes long, and ends by itself when you leave the thread. It stays on your device for up to a week, until its text is there. So if the connection, the page or the service fails, you can try again, also with another model.
 

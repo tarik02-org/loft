@@ -62,7 +62,21 @@ let hearing: ReadonlyArray<SpeechModel> = [
 ];
 const zones = editableZones();
 const app = await openApp(
-  ["Tides", "Beside", "Chosen", "Pressed", "Secret", "Older", "Dropped", "Failing", "Unchosen", "Refused", "Off"],
+  [
+    "Tides",
+    "Beside",
+    "Chosen",
+    "Pressed",
+    "Secret",
+    "Older",
+    "Dropped",
+    "Failing",
+    "Unchosen",
+    "Refused",
+    "Off",
+    "Held",
+    "Keys",
+  ],
   (server) => {
     zones.answer(server);
     server.answer("settings.get", () => settings);
@@ -107,6 +121,62 @@ it("puts what was said at the caret, and sends nothing", async () => {
   ]);
   expect(app.server.asked("threads.send")).toEqual([]);
   expect(isThere("Send")).toBe(true);
+});
+
+/** Presses the microphone as a finger or a mouse does, and answers with what lets go of it. */
+const hold = async (name: string) => {
+  await app.open(name);
+  const button = await app.button("Dictate");
+  const tell = (type: string) => {
+    button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0 }));
+  };
+  tell("pointerdown");
+  await app.until("the microphone", () => heard.isOn);
+  return () => {
+    tell("pointerup");
+    button.click();
+  };
+};
+/** Longer than a tap. */
+const pause = () => app.sees("0:01");
+const letGoOfKeys = () => window.dispatchEvent(new KeyboardEvent("keyup", { key: "L" }));
+
+it("writes down what was said while the button was held, and goes on after a tap", async () => {
+  await say({ speechModel: ASTRA });
+  const letGo = await hold("Held");
+  expect(isThere("Write it down")).toBe(false);
+  await pause();
+  letGo();
+  await app.until("the text", () => app.written() === "rebase the branch.");
+  expect(heard.isOn).toBe(false);
+  await app.until("the button", () => isThere("Dictate"));
+  const tap = await hold("Held");
+  tap();
+  await app.until("the bar", () => isThere("Write it down"));
+  expect(heard.isOn).toBe(true);
+  await app.press("Delete the recording");
+  await app.until("the microphone to be off", () => !heard.isOn);
+});
+
+it("writes down what was said while the keys were held, and goes on after a tap on them", async () => {
+  await app.open("Keys");
+  const press = async () => {
+    app.key("L", { code: "KeyL", ctrlKey: true, shiftKey: true });
+    await app.until("the microphone", () => heard.isOn);
+  };
+  await press();
+  await app.until("the bar", () => isThere("Write it down"));
+  letGoOfKeys();
+  await pause();
+  letGoOfKeys();
+  expect(heard.isOn).toBe(true);
+  app.key("L", { code: "KeyL", ctrlKey: true, shiftKey: true });
+  await app.until("the text", () => app.written() === "rebase the branch.");
+  await app.until("the button", () => isThere("Dictate"));
+  await press();
+  await pause();
+  letGoOfKeys();
+  await app.until("the second text", () => app.written() === "rebase the branch. rebase the branch.");
 });
 
 const editor = () => {

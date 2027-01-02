@@ -15,6 +15,7 @@ import { Button } from "@loft/ui/button";
 import { ComposerControl } from "@loft/ui/ComposerControl";
 import { MenuButton } from "@loft/ui/ContextMenu";
 import { DictationBar } from "@loft/ui/DictationBar";
+import { cn } from "@loft/ui/utils";
 import { bringsKeyboard } from "@loft/ui/useIsPhone";
 import * as Elapsed from "@loft/utils/Elapsed";
 import * as Excerpt from "@loft/utils/Excerpt";
@@ -23,6 +24,8 @@ import { useEffect, useEffectEvent } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { calledIn } from "@loft/client/models/choicesOfOne";
+import { isRunByKey } from "#/commands/byKey.ts";
+import { useHolding } from "#/components/composer/useHolding.ts";
 import type { EditorHandle } from "#/components/editor/Editor.tsx";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
@@ -55,12 +58,16 @@ interface DictatingOptions extends SpeaksTo {
 interface Dictating {
   /** In the place of the buttons while somebody speaks or waits for the text. */
   readonly bar: ReactNode;
+  /** Whether its button is held down, which has to stay beside the bar then: another one would not hear the end. */
+  readonly isHeld: boolean;
   /** Begins it; nothing where no model can write it down. */
   readonly button: ReactNode;
   /** What is not written down yet, and somebody has to decide about. */
   readonly banners: ReadonlyArray<Banner>;
 }
 
+/** From when on letting go ends it. */
+const HOLD_MS = 350;
 const WRITTEN_IN = "input, textarea, [contenteditable=true]";
 const LISTS = "[role=dialog][data-open], [role=menu][data-open], [role=listbox]";
 
@@ -102,10 +109,15 @@ export function useDictating({
     },
   });
   const isOffered = allowed.length > 0 && settings.speechModel?.value !== NOTHING;
+  const canBegin = current === undefined && speechModelIn(settings, models, uses) !== undefined;
+  const speak = () => {
+    onBegin?.();
+    begin();
+  };
   const press = () => {
     if (current !== undefined) {
       end();
-    } else if (speechModelIn(settings, models, uses) === undefined) {
+    } else if (!canBegin) {
       const row = partId("speechModel");
       if (settings.speechModel === undefined) {
         openSettings("general", row);
@@ -113,11 +125,27 @@ export function useDictating({
         openSource(settings.speechModel.source, row);
       }
     } else {
-      onBegin?.();
-      begin();
+      speak();
     }
   };
-  useCommands({ "message.dictate": isOffered && !isDisabled ? press : undefined }, { when: () => isInSight() });
+  const holding = useHolding({
+    canBegin,
+    onBegin: speak,
+    onPress: press,
+    onRelease: () => {
+      // Before that it was a tap, or the microphone was only coming on: then it goes on until somebody ends it.
+      if (current?.phase._tag === "Listening" && Date.now() - current.phase.since >= HOLD_MS) {
+        end();
+      }
+    },
+  });
+  const pressKeys = () => {
+    if (canBegin && isRunByKey()) {
+      holding.byKey();
+    }
+    press();
+  };
+  useCommands({ "message.dictate": isOffered && !isDisabled ? pressKeys : undefined }, { when: () => isInSight() });
 
   const { _tag: phase } = current?.phase ?? {};
   const isHeard = phase === "Opening" || phase === "Listening";
@@ -153,7 +181,9 @@ export function useDictating({
   }, [isHeard]);
 
   const keys = labelOf("message.dictate");
+  const isHeld = holding.by === "pointer" && current !== undefined;
   return {
+    isHeld,
     bar:
       current !== undefined &&
       (current.phase._tag === "Opening" || current.phase._tag === "Listening" || current.phase._tag === "Writing") ? (
@@ -161,6 +191,7 @@ export function useDictating({
           state={current.phase}
           longest={LONGEST_RECORDING}
           endSays={withKeys("Write it down", keys)}
+          heldBy={holding.by}
           onEnd={end}
           onDrop={() => {
             drop(current.id);
@@ -170,12 +201,17 @@ export function useDictating({
     button: isOffered ? (
       <ComposerControl
         aria-label="Dictate"
-        title={withKeys("Dictate", keys)}
-        className="w-7 px-0"
+        title={withKeys("Dictate, or hold to speak", keys)}
+        // A finger that is held neither scrolls nor selects.
+        className={cn(
+          "w-7 touch-none px-0 select-none [-webkit-touch-callout:none]",
+          isHeld && "scale-125 rounded-full bg-primary! [&_svg]:text-primary-foreground! [&:active]:scale-125!",
+        )}
+        data-held=""
         disabled={isDisabled}
         // With the focus the keyboard of a phone would come.
         onMouseDown={(event) => event.preventDefault()}
-        onClick={press}
+        {...holding.button}
       >
         <MicIcon />
       </ComposerControl>

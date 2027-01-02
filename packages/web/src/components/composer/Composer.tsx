@@ -271,6 +271,7 @@ function Fields({
   const {
     bar: dictation,
     button: dictate,
+    isHeld: isSpeechHeld,
     banners: recordings,
   } = useDictating({
     ...speaksTo,
@@ -636,10 +637,12 @@ function Fields({
               : cn(
                   "flex min-w-0 items-center gap-1",
                   isPage ? "shrink-0 border-t border-edge p-1.5" : isFloating ? "p-1" : "px-2 pb-2",
+                  isSpeechHeld && "[&>:not([data-held])]:hidden",
                 )
           }
         >
-          {dictation ?? (
+          {dictation}
+          {(!isDictating || isSpeechHeld) && (
             <>
               <AttachMenu
                 around={card}
@@ -676,8 +679,10 @@ function Fields({
               )}
               <div
                 {...{ [MOVES]: "" }}
+                data-held=""
                 className={cn(
                   isFloating ? "flex items-center gap-1" : "contents",
+                  isSpeechHeld && "[&>:has(~[data-held])]:hidden [&>[data-held]~*]:invisible",
                   // The model beside it needs the room once it has its name.
                   isLine ? "order-3 ps-1" : isFloating && "[&_[data-yields]]:hidden",
                 )}
