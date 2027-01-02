@@ -9,7 +9,7 @@ curl -sSfL https://github.com/superradcompany/microsandbox/releases/download/v0.
 export MSB_HOME=$W/home; mkdir -p $MSB_HOME/bin $MSB_HOME/lib
 mv msb $MSB_HOME/bin/; mv libkrunfw* $MSB_HOME/lib/; ls -la $MSB_HOME/*
 ( cd $MSB_HOME/lib && f=$(ls libkrunfw.so.*.*.* | head -1) && ln -sf $f libkrunfw.so.5 && ln -sf $f libkrunfw.so )
-msb() { $MSB_HOME/bin/msb "$@" </dev/null; }
+msb() { timeout -k 5 240 $MSB_HOME/bin/msb "$@" </dev/null; }
 msb --version
 now() { date +%s.%N; }
 took() { local s=$(now); "$@"; local c=$?; printf '   [%.1f s, exit %s] %s\n' "$(echo "$(now) - $s" | bc)" $c "$(echo "$*" | tr '\n' ' ' | cut -c1-110)"; return $c; }
@@ -33,7 +33,7 @@ echo "== work in it, as an agent does"
 took user a 'id; cd ~ && git clone -q https://github.com/tarik02-org/loft && cd loft && (pnpm install --frozen-lockfile 2>&1 | tail -3)'
 took user a 'cd ~/loft && (pnpm typecheck 2>&1 | tail -3)'
 took user a 'cd ~/loft && (pnpm exec vp test run packages/utils 2>&1 | tail -5)'
-user a 'cd ~/loft && nohup setsid node -e "const keep=[];for(let i=0;i<300;i++)keep.push(Buffer.alloc(1048576,i%251+1));require(\"http\").createServer((_, r) => r.end(String(keep.length))).listen(4999)" >/dev/null 2>&1 </dev/null & sleep 2'
+user a 'cd ~/loft && setsid -f node -e "const keep=[];for(let i=0;i<300;i++)keep.push(Buffer.alloc(1048576,i%251+1));require(\"http\").createServer((_, r) => r.end(String(keep.length))).listen(4999)" >/dev/null 2>&1 </dev/null; sleep 2'
 guest a; rss a; echo
 probe() { # what somebody notices who comes back
   took user $1 'curl -s localhost:4999'
