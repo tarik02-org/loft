@@ -640,6 +640,13 @@ it("keeps what an agent says to a message at work in sight, without a row for th
   const rows = rowsFor([...items, said, ...again]);
   expect(rows.map(brief).slice(-4)).toEqual(ends);
   expect(answersIn(rows).map(({ isBetween }) => isBetween)).toEqual([true, undefined]);
+  // Neither what a call came to nor another message makes it the end of an answer.
+  const call = { callId: CallId.make("a"), call: "call-1", name: "bash" };
+  const outcome = itemAt(7, { _tag: "Outcome", ...call, state: "done", text: "so far" });
+  for (const comes of [outcome, userAt(7, "and the cache?")]) {
+    const [first] = answersIn(rowsFor([...items, said, comes, itemAt(8, says("Done."))]));
+    expect(first).toMatchObject({ text: "Postgres. I go on.", final: true, isBetween: true });
+  }
   // Nothing may come between it and the end but a thought.
   for (const thinking of ["", "Is that all?"]) {
     const answers = answersIn(rowsFor([...items, said, itemAt(7, says("Done.", [], thinking))]));

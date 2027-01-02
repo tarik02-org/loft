@@ -1,7 +1,7 @@
 import type { CallId } from "@loft/domain/CallId";
 import { showHidden } from "@loft/domain/hiddenText";
 import { inWords } from "@loft/domain/providerWords";
-import { ownCall } from "@loft/domain/OwnTool";
+import { FINISH_TOOL, ownCall } from "@loft/domain/OwnTool";
 import { isSentOut } from "@loft/domain/replies";
 import { looseFiles } from "@loft/domain/Citation";
 import { byUrgency, isByApprover, isLeave } from "@loft/domain/Request";
@@ -390,6 +390,12 @@ const asksAnew = (entry: Entry) =>
 type Answer = Pick<RowOf<"assistant">, "final" | "isWithin" | "isBetween" | "spent" | "answer">;
 const NO_ANSWER: Answer = { final: false, isWithin: false, spent: undefined, answer: [] };
 
+/** One that came with a call, unless that ends its work, is between what the agent does, whatever else comes first. */
+const goesStraightOn = (messages: ReadonlyArray<Message>) => {
+  const content = messages.at(-1)?.item?.content;
+  return content?._tag === "Assistant" && content.toolCalls.some(({ name }) => name !== FINISH_TOOL);
+};
+
 /** Before a new question, or whatever the agent does or says next after a person's, the latest words are an answer. */
 function answersWithin(parts: ReadonlyArray<Part>) {
   const answers = new Map<Message, Answer>();
@@ -435,7 +441,7 @@ function answersWithin(parts: ReadonlyArray<Part>) {
     }
 
     if (pending < last.length && (!isWork || asked)) {
-      take(last.slice(pending), isWork ? { isBetween: true } : {});
+      take(last.slice(pending), isWork || goesStraightOn(last) ? { isBetween: true } : {});
       if (!isWork) {
         rested = rests ? index + 1 : index;
       }
