@@ -101,6 +101,8 @@ export const ProblemLine = Schema.Struct({
   ...line,
   tool: Schema.NullOr(Schema.String),
   count: Schema.Int,
+  /** The oldest first. */
+  reports: Schema.Array(ReportId),
   blocked: Schema.Array(ThreadId),
 });
 export type ProblemLine = typeof ProblemLine.Type;
@@ -124,6 +126,15 @@ const SAID: Readonly<Record<ProblemState, string>> = {
   done: "Problem done",
   declined: "Problem won't be done",
 };
+
+/** What a message speaks of: `loft:problems/problem/<id>`. */
+export const PROBLEM = "problem";
+
+/**
+ * The report that an answer to `report_problem` is about, by the beginning of its ID. Nothing else tells that of calls in
+ * threads from before.
+ */
+export const reportIn = (answer: string): string | undefined => /\b(?:as|report) ([0-9a-f]{8})\b/.exec(answer)?.[1];
 
 /** Stands in a thread that a problem blocked, once somebody has answered. */
 export const ANSWERED = makeItemKind({

@@ -39,6 +39,7 @@ import { isCalledSo } from "@loft/client/message/mentionable";
 import type { Mentionable } from "@loft/client/message/mentionable";
 import { knownNow } from "@loft/client/queries/together";
 import { commandLook } from "#/components/editor/commandLook.ts";
+import { linkedMention } from "#/components/editor/linkedMention.ts";
 import { OlderThreads } from "#/components/editor/OlderThreads.tsx";
 import { OverOthers } from "#/components/editor/OverOthers.tsx";
 import { PreviewPicture } from "#/components/editor/PreviewPicture.tsx";
@@ -57,9 +58,6 @@ import { Citation, citationLook } from "#/components/cite/Citation.tsx";
 import { attachedInWords, copiedMentions } from "@loft/ui/copiedMentions";
 import { labelIn, MENTION, mentionContent, mentionIn } from "@loft/domain/writtenNode";
 import { AttachedLooksContext, COPIED, mentionChip, MentionLabel } from "@loft/ui/MentionChip";
-import type { Fragment as Place } from "@loft/domain/Reference";
-import { fragmentIn, mentionOf } from "@loft/client/thread/references";
-import { readReference } from "@loft/client/thread/showReference";
 import { isDraggingTab } from "#/dock/tabMentions.ts";
 import { keptHere } from "@loft/ui/kept";
 import { bringsKeyboard } from "@loft/ui/useIsPhone";
@@ -291,10 +289,14 @@ function onlyWhereCalled(): Pick<SuggestionOptions, "allow" | "shouldShow"> {
 }
 
 /**
- * A link to a place in a thread becomes a mention with the words that are there. The link itself is written at once: the
- * person goes on meanwhile, somewhere else in the text or in what they select.
+ * A link of Loft becomes a mention of what it leads to. The link itself is written at once: the person goes on meanwhile,
+ * somewhere else in the text or in what they select.
  */
-const insertLinked = Effect.fnUntraced(function* (editor: TiptapEditor, fragment: Place, link: string) {
+const insertLinked = Effect.fnUntraced(function* (
+  editor: TiptapEditor,
+  linked: Effect.Effect<Mention | undefined>,
+  link: string,
+) {
   const { schema, tr: pasting } = editor.state;
   editor.view.dispatch(pasting.replaceSelection(new Slice(Fragment.from(schema.text(link)), 0, 0)).scrollIntoView());
   let { to } = editor.state.selection;
@@ -304,10 +306,7 @@ const insertLinked = Effect.fnUntraced(function* (editor: TiptapEditor, fragment
     to = mapping.map(to, -1);
   };
   editor.on("transaction", follow);
-  const mention = yield* readReference(fragment).pipe(
-    Effect.map(({ reference }) => mentionOf(reference)),
-    Effect.orElseSucceed(() => undefined),
-  );
+  const mention = yield* linked;
   editor.off("transaction", follow);
   // It may be sent, taken away or changed by now.
   if (mention === undefined || editor.isDestroyed || editor.state.doc.textBetween(from, to) !== link) {
@@ -529,7 +528,7 @@ export function Editor({
     if (text === "" || inCode || isStructured(data.getData("text/html"))) {
       return false;
     }
-    const linked = fragmentIn(text);
+    const linked = linkedMention(text);
     if (linked !== undefined) {
       start(insertLinked(field, linked, text));
       return true;
