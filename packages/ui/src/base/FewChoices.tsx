@@ -69,7 +69,7 @@ export function FewChoices<Value extends string, Several extends boolean>({
       <WhileHere>
         <SelectPrimitive.Portal>
           <OpenPopupRegistration />
-          <SelectPrimitive.Positioner sideOffset={4} align="start" alignItemWithTrigger={false} className="z-[130]">
+          <SelectPrimitive.Positioner sideOffset={4} align="start" alignItemWithTrigger={false} className="z-50">
             <SelectPrimitive.Popup className="isolate origin-(--transform-origin) rounded-lg text-foreground outline-none">
               <SelectPrimitive.ScrollUpArrow className="top-0 z-50 flex h-6 w-full cursor-default items-center justify-center rounded-t-lg bg-popover">
                 <ChevronUpIcon className="size-4" />
