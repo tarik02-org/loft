@@ -41,7 +41,7 @@ type Credentials = Map<CredentialRef, { readonly token: string; readonly isFor: 
  * Accounts and what they may do in repositories as they are, over the tables of the plugin. What Loft has for them is made
  * up: a keychain, which projects a credential is for, and what a person has turned off.
  */
-export const makeAccountsWith = Effect.fnUntraced(function* (credentials: Credentials) {
+export const makeAccountsHere = Effect.fn("makeAccountsHere")(function* (credentials: Credentials = new Map()) {
   const host = yield* makePluginHost("coding");
   const uses = yield* makeAdded<KeychainUses>();
   const off = new Set<string>();
@@ -140,5 +140,3 @@ export const makeAccountsWith = Effect.fnUntraced(function* (credentials: Creden
       Effect.map(host.use(thread, name, input), ({ text }) => text),
   };
 });
-
-export const makeAccountsHere = Effect.suspend(() => makeAccountsWith(new Map()));

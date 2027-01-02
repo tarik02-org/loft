@@ -39,6 +39,17 @@ export const makeOwnerStore = Effect.map(SqlClient.SqlClient, (sql) => {
         DELETE FROM push_devices WHERE session_id IN (SELECT id FROM ended)
       `),
     );
+
+  const useChallenge = Effect.fn("OwnerStore.useChallenge")(function* (hash: string, expiresAt: number) {
+    // Later than they end, as the clock of another server may be behind.
+    yield* query(sql`DELETE FROM used_challenges WHERE expires_at < ${yield* now} - interval '1 hour'`);
+    const added = yield* query(sql`
+      INSERT INTO used_challenges (hash, expires_at) VALUES (${hash}, ${timeOf(expiresAt)})
+      ON CONFLICT DO NOTHING RETURNING 1
+    `);
+    return isThere(added);
+  });
+
   return OwnerStore.of({
     password: Effect.map(query(asPasswords(sql`SELECT hash FROM owner_password`)), ([row]) => row?.hash),
     setPassword: (hash) =>
@@ -150,16 +161,7 @@ export const makeOwnerStore = Effect.map(SqlClient.SqlClient, (sql) => {
         ),
         Effect.map(isThere),
       ),
-    useChallenge: (hash, expiresAt) =>
-      Effect.gen(function* () {
-        // Later than they end, as the clock of another server may be behind.
-        yield* query(sql`DELETE FROM used_challenges WHERE expires_at < ${yield* now} - interval '1 hour'`);
-        const added = yield* query(sql`
-          INSERT INTO used_challenges (hash, expires_at) VALUES (${hash}, ${timeOf(expiresAt)})
-          ON CONFLICT DO NOTHING RETURNING 1
-        `);
-        return isThere(added);
-      }),
+    useChallenge,
   });
 });
 

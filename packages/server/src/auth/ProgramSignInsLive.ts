@@ -90,7 +90,7 @@ const makeProgramSignIns = Effect.fn("makeProgramSignIns")(function* () {
       });
       return hasRoom ? { secret: Redacted.make(secret), code, lasts: Duration.toSeconds(WAITS) } : undefined;
     }),
-    waiting: waiting.list,
+    waiting: waiting.list(),
     letIn: Effect.fn("ProgramSignIns.letIn")(function* ({ code, name }) {
       const one = yield* waiting.take(code);
       if (one === undefined) {

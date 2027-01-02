@@ -3,6 +3,7 @@ import { rows } from "@loft/database/Store";
 import { runUpgrades } from "@loft/database/upgrades";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { identity } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -32,16 +33,17 @@ const contradicts = (line: string) => {
 };
 
 /** One server alone has them in its files, where a person may change them. */
-export const KnownHostFilesAlone = Layer.effect(
-  KnownHostFiles,
-  Effect.map(DataDirectory, ({ path }) =>
-    KnownHostFiles.of({
-      environments: Effect.succeed(`${path}/${ENVIRONMENTS}`),
-      add: (adding) => adding,
-      forGit: () => Effect.succeed(`${path}/${GIT}`),
-    }),
-  ),
-);
+export const makeOwnKnownHosts = Effect.fn("makeOwnKnownHosts")(function* () {
+  const { path } = yield* DataDirectory;
+
+  const environments = Effect.succeed(`${path}/${ENVIRONMENTS}`);
+  const add = identity;
+  const forGit = Effect.fn("KnownHostFiles.forGit")(() => Effect.succeed(`${path}/${GIT}`));
+
+  return KnownHostFiles.of({ environments, add, forGit });
+});
+
+export const KnownHostFilesAlone = Layer.effect(KnownHostFiles, makeOwnKnownHosts());
 
 /** Of several servers the table `known_hosts` has them, and the files are made from it. */
 export const makeSharedKnownHosts = Effect.fn("makeSharedKnownHosts")(function* () {
@@ -52,35 +54,34 @@ export const makeSharedKnownHosts = Effect.fn("makeSharedKnownHosts")(function* 
   const own = yield* Effect.scope;
   const inTurn = yield* Semaphore.make(1);
 
-  const kept = (name: Name) =>
-    Effect.map(query(asLines(sql`SELECT line FROM known_hosts WHERE name = ${name} ORDER BY line`)), (all) =>
-      all.map(({ line }) => line),
-    );
+  const kept = Effect.fnUntraced(function* (name: Name) {
+    const all = yield* query(asLines(sql`SELECT line FROM known_hosts WHERE name = ${name} ORDER BY line`));
+    return all.map(({ line }) => line);
+  });
+
   const read = (file: string) =>
     fs.readFileString(file).pipe(
       Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("")),
       Effect.map(linesIn),
+      Effect.orDie,
     );
-  const insert = (name: Name, lines: ReadonlyArray<string>) =>
-    Effect.forEach(
-      lines,
-      (line) => sql`INSERT INTO known_hosts (name, line) VALUES (${name}, ${line}) ON CONFLICT DO NOTHING`,
-      { discard: true },
-    );
+
   /** Answers with those that were not taken, as another server has met the host with another key. */
-  const take = (name: Name, lines: ReadonlyArray<string>) =>
-    Effect.gen(function* () {
+  const take = Effect.fnUntraced(
+    function* (name: Name, lines: ReadonlyArray<string>) {
       yield* query(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`loft: ${name}`}, 0))`);
       const known = yield* kept(name);
       const refused = lines.filter((line) => known.some(contradicts(line)));
-      yield* query(
-        insert(
-          name,
-          lines.filter((line) => !refused.includes(line)),
-        ),
+      yield* Effect.forEach(
+        lines.filter((line) => !refused.includes(line)),
+        (line) => query(sql`INSERT INTO known_hosts (name, line) VALUES (${name}, ${line}) ON CONFLICT DO NOTHING`),
+        { discard: true },
       );
       return refused;
-    }).pipe(atomically, Effect.provideService(SqlClient.SqlClient, sql));
+    },
+    atomically,
+    Effect.provideService(SqlClient.SqlClient, sql),
+  );
 
   const write = Effect.fnUntraced(function* (name: Name) {
     const file = `${dataDir}/${name}`;
@@ -96,7 +97,7 @@ export const makeSharedKnownHosts = Effect.fn("makeSharedKnownHosts")(function* 
 
   // The server that was alone before brings what it knew. A new one has nothing, and may well start first.
   const alone = yield* Effect.forEach([ENVIRONMENTS, GIT], (name) =>
-    Effect.map(Effect.orDie(read(`${dataDir}/${name}`)), (lines) => ({ name, lines })),
+    Effect.map(read(`${dataDir}/${name}`), (lines) => ({ name, lines })),
   );
   if (alone.some(({ lines }) => lines.length > 0)) {
     const bring = {
@@ -114,45 +115,52 @@ export const makeSharedKnownHosts = Effect.fn("makeSharedKnownHosts")(function* 
     Effect.forkScoped,
   );
 
-  return KnownHostFiles.of({
-    environments: Effect.map(Semaphore.withPermits(inTurn, 1)(write(ENVIRONMENTS)), ({ file }) => file),
-    add: (adding) =>
-      Effect.gen(function* () {
-        const { file, lines } = yield* write(ENVIRONMENTS);
-        yield* adding;
-        const added = (yield* Effect.orDie(read(file))).filter((line) => !lines.includes(line));
-        return yield* take(ENVIRONMENTS, added);
-      }).pipe(
-        // With what the other server was told meanwhile it is refused there.
-        Effect.repeat({ while: (refused) => refused.length > 0 }),
-        Effect.asVoid,
-        Semaphore.withPermits(inTurn, 1),
-      ),
-    forGit: Effect.fnUntraced(function* (folder) {
-      const file = `${folder}/${GIT}`;
-      const before = yield* kept(GIT);
-      yield* Effect.orDie(fs.writeFileString(file, textOf(before), { mode: 0o600 }));
-      yield* Effect.addFinalizer(() =>
-        Effect.gen(function* () {
-          const met = (yield* Effect.orDie(read(file))).filter((line) => !before.includes(line));
-          yield* met.length === 0
-            ? Effect.void
-            : Effect.forkIn(
-                throughOutages(take(GIT, met)).pipe(
-                  Effect.tap((refused) =>
-                    refused.length === 0
-                      ? Effect.void
-                      : Effect.logWarning("Two servers met a Git host with different keys", { refused }),
-                  ),
-                  passingOver("The key of a Git host was not kept"),
-                ),
-                own,
-              );
-        }),
-      );
-      return file;
-    }),
+  const environments = write(ENVIRONMENTS).pipe(
+    Semaphore.withPermits(inTurn, 1),
+    Effect.map(({ file }) => file),
+  );
+
+  const add = Effect.fn("KnownHostFiles.add")(
+    function* <E>(adding: Effect.Effect<void, E>) {
+      const { file, lines } = yield* write(ENVIRONMENTS);
+      yield* adding;
+      const added = (yield* read(file)).filter((line) => !lines.includes(line));
+      return yield* take(ENVIRONMENTS, added);
+    },
+    // With what the other server was told meanwhile it is refused there.
+    Effect.repeat({ while: (refused) => refused.length > 0 }),
+    Effect.asVoid,
+    Semaphore.withPermits(inTurn, 1),
+  );
+
+  const keepMet = Effect.fnUntraced(
+    function* (met: ReadonlyArray<string>) {
+      const refused = yield* take(GIT, met);
+      if (refused.length > 0) {
+        yield* Effect.logWarning("Two servers met a Git host with different keys", { refused });
+      }
+    },
+    throughOutages,
+    passingOver("The key of a Git host was not kept"),
+  );
+
+  const forGit = Effect.fn("KnownHostFiles.forGit")(function* (folder: string) {
+    const file = `${folder}/${GIT}`;
+    const before = yield* kept(GIT);
+    yield* Effect.orDie(fs.writeFileString(file, textOf(before), { mode: 0o600 }));
+
+    yield* Effect.addFinalizer(
+      Effect.fnUntraced(function* () {
+        const met = (yield* read(file)).filter((line) => !before.includes(line));
+        if (met.length > 0) {
+          yield* Effect.forkIn(keepMet(met), own);
+        }
+      }),
+    );
+    return file;
   });
+
+  return KnownHostFiles.of({ environments, add, forGit });
 });
 
 export const KnownHostFilesLive = Layer.unwrap(

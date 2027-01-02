@@ -90,12 +90,16 @@ export const makeSharedAttempts = Effect.fn("makeSharedAttempts")(function* (at:
     return here;
   }
 
-  return {
-    take: Effect.fn("SharedAttempts.take")(function* (address: string, trusted: boolean) {
-      yield* here.take(address, trusted);
-      const now = yield* Clock.currentTimeMillis;
-      yield* store.change(at, ownNetwork(address), (full) => spendBoth(OF_PASSWORD, full, trusted, now));
-    }),
-    forgive: (address: string) => Effect.andThen(here.forgive(address), store.forget(at, ownNetwork(address))),
-  };
+  const take = Effect.fn("SharedAttempts.take")(function* (address: string, trusted: boolean) {
+    yield* here.take(address, trusted);
+    const now = yield* Clock.currentTimeMillis;
+    yield* store.change(at, ownNetwork(address), (full) => spendBoth(OF_PASSWORD, full, trusted, now));
+  });
+
+  const forgive = Effect.fn("SharedAttempts.forgive")(function* (address: string) {
+    yield* here.forgive(address);
+    yield* store.forget(at, ownNetwork(address));
+  });
+
+  return { take, forgive };
 });

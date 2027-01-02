@@ -12,7 +12,7 @@ it.live("takes an answer to a challenge for a few minutes only", () =>
   Effect.gen(function* () {
     const taken = yield* Effect.gen(function* () {
       const challenges = yield* makeChallenges();
-      const [soon, late] = [yield* challenges.issue, yield* challenges.issue];
+      const [soon, late] = [yield* challenges.issue(), yield* challenges.issue()];
       yield* TestClock.adjust("1 minute");
       const first = yield* challenges.redeem(soon);
       yield* TestClock.adjust("1 hour");
