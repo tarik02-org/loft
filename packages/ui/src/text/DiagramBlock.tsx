@@ -53,7 +53,8 @@ export function DiagramBlock({ isWhole, ...block }: DiagramBlockProps) {
     >
       {(source) => (
         <div ref={eased}>
-          <div ref={element} className="relative">
+          <div className="relative">
+            <div ref={element} className="mx-3" />
             {/* It stays under the diagram, for a search, for who selects it with the text around it, and for who hears the page. */}
             <div
               className={cn(

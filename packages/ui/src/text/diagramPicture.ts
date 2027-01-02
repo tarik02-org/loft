@@ -27,10 +27,10 @@ const COLORS = {
 } as const;
 
 /** The colors of the page as styles of the picture, which has to bring along all that it needs. */
-export const colorsOf = (valueOf: (name: string) => string): string =>
-  Object.entries(COLORS)
-    .map(([name, property]) => `--pele-${name}:${valueOf(property)};`)
-    .join("");
+export function colorsOf(valueOf: (name: string) => string): string {
+  const colors = Object.entries(COLORS).map(([name, property]) => `--pele-${name}:${valueOf(property)};`);
+  return `svg{${colors.join("")}background:var(--pele-bg)}`;
+}
 
 /** As large as it is seen in the viewer at first, and sharp where it is pasted. */
 const LARGE = 2;

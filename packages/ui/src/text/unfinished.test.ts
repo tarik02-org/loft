@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { expect, it } from "vite-plus/test";
 
-import { asWritten, endedOf, partsOf as cut } from "@loft/utils/unfinishedMarkdown";
+import { asWritten, endedOf, openFenceIn, partsOf as cut } from "@loft/utils/unfinishedMarkdown";
 
 const drawn = (text: string) =>
   renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, text));
@@ -115,4 +115,11 @@ it("has code up to its last empty line, and a long one without any in lots", () 
   const held = endings(long).map((step) => step.split("\n").length);
   expect(Math.max(...held.slice(1).map((lines, index) => lines - (held[index] ?? 0)))).toBeLessThanOrEqual(12);
   expect(held.at(-1)).toBeGreaterThan(48);
+});
+
+it("knows from where on a fence is open", () => {
+  const closed = "Look:\n\n```mermaid\nflowchart TB\n```\n";
+  expect(openFenceIn(closed)).toBe(Number.POSITIVE_INFINITY);
+  expect(openFenceIn(`${closed}\n\`\`\`mermaid\npie\n\`\``)).toBe(closed.length + 1);
+  expect(openFenceIn("Look:\n\n````md\n```mermaid\n```\n")).toBe("Look:\n\n".length);
 });

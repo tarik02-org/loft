@@ -89,6 +89,26 @@ code {
   overflow-x: auto;
 }
 
-:is(pre, .prose-table) {
+/* On a phone a wide one scrolls, as its letters would be too small. */
+.diagram {
+  overflow-x: auto;
+  margin-block: 1rem 0.5rem;
+  border-radius: var(--radius);
+  background: var(--code-background);
+  padding: 0.75rem;
+
+  img {
+    max-width: none;
+    margin-inline: auto;
+  }
+}
+
+summary {
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: var(--text-xs);
+}
+
+:is(pre, .prose-table, .diagram) {
   scrollbar-width: thin;
 }

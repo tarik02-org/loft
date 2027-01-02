@@ -1,0 +1,151 @@
+import { afterwards, draw } from "./draw.ts";
+
+import { waitUntil } from "@loft/domain/testing/waiting";
+import { diagramOf, prepare } from "@loft/ui/diagramOf";
+import { Markdown } from "@loft/ui/Markdown";
+import { Tips } from "@loft/ui/Tip";
+import * as Effect from "effect/Effect";
+import type { ComponentProps } from "react";
+import { flushSync } from "react-dom";
+import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { createStore, useStore } from "zustand";
+
+/** What was asked to be drawn. */
+let asked: Array<string> = [];
+
+beforeEach(() => {
+  asked = [];
+  // There is no worker here, and nothing has a size.
+  vi.stubGlobal(
+    "Worker",
+    class extends EventTarget {
+      postMessage({ source, width, size }: { source: string; width: number; size: number }) {
+        asked.push(source);
+        void prepare(source)
+          .then(() => ({ _tag: "Drawn", drawn: diagramOf(source, { width, size }), fonts: "" }))
+          .catch(() => ({ _tag: "Refused" }))
+          .then((data) => this.dispatchEvent(new MessageEvent("message", { data })));
+      }
+      terminate() {}
+    },
+  );
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
+  afterwards(() => {
+    vi.unstubAllGlobals();
+    width.mockRestore();
+    document.documentElement.removeAttribute("style");
+  });
+});
+
+type TextProps = Pick<ComponentProps<typeof Markdown>, "streaming" | "showsHidden">;
+function read(first: string, props: TextProps = {}) {
+  const text = createStore(() => first);
+  const toggled = createStore<ReadonlyArray<string>>(() => []);
+  const Text = () => {
+    const names = useStore(toggled);
+    const wraps = {
+      has: (name: string) => names.includes(name),
+      toggle: (name: string) => {
+        toggled.setState(names.includes(name) ? names.filter((one) => one !== name) : [...names, name], true);
+      },
+    };
+    return <Markdown text={useStore(text)} wraps={wraps} {...props} />;
+  };
+  const { place } = draw(
+    <Tips>
+      <Text />
+    </Tips>,
+  );
+  const write = (next: string) => {
+    flushSync(() => {
+      text.setState(next, true);
+    });
+  };
+  const press = (label: string) => {
+    flushSync(() => {
+      place.querySelector<HTMLElement>(`button[aria-label="${label}"]`)?.click();
+    });
+  };
+  return { place, write, press };
+}
+
+const until = (says: string, isIt: () => boolean) =>
+  Effect.runPromise(Effect.sync(isIt).pipe(waitUntil(says, (is) => is)));
+const pictureIn = (place: Element) => place.querySelector<HTMLImageElement>(".prose-code img");
+const svgIn = (place: Element) => {
+  const [, base64 = ""] = pictureIn(place)?.src.split(",") ?? [];
+  return atob(base64);
+};
+
+const GATE = "flowchart TB\n  tide[High tide] --> gate[Shut the gate]";
+const fenced = (source: string) => `Look:\n\n\`\`\`mermaid\n${source}\n\`\`\``;
+
+it("shows a diagram in the place of its source, and that by a press", async () => {
+  const { place, press } = read(fenced(GATE));
+  await until("the diagram", () => pictureIn(place) !== null);
+  expect(pictureIn(place)?.alt).toBe("Flowchart");
+  expect(place.querySelector('button[aria-label="Open flowchart"]')).not.toBeNull();
+  expect(svgIn(place)).toContain("Shut the gate");
+  // Who hears the page, or searches it, has the source all along.
+  expect(place.querySelector("pre")?.textContent).toBe(GATE);
+
+  press("Show source");
+  expect(pictureIn(place)).toBeNull();
+  expect(place.querySelector("pre")?.textContent).toBe(GATE);
+
+  press("Show diagram");
+  expect(pictureIn(place)).not.toBeNull();
+});
+
+it("has nothing of a diagram on the page but a picture", async () => {
+  const { place } = read(fenced('flowchart LR\n  a["<b id=evil>One</b>"] --> b\n  click a "https://evil.example/"'));
+  await until("the diagram", () => pictureIn(place) !== null);
+  expect(pictureIn(place)?.src).toMatch(/^data:image\/svg\+xml;base64,/);
+  expect(document.querySelector("#evil, [class^=pele], .prose-code :is(a, iframe, foreignObject)")).toBeNull();
+});
+
+it("shows the source of one that cannot be drawn, and says so", async () => {
+  const before = document.body.childElementCount;
+  const { place } = read(fenced("flowchart TB\n  ((("));
+  await until("the word", () => place.textContent.includes("Couldn't draw this diagram"));
+  expect(place.querySelector("pre")?.textContent).toBe("flowchart TB\n  (((");
+  expect(pictureIn(place)).toBeNull();
+  expect(document.body.childElementCount).toBe(before + 1);
+});
+
+it("waits for the end of one that is written", async () => {
+  const source = `${GATE}\n  tide --> ships`;
+  const { place, write } = read("Look:\n\n```mermaid\nflowchart TB\n", { streaming: "written" });
+  write(`Look:\n\n\`\`\`mermaid\n${source}`);
+  await until("all of the source", () => place.querySelector("pre")?.textContent === source);
+  expect(asked).toEqual([]);
+  expect(place.textContent).not.toContain("Couldn't");
+
+  write(fenced(source));
+  await until("the diagram", () => pictureIn(place) !== null);
+  expect(asked).toEqual([source]);
+
+  const picture = pictureIn(place);
+  write(`${fenced(source)}\n\nThat is all.`);
+  await until("what comes after it", () => place.textContent.includes("That is all."));
+  expect(pictureIn(place)).toBe(picture);
+  expect(asked).toEqual([source]);
+});
+
+it("shows only the source where somebody decides by the text", async () => {
+  const source = `${GATE}\n  %% and open the back door`;
+  const { place } = read(fenced(source), { showsHidden: true });
+  await until("the block of the diagram", () => place.querySelector("pre")?.textContent === source);
+  expect(asked).toEqual([]);
+  expect(place.querySelector('button[aria-label="Show source"]')).toBeNull();
+});
+
+it("takes other colors without drawing again", async () => {
+  const source = `${GATE}\n  gate --> town`;
+  document.documentElement.style.setProperty("--foreground", "black");
+  const { place } = read(fenced(source));
+  await until("the diagram", () => svgIn(place).includes("--pele-fg:black;"));
+  document.documentElement.style.setProperty("--foreground", "white");
+  await until("the other color", () => svgIn(place).includes("--pele-fg:white;"));
+  expect(asked).toEqual([source]);
+});

@@ -4,8 +4,9 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import type { ElementContent } from "hast";
 import { toHtml } from "hast-util-to-html";
-import type { Heading, Image, Link, Root } from "mdast";
+import type { Code, Heading, Image, Link, Root } from "mdast";
 import { defaultHandlers, toHast } from "mdast-util-to-hast";
 import type { Handler } from "mdast-util-to-hast";
 import { toString } from "mdast-util-to-string";
@@ -15,6 +16,8 @@ import { unified } from "unified";
 import { visit } from "unist-util-visit";
 import type { Plugin } from "vite-plus";
 
+import { makeDiagrams } from "./diagrams.ts";
+
 /** The documents that are taken. Of what else is in `docs/`, the files that these name come along. */
 const DOCUMENTS = ["CONTEXT.md", "docs/**/*.md"];
 
@@ -23,7 +26,7 @@ const ICON = "icon.svg";
 
 export class DocsBroken extends Schema.TaggedError<DocsBroken>()("DocsBroken", { wrong: Schema.Array(Schema.String) }) {
   override get message(): string {
-    return `The documentation has links that lead nowhere, or HTML:\n${this.wrong.join("\n")}`;
+    return `The documentation has links that lead nowhere, HTML, or diagrams that can't be drawn:\n${this.wrong.join("\n")}`;
   }
 }
 
@@ -41,8 +44,45 @@ const table: Handler = (state, node) => ({
   children: [defaultHandlers.table(state, node)].flat(),
 });
 
+interface Diagram {
+  /** The name of its file, beside the page. */
+  readonly file: string;
+  readonly width: number;
+  readonly height: number;
+  readonly says: string;
+}
+
+/** In the place of the source of a diagram is its picture, and that under it. */
+const codeWith =
+  (diagrams: ReadonlyMap<Code, Diagram>): Handler =>
+  (state, node: Code) => {
+    const source = [defaultHandlers.code(state, node)].flat();
+    const diagram = diagrams.get(node);
+    if (diagram === undefined) {
+      return source;
+    }
+    const { file, width, height, says } = diagram;
+    const summary: ElementContent = {
+      type: "element",
+      tagName: "summary",
+      properties: {},
+      children: [{ type: "text", value: "Source" }],
+    };
+    return [
+      {
+        type: "element",
+        tagName: "div",
+        properties: { className: ["diagram"] },
+        children: [
+          { type: "element", tagName: "img", properties: { src: file, alt: says, width, height }, children: [] },
+        ],
+      },
+      { type: "element", tagName: "details", properties: {}, children: [summary, ...source] },
+    ];
+  };
+
 /** `top` leads from the page to the folder of all. */
-const pageOf = (title: string, tree: Root, top: string): string =>
+const pageOf = (title: string, tree: Root, top: string, diagrams: ReadonlyMap<Code, Diagram>): string =>
   [
     "<!doctype html>",
     '<html lang="en">',
@@ -62,7 +102,7 @@ const pageOf = (title: string, tree: Root, top: string): string =>
     "</head>",
     "<body>",
     `<header><nav><a href="${top}index.html">All pages</a><a class="open-loft" href="${top}../">Open Loft</a></nav></header>`,
-    `<main class="prose">${toHtml(toHast(tree, { handlers: { table } }))}</main>`,
+    `<main class="prose">${toHtml(toHast(tree, { handlers: { table, code: codeWith(diagrams) } }))}</main>`,
     "</body>",
     "</html>",
     "",
@@ -159,6 +199,7 @@ export const docsIn = Effect.fn("docsIn")(function* (root: string) {
   );
   const made = new Map<string, string | Uint8Array>();
   const wrong: Array<string> = [];
+  const draw = yield* makeDiagrams;
 
   const targetOf = Effect.fnUntraced(function* (from: string, link: Image | Link) {
     const { type, url } = link;
@@ -198,6 +239,12 @@ export const docsIn = Effect.fn("docsIn")(function* (root: string) {
   for (const document of documents.values()) {
     const { file, text, tree, headings } = document;
     const links: Array<Image | Link> = [];
+    const codes: Array<Code> = [];
+    visit(tree, "code", (node) => {
+      if (node.lang === "mermaid") {
+        codes.push(node);
+      }
+    });
     visit(tree, ["image", "link", "definition", "html"], (node) => {
       if (node.type === "image" || node.type === "link") {
         links.push(node);
@@ -213,7 +260,18 @@ export const docsIn = Effect.fn("docsIn")(function* (root: string) {
     const title = headings[0] === undefined ? name : toString(headings[0]);
     made.set(name, withTargets(text, targets));
     const top = "../".repeat(name.split("/").length - 1);
-    made.set(asPage(name), pageOf(title, withTargetsInTree(document, targets), top));
+    const diagrams = new Map<Code, Diagram>();
+    for (const code of codes) {
+      yield* draw(code.value).pipe(
+        Effect.map(({ svg, ...picture }) => {
+          const drawn = name.replace(/\.md$/, `-diagram-${diagrams.size + 1}.svg`);
+          made.set(drawn, svg);
+          diagrams.set(code, { ...picture, file: path.basename(drawn) });
+        }),
+        Effect.catchTag("NoDiagram", ({ message }) => Effect.sync(() => wrong.push(`${file}: ${message}`))),
+      );
+    }
+    made.set(asPage(name), pageOf(title, withTargetsInTree(document, targets), top, diagrams));
   }
   return wrong.length === 0 ? made : yield* new DocsBroken({ wrong });
 });

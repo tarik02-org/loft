@@ -67,7 +67,7 @@ export function useDiagram(source: string, isWhole: boolean) {
     const { drawn, fonts } = outcome;
     return {
       _tag: "Picture",
-      url: addressOf(pictureOf(drawn, `${fonts}svg{${colors}background:${valueOnPage("--code-background")}}`)),
+      url: addressOf(pictureOf(drawn, fonts + colors)),
       says: drawn.says,
       width: drawn.width,
       height: drawn.height,

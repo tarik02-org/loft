@@ -864,6 +864,9 @@ importers:
       '@loft/client':
         specifier: workspace:^
         version: link:../client
+      '@loft/domain':
+        specifier: workspace:^
+        version: link:../domain
       '@loft/plugin-build':
         specifier: workspace:^
         version: link:../plugin-build
@@ -907,6 +910,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
+      '@types/hast':
+        specifier: 'catalog:'
+        version: 3.0.5
       '@types/mdast':
         specifier: 'catalog:'
         version: 4.0.4
