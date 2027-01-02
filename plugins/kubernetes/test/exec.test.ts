@@ -66,6 +66,11 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("command
       );
       expect(ran).toHaveLength(1);
 
+      refuses.delete("/exec");
+      runs.set("odd", { failure: "no runtime for $SENT" });
+      const odd = yield* agreed("exec", { ...web, command: ["odd"] });
+      expect(odd.used.text).toBe("no runtime for •••");
+
       refuses.set("/exec", [400, "BadRequest", "what is $SENT"]);
       const repeated = yield* agreed("exec", { ...web, command: ["ls"] });
       expect(repeated.used.text).toBe("shop/Pod/web-b runs no command: what is Bearer •••");

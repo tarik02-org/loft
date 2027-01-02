@@ -34,14 +34,7 @@ const shownOf = (object: KubeObject, other: KubeObject | undefined): string => {
 
 const ended = (text: string) => (text === "" || text.endsWith("\n") ? text : `${text}\n`);
 
-export interface Difference {
-  /** As Git writes one; empty where nothing changes. */
-  readonly patch: string;
-  /** Of how it was before, without what its controllers say of it. */
-  readonly mark: string;
-}
-
-/** What a mark is made of. That of a Secret has none of its values, which somebody could guess by it. */
+/** What the mark of how it was before is made of, without what its controllers say of it. That of a Secret has none of its values, which somebody could guess by it. */
 const markedBy = (object: KubeObject): string =>
   isSecret(object.kind) ? `${object.head.uid} ${object.head.resourceVersion}` : asYaml(settingsOf(object));
 
@@ -53,29 +46,25 @@ export const makeDifferences = Effect.map(Digest.Digest, (digest) => {
           Hex.encode(bytes).slice(0, 12),
         );
   return {
-    markOf,
-    /** What a change comes to. With the marks in it, it is another text if anything was changed meanwhile. */
+    /** What a change comes to, as Git writes one; empty where nothing changes. With the marks in it, it is another text if anything was changed meanwhile. */
     between: Effect.fn("between")(function* (
       name: string,
       before: KubeObject | undefined,
       after: KubeObject,
-    ): Effect.fn.Return<Difference> {
+    ): Effect.fn.Return<string> {
       const [old, now] = [before === undefined ? "" : shownOf(before, undefined), shownOf(after, before)];
       const mark = yield* markOf(before);
       if (old === now) {
-        return { patch: "", mark };
+        return "";
       }
       const [from, to] = [before === undefined ? "/dev/null" : `a/${name}`, `b/${name}`];
       const patch = createTwoFilesPatch(from, to, ended(old), ended(now), undefined, undefined, { context: 3 });
-      return {
-        mark,
-        patch: [
-          `diff --git a/${name} b/${name}`,
-          ...(before === undefined ? ["new file mode 100644"] : []),
-          `index ${mark}..${yield* afterMark(digest, now)}${before === undefined ? "" : " 100644"}`,
-          patch.slice(patch.indexOf("--- ")).trimEnd(),
-        ].join("\n"),
-      };
+      return [
+        `diff --git a/${name} b/${name}`,
+        ...(before === undefined ? ["new file mode 100644"] : []),
+        `index ${mark}..${yield* afterMark(digest, now)}${before === undefined ? "" : " 100644"}`,
+        patch.slice(patch.indexOf("--- ")).trimEnd(),
+      ].join("\n");
     }),
   };
 });

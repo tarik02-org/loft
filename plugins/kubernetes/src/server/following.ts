@@ -76,8 +76,8 @@ const isFinal = ({ reason }: ClusterRefusal): boolean => reason._tag === "Forbid
 const nowOf = ({ get }: Pick<ClusterApi, "get">, ref: Ref) =>
   get(ref).pipe(
     Effect.catchReason("ClusterRefusal", "Missing", () => Effect.succeed("gone" as const)),
-    // `follow` says what is wrong.
-    Effect.orElseSucceed(() => undefined),
+    // `follow` says what is wrong, but it only watches, which may be allowed where this is not.
+    Effect.catchTag("ClusterRefusal", (error) => (isFinal(error) ? Effect.fail(error) : Effect.undefined)),
   );
 
 /** Each version of one, as the cluster tells of it: over watches that end, and connections that break. */
@@ -174,12 +174,13 @@ export const followLasting = Effect.fn("followLasting")(function* (
         });
         continue;
       }
-      if (stateOf(current, now).key !== key) {
+      const confirmed = stateOf(current, now);
+      if (confirmed.key !== key) {
         seen = current;
         continue;
       }
       told = key;
-      yield* tell(state.lasting);
+      yield* tell(confirmed.lasting);
     }
     const next = Queue.take(versions);
     const before = seen;

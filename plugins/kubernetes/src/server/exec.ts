@@ -40,7 +40,7 @@ const readStatus = Schema.decodeOption(Schema.fromJsonString(Status));
 const statusIn = (text: string) => Option.getOrElse(readStatus(text), (): typeof Status.Type => ({}));
 
 /** What the last message says of how it ended. */
-const endIn = (text: string): Effect.Effect<number, ClusterRefusal> => {
+const endIn = (text: string, secret: Redacted.Redacted): Effect.Effect<number, ClusterRefusal> => {
   const { status, reason, message = "it ended without a reason", details } = statusIn(text);
   if (status === "Success") {
     return Effect.succeed(0);
@@ -48,7 +48,7 @@ const endIn = (text: string): Effect.Effect<number, ClusterRefusal> => {
   const code = details?.causes?.find((one) => one.reason === "ExitCode")?.message;
   return reason === "NonZeroExitCode" && code !== undefined
     ? Effect.succeed(Number(code))
-    : Effect.fail(refusal("Other", message));
+    : Effect.fail(refusal("Other", Excerpt.start(withoutToken(Excerpt.line(message), secret), 500)));
 };
 
 export interface Exec {
@@ -102,7 +102,7 @@ export const execute = Effect.fn("execute")(function* (
       } else if (channel === CHANNELS.stderr) {
         on.stderr(rest);
       } else if (channel === CHANNELS.end) {
-        resume(endIn(withoutToken(rest.toString("utf8"), secret)));
+        resume(endIn(rest.toString("utf8"), secret));
       }
     });
     ws.on("unexpected-response", (request, response) => {

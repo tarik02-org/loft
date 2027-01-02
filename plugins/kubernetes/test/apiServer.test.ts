@@ -87,6 +87,11 @@ layer(ClustersHere.pipe(Layer.provideMerge(NodeServices.layer)), { excludeTestSe
         const taken = yield* agreed("apply", manifest(saying(theirs, { more: "ours" })), made);
         expect(taken.used.text).toContain("was changed by somebody else meanwhile");
         expect((yield* agreed("apply", manifest(saying(ours, { text: "ours" })))).used.isError).toBe(false);
+        // It was shown as taken away, and stays there, as somebody else has set it by now.
+        yield* agreed("apply", manifest(saying(ours, { text: "ours", both: "1" })));
+        const less = manifest(saying(ours, { text: "ours" }));
+        const kept = yield* agreed("apply", less, admin("somebody", saying(ours, { both: "1" })));
+        expect(kept.used.text).toContain("was changed by somebody else meanwhile");
         // Nor does it make one anew that was shown as a change of it.
         const target = { ...inShop, kind: "configmap", name: ours };
         const more = manifest(saying(ours, { text: "ours", more: "1" }));

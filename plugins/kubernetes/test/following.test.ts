@@ -29,12 +29,17 @@ const [release] = kindsIn({
 });
 
 /** A release that says so of itself, in a version. */
-const releaseThat = (status: "True" | "False" | "Unknown", version: number, reason = "Said"): KubeObject => {
+const releaseThat = (
+  status: "True" | "False" | "Unknown",
+  version: number,
+  reason = "Said",
+  message = "",
+): KubeObject => {
   const object =
     release &&
     takeObject(release, {
       metadata: { name: "web", namespace: "shop", resourceVersion: String(version) },
-      status: { conditions: [{ type: "Ready", status, reason, message: "" }] },
+      status: { conditions: [{ type: "Ready", status, reason, message }] },
     });
   if (object === undefined) {
     throw new Error("This is no release");
@@ -48,14 +53,19 @@ const following = Effect.fnUntraced(function* (first: KubeObject) {
   /** Of the watch that is open. */
   let events = yield* Queue.unbounded<Happened, ClusterRefusal>();
   const told: Array<string> = [];
+  const messages: Array<string> = [];
   const troubles: Array<string | null> = [];
   const asked: Array<string> = [];
   let now = first;
   let refused: ClusterRefusal | undefined;
+  let forbidden: ClusterRefusal | undefined;
   const api = {
     get: () =>
       Effect.suspend(() => {
         asked.push("get");
+        if (forbidden !== undefined) {
+          return Effect.fail(forbidden);
+        }
         return refused === undefined ? Effect.succeed(now) : Effect.fail(refused);
       }),
     watch: (_: unknown, version: string | undefined) =>
@@ -73,12 +83,16 @@ const following = Effect.fnUntraced(function* (first: KubeObject) {
       { kind: first.kind, namespace: "shop", name: "web" },
       (error) => Effect.sync(() => void troubles.push(error?.detail ?? null)),
       (lasting: Lasting) =>
-        Effect.sync(() => void told.push(lasting._tag === "Failed" ? `Failed ${lasting.reason}` : lasting._tag)),
+        Effect.sync(() => {
+          told.push(lasting._tag === "Failed" ? `Failed ${lasting.reason}` : lasting._tag);
+          messages.push(lasting._tag === "Failed" ? lasting.message : "");
+        }),
     ).pipe(Effect.catchTag("ClusterRefusal", ({ detail }) => Effect.sync(() => void told.push(`Over: ${detail}`)))),
   );
   yield* TestClock.adjust(0);
   return {
     told,
+    messages,
     troubles,
     asked,
     happens: (object: KubeObject) => {
@@ -93,6 +107,10 @@ const following = Effect.fnUntraced(function* (first: KubeObject) {
     /** What is asked from now on fails so, until it is let go on. */
     fails: (error: ClusterRefusal | undefined) => {
       refused = error;
+    },
+    /** Watches go on, and nothing can be read by itself any more. */
+    forbids: (error: ClusterRefusal) => {
+      forbidden = error;
     },
     becomes: (object: KubeObject) => {
       now = object;
@@ -187,6 +205,27 @@ it.effect("what happened in a gap that the cluster has forgotten is read anew, a
     expect(asked.slice(0, 4)).toEqual(["get", "watch 1", "get", "watch 90"]);
     yield* TestClock.adjust("20 seconds");
     expect(told).toEqual(["Ready"]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("what is told is how it is then, and not what was heard last", () =>
+  Effect.gen(function* () {
+    const { becomes, happens, messages } = yield* following(releaseThat("Unknown", 1));
+    yield* happens(releaseThat("False", 2, "UpgradeFailed", "web has no image"));
+    // The watch says nothing of it.
+    becomes(releaseThat("False", 3, "UpgradeFailed", "proxy has no image"));
+    yield* TestClock.adjust("20 seconds");
+    expect(messages).toEqual(["proxy has no image"]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("where Loft may still watch, but no longer look, it says so and ends", () =>
+  Effect.gen(function* () {
+    const { forbids, happens, told } = yield* following(releaseThat("Unknown", 1));
+    forbids(refusal("Forbidden", "helmreleases is forbidden"));
+    yield* happens(releaseThat("True", 2));
+    yield* TestClock.adjust("1 minute");
+    expect(told).toEqual(["Over: helmreleases is forbidden"]);
   }).pipe(Effect.scoped),
 );
 

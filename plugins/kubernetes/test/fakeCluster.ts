@@ -167,6 +167,8 @@ export interface Run {
   readonly stderr?: string;
   /** Without it, the connection breaks off before its end. */
   readonly exitCode?: number;
+  /** What the cluster says at the end, in place of an exit code. `$SENT` stands for the token, written as JSON may be. */
+  readonly failure?: string;
   /** It goes on and on. */
   readonly isEndless?: true;
 }
@@ -324,6 +326,9 @@ export const fakeCluster = Effect.fnUntraced(function* (
     yield* run.stderr === undefined ? Effect.void : say(2, run.stderr);
     if (run.isEndless === true) {
       yield* Effect.ignore(Effect.forever(pull));
+    } else if (run.failure !== undefined) {
+      const escaped = `\\u${TOKEN.charCodeAt(0).toString(16).padStart(4, "0")}${TOKEN.slice(1)}`;
+      yield* say(3, JSON.stringify({ status: "Failure", message: run.failure }).replace("$SENT", escaped));
     } else if (run.exitCode !== undefined) {
       const code = String(run.exitCode);
       yield* say(

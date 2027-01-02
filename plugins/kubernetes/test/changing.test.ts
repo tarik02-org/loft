@@ -75,6 +75,9 @@ layer(ClustersHere, { excludeTestServices: true, timeout: "1 minute" })("agents 
       const made = yield* agreed("apply", manifests(fresh), put(theirs));
       expect(made.used.text).toContain("was changed by somebody else meanwhile");
       expect(dataOf(of(fresh))).toEqual({ a: "theirs" });
+      const again = yield* agreed("apply", manifests(fresh), Effect.andThen(take(theirs), put(theirs)));
+      expect(again.used.text).toContain("was changed by somebody else meanwhile");
+      expect(dataOf(of(fresh))).toEqual({ a: "theirs" });
       const gone = yield* agreed("apply", manifests(fresh), take(theirs));
       expect(gone.used.text).toContain("was changed by somebody else meanwhile");
       expect(of(fresh)).toBeUndefined();

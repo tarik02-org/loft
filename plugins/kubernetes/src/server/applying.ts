@@ -29,7 +29,6 @@ export const managerOf = Effect.fnUntraced(function* (reached: Reached, object: 
 export interface Planned extends Wanted {
   readonly before: KubeObject | undefined;
   readonly patch: string;
-  readonly mark: string;
   readonly force: boolean;
   /** What the person should know of it. */
   readonly doubts: ReadonlyArray<string>;
@@ -82,7 +81,7 @@ const planOne = Effect.fnUntraced(function* (
             ),
     ),
   );
-  const { patch, mark } = yield* differences.between(`${reached.cluster.name}/${name}`, before, after);
+  const patch = yield* differences.between(`${reached.cluster.name}/${name}`, before, after);
   if (patch !== "" && leadsElsewhere !== undefined) {
     return yield* leadsElsewhere;
   }
@@ -91,7 +90,6 @@ const planOne = Effect.fnUntraced(function* (
     body,
     before,
     patch,
-    mark,
     force: taken !== undefined,
     isManaged: managed !== undefined,
     doubts: [
@@ -127,7 +125,7 @@ const expected = (before: KubeObject | undefined): JsonObject =>
 export const applyOne = Effect.fn("applyOne")(function* (
   reached: Reached,
   differences: Differences,
-  { ref, body, before: planned, mark, force }: Planned,
+  { ref, body, before: planned, patch, force }: Planned,
 ): Effect.fn.Return<void, ClusterRefusal> {
   const { api } = reached;
   const changed = refusal(
@@ -150,9 +148,19 @@ export const applyOne = Effect.fn("applyOne")(function* (
     if (isDone) {
       return;
     }
-    // A conflict says that nothing was done.
+    // A conflict says that nothing was done. It is tried again where the same one would still change in the same way.
     before = yield* there(reached, ref);
-    if ((yield* differences.markOf(before)) !== mark) {
+    if (before?.head.uid !== planned?.head.uid) {
+      return yield* changed;
+    }
+    const after = yield* Effect.catchReason(
+      api.apply(ref, { body, force, isDryRun: true }),
+      "ClusterRefusal",
+      "Conflict",
+      () => Effect.fail(changed),
+    );
+    const name = `${reached.cluster.name}/${nameOf(ref)}`;
+    if ((yield* differences.between(name, before, after)) !== patch) {
       return yield* changed;
     }
   }
