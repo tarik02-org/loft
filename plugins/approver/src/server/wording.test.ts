@@ -91,7 +91,9 @@ it("tells what the person wrote their words beside apart from these, and only wh
     { n: 1, on: { file: "a.ts", lines: "3", text: "+ merge at once" }, person: "Not yet" },
     { n: 2, on: "an output of a call, which you do not get", person: "yes, do that" },
   ]);
-  expect(instructionsFor({ unanswered: [], steps })).toContain(`"on"`);
+  const [onLines, onOutput] = steps.map((step) => instructionsFor({ unanswered: [], steps: [step] }));
+  expect([onLines?.includes("changes_of"), onLines?.includes("an output of a call")]).toEqual([true, false]);
+  expect([onOutput?.includes("changes_of"), onOutput?.includes("an output of a call")]).toEqual([false, true]);
   expect(instructionsFor({ unanswered: [], steps: [{ _tag: "Said", text: "Merge" }] })).not.toContain(`"on"`);
 });
 
