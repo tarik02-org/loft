@@ -45,56 +45,62 @@ export const makeEnvironmentProviders = Effect.fn("makeEnvironmentProviders")(fu
   const register = (change: (all: ReadonlyMap<ProviderId, EnvironmentProvider>) => State["registered"]) =>
     SubscriptionRef.update(state, (now) => ({ ...now, registered: change(now.registered) }));
 
-  return EnvironmentProviders.of({
-    register: Effect.fnUntraced(function* (provider) {
-      const { id } = provider;
-      const away = provider.connecting ? { ...provider, connecting: false } : provider;
-      const left = until - (yield* Clock.currentTimeMillis);
-      const first = left > 0 && !alreadyAway.has(id) ? provider : away;
-      yield* Effect.acquireRelease(
-        register((all) => new Map(all).set(id, first)),
-        () => register((all) => new Map([...all].filter(([, one]) => one !== provider && one !== away))),
+  const registerInProviders = Effect.fnUntraced(function* (provider: EnvironmentProvider) {
+    const { id } = provider;
+    const away = provider.connecting ? { ...provider, connecting: false } : provider;
+    const left = until - (yield* Clock.currentTimeMillis);
+    const first = left > 0 && !alreadyAway.has(id) ? provider : away;
+    yield* Effect.acquireRelease(
+      register((all) => new Map(all).set(id, first)),
+      () => register((all) => new Map([...all].filter(([, one]) => one !== provider && one !== away))),
+    );
+    if (first.connecting) {
+      yield* register((all) => (all.get(id) === first ? new Map(all).set(id, away) : all)).pipe(
+        Effect.delay(left),
+        Effect.forkScoped,
       );
-      if (first.connecting) {
-        yield* register((all) => (all.get(id) === first ? new Map(all).set(id, away) : all)).pipe(
-          Effect.delay(left),
-          Effect.forkScoped,
-        );
-      }
-    }),
-    all: Effect.map(SubscriptionRef.get(state), (now) =>
-      [...now.registered.values()].filter(({ id }) => isOn(now, id)),
-    ),
-    off: Effect.map(SubscriptionRef.get(state), (now) =>
-      [...now.registered.values()].filter(({ id }) => !isOn(now, id)),
-    ),
-    get: Effect.fnUntraced(function* (id, options) {
-      let now = yield* SubscriptionRef.get(state);
-      if (options?.wait !== false && isOn(now, id) && now.registered.get(id)?.connecting) {
-        yield* SubscriptionRef.changes(state).pipe(
-          Stream.filter((next) => !isOn(next, id) || !next.registered.get(id)?.connecting),
-          Stream.runHead,
-        );
-        now = yield* SubscriptionRef.get(state);
-      }
-      const provider = now.registered.get(id);
-      if (provider === undefined) {
-        return yield* new ProviderError({
-          reason: "Unavailable",
-          detail: `Its plugin (${pluginOf(id)}) isn't available now`,
-        });
-      }
-      const why = isOn(now, id) ? provider.away : isOffText(provider.name);
-      return why === undefined ? provider : yield* new ProviderError({ reason: "Unavailable", detail: why });
-    }),
-    gone: (provider) =>
-      SubscriptionRef.changes(state).pipe(
-        Stream.filter((now) => now.registered.get(provider.id) !== provider || !isOn(now, provider.id)),
-        Stream.take(1),
-        Stream.runDrain,
-      ),
-    changes: Stream.map(SubscriptionRef.changes(state), () => undefined),
+    }
   });
+
+  const all = Effect.map(SubscriptionRef.get(state), (now) =>
+    [...now.registered.values()].filter(({ id }) => isOn(now, id)),
+  );
+
+  const off = Effect.map(SubscriptionRef.get(state), (now) =>
+    [...now.registered.values()].filter(({ id }) => !isOn(now, id)),
+  );
+
+  const get: EnvironmentProviders["Service"]["get"] = Effect.fnUntraced(function* (id, options) {
+    let now = yield* SubscriptionRef.get(state);
+    if (options?.wait !== false && isOn(now, id) && now.registered.get(id)?.connecting) {
+      yield* SubscriptionRef.changes(state).pipe(
+        Stream.filter((next) => !isOn(next, id) || !next.registered.get(id)?.connecting),
+        Stream.runHead,
+      );
+      now = yield* SubscriptionRef.get(state);
+    }
+    const provider = now.registered.get(id);
+    if (provider === undefined) {
+      return yield* new ProviderError({
+        reason: "Unavailable",
+        detail: `Its plugin (${pluginOf(id)}) isn't available now`,
+      });
+    }
+    const why = isOn(now, id) ? provider.away : isOffText(provider.name);
+    return why === undefined ? provider : yield* new ProviderError({ reason: "Unavailable", detail: why });
+  });
+
+  const gone = Effect.fnUntraced(function* (provider: EnvironmentProvider) {
+    return yield* SubscriptionRef.changes(state).pipe(
+      Stream.filter((now) => now.registered.get(provider.id) !== provider || !isOn(now, provider.id)),
+      Stream.take(1),
+      Stream.runDrain,
+    );
+  });
+
+  const changes = Stream.map(SubscriptionRef.changes(state), () => undefined);
+
+  return EnvironmentProviders.of({ register: registerInProviders, all, off, get, gone, changes });
 });
 
 export const EnvironmentProvidersLive = Layer.effect(EnvironmentProviders, makeEnvironmentProviders());

@@ -59,7 +59,7 @@ export function mostUsed(
 }
 
 /** Where the agent of a thread works, by what it did last and what Loft knows already: nothing is woken for it. */
-export const makeWorkplace = Effect.gen(function* () {
+export const makeWorkplace = Effect.fn("makeWorkplace")(function* () {
   const connections = yield* EnvironmentConnections;
   const folders = yield* Folders;
   const projects = yield* Projects;

@@ -56,7 +56,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
   ) => Effect.Effect<string | Tool.ToolOutput, Tool.ToolFailure>,
 ) {
   const ceilings = yield* Ceilings;
-  const authorize = yield* makeFamilyRead;
+  const authorize = yield* makeFamilyRead();
   const readable = yield* makeReadable(projectId);
   const threadStore = yield* ThreadStore;
   const terminals = yield* Terminals;
@@ -83,7 +83,7 @@ export const makeMentionTool = Effect.fn("makeMentionTool")(function* (
   };
   const places = yield* makeMentionedPlaces(projectId, reach);
   const settings = yield* makeSettingsToRead(projectId);
-  const reader = yield* makeConversationReader;
+  const reader = yield* makeConversationReader();
   const viewOf = (call: Asker): View<Tool.ToolFailure> => ({
     thread: Effect.fnUntraced(function* (id) {
       const thread = (yield* readable.thread(id, call)) ?? (yield* gone);

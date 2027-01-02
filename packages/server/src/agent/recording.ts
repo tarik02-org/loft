@@ -3,6 +3,7 @@ import type { CallId } from "@loft/domain/CallId";
 import type { EngineSessionId } from "@loft/domain/Engine";
 import { FINISH_TOOL, SCRIPT_TOOL, SECRET_ARGUMENT, secretIn, SHOW_TOOL } from "@loft/domain/OwnTool";
 import { withoutNothing } from "@loft/domain/quietEnd";
+import { toAgentsIn } from "@loft/domain/replies";
 import { atomically, throughOutages } from "@loft/database/statements";
 import type * as Thread from "@loft/domain/Thread";
 import type { EngineEvent, EngineLive, Sink } from "@loft/engine/Engine";
@@ -73,9 +74,13 @@ const withAnswer = <Content extends Thread.ItemContent>(content: Content): Conte
 /** What was cut off may end with a part of the mark, as what is still being written. */
 const asKept = <Content extends Thread.ItemContent>(given: Content, isWhole: boolean): Content => {
   const content = withAnswer(withoutSecrets(given));
-  return content._tag === "Assistant"
-    ? { ...content, ...withoutNothing(content, isWhole && content.stopped !== true) }
-    : content;
+  if (content._tag !== "Assistant") {
+    return content;
+  }
+  const isEnded = isWhole && content.stopped !== true;
+  const answer = withoutNothing(content, isEnded);
+  const toAgents = toAgentsIn(answer.text, isEnded);
+  return { ...content, ...answer, ...(toAgents === undefined ? {} : { toAgents }) };
 };
 
 /** What a call had printed until it was stopped, as people had it in sight. Some engines do not say it. */

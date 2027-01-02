@@ -14,7 +14,7 @@ import { GoingCalls } from "./GoingCalls.ts";
 const asFound = rows(Schema.Struct({ found: Schema.Boolean }));
 
 /** For what is done with a thread while nobody does anything in it. */
-export const makeLeftAlone = Effect.gen(function* () {
+export const makeLeftAlone = Effect.fn("makeLeftAlone")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const going = yield* GoingCalls;
   const threads = yield* Threads;

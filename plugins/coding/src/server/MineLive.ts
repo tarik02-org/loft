@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 
 import { Accounts } from "../contract/Accounts.ts";
-import type { ForgeAdapter } from "../contract/Adapters.ts";
+import type { ForgeAdapter, ChangedIssue, ChangedPull } from "../contract/Adapters.ts";
 import { isFor, isOver, itemKey } from "../contract/Forge.ts";
 import type { AccountId, ItemRef, MyIssue, MyPull } from "../contract/Forge.ts";
 import { TOPICS } from "../topics.ts";
@@ -71,46 +71,58 @@ export const makeMine = Effect.fn("makeMine")(function* () {
         );
   });
 
-  return Mine.of({
-    pulls: pulls.known,
-    lookAtPulls: pulls.look,
-    issues: issues.known,
-    lookAtIssues: issues.look,
-    shown: Effect.acquireRelease(
-      Effect.sync(() => {
-        viewers += 1;
-      }),
-      () =>
-        Effect.sync(() => {
-          viewers -= 1;
-        }),
-    ),
-    note,
-    changed: Effect.fn("Mine.changed")(function* (ref, { number: _number, ...now }) {
-      if (isOver(now.state)) {
-        yield* note(ref, "over");
-        return;
-      }
-      const isIt = yield* same(ref);
-      const me = (yield* accounts.list).find(({ id }) => id === ref.accountId)?.person.login;
-      const isBack = (known: ReadonlyArray<MyPull | MyIssue>, id: AccountId) =>
-        id === ref.accountId && now.author?.login === me && !known.some(isIt);
-      if ("head" in now) {
-        const { url, title, labels, updatedAt, state, head } = now;
-        const shown = { url, title, labels, updatedAt, state, head };
-        yield* pulls.note((all, id) =>
-          isBack(all, id)
-            ? [{ ...shown, ref, author: null, merging: "unknown", why: "own" }, ...all]
-            : all.map((pull) => (isIt(pull) ? { ...pull, ...shown } : pull)),
-        );
-      } else {
-        yield* issues.note((all, id) =>
-          isBack(all, id)
-            ? [{ ...now, ref, why: "own" }, ...all]
-            : all.map((issue) => (isIt(issue) ? { ...issue, ...now, ref: issue.ref } : issue)),
-        );
-      }
+  const pullsInMine = pulls.known;
+  const lookAtPulls = pulls.look;
+  const issuesInMine = issues.known;
+  const lookAtIssues = issues.look;
+
+  const shownInMine = Effect.acquireRelease(
+    Effect.sync(() => {
+      viewers += 1;
     }),
+    () =>
+      Effect.sync(() => {
+        viewers -= 1;
+      }),
+  );
+
+  const changed = Effect.fn("Mine.changed")(function* (
+    ref: ItemRef,
+    { number: _number, ...now }: ChangedPull | ChangedIssue,
+  ) {
+    if (isOver(now.state)) {
+      yield* note(ref, "over");
+      return;
+    }
+    const isIt = yield* same(ref);
+    const me = (yield* accounts.list).find(({ id }) => id === ref.accountId)?.person.login;
+    const isBack = (known: ReadonlyArray<MyPull | MyIssue>, id: AccountId) =>
+      id === ref.accountId && now.author?.login === me && !known.some(isIt);
+    if ("head" in now) {
+      const { url, title, labels, updatedAt, state, head } = now;
+      const shown = { url, title, labels, updatedAt, state, head };
+      yield* pulls.note((all, id) =>
+        isBack(all, id)
+          ? [{ ...shown, ref, author: null, merging: "unknown", why: "own" }, ...all]
+          : all.map((pull) => (isIt(pull) ? { ...pull, ...shown } : pull)),
+      );
+    } else {
+      yield* issues.note((all, id) =>
+        isBack(all, id)
+          ? [{ ...now, ref, why: "own" }, ...all]
+          : all.map((issue) => (isIt(issue) ? { ...issue, ...now, ref: issue.ref } : issue)),
+      );
+    }
+  });
+
+  return Mine.of({
+    pulls: pullsInMine,
+    lookAtPulls,
+    issues: issuesInMine,
+    lookAtIssues,
+    shown: shownInMine,
+    note,
+    changed,
   });
 });
 

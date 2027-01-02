@@ -55,7 +55,7 @@ const STIRS: Readonly<Record<NewMessage["source"], Stirring>> = {
 };
 
 /** Puts a message before the agent of a thread, with all that comes with it. Within a transaction. */
-export const makePosting = Effect.gen(function* () {
+export const makePosting = Effect.fn("makePosting")(function* () {
   const store = yield* ThreadStore;
   const marks = yield* MarkStore;
   const inbox = yield* ThreadInbox;
@@ -63,9 +63,9 @@ export const makePosting = Effect.gen(function* () {
   const projects = yield* Projects;
   const attachments = yield* Attachments;
   const given = yield* GivenCredentials;
-  const { bringReports, bringOutcomes, outcomesFor } = yield* makeMissed;
+  const { bringReports, bringOutcomes, outcomesFor } = yield* makeMissed();
 
-  const sentMark = yield* makeSentMark;
+  const sentMark = yield* makeSentMark();
   /** That of what a thread hears of others whom its agent had asked. */
   const answered = Effect.fnUntraced(function* (from: Thread.ThreadId) {
     return answeredIn(restored(yield* ask(marks.of({ threadId: from }))));
@@ -128,7 +128,10 @@ export const makePosting = Effect.gen(function* () {
       if (isResult && (yield* ask(store.standing([thread.id])))[0]?.is !== "working") {
         yield* projects.comeBack(thread.id);
       }
-      yield* ask(store.stir(thread.id, isQuiet || Thread.isSilence(message) ? "woke" : STIRS[source]));
+      const isAsked = source === "agent" && message._tag === "User" && message.by !== undefined;
+      yield* ask(
+        store.stir(thread.id, isQuiet || Thread.isSilence(message) ? "woke" : isAsked ? "asked" : STIRS[source]),
+      );
     }
     yield* bringOutcomes(thread.id, outcomes);
     if (source === "user") {

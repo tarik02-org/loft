@@ -42,7 +42,7 @@ type Id = Effect.Success<ReturnType<typeof terminalOf>>;
 /** As a tool does that types, by a clock of its own: a program may take longer than it is waited for. */
 const typing = Effect.fnUntraced(function* (id: Id, steps: ReadonlyArray<TypedStep>) {
   const terminals = yield* Terminals;
-  const screens = yield* makeScreens;
+  const screens = yield* makeScreens();
   const clock = yield* TestClock.make();
   let screen: Effect.Success<ReturnType<typeof screens>> | undefined;
   let isDone = false;

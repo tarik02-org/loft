@@ -8,6 +8,7 @@ import * as Stream from "effect/Stream";
 
 import { MachineRecords } from "./MachineRecords.ts";
 import { MachineStore } from "./MachineStore.ts";
+import type { Decide, MachineRecord } from "./MachineStore.ts";
 import { MachineStoreLive } from "./MachineStoreLive.ts";
 
 /** Another process may have changed it, of which nothing is heard here. */
@@ -17,45 +18,47 @@ export const makeMachineRecords = Effect.fn("makeMachineRecords")(function* () {
   const store = yield* MachineStore;
   const changes = yield* PubSub.unbounded<EnvironmentId>();
 
-  const get = (id: EnvironmentId) => Effect.orDie(asked(store.get(id)));
-  const tell = (id: EnvironmentId) => PubSub.publish(changes, id);
+  const get = Effect.fn("MachineRecords.get")((id: EnvironmentId) => Effect.orDie(asked(store.get(id))));
+  const tell = Effect.fn("MachineRecords.changed")((id: EnvironmentId) => PubSub.publish(changes, id));
 
-  return MachineRecords.of({
-    get,
-    alive: orDieAway(asked(store.alive)),
-    change: (id, decide) =>
-      asked(
-        store.change(id, (record) => {
-          const change = decide(record);
-          return change?.lastActiveAt === "now" && record.checkouts !== null ? { checkouts: null, ...change } : change;
-        }),
-      ).pipe(
-        orDieAway,
-        Effect.tap((change = {}) =>
-          Object.keys(change).some((name) => name !== "lastActiveAt") ? tell(id) : Effect.void,
-        ),
-        Effect.map((change) => change !== undefined),
+  const alive = orDieAway(asked(store.alive));
+
+  const changeInRecords = Effect.fn("MachineRecords.change")((id: EnvironmentId, decide: Decide) =>
+    asked(
+      store.change(id, (record) => {
+        const change = decide(record);
+        return change?.lastActiveAt === "now" && record.checkouts !== null ? { checkouts: null, ...change } : change;
+      }),
+    ).pipe(
+      orDieAway,
+      Effect.tap((change = {}) =>
+        Object.keys(change).some((name) => name !== "lastActiveAt") ? tell(id) : Effect.void,
       ),
-    changed: tell,
-    until: (id, isSo) =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          // Before the first look, so nothing that changes in between is missed.
-          const subscription = yield* PubSub.subscribe(changes);
-          const news = Stream.fromSubscription(subscription).pipe(
-            Stream.filter((changed) => changed === id),
-            Stream.runHead,
-            Effect.timeoutOption(LOOK_AGAIN),
-          );
-          let record = yield* get(id);
-          while (!isSo(record)) {
-            yield* news;
-            record = yield* get(id);
-          }
-          return record;
-        }),
-      ),
+      Effect.map((change) => change !== undefined),
+    ),
+  );
+
+  const until = Effect.fnUntraced(function* (id: EnvironmentId, isSo: (record: MachineRecord | undefined) => boolean) {
+    return yield* Effect.scoped(
+      Effect.gen(function* () {
+        // Before the first look, so nothing that changes in between is missed.
+        const subscription = yield* PubSub.subscribe(changes);
+        const news = Stream.fromSubscription(subscription).pipe(
+          Stream.filter((changed) => changed === id),
+          Stream.runHead,
+          Effect.timeoutOption(LOOK_AGAIN),
+        );
+        let record = yield* get(id);
+        while (!isSo(record)) {
+          yield* news;
+          record = yield* get(id);
+        }
+        return record;
+      }),
+    );
   });
+
+  return MachineRecords.of({ get, alive, change: changeInRecords, changed: tell, until });
 });
 
 export const MachineRecordsLive = Layer.effect(MachineRecords, makeMachineRecords()).pipe(

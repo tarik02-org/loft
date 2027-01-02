@@ -89,7 +89,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("a deleted
       const subjects = yield* makeOwnSubjects();
       const watcher = yield* makeWatching({
         subscriptions: yield* makeSubscriptionChanges(),
-        news: yield* makeSubscriptionNews,
+        news: yield* makeSubscriptionNews(),
         subjects: {
           // Delete after the sweep has selected the subscription, just before it looks up the subject.
           isOver: (subscription) =>

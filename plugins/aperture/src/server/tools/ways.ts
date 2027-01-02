@@ -21,11 +21,11 @@ const doubtAbout = (way: Way) =>
     : `Its pages reach what ${way.name} reaches, also in its own network.`;
 
 /** Has browsers go out another way than from Aperture's own server. */
-export const makeWayTools = Effect.gen(function* () {
+export const makeWayTools = Effect.fn("makeWayTools")(function* () {
   const browsers = yield* Browsers;
   const tunnels = yield* Tunnels;
   const ways = yield* Ways;
-  const { usable, chosen } = yield* makeKit;
+  const { usable, chosen } = yield* makeKit();
 
   /** The one that a call names; nothing for Aperture's own server. */
   const wayMeant = Effect.fnUntraced(function* (through: string) {

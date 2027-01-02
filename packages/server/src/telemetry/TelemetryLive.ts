@@ -1,5 +1,6 @@
-import type { Diagnostics } from "@loft/domain/Diagnostics";
+import type { Diagnostics, AppReport } from "@loft/domain/Diagnostics";
 import { Signal } from "@loft/domain/Diagnostics";
+import type { SessionId } from "@loft/domain/Auth";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -139,19 +140,22 @@ export const makeTelemetry = Effect.fn("makeTelemetry")(function* () {
     misconfigured,
   });
 
-  const service = Telemetry.of({
-    diagnostics: Stream.unwrap(
-      Effect.map(
-        board.read<true>(() => true),
-        ({ take }) =>
-          Stream.concat(
-            Stream.sync(now),
-            Stream.fromEffectRepeat(Effect.map(Effect.andThen(Effect.sleep(PAUSE), take), now)),
-          ),
-      ),
+  const diagnostics = Stream.unwrap(
+    Effect.map(
+      board.read<true>(() => true),
+      ({ take }) =>
+        Stream.concat(
+          Stream.sync(now),
+          Stream.fromEffectRepeat(Effect.map(Effect.andThen(Effect.sleep(PAUSE), take), now)),
+        ),
     ),
-    take: (sent, session) => Effect.as(report(sent, session), { spans: sendSpan !== undefined }),
-  });
+  );
+
+  const take = Effect.fn("Telemetry.take")((sent: AppReport, session: SessionId) =>
+    Effect.as(report(sent, session), { spans: sendSpan !== undefined }),
+  );
+
+  const service = Telemetry.of({ diagnostics, take });
 
   if (misconfigured !== null) {
     yield* Effect.logError("Telemetry is not sent, as it is not configured right", {

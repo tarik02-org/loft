@@ -1,9 +1,9 @@
-import { CommentedLines } from "@loft/domain/LineComment";
-import type { ChangesOf } from "@loft/domain/LineComment";
+import { commentedWith } from "@loft/domain/LineComment";
+import type { ChangesOf, Commented } from "@loft/domain/LineComment";
 import { mentionHref, mentionsIn } from "@loft/domain/Mention";
 import type { Loaded } from "@loft/domain/changes";
 import { linesIn } from "@loft/domain/commentedLines";
-import type { FileLines } from "@loft/domain/commentedLines";
+import type { FileLines, PlaceInFile } from "@loft/domain/commentedLines";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -13,11 +13,8 @@ import type { StoreApi } from "zustand";
 import { changeDraft, useDraft, usePlaceStore } from "./view.tsx";
 import type { Wanted } from "./wanted.ts";
 
-/** A comment on lines in a message that is still written. */
-export interface DraftLineComment extends CommentedLines {
-  readonly key: string;
-  readonly comment: string;
-}
+/** A comment on lines, or on a file, in a message that is still written. */
+export type DraftLineComment = Commented & { readonly key: string; readonly comment: string };
 
 /** Those of all messages that are written now, wherever they are changed. */
 export interface LineComments {
@@ -27,7 +24,7 @@ export interface LineComments {
    * there is none. Answers whether there is one.
    */
   readonly add: (comments: ReadonlyArray<DraftLineComment>, options: { readonly goes: boolean }) => boolean;
-  readonly change: (key: string, change: Partial<Omit<DraftLineComment, "key">>) => void;
+  readonly change: (key: string, change: FileLines | Pick<DraftLineComment, "comment">) => void;
   readonly remove: (key: string) => void;
 }
 
@@ -35,10 +32,10 @@ export { linesIn };
 
 /** The name of the lines that somebody wants to see. They say themselves of which changes they are, and are only one. */
 export const LINES = "lines";
-export type WantedLines = Wanted<typeof LINES, CommentedLines>;
+export type WantedLines = Wanted<typeof LINES, Commented>;
 
 /** Those that are in no message, and stay where they were written until somebody says what becomes of them. */
-const Notes = Schema.Array(Schema.Struct({ ...CommentedLines.fields, key: Schema.String, comment: Schema.String }));
+const Notes = Schema.Array(commentedWith({ key: Schema.String, comment: Schema.String }));
 const NO_NOTES: typeof Notes.Type = [];
 
 /** What a plugin shows may have got another title since. */
@@ -81,7 +78,8 @@ export function useLineNotes({ of, loaded, lineComments, isWithoutSpaces, staysH
   const isHere = (one: DraftLineComment) => {
     const file = loaded.get(one.path);
     // Among those since another commit it is only where its lines are.
-    return areSameChanges(one.of, of) || (isOf(one.of, of) && file !== undefined && linesIn(file, one) !== undefined);
+    const isIn = file !== undefined && (one._tag === "File" || linesIn(file, one) !== undefined);
+    return areSameChanges(one.of, of) || (isOf(one.of, of) && isIn);
   };
   const kept = drafts.filter(isHere);
   const noted = notes.filter(isHere);
@@ -90,13 +88,21 @@ export function useLineNotes({ of, loaded, lineComments, isWithoutSpaces, staysH
 
   // The numbers go with the lines, so that the agent is told where they are now.
   const follow = useEffectEvent((comments: typeof drafts, files: typeof loaded) => {
-    for (const { key, path, of: known, first, last, lines, count, above, below } of comments) {
+    for (const one of comments) {
+      if (one._tag === "File") {
+        continue;
+      }
+      const { _tag, key, path, of: known, first, last, lines, count, above, below } = one;
       const file = files.get(path);
       const now =
         file === undefined || !areSameChanges(known, of) ? undefined : linesIn(file, { first, last, lines, count });
-      if (now !== undefined && !isWithoutSpaces && !Equal.equals(now, { first, last, lines, count, above, below })) {
+      if (
+        now !== undefined &&
+        !isWithoutSpaces &&
+        !Equal.equals(now, { _tag, first, last, lines, count, above, below })
+      ) {
         lineComments.change(key, now);
-        changeNotes((written) => written.map((one) => (one.key === key ? { ...one, ...now } : one)));
+        changeNotes((written) => written.map((note) => (note.key === key ? { ...note, ...now } : note)));
       }
     }
   });
@@ -120,9 +126,9 @@ export function useLineNotes({ of, loaded, lineComments, isWithoutSpaces, staysH
     written,
     /** The one that was opened last, and that nobody has left yet. */
     fresh,
-    open: (key: string, path: string, lines: FileLines) => {
+    open: (key: string, path: string, place: PlaceInFile) => {
       setFresh(key);
-      setOpened({ key, of, path, ...lines, comment: "" });
+      setOpened({ key, of, path, ...place, comment: "" });
     },
     change: (one: DraftLineComment, comment: string) => {
       if (kept.some(({ key }) => key === one.key)) {

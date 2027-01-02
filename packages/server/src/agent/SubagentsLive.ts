@@ -14,7 +14,7 @@ import { History } from "../history/History.ts";
 import type { Question, Unanswered } from "../history/ThreadInbox.ts";
 import { ThreadStore } from "../history/ThreadStore.ts";
 import type { ThreadMeta } from "../history/ThreadStore.ts";
-import { finishedIn, lastWordOf } from "../threads/lastWord.ts";
+import { answerTo, finishedIn, lastWordOf, wordFor } from "../threads/lastWord.ts";
 import { reportKey, ThreadInbox } from "../history/ThreadInbox.ts";
 import { scriptOf } from "../scripts/scriptCalls.ts";
 import { alongOf, Forwards } from "../threads/Forwards.ts";
@@ -46,8 +46,19 @@ const NOT_BEGUN = { state: "stopped", text: "It was stopped before it began." } 
 /** For so long nothing has happened in a thread that waits, and somebody for it. In milliseconds. */
 const TOO_LONG = 2 * 3_600_000;
 
+/** Where one asked that has no answer yet: of several messages in the last turn all are answered together. */
+const askedAt = (
+  asker: Thread.ThreadId,
+  heard: ReadonlyArray<Thread.Item>,
+  items: ReadonlyArray<Thread.Item>,
+): number => {
+  const isTheirs = ({ content }: Thread.Item) =>
+    content._tag === "User" && content.by?.isAwaited === true && content.by.threadId === asker;
+  return (heard.find(isTheirs) ?? items.findLast(isTheirs))?.position ?? 0;
+};
+
 export const makeSubagents = Effect.fn("makeSubagents")(function* () {
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { wake, stop } = yield* ThreadWakes;
   const events = yield* ThreadEvents;
   const going = yield* GoingCalls;
@@ -58,7 +69,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   const projects = yield* Projects;
   const history = yield* History;
   const connected = yield* ThreadServerStore;
-  const holdsOf = yield* makeHolds;
+  const holdsOf = yield* makeHolds();
 
   /** Stops it without a word to the agent that asked. */
   const stopQuietly = Effect.fnUntraced(function* (asker: Thread.ThreadId, id: Thread.ThreadId, isMine: boolean) {
@@ -217,10 +228,10 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
   const prepareAnswers = Effect.fnUntraced(function* (
     { id, title, parent, projectId }: ThreadMeta,
     due: ReadonlyArray<Unanswered>,
-    answered: Pick<Reported, "handed" | "state" | "text">,
+    answered: (question: Unanswered) => Pick<Reported, "handed" | "state" | "text">,
   ) {
     const reports = yield* Effect.forEach(due, (question) =>
-      Effect.map(answerFor({ id, title }, question, answered), (report) => ({ question, report })),
+      Effect.map(answerFor({ id, title }, question, answered(question)), (report) => ({ question, report })),
     );
 
     const save = Effect.gen(function* () {
@@ -359,53 +370,71 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     );
   });
 
-  return Subagents.of({
-    tools,
-    sayLimit,
-    sayNotBegun: Effect.fn("subagents.sayNotBegun")(function* (thread, guarded) {
-      const due = (yield* ask(inbox.unanswered(thread.id))).filter(({ isDelivered }) => !isDelivered);
-      const { save } = yield* prepareAnswers(thread, due, NOT_BEGUN);
-      yield* Effect.all(yield* guarded(save), { discard: true });
-    }),
-    report: Effect.fn("subagents.report")(function* (
-      thread: ThreadMeta,
-      failed: boolean,
-      guarded: KeptLease["guarded"],
-    ) {
-      const { id } = thread;
-      // One that it was not given yet is answered later, unless nothing goes on here.
-      const unanswered = (yield* ask(inbox.unanswered(id))).filter(({ isDelivered }) => isDelivered || failed);
-      if (unanswered.length === 0) {
-        // While a call goes on, its agent only waits for that.
-        return failed || !going.isAwaited(id);
+  const sayNotBegun = Effect.fn("subagents.sayNotBegun")(function* (thread: ThreadMeta, guarded: KeptLease["guarded"]) {
+    const due = (yield* ask(inbox.unanswered(thread.id))).filter(({ isDelivered }) => !isDelivered);
+    const { save } = yield* prepareAnswers(thread, due, () => NOT_BEGUN);
+    yield* Effect.all(yield* guarded(save), { discard: true });
+  });
+
+  const reportInSubagents = Effect.fn("subagents.report")(function* (
+    thread: ThreadMeta,
+    failed: boolean,
+    guarded: KeptLease["guarded"],
+  ) {
+    const { id } = thread;
+    // One that it was not given yet is answered later, unless nothing goes on here.
+    const unanswered = (yield* ask(inbox.unanswered(id))).filter(({ isDelivered }) => isDelivered || failed);
+    if (unanswered.length === 0) {
+      // While a call goes on, its agent only waits for that.
+      return failed || !going.isAwaited(id);
+    }
+    const items = yield* history.itemsAfter(id, 0);
+    const isDone = !failed && (yield* history.lastTurn(id)) === "done";
+    const isFinished = isDone && finishedIn(items) !== undefined;
+    const holds = failed || isFinished ? () => [] : yield* holdsOf(thread, { isStopped: !isDone });
+    const due = unanswered.filter((one) => holds(one).length === 0);
+    if (due.length === 0) {
+      yield* sayWaiting(thread, items, unanswered, holds, guarded);
+      return false;
+    }
+    const heard = failed ? [] : yield* history.heardInLastTurn(id);
+    const addressed = new Map(
+      failed
+        ? []
+        : due.flatMap((one) => {
+            // What it finished with is its answer to who gave it the work, whatever it said before.
+            const isGiver = one.isTask || (isFinished && one.askedBy === thread.startedBy?.threadId);
+            const said = isGiver ? undefined : answerTo(items, one.askedBy, askedAt(one.askedBy, heard, items));
+            return said === undefined ? [] : [[one.id, said] as const];
+          }),
+    );
+    const unsaid =
+      isDone && !isFinished && isTasked(thread) ? due.find(({ id: one }) => !addressed.has(one)) : undefined;
+    if (unsaid !== undefined && (yield* askToFinish(thread, unsaid.id, guarded))) {
+      return false;
+    }
+    const word = lastWordOf(items, failed);
+    const { save } = yield* prepareAnswers(thread, due, (one) => {
+      const said = addressed.get(one.id);
+      if (said !== undefined) {
+        return said;
       }
-      const items = yield* history.itemsAfter(id, 0);
-      const isDone = !failed && (yield* history.lastTurn(id)) === "done";
-      const isFinished = isDone && finishedIn(items) !== undefined;
-      const holds = failed || isFinished ? () => [] : yield* holdsOf(thread, { isStopped: !isDone });
-      const due = unanswered.filter((one) => holds(one).length === 0);
-      const [first] = due;
-      if (first === undefined) {
-        yield* sayWaiting(thread, items, unanswered, holds, guarded);
-        return false;
-      }
-      const isUnsaid = isDone && !isFinished && isTasked(thread);
-      if (isUnsaid && (yield* askToFinish(thread, first.id, guarded))) {
-        return false;
-      }
-      const { text, ...word } = lastWordOf(items, failed);
-      const { save } = yield* prepareAnswers(thread, due, { ...word, text: isUnsaid ? `${text}\n\n${UNSAID}` : text });
-      const wakeAskers = yield* guarded(save);
-      yield* Effect.all(wakeAskers, { discard: true });
-      return true;
-    }),
-    cancelStart: Effect.fn("subagents.cancelStart")(function* (thread, report, why) {
+      const own = wordFor(word, one.askedBy, !isDone);
+      return unsaid === undefined ? own : { ...own, text: `${own.text}\n\n${UNSAID}` };
+    });
+    const wakeAskers = yield* guarded(save);
+    yield* Effect.all(wakeAskers, { discard: true });
+    return true;
+  });
+
+  const cancelStart: Subagents["Service"]["cancelStart"] = Effect.fn("subagents.cancelStart")(
+    function* (thread, report, why) {
       const wakeAskers = yield* atomically(
         Effect.gen(function* () {
           if (!(yield* threads.dropQueued(thread, why))) {
             return undefined;
           }
-          const { save } = yield* prepareAnswers(thread, yield* ask(inbox.unanswered(thread.id)), report);
+          const { save } = yield* prepareAnswers(thread, yield* ask(inbox.unanswered(thread.id)), () => report);
           return yield* save;
         }),
       ).pipe(orDieAway);
@@ -414,26 +443,41 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
       }
       yield* Effect.all(wakeAskers, { discard: true });
       return true;
-    }),
-    giveUp: Effect.fn("subagents.giveUp")(function* (ids: ReadonlyArray<Thread.ThreadId>) {
-      for (const { id, title, parent } of yield* ask(threadStore.some(ids))) {
-        for (const question of yield* ask(inbox.questions(id))) {
-          if (!ids.includes(question.askedBy)) {
-            const text = "It was deleted before it answered.";
-            const { signal } = yield* answerQuestion(
-              question,
-              { threadId: id, title, state: "stopped", text },
-              parent?.threadId,
-            );
-            yield* signal;
-          }
+    },
+  );
+
+  const giveUp = Effect.fn("subagents.giveUp")(function* (ids: ReadonlyArray<Thread.ThreadId>) {
+    for (const { id, title, parent } of yield* ask(threadStore.some(ids))) {
+      for (const question of yield* ask(inbox.questions(id))) {
+        if (!ids.includes(question.askedBy)) {
+          const text = "It was deleted before it answered.";
+          const { signal } = yield* answerQuestion(
+            question,
+            { threadId: id, title, state: "stopped", text },
+            parent?.threadId,
+          );
+          yield* signal;
         }
       }
-    }),
-    stopFor: Effect.fn("subagents.stopFor")(function* (asker, { id, parent, startedBy }) {
-      const isMine = parent?.threadId === asker || startedBy?.threadId === asker;
-      yield* Effect.all([stopQuietly(asker, id, isMine), stopAll(id)], { concurrency: 2, discard: true });
-    }),
+    }
+  });
+
+  const stopFor: Subagents["Service"]["stopFor"] = Effect.fn("subagents.stopFor")(function* (
+    asker,
+    { id, parent, startedBy },
+  ) {
+    const isMine = parent?.threadId === asker || startedBy?.threadId === asker;
+    yield* Effect.all([stopQuietly(asker, id, isMine), stopAll(id)], { concurrency: 2, discard: true });
+  });
+
+  return Subagents.of({
+    tools,
+    sayLimit,
+    sayNotBegun,
+    report: reportInSubagents,
+    cancelStart,
+    giveUp,
+    stopFor,
     stopAll,
   });
 });

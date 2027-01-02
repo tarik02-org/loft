@@ -40,7 +40,7 @@ const TOO_MANY: HookAnswer = { _tag: "TooMany" };
 const taken = ({ id, state }: Run): HookAnswer => ({ _tag: "Taken", told: { run: id, state } });
 
 /** What a request has to show, with the secret of the automation. */
-export const makeShown = Effect.gen(function* () {
+export const makeShown = Effect.fn("makeShown")(function* () {
   const store = yield* AutomationStore;
   const { open } = yield* Keychain;
   return Effect.fnUntraced(function* (id: AutomationId, { proof }: ByRequest) {
@@ -61,8 +61,8 @@ export const makeReceiving = Effect.fn("makeReceiving")(function* (
   const store = yield* AutomationStore;
   const work = yield* Work;
   const random = yield* SecureRandom.SecureRandom;
-  const atomically = yield* makeAtomically;
-  const shownBy = yield* makeShown;
+  const atomically = yield* makeAtomically();
+  const shownBy = yield* makeShown();
 
   /** What a request gets that makes nothing run: it was sent before, or there are too many. */
   const answerWithout = Effect.fnUntraced(function* ({ id, destination }: StoredAutomation, key: string) {

@@ -9,7 +9,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import type { Server } from "./address.ts";
-import type { ComputerSaved } from "./contract.ts";
+import type { ComputerSaved, ChosenRules } from "./contract.ts";
 import { ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronWindow } from "./electron/ElectronWindow.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
@@ -107,107 +107,115 @@ export const makeThisComputer = Effect.fn("makeThisComputer")(function* () {
       }),
     );
 
-  return ThisComputer.of({
-    changes: Stream.fromPubSub(changes),
-    toldTo: Effect.fn("ThisComputer.toldTo")(function* (server) {
-      if (!(yield* program.isThere)) {
+  const changesInComputer = Stream.fromPubSub(changes);
+
+  const toldTo: ThisComputer["Service"]["toldTo"] = Effect.fn("ThisComputer.toldTo")(function* (server) {
+    if (!(yield* program.isThere)) {
+      return undefined;
+    }
+    const answer = yield* now;
+    switch (answer.type) {
+      case "none":
+        return { protocol: answer.protocol, belongs: "nowhere", key: null };
+      case "state":
+        return answer.server === server
+          ? { protocol: answer.protocol, belongs: "here", key: answer.key }
+          : { protocol: answer.protocol, belongs: "elsewhere", key: null };
+      case "done":
+      case "given":
+      case "chosen":
+      case "wouldEnd":
+      case "open":
+      case "problem":
         return undefined;
-      }
-      const answer = yield* now;
-      switch (answer.type) {
-        case "none":
-          return { protocol: answer.protocol, belongs: "nowhere", key: null };
-        case "state":
-          return answer.server === server
-            ? { protocol: answer.protocol, belongs: "here", key: answer.key }
-            : { protocol: answer.protocol, belongs: "elsewhere", key: null };
-        case "done":
-        case "given":
-        case "chosen":
-        case "wouldEnd":
-        case "open":
-        case "problem":
-          return undefined;
-      }
-    }),
-    open: Effect.fn("ThisComputer.open")(function* (server, word) {
-      const before = yield* Ref.get(page);
-      if (Option.isSome(before) && before.value.server === server) {
-        yield* Ref.set(page, Option.some({ ...before.value, word: word ?? before.value.word }));
-        yield* before.value.window.bringUp;
-        return;
-      }
-      const window = yield* windows.open({
-        partition: OWN,
-        width: 680,
-        height: 620,
-        // Any narrower, and some of what is in it has the size that it has on a phone.
-        minWidth: 640,
-        minHeight: 400,
-        isFrameless: true,
-        preload: "pagePreload",
-        mayGo: () => false,
-        hear: ({ _tag }, own) =>
-          _tag === "Closed"
-            ? Ref.update(
-                page,
-                Option.filter((shown) => shown.window !== own),
-              )
-            : Effect.void,
-      });
-      yield* Ref.set(page, Option.some({ window, server, word }));
-      if (Option.isSome(before)) {
-        yield* before.value.window.close;
-      }
-      yield* window.load(COMPUTER_PAGE);
-    }),
-    shownTo: Effect.fn("ThisComputer.shownTo")(function* (contents) {
-      const shown = yield* pageAt(contents);
-      if (Option.isNone(shown)) {
-        return Option.none();
-      }
-      const { server } = shown.value;
-      const answer = yield* now;
-      const isPinned = pinOf(yield* kept.now, server) !== undefined;
-      const way = answer.type === "none" && !isPinned ? yield* ask(["way", server]) : undefined;
-      return Option.some({
-        server,
-        openWay: way?.type === "open" ? way.words : null,
-        problem: answer.type === "problem" ? answer.words : null,
-        closes: !app.isWindows,
-        home: yield* app.homeFolder,
-        now:
-          answer.type === "state"
-            ? { server: answer.server, rules: answer.rules, tickets: answer.tickets, running: answer.running }
-            : null,
-      });
-    }),
-    give: Effect.fn("ThisComputer.give")(function* (server, path) {
-      if (path === "") {
-        return { _tag: "NotGiven", why: "It isn't on this computer" };
-      }
-      const answer = yield* askFor(server, ["give", path]);
-      return answer.type === "given"
-        ? { _tag: "Given", path: answer.path }
-        : {
-            _tag: "NotGiven",
-            why:
-              answer.type === "wouldEnd"
-                ? "Agents can read it once their running commands on this computer have finished"
-                : answer.type === "problem"
-                  ? answer.words
-                  : SILENT.words,
-          };
-    }),
-    takeBack: Effect.fn("ThisComputer.takeBack")(function* (server, path, mayEnd) {
+    }
+  });
+
+  const open = Effect.fn("ThisComputer.open")(function* (server: Server, word: string | null) {
+    const before = yield* Ref.get(page);
+    if (Option.isSome(before) && before.value.server === server) {
+      yield* Ref.set(page, Option.some({ ...before.value, word: word ?? before.value.word }));
+      yield* before.value.window.bringUp;
+      return;
+    }
+    const window = yield* windows.open({
+      partition: OWN,
+      width: 680,
+      height: 620,
+      // Any narrower, and some of what is in it has the size that it has on a phone.
+      minWidth: 640,
+      minHeight: 400,
+      isFrameless: true,
+      preload: "pagePreload",
+      mayGo: () => false,
+      hear: ({ _tag }, own) =>
+        _tag === "Closed"
+          ? Ref.update(
+              page,
+              Option.filter((shown) => shown.window !== own),
+            )
+          : Effect.void,
+    });
+    yield* Ref.set(page, Option.some({ window, server, word }));
+    if (Option.isSome(before)) {
+      yield* before.value.window.close;
+    }
+    yield* window.load(COMPUTER_PAGE);
+  });
+
+  const shownTo = Effect.fn("ThisComputer.shownTo")(function* (contents: number) {
+    const shown = yield* pageAt(contents);
+    if (Option.isNone(shown)) {
+      return Option.none();
+    }
+    const { server } = shown.value;
+    const answer = yield* now;
+    const isPinned = pinOf(yield* kept.now, server) !== undefined;
+    const way = answer.type === "none" && !isPinned ? yield* ask(["way", server]) : undefined;
+    return Option.some({
+      server,
+      openWay: way?.type === "open" ? way.words : null,
+      problem: answer.type === "problem" ? answer.words : null,
+      closes: !app.isWindows,
+      home: yield* app.homeFolder,
+      now:
+        answer.type === "state"
+          ? { server: answer.server, rules: answer.rules, tickets: answer.tickets, running: answer.running }
+          : null,
+    });
+  });
+
+  const give: ThisComputer["Service"]["give"] = Effect.fn("ThisComputer.give")(function* (server, path) {
+    if (path === "") {
+      return { _tag: "NotGiven", why: "It isn't on this computer" };
+    }
+    const answer = yield* askFor(server, ["give", path]);
+    return answer.type === "given"
+      ? { _tag: "Given", path: answer.path }
+      : {
+          _tag: "NotGiven",
+          why:
+            answer.type === "wouldEnd"
+              ? "Agents can read it once their running commands on this computer have finished"
+              : answer.type === "problem"
+                ? answer.words
+                : SILENT.words,
+        };
+  });
+
+  const takeBack: ThisComputer["Service"]["takeBack"] = Effect.fn("ThisComputer.takeBack")(
+    function* (server, path, mayEnd) {
       const answer = yield* askFor(server, ["take-back", path, ...(mayEnd ? ["--yes"] : [])]);
       return answer.type === "done"
         ? { _tag: "Taken" }
         : answer.type === "wouldEnd"
           ? { _tag: "WouldEnd", commands: answer.commands }
           : { _tag: "NotTaken", why: answer.type === "problem" ? answer.words : SILENT.words };
-    }),
-    chooseFolder: Effect.fn("ThisComputer.chooseFolder")(function* (contents) {
+    },
+  );
+
+  const chooseFolder: ThisComputer["Service"]["chooseFolder"] = Effect.fn("ThisComputer.chooseFolder")(
+    function* (contents) {
       const shown = yield* pageAt(contents);
       if (Option.isNone(shown)) {
         return Option.none();
@@ -223,46 +231,60 @@ export const makeThisComputer = Effect.fn("makeThisComputer")(function* () {
           ? { _tag: "Chosen", folders: answer.folders }
           : { _tag: "Problem", words: answer.type === "problem" ? answer.words : SILENT.words },
       );
-    }),
-    save: Effect.fn("ThisComputer.save")((contents, { rules, taken, mayEnd, anyway }) =>
-      act(contents, ({ server, word }) =>
-        Effect.gen(function* () {
-          const wanted = ["--rules", encodeRules(rules)];
-          const answer = yield* now;
-          if (answer.type === "state") {
-            // That of another Loft is not changed from here, whatever the window has shown before.
-            if (answer.server !== server) {
-              return { type: "problem", words: `This computer is connected to ${answer.server}` };
-            }
-            const may = mayEnd ? ["--yes"] : [];
-            // Loft may have taken some back meanwhile.
-            for (const { path } of answer.tickets.filter((ticket) => taken.includes(ticket.path))) {
-              const done = yield* ask(["take-back", path, ...may]);
-              if (done.type !== "done") {
-                return done;
-              }
-            }
-            return yield* ask(["rules", ...wanted, ...may]);
+    },
+  );
+
+  const save = Effect.fn("ThisComputer.save")((contents: number, { rules, taken, mayEnd, anyway }: ChosenRules) =>
+    act(contents, ({ server, word }) =>
+      Effect.gen(function* () {
+        const wanted = ["--rules", encodeRules(rules)];
+        const answer = yield* now;
+        if (answer.type === "state") {
+          // That of another Loft is not changed from here, whatever the window has shown before.
+          if (answer.server !== server) {
+            return { type: "problem", words: `This computer is connected to ${answer.server}` };
           }
-          const pin = pinOf(yield* kept.now, server);
-          return answer.type === "none"
-            ? yield* firstOf(
-                program
-                  .ask([
-                    "connect",
-                    server,
-                    ...wanted,
-                    ...(word === null ? [] : ["--invitation", word]),
-                    ...(pin === undefined ? [] : ["--pin", pin]),
-                    ...(anyway ? ["--without-https"] : []),
-                  ])
-                  .pipe(Stream.filter(isSettled)),
-              )
-            : answer;
-        }),
-      ),
+          const may = mayEnd ? ["--yes"] : [];
+          // Loft may have taken some back meanwhile.
+          for (const { path } of answer.tickets.filter((ticket) => taken.includes(ticket.path))) {
+            const done = yield* ask(["take-back", path, ...may]);
+            if (done.type !== "done") {
+              return done;
+            }
+          }
+          return yield* ask(["rules", ...wanted, ...may]);
+        }
+        const pin = pinOf(yield* kept.now, server);
+        return answer.type === "none"
+          ? yield* firstOf(
+              program
+                .ask([
+                  "connect",
+                  server,
+                  ...wanted,
+                  ...(word === null ? [] : ["--invitation", word]),
+                  ...(pin === undefined ? [] : ["--pin", pin]),
+                  ...(anyway ? ["--without-https"] : []),
+                ])
+                .pipe(Stream.filter(isSettled)),
+            )
+          : answer;
+      }),
     ),
-    remove: (contents) => act(contents, () => ask(["remove"])),
+  );
+
+  const remove = Effect.fn("ThisComputer.remove")((contents: number) => act(contents, () => ask(["remove"])));
+
+  return ThisComputer.of({
+    changes: changesInComputer,
+    toldTo,
+    open,
+    shownTo,
+    give,
+    takeBack,
+    chooseFolder,
+    save,
+    remove,
   });
 });
 

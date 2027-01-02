@@ -2,6 +2,7 @@ import type { CallId } from "@loft/domain/CallId";
 import type { ModelId } from "@loft/domain/Model";
 import { FINISH_TOOL } from "@loft/domain/OwnTool";
 import { endsQuietly, isNothingToTell } from "@loft/domain/quietEnd";
+import { repliesIn, toAgentsOf } from "@loft/domain/replies";
 import type * as Thread from "@loft/domain/Thread";
 import * as Arr from "effect/Array";
 
@@ -10,7 +11,9 @@ import type { Entry, Shown, Woken } from "#/timeline/entry.ts";
 import { TITLES } from "#/timeline/failure.ts";
 import { cameTo, choiceLabel, chosenAnew, couldNot, plainHandover } from "#/timeline/handoverWords.ts";
 import { outcomeLabel } from "#/timeline/outcomes.ts";
+import { leftOf, mailOf } from "#/timeline/mail.ts";
 import * as RowId from "#/timeline/rowId.ts";
+import { toldBy } from "#/timeline/surroundings.ts";
 import type { Around } from "#/timeline/surroundings.ts";
 import { rowCallLabel } from "#/timeline/toolLabels.ts";
 import { callsIn } from "#/timeline/turnIndex.ts";
@@ -42,6 +45,7 @@ const answerOf = (
   content: Thread.AssistantItem,
   item: Thread.ItemHead | undefined,
   goesOn: boolean,
+  told: ReadonlyArray<string>,
 ): ReadonlyArray<Entry> => {
   const entries: Array<Entry> = [];
   if (content.thinking.trim() !== "") {
@@ -57,12 +61,15 @@ const answerOf = (
       },
     });
   }
-  if (content.text.trim() !== "") {
+  const left = leftOf(content, told);
+  // Of a tag that is being written there is nothing to see.
+  const isBegun = item !== undefined || repliesIn(content.text, false).length > 0;
+  if (left !== undefined && left.text.trim() !== "" && isBegun) {
     entries.push({
       _tag: "Message",
       id: RowId.part(id, "text"),
       at,
-      text: content.text,
+      ...left,
       streaming: item === undefined,
       isSaid: content.toolCalls.length > 0,
       item,
@@ -110,6 +117,8 @@ export function shownTurn(
   callOf: (callId: CallId) => Thread.ToolCall | undefined,
 ): Shown {
   const entriesOf = makeCallEntries(items, around, live);
+  const toldAt = (at: number | typeof RowId.LIVE, content: Thread.AssistantItem) =>
+    (toAgentsOf(content)?.names ?? []).filter((name) => around.told.includes(toldBy(at, name)));
   const names = askers && Arr.dedupe(askers.map(({ name }) => name));
   const isQuiet = state === "done" && items[0]?.position === first && endsQuietly(items.map(({ content }) => content));
 
@@ -133,7 +142,13 @@ export function shownTurn(
         if (isFirst) {
           prompt = item;
         } else {
-          entries.push({ _tag: "Steer", id, at, message: item });
+          entries.push({
+            _tag: "Steer",
+            id,
+            at,
+            message: item,
+            mail: mailOf(item, around.answering, live, at, around.waits),
+          });
         }
         break;
       case "Wake": {
@@ -186,7 +201,7 @@ export function shownTurn(
           isSaying = false;
           break;
         }
-        entries.push(...answerOf(entriesOf, id, at, content, item, goesOn));
+        entries.push(...answerOf(entriesOf, id, at, content, item, goesOn, toldAt(position, content)));
         break;
       }
       case "ToolResult":
@@ -268,7 +283,8 @@ export function shownTurn(
   const last = items.at(-1)?.createdAt ?? startedAt;
   const answer = items.findLast(({ content }) => content._tag === "Assistant");
   if (live !== undefined && live.partial !== null) {
-    entries.push(...answerOf(entriesOf, RowId.LIVE, last, live.partial, undefined, isSaying));
+    const told = toldAt(RowId.LIVE, live.partial);
+    entries.push(...answerOf(entriesOf, RowId.LIVE, last, live.partial, undefined, isSaying, told));
   }
   return {
     first,
@@ -276,6 +292,7 @@ export function shownTurn(
     files,
     compared,
     prompt,
+    mail: prompt && mailOf(prompt, around.answering, live, last, around.waits),
     woken,
     entries: names === undefined ? entries : entries.map((entry) => askedForBy(entry, names)),
     askedBy: names,

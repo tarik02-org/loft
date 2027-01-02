@@ -57,8 +57,8 @@ export const makeDomain = Effect.fn("makeDomain")(function* () {
   const self = yield* Self;
   const keychain = yield* Keychain;
   const http = yield* HttpClient.HttpClient;
-  const secrets = yield* makeSecrets;
-  const answering = yield* makeAnswering;
+  const secrets = yield* makeSecrets();
+  const answering = yield* makeAnswering();
   const around = yield* Effect.scope;
   const inTurn = yield* Semaphore.make(1);
 
@@ -123,24 +123,26 @@ export const makeDomain = Effect.fn("makeDomain")(function* () {
     );
   });
 
-  return Domain.of({
-    now: ask(store.domain),
-    isThere: Effect.sync(() => current !== null),
-    set: Effect.fn("Domain.set")(
-      function* (wanted) {
-        const domain = wanted === null ? null : readDomain(wanted);
-        if (domain === undefined) {
-          return yield* new PortalProblem({ detail: "This is no domain. One looks like pages.example.com" });
-        }
-        yield* ask(store.setDomain(domain));
-        return yield* hold(domain);
-      },
-      Semaphore.withPermits(inTurn, 1),
-    ),
-    check: Effect.flatMap(ask(store.domain), (domain) =>
-      domain === null ? Effect.fail(new PortalProblem({ detail: "There is no domain to look at" })) : askItself(domain),
-    ),
-  });
+  const now = ask(store.domain);
+  const isThere = Effect.sync(() => current !== null);
+
+  const set = Effect.fn("Domain.set")(
+    function* (wanted: string | null) {
+      const domain = wanted === null ? null : readDomain(wanted);
+      if (domain === undefined) {
+        return yield* new PortalProblem({ detail: "This is no domain. One looks like pages.example.com" });
+      }
+      yield* ask(store.setDomain(domain));
+      return yield* hold(domain);
+    },
+    Semaphore.withPermits(inTurn, 1),
+  );
+
+  const check = Effect.flatMap(ask(store.domain), (domain) =>
+    domain === null ? Effect.fail(new PortalProblem({ detail: "There is no domain to look at" })) : askItself(domain),
+  );
+
+  return Domain.of({ now, isThere, set, check });
 });
 
 export const DomainLive = Layer.effect(Domain, makeDomain());

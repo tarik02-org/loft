@@ -58,6 +58,12 @@ it("names the rule of the repository only where nothing else tells why", () => {
   expect(said(pull({ merging: "blocked", checks: [check("test", "failure")] }))).toEqual(["test failed"]);
 });
 
+it("is in the way where the settings and the rules leave no way to merge, also as all else is well", () => {
+  const stuck = pull({ methods: [] });
+  expect(said(stuck)).toEqual(["The repository's settings and rules leave no way to merge it"]);
+  expect(isHeldUp(stuck)).toBe(true);
+});
+
 it("leaves a failed check to a person where the host would merge all the same", () => {
   expect(isHeldUp(pull({ checks: [check("test", "failure")] }))).toBe(false);
   expect(isHeldUp(pull({ merging: "conflicts" }))).toBe(true);

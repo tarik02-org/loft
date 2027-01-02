@@ -84,7 +84,7 @@ const questionOf = ({ ask }: Pick<Request, "ask">): string | true =>
   (ask._tag === "Questions" ? ask.questions[0]?.question : undefined) ?? true;
 
 /** When the agent of a thread reads what is written to it: in a line for who writes. */
-export const makeWhenRead = Effect.gen(function* () {
+export const makeWhenRead = Effect.fn("makeWhenRead")(function* () {
   const going = yield* GoingCalls;
   const history = yield* History;
   const projects = yield* Projects;

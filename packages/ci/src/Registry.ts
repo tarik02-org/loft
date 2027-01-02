@@ -71,7 +71,7 @@ export const make = Effect.fn("Registry.make")(function* () {
     ),
   );
 
-  const childDigests = (digest: string) =>
+  const childDigests = Effect.fn("Registry.childDigests")((digest: string) =>
     pullToken.pipe(
       Effect.flatMap((token) =>
         HttpClientRequest.get(UrlPath.make`https://${host}/v2/${UrlPath.segments(image)}/manifests/${digest}`).pipe(
@@ -87,7 +87,8 @@ export const make = Effect.fn("Registry.make")(function* () {
         ),
       ),
       Effect.map((manifest) => ("manifests" in manifest ? manifest.manifests.map((child) => child.digest) : [])),
-    );
+    ),
+  );
 
   return Registry.of({ childDigests });
 });

@@ -116,9 +116,9 @@ export const repoTools = Tools.addMade(
   Effect.gen(function* () {
     const { accounts, using, meant, areUseful } = yield* makeKit();
     const repositories = yield* Repositories;
-    const pictures = yield* makePictures;
+    const pictures = yield* makePictures();
     const gitTools = yield* makeGitTools();
-    const usable = yield* makeUsable;
+    const usable = yield* makeUsable();
     const files = yield* ProjectFiles;
     const startedRuns = yield* StartedRuns;
 

@@ -154,21 +154,26 @@ export const makeGivenCredentials = Effect.fn("makeGivenCredentials")(function* 
     return given;
   });
 
-  return GivenCredentials.of({
-    give: Effect.fn("GivenCredentials.give")((thread, sent) =>
+  const giveInCredentials = Effect.fn("GivenCredentials.give")(
+    (thread: Pick<Thread, "id" | "projectId">, sent: ReadonlyArray<SentCredential>) =>
       sent.length === 0 ? Effect.succeed([]) : transaction(give(thread, sent)),
-    ),
-    here: store.here,
-    line: store.line,
-    all: store.all,
-    takeBack: Effect.fn("GivenCredentials.takeBack")(function* (threadId, ref) {
-      const credential = yield* find(ref);
-      yield* store.remove(threadId, ref);
-      if (credential.threadId === threadId) {
-        yield* credentials.remove(ref);
-      }
-    }, transaction),
-  });
+  );
+
+  const here = store.here;
+
+  const line = store.line;
+
+  const all = store.all;
+
+  const takeBack = Effect.fn("GivenCredentials.takeBack")(function* (threadId: ThreadId, ref: CredentialRef) {
+    const credential = yield* find(ref);
+    yield* store.remove(threadId, ref);
+    if (credential.threadId === threadId) {
+      yield* credentials.remove(ref);
+    }
+  }, transaction);
+
+  return GivenCredentials.of({ give: giveInCredentials, here, line, all, takeBack });
 });
 
 export const GivenCredentialsLive = Layer.effect(

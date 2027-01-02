@@ -3,6 +3,7 @@ import { NotFound, Rejected } from "@loft/domain/error";
 import { LOFT } from "@loft/domain/Subscription";
 import type { EventSource, SubscriptionId } from "@loft/domain/Subscription";
 import type * as Thread from "@loft/domain/Thread";
+import type { CallId } from "@loft/domain/CallId";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -27,6 +28,7 @@ import { makeSubscriptionChanges } from "./subscriptionChanges.ts";
 import { makeSubscriptionNews } from "./subscriptionNews.ts";
 import { Subscriptions } from "./Subscriptions.ts";
 import { SubscriptionStore } from "./SubscriptionStore.ts";
+import type { SubscriptionChange } from "./SubscriptionStore.ts";
 import { SubscriptionStoreLive } from "./SubscriptionStoreLive.ts";
 import { makeWatching } from "./watching.ts";
 
@@ -44,7 +46,7 @@ export const makeSubscriptions = Effect.fn("makeSubscriptions")(function* () {
   const threads = yield* Threads;
   const subscriptions = yield* makeSubscriptionChanges();
   const subjects = yield* makeOwnSubjects();
-  const news = yield* makeSubscriptionNews;
+  const news = yield* makeSubscriptionNews();
   const { change, changed: haveChanged } = news;
   const { take, sweep } = yield* makeWatching({ subscriptions, news, subjects });
 
@@ -86,65 +88,91 @@ export const makeSubscriptions = Effect.fn("makeSubscriptions")(function* () {
     return (yield* ask(store.get(id))) ?? (yield* new NotFound({ entity: "Subscription", id }));
   });
 
-  return Subscriptions.of({
-    list: ask(store.recent),
-    sources: Effect.fn("Subscriptions.sources")(function* (id) {
-      const ofServers = yield* Effect.forEach(
-        yield* usableFor(yield* threads.meta(id)),
-        ({ name: server }): Effect.Effect<EventSource> =>
-          servers.connect(server).pipe(
-            Effect.flatMap((connection) => connection.events.types),
-            Effect.scoped,
-            Effect.match({
-              onSuccess: (types) => ({
-                server,
-                events: types.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
-                problem: null,
-              }),
-              onFailure: ({ _tag, message }) => ({
-                server,
-                events: [],
-                problem: _tag === "McpUnsupported" ? null : message,
-              }),
+  const list = ask(store.recent);
+
+  const sources: Subscriptions["Service"]["sources"] = Effect.fn("Subscriptions.sources")(function* (id) {
+    const ofServers = yield* Effect.forEach(
+      yield* usableFor(yield* threads.meta(id)),
+      ({ name: server }): Effect.Effect<EventSource> =>
+        servers.connect(server).pipe(
+          Effect.flatMap((connection) => connection.events.types),
+          Effect.scoped,
+          Effect.match({
+            onSuccess: (types) => ({
+              server,
+              events: types.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+              problem: null,
             }),
-          ),
-        { concurrency: 8 },
+            onFailure: ({ _tag, message }) => ({
+              server,
+              events: [],
+              problem: _tag === "McpUnsupported" ? null : message,
+            }),
+          }),
+        ),
+      { concurrency: 8 },
+    );
+    return [OWN, ...ofServers];
+  });
+
+  const named: Subscriptions["Service"]["named"] = Effect.fn("Subscriptions.named")(function* (id, name) {
+    const server = (yield* usableFor(yield* threads.meta(id))).find((usable) => usable.name === name)?.name;
+    return server ?? (name.toLowerCase() === LOFT.toLowerCase() ? LOFT : undefined);
+  });
+
+  const ended = own.ended;
+
+  const subscribe = yield* makeSubscribing({ news, subjects, usableFor });
+
+  const changeInSubscriptions = Effect.fn("Subscriptions.change")(function* (
+    id: SubscriptionId,
+    changed: SubscriptionChange,
+    callId: CallId,
+  ) {
+    const { threadId, ceiling, server, callId: madeBy } = yield* one(id);
+    if (changed.at !== undefined && changed.at <= (yield* Clock.currentTimeMillis)) {
+      return yield* invalid("The time it should end at has passed");
+    }
+    const both = joined([ceiling, yield* ask(marks.of({ threadId, callId }))]);
+    if (!(yield* ask(store.change(id, { ...changed, ceiling: both })))) {
+      return yield* invalid(
+        server === LOFT && madeBy === null ? "It is over, or only the person may extend it." : "It is over",
       );
-      return [OWN, ...ofServers];
-    }),
-    named: Effect.fn("Subscriptions.named")(function* (id, name) {
-      const server = (yield* usableFor(yield* threads.meta(id))).find((usable) => usable.name === name)?.name;
-      return server ?? (name.toLowerCase() === LOFT.toLowerCase() ? LOFT : undefined);
-    }),
-    ended: own.ended,
-    subscribe: yield* makeSubscribing({ news, subjects, usableFor }),
-    change: Effect.fn("Subscriptions.change")(function* (id, changed, callId) {
-      const { threadId, ceiling, server, callId: madeBy } = yield* one(id);
-      if (changed.at !== undefined && changed.at <= (yield* Clock.currentTimeMillis)) {
-        return yield* invalid("The time it should end at has passed");
-      }
-      const both = joined([ceiling, yield* ask(marks.of({ threadId, callId }))]);
-      if (!(yield* ask(store.change(id, { ...changed, ceiling: both })))) {
-        return yield* invalid(
-          server === LOFT && madeBy === null ? "It is over, or only the person may extend it." : "It is over",
-        );
-      }
-      yield* haveChanged;
-      return (yield* ask(store.shown(id))) ?? (yield* new NotFound({ entity: "Subscription", id }));
-    }),
-    end: Effect.fn("Subscriptions.end")(function* (id, by) {
-      const dropped = yield* subscriptions.endedBy(yield* one(id), by);
-      yield* haveChanged;
-      return dropped;
-    }),
-    markOf: (id) => Effect.map(ask(store.get(id)), (found) => found?.ceiling ?? null),
-    endAll: Effect.fn("Subscriptions.endAll")(function* (projectId) {
-      for (const subscription of yield* ask(store.kept({ projectId }))) {
-        yield* subscriptions.endedBy(subscription, "person");
-      }
-      yield* change;
-    }),
-    receive: listening.receive,
+    }
+    yield* haveChanged;
+    return (yield* ask(store.shown(id))) ?? (yield* new NotFound({ entity: "Subscription", id }));
+  });
+
+  const end = Effect.fn("Subscriptions.end")(function* (id: SubscriptionId, by: "agent" | "person") {
+    const dropped = yield* subscriptions.endedBy(yield* one(id), by);
+    yield* haveChanged;
+    return dropped;
+  });
+
+  const markOf = Effect.fn("Subscriptions.markOf")((id: SubscriptionId) =>
+    Effect.map(ask(store.get(id)), (found) => found?.ceiling ?? null),
+  );
+
+  const endAll: Subscriptions["Service"]["endAll"] = Effect.fn("Subscriptions.endAll")(function* (projectId) {
+    for (const subscription of yield* ask(store.kept({ projectId }))) {
+      yield* subscriptions.endedBy(subscription, "person");
+    }
+    yield* change;
+  });
+
+  const receive = listening.receive;
+
+  return Subscriptions.of({
+    list,
+    sources,
+    named,
+    ended,
+    subscribe,
+    change: changeInSubscriptions,
+    end,
+    markOf,
+    endAll,
+    receive,
   });
 });
 

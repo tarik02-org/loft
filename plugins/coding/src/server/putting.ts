@@ -26,7 +26,7 @@ export const nameFor = (path: string, type: ImageType) => {
 };
 
 /** Puts a picture of the person on the host that their text goes to. */
-export const makePutting = Effect.gen(function* () {
+export const makePutting = Effect.fn("makePutting")(function* () {
   const accounts = yield* Accounts;
 
   return Effect.fn("Pictures.put")(function* (

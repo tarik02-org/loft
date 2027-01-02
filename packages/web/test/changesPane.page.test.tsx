@@ -82,6 +82,7 @@ it("says that lines have no changes any more, also where no file has", () =>
     const wanted: WantedLines = makeWanted();
     const line = { side: "new", number: 3 } as const;
     wanted.want(LINES, {
+      _tag: "Lines",
       of: PULL,
       path: FILE.path,
       first: line,

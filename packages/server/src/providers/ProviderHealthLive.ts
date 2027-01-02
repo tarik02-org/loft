@@ -95,7 +95,7 @@ type Access = <A>(update: (state: State, now: number, expires: number) => A, rea
 
 const database = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const transaction = yield* makeAtomically;
+  const transaction = yield* makeAtomically();
 
   const access: Access = (update, readOnly = false) =>
     Effect.gen(function* () {

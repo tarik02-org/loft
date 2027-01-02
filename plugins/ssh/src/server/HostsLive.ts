@@ -10,7 +10,7 @@ import * as Base64 from "effect/encoding/Base64";
 import * as Result from "effect/Result";
 
 import { behind, HostId, HostProblem, HostUntrusted, hopsTo, SIGNS_IN } from "../Host.ts";
-import type { Host } from "../Host.ts";
+import type { Host, NewHost, SaveHost } from "../Host.ts";
 import { PLUGIN } from "../topics.ts";
 import { makeHostKeys } from "./hostKeys.ts";
 import { Hosts } from "./Hosts.ts";
@@ -28,7 +28,7 @@ export const makeHosts = Effect.fn("makeHosts")(function* () {
   const equipment = yield* Equipment;
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { shownBy } = yield* makeHostKeys();
   const places = yield* SshPlaces;
 
@@ -86,91 +86,99 @@ export const makeHosts = Effect.fn("makeHosts")(function* () {
     return unknown === undefined ? way : yield* new HostUntrusted({ host: unknown.name });
   });
 
-  return Hosts.of({
-    list: Effect.map(ask(store.all), (all) => all.map(shown)),
-    wayTo,
-    mustBeTrusted,
-    save: Effect.fn("Hosts.save")(function* ({ id: known, ...said }, newId) {
-      const id = known ?? HostId.make(newId ?? (yield* random.uuidV4()));
-      const host = { ...said, id };
-      yield* Effect.gen(function* () {
-        const all = yield* store.all;
-        const before = all.find((one) => one.id === id);
-        if (known !== null && before === undefined) {
-          return yield* problem("The host is not there any more");
-        }
-        yield* mustFit(host, [...all.filter((one) => one.id !== id), host]);
-        yield* store.put(host);
-        return yield* before === undefined || before.name === host.name
-          ? Effect.void
-          : equipment.renamed({ kind: PLUGIN, name: before.name }, host.name);
-      }).pipe(atomically, orDieAway);
-      yield* places.renew;
-      const saved = (yield* ask(store.all)).find((one) => one.id === id);
-      return saved === undefined ? yield* problem("The host is not there any more") : shown(saved);
-    }),
-    add: Effect.fn("Hosts.add")(function* (wanted) {
-      const ids = yield* Effect.forEach(wanted, () => Effect.map(random.uuidV4(), (id) => HostId.make(id)));
-      yield* Effect.gen(function* () {
-        const before = yield* store.all;
-        const fresh = wanted.flatMap((host, at) => {
-          const id = ids[at];
-          return id === undefined || before.some(isCalled(host.name)) ? [] : [{ host, id }];
-        });
-        const idOf = (name: string): HostId | undefined =>
-          fresh.find(({ host }) => isCalled(name)(host))?.id ?? before.find(isCalled(name))?.id;
-        const added = yield* Effect.forEach(fresh, ({ host: { jumps, ...host }, id }) => {
-          const lost = jumps.find((name) => idOf(name) === undefined);
-          return lost === undefined
-            ? Effect.succeed({ ...host, id, jumpIds: jumps.flatMap((name) => idOf(name) ?? []) })
-            : Effect.fail(problem(`${host.name} is reached through ${lost}, which is not among them`));
-        });
-        yield* Effect.forEach(added, (host) => mustFit(host, [...before, ...added]), { discard: true });
-        // All are there before one refers to another.
-        yield* Effect.forEach(added, (host) => store.put({ ...host, jumpIds: [] }), { discard: true });
-        yield* Effect.forEach(
-          added.filter(({ jumpIds }) => jumpIds.length > 0),
-          store.put,
-          { discard: true },
-        );
-      }).pipe(atomically, orDieAway);
-    }),
-    rename: (id, name) => Effect.andThen(ask(store.rename(id, name)), places.renew),
-    remove: Effect.fn("Hosts.remove")(function* (id) {
-      yield* Effect.gen(function* () {
-        const all = yield* store.all;
-        const host = all.find((one) => one.id === id);
-        if (host === undefined) {
-          return;
-        }
-        const environments = yield* places.environmentsOf(id);
-        if (environments.length > 0) {
-          return yield* problem(
-            `${host.name} is used as an environment (${environments.join(", ")}). Remove the environment first.`,
-          );
-        }
-        yield* store.remove(id);
-        // Together, or another one could have the name in between, and what is said of it would be forgotten.
-        return yield* equipment.forget({ kind: PLUGIN, name: host.name });
-      }).pipe(atomically, orDieAway);
-      // Of those that were reached through it, some may be used as environments.
-      yield* places.renew;
-    }),
-    untrusted: Effect.fn("Hosts.untrusted")(function* (id, isAnew) {
-      const way = yield* wayTo(id);
-      for (const [at, host] of way.entries()) {
-        if (host.key !== null && !isAnew) {
-          continue;
-        }
-        const key = yield* shownBy(way.slice(0, at + 1));
-        if (key !== host.key) {
-          return { hostId: host.id, key, fingerprint: yield* fingerprintOf(key), isChanged: host.key !== null };
-        }
+  const list = Effect.map(ask(store.all), (all) => all.map(shown));
+
+  const save = Effect.fn("Hosts.save")(function* ({ id: known, ...said }: SaveHost, newId?: string) {
+    const id = known ?? HostId.make(newId ?? (yield* random.uuidV4()));
+    const host = { ...said, id };
+    yield* Effect.gen(function* () {
+      const all = yield* store.all;
+      const before = all.find((one) => one.id === id);
+      if (known !== null && before === undefined) {
+        return yield* problem("The host is not there any more");
       }
-      return null;
-    }),
-    trust: (id, key) => Effect.andThen(ask(store.trust(id, key)), places.renew),
+      yield* mustFit(host, [...all.filter((one) => one.id !== id), host]);
+      yield* store.put(host);
+      return yield* before === undefined || before.name === host.name
+        ? Effect.void
+        : equipment.renamed({ kind: PLUGIN, name: before.name }, host.name);
+    }).pipe(atomically, orDieAway);
+    yield* places.renew;
+    const saved = (yield* ask(store.all)).find((one) => one.id === id);
+    return saved === undefined ? yield* problem("The host is not there any more") : shown(saved);
   });
+
+  const add = Effect.fn("Hosts.add")(function* (wanted: ReadonlyArray<NewHost>) {
+    const ids = yield* Effect.forEach(wanted, () => Effect.map(random.uuidV4(), (id) => HostId.make(id)));
+    yield* Effect.gen(function* () {
+      const before = yield* store.all;
+      const fresh = wanted.flatMap((host, at) => {
+        const id = ids[at];
+        return id === undefined || before.some(isCalled(host.name)) ? [] : [{ host, id }];
+      });
+      const idOf = (name: string): HostId | undefined =>
+        fresh.find(({ host }) => isCalled(name)(host))?.id ?? before.find(isCalled(name))?.id;
+      const added = yield* Effect.forEach(fresh, ({ host: { jumps, ...host }, id }) => {
+        const lost = jumps.find((name) => idOf(name) === undefined);
+        return lost === undefined
+          ? Effect.succeed({ ...host, id, jumpIds: jumps.flatMap((name) => idOf(name) ?? []) })
+          : Effect.fail(problem(`${host.name} is reached through ${lost}, which is not among them`));
+      });
+      yield* Effect.forEach(added, (host) => mustFit(host, [...before, ...added]), { discard: true });
+      // All are there before one refers to another.
+      yield* Effect.forEach(added, (host) => store.put({ ...host, jumpIds: [] }), { discard: true });
+      yield* Effect.forEach(
+        added.filter(({ jumpIds }) => jumpIds.length > 0),
+        store.put,
+        { discard: true },
+      );
+    }).pipe(atomically, orDieAway);
+  });
+
+  const rename = Effect.fn("Hosts.rename")((id: HostId, name: string) =>
+    Effect.andThen(ask(store.rename(id, name)), places.renew),
+  );
+
+  const remove = Effect.fn("Hosts.remove")(function* (id: HostId) {
+    yield* Effect.gen(function* () {
+      const all = yield* store.all;
+      const host = all.find((one) => one.id === id);
+      if (host === undefined) {
+        return;
+      }
+      const environments = yield* places.environmentsOf(id);
+      if (environments.length > 0) {
+        return yield* problem(
+          `${host.name} is used as an environment (${environments.join(", ")}). Remove the environment first.`,
+        );
+      }
+      yield* store.remove(id);
+      // Together, or another one could have the name in between, and what is said of it would be forgotten.
+      return yield* equipment.forget({ kind: PLUGIN, name: host.name });
+    }).pipe(atomically, orDieAway);
+    // Of those that were reached through it, some may be used as environments.
+    yield* places.renew;
+  });
+
+  const untrusted = Effect.fn("Hosts.untrusted")(function* (id: HostId, isAnew: boolean) {
+    const way = yield* wayTo(id);
+    for (const [at, host] of way.entries()) {
+      if (host.key !== null && !isAnew) {
+        continue;
+      }
+      const key = yield* shownBy(way.slice(0, at + 1));
+      if (key !== host.key) {
+        return { hostId: host.id, key, fingerprint: yield* fingerprintOf(key), isChanged: host.key !== null };
+      }
+    }
+    return null;
+  });
+
+  const trust = Effect.fn("Hosts.trust")((id: HostId, key: string) =>
+    Effect.andThen(ask(store.trust(id, key)), places.renew),
+  );
+
+  return Hosts.of({ list, wayTo, mustBeTrusted, save, add, rename, remove, untrusted, trust });
 });
 
 export const HostsLive = Layer.effect(Hosts, makeHosts());

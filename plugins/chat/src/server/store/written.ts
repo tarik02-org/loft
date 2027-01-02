@@ -7,7 +7,7 @@ import { asIds } from "./columns.ts";
 import { KNOWN_DAYS } from "./messages.ts";
 
 /** Which messages of the bot are what it wanted to say. Any other is left from a server that died. */
-export const makeWritten = Effect.gen(function* () {
+export const makeWritten = Effect.fn("makeWritten")(function* () {
   const sql = yield* SqlClient.SqlClient;
   return {
     /** The bot stands by these. */

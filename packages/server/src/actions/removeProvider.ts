@@ -18,7 +18,7 @@ export const removeProvider = Effect.fn("removeProvider")(function* (name: Provi
   const credentials = yield* Credentials;
   const given = yield* GivenCredentials;
   const providers = yield* Providers;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { choosing } = yield* makeUsers();
 
   const isUsed = (key: CredentialRef) =>

@@ -17,7 +17,7 @@ import * as Redacted from "effect/Redacted";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import { ApertureProblem } from "../Browser.ts";
-import type { Browser } from "../Browser.ts";
+import type { Browser, BrowserId } from "../Browser.ts";
 import { WAY_OUT } from "../browserSettings.ts";
 import {
   EVERYWHERE,
@@ -32,7 +32,7 @@ import {
   wayOfEnvironment,
   wayOfProxy,
 } from "../Way.ts";
-import type { Blocked, Proxy, SaveProxy, TryProxy, Way, WayPlace } from "../Way.ts";
+import type { Blocked, Proxy, SaveProxy, TryProxy, Way, WayPlace, Go } from "../Way.ts";
 import { makeMissed } from "./missed.ts";
 import { outBy, upstreamOf } from "./routing.ts";
 import type { Routing, Upstream } from "./routing.ts";
@@ -201,104 +201,138 @@ export const makeWays = Effect.fn("makeWays")(function* () {
 
   const said = (id: Browser["id"]) => Effect.map(ask(store.ofBrowser(id)), (all) => all.toSorted(byPrecision));
 
+  const save = Effect.fn("Ways.save")(function* (given: SaveProxy) {
+    const proxy = yield* checked(given);
+    if ((yield* proxies).some(({ id, name }) => name === proxy.name && id !== proxy.id)) {
+      return yield* refused(`A proxy called ${proxy.name} already exists`);
+    }
+    const kept = { ...proxy, id: proxy.id ?? ProxyId.make(yield* random.uuidV4()) };
+    yield* ask(store.put(kept));
+    return kept;
+  });
+
+  const remove = Effect.fnUntraced(function* (id: ProxyId) {
+    return yield* ask(store.remove(id));
+  });
+
+  const usual = Effect.fn("Ways.usual")((id: ProjectId) =>
+    Effect.map(projects.option(id, WAY_OUT), (way) => (isWayId(way) ? way : undefined)),
+  );
+
+  const ofBrowser = Effect.fn("Ways.ofBrowser")(function* (id: BrowserId) {
+    const all = yield* said(id);
+    if (all.length === 0) {
+      return [];
+    }
+    const names = new Map([
+      ...(yield* environmentWays).map(({ way }) => [way.id, way.name] as const),
+      ...(yield* others).map(({ way }) => [way.id, way.name] as const),
+      ...(yield* proxies).map((proxy) => [wayOfProxy(proxy.id), proxy.name] as const),
+    ]);
+    return all.map(({ site, way }) => ({ site, way, name: names.get(way) ?? "One that is gone" }));
+  });
+
+  const say = Effect.fn("Ways.say")(function* ({ browserId, site, way }: Go) {
+    yield* ask(store.say(browserId, site, way));
+    // What was in the way was in that of before.
+    yield* Effect.forEach(blocked.since(browserId, 0), (one) => blocked.over({ ...one, why: null }), {
+      discard: true,
+    });
+  });
+
+  const mustBeFor = Effect.fn("Ways.mustBeFor")(function* (projectId: ProjectId, way: WayId) {
+    if (isProxy(way)) {
+      yield* proxyFor(projectId, way);
+    } else {
+      yield* carrierFor(projectId, way);
+    }
+  });
+
+  const browsersWith = Effect.fnUntraced(function* (way: WayId) {
+    return yield* ask(store.browsersWith(way));
+  });
+
+  const routing = Effect.fn("Ways.routing")(function* ({ id, projectId }: Pick<Browser, "id" | "projectId">) {
+    const upstreams: Record<string, Upstream> = {};
+    const rules = yield* Effect.forEach(
+      yield* said(id),
+      Effect.fnUntraced(function* ({ site, way }) {
+        if (!isProxy(way)) {
+          return outBy(site);
+        }
+        const name = upstreamOf(partsOfWay(way).row);
+        return yield* proxyFor(projectId, way).pipe(
+          Effect.flatMap(upstream),
+          Effect.map((one) => {
+            upstreams[name] = one;
+            return outBy(site, name);
+          }),
+          Effect.orElseSucceed(() => outBy(site)),
+        );
+      }),
+    );
+    return { rules, upstreams } satisfies Routing;
+  });
+
+  const routingBy = Effect.fn("Ways.routingBy")(function* (given: TryProxy) {
+    const name = upstreamOf("tried");
+    return { rules: [outBy(EVERYWHERE, name)], upstreams: { [name]: yield* upstream(yield* checked(given)) } };
+  });
+
+  const connectInWays = Effect.fn("Ways.connect")(function* (
+    { id, projectId }: Pick<Browser, "id" | "projectId">,
+    host: string,
+    port: number,
+  ) {
+    const meant = (yield* said(id)).find(({ site }) => isAbout(site, host.toLowerCase()));
+    // It has just been taken back, and the session does not know yet.
+    if (meant === undefined) {
+      return yield* new NotConnected({ reason: "notAllowed" });
+    }
+    const { way } = meant;
+    const at = { browserId: id, host, port };
+    const inTheWay = (why: string, reason: NotConnected["reason"]) =>
+      Effect.andThen(blocked.tell({ ...at, why }), Effect.fail(new NotConnected({ reason })));
+    if (isProxy(way)) {
+      // Aperture asks a proxy itself: what comes here is of one that cannot be had.
+      const why = yield* proxyFor(projectId, way).pipe(
+        Effect.flatMap(upstream),
+        Effect.match({ onFailure: ({ detail }) => detail, onSuccess: () => "The proxy was changed. Try it again" }),
+      );
+      return yield* inTheWay(why, "notAllowed");
+    }
+    const { name, connect } = yield* Cache.get(through, { projectId, way }).pipe(
+      Effect.catchTag("ApertureProblem", ({ detail }) => inTheWay(detail, "notAllowed")),
+    );
+    const connection = yield* connect({ host, port }).pipe(
+      Effect.catchTags({
+        HostClosed: ({ detail }) => inTheWay(`Through ${name}: ${detail}`, "refused"),
+        EnvironmentUnavailable: ({ detail }) => inTheWay(`${name} can't be reached: ${detail}`, "unreachable"),
+      }),
+    );
+    yield* blocked.over({ ...at, why: null });
+    return connection;
+  });
+
+  const blockedSince = blocked.since;
+
+  const blockedInWays = blocked.news;
+
   return Ways.of({
     proxies,
     offered,
-    save: Effect.fn("Ways.save")(function* (given: SaveProxy) {
-      const proxy = yield* checked(given);
-      if ((yield* proxies).some(({ id, name }) => name === proxy.name && id !== proxy.id)) {
-        return yield* refused(`A proxy called ${proxy.name} already exists`);
-      }
-      const kept = { ...proxy, id: proxy.id ?? ProxyId.make(yield* random.uuidV4()) };
-      yield* ask(store.put(kept));
-      return kept;
-    }),
-    remove: (id) => ask(store.remove(id)),
-    usual: (id) => Effect.map(projects.option(id, WAY_OUT), (way) => (isWayId(way) ? way : undefined)),
-    ofBrowser: Effect.fn("Ways.ofBrowser")(function* (id) {
-      const all = yield* said(id);
-      if (all.length === 0) {
-        return [];
-      }
-      const names = new Map([
-        ...(yield* environmentWays).map(({ way }) => [way.id, way.name] as const),
-        ...(yield* others).map(({ way }) => [way.id, way.name] as const),
-        ...(yield* proxies).map((proxy) => [wayOfProxy(proxy.id), proxy.name] as const),
-      ]);
-      return all.map(({ site, way }) => ({ site, way, name: names.get(way) ?? "One that is gone" }));
-    }),
-    say: Effect.fn("Ways.say")(function* ({ browserId, site, way }) {
-      yield* ask(store.say(browserId, site, way));
-      // What was in the way was in that of before.
-      yield* Effect.forEach(blocked.since(browserId, 0), (one) => blocked.over({ ...one, why: null }), {
-        discard: true,
-      });
-    }),
-    mustBeFor: Effect.fn("Ways.mustBeFor")(function* (projectId, way) {
-      if (isProxy(way)) {
-        yield* proxyFor(projectId, way);
-      } else {
-        yield* carrierFor(projectId, way);
-      }
-    }),
-    browsersWith: (way) => ask(store.browsersWith(way)),
-    routing: Effect.fn("Ways.routing")(function* ({ id, projectId }) {
-      const upstreams: Record<string, Upstream> = {};
-      const rules = yield* Effect.forEach(
-        yield* said(id),
-        Effect.fnUntraced(function* ({ site, way }) {
-          if (!isProxy(way)) {
-            return outBy(site);
-          }
-          const name = upstreamOf(partsOfWay(way).row);
-          return yield* proxyFor(projectId, way).pipe(
-            Effect.flatMap(upstream),
-            Effect.map((one) => {
-              upstreams[name] = one;
-              return outBy(site, name);
-            }),
-            Effect.orElseSucceed(() => outBy(site)),
-          );
-        }),
-      );
-      return { rules, upstreams } satisfies Routing;
-    }),
-    routingBy: Effect.fn("Ways.routingBy")(function* (given) {
-      const name = upstreamOf("tried");
-      return { rules: [outBy(EVERYWHERE, name)], upstreams: { [name]: yield* upstream(yield* checked(given)) } };
-    }),
-    connect: Effect.fn("Ways.connect")(function* ({ id, projectId }, host, port) {
-      const meant = (yield* said(id)).find(({ site }) => isAbout(site, host.toLowerCase()));
-      // It has just been taken back, and the session does not know yet.
-      if (meant === undefined) {
-        return yield* new NotConnected({ reason: "notAllowed" });
-      }
-      const { way } = meant;
-      const at = { browserId: id, host, port };
-      const inTheWay = (why: string, reason: NotConnected["reason"]) =>
-        Effect.andThen(blocked.tell({ ...at, why }), Effect.fail(new NotConnected({ reason })));
-      if (isProxy(way)) {
-        // Aperture asks a proxy itself: what comes here is of one that cannot be had.
-        const why = yield* proxyFor(projectId, way).pipe(
-          Effect.flatMap(upstream),
-          Effect.match({ onFailure: ({ detail }) => detail, onSuccess: () => "The proxy was changed. Try it again" }),
-        );
-        return yield* inTheWay(why, "notAllowed");
-      }
-      const { name, connect } = yield* Cache.get(through, { projectId, way }).pipe(
-        Effect.catchTag("ApertureProblem", ({ detail }) => inTheWay(detail, "notAllowed")),
-      );
-      const connection = yield* connect({ host, port }).pipe(
-        Effect.catchTags({
-          HostClosed: ({ detail }) => inTheWay(`Through ${name}: ${detail}`, "refused"),
-          EnvironmentUnavailable: ({ detail }) => inTheWay(`${name} can't be reached: ${detail}`, "unreachable"),
-        }),
-      );
-      yield* blocked.over({ ...at, why: null });
-      return connection;
-    }),
-    blockedSince: blocked.since,
-    blocked: blocked.news,
+    save,
+    remove,
+    usual,
+    ofBrowser,
+    say,
+    mustBeFor,
+    browsersWith,
+    routing,
+    routingBy,
+    connect: connectInWays,
+    blockedSince,
+    blocked: blockedInWays,
   });
 });
 

@@ -170,7 +170,7 @@ export const isApertureOnPhone = (): boolean =>
   window.matchMedia("(pointer: coarse)").matches && Math.min(window.innerWidth, window.innerHeight) <= 600;
 
 /** Asks the server, and keeps what it tells by itself. */
-export const makeAperture = Effect.gen(function* () {
+export const makeAperture = Effect.fn("makeAperture")(function* () {
   const client = yield* askServer;
   const store = makeStore(client);
   yield* followed(client.uses(), store.used);
@@ -179,7 +179,7 @@ export const makeAperture = Effect.gen(function* () {
   yield* followed(client.atWork(), store.works);
   return store;
 });
-export type Aperture = Effect.Success<typeof makeAperture>;
+export type Aperture = Effect.Success<ReturnType<typeof makeAperture>>;
 
 export const { within, useShared: useAperture } = makePluginContext<Aperture>();
 

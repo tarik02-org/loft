@@ -79,23 +79,22 @@ const decodeScript = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Union([ScriptRequest, Schema.Array(ScriptRequest)])),
 );
 
-/** Takes a JSON body, with one request or several, and answers with a line of JSON for each piece of an answer. */
-const scriptSerialization = RpcSerialization.RpcSerialization.of({
-  ...RpcSerialization.ndjson,
-  makeUnsafe: () => ({
-    encode: RpcSerialization.ndjson.makeUnsafe().encode,
-    decode: (body) => {
-      const said = decodeScript(typeof body === "string" ? body : new TextDecoder().decode(body));
-      return [said].flat().map(({ tag, id, payload }, index) => ({
-        _tag: "Request",
-        id: id ?? String(index + 1),
-        tag,
-        payload: payload ?? null,
-        headers: [],
-      }));
-    },
-  }),
+const makeUnsafe: RpcSerialization.RpcSerialization["Service"]["makeUnsafe"] = () => ({
+  encode: RpcSerialization.ndjson.makeUnsafe().encode,
+  decode: (body) => {
+    const said = decodeScript(typeof body === "string" ? body : new TextDecoder().decode(body));
+    return [said].flat().map(({ tag, id, payload }, index) => ({
+      _tag: "Request",
+      id: id ?? String(index + 1),
+      tag,
+      payload: payload ?? null,
+      headers: [],
+    }));
+  },
 });
+
+/** Takes a JSON body, with one request or several, and answers with a line of JSON for each piece of an answer. */
+const scriptSerialization = RpcSerialization.RpcSerialization.of({ ...RpcSerialization.ndjson, makeUnsafe });
 
 /** Says in logs and spans what was asked for, and about which thread. */
 const named = (tag: string, payload: unknown) => {
@@ -210,7 +209,7 @@ export const servePluginRpcs = Effect.fn("servePluginRpcs")(function* <Rpcs exte
   of: OfPlugin,
 ) {
   const answering = serverOf(group, of);
-  const { protocol, end } = yield* makePluginEnd;
+  const { protocol, end } = yield* makePluginEnd();
   yield* answering(protocol);
   /** One that has much to do takes no turns of others. */
   const turns = new Map<number, Semaphore.Semaphore>();

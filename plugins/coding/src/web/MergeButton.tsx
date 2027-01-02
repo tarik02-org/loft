@@ -1,13 +1,13 @@
 import { Tip } from "@loft/ui/Tip";
 import { Button } from "@loft/ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@loft/ui/menu";
+import { Menu, MenuGroup, MenuItem, MenuPopup, MenuTrigger } from "@loft/ui/menu";
 import { Popover, PopoverPopup } from "@loft/ui/popover";
 import { cn } from "@loft/ui/utils";
 import { ChevronDownIcon, GitMergeIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { useMerge } from "../client/coding.ts";
-import { METHODS, QUEUED, useMergesToo, useMethod } from "../client/merging.ts";
+import { METHODS, QUEUED, useGuess, useMergesToo, useMethod } from "../client/merging.ts";
 import type { Pull } from "../contract/Forge.ts";
 import { isHeldUp, obstaclesOf, wordsOf } from "../client/standing.ts";
 
@@ -25,6 +25,7 @@ export function MergeButton({ pull, onHeldUp }: MergeButtonProps) {
   const { ref, methods, commit } = pull;
   const merge = useMerge();
   const others = useMergesToo(pull);
+  const guess = useGuess(pull);
   const button = useRef<HTMLButtonElement>(null);
   const [method, setMethod] = useMethod(pull);
   const [isArmed, setIsArmed] = useState(false);
@@ -33,10 +34,25 @@ export function MergeButton({ pull, onHeldUp }: MergeButtonProps) {
   const variant = obstacles.length === 0 ? "default" : "outline";
   const label = METHODS[method];
   const isQueued = merge.data === "queued";
+  const ways = methods.map((one) => (
+    <MenuItem
+      key={one}
+      onClick={() => {
+        setMethod(one);
+      }}
+    >
+      {METHODS[one]}
+    </MenuItem>
+  ));
   const more = isArmed ? [...(others === undefined ? [] : [others]), "confirm"] : isQueued ? [QUEUED] : [];
   return (
     <span className="flex shrink-0 items-center">
-      <Tip says={[label, ...obstacles.map((one) => wordsOf(one, pull))].join("\n")} side="bottom">
+      <Tip
+        says={[label, ...obstacles.map((one) => wordsOf(one, pull)), ...(guess === undefined ? [] : [guess])].join(
+          "\n",
+        )}
+        side="bottom"
+      >
         <Button
           ref={button}
           size="xs"
@@ -104,17 +120,8 @@ export function MergeButton({ pull, onHeldUp }: MergeButtonProps) {
           >
             <ChevronDownIcon />
           </MenuTrigger>
-          <MenuPopup align="end">
-            {methods.map((one) => (
-              <MenuItem
-                key={one}
-                onClick={() => {
-                  setMethod(one);
-                }}
-              >
-                {METHODS[one]}
-              </MenuItem>
-            ))}
+          <MenuPopup align="end" className="max-w-64">
+            {guess === undefined ? ways : <MenuGroup heading={guess}>{ways}</MenuGroup>}
           </MenuPopup>
         </Menu>
       )}

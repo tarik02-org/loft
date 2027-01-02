@@ -109,7 +109,7 @@ export function partedFor(message: MessageDraft, from: ZoneId, to: ZoneId, known
 const lengths = ({ captures = [], citations = [], lineComments = [], secrets = [] }: Beside) =>
   [
     [citations.length, "quote"],
-    [lineComments.length, "comment on lines", "comments on lines"],
+    [lineComments.length, "comment on code", "comments on code"],
     [captures.length, "capture"],
     [secrets.length, "secret"],
   ] as const;

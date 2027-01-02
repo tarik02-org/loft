@@ -15,6 +15,6 @@ export const codingClient = ClientPlugin.make({
   description: "Changes, pull requests, issues and checks in tabs.",
   layer: Layer.unwrap(Effect.map(Client, (client) => CardFacts.add(...makeFacts(client)))).pipe(
     Layer.merge(Calls.add(PULLS, ISSUES, REPOS)),
-    Layer.provideMerge(Layer.effect(Client, makeCoding)),
+    Layer.provideMerge(Layer.effect(Client, makeCoding())),
   ),
 });

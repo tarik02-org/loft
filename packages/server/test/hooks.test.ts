@@ -32,7 +32,7 @@ interface Sent {
 const makeBellsHere = Effect.gen(function* () {
   const bells = makeBells();
   const hooks = yield* makeHooks(new Map([["bell", PLUGIN]]));
-  const underway = yield* makeUnderway;
+  const underway = yield* makeUnderway();
   underway.begin(PLUGIN);
   const { counted } = underway.of(PLUGIN);
   const running = yield* Scope.make();

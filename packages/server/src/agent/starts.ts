@@ -31,7 +31,7 @@ export const turnText = ({ queuedAt }: Pick<Thread, "queuedAt">): string =>
     : ". It waits for its turn, as many as may be that you started are at work. It begins by itself once one of them is done, and you are told as of any other: do not start it again.";
 
 /** Has one begin that was just made, or wait for its turn. Again does no harm. */
-export const makeBegin = Effect.gen(function* () {
+export const makeBegin = Effect.fn("makeBegin")(function* () {
   const { wake } = yield* ThreadWakes;
   const events = yield* ThreadEvents;
   return ({ id, queuedAt }: Pick<Thread, "id" | "queuedAt">) =>

@@ -65,7 +65,7 @@ export const makeProgramGrants = Effect.fnUntraced(function* (
   const { claimName } = yield* makeAccesses();
   const sql = yield* SqlClient.SqlClient;
   const digest = yield* Digest.Digest;
-  const { fresh, hashOf } = yield* makeSecretMaking;
+  const { fresh, hashOf } = yield* makeSecretMaking();
   const until = (time: Statement.Fragment, lasts: Duration.Duration) =>
     sql`${time} + make_interval(secs => ${Duration.toSeconds(lasts)}::float8)`;
 

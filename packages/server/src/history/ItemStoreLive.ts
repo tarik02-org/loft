@@ -1,4 +1,6 @@
 import { BranchId, ItemHead, MESSAGE_KINDS } from "@loft/domain/Thread";
+import type { PluginId } from "@loft/domain/Plugin";
+import type { CallId } from "@loft/domain/CallId";
 import { millisOf, rows } from "@loft/database/Store";
 import { timeOf } from "@loft/database/time";
 import * as Effect from "effect/Effect";
@@ -17,6 +19,7 @@ import type { Shown } from "./lines.ts";
 import { textOf, unfold } from "./parts.ts";
 import { addSearchTexts } from "./searchTexts.ts";
 import { storeItems } from "./store.ts";
+import type { NewItem } from "./store.ts";
 
 const MediaType = Schema.Literals(["text/plain", "application/json"]);
 const place = { branchId: BranchId, position: Schema.Int };
@@ -75,7 +78,10 @@ export const makeItemStore = Effect.fn("makeItemStore")(function* () {
     });
   });
 
-  const read = (of: Shown | { readonly writtenOn: BranchId }, { after, before, at, kinds, most }: Wanted) => {
+  const read = Effect.fn("ItemStore.read")(function* (
+    of: Shown | { readonly writtenOn: BranchId },
+    { after, before, at, kinds, most }: Wanted,
+  ) {
     const condition = sql.and([
       "writtenOn" in of ? sql`o.branch_id = ${of.writtenOn}` : sql`true`,
       ...(after === undefined ? [] : [sql`o.position > ${after}`]),
@@ -92,15 +98,13 @@ export const makeItemStore = Effect.fn("makeItemStore")(function* () {
         : most.from === "end"
           ? sql`ORDER BY o.position DESC LIMIT ${most.count}`
           : sql`ORDER BY o.position LIMIT ${most.count}`;
-    return Effect.map(
-      whole(
-        "writtenOn" in of
-          ? sql`wanted AS (SELECT o.branch_id, o.position FROM items o WHERE ${condition} ${limit})`
-          : sql`${lineOf(of)}, wanted AS (SELECT o.branch_id, o.position FROM ${shownItems} WHERE ${condition} ${limit})`,
-      ),
-      (items) => items.map(({ branchId: _branchId, ...item }) => item),
+    const items = yield* whole(
+      "writtenOn" in of
+        ? sql`wanted AS (SELECT o.branch_id, o.position FROM items o WHERE ${condition} ${limit})`
+        : sql`${lineOf(of)}, wanted AS (SELECT o.branch_id, o.position FROM ${shownItems} WHERE ${condition} ${limit})`,
     );
-  };
+    return items.map(({ branchId: _branchId, ...item }) => item);
+  });
 
   const headsWhere = (branchId: BranchId, condition: Statement.Fragment) =>
     sql`
@@ -123,182 +127,233 @@ export const makeItemStore = Effect.fn("makeItemStore")(function* () {
       FROM ${shownItems} WHERE ${which}
     `.pipe(asBehind);
 
-  return ItemStore.of({
-    all: Stream.fromIterableEffect(asIds(sql`SELECT id::text FROM branches ORDER BY created_at, id`)).pipe(
-      Stream.mapEffect(({ id }) =>
-        Effect.map(read({ writtenOn: id }, {}), (items) => items.map((item) => ({ branchId: id, ...item }))),
-      ),
+  const all = Stream.fromIterableEffect(asIds(sql`SELECT id::text FROM branches ORDER BY created_at, id`)).pipe(
+    Stream.mapEffect(({ id }) =>
+      Effect.map(read({ writtenOn: id }, {}), (items) => items.map((item) => ({ branchId: id, ...item }))),
     ),
-    add: (items) =>
-      Effect.andThen(storeItems(items), addSearchTexts(items)).pipe(
-        Effect.catchTag("SchemaError", Effect.die),
-        Effect.provideService(SqlClient.SqlClient, sql),
-      ),
-    forgetData: Effect.fn("ItemStore.forgetData")(function* (plugin) {
-      // As the kinds of its items begin.
-      const own = `${plugin}/`;
-      yield* sql`
-        DELETE FROM item_parts p USING items i
-        WHERE i.branch_id = p.branch_id AND i.position = p.position AND starts_with(i.kind, ${own})
-          AND (p.path = '/data' OR starts_with(p.path, '/data/'))
-      `;
-      yield* sql`UPDATE items SET head = jsonb_set(head, '{data}', 'null') WHERE starts_with(kind, ${own})`;
-    }),
-    read,
-    at: (places) => (places.length === 0 ? Effect.succeed([]) : whole(wantedAt(places))),
-    heads: (branchId, after, before) => headsWhere(branchId, sql`o.position > ${after} AND o.position < ${before}`),
-    headsAt: (branchId, positions) => headsWhere(branchId, sql`o.position = ANY(${positions}::float8[]::bigint[])`),
-    behind: (branchId, before, most) =>
-      placesIn(branchId, sql`o.position < ${before} ORDER BY o.position DESC LIMIT ${most}`),
-    ahead: (branchId, after, most) => placesIn(branchId, sql`o.position > ${after} ORDER BY o.position LIMIT ${most}`),
-    cameOf: (branchId, calls, after) =>
-      calls.length === 0
-        ? Effect.succeed([])
-        : headsWhere(
-            branchId,
-            sql`o.position > ${after} AND (
-              (o.kind = 'Outcome' AND o.head->>'callId' = ANY(${calls}::text[])) OR
-              (o.kind = 'Report' AND o.head->>'threadId' IN (
-                SELECT t.id::text FROM threads t JOIN branches b ON b.thread_id = t.parent_id
-                WHERE b.id = ${branchId} AND split_part(t.parent_call_id, '/', 1) = ANY(${calls}::text[])
-              ))
-            )`,
-          ),
-    part: (id, position, path) =>
-      Effect.map(
-        sql`
-          WITH RECURSIVE ${lineOf({ threadId: id })}
-          SELECT o.media_type AS "mediaType", c.bytes
-          FROM ${visible(sql`item_parts`, sql`o.position`)} JOIN contents c ON c.hash = o.hash
-          WHERE o.position = ${position} AND o.path = ${path}
-        `.pipe(asPart),
-        ([part]) => part,
-      ),
-    callAt: (id, callId) =>
-      Effect.map(
-        sql`
-          WITH RECURSIVE ${lineOf({ threadId: id })}
-          SELECT o.position::float8 AS position FROM ${shownItems}
-          CROSS JOIN LATERAL jsonb_array_elements(o.head->'toolCalls') AS made
-          WHERE o.kind = 'Assistant' AND (
-            made->>'callId' = ${callId} OR starts_with(${callId}::text, (made->>'callId') || '/')
-          ) ORDER BY o.position DESC LIMIT 1
-        `.pipe(asPositions),
-        ([found]) => found?.position,
-      ),
-    calledAt: (id, callId) =>
-      Effect.map(
-        sql`
-          WITH RECURSIVE ${lineOf({ threadId: id })}
-          SELECT ${millisOf(sql, "o.created_at")} AS position FROM ${shownItems}
-          CROSS JOIN LATERAL jsonb_array_elements(o.head->'toolCalls') AS made
-          WHERE o.kind = 'Assistant' AND made->>'callId' = ${callId}
-          ORDER BY o.position DESC LIMIT 1
-        `.pipe(asPositions),
-        ([found]) => found?.position,
-      ),
-    outline: (id, before, most) =>
-      sql`
-        WITH RECURSIVE ${lineOf({ threadId: id })}, said AS (
-          SELECT o.position, o.head FROM ${shownItems}
-          WHERE o.kind = 'User' AND o.position < ${before} ORDER BY o.position DESC LIMIT ${most}
-        ), spans AS (
-          SELECT s.*, lead(s.position, 1, ${before}::bigint) OVER (ORDER BY s.position) AS next FROM said s
-        )
-        SELECT s.position::float8 AS position,
-          jsonb_strip_nulls(jsonb_build_object('from', s.head->'from', 'note', s.head->'note')) AS who,
-          s.position IN (
-            SELECT o.first_position FROM ${visible(sql`turns`, sql`o.first_position`)}
-          ) AS "beginsTurn",
-          left(coalesce(
-            nullif(btrim(s.head->>'text'), ''), s.head->'lineComments'->0->>'comment',
-            s.head->'captures'->0->>'title', s.head->'attachments'->0->>'name', ''
-          ), ${OUTLINED}::int) AS text,
-          coalesce((
-            SELECT left(o.head->>'text', ${OUTLINED}::int) FROM ${shownItems}
-            WHERE o.kind = 'Assistant' AND o.head->>'text' <> '' AND o.position > s.position AND o.position < s.next
-            ORDER BY o.position DESC LIMIT 1
-          ), '') AS answer
-        FROM spans s ORDER BY s.position DESC
-      `.pipe(asOutline),
-    files: (id) =>
+  );
+
+  const add = Effect.fn("ItemStore.add")((items: ReadonlyArray<NewItem>) =>
+    Effect.andThen(storeItems(items), addSearchTexts(items)).pipe(
+      Effect.catchTag("SchemaError", Effect.die),
+      Effect.provideService(SqlClient.SqlClient, sql),
+    ),
+  );
+
+  const forgetData = Effect.fn("ItemStore.forgetData")(function* (plugin: PluginId) {
+    // As the kinds of its items begin.
+    const own = `${plugin}/`;
+    yield* sql`
+      DELETE FROM item_parts p USING items i
+      WHERE i.branch_id = p.branch_id AND i.position = p.position AND starts_with(i.kind, ${own})
+        AND (p.path = '/data' OR starts_with(p.path, '/data/'))
+    `;
+    yield* sql`UPDATE items SET head = jsonb_set(head, '{data}', 'null') WHERE starts_with(kind, ${own})`;
+  });
+
+  const at = Effect.fn("ItemStore.at")((places: ReadonlyArray<Place>) =>
+    places.length === 0 ? Effect.succeed([]) : whole(wantedAt(places)),
+  );
+
+  const heads = Effect.fn("ItemStore.heads")((branchId: BranchId, after: number, before: number) =>
+    headsWhere(branchId, sql`o.position > ${after} AND o.position < ${before}`),
+  );
+
+  const headsAt = Effect.fn("ItemStore.headsAt")((branchId: BranchId, positions: ReadonlyArray<number>) =>
+    headsWhere(branchId, sql`o.position = ANY(${positions}::float8[]::bigint[])`),
+  );
+
+  const behind = Effect.fn("ItemStore.behind")((branchId: BranchId, before: number, most: number) =>
+    placesIn(branchId, sql`o.position < ${before} ORDER BY o.position DESC LIMIT ${most}`),
+  );
+
+  const ahead = Effect.fn("ItemStore.ahead")((branchId: BranchId, after: number, most: number) =>
+    placesIn(branchId, sql`o.position > ${after} ORDER BY o.position LIMIT ${most}`),
+  );
+
+  const cameOf = Effect.fn("ItemStore.cameOf")((branchId: BranchId, calls: ReadonlyArray<CallId>, after: number) =>
+    calls.length === 0
+      ? Effect.succeed([])
+      : headsWhere(
+          branchId,
+          sql`o.position > ${after} AND (
+            (o.kind = 'Outcome' AND o.head->>'callId' = ANY(${calls}::text[])) OR
+            (o.kind = 'Report' AND o.head->>'threadId' IN (
+              SELECT t.id::text FROM threads t JOIN branches b ON b.thread_id = t.parent_id
+              WHERE b.id = ${branchId} AND split_part(t.parent_call_id, '/', 1) = ANY(${calls}::text[])
+            ))
+          )`,
+        ),
+  );
+
+  const partInStore: ItemStore["Service"]["part"] = Effect.fn("ItemStore.part")((id, position, path) =>
+    Effect.map(
       sql`
         WITH RECURSIVE ${lineOf({ threadId: id })}
-        SELECT o.position::float8 AS position, o.head->>'callId' AS "callId", f.file
-        FROM ${shownItems} CROSS JOIN LATERAL (
-          SELECT 1 AS part, a.nth, a.file FROM jsonb_path_query(o.head, '$.attachments[*]') WITH ORDINALITY AS a (file, nth)
-          UNION ALL
-          SELECT 2, a.nth, a.file FROM jsonb_path_query(o.head, '$.calls[*].images[*]') WITH ORDINALITY AS a (file, nth)
-          UNION ALL
-          SELECT 3, a.nth, a.file FROM jsonb_path_query(o.head, '$.images[*]') WITH ORDINALITY AS a (file, nth)
-          UNION ALL
-          SELECT 4, a.nth, a.file FROM jsonb_path_query(o.head, '$.along.attachments[*]') WITH ORDINALITY AS a (file, nth)
-        ) f
-        WHERE o.kind IN ('User', 'ToolResult', 'Outcome', 'Report')
-        ORDER BY o.position, f.part, f.nth
-      `.pipe(asFiles),
-    exchanges: (id, { most, isOfAgents = false, after, before, since }) =>
+        SELECT o.media_type AS "mediaType", c.bytes
+        FROM ${visible(sql`item_parts`, sql`o.position`)} JOIN contents c ON c.hash = o.hash
+        WHERE o.position = ${position} AND o.path = ${path}
+      `.pipe(asPart),
+      ([part]) => part,
+    ),
+  );
+
+  const callAt: ItemStore["Service"]["callAt"] = Effect.fn("ItemStore.callAt")((id, callId) =>
+    Effect.map(
       sql`
-        WITH RECURSIVE ${lineOf({ threadId: id })}, said AS (
-          SELECT o.position, o.kind, o.head, coalesce(m.created_at, o.created_at) AS sent_at, m.key
-          FROM ${shownItems} LEFT JOIN LATERAL (
-            SELECT m.created_at, m.key FROM thread_inbox m JOIN branches b ON b.thread_id = m.thread_id
-            WHERE b.id = o.branch_id AND m.position = o.position ORDER BY m.created_at LIMIT 1
-          ) m ON true
-          WHERE ${sql.and([
-            isOfAgents
-              ? sql`o.kind = 'User' AND o.head->>'from' IN ('agent', 'automation') AND o.head->'isPersons' IS NULL
-                  AND o.head->'note' IS NULL`
-              : sql`((o.kind = 'User' AND (o.head->'from' IS NULL OR o.head->'isPersons' IS NOT NULL))
-                  OR (o.kind IN ('ToolResult', 'Outcome') AND o.head->'byPerson' IS NOT NULL))`,
-            ...(after === undefined ? [] : [sql`o.position > ${after}`]),
-            ...(before === undefined ? [] : [sql`o.position < ${before}`]),
-            // None is written down before it was sent.
-            ...(since === undefined
-              ? []
-              : [sql`o.created_at >= ${timeOf(since)}`, sql`coalesce(m.created_at, o.created_at) >= ${timeOf(since)}`]),
-          ])}
-          ORDER BY o.position DESC LIMIT ${most}
+        WITH RECURSIVE ${lineOf({ threadId: id })}
+        SELECT o.position::float8 AS position FROM ${shownItems}
+        CROSS JOIN LATERAL jsonb_array_elements(o.head->'toolCalls') AS made
+        WHERE o.kind = 'Assistant' AND (
+          made->>'callId' = ${callId} OR starts_with(${callId}::text, (made->>'callId') || '/')
+        ) ORDER BY o.position DESC LIMIT 1
+      `.pipe(asPositions),
+      ([found]) => found?.position,
+    ),
+  );
+
+  const calledAt: ItemStore["Service"]["calledAt"] = Effect.fn("ItemStore.calledAt")((id, callId) =>
+    Effect.map(
+      sql`
+        WITH RECURSIVE ${lineOf({ threadId: id })}
+        SELECT ${millisOf(sql, "o.created_at")} AS position FROM ${shownItems}
+        CROSS JOIN LATERAL jsonb_array_elements(o.head->'toolCalls') AS made
+        WHERE o.kind = 'Assistant' AND made->>'callId' = ${callId}
+        ORDER BY o.position DESC LIMIT 1
+      `.pipe(asPositions),
+      ([found]) => found?.position,
+    ),
+  );
+
+  const outline: ItemStore["Service"]["outline"] = Effect.fn("ItemStore.outline")((id, before, most) =>
+    sql`
+      WITH RECURSIVE ${lineOf({ threadId: id })}, said AS (
+        SELECT o.position, o.head FROM ${shownItems}
+        WHERE o.kind = 'User' AND o.position < ${before} ORDER BY o.position DESC LIMIT ${most}
+      ), spans AS (
+        SELECT s.*, lead(s.position, 1, ${before}::bigint) OVER (ORDER BY s.position) AS next FROM said s
+      )
+      SELECT s.position::float8 AS position,
+        jsonb_strip_nulls(jsonb_build_object('from', s.head->'from', 'note', s.head->'note')) AS who,
+        s.position IN (
+          SELECT o.first_position FROM ${visible(sql`turns`, sql`o.first_position`)}
+        ) AS "beginsTurn",
+        left(coalesce(
+          nullif(btrim(s.head->>'text'), ''), s.head->'lineComments'->0->>'comment',
+          s.head->'captures'->0->>'title', s.head->'attachments'->0->>'name', ''
+        ), ${OUTLINED}::int) AS text,
+        coalesce((
+          SELECT left(o.head->>'text', ${OUTLINED}::int) FROM ${shownItems}
+          WHERE o.kind = 'Assistant' AND o.head->>'text' <> '' AND o.position > s.position AND o.position < s.next
+          ORDER BY o.position DESC LIMIT 1
+        ), '') AS answer
+      FROM spans s ORDER BY s.position DESC
+    `.pipe(asOutline),
+  );
+
+  const files: ItemStore["Service"]["files"] = Effect.fn("ItemStore.files")((id) =>
+    sql`
+      WITH RECURSIVE ${lineOf({ threadId: id })}
+      SELECT o.position::float8 AS position, o.head->>'callId' AS "callId", f.file
+      FROM ${shownItems} CROSS JOIN LATERAL (
+        SELECT 1 AS part, a.nth, a.file FROM jsonb_path_query(o.head, '$.attachments[*]') WITH ORDINALITY AS a (file, nth)
+        UNION ALL
+        SELECT 2, a.nth, a.file FROM jsonb_path_query(o.head, '$.calls[*].images[*]') WITH ORDINALITY AS a (file, nth)
+        UNION ALL
+        SELECT 3, a.nth, a.file FROM jsonb_path_query(o.head, '$.images[*]') WITH ORDINALITY AS a (file, nth)
+        UNION ALL
+        SELECT 4, a.nth, a.file FROM jsonb_path_query(o.head, '$.along.attachments[*]') WITH ORDINALITY AS a (file, nth)
+      ) f
+      WHERE o.kind IN ('User', 'ToolResult', 'Outcome', 'Report')
+      ORDER BY o.position, f.part, f.nth
+    `.pipe(asFiles),
+  );
+
+  const exchanges: ItemStore["Service"]["exchanges"] = Effect.fn("ItemStore.exchanges")(
+    (id, { most, isOfAgents = false, after, before, since }) =>
+      sql`
+      WITH RECURSIVE ${lineOf({ threadId: id })}, said AS (
+        SELECT o.position, o.kind, o.head, coalesce(m.created_at, o.created_at) AS sent_at, m.key
+        FROM ${shownItems} LEFT JOIN LATERAL (
+          SELECT m.created_at, m.key FROM thread_inbox m JOIN branches b ON b.thread_id = m.thread_id
+          WHERE b.id = o.branch_id AND m.position = o.position ORDER BY m.created_at LIMIT 1
+        ) m ON true
+        WHERE ${sql.and([
+          isOfAgents
+            ? sql`o.kind = 'User' AND o.head->>'from' IN ('agent', 'automation') AND o.head->'isPersons' IS NULL
+                AND o.head->'note' IS NULL`
+            : sql`((o.kind = 'User' AND (o.head->'from' IS NULL OR o.head->'isPersons' IS NOT NULL))
+                OR (o.kind IN ('ToolResult', 'Outcome') AND o.head->'byPerson' IS NOT NULL))`,
+          ...(after === undefined ? [] : [sql`o.position > ${after}`]),
+          ...(before === undefined ? [] : [sql`o.position < ${before}`]),
+          // None is written down before it was sent.
+          ...(since === undefined
+            ? []
+            : [sql`o.created_at >= ${timeOf(since)}`, sql`coalesce(m.created_at, o.created_at) >= ${timeOf(since)}`]),
+        ])}
+        ORDER BY o.position DESC LIMIT ${most}
+      )
+      SELECT s.position::float8 AS position, s.key, ${millisOf(sql, "s.sent_at")} AS "sentAt", coalesce((
+        SELECT json_agg(a.position ORDER BY a.position) FROM (
+          SELECT o.position::float8 AS position FROM ${shownItems}
+          WHERE s.kind = 'User' AND o.kind = 'Assistant' AND o.head->>'text' <> '' AND o.position < s.position
+            AND o.created_at < s.sent_at
+          ORDER BY o.position DESC LIMIT CASE WHEN s.head->'via' IS NULL THEN 1 ELSE ${SAID_BEFORE}::int END
+        ) a
+      ), '[]') AS after, coalesce((
+        SELECT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(t.ceiling) AS party WHERE NOT party ?| ARRAY['place', 'level', 'isReport']
+        ) FROM (
+          SELECT o.ceiling FROM ${visible(sql`turns`, sql`o.first_position`)}
+          WHERE o.first_position < s.position ORDER BY o.first_position DESC LIMIT 1
+        ) t
+      ), false) AS "isAfterOthers"
+      FROM said s ORDER BY s.position
+    `.pipe(asExchanges),
+  );
+
+  const spokenAt: ItemStore["Service"]["spokenAt"] = Effect.fn("ItemStore.spokenAt")((id, position) =>
+    Effect.map(
+      sql`
+        WITH RECURSIVE ${lineOf({ threadId: id })}, spoken AS (
+          SELECT o.position, o.head FROM ${shownItems}
+          WHERE o.position <= ${position} AND o.kind = ANY(${[...MESSAGE_KINDS, "Assistant"]}::text[])
+          ORDER BY o.position DESC LIMIT 1
+        ), calls AS (
+          SELECT DISTINCT made->>'callId' AS id FROM spoken s CROSS JOIN LATERAL jsonb_array_elements(s.head->'toolCalls') AS made
+        ), results AS (
+          SELECT o.position FROM ${shownItems}
+          WHERE o.kind = 'ToolResult' AND o.position > (SELECT s.position FROM spoken s)
+            AND o.head->>'callId' IN (SELECT c.id FROM calls c)
         )
-        SELECT s.position::float8 AS position, s.key, ${millisOf(sql, "s.sent_at")} AS "sentAt", coalesce((
-          SELECT json_agg(a.position ORDER BY a.position) FROM (
-            SELECT o.position::float8 AS position FROM ${shownItems}
-            WHERE s.kind = 'User' AND o.kind = 'Assistant' AND o.head->>'text' <> '' AND o.position < s.position
-              AND o.created_at < s.sent_at
-            ORDER BY o.position DESC LIMIT CASE WHEN s.head->'via' IS NULL THEN 1 ELSE ${SAID_BEFORE}::int END
-          ) a
-        ), '[]') AS after, coalesce((
-          SELECT EXISTS (
-            SELECT 1 FROM jsonb_array_elements(t.ceiling) AS party WHERE NOT party ?| ARRAY['place', 'level', 'isReport']
-          ) FROM (
-            SELECT o.ceiling FROM ${visible(sql`turns`, sql`o.first_position`)}
-            WHERE o.first_position < s.position ORDER BY o.first_position DESC LIMIT 1
-          ) t
-        ), false) AS "isAfterOthers"
-        FROM said s ORDER BY s.position
-      `.pipe(asExchanges),
-    spokenAt: (id, position) =>
-      Effect.map(
-        sql`
-          WITH RECURSIVE ${lineOf({ threadId: id })}, spoken AS (
-            SELECT o.position, o.head FROM ${shownItems}
-            WHERE o.position <= ${position} AND o.kind = ANY(${[...MESSAGE_KINDS, "Assistant"]}::text[])
-            ORDER BY o.position DESC LIMIT 1
-          ), calls AS (
-            SELECT DISTINCT made->>'callId' AS id FROM spoken s CROSS JOIN LATERAL jsonb_array_elements(s.head->'toolCalls') AS made
-          ), results AS (
-            SELECT o.position FROM ${shownItems}
-            WHERE o.kind = 'ToolResult' AND o.position > (SELECT s.position FROM spoken s)
-              AND o.head->>'callId' IN (SELECT c.id FROM calls c)
-          )
-          SELECT s.position::float8 AS position,
-            (SELECT coalesce(max(o.position), 0) FROM ${shownItems} WHERE o.position < s.position)::float8 AS before,
-            (SELECT count(*) FROM calls)::int AS calls, (SELECT count(*) FROM results)::int AS results,
-            (SELECT max(r.position) FROM results r)::float8 AS "lastResult"
-          FROM spoken s
-        `.pipe(asSpoken),
-        ([spoken]) => spoken,
-      ),
+        SELECT s.position::float8 AS position,
+          (SELECT coalesce(max(o.position), 0) FROM ${shownItems} WHERE o.position < s.position)::float8 AS before,
+          (SELECT count(*) FROM calls)::int AS calls, (SELECT count(*) FROM results)::int AS results,
+          (SELECT max(r.position) FROM results r)::float8 AS "lastResult"
+        FROM spoken s
+      `.pipe(asSpoken),
+      ([spoken]) => spoken,
+    ),
+  );
+
+  return ItemStore.of({
+    all,
+    add,
+    forgetData,
+    read,
+    at,
+    heads,
+    headsAt,
+    behind,
+    ahead,
+    cameOf,
+    part: partInStore,
+    callAt,
+    calledAt,
+    outline,
+    files,
+    exchanges,
+    spokenAt,
   });
 });
 

@@ -5,6 +5,7 @@ import type { ConnectionState } from "@loft/domain/ConnectionStatus";
 import type { CredentialRef } from "@loft/domain/Credential";
 import type { ThreadId } from "@loft/domain/Thread";
 import { isOffText } from "@loft/domain/TurnedOff";
+import type { ProjectId } from "@loft/domain/Project";
 import { Self } from "@loft/plugin/Self";
 import { Equipment } from "@loft/plugin/server/Equipment";
 import { Keychain } from "@loft/plugin/server/Keychain";
@@ -161,89 +162,135 @@ export const makeAccounts = Effect.fn("makeAccounts")(function* () {
       threadId,
     );
 
+  const allInAccounts = store.all;
+  const sitesInAccounts = sites.look;
+  const openSites = sites.unused;
+
+  const usableIn = Effect.fn("Accounts.usableIn")(function* (projectId: ProjectId) {
+    return yield* Effect.filter(yield* list, ({ id, credential }) =>
+      Effect.flatMap(turnedOff.has(id), (off) =>
+        off ? Effect.succeed(false) : credentials.isFor(credential, projectId),
+      ),
+    );
+  });
+
+  const hereIn = Effect.fn("Accounts.hereIn")(function* (projectId: ProjectId, threadId: ThreadId) {
+    const all = yield* list;
+    return (yield* equipment.here(projectId, threadId)).flatMap(({ row, isMain }) =>
+      all.filter(({ id }) => id === row).map((account) => Object.assign({ isMain }, account)),
+    );
+  });
+
+  const reachableIn = Effect.fn("Accounts.reachableIn")(function* (projectId: ProjectId) {
+    const all = yield* list;
+    return (yield* equipment.reachable(projectId)).flatMap(({ row }) => all.filter(({ id }) => id === row));
+  });
+
+  const add = Effect.fn("Accounts.add")(function* (given: AddAccount) {
+    const account = { ...given, address: addressOf(given.address) ?? given.address };
+    const { adapter, host } = yield* open(account);
+    const known = { person: yield* adapter.me(host), opens: yield* adapter.opens?.(host) ?? Effect.succeed([]) };
+    return { ...account, ...(yield* store.add(account, known)), ...known, problem: null };
+  });
+
+  const remove = Effect.fn("Accounts.remove")((id: AccountId) =>
+    Effect.andThen(store.remove(id), turnedOff.forget(id)),
+  );
+
+  const statuses = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    return (yield* store.list).map((account) => {
+      const { id, problem } = account;
+      const rest = restAt(account, now);
+      const state: ConnectionState =
+        problem !== null
+          ? signInAgain(problem)
+          : rest !== undefined
+            ? { _tag: "Waits", says: "Rate limit", until: rest }
+            : WELL;
+      const limits = [...(counted.get(id)?.values() ?? [])].map(
+        ({ name, ...amount }) => ({ name, value: { _tag: "Amount", ...amount } }) as const,
+      );
+      return { key: id, status: { state, facts: [...limits, ...liveness.factsOf(id, { heard: "Last answer" })] } };
+    });
+  });
+
+  const scarce = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const adapters = yield* forges.adapters;
+    return (yield* list).flatMap(({ id, kind }) => {
+      const reserve = adapters.get(kind)?.code?.reserve ?? 0;
+      const low = [...(counted.get(id)?.values() ?? [])].find((one) => isScarce(one, reserve, now));
+      return low === undefined ? [] : [{ id, until: low.resetsAt }];
+    });
+  });
+
+  const look = Effect.fn("Accounts.look")((id: AccountId) =>
+    liveness.isKnown(id) ? Effect.void : Effect.ignore(ask(id, (adapter, host) => adapter.me(host))),
+  );
+
+  const resting = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const all = yield* Effect.forEach(yield* store.list, (account) =>
+      Effect.map(turnedOff.has(account.id), (off) => {
+        const rest = restAt(account, now);
+        return off
+          ? [{ id: account.id, detail: offText(account) }]
+          : rest === undefined
+            ? []
+            : [{ id: account.id, detail: waiting(account, rest) }];
+      }),
+    );
+    return all.flat();
+  });
+
+  const signIn = Effect.fnUntraced(function* (id: AccountId) {
+    const { account } = yield* available(id);
+    return (yield* open(account)).host;
+  });
+
+  const askIssues: Accounts["Service"]["askIssues"] = Effect.fn("Accounts.askIssues")((id, use, threadId) =>
+    askFor("issues", id, use, threadId),
+  );
+
+  const askCode: Accounts["Service"]["askCode"] = Effect.fn("Accounts.askCode")((id, use, threadId) =>
+    askFor("code", id, use, threadId),
+  );
+
+  const askTracker: Accounts["Service"]["askTracker"] = Effect.fn("Accounts.askTracker")((id, use, threadId) =>
+    askFor("tracker", id, use, threadId),
+  );
+
+  const askSearches: Accounts["Service"]["askSearches"] = Effect.fn("Accounts.askSearches")((id, use, threadId) =>
+    askFor("searches", id, use, threadId),
+  );
+
+  const askRepos: Accounts["Service"]["askRepos"] = Effect.fn("Accounts.askRepos")((id, use, threadId) =>
+    askFor("repos", id, use, threadId),
+  );
+
   return Accounts.of({
-    all: store.all,
+    all: allInAccounts,
     list,
     uses,
-    sites: sites.look,
-    openSites: sites.unused,
-    usableIn: Effect.fn("Accounts.usableIn")(function* (projectId) {
-      return yield* Effect.filter(yield* list, ({ id, credential }) =>
-        Effect.flatMap(turnedOff.has(id), (off) =>
-          off ? Effect.succeed(false) : credentials.isFor(credential, projectId),
-        ),
-      );
-    }),
-    hereIn: Effect.fn("Accounts.hereIn")(function* (projectId, threadId) {
-      const all = yield* list;
-      return (yield* equipment.here(projectId, threadId)).flatMap(({ row, isMain }) =>
-        all.filter(({ id }) => id === row).map((account) => Object.assign({ isMain }, account)),
-      );
-    }),
-    reachableIn: Effect.fn("Accounts.reachableIn")(function* (projectId) {
-      const all = yield* list;
-      return (yield* equipment.reachable(projectId)).flatMap(({ row }) => all.filter(({ id }) => id === row));
-    }),
-    add: Effect.fn("Accounts.add")(function* (given) {
-      const account = { ...given, address: addressOf(given.address) ?? given.address };
-      const { adapter, host } = yield* open(account);
-      const known = { person: yield* adapter.me(host), opens: yield* adapter.opens?.(host) ?? Effect.succeed([]) };
-      return { ...account, ...(yield* store.add(account, known)), ...known, problem: null };
-    }),
-    remove: Effect.fn("Accounts.remove")((id) => Effect.andThen(store.remove(id), turnedOff.forget(id))),
-    statuses: Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
-      return (yield* store.list).map((account) => {
-        const { id, problem } = account;
-        const rest = restAt(account, now);
-        const state: ConnectionState =
-          problem !== null
-            ? signInAgain(problem)
-            : rest !== undefined
-              ? { _tag: "Waits", says: "Rate limit", until: rest }
-              : WELL;
-        const limits = [...(counted.get(id)?.values() ?? [])].map(
-          ({ name, ...amount }) => ({ name, value: { _tag: "Amount", ...amount } }) as const,
-        );
-        return { key: id, status: { state, facts: [...limits, ...liveness.factsOf(id, { heard: "Last answer" })] } };
-      });
-    }),
-    scarce: Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
-      const adapters = yield* forges.adapters;
-      return (yield* list).flatMap(({ id, kind }) => {
-        const reserve = adapters.get(kind)?.code?.reserve ?? 0;
-        const low = [...(counted.get(id)?.values() ?? [])].find((one) => isScarce(one, reserve, now));
-        return low === undefined ? [] : [{ id, until: low.resetsAt }];
-      });
-    }),
-    look: Effect.fn("Accounts.look")((id) =>
-      liveness.isKnown(id) ? Effect.void : Effect.ignore(ask(id, (adapter, host) => adapter.me(host))),
-    ),
-    resting: Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis;
-      const all = yield* Effect.forEach(yield* store.list, (account) =>
-        Effect.map(turnedOff.has(account.id), (off) => {
-          const rest = restAt(account, now);
-          return off
-            ? [{ id: account.id, detail: offText(account) }]
-            : rest === undefined
-              ? []
-              : [{ id: account.id, detail: waiting(account, rest) }];
-        }),
-      );
-      return all.flat();
-    }),
+    sites: sitesInAccounts,
+    openSites,
+    usableIn,
+    hereIn,
+    reachableIn,
+    add,
+    remove,
+    statuses,
+    scarce,
+    look,
+    resting,
     ask,
-    signIn: Effect.fnUntraced(function* (id) {
-      const { account } = yield* available(id);
-      return (yield* open(account)).host;
-    }),
-    askIssues: (id, use, threadId) => askFor("issues", id, use, threadId),
-    askCode: (id, use, threadId) => askFor("code", id, use, threadId),
-    askTracker: (id, use, threadId) => askFor("tracker", id, use, threadId),
-    askSearches: (id, use, threadId) => askFor("searches", id, use, threadId),
-    askRepos: (id, use, threadId) => askFor("repos", id, use, threadId),
+    signIn,
+    askIssues,
+    askCode,
+    askTracker,
+    askSearches,
+    askRepos,
   });
 });
 

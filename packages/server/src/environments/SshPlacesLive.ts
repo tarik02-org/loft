@@ -48,37 +48,39 @@ export const makeSshPlaces = Effect.fn("makeSshPlaces")(function* () {
     }
   }, inTurn);
 
-  return SshPlaces.of({
-    register: Effect.fnUntraced(function* (page, places) {
-      yield* Effect.acquireRelease(
-        Effect.sync(() => known.set(page, places)),
-        () => Effect.sync(() => known.delete(page)),
-      );
-      yield* renew(page);
-    }),
-    renew,
-    environmentsOf: (page, row) =>
-      Effect.map(followersOf(page), (all) =>
-        all.filter(({ target }) => target.follows?.row === row).map(({ name }) => name),
-      ),
-    resolved: Effect.fn("SshPlaces.resolved")(function* (target) {
-      const { follows } = target;
-      if (follows === undefined) {
-        // Only a plugin says the rest, with what it is said of.
-        const { via: _via, hostKey: _hostKey, ...own } = target;
-        return own;
-      }
-      const place = yield* known.get(follows.page)?.placeOf(follows.row) ?? Effect.undefined;
-      if (place === undefined) {
-        return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The SSH host it uses isn't available now" });
-      }
-      const next = following(follows, place);
-      const why = whyNotReached(next);
-      return why === undefined || why.reason === "UnknownHostKey"
-        ? next
-        : yield* new Rejected({ reason: { _tag: "Invalid" }, detail: why.detail });
-    }),
+  const register = Effect.fnUntraced(function* (page: PluginId, places: PluginSshPlaces) {
+    yield* Effect.acquireRelease(
+      Effect.sync(() => known.set(page, places)),
+      () => Effect.sync(() => known.delete(page)),
+    );
+    yield* renew(page);
   });
+
+  const environmentsOf = Effect.fn("SshPlaces.environmentsOf")((page: PluginId, row: string) =>
+    Effect.map(followersOf(page), (all) =>
+      all.filter(({ target }) => target.follows?.row === row).map(({ name }) => name),
+    ),
+  );
+
+  const resolved = Effect.fn("SshPlaces.resolved")(function* (target: SshTarget) {
+    const { follows } = target;
+    if (follows === undefined) {
+      // Only a plugin says the rest, with what it is said of.
+      const { via: _via, hostKey: _hostKey, ...own } = target;
+      return own;
+    }
+    const place = yield* known.get(follows.page)?.placeOf(follows.row) ?? Effect.undefined;
+    if (place === undefined) {
+      return yield* new Rejected({ reason: { _tag: "Invalid" }, detail: "The SSH host it uses isn't available now" });
+    }
+    const next = following(follows, place);
+    const why = whyNotReached(next);
+    return why === undefined || why.reason === "UnknownHostKey"
+      ? next
+      : yield* new Rejected({ reason: { _tag: "Invalid" }, detail: why.detail });
+  });
+
+  return SshPlaces.of({ register, renew, environmentsOf, resolved });
 });
 
 export const SshPlacesLive = Layer.effect(SshPlaces, makeSshPlaces());

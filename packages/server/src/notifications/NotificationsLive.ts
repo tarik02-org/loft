@@ -2,10 +2,11 @@ import { isOutage } from "@loft/database/statements";
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { NotFound, Rejected } from "@loft/domain/error";
 import { MANY, TRIAL } from "@loft/domain/Notification";
-import type { ChannelId, DeviceId } from "@loft/domain/Notification";
+import type { ChannelId, DeviceId, Pushed } from "@loft/domain/Notification";
 import { usesChannel } from "@loft/domain/NotificationChoice";
 import { isAddress, isPublicAddress } from "@loft/domain/networks";
 import type { ItemContent, ThreadId } from "@loft/domain/Thread";
+import type { SessionId } from "@loft/domain/Auth";
 import type { PrivateHosts } from "@loft/mcp/guardedFetch";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -28,6 +29,7 @@ import { Projects } from "../projects/Projects.ts";
 import { Waiting } from "../threads/Waiting.ts";
 import { Notifications } from "./Notifications.ts";
 import { NotificationStore } from "./NotificationStore.ts";
+import type { NewDevice } from "./NotificationStore.ts";
 import { NotificationStoreLive } from "./NotificationStoreLive.ts";
 import { makeChannels } from "./channels.ts";
 import { ASKED_LASTS, makeVisibility, makeSaying } from "./saying.ts";
@@ -75,7 +77,7 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
   const wanting = (yield* PluginRegistry).wants;
   const changes = yield* Changes;
   const random = yield* SecureRandom.SecureRandom;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const key = yield* makeServerKey();
   const privateHosts = options.privateHosts ?? [];
   const grace = Duration.toMillis(options.grace ?? GRACE);
@@ -123,7 +125,7 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
       : ({ ...news, channels: settings.notificationChannels?.value ?? "all" } as const);
   });
 
-  const visibility = yield* makeVisibility;
+  const visibility = yield* makeVisibility();
   const individual = Effect.fnUntraced(function* (id: ThreadId) {
     const channels = yield* store.channels;
     if (channels.length === 0) {
@@ -249,80 +251,109 @@ export const makeNotifications = Effect.fn("makeNotifications")(function* (optio
     return url.protocol === "https:" && (!isAddress(url.hostname) || isPublicAddress(url.hostname));
   };
 
-  return Notifications.of({
-    key: Effect.map(key.pair, (pair) => pair.public),
-    devices: (here) => ask(store.devices(here)),
-    add: Effect.fn("Notifications.add")(function* (device) {
-      const { endpoint, p256dh, auth } = device.address;
-      if (!isOpenAddress(endpoint) || !hasBytes(p256dh, POINT_BYTES) || !hasBytes(auth, AUTH_BYTES)) {
-        return yield* invalid("This isn't the address of a push service");
-      }
-      if (!URL.canParse(device.origin)) {
-        return yield* invalid("This isn't an address of Loft");
-      }
-      return yield* orDieAway(atomically(store.addDevice(device)));
-    }),
-    remove: (id) => ask(store.removeDevice(id)),
-    try: Effect.fn("Notifications.try")(function* (id) {
+  const keyInNotifications = Effect.map(key.pair, (pair) => pair.public);
+  const devices = Effect.fnUntraced(function* (here: SessionId | undefined) {
+    return yield* ask(store.devices(here));
+  });
+
+  const add = Effect.fn("Notifications.add")(function* (device: NewDevice) {
+    const { endpoint, p256dh, auth } = device.address;
+    if (!isOpenAddress(endpoint) || !hasBytes(p256dh, POINT_BYTES) || !hasBytes(auth, AUTH_BYTES)) {
+      return yield* invalid("This isn't the address of a push service");
+    }
+    if (!URL.canParse(device.origin)) {
+      return yield* invalid("This isn't an address of Loft");
+    }
+    return yield* orDieAway(atomically(store.addDevice(device)));
+  });
+
+  const remove = Effect.fnUntraced(function* (id: DeviceId) {
+    return yield* ask(store.removeDevice(id));
+  });
+
+  const tryInNotifications = Effect.fn("Notifications.try")(function* (id: DeviceId) {
+    const device = yield* ask(store.device(id));
+    if (device === undefined) {
+      return yield* new NotFound({ entity: "Device", id });
+    }
+    const message = {
+      id: yield* random.uuidV4(),
+      tag: TRIAL,
+      title: "Loft",
+      body: "Notifications work here",
+      path: "/?settings=notifications",
+      isQuiet: false,
+    };
+    const outcome = yield* push(device, message, { lasts: TRIAL_LASTS, isUrgent: true });
+    switch (outcome._tag) {
+      case "Sent":
+        return yield* ask(store.reached(id));
+      case "Gone":
+        yield* ask(store.removeDevice(id));
+        return yield* unavailable("This browser no longer accepts notifications. Turn them on again in that browser.");
+      case "Refused":
+        return yield* unavailable(`This browser's push service refused the notification (status ${outcome.status})`);
+      case "Away":
+        return yield* unavailable("This browser's push service isn't accepting notifications right now");
+    }
+  });
+
+  const seen = Effect.fn("Notifications.seen")(function* (ids: ReadonlyArray<ThreadId>) {
+    yield* orDieAway(atomically(store.see(ids)));
+    yield* Queue.offer(noticed, undefined);
+    yield* channels.poke;
+  });
+
+  const inSight = Effect.fnUntraced(function* (ids: ReadonlyArray<ThreadId>) {
+    return yield* ask(store.wait(ids, mayBeSeen));
+  });
+
+  const channelsInNotifications = channels.list;
+
+  const tell = Effect.fn("Notifications.tell")(function* (
+    said: Pick<Pushed, "id" | "tag" | "title" | "body" | "path">,
+  ) {
+    const message = { ...said, isQuiet: false };
+    const send = Effect.fnUntraced(function* (id: DeviceId) {
       const device = yield* ask(store.device(id));
-      if (device === undefined) {
-        return yield* new NotFound({ entity: "Device", id });
-      }
-      const message = {
-        id: yield* random.uuidV4(),
-        tag: TRIAL,
-        title: "Loft",
-        body: "Notifications work here",
-        path: "/?settings=notifications",
-        isQuiet: false,
-      };
-      const outcome = yield* push(device, message, { lasts: TRIAL_LASTS, isUrgent: true });
-      switch (outcome._tag) {
-        case "Sent":
-          return yield* ask(store.reached(id));
-        case "Gone":
-          yield* ask(store.removeDevice(id));
-          return yield* unavailable(
-            "This browser no longer accepts notifications. Turn them on again in that browser.",
-          );
-        case "Refused":
-          return yield* unavailable(`This browser's push service refused the notification (status ${outcome.status})`);
-        case "Away":
-          return yield* unavailable("This browser's push service isn't accepting notifications right now");
-      }
-    }),
-    seen: Effect.fn("Notifications.seen")(function* (ids) {
-      yield* orDieAway(atomically(store.see(ids)));
-      yield* Queue.offer(noticed, undefined);
-      yield* channels.poke;
-    }),
-    inSight: (ids) => ask(store.wait(ids, mayBeSeen)),
-    channels: channels.list,
-    tell: Effect.fn("Notifications.tell")(function* (said) {
-      const message = { ...said, isQuiet: false };
-      const send = Effect.fnUntraced(function* (id: DeviceId) {
-        const device = yield* ask(store.device(id));
-        const outcome =
-          device === undefined ? undefined : yield* push(device, message, { lasts: ASKED_LASTS, isUrgent: true });
-        yield* outcome?._tag === "Sent" ? ask(store.reached(id)) : Effect.void;
-      });
-      yield* Effect.forEach(yield* ask(store.devices(undefined)), ({ id }) => send(id), { discard: true });
-      yield* channels.tell(said);
-    }),
-    setChannel: channels.set,
-    tryChannel: channels.try,
-    told: Effect.map(ask(store.standing), (all) =>
-      all.map(({ id, threadId, kind, title, body, path, toldAt, isMany }) => ({
-        id,
-        tag: isMany ? MANY : threadId,
-        threadId,
-        kind,
-        title,
-        body,
-        path,
-        at: toldAt,
-      })),
-    ),
+      const outcome =
+        device === undefined ? undefined : yield* push(device, message, { lasts: ASKED_LASTS, isUrgent: true });
+      yield* outcome?._tag === "Sent" ? ask(store.reached(id)) : Effect.void;
+    });
+    yield* Effect.forEach(yield* ask(store.devices(undefined)), ({ id }) => send(id), { discard: true });
+    yield* channels.tell(said);
+  });
+
+  const setChannel = channels.set;
+
+  const tryChannel = channels.try;
+
+  const told = Effect.map(ask(store.standing), (all) =>
+    all.map(({ id, threadId, kind, title, body, path, toldAt, isMany }) => ({
+      id,
+      tag: isMany ? MANY : threadId,
+      threadId,
+      kind,
+      title,
+      body,
+      path,
+      at: toldAt,
+    })),
+  );
+
+  return Notifications.of({
+    key: keyInNotifications,
+    devices,
+    add,
+    remove,
+    try: tryInNotifications,
+    seen,
+    inSight,
+    channels: channelsInNotifications,
+    tell,
+    setChannel,
+    tryChannel,
+    told,
   });
 });
 

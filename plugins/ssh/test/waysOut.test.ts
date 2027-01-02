@@ -27,7 +27,7 @@ layer(HostsHere, { excludeTestServices: true, timeout: "1 minute" })("ways out t
   it.effect("are all hosts, and say of which nobody has trusted the key", () =>
     Effect.gen(function* () {
       const { save, trust } = yield* Hosts;
-      const { list } = yield* makeWaysOut;
+      const { list } = yield* makeWaysOut();
       const gate = yield* save(wanted("way-gate"));
       const behind = yield* save(wanted("way-behind", { jumpIds: [gate.id] }));
       yield* trust(behind.id, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP9TuQL0ulDCYPCW4");
@@ -45,7 +45,7 @@ layer(HostsHere, { excludeTestServices: true, timeout: "1 minute" })("ways out t
   it.effect.skipIf(!hasSshd)("reach what the host reaches, both ways, and say what does not answer there", () =>
     Effect.gen(function* () {
       const { save, trust } = yield* Hosts;
-      const { connect } = yield* makeWaysOut;
+      const { connect } = yield* makeWaysOut();
       const { agent, key, port, user } = yield* sshdHere();
       const credential = kept("way-key", { kind: "ssh", agent });
       const { id } = yield* save(wanted("through", { address: "127.0.0.1", user, port, credential }));

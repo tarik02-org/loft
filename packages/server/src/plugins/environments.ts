@@ -37,7 +37,7 @@ export const makePluginEnvironments = Effect.fn("makePluginEnvironments")(functi
   const records = yield* MachineRecords;
   const machines = yield* Machines;
   const templates = yield* MachineTemplates;
-  const http = yield* makeEnvironmentHttp;
+  const http = yield* makeEnvironmentHttp();
   const whyNoWay = Effect.fnUntraced(function* (environment: Environment) {
     if (environment.isTurnedOff === true) {
       return whyOff(environment);
