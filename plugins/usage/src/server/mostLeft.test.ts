@@ -142,6 +142,14 @@ it.each(CASES)("takes $name", ({ accounts, expected, starts }) => {
   expect(choose([PIER, QUAY], accounts, starts)).toBe(expected);
 });
 
+it("counts what was started only for models that use up the same limit", () => {
+  const pool = (name: string, used: number) => limit(used, { pool: name, models: [name], window: WEEK });
+  const accounts = { pier: [[limit(0.05), pool("one", 0.1), pool("two", 0.3)]] };
+  const models = [PIER, "pier/two"];
+  expect(choose(models, accounts)).toBe(PIER);
+  expect(choose(models, accounts, [started(PIER, 6)])).toBe("pier/two");
+});
+
 it("takes the first where nothing is known, and all in turn after that", () => {
   const starts: Array<Starts> = [];
   const taken = Array.from({ length: 6 }, (_, index) => {

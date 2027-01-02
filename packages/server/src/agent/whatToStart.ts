@@ -60,6 +60,13 @@ export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId:
     forChild: Effect.fnUntraced(function* (asked: Asked, settings: Resolved, callId: CallId, named?: SubagentRole) {
       const { engine: preferred } = yield* self;
       const role = asked.model === undefined && asked.profile === undefined ? named : undefined;
+      const ofRole = role && settings.roles[role].model?.value.model;
+      if (typeof ofRole === "object" && (asked.agent !== undefined || asked.effort !== undefined)) {
+        return yield* Tool.failed(
+          `The role “${role}” has a profile, with an agent and an effort of its own. Give \`role\` without them.`,
+        );
+      }
+
       const { work, ...picked } = yield* starting.pick(asked, {
         settings,
         levels: levelsOf(callId),

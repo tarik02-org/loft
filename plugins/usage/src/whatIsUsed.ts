@@ -12,7 +12,7 @@ export const usedOf = (
 ): number | null =>
   until !== null && until <= now ? null : isReached ? 1 : used === null ? null : Math.min(1, Math.max(0, used));
 
-const countsFor = ({ pool, models }: Pick<HeardLimit, "models" | "pool">, name: string): boolean =>
+export const countsFor = ({ pool, models }: Pick<HeardLimit, "models" | "pool">, name: string): boolean =>
   pool === null || models?.includes(name) === true;
 /** Whether an account may answer for a model: not if all that it has is for other ones. */
 const isFor = (limits: ReadonlyArray<Pick<HeardLimit, "models" | "pool">>, name: string): boolean =>

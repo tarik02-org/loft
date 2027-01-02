@@ -99,6 +99,10 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const other = yield* both.delegate("other", { role: "review" });
       expect(other.child).toMatchObject({ role: "review", model: model("gpt-6"), profile: { id } });
       expect(other.text).not.toContain("vendor");
+      // A profile has an effort of its own, also where a role names it.
+      const more = yield* both.delegate("more", { role: "quick", effort: "high" });
+      expect(more.child).toBeUndefined();
+      expect(more.text).toContain("effort of its own");
       const { child: quick } = yield* both.delegate("quick", { role: "quick" });
       expect(quick).toMatchObject({ role: "quick", model: OWN });
 
@@ -106,6 +110,12 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
       const same = yield* alone.delegate("same", { role: "review" });
       expect(same.child).toMatchObject({ role: "review", model: OWN });
       expect(same.text).toContain("No model of another vendor");
+
+      // Also where nothing of the role may be used, and it works as its agent does.
+      const none = yield* place({ roles: { review: { model: model("gpt-6") } }, providers: { [name]: false } });
+      const own = yield* none.delegate("own", { role: "review" });
+      expect([own.child?.model, own.child?.role]).toEqual([OWN, undefined]);
+      expect(own.text).toContain("No model of another vendor");
     }),
   );
 });

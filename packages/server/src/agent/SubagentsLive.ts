@@ -193,7 +193,7 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
                 working.length < SUBAGENTS_AT_ONCE
                   ? ""
                   : `. It waits for its turn, as ${SUBAGENTS_AT_ONCE} of your subagents work already. It begins by itself once one of them is done: do not start it again.`;
-              const isOfYourVendor = child.role === "review" && (yield* isLike(child.model, parentId));
+              const isOfYourVendor = work.role === "review" && (yield* isLike(child.model, parentId));
               const vendor = isOfYourVendor
                 ? ". No model of another vendor than that of yours was available for the review."
                 : "";

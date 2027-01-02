@@ -3,7 +3,7 @@ import type { ModelId } from "@loft/domain/Model";
 import * as Duration from "effect/Duration";
 
 import type { HeardLimit } from "../LimitRpcs.ts";
-import { countingFor, usedOf } from "../whatIsUsed.ts";
+import { countingFor, countsFor, usedOf } from "../whatIsUsed.ts";
 
 /** What was heard of a limit counts for so long. */
 export const OLD_AFTER = Duration.toMillis("1 hour");
@@ -41,7 +41,7 @@ const fullestOf = (limits: ReadonlyArray<HeardLimit>, now: number) =>
       // One that was reached stays so until it is reset.
       const isOld = now - limit.heardAt > OLD_AFTER && !(limit.isReached && limit.until !== null);
       const used = isOld ? null : usedOf(limit, now);
-      return used === null ? [] : [{ used, until: limit.until ?? Infinity }];
+      return used === null ? [] : [{ limit, used, until: limit.until ?? Infinity }];
     })
     .toSorted((one, other) => other.used - one.used || other.until - one.until)[0];
 
@@ -75,12 +75,16 @@ export const mostLeft = (
   const targets = models.map((model, index): Target => {
     const { provider } = partsOf(model);
     const least = leastUsed(accountsOf(provider), model, now);
-    // Models of one provider use up the same.
-    const count = starts.reduce((sum, one) => sum + (partsOf(one.model).provider === provider ? one.count : 0), 0);
+    // Models of one provider use up the same, except where a limit is for some of them.
+    const count = starts.reduce((sum, one) => {
+      const other = partsOf(one.model);
+      const isSame = other.provider === provider && least !== undefined && countsFor(least.limit, other.name);
+      return sum + (isSame ? one.count : 0);
+    }, 0);
     return {
       index,
       lastAt: starts.find((one) => one.model === model)?.lastAt ?? -Infinity,
-      known: least && { ...least, counted: least.used + count * A_START },
+      known: least && { used: least.used, until: least.until, counted: least.used + count * A_START },
     };
   });
   const open = targets.filter(({ known }) => known === undefined || known.used < 1);
