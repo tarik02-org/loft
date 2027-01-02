@@ -4,7 +4,7 @@ What an agent can do besides answering you: hand out tasks, wait for things, run
 
 ## Subagents
 
-An agent can give parts of its work to **subagents**, up to five at a time. Each is a thread below its own, which you can open, read and write to. They work in the same project, with the same files and environments.
+An agent can give parts of its work to **subagents**. Five of them work at a time, and up to 20 more wait for their turn. Each is a thread below its own, which you can open, read and write to. They work in the same project, with the same files and environments.
 
 When one is done, its answer goes to the agent that asked, which then continues. Stopping an agent stops its subagents too.
 

@@ -1,6 +1,7 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
 import { modelWaitOf } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
+import { SUBAGENTS_AT_ONCE } from "@loft/domain/TurnSlot";
 import * as Tool from "@loft/engine/Tool";
 import * as Iso from "@loft/utils/Iso";
 import * as Clock from "effect/Clock";
@@ -30,9 +31,11 @@ import { makeHolds } from "./holds.ts";
 import type { Hold } from "./holds.ts";
 import type { KeptLease } from "./keptLeases.ts";
 import { isTasked } from "./role.ts";
-import { AT_ONCE, Subagents } from "./Subagents.ts";
+import { Subagents } from "./Subagents.ts";
 import { Started, startedOf } from "./starts.ts";
 
+/** So many more of one agent may wait for their turn: this is what one that starts them without end can cost. */
+const MOST_WAITING = 20;
 /** How often an agent that only ended its turn is asked whether it is done, for one thing that it was asked. */
 const MOST_ASKED = 2;
 const GO_ON =
@@ -124,8 +127,10 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
             Effect.gen(function* () {
               const siblings = yield* ask(threadStore.children(parentId));
               const working = siblings.filter((child) => child.state === "running" && child.parent?.callId !== callId);
-              if (working.length >= AT_ONCE) {
-                return yield* Tool.failed(`${AT_ONCE} subagents work already. Wait for one of them.`);
+              if (working.length >= SUBAGENTS_AT_ONCE + MOST_WAITING) {
+                return yield* Tool.failed(
+                  `${SUBAGENTS_AT_ONCE} subagents work already, and ${MOST_WAITING} more wait for their turn. Wait for some of them.`,
+                );
               }
               const isBegun = siblings.some((child) => child.parent?.callId === callId);
               const handed = isBegun ? undefined : yield* take({ forward }, { threadId: parentId, callId });
@@ -145,7 +150,15 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
                 discard: true,
               });
               yield* wake(child.id);
-              return { value: startedOf(child.id), text: `Started subagent ${child.id}`, ...alongOf(handed) };
+              const waits =
+                working.length < SUBAGENTS_AT_ONCE
+                  ? ""
+                  : `. It waits for its turn, as ${SUBAGENTS_AT_ONCE} of your subagents work already. It begins by itself once one of them is done: do not start it again.`;
+              return {
+                value: startedOf(child.id),
+                text: `Started subagent ${child.id}${waits}`,
+                ...alongOf(handed),
+              };
             }),
           );
         }),

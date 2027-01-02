@@ -31,6 +31,8 @@ const Row = Schema.Struct({
   pendingFailover: Schema.NullOr(PendingFailover),
   wakesAt: Schema.NullOr(Schema.Finite),
   queuedAt: Schema.NullOr(Schema.Finite),
+  /** Since when it waits for others to end their turns. */
+  slotSince: Schema.NullOr(Schema.Finite),
   calls: Schema.Array(
     Schema.Struct({
       since: Schema.Finite,
@@ -91,6 +93,7 @@ const knownOf = (
     pendingFailover,
     wakesAt,
     queuedAt,
+    slotSince,
     calls,
     owed,
     events,
@@ -105,7 +108,9 @@ const knownOf = (
   own: [
     ...calls.map(({ input, ...call }): WaitsFor => ({ _tag: "Call", ...call, name: callName(call.tool, input) })),
     ...limitsOf({ updatedAt, resumesAt, pendingFailover }),
-    ...(queuedAt === null ? [] : [{ _tag: "Turn", name: "its turn", since: queuedAt } as const]),
+    ...[queuedAt, slotSince].flatMap((since) =>
+      since === null ? [] : [{ _tag: "Turn", name: "its turn", since } as const],
+    ),
     ...(sandbox === null
       ? []
       : [
@@ -152,6 +157,10 @@ export const makeWaitingQueries = Effect.fn("makeWaitingQueries")(function* () {
     SELECT o.id::text, o.state = 'running' OR ${asksPerson(sql`true`)} AS "isWorking", ${millisOf(sql, "o.updated_at")} AS "updatedAt",
       ${millisOf(sql, "o.resume_at")} AS "resumesAt", o.pending_failover AS "pendingFailover",
       ${millisOf(sql, "o.wakes_at")} AS "wakesAt", ${millisOf(sql, "o.queued_at")} AS "queuedAt",
+      (
+        SELECT ${millisOf(sql, "s.since")} FROM turn_slots s
+        WHERE s.thread_id = o.id AND s.state = 'waits' AND o.state = 'running'
+      ) AS "slotSince",
       (
         SELECT coalesce(json_agg(json_build_object(
           'since', ${millisOf(sql, "c.left_at")}, 'callId', c.call_id, 'tool', c.tool, 'input', c.input
