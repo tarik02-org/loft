@@ -118,7 +118,12 @@ const idsOf = (entries: ReadonlyArray<Entry>) => entries.flatMap(commentsOf).map
 
 const saidIn = (entry: Entry) => {
   const place =
-    entry._tag === "Discussion" ? { file: entry.path, ...(entry.isOnFile ? {} : { line: entry.line }) } : {};
+    entry._tag === "Discussion"
+      ? {
+          file: entry.path,
+          ...(entry.place === undefined ? (entry.isOnFile ? {} : { line: entry.line }) : { place: entry.place }),
+        }
+      : {};
   const verdict = entry._tag === "Reviewed" ? { review: entry.verdict } : {};
   return commentsOf(entry).map(({ id, author, body }) => ({
     id,
