@@ -18,7 +18,7 @@ import { makeAskedByOthers } from "./askedByOthers.ts";
 import { makeRecent } from "./recent.ts";
 import { Requests } from "./Requests.ts";
 import { standingIn } from "./standing.ts";
-import { makeStepsBack, nameOf, placeOfCited } from "./stepsBack.ts";
+import { makeStepsBack, MOST_BROUGHT, nameOf, placeOfCited, placeOfPersons } from "./stepsBack.ts";
 
 const LONGEST = "10 seconds";
 const ASK = { _tag: "Ask" } as const;
@@ -117,6 +117,12 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     return { plugin, approver, standing };
   });
 
+  const hearing = Effect.fnUntraced(function* (...[threadId, places]: Parameters<typeof stepsBack>) {
+    const back = yield* stepsBack(threadId, places);
+    const found = back === undefined ? undefined : yield* chosenFor(back.projectIds);
+    return back === undefined || found === undefined ? undefined : { back, ...found };
+  });
+
   return Approving.of({
     register: (plugin, approver) => putIn(approvers, plugin, approver),
     registerOrigins: (plugin, one) => putIn(origins, plugin, one),
@@ -126,26 +132,27 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     }),
     goesBy,
     titleOf: (plugin) => approvers.get(plugin)?.title,
-    decide: Effect.fn("Approving.decide")(function* (one) {
+    decide: Effect.fn("Approving.decide")(function* ({ forwards = [], ...one }) {
       if (approvers.size === 0) {
         return undefined;
       }
 
       const said = yield* goesBy(one.threadId);
-      const back = yield* stepsBack(one.threadId, said.flatMap(placeOfCited));
-      if (back === undefined) {
-        return undefined;
-      }
-
-      const found = yield* chosenFor(back.projectIds);
-      if (found === undefined) {
+      const cited = said.flatMap(placeOfCited);
+      const handed = forwards.flatMap(placeOfPersons).slice(-MOST_BROUGHT);
+      const heard =
+        (handed.length === 0 ? undefined : yield* hearing(one.threadId, [...cited, ...handed])) ??
+        // What goes along is no reason to ask nobody: then it counts for nothing, as any words of an agent.
+        (yield* hearing(one.threadId, cited));
+      if (heard === undefined) {
         return undefined;
       }
       const {
+        back,
         plugin,
         approver: { title, decide },
         standing,
-      } = found;
+      } = heard;
 
       const before = (yield* requests.declined(one.threadId)).findLast(({ action }) =>
         isSameAction(action, one.action),

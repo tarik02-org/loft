@@ -74,12 +74,17 @@ export const Action = Schema.Struct({
   target: Schema.NonEmptyString,
   /** What people call that, where it is something else: `Сільпо · search`. Nothing is decided by it. */
   called: Schema.optionalKey(Schema.NonEmptyString),
+  /** The title of the thread that a message goes to or that is stopped, as the target is its project or an ID. */
+  thread: Schema.optionalKey(Schema.NonEmptyString),
   /** What this one is, after "Allow the agent to", where its kind says too little: `push 2 commits to main of acme/app`. */
   does: Schema.optionalKey(Schema.NonEmptyString),
   /** What it comes to, for whoever decides, such as the arguments of a call. It is the agent's word: not to be trusted. */
   detail: Schema.String,
 });
 export type Action = typeof Action.Type;
+/** The target in words. Only Loft's own kinds for threads have an ID there: a server may call its tool whatever it likes. */
+export const targetInWords = ({ kind, target, called = target }: Pick<Action, "kind" | "target" | "called">): string =>
+  kind.startsWith("thread.") ? called : target;
 
 /** What a plugin says of something that its tools do, for the person who is asked. */
 export const PluginAction = Schema.Struct({

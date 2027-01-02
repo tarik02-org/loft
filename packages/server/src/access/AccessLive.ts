@@ -2,6 +2,7 @@ import { askedAnew } from "@loft/database/Moment";
 import type { ActionKind } from "@loft/domain/Access";
 import { Category } from "@loft/domain/Category";
 import type { Change } from "@loft/domain/Change";
+import type { Citation } from "@loft/domain/Citation";
 import { CredentialRef } from "@loft/domain/Credential";
 import { ENV, refOf } from "@loft/domain/Equipment";
 import { canBeRemembered, isVague, keyTarget, placeOf } from "@loft/domain/KeyUse";
@@ -219,6 +220,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
     call: AccessCall,
     known: ReadonlyArray<Known>,
     { action, about, doubt }: Pick<ApprovalAsk, "action" | "about" | "doubt">,
+    forwards: ReadonlyArray<Citation> = [],
     others?: ReadonlyArray<Pick<Intended, "kind" | "target" | "mayBeForOthers">>,
   ): Before | undefined => {
     const blocked =
@@ -249,7 +251,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
             : d.approval;
         return toBefore(approval, { name: d.name, ...(d.asked ? { asked: d.asked } : {}) });
       }
-      const d = yield* approving.decide(base);
+      const d = yield* approving.decide({ ...base, forwards });
       return d === undefined
         ? undefined
         : toBefore(d.approval, {
@@ -584,6 +586,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
           ...(named.every(({ does }) => does !== undefined)
             ? { does: named.flatMap(({ does }) => does ?? []).join(" and ") }
             : {}),
+          ...(first.thread === undefined ? {} : { thread: first.thread }),
           detail: Arr.dedupe(named.map(({ detail }) => detail)).join("\n\n"),
         };
         const what = `${action.kind} on ${action.target}`;
@@ -634,7 +637,7 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
           ask: installs === undefined ? approval : { _tag: "Install", of: installs, what: action.detail, asked: by },
           before: isTheirWord
             ? undefined
-            : approverBefore(call, asking, approval, seen.isPersonsAlone ? undefined : asked),
+            : approverBefore(call, asking, approval, first.forwards, seen.isPersonsAlone ? undefined : asked),
           mark: ofCall === undefined ? undefined : [ofCall, ...runs].join(" "),
           hasGoesBy: goesBy.length > 0,
           onApproved: (answer) => {
