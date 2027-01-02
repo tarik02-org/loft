@@ -245,8 +245,8 @@ it("names a script's command as in a row of its own, and keeps it whole for who 
   expect(scriptRowLabel({ name: "read", input: '{"path":"/a.ts"}' })).toBe("read /a.ts");
 });
 
+const saved = (args: Schema.JsonObject, status?: Work["status"]) => workLabel(call("save_credential", args, status));
 it("says what was copied, and whose password was replaced", () => {
-  const saved = (args: Schema.JsonObject, status?: Work["status"]) => workLabel(call("save_credential", args, status));
   expect(saved({ from: "loft/garage", kept_in: "bitwarden", name: "garage-admin" })).toBe("Copied loft/garage");
   expect(saved({ from: "loft/garage", replaces: "bitwarden/shop" })).toBe("Replaced the password of bitwarden/shop");
   expect(saved({ replaces: "bitwarden/shop", secret: "***" }, "failed")).toBe(
