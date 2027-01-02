@@ -112,12 +112,13 @@ export const takeShot = Effect.fnUntraced(function* (
       const on = yield* open(theme);
       const taking = Effect.gen(function* () {
         yield* on((page) => page.getByText(shot.shows).first().waitFor());
-        yield* Effect.forEach(after, on, { discard: true });
         // What was measured before the fonts had come is measured anew.
         const { width, height } = shot;
         yield* on((page) => page.evaluate(() => document.fonts.ready.then(() => undefined)));
         yield* on((page) => page.setViewportSize({ width: width + 40, height: height + 40 }));
         yield* still(on, name);
+        // Only now: what still comes up by itself takes the focus.
+        yield* Effect.forEach(after, on, { discard: true });
         yield* on((page) => page.setViewportSize({ width, height }));
         // Nothing is under the pointer.
         yield* on((page) => page.mouse.move(0, shot.height - 1));
@@ -195,12 +196,4 @@ export const frameShots = Effect.fnUntraced(function* ({
     const webp = yield* on((page) => page.evaluate(toWebp, png.toString("base64")));
     yield* fs.writeFile(`${out}/${name}.webp`, Buffer.from(webp, "hex"));
   }
-}, Effect.scoped);
-
-/** What an agent of the story draws: nothing in the container could do it for it. */
-export const draw = Effect.fnUntraced(function* (browser: Browser, address: string) {
-  const on = yield* browser.open({ viewport: { width: 760, height: 380 }, deviceScaleFactor: 2 });
-  yield* on((page) => page.goto(address));
-  yield* on((page) => page.evaluate(() => document.fonts.ready.then(() => undefined)));
-  return yield* on((page) => page.locator("svg").screenshot());
 }, Effect.scoped);

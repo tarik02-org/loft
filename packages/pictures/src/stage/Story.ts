@@ -34,14 +34,14 @@ export interface ToldProject {
 
 const bash = (command: string, description: string) => ({
   name: "bash",
-  input: { at: "workshop", command, description },
+  input: { at: "hub", command, description },
 });
-const read = (path: string) => ({ name: "read", input: { at: "workshop", path } });
+const read = (path: string) => ({ name: "read", input: { at: "hub", path } });
 const edit = (path: string, ...edits: ReadonlyArray<readonly [string, string]>) => ({
   name: "edit",
-  input: { at: "workshop", path, edits: edits.map(([oldText, newText]) => ({ oldText, newText })) },
+  input: { at: "hub", path, edits: edits.map(([oldText, newText]) => ({ oldText, newText })) },
 });
-const write = (path: string, content: string) => ({ name: "write", input: { at: "workshop", path, content } });
+const write = (path: string, content: string) => ({ name: "write", input: { at: "hub", path, content } });
 
 /** All of them made up. */
 export const MODELS = [
@@ -149,7 +149,7 @@ printf 'south-runway   red     4s      1s ago\\n'
 printf 'beacon         white   15s     9s ago\\n'
 `,
   },
-  "landing-pads": {
+  pads: {
     "README.md": "# Landing pads\n\nWho stands where, and until when.\n",
     "pads.csv": `pad,width,ship,from,to
 2,110,Heron,Wed 08:00,Fri 16:00
@@ -163,7 +163,6 @@ printf 'beacon         white   15s     9s ago\\n'
     "README.md":
       "# Shuttle timetable\n\nWhen the shuttles between the spaceport and the city leave, and how full they are.\n",
     "scripts/count": "echo 'september.csv: 450 shuttles, 68 400 people'\n",
-    "scripts/draw": "cp ~/.drawn/shuttles.png . && echo 'shuttles.png is drawn'\n",
   },
   "fuel-plan": {
     "README.md": "# Fuel plan\n\nWhich truck fuels which ship.\n",
@@ -295,7 +294,7 @@ export function isLate(light: Light, now: Date): boolean {
         ends: "asking",
         steps: [
           {
-            calls: [{ name: "read", input: { at: "workshop", path: "plan.csv" } }],
+            calls: [{ name: "read", input: { at: "hub", path: "plan.csv" } }],
             seconds: 8,
           },
           {
@@ -309,7 +308,7 @@ export function isLate(light: Light, now: Date): boolean {
   },
   {
     name: "Landing pads",
-    folder: "landing-pads",
+    folder: "pads",
     threads: [
       {
         title: "Free pads on Friday",
@@ -323,7 +322,7 @@ export function isLate(light: Light, now: Date): boolean {
           { calls: [read("pads.csv")], seconds: 6 },
           { calls: [write("pads.html", pads)], seconds: 41 },
           {
-            calls: [{ name: "crafts__show", input: { at: "workshop", path: "pads.html", title: "Landing pads" } }],
+            calls: [{ name: "crafts__show", input: { at: "hub", path: "pads.html", title: "Landing pads" } }],
             seconds: 4,
           },
           {
@@ -349,14 +348,24 @@ Pad 7 is nearer to the fuel tanks. Shall I keep it for the *Juniper*?`,
         model: "pilot-3",
         steps: [
           { calls: [bash("sh scripts/count september", "Count the people of September")], seconds: 8 },
-          { calls: [bash("sh scripts/draw september", "Draw them by the hour")], seconds: 22 },
           {
-            calls: [{ name: "save_attachment", input: { at: "workshop", path: "shuttles.png" } }],
-            seconds: 3,
-          },
-          {
-            says: "Those at **8:00**, **16:00** and **17:00** had more people than seats on most days. The one at 11:00 was half empty.",
-            seconds: 8,
+            says: `\`\`\`mermaid
+---
+config:
+  xyChart:
+    width: 700
+    height: 250
+---
+xychart-beta
+  title "People on each shuttle, and its 200 seats"
+  x-axis [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+  y-axis 0 --> 250
+  bar [92, 188, 231, 164, 118, 96, 131, 142, 127, 149, 206, 238, 193, 121, 84]
+  line [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]
+\`\`\`
+
+Those at **8:00**, **16:00** and **17:00** had more people than seats on most days. The one at 11:00 was half empty.`,
+            seconds: 33,
           },
         ],
       },
