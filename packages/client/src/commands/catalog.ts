@@ -3,10 +3,10 @@ import type { Command } from "@loft/plugin/client/Command";
 
 type Listed = Omit<Command, "id">;
 
-const THREADS = "Threads";
-const MESSAGES = "This thread";
+export const THREADS = "Threads";
+export const MESSAGES = "This thread";
 const PROJECTS = "Projects";
-const TABS = "Tabs";
+export const TABS = "Tabs";
 const APP = "App";
 
 /**
@@ -19,7 +19,7 @@ const OWN = {
   "thread.newInProject": { title: "New thread in this project", group: THREADS, keys: ["Mod+Shift+O", "Mod+N"] },
   "thread.beside": { title: "New thread beside this one", group: THREADS, keys: [] },
   "thread.fork": { title: "Fork the thread", group: THREADS, keys: [], slash: { word: "fork", takes: "message" } },
-  "thread.close": { title: "Settle or reopen the thread", group: THREADS, keys: [] },
+  "thread.close": { title: "Settle or reopen the thread", inMenu: "Settle the thread", group: THREADS, keys: [] },
   "thread.openClosed": { title: "Open a settled thread…", group: THREADS, keys: [] },
   "thread.previous": {
     title: "Previous thread",
@@ -33,9 +33,14 @@ const OWN = {
     keys: ["Mod+Alt+ArrowDown"],
     repeats: true,
   },
-  "thread.settle": { title: "Settle or reopen the project", group: THREADS, keys: ["Mod+Shift+S"] },
+  "thread.settle": {
+    title: "Settle or reopen the project",
+    inMenu: "Settle the project",
+    group: THREADS,
+    keys: ["Mod+Shift+S"],
+  },
   "thread.snooze": { title: "Snooze…", group: THREADS, keys: [] },
-  "thread.pin": { title: "Pin or unpin", group: THREADS, keys: [] },
+  "thread.pin": { title: "Pin or unpin", inMenu: "Pin", group: THREADS, keys: [] },
   "thread.origin": { title: "Go to the thread this one came from", group: THREADS, keys: [] },
   // Terminals copy with it.
   "thread.copyLink": {
@@ -108,7 +113,13 @@ const OWN = {
     where: "elsewhere",
     repeats: true,
   },
-  "glance.toggle": { title: `Show or hide ${GLANCE}`, group: MESSAGES, keys: ["Mod+Shift+B"], where: "elsewhere" },
+  "glance.toggle": {
+    title: `Show or hide ${GLANCE}`,
+    inMenu: GLANCE,
+    group: MESSAGES,
+    keys: ["Mod+Shift+B"],
+    where: "elsewhere",
+  },
   "glance.arrange": { title: `Arrange ${GLANCE}…`, group: MESSAGES, keys: [] },
   "thread.view": {
     title: "Choose what threads show…",
@@ -128,21 +139,21 @@ const OWN = {
   "agent.goOn": { title: "Let the agent continue", group: MESSAGES, keys: [] },
   "request.allow": { title: "Allow the agent's request", group: MESSAGES, keys: ["Mod+Shift+Y"] },
   "request.decline": { title: "Decline the agent's request…", group: MESSAGES, keys: ["Mod+Shift+X"] },
-  "terminal.toggle": { title: "Show or hide the terminal", group: TABS, keys: ["Mod+J"] },
+  "terminal.toggle": { title: "Show or hide the terminal", inMenu: "Terminal", group: TABS, keys: ["Mod+J"] },
   "terminal.new": { title: "New terminal", group: TABS, keys: [] },
   "terminal.split": { title: "Split the terminal to the right", group: TABS, keys: ["Mod+D"], where: "terminal" },
   "terminal.splitDown": { title: "Split the terminal down", group: TABS, keys: ["Mod+Shift+D"], where: "terminal" },
   "files.open": { title: "Open a file…", group: TABS, keys: ["Mod+P"] },
   "file.save": { title: "Save the file", group: TABS, keys: ["Mod+S"], where: "file" },
-  "files.toggle": { title: "Show or hide the files", group: TABS, keys: ["Mod+Shift+E"] },
-  "side.toggle": { title: "Show or hide the side panel", group: TABS, keys: ["Mod+Alt+B"] },
+  "files.toggle": { title: "Show or hide the files", inMenu: "Files", group: TABS, keys: ["Mod+Shift+E"] },
+  "side.toggle": { title: "Show or hide the side panel", inMenu: "Side panel", group: TABS, keys: ["Mod+Alt+B"] },
   "tab.new": { title: "Open something in a tab…", group: TABS, keys: ["Mod+T", "Mod+Alt+T"] },
   "tab.close": { title: "Close the tab", group: TABS, keys: ["Mod+W", "Mod+Alt+W"] },
   "tab.closeOthers": { title: "Close the other tabs", group: TABS, keys: [] },
   "tab.closeRight": { title: "Close the tabs to the right", group: TABS, keys: [] },
   "tab.closeLeft": { title: "Close the tabs to the left", group: TABS, keys: [] },
   "tab.closeAll": { title: "Close all tabs", group: TABS, keys: [] },
-  "tab.maximize": { title: "Maximize or restore the tab", group: TABS, keys: ["Mod+Alt+E"] },
+  "tab.maximize": { title: "Maximize or restore the tab", inMenu: "Maximize the tab", group: TABS, keys: ["Mod+Alt+E"] },
   "tab.copyLink": { title: "Copy a link to what the tab shows", group: TABS, keys: [] },
   "tab.keep": { title: "Keep the tab open", group: TABS, keys: [] },
   "tabs.tidy": { title: "Tidy up the panels", group: TABS, keys: [] },
@@ -182,7 +193,9 @@ const OWN = {
   "page.forward": { title: "Forward", group: APP, keys: ["Mod+[BracketRight]", "Alt+ArrowRight"], repeats: true },
   // On a page that is a long list, such as Pull requests or Sandboxes.
   "list.search": { title: "Search the list", group: APP, keys: ["/"], where: "elsewhere", isListed: false },
-  "sidebar.toggle": { title: "Show or hide the sidebar", group: APP, keys: ["Mod+B"] },
+  // Where Windows and Linux have the menu of a program.
+  "menu.open": { title: "Open the menu", group: APP, keys: ["F10"] },
+  "sidebar.toggle": { title: "Show or hide the sidebar", inMenu: "Sidebar", group: APP, keys: ["Mod+B"] },
   "appearance.reset": {
     title: "Reset the appearance",
     group: APP,
@@ -190,7 +203,10 @@ const OWN = {
     words: "theme colors default unreadable back usual",
   },
   "server.other": { title: "Open another server…", group: APP, keys: [] },
-  "settings.open": { title: "Settings", group: APP, keys: ["Mod+,"] },
+  "settings.open": { title: "Settings", inMenu: "Settings…", group: APP, keys: ["Mod+,"] },
+  "updates.open": { title: "Updates…", group: APP, words: "newer version what's new", keys: [] },
+  "diagnostics.open": { title: "Diagnostics", group: APP, words: "log problem help", keys: [] },
+  "docs.open": { title: "Documentation", group: APP, words: "help guide manual", keys: [] },
   "settings.search": { title: "Search settings", group: APP, keys: ["/", "Mod+F"], where: "settings" },
 } as const satisfies Readonly<Record<string, Listed>>;
 

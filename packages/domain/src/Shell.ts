@@ -45,6 +45,92 @@ export const ShellChosen = Schema.Union([
 ]);
 export type ShellChosen = typeof ShellChosen.Type;
 
+/** What the shell does by the menu of the app, also where the page draws that. */
+export const SHELL_DOINGS = [
+  "about",
+  "quit",
+  "newWindow",
+  "closeWindow",
+  "undo",
+  "redo",
+  "cut",
+  "copy",
+  "paste",
+  "pastePlain",
+  "selectAll",
+  "actualSize",
+  "zoomIn",
+  "zoomOut",
+  "fullScreen",
+  "reload",
+  "forceReload",
+  "devTools",
+  "minimize",
+  "licenses",
+] as const;
+export const ShellDoing = Schema.Literals(SHELL_DOINGS);
+export type ShellDoing = typeof ShellDoing.Type;
+
+/** And what only a menu of the system has. */
+export const ShellOwn = Schema.Literals([
+  ...SHELL_DOINGS,
+  "servers",
+  "services",
+  "hide",
+  "hideOthers",
+  "showAll",
+  "substitutions",
+  "speech",
+  "spelling",
+  "zoomWindow",
+  "front",
+]);
+export type ShellOwn = typeof ShellOwn.Type;
+
+export const APP_MENUS = ["Loft", "File", "Edit", "View", "Thread", "Go", "Window", "Help"] as const;
+
+const AppMenuEntry = Schema.Union([
+  /** Something that the page does. The shell knows it by its ID alone. */
+  Schema.TaggedStruct("Command", {
+    id: Schema.String,
+    label: Schema.String,
+    /** As `@tanstack/react-hotkeys` writes them, the one to show. */
+    key: Schema.NullOr(Schema.String),
+    isEnabled: Schema.Boolean,
+    /** Nothing for one that is neither on nor off. */
+    isChecked: Schema.NullOr(Schema.Boolean),
+  }),
+  Schema.TaggedStruct("Own", { own: ShellOwn }),
+  Schema.TaggedStruct("Separator", {}),
+]);
+export type AppMenuEntry = typeof AppMenuEntry.Type;
+const AppMenuPart = Schema.Union([
+  AppMenuEntry,
+  Schema.TaggedStruct("Submenu", { label: Schema.String, entries: Schema.Array(AppMenuEntry) }),
+]);
+export type AppMenuPart = typeof AppMenuPart.Type;
+
+/** One of the menus of the app, as `@loft/client/menu/appMenu` makes them, and as it is now. */
+export const AppMenu = Schema.Struct({ name: Schema.Literals(APP_MENUS), parts: Schema.Array(AppMenuPart) });
+export type AppMenu = typeof AppMenu.Type;
+
+/** All that the system is to show of an open page. */
+export const ShellAppMenu = Schema.Struct({
+  menus: Schema.Array(AppMenu),
+  /** What the sign of the app in the Dock of a Mac offers. */
+  dock: Schema.Array(AppMenuEntry),
+});
+export type ShellAppMenu = typeof ShellAppMenu.Type;
+
+/** What the shell tells the page of its menu. */
+export const ShellMenuNews = Schema.Union([
+  /** The person has chosen a command in the system's. */
+  Schema.TaggedStruct("Chosen", { id: Schema.String }),
+  /** They have asked for the one that the page draws, or want it away again. */
+  Schema.TaggedStruct("Asked", {}),
+]);
+export type ShellMenuNews = typeof ShellMenuNews.Type;
+
 /** What the app asks the shell to do with the Loft server on this computer. */
 export const ShellLocalAction = Schema.Literals(["open", "start", "stop", "restart", "remove", "log"]);
 export type ShellLocalAction = typeof ShellLocalAction.Type;
@@ -108,6 +194,10 @@ export const ShellMessage = Schema.Union([
   Schema.TaggedStruct("Notify", { one: ShellNotification }),
   /** Answers a menu that the shell has asked for, once each: a page has no say in the clipboard by itself. */
   Schema.TaggedStruct("Chosen", { chosen: ShellChosen }),
+  /** What the menu of the system is to have while this page is in front; nothing for the default one. */
+  Schema.TaggedStruct("AppMenu", { menu: Schema.NullOr(ShellAppMenu) }),
+  /** Does what the person has chosen in the menu that the page draws. */
+  Schema.TaggedStruct("Do", { doing: ShellDoing }),
   /** Signs the person in again, on a Loft that the shell has on this computer. */
   Schema.TaggedStruct("SignInHere", {}),
 ]);
@@ -163,6 +253,8 @@ export interface ShellBridge {
   readonly heedRefusals: (heed: (why: string) => void) => () => void;
   /** Draws the menus of fields itself, until what it answers is called. */
   readonly heedMenus: (heed: (menu: ShellMenu) => void) => () => void;
+  /** Hears of the menu of the app, until what it answers is called. A shell from before has none. */
+  readonly heedAppMenu?: (heed: (news: ShellMenuNews) => void) => () => void;
   /** Hears of the desktop shell's saved servers and local server status, until what it answers is called. */
   readonly heedDesktop: (heed: (now: ShellDesktop) => void) => () => void;
   /** Whether the page should turn two-finger trackpad swipes into history steps; `false` only when macOS turns it off. */

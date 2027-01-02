@@ -14,6 +14,7 @@ import {
   Follows,
   Forget,
   Give,
+  HeedsAppMenu,
   HeedsComputer,
   HeedsDesktop,
   HeedsMenus,
@@ -34,7 +35,6 @@ import {
 import { CrashLog } from "./CrashLog.ts";
 import { AppEvent, ElectronApp } from "./electron/ElectronApp.ts";
 import { ElectronIpc } from "./electron/ElectronIpc.ts";
-import { ElectronMenu } from "./electron/ElectronMenu.ts";
 import type { Sender } from "./hearing.ts";
 import type { Server } from "./address.ts";
 import { withAskOnLaunch, withPinnedServers, withWhere } from "./Kept.ts";
@@ -205,7 +205,6 @@ export const shell = Effect.fn("shell")(function* (onPrepared: Effect.Effect<voi
   const apps = yield* Apps;
   const crashes = yield* CrashLog;
   const ipc = yield* ElectronIpc;
-  const menu = yield* ElectronMenu;
   const page = yield* OwnPage;
   const { trusted } = yield* Servers;
   const { mode } = yield* (yield* KeptStore).now;
@@ -231,6 +230,7 @@ export const shell = Effect.fn("shell")(function* (onPrepared: Effect.Effect<voi
   yield* ipc.hear(HeedsComputer, apps.hearHeeding);
   yield* ipc.hear(HeedsDesktop, apps.hearHeedingDesktop);
   yield* ipc.hear(HeedsMenus, apps.hearMenus);
+  yield* ipc.hear(HeedsAppMenu, apps.hearAppMenu);
   yield* answerPage();
   yield* answerComputer();
   yield* answerLicenses();
@@ -240,7 +240,7 @@ export const shell = Effect.fn("shell")(function* (onPrepared: Effect.Effect<voi
 
   yield* app.ready;
   yield* page.serve;
-  yield* menu.show({ newWindow: page.open(), otherServer: apps.openOtherServer, licenses: (yield* LicensesPage).open });
+  yield* apps.serveMenu;
 
   /** One that leads nowhere still brings the window up. */
   const go = (text: string | undefined) => {

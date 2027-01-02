@@ -1,4 +1,4 @@
-import type { ShellDesktop } from "@loft/domain/Shell";
+import type { ShellDesktop, ShellServer } from "@loft/domain/Shell";
 import type { Chosen } from "@loft/domain/Theme";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -10,10 +10,13 @@ import * as Schema from "effect/Schema";
 
 import { Server } from "./address.ts";
 import { Apps } from "./Apps.ts";
+import { makeAppMenus } from "./appMenus.ts";
 import { makeAppWindow } from "./appWindow.ts";
-import { ComputerNews, DesktopNews, Go, Refused } from "./contract.ts";
+import { AppMenuNews, ComputerNews, DesktopNews, Go, Refused } from "./contract.ts";
 import { ElectronApp } from "./electron/ElectronApp.ts";
+import { ElectronMenu, MenuChosen } from "./electron/ElectronMenu.ts";
 import { ElectronShell } from "./electron/ElectronShell.ts";
+import { ElectronWindow } from "./electron/ElectronWindow.ts";
 import type { OpenWindow } from "./electron/ElectronWindow.ts";
 import { orderedServers, withAskOnLaunch, withServer } from "./Kept.ts";
 import { KeptStore } from "./KeptStore.ts";
@@ -55,7 +58,26 @@ export const makeApps = Effect.fn("makeApps")(function* () {
   const servers = yield* Servers;
   const scope = yield* Effect.scope;
   const apps = yield* makeOpenApps();
-  const open = yield* makeAppWindow(apps);
+  const systemMenu = yield* ElectronMenu;
+  const windows = yield* ElectronWindow;
+
+  const serversFor = (current: Server | undefined): Effect.Effect<ReadonlyArray<ShellServer>> =>
+    Effect.map(kept.now, (now) => {
+      const { pinned, all } = orderedServers(now);
+      const pinnedSet = new Set(pinned);
+      return all.map((origin) => ({
+        origin,
+        name: hostNameOf(origin, now.local),
+        isLocal: origin === now.local,
+        isCurrent: origin === current,
+        isPinned: pinnedSet.has(origin),
+      }));
+    });
+  const menus = yield* makeAppMenus(apps, {
+    isOfShell: (contents) => Effect.map(page.windowFor(contents), (window) => window !== undefined),
+    serversFor,
+  });
+  const open = yield* makeAppWindow(apps, menus.show);
 
   const tellOf = ({ window, server }: OpenApp) =>
     Effect.flatMap(computer.toldTo(server), (told) => window.tell(ComputerNews, told ?? null));
@@ -64,16 +86,8 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     const now = yield* kept.now;
     const isAvailable = yield* local.isThere;
     const status = isAvailable ? yield* local.status : null;
-    const { pinned, all } = orderedServers(now);
-    const pinnedSet = new Set(pinned);
     return {
-      servers: all.map((origin) => ({
-        origin,
-        name: hostNameOf(origin, now.local),
-        isLocal: origin === now.local,
-        isCurrent: origin === current,
-        isPinned: pinnedSet.has(origin),
-      })),
+      servers: yield* serversFor(current),
       local: {
         isAvailable,
         state: status?.state ?? "none",
@@ -95,7 +109,7 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       tellDesktopOf,
       { discard: true },
     ),
-  );
+  ).pipe(Effect.andThen(menus.show));
 
   const showMode = (mode: Chosen["mode"]) =>
     Effect.andThen(
@@ -325,13 +339,42 @@ export const makeApps = Effect.fn("makeApps")(function* () {
     }
   });
 
+  /** Goes to a saved server, in the window in front if there is one. */
+  const openSaved = Effect.fnUntraced(function* (origin: string) {
+    const front = yield* menus.inFront;
+    if (front !== undefined) {
+      yield* switchServer(origin, front);
+      return;
+    }
+    const { servers: known, local: own } = yield* kept.now;
+    const target = known.find((server) => server === origin);
+    const contents = yield* menus.contents;
+    const picker = contents === undefined ? undefined : yield* page.windowFor(contents);
+    if (target !== undefined) {
+      yield* target === own ? openLocal(target, undefined, picker) : change(target, picker);
+    }
+  });
+
+  const chooseInMenu = MenuChosen.$match({
+    Command: ({ id }) =>
+      Effect.flatMap(menus.inFront, (front) =>
+        front === undefined
+          ? Effect.void
+          : // It may only be put away, or chosen in the Dock.
+            Effect.andThen(front.window.bringUp, front.window.tell(AppMenuNews, { _tag: "Chosen", id })),
+      ),
+    Server: ({ origin }) => openSaved(origin),
+    OtherServer: () => Effect.flatMap(menus.contents, offer),
+    NewWindow: () => page.open(),
+    Licenses: () => licenses.open,
+  });
+
   return Apps.of({
     restart,
     change,
     close,
     openLink,
     openLast,
-    openOtherServer: offer,
     hear: Effect.fn("Apps.hear")(function* (message, sender) {
       const from = yield* apps.from(sender);
       if (from === undefined) {
@@ -357,6 +400,9 @@ export const makeApps = Effect.fn("makeApps")(function* () {
         // For the server that the window is of, whatever the page says of itself.
         ThisComputer: ({ word }) => computer.open(from.server, word),
         Chosen: ({ chosen }) => from.window.answerMenu(chosen),
+        AppMenu: ({ menu }) => Effect.andThen(apps.showMenu(sender.contents, menu), menus.show),
+        Do: ({ doing }) =>
+          doing === "newWindow" ? page.open() : doing === "licenses" ? licenses.open : from.window.act(doing),
         SignInHere: () => (known.local === from.server ? signInHere(from) : Effect.void),
       });
     }),
@@ -383,6 +429,16 @@ export const makeApps = Effect.fn("makeApps")(function* () {
       if ((yield* apps.from(sender)) !== undefined) {
         yield* apps.drawMenus(sender.contents, hasMenus);
       }
+    }),
+    hearAppMenu: Effect.fn("Apps.hearAppMenu")(function* (hasMenu, sender) {
+      if ((yield* apps.from(sender)) !== undefined) {
+        yield* apps.heedAppMenu(sender.contents, hasMenu);
+      }
+    }),
+    serveMenu: Effect.gen(function* () {
+      yield* systemMenu.hear(chooseInMenu);
+      yield* windows.hearFront(menus.come);
+      yield* menus.show;
     }),
     give: Effect.fn("Apps.give")(function* (path, sender) {
       const from = yield* apps.from(sender);

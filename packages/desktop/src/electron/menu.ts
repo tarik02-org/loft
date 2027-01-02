@@ -1,127 +1,23 @@
 import * as Effect from "effect/Effect";
 import { EDITS } from "@loft/domain/Shell";
 import type { ShellChosen, ShellEdit, ShellMenu } from "@loft/domain/Shell";
-import { BrowserWindow, clipboard, Menu, WebContentsView } from "electron";
-import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from "electron";
+import { clipboard, Menu } from "electron";
+import type { ContextMenuParams, WebContents } from "electron";
 
 const isMac = process.platform === "darwin";
 
-interface MenuEntries {
-  readonly newWindow: () => void;
-  readonly openPage: (contents: number | undefined) => void;
-  readonly openLicenses: () => void;
-  readonly reload: (contents: WebContents, isAnew: boolean) => void;
-}
-
-const contentsOf = (window: Electron.BaseWindow | undefined): WebContents | undefined => {
-  if (window === undefined || window.isDestroyed()) {
-    return undefined;
-  }
-  if (window instanceof BrowserWindow) {
-    return window.webContents;
-  }
-  const child = window.contentView.children.find((view) => view instanceof WebContentsView);
-  return child === undefined || child.webContents.isDestroyed() ? undefined : child.webContents;
-};
-
-/** The page has each key first, and the menu those that it leaves alone. */
-export function makeMenu({ newWindow, openPage, openLicenses, reload }: MenuEntries): Electron.Menu {
-  const reloadIn = (window: Electron.BaseWindow | undefined, isAnew: boolean) => {
-    const contents = contentsOf(window);
-    if (contents !== undefined) {
-      reload(contents, isAnew);
-    }
-  };
-  const template: ReadonlyArray<MenuItemConstructorOptions> = [
-    ...(isMac ? [{ role: "appMenu" } as const] : []),
-    {
-      label: "&File",
-      submenu: [
-        { label: "New window", accelerator: "CommandOrControl+Alt+Shift+N", click: newWindow },
-        { label: "Open another server…", click: (_item, window) => openPage(contentsOf(window)?.id) },
-        { type: "separator" },
-        // Without Shift it closes a tab, and must not take the window along after the last one.
-        { role: "close", label: "Close window", accelerator: "Shift+CommandOrControl+W" },
-        ...(isMac ? [] : [{ role: "quit" } as const]),
-      ],
-    },
-    { role: "editMenu" },
-    // The usual one would load the explanation again, and not the page that it is for.
-    {
-      label: "&View",
-      submenu: [
-        {
-          label: "Reload",
-          accelerator: "CommandOrControl+R",
-          click: (_item, window) => {
-            reloadIn(window, false);
-          },
-        },
-        {
-          label: "Force Reload",
-          accelerator: "Shift+CommandOrControl+R",
-          click: (_item, window) => {
-            reloadIn(window, true);
-          },
-        },
-        {
-          label: "Toggle Developer Tools",
-          accelerator: isMac ? "Alt+Command+I" : "Ctrl+Shift+I",
-          click: (_item, window) => {
-            contentsOf(window)?.toggleDevTools();
-          },
-        },
-        { type: "separator" },
-        {
-          label: "Actual Size",
-          accelerator: "CommandOrControl+0",
-          click: (_item, window) => {
-            contentsOf(window)?.setZoomLevel(0);
-          },
-        },
-        {
-          label: "Zoom In",
-          accelerator: "CommandOrControl+Plus",
-          click: (_item, window) => {
-            const contents = contentsOf(window);
-            if (contents !== undefined) {
-              contents.setZoomLevel(contents.getZoomLevel() + 0.5);
-            }
-          },
-        },
-        {
-          label: "Zoom Out",
-          accelerator: "CommandOrControl+-",
-          click: (_item, window) => {
-            const contents = contentsOf(window);
-            if (contents !== undefined) {
-              contents.setZoomLevel(contents.getZoomLevel() - 0.5);
-            }
-          },
-        },
-        { type: "separator" },
-        { role: "togglefullscreen" },
-      ],
-    },
-    // Not the usual one, which closes the window without Shift.
-    { label: "&Window", role: "window", submenu: [{ role: "minimize" }, { role: "zoom" }] },
-    { label: "&Help", role: "help", submenu: [{ label: "Licenses", click: openLicenses }] },
-  ];
-  return Menu.buildFromTemplate([...template]);
-}
-
 /**
  * Opens the menu with Alt alone, where the system shows none for a window without a frame. A Mac has it at the top of
- * the screen.
+ * the screen. `openOwn` answers whether the page has one.
  */
-export function openMenuWithAlt(window: Electron.BaseWindow, webContents: WebContents): void {
+export function openMenuWithAlt(window: Electron.BaseWindow, webContents: WebContents, openOwn: () => boolean): void {
   if (isMac) {
     return;
   }
   // With another key, or with the pointer, it is for the page.
   let isAlone = false;
   webContents.on("before-input-event", (_event, { type, key }) => {
-    if (type === "keyUp" && key === "Alt" && isAlone) {
+    if (type === "keyUp" && key === "Alt" && isAlone && !openOwn()) {
       Menu.getApplicationMenu()?.popup({ window, x: 0, y: 0 });
     }
     isAlone = type === "keyDown" && key === "Alt";

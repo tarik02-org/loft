@@ -7,9 +7,10 @@ import * as Latch from "effect/Latch";
 import { expect, it } from "@effect/vitest";
 
 import { Server } from "../src/address.ts";
-import { FOLLOWS, GO, HEEDS_MENUS, MENU, REFUSED, TELL } from "../src/channels.ts";
+import { APP_MENU, FOLLOWS, GO, HEEDS_APP_MENU, HEEDS_MENUS, MENU, REFUSED, TELL } from "../src/channels.ts";
 import { OpenChromium } from "../src/contract.ts";
 import { AppEvent } from "../src/electron/ElectronApp.ts";
+import { MenuChosen } from "../src/electron/ElectronMenu.ts";
 import { NotificationEvent } from "../src/electron/ElectronNotifications.ts";
 import { WindowEvent } from "../src/electron/ElectronWindow.ts";
 import type { Sender } from "../src/hearing.ts";
@@ -565,6 +566,93 @@ it.live("leaves the menus of texts to an app that draws them, and does what was 
       // The page that comes next has to ask again.
       yield* electron.happen(WindowEvent.Began());
       expect(isDrawing()).toBe(false);
+    }),
+  ),
+);
+
+const menuWith = (label: string) =>
+  JSON.stringify({
+    _tag: "AppMenu",
+    menu: {
+      menus: [
+        {
+          name: "Thread",
+          parts: [{ _tag: "Command", id: "thread.pin", label, key: null, isEnabled: true, isChecked: null }],
+        },
+      ],
+      dock: [],
+    },
+  });
+const shownMenu = (electron: Electron) =>
+  electron.menus().menus.flatMap(({ parts }) => parts.flatMap((part) => (part._tag === "Command" ? part.label : [])));
+
+it.live("shows the menu of the window in front, and has that one do what is chosen", () =>
+  running({ kept: KNOWN, isMac: true }, (electron) =>
+    Effect.gen(function* () {
+      const work = Server.make("https://work.example.com");
+      electron.answers.set(`${work}/api/health`, Response.json({ status: "ready" }));
+      const first = from(electron, HOME);
+      yield* electron.newWindow;
+      const picker = from(electron, "loft-shell://pages/");
+      yield* electron.front(picker.contents);
+      // It has no page that would say more.
+      yield* electron.say(TELL, menuWith("Pin"), first);
+      expect(shownMenu(electron)).toEqual([]);
+      expect(electron.menus().menus.map(({ name }) => name)).toContain("File");
+
+      yield* electron.say("connect", connecting(work), picker);
+      const second = { ...from(electron, work) };
+      yield* electron.front(second.contents);
+      yield* electron.say(TELL, menuWith("Unpin"), { ...second, isWholePage: false });
+      yield* electron.say(TELL, menuWith("Unpin"), { ...second, origin: "https://evil.example" });
+      expect(shownMenu(electron)).toEqual([]);
+      yield* electron.say(TELL, menuWith("Unpin"), second);
+      expect(shownMenu(electron)).toEqual(["Unpin"]);
+      expect(electron.menus().servers.find(({ isCurrent }) => isCurrent)?.origin).toBe(work);
+
+      yield* electron.front(first.contents);
+      expect(shownMenu(electron)).toEqual(["Pin"]);
+      yield* electron.choose(MenuChosen.Command({ id: "thread.pin" }));
+      expect(electron.noted.slice(-2)).toEqual(["up", `${APP_MENU} {"_tag":"Chosen","id":"thread.pin"}`]);
+
+      // Another page begins, which may be older and say nothing.
+      const [window] = electron.windows;
+      yield* window?.options.hear(WindowEvent.Began(), window.window) ?? Effect.void;
+      expect(shownMenu(electron)).toEqual([]);
+    }),
+  ),
+);
+
+it.live("has a page draw the menu that says so, and does only what the shell knows for it", () =>
+  running({ kept: KNOWN }, (electron) =>
+    Effect.gen(function* () {
+      const app = from(electron, HOME);
+      const isDrawing = () => electron.windows[0]?.options.drawsAppMenu?.();
+      expect(isDrawing()).toBe(false);
+      yield* electron.say(HEEDS_APP_MENU, "true", app);
+      expect(isDrawing()).toBe(true);
+      yield* electron.happen(WindowEvent.AppMenuWanted());
+      expect(electron.noted.at(-1)).toBe(`${APP_MENU} {"_tag":"Asked"}`);
+
+      yield* electron.say(TELL, '{"_tag":"Do","doing":"zoomIn"}', app);
+      yield* electron.say(TELL, '{"_tag":"Do","doing":"erase"}', app);
+      expect(electron.noted.filter((what) => what.startsWith("does"))).toEqual(["does zoomIn"]);
+      yield* electron.say(TELL, '{"_tag":"Do","doing":"newWindow"}', app);
+      expect(addresses(electron)).toEqual([HOME, "loft-shell://pages/"]);
+    }),
+  ),
+);
+
+it.live("goes to a saved server from the menu, also with no window open", () =>
+  running({ kept: { ...KNOWN, servers: [HOME, NAS] }, isMac: true }, (electron) =>
+    Effect.gen(function* () {
+      yield* electron.front(electron.windows[0]?.window.contents);
+      yield* electron.choose(MenuChosen.Server({ origin: NAS }));
+      yield* shown(electron, ([address]) => address?.startsWith(NAS) === true);
+      yield* electron.windows[0]?.window.close ?? Effect.void;
+      yield* electron.front(undefined);
+      yield* electron.choose(MenuChosen.Server({ origin: HOME }));
+      yield* shown(electron, ([address]) => address?.startsWith(HOME) === true);
     }),
   ),
 );

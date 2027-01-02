@@ -1,3 +1,4 @@
+import type { ShellAppMenu } from "@loft/domain/Shell";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 
@@ -21,6 +22,10 @@ export interface OpenApp {
   readonly isHeedingDesktop: boolean;
   /** Whether its page draws the menus of its fields. */
   readonly hasMenus: boolean;
+  /** Whether its page has the menu of the app too. */
+  readonly hasAppMenu: boolean;
+  /** What the system shows of it while its window is in front; nothing for the default menu. */
+  readonly menu: ShellAppMenu | null;
 }
 
 /** Of a page that has only just begun. */
@@ -29,6 +34,8 @@ const NOTHING_ASKED = {
   isHeeding: false,
   isHeedingDesktop: false,
   hasMenus: false,
+  hasAppMenu: false,
+  menu: null,
 } as const;
 
 /** Which apps are open, and what the page in each has asked for. Nobody else knows a window by its number. */
@@ -37,7 +44,12 @@ export const makeOpenApps = Effect.fnUntraced(function* () {
   const apps = yield* Ref.make<ReadonlyMap<number, OpenApp>>(new Map());
   const change = (
     contents: number,
-    asked: Partial<Pick<OpenApp, "isOfApp" | "isFollowing" | "isHeeding" | "isHeedingDesktop" | "hasMenus">>,
+    asked: Partial<
+      Pick<
+        OpenApp,
+        "isOfApp" | "isFollowing" | "isHeeding" | "isHeedingDesktop" | "hasMenus" | "hasAppMenu" | "menu"
+      >
+    >,
   ) =>
     Ref.update(apps, (open) => {
       const app = open.get(contents);
@@ -65,6 +77,10 @@ export const makeOpenApps = Effect.fnUntraced(function* () {
     heed: (contents: number, isHeeding: boolean) => change(contents, { isHeeding }),
     heedDesktop: (contents: number, isHeedingDesktop: boolean) => change(contents, { isHeedingDesktop }),
     drawMenus: (contents: number, hasMenus: boolean) => change(contents, { hasMenus }),
+    heedAppMenu: (contents: number, hasAppMenu: boolean) => change(contents, { hasAppMenu }),
+    showMenu: (contents: number, menu: ShellAppMenu | null) => change(contents, { menu }),
+    /** Whether the page in a window has the menu of the app. For Electron, which waits for the answer. */
+    hasAppMenu: (contents: number) => Ref.getUnsafe(apps).get(contents)?.hasAppMenu === true,
     /** Whether the page in a window does. For Electron, which waits for the answer. */
     isDrawing: (contents: number) => Ref.getUnsafe(apps).get(contents)?.hasMenus === true,
     /** The page that begins has to ask again. */

@@ -137,6 +137,14 @@ class Host extends Events {
     windows.push(this);
   }
 
+  static getFocusedWindow() {
+    return null;
+  }
+
+  isFocused() {
+    return false;
+  }
+
   close() {
     if (!this.dispatchEvent(new Event("close", { cancelable: true }))) {
       return false;
@@ -179,6 +187,7 @@ vi.mock("electron", () => ({
   get BaseWindow() {
     return Host;
   },
+  BrowserWindow: class {},
   get WebContentsView() {
     return Child;
   },
@@ -229,6 +238,10 @@ it.live("reuses the native host and fits only the current child from launcher to
         }
         yield* apps.change(server, window);
       });
+      const goBack = (server: Server) => {
+        const contents = windows[0]?.children.values().next().value?.webContents.id ?? 0;
+        return apps.hear({ _tag: "OtherServer" }, { contents, origin: server, address: server, isWholePage: true });
+      };
       yield* apps.openLast;
       check(OWN, `${PAGES_ORIGIN}/`, picker);
       const launcher = windows[0]?.children.values().next().value;
@@ -240,7 +253,7 @@ it.live("reuses the native host and fits only the current child from launcher to
       check(partitionOf(HOME), `${HOME}/`, resized);
       expect(launcher?.bounds).toMatchObject(picker);
 
-      yield* apps.openOtherServer(windows[0]?.children.values().next().value?.webContents.id);
+      yield* goBack(HOME);
       check(OWN, `${PAGES_ORIGIN}/`, picker);
       expect(windows[0]?.bounds).toMatchObject({ x: -1260, y: 260 });
       expect(windows[0]?.animated).toBe(process.platform === "darwin");
@@ -249,7 +262,7 @@ it.live("reuses the native host and fits only the current child from launcher to
 
       yield* pick(WORK);
       check(partitionOf(WORK), `${WORK}/`, resized);
-      yield* apps.openOtherServer(windows[0]?.children.values().next().value?.webContents.id);
+      yield* goBack(WORK);
       check(OWN, `${PAGES_ORIGIN}/`, picker);
       expect((yield* kept.now).place).toMatchObject(resized);
 

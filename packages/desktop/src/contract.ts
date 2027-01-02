@@ -1,16 +1,26 @@
 import { ComputerRules } from "@loft/domain/Computer";
 import { Noted } from "@loft/domain/Licenses";
 import { LocalServerState } from "@loft/domain/LocalServer";
-import { ShellComputer, ShellDesktop, ShellGiven, ShellMenu, ShellMessage, ShellTaken } from "@loft/domain/Shell";
+import {
+  ShellComputer,
+  ShellDesktop,
+  ShellGiven,
+  ShellMenu,
+  ShellMenuNews,
+  ShellMessage,
+  ShellTaken,
+} from "@loft/domain/Shell";
 import * as Schema from "effect/Schema";
 
 import { Server } from "./address.ts";
 import {
+  APP_MENU,
   COMPUTER,
   DESKTOP,
   FOLLOWS,
   GIVE,
   GO,
+  HEEDS_APP_MENU,
   HEEDS_COMPUTER,
   HEEDS_DESKTOP,
   HEEDS_MENUS,
@@ -48,6 +58,10 @@ export const Refused = makeNews(REFUSED, Schema.String);
 export const HeedsMenus = makeNews(HEEDS_MENUS, Schema.Boolean);
 /** Told by the shell: a menu that the page is to draw. */
 export const MenuNews = makeNews(MENU, ShellMenu);
+
+export const HeedsAppMenu = makeNews(HEEDS_APP_MENU, Schema.Boolean);
+/** Told by the shell: what the person did with the menu of the app. */
+export const AppMenuNews = makeNews(APP_MENU, ShellMenuNews);
 
 export const HeedsDesktop = makeNews(HEEDS_DESKTOP, Schema.Boolean);
 /** Told by the shell: the saved servers and local server status. */

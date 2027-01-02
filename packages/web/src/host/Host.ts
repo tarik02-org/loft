@@ -1,11 +1,14 @@
 import type * as Effect from "effect/Effect";
 import type {
+  ShellAppMenu,
   ShellBridge,
   ShellChosen,
   ShellComputer,
   ShellDesktop,
+  ShellDoing,
   ShellLocalAction,
   ShellMenu,
+  ShellMenuNews,
   ShellNotification,
 } from "@loft/domain/Shell";
 import type { Chosen } from "@loft/domain/Theme";
@@ -44,6 +47,15 @@ export interface TextMenus {
   readonly choose: (chosen: ShellChosen) => void;
 }
 
+/** The menu of the app, as far as it is the shell's. */
+export interface HostAppMenu {
+  /** What the system shows while this window is in front; nothing for the default one. */
+  readonly tell: (menu: ShellAppMenu | null) => void;
+  readonly heed: (heed: (news: ShellMenuNews) => void) => () => void;
+  /** Does what the person has chosen where the page draws the menu. */
+  readonly does: (doing: ShellDoing) => void;
+}
+
 /** Saved servers and the local Loft server on this computer, when running in the desktop shell. */
 export interface HostDesktop {
   readonly heed: (heed: (now: ShellDesktop) => void) => () => void;
@@ -78,6 +90,8 @@ export interface Host {
    * page cannot, so there it stays.
    */
   readonly textMenus: TextMenus | undefined;
+  /** Only the shell has one. */
+  readonly appMenu: HostAppMenu | undefined;
   /** Tells how many things wait for the person, outside of the page too. */
   readonly showUnread: (count: number) => void;
   /** Has what is around the page go by the mode that is on. */

@@ -1,6 +1,7 @@
 import type { Project } from "@loft/domain/Project";
 import { useOffers } from "@loft/plugin/client/Command";
 import type { Called } from "@loft/plugin/client/Command";
+import { CommandsContext } from "@loft/plugin/host/clientContexts";
 import { Commands } from "@loft/plugin/web/Commands";
 import { copyText } from "@loft/ui/copying";
 
@@ -27,6 +28,7 @@ import { useTerminals } from "#/components/dock/useTerminals.ts";
 import { useRunOf } from "#/components/plugins/pressed.ts";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { usePlugins } from "#/plugins/plugins.ts";
+import { useContext, useEffect } from "react";
 
 interface DockCommandsProps {
   readonly dock: Arrangement;
@@ -44,6 +46,20 @@ export function DockCommands({ dock, project, onTabMenu }: DockCommandsProps) {
   const runOf = useRunOf();
   const { contributed } = usePlugins();
 
+  const offers = useContext(CommandsContext);
+  useEffect(() => dock.store.subscribe(() => offers?.changed()), [dock, offers]);
+
+  const isInSight = (isOne: (panel: (typeof dock.api.panels)[number]) => boolean) =>
+    dock.api.panels.some((panel) => isOne(panel) && panel.api.isVisible);
+  const standings = () => {
+    const side = dock.stateOf("side");
+    return {
+      "side.toggle": { isChecked: side === "shown" || side === "alone" },
+      "files.toggle": { isChecked: isInSight(({ id }) => id === "files") },
+      "terminal.toggle": { isChecked: isInSight(({ api }) => api.component === "terminal") },
+      "tab.maximize": { isChecked: dock.maximizedIn(dock.api.activeGroup) === true },
+    };
+  };
   useCommands({
     "tabs.tidy": () => {
       dock.tidyUp();
@@ -64,8 +80,8 @@ export function DockCommands({ dock, project, onTabMenu }: DockCommandsProps) {
         },
       });
     },
-  });
-  useCommands({ "terminal.toggle": terminals.toggle }, { when: terminals.hasAny });
+  }, { standings });
+  useCommands({ "terminal.toggle": terminals.toggle }, { when: terminals.hasAny, standings });
   useCommands({ "terminal.new": terminals.openNew });
   useCommands(
     {
@@ -96,7 +112,7 @@ export function DockCommands({ dock, project, onTabMenu }: DockCommandsProps) {
         }
       },
     },
-    { when: () => dock.maximizedIn(dock.api.activeGroup) !== undefined },
+    { when: () => dock.maximizedIn(dock.api.activeGroup) !== undefined, standings },
   );
   useCommands(
     {

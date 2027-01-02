@@ -131,6 +131,7 @@
     "./glance/useArrangement": "./src/glance/useArrangement.ts",
     "./glance/useLasting": "./src/glance/useLasting.ts",
     "./glance/useUsage": "./src/glance/useUsage.ts",
+    "./menu/appMenu": "./src/menu/appMenu.ts",
     "./message/attached": "./src/message/attached.ts",
     "./message/comingAlong": "./src/message/comingAlong.ts",
     "./message/composers": "./src/message/composers.ts",

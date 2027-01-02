@@ -21,6 +21,8 @@ export interface Command {
   /** What the keys that a person gives it are kept by. */
   readonly id: string;
   readonly title: string;
+  /** What it is called in the menu of the app, where that differs: a check says there whether something is shown. */
+  readonly inMenu?: string;
   /** The heading it is listed under. */
   readonly group: string;
   /** Until a person changes them. `Mod` is ⌘ on a Mac, and Ctrl elsewhere. */
@@ -68,6 +70,14 @@ export interface Called {
 /** Without anything where a key was pressed, or it was chosen from a list. */
 export type RunCommand = (called?: Called) => void;
 
+/** How it stands with what a command is for, as the menu of the app says it. */
+export interface Standing {
+  /** What it would do now, such as "Unpin". */
+  readonly label?: string;
+  /** For one that is on or off. */
+  readonly isChecked?: boolean;
+}
+
 /** What a command does, by a component that can do it now. */
 export interface Offer {
   readonly run: RunCommand;
@@ -75,16 +85,22 @@ export interface Offer {
   readonly when: () => boolean;
   /** Whether it is of an open dialog. Under one, no other is run. */
   readonly isInDialog: boolean;
+  /** Asked for the menu of the app. */
+  readonly standing?: () => Standing | undefined;
 }
 
 export interface CommandOffers {
   /** Until what it answers is called. Of several that can, the last one counts. */
   readonly offer: (id: string, offer: () => Offer | undefined) => () => void;
+  /** Says that what is offered may be another by now. */
+  readonly changed: () => void;
 }
 
 export interface OfferOptions {
   readonly when?: () => boolean;
   readonly isInDialog?: boolean;
+  /** How it stands with these, by their IDs. */
+  readonly standings?: () => Readonly<Record<string, Standing | undefined>>;
 }
 
 const always = () => true;
@@ -92,30 +108,36 @@ const always = () => true;
 /** Says what commands do, by their IDs, for as long as the component is there. One that is `undefined` cannot be done now. */
 export function useOffers(
   runs: Readonly<Record<string, RunCommand | undefined>>,
-  { when = always, isInDialog = false }: OfferOptions = {},
+  { when = always, isInDialog = false, standings }: OfferOptions = {},
 ): void {
   const commands = useContext(CommandsContext);
   if (commands === undefined) {
     throw new Error("Commands are run only in the app");
   }
-  const latest = useRef({ runs, when, isInDialog });
+  const latest = useRef({ runs, when, isInDialog, standings });
   useLayoutEffect(() => {
-    latest.current = { runs, when, isInDialog };
+    latest.current = { runs, when, isInDialog, standings };
+  });
+  useEffect(() => {
+    commands.changed();
   });
   // One value for the effect to go by. No ID has a line break.
   const ids = Object.keys(runs).join("\n");
   useEffect(() => {
     const ends = (ids === "" ? [] : ids.split("\n")).map((id) =>
       commands.offer(id, () => {
-        const { runs: current, ...options } = latest.current;
+        const { runs: current, when: isSo, isInDialog: isIn, standings: how } = latest.current;
         const run = current[id];
-        return run === undefined ? undefined : { run, ...options };
+        return run === undefined
+          ? undefined
+          : { run, when: isSo, isInDialog: isIn, standing: () => how?.()[id] };
       }),
     );
     return () => {
       for (const end of ends) {
         end();
       }
+      commands.changed();
     };
   }, [commands, ids]);
 }

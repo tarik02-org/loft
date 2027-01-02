@@ -1,35 +1,82 @@
+import type { AppMenu } from "@loft/domain/Shell";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
-import { Menu } from "electron";
+import { app, Menu } from "electron";
 
+import type { Platform } from "./accelerator.ts";
+import { act } from "./acting.ts";
 import { ElectronMenu } from "./ElectronMenu.ts";
-import { makeMenu } from "./menu.ts";
-import { reload } from "./reload.ts";
-import { makeRunning } from "./running.ts";
+import type { MenuChosen, SystemMenus } from "./ElectronMenu.ts";
+import { entriesOf, itemId, templateOf } from "./menuTemplate.ts";
+import { during, makeRunning } from "./running.ts";
 
-export const ElectronMenuLive = Layer.succeed(
-  ElectronMenu,
-  ElectronMenu.of({
-    show: Effect.fnUntraced(function* ({ newWindow, otherServer, licenses }) {
-      const run = yield* makeRunning;
-      yield* Effect.sync(() => {
-        Menu.setApplicationMenu(
-          makeMenu({
-            newWindow: () => {
-              run(newWindow);
-            },
-            openPage: (contents) => {
-              run(otherServer(contents));
-            },
-            openLicenses: () => {
-              run(licenses);
-            },
-            reload: (contents, isAnew) => {
-              run(reload(contents, isAnew));
-            },
-          }),
-        );
-      });
-    }),
-  }),
-);
+const PLATFORM: Platform =
+  process.platform === "darwin" ? "mac" : process.platform === "win32" ? "windows" : "linux";
+
+/** What of an item can change while it is there: an open menu would close for another one. */
+const withoutStanding = (menus: ReadonlyArray<AppMenu>) =>
+  menus.map(({ name, parts }) => ({
+    name,
+    parts: parts.map((part) =>
+      part._tag === "Command" ? { ...part, isEnabled: true, isChecked: part.isChecked !== null } : part,
+    ),
+  }));
+
+export const makeElectronMenu = Effect.fn("makeElectronMenu")(function* () {
+  const run = yield* makeRunning;
+  let hears: ((chosen: MenuChosen) => Effect.Effect<void>) | undefined;
+  let shown: SystemMenus | undefined;
+
+  const options = {
+    platform: PLATFORM,
+    act: (...asked: Parameters<typeof act>) => {
+      run(act(...asked));
+    },
+    choose: (chosen: MenuChosen) => {
+      run(hears?.(chosen) ?? Effect.void);
+    },
+  };
+
+  const stand = (menus: ReadonlyArray<AppMenu>) => {
+    const menu = Menu.getApplicationMenu();
+    for (const part of menus.flatMap(({ parts }) => parts)) {
+      const item = part._tag === "Command" ? menu?.getMenuItemById(itemId(part.id)) : undefined;
+      if (part._tag === "Command" && item !== undefined && item !== null) {
+        item.enabled = part.isEnabled;
+        item.checked = part.isChecked === true;
+      }
+    }
+  };
+
+  return ElectronMenu.of({
+    hear: (handle) =>
+      during(
+        () => {
+          hears = handle;
+        },
+        () => {
+          hears = undefined;
+        },
+      ),
+    show: (next) =>
+      Effect.sync(() => {
+        const before = shown;
+        shown = next;
+        const isSame =
+          before !== undefined &&
+          Equal.equals(withoutStanding(before.menus), withoutStanding(next.menus)) &&
+          Equal.equals(before.servers, next.servers);
+        if (!isSame) {
+          Menu.setApplicationMenu(Menu.buildFromTemplate(templateOf(next, options)));
+        } else if (!Equal.equals(before.menus, next.menus)) {
+          stand(next.menus);
+        }
+        if (!Equal.equals(before?.dock, next.dock)) {
+          app.dock?.setMenu(Menu.buildFromTemplate(entriesOf(next.dock, options)));
+        }
+      }),
+  });
+});
+
+export const ElectronMenuLive = Layer.effect(ElectronMenu, makeElectronMenu());

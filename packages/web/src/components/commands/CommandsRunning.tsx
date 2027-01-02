@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 
 import { ShortcutsContext } from "@loft/client/commands/context";
 import { useKnownShortcuts } from "@loft/client/commands/known";
+import { noteLeftAlone } from "#/commands/leftAlone.ts";
 import { commandsFor } from "#/commands/pressed.ts";
 import { OFFERS, offerOf, useCommands } from "@loft/client/commands/offers";
 import { isDialogOpen, placeOf } from "#/commands/place.ts";
@@ -41,6 +42,7 @@ export function CommandsRunning({ children }: { readonly children: ReactNode }) 
         event.preventDefault();
       }
     }
+    noteLeftAlone();
   });
   useEffect(() => {
     const hear = (event: KeyboardEvent) => {

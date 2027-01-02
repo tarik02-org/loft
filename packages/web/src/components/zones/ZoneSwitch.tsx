@@ -11,6 +11,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@loft/ui/menu";
+import type { RefObject } from "react";
 import { Tip } from "@loft/ui/Tip";
 import {
   CheckIcon,
@@ -26,6 +27,8 @@ import {
 
 import { LocalServerDot, LocalServerState } from "#/components/frame/LocalServerState.tsx";
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
+import { AppMenus } from "#/components/menu/MenuParts.tsx";
+import { useAppMenu } from "#/components/menu/useAppMenu.ts";
 import { useZoneChoice } from "#/components/zones/useZoneChoice.ts";
 import { host } from "#/host/here.ts";
 import { useDesktop } from "#/host/useDesktop.ts";
@@ -34,17 +37,23 @@ const WORD = "truncate text-lg font-semibold tracking-tight";
 /** No zone has an ID like it. */
 const ALL = "";
 
+interface ZoneSwitchProps {
+  /** Where its menu opens while the word is out of sight. */
+  readonly anchor: RefObject<HTMLElement | null> | undefined;
+}
+
 /**
- * The word at the top of the sidebar. Switches zones when several exist, and in the desktop app also switches saved
- * servers and controls Loft on this computer in-window.
+ * The word at the top of the sidebar, with the menu of the app. Switches zones when several exist, and in the desktop app
+ * also switches saved servers and controls Loft on this computer in-window.
  */
-export function ZoneSwitch() {
+export function ZoneSwitch({ anchor }: ZoneSwitchProps) {
   const { zones, shown, waitingIn, isAskedElsewhere, show } = useZoneChoice();
   const openSettings = useOpenSettings();
   const desktop = useDesktop();
+  const { isDrawn, isOpen, menus, trigger, onOpenChange, onChoose, finalFocus } = useAppMenu();
 
   const hasDesktopMenu = desktop !== undefined && host.desktop !== undefined;
-  if (zones.length === 0 && !hasDesktopMenu) {
+  if (zones.length === 0 && !hasDesktopMenu && !isDrawn) {
     return <span className={WORD}>Loft</span>;
   }
 
@@ -64,9 +73,10 @@ export function ZoneSwitch() {
 
   return (
     <>
-      <Menu>
+      <Menu open={isOpen} onOpenChange={onOpenChange}>
         <Tip whenCut says={shown?.name ?? currentServer?.name ?? "Loft"}>
           <MenuTrigger
+            ref={trigger}
             aria-label={isAskedElsewhere ? `${label}. An agent needs you in another one` : label}
             className="relative -ms-1.5 flex min-w-0 cursor-pointer items-center gap-1.5 rounded-(--control-radius) px-1.5 outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-sidebar-row-active"
           >
@@ -81,7 +91,7 @@ export function ZoneSwitch() {
             {isAskedElsewhere && <ButtonDot tone="asks" />}
           </MenuTrigger>
         </Tip>
-        <MenuPopup align="start" className="min-w-64">
+        <MenuPopup align="start" className="min-w-64" anchor={anchor} finalFocus={finalFocus}>
           {zones.length > 0 && (
             <>
               <MenuGroup heading="Zones">
@@ -182,6 +192,7 @@ export function ZoneSwitch() {
               </MenuItem>
             </>
           )}
+          {isDrawn && <AppMenus menus={menus} onChoose={onChoose} />}
         </MenuPopup>
       </Menu>
     </>
