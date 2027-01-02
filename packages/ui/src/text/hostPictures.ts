@@ -8,8 +8,8 @@ export interface HostPictures {
   readonly picture: (address: string) => HostPicture | undefined;
   /** The same for a bare address that stands for a video. */
   readonly video: (address: string) => HostPicture | undefined;
-  /** Shows one large. */
-  readonly open: (picture: HostPicture) => void;
+  /** Opens one in a tab. */
+  readonly openTab: (picture: HostPicture) => void;
 }
 export interface HostPicture extends NamedPicture {
   /** The one in the text, in full: a link leads there if it can't be shown. */

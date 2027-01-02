@@ -118,10 +118,14 @@ it("draws a picture in the size that somebody wrote for it, in HTML", () => {
   expect([pictureOf("Half")?.closest("button")?.style.width, styleOf("Half")?.width]).toEqual(["50%", "100%"]);
 });
 
-it("opens one large in a tab, but not one that is a link", async () => {
+it("opens one over the page with the others of its text, and then in a tab, but not one that is a link", async () => {
   expect(pictureOf("Linked")?.closest("button")).toBeNull();
   expect(pictureOf("Linked")?.closest("a")?.getAttribute("href")).toBe("https://elsewhere.example/");
-  pictureOf("The map")?.closest("button")?.click();
+  pictureOf("In HTML")?.closest("button")?.click();
+  // The map, both sizes, the badge and the video too, but not the one that is a link, and not what somebody said below.
+  await app.until("the viewer", () => allHere("[role=dialog] [aria-live]")[0]?.textContent.includes("2 of 6") === true);
+  await app.press("Previous");
+  await app.press("Open in a tab");
   await app.until("the picture by itself", () => large() !== undefined);
   expect(askedFor(large())).toEqual(ofHost("map.png"));
   expect(allHere("main [role=tab]").some(({ textContent }) => textContent.includes("map.png"))).toBe(true);

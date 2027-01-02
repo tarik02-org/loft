@@ -42,7 +42,7 @@ beforeAll(async () => {
   });
 });
 
-it("shows an image that was read once its row is opened, and opens it in a tab", async () => {
+it("shows an image that was read once its row is opened, and opens it over the page or in a tab", async () => {
   await app.open("reading");
   app.say("reading", "idle", [
     user("Look"),
@@ -58,6 +58,7 @@ it("shows an image that was read once its row is opened, and opens it in a tab",
   await app.until("the picture", () => isDrawn("pier.png"));
   expect(app.count("L1-1")).toBe(0);
   document.querySelector<HTMLElement>('button:has(> img[alt="pier.png"])')?.click();
+  await app.press("Open in a tab");
   await app.until("its tab", () => app.tabs().some((tab) => tab.includes("pier.png")));
 });
 

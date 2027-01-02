@@ -1,4 +1,5 @@
 import { ByHandId } from "@loft/domain/ByHand";
+import { mediaKindOf } from "@loft/domain/mimeType";
 import type { ByHand } from "@loft/domain/ByHand";
 import { CallId } from "@loft/domain/CallId";
 import { EnvironmentId, EnvironmentUnavailable } from "@loft/domain/Environment";
@@ -543,6 +544,14 @@ export function makeConversations(names: ReadonlyArray<string>) {
     },
     "threads.turns": ({ threadId, before, from }) => pageOf(of(threadId), before, from),
     "threads.window": ({ threadId, ...where }) => windowOf(of(threadId), where),
+    "threads.media": ({ threadId }) =>
+      turnsOf(of(threadId))
+        .flatMap(({ items }) => items)
+        .flatMap(({ position, content }) =>
+          ("attachments" in content ? (content.attachments ?? []) : [])
+            .filter((file) => mediaKindOf(file) !== undefined)
+            .map((file) => ({ place: { _tag: "Text" as const, position }, file })),
+        ),
     "threads.outline": ({ threadId }) => ({
       after: 0,
       messages: turnsOf(of(threadId)).flatMap(({ first, items }) => {

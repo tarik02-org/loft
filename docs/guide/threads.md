@@ -18,7 +18,9 @@ You can also drag tabs, files, [threads of a project](workspace.md#the-threads-o
 
 **Files, pictures and captures** that you paste, drop or add also stand in the text, where the cursor was or where you dropped them. So you can write "this one looks right, that one doesn't", and the agent knows which is which. Press a picture in the text or above it to see it in full before sending. Copy a name in the text to use it again, or drag it elsewhere. A file leaves the message with the last place that names it, and undo brings back both. Removing it above the text removes it there, too. In your answers to an agent's questions it works the same.
 
-**Videos** play right in the thread. Use the player to go full screen, or the arrow below it to download the file if your browser can't play it.
+**Pictures and videos** open over the page when you press them, and the arrow keys go through all of them in the thread. Zoom with the wheel, two fingers, a double click or `+` and `-`. On a phone, swipe sideways for the next one and down to close. From there you can copy, download or open one in a tab, or go to its message. `Mod`+click or the middle button opens a picture in a tab right away.
+
+**Videos** play right in the thread, too. While the player has the focus, `Space` plays, the arrows go 5 seconds or change the volume, `,` and `.` go by a frame, `L` loops, `M` mutes and `F` goes full screen. If your browser can't play one, download it with the arrow below.
 
 **Commands** such as `/model`, `/level`, `/compact`, `/fork` and `/add` are carried out by Loft, and the agent never sees them. Files in `.claude/commands` and `.opencode/commands` of your project's folders are listed too: their text is sent as your message.
 
