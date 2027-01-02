@@ -19,7 +19,7 @@ type NewProposal = Omit<ProposalRow, "id" | "state" | "at">;
 const asProposals = rows(ProposalRow);
 
 /** What agents have proposed, and what the person said to it. */
-export const makeProposalRows = Effect.gen(function* () {
+export const makeProposalRows = Effect.fn("makeProposalRows")(function* () {
   const sql = yield* SqlClient.SqlClient;
   return {
     /** All of them, or those that wait for the person. The oldest first. */

@@ -2,6 +2,7 @@ import { atomically, query } from "@loft/database/statements";
 import { rows } from "@loft/database/Store";
 import { WELL } from "@loft/domain/ConnectionStatus";
 import type { CredentialRef } from "@loft/domain/Credential";
+import type { Passkey } from "@loft/domain/Passkey";
 import { Self } from "@loft/plugin/Self";
 import { TurnedOff } from "@loft/plugin/server/TurnedOff";
 import { Keychain } from "@loft/plugin/server/Keychain";
@@ -16,7 +17,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { VaultId } from "../Vault.ts";
-import type { Part, VaultProblem } from "../Vault.ts";
+import type { Part, VaultProblem, AddVault, ChangeVault } from "../Vault.ts";
 import type { Served } from "./bw.ts";
 import {
   hiddenIn,
@@ -111,8 +112,8 @@ export const makeVaults = Effect.fn("makeVaults")(function* () {
   const turnedOff = yield* TurnedOff;
   const { tell } = yield* Self;
   const store = yield* VaultStore;
-  const table = yield* makeVaultTable;
-  const kept = yield* makeLoginTable;
+  const table = yield* makeVaultTable();
+  const kept = yield* makeLoginTable();
   const open = yield* makeOpenVaults(table);
   const { get } = table;
   const { list } = store;
@@ -157,155 +158,183 @@ export const makeVaults = Effect.fn("makeVaults")(function* () {
     );
   });
 
+  const statuses: Vaults["Service"]["statuses"] = Effect.map(list, (all) =>
+    all.map(({ id, problem: why }) => ({
+      key: id,
+      status: {
+        state: why === null ? WELL : { _tag: "Broken", says: "Not working", why, needsPerson: true },
+        facts: open.factsOf(id),
+      },
+    })),
+  );
+
+  const add = Effect.fn("Vaults.add")(function* (wanted: AddVault) {
+    const id = VaultId.make(yield* random.uuidV4());
+    return yield* Effect.gen(function* () {
+      yield* table.add(id, wanted, yield* open.signIn(id, wanted));
+      return yield* get(id);
+    }).pipe(Effect.onError(() => open.forget(id)));
+  });
+
+  const parts = Effect.fn("Vaults.parts")((id: VaultId) => using(id, partsIn));
+
+  const change = Effect.fn("Vaults.change")(function* (wanted: ChangeVault) {
+    const { id, part } = wanted;
+    // What is in it stays as it is then, also while it is locked.
+    const isSamePart = yield* together(
+      Effect.gen(function* () {
+        const isSame = (yield* store.holdsPart(id, part)) && (yield* get(id)).isChosen;
+        yield* isSame ? store.change(wanted) : Effect.void;
+        return isSame;
+      }),
+    );
+    if (isSamePart) {
+      yield* places.changed;
+      return;
+    }
+    // First what is in it, and then all at once: other zones must never get logins of the part before.
+    const contents = yield* using(id, (vault) => read(vault, part));
+    yield* together(Effect.andThen(store.change(wanted), take(id, part, contents)));
+    yield* places.changed;
+  });
+
+  const unlock: Vaults["Service"]["unlock"] = Effect.fn("Vaults.unlock")(function* (id, password, lasting) {
+    yield* get(id);
+    const { session } = yield* open.sessionFor(id, password);
+    yield* table.unlock(id, session, lasting);
+    yield* open.end(id);
+    yield* sync(id);
+    yield* places.opened((yield* get(id)).name);
+  });
+
+  const lock = Effect.fn("Vaults.lock")(function* (id: VaultId) {
+    yield* store.lock(id);
+    yield* open.end(id);
+    yield* places.changed;
+  });
+
+  const lockOver = Effect.gen(function* () {
+    const over = yield* store.lockOver;
+    yield* Effect.forEach(over, open.end, { discard: true });
+    if (over.length > 0) {
+      yield* places.changed;
+    }
+  });
+
+  const remove = Effect.fn("Vaults.remove")(function* (id: VaultId) {
+    yield* open.end(id);
+    if (yield* store.remove(id)) {
+      yield* open.forget(id);
+    }
+    yield* turnedOff.forget(id);
+  });
+
+  const credentials = Effect.fn("Vaults.credentials")(function* (id: VaultId) {
+    const vault = (yield* list).find((one) => one.id === id);
+    return vault === undefined ? [] : yield* kept.listOf(vault);
+  });
+
+  const openInVaults: Vaults["Service"]["open"] = Effect.fn("Vaults.open")(function* (id, ref) {
+    const { itemId, word } = yield* itemOf(id, ref);
+    const item = yield* using(id, (vault) => vault.ask(readItem, "GET", `/object/item/${itemId}`));
+    const { type, login, sshKey } = item;
+    if (word !== undefined || type === NOTE) {
+      const value = word === undefined ? noteOf(item) : hiddenIn(item).find((one) => one.word === word)?.value;
+      return value === undefined ? yield* problem(`${ref} is empty now`) : { _tag: "Secret", value };
+    }
+    if (sshKey) {
+      return { _tag: "Ssh", privateKey: sshKey.privateKey };
+    }
+    const password = login?.password ?? null;
+    const passkey = passkeyOf(login);
+    return password === null && passkey === undefined
+      ? yield* problem(`${ref} has no password`)
+      : { _tag: "Login", username: login?.username ?? "", password: password ?? Redacted.make(""), passkey };
+  });
+
+  const keep = Effect.fn("Vaults.keep")(function* (id: VaultId, credential: CredentialToKeep) {
+    const { part } = yield* get(id);
+    yield* using(id, (vault) =>
+      Effect.gen(function* () {
+        const inCollection = part?.kind === "collection";
+        const organization = inCollection
+          ? (yield* vault.ask(readCollections, "GET", "/list/object/collections")).data.find(
+              (one) => one.id === part.id,
+            )?.organizationId
+          : null;
+        const made = yield* vault.ask(readMade, "POST", "/object/item", {
+          name: credential.title,
+          notes: null,
+          favorite: false,
+          organizationId: organization ?? null,
+          collectionIds: inCollection ? [part.id] : null,
+          folderId: part?.kind === "folder" ? part.id : null,
+          ...entryOf(credential),
+        });
+        // Before it is looked for, which would give it another name.
+        yield* kept.keep(id, made.id, credential);
+        yield* places.changed;
+      }),
+    );
+  });
+
+  const setPassword: Vaults["Service"]["setPassword"] = Effect.fn("Vaults.setPassword")((id, ref, password) =>
+    changing(id, ref, (login) => Effect.succeed({ ...login, password: Redacted.value(password) })),
+  );
+
+  const keepPasskey = Effect.fn("Vaults.keepPasskey")(function* (id: VaultId, ref: CredentialRef, passkey: Passkey) {
+    const made = toBitwarden(passkey);
+    if (made === undefined) {
+      return yield* problem("The site has made a kind of passkey that Bitwarden cannot keep");
+    }
+    const withPasskey = Effect.fnUntraced(function* (login: JsonObject) {
+      // All of them are written back.
+      const there = yield* Effect.catchTag(readPasskeys(login["fido2Credentials"] ?? []), "SchemaError", () =>
+        problem(`${ref} has passkeys that Loft cannot read, so it adds none`),
+      );
+      const before = there.find((one) => hasId(one, passkey.credentialId));
+      return {
+        ...login,
+        fido2Credentials: [
+          ...there.filter((one) => one !== before),
+          before === undefined ? made : { ...before, counter: made.counter },
+        ],
+      };
+    });
+    yield* changing(id, ref, withPasskey);
+    yield* using(id, (vault) => look(id, vault));
+  });
+
+  const codeNow = Effect.fn("Vaults.codeNow")(function* (id: VaultId, ref: CredentialRef) {
+    const { itemId } = yield* itemOf(id, ref);
+    return yield* using(id, (vault) =>
+      Effect.gen(function* () {
+        const { login } = yield* vault.ask(readItem, "GET", `/object/item/${itemId}`);
+        if ((login?.totp ?? null) === null) {
+          return undefined;
+        }
+        return (yield* vault.ask(readCode, "GET", `/object/totp/${itemId}`)).data;
+      }),
+    );
+  });
+
   return Vaults.of({
     list,
-    statuses: Effect.map(list, (all) =>
-      all.map(({ id, problem: why }) => ({
-        key: id,
-        status: {
-          state: why === null ? WELL : { _tag: "Broken", says: "Not working", why, needsPerson: true },
-          facts: open.factsOf(id),
-        },
-      })),
-    ),
-    add: Effect.fn("Vaults.add")(function* (wanted) {
-      const id = VaultId.make(yield* random.uuidV4());
-      return yield* Effect.gen(function* () {
-        yield* table.add(id, wanted, yield* open.signIn(id, wanted));
-        return yield* get(id);
-      }).pipe(Effect.onError(() => open.forget(id)));
-    }),
-    parts: Effect.fn("Vaults.parts")((id) => using(id, partsIn)),
-    change: Effect.fn("Vaults.change")(function* (wanted) {
-      const { id, part } = wanted;
-      // What is in it stays as it is then, also while it is locked.
-      const isSamePart = yield* together(
-        Effect.gen(function* () {
-          const isSame = (yield* store.holdsPart(id, part)) && (yield* get(id)).isChosen;
-          yield* isSame ? store.change(wanted) : Effect.void;
-          return isSame;
-        }),
-      );
-      if (isSamePart) {
-        yield* places.changed;
-        return;
-      }
-      // First what is in it, and then all at once: other zones must never get logins of the part before.
-      const contents = yield* using(id, (vault) => read(vault, part));
-      yield* together(Effect.andThen(store.change(wanted), take(id, part, contents)));
-      yield* places.changed;
-    }),
-    unlock: Effect.fn("Vaults.unlock")(function* (id, password, lasting) {
-      yield* get(id);
-      const { session } = yield* open.sessionFor(id, password);
-      yield* table.unlock(id, session, lasting);
-      yield* open.end(id);
-      yield* sync(id);
-      yield* places.opened((yield* get(id)).name);
-    }),
-    lock: Effect.fn("Vaults.lock")(function* (id) {
-      yield* store.lock(id);
-      yield* open.end(id);
-      yield* places.changed;
-    }),
-    lockOver: Effect.gen(function* () {
-      const over = yield* store.lockOver;
-      yield* Effect.forEach(over, open.end, { discard: true });
-      if (over.length > 0) {
-        yield* places.changed;
-      }
-    }),
+    statuses,
+    add,
+    parts,
+    change,
+    unlock,
+    lock,
+    lockOver,
     sync,
-    remove: Effect.fn("Vaults.remove")(function* (id) {
-      yield* open.end(id);
-      if (yield* store.remove(id)) {
-        yield* open.forget(id);
-      }
-      yield* turnedOff.forget(id);
-    }),
-    credentials: Effect.fn("Vaults.credentials")(function* (id) {
-      const vault = (yield* list).find((one) => one.id === id);
-      return vault === undefined ? [] : yield* kept.listOf(vault);
-    }),
-    open: Effect.fn("Vaults.open")(function* (id, ref) {
-      const { itemId, word } = yield* itemOf(id, ref);
-      const item = yield* using(id, (vault) => vault.ask(readItem, "GET", `/object/item/${itemId}`));
-      const { type, login, sshKey } = item;
-      if (word !== undefined || type === NOTE) {
-        const value = word === undefined ? noteOf(item) : hiddenIn(item).find((one) => one.word === word)?.value;
-        return value === undefined ? yield* problem(`${ref} is empty now`) : { _tag: "Secret", value };
-      }
-      if (sshKey) {
-        return { _tag: "Ssh", privateKey: sshKey.privateKey };
-      }
-      const password = login?.password ?? null;
-      const passkey = passkeyOf(login);
-      return password === null && passkey === undefined
-        ? yield* problem(`${ref} has no password`)
-        : { _tag: "Login", username: login?.username ?? "", password: password ?? Redacted.make(""), passkey };
-    }),
-    keep: Effect.fn("Vaults.keep")(function* (id, credential) {
-      const { part } = yield* get(id);
-      yield* using(id, (vault) =>
-        Effect.gen(function* () {
-          const inCollection = part?.kind === "collection";
-          const organization = inCollection
-            ? (yield* vault.ask(readCollections, "GET", "/list/object/collections")).data.find(
-                (one) => one.id === part.id,
-              )?.organizationId
-            : null;
-          const made = yield* vault.ask(readMade, "POST", "/object/item", {
-            name: credential.title,
-            notes: null,
-            favorite: false,
-            organizationId: organization ?? null,
-            collectionIds: inCollection ? [part.id] : null,
-            folderId: part?.kind === "folder" ? part.id : null,
-            ...entryOf(credential),
-          });
-          // Before it is looked for, which would give it another name.
-          yield* kept.keep(id, made.id, credential);
-          yield* places.changed;
-        }),
-      );
-    }),
-    setPassword: Effect.fn("Vaults.setPassword")((id, ref, password) =>
-      changing(id, ref, (login) => Effect.succeed({ ...login, password: Redacted.value(password) })),
-    ),
-    keepPasskey: Effect.fn("Vaults.keepPasskey")(function* (id, ref, passkey) {
-      const made = toBitwarden(passkey);
-      if (made === undefined) {
-        return yield* problem("The site has made a kind of passkey that Bitwarden cannot keep");
-      }
-      const withPasskey = Effect.fnUntraced(function* (login: JsonObject) {
-        // All of them are written back.
-        const there = yield* Effect.catchTag(readPasskeys(login["fido2Credentials"] ?? []), "SchemaError", () =>
-          problem(`${ref} has passkeys that Loft cannot read, so it adds none`),
-        );
-        const before = there.find((one) => hasId(one, passkey.credentialId));
-        return {
-          ...login,
-          fido2Credentials: [
-            ...there.filter((one) => one !== before),
-            before === undefined ? made : { ...before, counter: made.counter },
-          ],
-        };
-      });
-      yield* changing(id, ref, withPasskey);
-      yield* using(id, (vault) => look(id, vault));
-    }),
-    codeNow: Effect.fn("Vaults.codeNow")(function* (id, ref) {
-      const { itemId } = yield* itemOf(id, ref);
-      return yield* using(id, (vault) =>
-        Effect.gen(function* () {
-          const { login } = yield* vault.ask(readItem, "GET", `/object/item/${itemId}`);
-          if ((login?.totp ?? null) === null) {
-            return undefined;
-          }
-          return (yield* vault.ask(readCode, "GET", `/object/totp/${itemId}`)).data;
-        }),
-      );
-    }),
+    remove,
+    credentials,
+    open: openInVaults,
+    keep,
+    setPassword,
+    keepPasskey,
+    codeNow,
   });
 });
 

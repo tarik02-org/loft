@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 
 import { History } from "../history/History.ts";
 import { Approving } from "./Approving.ts";
+import type { AskedForOthers } from "./Approving.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Threads } from "../threads/Threads.ts";
 import { makeAskedByOthers } from "./askedByOthers.ts";
@@ -123,103 +124,122 @@ export const makeApproving = Effect.fn("makeApproving")(function* () {
     return back === undefined || found === undefined ? undefined : { back, ...found };
   });
 
+  const register = Effect.fn("Approving.register")((plugin: PluginId, approver: Approver) =>
+    putIn(approvers, plugin, approver),
+  );
+  const registerOrigins = Effect.fn("Approving.registerOrigins")((plugin: PluginId, one: OriginsOfPlugin) =>
+    putIn(origins, plugin, one),
+  );
+  const registerWhoIs = Effect.fn("Approving.registerWhoIs")((plugin: PluginId, one: WhoIsOfPlugin) =>
+    putIn(known, plugin, one),
+  );
+
+  const goBy = Effect.fn("Approving.goBy")(function* (threadId: ThreadId, said: ReadonlyArray<Citation>) {
+    named.set(threadId, { turn: (yield* history.openTurn(threadId))?.key, said });
+  });
+
+  const titleOf = (plugin: PluginId) => approvers.get(plugin)?.title;
+
+  const decideInApproving: Approving["Service"]["decide"] = Effect.fn("Approving.decide")(function* ({
+    forwards = [],
+    ...one
+  }) {
+    if (approvers.size === 0) {
+      return undefined;
+    }
+
+    const said = yield* goesBy(one.threadId);
+    const cited = said.flatMap(placeOfCited);
+    const handed = forwards.flatMap(placeOfPersons).slice(-MOST_BROUGHT);
+    const heard =
+      (handed.length === 0 ? undefined : yield* hearing(one.threadId, [...cited, ...handed])) ??
+      // What goes along is no reason to ask nobody: then it counts for nothing, as any words of an agent.
+      (yield* hearing(one.threadId, cited));
+    if (heard === undefined) {
+      return undefined;
+    }
+    const {
+      back,
+      plugin,
+      approver: { title, decide },
+      standing,
+    } = heard;
+
+    const before = (yield* requests.declined(one.threadId)).findLast(({ action }) => isSameAction(action, one.action));
+    // A no stands until they have said something else since, whatever a model would make of what they said before.
+    if (before !== undefined && !back.hasSaidSince(before.answeredAt)) {
+      yield* Effect.logInfo("The approver is not asked: the person has declined the same, and said nothing since", {
+        threadId: one.threadId,
+        target: one.action.target,
+      });
+      return undefined;
+    }
+    const open = yield* requests.openInWork(one.threadId);
+    const asked = open.findLast(({ action, isLeft }) => isLeft && isSameAction(action, one.action));
+    const look = [one.threadId, nameOf(one.action), ...said.map(({ id }) => id)].join(" ");
+    const isNewlyNamed = said.length > 0 && !looked.has(look);
+    // That nobody has answered is neither a yes nor a no, and is no reason to ask a model until there is more to go by.
+    if (asked !== undefined && !back.hasSaidSince(asked.createdAt) && !isNewlyNamed) {
+      return undefined;
+    }
+    if (isNewlyNamed) {
+      looked.add(look);
+    }
+    const unanswered = open.map(({ action, about }) => (about === null ? { action } : { action, about }));
+    const steps = [...standing.map(({ word }) => word), ...back.steps];
+    const decided = yield* Effect.suspend(() => decide({ ...one, steps, unanswered })).pipe(orAsk(plugin));
+    if (decided._tag === "Ask") {
+      return { name: title, approval: decided, by: undefined, standing: undefined };
+    }
+    const set = standing[decided.by];
+    const index = decided.by - standing.length;
+    const isGood =
+      decided._tag === "Refuse"
+        ? set !== undefined || back.canRefuseBy(index, one.action)
+        : (set?.givesLeave ?? back.canGoBy(index, one.action));
+    if (!isGood) {
+      yield* Effect.logInfo("The person is asked: what the approver goes by is no word of theirs that counts here", {
+        threadId: one.threadId,
+        target: one.action.target,
+        decision: decided._tag,
+      });
+    }
+    return {
+      name: title,
+      approval: isGood ? decided : ASK,
+      by: isGood && set === undefined ? back.placeOf(index) : undefined,
+      standing: isGood ? set?.source : undefined,
+    };
+  });
+
+  const decideForOthersInApproving = Effect.fn("Approving.decideForOthers")(function* (one: AskedForOthers) {
+    if (approvers.size === 0) {
+      return undefined;
+    }
+
+    const line = yield* Effect.orDie(threads.workFrom(one.threadId));
+    const found = yield* chosenFor(new Set(line.map(({ projectId }) => projectId)));
+    if (found === undefined || found.approver.decideForOthers === undefined) {
+      return undefined;
+    }
+    const { title: name, decideForOthers } = found.approver;
+    const { plugin } = found;
+    const standing = found.standing.map(({ word }) => word);
+    const decided = yield* askedByOthers(one, (asked) =>
+      Effect.suspend(() => decideForOthers({ ...asked, standing })).pipe(orAsk(plugin)),
+    );
+    return decided && { name, ...decided };
+  });
+
   return Approving.of({
-    register: (plugin, approver) => putIn(approvers, plugin, approver),
-    registerOrigins: (plugin, one) => putIn(origins, plugin, one),
-    registerWhoIs: (plugin, one) => putIn(known, plugin, one),
-    goBy: Effect.fn("Approving.goBy")(function* (threadId, said) {
-      named.set(threadId, { turn: (yield* history.openTurn(threadId))?.key, said });
-    }),
+    register,
+    registerOrigins,
+    registerWhoIs,
+    goBy,
     goesBy,
-    titleOf: (plugin) => approvers.get(plugin)?.title,
-    decide: Effect.fn("Approving.decide")(function* ({ forwards = [], ...one }) {
-      if (approvers.size === 0) {
-        return undefined;
-      }
-
-      const said = yield* goesBy(one.threadId);
-      const cited = said.flatMap(placeOfCited);
-      const handed = forwards.flatMap(placeOfPersons).slice(-MOST_BROUGHT);
-      const heard =
-        (handed.length === 0 ? undefined : yield* hearing(one.threadId, [...cited, ...handed])) ??
-        // What goes along is no reason to ask nobody: then it counts for nothing, as any words of an agent.
-        (yield* hearing(one.threadId, cited));
-      if (heard === undefined) {
-        return undefined;
-      }
-      const {
-        back,
-        plugin,
-        approver: { title, decide },
-        standing,
-      } = heard;
-
-      const before = (yield* requests.declined(one.threadId)).findLast(({ action }) =>
-        isSameAction(action, one.action),
-      );
-      // A no stands until they have said something else since, whatever a model would make of what they said before.
-      if (before !== undefined && !back.hasSaidSince(before.answeredAt)) {
-        yield* Effect.logInfo("The approver is not asked: the person has declined the same, and said nothing since", {
-          threadId: one.threadId,
-          target: one.action.target,
-        });
-        return undefined;
-      }
-      const open = yield* requests.openInWork(one.threadId);
-      const asked = open.findLast(({ action, isLeft }) => isLeft && isSameAction(action, one.action));
-      const look = [one.threadId, nameOf(one.action), ...said.map(({ id }) => id)].join(" ");
-      const isNewlyNamed = said.length > 0 && !looked.has(look);
-      // That nobody has answered is neither a yes nor a no, and is no reason to ask a model until there is more to go by.
-      if (asked !== undefined && !back.hasSaidSince(asked.createdAt) && !isNewlyNamed) {
-        return undefined;
-      }
-      if (isNewlyNamed) {
-        looked.add(look);
-      }
-      const unanswered = open.map(({ action, about }) => (about === null ? { action } : { action, about }));
-      const steps = [...standing.map(({ word }) => word), ...back.steps];
-      const decided = yield* Effect.suspend(() => decide({ ...one, steps, unanswered })).pipe(orAsk(plugin));
-      if (decided._tag === "Ask") {
-        return { name: title, approval: decided, by: undefined, standing: undefined };
-      }
-      const set = standing[decided.by];
-      const index = decided.by - standing.length;
-      const isGood =
-        decided._tag === "Refuse"
-          ? set !== undefined || back.canRefuseBy(index, one.action)
-          : (set?.givesLeave ?? back.canGoBy(index, one.action));
-      if (!isGood) {
-        yield* Effect.logInfo("The person is asked: what the approver goes by is no word of theirs that counts here", {
-          threadId: one.threadId,
-          target: one.action.target,
-          decision: decided._tag,
-        });
-      }
-      return {
-        name: title,
-        approval: isGood ? decided : ASK,
-        by: isGood && set === undefined ? back.placeOf(index) : undefined,
-        standing: isGood ? set?.source : undefined,
-      };
-    }),
-    decideForOthers: Effect.fn("Approving.decideForOthers")(function* (one) {
-      if (approvers.size === 0) {
-        return undefined;
-      }
-
-      const line = yield* Effect.orDie(threads.workFrom(one.threadId));
-      const found = yield* chosenFor(new Set(line.map(({ projectId }) => projectId)));
-      if (found === undefined || found.approver.decideForOthers === undefined) {
-        return undefined;
-      }
-      const { title: name, decideForOthers } = found.approver;
-      const { plugin } = found;
-      const standing = found.standing.map(({ word }) => word);
-      const decided = yield* askedByOthers(one, (asked) =>
-        Effect.suspend(() => decideForOthers({ ...asked, standing })).pipe(orAsk(plugin)),
-      );
-      return decided && { name, ...decided };
-    }),
+    titleOf,
+    decide: decideInApproving,
+    decideForOthers: decideForOthersInApproving,
   });
 });
 

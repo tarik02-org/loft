@@ -27,13 +27,13 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
   { id: threadId, projectId }: Pick<Thread.Thread, "id" | "projectId">,
   { forThread }: Pick<WhatToStart, "forThread">,
 ) {
-  const sending = yield* makeSendingWork;
+  const sending = yield* makeSendingWork();
   const projects = yield* Projects;
   const readable = yield* makeReadable(projectId);
   const handing = yield* makeHandingOn({ id: threadId, projectId });
   const threads = yield* Threads;
   const threadStore = yield* ThreadStore;
-  const begin = yield* makeBegin;
+  const begin = yield* makeBegin();
 
   const startedAs = (thread: Thread.Thread, handed?: HandedOn) =>
     Effect.as(

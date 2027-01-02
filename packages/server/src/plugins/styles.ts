@@ -15,7 +15,7 @@ const decodeStyles = Schema.decodeEffect(PluginStyles);
  * by their order, so a sheet for each plugin would break the others. The app that is built has what it takes
  * (`packages/web/build/plugins.ts`); without that there is none.
  */
-export const makeStyles = Effect.gen(function* () {
+export const makeStyles = Effect.fn("makeStyles")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const inTurn = yield* Semaphore.make(1);

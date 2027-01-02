@@ -17,7 +17,7 @@ type Connect = (port: number) => Effect.Effect<PortConnection, PortClosed | Envi
  * proves already who answers, as on the loopback of an environment. It leads nowhere else, whatever host an address has.
  */
 export const makePortFetch = Effect.fnUntraced(function* (connect: Connect) {
-  const socketOf = yield* makePortSockets;
+  const socketOf = yield* makePortSockets();
   const run = yield* FiberSet.makeRuntime();
   const agent = yield* Effect.acquireRelease(
     Effect.sync(

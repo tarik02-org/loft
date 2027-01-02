@@ -748,33 +748,33 @@ export const makeAccess = Effect.fn("makeAccess")(function* () {
 
   yield* leaves.decideBy(({ threadId, callId, ...wanted }) => checkKeyUse({ threadId, callId }, wanted));
 
-  return Access.of({
-    escalation: Effect.fn("Access.escalation")(function* (call, target) {
-      const isForOthers = yield* ceilings.isForOthers(call);
-      const sender = yield* (yield* listen(call, { isForOthers })).authority;
-      // Whoever has a hand in the call has one in what it writes too.
-      const recipient = yield* (
-        "id" in target
-          ? yield* listen({ threadId: target.id }, { recipient: target.queued !== true, isForOthers })
-          : yield* listen(call, { start: target, isForOthers })
-      ).authority;
-      const scope = [sender, recipient].map(({ rules, levels, places, given: keys, isPersonsAlone }) => ({
-        rules,
-        levels,
-        places,
-        keys: [...keys].toSorted(),
-        isPersonsAlone,
-      }));
-      return {
-        lowering: escalationOf(sender, recipient),
-        fingerprint: yield* fingerprintOf([call.threadId, "id" in target ? target.id : target.projectId, scope]),
-      };
-    }, askedAnew),
-    check: (call, action) => checkAll(call, [action]),
-    checkAll,
-    evaluate,
-    checkKeyUse,
+  const escalation: Access["Service"]["escalation"] = Effect.fn("Access.escalation")(function* (call, target) {
+    const isForOthers = yield* ceilings.isForOthers(call);
+    const sender = yield* (yield* listen(call, { isForOthers })).authority;
+    // Whoever has a hand in the call has one in what it writes too.
+    const recipient = yield* (
+      "id" in target
+        ? yield* listen({ threadId: target.id }, { recipient: target.queued !== true, isForOthers })
+        : yield* listen(call, { start: target, isForOthers })
+    ).authority;
+    const scope = [sender, recipient].map(({ rules, levels, places, given: keys, isPersonsAlone }) => ({
+      rules,
+      levels,
+      places,
+      keys: [...keys].toSorted(),
+      isPersonsAlone,
+    }));
+    return {
+      lowering: escalationOf(sender, recipient),
+      fingerprint: yield* fingerprintOf([call.threadId, "id" in target ? target.id : target.projectId, scope]),
+    };
+  }, askedAnew);
+
+  const check = Effect.fnUntraced(function* (call: AccessCall, action: Intended) {
+    return yield* checkAll(call, [action]);
   });
+
+  return Access.of({ escalation, check, checkAll, evaluate, checkKeyUse });
 });
 
 export const AccessLive = Layer.effect(Access, makeAccess());

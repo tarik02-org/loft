@@ -8,7 +8,7 @@ import { Requests } from "../access/Requests.ts";
 import { Waiting } from "../threads/Waiting.ts";
 
 /** For who waits until a thread is done: whether anything of its work goes on, or is to. */
-export const makeIsAtWork = Effect.gen(function* () {
+export const makeIsAtWork = Effect.fn("makeIsAtWork")(function* () {
   const requests = yield* Requests;
   const waiting = yield* Waiting;
   return Effect.fnUntraced(function* ({ id, state, leftCalls = [] }: Pick<Thread, "id" | "state" | "leftCalls">) {

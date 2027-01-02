@@ -54,9 +54,8 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
   const { printedBy, print } = yield* EnvironmentPrograms;
   const random = yield* SecureRandom.SecureRandom;
 
-  return EnvironmentFiles.of({
-    open: files,
-    openFile: Effect.fn("EnvironmentFiles.openFile")(function* (environment, path, maxSize) {
+  const openFile: EnvironmentFiles["Service"]["openFile"] = Effect.fn("EnvironmentFiles.openFile")(
+    function* (environment, path, maxSize) {
       const env = yield* files(environment);
       const reader = yield* Effect.acquireRelease(
         onFiles((context) => env.openBinaryReader(path, undefined, context)),
@@ -92,8 +91,11 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
                 ),
               ),
       };
-    }),
-    writeFile: Effect.fn("EnvironmentFiles.writeFile")(function* (environment, path, file) {
+    },
+  );
+
+  const writeFile: EnvironmentFiles["Service"]["writeFile"] = Effect.fn("EnvironmentFiles.writeFile")(
+    function* (environment, path, file) {
       const env = yield* files(environment);
       if (file.size <= PIECE) {
         const bytes = yield* Stream.mkUint8Array(ByteSource.content(file));
@@ -149,8 +151,11 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
         yield* onFiles((context) => env.renameFile(beside, target, context));
       }).pipe(Effect.onError(() => Effect.ignore(onFiles((context) => env.remove(beside, { force: true }, context)))));
       return undefined;
-    }),
-    filesAt: Effect.fn("EnvironmentFiles.filesAt")(function* (environment, path, most) {
+    },
+  );
+
+  const filesAt: EnvironmentFiles["Service"]["filesAt"] = Effect.fn("EnvironmentFiles.filesAt")(
+    function* (environment, path, most) {
       const env = yield* files(environment);
       const top = yield* onFiles((context) => env.canonicalPath(path, context));
       const { kind, size } = yield* onFiles((context) => env.fileInfo(top, context));
@@ -189,8 +194,11 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
         links,
         files: found.map((file) => ({ path: file.path, size: file.size, isExecutable: executable.has(file.at) })),
       };
-    }),
-    folder: Effect.fn("EnvironmentFiles.folder")(function* (environment, path, most) {
+    },
+  );
+
+  const folder: EnvironmentFiles["Service"]["folder"] = Effect.fn("EnvironmentFiles.folder")(
+    function* (environment, path, most) {
       const env = yield* files(environment);
       const { found, isDone } = yield* Effect.acquireUseRelease(
         onFiles((context) => env.openDirReader(path, context)),
@@ -214,8 +222,11 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
         { concurrency: LINKS_AT_ONCE },
       );
       return { entries, isCut: !isDone || found.length > most };
-    }),
-    entry: Effect.fn("EnvironmentFiles.entry")(function* (environment, path) {
+    },
+  );
+
+  const entry: EnvironmentFiles["Service"]["entry"] = Effect.fn("EnvironmentFiles.entry")(
+    function* (environment, path) {
       const env = yield* files(environment);
       const found = yield* Effect.orDie(fromPi("files", (context) => env.fileInfo(path, context)));
       if (found.ok) {
@@ -223,8 +234,11 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
       }
       const { code, message } = found.error;
       return code === "not_found" || code === "not_directory" ? undefined : yield* new FileFailed({ message });
-    }),
-    openSearch: Effect.fn("EnvironmentFiles.openSearch")(function* (environment, path, most) {
+    },
+  );
+
+  const openSearch: EnvironmentFiles["Service"]["openSearch"] = Effect.fn("EnvironmentFiles.openSearch")(
+    function* (environment, path, most) {
       const env = yield* files(environment);
       const search = yield* Effect.acquireRelease(
         onFiles((context) => env.openFileSearch(path, { defer: DEFERRED, maxEntries: most }, context)),
@@ -238,8 +252,11 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
             isWhole: complete,
           }),
         );
-    }),
-    makeExecutable: Effect.fn("EnvironmentFiles.makeExecutable")(function* (environment, paths) {
+    },
+  );
+
+  const makeExecutable: EnvironmentFiles["Service"]["makeExecutable"] = Effect.fn("EnvironmentFiles.makeExecutable")(
+    function* (environment, paths) {
       const { os } = yield* openedAt(environment);
       if (os === "windows" || paths.length === 0) {
         return;
@@ -249,8 +266,10 @@ export const makeEnvironmentFiles = Effect.fn("makeEnvironmentFiles")(function* 
       if ((yield* printedBy(environment, ["chmod", "+x", ...full])) === undefined) {
         return yield* new FileFailed({ message: "The files were copied, but could not be made executable" });
       }
-    }),
-  });
+    },
+  );
+
+  return EnvironmentFiles.of({ open: files, openFile, writeFile, filesAt, folder, entry, openSearch, makeExecutable });
 });
 
 export const EnvironmentFilesLive = Layer.effect(EnvironmentFiles, makeEnvironmentFiles());

@@ -108,7 +108,7 @@ export const acquireLease = Effect.fn("acquireLease")(function* (threadId: Threa
     Effect.forkScoped,
   );
 
-  const writeTogether = yield* makeAtomically;
+  const writeTogether = yield* makeAtomically();
   const guarded = Effect.fn("ThreadLease.guarded")(<A, E>(write: Effect.Effect<A, E>) =>
     orDieAway(writeTogether(Effect.andThen(check, write))),
   );

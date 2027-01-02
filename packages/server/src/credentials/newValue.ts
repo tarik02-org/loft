@@ -16,7 +16,7 @@ export const valueOf = (ref: CredentialRef, value: NewValue): Effect.Effect<Cred
     case "Secret":
       return Effect.succeed({ _tag: "Secret", value: Redacted.make(value.value) });
     case "NewSecret":
-      return Effect.map(makeToken, (token) => ({ _tag: "Secret", value: token }) as const);
+      return Effect.map(makeToken(), (token) => ({ _tag: "Secret", value: token }) as const);
     case "Login":
       return Effect.succeed({ ...value, password: Redacted.make(value.password) });
     case "NewLogin":

@@ -4,7 +4,7 @@ import type { Environment } from "@loft/domain/Environment";
 import { EnvironmentId, EnvironmentUnavailable } from "@loft/domain/Environment";
 import { Vitals } from "@loft/domain/Vitals";
 import { HostClosed, PortClosed, PortLost } from "@loft/plugin/server/PortConnection";
-import type { PortConnection } from "@loft/plugin/server/PortConnection";
+import type { PortConnection, HostPort } from "@loft/plugin/server/PortConnection";
 import {
   makeRelaySessions,
   makeRelayQueue,
@@ -34,6 +34,7 @@ import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 
 import { ComputerLinks } from "./ComputerLinks.ts";
+import type { ComputerCall } from "./ComputerLinks.ts";
 import { MachineClosed, MachineCut, unavailable } from "./failures.ts";
 import { relayMailbox, makeRelayWriter, writeToLink } from "./linkMailbox.ts";
 import { RunningWord } from "./linkWords.ts";
@@ -203,7 +204,7 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
           session,
           Effect.gen(function* () {
             const incoming = yield* makeRelayQueue<Frame>(16);
-            const outgoing = yield* makeRelayWriter;
+            const outgoing = yield* makeRelayWriter();
             const socket = Socket.make({
               reader: Effect.succeed({
                 pull: Effect.catchTag(incoming.pull, "Done", socketFailure),
@@ -434,49 +435,114 @@ export const routeComputers = Effect.fn("routeComputers")(function* (
     );
   });
 
+  const arrival = local.arrival;
+  const list = required("computer.list", client.list());
+  const waiting = required("computer.waiting", client.waiting());
+  const allowed = Effect.fn("ComputerLinks.allowed")((key: string, id: EnvironmentId) =>
+    required("computer.allowed", client.allowed({ key, id })),
+  );
+  const deny = Effect.fn("ComputerLinks.deny")((key: string) => required("computer.deny", client.deny({ key })));
+
+  const check: ComputerLinks["Service"]["check"] = Effect.fnUntraced(function* (environment, options) {
+    return yield* ask(
+      environment,
+      "computer.check",
+      client.check({ environment, evenIfPaused: options?.evenIfPaused === true }),
+    );
+  });
+
+  const say = Effect.fn("ComputerLinks.say")((id: EnvironmentId, word: "pause" | "resume" | "stop" | "newKey") =>
+    required("computer.say", client.say({ id, word })),
+  );
+
+  const giveBack = Effect.fn("ComputerLinks.giveBack")((id: EnvironmentId, path: string) =>
+    required("computer.giveBack", client.giveBack({ id, path })),
+  );
+
+  const besides = Effect.fn("ComputerLinks.besides")((id: EnvironmentId) =>
+    required("computer.besides", client.besides({ id })),
+  );
+
+  const home = Effect.fn("ComputerLinks.home")((id: EnvironmentId) => required("computer.home", client.home({ id })));
+
+  const dismiss = required("computer.dismiss", client.dismiss());
+
+  const invite = required("computer.invite", client.invite());
+
+  const uninvite = required("computer.uninvite", client.uninvite());
+
+  const invitation = required("computer.invitation", client.invitation());
+
+  const present = required("computer.present", client.present());
+
+  const tellRunning = Effect.fn("ComputerLinks.tellRunning")((id: EnvironmentId, commands: RunningWord["commands"]) =>
+    required("computer.tellRunning", client.tellRunning({ id, commands })),
+  );
+
+  const whyNoWay = Effect.fn("ComputerLinks.whyNoWay")((id: EnvironmentId) =>
+    required("computer.whyNoWay", client.whyNoWay({ id })),
+  );
+
+  const measure = Effect.fn("ComputerLinks.measure")((id: EnvironmentId) =>
+    required("computer.measure", client.measure({ id })),
+  );
+
+  const traceless = Effect.fn("ComputerLinks.traceless")((environment: Pick<Environment, "id" | "name">) =>
+    ask(environment, "computer.traceless", client.traceless(environment)),
+  );
+
+  const connectInLinks = Effect.fnUntraced(function* (environment: Pick<Environment, "id" | "name">, port: number) {
+    return yield* connect<PortClosed>(environment, (session) =>
+      remote("computer.connect", client.connect({ session, environment, port })),
+    );
+  });
+
+  const reach = Effect.fnUntraced(function* (environment: Pick<Environment, "id" | "name">, to: HostPort) {
+    return yield* connect<HostClosed>(environment, (session) =>
+      remote("computer.reach", client.reach({ session, environment, ...to })),
+    );
+  });
+
+  const transport: ComputerLinks["Service"]["transport"] = (environment, options) => (token, events, signal) =>
+    run(daemon(environment, token, options?.beside === true, events), { signal });
+
+  const serve = Effect.fnUntraced(function* ({ socket, ...call }: ComputerCall) {
+    const { session, send, pull: output } = yield* channel();
+    const { pull } = yield* socket.reader;
+    const { writeAll } = yield* socket.writer;
+    yield* remote("computer.serve", client.serve({ session, ...call })).pipe(
+      Effect.catchTag([...runnerFailures, "PortLost"], socketFailure),
+    );
+    const read = pull.pipe(Effect.flatMap(send), Effect.forever);
+    const write = Stream.runForEachArray(Stream.fromPull(Effect.succeed(output)), (frames) =>
+      writeToLink(writeAll(frames)),
+    );
+    yield* Effect.raceFirst(read, write).pipe(Effect.catchTag("PortLost", socketFailure));
+  }, Effect.scoped);
+
   return ComputerLinks.of({
-    arrival: local.arrival,
-    list: required("computer.list", client.list()),
-    waiting: required("computer.waiting", client.waiting()),
-    allowed: (key, id) => required("computer.allowed", client.allowed({ key, id })),
-    deny: (key) => required("computer.deny", client.deny({ key })),
-    check: (environment, options) =>
-      ask(environment, "computer.check", client.check({ environment, evenIfPaused: options?.evenIfPaused === true })),
-    say: (id, word) => required("computer.say", client.say({ id, word })),
-    giveBack: (id, path) => required("computer.giveBack", client.giveBack({ id, path })),
-    besides: (id) => required("computer.besides", client.besides({ id })),
-    home: (id) => required("computer.home", client.home({ id })),
-    dismiss: required("computer.dismiss", client.dismiss()),
-    invite: required("computer.invite", client.invite()),
-    uninvite: required("computer.uninvite", client.uninvite()),
-    invitation: required("computer.invitation", client.invitation()),
-    present: required("computer.present", client.present()),
-    tellRunning: (id, commands) => required("computer.tellRunning", client.tellRunning({ id, commands })),
-    whyNoWay: (id) => required("computer.whyNoWay", client.whyNoWay({ id })),
-    measure: (id) => required("computer.measure", client.measure({ id })),
-    traceless: (environment) => ask(environment, "computer.traceless", client.traceless(environment)),
-    connect: (environment, port) =>
-      connect<PortClosed>(environment, (session) =>
-        remote("computer.connect", client.connect({ session, environment, port })),
-      ),
-    reach: (environment, to) =>
-      connect<HostClosed>(environment, (session) =>
-        remote("computer.reach", client.reach({ session, environment, ...to })),
-      ),
-    transport: (environment, options) => (token, events, signal) =>
-      run(daemon(environment, token, options?.beside === true, events), { signal }),
-    serve: Effect.fnUntraced(function* ({ socket, ...call }) {
-      const { session, send, pull: output } = yield* channel();
-      const { pull } = yield* socket.reader;
-      const { writeAll } = yield* socket.writer;
-      yield* remote("computer.serve", client.serve({ session, ...call })).pipe(
-        Effect.catchTag([...runnerFailures, "PortLost"], socketFailure),
-      );
-      const read = pull.pipe(Effect.flatMap(send), Effect.forever);
-      const write = Stream.runForEachArray(Stream.fromPull(Effect.succeed(output)), (frames) =>
-        writeToLink(writeAll(frames)),
-      );
-      yield* Effect.raceFirst(read, write).pipe(Effect.catchTag("PortLost", socketFailure));
-    }, Effect.scoped),
+    arrival,
+    list,
+    waiting,
+    allowed,
+    deny,
+    check,
+    say,
+    giveBack,
+    besides,
+    home,
+    dismiss,
+    invite,
+    uninvite,
+    invitation,
+    present,
+    tellRunning,
+    whyNoWay,
+    measure,
+    traceless,
+    connect: connectInLinks,
+    reach,
+    transport,
+    serve,
   });
 });

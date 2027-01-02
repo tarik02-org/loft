@@ -65,7 +65,7 @@ const failing = (file: ByteSource.ByteSource<FileProblem | FileFailed>): ByteSou
 });
 
 export const makePlaces = Effect.fn("makePlaces")(function* () {
-  const commands = yield* makeWorkspaceCommands;
+  const commands = yield* makeWorkspaceCommands();
   const there = yield* EnvironmentFiles;
   const programs = yield* EnvironmentPrograms;
   const shells = yield* EnvironmentShells;

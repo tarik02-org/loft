@@ -43,11 +43,11 @@ interface BundlingOptions {
 export const makeBundling = Effect.fn("makeBundling")(function* ({ connections, deciding, tell }: BundlingOptions) {
   const store = yield* ChatStore;
   const work = yield* Work;
-  const atomically = yield* makeAtomically;
+  const atomically = yield* makeAtomically();
   const { endOf, marked, quotesOf } = yield* makeBringing();
   const placing = yield* makePlacing();
-  const { wholeTieAt, threadOf } = yield* makeOpenTies;
-  const { waitedIn } = yield* makeWaited;
+  const { wholeTieAt, threadOf } = yield* makeOpenTies();
+  const { waitedIn } = yield* makeWaited();
   const stirred = yield* Queue.sliding<void>(1);
 
   const bring = Effect.fnUntraced(function* (connection: ChatConnection, bundle: Bundle) {

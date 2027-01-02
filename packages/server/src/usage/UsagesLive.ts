@@ -5,6 +5,7 @@ import { dearerAbove, roomOf } from "@loft/domain/Model";
 import type { Price } from "@loft/domain/Model";
 import { usesPlugin } from "@loft/domain/Settings";
 import type * as Thread from "@loft/domain/Thread";
+import type { ThreadId } from "@loft/domain/Thread";
 import { addSpent, NOTHING_SPENT, spentOf } from "@loft/domain/Usage";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -66,32 +67,32 @@ export const makeUsages = Effect.fn("makeUsages")(function* () {
     return said.includes(true);
   });
 
-  return Usages.of({
-    thread: Effect.fn("Usages.thread")(function* (id) {
-      const thread = yield* threads.get(id);
-      const context = yield* sizeOf(id);
-      const { settings, engine } = yield* Effect.provideContext(workingWith(thread), services);
-      const canCompact = engine?.can.compact === true && (yield* history.lastTurn(id)) !== undefined;
-      const cachedUntil =
-        canCompact && context !== null && thread.parent === null
-          ? yield* ask(sessions.cachedUntil(yield* history.branch(id), engine.id))
-          : undefined;
-      const { price } = settings.model;
-      return {
-        context,
-        window: roomOf(settings.model),
-        dearerAbove: dearerAbove(settings.model.price),
-        compactsAt: settings.compactAt,
-        canCompact,
-        sumsUpFirstFrom:
-          cachedUntil !== undefined && context !== null && (yield* isSummedUpFirst(thread, context, price))
-            ? cachedUntil
-            : null,
-        total: yield* spentIn(sql`o.id = ${uuid(id)}`),
-        subagents: yield* spentIn(sql`o.parent_id = ${uuid(id)}`),
-      };
-    }),
+  const threadInUsages = Effect.fn("Usages.thread")(function* (id: ThreadId) {
+    const thread = yield* threads.get(id);
+    const context = yield* sizeOf(id);
+    const { settings, engine } = yield* Effect.provideContext(workingWith(thread), services);
+    const canCompact = engine?.can.compact === true && (yield* history.lastTurn(id)) !== undefined;
+    const cachedUntil =
+      canCompact && context !== null && thread.parent === null
+        ? yield* ask(sessions.cachedUntil(yield* history.branch(id), engine.id))
+        : undefined;
+    const { price } = settings.model;
+    return {
+      context,
+      window: roomOf(settings.model),
+      dearerAbove: dearerAbove(settings.model.price),
+      compactsAt: settings.compactAt,
+      canCompact,
+      sumsUpFirstFrom:
+        cachedUntil !== undefined && context !== null && (yield* isSummedUpFirst(thread, context, price))
+          ? cachedUntil
+          : null,
+      total: yield* spentIn(sql`o.id = ${uuid(id)}`),
+      subagents: yield* spentIn(sql`o.parent_id = ${uuid(id)}`),
+    };
   });
+
+  return Usages.of({ thread: threadInUsages });
 });
 
 export const UsagesLive = Layer.effect(Usages, makeUsages()).pipe(Layer.provide(SessionStoreLive));

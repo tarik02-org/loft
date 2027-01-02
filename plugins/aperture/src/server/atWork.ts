@@ -12,7 +12,7 @@ const isSame = (one: TabRef, other: TabRef) => one.id === other.id && one.tab ==
  * In which tabs agents work, until the turn ends in which they were there. It is only in memory: the turns that go on are
  * those of this server.
  */
-export const makeAtWork = Effect.gen(function* () {
+export const makeAtWork = Effect.fn("makeAtWork")(function* () {
   const { settled } = yield* Threads;
   const all = yield* SubscriptionRef.make<ReadonlyMap<ThreadId, ReadonlyArray<TabRef>>>(new Map());
   yield* settled.pipe(

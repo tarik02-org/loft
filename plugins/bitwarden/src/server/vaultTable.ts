@@ -13,7 +13,7 @@ import { VaultStore } from "./VaultStore.ts";
 const sessionPlace = (id: VaultId) => `session:${id}`;
 
 /** The vaults as they are kept, each with its session while it is open. */
-export const makeVaultTable = Effect.gen(function* () {
+export const makeVaultTable = Effect.fn("makeVaultTable")(function* () {
   const store = yield* VaultStore;
   const keychain = yield* Keychain;
 
@@ -45,4 +45,4 @@ export const makeVaultTable = Effect.gen(function* () {
     }),
   };
 });
-export type VaultTable = Effect.Success<typeof makeVaultTable>;
+export type VaultTable = Effect.Success<ReturnType<typeof makeVaultTable>>;

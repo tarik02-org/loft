@@ -30,26 +30,35 @@ export const makeSecrets = Effect.fn("makeSecrets")(function* () {
       length: 32,
     }),
   );
-  return Secrets.of({
-    file: Effect.gen(function* () {
-      const now = yield* fs.readFile(file);
-      const { mtime } = yield* fs.stat(file);
-      const isSame = Bytes.Equivalence(now, stored);
-      return {
-        path,
-        file: isSame ? ("same" as const) : ("another" as const),
-        writtenAt: Option.getOrNull(Option.map(mtime, (at) => at.getTime())),
-      };
-    }).pipe(Effect.orElseSucceed(() => ({ path, file: "missing" as const, writtenAt: null }))),
-    seal: (secret, place) => sealing.seal(key, new TextEncoder().encode(Redacted.value(secret)), place),
-    open: (sealed, place) =>
-      sealing.open(key, sealed, place).pipe(
-        Effect.map((bytes) => Redacted.make(new TextDecoder().decode(bytes))),
-        // Why is not told, on purpose: it would help whoever tries to forge one.
-        Effect.catchTag("CryptoError", () => new SealBroken()),
-      ),
-    fingerprint: (bytes) => Effect.orDie(Effect.map(mac.sign(marking, bytes), Hex.encode)),
+
+  const fileInSecrets = Effect.gen(function* () {
+    const now = yield* fs.readFile(file);
+    const { mtime } = yield* fs.stat(file);
+    const isSame = Bytes.Equivalence(now, stored);
+    return {
+      path,
+      file: isSame ? ("same" as const) : ("another" as const),
+      writtenAt: Option.getOrNull(Option.map(mtime, (at) => at.getTime())),
+    };
+  }).pipe(Effect.orElseSucceed(() => ({ path, file: "missing" as const, writtenAt: null })));
+
+  const seal: Secrets["Service"]["seal"] = Effect.fnUntraced(function* (secret, place) {
+    return yield* sealing.seal(key, new TextEncoder().encode(Redacted.value(secret)), place);
   });
+
+  const open = Effect.fnUntraced(function* (sealed: Uint8Array, place: string) {
+    return yield* sealing.open(key, sealed, place).pipe(
+      Effect.map((bytes) => Redacted.make(new TextDecoder().decode(bytes))),
+      // Why is not told, on purpose: it would help whoever tries to forge one.
+      Effect.catchTag("CryptoError", () => new SealBroken()),
+    );
+  });
+
+  const fingerprint = Effect.fnUntraced(function* (bytes: Uint8Array) {
+    return yield* Effect.orDie(Effect.map(mac.sign(marking, bytes), Hex.encode));
+  });
+
+  return Secrets.of({ file: fileInSecrets, seal, open, fingerprint });
 });
 
 export const SecretsLive = Layer.effect(Secrets, makeSecrets());

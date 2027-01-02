@@ -186,7 +186,7 @@ const begun = Effect.gen(function* () {
     Layer.mock(Catalog, { defaults: Effect.succeed({ settings: {}, presets: [] }) }),
     Layer.effect(
       PluginRegistry,
-      Effect.map(makePluginRegistry, (registry) => ({
+      Effect.map(makePluginRegistry(), (registry) => ({
         ...registry,
         spendings: { ...registry.spendings, used: (used) => Effect.sync(() => void spent.push(used)) },
       })),

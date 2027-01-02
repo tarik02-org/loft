@@ -9,6 +9,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
 import { LOFT } from "@loft/domain/Subscription";
+import type { ThreadId } from "@loft/domain/Thread";
+import type { CallId } from "@loft/domain/CallId";
+import type { McpServerName } from "@loft/domain/McpServer";
 import { jsonOfMark } from "../history/Mark.ts";
 import { isThere, isThreadThere } from "../history/thatAreThere.ts";
 import { Hook, Kept, SubscriptionStore } from "./SubscriptionStore.ts";
@@ -25,7 +28,7 @@ const encodeArguments = Schema.encodeEffect(Schema.fromJsonString(Subscription.N
 
 export const makeSubscriptionStore = Effect.fn("makeSubscriptionStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = yield* makeFitting;
+  const fitting = yield* makeFitting();
   const fittingShown = fitting("subscriptions", Subscription.Subscription);
   const fittingKept = fitting("subscriptions", Kept);
   const until = sql`json_build_object('events', until_events, 'at', ${millisOf(sql, "until_at")})`;
@@ -66,172 +69,246 @@ export const makeSubscriptionStore = Effect.fn("makeSubscriptionStore")(function
       ...(state === undefined ? [] : [sql`s.state = ${state}`]),
     ]);
 
-  return SubscriptionStore.of({
-    all: Effect.all({ shown: asShown(shown(sql`true`)), kept: asKept(kept(sql`true`)) }),
-    recent: Effect.flatMap(now, (time) =>
-      fittingShown(
-        shown(sql`
-          (state <> 'ended' OR state_at > ${time} - interval '7 days') AND ${isThreadThere(sql, sql`thread_id`)}
-        `),
-      ),
+  const all = Effect.all({ shown: asShown(shown(sql`true`)), kept: asKept(kept(sql`true`)) });
+
+  const recent = Effect.flatMap(now, (time) =>
+    fittingShown(
+      shown(sql`
+        (state <> 'ended' OR state_at > ${time} - interval '7 days') AND ${isThreadThere(sql, sql`thread_id`)}
+      `),
     ),
-    shown: (id) => Effect.map(asShown(shown(sql`id = ${uuid(id)}`)), ([subscription]) => subscription),
-    kept: (which) => fittingKept(kept(conditionOf(which))),
-    get: (id) =>
-      Effect.map(
-        asKept(kept(sql`s.id = ${uuid(id)} AND ${isThere(sql, sql`t.project_id`)}`)),
-        ([subscription]) => subscription,
-      ),
-    lockProject: ({ threadId, projectId }) =>
+  );
+
+  const shownInStore: SubscriptionStore["Service"]["shown"] = Effect.fn("SubscriptionStore.shown")((id) =>
+    Effect.map(asShown(shown(sql`id = ${uuid(id)}`)), ([subscription]) => subscription),
+  );
+
+  const keptInStore = Effect.fn("SubscriptionStore.kept")((which: Which) => fittingKept(kept(conditionOf(which))));
+
+  const get: SubscriptionStore["Service"]["get"] = Effect.fn("SubscriptionStore.get")((id) =>
+    Effect.map(
+      asKept(kept(sql`s.id = ${uuid(id)} AND ${isThere(sql, sql`t.project_id`)}`)),
+      ([subscription]) => subscription,
+    ),
+  );
+
+  const lockProject = Effect.fn("SubscriptionStore.lockProject")(
+    ({ threadId, projectId }: Pick<Kept, "threadId" | "projectId">) =>
       Effect.map(
         sql`
-          SELECT 1 FROM projects p JOIN threads t ON t.project_id = p.id
-          WHERE t.id = ${uuid(threadId)} AND p.id = ${uuid(projectId)} AND p.deleted_at IS NULL
-          FOR SHARE OF p
-        `,
+        SELECT 1 FROM projects p JOIN threads t ON t.project_id = p.id
+        WHERE t.id = ${uuid(threadId)} AND p.id = ${uuid(projectId)} AND p.deleted_at IS NULL
+        FOR SHARE OF p
+      `,
         (found) => found.length > 0,
       ),
-    ofHook: (key) =>
-      Effect.map(
-        asKept(kept(sql`s.hook_key = ${uuid(key)} AND ${isThere(sql, sql`t.project_id`)}`)),
-        ([subscription]) => subscription,
-      ),
-    isSettled: (id) =>
-      sql`
-        SELECT started_at IS NOT NULL OR failure IS NOT NULL OR state <> 'active' AS "isSettled"
-        FROM subscriptions WHERE id = ${id}
-      `.pipe(
-        asSettled,
-        Effect.map(([row]) => row?.isSettled),
-      ),
-    madeBy: (threadId, callId) =>
-      sql`SELECT id::text FROM subscriptions WHERE thread_id = ${threadId} AND call_id = ${callId}`.pipe(
-        asIds,
-        Effect.map(([row]) => row?.id),
-      ),
-    like: Effect.fn("SubscriptionStore.like")(function* (threadId, { server, event, arguments: input }) {
-      const [row] = yield* sql`
-        SELECT id::text FROM subscriptions WHERE thread_id = ${threadId} AND server = ${server} AND event = ${event}
-          AND arguments = ${yield* Effect.orDie(encodeArguments(input))}::text::jsonb AND state <> 'ended'
-      `.pipe(asIds);
-      return row?.id;
-    }),
-    add: Effect.fn("SubscriptionStore.add")(function* (
-      threadId,
-      { server, event, note, until: { events, at }, arguments: input },
-      { callId, ceiling, newId },
-    ) {
-      const time = yield* now;
-      const { id } = yield* sql`
-        INSERT INTO subscriptions (
-          id, thread_id, call_id, server, event, arguments, note, until_events, until_at, started_at, ceiling,
-          created_at, state_at
-        ) VALUES (
-          ${newId ?? sql`DEFAULT`}, ${threadId}, ${callId}, ${server}, ${event},
-          ${yield* Effect.orDie(encodeArguments(input))}::text::jsonb, ${note}, ${events},
-          ${timeOf(at)}, ${server === LOFT ? time : null},
-          ${yield* jsonOfMark(ceiling)}::text::jsonb, ${time}, ${time}
-        ) RETURNING id::text
-      `.pipe(asIds, inserted);
-      return id;
-    }),
-    remove: Effect.fn("SubscriptionStore.remove")(function* (id) {
-      yield* sql`DELETE FROM subscriptions WHERE id = ${id}`;
-    }),
-    change: Effect.fn("SubscriptionStore.change")(function* (id, { note, moreEvents, at, ceiling }) {
-      const set = [
-        sql`ceiling = ${yield* jsonOfMark(ceiling)}::text::jsonb`,
-        ...(note === undefined ? [] : [sql`note = ${note}`]),
-        ...(moreEvents === undefined ? [] : [sql`until_events = events + ${moreEvents}::integer`]),
-        ...(at === undefined ? [] : [sql`until_at = ${timeOf(at)}`]),
-      ];
-      const found = yield* sql`
-        UPDATE subscriptions SET ${sql.csv(set)} WHERE id = ${uuid(id)} AND state = 'active'
-          AND (server <> ${LOFT} OR call_id IS NOT NULL OR (
-            (until_events IS NULL OR events + ${moreEvents ?? 0}::integer <= until_events)
-            AND (until_at IS NULL OR ${at === undefined ? sql`TRUE` : sql`${timeOf(at)} <= until_at`})
-          )) RETURNING id
-      `;
-      return found.length > 0;
-    }),
+  );
 
-    setStarted: Effect.fn("SubscriptionStore.setStarted")(function* (id) {
+  const ofHook = Effect.fn("SubscriptionStore.ofHook")((key: string) =>
+    Effect.map(
+      asKept(kept(sql`s.hook_key = ${uuid(key)} AND ${isThere(sql, sql`t.project_id`)}`)),
+      ([subscription]) => subscription,
+    ),
+  );
+
+  const isSettled: SubscriptionStore["Service"]["isSettled"] = Effect.fn("SubscriptionStore.isSettled")((id) =>
+    sql`
+      SELECT started_at IS NOT NULL OR failure IS NOT NULL OR state <> 'active' AS "isSettled"
+      FROM subscriptions WHERE id = ${id}
+    `.pipe(
+      asSettled,
+      Effect.map(([row]) => row?.isSettled),
+    ),
+  );
+
+  const madeBy = Effect.fn("SubscriptionStore.madeBy")((threadId: ThreadId, callId: CallId) =>
+    sql`SELECT id::text FROM subscriptions WHERE thread_id = ${threadId} AND call_id = ${callId}`.pipe(
+      asIds,
+      Effect.map(([row]) => row?.id),
+    ),
+  );
+
+  const like: SubscriptionStore["Service"]["like"] = Effect.fn("SubscriptionStore.like")(function* (
+    threadId,
+    { server, event, arguments: input },
+  ) {
+    const [row] = yield* sql`
+      SELECT id::text FROM subscriptions WHERE thread_id = ${threadId} AND server = ${server} AND event = ${event}
+        AND arguments = ${yield* Effect.orDie(encodeArguments(input))}::text::jsonb AND state <> 'ended'
+    `.pipe(asIds);
+    return row?.id;
+  });
+
+  const add: SubscriptionStore["Service"]["add"] = Effect.fn("SubscriptionStore.add")(function* (
+    threadId,
+    { server, event, note, until: { events, at }, arguments: input },
+    { callId, ceiling, newId },
+  ) {
+    const time = yield* now;
+    const { id } = yield* sql`
+      INSERT INTO subscriptions (
+        id, thread_id, call_id, server, event, arguments, note, until_events, until_at, started_at, ceiling,
+        created_at, state_at
+      ) VALUES (
+        ${newId ?? sql`DEFAULT`}, ${threadId}, ${callId}, ${server}, ${event},
+        ${yield* Effect.orDie(encodeArguments(input))}::text::jsonb, ${note}, ${events},
+        ${timeOf(at)}, ${server === LOFT ? time : null},
+        ${yield* jsonOfMark(ceiling)}::text::jsonb, ${time}, ${time}
+      ) RETURNING id::text
+    `.pipe(asIds, inserted);
+    return id;
+  });
+
+  const remove: SubscriptionStore["Service"]["remove"] = Effect.fn("SubscriptionStore.remove")(function* (id) {
+    yield* sql`DELETE FROM subscriptions WHERE id = ${id}`;
+  });
+
+  const change: SubscriptionStore["Service"]["change"] = Effect.fn("SubscriptionStore.change")(function* (
+    id,
+    { note, moreEvents, at, ceiling },
+  ) {
+    const set = [
+      sql`ceiling = ${yield* jsonOfMark(ceiling)}::text::jsonb`,
+      ...(note === undefined ? [] : [sql`note = ${note}`]),
+      ...(moreEvents === undefined ? [] : [sql`until_events = events + ${moreEvents}::integer`]),
+      ...(at === undefined ? [] : [sql`until_at = ${timeOf(at)}`]),
+    ];
+    const found = yield* sql`
+      UPDATE subscriptions SET ${sql.csv(set)} WHERE id = ${uuid(id)} AND state = 'active'
+        AND (server <> ${LOFT} OR call_id IS NOT NULL OR (
+          (until_events IS NULL OR events + ${moreEvents ?? 0}::integer <= until_events)
+          AND (until_at IS NULL OR ${at === undefined ? sql`TRUE` : sql`${timeOf(at)} <= until_at`})
+        )) RETURNING id
+    `;
+    return found.length > 0;
+  });
+
+  const setStarted: SubscriptionStore["Service"]["setStarted"] = Effect.fn("SubscriptionStore.setStarted")(
+    function* (id) {
       const found = yield* sql`
-        UPDATE subscriptions SET started_at = coalesce(started_at, ${yield* now}), failure = NULL, failing_since = NULL
-        WHERE id = ${id} AND state = 'active' RETURNING id
-      `;
+      UPDATE subscriptions SET started_at = coalesce(started_at, ${yield* now}), failure = NULL, failing_since = NULL
+      WHERE id = ${id} AND state = 'active' RETURNING id
+    `;
       return found.length > 0;
-    }),
-    isActive: (id) =>
-      Effect.map(sql`SELECT 1 FROM subscriptions WHERE id = ${id} AND state = 'active'`, (found) => found.length > 0),
-    setCursor: Effect.fn("SubscriptionStore.setCursor")(function* (id, cursor) {
+    },
+  );
+
+  const isActive: SubscriptionStore["Service"]["isActive"] = Effect.fn("SubscriptionStore.isActive")((id) =>
+    Effect.map(sql`SELECT 1 FROM subscriptions WHERE id = ${id} AND state = 'active'`, (found) => found.length > 0),
+  );
+
+  const setCursor: SubscriptionStore["Service"]["setCursor"] = Effect.fn("SubscriptionStore.setCursor")(
+    function* (id, cursor) {
       yield* sql`UPDATE subscriptions SET cursor = ${cursor} WHERE id = ${id}`;
-    }),
-    count: (id) =>
-      Effect.flatMap(now, (time) =>
-        sql`
-          UPDATE subscriptions SET events = events + 1, last_event_at = ${time}
-          WHERE id = ${id} AND state <> 'ended'
-          RETURNING coalesce(events >= until_events, false) AS "isLast"
-        `.pipe(
-          asCounted,
-          Effect.map(([counted]) => counted),
-        ),
-      ),
-    end: (id, reason, detail) =>
-      Effect.flatMap(now, (time) =>
-        sql`
-          UPDATE subscriptions SET state = 'ended', state_at = ${time}, end_reason = ${reason}, end_detail = ${detail},
-            failure = NULL, failing_since = NULL, hook_secret = NULL, hook_id = NULL, hook_until = NULL
-          WHERE id = ${id} AND state <> 'ended' RETURNING started_at IS NOT NULL AS "hasStarted"
-        `.pipe(
-          asEnded,
-          Effect.map(([ended]) => ended),
-        ),
-      ),
-    setFailing: Effect.fn("SubscriptionStore.setFailing")(function* (server, failure) {
-      yield* sql`
-        UPDATE subscriptions SET failure = ${failure}, failing_since = coalesce(failing_since, ${yield* now})
-        WHERE server = ${server} AND state = 'active'
-      `;
-    }),
-    setReached: Effect.fn("SubscriptionStore.setReached")(function* (server) {
-      yield* sql`
-        UPDATE subscriptions SET failure = NULL, failing_since = NULL
-        WHERE server = ${server} AND failing_since IS NOT NULL AND started_at IS NOT NULL
-      `;
-    }),
+    },
+  );
 
-    hook: (key) =>
+  const count: SubscriptionStore["Service"]["count"] = Effect.fn("SubscriptionStore.count")((id) =>
+    Effect.flatMap(now, (time) =>
       sql`
-        SELECT event, arguments, hook_id AS id, cursor, hook_secret AS sealed,
-          ${millisOf(sql, "hook_until")} AS "refreshBefore"
-        FROM subscriptions WHERE hook_key = ${uuid(key)} AND state = 'active' AND hook_secret IS NOT NULL
+        UPDATE subscriptions SET events = events + 1, last_event_at = ${time}
+        WHERE id = ${id} AND state <> 'ended'
+        RETURNING coalesce(events >= until_events, false) AS "isLast"
       `.pipe(
-        hooksApart,
-        Effect.flatMap(({ fitting: [hook], broken }) =>
-          broken.length > 0 ? new RowBroken({ table: "subscriptions", id: key }) : Effect.succeed(hook),
-        ),
+        asCounted,
+        Effect.map(([counted]) => counted),
       ),
-    putHook: Effect.fn("SubscriptionStore.putHook")(function* (key, { sealed, id, cursor }) {
-      yield* sql`
-        UPDATE subscriptions SET hook_secret = ${sealed}, hook_id = ${id}, hook_until = NULL, cursor = ${cursor}
-        WHERE hook_key = ${uuid(key)} AND state = 'active'
-      `;
-    }),
-    dropHook: Effect.fn("SubscriptionStore.dropHook")(function* (id) {
-      yield* sql`UPDATE subscriptions SET hook_secret = NULL, hook_id = NULL, hook_until = NULL WHERE id = ${id}`;
-    }),
-    changeHook: Effect.fn("SubscriptionStore.changeHook")(function* (key, { id, cursor, refreshBefore }) {
-      const set = [
-        ...(id === undefined ? [] : [sql`hook_id = ${id}`]),
-        ...(cursor === undefined ? [] : [sql`cursor = ${cursor}`]),
-        ...(refreshBefore === undefined ? [] : [sql`hook_until = ${timeOf(refreshBefore)}`]),
-      ];
-      if (set.length > 0) {
-        yield* sql`UPDATE subscriptions SET ${sql.csv(set)} WHERE hook_key = ${uuid(key)}`;
-      }
-    }),
+    ),
+  );
+
+  const end: SubscriptionStore["Service"]["end"] = Effect.fn("SubscriptionStore.end")((id, reason, detail) =>
+    Effect.flatMap(now, (time) =>
+      sql`
+        UPDATE subscriptions SET state = 'ended', state_at = ${time}, end_reason = ${reason}, end_detail = ${detail},
+          failure = NULL, failing_since = NULL, hook_secret = NULL, hook_id = NULL, hook_until = NULL
+        WHERE id = ${id} AND state <> 'ended' RETURNING started_at IS NOT NULL AS "hasStarted"
+      `.pipe(
+        asEnded,
+        Effect.map(([ended]) => ended),
+      ),
+    ),
+  );
+
+  const setFailing = Effect.fn("SubscriptionStore.setFailing")(function* (server: McpServerName, failure: string) {
+    yield* sql`
+      UPDATE subscriptions SET failure = ${failure}, failing_since = coalesce(failing_since, ${yield* now})
+      WHERE server = ${server} AND state = 'active'
+    `;
+  });
+
+  const setReached = Effect.fn("SubscriptionStore.setReached")(function* (server: McpServerName) {
+    yield* sql`
+      UPDATE subscriptions SET failure = NULL, failing_since = NULL
+      WHERE server = ${server} AND failing_since IS NOT NULL AND started_at IS NOT NULL
+    `;
+  });
+
+  const hookInStore = Effect.fn("SubscriptionStore.hook")((key: string) =>
+    sql`
+      SELECT event, arguments, hook_id AS id, cursor, hook_secret AS sealed,
+        ${millisOf(sql, "hook_until")} AS "refreshBefore"
+      FROM subscriptions WHERE hook_key = ${uuid(key)} AND state = 'active' AND hook_secret IS NOT NULL
+    `.pipe(
+      hooksApart,
+      Effect.flatMap(({ fitting: [hook], broken }) =>
+        broken.length > 0 ? new RowBroken({ table: "subscriptions", id: key }) : Effect.succeed(hook),
+      ),
+    ),
+  );
+
+  const putHook = Effect.fn("SubscriptionStore.putHook")(function* (
+    key: string,
+    { sealed, id, cursor }: Pick<Hook, "sealed" | "id" | "cursor">,
+  ) {
+    yield* sql`
+      UPDATE subscriptions SET hook_secret = ${sealed}, hook_id = ${id}, hook_until = NULL, cursor = ${cursor}
+      WHERE hook_key = ${uuid(key)} AND state = 'active'
+    `;
+  });
+
+  const dropHook: SubscriptionStore["Service"]["dropHook"] = Effect.fn("SubscriptionStore.dropHook")(function* (id) {
+    yield* sql`UPDATE subscriptions SET hook_secret = NULL, hook_id = NULL, hook_until = NULL WHERE id = ${id}`;
+  });
+
+  const changeHook = Effect.fn("SubscriptionStore.changeHook")(function* (
+    key: string,
+    { id, cursor, refreshBefore }: Partial<Pick<Hook, "id" | "cursor" | "refreshBefore">>,
+  ) {
+    const set = [
+      ...(id === undefined ? [] : [sql`hook_id = ${id}`]),
+      ...(cursor === undefined ? [] : [sql`cursor = ${cursor}`]),
+      ...(refreshBefore === undefined ? [] : [sql`hook_until = ${timeOf(refreshBefore)}`]),
+    ];
+    if (set.length > 0) {
+      yield* sql`UPDATE subscriptions SET ${sql.csv(set)} WHERE hook_key = ${uuid(key)}`;
+    }
+  });
+
+  return SubscriptionStore.of({
+    all,
+    recent,
+    shown: shownInStore,
+    kept: keptInStore,
+    get,
+    lockProject,
+    ofHook,
+    isSettled,
+    madeBy,
+    like,
+    add,
+    remove,
+    change,
+    setStarted,
+    isActive,
+    setCursor,
+    count,
+    end,
+    setFailing,
+    setReached,
+    hook: hookInStore,
+    putHook,
+    dropHook,
+    changeHook,
   });
 });
 

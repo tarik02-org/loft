@@ -26,7 +26,7 @@ export interface KeptLease {
 }
 
 /** The leases that this server has, and what it knows of those of others. */
-export const makeKeptLeases = Effect.gen(function* () {
+export const makeKeptLeases = Effect.fn("makeKeptLeases")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const { server: holder, signal, signals } = yield* Changes;
 

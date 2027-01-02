@@ -68,9 +68,9 @@ const asTies = rows(Tie);
 const asHere = rows(Schema.Struct({ ties: Schema.Array(Tie), hasReport: Schema.Boolean }));
 
 /** Which place goes to which thread, and what is awaited, owed and shown there. */
-export const makeTies = Effect.gen(function* () {
+export const makeTies = Effect.fn("makeTies")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("ties", Tie);
+  const fitting = (yield* makeFitting())("ties", Tie);
 
   const tie = sql`
     t.id::text, t.connection_id AS "connectionId", t.place, coalesce(t.channel, t.place) AS channel,

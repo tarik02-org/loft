@@ -22,16 +22,17 @@ export const makeServerProgram = Effect.fn("makeServerProgram")(function* () {
   const program = path.join(yield* app.resources, "server", app.isWindows ? "loft.exe" : "loft");
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-  return ServerProgram.of({
-    isThere: Effect.orElseSucceed(fs.exists(program), () => false),
-    ask: (args) =>
-      spawner.spawn(ChildProcess.make(program, ["service", ...args])).pipe(
-        decode,
-        Stream.catchTag(["PlatformError", "SchemaError"], (error) =>
-          Stream.succeed<LocalServerAnswer>({ type: "problem", words: ErrorText.of(error) }),
-        ),
+  const isThere = Effect.orElseSucceed(fs.exists(program), () => false);
+
+  const ask = (args: ReadonlyArray<string>) =>
+    spawner.spawn(ChildProcess.make(program, ["service", ...args])).pipe(
+      decode,
+      Stream.catchTag(["PlatformError", "SchemaError"], (error) =>
+        Stream.succeed<LocalServerAnswer>({ type: "problem", words: ErrorText.of(error) }),
       ),
-  });
+    );
+
+  return ServerProgram.of({ isThere, ask });
 });
 
 export const ServerProgramLive = Layer.effect(ServerProgram, makeServerProgram());

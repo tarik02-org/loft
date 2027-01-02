@@ -76,46 +76,48 @@ export const makeBlobs = Effect.fn("makeBlobs")(function* () {
     return undefined;
   });
 
-  return Blobs.of({
-    at,
-    fresh: ask(storages.fresh),
-    check: Effect.fn("Blobs.check")(
-      function* (storage, known) {
-        const store = yield* storeOf(storage);
-        yield* check(store);
-        if (known !== undefined) {
-          yield* store
-            .get(known)
-            .pipe(
-              Effect.catchReason(
-                "BlobProblem",
-                "Missing",
-                (reason) => new BlobProblem({ reason, detail: "What is in this storage is not there" }),
-              ),
-            );
-        }
-      },
-      Effect.catchTag("BlobProblem", ({ detail }) => new Rejected({ reason: { _tag: "Unavailable" }, detail })),
-    ),
-    areThere: Effect.fnUntraced(function* (ids) {
-      const places = yield* Effect.forEach(ids, (id) => ask(storages.get(id)));
-      const there = yield* Effect.forEach(places, (one) =>
-        one === undefined ? Effect.succeed(true) : kinds.isThere(one.place),
-      );
-      return !there.includes(false);
-    }),
-    isSame: Effect.fn("Blobs.isSame")(function* (one, other) {
-      const name = `check/${yield* random.uuidV4()}/blob`;
-      yield* at(one).put(name, yield* random.randomBytes(32));
-      return yield* at(other)
-        .get(name)
-        .pipe(
-          Effect.as(true),
-          Effect.catchReason("BlobProblem", "Missing", () => Effect.succeed(false)),
-          Effect.ensuring(Effect.ignore(at(one).remove(name))),
-        );
-    }),
+  const fresh = ask(storages.fresh);
+
+  const checkInBlobs = Effect.fn("Blobs.check")(
+    function* (storage: Pick<StorageRow, "name" | "place">, known?: string) {
+      const store = yield* storeOf(storage);
+      yield* check(store);
+      if (known !== undefined) {
+        yield* store
+          .get(known)
+          .pipe(
+            Effect.catchReason(
+              "BlobProblem",
+              "Missing",
+              (reason) => new BlobProblem({ reason, detail: "What is in this storage is not there" }),
+            ),
+          );
+      }
+    },
+    Effect.catchTag("BlobProblem", ({ detail }) => new Rejected({ reason: { _tag: "Unavailable" }, detail })),
+  );
+
+  const areThere = Effect.fnUntraced(function* (ids: ReadonlyArray<StorageId>) {
+    const places = yield* Effect.forEach(ids, (id) => ask(storages.get(id)));
+    const there = yield* Effect.forEach(places, (one) =>
+      one === undefined ? Effect.succeed(true) : kinds.isThere(one.place),
+    );
+    return !there.includes(false);
   });
+
+  const isSame = Effect.fn("Blobs.isSame")(function* (one: StorageId, other: StorageId) {
+    const name = `check/${yield* random.uuidV4()}/blob`;
+    yield* at(one).put(name, yield* random.randomBytes(32));
+    return yield* at(other)
+      .get(name)
+      .pipe(
+        Effect.as(true),
+        Effect.catchReason("BlobProblem", "Missing", () => Effect.succeed(false)),
+        Effect.ensuring(Effect.ignore(at(one).remove(name))),
+      );
+  });
+
+  return Blobs.of({ at, fresh, check: checkInBlobs, areThere, isSame });
 });
 
 export const BlobsLive = Layer.effect(Blobs, makeBlobs()).pipe(Layer.provideMerge(StorageStoreLive));

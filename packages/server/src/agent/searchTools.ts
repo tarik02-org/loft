@@ -88,12 +88,12 @@ export const makeSearchTools = Effect.fn("makeSearchTools")(function* ({
 }: Pick<Thread.Thread, "id" | "projectId">) {
   const access = yield* Access;
   const search = yield* Search;
-  const readInbox = yield* makeReadInbox;
+  const readInbox = yield* makeReadInbox();
   const threadStore = yield* ThreadStore;
-  const authorize = yield* makeFamilyRead;
-  const scopeOf = yield* makeFamilySearch;
+  const authorize = yield* makeFamilyRead();
+  const scopeOf = yield* makeFamilySearch();
   const readable = yield* makeReadable(projectId);
-  const lookingTools = yield* makeLookingTools;
+  const lookingTools = yield* makeLookingTools();
   return lookingTools({
     own: threadId,
     inbox: (id) => readInbox(threadId, id),
@@ -190,7 +190,7 @@ const FOR_OUTSIDE = {
 };
 
 /** The tools behind that, for whoever looks. */
-export const makeLookingTools = Effect.gen(function* () {
+export const makeLookingTools = Effect.fn("makeLookingTools")(function* () {
   const history = yield* History;
   const { readingOf } = (yield* PluginRegistry).kinds;
   return (looker: Looker): ReadonlyArray<Tool.Tool> => {

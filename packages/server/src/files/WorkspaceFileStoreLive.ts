@@ -29,55 +29,98 @@ export const makeWorkspaceFileStore = Effect.fn("makeWorkspaceFileStore")(functi
     asFiles(files(sql`project_id = ${uuid(id)} AND ${condition}`));
   const from = (path: string) => sql`(path = ${path} OR starts_with(path, ${`${path}/`}))`;
 
-  return WorkspaceFileStore.of({
-    all: asKept(files(sql`true`)),
-    hold: (id) => Effect.asVoid(sql`SELECT 1 FROM projects WHERE id = ${uuid(id)} FOR UPDATE`),
-    of: (id) => filesOf(id, sql`true`),
-    at: (id, paths) => filesOf(id, sql`path = ANY(${paths}::text[])`),
-    in: (id, folder) => filesOf(id, sql`parent = ${folder}`),
-    from: (id, path) => filesOf(id, from(path)),
-    takenBeside: (id, path) =>
-      sql`
-        SELECT count(*)::int AS count, coalesce(sum(size), 0)::float8 AS size
-        FROM workspace_files WHERE project_id = ${uuid(id)} AND path <> ${path}
-      `.pipe(asTaken, inserted),
-    content: (id, path) =>
-      sql`SELECT id::text, content FROM workspace_files WHERE project_id = ${uuid(id)} AND path = ${path}`.pipe(
-        asContents,
-        Effect.map(([row]) => row),
-      ),
-    put: (project, { id, path, kind, mode, size, content, target }) =>
+  const all = asKept(files(sql`true`));
+  const hold = Effect.fn("WorkspaceFileStore.hold")((id: ProjectId) =>
+    Effect.asVoid(sql`SELECT 1 FROM projects WHERE id = ${uuid(id)} FOR UPDATE`),
+  );
+  const of = Effect.fn("WorkspaceFileStore.of")((id: ProjectId) => filesOf(id, sql`true`));
+  const at = Effect.fn("WorkspaceFileStore.at")((id: ProjectId, paths: ReadonlyArray<string>) =>
+    filesOf(id, sql`path = ANY(${paths}::text[])`),
+  );
+  const inInStore = Effect.fn("WorkspaceFileStore.in")((id: ProjectId, folder: string) =>
+    filesOf(id, sql`parent = ${folder}`),
+  );
+  const fromInStore = Effect.fn("WorkspaceFileStore.from")((id: ProjectId, path: string) => filesOf(id, from(path)));
+
+  const takenBeside = Effect.fn("WorkspaceFileStore.takenBeside")((id: ProjectId, path: string) =>
+    sql`
+      SELECT count(*)::int AS count, coalesce(sum(size), 0)::float8 AS size
+      FROM workspace_files WHERE project_id = ${uuid(id)} AND path <> ${path}
+    `.pipe(asTaken, inserted),
+  );
+
+  const contentInStore = Effect.fn("WorkspaceFileStore.content")((id: ProjectId, path: string) =>
+    sql`SELECT id::text, content FROM workspace_files WHERE project_id = ${uuid(id)} AND path = ${path}`.pipe(
+      asContents,
+      Effect.map(([row]) => row),
+    ),
+  );
+
+  const put: WorkspaceFileStore["Service"]["put"] = Effect.fn("WorkspaceFileStore.put")(
+    (project, { id, path, kind, mode, size, content, target }) =>
       Effect.flatMap(now, (time) =>
         Effect.asVoid(sql`
-          INSERT INTO workspace_files (
-            id, project_id, path, parent, kind, mode, size, content, target, modified_at
-          ) VALUES (
-            ${id}, ${project}, ${path}, ${PosixPath.parent(path)}, ${kind}, ${mode}, ${size}, ${content}, ${target},
-            ${time}
-          ) ON CONFLICT (project_id, path) DO UPDATE SET
-            id = excluded.id, size = excluded.size, content = excluded.content, mode = excluded.mode,
-            modified_at = excluded.modified_at
-        `),
-      ),
-    move: (file, path) =>
-      Effect.asVoid(
-        sql`UPDATE workspace_files SET path = ${path}, parent = ${PosixPath.parent(path)} WHERE id = ${uuid(file)}`,
-      ),
-    change: (id, path, { mode = null, modifiedAt = null }) =>
-      Effect.asVoid(sql`
-        UPDATE workspace_files SET mode = coalesce(${mode}::int, mode),
-          modified_at = coalesce(${timeOf(modifiedAt)}, modified_at)
-        WHERE project_id = ${uuid(id)} AND path = ${path}
+        INSERT INTO workspace_files (
+          id, project_id, path, parent, kind, mode, size, content, target, modified_at
+        ) VALUES (
+          ${id}, ${project}, ${path}, ${PosixPath.parent(path)}, ${kind}, ${mode}, ${size}, ${content}, ${target},
+          ${time}
+        ) ON CONFLICT (project_id, path) DO UPDATE SET
+          id = excluded.id, size = excluded.size, content = excluded.content, mode = excluded.mode,
+          modified_at = excluded.modified_at
       `),
-    remove: (id, path) =>
-      Effect.asVoid(sql`DELETE FROM workspace_files WHERE project_id = ${uuid(id)} AND ${from(path)}`),
-    removeAll: (id) => Effect.asVoid(sql`DELETE FROM workspace_files WHERE project_id = ${uuid(id)}`),
-    key: (id) =>
-      Effect.map(asKeys(sql`SELECT sealed FROM workspace_keys WHERE project_id = ${uuid(id)}`), ([row]) => row?.sealed),
-    addKey: (id, sealed) =>
-      Effect.asVoid(
-        sql`INSERT INTO workspace_keys (project_id, sealed) VALUES (${id}, ${sealed}) ON CONFLICT DO NOTHING`,
       ),
+  );
+
+  const move = Effect.fn("WorkspaceFileStore.move")((file: string, path: string) =>
+    Effect.asVoid(
+      sql`UPDATE workspace_files SET path = ${path}, parent = ${PosixPath.parent(path)} WHERE id = ${uuid(file)}`,
+    ),
+  );
+
+  const change: WorkspaceFileStore["Service"]["change"] = Effect.fn("WorkspaceFileStore.change")(
+    (id, path, { mode = null, modifiedAt = null }) =>
+      Effect.asVoid(sql`
+      UPDATE workspace_files SET mode = coalesce(${mode}::int, mode),
+        modified_at = coalesce(${timeOf(modifiedAt)}, modified_at)
+      WHERE project_id = ${uuid(id)} AND path = ${path}
+    `),
+  );
+
+  const remove = Effect.fn("WorkspaceFileStore.remove")((id: ProjectId, path: string) =>
+    Effect.asVoid(sql`DELETE FROM workspace_files WHERE project_id = ${uuid(id)} AND ${from(path)}`),
+  );
+
+  const removeAll = Effect.fn("WorkspaceFileStore.removeAll")((id: ProjectId) =>
+    Effect.asVoid(sql`DELETE FROM workspace_files WHERE project_id = ${uuid(id)}`),
+  );
+
+  const key = Effect.fn("WorkspaceFileStore.key")((id: ProjectId) =>
+    Effect.map(asKeys(sql`SELECT sealed FROM workspace_keys WHERE project_id = ${uuid(id)}`), ([row]) => row?.sealed),
+  );
+
+  const addKey = Effect.fn("WorkspaceFileStore.addKey")((id: ProjectId, sealed: Uint8Array) =>
+    Effect.asVoid(
+      sql`INSERT INTO workspace_keys (project_id, sealed) VALUES (${id}, ${sealed}) ON CONFLICT DO NOTHING`,
+    ),
+  );
+
+  return WorkspaceFileStore.of({
+    all,
+    hold,
+    of,
+    at,
+    in: inInStore,
+    from: fromInStore,
+    takenBeside,
+    content: contentInStore,
+    put,
+    move,
+    change,
+    remove,
+    removeAll,
+    key,
+    addKey,
   });
 });
 

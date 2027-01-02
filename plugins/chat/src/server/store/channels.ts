@@ -57,9 +57,9 @@ const Waiting = Schema.Struct({ id: Schema.String, event: StoredEvent });
 const encodeRows = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
 
 /** Channels as a whole, with all that hangs on what a service calls them. */
-export const makeChannels = Effect.gen(function* () {
+export const makeChannels = Effect.fn("makeChannels")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("messages", Waiting);
+  const fitting = (yield* makeFitting())("messages", Waiting);
   return {
     /** Those that something is known of. */
     all: (id: ConnectionId) =>

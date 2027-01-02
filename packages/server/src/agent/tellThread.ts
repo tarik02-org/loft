@@ -69,8 +69,8 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
 }: Pick<Thread.Thread, "id" | "projectId" | "parent" | "startedBy">) {
   const beginOnce = yield* makeBeginOnce(threadId);
   const { stopFor } = yield* Subagents;
-  const starting = yield* makeStarting;
-  const sending = yield* makeSendingWork;
+  const starting = yield* makeStarting();
+  const sending = yield* makeSendingWork();
   const access = yield* Access;
   const projects = yield* Projects;
   const readable = yield* makeReadable(projectId);
@@ -81,7 +81,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
   const { wake } = yield* ThreadWakes;
   const events = yield* ThreadEvents;
   const ceilings = yield* Ceilings;
-  const whenRead = yield* makeWhenRead;
+  const whenRead = yield* makeWhenRead();
   const reads = (...of: Parameters<typeof whenRead.before>) =>
     whenRead.before(...of).pipe(Effect.catchTag("NotFound", () => Effect.fail(gone)));
 

@@ -15,6 +15,7 @@ import { Catalog } from "../catalog/Catalog.ts";
 import { countingIn, isOfOthers, levelsIn, limitingIn } from "../history/Mark.ts";
 import type { Mark } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
+import type { MarkedPlace } from "../history/MarkStore.ts";
 import { MarkStoreLive } from "../history/MarkStoreLive.ts";
 import { Projects } from "../projects/Projects.ts";
 import { Ceilings } from "./Ceilings.ts";
@@ -46,63 +47,65 @@ export const makeCeilings = Effect.fn("makeCeilings")(function* () {
     return { ...within(limits), programs: [...new Set(outsiders.map(({ name }) => name))] };
   });
 
-  return Ceilings.of({
-    under,
-    hadMade: Effect.fn("Ceilings.hadMade")(function* (place, made) {
-      const makers = new Set((made ?? []).map(({ id }) => id));
-      return (limitingIn(yield* ask(marks.of(place))) ?? []).every(({ id }) => makers.has(id));
-    }),
-    behind: Effect.fn("Ceilings.behind")(function* (place) {
-      const mark = yield* ask(marks.of(place));
-      const { levelChosenAt } = yield* Effect.orDie(threads.meta(place.threadId));
-      return Arr.dedupe(
-        [...(limitingIn(mark) ?? []), ...levelsIn(countingIn(mark, levelChosenAt))].map(({ id }) => id),
-      );
-    }),
-    of: Effect.fn("Ceilings.of")(function* (place) {
-      return yield* under(yield* ask(marks.of(place)));
-    }),
-    isForOthers: Effect.fn("Ceilings.isForOthers")(function* (place) {
-      return isOfOthers(yield* ask(marks.of(place)));
-    }),
-    askers: Effect.fn("Ceilings.askers")(function* (place) {
-      const mark = yield* ask(marks.of(place));
-      const outsiders = limitingIn(mark) ?? [];
-      const people = outsiders.flatMap(({ person }) => person?.who ?? []);
-      const isReported = mark?.some(({ isReport }) => isReport === true) === true;
-      return isReported || people.length < outsiders.length ? [] : people;
-    }),
-    levels: Effect.fn("Ceilings.levels")(function* (place, destination) {
-      const thread = yield* Effect.orDie(threads.meta(place.threadId));
-      const settings = yield* Effect.orDie(projects.settingsOf(thread));
-      const mark = yield* ask(marks.of(place));
-      const made = yield* catalog.levels;
-      const outsiders = limitingIn(mark) ?? [];
-      const limits = yield* limitsIn(outsiders.filter(({ person }) => person === undefined));
-      const line = lineTo<ProjectId, Project>(
-        byId(outsiders.length === 0 ? [] : yield* projects.list),
-        destination ?? thread.projectId,
-      );
-      const own = levelNamed(made, levelIn(settings));
-      const others: Array<Held> = [
-        ...levelsIn(countingIn(mark, thread.levelChosenAt))
-          .map(({ level, threadId = null }): Held => Object.assign({}, levelNamed(made, level), { ofThread: threadId }))
-          .filter(({ id }) => id !== own.id),
-        ...outsiders.flatMap(({ person }) =>
-          person === undefined
-            ? []
-            : levelsOver(person.limits, line, made).map((level): Held =>
-                person.asks === undefined ? level : Object.assign({}, level, { asks: person.asks }),
-              ),
-        ),
-        ...limits.flatMap((one) => (one === null ? [] : levelsOver(one, line, made))),
-      ];
-      if (limits.includes(null)) {
-        others.push(PROGRAM);
-      }
-      return [own, ...Arr.dedupe(others).filter((one) => one !== own)] as const;
-    }),
+  const hadMade = Effect.fn("Ceilings.hadMade")(function* (place: MarkedPlace, made: Mark | null) {
+    const makers = new Set((made ?? []).map(({ id }) => id));
+    return (limitingIn(yield* ask(marks.of(place))) ?? []).every(({ id }) => makers.has(id));
   });
+
+  const behind = Effect.fn("Ceilings.behind")(function* (place: MarkedPlace) {
+    const mark = yield* ask(marks.of(place));
+    const { levelChosenAt } = yield* Effect.orDie(threads.meta(place.threadId));
+    return Arr.dedupe([...(limitingIn(mark) ?? []), ...levelsIn(countingIn(mark, levelChosenAt))].map(({ id }) => id));
+  });
+
+  const of = Effect.fn("Ceilings.of")(function* (place: MarkedPlace) {
+    return yield* under(yield* ask(marks.of(place)));
+  });
+
+  const isForOthers = Effect.fn("Ceilings.isForOthers")(function* (place: MarkedPlace) {
+    return isOfOthers(yield* ask(marks.of(place)));
+  });
+
+  const askers = Effect.fn("Ceilings.askers")(function* (place: MarkedPlace) {
+    const mark = yield* ask(marks.of(place));
+    const outsiders = limitingIn(mark) ?? [];
+    const people = outsiders.flatMap(({ person }) => person?.who ?? []);
+    const isReported = mark?.some(({ isReport }) => isReport === true) === true;
+    return isReported || people.length < outsiders.length ? [] : people;
+  });
+
+  const levels = Effect.fn("Ceilings.levels")(function* (place: MarkedPlace, destination?: ProjectId) {
+    const thread = yield* Effect.orDie(threads.meta(place.threadId));
+    const settings = yield* Effect.orDie(projects.settingsOf(thread));
+    const mark = yield* ask(marks.of(place));
+    const made = yield* catalog.levels;
+    const outsiders = limitingIn(mark) ?? [];
+    const limits = yield* limitsIn(outsiders.filter(({ person }) => person === undefined));
+    const line = lineTo<ProjectId, Project>(
+      byId(outsiders.length === 0 ? [] : yield* projects.list),
+      destination ?? thread.projectId,
+    );
+    const own = levelNamed(made, levelIn(settings));
+    const others: Array<Held> = [
+      ...levelsIn(countingIn(mark, thread.levelChosenAt))
+        .map(({ level, threadId = null }): Held => Object.assign({}, levelNamed(made, level), { ofThread: threadId }))
+        .filter(({ id }) => id !== own.id),
+      ...outsiders.flatMap(({ person }) =>
+        person === undefined
+          ? []
+          : levelsOver(person.limits, line, made).map((level): Held =>
+              person.asks === undefined ? level : Object.assign({}, level, { asks: person.asks }),
+            ),
+      ),
+      ...limits.flatMap((one) => (one === null ? [] : levelsOver(one, line, made))),
+    ];
+    if (limits.includes(null)) {
+      others.push(PROGRAM);
+    }
+    return [own, ...Arr.dedupe(others).filter((one) => one !== own)] as const;
+  });
+
+  return Ceilings.of({ under, hadMade, behind, of, isForOthers, askers, levels });
 });
 
 export const CeilingsLive = Layer.effect(Ceilings, makeCeilings()).pipe(

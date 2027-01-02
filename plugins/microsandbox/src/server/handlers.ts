@@ -8,7 +8,7 @@ import { Servers } from "./Servers.ts";
 export const handlers = MicrosandboxRpcs.toLayer(
   Effect.gen(function* () {
     const servers = yield* Servers;
-    const onEnvironments = yield* makeOnEnvironments;
+    const onEnvironments = yield* makeOnEnvironments();
     return MicrosandboxRpcs.of({
       servers: () => servers.list,
       statuses: () => servers.statuses,

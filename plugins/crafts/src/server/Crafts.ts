@@ -103,34 +103,38 @@ export const makeCrafts = Effect.fn("makeCrafts")(function* () {
     return { sight, seen: { last, stats, away: isAway ? message : undefined } };
   });
 
-  return Crafts.of({
-    now: Effect.fn("Crafts.now")((id, file) =>
-      Effect.catchTag(
-        read(id, file, new Map()),
-        ["NoSuchPage", "TooLarge", "EnvironmentUnavailable", "FileUnreadable"],
-        ({ message }) => new NoPage({ message }),
-      ),
+  const nowInCrafts = Effect.fn("Crafts.now")((id: ProjectId, file: FileAddress) =>
+    Effect.catchTag(
+      read(id, file, new Map()),
+      ["NoSuchPage", "TooLarge", "EnvironmentUnavailable", "FileUnreadable"],
+      ({ message }) => new NoPage({ message }),
     ),
-    keep: Effect.fn("Crafts.keep")((projectId, file, title, page) =>
-      orDieAway(asked(store.keep({ projectId, file, title, page }))),
-    ),
-    version: Effect.fn("Crafts.version")(function* (id, file, number) {
-      const found = yield* orDieAway(asked(store.page(id, file, number)));
-      return found?.page ?? (yield* new NoPage({ message: "There is no such version" }));
-    }),
-    list: Effect.fn("Crafts.list")((id) => orDieAway(asked(store.of(id)))),
-    follow: (id, file) =>
-      Stream.suspend(() => {
-        let seen: Seen | undefined;
-        return Stream.fromEffectSchedule(
-          Effect.map(throughOutages(Effect.suspend(() => look(id, file, seen))), (now) => {
-            seen = now?.seen ?? seen;
-            return now?.sight;
-          }),
-          LOOKED_AT,
-        );
-      }).pipe(Stream.filter((sight) => sight !== undefined)),
+  );
+
+  const keep = Effect.fn("Crafts.keep")((projectId: ProjectId, file: FileAddress, title: string, page: string) =>
+    orDieAway(asked(store.keep({ projectId, file, title, page }))),
+  );
+
+  const version = Effect.fn("Crafts.version")(function* (id: ProjectId, file: FileAddress, number: number) {
+    const found = yield* orDieAway(asked(store.page(id, file, number)));
+    return found?.page ?? (yield* new NoPage({ message: "There is no such version" }));
   });
+
+  const list = Effect.fn("Crafts.list")((id: ProjectId) => orDieAway(asked(store.of(id))));
+
+  const follow = (id: ProjectId, file: FileAddress) =>
+    Stream.suspend(() => {
+      let seen: Seen | undefined;
+      return Stream.fromEffectSchedule(
+        Effect.map(throughOutages(Effect.suspend(() => look(id, file, seen))), (now) => {
+          seen = now?.seen ?? seen;
+          return now?.sight;
+        }),
+        LOOKED_AT,
+      );
+    }).pipe(Stream.filter((sight) => sight !== undefined));
+
+  return Crafts.of({ now: nowInCrafts, keep, version, list, follow });
 });
 
 export const CraftsLive = Layer.effect(Crafts, makeCrafts());

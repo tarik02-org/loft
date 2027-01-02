@@ -22,9 +22,9 @@ const encodeCursor = Schema.encodeEffect(Schema.fromJsonString(Schema.NullOr(Cur
 const TELLS_SECONDS = 30;
 
 /** Which threads are told to places, up to where, and which server is at it. */
-export const makeTalks = Effect.gen(function* () {
+export const makeTalks = Effect.fn("makeTalks")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const fitting = (yield* makeFitting)("talks", Untold, "threadId");
+  const fitting = (yield* makeFitting())("talks", Untold, "threadId");
 
   return {
     /** A thread that goes on in places. What it said before is not told there. */

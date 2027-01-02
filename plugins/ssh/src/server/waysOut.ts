@@ -9,7 +9,7 @@ import { Hosts } from "./Hosts.ts";
 import { reachFrom } from "./NodeSsh.ts";
 
 /** The hosts, for others to go out through. */
-export const makeWaysOut = Effect.gen(function* () {
+export const makeWaysOut = Effect.fn("makeWaysOut")(function* () {
   const hosts = yield* Hosts;
   const connections = yield* Connections;
   return {
@@ -35,4 +35,4 @@ export const makeWaysOut = Effect.gen(function* () {
   };
 });
 
-export const waysOut = WaysOut.addMade(makeWaysOut);
+export const waysOut = WaysOut.addMade(makeWaysOut());
