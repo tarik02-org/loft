@@ -4,6 +4,7 @@ import { usePluginInfos } from "@loft/client/plugins/plugins";
 import type { MentionTarget } from "@loft/domain/Mention";
 import type { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
+import { parseSettingsId } from "@loft/domain/settingsLinks";
 import { ThreadId } from "@loft/domain/Thread";
 import type { TabAddress } from "@loft/plugin/client/Tab";
 import { OpenTabsContext } from "@loft/plugin/host/clientContexts";
@@ -21,7 +22,7 @@ import type * as Schema from "effect/Schema";
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 
-import { projectWork } from "#/components/frame/SettingsLink.tsx";
+import { projectWork, useOpenSettingsTarget } from "#/components/frame/SettingsLink.tsx";
 import { composers } from "@loft/client/message/composers";
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
 import { Bar } from "#/components/phone/Bar.tsx";
@@ -89,6 +90,7 @@ export function TabPage(address: TabPageProps) {
   const services = useMemo(() => Context.make(Tabs, tabs), [tabs]);
   const start = useStart();
   const navigate = useNavigate();
+  const openSetting = useOpenSettingsTarget();
   const { contributed } = usePlugins();
   const isPhone = useIsPhone();
   const isInBar = useRowsOfPhone().bar.some(({ id }) => id === pathOf(address));
@@ -111,6 +113,11 @@ export function TabPage(address: TabPageProps) {
       void navigate({ to: "/threads/$threadId", params: { threadId: ThreadId.make(target.id) } });
     } else if (target.kind === "project") {
       void navigate(projectWork(ProjectId.make(target.id)));
+    } else if (target.kind === "settings") {
+      const setting = parseSettingsId(target.id);
+      if (setting !== undefined) {
+        openSetting(setting);
+      }
     }
   };
   const { page, bar, Label } = tab;

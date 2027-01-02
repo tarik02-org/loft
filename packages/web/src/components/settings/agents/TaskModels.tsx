@@ -4,7 +4,7 @@ import type { ModelTask } from "@loft/domain/ModelTask";
 import { chosenIn } from "@loft/domain/Profile";
 import { modelOption, usesPlugin } from "@loft/domain/Settings";
 import { withSaid } from "@loft/domain/SettingsChange";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { PAGES, TASKS as PARTS } from "@loft/domain/settingsPages";
 import { ModelTasks } from "@loft/plugin/client/ModelTasks";
 import { addedTo } from "@loft/plugin/host/contributed";
 import { Problem } from "@loft/ui/notes";
@@ -17,19 +17,6 @@ import { ModelRow } from "#/components/settings/agents/ModelRow.tsx";
 import { useChoicesOnly, usePlaceSettings } from "#/components/settings/place.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { usePlugins } from "#/plugins/plugins.ts";
-
-const PARTS = settingsParts({
-  tasks: {
-    title: "Models by task",
-    description: "Which model does the small things beside your threads.",
-    words: "small cheap title summary approval suggestion memory",
-  },
-  small: {
-    title: "Default",
-    description: "For every task that has no model of its own.",
-    words: "small model cheap",
-  },
-});
 
 const taskKey = ({ name }: ModelTask) => `task ${name}`;
 /** What does it where nobody says anything. */
@@ -90,10 +77,8 @@ export function TaskModels() {
 }
 
 export const tasksPage: OwnPage = {
-  name: "tasks",
-  title: PARTS.tasks.title,
+  ...PAGES.tasks,
   icon: ListChecksIcon,
-  isByPlace: true,
   parts: Object.values(PARTS),
   Things: thingsOf(useTasks, (tasks) =>
     tasks.map(({ thing: task }) => ({ key: taskKey(task), title: task.title, detail: PARTS.tasks.title })),

@@ -18,7 +18,6 @@
     "@loft/domain": "workspace:^",
     "@loft/engine": "workspace:^",
     "@loft/plugin": "workspace:^",
-    "@loft/plugin-aperture": "workspace:^",
     "@loft/ui": "workspace:^",
     "@loft/utils": "workspace:^",
     "@tanstack/react-query": "catalog:",

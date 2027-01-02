@@ -8,7 +8,6 @@
   ],
   "exports": {
     "./contract/PortEntries": "./src/contract/PortEntries.ts",
-    "./contract/WaysOut": "./src/contract/WaysOut.ts",
     "./ApertureRpcs": "./src/ApertureRpcs.ts",
     "./Browser": "./src/Browser.ts",
     "./Way": "./src/Way.ts",

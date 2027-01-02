@@ -45,6 +45,7 @@ catalog:
   "@distilled.cloud/github": ^1.0.0-rc.25
   "@distilled.cloud/gitlab": ^1.0.0-rc.25
   "@distilled.cloud/jira": ^1.0.0-rc.25
+  "@distilled.cloud/kubernetes": ^1.0.0-rc.25
   # Exact, as `effect/chat` is unstable: read what has changed in it before another one.
   effect: 4.2.2
   # Exact, and of the same version as Effect: it is unstable too.

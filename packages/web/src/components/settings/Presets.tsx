@@ -1,3 +1,4 @@
+import { PAGES } from "@loft/domain/settingsPages";
 import { usePresets } from "@loft/client/queries/lists";
 import { useRemovePreset } from "@loft/client/queries/presets";
 import { saidIn } from "@loft/client/settings/saidIn";
@@ -43,10 +44,8 @@ function Presets() {
 }
 
 export const presetsPage: OwnPage = {
-  name: "presets",
-  title: "Presets",
+  ...PAGES.presets,
   icon: LayersIcon,
-  words: "shared settings defaults enforced priority zones projects",
   Things: thingsOf(usePresets, (presets) =>
     presets.map(({ id, name, description, mode }) => ({ key: id, title: name, detail: description, words: mode })),
   ),

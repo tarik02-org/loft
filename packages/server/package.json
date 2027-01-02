@@ -41,6 +41,7 @@
     "@loft/plugin-github": "workspace:^",
     "@loft/plugin-gitlab": "workspace:^",
     "@loft/plugin-handover": "workspace:^",
+    "@loft/plugin-kubernetes": "workspace:^",
     "@loft/plugin-memory": "workspace:^",
     "@loft/plugin-microsandbox": "workspace:^",
     "@loft/plugin-models-dev": "workspace:^",

@@ -18,7 +18,7 @@ import { showHidden } from "@loft/domain/hiddenText";
 import { choosable } from "@loft/domain/Level";
 import type { ZoneId } from "@loft/domain/Zone";
 import { withSaid } from "@loft/domain/SettingsChange";
-import { settingsParts } from "@loft/domain/SettingsPart";
+import { PAGES, PERMISSIONS as PARTS } from "@loft/domain/settingsPages";
 import { SHOWN_HERE } from "@loft/plugin/client/change";
 import { ShownThing } from "@loft/ui/ShownThing";
 import { Badge } from "@loft/ui/badge";
@@ -35,12 +35,11 @@ import { useContext } from "react";
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
 import { LevelRow } from "#/components/levels/LevelRow.tsx";
-import { PART as INSTRUCTIONS } from "#/components/permissions/ApproverInstructions.tsx";
-import { ApproverSettings, PART as APPROVER } from "#/components/permissions/ApproverSettings.tsx";
+import { ApproverSettings } from "#/components/permissions/ApproverSettings.tsx";
 import { Levels } from "#/components/permissions/Levels.tsx";
 import { calledIn, MayAskList } from "#/components/permissions/MayAskFor.tsx";
 import { BASIC_POLICY, Policies } from "#/components/permissions/Policies.tsx";
-import { PART as UNANSWERED, UnansweredRow } from "#/components/permissions/UnansweredRow.tsx";
+import { UnansweredRow } from "#/components/permissions/UnansweredRow.tsx";
 import { useApprovers } from "#/components/permissions/useApprovers.ts";
 import { usePlaceNames } from "#/components/permissions/usePlaceNames.ts";
 import {
@@ -53,34 +52,6 @@ import {
 } from "#/components/settings/place.tsx";
 import { useOpenSource } from "#/components/settings/useOpenSource.ts";
 import { calledServer } from "@loft/client/connection/serverTitles";
-
-const PARTS = settingsParts({
-  level: {
-    title: "Levels",
-    description: "Each thread has one.",
-    words: "permissions access how far default autonomy usual",
-  },
-  policies: {
-    title: "Policies",
-    description: "Apply to every thread in a project, a zone or everywhere.",
-    words: "rules allow deny never ask basics",
-  },
-  byHand: {
-    title: "Your answers",
-    description: "What you chose when an agent asked.",
-    words: "allowed by hand revoke approvals always here allowed take back",
-  },
-  mayAsk: {
-    title: "Others may ask for",
-    description: "Agents do this without asking you. Add it here for a tag, and in Contacts for one person.",
-    words: "tags groups people bots colleagues contacts deploy leave revoke chat slack telegram",
-  },
-  given: {
-    title: "Credentials given to threads",
-    description: "Agents in these threads use them without asking.",
-    words: "secrets revoke passwords take back",
-  },
-});
 
 /** What agents may do: by the level of a thread, by policies, and because a person once said so. */
 function Permissions() {
@@ -276,13 +247,10 @@ function GivenList({ zoneId }: OfZoneProps) {
 }
 
 export const permissionsPage: OwnPage = {
-  name: "permissions",
-  title: "Permissions",
-  isByPlace: true,
+  ...PAGES.permissions,
   icon: StampIcon,
-  words: "access allowed allow ask",
   // Credentials and approvers have rows only while there are any.
-  parts: [UNANSWERED, PARTS.level, PARTS.policies, PARTS.byHand, PARTS.mayAsk],
+  parts: [PARTS.unanswered, PARTS.level, PARTS.policies, PARTS.byHand, PARTS.mayAsk],
   Things: thingsOf(
     () => ({
       levels: useLevels(),
@@ -293,8 +261,8 @@ export const permissionsPage: OwnPage = {
       approvers: useApprovers(useSettings().approver),
     }),
     ({ levels, policies, said = [], given = [], mayAsk = [], approvers }) => [
-      ...(approvers.chosen === undefined ? [] : [{ ...APPROVER, key: APPROVER.id }]),
-      ...(approvers.isOn ? [{ ...INSTRUCTIONS, key: INSTRUCTIONS.id }] : []),
+      ...(approvers.chosen === undefined ? [] : [{ ...PARTS.approver, key: PARTS.approver.id }]),
+      ...(approvers.isOn ? [{ ...PARTS.approverInstructions, key: PARTS.approverInstructions.id }] : []),
       ...[...choosable(levels), BASIC_POLICY, ...policies].map(({ id, name }) => ({ key: id, title: name })),
       ...said.map(({ id, thing }) => ({ key: id, title: showHidden(describeThing(thing, calledServer)) })),
       ...mayAsk.map(({ id, whom, words }) => ({ key: id, title: `${calledIn(whom)}: ${words}` })),

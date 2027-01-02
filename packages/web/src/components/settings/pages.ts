@@ -1,6 +1,7 @@
 import type { PluginId, PluginInfo } from "@loft/domain/Plugin";
 import { isPluginPageId, pluginPageId } from "@loft/domain/SettingsPlace";
 import type { SettingsPageId } from "@loft/domain/SettingsPlace";
+import { PAGES } from "@loft/domain/settingsPages";
 import { PlaceOptions } from "@loft/plugin/client/PlaceOptions";
 import { Pages } from "@loft/plugin/web/Pages";
 import type { SettingsGroup, SettingsPage, SettingsTopic } from "@loft/plugin/web/SettingsPage";
@@ -114,8 +115,7 @@ const GROUPS: ReadonlyArray<Group<OwnPages> & { readonly of?: SettingsGroup }> =
     of: "agents",
     pages: [
       {
-        name: "models",
-        title: "Models",
+        ...PAGES.models,
         icon: BotIcon,
         own: [providersPage, agentsPage, tasksPage, profilesPage],
         about: "models",

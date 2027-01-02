@@ -20,6 +20,7 @@ export const SettingsPageName = Schema.Literals([
   "passwords",
   "mcp",
   "hosts",
+  "clusters",
   "keychain",
   "zones",
   "presets",
