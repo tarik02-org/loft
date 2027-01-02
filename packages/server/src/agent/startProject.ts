@@ -185,7 +185,11 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
         // It may have been cut off before it was woken.
         return yield* startedAs(begun);
       }
-      const { work, inWords } = yield* options.forThread(asked, yield* Effect.orDie(projects.equipped(projectId)), callId);
+      const { work, inWords } = yield* options.forThread(
+        asked,
+        yield* Effect.orDie(projects.equipped(projectId)),
+        callId,
+      );
       if ((yield* readable.project(projectId, { threadId, callId }, "act")) === undefined) {
         return yield* Tool.failed("Whoever wrote here from outside does not reach this project any more.");
       }

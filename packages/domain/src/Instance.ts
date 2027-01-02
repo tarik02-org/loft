@@ -110,9 +110,7 @@ const isHeldOff = (
   { level, source }: ReturnType<typeof levelIn>,
   { ref, broughtByHand }: { readonly ref: string; readonly broughtByHand: View["broughtByHand"] | undefined },
 ): boolean =>
-  level === "off" &&
-  source?.kind === "agent" &&
-  !(broughtByHand?.agentId === source.id && broughtByHand.refs.has(ref));
+  level === "off" && source?.kind === "agent" && !(broughtByHand?.agentId === source.id && broughtByHand.refs.has(ref));
 
 /** Whether an agent has the environment Off, though its project has it. */
 export const isWithoutEnvironment = ({ settings, broughtByHand }: View, ref: InstanceRef): boolean =>

@@ -84,7 +84,7 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     ${millisOf(sql, "o.settings_until")} AS "settingsUntil", ${ownLevel} AS level,
     (
       SELECT json_build_object(
-        'id', a.id, 'name', a.name, 'level', a.settings->'level', 'isRemoved', a.removed_at IS NOT NULL
+        'id', a.id, 'name', CASE WHEN o.parent_id IS NULL THEN a.name ELSE coalesce(o.agent_name, a.name) END, 'level', a.settings->'level', 'isRemoved', a.removed_at IS NOT NULL
       ) FROM agents a WHERE a.id = o.agent_id
     ) AS agent,
     ${millisOf(sql, "o.level_chosen_at")} AS "levelChosenAt",
@@ -473,9 +473,10 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       const [created] = yield* sql`
         INSERT INTO threads (
           project_id, title, model, engine, effort, speed, context, cache, profile_id, setup, instead_of, state, parent_id,
-          parent_call_id, level, agent_id, agent_takes, created_at, updated_at
+          parent_call_id, level, agent_id, agent_name, agent_takes, created_at, updated_at
         )
         SELECT project_id, ${title}, ${what}, 'running', id, ${callId}, ${ownLevel}, ${agent?.id ?? null}::uuid,
+          (SELECT name FROM agents WHERE id = ${agent?.id ?? null}::uuid),
           ${agent?.takes ?? []}::text[], ${time}, ${time}
         FROM threads WHERE id = ${uuid(parentId)}
         ON CONFLICT (parent_id, parent_call_id) DO NOTHING RETURNING id::text

@@ -133,7 +133,9 @@ export const agentNamed = (
   const found = called(said, agents, ({ name }) => [name]);
   const harness = called(said, engines, ({ id, name }) => [id, name])[0];
   return found.length === 0 && harness !== undefined
-    ? Tool.failed(`${harness.name} is what runs a model. Say it as \`harness\`, and in \`agent\` only an agent by its name.`)
+    ? Tool.failed(
+        `${harness.name} is what runs a model. Say it as \`harness\`, and in \`agent\` only an agent by its name.`,
+      )
     : theOne(said, "agent", { found, all: agents, nameOf: ({ name }) => name });
 };
 

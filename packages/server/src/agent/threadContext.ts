@@ -164,7 +164,10 @@ export const makeThreadContext = Effect.fn("makeThreadContext")(function* ({
         ).pipe(Effect.map((all) => all.flat()));
   /** What has changed since the agent was told last. Without a text it only knows something else. */
   const askChanges = Effect.fnUntraced(function* (changes: Known["changes"]) {
-    const all = [...ownChanges, ...(yield* plugins.contexts(projectId, threadId)).filter((one) => one.when === "changes")];
+    const all = [
+      ...ownChanges,
+      ...(yield* plugins.contexts(projectId, threadId)).filter((one) => one.when === "changes"),
+    ];
     const isOutside = yield* isForOutside;
     const asked = yield* Effect.forEach(
       all,

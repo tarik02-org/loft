@@ -154,13 +154,15 @@ function byGroup(all: ReadonlyArray<Instance>): ReadonlyArray<GroupRow | Instanc
 /** All that threads can work with, and how usual each is here: `docs/internals/equipment.md`. */
 interface EquipmentTableProps {
   readonly part: SettingsPart;
+  /** An agent has no defaults of a kind, and renames nothing. */
+  readonly isOfAgent?: boolean;
   readonly place: Pick<
     ReturnType<typeof usePlaceSettings>,
     "settings" | "local" | "inherited" | "there" | "kind" | "zoneId" | "change"
   >;
 }
 
-export function EquipmentTable({ part, place }: EquipmentTableProps) {
+export function EquipmentTable({ part, place, isOfAgent = false }: EquipmentTableProps) {
   const { settings, local, inherited, zoneId, change } = place;
   const { equipment: own = {}, mains = {} } = settings;
   const together = place.there;
@@ -200,7 +202,11 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
   return (
     <SettingsSection
       {...part}
-      more="Shows what is in this zone. Project settings override zone settings, and zone settings override general ones."
+      {...(isOfAgent
+        ? {}
+        : {
+            more: "Shows what is in this zone. Project settings override zone settings, and zone settings override general ones.",
+          })}
       filter={
         // As long as it hides some, there has to be a way to take it back.
         (offered.length > MANY || query !== "") &&
@@ -242,7 +248,7 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
               />
             </div>
             <div className={cn("divide-y divide-border/50", !isSearched && "ps-4")}>
-              {first.canBeMain && all.length > 1 && (
+              {!isOfAgent && first.canBeMain && all.length > 1 && (
                 <SettingsRow
                   id={null}
                   title={`Default ${first.kindName}`}
@@ -310,7 +316,7 @@ export function EquipmentTable({ part, place }: EquipmentTableProps) {
                       ? saidBy(source, of, several)
                       : {})}
                     onRename={
-                      canRename && place.kind !== "preset"
+                      canRename && place.kind !== "preset" && !isOfAgent
                         ? () => {
                             setRenaming(instance);
                           }

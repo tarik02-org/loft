@@ -29,7 +29,9 @@ export const ThreadMetaRow = Schema.Struct({
   isKeptOpen: Schema.Boolean,
   isQuiet: Schema.Boolean,
   profile: Schema.NullOr(Schema.Struct({ id: Schema.NullOr(ProfileId), name: Schema.String })),
-  agent: Schema.NullOr(Schema.Struct({ ...AgentOfThread.fields, level: Schema.NullOr(LevelId), isRemoved: Schema.Boolean })),
+  agent: Schema.NullOr(
+    Schema.Struct({ ...AgentOfThread.fields, level: Schema.NullOr(LevelId), isRemoved: Schema.Boolean }),
+  ),
   insteadOf: Schema.NullOr(KeptInstead),
   pendingFailover: Schema.NullOr(PendingFailover),
 });

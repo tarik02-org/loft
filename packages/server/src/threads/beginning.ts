@@ -172,7 +172,13 @@ export const makeBeginning = Effect.gen(function* () {
     const message = { source: "agent", text: task, handed, sender: by, script } as const;
     if (origin === "project") {
       const place = { parentId: projectId, environmentIds: input.environmentIds, name: title };
-      return yield* begin({ place, ...choice }, message, () => title, { by, as: "project.start", takes }, input.prepare);
+      return yield* begin(
+        { place, ...choice },
+        message,
+        () => title,
+        { by, as: "project.start", takes },
+        input.prepare,
+      );
     }
     // Who asked is told by the message, as with any other that it writes.
     return yield* begin(

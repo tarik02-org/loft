@@ -345,8 +345,14 @@ export function withAgents(
 }
 
 /** What holds as an agent begins something in a place, with what it brings there by itself not yet counted. */
-export const startingAs = (layers: ReadonlyArray<Layer>, agent: WorkingAgent): Resolved => {
-  const held = withAgents(layers, { line: [agent], isOwn: true, isWithinPlaces: true, takes: [], first: undefined });
+export const startingAs = (layers: ReadonlyArray<Layer>, agent: WorkingAgent, isByPerson = false): Resolved => {
+  const held = withAgents(layers, {
+    line: [agent],
+    isOwn: true,
+    isWithinPlaces: !isByPerson,
+    takes: [],
+    first: isByPerson ? agent.id : undefined,
+  });
   return resolve(held.layers, held.within);
 };
 

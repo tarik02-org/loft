@@ -10,6 +10,26 @@ When one is done, its answer goes to the agent that asked, which then continues.
 
 **Settings → General** says which model subagents use. You can also name one in your message: "let a cheap model check each file".
 
+## Agents of your own
+
+You can set up agents under names, and choose one for a thread: a "Reviewer" that only reads, or a "Scout" that searches with a small, quick model. Add one in **Settings → Agents**. A name and instructions are enough to begin.
+
+- **Instructions** are added to those of the zone and the project.
+- **Can be used for** says whether you can choose it for threads, and whether other agents can give work to it. They choose by **When to use it**.
+- **Model** is what its threads start with. You can change that in any thread.
+- **Permission level, at most** is a limit. A thread can go less far, never further.
+- **Equipment and plugins** says what it has from the start, and what it never has. What you turned off in the project stays off. What it has off is also off for the subagents it starts.
+
+An agent never gets more than its place allows. Without any, nothing changes: threads work as set up where they are.
+
+**To choose one**, use the button to the left of the model, or type `/agent` and a name. On a phone it's with the equipment of the thread. In a thread that's already going, it counts from your next message, and its permission level counts at once. **No agent** goes back to how it was, and the model stays as it is.
+
+**To have another agent use one**, say so: "let the Reviewer look at this". Its subagent has the name beside its title. Without a name, a subagent has no agent, but stays within the limits of the one that started it.
+
+**If you delete one**, you can't choose it any more, and threads that have it go on with it, and so do their copies. Choose another one there, or **No agent**.
+
+Agents can't add or change agents themselves.
+
 ## Other threads and projects
 
 Agents can find, read and message threads in their **project family**: their own project, its parent, its direct children and other projects with that same parent. Top-level projects aren't siblings. Moving a project changes who can see it, even for agents that started work there.

@@ -9,7 +9,18 @@ export type ContextRevision = typeof ContextRevision.Type;
 
 /** Whose words a part is made of: Loft's, a plugin's, a server's, or a place's where a person wrote them. */
 export const PartSource = Schema.Struct({
-  kind: Schema.Literals(["loft", "plugin", "server", "global", "zone", "policy", "preset", "project", "agent", "thread"]),
+  kind: Schema.Literals([
+    "loft",
+    "plugin",
+    "server",
+    "global",
+    "zone",
+    "policy",
+    "preset",
+    "project",
+    "agent",
+    "thread",
+  ]),
   /** For people. */
   name: Schema.String,
 });

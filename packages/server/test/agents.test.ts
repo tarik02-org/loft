@@ -366,7 +366,11 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent"
     Effect.gen(function* () {
       const [free, asked, off, here] = [yield* skill, yield* skill, yield* skill, yield* skill];
       const { zoneId, project, thread } = yield* place({ equipment: { [off]: "off", [here]: "on" } });
-      yield* projectSays(project.id, { thing: { _tag: "Equipment", ref: InstanceRef.make(asked) }, word: "ask" }, ofOwn("projects", "allow"));
+      yield* projectSays(
+        project.id,
+        { thing: { _tag: "Equipment", ref: InstanceRef.make(asked) }, word: "ask" },
+        ofOwn("projects", "allow"),
+      );
       const keen = yield* agent(zoneId, { equipment: { [free]: "on", [asked]: "on", [off]: "on", [here]: "off" } });
       const asker = yield* thread();
 
@@ -414,6 +418,51 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent"
     }),
   );
 
+  it.effect("works by its own model, before the one for subagents and after the one that the call says", () =>
+    Effect.gen(function* () {
+      const { zoneId, thread } = yield* place({ subagentModel: ModelId.make("demo/echo") });
+      const quick = yield* agent(zoneId, { model: ModelId.make("demo/small") });
+      const stale = yield* agent(zoneId, { model: ModelId.make("off/one") });
+      const { id } = yield* thread();
+
+      const own = yield* child(id, { agent: quick.name });
+      expect([own.model, own.agent?.name]).toEqual(["demo/small", quick.name]);
+      expect(yield* child(id, { agent: quick.name, model: "demo/echo" })).toMatchObject({ model: "demo/echo" });
+      const instead = yield* child(id, { agent: stale.name });
+      expect([instead.model, instead.agent?.name]).toEqual(["demo/echo", stale.name]);
+      expect(yield* child(id)).toMatchObject({ model: "demo/echo" });
+    }),
+  );
+
+  it.effect("is no harness, and says so where one is given for it", () =>
+    Effect.gen(function* () {
+      const { zoneId, thread } = yield* place();
+      yield* agent(zoneId, {});
+      const { id } = yield* thread();
+      const { isError, text } = yield* delegated(id, { agent: "pi" });
+      expect(isError).toBe(true);
+      expect(text).toContain("Say it as `harness`");
+    }),
+  );
+
+  it.effect("has a whole project that another agent starts for it", () =>
+    Effect.gen(function* () {
+      const { zoneId, thread } = yield* place();
+      const reader = yield* agent(zoneId, { level: "read" });
+      const { id } = yield* thread();
+      const started = yield* calls(id, "start_project", {
+        name: "Chart",
+        task: "hello",
+        agent: reader.name,
+        wait: false,
+      });
+      expect(started.isError, started.text).toBe(false);
+      const [inside] = yield* startedBy(id);
+      expect(inside?.agent?.name).toBe(reader.name);
+      expect(yield* levelsOf((yield* Effect.fromNullishOr(inside)).id)).toContain("read");
+    }),
+  );
+
   it.effect("tells only its own threads how to work", () =>
     Effect.gen(function* () {
       const { zoneId, project } = yield* place();
@@ -436,6 +485,13 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent"
       const plain = yield* begin();
       expect(plain).not.toContain("Answer in rhymes.");
       expect(plain).toContain(`${careful.name}: For poems.`);
+
+      for (let more = 0; more < 12; more += 1) {
+        yield* agent(zoneId, {}, { description: "For poems." });
+      }
+      const crowded = yield* begin();
+      expect(crowded).not.toContain("For poems.");
+      expect(crowded).toContain("There are 13: `start_options` lists them.");
     }),
   );
 });

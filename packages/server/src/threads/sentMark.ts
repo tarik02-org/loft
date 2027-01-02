@@ -34,7 +34,10 @@ export const makeSentMark = Effect.gen(function* () {
     // Of a turn whose limit was taken off, only what it begins and its subagents are a part.
     const isOfIt = begins || child;
     // A subagent is held by the agents above it anyway, as they are now.
-    const own = levelParties([from.level, ...(child ? [] : from.ofAgents)], to.level, { threadId: sender.threadId, at });
+    const own = levelParties([from.level, ...(child ? [] : from.ofAgents)], to.level, {
+      threadId: sender.threadId,
+      at,
+    });
     return joined([comingAt(isOfIt ? sent : restored(sent), at), own]);
   });
 });

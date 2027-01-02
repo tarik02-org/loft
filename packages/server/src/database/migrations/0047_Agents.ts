@@ -6,6 +6,7 @@ import * as SqlClient from "effect/sql/SqlClient";
  *
  * - `agents.removed_at`: nobody can choose it any more, and its threads go on by what it says.
  * - `threads.agent_by_person`: a person has chosen it, and not the agent that began the thread.
+ * - `threads.agent_name`: what it was called as it was given the work. A subagent goes on by that name.
  * - `threads.agent_takes`: what the agent has On there, though whoever gave it the work has it only on demand.
  * - `threads.held_level`: what `level` has where an agent holds the thread to less than its own, which is in `own_level`
  *   then. A server that knows no agents goes by `level` alone, so it goes no further either. Where the two are not the
@@ -38,6 +39,7 @@ export default Effect.gen(function* () {
     ALTER TABLE threads
       ADD COLUMN agent_id uuid REFERENCES agents,
       ADD COLUMN agent_by_person boolean NOT NULL DEFAULT false,
+      ADD COLUMN agent_name text,
       ADD COLUMN agent_takes text[] NOT NULL DEFAULT '{}',
       ADD COLUMN own_level text,
       ADD COLUMN held_level text

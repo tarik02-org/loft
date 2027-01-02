@@ -7,6 +7,5 @@ import { AgentStore } from "../../../src/agents/AgentStore.ts";
 export const NoAgents = Layer.mock(AgentStore, {
   list: Effect.succeed([]),
   get: () => Effect.undefined,
-  over: () =>
-    Effect.succeed({ line: [], isOwn: false, isWithinPlaces: true, takes: [], first: undefined }),
+  over: () => Effect.succeed({ line: [], isOwn: false, isWithinPlaces: true, takes: [], first: undefined }),
 });
