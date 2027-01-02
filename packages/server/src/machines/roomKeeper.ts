@@ -72,12 +72,12 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
       return undefined;
     }
     const taken = Arr.reduce(isShared ? there : seen, 0, (sum, { takes = 0 }) => sum + takes);
-    const sizes = new Map(seen.map(({ label, takes = 0 }) => [label, takes]));
+    const sizes = new Map(seen.map(({ label, takes = 0, toWake = takes }) => [label, { bytes: takes, needs: toWake }]));
     // As much as the queue wakes together, with one that is archived for the room.
     const largest = Arr.reduce(
-      [...sizes.values()].toSorted((one, other) => other - one).slice(0, AT_ONCE + 1),
+      [...sizes.values()].toSorted((one, other) => other.needs - one.needs).slice(0, AT_ONCE + 1),
       0,
-      (sum, bytes) => sum + bytes,
+      (sum, { needs }) => sum + needs,
     );
     const isSpared = yield* spared;
     const asleep = own.filter((record) => phase(record).asleep && sizes.has(record.id));
@@ -90,7 +90,7 @@ export const makeRoomKeeper = Effect.fn("makeRoomKeeper")(function* (
         const next = nextOf(record, settings, provider.can);
         return {
           record,
-          bytes: sizes.get(record.id) ?? 0,
+          ...(sizes.get(record.id) ?? { bytes: 0, needs: 0 }),
           isDue: next?.state === "archived" && next.at <= now,
           isUnseen:
             known.get(record.id)?.some(({ path }) => !record.checkouts?.some((one) => one.path === path)) ?? false,

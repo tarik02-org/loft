@@ -130,7 +130,7 @@ function ReferenceActions({
     <>
       <Action label="Reply" icon={ReplyIcon} onClick={cite.onSelect} />
       {forward !== false && <Action label={forward.label} icon={ForwardIcon} onClick={forward.onSelect} />}
-      <MenuButton
+      <MoreByTouch
         entries={[
           link,
           "separator",
@@ -140,19 +140,68 @@ function ReferenceActions({
           "separator",
           isOwn && changes !== undefined && forkEntry(changes, position),
         ]}
-        render={
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            aria-label="More for this message"
-            title="More"
-            className="hidden pointer-coarse:inline-flex"
-          />
-        }
-      >
-        <EllipsisIcon className="size-3" />
-      </MenuButton>
+      />
     </>
+  );
+}
+
+function MoreByTouch({
+  className,
+  entries,
+}: Pick<Parameters<typeof MenuButton>[0], "entries"> & { className?: string }) {
+  return (
+    <MenuButton
+      entries={entries}
+      render={
+        <Button
+          size="xs"
+          variant="ghost-muted"
+          aria-label="More for this message"
+          title="More"
+          className={cn("hidden pointer-coarse:inline-flex", className)}
+        />
+      }
+    >
+      <EllipsisIcon className="size-3" />
+    </MenuButton>
+  );
+}
+
+/** All that can be done with a message of the agent, in the corner of its text: a finger that stays there selects. */
+function AllByTouch({
+  position,
+  long,
+  parts,
+}: {
+  readonly position: number;
+  readonly long: LongText;
+  readonly parts: ReadonlyArray<string> | undefined;
+}) {
+  const threadId = useThreadId();
+  const refer = useReferring();
+  const { changes } = useContext(TimelineContext);
+  const whole = wholeOf(threadId, position, long);
+  const { link } = refer([whole]);
+  const { cite, forward, more } = refer(partsOf(whole, parts));
+  return (
+    <MoreByTouch
+      className="float-end ms-1 -me-1"
+      entries={[
+        {
+          label: "Copy message",
+          icon: CopyIcon,
+          onSelect: () => {
+            copyText(wholeText(threadId, long));
+          },
+        },
+        link,
+        "separator",
+        cite,
+        forward,
+        ...more,
+        ...changeEntries(changes, { position, isOwn: false }),
+      ]}
+    />
   );
 }
 
@@ -811,6 +860,9 @@ function ReceivedMessage({ row }: { readonly row: RowOf<"user"> }) {
 /** Each part of the row under an answer by itself, so that a narrow page has whole ones in a second line. */
 const POINTED_AT =
   "opacity-0 transition-opacity duration-200 group-hover/assistant:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100";
+/** Over the end of a message that the agent went straight on after. By touch there is `AllByTouch`. */
+const OVER_THE_END =
+  "pointer-events-none absolute end-0 -bottom-2 rounded-md bg-background opacity-0 transition-opacity duration-200 group-hover/assistant:pointer-events-auto group-hover/assistant:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-data-popup-open:pointer-events-auto has-data-popup-open:opacity-100 pointer-coarse:hidden";
 
 export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) {
   const { changes } = useContext(TimelineContext);
@@ -821,6 +873,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
   // What is still being said has no place yet.
   const position = row.item?.position;
   const said = row.item?.content;
+  const isOver = row.isBetween === true && row.work === undefined;
   const isBrokenOff = said?._tag === "Assistant" && (said.stopped === true || said.error !== null);
   return (
     <div
@@ -830,6 +883,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
       style={isPartial ? { minHeight: probableHeight(row) } : undefined}
     >
       <h3 className="sr-only select-none">Agent</h3>
+      {isOver && position !== undefined && <AllByTouch position={position} long={long} parts={parts} />}
       <MessageMenu
         position={position}
         long={long}
@@ -855,7 +909,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
         <div
           className={cn(
             "flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums select-none",
-            !row.isWithin && "mt-1.5",
+            isOver ? OVER_THE_END : !row.isWithin && "mt-1.5",
           )}
         >
           {row.work !== undefined && <WorkBelow work={row.work} />}

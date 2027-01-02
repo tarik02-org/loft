@@ -452,7 +452,6 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
       Effect.fnUntraced(function* (record) {
         const { id: environmentId, spec, state, archive } = record;
         const { shown, early } = phase(record);
-        const takes = record.ref === null ? undefined : keeper.takenBy(environmentId);
         const { can, away } = all.find(({ id }) => id === spec.provider) ?? {};
         return {
           environmentId,
@@ -470,7 +469,7 @@ export const makeMachines = Effect.fn("makeMachines")(function* () {
           ...(record.checkouts === null || state === "hot"
             ? {}
             : { unsaved: unsavedIn(record.checkouts, places.get(environmentId) ?? []) }),
-          ...(takes === undefined ? {} : { takes }),
+          ...(record.ref === null ? {} : keeper.takenBy(environmentId)),
         };
       }),
     );

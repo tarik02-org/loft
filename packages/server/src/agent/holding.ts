@@ -113,6 +113,7 @@ const HELD_BY: Readonly<Record<OwnTool, "deeds" | "itself">> = {
   run_build: "itself",
   save_attachment: "deeds",
   save_credential: "itself",
+  say: "itself",
   search_threads: "itself",
   see_terminal: "itself",
   show_credentials: "itself",
