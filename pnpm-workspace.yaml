@@ -47,10 +47,10 @@ catalog:
   "@distilled.cloud/jira": ^1.0.0-rc.25
   "@distilled.cloud/kubernetes": ^1.0.0-rc.25
   # Exact, as `effect/chat` is unstable: read what has changed in it before another one.
-  effect: 4.2.2
+  effect: 4.2.3
   # Exact, and of the same version as Effect: it is unstable too.
-  "@effect/chat-slack": 4.2.2
-  "@effect/chat-telegram": 4.2.2
+  "@effect/chat-slack": 4.2.3
+  "@effect/chat-telegram": 4.2.3
   # what people write in Telegram, as Markdown
   "@telegraf/entity": ^0.7.0
   # and Markdown as Telegram has it
@@ -64,7 +64,7 @@ catalog:
   "@effect/vitest": ^4.2.1
   "@effect/sql-pg": ^4.2.1
   "@effect/sql-pglite": ^4.2.1
-  "@electric-sql/pglite": ^0.5.17
+  "@electric-sql/pglite": ^0.6.0
   "@effect/tsgo": ^0.81.1
   "@happy-dom/global-registrator": ^21.0.4
   "binary-extensions": ^3.2.0
