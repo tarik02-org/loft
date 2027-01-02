@@ -112,12 +112,13 @@ export const takeShot = Effect.fnUntraced(function* (
       const on = yield* open(theme);
       const taking = Effect.gen(function* () {
         yield* on((page) => page.getByText(shot.shows).first().waitFor());
-        yield* Effect.forEach(after, on, { discard: true });
         // What was measured before the fonts had come is measured anew.
         const { width, height } = shot;
         yield* on((page) => page.evaluate(() => document.fonts.ready.then(() => undefined)));
         yield* on((page) => page.setViewportSize({ width: width + 40, height: height + 40 }));
         yield* still(on, name);
+        // Only now: what still comes up by itself takes the focus.
+        yield* Effect.forEach(after, on, { discard: true });
         yield* on((page) => page.setViewportSize({ width, height }));
         // Nothing is under the pointer.
         yield* on((page) => page.mouse.move(0, shot.height - 1));
