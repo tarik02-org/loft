@@ -44,7 +44,7 @@ const isAll = (found: ReadonlyArray<ReadonlyArray<unknown>>) => found.every((all
 
 /** What a person finds on all of a GitLab, with what it can't search by. */
 export const find = Effect.fn("GitLab.find")(function* (wanted: HostSearch) {
-  const { kind, text, repositories, by } = wanted;
+  const { kind, text, inTitle = false, repositories, by } = wanted;
   const { of, unused } = readBy(by, KNOWN[kind]);
   const isPull = kind === "pull";
   const people = { author: of("author"), assignee: of("assignee"), reviewer: isPull ? of("reviewer") : [] };
@@ -65,7 +65,7 @@ export const find = Effect.fn("GitLab.find")(function* (wanted: HostSearch) {
   }
 
   const common = {
-    ...(text.trim() === "" ? {} : { search: text.trim() }),
+    ...(text.trim() === "" ? {} : { search: text.trim(), ...(inTitle ? { in: "title" } : {}) }),
     order_by: "updated_at",
     sort: "desc",
     per_page: LISTED,

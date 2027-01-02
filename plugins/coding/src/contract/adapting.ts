@@ -52,6 +52,13 @@ export const asSeen = (
   return detail === undefined ? Effect.void : Effect.fail(new ForgeProblem({ reason: { _tag: "Changed" }, detail }));
 };
 
+/** None where the host has no such thing, or none that the account may see. */
+export const ifThere = <A>(asked: Effect.Effect<A, ForgeProblem>): Effect.Effect<ReadonlyArray<A>, ForgeProblem> =>
+  asked.pipe(
+    Effect.map((one) => [one]),
+    Effect.catchReasons("ForgeProblem", { Forbidden: () => Effect.succeed([]), Missing: () => Effect.succeed([]) }),
+  );
+
 export const saidOf = (comments: ReadonlyArray<Comment>): ReadonlyArray<Entry> =>
   comments.map((comment) => ({ _tag: "Said", comment }));
 

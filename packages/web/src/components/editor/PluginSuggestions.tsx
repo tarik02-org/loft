@@ -1,7 +1,9 @@
+import type { Sign } from "@loft/domain/Mention";
 import type { PluginId } from "@loft/domain/Plugin";
 import type { SuggestProps, Suggested, SuggestedGroup } from "@loft/plugin/web/Suggested";
 import { Suggestions } from "@loft/plugin/web/Suggestions";
-import type { ComponentType, ReactNode } from "react";
+import type { SuggestionsFor } from "@loft/plugin/web/Suggestions";
+import type { ReactNode } from "react";
 
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import { addedTo } from "@loft/plugin/host/contributed";
@@ -15,15 +17,19 @@ export interface OfferedGroup extends Omit<SuggestedGroup, "rows"> {
   readonly rows: ReadonlyArray<OfferedByPlugin>;
 }
 
-interface PluginSuggestionsProps extends Omit<SuggestProps, "children"> {
+interface AskedProps extends Omit<SuggestProps, "children"> {
   readonly children: (groups: ReadonlyArray<OfferedGroup>) => ReactNode;
 }
 
-interface NestedProps extends PluginSuggestionsProps {
+interface PluginSuggestionsProps extends AskedProps {
+  readonly sign: Sign;
+}
+
+interface NestedProps extends AskedProps {
   readonly all: ReadonlyArray<{
     readonly plugin: PluginId;
     readonly key: string;
-    readonly thing: ComponentType<SuggestProps>;
+    readonly thing: SuggestionsFor;
   }>;
 }
 
@@ -33,7 +39,11 @@ function Nested({ all, children, ...asked }: NestedProps): ReactNode {
   if (first === undefined) {
     return children([]);
   }
-  const { plugin, key, thing: Suggest } = first;
+  const {
+    plugin,
+    key,
+    thing: { Suggest },
+  } = first;
   const others = (before: ReadonlyArray<OfferedGroup>) => (
     <Nested all={rest} {...asked}>
       {(after) => children([...before, ...after])}
@@ -56,8 +66,11 @@ function Nested({ all, children, ...asked }: NestedProps): ReactNode {
   );
 }
 
-/** What plugins offer for what is typed behind `@`. */
-export function PluginSuggestions(props: PluginSuggestionsProps) {
+/** What plugins offer for what is typed behind a sign. */
+export function PluginSuggestions({ sign, ...asked }: PluginSuggestionsProps) {
   const { contributed } = usePlugins();
-  return <Nested all={addedTo(contributed, Suggestions)} {...props} />;
+  const all = addedTo(contributed, Suggestions).filter(
+    ({ thing }) => thing.sign === sign && (asked.before === undefined || thing.before?.test(asked.before) === true),
+  );
+  return <Nested all={all} {...asked} />;
 }
