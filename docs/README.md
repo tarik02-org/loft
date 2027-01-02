@@ -40,6 +40,7 @@ Beyond the app:
 - [Configuration](server/configuration.md): every environment variable
 - [HTTPS and addresses](server/https.md): a proxy, a domain for portals, or a home network
 - [Updates](server/updates.md): by itself, by hand, without a gap, and going back
+- [Compatibility](server/compatibility.md): which versions work together, and what to update first
 - [Backup](server/backup.md): what to keep, restoring, and moving to PostgreSQL
 - [Files and storage](server/files.md): S3 buckets, limits, and what is deleted
 - [Sandboxes and the server itself](server/sandboxes.md): more places for agents to work
