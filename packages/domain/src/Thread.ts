@@ -241,22 +241,11 @@ export const SendMessage = Schema.Struct({
   credentials: Schema.optionalKey(Schema.Array(SentCredential)),
   /** Has the conversation summed up before its agent gets the message. */
   sumUpFirst: Schema.optionalKey(Schema.Literal(true)),
-  /** Places in threads, as `fragmentId` writes them, whose words it hands on with the files there. */
-  forwards: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Its file is not among `attachmentIds`. The agent gets the message once its words are written down. */
   recording: Schema.optionalKey(MessageRecording),
 }).check(
   Schema.makeFilter(
-    ({
-      text,
-      attachmentIds,
-      captures = [],
-      lineComments = [],
-      folders = [],
-      credentials = [],
-      forwards = [],
-      recording,
-    }) =>
+    ({ text, attachmentIds, captures = [], lineComments = [], folders = [], credentials = [], recording }) =>
       text.trim() !== "" ||
       recording !== undefined ||
       attachmentIds.length > 0 ||
@@ -264,7 +253,6 @@ export const SendMessage = Schema.Struct({
       lineComments.length > 0 ||
       folders.length > 0 ||
       credentials.length > 0 ||
-      forwards.length > 0 ||
       "Say something",
   ),
 );
