@@ -1,3 +1,5 @@
+import { SPOKEN_ARGUMENTS } from "@loft/domain/OwnTool";
+
 /** What a model said in an answer, in its order. */
 export type Part =
   | { readonly _tag: "Text" | "Thought"; readonly words: string }
@@ -12,9 +14,6 @@ export interface Written {
 /** Those that may write progress updates, as Anthropic lists them, and the ones to come. */
 const WRITES_UPDATES = /claude-(?:(?:fable|mythos)-[5-9]|(?:opus|sonnet)-(?:5[.-][5-9]|[6-9]))(?!\d)/;
 
-/** With these the agent speaks itself, so that a summary beside it would say the same once more. */
-const SPEAKS: ReadonlySet<string> = new Set(["finish", "say"]);
-
 /**
  * A note to the person that the API sums up and sends as a block of thinking, right before the call that it introduces.
  * Nothing in it says so. There is at most one for a call, after any thought, and it is not counted as thinking.
@@ -27,7 +26,8 @@ const mayBeUpdate = (parts: ReadonlyArray<Part>, at: number, { model }: Written)
     part?._tag === "Thought" &&
     part.words.trim() !== "" &&
     next?._tag === "Call" &&
-    !SPEAKS.has(next.name) &&
+    // The agent says it there itself, and a summary beside it would say the same once more.
+    !SPOKEN_ARGUMENTS.has(next.name) &&
     WRITES_UPDATES.test(model)
   );
 };
