@@ -45,7 +45,7 @@ export const ThreadCard = ({ pull, thread }: ReviewThreadProps) => (
   </section>
 );
 
-/** The same right under its line. One that is settled is a line itself, until somebody wants to read it. */
+/** The same right under its line, or under the heading of its file. One that is settled is a line itself, until somebody wants to read it. */
 export function ThreadAtLine({ pull, thread }: ReviewThreadProps) {
   const opened = useViewSet("threads/open");
   const isOpen = !thread.isResolved || opened.has(thread.id);

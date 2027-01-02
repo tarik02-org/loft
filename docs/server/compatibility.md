@@ -51,3 +51,5 @@ For example, you have 0.2.3, and everything else is from 0.2 too. The last patch
 Nothing is guaranteed from one nightly to the next, or between parts from different ones. After an update of Loft, update the rest as well.
 
 Loft tries to keep your data readable and converts it, so you can go straight to the newest nightly. [Back up](backup.md) first. [Updates](updates.md#while-there-are-only-nightlies) says when you can go back.
+
+The same holds for versions of the [Edge](updates.md#edge) channel.

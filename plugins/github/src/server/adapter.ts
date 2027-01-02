@@ -49,11 +49,12 @@ import { makeQuota } from "./quota.ts";
 import { placesOfPicture } from "./pictures.ts";
 import { repos } from "./repos.ts";
 import { rerun } from "./rerun.ts";
-import { linesAt, review } from "./review.ts";
+import { placeIn, review } from "./review.ts";
 import { markSeen, readSeen } from "./seen.ts";
 import { stackOnto } from "./stacks.ts";
 import { makeThreads } from "./threads.ts";
 import { makeUploads } from "./uploads.ts";
+import { makeWays, readTerms } from "./ways.ts";
 
 export const FORGE: Forge = {
   kind: ForgeKind.make("github"),
@@ -100,6 +101,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
   const plain = yield* HttpClient.HttpClient;
   const quota = makeQuota();
   const threads = makeThreads(quota);
+  const ways = yield* makeWays(quota);
   const http = plain.pipe(conditional(), HttpClient.tap(quota.note), tellingMerges);
   /** It reads no more of an answer than is wanted, which `conditional` would. */
   const reading = HttpClient.tap(plain, quota.note);
@@ -250,7 +252,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
           asking(at),
         );
       },
-      pull: (at, { isLook } = { isLook: false }) => asking(at)(readPull(at, isLook, threads.read)),
+      pull: (at, { isLook } = { isLook: false }) => asking(at)(readPull(at, isLook, threads.read, ways)),
       mine: (host) =>
         searching(quota, host).pipe(
           Effect.andThen(unlessSpent(quota, host, "graphql")),
@@ -331,7 +333,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
           pull_number: at.number,
           body,
           commit_id: code.commit,
-          ...linesAt(code),
+          ...placeIn(code),
         }).pipe(
           Effect.map((comment) => commentOf("code", comment)),
           asking(at),
@@ -340,18 +342,7 @@ export const makeAdapter = Effect.fn("makeGitHubAdapter")(function* () {
       update: (at, change) => asking(at)(updatePull(at, change)),
       merge: makeMerge(asking),
       mergeLater: (at, how) => asking(at)(mergeLater(at, how)),
-      terms: (at) =>
-        Repos.get(placeOf(at)).pipe(
-          Effect.map((read) => ({
-            methods: [
-              ...(read.allow_squash_merge === false ? [] : ["squash" as const]),
-              ...(read.allow_merge_commit === false ? [] : ["merge" as const]),
-              ...(read.allow_rebase_merge === false ? [] : ["rebase" as const]),
-            ],
-            canWait: read.allow_auto_merge === true,
-          })),
-          asking(at),
-        ),
+      terms: (at) => asking(at)(readTerms(at)),
       updateBranch: (at, how) => asking(at)(updateBranch(at, how)),
       headBranch: (at, name) => asking(at)(headBranch(at, name)),
       deleteBranch: (at, branch) => asking(at)(deleteBranch(at, branch)),

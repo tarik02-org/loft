@@ -3,7 +3,7 @@ import type { Cursor, ItemHead, ThreadEvent, Turn, TurnState, UserItem } from "@
 import { mentionsIn, renderMention } from "@loft/domain/Mention";
 import { withMentionLinks } from "@loft/domain/mentionTags";
 import { writerOf } from "@loft/domain/Speaker";
-import { NOBODY, repliesIn } from "@loft/domain/replies";
+import { isToAgent, NOBODY, repliesIn } from "@loft/domain/replies";
 import type { Reply } from "@loft/domain/replies";
 import * as Arr from "effect/Array";
 import * as Schema from "effect/Schema";
@@ -116,10 +116,10 @@ export const begun = (cursor: Cursor | null, turn: Begun | null): Telling => ({
 /** Without a link at its end that may go on: links of Loft become something else there, and half a one cannot. */
 const withoutHalfLink = (text: string): string => text.replace(/!?\[[^\]\n]*(?:\](?:\([^)\n]*)?)?$/, "");
 
-/** The replies in what an agent wrote. */
+/** The replies in what an agent wrote, without those to agents of other threads, which Loft gives them itself. */
 const saidIn = (text: string, isWhole: boolean) =>
   repliesIn(text, isWhole).flatMap((one) => {
-    if (one._tag !== "Reply") {
+    if (one._tag !== "Reply" || isToAgent(one)) {
       return [];
     }
     const isEnded = isWhole || one.isClosed;

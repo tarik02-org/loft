@@ -84,6 +84,7 @@ export {
   stackMergeTarget,
   unstacksToo,
 } from "./forgePull.ts";
+export type { CodeLines } from "./forgePull.ts";
 
 export {
   Check,

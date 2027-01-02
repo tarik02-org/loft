@@ -157,6 +157,16 @@ it("takes the connection to GitHub for where newer versions are from, and nothin
   expect(document.querySelectorAll("[role=dialog] input[type=password]")).toHaveLength(0);
 });
 
+it("goes over to Edge, says what that is, and leaves what becomes of a newer version as it was", async () => {
+  window.history.pushState(null, "", "/?settings=updates");
+  await press("button", "Channel");
+  await press("[role=radio]", "Edge");
+  await inSettings("p", "Each change to Loft, minutes after it's merged");
+  await press("button", "Save");
+  await app.until("the channel", () => app.server.asked("settings.change").length > 0);
+  expect(app.server.asked("settings.change").at(-1)).toEqual({ updates: { from: { _tag: "Edge" } } });
+});
+
 it("says which build of an agent runs, and goes back from it", async () => {
   const published = "0.1.0-nightly.20261226.c0ffee1";
   const build = {

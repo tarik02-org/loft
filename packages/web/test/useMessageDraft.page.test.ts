@@ -164,6 +164,7 @@ const until = <A>(what: string, look: () => A, isSo: (found: A) => boolean) =>
 
 const COMMENT = {
   key: "l",
+  _tag: "Lines",
   of: { _tag: "Repository", id: RepositoryId.make("r"), since: "commit" },
   path: "a.ts",
   first: { side: "new", number: 3 },

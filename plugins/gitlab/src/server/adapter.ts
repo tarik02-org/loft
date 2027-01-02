@@ -56,6 +56,7 @@ import {
 import { repos } from "./repos.ts";
 import { review } from "./review.ts";
 import { putPicture, terms } from "./uploads.ts";
+import { makeWays } from "./ways.ts";
 
 export const FORGE: Forge = {
   kind: ForgeKind.make("gitlab"),
@@ -106,6 +107,7 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
   const { marks, checks } = makeMarks(http, learn);
 
   const jobsOnce = yield* makeJobsOnce();
+  const ways = yield* makeWays();
   /** Whose tokens these are, which the lists ask for once a minute. */
   const ids = new Map<string, number>();
   const idOf = Effect.fnUntraced(function* ({ address, token }: Host) {
@@ -219,7 +221,7 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
         ),
       review: (at, said) => asking(at)(review(at, said)),
       pull: (at: ItemAt, options?: { readonly isLook: boolean }) =>
-        Effect.andThen(options?.isLook === true ? read(at) : Effect.void, asking(at)(readPull(at, jobsOnce))),
+        Effect.andThen(options?.isLook === true ? read(at) : Effect.void, asking(at)(readPull(at, jobsOnce, ways))),
       marks,
       listen,
       hears,
@@ -302,19 +304,8 @@ export const makeAdapter = Effect.fn("makeGitLabAdapter")(function* () {
                 }),
               ),
             ),
-      terms: (at) =>
-        Projects.getProject({ id: at.repository }).pipe(
-          Effect.map(({ squash_option: squashing }) => ({
-            methods:
-              squashing === "always"
-                ? (["squash"] as const)
-                : squashing === "never"
-                  ? (["merge"] as const)
-                  : (["merge", "squash"] as const),
-            canWait: true,
-          })),
-          asking(at),
-        ),
+      // No setting of a project is against it.
+      terms: () => Effect.succeed({ _tag: "CanWait" }),
       updateBranch: (at, { commit }) => asking(at)(rebase(at, commit)),
       headBranch: (at, name) => asking(at)(headBranch(at, name)),
       deleteBranch: (at, branch) => asking(at)(deleteBranch(at, branch)),

@@ -18,7 +18,11 @@ import { LoftTest } from "./support/loft/loftTest.ts";
 import { call, resultOf } from "./support/plain.ts";
 import { lastPosition } from "./support/threads.ts";
 
-const commentOn = (id: string, more: Partial<NewLineComment> = {}): NewLineComment => ({
+const commentOn = (
+  id: string,
+  more: Partial<Extract<NewLineComment, { readonly _tag: "Lines" }>> = {},
+): NewLineComment => ({
+  _tag: "Lines",
   of: { _tag: "Repository", id: RepositoryId.make(id), since: "commit" },
   path: "src/tides/predict.ts",
   first: { side: "new", number: 12 },
@@ -64,7 +68,9 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("keeps with a comment where its lines are, and finds what the person said of them", () =>
     Effect.gen(function* () {
       const { env, here, repository } = yield* withRepository;
-      const items = yield* send(here.id, "", [commentOn(repository.id)]);
+      const { of } = commentOn(repository.id);
+      const onFile: NewLineComment = { _tag: "File", of, path: "logo.png", comment: "too blue" };
+      const items = yield* send(here.id, "", [commentOn(repository.id), onFile]);
       const position = items.find(({ content }) => content._tag === "User")?.position ?? 0;
       const place = { _tag: "Text", position } as const;
       const found = yield* (yield* Search).find({ words: "ebb" });
@@ -80,12 +86,14 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })((it) => {
 
       expect(sent?.lineComments).toEqual([
         { ...commentOn(repository.id), environment: env.name, repository: repository.path },
+        { ...onFile, environment: env.name, repository: repository.path },
       ]);
       // The echo of the agent has them too.
       expect(found.threads.flatMap(({ hits }) => hits.map((hit) => hit.place.position))).toContain(sentAt);
       expect(count?.count).toBe(1);
       expect(reference).toMatchObject({ words: "the ebb", who: "person", path: "/lineComments/0/comment" });
       expect(read).toContain('[of "src/tides/predict.ts", 12–13]\n> is the ebb as long?');
+      expect(read).toContain('[of the whole file "logo.png"]\n> too blue');
     }),
   );
 

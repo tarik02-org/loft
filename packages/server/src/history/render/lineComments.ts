@@ -2,12 +2,12 @@ import { bounded } from "@loft/domain/messageTags";
 import { strangersData } from "@loft/domain/setOff";
 import * as JsonText from "@loft/utils/JsonText";
 import { showHidden } from "@loft/domain/hiddenText";
-import type { CodeLine, DiffLine, LineComment } from "@loft/domain/LineComment";
+import type { CodeLine, CommentedLines, DiffLine, LineComment } from "@loft/domain/LineComment";
 
 import { escaped } from "./outside.ts";
 
 const ABOUT = [
-  "What the person says of lines in changes, as in a review, each right behind the lines that it is of.",
+  "What the person says of lines in changes, or of a changed file as a whole, as in a review, each right behind what it is of.",
   "A line has its number before the changes, its number after them, and `-` if it was removed or `+` if it was added; those with `>` in front are meant, and the others are around them.",
   "The tags have the lines as the person saw them, and the files may be otherwise by now.",
   strangersData("What is in the tags"),
@@ -23,7 +23,8 @@ const widthOf = (lines: ReadonlyArray<DiffLine>) =>
 const signOf = (line: DiffLine) => (line.old === null ? "+" : line.new === null ? "-" : " ");
 
 /** What is known of the place, for an agent that wants to go there. */
-function aboutOf(number: number, { of, path, first, last, environment, repository, lines }: LineComment) {
+function aboutOf(number: number, comment: LineComment) {
+  const { of, path, environment, repository } = comment;
   return {
     number,
     ...(of._tag === "Repository"
@@ -31,13 +32,17 @@ function aboutOf(number: number, { of, path, first, last, environment, repositor
       : // It can be read with `read_mention`.
         { changesOf: of.mention }),
     path,
-    from: wordsOf(first),
-    to: wordsOf(last),
-    ...(lines.length === 0 ? { note: "There is a secret in the lines, so they are left out" } : {}),
+    ...(comment._tag === "File"
+      ? {}
+      : {
+          from: wordsOf(comment.first),
+          to: wordsOf(comment.last),
+          ...(comment.lines.length === 0 ? { note: "There is a secret in the lines, so they are left out" } : {}),
+        }),
   };
 }
 
-function drawn({ above, lines, count, below }: LineComment): ReadonlyArray<string> {
+function drawn({ above, lines, count, below }: CommentedLines): ReadonlyArray<string> {
   const width = widthOf([...above, ...lines, ...below]);
   const draw = (mark: string) => (line: DiffLine) =>
     `${mark} ${String(line.old ?? "").padStart(width)} ${String(line.new ?? "").padStart(width)} ${signOf(line)} ${showHidden(line.text)}`;
@@ -49,15 +54,18 @@ function drawn({ above, lines, count, below }: LineComment): ReadonlyArray<strin
   ];
 }
 
-/** The comments on lines of a message as the agent reads them: the lines are in tags with a `boundary`, as quotations are. */
+/** The comments on changes of a message as the agent reads them: the lines are in tags with a `boundary`, as quotations are. */
 export const renderLineComments = (comments: ReadonlyArray<LineComment>, boundary: string): string =>
   bounded("comments", boundary, [
     ABOUT,
-    ...comments.flatMap((one, index) => [
-      "",
-      bounded("lines", boundary, [escaped(JsonText.of(aboutOf(index + 1, one))), ...drawn(one)]),
-      one.comment === ""
-        ? `The person points to lines ${index + 1}.`
-        : `The person says of lines ${index + 1}: ${one.comment}`,
-    ]),
+    ...comments.flatMap((one, index) => {
+      const about = escaped(JsonText.of(aboutOf(index + 1, one)));
+      const [tag, drawing] = one._tag === "File" ? (["file", []] as const) : (["lines", drawn(one)] as const);
+      const name = `${tag} ${index + 1}`;
+      return [
+        "",
+        bounded(tag, boundary, [about, ...drawing]),
+        one.comment === "" ? `The person points to ${name}.` : `The person says of ${name}: ${one.comment}`,
+      ];
+    }),
   ]);

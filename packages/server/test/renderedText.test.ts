@@ -20,7 +20,8 @@ const boundary = "b0";
 const render = (message: Thread.MessageItem) => renderMessage(message, { boundary, paths: new Map() });
 const user = (text: string, more: Partial<Thread.UserItem> = {}): Thread.UserItem => ({ _tag: "User", text, ...more });
 
-const onLines: LineComment = {
+const onLines: Extract<LineComment, { readonly _tag: "Lines" }> = {
+  _tag: "Lines",
   of: { _tag: "Repository", id: RepositoryId.make("r"), since: "branch" },
   path: "src/tides/predict.ts",
   first: { side: "old", number: 9 },
@@ -437,6 +438,21 @@ describe("comments on lines", () => {
       ].join("\n"),
     );
     expect(shown).toContain("The person points to lines 2.");
+  });
+
+  it("are of a file as a whole by its path, with no lines made up for it", () => {
+    const { of, path, environment, repository } = onLines;
+    const onFile = { _tag: "File", of, path, environment, repository, comment: "split it" } as const;
+    const shown = render(user("", { lineComments: [onLines, onFile, { ...onFile, comment: "" }] }));
+    expect(shown).toContain(
+      [
+        "<file-b0>",
+        '{"number":2,"environment":"harbor","repository":"/srv/tides","changesSince":"where the branch left the main one","path":"src/tides/predict.ts"}',
+        "</file-b0>",
+        "The person says of file 2: split it",
+      ].join("\n"),
+    );
+    expect(shown).toContain("The person points to file 3.");
   });
 
   it("has folders by where they are, with nothing in them that could end the tag", () => {

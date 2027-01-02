@@ -14,7 +14,9 @@ export const idsIn = (row: Row): ReadonlyArray<string> =>
         ? [row.id, ...row.subagents.map(({ id }) => id)]
         : row.kind === "news"
           ? [row.id, ...row.all.map(({ id }) => id)]
-          : [row.id];
+          : row.kind === "user" && row.mail !== undefined
+            ? [row.id, ...row.mail.answers.map(({ id }) => id)]
+            : [row.id];
 
 /** Says of each row which of the names that are open are its own: they begin with an ID in it. */
 export function openIn(names: ReadonlySet<string>): (row: Row) => string {

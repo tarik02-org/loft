@@ -51,6 +51,14 @@ export function useMergesToo(pull: Pull): string | undefined {
   return mergesToo(pull, (ref) => shortNameOf(ref, forge));
 }
 
+/** That its host may refuse, for who is about to merge. */
+export function useGuess({ ref, areMethodsGuessed = false }: Pick<Pull, "ref" | "areMethodsGuessed">) {
+  const { forge } = useForgeOf(ref);
+  return areMethodsGuessed
+    ? `${forge?.name ?? "Its host"} doesn't tell Loft all the rules for a merge, so it may refuse`
+    : undefined;
+}
+
 export const QUEUED = "In the merge queue";
 
 /** What comes onto the other branch with it. */

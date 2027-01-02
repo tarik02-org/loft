@@ -66,7 +66,7 @@ function useShownChanges(latest: Pull, shown: boolean, choose: Versions["choose"
   };
 }
 
-/** What a pull request changes, with what its review says at the lines. */
+/** What a pull request changes, with what its review says at the lines and of files. */
 export function CodeTab({ pull: latest, shown, versions, ...pane }: CodeTabProps) {
   const { selected, choose, comparison } = versions;
   const current = useShownChanges(latest, shown, choose);
@@ -138,13 +138,13 @@ function AllChanges({
   const notes = useMemo(
     () => [
       ...pull.entries.flatMap((entry) =>
-        entry._tag !== "Discussion" || entry.line === null
+        entry._tag !== "Discussion" || (entry.line === null && entry.isOnFile !== true)
           ? []
           : [
               {
                 key: `thread ${entry.id}`,
                 path: entry.path,
-                line: { side: entry.side, number: entry.line },
+                line: entry.line === null ? undefined : { side: entry.side, number: entry.line },
                 isOutdated: entry.isOutdated,
                 draw: () => <ThreadAtLine pull={pull} thread={entry} />,
               },
@@ -153,7 +153,7 @@ function AllChanges({
       ...(placed?.placed ?? []).map((one) => ({
         key: `pending ${one.key}`,
         path: one.path,
-        line: one.last,
+        line: one._tag === "File" ? undefined : one.last,
         draw: () => <PendingAtLine of={pull.ref} one={one} />,
       })),
     ],
