@@ -31,7 +31,8 @@ A row's mark tells you what's going on in it:
 | Amber question mark | it needs you: an agent waits for your answer, or failed |
 | Red spinner         | the last turn failed while a subagent is still working  |
 | Spinner             | an agent is working                                     |
-| Colored dot         | an agent finished, and you haven't looked               |
+| Green check         | an agent finished its task, and you haven't looked      |
+| Gray check          | an agent finished its task, and you have looked         |
 | Gray hourglass      | it waits for something and continues by itself          |
 
 A dot at the arrow of a folded row says that something below it needs you, or has finished. Deeper nested rows start folded and expand when you unfold them or open something inside.
