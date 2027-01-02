@@ -9,10 +9,10 @@ import * as Struct from "effect/Struct";
 import { KeptInstead } from "./ThreadStore.ts";
 
 /** A thread's own columns, without the five subquery-derived fields (`forkedFrom`, `held`, `leftCalls`, `endedCalls`, `equipment`). */
-export type ThreadMeta = Omit<Thread, "forkedFrom" | "held" | "leftCalls" | "endedCalls" | "equipment">;
+export type ThreadMeta = Omit<Thread, "forkedFrom" | "held" | "leftCalls" | "endedCalls" | "equipment" | "slot">;
 
 export const ThreadMetaRow = Schema.Struct({
-  ...Struct.omit(Thread.fields, ["forkedFrom", "held", "leftCalls", "endedCalls", "equipment"]),
+  ...Struct.omit(Thread.fields, ["forkedFrom", "held", "leftCalls", "endedCalls", "equipment", "slot"]),
   result: Schema.NullOr(Thread.fields.result.schema),
   context: Schema.NullOr(Schema.Int),
   cache: Schema.NullOr(Schema.Int),
@@ -40,6 +40,7 @@ export const ThreadRow = Schema.Struct({
   leftCalls: Schema.NullOr(Thread.fields.leftCalls.schema),
   endedCalls: Schema.NullOr(Thread.fields.endedCalls.schema),
   equipment: Schema.NullOr(Thread.fields.equipment.schema),
+  slot: Schema.NullOr(Thread.fields.slot.schema),
 });
 
 const shownInstead = ({ choice: { model, engine, setup }, why, until }: KeptInstead): InsteadOf => ({
@@ -96,6 +97,7 @@ export const shownOf = ({
   leftCalls,
   endedCalls,
   equipment,
+  slot,
   ...row
 }: typeof ThreadRow.Type): Thread => ({
   ...metaOf(row),
@@ -104,4 +106,5 @@ export const shownOf = ({
   ...(leftCalls === null ? {} : { leftCalls }),
   ...(endedCalls === null ? {} : { endedCalls }),
   ...(equipment === null ? {} : { equipment }),
+  ...(slot === null ? {} : { slot }),
 });

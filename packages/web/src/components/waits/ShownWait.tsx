@@ -25,7 +25,14 @@ import { useState } from "react";
 import { NOT_STARTED, NOT_STOPPED, TURN } from "@loft/client/projects/turnWords";
 import { useSubscriptions, useThreadAtHand } from "@loft/client/queries/lists";
 import { useEndSubscription } from "@loft/client/queries/subscriptions";
-import { useContinue, useEndCall, useResumeAtReset, useStop, useWakeNow } from "@loft/client/queries/threads";
+import {
+  useContinue,
+  useEndCall,
+  useResumeAtReset,
+  useStartNow,
+  useStop,
+  useWakeNow,
+} from "@loft/client/queries/threads";
 import { SubscriptionsDialog } from "#/components/kit/laterDialogs.ts";
 import { PluginBoundary } from "#/components/plugins/PluginBoundary.tsx";
 import { PluginDialog } from "#/components/plugins/PluginDialog.tsx";
@@ -167,8 +174,12 @@ function Limit({ threadId, wait: { model }, children }: Of<Tagged<"Limit">>) {
 }
 
 function Turn({ threadId, children }: Of<Tagged<"Turn">>) {
-  const start = useContinue(threadId);
+  const begin = useContinue(threadId);
+  const startNow = useStartNow(threadId);
   const stop = useStop(threadId);
+  // One in a turn waits at its provider, and one that has not begun for the agent that started it.
+  const isInTurn = useThreadAtHand(threadId)?.state === "running";
+  const start = isInTurn ? startNow : begin;
   return children({
     icon: HourglassIcon,
     entries: [
@@ -180,7 +191,7 @@ function Turn({ threadId, children }: Of<Tagged<"Turn">>) {
         },
       },
       {
-        label: TURN.drop,
+        label: isInTurn ? "Stop waiting" : TURN.drop,
         icon: SquareIcon,
         onSelect: () => {
           stop.mutate(undefined, { failed: NOT_STOPPED });

@@ -48,6 +48,9 @@ export interface Doing {
 
 /** What it does now, and since when. */
 export function doingLine({ state, turn, calls, asked, waits }: Doing, now: number): string | undefined {
+  if (state === "running" && waits.some(({ _tag }) => _tag === "Turn")) {
+    return "Waits for its turn: as many as may be are at work.";
+  }
   const limit = state === "running" ? waits.find(({ _tag }) => _tag === "Limit") : undefined;
   if (limit !== undefined) {
     const at = limit.at === undefined ? "" : `, at ${Iso.minute(limit.at)} UTC`;

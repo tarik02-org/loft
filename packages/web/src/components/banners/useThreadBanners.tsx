@@ -87,6 +87,9 @@ export function useThreadBanners({
     openProvider: (provider) => {
       openSettings(PROVIDERS, provider);
     },
+    openHealth: () => {
+      openSettings(PROVIDERS, partId("providerHealth"));
+    },
     openLimit: ({ of, source }) => {
       openSource(source, partId(of === "hour" ? HOUR_WAKES : MINUTE_WAKES));
     },

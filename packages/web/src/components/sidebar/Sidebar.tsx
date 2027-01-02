@@ -72,7 +72,7 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
       hide(!hidden);
     }
   };
-  useCommands({ "sidebar.toggle": toggle });
+  useCommands({ "sidebar.toggle": toggle }, { standings: () => ({ "sidebar.toggle": { isChecked: !isHidden } }) });
   useLayoutEffect(() => {
     if (contextual) {
       back.current?.focus({ preventScroll: true });
@@ -135,7 +135,7 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
           {/* Beside what lies over it in the first corner. */}
           <div className="flex h-(--strip-height) shrink-0 items-center ps-[calc(var(--title-bar-start,0px)+var(--corner-start)+--spacing(20))] pe-1.5">
             <div className="@container flex min-w-0 flex-1">
-              <ZoneSwitch />
+              <ZoneSwitch anchor={isHidden || contextual ? button : undefined} />
             </div>
           </div>
           <div ref={pages} className="max-h-3/5 shrink-0 space-y-0.5 overflow-y-auto px-2">

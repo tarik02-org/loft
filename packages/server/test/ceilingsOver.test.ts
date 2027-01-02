@@ -106,6 +106,25 @@ it.effect("goes by the limits that an access has now, and by none of its own onc
   }),
 );
 
+it.effect("asks on Full access before it looks beyond the family, as soon as anybody else has a hand in it", () =>
+  Effect.gen(function* () {
+    const { here, id } = yield* harbour;
+    yield* here.setLevel(levelNamed([], "full"), id);
+    const who = yield* here.outsider([everywhere("full")]);
+    const unlimited = yield* here.outsider(null);
+    const lower = levelParty("work", "full", { threadId: id, at: 1 }) ?? [];
+    for (const mark of [[who], [unlimited], withLimitOf([who], who.id, true) ?? [], REPORTED, lower]) {
+      yield* here.isWrittenTo(id, ...mark);
+      for (const kind of ["thread.search", "thread.read"] as const) {
+        const { came } = yield* asking(here, id, { kind, target: "Pier", detail: "tides" });
+        expect(came).toContain("declined");
+      }
+    }
+    yield* here.isWrittenTo(id);
+    expect(yield* comesTo(here, id, { kind: "thread.read", target: "Pier", detail: "tides" })).toBe("may");
+  }),
+);
+
 it.effect("reads all that its access reaches, and does something only where that may itself", () =>
   Effect.gen(function* () {
     const { here, projectId, pier, id } = yield* harbour;

@@ -19,7 +19,7 @@ import { firstOf } from "#/projects/threadList.ts";
 import type { Branch, Whereabouts } from "#/projects/threadList.ts";
 import { useThread } from "#/queries/broughtThreads.ts";
 import { branchNow, knownNow } from "#/queries/together.ts";
-import { useContinue, useForkThread, useStop, useUpdateThread } from "#/queries/threads.ts";
+import { useContinue, useForkThread, useStartNow, useStop, useUpdateThread } from "#/queries/threads.ts";
 import { settingsFor } from "#/settings/settingsFor.ts";
 import { snoozeOptions } from "#/waking/snooze.ts";
 
@@ -132,10 +132,22 @@ const signed = <Icon>(
 
 function useTurnEntries<Icon>(thread: Thread.Thread | undefined, { icons }: Pick<MenuWays<Icon>, "icons">) {
   const start = useContinue(thread?.id ?? NO_THREAD);
+  const startNow = useStartNow(thread?.id ?? NO_THREAD);
   const stop = useStop(thread?.id ?? NO_THREAD);
+  const isInLine = thread?.state === "running" && thread.slot?.state === "waits";
   return (): ReadonlyArray<Doing<Icon>> =>
     thread?.queuedAt === undefined
-      ? []
+      ? isInLine
+        ? [
+            {
+              label: TURN.start,
+              icon: icons.start,
+              onSelect: () => {
+                startNow.mutate(undefined, { failed: NOT_STARTED });
+              },
+            },
+          ]
+        : []
       : [
           {
             label: TURN.start,

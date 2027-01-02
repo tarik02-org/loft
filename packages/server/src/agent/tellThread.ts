@@ -65,7 +65,8 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
   id: threadId,
   projectId,
   parent,
-}: Pick<Thread.Thread, "id" | "projectId" | "parent">) {
+  startedBy,
+}: Pick<Thread.Thread, "id" | "projectId" | "parent" | "startedBy">) {
   const beginOnce = yield* makeBeginOnce(threadId);
   const { stopFor } = yield* Subagents;
   const starting = yield* makeStarting;
@@ -175,6 +176,9 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
         ...alongOf(handed),
       });
       const child = target.parent?.threadId === threadId;
+      // What a thread comes to goes back to who started it unasked, so a message alone may go there too.
+      const isReport = !changes && !continues && target.id === (parent?.threadId ?? startedBy?.threadId);
+      const usual = isReport ? "allow" : undefined;
       const detail = [
         target.title,
         ...(when === "now" ? ["Stop the current turn if running, including its calls and subagents."] : []),
@@ -203,7 +207,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
           const now = yield* current;
           const project = yield* projects.get(now.projectId).pipe(Effect.catchTag("NotFound", refusedBy));
           const { lowering, fingerprint } = yield* access.escalation(asker, now);
-          const { actions, placement } = yield* sending.across(projectId, project, detail);
+          const { actions, placement } = yield* sending.across(projectId, project, { detail, usual });
           actions.unshift({ kind: "thread.tell", target: project.name, detail });
           if (when === "now") {
             actions.push({ kind: "thread.stop", target: project.name, detail });
@@ -214,6 +218,7 @@ export const makeTellThread = Effect.fn("makeTellThread")(function* ({
               target: now.id,
               called: now.title,
               detail,
+              ...(usual === undefined ? {} : { usual }),
               doubt: `Its agent can do more with this work than the one asking. The receiving thread is on “${lowering.from}”, the sender on “${lowering.to.join("” and “")}”.`,
             });
           }

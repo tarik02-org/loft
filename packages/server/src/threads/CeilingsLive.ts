@@ -12,7 +12,7 @@ import * as Layer from "effect/Layer";
 import { AccessLimits } from "../auth/AccessLimits.ts";
 import { AccessLimitsLive } from "../auth/AccessLimitsLive.ts";
 import { Catalog } from "../catalog/Catalog.ts";
-import { countingIn, levelsIn, limitingIn } from "../history/Mark.ts";
+import { countingIn, isOfOthers, levelsIn, limitingIn } from "../history/Mark.ts";
 import type { Mark } from "../history/Mark.ts";
 import { MarkStore } from "../history/MarkStore.ts";
 import { MarkStoreLive } from "../history/MarkStoreLive.ts";
@@ -61,6 +61,9 @@ export const makeCeilings = Effect.fn("makeCeilings")(function* () {
     }),
     of: Effect.fn("Ceilings.of")(function* (place) {
       return yield* under(yield* ask(marks.of(place)));
+    }),
+    isForOthers: Effect.fn("Ceilings.isForOthers")(function* (place) {
+      return isOfOthers(yield* ask(marks.of(place)));
     }),
     askers: Effect.fn("Ceilings.askers")(function* (place) {
       const mark = yield* ask(marks.of(place));

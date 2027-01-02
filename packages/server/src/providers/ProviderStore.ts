@@ -1,6 +1,7 @@
 import { CredentialRef } from "@loft/domain/Credential";
 import * as Provider from "@loft/domain/Provider";
 import type { NotFound } from "@loft/domain/error";
+import type { TurnLimits } from "@loft/domain/TurnSlot";
 import type { Zones } from "@loft/domain/Zones";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
@@ -40,7 +41,7 @@ export type StoredModel = typeof StoredModel.Type;
 export type ListedProvider = StoredProvider & { readonly isBroken: boolean };
 export type ListedModel = StoredModel & { readonly isBroken: boolean };
 
-/** The tables `providers`, `provider_models`, `provider_marks`, `provider_places` and `provider_zones`. */
+/** The tables `providers`, `provider_models`, `provider_marks`, `provider_places`, `provider_zones` and `provider_limits`. */
 export class ProviderStore extends Context.Service<
   ProviderStore,
   {
@@ -83,6 +84,9 @@ export class ProviderStore extends Context.Service<
     /** For which zones they are, by their names. One that nobody has said it of is in all, and not here. */
     readonly zones: Effect.Effect<ReadonlyMap<string, Zones>, SqlError.SqlError>;
     readonly setZones: (name: string, zones: Zones) => Effect.Effect<void, NotFound | SqlError.SqlError>;
+    /** By the names of providers, where any are set. */
+    readonly turnLimits: Effect.Effect<ReadonlyMap<string, TurnLimits>, SqlError.SqlError>;
+    readonly setTurnLimits: (name: string, limits: TurnLimits) => Effect.Effect<void, SqlError.SqlError>;
     readonly forgetTyped: (name: Provider.ProviderName, id: string) => Effect.Effect<void, SqlError.SqlError>;
   }
 >()("@loft/server/providers/ProviderStore") {}

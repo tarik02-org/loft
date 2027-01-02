@@ -1,7 +1,8 @@
-import type { ShellChosen, ShellMenu } from "@loft/domain/Shell";
+import type { ShellChosen, ShellDoing, ShellMenu } from "@loft/domain/Shell";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import type * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
 
 import type { News } from "../contract.ts";
 import type { Area, Place } from "../Kept.ts";
@@ -23,6 +24,8 @@ export type WindowEvent = Data.TaggedEnum<{
   Died: { readonly address: string };
   /** The person wants a menu on a text, which the page is to draw. */
   MenuWanted: { readonly menu: ShellMenu };
+  /** And here the menu of the app, which the page draws. */
+  AppMenuWanted: {};
   Closing: { readonly place: Place };
   /** The last thing there is of it. */
   Closed: {};
@@ -52,6 +55,8 @@ export interface OpenWindow {
   readonly askLeave: Effect.Effect<boolean>;
   /** Does what the person has chosen in the menu that was wanted last. Another time it does nothing. */
   readonly answerMenu: (chosen: ShellChosen) => Effect.Effect<void>;
+  /** Does what the person has chosen in the menu of the app that the page draws. */
+  readonly act: (doing: ShellDoing) => Effect.Effect<void>;
   readonly close: Effect.Effect<void>;
 }
 
@@ -83,6 +88,8 @@ export interface WindowOptions extends Partial<Area> {
   readonly otherServer?: Effect.Effect<void>;
   /** Whether its page draws the menus of its texts. Else they are the system's. Electron waits for the answer. */
   readonly drawsMenus?: () => boolean;
+  /** The same of the menu of the app. */
+  readonly drawsAppMenu?: () => boolean;
   readonly hear: (event: WindowEvent, window: OpenWindow) => Effect.Effect<void>;
 }
 
@@ -92,6 +99,13 @@ export class ElectronWindow extends Context.Service<
   {
     /** Opens a window without a page. All close with the scope of the layer. */
     readonly open: (options: WindowOptions) => Effect.Effect<OpenWindow>;
+    /**
+     * Hears which window has come to the front, by its contents, until the scope closes. Nothing is for one that has gone
+     * and left none there. In another program, the last one stays.
+     */
+    readonly hearFront: (
+      handle: (contents: number | undefined) => Effect.Effect<void>,
+    ) => Effect.Effect<void, never, Scope.Scope>;
     /** The areas of the screens in which windows can be. */
     readonly screens: Effect.Effect<ReadonlyArray<Area>>;
   }

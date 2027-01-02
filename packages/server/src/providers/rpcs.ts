@@ -34,6 +34,7 @@ export const providerRpcs = ProviderRpcs.toLayer(
       "providers.marks": () => Effect.map(Effect.all([store.marks, harnesses.marks]), (all) => all.flat()),
       "providers.setMark": ({ name, mark }) => store.setMark(name, mark),
       "providers.setZones": ({ name, zones }) => store.setZones(name, zones),
+      "providers.setTurnLimits": ({ name, limits }) => store.setTurnLimits(name, limits),
       "providers.remove": ({ name }) => Effect.provideContext(removeProvider(name), services),
       "providers.models": () => engines.models,
       "providers.imageModels": () => images.models,
