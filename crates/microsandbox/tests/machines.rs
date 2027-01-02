@@ -334,6 +334,14 @@ async fn knows_how_large_those_are_that_a_version_from_before_has_put_to_sleep()
         .unwrap();
     assert_eq!(machines.to_wake(&id()), Some(5000));
     assert_eq!(machines.to_wake(&"two".parse().unwrap()), Some(6000));
+    // Compressed by this version, and then resized by one that did not know of this.
+    let packed = [&PACKED[..4], &[0x20, 5, 0x29, 0, 0], b"hello"].concat();
+    std::fs::write(asleep.join("loft-two.msb"), packed).unwrap();
+    std::fs::remove_file(folder.path().join("sizes/loft-two")).unwrap();
+    let machines = Machines::new(machines.library, folder.path().into(), None)
+        .await
+        .unwrap();
+    assert_eq!(machines.to_wake(&"two".parse().unwrap()), Some(5));
     // What was known of its size beside that stays.
     assert_eq!(
         machines.resize(&id(), disk(1024), May::Ask).await.unwrap_err().detail,

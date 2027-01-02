@@ -16,7 +16,7 @@ use tokio::sync::OwnedMutexGuard;
 
 use crate::folders::Folders;
 use crate::library::{Change, DISK, Library, Most, Result, Status, fitting, missing, unavailable};
-use crate::packed::is_packed;
+use crate::packed::{is_packed, unpacked};
 use crate::protocol::{Cost, Kept, MachineId, MachineProblemEncoded, MachineState, NewMachine, Reason, Together};
 use crate::system::taken;
 
@@ -167,7 +167,7 @@ impl<L: Library> Machines<L> {
                 std::fs::create_dir_all(own).map_err(unavailable)?;
             }
         }
-        let mut plain = Vec::new();
+        let mut sleeping = Vec::new();
         if folders.away().is_none() {
             for file in std::fs::read_dir(asleep).map_err(unavailable)? {
                 let file = file.map_err(unavailable)?;
@@ -175,9 +175,9 @@ impl<L: Library> Machines<L> {
                 if name.contains(".tmp.") {
                     removed(std::fs::remove_file(file.path()))?;
                 } else if let Some(name) = name.strip_suffix(".msb")
-                    && let (Ok(false), Ok(about)) = (is_packed(&file.path()), file.metadata())
+                    && let (Ok(is_packed), Ok(about)) = (is_packed(&file.path()), file.metadata())
                 {
-                    plain.push((name.to_owned(), about.len()));
+                    sleeping.push((name.to_owned(), (!is_packed).then_some(about.len()), file.path()));
                 }
             }
             for name in library
@@ -200,11 +200,14 @@ impl<L: Library> Machines<L> {
             coming: Mutex::default(),
             ends: AtomicBool::default(),
         };
-        // A version from before this was kept has put them to sleep.
-        for (name, length) in plain {
+        // A version from before this was kept has put them to sleep, or has written their sizes anew.
+        for (name, length, file) in sleeping {
             let size = machines.size_of(&name);
-            if size.unpacked != Some(length) {
-                let unpacked = Some(length);
+            let unpacked = match length.or(size.unpacked) {
+                None => unpacked(&file).await.ok(),
+                known => known,
+            };
+            if size.unpacked != unpacked {
                 machines.keep_size(&name, &Size { unpacked, ..size })?;
             }
         }
