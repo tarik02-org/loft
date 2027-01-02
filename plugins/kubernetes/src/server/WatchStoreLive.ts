@@ -1,5 +1,6 @@
 import { millisOf, rows, uuid, uuids } from "@loft/database/Store";
 import { timeOf } from "@loft/database/time";
+import { together } from "@loft/database/together";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -13,15 +14,21 @@ export const makeWatchStore = Effect.fn("makeWatchStore")(function* () {
   const sql = yield* SqlClient.SqlClient;
 
   return WatchStore.of({
+    // Asked for each message, with what other plugins have.
     list: (threads) =>
-      asWatches(sql`
+      asWatches(
+        together(
+          sql,
+          sql`
         SELECT id::text, thread_id::text AS "threadId", cluster_id::text AS "clusterId", api_group AS "group", kind,
           namespace, name, watch_for AS "on", note, told, told_count AS count, problem,
           ${millisOf(sql, "created_at")} AS since
         FROM plugin_kubernetes.watches
         WHERE ${threads === undefined ? sql`true` : sql`thread_id = ANY(${uuids(threads)}::uuid[])`}
         ORDER BY created_at
-      `),
+      `,
+        ),
+      ),
     put: Effect.fn("WatchStore.put")(function* (watch) {
       const { id, threadId, clusterId, group, kind, namespace, name, on, note, told, since } = watch;
       yield* sql`
