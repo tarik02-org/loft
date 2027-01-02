@@ -8,7 +8,7 @@ export const pooler = Effect.fnUntraced(function* (to: URL) {
       const made = net.createServer((client) => {
         client.on("error", () => client.destroy());
         client.once("data", (first) => {
-          if (first.includes("jit\0")) {
+          if (first.includes("jit\0") || first.includes("random_page_cost\0")) {
             const said = Buffer.from("SFATAL\0C08P01\0Munsupported startup parameter: jit\0\0");
             const head = Buffer.alloc(5, "E");
             head.writeInt32BE(said.length + 4, 1);

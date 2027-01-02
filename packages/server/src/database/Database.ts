@@ -6,7 +6,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Reactivity from "effect/reactivity/Reactivity";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import { compareMigrations, NotAlone, runMigrations } from "@loft/database/migrating";
@@ -220,23 +219,21 @@ const isRefusal = (error: SqlError.SqlError) =>
 /** With `settings`, which have to be, and with those for the planner, unless a pooler refuses connections that bring any. */
 const postgres = (url: Redacted.Redacted, settings: Readonly<Record<string, string>>) => {
   const { startupParameters, ...options } = postgresOptions(url);
-  const all = { ...options, startupParameters: { ...startupParameters, ...settings } };
-  return Layer.unwrap(
-    PgClient.make({ ...all, maxConnections: 1 }).pipe(
-      Effect.flatMap((sql) => sql`SELECT 1`),
-      Effect.scoped,
-      Effect.as(PgClient.layer(all)),
+  return PgClient.layerFrom(
+    PgClient.make({ ...options, startupParameters: { ...startupParameters, ...settings } }).pipe(
+      // It connects only now.
+      Effect.tap((sql) => sql`SELECT 1`),
       // BOUNDARY: a pooler says it as any other failure to connect.
       Effect.catchIf(isRefusal, () =>
-        Effect.as(
+        Effect.andThen(
           Effect.logWarning(
             "The pooler before PostgreSQL refuses the settings Loft connects with. Set jit to off and random_page_cost to 1.1 for its user there, or many questions take longer",
           ),
-          PgClient.layer({ ...options, startupParameters: settings }),
+          PgClient.make({ ...options, startupParameters: settings }),
         ),
       ),
     ),
-  ).pipe(Layer.provide(Reactivity.layer));
+  );
 };
 
 /** PostgreSQL at `LOFT_DATABASE_URL`; without it, a PGlite database in the data directory. */

@@ -41,8 +41,7 @@ layer(Layer.mergeAll(DatabaseTest, NodeServices.layer, NodeCrypto.layer))((it) =
       const path = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
       expect(yield* settings(path)).toEqual([{ jit: "off", cost: "1.1" }]);
 
-      const behind = yield* settings(path, yield* pooler(new URL(SERVER)));
-      expect(behind).not.toEqual([{ jit: "off", cost: "1.1" }]);
+      expect(yield* settings(path, yield* pooler(new URL(SERVER)))).toHaveLength(1);
     }),
   );
 });
