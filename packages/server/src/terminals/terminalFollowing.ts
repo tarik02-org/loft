@@ -217,8 +217,11 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     if (remote === undefined) {
       return;
     }
-    // A command stopped during suspend could not be reached until now. Still collect its masked output and clear keys.
-    if (environment.target._tag === "Made" && row.state !== "running") {
+    // A command stopped during suspend, or whose time was over, could not be reached until now. Still collect its masked
+    // output and clear keys.
+    const deadline = row.operation?.deadline ?? null;
+    const isOver = deadline !== null && (yield* Clock.currentTimeMillis) >= deadline;
+    if (isOver || (environment.target._tag === "Made" && row.state !== "running")) {
       yield* terminals.kill(environment, remote.keptId);
     }
     yield* sessions.attach(id, { remote, on: environment });
@@ -351,18 +354,25 @@ export const makeTerminalFollowing = Effect.fn("makeTerminalFollowing")(function
     }
     const environment = yield* environmentOf(row);
     if (row.operation !== null) {
-      if (!sameTarget(row.operation.target, environment.target) || row.keptId === null) {
-        yield* output.endOperation(id, "lost", null, true);
-        if (sameTarget(row.operation.target, environment.target)) {
-          const found = yield* terminals.find(environment, id);
-          if (found !== undefined) {
-            yield* terminals.kill(environment, found);
-          }
+      const giveUp = output.endOperation(id, "lost", null, true);
+      if (!sameTarget(row.operation.target, environment.target)) {
+        yield* giveUp;
+        return false;
+      }
+      const look = terminals.find(environment, id);
+      // A server that stopped as the command began has not stored its name.
+      const keptId = row.keptId ?? (yield* Effect.tapError(look, () => giveUp));
+      if (keptId === undefined) {
+        // Nobody may launch it from now on, and a launch on its way is looked for after that.
+        yield* giveUp;
+        const late = yield* look;
+        if (late !== undefined) {
+          yield* terminals.kill(environment, late);
         }
         return false;
       }
       yield* sessions.end(id);
-      yield* terminals.kill(environment, row.keptId);
+      yield* terminals.kill(environment, keptId);
       yield* output.endOperation(id, "exited", null, true);
       return true;
     }

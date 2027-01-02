@@ -57,21 +57,14 @@ jobs:
 
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          install_args: rust zig github:rust-cross/cargo-zigbuild mr-boxington
+          install_args: rust zig github:rust-cross/cargo-zigbuild
           working_directory: crates
-
-      - name: Keep what is compiled
-        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
-        with:
-          working-directory: crates
-          cache-key: programs-${{ matrix.program }}-${{ matrix.system }}-${{ github.sha }}
-          restore-keys: programs-${{ matrix.program }}-${{ matrix.system }}-
 
       # zig brings a C compiler for each system. Of some frameworks of macOS it needs the names, which are in crates/cli/apple.
       - name: Build
         run: |
           if [ "${TARGET#*-}" = apple-darwin ]; then export SDKROOT="$PWD/cli/apple"; fi
-          mbx zigbuild --release --locked --package "$PROGRAM" --target "$TARGET$GLIBC"
+          cargo zigbuild --release --locked --package "$PROGRAM" --target "$TARGET$GLIBC"
           mkdir /tmp/programs
           cp "target/$TARGET/release/$BUILT" "/tmp/programs/$PROGRAM-$SYSTEM"
         working-directory: crates

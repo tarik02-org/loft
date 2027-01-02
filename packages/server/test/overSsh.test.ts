@@ -1,6 +1,8 @@
+import { CallId } from "@loft/domain/CallId";
 import { FolderId } from "@loft/domain/ProjectFolder";
 import type { FilePlace } from "@loft/domain/FilePlace";
 import { markOfText } from "@loft/domain/FilePlace";
+import { clockWith } from "@loft/domain/testing/clockWith";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import { ENVIRONMENTS } from "@loft/domain/TurnedOff";
 import { programHere } from "@loft/domain/testing/programHere";
@@ -36,7 +38,7 @@ import {
   TerminalsHere,
   TerminalsPlace,
 } from "./support/kits/terminalsHere.ts";
-import { linesIn, make, untilMade } from "./support/plain.ts";
+import { linesIn, make, programEnd, untilMade } from "./support/plain.ts";
 import { echoes, throughPort } from "./support/ports.ts";
 
 // What an agent makes of a machine that it reaches so is in `sshMachine.test.ts`.
@@ -100,6 +102,42 @@ layer(TerminalsHere, { excludeTestServices: true, timeout: "1 minute" })("a mach
       expect(yield* terminal).toMatchObject({ state: "exited" });
       const text = yield* terminals.text(id).pipe(waitUntil("the late line", (all) => all.includes("late")));
       expect(text.trim()).toBe(`late ${"*".repeat(18)}`);
+    }).pipe(soon),
+  );
+
+  it.effect.skipIf(!hasSshd)("ends a kept command once its machine answers, if its time was over before", () =>
+    Effect.gen(function* () {
+      const { rows } = yield* keptHere;
+      const { machine, cwd, listen, stop } = yield* overSsh();
+      const { thread } = yield* agentHere();
+      const job = {
+        thread,
+        environment: machine,
+        cwd,
+        command: "echo $$ > program; exec sleep 300",
+        operation: "sleep",
+        callId: CallId.make("kept"),
+        timeoutSeconds: 60,
+        isInteractive: false,
+        given: NOTHING_GIVEN,
+        output: () => undefined,
+        resumes: () => true,
+      };
+      yield* Effect.gen(function* () {
+        yield* Effect.forkScoped((yield* Terminals).run(job));
+        yield* Effect.sync(() =>
+          [...rows.terminals.values()].some(({ threadId, keptId }) => threadId === thread.id && keptId !== null),
+        ).pipe(waitUntil("the name of the command", Boolean));
+        yield* linesIn(`${cwd}/program`, 1);
+      }).pipe(inTerminals);
+      yield* stop;
+      const clock = yield* Clock.Clock;
+      const later = clockWith(clock, { now: () => clock.currentTimeMillisUnsafe() + 120_000 });
+      yield* Effect.gen(function* () {
+        expect((yield* Effect.flip((yield* Terminals).run(job))).message).toContain("still be running");
+        yield* listen;
+        expect(yield* programEnd(`${cwd}/program`)).toBe(true);
+      }).pipe(inTerminals, Effect.provideService(Clock.Clock, later));
     }).pipe(soon),
   );
 

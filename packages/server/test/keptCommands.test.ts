@@ -202,29 +202,41 @@ layer(TerminalsPlace, { excludeTestServices: true, timeout: "1 minute" })((it) =
     }),
   );
 
-  it.effect("keeps the original deadline after a restart", () =>
-    Effect.gen(function* () {
-      const cwd = yield* folderHere;
-      const job = yield* Effect.gen(function* () {
-        const options = {
-          ...(yield* commandHere(cwd)),
-          command: "echo once >> count; exec sleep 15",
-          timeoutSeconds: 60,
-        };
-        yield* Effect.forkScoped((yield* Terminals).run(options));
-        yield* linesIn(`${cwd}/count`, 1);
-        return options;
-      }).pipe(inTerminals);
-      const clock = yield* Clock.Clock;
-      const later = clockWith(clock, { now: () => clock.currentTimeMillisUnsafe() + 120000 });
-      const failed = yield* Effect.flatMap(Terminals, (service) => Effect.flip(service.run(job))).pipe(
-        inTerminals,
-        Effect.provideService(Clock.Clock, later),
-      );
-      expect(failed.message).toContain("Killed after 60 seconds");
-      expect(yield* (yield* FileSystem.FileSystem).readFileString(`${cwd}/count`)).toBe("once\n");
-    }),
-  );
+  for (const isNamed of [true, false]) {
+    it.effect(`keeps the original deadline after a restart ${isNamed ? "after" : "before"} its name is stored`, () =>
+      Effect.gen(function* () {
+        const cwd = yield* folderHere;
+        const { rows, stopAtStart } = yield* keptHere;
+        const job = yield* Effect.gen(function* () {
+          const options = {
+            ...(yield* commandHere(cwd)),
+            command: "echo once >> count; echo $$ > pid; exec sleep 300",
+            timeoutSeconds: 60,
+          };
+          const { reached, resume } = yield* stopAtStart("after");
+          yield* Effect.forkScoped((yield* Terminals).run(options));
+          yield* reached;
+          yield* linesIn(`${cwd}/pid`, 1);
+          if (isNamed) {
+            yield* resume;
+            yield* Effect.sync(() =>
+              [...rows.terminals.values()].some((one) => one.threadId === options.thread.id && one.keptId !== null),
+            ).pipe(waitUntil("the name of the command", Boolean));
+          }
+          return options;
+        }).pipe(inTerminals);
+        const clock = yield* Clock.Clock;
+        const later = clockWith(clock, { now: () => clock.currentTimeMillisUnsafe() + 120000 });
+        const failed = yield* Effect.flatMap(Terminals, (service) => Effect.flip(service.run(job))).pipe(
+          inTerminals,
+          Effect.provideService(Clock.Clock, later),
+        );
+        expect(failed.message).toContain("Killed after 60 seconds");
+        expect(yield* programEnd(`${cwd}/pid`)).toBe(true);
+        expect(yield* (yield* FileSystem.FileSystem).readFileString(`${cwd}/count`)).toBe("once\n");
+      }),
+    );
+  }
 
   it.effect("launches once when two servers begin the same call", () =>
     Effect.gen(function* () {

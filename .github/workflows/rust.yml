@@ -89,11 +89,13 @@ jobs:
         with:
           packages: --ignore-scripts --filter @loft/server
 
+      # By the dependencies, and not by the commit: it takes half of the 10 GB that GitHub has for all workflows. The action
+      # keeps what differs from commit to commit beside it, which is a fifth of that.
       - name: Keep what is compiled
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed # v1.10.2
         with:
           working-directory: crates
-          cache-key: rust-${{ matrix.system }}-${{ github.sha }}
+          cache-key: rust-${{ matrix.system }}-${{ hashFiles('crates/Cargo.lock', 'crates/**/Cargo.toml', 'crates/rust-toolchain.toml', '.github/workflows/rust.yml') }}
           restore-keys: rust-${{ matrix.system }}-
 
       - name: Lint
