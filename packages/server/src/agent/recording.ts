@@ -54,13 +54,23 @@ const withoutSecrets = <Content extends Thread.ItemContent>(content: Content): C
       }
     : content;
 
-/** What an agent says with a call is what it says, as any other: it is read, found and quoted as that. */
-const withSpoken = <Content extends Thread.ItemContent>(content: Content, hide: (text: string) => string): Content => {
+/**
+ * What an agent says with a call is what it says, as any other: it is read, found and quoted as that. At work it is so
+ * only once it is whole, as nobody can tell a secret by its half.
+ */
+const withSpoken = <Content extends Thread.ItemContent>(
+  content: Content,
+  isWhole: boolean,
+  hide: (text: string) => string,
+): Content => {
   const spoken =
     content._tag === "Assistant"
       ? content.toolCalls.flatMap(({ name, arguments: given }) => {
           const text = given[SPOKEN_ARGUMENTS.get(name) ?? ""];
-          return typeof text !== "string" ? [] : [name === SAY_TOOL ? hide(text) : text];
+          if (typeof text !== "string") {
+            return [];
+          }
+          return name !== SAY_TOOL ? [text] : isWhole ? [hide(text)] : [];
         })
       : [];
   return content._tag !== "Assistant" || spoken.length === 0
@@ -80,7 +90,7 @@ const asKept = <Content extends Thread.ItemContent>(
   isWhole: boolean,
   hide: (text: string) => string,
 ): Content => {
-  const content = withSpoken(withoutSecrets(given), hide);
+  const content = withSpoken(withoutSecrets(given), isWhole, hide);
   if (content._tag !== "Assistant") {
     return content;
   }
