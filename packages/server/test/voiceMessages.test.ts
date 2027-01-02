@@ -6,6 +6,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { expect, layer } from "@effect/vitest";
 
+import { AgentRunner } from "../src/agent/AgentRunner.ts";
 import { sendMessage } from "../src/actions/sendMessage.ts";
 import { startThread } from "../src/actions/startThread.ts";
 import { Attachments } from "../src/files/Attachments.ts";
@@ -152,6 +153,61 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
           yield* Deferred.succeed(isHeard, undefined);
           yield* settled(id, before);
           expect(yield* saidIn(id, before)).toEqual([`stays\n\n${SAID}`]);
+        }),
+      );
+    }),
+  );
+
+  it.effect("leaves the words to the next message where the person stopped the agent meanwhile", () =>
+    Effect.gen(function* () {
+      const { apis } = yield* listener;
+      const isHeard = yield* Deferred.make<void>();
+      apis.hearing = Deferred.await(isHeard);
+      yield* onServer(
+        Effect.gen(function* () {
+          const { id } = yield* thread();
+          const before = yield* lastPosition(id);
+          yield* speak(id, "first");
+          yield* (yield* AgentRunner).stop(id);
+          yield* Deferred.succeed(isHeard, undefined);
+          const [held] = yield* untilWaiting(
+            id,
+            "the words",
+            ([first]) => first !== undefined && first.unwritten === undefined,
+          );
+          expect(held?.content.text).toBe(`first\n\n${SAID}`);
+          expect(yield* (yield* Threads).get(id)).toMatchObject({ state: "idle" });
+          expect(yield* lastPosition(id)).toBe(before);
+          yield* sendMessage(id, { text: "Go on", attachmentIds: [] });
+          yield* settled(id, before);
+          expect(yield* saidIn(id, before)).toEqual([`first\n\n${SAID}`, "Go on"]);
+        }),
+      );
+    }),
+  );
+
+  it.effect("lets no failure that comes late undo what was written down, or another try", () =>
+    Effect.gen(function* () {
+      const { apis, model } = yield* listener;
+      const isHeard = yield* Deferred.make<void>();
+      apis.hearing = Deferred.await(isHeard);
+      yield* onServer(
+        Effect.gen(function* () {
+          const threads = yield* Threads;
+          const { id } = yield* thread();
+          yield* speak(id, "first");
+          yield* speak(id, "second");
+          const [first, second] = yield* waiting(id);
+          const failed = { _tag: "Failed", detail: "away" } as const;
+          yield* threads.wrote(id, second?.id ?? "", { _tag: "Written", text: "words" });
+          yield* threads.wrote(id, second?.id ?? "", failed);
+          expect((yield* waiting(id)).map(({ unwritten }) => unwritten?._tag)).toEqual(["Writing", "Writing"]);
+          yield* threads.wrote(id, first?.id ?? "", failed);
+          yield* threads.writeAgain(id, first?.id ?? "", model("whisper-large-v3-turbo"));
+          yield* threads.wrote(id, first?.id ?? "", failed);
+          const [again] = yield* waiting(id);
+          expect(again?.unwritten).toEqual({ _tag: "Writing" });
+          yield* Deferred.succeed(isHeard, undefined);
         }),
       );
     }),

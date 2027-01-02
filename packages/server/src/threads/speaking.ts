@@ -43,7 +43,6 @@ export const makeSpeaking = Effect.fn("makeSpeaking")(function* (retitle: Thread
     let isAny = false;
     for (const { id: messageId, key, message, ceiling, state } of first === -1 ? all : all.slice(0, first)) {
       if (state._tag === "Written") {
-        isAny = true;
         const item = { ...message, text: withWords(message.text, state.text) };
         const thread = yield* meta(id);
         yield* ask(spoken.remove(messageId));
@@ -52,7 +51,12 @@ export const makeSpeaking = Effect.fn("makeSpeaking")(function* (retitle: Thread
           const files = message.attachments ?? [];
           yield* retitle(id, { was: titleOf(message, files), is: titleOf(item, files) });
         }
-        yield* put(thread, item, { source: "user", ceiling, ...(key === null ? {} : { key }) });
+        if (state.isHeld === true && thread.state !== "running") {
+          yield* ask(inbox.addHeld(id, item, key ?? `spoken:${messageId}`, ceiling));
+        } else {
+          isAny = true;
+          yield* put(thread, item, { source: "user", ceiling, ...(key === null ? {} : { key }) });
+        }
       }
     }
     return isAny;
@@ -67,12 +71,19 @@ export const makeSpeaking = Effect.fn("makeSpeaking")(function* (retitle: Thread
     }));
   });
 
-  const wrote: Threads["Service"]["wrote"] = Effect.fn("Threads.wrote")(function* (id, messageId, state) {
+  const wrote: Threads["Service"]["wrote"] = Effect.fn("Threads.wrote")(function* (id, messageId, end, model) {
     yield* turn(id);
-    if ((yield* find(id, messageId)) === undefined) {
+    const found = yield* find(id, messageId);
+    if (found === undefined) {
       return yield* new NotFound({ entity: "Message", id: messageId });
     }
-    yield* ask(spoken.set(messageId, state));
+    const { state } = found;
+    // Two servers may have tried it, and the person another model meanwhile: words count, and no failure but of this try.
+    if (end._tag === "Failed" && (state._tag !== "Writing" || state.model !== model)) {
+      return false;
+    }
+    const isHeld = state._tag !== "Failed" && state.isHeld === true;
+    yield* ask(spoken.set(messageId, end._tag === "Written" && isHeld ? { ...end, isHeld } : end));
     const isAny = yield* handOver(id);
     yield* ask(store.touch(id));
     return isAny;
@@ -96,6 +107,15 @@ export const makeSpeaking = Effect.fn("makeSpeaking")(function* (retitle: Thread
     return undefined;
   }, transaction);
 
+  const holdSpoken: Threads["Service"]["holdSpoken"] = Effect.fn("Threads.holdSpoken")(function* (id) {
+    yield* turn(id);
+    for (const { id: messageId, state } of yield* ask(spoken.of(id))) {
+      if (state._tag !== "Failed") {
+        yield* ask(spoken.set(messageId, { ...state, isHeld: true }));
+      }
+    }
+  }, transaction);
+
   const handOverSpoken: Threads["Service"]["handOverSpoken"] = Effect.fn("Threads.handOverSpoken")(
     (id) => Effect.andThen(turn(id), handOver(id)),
     transaction,
@@ -117,5 +137,5 @@ export const makeSpeaking = Effect.fn("makeSpeaking")(function* (retitle: Thread
     return true;
   });
 
-  return { unwritten, wrote, writeAgain, handOverSpoken, takeOutSpoken };
+  return { unwritten, wrote, writeAgain, holdSpoken, handOverSpoken, takeOutSpoken };
 });

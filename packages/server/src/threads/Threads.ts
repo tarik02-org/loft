@@ -374,11 +374,18 @@ export class Threads extends Context.Service<
     readonly waiting: (id: Thread.ThreadId) => Effect.Effect<ReadonlyArray<Thread.WaitingMessage>>;
     /**
      * Says what became of the recording of a message. Its agent gets that once all before it are written down. Answers
-     * whether the agent has something new then, and is to be woken.
+     * whether the agent has something new then, and is to be woken. `model` is the one that was chosen for this try alone.
      */
-    readonly wrote: (id: Thread.ThreadId, messageId: string, state: SpokenState) => Effect.Effect<boolean, NotFound>;
+    readonly wrote: (
+      id: Thread.ThreadId,
+      messageId: string,
+      end: Exclude<SpokenState, { _tag: "Writing" }>,
+      model?: ModelId,
+    ) => Effect.Effect<boolean, NotFound>;
     /** Has one whose recording failed wait for its words again. */
     readonly writeAgain: (id: Thread.ThreadId, messageId: string, model?: ModelId) => Effect.Effect<void, NotFound>;
+    /** The person stops the agent: what is being written down goes with their next message, and wakes nobody. */
+    readonly holdSpoken: (id: Thread.ThreadId) => Effect.Effect<void>;
     /** The same as `wrote` for what is written down and was not handed over yet. */
     readonly handOverSpoken: (id: Thread.ThreadId) => Effect.Effect<boolean>;
     /**

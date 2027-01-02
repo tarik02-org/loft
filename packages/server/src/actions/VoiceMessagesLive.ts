@@ -51,7 +51,7 @@ export const makeVoiceMessages = Effect.fn("makeVoiceMessages")(function* () {
     state: Extract<SpokenState, { _tag: "Writing" }>,
   ) {
     const { id, threadId } = one;
-    const end: SpokenState = yield* ended(one, state).pipe(
+    const end: Exclude<SpokenState, { _tag: "Writing" }> = yield* ended(one, state).pipe(
       Effect.catchTag("NotWritten", ({ detail }) => Effect.succeed({ _tag: "Failed", detail } as const)),
       Effect.catchDefect((defect) =>
         Effect.as(Effect.logError("A voice message was not written down", { threadId, defect }), {
@@ -60,7 +60,7 @@ export const makeVoiceMessages = Effect.fn("makeVoiceMessages")(function* () {
         } as const),
       ),
     );
-    yield* throughOutages(threads.wrote(threadId, id, end)).pipe(
+    yield* throughOutages(threads.wrote(threadId, id, end, state.model)).pipe(
       Effect.flatMap(wakeIf(threadId)),
       // The person took it back meanwhile.
       Effect.catchTag("NotFound", () => Effect.void),

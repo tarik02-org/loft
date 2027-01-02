@@ -61,7 +61,7 @@ export const makeThreads = Effect.fn("makeThreads")(function* () {
     yield* makeFallingBack();
   const { start, createChild } = yield* makeBeginning();
   const speaking = yield* makeSpeaking(retitle);
-  const { wrote, writeAgain, handOverSpoken } = speaking;
+  const { wrote, writeAgain, holdSpoken, handOverSpoken } = speaking;
   const { fork, edit, choose, goOnFromWhole, versions } = yield* makeBranching();
   const { setState, waiting, takeOut, lift, change, goOn, rest } = yield* makeResting(speaking);
   const { enqueue, tell, report, answerFor } = yield* makeTelling();
@@ -113,6 +113,7 @@ export const makeThreads = Effect.fn("makeThreads")(function* () {
     setup,
     wrote,
     writeAgain,
+    holdSpoken,
     handOverSpoken,
   });
 });

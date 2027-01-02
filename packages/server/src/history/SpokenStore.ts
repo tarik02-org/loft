@@ -7,14 +7,18 @@ import * as Schema from "effect/Schema";
 import { MarkColumn } from "./Mark.ts";
 import type { Mark } from "./Mark.ts";
 
+/** The person has stopped the agent since: the words go with the next message, as others do that waited then. */
+const isHeld = Schema.optionalKey(Schema.Literal(true));
+
 /** How far the recording of a message is. */
 export const SpokenState = Schema.Union([
   Schema.TaggedStruct("Writing", {
     /** Chosen for this try alone. */
     model: Schema.optionalKey(ModelId),
+    isHeld,
   }),
   /** It waits for those that were said before it. */
-  Schema.TaggedStruct("Written", { text: Schema.String }),
+  Schema.TaggedStruct("Written", { text: Schema.String, isHeld }),
   Schema.TaggedStruct("Failed", { detail: Schema.String }),
 ]);
 export type SpokenState = typeof SpokenState.Type;
