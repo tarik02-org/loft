@@ -106,7 +106,7 @@ export function useGlance(page: RefObject<HTMLElement | null>): GlanceState {
         arrange(true);
       },
     },
-    { when: isInSight, isInDialog: isOver },
+    { when: isInSight, isInDialog: isOver, standings: () => ({ "glance.toggle": { isChecked: isOpen } }) },
   );
   return {
     isBeside,

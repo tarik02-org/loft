@@ -35,9 +35,9 @@ export const makeRules = Effect.gen(function* () {
       `;
     }),
     /** Those that wrote last come first. */
-    known: (id: ConnectionId) =>
+    known: (id: ConnectionId, scope: "recent" | "all" = "recent") =>
       sql`
-        SELECT about, name, kind FROM plugin_chat.known WHERE connection_id = ${id} ORDER BY seen_at DESC LIMIT ${MOST_KNOWN}
+        SELECT about, name, kind FROM plugin_chat.known WHERE connection_id = ${id} ORDER BY seen_at DESC LIMIT ${scope === "all" ? null : MOST_KNOWN}
       `.pipe(asKnown),
     /** A row is written only where something is new, or lists would be read again with each message. */
     know: Effect.fn("Rules.know")(function* (id: ConnectionId, { about, name, kind }: Known) {

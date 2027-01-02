@@ -27,6 +27,7 @@ import { makeRunHeld } from "./runHeld.ts";
 import { makeRunningCalls } from "./runningCalls.ts";
 import { makeSilenceTelling } from "./silenceTelling.ts";
 import { makeToldCalls } from "./toldCalls.ts";
+import { TurnSlots } from "./TurnSlots.ts";
 import { makeUnreadMessages } from "./unreadMessages.ts";
 
 const NOT_RUN =
@@ -49,6 +50,7 @@ export const makeBenches = Effect.fn("makeBenches")(function* ({ wake, show }: B
   const history = yield* History;
   const writesOf = yield* makeLeftCallWrites;
   const runHeld = yield* makeRunHeld;
+  const slots = yield* TurnSlots;
   /** After a bench has closed for its session, it closes itself from here. */
   const outer = yield* Effect.scope;
 
@@ -236,7 +238,7 @@ export const makeBenches = Effect.fn("makeBenches")(function* ({ wake, show }: B
                   Effect.andThen(Deferred.await(one.answer)),
                   Effect.onInterrupt(() => stopAwaited(one)),
                 );
-              });
+              }).pipe(slots.during(threadId));
             }),
         };
       },

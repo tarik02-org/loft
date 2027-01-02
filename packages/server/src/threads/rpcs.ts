@@ -1,6 +1,7 @@
 import { ask } from "@loft/database/Store";
 import type { NotFound, Rejected } from "@loft/domain/error";
 import { inPieces } from "@loft/domain/LivePiece";
+import { mediaKindOf } from "@loft/domain/mimeType";
 import { ProjectId } from "@loft/domain/Project";
 import { SessionNeeded } from "@loft/domain/Secret";
 import { AT_HAND, ThreadId } from "@loft/domain/Thread";
@@ -12,6 +13,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import type { Folders } from "../folders/Folders.ts";
 import { LiveThreads } from "../agent/LiveThreads.ts";
 import { AgentRunner } from "../agent/AgentRunner.ts";
+import { TurnSlots } from "../agent/TurnSlots.ts";
 import { Caller, partyOf } from "../auth/Auth.ts";
 import { Changes } from "../changes/Changes.ts";
 import { Waker } from "../events/Waker.ts";
@@ -53,6 +55,7 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
     const changes = yield* Changes;
     const live = yield* LiveThreads;
     const runner = yield* AgentRunner;
+    const slots = yield* TurnSlots;
     const history = yield* History;
     const waker = yield* Waker;
     const threadWaits = yield* Waiting;
@@ -116,6 +119,8 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
       "threads.previewProject": ({ threadId }) => Effect.provideContext(previewProject(threadId), services),
       "threads.decideFailover": ({ id, pendingId, decision }) =>
         Effect.andThen(threads.decideFailover(id, pendingId, decision), decision === "stop" ? stop(id) : Effect.void),
+      "threads.line": ({ threadId }) => Effect.andThen(threads.meta(threadId), slots.lineOf(threadId)),
+      "threads.startNow": ({ threadId }) => Effect.andThen(threads.meta(threadId), slots.startNow(threadId)),
       "threads.stop": ({ threadId }) =>
         // Its subagents may work while it waits for a limit, and a person who stops them does not want it to go on.
         Effect.andThen(threads.meta(threadId), stop(threadId)),
@@ -161,6 +166,20 @@ export const threadRpcs = ThreadRpcs.middleware(SignedIn).toLayer(
       }),
       "threads.outline": ({ threadId, before }) =>
         Effect.andThen(threads.meta(threadId), outlineOf(history, threadId, before)),
+      "threads.media": Effect.fnUntraced(function* ({ threadId }) {
+        yield* threads.meta(threadId);
+        return (yield* history.files(threadId)).flatMap(({ position, callId, file }) =>
+          mediaKindOf(file) === undefined
+            ? []
+            : [
+                {
+                  place:
+                    callId === null ? { _tag: "Text" as const, position } : { _tag: "Call" as const, position, callId },
+                  file,
+                },
+              ],
+        );
+      }),
       "threads.content": ({ threadId, position, path }) => history.content(threadId, { position, path }),
       "threads.events": ({ threadId, after, from }) => inPieces(beganInBrief(events.after(threadId, after, from))),
     });

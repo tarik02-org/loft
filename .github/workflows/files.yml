@@ -34,7 +34,7 @@ jobs:
       - name: Make the single files
         run: |
           mkdir --parents packages/server/dist
-          unzip -q server/loft-bundle-*.zip -d packages/server/dist/loft
+          unzip -q server/loft-update-*.zip -d packages/server/dist/loft
           pnpm binaries
 
       - name: Start one of them
@@ -57,21 +57,20 @@ jobs:
   desktop:
     needs: binaries
     name: desktop (${{ matrix.system }})
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 15
     strategy:
       matrix:
         include:
           - system: mac
+            machine: ubuntu-26.04
             tools: node npm:pnpm github:indygreg/apple-platform-rs
           - system: win
+            machine: windows-2025
             tools: node npm:pnpm
-            container: electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
-    container:
-      image: ${{ matrix.container }}
-      env:
-        # Wine refuses the home of the runner, which is another user's.
-        WINEPREFIX: /tmp/wine
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,13 +93,11 @@ jobs:
       - name: Take the server for this computer
         run: |
           mkdir --parents packages/server/dist/binaries
-          tar -xOzf server/loft-Darwin-arm64.tar.gz loft > packages/server/dist/binaries/loft-darwin-arm64
+          tar -xOzf server/loft-server-macos-arm64.tar.gz loft > packages/server/dist/binaries/loft-darwin-arm64
         if: matrix.system == 'mac'
 
       - name: Take the server for this computer
-        run: |
-          mkdir --parents packages/server/dist/binaries
-          unzip -p server/loft-Windows-x86_64.zip loft.exe > packages/server/dist/binaries/loft-win-x64.exe
+        run: node packages/ci/src/main.ts take-windows-binary server
         if: matrix.system == 'win'
 
       - name: Make the package
@@ -110,6 +107,12 @@ jobs:
         env:
           SYSTEM: ${{ matrix.system }}
           VERSION: ${{ inputs.version }}
+
+      - name: Install it, and start the server in it
+        run: node packages/ci/src/main.ts try-installer
+        if: matrix.system == 'win'
+        env:
+          LOFT_DATA_DIR: ${{ runner.temp }}/data
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

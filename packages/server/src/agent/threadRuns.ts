@@ -1,6 +1,7 @@
 import { isOutage, OUTAGE, throughOutages } from "@loft/database/statements";
 import { ask } from "@loft/database/Store";
 import type { ModelId } from "@loft/domain/Model";
+import { writerOf } from "@loft/domain/Speaker";
 import { failoverAt } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
 import { LeaseLost } from "@loft/engine/Engine";
@@ -36,6 +37,7 @@ import { makeLeftStops } from "./leftStops.ts";
 import { Measuring } from "./Measuring.ts";
 import { makeRunCounts } from "./runCounts.ts";
 import { makeRunEnds } from "./runEnds.ts";
+import { TurnSlots } from "./TurnSlots.ts";
 
 /** How often it is looked whether the thread that tries a model again has an answer. */
 const LOOK_AT_PROBE = Duration.seconds(5);
@@ -54,6 +56,7 @@ const activeThreads = Metric.gauge("loft.runs.active", {
 export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }: Pick<Delivery, "deliver">) {
   const sessions = yield* AgentSessions;
   const health = yield* ProviderHealth;
+  const slots = yield* TurnSlots;
   const withFreshSession = yield* makeWithFreshSession;
   const measuring = yield* Measuring;
   const threads = yield* Threads;
@@ -134,13 +137,32 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
 
   const tryModel = Effect.fnUntraced(function* (
     id: Thread.ThreadId,
-    model: ModelId,
+    chosen: ModelId,
     isShown: boolean,
     { trace, waits }: Pick<NextAttempt, "trace" | "waits">,
+    mayWait: boolean,
     lease: KeptLease,
   ) {
     const stops = yield* sessions.stops(id);
     const before = stops();
+    let model = chosen;
+    let hasSlot = false;
+    // A model that is paused needs no slot to be found so, and the thread that tries it again may need that one.
+    if (mayWait && (yield* health.blocked(model)) === undefined) {
+      const isPersons = (yield* pending(inbox, id)).some(
+        (one) => beginsTurn(one) && one.message._tag === "User" && writerOf(one.message) === "person",
+      );
+      const taken = yield* slots
+        .take(id, { model, turnFor: isPersons ? "person" : "others" }, lease)
+        .pipe(deciding.during(id));
+      if (taken._tag === "Left") {
+        yield* lease.guarded(inbox.hold(id));
+        yield* sayNotBegun(id, lease);
+        return "stopped" as const;
+      }
+      ({ model } = taken);
+      hasSlot = true;
+    }
     let reservation = yield* health.reserve(model, id);
     // Wait for a simultaneous reset or for this thread’s probe on its previous server to expire.
     while (
@@ -148,11 +170,14 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
       reservation.issue.state === "half_open" &&
       (reservation.previousOwner || reservation.issue.resetsAt !== undefined)
     ) {
-      yield* Effect.sleep("1 second");
+      yield* hasSlot ? Effect.void : Effect.sleep("1 second");
       if (stops() !== before) {
         return "stopped" as const;
       }
-      if ((yield* health.blocked(model))?.state !== "half_open") {
+      if (hasSlot || (yield* health.blocked(model))?.state !== "half_open") {
+        if (mayWait) {
+          return { _tag: "Next", model: (yield* threads.meta(id)).model, trace, waits } as const;
+        }
         reservation = yield* health.reserve(model, id);
       }
     }
@@ -266,7 +291,7 @@ export const makeThreadRuns = Effect.fn("makeThreadRuns")(function* ({ deliver }
         }
         const result = yield* waiting
           ? waitForChoice(id, waiting, lease).pipe(deciding.during(id))
-          : tryModel(id, model, isShown, before, lease);
+          : tryModel(id, model, isShown, before, work.mayWait, lease);
         if (result === "gone") {
           return;
         }

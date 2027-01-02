@@ -97,7 +97,7 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
         projectId,
         Effect.gen(function* () {
           const now = yield* reached;
-          const { actions, placement } = yield* sending.across(projectId, now, detail);
+          const { actions, placement } = yield* sending.across(projectId, now, { detail });
           actions.unshift({ kind: "thread.start", target: now.name, detail });
           const { lowering, fingerprint } = yield* sending.escalation(asker, { projectId: now.id, level: work.level });
           if (lowering !== undefined) {

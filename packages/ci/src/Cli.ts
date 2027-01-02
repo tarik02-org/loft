@@ -98,6 +98,12 @@ const archiveBinaries = Command.make("archive-binaries", {}, () =>
   Binaries.archiveBinaries("packages/server/dist", RELEASE_FILES),
 ).pipe(Command.withDescription("Put the binaries into archives for the release"));
 
+const takeWindowsBinary = Command.make(
+  "take-windows-binary",
+  { archives: Argument.String("archives") },
+  ({ archives }) => Binaries.takeWindowsBinary(archives, "packages/server/dist"),
+).pipe(Command.withDescription("Take the binary for Windows out of its archive, for the desktop app"));
+
 const archiveDocs = Command.make("archive-docs", {}, () =>
   Binaries.archiveDocs("packages/server/dist", RELEASE_FILES),
 ).pipe(Command.withDescription("Put the documentation of the bundle into an archive for the release"));
@@ -106,7 +112,11 @@ const packageDesktop = Command.make(
   "package-desktop",
   { platform: Argument.Literals("platform", Desktop.PLATFORMS), version: Argument.String("version") },
   ({ platform, version }) => Desktop.make(platform, version, RELEASE_FILES),
-).pipe(Command.withDescription("Make the package of the desktop app for a system, on Linux"));
+).pipe(Command.withDescription("Make the package of the desktop app: for Macs on Linux, for Windows on Windows"));
+
+const tryInstaller = Command.make("try-installer", {}, () => Desktop.tryInstaller(RELEASE_FILES)).pipe(
+  Command.withDescription("Install the package of the desktop app on Windows, and try the server in it"),
+);
 
 const signRelease = Command.make("sign-release", {}, () => Signing.sign(RELEASE_FILES, SIGNED_FILES, LOFT_KEYS)).pipe(
   Command.withDescription(
@@ -181,8 +191,10 @@ export const command = Command.make("ci").pipe(
     tagRelease,
     archiveBundle,
     archiveBinaries,
+    takeWindowsBinary,
     archiveDocs,
     packageDesktop,
+    tryInstaller,
     signRelease,
     signPrograms,
     publishRelease,

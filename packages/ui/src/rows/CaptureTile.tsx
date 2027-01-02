@@ -8,6 +8,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "#/base/popover.tsx";
 import { Spinner } from "#/base/spinner.tsx";
 import { cn } from "#/base/utils.ts";
 import { Tip } from "#/base/Tip.tsx";
+import { MediaButton } from "#/media/Media.tsx";
 import { ExternalLinkIcon, ScanTextIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -84,14 +85,25 @@ function CapturePopup({ capture: { title, source, url, text }, files, body }: Ca
             </p>
           ) : (
             <Tip key={id} says={name}>
-              <a href={preview} target="_blank" rel="noreferrer">
+              <MediaButton
+                media={{
+                  id,
+                  kind: "picture",
+                  url: preview,
+                  name,
+                  openTab: () => {
+                    window.open(preview, "_blank", "noopener,noreferrer");
+                  },
+                }}
+                className="w-fit max-w-full cursor-zoom-in rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 <img
                   src={preview}
                   alt={name}
                   {...pictureNamed(name)}
                   className="max-h-64 max-w-full rounded-md border object-contain"
                 />
-              </a>
+              </MediaButton>
             </Tip>
           ),
         )}

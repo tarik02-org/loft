@@ -26,7 +26,19 @@ Each server accepts HTTP requests and runs threads. They use the same PostgreSQL
 3. Set `LOFT_CLUSTER_HOST` to a private DNS name or IP that this server can bind and the others can reach directly. Set `LOFT_CLUSTER_PORT` to a free port, for example `5400`. Each pair must be unique. `LOFT_CLUSTER_CA`, `LOFT_CLUSTER_CERT` and `LOFT_CLUSTER_KEY` are paths to PEM files: a dedicated CA, this node's certificate chain valid for that host and for client and server use, and its private key. Every certificate the CA accepts grants internal access. Allow only peer nodes to reach this port.
 4. Stop the ordinary server. Start the clustered servers. Effect Cluster creates runner and shard-lock tables in PostgreSQL. Put a trusted reverse proxy in front of **the HTTP ports only**. Pass the original Host, overwrite forwarding headers, allow WebSocket upgrades and long streams, and do not retry writes on broken connections.
 
-Do not mix clustered and ordinary servers. Stop all nodes before upgrading or switching back to one ordinary server. Allow time for connections to reopen and [leases to expire](../internals/overview.md#thread-ownership). A model response interrupted by a crash may need **Continue**.
+The servers share what you set up, plugins and the [keys of your hosts](#host-keys). They don't share Bitwarden yet: a vault opens only at the server that you added or unlocked it at. A link of `reset-password` works only at the server whose data folder the command used: if Loft says that it isn't valid, try it again.
+
+Do not mix clustered and ordinary servers. Loft doesn't update or restart itself here, and takes no build of an agent. Stop all nodes before upgrading or switching back to one ordinary server. Allow time for connections to reopen and [leases to expire](../internals/overview.md#thread-ownership). A model response interrupted by a crash may need **Continue**.
+
+### Host keys
+
+The server that you had before brings its `known_hosts` and `git_known_hosts` into the database, whichever one starts first. From then on, a key that you trust at one server, or that Git has met there, counts at all of them, and the files are written from the database. If a host has a new key and you expected that, delete the old one there:
+
+```sql
+DELETE FROM known_hosts WHERE name = 'git_known_hosts' AND line LIKE 'git.example.com %';
+```
+
+For an environment, the name is `known_hosts`, and its line begins with `loft-` and the ID of the environment.
 
 ## Models and programs
 

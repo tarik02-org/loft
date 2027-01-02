@@ -87,6 +87,9 @@ export function useThreadBanners({
     openProvider: (provider) => {
       openSettings(PROVIDERS, provider);
     },
+    openHealth: () => {
+      openSettings(PROVIDERS, partId("providerHealth"));
+    },
     openLimit: ({ of, source }) => {
       openSource(source, partId(of === "hour" ? HOUR_WAKES : MINUTE_WAKES));
     },
@@ -102,7 +105,7 @@ export function useThreadBanners({
           ? bannerOf(notice, { icon: <UnplugIcon aria-hidden className="size-3 shrink-0" /> })
           : bannerOf(notice, {
               icon: <StateIcon machine={machine} />,
-              actions: (
+              marks: (
                 <EnvironmentMenu
                   machine={machine}
                   render={

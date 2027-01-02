@@ -3,7 +3,7 @@ import { Suspense, useMemo } from "react";
 import type { ReactNode } from "react";
 
 import { CodeOutline, ListOutline } from "@loft/ui/Outline";
-import { useIsHere } from "@loft/ui/here";
+import { InFrontContext, useIsHere } from "@loft/ui/here";
 
 import { useProject } from "#/components/dock/DockContext.tsx";
 import type { OfDock } from "#/components/dock/DockContext.tsx";
@@ -48,7 +48,9 @@ export function PanelBody({ api, dock, children }: IDockviewPanelProps & OfDock 
         >
           <FileOpening dock={dock} projectId={projectId}>
             <MentionOpening dock={dock} projectId={projectId}>
-              <Suspense fallback={<TabOutline component={api.component} />}>{children}</Suspense>
+              <InFrontContext value={useVisible(api)}>
+                <Suspense fallback={<TabOutline component={api.component} />}>{children}</Suspense>
+              </InFrontContext>
             </MentionOpening>
           </FileOpening>
         </div>

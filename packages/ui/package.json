@@ -144,6 +144,8 @@
     "./linkEntries": "./src/text/linkEntries.ts",
     "./download": "./src/page/download.ts",
     "./pictures": "./src/page/pictures.ts",
+    "./line": "./src/page/line.ts",
+    "./media": "./src/media/Media.tsx",
     "./dropLine": "./src/editor/dropLine.ts",
     "./copiedMentions": "./src/editor/copiedMentions.ts",
     "./CitationFields": "./src/editor/CitationFields.tsx",

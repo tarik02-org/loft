@@ -35,19 +35,19 @@ it.live("makes an archive of each binary, with a program in it, and has the bund
     expect((yield* fs.readDirectory(out)).toSorted()).toEqual(
       [
         "bundle.json",
-        "loft-Linux-aarch64.tar.gz",
-        "loft-Linux-x86_64.tar.gz",
-        "loft-Windows-x86_64.zip",
-        "loft-bundle-0.2.0-nightly.20261226.c0ffee1.zip",
+        "loft-server-linux-aarch64.tar.gz",
+        "loft-server-linux-x86_64.tar.gz",
+        "loft-server-windows-x64.zip",
+        "loft-update-0.2.0-nightly.20261226.c0ffee1.zip",
       ].toSorted(),
     );
     const says = (command: string) => spawner.string(ChildProcess.make("sh", ["-c", command], { cwd: out }));
     const { sha256, ...bundle } = JSON.parse(yield* fs.readFileString(`${out}/bundle.json`));
-    expect(bundle).toEqual({ ...about, file: "loft-bundle-0.2.0-nightly.20261226.c0ffee1.zip" });
+    expect(bundle).toEqual({ ...about, file: "loft-update-0.2.0-nightly.20261226.c0ffee1.zip" });
     expect(yield* says(`sha256sum ${bundle.file}`)).toBe(`${sha256}  ${bundle.file}\n`);
-    expect(yield* says("tar -xzf loft-Linux-x86_64.tar.gz && ./loft")).toBe("from x64\n");
+    expect(yield* says("tar -xzf loft-server-linux-x86_64.tar.gz && ./loft")).toBe("from x64\n");
     expect(yield* says("cat LICENSE THIRD_PARTY_NOTICES.md")).toBe("By LoftBy others");
-    const inZip = yield* fs.stream(`${out}/loft-Windows-x86_64.zip`).pipe(
+    const inZip = yield* fs.stream(`${out}/loft-server-windows-x64.zip`).pipe(
       Stream.pipeThroughChannel(Zip.decode()),
       Stream.mapEffect(({ header, body }) =>
         Effect.map(Stream.mkUint8Array(body), (bytes) => [header.path, new TextDecoder().decode(bytes)]),
@@ -59,6 +59,8 @@ it.live("makes an archive of each binary, with a program in it, and has the bund
       ["LICENSE", "By Loft"],
       ["THIRD_PARTY_NOTICES.md", "By others"],
     ]);
+    yield* Binaries.takeWindowsBinary(out, `${folder}/taken`);
+    expect(yield* fs.readFileString(`${folder}/taken/binaries/loft-win-x64.exe`)).toBe("for Windows");
   }).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer))),
 );
 

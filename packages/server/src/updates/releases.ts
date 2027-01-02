@@ -1,6 +1,7 @@
 import type { CredentialRef } from "@loft/domain/Credential";
 import { notesOf } from "@loft/domain/Updatable";
 import type { ReleaseNotes } from "@loft/domain/Updatable";
+import { withoutDownloads } from "@loft/domain/ReleaseFiles";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { Rejected } from "@loft/domain/error";
 import { GitHubRelease, publishedNightlies, releaseInfo, ReleaseInfo, type UpdateSource } from "@loft/domain/Update";
@@ -158,10 +159,11 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
         saidElse,
       );
       const request = yield* requestOf(file);
+      const body = release?.body;
       const found: Found = {
         ...released,
         request: sign(request),
-        notes: notesOf(release?.body, release?.html_url),
+        notes: notesOf(body === undefined || body === null ? body : withoutDownloads(body), release?.html_url),
         release:
           release === undefined
             ? releaseInfo(publishedAt ?? DateTime.formatIso(released.built), security)

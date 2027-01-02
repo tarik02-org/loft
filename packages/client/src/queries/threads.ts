@@ -14,6 +14,7 @@ import { asOne } from "#/connection/asOne.ts";
 import { KEYS } from "#/connection/keys.ts";
 import { connected, isLost, loft } from "#/connection/rpc.ts";
 import { useChange } from "#/queries/change.ts";
+import { toldBy } from "#/queries/followChanges.ts";
 import { changeEach } from "#/queries/each.ts";
 import { keptFor } from "#/queries/keptFor.ts";
 import { projectRow, threadRow } from "#/queries/rows.ts";
@@ -125,6 +126,9 @@ export const useOutline = (threadId: Thread.ThreadId, state: string | undefined)
     gcTime: 0,
   });
 
+/** All pictures and videos of a thread, also of what this device has not read. */
+export const mediaOf = (threadId: Thread.ThreadId) => orAway(loft["threads.media"]({ threadId }));
+
 export const useEditMessage = (threadId: Thread.ThreadId) =>
   useChange(
     (edited: Thread.EditMessage) =>
@@ -160,6 +164,17 @@ export const useDecideFailover = (id: Thread.ThreadId, pendingId: string) =>
 
 export const useRetryNow = (threadId: Thread.ThreadId) =>
   useChange((id: string) => loft["threads.retryNow"]({ threadId, id }), { reads: [] });
+
+/** Why a thread waits to begin, and behind which others. */
+export const useTurnLine = (threadId: Thread.ThreadId, isWaiting: boolean) =>
+  useQuery({
+    ...toldBy([...KEYS.waits, "line", threadId]),
+    queryFn: () => ask(loft["threads.line"]({ threadId })),
+    enabled: isWaiting,
+  }).data ?? undefined;
+/** Has it begin past the limit that it waits for. */
+export const useStartNow = (threadId: Thread.ThreadId) =>
+  useChange<void, void>(() => loft["threads.startNow"]({ threadId }), { reads: [threadRow(threadId)] });
 
 export const useStop = (threadId: Thread.ThreadId) =>
   useChange<void, void>(() => loft["threads.stop"]({ threadId }), { reads: [threadRow(threadId)] });

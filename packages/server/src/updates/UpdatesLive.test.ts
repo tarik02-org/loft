@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { CredentialRef } from "@loft/domain/Credential";
+import { downloadsOf } from "@loft/domain/ReleaseFiles";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { ThreadId } from "@loft/domain/Thread";
 import type { UpdateSettings } from "@loft/domain/Update";
@@ -68,17 +69,22 @@ const inside = (dataDir: string, settings: () => UpdateSettings) =>
     }),
   );
 /** Notes what the launcher is told to start. */
-const successorOf = (started: Array<string>, build: UpdateState["build"] = null, isSigned = false) =>
+const successorOf = (
+  started: Array<string>,
+  build: UpdateState["build"] = null,
+  isSigned = false,
+  isClustered = false,
+) =>
   Layer.mergeAll(
     // It is on in all of these: that changes nothing for what comes by itself.
     Layer.mock(DeveloperMode, { isOn: Effect.succeed(true) }),
     Layer.effect(
       Successor,
-      makeSuccessor({ isLaunched: true, own: { ...OWN, isSigned } }, (version) =>
+      makeSuccessor({ isLaunched: true, isClustered, own: { ...OWN, isSigned } }, (version) =>
         Effect.sync(() => void started.push(version)),
       ),
     ),
-    Layer.mock(OwnBuilds, { canRun: () => true, running: Effect.succeed(build) }),
+    Layer.mock(OwnBuilds, { whyNot: () => undefined, running: Effect.succeed(build) }),
   );
 const OWN = {
   branch: null,
@@ -97,6 +103,7 @@ const machineWith = Effect.fnUntraced(function* (
   runs: string,
   signedBy?: ReadonlyArray<string>,
   canHardRestart = false,
+  isClustered = false,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const digest = yield* Digest.Digest;
@@ -130,7 +137,7 @@ const machineWith = Effect.fnUntraced(function* (
   );
   const messages: Array<unknown> = [];
   const updates = yield* makeUpdates(signedBy, (message) => Effect.sync(() => void messages.push(message))).pipe(
-    Effect.provide(successorOf(started, build, signedBy !== undefined)),
+    Effect.provide(successorOf(started, build, signedBy !== undefined, isClustered)),
     Effect.provide([Layer.succeed(HttpClient.HttpClient, http), inside(dataDir, () => settings)]),
     Effect.provideService(Stopping, stopping),
     Effect.provideService(
@@ -162,7 +169,7 @@ const machineWith = Effect.fnUntraced(function* (
     /** Has a nightly of that hour there. */
     release: Effect.fnUntraced(function* (version: string, hour: number, sum?: string) {
       const archive = yield* archiveOf({ "server/server.mjs": version, "bin/pi": "" });
-      const file = `loft-bundle-${version}.zip`;
+      const file = `loft-update-${version}.zip`;
       const sha256 = sum ?? (yield* digest.digestHex(Digest.sha256, archive));
       there.set(`${API}/assets/1`, { version, built: DateTime.formatIso(at(hour)), file, sha256 });
       there.set(`${API}/assets/2`, archive);
@@ -288,6 +295,29 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
     }).pipe(Effect.scoped),
   );
 
+  it.effect("neither takes nor looks for another version as one of several servers, and does not restart itself", () =>
+    Effect.gen(function* () {
+      const { updates, started, messages, asked, set, release } = yield* machineWith(
+        null,
+        OWN.version,
+        undefined,
+        true,
+        true,
+      );
+      yield* release("two", 11);
+      set({ mode: "itself", from: { _tag: "Nightly" }, minimumReleaseAgeDays: 0 });
+      yield* updates.look;
+      yield* updates.update;
+      for (const mode of ["soft", "hard"] as const) {
+        expect(yield* Effect.flip(updates.restart("this one", mode))).toMatchObject({ _tag: "Rejected" });
+      }
+      expect({ started, messages, asked }).toEqual({ started: [], messages: [], asked: [] });
+      const state = yield* updates.state;
+      expect(state).toMatchObject({ canUpdate: false, canHardRestart: false, isClustered: true, newer: null });
+      expect(state.restartableServer).toBeUndefined();
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("asks for one hard restart even when a soft restart is stuck, never on a replacement", () =>
     Effect.gen(function* () {
       const { updates, messages } = yield* machineWith(null, OWN.version, undefined, true);
@@ -335,7 +365,11 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         { ...other, tag_name: "v0.1.0-nightly.20261226.aaaaaaa", draft: true, published_at: null },
         { ...other, tag_name: "v0.1.0", prerelease: false },
         { ...other, tag_name: "v0.1.0-nightly.20261226.fffffff", published_at: DateTime.formatIso(at(10)) },
-        { ...latest, body: "## New boats", html_url: "https://github.com/boats" },
+        {
+          ...latest,
+          body: `${downloadsOf("https://github.com/boats", TAG, { isSigned: true })}\n\n## New boats`,
+          html_url: "https://github.com/boats",
+        },
       ]);
       yield* updates.look;
       expect(yield* updates.state).toMatchObject({ newer: TAG.slice(1), problem: null });
@@ -488,7 +522,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
       yield* isRefused;
       // Nor is any of it fetched.
       expect(asked).toContain(`${download}/bundle.json.sig`);
-      expect(asked).not.toContain(`${download}/loft-bundle-two.zip`);
+      expect(asked).not.toContain(`${download}/loft-update-two.zip`);
 
       there.set(`${download}/bundle.json`, Object(said));
       yield* second.sign(there);

@@ -32,7 +32,8 @@ export const BRANCH = "branch";
 /** Tables with what a topic is made of, and the columns of each that nobody is shown. */
 const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = {
   zones: { zones: [] },
-  environments: { environments: [], environment_zones: [] },
+  // With the keys by which several servers know their hosts.
+  environments: { environments: [], environment_zones: [], known_hosts: [] },
   settings: { global_settings: [] },
   presets: { settings_presets: ["created_at", "updated_at"], settings_preset_places: [] },
   // With levels, with what is said of tools where they are set up, and with what others may ask for.
@@ -43,12 +44,13 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
     provider_marks: [],
     provider_places: [],
     provider_zones: [],
+    provider_limits: [],
     harnesses: [],
   },
   // Those of engines, in the memory of the process. Those of providers are told with these.
   models: {},
-  // Those that wait to be let in, in the memory of the process too.
-  programs: {},
+  // Those that wait to be let in. Each says every few seconds that it is there still.
+  programs: { waiting_programs: ["heard_at"] },
   // Who is in an environment by SSH, in the memory of the process.
   visits: {},
   profiles: { profiles: [], profile_zones: [] },
@@ -73,6 +75,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
     threads: ["last_position"],
     left_calls: ["input", "ended_by", "is_muted"],
     thread_equipment: ["zone_ids"],
+    turn_slots: ["server"],
   },
   // What threads are asked, and what waits to be told: who asked, and whether that was told.
   waits: {
@@ -111,7 +114,7 @@ const WATCHED: Record<Topic, Readonly<Record<string, ReadonlyArray<string>>>> = 
 
 /** Lists of which single rows are told, by the column with the ID in each table that a row is made of. */
 const BY_ROW: Readonly<Record<ChangedRows["topic"], Readonly<Record<string, string>>>> = {
-  threads: { threads: "id", left_calls: "thread_id", thread_equipment: "thread_id" },
+  threads: { threads: "id", left_calls: "thread_id", thread_equipment: "thread_id", turn_slots: "thread_id" },
   projects: {
     projects: "id",
     project_environments: "project_id",

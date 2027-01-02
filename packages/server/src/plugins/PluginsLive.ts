@@ -158,7 +158,9 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
     throughOutages(Semaphore.withPermits(inTurn, 1)(deferNotAlone(settle(turned)))).pipe(passing);
   const { next } = yield* changes.signals;
   yield* next.pipe(
-    Effect.flatMap((said) => (said.kind === "pluginTurned" ? lookAgain(said.id) : Effect.void)),
+    Effect.flatMap((said) =>
+      said.kind === "pluginTurned" ? lookAgain(said.id) : said.kind === "pluginUpdated" ? lookAgain() : Effect.void,
+    ),
     Effect.forever,
     Effect.forkScoped,
   );
@@ -195,7 +197,7 @@ export const makePlugins = Effect.fn("makePlugins")(function* (
   const take: Plugins["Service"]["take"] = Effect.fn("Plugins.take")(
     (build, by) =>
       Effect.flatMap(found.take(build, by), (id) =>
-        Effect.andThen(changes.signal({ kind: "pluginTurned", id }), settle(id)).pipe(
+        Effect.andThen(changes.signal({ kind: by.isPerson ? "pluginTurned" : "pluginUpdated", id }), settle(id)).pipe(
           Effect.catchTag("NotAlone", ({ message }) => new Rejected({ reason: { _tag: "InUse" }, detail: message })),
         ),
       ),

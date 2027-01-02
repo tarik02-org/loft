@@ -260,7 +260,7 @@ it("takes a sandbox for commands alone", () => {
   expect(isLine({ thing: WRITES, word: "sandbox" })).toBe(false);
 });
 
-it("asks separately to search, read, send outside the family and escalate, even on Full access", () => {
+it("asks separately to search, read, send outside the family and escalate, unless a place says otherwise", () => {
   const full = sayingOf(levelNamed([], "full"));
   const allowed = said("Nearby", [{ _tag: "Own", what: "thread.search" }, "allow"]);
   const kinds = ["thread.search", "thread.read", "thread.send", "thread.escalate"] as const;

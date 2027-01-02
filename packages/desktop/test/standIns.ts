@@ -6,7 +6,8 @@ import * as Stream from "effect/Stream";
 
 import { AppEvent, ElectronApp } from "../src/electron/ElectronApp.ts";
 import { ElectronIpc } from "../src/electron/ElectronIpc.ts";
-import { ElectronMenu } from "../src/electron/ElectronMenu.ts";
+import { ElectronMenu, MenuChosen } from "../src/electron/ElectronMenu.ts";
+import type { SystemMenus } from "../src/electron/ElectronMenu.ts";
 import { ElectronNotifications } from "../src/electron/ElectronNotifications.ts";
 import type { NotificationOptions } from "../src/electron/ElectronNotifications.ts";
 import { ElectronSession, NotForgotten } from "../src/electron/ElectronSession.ts";
@@ -141,6 +142,7 @@ export const makeElectron = ({
             Effect.sync(() => confirmAnswer),
           ),
         askLeave: Effect.sync(() => mayLeaveAnswer),
+        act: (doing) => note(`does ${doing}`),
         answerMenu: (chosen) => note(`chose ${JSON.stringify(chosen)}`),
         close,
       };
@@ -229,7 +231,9 @@ export const makeElectron = ({
       }),
   });
 
-  let menu: Parameters<(typeof ElectronMenu.Service)["show"]>[0] | undefined;
+  let menus: SystemMenus = { menus: [], servers: [], dock: [] };
+  let hearMenu: ((chosen: MenuChosen) => Effect.Effect<void>) | undefined;
+  let hearFront: ((contents: number | undefined) => Effect.Effect<void>) | undefined;
   const layer = OwnLive.pipe(
     Layer.provide([Layer.succeed(LinkProgram, program), Layer.succeed(ServerProgram, serverProgram)]),
     Layer.provideMerge(
@@ -241,9 +245,13 @@ export const makeElectron = ({
         Layer.succeed(
           ElectronMenu,
           ElectronMenu.of({
-            show: (entries) =>
+            hear: (handle) =>
               Effect.sync(() => {
-                menu = entries;
+                hearMenu = handle;
+              }),
+            show: (next) =>
+              Effect.sync(() => {
+                menus = next;
               }),
           }),
         ),
@@ -257,7 +265,14 @@ export const makeElectron = ({
         windowsLayer ??
           Layer.succeed(
             ElectronWindow,
-            ElectronWindow.of({ open, screens: Effect.succeed([{ x: 0, y: 0, width: 1920, height: 1080 }]) }),
+            ElectronWindow.of({
+              open,
+              hearFront: (handle) =>
+                Effect.sync(() => {
+                  hearFront = handle;
+                }),
+              screens: Effect.succeed([{ x: 0, y: 0, width: 1920, height: 1080 }]),
+            }),
           ),
         Layer.succeed(
           ElectronSession,
@@ -292,10 +307,19 @@ export const makeElectron = ({
     ),
   );
 
+  const choose = (chosen: MenuChosen) => Effect.suspend(() => hearMenu?.(chosen) ?? Effect.void);
+  const front = (contents: number | undefined) => Effect.suspend(() => hearFront?.(contents) ?? Effect.void);
+
   return {
     layer,
-    newWindow: Effect.suspend(() => menu?.newWindow ?? Effect.void),
-    otherServer: (contents: number) => Effect.suspend(() => menu?.otherServer(contents) ?? Effect.void),
+    /** What the system shows at the top of the screen. */
+    menus: () => menus,
+    /** Chooses something there. */
+    choose,
+    /** Has a window come to the front, by its contents, or none. */
+    front,
+    newWindow: choose(MenuChosen.NewWindow()),
+    otherServer: (contents: number) => Effect.andThen(front(contents), choose(MenuChosen.OtherServer())),
     link,
     local,
     noted,

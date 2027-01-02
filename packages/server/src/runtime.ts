@@ -9,6 +9,7 @@ import { AllowOffersLive } from "./access/AllowOffersLive.ts";
 import { ApprovingLive } from "./access/ApprovingLive.ts";
 import { MayAsksLive } from "./access/MayAsksLive.ts";
 import { AgentsLive } from "./agent/AgentsLive.ts";
+import { TurnSlotsLive } from "./agent/TurnSlotsLive.ts";
 import { SaidByHandLive } from "./access/SaidByHandLive.ts";
 import { AttachmentsLive } from "./files/AttachmentsLive.ts";
 import { StoredFilesLive } from "./files/StoredFilesLive.ts";
@@ -34,6 +35,7 @@ import { EquipmentLive } from "./equipment/EquipmentLive.ts";
 import { InstancesLive } from "./equipment/InstancesLive.ts";
 import { TurnedOffLive } from "./equipment/TurnedOffLive.ts";
 import { EnvironmentsLive } from "./environments/EnvironmentsLive.ts";
+import { KnownHostFilesLive } from "./credentials/KnownHostFilesLive.ts";
 import { KeptShellsLive } from "./environments/KeptShellsLive.ts";
 import { TicketsGivenBackLive } from "./environments/TicketsGivenBackLive.ts";
 import { demoPlugins } from "./machines/folderMachines.ts";
@@ -161,6 +163,7 @@ const RoomsLive = Layer.merge(
   Layer.provideMerge(Layer.mergeAll(OAuthAppsLive, CredentialUsesLive, CredentialCardsLive, KeyLeavesLive)),
   Layer.provideMerge(OwnTlsLive),
   Layer.provideMerge(SecretsLive),
+  Layer.provideMerge(KnownHostFilesLive),
 );
 
 const McpLive = ({ mcpServers = McpServersLive }: ServicesOptions) =>
@@ -186,7 +189,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
     Layer.provideMerge(RoomToldLive, NotificationsLive(options.notifications)),
     Layer.provideMerge(OwnThingsLive, UpdatesLive),
   ).pipe(
-    Layer.provideMerge(AgentsLive),
+    Layer.provideMerge(Layer.provideMerge(AgentsLive, TurnSlotsLive)),
     // Before the runner: it goes on at once with threads that need plugins and providers.
     Layer.provideMerge(
       Layer.unwrap(

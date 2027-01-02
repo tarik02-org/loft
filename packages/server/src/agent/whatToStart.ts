@@ -3,6 +3,7 @@ import type { CallId } from "@loft/domain/CallId";
 import type { ProjectId } from "@loft/domain/Project";
 import type { Resolved } from "@loft/domain/Settings";
 import type { Thread, ThreadId } from "@loft/domain/Thread";
+import { SUBAGENTS_AT_ONCE } from "@loft/domain/TurnSlot";
 import * as Tool from "@loft/engine/Tool";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -18,11 +19,10 @@ import { makeReadable } from "../threads/readable.ts";
 import { makeFamilySearch, SearchScope } from "./familyAccess.ts";
 import { Threads } from "../threads/Threads.ts";
 import { roleOf } from "./role.ts";
-import { AT_ONCE } from "./Subagents.ts";
 
 /** How many more subagents may be at work beside those of these that are. */
 const roomBeside = (all: ReadonlyArray<Pick<Thread, "state">>) =>
-  Math.max(0, AT_ONCE - all.filter(({ state }) => state === "running").length);
+  Math.max(0, SUBAGENTS_AT_ONCE - all.filter(({ state }) => state === "running").length);
 
 /** What the agent of a thread can start, and with what. */
 export const makeWhatToStart = Effect.fn("makeWhatToStart")(function* (threadId: ThreadId, projectId: ProjectId) {

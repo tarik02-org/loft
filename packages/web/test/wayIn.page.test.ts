@@ -2,7 +2,7 @@ import { openApp } from "./app.ts";
 
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
-import { isLineGood } from "../src/connection/line.ts";
+import { isLineGood } from "@loft/ui/line";
 import { bringApp } from "../src/start/bringApp.ts";
 import { KEPT_AS, isKnownHere } from "../src/start/plan.ts";
 

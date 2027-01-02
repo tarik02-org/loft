@@ -22,7 +22,7 @@ export interface Binding {
 }
 
 /** Whether it can be read, as what is kept may be from another version. */
-const isKey = (text: string): text is HotkeyChord => validateHotkey(text).valid;
+export const isKey = (text: string): text is HotkeyChord => validateHotkey(text).valid;
 
 export const keysOf = ({ id, keys }: Command, changed: ChangedKeys): ReadonlyArray<HotkeyChord> =>
   changed[id]?.filter(isKey) ?? keys;

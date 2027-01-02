@@ -22,7 +22,16 @@ import { useIsSearched } from "@loft/ui/settingsSearch";
 import { useLeave } from "@loft/ui/unsaved";
 import { Spinner } from "@loft/ui/spinner";
 import * as Schema from "effect/Schema";
-import { ArrowLeftIcon, BotIcon, ImageIcon, InfoIcon, PencilIcon, RefreshCwIcon, ShieldIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  BotIcon,
+  HourglassIcon,
+  ImageIcon,
+  InfoIcon,
+  PencilIcon,
+  RefreshCwIcon,
+  ShieldIcon,
+} from "lucide-react";
 import { useContext, useLayoutEffect, useState } from "react";
 
 import { useOpenSettings } from "#/components/frame/SettingsLink.tsx";
@@ -39,6 +48,7 @@ import { MarkDialog } from "#/components/settings/providers/MarkDialog.tsx";
 import { FoundModels, ModelList } from "#/components/settings/providers/ModelList.tsx";
 import { HEALTH, ProviderHealth } from "#/components/settings/providers/ProviderHealth.tsx";
 import { ProviderDialog } from "#/components/settings/providers/ProviderDialog.tsx";
+import { limitsInShort, TurnLimitsDialog } from "#/components/settings/providers/TurnLimitsDialog.tsx";
 import { useZonesOfProviders } from "#/components/settings/providers/zonesOfProviders.ts";
 import { useProviderEntries } from "#/components/settings/providers/useProviderEntries.tsx";
 import { usePlaceSettings } from "#/components/settings/place.tsx";
@@ -128,6 +138,8 @@ function Providers() {
   const zonesOf = useZonesOfProviders();
   const [placing, setPlacing] = useState<ProviderName>();
   const placed = marks.find(({ name }) => name === placing);
+  const [limiting, setLimiting] = useState<ProviderName>();
+  const limited = marks.find(({ name }) => name === limiting);
   // Whoever came to see something sees that, and not what they looked at last.
   const wanted =
     cameFor === undefined || left === visit
@@ -187,6 +199,7 @@ function Providers() {
           [
             service === undefined ? (program === undefined ? "" : detailOfHarness(program)) : detailOf(service),
             ...zonesInRow(zonesOf(name), zones),
+            limitsInShort(marks.find((one) => one.name === name)?.turnLimits),
           ]
             .filter((one) => one !== "")
             .join(" · ")
@@ -225,6 +238,13 @@ function Providers() {
             icon: ShieldIcon,
             onSelect: () => {
               setPlacing(name);
+            },
+          },
+          {
+            label: "Limits…",
+            icon: HourglassIcon,
+            onSelect: () => {
+              setLimiting(name);
             },
           },
           one !== undefined &&
@@ -292,6 +312,16 @@ function Providers() {
             provider={placed}
             onClose={() => {
               setPlacing(undefined);
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence>
+        {limited === undefined ? undefined : (
+          <TurnLimitsDialog
+            provider={limited}
+            onClose={() => {
+              setLimiting(undefined);
             }}
           />
         )}

@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { CredentialRef, SharedCredentialRef } from "./Credential.ts";
 import { nameIn, slugOf } from "./limits.ts";
 import { Effort, Modality, ModelFacts } from "./Model.ts";
+import { TurnLimits } from "./TurnSlot.ts";
 import { Zones } from "./Zones.ts";
 
 export const PROVIDER_NAME = slugOf(41);
@@ -138,6 +139,8 @@ export const MarkedProvider = Schema.Struct({
   own: Schema.NullOr(ProviderMark),
   /** Those whose threads may use its models. */
   zones: Zones,
+  /** How many turns may be at work there at once; left out where no limit is set. */
+  turnLimits: Schema.optionalKey(TurnLimits),
 });
 export type MarkedProvider = typeof MarkedProvider.Type;
 

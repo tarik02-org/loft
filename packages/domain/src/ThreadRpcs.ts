@@ -20,12 +20,14 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 
+import { TurnLine } from "./TurnSlot.ts";
 import { made } from "./newId.ts";
 import { NotFound, Rejected } from "./error.ts";
 import { Project, ProjectId } from "./Project.ts";
 import { ThreadNews } from "./LivePiece.ts";
 import { ThreadCard } from "./ThreadCard.ts";
 import { Outline } from "./Outline.ts";
+import { ShownFile } from "./ShownFile.ts";
 import { ThreadWaits } from "./WaitsFor.ts";
 import { SessionNeeded } from "./Secret.ts";
 import { SplitPreview } from "./SplitPreview.ts";
@@ -89,6 +91,10 @@ export class ThreadRpcs extends RpcGroup.make(
     payload: { id: ThreadId, pendingId: Schema.String, decision: Schema.Literals(["switch", "wait", "stop"]) },
     error: Schema.Union([NotFound, Rejected]),
   }),
+  /** Why a turn waits to begin, and behind which others; nothing if it does not. */
+  Rpc.make("line", { payload: one, success: Schema.NullOr(TurnLine), error: NotFound }),
+  /** Has a turn begin that waits for others at its provider, past the limit. */
+  Rpc.make("startNow", { payload: one, error: Schema.Union([NotFound, Rejected]) }),
   Rpc.make("stop", { payload: one, error: Schema.Union([NotFound, Rejected]) }),
   /** What a card shows of one that somebody only looks at. */
   Rpc.make("card", { payload: one, success: ThreadCard, error: NotFound }),
@@ -148,6 +154,8 @@ export class ThreadRpcs extends RpcGroup.make(
     success: Outline,
     error: NotFound,
   }),
+  /** All pictures and videos that it shows, in their order. */
+  Rpc.make("media", { payload: one, success: Schema.Array(ShownFile), error: NotFound }),
   /** A long part of an item, by the path that its head names. */
   Rpc.make("content", {
     payload: { ...one, position: Schema.Int, path: Schema.String },

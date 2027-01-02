@@ -28,6 +28,13 @@ import type { Place } from "./Places.ts";
 const MOST_FILES = 10_000;
 const AT_ONCE = 8;
 
+const WHY_NOT = {
+  Clustered:
+    "This Loft runs on several servers, and a build of an agent would run on only one of them. Try it on a Loft that is a single server.",
+  NotLaunched:
+    "This Loft was started without its launcher, as from its sources, so it cannot start another one in its place. The image, the binaries and `server/launcher.mjs` of a bundle can. A build of the app alone would do: `pnpm build` makes it.",
+} as const;
+
 /** Lets an agent have a build of Loft that it has made take the place of this one, once the person agrees. */
 export const makeRunBuild = Effect.fn("makeRunBuild")(function* (threadId: ThreadId) {
   const builds = yield* OwnBuilds;
@@ -117,11 +124,10 @@ export const makeRunBuild = Effect.fn("makeRunBuild")(function* (threadId: Threa
       });
       const build = yield* brought;
       const { isApp } = build;
-      if (!builds.canRun(build)) {
+      const why = builds.whyNot(build);
+      if (why !== undefined) {
         yield* builds.remove(build);
-        return yield* Tool.failed(
-          "This Loft was started without its launcher, as from its sources, so it cannot start another one in its place. The image, the binaries and `server/launcher.mjs` of a bundle can. A build of the app alone would do: `pnpm build` makes it.",
-        );
+        return yield* Tool.failed(WHY_NOT[why]);
       }
       if (!(yield* builds.wasRun(build))) {
         const { version, source, migrations } = build;

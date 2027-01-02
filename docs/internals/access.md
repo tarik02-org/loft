@@ -24,6 +24,8 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 **A rule saved with an answer** needs a signed-in session and one of the steps on the open request. `answerWithLevel` locks the request, checks the chosen level against what the person saw under a row lock, and saves both or neither. When copying a level, the same transaction also applies any requested change to the default or the hidden list. Picker order and visibility live in global settings, outside the rules and level lookup. The answer itself is for this once, not a rule made by hand.
 
+**A card leads to its rule** (`requests/ruleBehind.ts` in the client). The app finds it by the speakers and things in `asked`, which the server writes for each question anyway. Where only a default asks, it prepares a rule in `NewRuleDialog`. No agent or program is told of this way.
+
 **An open question is looked at again** when something changes, such as the level. What is allowed by then continues, and what is forbidden is refused.
 
 **Some things always ask**, whatever the level. Sending in the person's name, and installing a build of Loft or a plugin, need a rule that names exactly that. Adding an MCP server to a whole project asks every time, and no rule changes that.
@@ -180,9 +182,13 @@ If an access is removed or expires while an agent works for it, the ceiling reac
 
 **Where an agent may look** follows the current project tree, not `started_by`. `inFamily` includes the project, one step up or down and projects with the same non-null parent. It stops there. Subagents belong with the work. Neither a link nor the right to get an answer opens a thread. Zone and external reach checks still come first.
 
-**Four independent rules** default to Ask, even on Full access. `thread.search` is for `scope: "everywhere"`, not opening the results. `thread.read` covers direct reads outside the family. `thread.send` covers sending work there. `thread.escalate` covers asking an agent that can do more, even in the same project. None follows from `threads`, which still governs the ordinary action. A hard refusal still wins. The coding plugin checks the same family before opening a checkout link. This is separate from project memory inherited from ancestors.
+**Four independent rules** default to Ask. `thread.search` is for `scope: "everywhere"`, not opening the results. `thread.read` covers direct reads outside the family. `thread.send` covers sending work there. `thread.escalate` covers asking an agent that can do more, even in the same project. None follows from `threads`, which still governs the ordinary action. A hard refusal still wins. The coding plugin checks the same family before opening a checkout link. This is separate from project memory inherited from ancestors.
 
-**An internal message leaves the recipient's level alone.** `Access.escalation` compares what each side may do, including policy exceptions, grants and the levels that hold the sender. The recipient may be between turns by the time the message arrives, so a temporary ceiling isn't proof it can do no more. `approvalScope` binds a one-off decision to what was checked, including the placement and permissions of a recipient. A note or a request for an answer is still a message. Only a result that Loft ties to the original request comes back as data.
+**Full access searches and reads unasked.** `basicsOn` changes the basics for that level, and the level itself has no such rule: as the nearer place it would override a policy that asks. So any policy still counts, also one of another project of the same work (`addedUpFor`). The basics stay as they are for a copy of the level, and for a call that others have any hand in (`Ceilings.isForOthers`), also by a report or after their limit was taken off.
+
+**A report goes up unasked.** A message of `tell_thread` to the thread that started the sender, by `started_by` or as its parent, is allowed as what it is by itself (`usual`), for both `thread.escalate` and `thread.send`. Its final answer gets there without a question too. Any rule about these still counts, and so does the zone. With a switch of the model, `continue` or a stop it is no report, and asks. Limits of others go along in the mark as with any message.
+
+**An internal message leaves the recipient's level alone.** Unless it is a report, `Access.escalation` compares what each side may do, including policy exceptions, grants and the levels that hold the sender. The recipient may be between turns by the time the message arrives, so a temporary ceiling isn't proof it can do no more. `approvalScope` binds a one-off decision to what was checked, including the placement and permissions of a recipient. A note or a request for an answer is still a message. Only a result that Loft ties to the original request comes back as data.
 
 **Delegation and outside work still carry limits.** A thread or subagent started by an agent takes its level in the mark (`levelParty`), as does a fresh task from a parent to its own subagent. A non-waking note is not a new task. A queued start is refused if its project is now outside the family and sending there would require a decision: the queue has no proof of the earlier placement. `threads.level_chosen_at` records a person's own choice: `countingIn` can put older internal limits aside until the person goes back to the usual level. This doesn't set aside outside limits.
 
@@ -212,11 +218,12 @@ A route needs a sign-in unless `site/openRoutes.ts` lists it. Webhooks, OAuth ca
 
 - Requests are only taken for `LOFT_ORIGIN`, except for the health check and files that everybody may have. With HTTPS, the cookie is `Secure` and `__Host-`.
 - `X-Forwarded-Host` and `-Proto` are ignored, since what they would say is configured.
-- An address has five attempts at the password, then one a minute.
+- An address has five attempts at the password, then one a minute, however many servers there are. Each server counts by itself (`auth/attempts.ts`), and a restart forgets that. In a cluster, what a server would let through is counted in the table `attempts` too. So strangers can't have the database write more often than they may guess. Registering and renewing tokens is counted by each server alone, as that only limits its work.
+- A challenge for a passkey is sealed with `secrets.key` and kept nowhere, as anybody may ask for one. Only one that was answered rightly is written down, in `used_challenges`, so it counts once.
 
 ## Signing in to Loft from outside
 
-Apps and the program `loft` use OAuth with PKCE. `loft login --code` uses the device flow, with a code that the person confirms. Any app may register, and gets nothing by it. The registration is encrypted into its own ID, so nothing is stored. Tokens work only at `/mcp`, or `/api/cli` for `loft`. A token that renews works once, and for a minute after that, because apps ask twice at the same moment. If it comes back later, somebody has a copy, and the access ends.
+Apps and the program `loft` use OAuth with PKCE. `loft login --code` uses the device flow, with a code that the person confirms. At most 20 wait at once, in `waiting_programs`, each for as long as it asks. Any app may register, and gets nothing by it. The registration is encrypted into its own ID, so nothing is stored. Tokens work only at `/mcp`, or `/api/cli` for `loft`. A token that renews works once, and for a minute after that, because apps ask twice at the same moment. If it comes back later, somebody has a copy, and the access ends.
 
 ## Isolated commands
 

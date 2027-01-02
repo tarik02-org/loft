@@ -20,7 +20,11 @@ export const makeSendingWork = Effect.gen(function* () {
   const projects = yield* Projects;
   const store = yield* ThreadStore;
 
-  const across = Effect.fnUntraced(function* (from: ProjectId, to: Project, detail: string) {
+  const across = Effect.fnUntraced(function* (
+    from: ProjectId,
+    to: Project,
+    { detail, usual }: Pick<Intended, "detail" | "usual">,
+  ) {
     const here = yield* projects.get(from).pipe(Effect.catchTag("NotFound", () => Effect.fail(changed)));
     if (here.zoneId !== to.zoneId) {
       return yield* changed;
@@ -32,6 +36,7 @@ export const makeSendingWork = Effect.gen(function* () {
         target: to.id,
         called: to.name,
         detail,
+        ...(usual === undefined ? {} : { usual }),
         doubt: "This project is outside the family of the one asking.",
       });
     }

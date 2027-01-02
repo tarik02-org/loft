@@ -1,4 +1,5 @@
 import * as Provider from "@loft/domain/Provider";
+import type { TurnLimits } from "@loft/domain/TurnSlot";
 import type { Zones } from "@loft/domain/Zones";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,12 +18,14 @@ export interface ProviderRows {
   readonly models: Map<string, Map<string, ListedModel>>;
   readonly marks: Map<string, Provider.ProviderMark>;
   readonly zones: Map<string, Zones>;
+  readonly limits: Map<string, TurnLimits>;
 }
 export const makeProviderRows = (): ProviderRows => ({
   providers: new Map(),
   models: new Map(),
   marks: new Map(),
   zones: new Map(),
+  limits: new Map(),
 });
 
 const OwnJson = Schema.fromJsonString(Provider.OwnModel);
@@ -39,7 +42,7 @@ const byName =
  * `ProviderStore` in memory. Nobody is ever in the way of who has `locked` it, a transaction takes nothing back, and it
  * takes a zero in a text, which PostgreSQL refuses.
  */
-export const providerStoreTest = ({ providers, models, marks, zones: places }: ProviderRows) => {
+export const providerStoreTest = ({ providers, models, marks, zones: places, limits }: ProviderRows) => {
   const listProviders = Effect.sync(() => [...providers.values()].toSorted(byName(({ name }) => name)));
   const listModels = Effect.sync(() =>
     [...models.values()].flatMap((all) => Array.from(all.values())).toSorted(byName(({ model }) => model)),
@@ -80,6 +83,7 @@ export const providerStoreTest = ({ providers, models, marks, zones: places }: P
         models.delete(name);
         marks.delete(name);
         places.delete(name);
+        limits.delete(name);
       }),
     sayOfModels: (name, said) =>
       Effect.sync(() => {
@@ -104,6 +108,15 @@ export const providerStoreTest = ({ providers, models, marks, zones: places }: P
     marks: Effect.sync(() => new Map(marks)),
     zones: Effect.sync(() => new Map(places)),
     setZones: (name, zones) => Effect.sync(() => void places.set(name, zones)),
+    turnLimits: Effect.sync(() => new Map(limits)),
+    setTurnLimits: (name, next) =>
+      Effect.sync(() => {
+        if (next.all === undefined && Object.keys(next.models).length === 0) {
+          limits.delete(name);
+        } else {
+          limits.set(name, next);
+        }
+      }),
     setMark: (name, mark) =>
       Effect.sync(() => {
         if (mark === null) {

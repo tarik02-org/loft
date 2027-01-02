@@ -111,7 +111,13 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
       (
         SELECT json_agg(json_build_object('ref', a.ref, 'isHere', a.is_here, 'by', a.by) ORDER BY a.ref)
         FROM thread_equipment a WHERE a.thread_id = o.id
-      ) AS equipment
+      ) AS equipment,
+      (
+        SELECT json_build_object(
+          'model', s.model, 'state', s.state, 'turnFor', s.turn_for, 'since', ${millisOf(sql, "s.since")}
+        )
+        FROM turn_slots s WHERE s.thread_id = o.id AND o.state = 'running'
+      ) AS slot
     FROM threads o WHERE (${condition}) AND ${isThere(sql, sql`o.project_id`)} ORDER BY o.created_at, o.id
   `;
   const strict = (condition: Statement.Fragment) =>
@@ -294,11 +300,13 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
           o.instead_of IS NOT NULL AS "standsIn", o.model, o.pending_failover AS "pendingFailover",
           EXISTS (
             SELECT 1 FROM turns t JOIN branches b ON b.id = t.branch_id WHERE b.thread_id = o.id AND t.state = 'done'
-          ) AS "hasAnswered"
+          ) AS "hasAnswered",
+          o.parent_id IS NOT NULL OR EXISTS (SELECT 1 FROM provider_limits)
+            OR EXISTS (SELECT 1 FROM turn_slots s WHERE s.thread_id = o.id) AS "mayWait"
         FROM threads o WHERE o.id = ${uuid(id)}
       `.pipe(asWork);
       if (found === undefined) {
-        return { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true };
+        return { isUnfinished: false, isShown: false, standsIn: false, hasAnswered: true, mayWait: false };
       }
       const { pendingFailover, ...work } = found;
       return pendingFailover === null ? work : { ...work, pendingFailover };
@@ -312,7 +320,9 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
               WHERE i.thread_id = t.id AND i.delivered_at IS NULL AND NOT i.held AND NOT i.throttled
             ), 0)::text AS newest
           FROM (
-            SELECT o.id, coalesce(l.epoch, 0)::text AS epoch, ${isUnfinished} AS is_unfinished,
+            SELECT o.id, coalesce(l.epoch, 0)::text AS epoch,
+              -- Whoever asked was told that it failed, and would not hear of what it does after that by itself.
+              o.state <> 'failed' AND ${isUnfinished} AS is_unfinished,
               -- One without a lease may just have been made by a server that is about to run it.
               CASE WHEN l.thread_id IS NULL THEN o.created_at < ${time} - interval '30 seconds'
                 ELSE l.holder = ${server} OR l.expires_at <= ${databaseNow} END AS available,

@@ -203,6 +203,24 @@ layer(NodeServices.layer)("a plugin that comes along with Loft", (it) => {
     }),
   );
 
+  it.effect("is updated at one server without taking it from agents at another, which has it once they are done", () =>
+    Effect.gen(function* () {
+      const bringing = yield* makeLofts;
+      const [here, there] = [yield* bringing(yield* versioned("1.2.0")), yield* bringing(yield* versioned("1.2.0"))];
+      yield* here.turn(true);
+      yield* there.tides.pipe(waitUntil("it to run there too", (one) => one?.state._tag === "Running"));
+      yield* (yield* bringing(yield* versioned("1.3.0"))).stop;
+      yield* here.plugins.turn(notes.id, false);
+      bringing.working.add(TIDES);
+      yield* here.updates.start(updatableId(PLUGINS, TIDES), { isNow: true });
+      yield* here.tides.pipe(waitUntil("the newer one", (one) => one?.version === "1.3.0"));
+      const look = Effect.andThen(there.plugins.turn(notes.id, false), there.tides);
+      expect((yield* look)?.version).toBe("1.2.0");
+      bringing.working.delete(TIDES);
+      expect((yield* look)?.version).toBe("1.3.0");
+    }),
+  );
+
   it.effect("has a word of its own for whether it updates by itself, which the choice for all of them sets", () =>
     Effect.gen(function* () {
       const { plugins, updates, turn, tides } = yield* (yield* makeLofts)(yield* versioned("1.2.0"));

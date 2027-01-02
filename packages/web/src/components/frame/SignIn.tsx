@@ -16,7 +16,7 @@ import { host } from "#/host/here.ts";
 import { bringApp } from "#/start/bringApp.ts";
 import { endPlan } from "#/start/endPlan.ts";
 import { forgetPlans, isKnownHere, keepKnown } from "#/start/plan.ts";
-import { isLineGood } from "#/connection/line.ts";
+import { isLineGood } from "@loft/ui/line";
 import { startWorker } from "#/connection/worker.ts";
 import { forgetLast } from "@loft/client/connection/lastRead";
 import { Field } from "@loft/ui/fields";

@@ -17,6 +17,7 @@ import { Empty, Problem } from "@loft/ui/notes";
 import { SettingsRow, SettingsSection, sourceName } from "@loft/ui/settingsLayout";
 
 import { AddLine, LineControls, LinesShown } from "#/components/permissions/Lines.tsx";
+import { useNamedThings } from "#/components/permissions/useNamedThings.ts";
 import { useToolSets } from "#/components/permissions/useToolSets.ts";
 
 const { rules: PART } = settingsParts({
@@ -40,6 +41,7 @@ export function RulesOfProject({ project, zone, parents, template }: RulesOfProj
   const likely = useLikelyIn(project, template);
   // Shown as it was chosen, before the server has said that it is kept.
   const lines = say.isPending ? say.variables : (policyOfProject(policies, project)?.lines ?? []);
+  const named = useNamedThings(lines.map(({ thing }) => thing));
   const around = rulesAround(policies, project, zone, parents);
   const change = (wanted: ReadonlyArray<Line>) => {
     say.mutate(wanted, { failed: SHOWN_HERE });
@@ -74,11 +76,11 @@ export function RulesOfProject({ project, zone, parents, template }: RulesOfProj
       >
         {lines.length === 0 && <Empty>No rules yet.</Empty>}
         {lines.map((line, index) => {
-          const { what, kind } = thingInWords(line.thing, sets);
+          const { what, kind } = thingInWords(named[index] ?? line.thing, sets);
           return (
             <SettingsRow
               key={keyOfThing(line.thing)}
-              id={null}
+              id={keyOfThing(line.thing)}
               title={showHidden(what)}
               description={kind}
               control={

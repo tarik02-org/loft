@@ -48,6 +48,8 @@ const LINK = /https?:\/\/\S+#setup=(\S+)/;
 export type StartOptions = NonNullable<Parameters<typeof ServicesLive>[0]> & {
   readonly site?: typeof SiteLive;
   readonly port?: number;
+  /** As on another machine: with a data directory of its own, which has only the key of this one. */
+  readonly isElsewhere?: boolean;
   /** Instead of `withoutMinutes`. */
   readonly clock?: Clock.Clock;
 };
@@ -57,6 +59,9 @@ const routesOf = ({ method, path }: { readonly method: string; readonly path: st
   (method === "*" ? ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"] : [method]).map(
     (one) => `${one} ${path}`,
   );
+
+const typeOf = (body: unknown) =>
+  body instanceof URLSearchParams ? "application/x-www-form-urlencoded" : "application/json";
 
 /** What the machine keeps between two runs of the server: its database and its data directory. */
 export const makeMachine = Effect.gen(function* () {
@@ -70,11 +75,24 @@ export const makeMachine = Effect.gen(function* () {
     .pipe(Scope.provide(whole));
 
   const InPlace = Layer.succeed(DataDirectory, { path: dataDir });
+  const elsewhere = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* fs.makeTempDirectoryScoped();
+    yield* fs.copyFile(`${dataDir}/secrets.key`, `${path}/secrets.key`);
+    return { path };
+  }).pipe(Scope.provide(whole), here, Effect.orDie);
 
   /** The server as `main.ts` runs it, on a free port unless it is told another. */
   const start = Effect.fnUntraced(function* (
     env: Record<string, string> = {},
-    { site = SiteLive, port = 0, plugins = installedPlugins, clock = withoutMinutes, ...services }: StartOptions = {},
+    {
+      site = SiteLive,
+      port = 0,
+      plugins = installedPlugins,
+      clock = withoutMinutes,
+      isElsewhere = false,
+      ...services
+    }: StartOptions = {},
   ) {
     // It goes before what it stands on.
     const scope = yield* Scope.fork(whole);
@@ -115,7 +133,7 @@ export const makeMachine = Effect.gen(function* () {
         ),
         Layer.provide(AuthLive({ hashedBy: Kdf.argon2id({ memory: 64, passes: 1, parallelism: 1 }) })),
         Layer.provide(site),
-        Layer.provide(InPlace),
+        Layer.provide(isElsewhere ? Layer.effect(DataDirectory, elsewhere) : InPlace),
         Layer.provide(
           Layer.succeed(SystemKey, {
             system: "linux",
@@ -161,8 +179,8 @@ export const makeMachine = Effect.gen(function* () {
       const answer = yield* Effect.promise(() =>
         Undici.request(`http://${host}${path}`, {
           method,
-          headers: body === undefined ? headers : { "content-type": "application/json", ...headers },
-          body: body === undefined ? null : JSON.stringify(body),
+          headers: body === undefined ? headers : { "content-type": typeOf(body), ...headers },
+          body: body === undefined ? null : body instanceof URLSearchParams ? body.toString() : JSON.stringify(body),
         }),
       );
       const cookie = [answer.headers["set-cookie"] ?? []].flat().join("\n");

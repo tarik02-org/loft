@@ -22,6 +22,7 @@ import { Lasting, ThreadSettings } from "./Settings.ts";
 import { SettingsPlace } from "./SettingsPlace.ts";
 import { TokenId } from "./Auth.ts";
 import { ToolFacts } from "./ToolFacts.ts";
+import { TurnSlot } from "./TurnSlot.ts";
 import { Forwarded, Known } from "./Who.ts";
 
 export const ThreadId = Schema.String.pipe(Schema.brand("ThreadId"));
@@ -96,9 +97,9 @@ export const failoverAt = ({ phase, deadline, until, model }: PendingFailover, c
 export const modelWaitOf = ({ pendingFailover }: Pick<Thread, "pendingFailover">): PendingFailover | undefined =>
   pendingFailover?.phase === "waiting" ? pendingFailover : undefined;
 
-/** Whether its agent does something now, and does not only wait for its provider. */
-export const isAtWork = (thread: Pick<Thread, "state" | "pendingFailover">): boolean =>
-  thread.state === "running" && modelWaitOf(thread) === undefined;
+/** Whether its agent does something now, and does not only wait for its provider or for its turn there. */
+export const isAtWork = (thread: Pick<Thread, "state" | "pendingFailover" | "slot">): boolean =>
+  thread.state === "running" && modelWaitOf(thread) === undefined && thread.slot?.state !== "waits";
 
 /** A conversation with an agent. It needs nothing else: a project and environments can be added later, or never. */
 export const Thread = Schema.Struct({
@@ -121,6 +122,8 @@ export const Thread = Schema.Struct({
   profile: Schema.optionalKey(Schema.Struct({ id: Schema.NullOr(ProfileId), name: Schema.String })),
   insteadOf: Schema.optionalKey(InsteadOf),
   pendingFailover: Schema.optionalKey(PendingFailover),
+  /** Of its turn, where a limit of its provider or of subagents counts. */
+  slot: Schema.optionalKey(TurnSlot),
   state: ThreadState,
   result: Schema.optionalKey(Schema.Literals(["done", "blocked", "stopped"])),
   /**
