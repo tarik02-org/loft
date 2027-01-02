@@ -1,5 +1,8 @@
 import * as UrlPath from "@loft/utils/UrlPath";
 
+/** Of Loft itself, at GitHub. */
+export const REPOSITORY = "tarik02-org/loft";
+
 /**
  * What the files of a release are called: product, system and machine, in the words of `PROGRAMS` in the server.
  * GitHub lists them by name, so what people look for has to come before what Loft gets for itself.
@@ -16,6 +19,27 @@ export const SERVER_WINDOWS = "loft-server-windows-x64.zip";
 
 /** With the version, as `bundle.json` leads to it: while a prerelease is renewed, both files of that are there. */
 export const updateFile = (version: string): string => `loft-update-${version}.zip`;
+/**
+ * What a Loft gets for itself once it reaches a computer or server of that system: by what the program is called in a
+ * bundle, the file with it. Pi's daemon for Linux is in every bundle, as almost every sandbox and server needs one.
+ */
+export const SUPPORT: Readonly<Record<string, string>> = {
+  "loft-cli-linux-x64": "loft-support-link-linux-x64.gz",
+  "loft-cli-linux-arm64": "loft-support-link-linux-arm64.gz",
+  "loft-cli-macos-x64": "loft-support-link-macos-x64.gz",
+  "loft-cli-macos-arm64": "loft-support-link-macos-arm64.gz",
+  "loft-cli-windows-x64.exe": "loft-support-link-windows-x64.gz",
+  "loft-microsandbox-linux-x64": "loft-support-microsandbox-linux-x64.gz",
+  "loft-microsandbox-linux-arm64": "loft-support-microsandbox-linux-arm64.gz",
+  "loft-microsandbox-macos-arm64": "loft-support-microsandbox-macos-arm64.gz",
+  "loft-microsandbox-windows-x64.exe": "loft-support-microsandbox-windows-x64.gz",
+  "pi-env-android-x64": "loft-support-pi-env-android-x64.gz",
+  "pi-env-android-arm64": "loft-support-pi-env-android-arm64.gz",
+  "pi-env-darwin-x64": "loft-support-pi-env-macos-x64.gz",
+  "pi-env-darwin-arm64": "loft-support-pi-env-macos-arm64.gz",
+  "pi-env-windows-x64": "loft-support-pi-env-windows-x64.gz",
+  "pi-env-windows-arm64": "loft-support-pi-env-windows-arm64.gz",
+};
 export const DOCS = "loft-docs.tar.gz";
 export const SUMS = "SHA256SUMS";
 
@@ -49,7 +73,8 @@ export const downloadsOf = (page: string, tag: string, { isSigned }: { readonly 
       ...DOWNLOADS.map(([what, file]) => `| ${what} | [${file}](${addressOf(file)}) |`),
     ].join("\n"),
     `${how}You don't need the other files: Loft gets \`bundle.json\` and \`${updateFile("*")}\` itself when it updates, ` +
-      `and already contains Claude Agent (\`claude-*.loft\`) and the documentation (\`${DOCS}\`).`,
+      `and \`loft-support-*\` when it connects to a computer or server of that system ` +
+      `([without the internet](${install}#without-the-internet), you put them there yourself). It already contains Claude Agent (\`claude-*.loft\`) and the documentation (\`${DOCS}\`).`,
     END,
   ].join("\n\n");
 };

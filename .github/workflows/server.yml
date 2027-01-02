@@ -85,6 +85,7 @@ jobs:
     env:
       LOFT_VERSION: ${{ needs.version.outputs.version }}
       LOFT_IS_SIGNED: ${{ !inputs.preview }}
+      LOFT_RELEASE: ${{ inputs.preview && format('pr-{0}', inputs.preview) || format('v{0}', needs.version.outputs.version) }}
       CLAUDE_AGENT_VERSION: ${{ needs.version.outputs.claude }}
 
     steps:

@@ -20,9 +20,11 @@ import type {
   ReviewDone,
 } from "../contract/Adapters.ts";
 import type {
+  AccountId,
   AsSeen,
   Checked,
   PullState,
+  PullUpdates,
   CodePlace,
   Comment,
   ForgeProblem,
@@ -46,6 +48,8 @@ export class Links extends Context.Service<
   Links,
   {
     readonly list: Effect.Effect<ReadonlyArray<Link>>;
+    /** How it is heard of changes with an account, by whichever server. */
+    readonly updates: (id: AccountId) => Effect.Effect<PullUpdates>;
     readonly ofThread: (id: ThreadId) => Effect.Effect<ReadonlyArray<Link>>;
     /**
      * Asks the host how it is, so nothing is linked that is not there. A link keeps the account it was made with, also

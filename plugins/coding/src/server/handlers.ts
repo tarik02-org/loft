@@ -5,7 +5,7 @@ import { CodingRpcs } from "../CodingRpcs.ts";
 import type { AccountId } from "../contract/Forge.ts";
 import { ForgeProblem, isFor } from "../contract/Forge.ts";
 import { piecesOf } from "../contract/jobLog.ts";
-import { abilitiesOf, extrasOf } from "./abilities.ts";
+import { abilitiesOf, extrasOf, listeningAt } from "./abilities.ts";
 import { Accounts } from "../contract/Accounts.ts";
 import { CheckoutChanges } from "./CheckoutChanges.ts";
 import { Clones } from "./Clones.ts";
@@ -43,8 +43,7 @@ export const handlers = CodingRpcs.toLayer(
       if (account === undefined) {
         return undefined;
       }
-      const adapter = (yield* forges.adapters).get(account.kind);
-      return adapter?.forge.address === account.address ? adapter.code : undefined;
+      return listeningAt((yield* forges.adapters).get(account.kind), account.address);
     });
 
     return CodingRpcs.of({
@@ -64,7 +63,11 @@ export const handlers = CodingRpcs.toLayer(
       accounts: () => Effect.all({ accounts: accounts.list, sites: accounts.openSites }),
       statuses: () => accounts.statuses,
       look: ({ id }) => accounts.look(id),
-      pullUpdates: ({ id }) => Effect.flatMap(codeOf(id), (code) => code?.updates?.(id) ?? Effect.succeed(null)),
+      pullUpdates: ({ id }) =>
+        Effect.flatMap(
+          codeOf(id),
+          (code) => code?.updates?.(id) ?? (code?.hears === undefined ? Effect.succeed(null) : links.updates(id)),
+        ),
       retryEvents: ({ id }) => Effect.flatMap(codeOf(id), (code) => code?.retryEvents?.(id) ?? Effect.void),
       links: () => links.list,
       spoken: ({ projectId }) => spoken.inProject(projectId),
