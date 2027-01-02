@@ -4,6 +4,7 @@ import type * as Thread from "@loft/domain/Thread";
 import type { ThreadId } from "@loft/domain/Thread";
 import { sendingAgain } from "@loft/client/connection/sendingAgain";
 import { LoftRpcs } from "@loft/domain/LoftRpcs";
+import { isDatabaseAway } from "@loft/domain/databaseAway";
 import { fromPieces } from "@loft/domain/LivePiece";
 import { SENT_AGAIN } from "@loft/domain/sentAgain";
 import * as Effect from "effect/Effect";
@@ -37,6 +38,9 @@ const json = (body: unknown) => ({ body: JSON.stringify(body), headers: { "conte
 const patiently = <A, E extends { readonly _tag: string }, R>(ask: Effect.Effect<A, E, R>) =>
   ask.pipe(
     Effect.timeout(LONGEST_REQUEST),
+    Effect.catchDefect((defect) =>
+      isDatabaseAway(defect) ? Effect.fail(new NotAnswered({ why: "No database" })) : Effect.die(defect),
+    ),
     Effect.retry({ schedule: AGAIN, while: ({ _tag }) => NO_ANSWER.has(_tag) }),
   );
 
@@ -168,7 +172,7 @@ export const makePerson = Effect.fn("makePerson")(function* (origin: string) {
     const { bytes } = yield* post("/api/plugins/automation/rpc", { tag, payload });
     return yield* decodeExit(Buffer.from(bytes).toString()).pipe(
       Effect.map(({ exit }) => exit.value),
-      Effect.orDie,
+      Effect.mapError(() => new NotAnswered({ why: `${tag} broke` })),
     );
   });
 

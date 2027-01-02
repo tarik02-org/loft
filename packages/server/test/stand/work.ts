@@ -313,7 +313,14 @@ export const makeWork = Effect.fn("makeWork")(function* ({ person, machine, envi
     const finish = Effect.gen(function* () {
       const pressed = yield* rest(id);
       const check = Effect.gen(function* () {
-        yield* answeredOnce(id, text);
+        // Whole, and without what was cut off before it.
+        const answers = yield* sql`
+          SELECT 1 FROM items i JOIN branches b ON b.id = i.branch_id
+          WHERE b.thread_id = ${id} AND i.kind IN ('User', 'Assistant')
+        `;
+        yield* answers.length === 2
+          ? Effect.void
+          : find(`The message ${mark} and its answer are ${answers.length} items in ${id}`);
         // Once more by itself, and once for each time that the person asked for it.
         const times = yield* asked;
         yield* times <= 2 + pressed ? Effect.void : find(`The model was asked ${times} times for ${mark} in ${id}`);
