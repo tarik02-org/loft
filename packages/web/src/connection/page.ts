@@ -24,6 +24,16 @@ export const makePage = (): Place => ({
       window.removeEventListener("offline", look);
     };
   },
+  followSight: (tell) => {
+    const look = () => {
+      tell(document.visibilityState === "visible");
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      document.removeEventListener("visibilitychange", look);
+    };
+  },
   onLeaving,
   onUnread: lookForNewer,
   signInAt: host.signInAt,
