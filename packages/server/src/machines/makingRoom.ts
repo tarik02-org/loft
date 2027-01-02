@@ -30,6 +30,8 @@ const AFTER_FAILURES = Duration.toMillis("1 hour");
 export interface Sleeping {
   readonly record: MachineRecord;
   readonly bytes: number;
+  /** How much it needs beside that to wake. Its file may be compressed. */
+  readonly needs: number;
   /** Its time is over, so it is to be archived whether there is room or not. */
   readonly isDue: boolean;
   /** Somebody may need it soon. */
@@ -163,7 +165,7 @@ export function nextForRoom(input: Now): MakingRoom | undefined {
   const failures = isAgain && stuck?.why === "failed" ? 0 : known.failures;
   // What failed is tried again behind all others, or a few that are broken would keep those from it for ever.
   const untried = eligible.filter(({ record }) => !known.failed.includes(record.id));
-  const startsOver = failures === 0 && !untried.some(({ bytes }) => fits(bytes, toWake));
+  const startsOver = failures === 0 && !untried.some(({ needs }) => fits(needs, toWake));
   const all = startsOver ? eligible : untried;
   const failed = startsOver
     ? []
@@ -202,7 +204,7 @@ export function nextForRoom(input: Now): MakingRoom | undefined {
   if (records.some((one) => phase(one).archiving)) {
     return open ? undefined : known;
   }
-  const next = all.find(({ bytes }) => fits(bytes, toWake));
+  const next = all.find(({ needs }) => fits(needs, toWake));
   if (next === undefined) {
     if (isPaused) {
       return undefined;
@@ -217,12 +219,12 @@ export function nextForRoom(input: Now): MakingRoom | undefined {
     if (all.length === 0 && unsaved > 0) {
       return stop("nothing", wouldLose(unsaved), null, unsaved);
     }
-    const [smallest] = all.toSorted((one, other) => one.bytes - other.bytes);
+    const [smallest] = all.toSorted((one, other) => one.needs - other.needs);
     return stop(
       "nothing",
       smallest === undefined
         ? NOTHING_LEFT
-        : `To archive a sandbox, Loft has to wake it, and even the smallest one left, ${smallest.record.name}, needs ${roomText(smallest.bytes + SPARE)} for that. Free up space on the server, or delete sandboxes that you no longer need`,
+        : `To archive a sandbox, Loft has to wake it, and even the smallest one left, ${smallest.record.name}, needs ${roomText(smallest.needs + SPARE)} for that. Free up space on the server, or delete sandboxes that you no longer need`,
       null,
     );
   }

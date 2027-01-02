@@ -55,6 +55,7 @@ export function SandboxRow({ sandbox, choice, namesServer, onOpen, onMenu }: San
     machine === undefined || group === "away" || (visited !== "" && isAwake(machine)) ? "" : nextOf(machine, now);
   const { waiting, refused } = machine === undefined ? { waiting: "", refused: "" } : describeQueued(machine);
   const takes = machine?.takes === undefined ? "" : sizeText(machine.takes);
+  const toWake = machine?.toWake === undefined ? "" : `Needs ${sizeText(machine.toWake)} to wake`;
   const why = refused === "" ? (group === "trouble" ? next : "") : refused;
   const detail = [
     project === undefined ? "" : name,
@@ -116,7 +117,13 @@ export function SandboxRow({ sandbox, choice, namesServer, onOpen, onMenu }: San
             {isAtRest && waiting === "" && next !== "" && <span className={cn("md:hidden", ends)}> · {next}</span>}
           </>
         }
-        detailEnd={takes === "" ? undefined : <span className="max-md:hidden">{takes}</span>}
+        detailEnd={
+          takes === "" ? undefined : (
+            <Tip says={toWake}>
+              <span className="max-md:hidden">{takes}</span>
+            </Tip>
+          )
+        }
         note={why === "" ? undefined : why}
         state={tone === "awake" && <VitalsLine of={id} />}
         choice={machine === undefined ? undefined : { ...choice, name }}

@@ -49,7 +49,7 @@ const machineOf = (name: string, change: Partial<Machine> = {}): Machine => ({
 const FIRST: ReadonlyArray<Machine> = [
   machineOf("node-1", { state: "hot", wanted: "hot" }),
   machineOf("node-2", { unsaved: [{ path: "~/work/app", hasChanges: false, unpushed: 1 }] }),
-  machineOf("node-3", { takes: 37 * GB }),
+  machineOf("node-3", { takes: 37 * GB, toWake: 90 * GB }),
   machineOf("node-4"),
   machineOf("node-5", { state: "archived", wanted: "archived" }),
 ];
@@ -153,6 +153,13 @@ it("chooses with the pointer, a range with Shift, and all that is shown", () => 
   press([...document.querySelectorAll<HTMLElement>("main button")].find((one) => one.textContent === "Select all 5"));
   expect(chosen()).toHaveLength(5);
   expect(bar()).toContain("Archive 4 of 5");
+});
+
+const tips = (name: string) =>
+  [...(rowOf(name)?.querySelectorAll("[data-tip]") ?? [])].map((one) => one.getAttribute("data-tip"));
+it("says how much room one needs to wake, where that is more than it takes", () => {
+  expect(tips("node-3")).toContain("Needs 90 GB to wake");
+  expect(tips("node-4").join()).not.toContain("to wake");
 });
 
 it("chooses by the keyboard", () => {
