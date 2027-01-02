@@ -160,7 +160,9 @@ function ProfileRow({
           onClick={onConnect}
         >
           {asked === server || (localState !== undefined && isMoving(localState)) ? (
-            <Spinner size="sm" tone="muted" />
+            <span className="grid size-5 shrink-0 place-items-center">
+              <Spinner size="sm" tone="muted" />
+            </span>
           ) : localState !== undefined ? (
             <LaptopIcon aria-hidden className="size-5 shrink-0 text-primary" />
           ) : (

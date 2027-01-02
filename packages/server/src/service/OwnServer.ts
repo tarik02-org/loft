@@ -199,10 +199,10 @@ const makeOwnServer = Effect.fn("makeOwnServer")(function* (place: Place) {
       // A program that is just ending may still have a file of it open.
       yield* Effect.provideContext(moveFolder(place.data, place.deleting), services);
     }
-    yield* tree(place.deleting);
     yield* remove(place.log);
     yield* remove(`${place.log}.before`);
     yield* ifEmpty(place.logs);
+    yield* tree(place.deleting);
   }).pipe(
     Effect.catchTag("PlatformError", ({ message }) =>
       Effect.gen(function* () {
@@ -210,7 +210,7 @@ const makeOwnServer = Effect.fn("makeOwnServer")(function* (place: Place) {
           Effect.orElseSucceed(fs.exists(folder), () => true),
         );
         return yield* new ServiceProblem({
-          words: `Loft is removed, but some of its data couldn't be deleted. What is left is in ${left.join(" and ")}\n${message}`,
+          words: `Loft is removed, but some of its data couldn't be deleted. Close what uses it and try again. It's in ${left.join(" and ")}\n${message}`,
         });
       }),
     ),

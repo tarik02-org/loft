@@ -158,7 +158,15 @@ const answerPage = Effect.fnUntraced(function* () {
   yield* ipc.answer(DeleteLocal, (_input, sender) =>
     Effect.andThen(
       shownTo(sender),
-      Effect.match(apps.deleteLocal, { onFailure: ({ detail }) => detail, onSuccess: () => null }),
+      apps.deleteLocal.pipe(
+        Effect.as(null),
+        Effect.catchTag("ServerProblem", ({ detail }) =>
+          Effect.as(
+            Effect.logWarning("The data of Loft on this computer was not deleted", { why: detail }),
+            detail.split("\n")[0] ?? detail,
+          ),
+        ),
+      ),
     ),
   );
   yield* ipc.answer(PinServers, (pinned, sender) =>
