@@ -65,6 +65,7 @@ When the shape of saved data changes, convert it once in the migration, also wit
 
 - **Only what the rows say for sure.** Who wrote something, what a sign-in may do: where nobody wrote it down, "unknown" is a value of today's shape. Never fill it with a guess.
 - **What SQL can't open**, such as sealed values, is for [a task](#one-shot-upgrade-and-cleanup-tasks).
+- **What takes longer than an update may**, such as opening gigabytes, is only listed by the migration, in a table of its own. The new server works that list off in the background, one row per transaction, as `shortenOld` in `entryParts.ts` does. The new shape has to include rows that aren't converted yet: there, a line without parts.
 - **Try it** with rows of the old shape on PostgreSQL and PGlite, as `convertedRows.test.ts` does, and then a start from the last nightly, a second start and a new database. Measure it if it reads `items`, the largest table: a million of 1 KB took 5 seconds.
 
 ## One-shot upgrade and cleanup tasks

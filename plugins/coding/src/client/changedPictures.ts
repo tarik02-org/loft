@@ -1,6 +1,8 @@
+import type { LfsPointer, LfsPointers } from "@loft/domain/LfsPointer";
 import { placeFileUrl } from "@loft/domain/FilePlace";
 import type { ProjectId } from "@loft/domain/Project";
 import type { ChangedFile, RepositoryId } from "@loft/domain/Repository";
+import { shownAs } from "@loft/domain/mimeType";
 import * as UrlPath from "@loft/utils/UrlPath";
 
 import type { Account, Forge, PullFile, RepositoryRef } from "../contract/Forge.ts";
@@ -48,14 +50,15 @@ interface OnHost {
   readonly forge: Forge;
   /** What the changes are of. */
   readonly commit: string;
+  readonly stored?: LfsPointers | undefined;
 }
 
 /** Of a file that a pull request or a commit changes, as its host has it. */
 export const picturesOnHost = (
-  { ref, account, forge, commit }: OnHost,
+  { ref, account, forge, commit, stored }: OnHost,
   { path, from, kind, commit: has = commit, before }: PullFile,
 ): Places => {
-  const urlOf = (at: string | undefined, name: string) => {
+  const urlOf = (at: string | undefined, name: string, pointer: LfsPointer | undefined) => {
     const address =
       at === undefined || !UrlPath.canHold(name)
         ? undefined
@@ -64,10 +67,12 @@ export const picturesOnHost = (
             forge,
             UrlPath.make`${UrlPath.raw(account.address)}/${UrlPath.segments(ref.repository)}/raw/${at}/${UrlPath.segments(name)}`,
           );
-    return address === undefined ? undefined : pictureUrl(ref, address);
+    return address === undefined
+      ? undefined
+      : pictureUrl(ref, address, { stored: pointer, isSaved: shownAs(name) === undefined });
   };
-  const was = kind === "Added" ? undefined : urlOf(kind === "Deleted" ? has : before, from ?? path);
-  const now = kind === "Deleted" ? undefined : urlOf(has, path);
+  const was = kind === "Added" ? undefined : urlOf(kind === "Deleted" ? has : before, from ?? path, stored?.before);
+  const now = kind === "Deleted" ? undefined : urlOf(has, path, stored?.now);
 
   return { ...(was === undefined ? {} : { before: was }), ...(now === undefined ? {} : { now }) };
 };

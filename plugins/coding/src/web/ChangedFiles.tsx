@@ -59,7 +59,7 @@ export function ChangedFiles({ read, error, of, at, isCut = false, ...pane }: Ch
         const file = fileOf(path);
         return file === undefined || account === undefined || forge === undefined
           ? undefined
-          : picturesOnHost({ ref: at, account, forge, commit: at.commit }, file);
+          : picturesOnHost({ ref: at, account, forge, commit: at.commit, stored: loaded.get(path)?.stored }, file);
       }}
       opensDeleted
       onOpen={(path, line) => {

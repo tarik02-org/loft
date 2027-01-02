@@ -357,9 +357,6 @@ catalogs:
     '@sindresorhus/slugify':
       specifier: ^4.0.1
       version: 4.0.1
-    '@sinonjs/fake-timers':
-      specifier: ^15.5.0
-      version: 15.5.0
     '@tailwindcss/oxide':
       specifier: ^4.3.5
       version: 4.3.5
@@ -1016,9 +1013,6 @@ importers:
         specifier: 'catalog:'
         version: 4.2.3
     devDependencies:
-      '@sinonjs/fake-timers':
-        specifier: 'catalog:'
-        version: 15.5.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -4697,12 +4691,6 @@ packages:
     resolution: {integrity: sha512-xSMZIoi9tqXNXNdcJWdvVSiNmFiHnE8PjlV9Yb0I33zX2UrbNooiVpOdAvEjdrYYLLUEnvvqCnm+wTyU12wDng==}
     engines: {node: '>=22'}
 
-  '@sinonjs/commons@3.0.1':
-    resolution: {integrity: sha512-K3mCHKQ9sVh8o1C9cxkwxaOmXoAMlDxC1mYyHrjqOWEcBjYr76t96zL2zlj5dUGZ3HSw240X1qgH3Mjf1yJWpQ==}
-
-  '@sinonjs/fake-timers@15.5.0':
-    resolution: {integrity: sha512-i7HpIYIsUmdSTQbtBjs2b3VqMgDsVDWfzVPV3MuUrXVqJNZmzFB8YJeM9SPms2bGg5zg7HvKH31sPS1WoLLRFg==}
-
   '@smithy/core@3.43.3':
     resolution: {integrity: sha512-rCI4izVySauHo8TDsINIL/iaNoobsAG3jDJC+7+vDv7z1m5RCDaVR7kD5LbACVAG6f2Q62O6D5YOPYQsIUputw==}
     engines: {node: '>=18.0.0'}
@@ -7677,10 +7665,6 @@ packages:
   tweetnacl@0.14.5:
     resolution: {integrity: sha512-KXXFFdAbFXY4geFIwoyNK+f5Z1b7swfXABfL7HXCmoIWMKU3dmS26672A4EeQtDzLKy7SXmfBu51JolvEKwtGA==}
 
-  type-detect@4.0.8:
-    resolution: {integrity: sha512-0fr/mIH1dlO+x7TlcMy+bIDqKPsw/70tVyeHW787goQjhmqaZe10uwLujubK9q9Lg6Fiho1KUKDYz0Z7k7g5/g==}
-    engines: {node: '>=4'}
-
   type-fest@0.13.1:
     resolution: {integrity: sha512-34R7HTnG0XIJcBSn5XhDd7nNFPRcXYRZrBB2O2jdKqYODldSzBAqzsWoZYYvduky73toYS/ESqxPvkDf/F0XMg==}
     engines: {node: '>=10'}
@@ -9446,14 +9430,6 @@ snapshots:
       escape-string-regexp: 5.0.0
 
   '@sindresorhus/transliterate@3.1.0': {}
-
-  '@sinonjs/commons@3.0.1':
-    dependencies:
-      type-detect: 4.0.8
-
-  '@sinonjs/fake-timers@15.5.0':
-    dependencies:
-      '@sinonjs/commons': 3.0.1
 
   '@smithy/core@3.43.3':
     dependencies:
@@ -12718,8 +12694,6 @@ snapshots:
       url-parse: 1.5.10
 
   tweetnacl@0.14.5: {}
-
-  type-detect@4.0.8: {}
 
   type-fest@0.13.1:
     optional: true

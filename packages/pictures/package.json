@@ -13,7 +13,6 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@sinonjs/fake-timers": "catalog:",
     "@types/node": "catalog:",
     "playwright-core": "catalog:"
   }

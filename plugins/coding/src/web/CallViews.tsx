@@ -62,8 +62,9 @@ const parsedTime = (iso: string): number | undefined => {
   return Number.isNaN(value) ? undefined : value;
 };
 
-const DIFF_FOOTER = /^\[(?:There was no room for|Only the first) .+\]$/;
-const OMITTED_PATCH = "(not shown: not text, or too long)";
+const DIFF_FOOTER = /^\[(?:There was no room for|Only the first|Left out as) .+\]$/;
+/** What stands for the lines of a file that are not there. Those of a patch never begin so. */
+const OMITTED_PATCH = /^\(.+\)$/;
 
 type DiffSegment =
   | { readonly _tag: "Patch"; readonly key: string; readonly text: string }
@@ -119,7 +120,7 @@ function splitDiff(answer: string): {
     }
   };
   for (const section of sections) {
-    if (section.length === 3 && section[2] === OMITTED_PATCH) {
+    if (section.length === 3 && OMITTED_PATCH.test(section[2] ?? "")) {
       flush();
       const oldPath = (section[0] ?? "").slice(4);
       const newPath = (section[1] ?? "").slice(4);
@@ -130,7 +131,7 @@ function splitDiff(answer: string): {
         key: keyFor(`omitted:${path}`),
         path,
         ...(prevPath === undefined ? {} : { prevPath }),
-        note: OMITTED_PATCH.slice(1, -1),
+        note: (section[2] ?? "").slice(1, -1),
       });
     } else {
       pending.push(section.join("\n"));
@@ -167,7 +168,7 @@ function PullDiffView({ call, answer, isDone, isError, isCleaned }: CallViewProp
     );
   }
   const { segments, notes } = splitDiff(answer);
-  if (segments.length === 0) {
+  if (segments.length === 0 && notes.length === 0) {
     return <RawFallback text={answer} />;
   }
   return (

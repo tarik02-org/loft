@@ -27,4 +27,38 @@ const Revisions = Effect.gen(function* () {
   `;
 });
 
-export const migrations = { "0001_Tables": createTables, "0002_Revisions": Revisions };
+/**
+ * A place for the pictures of lines apart from them. `contents` has the bytes of each once, and `entry_parts` where in the
+ * text of a line their base64 goes back. `whole_entries` lists the lines from before, until the server has shortened
+ * them, and is of no more use then.
+ */
+const Parts = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`CREATE TABLE plugin_pi.contents (hash bytea PRIMARY KEY, bytes bytea NOT NULL)`;
+  // Pictures are compressed already.
+  yield* sql`ALTER TABLE plugin_pi.contents ALTER COLUMN bytes SET STORAGE EXTERNAL`;
+  yield* sql`
+    CREATE TABLE plugin_pi.whole_entries (
+      session_id text NOT NULL,
+      entry bigint NOT NULL,
+      PRIMARY KEY (session_id, entry)
+    )
+  `;
+  // It looks at their sizes alone: to read them all takes longer than an update may.
+  yield* sql`
+    INSERT INTO plugin_pi.whole_entries (session_id, entry)
+    SELECT session_id, id FROM plugin_pi.entries WHERE pg_column_size(record) > 7000
+  `;
+  yield* sql`
+    CREATE TABLE plugin_pi.entry_parts (
+      session_id text NOT NULL REFERENCES plugin_pi.sessions (id) ON DELETE CASCADE,
+      entry bigint NOT NULL,
+      hash bytea NOT NULL REFERENCES plugin_pi.contents (hash),
+      places integer[] NOT NULL,
+      PRIMARY KEY (session_id, entry, hash)
+    )
+  `;
+  yield* sql`CREATE INDEX entry_parts_by_hash ON plugin_pi.entry_parts (hash)`;
+});
+
+export const migrations = { "0001_Tables": createTables, "0002_Revisions": Revisions, "0003_Parts": Parts };

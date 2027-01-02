@@ -1,7 +1,8 @@
 import type { DocumentContent, DocumentRecord } from "@earendil-works/pi-durable";
+import * as BinaryParts from "@loft/utils/BinaryParts";
 
 import type { Batch } from "./batch.ts";
-import { addressColumns, encodeRecord, keepsOnlyCurrent } from "./records.ts";
+import { addressColumns, encodeEntry, encodeRecord, keepsOnlyCurrent } from "./records.ts";
 
 /** Of what is written several times, the last stays, as if it were written one after another. */
 const lastOf = <Value extends { readonly id: number }>(values: ReadonlyArray<Value>): ReadonlyArray<Value> => [
@@ -23,6 +24,14 @@ export const rowsOf = (
   { writes, claims }: Pick<Batch, "writes" | "claims">,
   documents: ReadonlyArray<DocumentAfter>,
 ) => {
+  const entries = writes.flatMap((write) => {
+    if (write.type !== "entry") {
+      return [];
+    }
+    const { id, conversationId, head = null } = write.value;
+    const { rest, parts } = BinaryParts.takeOut(encodeEntry(write.value));
+    return [{ row: { id, conversation_id: conversationId, head, record: rest }, parts }];
+  });
   return {
     recordIds: lastOf(claims).map(({ id, type }) => ({ id, record_type: type })),
     conversations: writes.flatMap((write) =>
@@ -37,18 +46,8 @@ export const rowsOf = (
           ]
         : [],
     ),
-    entries: writes.flatMap((write) =>
-      write.type === "entry"
-        ? [
-            {
-              id: write.value.id,
-              conversation_id: write.value.conversationId,
-              head: write.value.head ?? null,
-              record: encodeRecord(write.value),
-            },
-          ]
-        : [],
-    ),
+    entries: entries.map(({ row }) => row),
+    parts: entries.flatMap(({ row, parts }) => parts.map((part) => ({ ...part, line: row.id }))),
     tasks: lastOf(writes.flatMap((write) => (write.type === "task" ? [write.value] : []))).map((task) => ({
       id: task.id,
       conversation_id: task.conversationId,

@@ -12,6 +12,7 @@ import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { askOnce } from "./askOnce.ts";
 import { migrations } from "./migrations.ts";
@@ -24,6 +25,7 @@ import { ModelsLive } from "./models/ModelsLive.ts";
 import { PiOptions } from "./options.ts";
 import { openSession } from "./PiSession.ts";
 import { StoragesLive } from "./storage/PgStorage.ts";
+import { entryPartsOf } from "./storage/reading.ts";
 import { Storages } from "./storage/Storages.ts";
 
 export const makePiEngine = Effect.fn("makePiEngine")(function* () {
@@ -74,6 +76,10 @@ const tellingLimits = (heard: ReturnType<typeof makeHeard<AnswerHeaders>>) =>
     ),
   );
 
+const shorteningOld = Layer.effectDiscard(
+  Effect.flatMap(SqlClient.SqlClient, (sql) => Effect.forkScoped(entryPartsOf(sql).shortenOld)),
+);
+
 /** Runs agents with Pi, whose records are in this database, so nothing of a conversation is lost with a restart. */
 export const piPlugin = ServerPlugin.make({
   id: "pi",
@@ -83,9 +89,12 @@ export const piPlugin = ServerPlugin.make({
   tables: { migrations },
   layer: Layer.suspend(() => {
     const heard = makeHeard<AnswerHeaders>();
-    return Layer.mergeAll(Engines.addMade(makePiEngine()), ModelCatalogs.add(catalog), tellingLimits(heard)).pipe(
-      Layer.provide([Layer.orDie(Layer.provide(ModelsLive, Layer.succeed(OnHeaders, heard.tell))), StoragesLive]),
-    );
+    return Layer.mergeAll(
+      Engines.addMade(makePiEngine()),
+      ModelCatalogs.add(catalog),
+      tellingLimits(heard),
+      shorteningOld,
+    ).pipe(Layer.provide([Layer.orDie(Layer.provide(ModelsLive, Layer.succeed(OnHeaders, heard.tell))), StoragesLive]));
   }),
 });
 

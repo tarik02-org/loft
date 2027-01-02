@@ -31,9 +31,11 @@ To comment on a line, use the **+** at its number. Drag over several numbers to 
 
 **To see more of a file** than has changed, press the bar between two changes: `⌄` for the next 20 lines from above, `⌃` for the last 20 from below, **All** for the rest. You can comment on these lines, too. The button beside the name of a file opens all of it. Pull requests and commits have both as well. There the file is only to be read, as it is with those changes, and a deleted one as it was before.
 
-**Pictures** show before and after, with their sizes. Press one to see it large. An SVG shows its text, and the picture button beside its name draws it. A picture over 20 MB is not loaded.
+**Pictures** show before and after, with their sizes. Press one to see it large. An SVG shows its text, and the picture button beside its name draws it. A picture over 20 MB is not loaded. **Videos and sounds** play there, and any other file that isn't text says its size and can be downloaded.
 
-**Generated files are folded**, as you seldom read them: lockfiles, and what `.gitattributes` marks as `linguist-generated`, `linguist-vendored` or `-diff`. Press a file to open it. In a pull request, only the `.gitattributes` at the top of the repository counts, as it was before the change, so a pull request can't fold its own files. GitLab's own mark for generated files counts, too.
+**Files in Git LFS** show what they are, not the pointer that Git has. In a folder, that works for what Git LFS has already fetched there.
+
+**Generated files are folded**, as you seldom read them: lockfiles, and what `.gitattributes` marks as `linguist-generated`, `linguist-vendored` or `-diff`. Press a file to open it. In a pull request, only the `.gitattributes` at the top of the repository counts, as it was before the change, so a pull request can't fold its own files. GitLab's own mark for generated files counts, too. Agents that read a pull request get only the names of these files, and ask for those they want to read.
 
 **What isn't shown is said** after the last file: how many generated files are folded, and how many tests are hidden if you have **Hide tests** on. Press **Expand** or **Show** there to see them. If less than a tenth of the changed lines is shown, a line above the files says so.
 

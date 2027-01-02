@@ -31,9 +31,9 @@ const readPatch = Effect.fnUntraced(function* (
 });
 
 const readWholePatch = Effect.fnUntraced(function* (...asked: Parameters<typeof readPatch>) {
-  const { diff, remark } = yield* readPatch(...asked);
+  const { diff, isBinary = false } = yield* readPatch(...asked);
   return diff.hunks.length === 0
-    ? yield* new RepositoryProblem({ detail: remark === "Not text" ? WHY_NO_TEXT.noText : WHY_NO_TEXT.large })
+    ? yield* new RepositoryProblem({ detail: isBinary ? WHY_NO_TEXT.noText : WHY_NO_TEXT.large })
     : { now: diff.additionLines.join(""), before: diff.deletionLines.join("") };
 });
 const isGone = new RepositoryProblem({ detail: "It has no changes any more." });
