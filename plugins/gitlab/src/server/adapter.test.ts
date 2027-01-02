@@ -561,6 +561,14 @@ it.live(
     }),
 );
 
+const lineAt = (side: "old" | "new", number: number, before: number | null = null) => ({ side, number, before });
+const about = (first: CodeLines["first"], last: CodeLines["last"], commit = "abc") => ({
+  body: "Why?",
+  code: { _tag: "Lines", commit, path: "seasons.ts", from: "season.ts", first, last } as const,
+});
+/** A line as GitLab names it, by the path after the changes. */
+const lineCode = (place: string) => `ccc2b1a99f6751161db7ad259efdbde223697ca9_${place}`;
+
 it.live("says of several lines where they begin and end, also of unchanged ones and far from a change", () =>
   Effect.gen(function* () {
     const diff = [
@@ -585,34 +593,27 @@ it.live("says of several lines where they begin and end, also of unchanged ones 
       ],
       "POST /merge_requests/5/discussions": reply(201, { id: "d9", individual_note: false, notes: [note(9)] }),
     });
-    const line = (side: "old" | "new", number: number, before: number | null = null) => ({ side, number, before });
-    const about = (first: CodeLines["first"], last: CodeLines["last"], commit = "abc") => ({
-      body: "Why?",
-      code: { _tag: "Lines", commit, path: "seasons.ts", from: "season.ts", first, last } as const,
-    });
     const at = { ...APP, number: 5 };
     const comments = [
       // The last one is unchanged, and was cut from what the app remembers of a long choice.
-      about(line("old", 5), line("new", 7)),
-      about(line("new", 5), line("new", 6)),
-      about(line("new", 20), line("old", 60)),
+      about(lineAt("old", 5), lineAt("new", 7)),
+      about(lineAt("new", 5), lineAt("new", 6)),
+      about(lineAt("new", 20), lineAt("old", 60)),
       // Written at other changes than GitLab has now.
-      about(line("new", 5), line("new", 6), "older"),
+      about(lineAt("new", 5), lineAt("new", 6), "older"),
     ];
     yield* adapter.code.review(at, { verdict: "comment", body: "", commit: "abc", comments });
-    yield* adapter.code.discuss(at, about(line("new", 5), line("new", 6)));
+    yield* adapter.code.discuss(at, about(lineAt("new", 5), lineAt("new", 6)));
 
-    // Of the path after the changes.
-    const code = (place: string) => `ccc2b1a99f6751161db7ad259efdbde223697ca9_${place}`;
     const added = {
       new_line: 6,
       line_range: {
-        start: { line_code: code("6_5"), type: "new", new_line: 5 },
-        end: { line_code: code("6_6"), type: "new", new_line: 6 },
+        start: { line_code: lineCode("6_5"), type: "new", new_line: 5 },
+        end: { line_code: lineCode("6_6"), type: "new", new_line: 6 },
       },
     };
     const sent = asked.flatMap(({ route, body }) => (route.startsWith("POST") ? [JSON.parse(body).position] : []));
-    const position = {
+    const sides = {
       position_type: "text",
       base_sha: "base",
       start_sha: "start",
@@ -622,26 +623,26 @@ it.live("says of several lines where they begin and end, also of unchanged ones 
     };
     expect(sent).toEqual([
       {
-        ...position,
+        ...sides,
         old_line: 6,
         new_line: 7,
         line_range: {
-          start: { line_code: code("5_5"), type: "old", old_line: 5 },
-          end: { line_code: code("6_7"), old_line: 6, new_line: 7 },
+          start: { line_code: lineCode("5_5"), type: "old", old_line: 5 },
+          end: { line_code: lineCode("6_7"), old_line: 6, new_line: 7 },
         },
       },
-      { ...position, ...added },
+      { ...sides, ...added },
       {
-        ...position,
+        ...sides,
         old_line: 60,
         new_line: 60,
         line_range: {
-          start: { line_code: code("19_20"), old_line: 19, new_line: 20 },
-          end: { line_code: code("60_60"), old_line: 60, new_line: 60 },
+          start: { line_code: lineCode("19_20"), old_line: 19, new_line: 20 },
+          end: { line_code: lineCode("60_60"), old_line: 60, new_line: 60 },
         },
       },
-      { ...position, head_sha: "older", new_line: 6 },
-      { ...position, ...added },
+      { ...sides, head_sha: "older", new_line: 6 },
+      { ...sides, ...added },
     ]);
     // Once for a review, however many comments it has.
     expect(asked.filter(({ route }) => route.startsWith("GET") && route.includes("/diffs"))).toHaveLength(2);

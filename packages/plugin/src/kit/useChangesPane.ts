@@ -2,15 +2,16 @@ import type { ChangesOf } from "@loft/domain/LineComment";
 import type { ChangedFile } from "@loft/domain/Repository";
 import type { Loaded } from "@loft/domain/changes";
 import { inTreeOrder } from "@loft/domain/treeOrder";
-import type { ChangesView, ChangesViewHandle, LineNote, SeenFiles } from "@loft/ui/ChangesView";
+import type { ChangesViewHandle, LineNote, SeenFiles } from "@loft/ui/ChangesView";
 import type { CarryRows } from "@loft/ui/treeView";
 import { useIsPhone } from "@loft/ui/useIsPhone";
 import { useWholeFiles } from "@loft/ui/wholeFiles";
 import type { ReadWhole } from "@loft/ui/wholeFiles";
 import { useEffect, useEffectEvent, useMemo, useRef } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { useChangesLooks, useFolding, useTestFiles } from "../client/changesView.ts";
+import type { ChangedPictures } from "./ChangedPicture.tsx";
 import { useChangesView } from "./changesView.ts";
 import { useCommenting } from "./lineComments.tsx";
 import type { Saying } from "./lineComments.tsx";
@@ -52,7 +53,7 @@ export interface ChangesPaneProps {
   /** Shows a file as it is now, at a line if somebody is at one. */
   readonly onOpen?: (path: string, line: number | undefined) => void;
   /** Where pictures are that changed, by their paths. */
-  readonly pictures?: ComponentProps<typeof ChangesView>["pictures"];
+  readonly pictures?: (path: string) => ChangedPictures | undefined;
   /** Whether it shows one that is deleted as it was. */
   readonly opensDeleted?: boolean;
   /** For files that a message can speak of. */

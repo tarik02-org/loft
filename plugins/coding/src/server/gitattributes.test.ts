@@ -8,11 +8,11 @@ const folds = (text: string, ...paths: ReadonlyArray<string>) => {
   return paths.map((path) => foldsOf(path, says(path)) ?? "-").join(" ");
 };
 
+const on = (pattern: string, ...paths: ReadonlyArray<string>) =>
+  folds(`${pattern} linguist-generated`, ...paths).replaceAll("generated", "+");
+
 // Each was compared with what `git check-attr` says.
 it("finds files by patterns as Git does", () => {
-  const on = (pattern: string, ...paths: ReadonlyArray<string>) =>
-    folds(`${pattern} linguist-generated`, ...paths).replaceAll("generated", "+");
-
   expect(on("*.gen.ts", "a.gen.ts", "deep/er/.gen.ts", "a.gen.tsx")).toBe("+ + -");
   expect(on("/a.ts", "a.ts", "src/a.ts")).toBe("+ -");
   expect(on("src/*.ts", "src/a.ts", "src/deep/a.ts", "x/src/a.ts")).toBe("+ - -");

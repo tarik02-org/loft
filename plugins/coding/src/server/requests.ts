@@ -39,23 +39,20 @@ const answerBlob = Effect.fn("Blobs.answer")(
   }),
 );
 
+const answerWith =
+  (pictures: Effect.Success<typeof makePictures>) =>
+  (changes: CheckoutChanges["Service"]): AnsweredRequests =>
+    Effect.flatMap(HttpServerRequest.HttpServerRequest, ({ url, method }) => {
+      const isFor = (what: string) => method === "GET" && url.split("?")[0] === `${requestsOf(PLUGIN)}/${what}`;
+
+      return isFor(PICTURE)
+        ? answerPicture(pictures)
+        : isFor(BLOB)
+          ? answerBlob(changes)
+          : Effect.succeed(HttpServerResponse.empty({ status: 404 }));
+    });
+
 /** Files that a page shows, each of which would be too much for an answer of `CodingRpcs`. */
 export const requests = Requests.addMade(
-  Effect.gen(function* () {
-    const pictures = yield* makePictures;
-    const changes = yield* CheckoutChanges;
-
-    return Effect.flatMap(HttpServerRequest.HttpServerRequest, ({ url, method }): AnsweredRequests => {
-      const asked = method === "GET" ? url.split("?")[0] : undefined;
-
-      switch (asked) {
-        case `${requestsOf(PLUGIN)}/${PICTURE}`:
-          return answerPicture(pictures);
-        case `${requestsOf(PLUGIN)}/${BLOB}`:
-          return answerBlob(changes);
-        default:
-          return Effect.succeed(HttpServerResponse.empty({ status: 404 }));
-      }
-    });
-  }),
+  Effect.flatMap(makePictures, (pictures) => Effect.map(CheckoutChanges, answerWith(pictures))),
 );

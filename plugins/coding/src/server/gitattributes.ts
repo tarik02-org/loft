@@ -11,7 +11,7 @@ interface Rule {
   readonly segments: ReadonlyArray<Segment>;
   /** A pattern without a slash is about the name alone, in whatever folder. */
   readonly isOfName: boolean;
-  readonly says: Attributes;
+  readonly said: Attributes;
 }
 
 /**
@@ -83,7 +83,7 @@ const segmentsOf = (pattern: string): ReadonlyArray<Segment> => {
 const isName = (segment: Segment, name: string) =>
   segment !== "**" &&
   fits(
-    [...name],
+    Array.from(name),
     segment,
     (glyph) => glyph === "*",
     (glyph, letter) => glyph !== "*" && glyph(letter),
@@ -106,7 +106,7 @@ const saidOf = (word: string): ReadonlyArray<readonly [string, string]> => {
 
 const ruleOf = (line: string): ReadonlyArray<Rule> => {
   const [, pattern = "", rest = ""] = /^\s*("(?:[^"\\]|\\.)*"|[^\s"#]\S*)\s+(.*)$/s.exec(line) ?? [];
-  const says = new Map(
+  const said = new Map(
     rest
       .trim()
       .split(/\s+/)
@@ -115,9 +115,9 @@ const ruleOf = (line: string): ReadonlyArray<Rule> => {
   );
 
   // `[attr]` names several at once, and Git takes none that begins with `!`.
-  return pattern === "" || says.size === 0 || /^(?:\[attr\]|!)/.test(pattern)
+  return pattern === "" || said.size === 0 || /^(?:\[attr\]|!)/.test(pattern)
     ? []
-    : [{ segments: segmentsOf(unquoted(pattern)), isOfName: !unquoted(pattern).includes("/"), says }];
+    : [{ segments: segmentsOf(unquoted(pattern)), isOfName: !unquoted(pattern).includes("/"), said }];
 };
 
 /** What a `.gitattributes` at the top of a repository says of its files. Of several lines the last one counts. */
@@ -127,12 +127,16 @@ export const attributesIn = (text: string): ((path: string) => Attributes) => {
   return (path) => {
     const names = path.split("/");
 
-    return new Map(
-      rules
-        .filter(({ segments, isOfName }) =>
-          fits(isOfName ? names.slice(-1) : names, segments, (segment) => segment === "**", isName),
-        )
-        .flatMap(({ says }) => [...says]),
-    );
+    const says = new Map<string, string>();
+
+    for (const { segments, isOfName, said } of rules) {
+      if (fits(isOfName ? names.slice(-1) : names, segments, (segment) => segment === "**", isName)) {
+        for (const [attribute, value] of said) {
+          says.set(attribute, value);
+        }
+      }
+    }
+
+    return says;
   };
 };

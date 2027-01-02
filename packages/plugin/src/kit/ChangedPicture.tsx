@@ -1,15 +1,15 @@
 import { mimeTypeOf } from "@loft/domain/mimeType";
 import type { ChangedFile } from "@loft/domain/Repository";
+import { MediaButton, MediaGroup } from "@loft/ui/media";
+import { cn } from "@loft/ui/utils";
 import * as FileSize from "@loft/utils/FileSize";
 import * as PosixPath from "@loft/utils/PosixPath";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
-import { readPictureBytes } from "#/changes/pictureBytes.ts";
-import type { PictureBytes } from "#/changes/pictureBytes.ts";
-import { cn } from "#/base/utils.ts";
-import { MediaButton, MediaGroup } from "#/media/Media.tsx";
+import { useFork } from "../client/effects.ts";
+import { readPictureBytes } from "./pictureBytes.ts";
+import type { PictureBytes } from "./pictureBytes.ts";
 
 /** In bytes. A larger one is not loaded only because somebody goes past it. */
 const LARGEST = 20 * 1024 * 1024;
@@ -21,9 +21,6 @@ export interface ChangedPictures {
   readonly before?: string | undefined;
   readonly now?: string | undefined;
 }
-
-export const isPicture = (path: string): boolean => mimeTypeOf(path).startsWith("image/");
-export const isDrawing = (path: string): boolean => mimeTypeOf(path) === "image/svg+xml";
 
 interface ChangedPictureProps {
   readonly file: Pick<ChangedFile, "path" | "from" | "kind">;
@@ -55,6 +52,26 @@ export function ChangedPicture({ file: { path, from, kind }, pictures: { before,
   );
 }
 
+/** Until somebody is about to see it. */
+const comesNear = (element: Element | null) =>
+  Effect.callback<void>((resume) => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some(({ isIntersecting }) => isIntersecting)) {
+          resume(Effect.void);
+        }
+      },
+      { rootMargin: NEAR },
+    );
+    if (element !== null) {
+      observer.observe(element);
+    }
+
+    return Effect.sync(() => {
+      observer.disconnect();
+    });
+  });
+
 interface SideProps {
   readonly url: string;
   readonly path: string;
@@ -67,32 +84,18 @@ function Side({ url, path, label }: SideProps) {
   const [pixels, setPixels] = useState<string>();
   const [isBroken, setIsBroken] = useState(false);
 
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some(({ isIntersecting }) => isIntersecting)) {
-          observer.disconnect();
-          stop = Effect.runCallback(readPictureBytes(url), {
-            onExit: (exit) => {
-              if (Exit.isSuccess(exit)) {
-                setRead(exit.value);
-              }
-            },
-          });
-        }
-      },
-      { rootMargin: NEAR },
-    );
-    if (box.current !== null) {
-      observer.observe(box.current);
-    }
-
-    return () => {
-      observer.disconnect();
-      stop?.();
-    };
-  }, [url]);
+  useFork(
+    () =>
+      comesNear(box.current).pipe(
+        Effect.andThen(readPictureBytes(url)),
+        Effect.tap((answer) =>
+          Effect.sync(() => {
+            setRead(answer);
+          }),
+        ),
+      ),
+    [url],
+  );
 
   const name = PosixPath.name(path);
   const bytes = read?._tag === "There" ? read.bytes : undefined;
@@ -127,7 +130,7 @@ function Side({ url, path, label }: SideProps) {
                 className="picture-ground max-h-51 min-h-4 max-w-full min-w-4 object-contain"
                 onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
                   // A drawing has no pixels, and browsers make up a size for it.
-                  setPixels(isDrawing(path) ? undefined : `${naturalWidth} × ${naturalHeight}`);
+                  setPixels(mimeTypeOf(path) === "image/svg+xml" ? undefined : `${naturalWidth} × ${naturalHeight}`);
                 }}
                 onError={() => {
                   setIsBroken(true);

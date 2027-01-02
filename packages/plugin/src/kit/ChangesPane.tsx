@@ -17,6 +17,7 @@ import type { ReactNode } from "react";
 import { usePaneSize } from "../client/view.tsx";
 import { ChangesLookRows, ChangesLooks, Look } from "./ChangesLooks.tsx";
 import { testsHidden } from "../client/changesView.ts";
+import { ChangedPicture } from "./ChangedPicture.tsx";
 import { CHANGES_LINE } from "./changesView.ts";
 import { useChangesPane } from "./useChangesPane.ts";
 import type { ChangesPaneProps } from "./useChangesPane.ts";
@@ -97,7 +98,16 @@ export function ChangesPane(props: ChangesPaneProps) {
             whole={whole}
             opensDeleted={opensDeleted}
             {...(onOpen === undefined ? {} : { onOpen })}
-            {...(pictures === undefined ? {} : { pictures })}
+            pictures={(path) => {
+              const file = files.find((one) => one.path === path);
+              const its = pictures?.(path);
+              return file === undefined || its === undefined
+                ? undefined
+                : {
+                    key: `picture ${its.before ?? ""} ${its.now ?? ""}`,
+                    draw: () => <ChangedPicture file={file} pictures={its} />,
+                  };
+            }}
             commenting={commenting}
             {...(notes === undefined ? {} : { notes })}
             {...(seen === undefined ? {} : { seen: marking(seen, folded.forget) })}

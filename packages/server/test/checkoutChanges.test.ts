@@ -19,6 +19,8 @@ const onWindows = (...lines: ReadonlyArray<string>) => lines.join("\r\n");
 const kinds = ({ files }: Changes) =>
   files.map(({ path, kind, added, removed }) => `${kind} ${path} +${added ?? "?"} -${removed ?? "?"}`);
 
+const folded = ({ files }: Changes) => files.flatMap(({ path, folds }) => (folds ? [`${path}: ${folds}`] : []));
+
 layer(LoftTest({ plugins: [codingPlugin, app.plugin] }), { excludeTestServices: true, timeout: "1 minute" })((it) => {
   it.effect("says what has changed since the last commit, and on the branch", () =>
     Effect.gen(function* () {
@@ -192,7 +194,6 @@ layer(LoftTest({ plugins: [codingPlugin, app.plugin] }), { excludeTestServices: 
       const { projectId } = yield* thread([env]);
       const { id } = yield* add(projectId, env, site);
       const { changes } = yield* app.services;
-      const folded = (all: Changes) => all.files.flatMap(({ path, folds }) => (folds ? [`${path}: ${folds}`] : []));
       expect(folded(yield* changes(id, commit))).toEqual([
         "data.csv: noDiff",
         "two\nlines.gen.ts: generated",

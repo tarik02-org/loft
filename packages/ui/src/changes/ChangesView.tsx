@@ -17,6 +17,7 @@ import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { useMode } from "#/page/appearance.ts";
 import { linesOf } from "@loft/domain/changes";
+import { mimeTypeOf } from "@loft/domain/mimeType";
 import type { Loaded } from "@loft/domain/changes";
 import { codeAnchorFrom, nearestLine, viewAnchorOf } from "@loft/domain/codeAnchor";
 import type { CodeAnchor } from "@loft/domain/codeAnchor";
@@ -31,8 +32,6 @@ import {
   VIEW_SIDES,
 } from "@loft/domain/commentedLines";
 import type { PlaceInFile } from "@loft/domain/commentedLines";
-import { ChangedPicture, isDrawing, isPicture } from "#/changes/ChangedPicture.tsx";
-import type { ChangedPictures } from "#/changes/ChangedPicture.tsx";
 import { DiffStat } from "#/changes/DiffStat.tsx";
 import { MORE_LINES, keepFocus, placeToHold, pressSeparator, tendSeparators } from "#/changes/separators.ts";
 import type { HeldPlace, PressedSeparator } from "#/changes/separators.ts";
@@ -127,8 +126,9 @@ const reveal = (view: CodeViewHandle<Under, undefined> | null, path: string, { s
 /** As the view has it for what stands over all lines. */
 const HEADING = 0;
 
-/** The key of what shows a picture there. It has the addresses in it, as another picture is to be drawn anew. */
-const keyOfPicture = ({ before, now }: ChangedPictures) => `picture ${before ?? ""} ${now ?? ""}`;
+const isPicture = (path: string) => mimeTypeOf(path).startsWith("image/");
+/** One that is written as a text. */
+const isDrawing = (path: string) => mimeTypeOf(path) === "image/svg+xml";
 
 const WHY_FOLDED: Readonly<Record<Folds, string>> = {
   generated: "Generated",
@@ -194,8 +194,8 @@ interface ChangesViewProps {
   readonly whole?: WholeFiles | undefined;
   /** Shows a file by itself, at a line if one is chosen or in sight. */
   readonly onOpen?: (path: string, line: number | undefined) => void;
-  /** Where a picture is, by its path. It is only asked for one. */
-  readonly pictures?: (path: string) => ChangedPictures | undefined;
+  /** Shows a picture before and after. It is only asked for files that are one, and its key is another one for another picture. */
+  readonly pictures?: (path: string) => Pick<LineNote, "key" | "draw"> | undefined;
   /** Whether it can show one that is deleted as well. */
   readonly opensDeleted?: boolean;
   readonly commenting: Commenting;
@@ -273,7 +273,7 @@ export function ChangesView({
     const collapsed = folded.has(file.path);
     const shown = shownPictures(file.path);
     const annotations = under(fileDiff, [
-      ...(shown === undefined ? [] : [{ key: keyOfPicture(shown) }]),
+      ...(shown === undefined ? [] : [{ key: shown.key }]),
       ...notes.filter(({ path }) => path === file.path),
       ...comments
         .filter(({ path }) => path === file.path)
@@ -474,16 +474,8 @@ export function ChangesView({
         }}
         renderAnnotation={({ metadata: { keys } }, _diff, item) =>
           keys.map((key) => {
-            const file = byPath.get(item.id);
             const shown = shownPictures(item.id);
-            if (file !== undefined && shown !== undefined && key === keyOfPicture(shown)) {
-              return (
-                <Beside key={key}>
-                  <ChangedPicture file={file} pictures={shown} />
-                </Beside>
-              );
-            }
-            const note = notesByKey.get(key);
+            const note = shown?.key === key ? shown : notesByKey.get(key);
             if (note !== undefined) {
               return <Beside key={key}>{note.draw()}</Beside>;
             }
