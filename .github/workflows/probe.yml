@@ -1,0 +1,20 @@
+name: probe
+on:
+  push:
+    branches: ["try-desktop-updates-*"]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: bash probe/mac.sh 2>&1
+  win:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: pwsh -File probe/win.ps1
+        shell: pwsh
