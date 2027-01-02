@@ -95,7 +95,8 @@ An archive has the folders of the machine's spec that are there, encrypted in pa
 **The program `loft` packs them** (`crates/cli/src/archive.rs`), which Loft brings into the machine if this version isn't there yet (`bringing.ts`). Without it nothing is archived or restored: the machine or the archive stays as it is, and its row says why.
 
 - **Nothing is written to the disk of the machine**, which may be full. The `tar` of the image reads and writes the files, and the program compresses what comes of it on up to four processors. Each part is handed over once Loft asks for it, as the connection holds nobody back.
-- **Whether all of it is there** is told by how `tar` ended and by the zeros that every `tar` archive ends with, both as it is packed and as it is unpacked. Otherwise one that was cut off between two files would look whole.
+- **Whether all of it is there** is told by how `tar` ended and by going through its archive from file to file up to the two empty blocks at its end, both as it is packed and as it is unpacked. Otherwise one that was cut off between two files would look whole.
+- **The program is held to what it was asked for**, as what runs in a sandbox can put another one in its place: one answer for each request, of 8 MB at most, and an end only after at least one part.
 - **How large it gets is known only at its end.** If Loft's own disk gets too full on the way, the rest is only counted, so that the machine isn't woken again before there is room for all of it.
 
 **A template that follows a tag** has its image by the digest of the index, which is good for all processors, and beside it the tag of that build if the label `org.opencontainers.image.version` names one. `TemplateImagesLive.ts` asks for the digest alone, by `HEAD`, which Docker Hub counts as no download. What a registry has said is only in memory. If it doesn't answer or refuses the login, the list of updates says that, and not that there is nothing newer.
@@ -111,6 +112,7 @@ An archive has the folders of the machine's spec that are there, encrypted in pa
 - **The queue of many machines** (`machineQueue.ts`) holds up sleeping archives and renews while `roomKeeper` is making room, and runs them one at a time when `roomKeeper` is stuck. Above the lower mark it does neither, whatever `making_room` says, if the largest few that sleep there fit together; `roomKeeper` never picks one that waits in the queue.
 - **The room is known late** on some file systems, so nothing is decided for a minute after each.
 - **Every three are looked at together.** If less than a quarter of what they took is free, more would go in vain for an hour. What others took meanwhile counts as made free, as people go on working and sandboxes fall asleep. Those whose time is over go on, one at a time.
+- **What a server left** that was killed in the middle of an archive is removed before the next try, as it takes the room of that.
 - **Before one is woken**, also when its time is over, a few bytes are written to the storage for archives. Waking it ends its programs, which would be for nothing if the storage is away.
 - **Loft's own disk** keeps a reserve that only uploads and the database may use (`Blobs.hasRoom`). It is asked with 1 GB before one is woken, as nobody knows yet how large its archive is, or with the size of one that did not fit, and before each part.
 - **Its programs end before `tar` runs** (`endPrograms`). They come back with the memory, and one that had little left would read the same from its disk again and again.
