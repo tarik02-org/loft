@@ -10,6 +10,7 @@
   "exports": {
     "./toasts": "./src/base/toasts.tsx",
     "./Spotlight": "./src/base/Spotlight.tsx",
+    "./spotlightPlace": "./src/base/spotlightPlace.ts",
     "./AnchoredScroll": "./src/scroll/AnchoredScroll.tsx",
     "./foldStill": "./src/scroll/foldStill.ts",
     "./ChangedList": "./src/changes/ChangedList.tsx",

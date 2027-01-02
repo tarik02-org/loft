@@ -45,6 +45,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
         ? "Choose Add to enter a provider’s API key or sign in to a harness with your account."
         : "Choose Add to enter an API key from a provider such as Anthropic or OpenAI. Then choose the models to use.",
       go: openSection("models"),
+      opensPage: true,
       spot: SPOTS.providers,
       isInSettings: true,
     },
@@ -55,6 +56,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
         ? "This computer is already connected. Choose a folder under your first message. Agents run as you, with access to your files."
         : `Add a computer with Loft Link${hasSandboxes ? ", a server over SSH or a sandbox template" : " or a server over SSH"}. You can also start in the server workspace.`,
       go: openPage("/environments"),
+      opensPage: true,
       spot: SPOTS.environments,
     },
     ...(hasForge
@@ -65,6 +67,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
             body: "Connect an account so agents can work with your repositories or issues.",
             isOptional: true,
             go: openSection("coding"),
+            opensPage: true,
             spot: SPOTS.connections,
           },
         ]
@@ -77,6 +80,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
             body: "Connect a chat to talk to agents away from Loft. Choose who they may answer.",
             isOptional: true,
             go: openSection("chats"),
+            opensPage: true,
             spot: SPOTS.connections,
           },
         ]
@@ -89,6 +93,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
             body: "Use your fingerprint, face or security key instead of typing your password next time.",
             isOptional: true,
             go: openSection("security"),
+            opensPage: true,
             spot: SPOTS.passkeys,
             isInSettings: true,
           },
@@ -99,6 +104,7 @@ export function useSetupStops(): ReadonlyArray<Stop<SetupStop>> {
       title: "Start your first thread",
       body: "Write what you want done. Choose a model, a folder and a permission level under your message, then send it.",
       go: openPage("/"),
+      opensPage: true,
       spot: SPOTS.composer,
       side: "top",
       leavesFocus: true,

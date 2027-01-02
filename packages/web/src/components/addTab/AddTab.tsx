@@ -62,7 +62,7 @@ export function AddTab(props: Opening) {
     },
   );
   return (
-    <div ref={SPOTS.newTab.ref} className="flex h-full items-center px-1">
+    <div className="flex h-full items-center px-1">
       <MenuFilter filter={null} autoHighlight="always" value={query} onValueChange={setQuery}>
         <Menu
           open={shown}
@@ -70,7 +70,13 @@ export function AddTab(props: Opening) {
             show(isShown);
           }}
         >
-          <MenuTrigger ref={trigger} render={<Button size="icon-sm" variant="ghost-muted" aria-label="New tab" />}>
+          <MenuTrigger
+            ref={(element) => {
+              trigger.current = element;
+              return SPOTS.newTab.ref(element);
+            }}
+            render={<Button size="icon-sm" variant="ghost-muted" aria-label="New tab" />}
+          >
             <PlusIcon />
           </MenuTrigger>
           <MenuPopup

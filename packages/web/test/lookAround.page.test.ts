@@ -17,7 +17,8 @@ beforeAll(async () => {
   await app.open("tides");
 });
 
-const title = () => document.querySelector("[data-slot=spotlight] h2")?.textContent;
+/** That of the stop that is pointed at: its words are there before. */
+const title = () => document.querySelector("[data-slot=spotlight]:not([data-coming]) h2")?.textContent;
 const comesTo = (stop: string) => app.until(`the stop “${stop}”`, () => title() === stop);
 const isOver = () => app.until("the tour to be gone", () => document.querySelector("[data-slot=spotlight]") === null);
 const press = (selector: string) => {
@@ -72,7 +73,7 @@ it("does by itself what the person passes over, and brings them back to where th
   press("[aria-label='Hide the sidebar']");
 
   await beginFromMenu();
-  expect(document.querySelector("[aria-label='Hide the sidebar']")).not.toBeNull();
+  await app.until("the sidebar", () => document.querySelector("[aria-label='Hide the sidebar']") !== null);
   expect(window.location.pathname).toContain("/threads/");
   await app.press("Next");
   await comesTo("Open something in a tab");

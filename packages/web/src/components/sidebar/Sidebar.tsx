@@ -165,9 +165,10 @@ export function Sidebar({ slot }: { readonly slot: Ref<HTMLDivElement> }) {
             <AppRows within={pages} />
           </div>
           <Projects />
-          <div ref={SPOTS.settings.ref} className="space-y-1.5 p-2">
+          <div className="space-y-1.5 p-2">
             {!contextual && <TourChip />}
             <SettingsLink
+              ref={SPOTS.settings.ref}
               section={ALL_SETTINGS}
               title={withKeys("Settings", labelOf("settings.open"))}
               className={NAV_ROW}

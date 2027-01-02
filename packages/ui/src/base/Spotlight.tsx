@@ -1,101 +1,69 @@
 import { Popover } from "@base-ui/react/popover";
-import { autoUpdate, getOverflowAncestors } from "@floating-ui/react-dom";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
+import { ringOf, SpotlightRing } from "#/base/SpotlightRing.tsx";
+import { timingOf } from "#/base/spotlightPlace.ts";
+import type { SpotlightPlace } from "#/base/spotlightPlace.ts";
 import { cn } from "#/base/utils.ts";
 
-/** Between a target and its ring. */
-const ROOM = 6;
-/** And between that and the words. */
+/** Between the ring and the words. */
 const GAP = 10;
-/** What the ring and the words leave free at the edges of the window. */
-const EDGE = { ring: 4, words: 12 };
+/** What the words leave free at the edges of the window. */
+const EDGE = 12;
 
-const inset = ({ x, y, width, height }: DOMRect, by: number) =>
-  new DOMRect(x + by, y + by, width - 2 * by, height - 2 * by);
-
-/** The part of an element that its scrollers and the window let through, with some room around it. */
-function inSight(target: Element): DOMRect {
-  const boxes = [
-    inset(target.getBoundingClientRect(), -ROOM),
-    inset(new DOMRect(0, 0, window.innerWidth, window.innerHeight), EDGE.ring),
-    // What the body hides is hidden by the window, and it may have no height itself.
-    ...getOverflowAncestors(target).flatMap((one) =>
-      one instanceof Element && one !== document.body ? [one.getBoundingClientRect()] : [],
-    ),
-  ];
-  const left = Math.max(...boxes.map((box) => box.left));
-  const top = Math.max(...boxes.map((box) => box.top));
-  const right = Math.min(...boxes.map((box) => box.right));
-  const bottom = Math.min(...boxes.map((box) => box.bottom));
-  return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
+interface GliderProps extends ComponentProps<"div"> {
+  readonly place: SpotlightPlace["words"];
+  /** Another one each time that the words are to go to another target. */
+  readonly goal: unknown;
 }
 
-/** What Floating UI follows. One that has just gone is where it was last, and the ring can go on from there. */
-function makeAnchor(target: Element) {
-  let last = new DOMRect();
-  return {
-    contextElement: target,
-    getBoundingClientRect: () => {
-      last = target.isConnected ? inSight(target) : last;
-      return last;
-    },
-  };
-}
-type Anchor = ReturnType<typeof makeAnchor>;
+/** Has the words go to where Base UI puts them, from where they were. What only scrolls is followed at once. */
+function Glider({ place, goal, style, children, ...props }: GliderProps) {
+  const element = useRef<HTMLDivElement>(null);
+  const drawn = useRef<unknown>(undefined);
+  const isPlaced = style?.opacity !== 0;
+  const at = style?.transform;
 
-interface Seen {
-  readonly anchor: Anchor;
-  readonly box: DOMRect;
-  /** Whether it is on its way there from the target before. What only scrolls is followed at once. */
-  readonly isGliding: boolean;
-}
+  useLayoutEffect(() => {
+    const own = element.current;
+    const around = own?.parentElement;
+    if (!isPlaced || at === undefined || own === null || !around) {
+      return;
+    }
+    const from = place.now();
+    const { x, y } = around.getBoundingClientRect();
+    if (from?.x === x && from.y === y) {
+      return;
+    }
+    const timing = timingOf(own);
+    const glides = from !== undefined && (drawn.current !== goal || place.isGoing());
+    drawn.current = goal;
+    place.go(
+      { x, y },
+      glides && timing
+        ? own.animate({ transform: [`translate(${from.x - x}px, ${from.y - y}px)`, "none"] }, timing)
+        : undefined,
+    );
+    if (from === undefined && timing) {
+      own.animate({ opacity: ["0", "1"] }, timing);
+    }
+  }, [at, goal, isPlaced, place]);
 
-/** Around the target, with a shade over all else that lets every press through. */
-function Ring({ anchor }: { readonly anchor: Anchor }) {
-  const ring = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState<Seen>();
-
-  useLayoutEffect(
-    () =>
-      ring.current === null
-        ? undefined
-        : autoUpdate(anchor, ring.current, () => {
-            const box = anchor.getBoundingClientRect();
-            setSeen((before) => ({
-              anchor,
-              box,
-              isGliding: before !== undefined && (before.isGliding || before.anchor !== anchor),
-            }));
-          }),
-    [anchor],
-  );
-
-  const { x: left = 0, y: top = 0, width = 0, height = 0 } = seen?.box ?? {};
   return (
-    <div
-      ref={ring}
-      aria-hidden
-      data-slot="spotlight-ring"
-      className={cn(
-        "pointer-events-none fixed z-50 rounded-xl border-2 border-primary shadow-[0_0_0_4px_color-mix(in_oklch,var(--primary)_24%,transparent),0_0_0_200vmax_rgb(0_0_0/48%)] duration-200 ease-out motion-reduce:transition-none dark:shadow-[0_0_0_4px_color-mix(in_oklch,var(--primary)_24%,transparent),0_0_0_200vmax_rgb(0_0_0/62%)] starting:opacity-0",
-        seen?.isGliding === true ? "transition-[opacity,left,top,width,height]" : "transition-opacity",
-        (width === 0 || height === 0) && "invisible",
-      )}
-      style={{ left, top, width, height }}
-      onTransitionEnd={({ propertyName }) => {
-        if (propertyName !== "opacity") {
-          setSeen((now) => now && { ...now, isGliding: false });
-        }
-      }}
-    />
+    <div {...props} style={style}>
+      <div ref={element} className="max-w-full will-change-transform">
+        {children}
+      </div>
+    </div>
   );
 }
 
 interface SpotlightProps {
-  /** What is meant. It has to be on the page already, and stand still. */
-  readonly target: Element;
+  /** What is meant. Nothing while it is not there yet, or does not stand still: the shade is closed until then. */
+  readonly target: Element | undefined;
+  /** The same one for all that follow each other. */
+  readonly place: SpotlightPlace;
   /** Over the title, in small: which one of several it is, and a way out. */
   readonly head?: ReactNode;
   readonly title: string;
@@ -111,10 +79,12 @@ interface SpotlightProps {
 
 /**
  * Points at a part of the page with a few words beside it, and the page can be used meanwhile. What opens later, such as a
- * dialog, lies over it: so it is no `PopoverPopup`, which lies over dialogs.
+ * dialog, lies over it: so it is no `PopoverPopup`, which lies over dialogs. Only on the way to the next target nothing
+ * does, as that may be in a dialog which opens now.
  */
 export function Spotlight({
   target,
+  place,
   head,
   title,
   children,
@@ -123,8 +93,29 @@ export function Spotlight({
   leavesFocus = false,
   onLeave,
 }: SpotlightProps) {
-  const anchor = useMemo(() => makeAnchor(target), [target]);
   const words = useRef<HTMLDivElement>(null);
+  const layer = target === undefined ? "z-60" : "z-50";
+  const anchor = useMemo(
+    () => ({
+      ...(target && { contextElement: target }),
+      getBoundingClientRect: () => {
+        const ring = (target?.isConnected === true ? ringOf(target)?.at : undefined) ?? place.ring.now();
+        return ring === undefined
+          ? new DOMRect()
+          : new DOMRect(ring.left, ring.top, ring.right - ring.left, ring.bottom - ring.top);
+      },
+    }),
+    [target, place],
+  );
+
+  const heard = useRef(title);
+  useEffect(() => {
+    // Whoever has done something in the page to come here has the focus there.
+    if (heard.current !== title && !leavesFocus && words.current?.contains(document.activeElement) === false) {
+      words.current.focus({ preventScroll: true });
+    }
+    heard.current = title;
+  }, [title, leavesFocus]);
 
   return (
     <Popover.Root
@@ -136,36 +127,35 @@ export function Spotlight({
       }}
     >
       <Popover.Portal>
-        <Ring anchor={anchor} />
+        <SpotlightRing target={target} place={place.ring} className={layer} />
         <Popover.Positioner
-          // The ring goes from one target to the next, and the words come anew beside each.
-          key={title}
           anchor={anchor}
           side={side}
           align={side === "left" || side === "right" ? "start" : "end"}
           // With no room above the target or below it, they are in the middle of it.
           sideOffset={({ side: shown, anchor: { height }, positioner }) =>
-            (shown === "top" || shown === "bottom") &&
-            height + positioner.height + GAP + EDGE.words + EDGE.ring > window.innerHeight
+            (shown === "top" || shown === "bottom") && height + positioner.height + GAP + EDGE > window.innerHeight
               ? -(height + positioner.height) / 2
               : GAP
           }
-          collisionPadding={EDGE.words}
+          collisionPadding={EDGE}
           sticky
-          className="z-50 max-w-(--available-width)"
+          className={cn("max-w-(--available-width)", layer)}
+          render={(props) => <Glider {...props} place={place.words} goal={anchor} />}
         >
           <Popover.Popup
             ref={words}
             data-slot="spotlight"
+            data-coming={target === undefined ? "" : undefined}
             // Not its first button, which may lead out of it.
             initialFocus={leavesFocus ? false : words}
             finalFocus={false}
-            className="flex max-h-(--available-height) w-88 max-w-full flex-col gap-2.5 overflow-y-auto rounded-xl border bg-card p-4 text-foreground shadow-xl transition-opacity duration-200 outline-none motion-reduce:transition-none starting:opacity-0 [-webkit-app-region:no-drag]"
+            className="flex max-h-(--available-height) w-88 max-w-full flex-col gap-2.5 overflow-y-auto rounded-xl border bg-card p-4 text-foreground shadow-xl outline-none [-webkit-app-region:no-drag]"
           >
             {head !== undefined && (
               <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">{head}</div>
             )}
-            <div className="space-y-1">
+            <div aria-live="polite" className="space-y-1">
               <Popover.Title className="text-sm font-semibold tracking-tight">{title}</Popover.Title>
               <Popover.Description
                 render={<div />}

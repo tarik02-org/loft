@@ -83,7 +83,8 @@ const app = await openApp(["Other thread"], (server) => {
   });
 });
 
-const title = () => document.querySelector("[data-slot=spotlight] h2")?.textContent;
+/** That of the stop that is pointed at: its words are there before. */
+const title = () => document.querySelector("[data-slot=spotlight]:not([data-coming]) h2")?.textContent;
 const comesTo = (stop: string) => app.until(`the stop “${stop}”`, () => title() === stop);
 const isOver = () => app.until("the tour to be gone", () => document.querySelector("[data-slot^=spotlight]") === null);
 const reminder = () =>
