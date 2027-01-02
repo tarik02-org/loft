@@ -69,6 +69,7 @@ import SkillPlaces from "./migrations/0040_SkillPlaces.ts";
 import ThreadResult from "./migrations/0041_ThreadResult.ts";
 import KeptCommands from "./migrations/0042_KeptCommands.ts";
 import ProviderHealth from "./migrations/0043_ProviderHealth.ts";
+import WaitForLimits from "./migrations/0044_WaitForLimits.ts";
 import SharedByServers from "./migrations/0045_SharedByServers.ts";
 
 export const migrations = {
@@ -115,6 +116,7 @@ export const migrations = {
   "0041_ThreadResult": ThreadResult,
   "0042_KeptCommands": KeptCommands,
   "0043_ProviderHealth": ProviderHealth,
+  "0044_WaitForLimits": WaitForLimits,
   "0045_SharedByServers": SharedByServers,
 };
 

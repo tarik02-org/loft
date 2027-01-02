@@ -4,6 +4,7 @@ import type * as Thread from "@loft/domain/Thread";
 import type { WaitsFor } from "@loft/domain/WaitsFor";
 import * as Elapsed from "@loft/utils/Elapsed";
 import * as Excerpt from "@loft/utils/Excerpt";
+import * as Iso from "@loft/utils/Iso";
 import * as Plural from "@loft/utils/Plural";
 
 import type { Head } from "../repositories/Repositories.ts";
@@ -41,12 +42,17 @@ export interface Doing {
   readonly calls: ReadonlyArray<OpenCall>;
   /** What the person is asked, and since when: in words, or without them where they are asked by a call. */
   readonly asked: { readonly question: string | undefined } | undefined;
-  /** What wakes it by itself, while it rests. */
+  /** What wakes it by itself, while it rests, or what its model has to do before it goes on. */
   readonly waits: ReadonlyArray<WaitsFor>;
 }
 
 /** What it does now, and since when. */
 export function doingLine({ state, turn, calls, asked, waits }: Doing, now: number): string | undefined {
+  const limit = state === "running" ? waits.find(({ _tag }) => _tag === "Limit") : undefined;
+  if (limit !== undefined) {
+    const at = limit.at === undefined ? "" : `, at ${Iso.minute(limit.at)} UTC`;
+    return `Waits for ${words(limit.name)}${at}.`;
+  }
   if (turn === undefined) {
     const isQueued = waits.some(({ _tag }) => _tag === "Turn");
     return isQueued

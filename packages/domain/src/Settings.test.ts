@@ -108,27 +108,35 @@ it("inherits each failover choice separately and replaces the whole order, even 
     profiles: [],
     allowHarnessSwitch: false,
     maxFailoversPerTurn: 2,
+    waitMinutes: 10,
+    switchAfterWait: true,
     delaySeconds: 0,
   });
 
   const first = ProfileId.make("one");
   const second = ProfileId.make("two");
   const global = { failover: { profiles: [first], allowHarnessSwitch: true, delaySeconds: 30 } };
-  const zone = place("Work", { failover: { maxFailoversPerTurn: 1 } });
+  const zone = place("Work", { failover: { maxFailoversPerTurn: 1, waitMinutes: 30 } });
   const site = place("Site", { failover: { profiles: [second, first] } });
   const layers = layersOf(global, zone, [site]);
   expect(resolve(layers).failover).toEqual({
     profiles: [second, first],
     allowHarnessSwitch: true,
     maxFailoversPerTurn: 1,
+    waitMinutes: 30,
+    switchAfterWait: true,
     delaySeconds: 30,
   });
 
-  const docs = place("Docs", { failover: { profiles: [], allowHarnessSwitch: false, delaySeconds: 0 } });
+  const docs = place("Docs", {
+    failover: { profiles: [], allowHarnessSwitch: false, waitMinutes: 0, switchAfterWait: false, delaySeconds: 0 },
+  });
   expect(resolve(layersOf(global, zone, [site, docs])).failover).toEqual({
     profiles: [],
     allowHarnessSwitch: false,
     maxFailoversPerTurn: 1,
+    waitMinutes: 0,
+    switchAfterWait: false,
     delaySeconds: 0,
   });
 });

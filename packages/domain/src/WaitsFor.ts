@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { CallId } from "./CallId.ts";
+import { ModelId } from "./Model.ts";
 import { PluginId } from "./Plugin.ts";
 import { SubscriptionId } from "./Subscription.ts";
 import { ThreadId } from "./Thread.ts";
@@ -26,8 +27,8 @@ export const WaitsFor = Schema.Union([
   Schema.TaggedStruct("Event", { ...said, subscriptionId: SubscriptionId }),
   /** Its turn to begin, once fewer are at work that the same agent started. */
   Schema.TaggedStruct("Turn", said),
-  /** The reset of a limit, after which it is to go on. */
-  Schema.TaggedStruct("Limit", said),
+  /** The reset of a limit, after which it is to go on. With `model`, a model that has to be able to answer again. */
+  Schema.TaggedStruct("Limit", { ...said, model: Schema.optionalKey(ModelId) }),
   /** A sandbox that it was refused, as its server is away or as many are awake as may be. */
   Schema.TaggedStruct("Sandbox", said),
   /** What has come already, and is told soon: a thread is woken only so often. */

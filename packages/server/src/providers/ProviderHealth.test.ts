@@ -226,6 +226,17 @@ it.effect.each([true, false])("restores cooldowns under a sign-in failure (auth 
   }).pipe(Effect.provide(ProviderHealthMemory)),
 );
 
+it.effect("has one thread try first where all waits ended while no server ran", () =>
+  Effect.gen(function* () {
+    const health = yield* ProviderHealth;
+    yield* TestClock.setTime(60_000);
+    yield* health.restore({ ...rate, phase: "waiting" });
+    yield* health.restore({ ...rate, id: "second", phase: "waiting" });
+    expect((yield* health.reserve(MODEL, THREAD))._tag).toBe("Reserved");
+    expect(yield* health.reserve(MODEL, ANOTHER)).toMatchObject({ issue: { state: "half_open" } });
+  }).pipe(Effect.scoped, Effect.provide(ProviderHealthMemory)),
+);
+
 it.effect("reports an invalid cluster port as a configuration failure", () =>
   Effect.gen(function* () {
     const result = yield* ProviderHealth.pipe(

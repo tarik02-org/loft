@@ -29,7 +29,7 @@ const countdown = Effect.fnUntraced(function* (delaySeconds = 60, blocked = fals
     effort: null,
     message: { text: "how high?", attachmentIds: [] },
   });
-  yield* configure(projectId, { settings: { failover: { profiles: [backup.id], delaySeconds } } });
+  yield* configure(projectId, { settings: { failover: { profiles: [backup.id], waitMinutes: 0, delaySeconds } } });
   if (blocked) {
     const reservation = yield* (yield* ProviderHealth).reserve(first.model("opus"), id);
     if (reservation._tag === "Reserved") {
@@ -148,16 +148,17 @@ layer(LoftThatStops(), { excludeTestServices: true, timeout: "1 minute" })((it) 
     ),
   );
 
-  it.effect("drops an indefinite wait as soon as the person changes model", () =>
+  it.effect("goes on with another model as soon as the person chooses one in place of the wait", () =>
     onServer(
       Effect.gen(function* () {
         const { id, pending, second } = yield* countdown();
         const threads = yield* Threads;
         yield* threads.decideFailover(id, pending.id, "wait");
         yield* threads.update(id, { model: second.model("opus") }, "person");
-        const stopped = yield* rested(id);
-        expect(stopped.pendingFailover).toBeUndefined();
-        expect(second.apis.asked).toHaveLength(0);
+        const done = yield* rested(id);
+        expect(done.pendingFailover).toBeUndefined();
+        expect(done).toMatchObject({ state: "idle", result: "done", model: second.model("opus") });
+        expect(second.apis.asked).toHaveLength(1);
       }),
     ),
   );

@@ -36,6 +36,8 @@ export interface NextAttempt {
   readonly _tag: "Next";
   readonly model: ModelId;
   readonly trace: ReadonlyArray<string>;
+  /** How often it has waited for this model since that last answered. */
+  readonly waits: number;
 }
 
 /** What somebody wrote, now or before. */
@@ -222,6 +224,7 @@ export class Threads extends Context.Service<
         readonly reservation: Reservation;
         readonly retried: boolean;
         readonly trace: ReadonlyArray<string>;
+        readonly waits: number;
       },
     ) => Effect.Effect<"gone" | "end" | "retry" | Waiting | NextAttempt, NotFound>;
     readonly resumeFailover: (id: Thread.ThreadId) => Effect.Effect<Waiting | undefined, NotFound>;
@@ -233,7 +236,7 @@ export class Threads extends Context.Service<
     readonly finishFailover: (
       id: Thread.ThreadId,
       pendingId: string,
-    ) => Effect.Effect<"gone" | "pending" | "failed" | "idle" | "stopped" | NextAttempt, NotFound>;
+    ) => Effect.Effect<"gone" | "pending" | "failed" | "stopped" | NextAttempt, NotFound>;
     readonly cancelFailover: (id: Thread.ThreadId) => Effect.Effect<boolean>;
     readonly resetHealth: (key: HealthKey) => Effect.Effect<void>;
     /** Has what the thread was given run it again, if it is time for that and no turn goes on. */
