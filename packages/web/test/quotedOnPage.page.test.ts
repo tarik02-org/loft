@@ -11,7 +11,7 @@ import { expect, it } from "vite-plus/test";
 
 // Words of somebody look the same wherever an agent puts them, and are never only what it calls them.
 
-const app = await openApp(["delegated", "decided", "answers", "reported", "asks", "sent"], (server) => {
+const app = await openApp(["delegated", "decided", "answers", "reported", "asks", "sent", "handed"], (server) => {
   // The person may read all of it, and the agent that writes a link may not.
   server.answer("references.read", ({ threadId, position, path, start, end }) => ({
     reference: { threadId, position, path, start, end, words: "Not for that agent", who: "person", at: 0 },
@@ -47,8 +47,6 @@ const saying = (text: string, citations: ReadonlyArray<Citation>): AssistantItem
   citations,
 });
 const quotes = () => allHere("main blockquote").map(({ textContent }) => textContent);
-
-const isFolded = () => allHere("main [aria-label='The way it came']").every((one) => one.closest("[inert]") !== null);
 const row = () => allHere('main [role=button][aria-label="Wrote to another thread: Go on"]')[0];
 
 it("shows in an answer what was said, and takes a link to nowhere for words of the agent", async () => {
@@ -94,9 +92,35 @@ it("keeps the quotation and its file in the thread that answered, not under its 
   expect(app.count("chart.csv")).toBe(1);
   expect(quotes()).toHaveLength(1);
   expect(app.count("tides.csv")).toBe(1);
-  expect(isFolded()).toBe(true);
-  await app.press("Handed on once");
-  await app.until("the way", () => !isFolded());
+  expect(quotes()[0]).toContain("You · Pier");
+  expect(allHere("main blockquote button[aria-description]")[0]?.getAttribute("aria-description")).toContain(
+    "The agent · Harbour",
+  );
+});
+
+it("shows what somebody said of words as theirs, and the words once, within that", async () => {
+  const quotedAt = place(3).replace("/text/", "/citations/0/words/");
+  const said = { ...step(3, "Pier", "person"), id: quotedAt, comment: "Only after the tide" };
+  const own: Citation = { id: place(3), words: "Two things", who: "person", at, thread: "Pier" };
+  const quoted: Citation = { ...cited, id: quotedAt, who: "agent", way: [step(1, "Pier", "agent"), said] };
+  const lines = [own, quoted].map(({ id, words }) => ({ kind: "message" as const, id, label: words, comment: "" }));
+  app.say("handed", "idle", [
+    {
+      ...user(withCitations("Go on with it", lines)),
+      from: "agent",
+      by: { threadId: ThreadId.make("sent"), title: "Harbour", isAwaited: false },
+      citations: [own, quoted],
+    },
+  ]);
+  await app.open("handed");
+  await app.sees("Go on with it");
+  app.rowSaying("Go on with it")?.querySelector<HTMLButtonElement>("button[aria-expanded=false]")?.click();
+  await app.until("the quotations", () => quotes().length > 0);
+  const [outer, inner] = quotes();
+  expect(outer).toMatch(/^You · Pier.*Only after the tide.*The agent.*Take the second database/);
+  expect(inner).toMatch(/^The agent·.*Take the second database/);
+  expect(inner).not.toContain("Only after the tide");
+  expect(quotes()).toHaveLength(2);
 });
 
 it("shows the file once when the agent shows what its subagent returned", async () => {
