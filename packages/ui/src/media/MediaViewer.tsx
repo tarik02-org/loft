@@ -16,12 +16,17 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 
 import { Button } from "#/base/button.tsx";
+import { Choice } from "#/base/Choice.tsx";
 import { BACKDROP, Dialog } from "#/base/dialog.tsx";
 import { useDialogPresence } from "#/base/dialogs.tsx";
+import { Slider } from "#/base/slider.tsx";
 import { cn } from "#/base/utils.ts";
+import { Comparison, Divider, sayShare, sizeOfBoth, WAYS } from "#/media/Comparison.tsx";
+import type { Way } from "#/media/Comparison.tsx";
+import { CONTROLS } from "#/media/controls.ts";
 import type { Media } from "#/media/Media.tsx";
 import { PictureView } from "#/media/PictureView.tsx";
-import { CONTROLS, VideoPlayer } from "#/media/VideoPlayer.tsx";
+import { VideoPlayer } from "#/media/VideoPlayer.tsx";
 import type { PlayerHandle } from "#/media/VideoPlayer.tsx";
 import { fitting, placed, STEP, zoomed } from "#/media/zoom.ts";
 import type { Point, Size, View } from "#/media/zoom.ts";
@@ -158,12 +163,16 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
   const [dragged, setDragged] = useState<Dragged>();
   const [troubles, setTroubles] = useState<ReadonlyMap<string, string>>(new Map());
 
+  const [chosenWay, setChosenWay] = useState<Way>();
+  const [share, setShare] = useState(0.5);
+
+  const sizeOf = ({ id, compared }: Media) => (compared === undefined ? sizes.get(id) : sizeOfBoth(compared.pair));
   const index = Math.max(
     0,
     all.findIndex(({ id }) => id === at),
   );
   const current = all[index];
-  const size = current === undefined ? undefined : sizes.get(current.id);
+  const size = current === undefined ? undefined : sizeOf(current);
   const isPicture = current?.kind === "picture" && !troubles.has(current.id);
   const fit = size === undefined ? { scale: 1, ...MIDDLE } : fitting(size, room);
   const view = chosen === undefined || size === undefined ? fit : placed(chosen, size, room);
@@ -332,12 +341,39 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
   if (current === undefined) {
     return null;
   }
-  const { url, name, says = name, goTo, openTab } = current;
+  const { url, name, says = name, goTo, openTab, compared } = current;
+  const way = chosenWay ?? compared?.way ?? "swipe";
   const leave = (act: () => void) => () => {
     onClose();
     act();
   };
-  const actions = (
+  const comparing = compared !== undefined && isPicture && (
+    <>
+      {way === "overlay" && (
+        <span className="w-32 px-1">
+          <Slider
+            aria-label="How much of the new one is seen"
+            value={share}
+            min={0}
+            max={1}
+            step={0.01}
+            say={sayShare}
+            onChange={setShare}
+          />
+        </span>
+      )}
+      <Choice
+        label="Comparison"
+        options={WAYS}
+        value={way}
+        onChange={(next) => {
+          setChosenWay(next);
+          compared.onWay(next);
+        }}
+      />
+    </>
+  );
+  const actions = compared === undefined && (
     <>
       {goTo !== undefined && (
         <Act label="Go to message" onPress={leave(goTo)}>
@@ -471,14 +507,14 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
                 </div>
               ) : (
                 <>
-                  {!sizes.has(one.id) && <Waiting className="wait size-full" />}
+                  {sizeOf(one) === undefined && <Waiting className="wait size-full" />}
                   <PictureView
                     url={one.url}
                     name={one.name}
                     says={one.says ?? one.name}
-                    size={sizes.get(one.id)}
+                    size={sizeOf(one)}
                     room={room}
-                    view={isCurrent ? view : fitting(sizes.get(one.id) ?? room, room)}
+                    view={isCurrent ? view : fitting(sizeOf(one) ?? room, room)}
                     isCurrent={isCurrent}
                     isSmooth={isCurrent && isSmooth}
                     picture={isCurrent ? large : undefined}
@@ -486,7 +522,14 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
                       setSizes((before) => new Map(before).set(one.id, found));
                     }}
                     onError={fail}
-                  />
+                  >
+                    {one.compared === undefined ? undefined : (
+                      <>
+                        <Comparison pair={one.compared.pair} way={way} share={share} onError={fail} />
+                        {way === "swipe" && <Divider share={share} onShare={setShare} />}
+                      </>
+                    )}
+                  </PictureView>
                 </>
               )}
             </div>
@@ -509,10 +552,14 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
         className="pointer-events-none absolute inset-x-0 bottom-0 flex min-h-14 items-center justify-center pb-(--safe-bottom,0px) text-sm *:pointer-events-auto"
       >
         {isPhone ? (
-          <div className="flex w-full items-center justify-evenly">{actions}</div>
+          <div className="flex w-full items-center justify-evenly">
+            {actions}
+            {comparing}
+          </div>
         ) : (
           isPicture && (
             <div className="glass-popup flex h-10 items-center gap-1 rounded-lg px-1">
+              {comparing}
               <Act label="Zoom out" keys="-" onPress={() => zoom(view.scale / STEP)}>
                 <MinusIcon />
               </Act>

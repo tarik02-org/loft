@@ -1,5 +1,6 @@
 import type { LocalServerState } from "@loft/domain/LocalServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { threadOf } from "@loft/domain/testing/threads";
 import { waitUntil } from "@loft/domain/testing/waiting";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -51,6 +52,8 @@ const makeComputer = Effect.gen(function* () {
   const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
   let state: LocalServerState = { ...STATE, state: "none", version: null, address: null };
   let trouble: string | undefined;
+  /** With which words it was taken off. */
+  const removed: Array<string> = [];
   /** The key in the person's files, and the one that answers. */
   let key = { kept: "cGlu", answers: "cGlu" };
   const serve = (electron: Electron) => {
@@ -62,7 +65,11 @@ const makeComputer = Effect.gen(function* () {
       state = STATE;
       return [{ type: "step", step: "copying" }, { type: "step", step: "starting" }, state];
     });
-    electron.local.answers.set("remove", () => {
+    electron.local.answers.set("remove", (words) => {
+      if (trouble !== undefined) {
+        return [{ type: "problem", words: trouble }];
+      }
+      removed.push(words.join(" "));
       state = { ...STATE, state: "none", version: null, address: null };
       return [{ type: "done" }];
     });
@@ -107,6 +114,7 @@ const makeComputer = Effect.gen(function* () {
     breaks: (why: string | undefined) => {
       trouble = why;
     },
+    removed,
     stops: () => {
       state = { ...STATE, state: "stopped", version: null };
     },
@@ -317,6 +325,13 @@ it.live(
             expect(desktopNotes().at(-1).local.state).toBe("stopped");
             yield* electron.say(TELL, '{"_tag":"LocalAction","action":"start"}', remote);
             expect(desktopNotes().at(-1).local.state).toBe("running");
+
+            // Why something failed may name the person's folders, which are nothing for another server.
+            electron.local.answers.set("start", () => [{ type: "problem", words: "Can't read /home/kim/loft" }]);
+            yield* electron.say(TELL, '{"_tag":"LocalAction","action":"start"}', remote);
+            expect(desktopNotes().at(-1).local.problem).toBe(null);
+            electron.local.answers.set("start", () => [STATE]);
+
             yield* electron.say(TELL, '{"_tag":"LocalAction","action":"restart"}', remote);
             expect(electron.local.asked.slice(-3)).toEqual(["stop", "start", "status"]);
             yield* electron.say(TELL, '{"_tag":"LocalAction","action":"remove"}', remote);
@@ -361,6 +376,175 @@ it.live(
         );
       }),
     ),
+);
+
+const STOP = '{"_tag":"LocalAction","action":"stop"}';
+const asked = (electron: Electron) => electron.noted.filter((what) => what.startsWith("confirm"));
+/** Has the one on this computer say that so many agents are at work there. */
+const hasAtWork = (electron: Electron, count: number) => {
+  const threads = [
+    ...Array.from({ length: count }, (_, at) => threadOf(`at-work-${at}`, { state: "running" })),
+    threadOf("idle"),
+  ];
+  electron.answers.set(`${OVER_TLS}/api/rpc/`, (body) =>
+    Response.json([{ _tag: "Exit", requestId: JSON.parse(body).id, exit: { _tag: "Success", value: threads } }]),
+  );
+};
+
+it.live("leaves every window of the server on this computer as it is stopped there, and none of another one", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, kept } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          yield* electron.say("onboarding/where", '"here"', from(electron));
+          yield* electron.say("local/open", "null", from(electron));
+          const here = from(electron, `${OVER_TLS}/`);
+          yield* electron.newWindow;
+          yield* electron.say("connect", JSON.stringify({ server: HOME, isOpenWell: false }), from(electron));
+          yield* electron.newWindow;
+          yield* electron.say("connect", JSON.stringify({ server: HERE, isOpenWell: false }), from(electron));
+          yield* electron.newWindow;
+          yield* electron.say("ask-on-launch", "false", from(electron));
+          expect(shown(electron)).toEqual([`${OVER_TLS}/`, `${HOME}/`, `${OVER_TLS}/`, PAGE]);
+
+          // Something is not saved in one of them, and the person stays.
+          electron.setMayLeave(false);
+          yield* electron.say(TELL, STOP, here);
+          expect(electron.local.asked).not.toContain("stop");
+          expect(shown(electron)).toEqual([`${OVER_TLS}/`, `${HOME}/`, `${OVER_TLS}/`, PAGE]);
+          electron.setMayLeave(true);
+
+          hasAtWork(electron, 2);
+          electron.setConfirm(false);
+          yield* electron.say(TELL, STOP, here);
+          expect(asked(electron)).toEqual(["confirm Stop Loft on this computer?"]);
+          expect(electron.local.asked).not.toContain("stop");
+          electron.setConfirm(true);
+
+          yield* electron.say(TELL, STOP, here);
+          expect(electron.local.asked).toContain("stop");
+          expect(shown(electron)).toEqual([PAGE, `${HOME}/`, PAGE, PAGE]);
+          expect(yield* look(electron)).toMatchObject({ isBringing: false, failed: null, localState: "stopped" });
+          // It is not started again by itself.
+          expect(electron.local.asked.slice(electron.local.asked.lastIndexOf("stop"))).not.toContain("install");
+        }),
+      );
+      expect(yield* kept).toMatchObject({ askOnLaunch: false, local: HERE });
+    }),
+  ),
+);
+
+it.live("asks nobody before it stops or starts the server without agents at work, and says why that failed", () =>
+  on(
+    Effect.gen(function* () {
+      const { start } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          yield* electron.say("onboarding/where", '"here"', from(electron));
+          yield* electron.say("local/open", "null", from(electron));
+          hasAtWork(electron, 0);
+          yield* electron.say(TELL, STOP, from(electron, `${OVER_TLS}/`));
+          expect(asked(electron)).toEqual([]);
+          expect(shown(electron)).toEqual([PAGE]);
+
+          const isBegun = yield* Latch.make();
+          const mayGoOn = yield* Latch.make();
+          electron.local.before.set("start", Effect.andThen(isBegun.open, mayGoOn.await));
+          const starting = yield* Effect.forkChild(electron.say("local/run", '"start"', from(electron)));
+          yield* isBegun.await;
+          const news = () => electron.noted.filter((what) => what.startsWith("loft/shown-changed")).length;
+          const before = news();
+          expect(yield* look(electron)).toMatchObject({ localState: "starting" });
+          yield* mayGoOn.open;
+          expect(yield* Fiber.join(starting)).toBe("null");
+          yield* Effect.sync(news).pipe(waitUntil("word of its end", (now) => now > before));
+          expect(yield* look(electron)).toMatchObject({ localState: "running", localProblem: null });
+          electron.local.answers.set("stop", () => [{ type: "problem", words: "Loft is still finishing its work" }]);
+          expect(yield* electron.say("local/run", '"stop"', from(electron))).toBe("null");
+          expect(yield* look(electron)).toMatchObject({
+            localState: "running",
+            localProblem: "Loft is still finishing its work",
+          });
+          expect(yield* electron.say("local/run", '"restart"', { ...from(electron), contents: 0 })).toBe("refused");
+        }),
+      );
+    }),
+  ),
+);
+
+it.live("deletes the data of the server on this computer, after which that is as if it was never there", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, kept, breaks, removed } = yield* makeComputer;
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          yield* electron.say("onboarding/where", '"here"', from(electron));
+          yield* electron.say("local/open", "null", from(electron));
+          yield* electron.newWindow;
+          hasAtWork(electron, 1);
+          expect(JSON.parse(yield* electron.say("local/look", "null", from(electron)))).toEqual({
+            data: "/home/kim/loft/data",
+            agents: 1,
+          });
+
+          electron.setMayLeave(false);
+          expect(yield* electron.say("local/delete", "null", from(electron))).toContain("Nothing was deleted");
+          expect(electron.local.asked).not.toContain("remove");
+          electron.setMayLeave(true);
+
+          breaks("What is left is in /home/kim/loft/deleting");
+          expect(yield* electron.say("local/delete", "null", from(electron))).toContain("/home/kim/loft/deleting");
+          expect(yield* look(electron)).toMatchObject({
+            local: HERE,
+            localProblem: "What is left is in /home/kim/loft/deleting",
+          });
+          expect(electron.noted).not.toContain(`forgot ${partitionOf(HERE)}`);
+          breaks(undefined);
+
+          expect(yield* electron.say("local/delete", "null", from(electron))).toBe("null");
+          expect(removed).toEqual(["remove --delete-data --json"]);
+          expect(electron.noted).toContain(`forgot ${partitionOf(HERE)}`);
+          expect(shown(electron)).toEqual([PAGE]);
+          expect(yield* look(electron)).toMatchObject({
+            servers: [],
+            local: null,
+            localProblem: null,
+            onboarding: { step: "where", chosen: null },
+          });
+        }),
+      );
+      expect(yield* kept).toMatchObject({ servers: [], local: null, pins: [] });
+    }),
+  ),
+);
+
+it.live("forgets the server on this computer whose data was deleted at a terminal, but not while some is left", () =>
+  on(
+    Effect.gen(function* () {
+      const { start, kept } = yield* makeComputer;
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(`${root}/.DS_Store`, "Finder's");
+      yield* fs.makeDirectory(`${root}/.loft-deleting`);
+      yield* start((electron) =>
+        Effect.gen(function* () {
+          yield* electron.say("onboarding/where", '"here"', from(electron));
+          yield* electron.say("local/open", "null", from(electron));
+          yield* electron.newWindow;
+          electron.local.answers.set("status", () => [
+            { ...STATE, state: "none", version: null, address: null, data: `${root}/data` },
+          ]);
+          electron.local.answers.set("remove", () => [{ type: "problem", words: "Loft isn't installed" }]);
+          expect(yield* electron.say("local/delete", "null", from(electron))).toContain("isn't installed");
+
+          yield* fs.remove(`${root}/.loft-deleting`, { recursive: true });
+          expect(yield* electron.say("local/delete", "null", from(electron))).toBe("null");
+        }).pipe(Effect.orDie),
+      );
+      expect(yield* kept).toMatchObject({ servers: [], local: null });
+    }),
+  ),
 );
 
 const restarts = ({ noted }: Electron) => noted.filter((what) => what.startsWith("restart"));
@@ -512,7 +696,7 @@ it.live("does not hijack navigation when Back cancels an in-flight local install
       yield* start((electron) =>
         Effect.gen(function* () {
           const allowInstall = yield* Latch.make();
-          electron.local.beforeInstall = allowInstall.await;
+          electron.local.before.set("install", allowInstall.await);
           const pageSender = from(electron);
           yield* electron.say("onboarding/where", '"here"', pageSender);
 
@@ -545,7 +729,7 @@ it.live("completes local setup in its picker beside a running remote app", () =>
       yield* start((electron) =>
         Effect.gen(function* () {
           const ready = yield* Latch.make();
-          electron.local.beforeInstall = ready.await;
+          electron.local.before.set("install", ready.await);
           const setup = yield* Effect.forkChild(electron.say("local/open", "null", from(electron)));
           yield* Effect.sync(() => electron.local.asked).pipe(
             waitUntil("install started", (all) => all.includes("install")),

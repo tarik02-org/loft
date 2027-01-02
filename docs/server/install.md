@@ -21,7 +21,13 @@ Get the desktop app from the [latest nightly](https://github.com/tarik02-org/lof
 - **Agents work in the environment `local`**, beginning in your home folder. On macOS and Linux (with `bubblewrap`), their shell commands run inside Loft's OS sandbox: only your project's current folders and a temporary folder are writable, your home folder is read-only with keys (`~/.ssh`, `~/.aws`, etc.) and Loft's data folder closed, and **Read only** commands run isolated with no network. If a prerequisite such as `bubblewrap` is missing, or on Windows (where per-command sandboxing isn't supported yet), normal commands fall back to running directly with a note explaining why. File tools follow your [permission level](../guide/permissions.md), and the [system keychain](backup.md#on-your-own-computer) protects saved credentials from a copy of the data folder. For stricter network rules or a Windows sandbox, use [Loft Link](../guide/your-computer.md) with a Loft elsewhere.
 - **Only this computer reaches it.** It isn't there for your phone.
 
-**To remove it**, open the list of servers in the app, and choose **×** beside **This computer**. Your data stays, and is there again if you use Loft here later. Do that before you delete the app. Deleting the app alone leaves Loft running.
+**To stop, restart or remove it**, open the list of servers in the app, and choose **⋯** beside **This computer**:
+
+- **Stop** keeps it stopped until you open or start it again. Its windows show the list of servers meanwhile.
+- **Remove from this computer…** keeps your data, which is there again if you use Loft here later.
+- **Delete data…** removes Loft with its database, settings, credentials, files, backups and logs for good. The folders of your projects stay, as do sandboxes and the **Loft Server** entry in your keychain, without which [a copy of the data](backup.md#on-your-own-computer) can't be opened.
+
+Remove it before you delete the app. Deleting the app alone leaves Loft running.
 
 ### In a terminal
 
