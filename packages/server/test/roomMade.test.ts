@@ -125,6 +125,7 @@ const onDisk = Effect.gen(function* () {
       return later(Duration.minutes(passed));
     }),
     room: Effect.map((yield* Machines).providers, (all) => all.find(({ id }) => id === of.id)?.room),
+    queue: Effect.map((yield* Machines).providers, (all) => all.find(({ id }) => id === of.id)?.queue),
   };
 });
 const recordOf = (id: EnvironmentId) => Effect.flatMap(MachineRecords, ({ get }) => get(id));
@@ -515,6 +516,38 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
     }),
   );
 
+  it.effect("runs queued archives a few at a time once there is room again, though it still was in vain", () =>
+    Effect.gen(function* () {
+      const { disk, asleep, looks, room, queue } = yield* onDisk;
+      const all = [yield* asleep, yield* asleep, yield* asleep, yield* asleep, yield* asleep, yield* asleep];
+      disk.free = 40;
+      yield* looks;
+      for (const { box } of all.slice(0, 3)) {
+        yield* arrived(box.id, "archived");
+        disk.free = 40;
+        yield* looks;
+        yield* looks;
+      }
+      // Above the lower mark, but not yet above the upper one.
+      disk.free = 60;
+      // One fits there, and a few together do not.
+      disk.sandboxesFree = 24;
+      yield* looks;
+      expect(yield* queue).toBe("one");
+      disk.sandboxesFree = undefined;
+      yield* looks;
+      expect((yield* room)?.stuck?.why).toBe("vain");
+
+      expect(yield* queue).toBeUndefined();
+      disk.awakeAtOnce = 0;
+      disk.mostAtOnce = 0;
+      const asked = all.slice(3).map(({ box }) => box.id);
+      yield* (yield* Machines).changeMany({ environmentIds: asked, to: "archived" });
+      yield* Effect.forEach(asked, (id) => arrived(id, "archived"));
+      expect(disk.mostAtOnce).toBeGreaterThan(1);
+    }),
+  );
+
   it.effect("refuses a queued archive that does not fit on the sandboxes drive", () =>
     Effect.gen(function* () {
       const { disk, asleep, looks, room } = yield* onDisk;
@@ -556,6 +589,8 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
       yield* looks;
       yield* arrived(second.box.id, "archived");
       expect(yield* statesOf(first, second)).toEqual(["cold", "archived"]);
+      // They were ended for the archive.
+      expect(yield* recordOf(first.box.id)).toMatchObject({ keepsPrograms: false });
       expect(yield* using(first.box, inside(of, first.box, "cat ~/work/file"))).toBe("here");
     }),
   );

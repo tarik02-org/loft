@@ -179,6 +179,32 @@ layer(Services, { excludeTestServices: true, timeout: "30 seconds" })((it) => {
     }),
   );
 
+  it.effect("unpacks it on a Mac with the tar of macOS, whatever else is called so there", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const bin = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(path.join(bin, "uname"), '#!/bin/sh\n[ "$1" = -s ] && echo Darwin || echo arm64\n', {
+        mode: 0o755,
+      });
+      yield* fs.writeFileString(path.join(bin, "tar"), "#!/bin/sh\necho 'not a tar archive' >&2\nexit 2\n", {
+        mode: 0o755,
+      });
+      const { ready, place } = yield* makeHome();
+      const { program } = yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          boat.path = `${bin}:/usr/local/bin:/usr/bin:/bin`;
+        }),
+        () => ready(place),
+        () =>
+          Effect.sync(() => {
+            delete boat.path;
+          }),
+      );
+      expect(yield* fs.readFileString(program)).toBe(PROGRAM);
+    }),
+  );
+
   it.effect("says how far it is, and whoever waits gets the same one", () =>
     Effect.gen(function* () {
       const harbor = yield* Harbor;

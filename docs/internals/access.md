@@ -34,7 +34,7 @@ If a call touches several things, each is decided, and the strictest answer coun
 
 **Nobody answers in time:** [the agent goes on](#when-nobody-answers), and nothing is allowed by that.
 
-**An approver** is asked before the person, but not about what a hard rule or the level asks. Where the work is the person's alone, it goes by their words. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words that it is about, and whose those are. It never sees what tools or pages said. What others said in threads gets to it only [where a request goes by that](#what-a-request-goes-by), and never as leave.
+**An approver** is asked before the person, but not about what a hard rule or the level asks. Where the work is the person's alone, it goes by their words. It sees what is about to be done, what the person wrote, and what the agent had said just before that. What they say of a quotation goes by itself, with the words that it is about, and whose those are. Threads and their projects have names there (`targetInWords`, `thread`), as the person speaks of them so. It never sees what tools or pages said. What others said in threads gets to it only [where a request goes by that](#what-a-request-goes-by), and never as leave.
 
 **Which approver** (`access/ApprovingLive.ts`) goes by the nearest choice: the project, its parents, the zone, then everywhere. Without a choice Loft asks the first one registered. `nobody` and a missing plugin both leave it to the person. All projects in `Threads.workFrom` must agree on one approver, also for [what others may ask for](#what-others-may-ask-for).
 
@@ -64,7 +64,8 @@ The person often asked for something in another thread, or long ago. The agent s
 
 - **The server finds the messages**, as for [`forward`](history.md), and only those that the agent may read. Who wrote them, when and where is never the agent's to say.
 - **What an agent handed on** to another one with `forward` is followed in the same way, without `goes_by`. It leads to where it was said first, and to where it was quoted, as the person may have said something of it there.
-- **The approver gets** each with up to three things that others said on each side, and all that the person has said there since, also on cards. If that doesn't fit, or one of these messages is too long, it isn't asked at all: a later "no" would be missing.
+- **What goes along with the request itself**, as `forward` of `tell_thread`, `start_thread` or `start_project`, counts for the approver where the person wrote it, or something beside it, with all places that it came through. If that doesn't fit, is from more than five places, or an approver may not read it there, it's asked without, and the words are only part of what the agent wrote.
+- **The approver gets** each with up to three things that others said on each side, and all that the person has said there since, also on cards. If what `goes_by` names doesn't fit, or one of these messages is too long, it isn't asked at all: a later "no" would be missing.
 - **What was said in another work** has the title of its thread and the time, as "#12" may be another one there.
 - **Only the person's own words give leave** (`canGoBy`). What others wrote is a step of its own, `Heard`: their account and the note in contacts (`WhoIs`), and the text as data. It can be the reason for no yes and no "no".
 - **The card shows the same quotations.** In a chat, only the person's direct one does, and only there it says why the approver wasn't sure, as others may read along elsewhere.

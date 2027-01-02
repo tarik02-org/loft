@@ -38,7 +38,8 @@ const MOST_STEPS = 60;
 const LONGEST_STEPS = 20_000;
 const MOST_AROUND = 3;
 const REACH = 12;
-const MOST_BROUGHT = 5;
+/** How many places are followed that somebody has handed on. */
+export const MOST_BROUGHT = 5;
 
 const LONGEST_WORD = 4000;
 const LONGEST_PASSED = 1000;
@@ -83,6 +84,12 @@ const TELLS = /^tell:(?<threadId>[0-9a-f-]{36}):(?<callId>.+)$/;
 export const placeOfCited = ({ id, way }: Pick<Citation, "id" | "way">): ReadonlyArray<Said> => {
   const places = [way?.[0]?.id ?? id, id].flatMap((one) => parseFragmentId(one) ?? []);
   return Arr.dedupe(places.map(({ threadId, position }) => ({ threadId, position })));
+};
+
+/** All places on its way if the person said some of it: at another one they may have taken it back. */
+export const placeOfPersons = ({ id, who, way }: Pick<Citation, "id" | "who" | "way">): ReadonlyArray<Said> => {
+  const steps = way ?? [{ id, who }];
+  return steps.some((step) => step.who === "person") ? steps.flatMap((step) => placeOfCited({ id: step.id })) : [];
 };
 
 const keyOf = ({ threadId, position }: Said): string => `${threadId} ${position}`;
@@ -538,7 +545,7 @@ export const makeStepsBack = Effect.fn("makeStepsBack")(function* (
       named.length > 0 &&
       (window.length < whole.length || whole.some((one) => one._tag === "Said" && one.text.length > LONGEST_WORD))
     ) {
-      yield* Effect.logInfo("The approver is not asked: too much was said since what the agent goes by", {
+      yield* Effect.logInfo("An approver does not hear what a request goes by: too much was said since", {
         threadId: id,
       });
       return undefined;

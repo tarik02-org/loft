@@ -109,7 +109,11 @@ export const makeStartThread = Effect.fn("makeStartThread")(function* (
             });
           }
           return actions.map((action) =>
-            Object.assign({}, action, { approvalScope: placement, authority: fingerprint }),
+            Object.assign({}, action, {
+              forwards: looked.citations,
+              approvalScope: placement,
+              authority: fingerprint,
+            }),
           );
         }),
       );

@@ -212,6 +212,7 @@ export const makeStartProject = Effect.fn("makeStartProject")(function* (options
               kind: "project.start",
               target: now.name,
               approvalScope: [now.zoneId, now.id, now.parentId].join(":"),
+              forwards: looked.citations,
               detail: [
                 name,
                 ...(inWords === undefined ? [] : [`With: ${inWords}`]),
