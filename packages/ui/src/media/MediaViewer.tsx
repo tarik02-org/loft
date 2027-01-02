@@ -92,7 +92,7 @@ function fly(large: HTMLElement | null, small: DOMRect | undefined, way: "in" | 
 }
 
 const isOnControls = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest(`[${Object.keys(CONTROLS)[0]}]`) !== null;
+  target instanceof Element && target.closest(`[${CONTROLS}]`) !== null;
 
 /** Pictures and videos over the page, one after the other. */
 export function MediaViewer({ all, first, opener, elementOf, onClose }: MediaViewerProps) {
@@ -330,7 +330,7 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
   if (current === undefined) {
     return null;
   }
-  const { url, name, goTo, openTab } = current;
+  const { url, name, says = name, goTo, openTab } = current;
   const leave = (act: () => void) => () => {
     onClose();
     act();
@@ -381,11 +381,11 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
       onKeyDown={onKeyDown}
     >
       <header className="flex min-h-12 items-center gap-1 ps-4 pe-2 pt-[max(var(--title-bar-height,0px),var(--safe-top,0px))] text-sm">
-        <DialogPrimitive.Title className="min-w-0 truncate font-medium">{name}</DialogPrimitive.Title>
+        <DialogPrimitive.Title className="min-w-0 truncate font-medium">{says}</DialogPrimitive.Title>
         <span aria-live="polite" className="shrink-0 ps-2 text-muted-foreground tabular-nums">
           {all.length > 1 && (
             <>
-              <span className="sr-only">{name}, </span>
+              <span className="sr-only">{says}, </span>
               {index + 1} of {all.length}
             </>
           )}
@@ -460,7 +460,7 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
                   <VideoPlayer
                     ref={isCurrent ? player : null}
                     src={one.url}
-                    name={one.name}
+                    name={one.says ?? one.name}
                     isLarge
                     isSeen={isCurrent}
                     download={one.download}
@@ -473,6 +473,7 @@ function Pages({ ref, all, first, elementOf, onClose }: PagesProps) {
                   <PictureView
                     url={one.url}
                     name={one.name}
+                    says={one.says ?? one.name}
                     size={sizes.get(one.id)}
                     room={room}
                     view={isCurrent ? view : fitting(sizes.get(one.id) ?? room, room)}

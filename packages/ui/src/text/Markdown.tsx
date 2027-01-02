@@ -252,7 +252,7 @@ function ToPress({ media, alt = "", title, align, width, height, ...image }: ToP
   ) : (
     <Tip says={title}>
       <MediaButton
-        media={{ id: url, kind: "picture", ...media }}
+        media={{ id: url, kind: "picture", says: alt === "" ? undefined : alt, ...media }}
         aria-label={`Open ${alt === "" ? name : alt}`}
         style={{ width: part, ...styleOf({ align }) }}
         className={PRESSED}
@@ -322,7 +322,7 @@ function FromHost({ picture, alt = "", title, align }: FromHostProps) {
   if (isVideo) {
     return (
       <Video
-        media={{ id: url, kind: "video", url, name: alt || name }}
+        media={{ id: url, kind: "video", url, name, says: alt === "" ? undefined : alt }}
         className="aspect-video w-full max-w-160 rounded-lg"
         onError={onError}
       />

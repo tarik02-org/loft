@@ -11,6 +11,7 @@ const PIXELS_FROM = 3;
 interface PictureViewProps {
   readonly url: string;
   readonly name: string;
+  readonly says: string;
   readonly size: Size | undefined;
   readonly room: Size;
   readonly view: View;
@@ -24,7 +25,7 @@ interface PictureViewProps {
 
 /** A picture in its room. It is laid out in the size that it has, so that it is sharp in each. */
 export function PictureView(props: PictureViewProps) {
-  const { url, name, size, room, view, isCurrent, isSmooth, picture, onSize, onError } = props;
+  const { url, name, says, size, room, view, isCurrent, isSmooth, picture, onSize, onError } = props;
   const element = useRef<HTMLImageElement>(null);
   const tell = ({ naturalWidth, naturalHeight }: HTMLImageElement) => {
     // A drawing may not say how large it is.
@@ -61,7 +62,7 @@ export function PictureView(props: PictureViewProps) {
       <img
         ref={element}
         src={url}
-        alt={name}
+        alt={says}
         draggable={false}
         // No other server is told where its picture is shown.
         referrerPolicy="no-referrer"

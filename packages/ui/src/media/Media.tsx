@@ -22,7 +22,10 @@ export interface Media {
   readonly id: string;
   readonly kind: "picture" | "video";
   readonly url: string;
+  /** As a file, which it is saved as. */
   readonly name: string;
+  /** What is in it, where somebody has said so. */
+  readonly says?: string | undefined;
   /** Opens it in a tab, in the way that was pressed. Nothing where no tab shows it. */
   readonly openTab?: (() => void) | undefined;
   /** Leads to the message that it came with. */

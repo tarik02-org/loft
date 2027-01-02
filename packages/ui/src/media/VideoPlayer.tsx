@@ -43,7 +43,7 @@ import {
 /** How long the controls stay over a video that plays, in milliseconds. */
 const STAYS = 2200;
 /** On the controls, where a finger does not turn the page. */
-export const CONTROLS = { "data-video-controls": "" } as const;
+export const CONTROLS = "data-video-controls";
 
 export interface PlayerHandle {
   readonly toggle: () => void;
@@ -353,7 +353,7 @@ export function VideoPlayer({
       tabIndex={-1}
       data-full={isFull || undefined}
       className={cn(
-        "@container relative isolate block overflow-hidden outline-none",
+        "@container/player relative isolate block overflow-hidden outline-none",
         isLarge ? "flex size-full flex-col" : "bg-black",
         className,
         isFull && "size-full bg-black",
@@ -395,7 +395,7 @@ export function VideoPlayer({
         onDoubleClick={toggleFull}
       />
       <span
-        {...CONTROLS}
+        {...{ [CONTROLS]: "" }}
         className={cn(
           "glass-popup mx-auto flex h-8 max-w-3xl items-center gap-1.5 rounded-lg px-1.5 text-xs shadow-sm transition-opacity duration-200 has-focus-visible:opacity-100 motion-reduce:transition-none pointer-coarse:h-11 pointer-coarse:gap-2.5 pointer-coarse:px-2.5",
           isBelow ? "my-2 w-[calc(100%---spacing(4))] shrink-0" : "absolute inset-x-2 bottom-2",
@@ -409,7 +409,7 @@ export function VideoPlayer({
         </ControlButton>
         <span className="shrink-0 tabular-nums">
           {sayTime(time)}
-          <span className="text-muted-foreground max-@3xs:hidden"> / {sayTime(duration)}</span>
+          <span className="text-muted-foreground @max-[16rem]/player:hidden"> / {sayTime(duration)}</span>
         </span>
         <Bar
           bar={bar}
@@ -439,7 +439,7 @@ export function VideoPlayer({
               max={1}
               step={0.05}
               value={volume}
-              className="h-1 w-14 cursor-pointer accent-primary max-@md:hidden pointer-coarse:hidden"
+              className="h-1 w-14 cursor-pointer accent-primary @max-[30rem]/player:hidden pointer-coarse:hidden"
               onChange={({ target }) => {
                 on((element) => {
                   setVolume(element, target.valueAsNumber);
@@ -456,7 +456,7 @@ export function VideoPlayer({
                 variant="ghost-muted"
                 aria-label={`Speed: ${speed}×`}
                 title="Speed"
-                className="px-1 text-foreground/85 tabular-nums max-@3xs:hidden"
+                className="px-1 text-foreground/85 tabular-nums @max-[16rem]/player:hidden"
               />
             }
           >
@@ -479,7 +479,13 @@ export function VideoPlayer({
             </MenuRadioGroup>
           </MenuPopup>
         </Menu>
-        <ControlButton label="Loop" keys="L" isPressed={isLooping} className="max-@sm:hidden" onPress={loop}>
+        <ControlButton
+          label="Loop"
+          keys="L"
+          isPressed={isLooping}
+          className="@max-[24rem]/player:hidden"
+          onPress={loop}
+        >
           <RepeatIcon />
         </ControlButton>
         <Menu {...opening("more")}>
