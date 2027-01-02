@@ -106,13 +106,13 @@ it("uses a project's view for its steps without changing the global view", async
   await app.press("Close settings");
   await app.open("pier");
   await app.sees("Thirty metres.");
-  await app.until("the folded project view", () => app.count("cat pier.txt") === 0);
+  await app.until("the folded project view", () => app.count("Read pier.txt") === 0);
 
   window.history.pushState(null, "", `/threads/pier?projectSettings=${id}&projectPage=view`);
   await app.press("Full");
   await app.until("the full view", () => app.server.asked("projects.configure").length === 2);
   await app.press("Close settings");
-  await app.sees("cat pier.txt");
+  await app.sees("Read pier.txt");
   await choose("cat pier.txt", "View…");
   await app.press("Reset");
   await app.until(

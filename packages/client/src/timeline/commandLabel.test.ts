@@ -67,7 +67,7 @@ const PROGRAMS: Cases = [
   ["# Collect the sizes\nfor f in dist/*.js; do\n  gzip -c $f | wc -c\ndone", "Collect the sizes"],
   [
     `psql "$DB" -c "${"select id, title from threads where state = 'running' ".repeat(3)}"`,
-    'psql "$DB" -c "select id, title from threads where state = \'running\' select…"',
+    'psql "$DB" -c "select id, title from threads where state = \'running\' selec…"',
   ],
   [`${heredoc("cat > /tmp/p.mjs", "console.log(1);")}\nnode /tmp/p.mjs`, "Write p.mjs · node /tmp/p.mjs"],
 ];
