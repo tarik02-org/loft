@@ -96,11 +96,11 @@ Agents can do this, too, with `list_services`, `save_credential` and `sign_in`. 
 `save_credential` puts a secret that the agent has into a vault with `kept_in`. With `from` it copies one that the agent only names, and with `replaces` it gives a login another password (`agent/puttingCredential.ts`). `keepingIn.ts` writes, for `make_credential` too.
 
 - **Without `kept_in` it stays in Loft**, also if a vault can be written to. `make_credential` prefers the vault, because nobody has had that secret before.
-- **A copy and a replacement are always asked about**, whatever is allowed, as a copy can be for more people or pages than its source. The card has both audiences and the sites. It is worked out again after the yes, and nothing is done if it would now say something else, or if the name means another credential.
+- **A copy and a replacement are always asked about**, whatever is allowed, as a copy can be for more people or pages than its source. The card has both audiences and the sites. It is worked out again right before it is written, also after a vault was unlocked, and nothing is done if it would now say something else, or if the name means another credential.
 - **Keys and OAuth tokens** aren't copied: a key never leaves, and Loft renews the token. The codes and the passkey of a login aren't either, and the card says so.
 - **Only the password of a login is replaced.** Loft keeps the one before for 30 days, and Bitwarden has the last five in the history of the entry. A note has no history, so it is refused.
 - **Once.** A new one in Loft is known by its call (`madeAs`). In a vault, the name is looked for again right before it is written. The same password twice changes nothing.
-- **A secret that an agent hands over** is held in Loft, in no zone, until it is where it belongs. So it survives a restart while the person is asked or the vault is locked.
+- **A secret that an agent hands over** is held in Loft, in no zone, until it is where it belongs. So it survives a restart while the person is asked or the vault is locked. If the person agreed and it can't be written after all, it stays for that conversation alone, as the service may not show it again.
 
 ## To the person
 

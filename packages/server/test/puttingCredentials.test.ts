@@ -7,6 +7,7 @@ import { NO_ZONE, onlyIn } from "@loft/domain/Zones";
 import * as Tool from "@loft/engine/Tool";
 import { PlaceClosed } from "@loft/plugin/server/PasswordPlaces";
 import type { CredentialToKeep, PlacedCredential } from "@loft/plugin/server/PasswordPlaces";
+import { waitUntil } from "@loft/domain/testing/waiting";
 import { expect, it } from "@effect/vitest";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
@@ -351,5 +352,80 @@ it.effect("keeps in Loft what names no other place, though there is a vault to w
       sites: [siteAt("shop.example.com")],
     });
     expect(here.kept).toHaveLength(2);
+  }),
+);
+
+it.effect("writes nothing once the vault is open if that shows something else than the person agreed to", () =>
+  Effect.gen(function* () {
+    const here = yield* makeHere;
+    const unlocking = Effect.fnUntraced(function* (meanwhile: Effect.Effect<unknown>) {
+      here.now.isOpen = false;
+      const waiting = yield* here.start({ from: "loft/garage", replaces: SHOP });
+      yield* here.answer((yield* here.asked(here.threadId))[0], yes);
+      const unlock = yield* here.asked(here.threadId).pipe(
+        Effect.map(([request]) => request),
+        waitUntil("the card to unlock it", (request) => request?.ask._tag === "Visit"),
+      );
+      yield* meanwhile;
+      here.now.isOpen = true;
+      yield* here.answer(unlock, { _tag: "Visited" });
+      return yield* Fiber.join(waiting);
+    });
+
+    const denied = yield* unlocking(here.say({ _tag: "Everywhere" }, ofCredential("loft/garage", "never")));
+    expect(denied).toMatchObject({ isError: true });
+    yield* here.say({ _tag: "Everywhere" });
+    const moved = yield* unlocking(
+      Effect.sync(() => {
+        const [shop] = here.kept;
+        if (shop?.kind === "login") {
+          here.kept[0] = { ...shop, sites: [...shop.sites, siteAt("other.example")] };
+        }
+      }),
+    );
+    expect(moved.output.text).toContain("was changed while the person was asked");
+    expect(here.passwordIn(SHOP)).toBe(OLD);
+  }),
+);
+
+it.effect("keeps a secret that the agent has for this conversation if the vault refuses it after all", () =>
+  Effect.gen(function* () {
+    const here = yield* makeHere;
+    const readOnly = Effect.sync(() => {
+      here.now.mayWrite = false;
+    });
+    const input = { name: "hook", kept_in: "vault", secret: "shown-only-once" };
+    const { text, isError } = yield* here.asking(input, yes, readOnly);
+    expect(isError).toBe(true);
+    expect(text).toContain("`loft/hook`");
+    expect(text).not.toContain("shown-only-once");
+    expect((yield* here.credentials.list).find(({ ref }) => ref === "loft/hook")).toMatchObject({
+      threadId: here.threadId,
+    });
+
+    here.now.mayWrite = true;
+    expect(yield* here.asking({ from: "loft/hook", kept_in: "vault" })).toMatchObject({ isError: false });
+    expect(here.kept.slice(2)).toMatchObject([{ ref: "vault/hook", value: Redacted.make("shown-only-once") }]);
+  }),
+);
+
+it.effect("says on the card whose login it was and for which sites, where that is not the same", () =>
+  Effect.gen(function* () {
+    const here = yield* makeHere;
+    const login = { sites: [siteAt("pier.example.com")] };
+    yield* here.credentials.create(
+      { ref: credentialRefOf("pier"), description: "", zones: onlyIn(here.zoneId), login },
+      { _tag: "Login", username: "noor", password: Redacted.make(TOKEN) },
+    );
+    const from = "loft/pier";
+    const no: Answer = { _tag: "Declined" };
+    const other = ["User name of loft/pier: noor", "Sites of loft/pier: pier.example.com"];
+    const replacing = yield* here.asking({ from, replaces: SHOP }, no);
+    expect(replacing.action?.detail.split("\n")).toEqual(expect.arrayContaining(["User name: mira", ...other]));
+    const renamed = yield* here.asking({ from, kept_in: "vault", username: "mira", sites: ["*.example.com"] }, no);
+    expect(renamed.action?.detail.split("\n")).toEqual(
+      expect.arrayContaining(["User name: mira", "Sites: all below example.com", ...other]),
+    );
+    expect((yield* here.asking({ from, kept_in: "vault" }, no)).action?.detail).not.toContain("of loft/pier");
   }),
 );

@@ -33,6 +33,8 @@ interface Wanted {
 interface Said extends Pick<LoginKept, "sites"> {
   readonly description: string;
   readonly newId: string;
+  /** Fails if it may not be written any more. Asked right before, as the person may have taken days to unlock a vault. */
+  readonly stillMay?: Effect.Effect<void, PlaceClosed>;
 }
 
 const takenSaid = (ref: CredentialRef) => `There is a credential called ${plainRef(ref)} already.`;
@@ -52,6 +54,8 @@ export const makeKeeping = Effect.fnUntraced(function* ({
   const threads = yield* Threads;
   const whenOpen = yield* makeWhenOpen();
   const meant = yield* makeProjectMeant(projectId);
+
+  const conversation = Effect.map(Effect.orDie(threads.workFrom(threadId)), (work) => conversationOf(work, threadId));
 
   const isTaken = (ref: CredentialRef) => Effect.map(places.all, (all) => all.some((one) => one.ref === ref));
 
@@ -75,7 +79,7 @@ export const makeKeeping = Effect.fnUntraced(function* ({
     const zones = place === undefined ? onlyIn(zoneId) : yield* place.zones;
     const owner =
       whose === "conversation"
-        ? { zones: NO_ZONE, threadId: conversationOf(yield* Effect.orDie(threads.workFrom(threadId)), threadId) }
+        ? { zones: NO_ZONE, threadId: yield* conversation }
         : whose === "project"
           ? { zones: NO_ZONE, projectId: project.id }
           : { zones };
@@ -117,14 +121,17 @@ export const makeKeeping = Effect.fnUntraced(function* ({
   const keep = Effect.fnUntraced(function* (
     call: AccessCall,
     { ref, name, place, owner }: Home,
-    { description, sites, newId }: Said,
+    { description, sites, newId, stillMay = Effect.void }: Said,
     value: CredentialValue,
   ) {
     if (place === undefined) {
       const login = sites === undefined ? undefined : { sites };
       return yield* Effect.catchTag(
-        credentials.create({ ref, description, madeAs: newId, login, ...owner }, value),
-        ["NotFound", "Rejected"],
+        Effect.gen(function* () {
+          yield* stillMay;
+          return yield* credentials.create({ ref, description, madeAs: newId, login, ...owner }, value);
+        }),
+        ["NotFound", "Rejected", "PlaceClosed"],
         Tool.toFailure,
       );
     }
@@ -137,7 +144,7 @@ export const makeKeeping = Effect.fnUntraced(function* ({
       call,
       ref,
       Effect.gen(function* () {
-        // The person may have taken days to answer, or to unlock it.
+        yield* stillMay;
         if (!(yield* place.writing.isAllowed)) {
           return yield* new PlaceClosed({ detail: `Loft may no longer add anything to ${place.title}` });
         }
@@ -149,6 +156,6 @@ export const makeKeeping = Effect.fnUntraced(function* ({
     );
   });
 
-  return { homeFor, checkFree, write, keep };
+  return { conversation, homeFor, checkFree, write, keep };
 });
 export type Keeping = Effect.Success<ReturnType<typeof makeKeeping>>;

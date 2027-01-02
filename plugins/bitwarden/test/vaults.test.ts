@@ -231,6 +231,7 @@ it.live("keeps a new login in its folder, by the name that the person was shown,
     const { vaults, id, place, itemThere } = yield* open;
     const ref = CredentialRef.make("bitwarden/harbour");
     const web = { _tag: "Web", address: WebSite.make("harbour.example") } as const;
+    const below = { _tag: "Web", address: WebSite.make("*.harbour.example") } as const;
     const port = { _tag: "Port", environmentId: EnvironmentId.make("nimbus"), port: 5173 } as const;
     const writing = yield* Effect.fromNullishOr(place.writing);
     yield* writing.add({
@@ -239,7 +240,7 @@ it.live("keeps a new login in its folder, by the name that the person was shown,
       title: "harbour.example",
       username: "mira",
       password: Redacted.make("made-pw"),
-      sites: [web, port],
+      sites: [web, below, port],
     });
     expect(yield* itemThere(({ name }) => name === "harbour.example")).toMatchObject({
       folderId: FOLDER.id,
@@ -248,7 +249,7 @@ it.live("keeps a new login in its folder, by the name that the person was shown,
     yield* vaults.sync(id);
     const there = (yield* vaults.credentials(id)).find((one) => one.ref === ref);
     // Bitwarden knows nothing of ports.
-    expect(there).toMatchObject({ sites: [web, port] });
+    expect(there).toMatchObject({ sites: [web, below, port] });
   }),
 );
 
