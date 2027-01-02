@@ -1,7 +1,15 @@
 import type { SettingsPageName } from "@loft/domain/SettingsPlace";
 import type { ConnectedFor } from "@loft/plugin/web/Connections";
 import type { Icon } from "@loft/plugin/web/Tab";
-import { ApertureIcon, CableIcon, GitBranchIcon, LockIcon, MessagesSquareIcon, ServerIcon, ShipWheelIcon } from "lucide-react";
+import {
+  ApertureIcon,
+  CableIcon,
+  GitBranchIcon,
+  LockIcon,
+  MessagesSquareIcon,
+  ServerIcon,
+  ShipWheelIcon,
+} from "lucide-react";
 
 import { MCP_MARK } from "@loft/ui/mcpMark";
 
