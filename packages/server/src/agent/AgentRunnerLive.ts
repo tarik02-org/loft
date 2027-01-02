@@ -189,6 +189,7 @@ export const makeAgentRunner = Effect.fn("makeAgentRunner")(function* () {
         case "limited":
         case "terminalFree":
         case "pluginTurned":
+        case "pluginUpdated":
         case "terminalWanted":
           return Effect.void;
       }

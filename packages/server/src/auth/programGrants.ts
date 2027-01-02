@@ -17,7 +17,7 @@ import { encodeLimits, makeAccesses } from "./accesses.ts";
 import { Auth } from "./Auth.ts";
 import { DEVICE_GRANT } from "./ProgramSignIns.ts";
 import type { IssuedTokens, TokenRefused } from "./ProgramSignIns.ts";
-import type { AskingToWait, makeWaitingPrograms } from "./waitingPrograms.ts";
+import type { makeWaitingPrograms, Waiting } from "./waitingPrograms.ts";
 import { VERIFIER } from "./programRequest.ts";
 
 const CODE_LASTS = Duration.minutes(5);
@@ -52,7 +52,7 @@ const RENEWS_TWICE = "1 minute";
 
 const stolen = (accessId: Domain.TokenId) => ({ _tag: "Stolen", accessId }) as const;
 
-interface Grant extends Omit<AskingToWait, "code"> {
+interface Grant extends Omit<Waiting, "code"> {
   readonly limits: Domain.Limits;
   readonly days: number | null;
   readonly browser?: { readonly redirectUri: string; readonly challenge: string };
@@ -150,7 +150,7 @@ export const makeProgramGrants = Effect.fnUntraced(function* (
     return found.resource === form.get("resource") ? yield* issue(found) : refused("invalid_target");
   });
 
-  /** For a program that waited. Until somebody has answered there is nothing of it in the database. */
+  /** For a program that waited. Until somebody has let it in, it has no access that it could get tokens of. */
   const byWaiting = Effect.fnUntraced(function* (form: URLSearchParams) {
     const secret = yield* hashOf(form.get("device_code") ?? "");
     // It asks every two seconds, for as long as nobody has answered.

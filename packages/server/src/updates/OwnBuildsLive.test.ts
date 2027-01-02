@@ -46,7 +46,7 @@ const machine = Effect.gen(function* () {
             Layer.provideMerge(
               Layer.effect(
                 Successor,
-                makeSuccessor({ isLaunched: true, own: undefined }, (name) =>
+                makeSuccessor({ isLaunched: true, isClustered: false, own: undefined }, (name) =>
                   Effect.sync(() => void started.push(name)),
                 ),
               ),

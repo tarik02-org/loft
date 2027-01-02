@@ -13,6 +13,7 @@ import * as Password from "effect/crypto/Password";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 
+import { AttemptStoreTest } from "../src/auth/AttemptStoreTest.ts";
 import { Auth } from "../src/auth/Auth.ts";
 import type { Issued } from "../src/auth/Auth.ts";
 import { makeAuth } from "../src/auth/AuthLive.ts";
@@ -21,6 +22,7 @@ import { OwnerStoreTest } from "../src/auth/OwnerStoreTest.ts";
 import { issueSetupLink } from "../src/auth/setupLink.ts";
 import { DataDirectory } from "../src/site/DataDirectory.ts";
 import { makeAuthenticator } from "./support/fakes/authenticator.ts";
+import { SecretsHere } from "./support/kits/credentialsHere.ts";
 import { ORIGIN, SiteHere, VISITOR as HOME } from "./support/kits/siteHere.ts";
 
 const PASSWORD = "tides at dawn";
@@ -47,7 +49,9 @@ const makeHere = Effect.gen(function* () {
   );
   const context = yield* Layer.build(
     Layer.effect(Auth, makeAuth()).pipe(
-      Layer.provideMerge(Layer.mergeAll(OwnerStoreTest, Plain, WithoutDatabase, Folder, SiteHere)),
+      Layer.provideMerge(
+        Layer.mergeAll(OwnerStoreTest, AttemptStoreTest, SecretsHere, Plain, WithoutDatabase, Folder, SiteHere),
+      ),
       Layer.provideMerge(node),
     ),
   );
@@ -65,7 +69,8 @@ const makeHere = Effect.gen(function* () {
       Effect.flatMap(identify(session), (found) =>
         found?._tag === "Session" ? Effect.succeed(found.id) : Effect.die(new Error("Nobody is signed in by it")),
       ),
-    setUp: (password = PASSWORD) => Effect.flatMap(link(), (secret) => auth.setUp({ secret, password }, HOME)),
+    setUp: (password = PASSWORD) =>
+      Effect.flatMap(link(Duration.hours(1)), (secret) => auth.setUp({ secret, password }, HOME)),
     while: (effect: Effect.Effect<unknown>) =>
       Effect.sync(() => {
         meanwhile = effect;
@@ -87,6 +92,12 @@ it.effect("sets the password once with a link, which is over after its time, and
     expect((yield* auth.status("loft.example.com")).password).toBe(true);
     const again = auth.setUp({ secret, password: "somebody else's" }, HOME);
     expect(yield* Effect.flip(again)).toMatchObject(refused("SetupLink"));
+
+    // That of another server, which has started without a password too.
+    const other = yield* link();
+    expect(yield* Effect.flip(auth.setUp({ secret: other, password: "theirs" }, HOME))).toMatchObject(
+      refused("SetupLink"),
+    );
 
     const late = yield* link(Duration.hours(1));
     yield* TestClock.adjust("61 minutes");
@@ -127,7 +138,7 @@ it.effect("ends the other sessions with a new password, and a link that nobody h
   Effect.gen(function* () {
     const { auth, identify, idOf, link, setUp } = yield* makeHere;
     const [mine, other] = [yield* setUp(), yield* auth.signIn({ password: PASSWORD }, HOME)];
-    const secret = yield* link();
+    const secret = yield* link(Duration.hours(1));
     const current = yield* idOf(mine);
     const wrong = auth.changePassword({ current: "a guess", next: "theirs" }, current, HOME);
     expect(yield* Effect.flip(wrong)).toMatchObject(refused("Password"));

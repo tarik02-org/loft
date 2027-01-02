@@ -43,6 +43,15 @@ export const ownerStoreContract = <E>(where: Layer.Layer<OwnerStore, E>) => {
       }),
     );
 
+    it.effect("takes a challenge once, also of two that bring it at the same time", () =>
+      Effect.gen(function* () {
+        const store = yield* OwnerStore;
+        const use = store.useChallenge(crypto.randomUUID(), (yield* Clock.currentTimeMillis) + HOUR);
+        const both = yield* Effect.all([use, use], { concurrency: "unbounded" });
+        expect(both.filter(Boolean)).toHaveLength(1);
+      }),
+    );
+
     it.effect("knows of developer mode only what somebody has said, and not before there is a password", () =>
       Effect.gen(function* () {
         const store = yield* OwnerStore;

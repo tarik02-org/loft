@@ -7,7 +7,7 @@ import * as Password from "effect/crypto/Password";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import type { Visitor } from "../site/Site.ts";
-import { makeAttempts } from "./attempts.ts";
+import { makeSharedAttempts } from "./attempts.ts";
 import { OwnerStore } from "./OwnerStore.ts";
 
 /** The same letters can be typed in several ways, which differ by keyboard. */
@@ -18,7 +18,7 @@ export const makeOwnerPassword = Effect.fn("makeOwnerPassword")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const store = yield* OwnerStore;
   const passwords = yield* Password.Password;
-  const attempts = makeAttempts();
+  const attempts = yield* makeSharedAttempts("password");
   // Each takes 64 MB for a moment, and strangers may ask for it.
   const hashing = yield* Semaphore.make(1);
 

@@ -72,7 +72,7 @@ function Updates() {
     const why = error ?? all.error;
     return why === null ? <SettingsOutline sections={[{ count: 4, hasDetail: true }]} /> : <Unread error={why} />;
   }
-  const { version, canUpdate, restartableServer, isUpdating, build, isDeveloperMode } = state;
+  const { version, canUpdate, isClustered, restartableServer, isUpdating, build, isDeveloperMode } = state;
   const { updates = {} } = shown;
   const { credential } = updates;
   const from = updates.from ?? usualSource(build?.published ?? version);
@@ -93,7 +93,12 @@ function Updates() {
         {...PARTS.loft}
         {...(canUpdate || restartableServer !== undefined || build !== null
           ? {}
-          : { description: "It was started without its launcher, so it can't update itself." })}
+          : {
+              description:
+                isClustered === true
+                  ? "It runs on several servers, so it can't update or restart itself. Stop all of them, then start the new version on each."
+                  : "It was started without its launcher, so it can't update itself.",
+            })}
       >
         {build !== null && <BuildRow build={build} isUpdating={canUpdate && isUpdating} />}
         {canUpdate && (
