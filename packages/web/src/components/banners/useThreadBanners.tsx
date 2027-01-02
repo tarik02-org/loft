@@ -102,7 +102,7 @@ export function useThreadBanners({
           ? bannerOf(notice, { icon: <UnplugIcon aria-hidden className="size-3 shrink-0" /> })
           : bannerOf(notice, {
               icon: <StateIcon machine={machine} />,
-              actions: (
+              marks: (
                 <EnvironmentMenu
                   machine={machine}
                   render={
