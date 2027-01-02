@@ -104,3 +104,28 @@ it("shows a drawing of a stranger only as a picture, which runs nothing of it", 
   // Browsers make up how many pixels it has.
   expect(shown.captions()).toEqual(["Added"]);
 });
+
+it("plays a sound, and has any other file be saved, with its size", async () => {
+  const shown = drawn(
+    { file: { ...FILE, path: "bell.mp3", from: "bell.pdf" }, pictures: { before: "/pdf", now: "/mp3" } },
+    () => ofSize(2048),
+  );
+  shown.come();
+  await until(
+    "both",
+    () => shown.place.querySelector("video") !== null && shown.place.querySelector("button") !== null,
+  );
+  expect(shown.place.querySelector("video")?.getAttribute("src")).toBe("/mp3");
+  expect(shown.place.querySelector('[aria-label="Download before: bell.pdf"]')).not.toBeNull();
+  expect(shown.place.querySelector("img, iframe, embed, object")).toBeNull();
+  expect(shown.captions()).toEqual(["Before2.0 KB", "After2.0 KB"]);
+});
+
+it("doesn't take the pointer of Git LFS for the picture", async () => {
+  const stored = { now: { oid: "1".repeat(64), size: 4096 } };
+  const shown = drawn({ file: FILE, pictures: { now: "/map" }, stored }, () => ofSize(129));
+  shown.come();
+  await until("the words", () => shown.place.querySelector("figure p") !== null);
+  expect(shown.place.querySelector("figure p")?.textContent).toBe("Only its Git LFS pointer is there");
+  expect(shown.captions()).toEqual(["After4.0 KB"]);
+});

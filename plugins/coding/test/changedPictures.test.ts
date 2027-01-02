@@ -49,3 +49,21 @@ it("finds them on the host by the commits that have them, and only where the hos
   expect(on({ path: "../../other/raw/main/a.png" })).toEqual(["-", "-"]);
   expect(on({ before: "bbb" }, { ...github, pictures: { here: "^/uploads/" } })).toEqual(["-", "-"]);
 });
+
+it("asks for what Git LFS has of each side, and for what is no picture only to save it", () => {
+  const { before, now } = picturesOnHost(
+    {
+      ref: { accountId: AccountId.make("ann"), repository: "acme/app" },
+      account: { address: "https://forge.example" },
+      forge: { ...adapter.forge, address: "https://forge.example", pictures: { here: "^/[^/]+/[^/]+/raw/" } },
+      commit: "aaa",
+      stored: { before: { oid: "1a", size: 7 } },
+    },
+    { path: "tides.pdf", from: "tides.png", kind: "Renamed", added: 2, removed: 2, patch: null, before: "bbb" },
+  );
+
+  expect(query(before)).toEqual(expect.objectContaining({ address: at("bbb", "tides.png"), oid: "1a", size: "7" }));
+  expect(query(before)).not.toHaveProperty("saved");
+  expect(query(now)).toEqual(expect.objectContaining({ address: at("aaa", "tides.pdf"), saved: "true" }));
+  expect(query(now)).not.toHaveProperty("oid");
+});

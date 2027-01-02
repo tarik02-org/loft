@@ -1,16 +1,21 @@
 import { isThrottling } from "@distilled.cloud/core/category";
 import * as Retry from "@distilled.cloud/core/retry";
+import type { LfsPointer } from "@loft/domain/LfsPointer";
+import * as JsonText from "@loft/utils/JsonText";
+import * as UrlPath from "@loft/utils/UrlPath";
 import type { ConfigError } from "@distilled.cloud/core/config";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import type { RepositoryAt } from "./Adapters.ts";
 import { ForgeProblem, commentsOf } from "./Forge.ts";
 import { isSameText } from "./sameText.ts";
 export { LISTED } from "./listed.ts";
@@ -185,6 +190,69 @@ export const storedFrom = ({
   }).pipe(answered(name));
 };
 export const pictureFrom = (at: Omit<StoredAt, "what">) => storedFrom({ ...at, what: "picture" });
+
+/** What a server of Git LFS answers: https://github.com/git-lfs/git-lfs/blob/main/docs/api/batch.md */
+const Batch = Schema.Struct({
+  objects: Schema.Array(
+    Schema.Struct({
+      actions: Schema.optionalKey(
+        Schema.Struct({
+          download: Schema.optionalKey(
+            Schema.Struct({
+              href: Schema.String,
+              header: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
+});
+const LFS_TYPE = "application/vnd.git-lfs+json";
+
+interface InLfs extends Pick<StoredAt, "http" | "name" | "range"> {
+  readonly at: RepositoryAt;
+  readonly stored: LfsPointer;
+}
+
+/** Gets what Git LFS has beside a repository: the host says where that is, and signs the way there itself. */
+export const storedInLfs = Effect.fn("storedInLfs")(function* ({ http, name, range, at, stored }: InLfs) {
+  const { address, repository, token } = at;
+  const { oid, size } = stored;
+  const request = HttpClientRequest.post(
+    UrlPath.make`${UrlPath.raw(address)}/${UrlPath.segments(repository)}.git/info/lfs/objects/batch`,
+  ).pipe(
+    // Any name does beside a token.
+    HttpClientRequest.basicAuth("oauth2", token),
+    HttpClientRequest.accept(LFS_TYPE),
+    HttpClientRequest.bodyText(
+      JsonText.of({ operation: "download", transfers: ["basic"], objects: [{ oid, size }] }),
+      LFS_TYPE,
+    ),
+  );
+  const { objects } = yield* http.execute(request).pipe(
+    Effect.flatMap((said) =>
+      HttpClientResponse.matchStatus(said, {
+        200: (found) => HttpClientResponse.schemaBodyJson(Batch)(found),
+        orElse: (refused) => problemOfAnswer(name, refused),
+      }),
+    ),
+    answered(name),
+  );
+
+  const download = objects[0]?.actions?.download;
+  const url = URL.parse(download?.href ?? "");
+  const isSafe = url?.protocol === "https:" || url?.protocol === new URL(address).protocol;
+  if (download === undefined || url === null || !isSafe) {
+    return yield* new ForgeProblem({
+      reason: { _tag: "Missing" },
+      detail: `Git LFS of ${name} doesn't have this file.`,
+    });
+  }
+
+  const place = HttpClientRequest.setHeaders(HttpClientRequest.get(url), download.header ?? {});
+  return yield* storedFrom({ http, name, range, places: [place], what: "file" });
+});
 
 /** The most parts that the name of a branch is taken to have. */
 const PARTS = 4;

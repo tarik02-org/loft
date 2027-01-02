@@ -125,7 +125,7 @@ export function ChangesPane(props: ChangesPaneProps) {
                 ? undefined
                 : {
                     key: `picture ${its.before ?? ""} ${its.now ?? ""}`,
-                    draw: () => <ChangedPicture file={file} pictures={its} />,
+                    draw: () => <ChangedPicture file={file} pictures={its} stored={loaded.get(path)?.stored} />,
                   };
             }}
             commenting={commenting}

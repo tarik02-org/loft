@@ -100,7 +100,8 @@ export const pullTools = Tools.addMade(
         tool({
           name: "read_diff",
           category: "read",
-          description: "Reads what a pull request changes, as a diff.",
+          description:
+            "Reads what a pull request changes, as a diff. Generated and vendored files are only named, unless `files` has them.",
           input: Schema.Struct({
             ...Pull,
             files: Schema.optionalKey(
@@ -113,7 +114,7 @@ export const pullTools = Tools.addMade(
             const all = yield* using(meant.item(pull, "pull", account), (ref) => reading.files(ref, threadId));
             return diffOf(
               all.filter(({ path }) => files === undefined || files.includes(path)),
-              inScript,
+              { inScript, areAsked: files !== undefined },
             );
           }),
         }),

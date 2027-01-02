@@ -1,5 +1,6 @@
 import { Opening } from "@loft/plugin/Opening";
 import type { ImageType } from "@loft/domain/Attachment";
+import type { LfsPointer } from "@loft/domain/LfsPointer";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -506,6 +507,8 @@ export interface PictureWanted {
   readonly address: string;
   /** The piece of it that a browser asks for, as videos are read. */
   readonly range?: string | undefined;
+  /** Where the repository has only a pointer there, to what this is of. */
+  readonly stored?: LfsPointer | undefined;
 }
 
 export interface NewPicture {
@@ -540,7 +543,7 @@ export interface ForgeAdapter {
     at: ItemAt & { readonly kind: "pull" | "issue" },
     said: { readonly body: string; readonly discussion: string | undefined },
   ) => Asked<Comment>;
-  /** Gets a picture or a video that a text there has, by an address that `forge.pictures` knows. */
+  /** Gets a picture, or another file that a text or a change there has, by an address that `forge.pictures` knows. */
   readonly picture?: (at: RepositoryAt, wanted: PictureWanted) => Asked<HttpClientResponse.HttpClientResponse>;
   readonly uploads?: Uploads;
   /** The labels that can be given there. Without it any word is one, whether somebody has used it or not. */

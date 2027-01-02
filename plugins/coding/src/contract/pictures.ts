@@ -75,12 +75,17 @@ const TYPES = new Map([
   ["m4v", "video/mp4"],
   ["webm", "video/webm"],
   ["mov", "video/quicktime"],
+  ["mp3", "audio/mpeg"],
+  ["wav", "audio/wav"],
+  ["ogg", "audio/ogg"],
+  ["m4a", "audio/mp4"],
+  ["flac", "audio/flac"],
 ]);
 const SHOWN = new Set(TYPES.values());
 /** What hosts say of a file whose type they do not tell. */
 const UNTOLD = /^(?:|application\/octet-stream|binary\/octet-stream|text\/plain|application\/vnd\.github\..*)$/;
 
-/** Of which type it is, by what its host says, or else by its name. Nothing for all that is no picture and no video. */
+/** Of which type it is, by what its host says, or else by its name. Nothing for all that is no picture, video or sound. */
 export function shownTypeOf(name: string, said: string | undefined): string | undefined {
   const type = (said ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
   return SHOWN.has(type)

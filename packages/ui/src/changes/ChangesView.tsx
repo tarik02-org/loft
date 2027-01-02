@@ -194,7 +194,7 @@ interface ChangesViewProps {
   readonly whole?: WholeFiles | undefined;
   /** Shows a file by itself, at a line if one is chosen or in sight. */
   readonly onOpen?: (path: string, line: number | undefined) => void;
-  /** Shows a picture before and after. It is only asked for files that are one, and its key is another one for another picture. */
+  /** Shows a picture, or another file without lines, before and after. Its key is another one for other contents. */
   readonly pictures?: (path: string) => Pick<LineNote, "key" | "draw"> | undefined;
   /** Whether it can show one that is deleted as well. */
   readonly opensDeleted?: boolean;
@@ -257,7 +257,7 @@ export function ChangesView({
   const [drawings, setDrawings] = useState<ReadonlySet<string>>(new Set());
   const picturesOf = (path: string) => {
     const its = loaded.get(path);
-    return its === undefined || !isPicture(path) ? undefined : pictures?.(path);
+    return its === undefined || !(isPicture(path) || its.isBinary === true) ? undefined : pictures?.(path);
   };
   const hasLines = (path: string) => (loaded.get(path)?.diff.hunks.length ?? 0) > 0;
   /** One that is not here itself, but a text in its place, is shown as that. */
@@ -553,10 +553,13 @@ export function ChangesView({
         )}
         renderHeaderMetadata={({ id }) => {
           const file = byPath.get(id);
-          const lines = file === undefined ? undefined : linesOf(file, loaded.get(id));
+          const lines =
+            file === undefined || loaded.get(id)?.isBinary === true ? undefined : linesOf(file, loaded.get(id));
+          const its = loaded.get(id);
           // It is no remark on a file that is shown, or whose lines are left out on purpose.
-          const isExplained = shownPictures(id) !== undefined || file?.folds === "noDiff";
-          const remark = errors.get(id) ?? (isExplained ? undefined : loaded.get(id)?.remark);
+          const isExplained =
+            its?.stored === undefined && (shownPictures(id) !== undefined || file?.folds === "noDiff");
+          const remark = errors.get(id) ?? (isExplained ? undefined : its?.remark);
           return (
             <span className="flex items-center gap-2 text-2xs text-muted-foreground">
               {file?.kind === "Conflicted" && <span className="text-destructive">Conflict</span>}

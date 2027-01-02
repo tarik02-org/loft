@@ -40,13 +40,45 @@ const fileOf = (path: string, length: number): PullFile => ({
 
 it("names the files whose changes there is no room for, and gives a script all of them", () => {
   const all = [fileOf("small.ts", 100), fileOf("large.ts", 50_000), fileOf("last.ts", 100)];
-  const read = diffOf(all, false);
+  const read = diffOf(all, { inScript: false });
   expect(read).toContain("+++ small.ts");
   expect(read).toContain("+++ last.ts");
   expect(read).not.toContain("+++ large.ts");
   expect(read).toContain("[There was no room for 1 file. Ask for them in `files`: large.ts]");
-  expect(diffOf(all, true)).toContain(`+${"z".repeat(50_000)}`);
-  expect(diffOf(all.slice(1, 2), false)).toContain(`+${"z".repeat(50_000)}`);
+  expect(diffOf(all, { inScript: true })).toContain(`+${"z".repeat(50_000)}`);
+  expect(diffOf(all.slice(1, 2), { inScript: false })).toContain(`+${"z".repeat(50_000)}`);
+});
+
+const binary = (path: string, patch: string | null): PullFile => ({ ...fileOf(path, 0), patch });
+const lastLine = (file: PullFile) => diffOf([file], { inScript: false }).split("\n").slice(2).join("\n");
+
+it("says what a file is that has no lines, and how large Git LFS has it", () => {
+  const pointer = ["@@ -1,3 +1,3 @@", " version https://git-lfs.github.com/spec/v1"];
+  for (const [sign, digit, size] of [
+    ["-", "1", 2048],
+    ["+", "2", 4096],
+  ] as const) {
+    pointer.push(`${sign}oid sha256:${digit.repeat(64)}`, `${sign}size ${size}`);
+  }
+
+  expect(lastLine(binary("map.png", pointer.join("\n")))).toBe("(a picture in Git LFS, 2.0 KB → 4.0 KB)");
+  expect(lastLine(binary("map.zip", pointer.join("\n")))).toBe("(Git LFS, 2.0 KB → 4.0 KB)");
+  expect(lastLine(binary("map.png", null))).toBe("(not shown: a picture)");
+  expect(lastLine(binary("tides.PDF", "Binary files a/tides.PDF and b/tides.PDF differ\n"))).toBe("(not shown: a PDF)");
+  expect(lastLine(binary("tides.ts", null))).toBe("(not shown: not text, or too long)");
+});
+
+it("only names files that are folded, with their lines, until they are asked for", () => {
+  const lock: PullFile = { ...fileOf("yarn.lock", 10), added: 165, removed: 4, folds: "generated" };
+  const all = [fileOf("a.ts", 10), lock, { ...fileOf("lib/x.js", 10), added: null, folds: "vendored" } as const];
+  const read = diffOf(all, { inScript: true });
+
+  expect(read).toContain("+++ a.ts");
+  expect(read).not.toContain("+++ yarn.lock");
+  expect(read.split("\n").at(-1)).toBe(
+    "[Left out as seldom worth reading: yarn.lock (generated, +165 -4), lib/x.js (vendored). Ask for them in `files`]",
+  );
+  expect(diffOf([lock], { inScript: false, areAsked: true })).toContain("+++ yarn.lock");
 });
 
 const logRead = (more: Partial<LogRead>): LogRead => ({

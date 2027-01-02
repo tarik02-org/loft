@@ -33,6 +33,7 @@ export const CONTRACT = {
     "KeyUse",
     "Level",
     "LevelId",
+    "LfsPointer",
     "limits",
     "LineComment",
     "Machine",
