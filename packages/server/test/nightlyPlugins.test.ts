@@ -87,6 +87,9 @@ const findingAs = Effect.fnUntraced(function* (loft: string, world: { answers: (
   );
 });
 
+const newerOf = (found: Effect.Success<ReturnType<typeof findingAs>>) =>
+  Effect.map(found.said, (said) => said.get(SAILS)?.newer?.version);
+
 const [RELEASE, NIGHTLY] = ["0.1.0", "0.2.0-nightly.20261226.c0ffee1"];
 
 layer(Layer.mergeAll(PluginStoreTest, WithoutDatabase, NodeServices.layer, NodeCrypto.layer))((it) => {
@@ -150,8 +153,6 @@ layer(Layer.mergeAll(PluginStoreTest, WithoutDatabase, NodeServices.layer, NodeC
       const store = yield* PluginStore;
       const world = { answers: yield* nightlyOf(6, running("nightly")) };
       const on = (version: string) => findingAs(version, world);
-      const newerOf = (found: Effect.Success<ReturnType<typeof findingAs>>) =>
-        Effect.map(found.said, (said) => said.get(SAILS)?.newer?.version);
 
       const nightly = yield* on("0.2.0-nightly.20261226.c0ffee6");
       yield* nightly.take((yield* nightly.find(SOURCE)).hash, { isPerson: true, isUntrusted: true });
