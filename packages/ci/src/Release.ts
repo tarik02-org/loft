@@ -217,7 +217,7 @@ export const summedFilesIn = Effect.fn("Release.summedFilesIn")(function* (folde
 
 /** The notes of a release of Loft, which begin with what to download. */
 export const withDownloads = Effect.fn("Release.withDownloads")(function* (tagged: string, notes: string) {
-  return `${ReleaseFiles.downloadsOf(yield* Repository.page, tagged)}\n\n${notes}`;
+  return `${ReleaseFiles.downloadsOf(yield* Repository.page, tagged, { isSigned: true })}\n\n${notes}`;
 });
 
 /** Makes the GitHub release of a version, with its part of the changelog and the files of that folder. */

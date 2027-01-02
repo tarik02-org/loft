@@ -1,3 +1,5 @@
+import * as UrlPath from "@loft/utils/UrlPath";
+
 /**
  * What the files of a release are called: product, system and machine, in the words of `PROGRAMS` in the server.
  * GitHub lists them by name, so what people look for has to come before what Loft gets for itself.
@@ -30,18 +32,23 @@ const BEGIN = "<!-- downloads -->";
 const END = "<!-- /downloads -->";
 
 /** What the notes of a release begin with. `page` is that of the repository. */
-export const downloadsOf = (page: string, tag: string): string => {
-  const install = `${page}/blob/master/docs/server/install.md`;
+export const downloadsOf = (page: string, tag: string, { isSigned }: { readonly isSigned: boolean }): string => {
+  const repository = UrlPath.raw(page);
+  const install = UrlPath.make`${repository}/blob/master/docs/server/install.md`;
+  const addressOf = (file: string) => UrlPath.make`${repository}/releases/download/${tag}/${file}`;
+  // The instructions are for what is published from master, and want a signature.
+  const how = isSigned
+    ? `[How to install it](${install}), and [how to check the download](${install}#check-the-download) with \`${SUMS}\`. `
+    : "";
 
   return [
     BEGIN,
     [
       "| What you want | File |",
       "| --- | --- |",
-      ...DOWNLOADS.map(([what, file]) => `| ${what} | [${file}](${page}/releases/download/${tag}/${file}) |`),
+      ...DOWNLOADS.map(([what, file]) => `| ${what} | [${file}](${addressOf(file)}) |`),
     ].join("\n"),
-    `[How to install it](${install}), and [how to check the download](${install}#check-the-download) with \`${SUMS}\`. ` +
-      `You don't need the other files: Loft gets \`bundle.json\` and \`${updateFile("*")}\` itself when it updates, ` +
+    `${how}You don't need the other files: Loft gets \`bundle.json\` and \`${updateFile("*")}\` itself when it updates, ` +
       `and already contains Claude Agent (\`claude-*.loft\`) and the documentation (\`${DOCS}\`).`,
     END,
   ].join("\n\n");

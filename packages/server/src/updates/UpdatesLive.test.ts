@@ -367,7 +367,7 @@ layer(Layer.merge(NodeServices.layer, NodeCrypto.layer), { excludeTestServices: 
         { ...other, tag_name: "v0.1.0-nightly.20261226.fffffff", published_at: DateTime.formatIso(at(10)) },
         {
           ...latest,
-          body: `${downloadsOf("https://github.com/boats", TAG)}\n\n## New boats`,
+          body: `${downloadsOf("https://github.com/boats", TAG, { isSigned: true })}\n\n## New boats`,
           html_url: "https://github.com/boats",
         },
       ]);

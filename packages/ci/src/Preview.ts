@@ -1,3 +1,5 @@
+import * as ReleaseFiles from "@loft/domain/ReleaseFiles";
+import * as UrlPath from "@loft/utils/UrlPath";
 import * as Effect from "effect/Effect";
 
 import * as GitHub from "./GitHub.ts";
@@ -56,18 +58,20 @@ export const publish = Effect.fn("Preview.publish")(function* (
   yield* Image.join(images, [tag, `${tag}-${commit}`]);
 
   const title = titleOf(pull);
-  const notes = yield* Release.withDownloads(tag, `${version}, built from ${commit}. It is not signed.`);
+  const page = yield* Repository.page;
+  const how = UrlPath.make`${UrlPath.raw(page)}/pull/${pull}`;
+  const downloads = ReleaseFiles.downloadsOf(page, tag, { isSigned: false });
   yield* github.deletePrereleaseDrafts(tag, title);
   yield* github.renewPrerelease({
     tag,
     files: yield* Release.summedFilesIn(folder),
     owns: () => true,
-    notes: () => notes,
+    notes: () => `${downloads}\n\n${version}, built from ${commit}. It is not signed. [How to try it](${how}).`,
     moved: { commit: base, title },
   });
   const repository = yield* Repository.config;
-  const page = `${yield* Repository.page}/releases`;
-  yield* github.renewComment(pull, MARK, wordsOf(tried, page, `ghcr.io/${Repository.imageName(repository)}`));
+  const image = `ghcr.io/${Repository.imageName(repository)}`;
+  yield* github.renewComment(pull, MARK, wordsOf(tried, `${page}/releases`, image));
 });
 
 /** Takes all of it away again. */

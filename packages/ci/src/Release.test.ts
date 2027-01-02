@@ -95,7 +95,7 @@ describe("a release", () => {
     Effect.gen(function* () {
       const { made, layer } = releasing("0.2.0", ["v0.2.0"]);
       yield* Effect.provide(Release.publish(Release.LOFT, "0.2.0", "release"), layer);
-      const downloads = ReleaseFiles.downloadsOf("https://github.test/acme/widget", "v0.2.0");
+      const downloads = ReleaseFiles.downloadsOf("https://github.test/acme/widget", "v0.2.0", { isSigned: true });
       expect(downloads).toContain(
         "(https://github.test/acme/widget/releases/download/v0.2.0/loft-desktop-macos-arm64.zip)",
       );
