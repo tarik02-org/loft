@@ -3269,6 +3269,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "data-encoding",
+ "flate2",
  "futures-util",
  "httparse",
  "keyring-core",

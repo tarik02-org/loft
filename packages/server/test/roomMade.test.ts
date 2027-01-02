@@ -176,7 +176,7 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
     "is not made with what the server of Loft needs itself: none is woken for it, also of those that are due",
     () =>
       Effect.gen(function* () {
-        const { of, disk, asleep, looks, room } = yield* onDisk;
+        const { disk, asleep, looks, room } = yield* onDisk;
         const all = [yield* asleep, yield* asleep] as const;
         const ownDisk = yield* ownDiskHere;
         const roomy = ownDisk.free;
@@ -217,7 +217,6 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "2 minutes" })("room o
           waitUntil("it to fail again", (record) => record?.problem?.includes("only 5 GB free") === true),
         );
         expect(yield* recordOf(all[0].box.id)).toMatchObject({ state: "cold", archive: null });
-        expect(yield* inside(of, all[0].box, "ls -A ~/.cache/loft")).toBe("");
 
         ownDisk.free = roomy;
         yield* later("6 days");

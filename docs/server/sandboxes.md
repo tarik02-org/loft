@@ -91,7 +91,7 @@ A template says what a sandbox is made from. Create one on the page **Environmen
 
 | Field                   |                                                                 |
 | ----------------------- | --------------------------------------------------------------- |
-| **Image**               | any container image with `bash`, `tar` and `gzip`               |
+| **Image**               | any container image with `bash` and `tar`                       |
 | **CPU**, **Memory, GB** | for each sandbox                                                |
 | **Disk, GB**            | the largest it can get; only what is written takes room         |
 | **Setup script**        | runs in every new sandbox, and in one restored from the archive |

@@ -11,6 +11,7 @@ import * as FileSystem from "effect/FileSystem";
 
 import { Blobs } from "../src/blobs/Blobs.ts";
 import { StorageStore } from "../src/blobs/StorageStore.ts";
+import { MachineRecords } from "../src/environments/MachineRecords.ts";
 import { Machines } from "../src/machines/Machines.ts";
 import {
   endMachines,
@@ -25,11 +26,16 @@ import {
   made,
   using,
 } from "./support/kits/machinery.ts";
+import { forFile } from "./support/forFile.ts";
 import { broken } from "./support/kits/bytesHere.ts";
 import { anotherHere, bucketHere, inServerHere, MachinesHere, MachinesPlace } from "./support/kits/machinesHere.ts";
+import { makePrograms } from "./support/kits/programLoftHere.ts";
 import { keepIn } from "./support/kits/storageKit.ts";
 
 endMachines();
+
+// The stand-in calls `tar` in its own way.
+const { isStandIn } = await forFile(makePrograms);
 
 // What becomes of a machine and of what is in it, on the way to its archive and back. That commands of agents use a
 // machine as `using` does is in `agentsInMachines.test.ts`.
@@ -39,18 +45,6 @@ const storedOf = Effect.fnUntraced(function* ({ id }: Environment) {
   const blobs = yield* Blobs;
   return yield* blobs.at(yield* blobs.fresh).list(`machines/${id}/`);
 });
-
-/** A `tar` that says it is another one, and whose archives may be cut off, as on a disk that is full. */
-const strangeTar = ({ version, exit, isCut }: { version: string; exit: number; isCut: boolean }) => `#!/bin/sh
-PATH=/usr/bin:/bin; export PATH
-case "$1" in
-  --version) echo "${version}";;
-  -czf) tar "$@" || exit 9
-    ${isCut ? 'head -c 60 "$2" > "$2.cut" && mv "$2.cut" "$2"' : ":"}
-    exit ${exit};;
-  *) exec tar "$@";;
-esac
-`;
 
 /** Has machines find this program before those of the system. */
 const withTar = Effect.fnUntraced(function* (script: string) {
@@ -68,7 +62,7 @@ const ANOTHER_INODE = `#!/bin/sh
 PATH=/usr/bin:/bin; export PATH
 case "$1" in
   -x*) ;;
-  -czf) exec tar --sort=name "$@";; # The link comes before the large file, and so before the swap.
+  -cf) exec tar --sort=name "$@";; # The link comes before the large file, and so before the swap.
   *) exec tar "$@";;
 esac
 swap='cd ~/work && [ -d shared ] && [ ! -e ~/swapped ] && mv shared ~/swapped && mkdir -m 700 shared && mv ~/swapped/* shared'
@@ -216,6 +210,86 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a machi
     }),
   );
 
+  it.effect("makes room for an archive by what a server left that was killed in the middle of one", () =>
+    Effect.gen(function* () {
+      const of = yield* folders();
+      const seen: Array<ReadonlyArray<string>> = [];
+      const blobs = yield* Blobs;
+      const store = blobs.at(yield* blobs.fresh);
+      const { promise: known, resolve } = Promise.withResolvers<Environment>();
+      let isArchiving = false;
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        start: (ref) =>
+          Effect.gen(function* () {
+            if (isArchiving) {
+              const { id } = yield* Effect.promise(() => known);
+              seen.push(yield* Effect.orDie(store.list(`machines/${id}/`)));
+            }
+            yield* provider.start(ref);
+          }),
+      }));
+      const { box } = yield* awake(of);
+      resolve(box);
+      const archive = Effect.gen(function* () {
+        yield* store.put(`machines/${box.id}/never-done/0-0`, new Uint8Array(8));
+        isArchiving = true;
+        yield* (yield* Machines).update(box.id, { wanted: "archived" });
+        yield* arrived(box.id, "archived");
+        isArchiving = false;
+        return yield* storedOf(box);
+      });
+      const first = yield* archive;
+      yield* using(box, inside(of, box, "echo more > ~/work/more"));
+      const second = yield* archive;
+      // The one that is known stays until there is another.
+      expect(seen).toEqual([[], first]);
+      expect(second).not.toEqual(first);
+    }),
+  );
+
+  it.effect("removes no archive that another server made while this one stood still", () =>
+    Effect.gen(function* () {
+      const records = yield* MachineRecords;
+      let stoodStill: Effect.Effect<unknown> = Effect.void;
+      const waits = (method: string, key: string) =>
+        Effect.suspend(() => {
+          if (method !== "GET" || key !== "") {
+            return Effect.void;
+          }
+          const once = stoodStill;
+          stoodStill = Effect.void;
+          return once;
+        });
+      const { place, objects } = yield* bucketHere({ ways: [undefined, undefined, waits] });
+      yield* keepIn(place);
+      const of = yield* folders();
+      const seen: Array<ReadonlyArray<string>> = [];
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        start: (ref) =>
+          Effect.andThen(
+            Effect.sync(() => seen.push([...objects.keys()])),
+            provider.start(ref),
+          ),
+      }));
+      const { box } = yield* awake(of);
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      yield* arrived(box.id, "archived");
+      yield* using(box, Effect.void);
+      const first = yield* records.get(box.id);
+      const another = `loft/machines/${box.id}/another/0-0`;
+      stoodStill = Effect.suspend(() => {
+        objects.set(another, new Uint8Array(8));
+        return records.change(box.id, ({ archive }) => ({ archive: archive && { ...archive, id: "another" } }));
+      });
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      yield* arrived(box.id, "archived");
+      expect(first?.archive).not.toBeNull();
+      expect(seen.at(-1)).toContain(another);
+    }),
+  );
+
   it.effect("does not give up a machine whose archive cannot be read back, and goes on when it can", () =>
     Effect.gen(function* () {
       let isBroken = false;
@@ -243,37 +317,75 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a machi
     }),
   );
 
-  it.effect("gives up a machine only for an archive that is whole, whatever its tar says of it", () =>
+  it.effect("gives up no machine whose folders could not be packed, and says why", () =>
     Effect.gen(function* () {
-      const kept = { state: "hot", hasProblem: true, left: 1 };
-      const cases = [
-        // BSD's and BusyBox's end with 1 for every error, and GNU's only where a file changed while it was read.
-        { tar: { version: "bsdtar 3.5.3", exit: 1, isCut: false }, comesTo: kept },
-        { tar: { version: "tar (GNU tar) 1.35", exit: 1, isCut: true }, comesTo: kept },
-        { tar: { version: "tar (GNU tar) 1.35", exit: 0, isCut: true }, comesTo: kept },
-        {
-          tar: { version: "tar (GNU tar) 1.35", exit: 1, isCut: false },
-          comesTo: { state: "archived", hasProblem: false, left: 0 },
-        },
-      ];
-      const states = yield* Effect.forEach(
-        cases,
-        Effect.fnUntraced(function* ({ tar }) {
-          const of = yield* folders();
-          yield* bringProvider(of, yield* withTar(strangeTar(tar)));
-          const { box } = yield* awake(of);
-          yield* inside(of, box, "echo precious > ~/work/file");
-          yield* (yield* Machines).update(box.id, { wanted: "archived" });
-          const there = yield* arrived(box.id, "archived");
-          return { state: there?.state, hasProblem: there?.problem !== null, left: (yield* made(of)).length };
-        }),
-        { concurrency: "unbounded" },
+      const of = yield* folders();
+      yield* bringProvider(
+        of,
+        yield* withTar(`#!/bin/sh
+PATH=/usr/bin:/bin; export PATH
+case "$1" in
+  -c*) tar "$@"; echo "tar: ./file: Cannot read" >&2; exit 2;;
+esac
+exec tar "$@"
+`),
       );
-      expect(states).toEqual(cases.map(({ comesTo }) => comesTo));
+      const { box } = yield* awake(of);
+      yield* inside(of, box, "echo precious > ~/work/file");
+      yield* (yield* Machines).update(box.id, { wanted: "archived" });
+      expect(yield* arrived(box.id, "archived")).toMatchObject({
+        state: "hot",
+        problem: expect.stringContaining("Couldn't archive its folders: tar: ./file: Cannot read"),
+      });
+      expect(yield* made(of)).toHaveLength(1);
+      expect(yield* storedOf(box)).toEqual([]);
     }),
   );
 
-  it.effect.skipIf(process.platform !== "linux")(
+  it.effect.skipIf(!isStandIn)("holds the program in a machine to what it was asked for", () =>
+    Effect.gen(function* () {
+      const [more, part, end] = ["0000000000", "0100000001aa", "0200000000"];
+      const of = yield* folders();
+      let says = "";
+      yield* bringProvider(of, (provider) => ({
+        ...provider,
+        open: (ref, argv, on) => provider.open(ref, says === "" ? argv : ["env", says, ...argv], on),
+      }));
+      const machines = yield* Machines;
+      for (const [said, why] of [
+        [end, "something unknown"],
+        [more, "something unknown"],
+        ["0100000000", "something unknown"],
+        [part + part, "more than it was asked for"],
+      ] as const) {
+        const { box } = yield* awake(of);
+        says = `SAYS_pack=${said}`;
+        yield* machines.update(box.id, { wanted: "archived" });
+        expect(yield* arrived(box.id, "archived")).toMatchObject({
+          state: "hot",
+          problem: expect.stringContaining(why),
+        });
+        expect(yield* storedOf(box)).toEqual([]);
+        says = "";
+        yield* machines.remove(box.id);
+        yield* arrived(box.id, "deleted");
+      }
+
+      const { box } = yield* awake(of);
+      yield* machines.update(box.id, { wanted: "archived" });
+      yield* arrived(box.id, "archived");
+      for (const [said, why] of [
+        [part, "something unknown"],
+        [more.repeat(4), "more than it was asked for"],
+      ] as const) {
+        says = `SAYS_unpack=${said}`;
+        const refused = yield* Effect.flip(using(box, Effect.void));
+        expect(refused).toMatchObject({ detail: expect.stringContaining(why) });
+      }
+    }),
+  );
+
+  it.effect.skipIf(isStandIn || process.platform !== "linux")(
     "unpacks folders whose inodes change meanwhile, with their modes",
     () =>
       Effect.gen(function* () {

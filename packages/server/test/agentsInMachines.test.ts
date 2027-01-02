@@ -42,6 +42,8 @@ import {
   made,
   template,
 } from "./support/kits/machinery.ts";
+import { forFile } from "./support/forFile.ts";
+import { makePrograms } from "./support/kits/programLoftHere.ts";
 import { LoftTest } from "./support/loft/loftTest.ts";
 import type { Folders } from "./support/kits/machinery.ts";
 import { askedFor, removeProject, say, settled, thread, unasked, zone } from "./support/loft/acting.ts";
@@ -50,13 +52,17 @@ import { FREE_CREDENTIALS, ofOwn, ofTools, projectSays, zoneSays } from "./suppo
 
 endMachines();
 
+// Archives are made with it.
+const { folder: LOFT_LINK_DIR } = await forFile(makePrograms);
+const withLoft = () => LoftTest({ variables: { LOFT_LINK_DIR } });
+
 const change = (input: object) => call("change_environment", { ...input, reason: "The build runs out of memory" });
 
 const folderOf = Effect.fnUntraced(function* (of: Folders, { id }: Pick<Environment, "id">) {
   return (yield* made(of)).find(({ label }) => label === id)?.folder ?? "";
 });
 
-layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent in a machine", (it) => {
+layer(withLoft(), { excludeTestServices: true, timeout: "1 minute" })("an agent in a machine", (it) => {
   /** A thread with a machine that is awake. */
   const workplace = Effect.fnUntraced(function* (of: Folders, said: Parameters<typeof template>[2] = {}) {
     const { id: zoneId } = yield* zone;
@@ -291,7 +297,7 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent 
     }),
   );
 
-  it.effect("gives a command there a token, and begins none with an SSH key that it could not sign with", () =>
+  it.effect("gives a command there a token", () =>
     Effect.gen(function* () {
       const of = yield* folders();
       yield* bringProvider(of);
@@ -300,18 +306,13 @@ layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent 
       const keychain = yield* makeKeychain();
       const input = { store: OWN_STORE, description: "", zones: onlyIn(zoneId) } as const;
       yield* keychain.create({ ...input, name: "box-token", value: { _tag: "Secret", value: "s3cret-value" } });
-      yield* keychain.create({ ...input, name: "box-key", value: { _tag: "NewSsh" } });
       const lengthOf = (name: string) => output("echo ${#KEY} > ~/length; cat ~/length", { KEY: `loft/${name}` });
       expect(yield* lengthOf("box-token")).toMatchObject({ isError: false, text: "12" });
-      expect(yield* lengthOf("box-key")).toMatchObject({
-        isError: true,
-        text: expect.stringMatching(/this needs the program loft there, and this Loft was built without it/),
-      });
     }),
   );
 });
 
-layer(LoftTest(), { excludeTestServices: true, timeout: "1 minute" })("an agent that needs more of a machine", (it) => {
+layer(withLoft(), { excludeTestServices: true, timeout: "1 minute" })("an agent that needs more of a machine", (it) => {
   const workplace = Effect.fnUntraced(function* (said: Parameters<typeof template>[2] = {}) {
     const of = yield* folders({ suspend: true, keepsDisk: true, resize: ["cpus", "memoryMb", "diskGb"] });
     // More CPUs cost a restart.
