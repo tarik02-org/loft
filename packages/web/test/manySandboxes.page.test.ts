@@ -1,5 +1,6 @@
 import { openApp } from "./app.ts";
 import { typeInto } from "./draw.ts";
+import { placeElsewhere } from "./layout.ts";
 import { actionsAtBottom } from "./listActions.ts";
 
 import { EnvironmentId, EnvironmentName } from "@loft/domain/Environment";
@@ -236,4 +237,130 @@ it("says what is lost before it archives them, and has the server do it", async 
   await app.press("Stop");
   await app.until("none waits", () => !bar().includes("waiting"));
   expect(bar()).toContain("1 not changed");
+});
+
+const MANY = Array.from({ length: 30 }, (_, index) => machineOf(`node-${index + 10}`));
+const drawn = () =>
+  [...document.querySelectorAll("main [data-list-row]")].map((row) => row.getAttribute("data-setting")?.slice(3));
+const loadMore = () =>
+  [...document.querySelectorAll<HTMLElement>("main button")].find(({ textContent }) =>
+    textContent.startsWith("Load more"),
+  );
+const showMany = async () => {
+  all = MANY;
+  tell();
+  await app.until("many", () => drawn().includes("node-10") && !drawn().includes("node-1"));
+};
+const goTo = async (to: string, name: string) => {
+  flushSync(() => {
+    window.history.pushState(null, "", to);
+  });
+  await app.until(name, () => page()?.dataset["appPage"]?.startsWith(name) === true);
+};
+const page = () => document.querySelector<HTMLElement>("main [data-app-page]");
+
+it("shows a few of each group with the count of all, and a link, a choice or a press brings more", async () => {
+  await showMany();
+  expect(drawn()).toEqual(["node-10", "node-11", "node-12", "node-13", "node-14"]);
+  expect(document.querySelector("main h2")?.textContent).toBe("Asleep30");
+  expect(loadMore()?.textContent).toBe("Load more (25 remaining)");
+  await goTo("/sandboxes?row=id-node-30", "sandboxes");
+  await app.until("the one that is meant", () => drawn().at(-1) === "node-30");
+  expect(loadMore()?.textContent).toBe("Load more (24 remaining)");
+  press(boxOf("node-12"));
+  // Only what is seen is between two rows.
+  press(bodyOf("node-30"), { shiftKey: true });
+  expect(chosen()).toEqual(["node-12", "node-13", "node-14", "node-30"]);
+  // And nothing is chosen unseen.
+  await app.press("Select all 30");
+  expect(chosen()).toHaveLength(30);
+  await app.press("Clear selection");
+  expect(drawn()).toHaveLength(6);
+  await goTo("/sandboxes", "sandboxes");
+  press(loadMore());
+  expect(drawn()).toHaveLength(25);
+  press(loadMore());
+  expect(drawn()).toHaveLength(30);
+  expect(loadMore()).toBeUndefined();
+});
+
+const scrollTo = async (top: number) => {
+  const scroller = page();
+  if (scroller !== null) {
+    scroller.scrollTop = top;
+  }
+  // The browser tells of it with the next frame.
+  await new Promise((done) => window.requestAnimationFrame(done));
+};
+
+it("is where it was for who comes back another way than back, with what was brought", async () => {
+  await showMany();
+  expect(drawn()).toHaveLength(30);
+  await scrollTo(1510);
+  await goTo("/projects", "projects");
+  expect(page()?.scrollTop).toBe(0);
+  await goTo("/sandboxes", "sandboxes");
+  await app.until("the same place", () => page()?.scrollTop === 1510);
+  expect(drawn()).toHaveLength(30);
+  await scrollTo(0);
+});
+
+placeElsewhere((element) => (element.matches("[data-list-actions]") ? new DOMRect(0, 850, 800, 50) : undefined));
+const pointer = (type: string, y: number, init: PointerEventInit = {}, on: EventTarget = window) => {
+  flushSync(() => {
+    on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientY: y, buttons: 1, ...init }));
+  });
+};
+/** From the checkbox of a row, which are each 100 pixels high here. */
+const pull = (name: string, init: PointerEventInit = {}) => {
+  const y = (boxOf(name)?.getBoundingClientRect().top ?? 0) + 10;
+  const box = boxOf(name);
+  if (box !== null && box !== undefined) {
+    pointer("pointerdown", y, init, box);
+  }
+  return (rows: number) => {
+    pointer("pointermove", y + rows * 100, init);
+  };
+};
+
+it("chooses all rows that a pull from a checkbox passes, and leaves them out from a chosen one", async () => {
+  const down = pull("node-2");
+  down(0);
+  expect(chosen()).toEqual([]);
+  down(2);
+  expect(chosen()).toEqual(["node-2", "node-3", "node-4"]);
+  down(1);
+  expect(chosen()).toEqual(["node-2", "node-3"]);
+  pointer("pointerup", 0);
+  down(3);
+  expect(chosen()).toEqual(["node-2", "node-3"]);
+
+  const out = pull("node-3");
+  out(-1);
+  expect(chosen()).toEqual([]);
+  key("Escape");
+  expect(chosen()).toEqual(["node-2", "node-3"]);
+
+  // A button that was let go outside of the window tells nobody.
+  const away = pull("node-4");
+  away(1);
+  pointer("pointermove", 0, { buttons: 0 });
+  away(-3);
+  expect(chosen()).toHaveLength(4);
+  // The browser tells of a press too where the pointer is back at the checkbox.
+  press(boxOf("node-4"));
+  expect(chosen()).toHaveLength(4);
+  await new Promise((done) => {
+    setTimeout(done);
+  });
+});
+
+it("leaves a finger to scroll until rows are being chosen", () => {
+  const touch = { pointerType: "touch" };
+  pull("node-2", touch)(2);
+  expect(chosen()).toEqual([]);
+  press(boxOf("node-1"));
+  pull("node-2", touch)(1);
+  expect(chosen()).toEqual(["node-1", "node-2", "node-3"]);
+  pointer("pointercancel", 0, touch);
 });

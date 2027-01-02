@@ -2,6 +2,8 @@ import { useDeletedProjects, useRemoveForGood, useRestoreProjects } from "@loft/
 import type { DeletedProject } from "@loft/domain/Project";
 import { Button } from "@loft/ui/button";
 import { ConfirmDialog, DialogPresence } from "@loft/ui/dialogs";
+import { GroupHead } from "@loft/ui/GroupHead";
+import { ListRow } from "@loft/ui/ListRow";
 import { useNow } from "@loft/ui/useNow";
 import * as Plural from "@loft/utils/Plural";
 import { FolderKanbanIcon } from "lucide-react";
@@ -20,51 +22,44 @@ export function RecentlyDeleted() {
     <>
       {deleted.length > 0 && (
         <section id="recently-deleted" aria-label="Recently deleted" className="text-sm">
-          <h2 className="flex gap-1.5 px-2 pt-3.5 pb-1 text-sm font-medium text-faint-foreground">
-            Recently deleted
-            <span className="font-normal tabular-nums">{deleted.length}</span>
-          </h2>
+          <GroupHead count={deleted.length}>Recently deleted</GroupHead>
           {deleted.map((one) => (
-            <div
+            <ListRow
               key={one.id}
-              className="flex items-center gap-2.5 rounded-(--control-radius) px-2 py-2 md:py-1.5 md:hover:bg-accent/60"
-            >
-              <span className="flex h-6 w-4.5 shrink-0 items-center justify-center text-icon-muted md:h-5">
-                <FolderKanbanIcon aria-hidden className="size-4" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate leading-6 max-md:text-base md:leading-5">{one.name}</span>
-                <span className="block truncate text-faint-foreground max-md:text-sm md:text-xs">
-                  {[
-                    `${Plural.count(Math.max(1, Math.round((one.until - now) / DAY)), "day", "days")} left`,
-                    ...(one.inside === 0 ? [] : [`${Plural.count(one.inside, "project", "projects")} inside`]),
-                  ].join(" · ")}
-                </span>
-              </span>
-              <span className="flex shrink-0 items-center gap-1.5">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={restore.isPending && restore.variables.includes(one.id)}
-                  aria-label={`Restore ${one.name}`}
-                  onClick={() => {
-                    restore.mutate([one.id], { failed: "Couldn't restore the project" });
-                  }}
-                >
-                  Restore
-                </Button>
-                <Button
-                  size="xs"
-                  variant="destructive-outline"
-                  aria-label={`Delete ${one.name} now`}
-                  onClick={() => {
-                    setAsked(one);
-                  }}
-                >
-                  Delete now
-                </Button>
-              </span>
-            </div>
+              id={null}
+              mark={<FolderKanbanIcon aria-hidden className="size-4" />}
+              title={one.name}
+              isQuiet
+              detail={[
+                `${Plural.count(Math.max(1, Math.round((one.until - now) / DAY)), "day", "days")} left`,
+                ...(one.inside === 0 ? [] : [`${Plural.count(one.inside, "project", "projects")} inside`]),
+              ].join(" · ")}
+              controls={
+                <>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={restore.isPending && restore.variables.includes(one.id)}
+                    aria-label={`Restore ${one.name}`}
+                    onClick={() => {
+                      restore.mutate([one.id], { failed: "Couldn't restore the project" });
+                    }}
+                  >
+                    Restore
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="destructive-outline"
+                    aria-label={`Delete ${one.name} now`}
+                    onClick={() => {
+                      setAsked(one);
+                    }}
+                  >
+                    Delete now
+                  </Button>
+                </>
+              }
+            />
           ))}
         </section>
       )}

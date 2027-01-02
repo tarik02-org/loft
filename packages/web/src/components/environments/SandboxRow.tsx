@@ -10,15 +10,13 @@ import {
 } from "@loft/client/equipment/machines";
 import type { Sandbox } from "@loft/client/equipment/sandboxes";
 import { useVisits } from "@loft/client/queries/environments";
-import { chooseOnClick, RowCheckbox } from "@loft/plugin/kit/ListSelection";
-import type { RowChoice } from "@loft/plugin/kit/ListSelection";
 import { VitalsLine } from "@loft/plugin/kit/Vitals";
 import { usePlaceEntries } from "@loft/plugin/web/Entries";
 import { Button } from "@loft/ui/button";
 import { ContextMenu } from "@loft/ui/ContextMenu";
 import { copyText } from "@loft/ui/copying";
-import { ShownMark } from "@loft/ui/ShownThing";
-import { STEP } from "@loft/ui/stepAlong";
+import { ListRow } from "@loft/ui/ListRow";
+import type { RowChoice } from "@loft/ui/ListRow";
 import { Tip } from "@loft/ui/Tip";
 import { useNow } from "@loft/ui/useNow";
 import { cn } from "@loft/ui/utils";
@@ -44,7 +42,6 @@ interface SandboxRowProps {
 export function SandboxRow({ sandbox, choice, namesServer, onOpen, onMenu }: SandboxRowProps) {
   const { environment, machine, group, title, project, template, server, hasChanged } = sandbox;
   const { id, name } = environment;
-  const { isChosen, isChoosing, onTurn, onHold } = choice;
   const now = useNow();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const visited = describeVisits(useVisits(), environment);
@@ -68,7 +65,7 @@ export function SandboxRow({ sandbox, choice, namesServer, onOpen, onMenu }: San
   ].filter((part) => part !== "");
   return (
     <ContextMenu
-      onHold={onHold}
+      onHold={choice.onHold}
       entries={() => [
         machine !== undefined && { label: "Open", icon: EyeIcon, onSelect: onOpen },
         machine !== undefined &&
@@ -89,109 +86,65 @@ export function SandboxRow({ sandbox, choice, namesServer, onOpen, onMenu }: San
           },
         },
       ]}
-      render={
-        <div
-          {...STEP}
-          data-setting={id}
-          data-chosen={isChosen ? "" : undefined}
-          className="group/row relative flex items-center gap-2 rounded-(--control-radius) select-none max-sm:flex-wrap md:hover:bg-accent/60 data-chosen:bg-chosen"
-        />
-      }
+      render={<div />}
     >
-      <ShownMark id={id} />
-      <button
-        type="button"
-        disabled={machine === undefined}
-        aria-pressed={isChoosing ? isChosen : undefined}
-        className="flex min-h-14 min-w-0 flex-1 cursor-pointer gap-2.5 rounded-(--control-radius) px-2 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-accent md:min-h-12 md:py-1.5"
-        onClick={(event) => {
-          if (isChoosing || event.shiftKey || event.metaKey || event.ctrlKey) {
-            chooseOnClick(choice, event);
-          } else {
-            onOpen();
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key === " ") {
-            event.preventDefault();
-            onTurn();
-          }
-        }}
-      >
-        <span
-          className={cn(
-            "flex h-6 w-4.5 shrink-0 items-center justify-center text-icon-muted md:h-5",
-            isChoosing
-              ? "invisible"
-              : "pointer-fine:group-hover/row:invisible group-has-[[role=checkbox]:focus-visible]/row:invisible",
-          )}
-        >
-          {machine === undefined ? (
+      <ListRow
+        id={id}
+        mark={
+          machine === undefined ? (
             <BoxesIcon aria-hidden className="size-4" />
           ) : (
             <StateIcon machine={machine} className="size-4" />
-          )}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 leading-6 max-md:text-base md:leading-5">
-            <span
-              className={cn(
-                "min-w-0 flex-1 truncate",
-                group === "awake" || group === "trouble" ? "font-medium" : "max-md:text-muted-foreground",
-              )}
-            >
-              {title}
-            </span>
-            <span
-              className={cn(
-                "shrink-0 text-faint-foreground max-md:text-sm md:text-xs",
-                tone === "trouble" && "text-destructive-foreground",
-              )}
-            >
+          )
+        }
+        title={title}
+        isQuiet={group !== "awake" && group !== "trouble"}
+        end={
+          <>
+            <span className={cn(tone === "trouble" && "text-destructive-foreground")}>
               {waiting !== "" ? waiting : isAtRest ? <span className={cn("max-md:hidden", ends)}>{next}</span> : word}
             </span>
-            {takes !== "" && (
-              <span className="shrink-0 text-sm text-faint-foreground tabular-nums md:hidden">{takes}</span>
-            )}
-          </span>
-          <span className="flex gap-2 text-faint-foreground max-md:text-sm md:text-xs">
-            <span className="line-clamp-2 min-w-0 flex-1 md:line-clamp-1">
-              {detail.join(" · ")}
-              {isAtRest && waiting === "" && next !== "" && <span className={cn("md:hidden", ends)}> · {next}</span>}
+            {takes !== "" && <span className="md:hidden">{takes}</span>}
+          </>
+        }
+        detail={
+          <>
+            {detail.join(" · ")}
+            {isAtRest && waiting === "" && next !== "" && <span className={cn("md:hidden", ends)}> · {next}</span>}
+          </>
+        }
+        detailEnd={takes === "" ? undefined : <span className="max-md:hidden">{takes}</span>}
+        note={why === "" ? undefined : why}
+        state={tone === "awake" && <VitalsLine of={id} />}
+        choice={machine === undefined ? undefined : { ...choice, name }}
+        onOpen={machine === undefined ? undefined : onOpen}
+        controls={
+          <>
+            <span className="flex w-3.5 shrink-0">
+              {hasChanged && (
+                <Tip says={CHANGED}>
+                  <LayoutTemplateIcon role="img" aria-label={CHANGED} className="size-3.5 text-icon-muted" />
+                </Tip>
+              )}
             </span>
-            {takes !== "" && <span className="shrink-0 tabular-nums max-md:hidden">{takes}</span>}
-          </span>
-          {why !== "" && <span className="line-clamp-2 text-muted-foreground max-md:text-sm md:text-xs">{why}</span>}
-        </span>
-      </button>
-      {machine !== undefined && <RowCheckbox name={name} choice={choice} />}
-      {tone === "awake" && (
-        <span className="shrink-0 max-sm:order-last max-sm:-mt-2 max-sm:basis-full max-sm:ps-9 max-sm:pb-2">
-          <VitalsLine of={id} />
-        </span>
-      )}
-      <span className="flex w-3.5 shrink-0">
-        {hasChanged && (
-          <Tip says={CHANGED}>
-            <LayoutTemplateIcon role="img" aria-label={CHANGED} className="size-3.5 text-icon-muted" />
-          </Tip>
-        )}
-      </span>
-      {machine !== undefined && (
-        <EnvironmentMenu
-          machine={machine}
-          open={isMenuOpen}
-          onOpenChange={(open) => {
-            setIsMenuOpen(open);
-            if (open) {
-              onMenu();
-            }
-          }}
-          render={<Button size="icon-xs" variant="ghost-muted" aria-label={`More for ${name}`} />}
-        >
-          <EllipsisIcon />
-        </EnvironmentMenu>
-      )}
+            {machine !== undefined && (
+              <EnvironmentMenu
+                machine={machine}
+                open={isMenuOpen}
+                onOpenChange={(open) => {
+                  setIsMenuOpen(open);
+                  if (open) {
+                    onMenu();
+                  }
+                }}
+                render={<Button size="icon-xs" variant="ghost-muted" aria-label={`More for ${name}`} />}
+              >
+                <EllipsisIcon />
+              </EnvironmentMenu>
+            )}
+          </>
+        }
+      />
     </ContextMenu>
   );
 }

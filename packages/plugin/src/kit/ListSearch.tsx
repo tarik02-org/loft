@@ -1,8 +1,8 @@
 import { Button } from "@loft/ui/button";
 import { Keys } from "@loft/ui/kbd";
+import { SearchField } from "@loft/ui/SearchField";
 import { SelectSeveral } from "@loft/ui/select";
-import { STEP } from "@loft/ui/stepAlong";
-import { ListFilterIcon, SearchIcon, XIcon } from "lucide-react";
+import { ListFilterIcon, XIcon } from "lucide-react";
 import { useRef } from "react";
 import type { ReactNode } from "react";
 
@@ -108,45 +108,13 @@ function Words({ what, words, onWords, onEnter }: Pick<ListSearchProps, "what" |
     },
   });
   return (
-    <label
-      {...STEP}
-      className="flex h-9 min-w-0 cursor-text items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm shadow-xs/5 ring-ring/24 has-focus-visible:border-ring has-focus-visible:ring-[3px] max-md:h-11 max-md:text-base dark:bg-input/32"
-    >
-      <SearchIcon aria-hidden className="size-4 shrink-0 text-faint-foreground" />
-      <input
-        ref={field}
-        type="text"
-        aria-label={`Search ${what}`}
-        placeholder={`Search ${what}`}
-        autoComplete="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-placeholder"
-        value={words}
-        onChange={({ currentTarget }) => {
-          onWords(currentTarget.value);
-        }}
-        onKeyDown={({ key, nativeEvent }) => {
-          if (key === "Enter" && !nativeEvent.isComposing) {
-            onEnter?.();
-          }
-        }}
-      />
-      {words === "" ? (
-        <Keys className="max-md:hidden" keys={["/"]} />
-      ) : (
-        <Button
-          size="icon-micro"
-          variant="ghost-muted"
-          aria-label="Clear search"
-          onClick={() => {
-            onWords("");
-            field.current?.focus();
-          }}
-        >
-          <XIcon className="size-3" />
-        </Button>
-      )}
-    </label>
+    <SearchField
+      ref={field}
+      label={`Search ${what}`}
+      value={words}
+      onChange={onWords}
+      onEnter={onEnter}
+      hint={<Keys className="max-md:hidden" keys={["/"]} />}
+    />
   );
 }

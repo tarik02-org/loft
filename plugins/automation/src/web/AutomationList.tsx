@@ -75,6 +75,8 @@ export function AutomationList({ id, title, automations, error, projectId, empty
     <Things
       id={id}
       title={title}
+      // On the page of all of them, which is beside that of the projects.
+      compact={projectId === undefined}
       empty={automations === undefined ? null : empty}
       things={automations ?? []}
       error={error ?? turn.error ?? runNow.error}

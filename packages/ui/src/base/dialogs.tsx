@@ -32,6 +32,7 @@ import { UnsavedContext, useQuestionHere, useUnsavedWithin } from "#/base/unsave
 import type { Question } from "#/base/unsaved.tsx";
 import { Failed } from "#/base/notes.tsx";
 import { showFailure } from "#/base/toasts.tsx";
+import { CompactContext } from "#/list/compact.ts";
 import { useIsLong } from "#/page/useIsLong.ts";
 import { cn } from "#/base/utils.ts";
 
@@ -65,12 +66,15 @@ export function DialogPresence({ children }: { readonly children: ReactElement |
   );
   return (
     <PresenceContext value={presence}>
-      {kept.dialog !== undefined && (
-        <Suspense key={kept.opening}>
-          {kept.dialog}
-          <Arrival opening={kept.opening} onArrived={setArrived} />
-        </Suspense>
-      )}
+      {/* What opened it may be a row of a list. */}
+      <CompactContext value={false}>
+        {kept.dialog !== undefined && (
+          <Suspense key={kept.opening}>
+            {kept.dialog}
+            <Arrival opening={kept.opening} onArrived={setArrived} />
+          </Suspense>
+        )}
+      </CompactContext>
     </PresenceContext>
   );
 }

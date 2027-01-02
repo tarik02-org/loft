@@ -46,7 +46,7 @@ export function Rows({ title, rows, overview = false }: RowsProps) {
   const openItem = useContext(OpenConnectionItemContext);
   const place = useContext(PlaceContext);
   return (
-    <SettingsSection id={null} title={title}>
+    <SettingsSection compact id={null} title={title} count={rows.length}>
       {rows.length === 0 && <Empty>None in this zone.</Empty>}
       {rows.map(({ service, item }) => (
         <SettingsRow

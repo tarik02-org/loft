@@ -6,6 +6,8 @@ interface Chosen<Id> {
   /** Where a range begins, and what was chosen as that did. */
   readonly from: Id | undefined;
   readonly before: ReadonlySet<Id>;
+  /** What was chosen as a pull began, for as long as that goes on. */
+  readonly beforePull?: Chosen<Id>;
 }
 
 export const NONE_CHOSEN: Chosen<never> = { ids: new Set(), from: undefined, before: new Set() };
@@ -29,6 +31,25 @@ export function reachedTo<Id>(chosen: Chosen<Id>, shown: ReadonlyArray<Id>, id: 
   return { ...chosen, ids: new Set([...chosen.before, ...range]) };
 }
 
+export interface Pull<Id> {
+  readonly from: Id;
+  readonly to: Id;
+}
+
+/** With all that a pull from one row to another has passed, and without these where it began at a chosen one. */
+export function pulled<Id>(chosen: Chosen<Id>, shown: ReadonlyArray<Id>, { from, to }: Pull<Id>): Chosen<Id> {
+  const beforePull = chosen.beforePull ?? chosen;
+  const ends = [shown.indexOf(from), shown.indexOf(to)];
+  if (ends.includes(-1)) {
+    return chosen;
+  }
+  const range = new Set(shown.slice(Math.min(...ends), Math.max(...ends) + 1));
+  const ids = beforePull.ids.has(from)
+    ? new Set([...beforePull.ids].filter((id) => !range.has(id)))
+    : new Set([...beforePull.ids, ...range]);
+  return { ids, from: to, before: ids, beforePull };
+}
+
 /** Without what is not shown any more; the same if all is. */
 export function stillShown<Id>(chosen: Chosen<Id>, shown: ReadonlyArray<Id>): Chosen<Id> {
   const known = new Set(shown);
@@ -41,8 +62,14 @@ export function stillShown<Id>(chosen: Chosen<Id>, shown: ReadonlyArray<Id>): Ch
       };
 }
 
-/** Choosing several of what a list shows. One that is not shown any more is let go, and not chosen as it comes back. */
-export function useSeveral<Id>(shown: ReadonlyArray<Id>) {
+/**
+ * Choosing several of what a list shows. One that is not shown any more is let go, and not chosen as it comes back. Where
+ * a list has more than it draws, `drawnWith` says which are drawn once these are chosen: a range goes over those alone.
+ */
+export function useSeveral<Id>(
+  shown: ReadonlyArray<Id>,
+  drawnWith: (chosen: ReadonlySet<Id>) => ReadonlyArray<Id> = () => shown,
+) {
   const [kept, setKept] = useState<Chosen<Id>>(NONE_CHOSEN);
   const chosen = stillShown(kept, shown);
   if (chosen !== kept) {
@@ -59,8 +86,15 @@ export function useSeveral<Id>(shown: ReadonlyArray<Id>) {
       setKept((now) => (now.ids.has(id) ? now : turned(now, id)));
     },
     reachTo: (id: Id) => {
-      setKept((now) => reachedTo(now, shown, id));
+      setKept((now) => reachedTo(now, drawnWith(now.ids), id));
     },
+    pull: (way: Pull<Id>) => {
+      setKept((now) => pulled(now, drawnWith((now.beforePull ?? now).ids), way));
+    },
+    endPull: ({ isTakenBack }: { readonly isTakenBack: boolean }) => {
+      setKept(({ beforePull, ...now }) => (isTakenBack && beforePull !== undefined ? beforePull : now));
+    },
+    /** All there are, also those that are not drawn yet. */
     all: () => {
       setKept({ ...NONE_CHOSEN, ids: new Set(shown), before: new Set(shown) });
     },

@@ -9,6 +9,10 @@
   },
   "exports": {
     "./toasts": "./src/base/toasts.tsx",
+    "./ListRow": "./src/list/ListRow.tsx",
+    "./GroupHead": "./src/list/GroupHead.tsx",
+    "./LoadMore": "./src/list/LoadMore.tsx",
+    "./SearchField": "./src/list/SearchField.tsx",
     "./AnchoredScroll": "./src/scroll/AnchoredScroll.tsx",
     "./foldStill": "./src/scroll/foldStill.ts",
     "./ChangedList": "./src/changes/ChangedList.tsx",
