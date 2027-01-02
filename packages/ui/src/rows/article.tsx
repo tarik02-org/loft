@@ -1,4 +1,4 @@
-import { createContext, use, useEffect, useImperativeHandle, useRef } from "react";
+import { createContext, use, useLayoutEffect, useImperativeHandle, useRef } from "react";
 import type { ReactNode, Ref } from "react";
 
 import { Tip } from "#/base/Tip.tsx";
@@ -28,7 +28,7 @@ interface ArticleProps {
 
 export function Article({ rooms, onRooms, children }: ArticleProps) {
   const whole = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (whole.current === null || rooms === undefined || onRooms === undefined) {
       return undefined;
     }
