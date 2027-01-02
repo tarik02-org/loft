@@ -95,8 +95,11 @@ export const mentionHref = (target: MentionTarget): string =>
       : `loft:${target.kind}/${hrefId(target)}`
     : `loft:${target.plugin}/${target.kind}/${encodedId(target.id)}`;
 
-/** What a person types to speak of something, or to call a skill: `$`, or `/` by its name alone. */
-export const SIGNS = ["@", "$", "/"] as const;
+/**
+ * What a person types to speak of something, or to call a skill: `$`, or `/` by its name alone. `#` is one only where a
+ * plugin offers for it, and what is chosen for it is a mention as any other.
+ */
+export const SIGNS = ["@", "#", "$", "/"] as const;
 export type Sign = (typeof SIGNS)[number];
 export const isSkill = ({ plugin, kind }: Pick<MentionTarget, "plugin" | "kind">): boolean =>
   plugin === undefined && kind === "skill";

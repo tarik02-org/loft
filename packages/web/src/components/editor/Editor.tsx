@@ -2,6 +2,8 @@ import { useStart } from "@loft/plugin/client/start";
 import * as Effect from "effect/Effect";
 import { isAttached, mentionsIn, renderMention, replaceMentions, SIGNS } from "@loft/domain/Mention";
 import type { Mention, Sign } from "@loft/domain/Mention";
+import type { ProjectId } from "@loft/domain/Project";
+import type { ThreadId } from "@loft/domain/Thread";
 import type { ZoneId } from "@loft/domain/Zone";
 import { Editor as TiptapEditor, Extension, Node } from "@tiptap/core";
 import type { EditorEvents, JSONContent } from "@tiptap/core";
@@ -41,6 +43,7 @@ import { linkedMention } from "#/components/editor/linkedMention.ts";
 import { OlderThreads } from "#/components/editor/OlderThreads.tsx";
 import { OverOthers } from "#/components/editor/OverOthers.tsx";
 import { PreviewPicture } from "#/components/editor/PreviewPicture.tsx";
+import { findNumberSign } from "#/components/editor/numberSign.ts";
 import { PluginSuggestions } from "#/components/editor/PluginSuggestions.tsx";
 import type { OfferedGroup } from "#/components/editor/PluginSuggestions.tsx";
 import { shiftEnter } from "#/components/editor/shiftEnter.ts";
@@ -264,7 +267,7 @@ const withEditor = <Made,>(make: (editor: TiptapEditor) => Made) =>
 /** Whether the person is in it. The same comment may be in two fields, and what they write in one comes into the other. */
 const isThere = (field: TiptapEditor): boolean => field.view.hasFocus();
 
-/** Keeps the list away where a dollar is likely none of ours: in code, and in what was pasted, until somebody types on. */
+/** Keeps the list away where `$` or `#` is likely none of ours: in code, and in what was pasted, until somebody types on. */
 function onlyWhereCalled(): Pick<SuggestionOptions, "allow" | "shouldShow"> {
   // What is there at first was typed another time.
   let isTyped = false;
@@ -318,10 +321,11 @@ const insertLinked = Effect.fnUntraced(function* (
 
 const suggestingOf = (
   sign: Sign,
-  { editor, query, range, command }: SuggestionProps<Mention, Mention>,
+  { editor, query, range, text: typed, command }: SuggestionProps<Mention, Mention>,
 ): Suggesting => ({
   sign,
   query,
+  before: typed.slice(0, typed.length - query.length - sign.length) || undefined,
   // Behind the beginning of the first line.
   isAtStart: range.from === 1,
   choose: command,
@@ -399,6 +403,9 @@ export interface EditorProps {
   readonly commands?: SlashCommands | undefined;
   /** Of the project that it is for, for what plugins offer. */
   readonly zoneId: ZoneId;
+  readonly projectId?: ProjectId | undefined;
+  /** The thread that it goes to, for the same. */
+  readonly threadId?: ThreadId | undefined;
   /** In a form, `Enter` begins a line, and what is offered is below. */
   readonly isInForm?: boolean;
   readonly beside?: BesideText;
@@ -420,21 +427,27 @@ function InPage({ editor }: { readonly editor: TiptapEditor }) {
 }
 
 interface OfferedProps extends Omit<ComponentProps<typeof PluginSuggestions>, "children"> {
-  readonly sign: Sign;
   readonly children: (groups: ReadonlyArray<OfferedGroup>, older?: OlderOffered) => ReactNode;
 }
 
-/** With what plugins offer for `@`, and threads that are not at hand. Other signs are for skills. */
-const Offered = ({ sign, children, ...asked }: OfferedProps) =>
-  sign === "@" ? (
-    <OlderThreads query={asked.query} zoneId={asked.zoneId}>
-      {(older) => <PluginSuggestions {...asked}>{(groups) => children(groups, older)}</PluginSuggestions>}
-    </OlderThreads>
-  ) : (
-    children([])
-  );
+/** With what plugins offer, and for `@` the threads that are not at hand. Other signs are for skills. */
+const Offered = ({ children, ...asked }: OfferedProps) => {
+  switch (asked.sign) {
+    case "@":
+      return (
+        <OlderThreads query={asked.query} zoneId={asked.zoneId}>
+          {(older) => <PluginSuggestions {...asked}>{(groups) => children(groups, older)}</PluginSuggestions>}
+        </OlderThreads>
+      );
+    case "#":
+      return <PluginSuggestions {...asked}>{(groups) => children(groups)}</PluginSuggestions>;
+    case "$":
+    case "/":
+      return children([]);
+  }
+};
 
-/** The message field: Markdown shows as it is typed, `@` speaks of things, `$` or `/` calls a skill, and `/` at the beginning a command. */
+/** The message field: Markdown shows as it is typed, `@` or `#` speaks of things, `$` or `/` calls a skill, and `/` at the beginning a command. */
 export function Editor({
   ref,
   placeholder: usualPlaceholder,
@@ -448,6 +461,8 @@ export function Editor({
   ofServers,
   commands,
   zoneId,
+  projectId,
+  threadId,
   isInForm = false,
   isWithoutSigns = false,
   beside,
@@ -602,7 +617,10 @@ export function Editor({
                 editor: tiptap,
                 pluginKey: new PluginKey(`mentions ${sign}`),
                 char: sign,
-                ...(sign === "$" ? onlyWhereCalled() : { allow: ({ editor: field }) => isThere(field) }),
+                ...(sign === "$" || sign === "#"
+                  ? onlyWhereCalled()
+                  : { allow: ({ editor: field }) => isThere(field) }),
+                ...(sign === "#" ? { findSuggestionMatch: findNumberSign } : {}),
                 items: () => [],
                 command: ({ editor: field, range, props }) => {
                   field
@@ -756,7 +774,14 @@ export function Editor({
 
   const isApart = beside !== undefined && beside.over === undefined;
   const list = suggesting !== undefined && !editor.isDestroyed && (
-    <Offered sign={suggesting.sign} query={suggesting.query} zoneId={zoneId}>
+    <Offered
+      sign={suggesting.sign}
+      query={suggesting.query}
+      before={suggesting.before}
+      zoneId={zoneId}
+      projectId={projectId}
+      threadId={threadId}
+    >
       {(groups, older) => (
         <SuggestionList
           keys={listKeys}

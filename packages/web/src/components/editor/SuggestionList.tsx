@@ -252,7 +252,11 @@ const OptionRow = ({
     <Icon className="size-4 shrink-0 text-icon-muted" />
     <span
       className={
-        isExplained ? "max-w-1/2 shrink-0 truncate" : isNamed ? "max-w-2/3 shrink-0 truncate" : "min-w-0 truncate"
+        isExplained
+          ? "max-w-1/2 shrink-0 truncate"
+          : isNamed && hint !== ""
+            ? "max-w-2/3 shrink-0 truncate"
+            : "min-w-0 truncate"
       }
     >
       {label}

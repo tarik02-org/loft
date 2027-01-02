@@ -12,6 +12,8 @@ import type { SlashCommands } from "#/message/useSlashCommands.ts";
 export interface Suggesting {
   readonly sign: Sign;
   readonly query: string;
+  /** What stands right before the sign and belongs to it, as in `acme/app#12`. */
+  readonly before?: string | undefined;
   /** Whether nothing stands before it, as before a command. */
   readonly isAtStart: boolean;
   readonly choose: (chosen: Mention) => void;
@@ -261,7 +263,7 @@ export function offeredFor<Row extends OfferedRow>({
     sections,
     options,
     free,
-    title: sign === "@" ? "Mention" : calls === undefined ? "Skill" : "Command or skill",
+    title: sign === "@" || sign === "#" ? "Mention" : calls === undefined ? "Skill" : "Command or skill",
     areTitled: groups.length > 0 || calls !== undefined || sections.some(({ key }) => key === "older"),
     choose,
     press: (key, current, point) => {

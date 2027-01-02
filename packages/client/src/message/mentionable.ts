@@ -118,6 +118,9 @@ export function suggested(
   switch (sign) {
     case "@":
       return mentionable(known, place, query);
+    case "#":
+      // Only plugins know what has a number.
+      return [];
     case "$":
       return skillsFor([...callable(known, place), ...ofServers], query);
     case "/":
