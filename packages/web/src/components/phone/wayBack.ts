@@ -5,6 +5,7 @@ import { isPhoneNow } from "@loft/ui/useIsPhone";
 import { createBrowserHistory } from "@tanstack/react-router";
 import type { RouterHistory } from "@tanstack/react-router";
 
+import { listOf, openedIn } from "#/components/frame/listed.ts";
 import { numberOf, stepsOn } from "#/components/frame/steps.ts";
 
 declare module "@tanstack/react-router" {
@@ -26,6 +27,8 @@ interface Stop {
   /** The page of the settings that lies over it. */
   readonly section: string | null;
   readonly projectSettings: string | null;
+  /** The one thing of a list that lies over it. */
+  readonly opened: string | undefined;
   /** What covers the conversation there. */
   readonly tab: string | undefined;
   readonly isAgain: boolean;
@@ -43,6 +46,7 @@ const stopOf = ({ pathname, search, state }: RouterHistory["location"]): Stop =>
     path: pathname,
     section: query.get("settings") ?? query.get("projectPage") ?? query.get("projectSettings"),
     projectSettings: query.get("projectSettings"),
+    opened: openedIn(pathname, query),
     tab: state.tab,
     isAgain: state.isAgain === true,
   };
@@ -225,11 +229,20 @@ export const isOpenedOver = (): boolean => {
   );
 };
 
+/** Whether one thing of a list was opened over the page that is behind it: that list, or any other. */
+export const isListedOver = (): boolean => {
+  const [before, now] = [stops[at - 1], stops[at]];
+  return (
+    before !== undefined &&
+    now !== undefined &&
+    !isOfSettings(before) &&
+    before.opened === undefined &&
+    before.path === (listOf(now.path) ?? now.path)
+  );
+};
+
 /** What has others behind it. A thread, and where one is begun, have none. */
 const isList = ({ path }: Stop) => /^\/(?:threads|projects|environments|pages\/[^/]+|tabs\/[^/]+\/[^/]+)$/.test(path);
-
-/** The list of the one thing that is at an address. That page is opened from anywhere, such as a mention in a thread. */
-export const listOf = (path: string) => (/^\/skills\/[^/]+$/.test(path) ? "/skills" : undefined);
 
 const stepsTo = (isWanted: (stop: Stop) => boolean): number | undefined => {
   const found = stops.slice(0, at).findLastIndex(isWanted);

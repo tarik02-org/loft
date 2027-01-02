@@ -7,8 +7,9 @@ import { useNavigate, useParams, useRouter, useRouterState, useSearch } from "@t
 import { ChevronLeftIcon } from "lucide-react";
 
 import { useRowsOfPhone } from "#/components/frame/appRows.ts";
+import { listOf } from "#/components/frame/listed.ts";
 import { ALL_SETTINGS, toSettings } from "#/components/frame/SettingsLink.tsx";
-import { listOf, stepsBack, THREADS_PAGE, wentWithin } from "#/components/phone/wayBack.ts";
+import { stepsBack, THREADS_PAGE, wentWithin } from "#/components/phone/wayBack.ts";
 
 /** Goes to where this page was opened from, or else does what is said. */
 export function useGoBack(otherwise: () => void): () => void {

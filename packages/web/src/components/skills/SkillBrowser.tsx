@@ -9,7 +9,6 @@ import { useIsOneColumn } from "@loft/ui/useIsPhone";
 import { cn } from "@loft/ui/utils";
 import { TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { ReactNode } from "react";
 
 import { Tree } from "@loft/ui/Tree";
 import { FilePreview } from "#/components/files/FilePreview.tsx";
@@ -21,12 +20,10 @@ interface SkillBrowserProps {
   /** Where a skill is that was only found. */
   readonly offer?: OfferId | undefined;
   readonly className?: string;
-  /** Shown instead of what is in a file. */
-  readonly instead?: (file: SkillFile) => ReactNode;
 }
 
 /** The files of a skill, to look into before and after it is imported. */
-export function SkillBrowser({ files, offer, className, instead }: SkillBrowserProps) {
+export function SkillBrowser({ files, offer, className }: SkillBrowserProps) {
   const [selected, setSelected] = useState<string>();
   const isOneColumn = useIsOneColumn();
   const paneSize = usePaneSize("skill-files");
@@ -43,14 +40,10 @@ export function SkillBrowser({ files, offer, className, instead }: SkillBrowserP
     files.find(({ path }) => `/${path}` === selected) ?? files.find(({ path }) => path === MANIFEST) ?? files[0];
   const shown = current !== undefined && (
     <section aria-label={current.path} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {instead?.(current) ?? (
-        <>
-          {isOneColumn && files.length > 1 && (
-            <p className="shrink-0 truncate border-b px-3 py-1.5 font-mono text-xs">{current.path}</p>
-          )}
-          <SkillFilePreview key={current.path} file={current} offer={offer} />
-        </>
+      {isOneColumn && files.length > 1 && (
+        <p className="shrink-0 truncate border-b px-3 py-1.5 font-mono text-xs">{current.path}</p>
       )}
+      <SkillFilePreview key={current.path} file={current} offer={offer} />
     </section>
   );
   if (isOneColumn) {

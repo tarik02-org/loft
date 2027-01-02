@@ -57,6 +57,8 @@ import { PluginsRunning } from "#/components/plugins/PluginsRunning.tsx";
 import { SettingsToCome } from "#/components/settings/SettingsToCome.tsx";
 import { Frame } from "#/components/frame/Frame.tsx";
 import { PageOutline } from "#/components/frame/PageOutline.tsx";
+import { OPENED } from "#/components/frame/listed.ts";
+import { ListOrOne, OpenedOver } from "#/components/frame/overList.tsx";
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { followSteps } from "#/components/frame/steps.ts";
 import { SwipeArrows } from "#/components/frame/SwipeArrows.tsx";
@@ -72,6 +74,7 @@ import { host } from "#/host/here.ts";
 import { TextMenu } from "#/components/frame/TextMenu.tsx";
 import { SignInEnded } from "#/components/frame/SignInEnded.tsx";
 import { comeBackTo } from "@loft/client/connection/signingIn";
+import { isSkillName } from "@loft/domain/Skill";
 import { isWayBack } from "@loft/domain/wayBack";
 import { followGone, retainKeptThreads } from "@loft/client/auth/gone";
 import { OpenThreads } from "@loft/client/thread/OpenThreads";
@@ -139,7 +142,9 @@ const ConnectionsPage = later(() =>
 );
 
 const SkillsPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.SkillsPage));
-const SkillPage = later(() => import("#/components/skills/SkillPage.tsx").then((part) => part.SkillPage));
+const loadSkill = () => import("#/components/skills/SkillView.tsx").then((part) => part.SkillView);
+const SkillView = later(loadSkill);
+const SkillDialog = dialogLater(loadSkill);
 const PluginPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.PluginPage));
 
 const RootSearch = Schema.Struct({
@@ -155,6 +160,7 @@ const RootSearch = Schema.Struct({
   /** How signing in to a service went, and which connection it was for. */
   signedIn: Schema.optional(SignInEnd),
   connection: Schema.optional(CredentialRef),
+  ...OPENED,
 });
 const decodeRootSearch = Schema.decodeUnknownSync(RootSearch);
 
@@ -175,6 +181,11 @@ const root = createRootRouteWithContext<{ readonly makeReady: MakeReady }>()({
                 </Frame>
                 <KeptTabs />
               </ProjectDialogs>
+              <OpenedOver kind="skill">
+                {({ id, onClose }) =>
+                  isSkillName(id) ? <SkillDialog key={id} name={id} onClose={onClose} /> : undefined
+                }
+              </OpenedOver>
               <SettingsOverPage />
               <WaysHeld />
               <UnsavedAsked />
@@ -368,16 +379,13 @@ const sandboxes = createRoute({
 const skills = createRoute({
   getParentRoute: () => root,
   path: "/skills",
-  component: SkillsPage,
+  component: () => (
+    <ListOrOne kind="skill" list={<SkillsPage />}>
+      {({ id, ...opened }) => (isSkillName(id) ? <SkillView key={id} name={id} {...opened} /> : undefined)}
+    </ListOrOne>
+  ),
 });
-const skill = createRoute({
-  getParentRoute: () => root,
-  path: "/skills/$skill",
-  component: function SkillRoute() {
-    const { skill: name } = skill.useParams();
-    return <SkillPage key={name} name={name} />;
-  },
-});
+const skill = createRoute({ getParentRoute: () => skills, path: "/$skill" });
 const decodeEnvironmentParams = Schema.decodeUnknownSync(Schema.Struct({ environmentId: EnvironmentId }));
 const sandboxTerminal = createRoute({
   getParentRoute: () => root,
@@ -553,8 +561,7 @@ const router = createRouter({
     connections,
     sandboxes,
     sandboxTerminal,
-    skills,
-    skill,
+    skills.addChildren([skill]),
     pluginPage,
     tabPage,
     dock.addChildren([project, thread]),
