@@ -33,6 +33,10 @@ export function BackButton() {
   // Whoever looks at the thread sees the question itself.
   const isAsked = useOfWork((lists) => waitingIn(lists).some(({ thread }) => thread.id !== threadId));
   const goBack = useGoBack(() => {
+    if (pathname.startsWith("/agents/")) {
+      void navigate({ to: "/agents", search: toSettings(undefined), replace: true });
+      return;
+    }
     // It was opened by a link. The browser's own way back leaves the app then, and not to here again.
     const isInSettings = others.some(({ id }) => id === pathname);
     void navigate({ to: THREADS_PAGE, search: toSettings(isInSettings ? ALL_SETTINGS : undefined), replace: true });

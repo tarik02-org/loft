@@ -35,7 +35,6 @@ import { PluginPage } from "#/components/settings/plugins/PluginPage.tsx";
 import { ADDRESSES, addressesOf, addressPart, iconOf } from "#/components/settings/plugins/ofPlugin.ts";
 import { securityPage } from "#/components/settings/Security.tsx";
 import { shortcutsPage } from "#/components/settings/Shortcuts.tsx";
-import { agentsPage } from "#/components/settings/agents/AgentsPage.tsx";
 import { harnessesPage } from "#/components/settings/agents/ModelRules.tsx";
 import { tasksPage } from "#/components/settings/agents/TaskModels.tsx";
 import { appearancePage, glancePage } from "#/components/settings/appearance/Appearance.tsx";
@@ -115,7 +114,6 @@ const GROUPS: ReadonlyArray<Group<OwnPages> & { readonly of?: SettingsGroup }> =
     title: "Agents",
     of: "agents",
     pages: [
-      alone(agentsPage),
       {
         ...PAGES.models,
         icon: BotIcon,

@@ -2,7 +2,6 @@ import { unheard } from "@loft/utils/answering";
 import type { Project } from "@loft/domain/Project";
 import type { Group, Page } from "#/components/settings/pages.ts";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { Button } from "@loft/ui/button";
 import { DialogBackdrop } from "@loft/ui/dialog";
 import { UnsavedAsked, useDialogPresence } from "@loft/ui/dialogs";
 import { UnsavedContext, useUnsavedWithin } from "@loft/ui/unsaved";
@@ -43,6 +42,7 @@ import {
 import { PAGE, ROOM, SCROLLED, WINDOW } from "#/components/settings/frame.ts";
 import { ListHead, NARROW, PageHead } from "#/components/settings/SettingsHead.tsx";
 import { PresetBar } from "#/components/settings/PresetDialog.tsx";
+import { NoneFound, NOTHING_CHANGED } from "#/components/settings/onlyChanged.tsx";
 import { PresetPlace, useChosenPlace, useChosenPreset, presetPlace } from "#/components/settings/place.tsx";
 import { SettingsNav } from "#/components/settings/SettingsNav.tsx";
 import { SettingsPages } from "#/components/settings/SettingsPages.tsx";
@@ -320,25 +320,20 @@ export function SettingsWindow({
                               />
                             </ShownThing>
                           </ChangedContext>
-                          {looking.missed !== undefined && (
-                            <div role="status" className="flex flex-col items-center gap-3 py-16 text-sm">
-                              <p className="text-center text-pretty wrap-anywhere text-muted-foreground">
-                                {onlyChanged
-                                  ? looking.missed === ""
-                                    ? "No settings changed here."
-                                    : `No changed settings match “${looking.missed}”.`
-                                  : `No settings match “${looking.missed}”.`}
-                              </p>
-                              {onlyChanged ? (
-                                <Button size="sm" variant="outline" onClick={onChanged}>
-                                  Show all settings
-                                </Button>
-                              ) : (
-                                <Button size="sm" variant="outline" onClick={searchThreads}>
-                                  Search threads instead
-                                </Button>
-                              )}
-                            </div>
+                          {looking.missed === undefined ? null : onlyChanged ? (
+                            <NoneFound
+                              {...NOTHING_CHANGED}
+                              {...(looking.missed === ""
+                                ? {}
+                                : { says: `No changed settings match “${looking.missed}”.` })}
+                              onAct={onChanged}
+                            />
+                          ) : (
+                            <NoneFound
+                              says={`No settings match “${looking.missed}”.`}
+                              action="Search threads instead"
+                              onAct={searchThreads}
+                            />
                           )}
                         </div>
                       </div>

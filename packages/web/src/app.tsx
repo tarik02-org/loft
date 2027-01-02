@@ -1,6 +1,7 @@
 import { useFork } from "@loft/plugin/client/effects";
 import { SignInEnd } from "@loft/domain/Connection";
 import { CredentialRef } from "@loft/domain/Credential";
+import { AgentId } from "@loft/domain/AgentId";
 import { EnvironmentId } from "@loft/domain/Environment";
 import { McpSignInEnd } from "@loft/domain/McpServer";
 import { ThreadId } from "@loft/domain/Thread";
@@ -131,6 +132,8 @@ const SandboxesPage = later(() => import("#/components/settings/pagesOfApp.tsx")
 const SandboxTerminalPage = later(() =>
   import("#/components/environments/SandboxTerminalPage.tsx").then((part) => part.SandboxTerminalPage),
 );
+const AgentsPage = later(() => import("#/components/settings/pagesOfApp.tsx").then((part) => part.AgentsPage));
+const AgentPage = later(() => import("#/components/agents/AgentPage.tsx").then((part) => part.AgentPage));
 const EnvironmentsPage = later(() =>
   import("#/components/settings/pagesOfApp.tsx").then((part) => part.EnvironmentsPage),
 );
@@ -363,6 +366,20 @@ const sandboxes = createRoute({
   path: "/sandboxes",
   component: SandboxesPage,
 });
+const agents = createRoute({
+  getParentRoute: () => root,
+  path: "/agents",
+  component: AgentsPage,
+});
+const decodeAgentParams = Schema.decodeUnknownSync(Schema.Struct({ agentId: AgentId }));
+const agent = createRoute({
+  getParentRoute: () => root,
+  path: "/agents/$agentId",
+  component: function AgentRoute() {
+    const { agentId } = decodeAgentParams(useParams({ strict: false }));
+    return <AgentPage key={agentId} id={agentId} />;
+  },
+});
 const decodeEnvironmentParams = Schema.decodeUnknownSync(Schema.Struct({ environmentId: EnvironmentId }));
 const sandboxTerminal = createRoute({
   getParentRoute: () => root,
@@ -538,6 +555,8 @@ const router = createRouter({
     connections,
     sandboxes,
     sandboxTerminal,
+    agents,
+    agent,
     pluginPage,
     tabPage,
     dock.addChildren([project, thread]),

@@ -12,13 +12,22 @@ When one is done, its answer goes to the agent that asked, which then continues.
 
 ## Agents of your own
 
-You can set up agents under names, and choose one for a thread: a "Reviewer" that only reads, or a "Scout" that searches with a small, quick model. Add one in **Settings → Agents**. A name and instructions are enough to begin.
+You can set up agents under names, and choose one for a thread: a "Reviewer" that only reads, or a "Scout" that searches with a small, quick model. Add one on the page **Agents**, which is behind **Show more** in the sidebar. A name is enough to begin. The rest is on the agent's own page, where each change is saved at once.
+
+At the top is what it is:
+
+- **When to use it** is what other agents read when they choose whom to give work to.
+- **Can be used for** says whether you can choose it for threads, and whether other agents can give work to it.
+- **Available in** is all zones, some of them, or one project.
+
+Below is what it changes where it works. What you leave alone is **As where it works**. **Changed** shows only what the agent says itself, and the arrow beside a setting takes that back.
 
 - **Instructions** are added to those of the zone and the project.
-- **Can be used for** says whether you can choose it for threads, and whether other agents can give work to it. They choose by **When to use it**.
 - **Model** is what its threads start with. You can change that in any thread.
 - **Permission level, at most** is a limit. A thread can go less far, never further.
-- **Equipment and plugins** says what it has from the start, and what it never has. What you turned off in the project stays off. What it has off is also off for the subagents it starts.
+- **Equipment** and **Plugins** say what it has from the start, and what it never has. What you turned off in the project stays off. What it has off is also off for the subagents it starts.
+
+Threads that have it pick up a change with their next message, and a lower limit at once. If it is only for one project, its page also shows what it gets from there.
 
 An agent never gets more than its place allows. Without any, nothing changes: threads work as set up where they are.
 

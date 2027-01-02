@@ -10,6 +10,9 @@ import { flow } from "effect/Function";
 import { Threads } from "../threads/Threads.ts";
 import { AgentStore } from "./AgentStore.ts";
 
+const wasThere = (id: AgentId) => (isThere: boolean) =>
+  isThere ? Effect.void : Effect.fail(new NotFound({ entity: "Agent", id }));
+
 export const agentRpcs = AgentRpcs.toLayer(
   Effect.gen(function* () {
     const store = yield* AgentStore;
@@ -24,14 +27,12 @@ export const agentRpcs = AgentRpcs.toLayer(
           (id) => Effect.map(ask(store.list), (all) => all.find((one) => one.id === id)),
           Effect.flatMap(store.add(agent, newId), there),
         ),
-      "agents.update": ({ agentId, ...agent }) =>
+      "agents.update": ({ agentId, ...change }) => Effect.flatMap(store.change(agentId, change), wasThere(agentId)),
+      "agents.configure": ({ agentId, settings }) =>
         transaction(
           Effect.gen(function* () {
-            if (!(yield* store.change(agentId, agent))) {
-              return yield* new NotFound({ entity: "Agent", id: agentId });
-            }
+            yield* Effect.flatMap(store.configure(agentId, settings), wasThere(agentId));
             yield* threads.holdLevels({ _tag: "Agent", id: agentId });
-            return yield* there(agentId);
           }),
         ),
       "agents.remove": ({ agentId }) => ask(store.remove(agentId)),

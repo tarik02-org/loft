@@ -2,8 +2,9 @@ import { inserted, rejectable } from "@loft/database/statements";
 import { makeScopes, Scope, scopeColumns, scopeOf } from "@loft/database/scopes";
 import { makeFitting, rows, uuid } from "@loft/database/Store";
 import { now } from "@loft/database/time";
-import { Agent, AgentSettings, AgentUse } from "@loft/domain/Agent";
+import { Agent, AgentSettings, AgentUse, SAID_BY_AGENTS } from "@loft/domain/Agent";
 import { AgentId } from "@loft/domain/AgentId";
+import { changedBy } from "@loft/domain/SettingsChange";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -101,28 +102,49 @@ export const makeAgentStore = Effect.fn("makeAgentStore")(function* () {
     return id;
   }, write);
 
-  const change: AgentStore["Service"]["change"] = Effect.fn("AgentStore.change")(function* (id, input) {
-    const { projectId = null, name, description = null } = input;
-    yield* checkName(input, id);
-    const settings = yield* Effect.orDie(encodeSettings(input.settings));
-    // What a later version has written there stays.
-    const changed = yield* sql`
-      UPDATE agents SET project_id = ${projectId}, name = ${name}, description = ${description}, uses = ${input.uses}::text[],
-        settings = (settings - ${Object.keys(AgentSettings.fields)}::text[]) || ${settings}::text::jsonb
-      WHERE id = ${uuid(id)} AND removed_at IS NULL RETURNING id::text
-    `.pipe(asIds);
-    if (changed.length === 0) {
+  /** Of two who change the same one at once, each finds what the other has done. */
+  const locked = Effect.fn("AgentStore.locked")(function* (id: AgentId) {
+    yield* sql`SELECT id FROM agents WHERE id = ${uuid(id)} FOR NO KEY UPDATE`;
+    return yield* get(id);
+  });
+
+  const change: AgentStore["Service"]["change"] = Effect.fn("AgentStore.change")(function* (id, said) {
+    const before = yield* locked(id);
+    if (before === undefined) {
       return false;
     }
-    yield* saveZones(id, input);
+    const { name = before.name, description = before.description ?? null, uses, scope = before } = said;
+    if (said.name !== undefined || said.scope !== undefined) {
+      yield* checkName({ ...scope, name }, id);
+    }
+    yield* sql`
+      UPDATE agents SET project_id = ${scope.projectId ?? null}, name = ${name}, description = ${description}
+        ${uses === undefined ? sql`` : sql`, uses = ${uses}::text[]`}
+      WHERE id = ${uuid(id)}
+    `;
+    yield* saveZones(id, scope);
     return true;
   }, write);
+
+  const configure: AgentStore["Service"]["configure"] = Effect.fn("AgentStore.configure")(function* (id, said) {
+    const before = yield* locked(id);
+    if (before === undefined) {
+      return false;
+    }
+    const settings = yield* Effect.orDie(encodeSettings(changedBy(before.settings, said)));
+    // What a later version has written there stays.
+    yield* sql`
+      UPDATE agents SET settings = (settings - ${SAID_BY_AGENTS}::text[]) || ${settings}::text::jsonb
+      WHERE id = ${uuid(id)}
+    `;
+    return true;
+  }, sql.withTransaction);
 
   const remove: AgentStore["Service"]["remove"] = Effect.fn("AgentStore.remove")(function* (id) {
     yield* sql`UPDATE agents SET removed_at = coalesce(removed_at, ${yield* now}) WHERE id = ${uuid(id)}`;
   });
 
-  return AgentStore.of({ list, get, over, add, change, remove });
+  return AgentStore.of({ list, get, over, add, change, configure, remove });
 });
 
 export const AgentStoreLive = Layer.effect(AgentStore, makeAgentStore());

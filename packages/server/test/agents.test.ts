@@ -1,5 +1,6 @@
 // @module-tag database
 import { ask } from "@loft/database/Store";
+import { changeOf } from "@loft/domain/SettingsChange";
 import type { AgentSettings, AgentUse, SaveAgent } from "@loft/domain/Agent";
 import type { AgentId } from "@loft/domain/AgentId";
 import { TokenId } from "@loft/domain/Auth";
@@ -52,8 +53,8 @@ const agent = Effect.fnUntraced(function* (
 type Made = Effect.Success<ReturnType<typeof agent>>;
 
 /** As the person changes one. */
-const change = Effect.fnUntraced(function* ({ id, ...before }: Made, settings: AgentSettings) {
-  yield* ask((yield* AgentStore).change(id, { ...before, settings }));
+const change = Effect.fnUntraced(function* ({ id, settings: before }: Made, settings: AgentSettings) {
+  yield* ask((yield* AgentStore).configure(id, changeOf(before, settings)));
   yield* (yield* Threads).holdLevels({ _tag: "Agent", id });
 });
 const remove = (id: AgentId) => Effect.flatMap(AgentStore, (store) => ask(store.remove(id)));

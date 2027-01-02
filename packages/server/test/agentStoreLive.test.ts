@@ -24,7 +24,7 @@ const zoneRow = Effect.fnUntraced(function* (sql: SqlClient.SqlClient, name: str
 layer(MigratedDatabase)("the table of agents", (it) => {
   it.effect("has each as it was saved last, and takes a name again where the other is not, or is no more", () =>
     Effect.gen(function* () {
-      const { add, change, get, remove } = yield* makeAgentStore();
+      const { add, change, configure, get, remove } = yield* makeAgentStore();
       const sql = yield* SqlClient.SqlClient;
       const [near, far] = [yield* zoneRow(sql, "Near"), yield* zoneRow(sql, "Far")];
       const plain: SaveAgent = { name: "Reader", uses: ["thread"], settings: {}, zones: onlyIn(near) };
@@ -36,23 +36,29 @@ layer(MigratedDatabase)("the table of agents", (it) => {
       };
 
       const id = yield* add(plain);
-      yield* change(id, full);
+      yield* change(id, { description: full.description ?? null });
+      yield* change(id, { uses: full.uses });
+      yield* ask(configure(id, { instructions: "Read.", plugins: { radio: false } }));
+      yield* ask(configure(id, { level: "read" }));
       expect(yield* ask(get(id))).toEqual({ ...full, id });
-      yield* change(id, plain);
+      yield* change(id, { description: null, uses: plain.uses });
+      yield* ask(configure(id, { instructions: null, level: null, plugins: { radio: null } }));
       expect(yield* ask(get(id))).toEqual({ ...plain, id });
 
       expect(yield* Effect.flip(add({ ...plain, name: "reader" }))).toMatchObject({ _tag: "Rejected" });
-      yield* add({ ...plain, zones: onlyIn(far) });
+      const other = yield* add({ ...plain, zones: onlyIn(far) });
+      expect(yield* Effect.flip(change(other, { scope: { zones: onlyIn(near) } }))).toMatchObject({ _tag: "Rejected" });
       yield* ask(remove(id));
       expect(yield* ask(get(id))).toBeUndefined();
-      expect(yield* change(id, full)).toBe(false);
+      expect(yield* change(id, { name: "Writer" })).toBe(false);
+      expect(yield* ask(configure(id, { level: "read" }))).toBe(false);
       yield* add(plain);
     }),
   );
 
   it.effect("keeps what a later version says in its settings", () =>
     Effect.gen(function* () {
-      const { add, change, list } = yield* makeAgentStore();
+      const { add, change, configure, list } = yield* makeAgentStore();
       const sql = yield* SqlClient.SqlClient;
       const saved: SaveAgent = { name: "Later", uses: ["thread"], settings: { level: "read", instructions: "Read." } };
       const id = yield* add(saved);
@@ -61,9 +67,10 @@ layer(MigratedDatabase)("the table of agents", (it) => {
       `;
       expect((yield* ask(list)).find((one) => one.id === id)).toEqual({ ...saved, id });
 
-      yield* change(id, { ...saved, settings: { level: "ask" } });
-      expect(yield* sql`SELECT settings FROM agents WHERE id = ${id}::uuid`).toEqual([
-        { settings: { level: "ask", voice: "calm" } },
+      yield* ask(configure(id, { level: "ask", instructions: null }));
+      yield* change(id, { description: "Comes later." });
+      expect(yield* sql`SELECT settings, uses FROM agents WHERE id = ${id}::uuid`).toEqual([
+        { settings: { level: "ask", voice: "calm" }, uses: ["thread", "chat"] },
       ]);
     }),
   );

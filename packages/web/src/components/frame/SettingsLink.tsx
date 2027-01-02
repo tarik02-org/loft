@@ -1,4 +1,5 @@
 import { useShownZoneId } from "@loft/client/finding/shownZone";
+import { AgentId } from "@loft/domain/AgentId";
 import type { PluginId } from "@loft/domain/Plugin";
 import { ProjectId } from "@loft/domain/Project";
 import type { SettingsTarget } from "@loft/domain/settingsLinks";
@@ -69,6 +70,9 @@ export const toProjectSettings = (projectSettings: ProjectId, projectPage?: Sect
 export const projectWork = (projectId: ProjectId, row?: string) =>
   ({ to: "/projects/$projectId", params: { projectId }, search: toProjectSettings(projectId, "events", row) }) as const;
 
+export const agentPage = (agentId: AgentId) =>
+  ({ to: "/agents/$agentId", params: { agentId }, search: toSettings(undefined) }) as const;
+
 /** To something on the page that a plugin has in the app. */
 export const toRow = (plugin: PluginId, row: string) =>
   ({ to: "/pages/$plugin", params: { plugin }, search: { ...toSettings(undefined), row } }) as const;
@@ -114,6 +118,9 @@ function usePageLink() {
     const search = { ...toSettings(undefined), row };
     if (name === "projects") {
       return row === undefined ? ({ to: "/projects", search } as const) : projectWork(ProjectId.make(row));
+    }
+    if (name === "agents") {
+      return row === undefined ? ({ to: "/agents", search } as const) : agentPage(AgentId.make(row));
     }
     if (name === "automations" || name === "events") {
       return {

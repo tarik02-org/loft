@@ -1,17 +1,25 @@
 import { EFFORTS } from "@loft/client/models/efforts";
 import { modelFor } from "@loft/client/models/modelChoice";
-import { useRemoveAgent } from "@loft/client/queries/agents";
+import { useAddAgent, useRemoveAgent } from "@loft/client/queries/agents";
 import { useAgents, useLevels, useModels, useProfiles, useProjects, useZones } from "@loft/client/queries/lists";
+import { LONGEST_NAME } from "@loft/domain/Agent";
 import type { Agent } from "@loft/domain/Agent";
 import { levelNamed } from "@loft/domain/Level";
 import { PAGES } from "@loft/domain/settingsPages";
 import { ALL_ZONES, zonesSaid } from "@loft/domain/Zones";
+import { ListSearch } from "@loft/plugin/kit/ListSearch";
+import { FormDialog } from "@loft/ui/dialogs";
+import { Field, text } from "@loft/ui/fields";
+import { useIsSearched } from "@loft/ui/settingsSearch";
 import { Things } from "@loft/ui/Things";
+import * as SearchWords from "@loft/utils/SearchWords";
+import { useNavigate } from "@tanstack/react-router";
 import { UserRoundIcon } from "lucide-react";
+import { useState } from "react";
 
 import { thingsOf } from "#/components/frame/page.ts";
 import type { OwnPage } from "#/components/frame/page.ts";
-import { AgentDialog } from "#/components/settings/agents/AgentDialog.tsx";
+import { agentPage } from "#/components/frame/SettingsLink.tsx";
 
 /** What a row says of an agent, where each fact has to say what it is. */
 function useFacts() {
@@ -43,24 +51,59 @@ function useFacts() {
   };
 }
 
+export const DELETES = "Nobody can choose it any more. Threads that have it go on with what it says now.";
+
+/** All that one of them needs is a name. The rest is said on its page, where each change is kept at once. */
+function NewAgent({ onClose }: { readonly onClose: () => void }) {
+  const add = useAddAgent();
+  const navigate = useNavigate();
+  return (
+    <FormDialog
+      title="New agent"
+      description="What it does, and how, you say on its page."
+      action="Create"
+      onClose={onClose}
+      onSubmit={(form) => add.mutateAsync(text(form, "name")).then(({ id }) => navigate(agentPage(id)))}
+    >
+      <Field label="Name" name="name" required maxLength={LONGEST_NAME} placeholder="Reviewer" />
+    </FormDialog>
+  );
+}
+
 function Agents() {
   const agents = useAgents();
   const facts = useFacts();
   const remove = useRemoveAgent();
+  const navigate = useNavigate();
+  const isSearched = useIsSearched();
+  const [query, setQuery] = useState("");
+  const words = isSearched ? [] : SearchWords.of(query);
+  const listed = agents.filter((agent) => SearchWords.areIn(`${agent.name} ${facts(agent)}`, words));
+
   return (
     <Things
+      compact
       id={null}
       title="Agents"
       description="Who does the work: instructions, a model, equipment and limits, under a name."
       learnMore="You choose one for a thread, beside the model. Other agents can give work to those that are for subagents. An agent can only narrow what a place allows, never widen it."
-      empty="No agents yet. Threads work without one."
-      things={agents}
+      empty={agents.length === 0 ? "No agents yet. Threads work without one." : "No results"}
+      filter={
+        agents.length > 0 && (
+          <ListSearch what="agents" words={query} onWords={setQuery} groups={[]} chosen={[]} onChoose={() => {}} />
+        )
+      }
+      things={listed}
       keyOf={({ id }) => id}
       nameOf={({ name }) => name}
+      iconOf={() => UserRoundIcon}
       detail={facts}
-      dialog={(agent, onClose) => <AgentDialog agent={agent} onClose={onClose} />}
+      onOpen={({ id }) => {
+        void navigate(agentPage(id));
+      }}
+      dialog={(_agent, onClose) => <NewAgent onClose={onClose} />}
       removes="Delete"
-      warning={() => "Nobody can choose it any more. Threads that have it go on with what it says now."}
+      warning={() => DELETES}
       onRemove={({ id }) => remove.mutateAsync(id)}
     />
   );

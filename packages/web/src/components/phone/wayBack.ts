@@ -226,7 +226,8 @@ export const isOpenedOver = (): boolean => {
 };
 
 /** What has others behind it. A thread, and where one is begun, have none. */
-const isList = ({ path }: Stop) => /^\/(?:threads|projects|environments|pages\/[^/]+|tabs\/[^/]+\/[^/]+)$/.test(path);
+const isList = ({ path }: Stop) =>
+  /^\/(?:threads|projects|environments|agents|pages\/[^/]+|tabs\/[^/]+\/[^/]+)$/.test(path);
 
 const stepsTo = (isWanted: (stop: Stop) => boolean): number | undefined => {
   const found = stops.slice(0, at).findLastIndex(isWanted);

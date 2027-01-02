@@ -25,7 +25,7 @@ import * as Plural from "@loft/utils/Plural";
 import { EllipsisIcon, PencilIcon } from "lucide-react";
 import { useContext, useState } from "react";
 
-import { LevelSelect } from "#/components/settings/LevelSelect.tsx";
+import { AS_THERE, LevelSelect } from "#/components/settings/LevelSelect.tsx";
 import type { usePlaceSettings } from "#/components/settings/place.tsx";
 import { useFoldedGroups } from "#/components/settings/foldedGroups.ts";
 
@@ -59,7 +59,8 @@ interface LevelRowProps {
   /** What is said here; nothing if it is from elsewhere. */
   readonly said: Level | undefined;
   readonly isChanged: boolean;
-  readonly level: Level;
+  /** Nothing if nobody can tell, as it depends on where an agent works. */
+  readonly level: Level | undefined;
   readonly from?: string;
   /** The place that `from` names. */
   readonly source?: Settings.Source;
@@ -90,7 +91,7 @@ function LevelRow({
     <SettingsRow
       id={id ?? null}
       title={title}
-      words={`${words} ${LEVELS[level]}`}
+      words={`${words} ${level === undefined ? AS_THERE : LEVELS[level]}`}
       description={
         description === undefined || description === "" ? undefined : (
           <span className="line-clamp-2">{description}</span>
@@ -154,18 +155,24 @@ function byGroup(all: ReadonlyArray<Instance>): ReadonlyArray<GroupRow | Instanc
 /** All that threads can work with, and how usual each is here: `docs/internals/equipment.md`. */
 interface EquipmentTableProps {
   readonly part: SettingsPart;
-  /** An agent has no defaults of a kind, and renames nothing. */
-  readonly isOfAgent?: boolean;
   readonly place: Pick<
     ReturnType<typeof usePlaceSettings>,
     "settings" | "local" | "inherited" | "there" | "kind" | "zoneId" | "change"
   >;
 }
 
-export function EquipmentTable({ part, place, isOfAgent = false }: EquipmentTableProps) {
+export function EquipmentTable({ part, place }: EquipmentTableProps) {
   const { settings, local, inherited, zoneId, change } = place;
   const { equipment: own = {}, mains = {} } = settings;
   const together = place.there;
+  const isOfAgent = place.kind === "agent";
+  /** An agent without a place above it knows only what it says itself. */
+  const isAlone = isOfAgent && zoneId === undefined;
+  const known = ({ level, of, source }: ReturnType<typeof levelOf<Settings.Source>>) => ({
+    level: isAlone && source === undefined ? undefined : level,
+    of,
+    source,
+  });
 
   const equipment = useEquipment();
   const isSearched = useIsSearched();
@@ -193,9 +200,9 @@ export function EquipmentTable({ part, place, isOfAgent = false }: EquipmentTabl
   );
   // One that somebody came for is shown whatever they have looked for before.
   const found = offered.filter((instance) => like.has(instance) || instance.ref === cameFor);
-  const known = new Set<string>(equipment.map(({ ref }) => ref));
-  const strangers = Object.keys(own).filter((name) => !name.endsWith("*") && !known.has(name));
-  const usual = levelOf(together.equipment, `${EVERYTHING}/${EVERYTHING}`);
+  const refs = new Set<string>(equipment.map(({ ref }) => ref));
+  const strangers = Object.keys(own).filter((name) => !name.endsWith("*") && !refs.has(name));
+  const usual = known(levelOf(together.equipment, `${EVERYTHING}/${EVERYTHING}`));
   /** What is looked for is shown wherever it is. */
   const isOpen = (group: string) => isSearched || query !== "" || !folded.has(group);
 
@@ -217,7 +224,7 @@ export function EquipmentTable({ part, place, isOfAgent = false }: EquipmentTabl
         <LevelRow
           isKind
           title="Everything"
-          description={`${LEVEL_HINTS[usual.level]}. Applies to everything not set below.`}
+          description={`${usual.level === undefined ? "" : `${LEVEL_HINTS[usual.level]}. `}Applies to everything not set below.`}
           {...choice(EVERYTHING)}
           level={usual.level}
           {...saidBy(usual.source, "instance", "")}
@@ -230,7 +237,7 @@ export function EquipmentTable({ part, place, isOfAgent = false }: EquipmentTabl
         }
         const several = severalOf(first);
         // As one of that kind is that nothing speaks of.
-        const ofKind = levelOf(together.equipment, `${kind}/${EVERYTHING}`);
+        const ofKind = known(levelOf(together.equipment, `${kind}/${EVERYTHING}`));
         const above = inherited.mains.get(kind);
         const main = mains[kind] ?? above?.value;
         const chooseMain = (ref: Instance["ref"] | undefined) => {
@@ -275,7 +282,7 @@ export function EquipmentTable({ part, place, isOfAgent = false }: EquipmentTabl
               {byGroup(all).map((instance) => {
                 if ("key" in instance) {
                   const { key, name, count } = instance;
-                  const { level, of, source } = levelOf(together.equipment, key);
+                  const { level, of, source } = known(levelOf(together.equipment, key));
                   return (
                     <LevelRow
                       key={key}
@@ -300,7 +307,7 @@ export function EquipmentTable({ part, place, isOfAgent = false }: EquipmentTabl
                 if (instance.group !== undefined && !isOpen(instance.group.key) && ref !== cameFor) {
                   return null;
                 }
-                const { level, of, source } = levelIn(together, instance);
+                const { level, of, source } = known(levelIn(together, instance));
                 const row = (
                   <LevelRow
                     key={ref}

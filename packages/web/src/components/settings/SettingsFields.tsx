@@ -71,6 +71,7 @@ interface InstructionsProps {
   readonly label?: string;
   readonly placeholder?: string | undefined;
   readonly rows?: number;
+  readonly maxLength?: number;
   readonly onTell: (text: string) => Promise<unknown> | void;
 }
 
@@ -80,10 +81,11 @@ export function Instructions({
   label = PLACE.instructions.title,
   placeholder = "Where things are, how to work, what not to do",
   rows = 5,
+  maxLength,
   onTell,
 }: InstructionsProps) {
   const { field } = useKeptField({ name: label, value: kept, isKept: true, onTell });
-  return <Textarea rows={rows} aria-label={label} placeholder={placeholder} {...field} />;
+  return <Textarea rows={rows} maxLength={maxLength} aria-label={label} placeholder={placeholder} {...field} />;
 }
 
 /** The two instruction fields share inheritance, search and enforcement. */
@@ -131,6 +133,56 @@ export function InstructionsSection({
   );
 }
 
+type PlaceSettings = ReturnType<typeof usePlaceSettings>;
+
+const pickerOf = ({ settings, local, inherited, change }: PlaceSettings, key: keyof typeof PICKERS) => {
+  const keys = PICKERS[key];
+  const here = keys.find((name) => local[name] !== undefined);
+  return fromOrReset(here, inherited.pickerFrom[key], () => change(changedBy(settings, { [keys[0]]: null })));
+};
+
+/** The model that threads begin with. */
+export function StartingModelRow({
+  part,
+  placeholder = "Last used",
+}: {
+  readonly part: SettingsPart;
+  readonly placeholder?: string;
+}) {
+  const place = usePlaceSettings();
+  const { settings, inherited, there, change } = place;
+  const offered = offeredBy({ models: useModels(), profiles: useProfiles() }, there);
+  const usual = settings.model ?? inherited.model?.value;
+  return (
+    <SettingsRow
+      {...part}
+      words={wordsOf(part, usual, offered)}
+      {...pickerOf(place, "model")}
+      control={
+        <ModelPicker
+          label="Model of new threads"
+          placeholder={placeholder}
+          side="bottom"
+          className={cn("border-border", settings.model === undefined && "text-muted-foreground")}
+          {...offered}
+          agents={false}
+          speeds
+          value={usual === undefined ? undefined : defaultChoice(inherited, usual, settings)}
+          onChange={({ model, effort, speed }) => {
+            change(
+              withSaid(settings, {
+                model,
+                effort: typeof model === "string" ? (effort ?? undefined) : undefined,
+                speed: typeof model === "string" ? (speed ?? "normal") : undefined,
+              }),
+            );
+          }}
+        />
+      }
+    />
+  );
+}
+
 /** What one place says; every field shows what it gets where it says nothing. */
 export function SettingsFields({ section = "all", projectIds }: SettingsFieldsProps) {
   const place = usePlaceSettings();
@@ -152,41 +204,13 @@ export function SettingsFields({ section = "all", projectIds }: SettingsFieldsPr
   /** The same for what is typed: it ends once that is kept. */
   const keep = (next: Saying<Settings.Settings>) => onSave(withSaid(value, next));
 
-  const picker = (key: keyof typeof PICKERS) => {
-    const keys = PICKERS[key];
-    const here = keys.find((name) => local[name] !== undefined);
-    return fromOrReset(here, inherited.pickerFrom[key], () => onChange(changedBy(value, { [keys[0]]: null })));
-  };
-  const usual = value.model ?? inherited.model?.value;
+  const picker = (key: keyof typeof PICKERS) => pickerOf(place, key);
   const way = value.handover ?? inherited.handover?.value ?? AUTOMATIC;
   const defaults = (
     <>
       <InstructionsSection part={PLACE.instructions} name="instructions" prefix="Added to those from" />
       <SettingsSection {...PLACE.models}>
-        <SettingsRow
-          {...PLACE.newThreads}
-          words={wordsOf(PLACE.newThreads, usual, offered)}
-          {...picker("model")}
-          control={
-            <ModelPicker
-              label="Model of new threads"
-              placeholder="Last used"
-              side="bottom"
-              className={cn("border-border", value.model === undefined && "text-muted-foreground")}
-              {...offered}
-              agents={false}
-              speeds
-              value={usual === undefined ? undefined : defaultChoice(inherited, usual, value)}
-              onChange={({ model, effort, speed }) => {
-                change({
-                  model,
-                  effort: typeof model === "string" ? (effort ?? undefined) : undefined,
-                  speed: typeof model === "string" ? (speed ?? "normal") : undefined,
-                });
-              }}
-            />
-          }
-        />
+        <StartingModelRow part={PLACE.newThreads} />
         <ModelRow
           part={PLACE.subagents}
           placeholder="Same as the thread"
@@ -448,11 +472,13 @@ interface SwitchesProps {
   readonly inherited: ReadonlyMap<string, Settings.Said<boolean>>;
   /** What it is for a thing that no place speaks of. */
   readonly usual: boolean;
+  /** Given for an agent, which can only turn something off: what it is called where it does not. */
+  readonly left?: string;
   readonly onChange: (own: Readonly<Record<string, boolean>>) => void;
 }
 
 /** Things that are turned on and off, each by its name. */
-export function Switches({ part, things, own, inherited, usual, onChange }: SwitchesProps) {
+export function Switches({ part, things, own, inherited, usual, left, onChange }: SwitchesProps) {
   if (things.length === 0) {
     return null;
   }
@@ -472,13 +498,29 @@ export function Switches({ part, things, own, inherited, usual, onChange }: Swit
               onChange(withSaid(own, { [name]: undefined }));
             })}
             control={
-              <Switch
-                aria-label={title}
-                checked={shownValue(said, above) ?? usual}
-                onCheckedChange={(on) => {
-                  onChange({ ...own, [name]: on });
-                }}
-              />
+              left === undefined ? (
+                <Switch
+                  aria-label={title}
+                  checked={shownValue(said, above) ?? usual}
+                  onCheckedChange={(on) => {
+                    onChange({ ...own, [name]: on });
+                  }}
+                />
+              ) : (
+                <Select<"left" | "off">
+                  aria-label={title}
+                  className={cn("w-44", said !== false && "text-muted-foreground")}
+                  disabled={said === undefined && above?.value === false}
+                  value={shownValue(said, above) === false ? "off" : "left"}
+                  options={[
+                    ["left", left],
+                    ["off", "Off"],
+                  ]}
+                  onChange={(next) => {
+                    onChange(withSaid(own, { [name]: next === "off" ? false : undefined }));
+                  }}
+                />
+              )
             }
           />
         );
