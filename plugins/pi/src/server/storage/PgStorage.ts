@@ -27,7 +27,7 @@ import type * as SqlError from "effect/sql/SqlError";
 import { brandId } from "./brands.ts";
 import { makeCommit } from "./commit.ts";
 import { makeDocumentRows } from "./documentRows.ts";
-import { makeReading } from "./reading.ts";
+import { entryPartsOf, makeReading } from "./reading.ts";
 import type { RequestInvalid } from "./reading.ts";
 import { makeRecordRows } from "./recordRows.ts";
 import { Storages } from "./Storages.ts";
@@ -135,6 +135,7 @@ export const openPgStorage = Effect.fn("openPgStorage")(function* <E = never, R 
 export const StoragesLive = Layer.effect(
   Storages,
   Effect.map(SqlClient.SqlClient, (sql) => {
+    const entryParts = entryPartsOf(sql);
     const has = Effect.fn("Storages.has")(function* (sessionId: string) {
       const found = yield* Effect.orDie(sql`SELECT 1 FROM plugin_pi.sessions WHERE id = ${sessionId}`);
       return found.length > 0;
@@ -145,7 +146,7 @@ export const StoragesLive = Layer.effect(
     );
 
     const remove = Effect.fn("Storages.remove")(function* (sessionId: string) {
-      yield* Effect.orDie(sql`DELETE FROM plugin_pi.sessions WHERE id = ${sessionId}`);
+      yield* entryParts.forget(sessionId);
     });
 
     return Storages.of({ has, open, remove });

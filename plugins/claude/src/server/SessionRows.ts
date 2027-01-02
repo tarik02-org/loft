@@ -1,13 +1,16 @@
 import { forkSession } from "@anthropic-ai/claude-agent-sdk";
 import type { SessionStoreEntry } from "@anthropic-ai/claude-agent-sdk";
+import { makeEntryParts, StoredParts } from "@loft/database/entryParts";
 import { atomically, query } from "@loft/database/statements";
 import { ImageType } from "@loft/domain/Attachment";
 import { rows } from "@loft/database/Store";
 import { ModelId, Price } from "@loft/domain/Model";
 import { makeSessionBase } from "@loft/plugin/server/HarnessSessions";
+import * as BinaryParts from "@loft/utils/BinaryParts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 
 import { queuedIn } from "./said.ts";
 
@@ -54,7 +57,13 @@ export interface Row {
   readonly entry: SessionStoreEntry;
 }
 
-const asEntries = rows(Schema.Struct({ n: Schema.Int, entry: Entry }));
+const asLines = rows(Schema.Struct({ n: Schema.Int, entry: Schema.String, parts: StoredParts }));
+const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Int, entry: Entry })));
+/** Lines as the SDK wrote them. */
+const asEntries = <E extends SqlError.SqlError>(statement: Effect.Effect<ReadonlyArray<unknown>, E>) =>
+  Effect.flatMap(asLines(statement), (found) =>
+    decodeRows(found.map(({ n, entry, parts }) => ({ n, entry: BinaryParts.putBack(entry, parts) }))),
+  );
 const asNumbers = rows(Schema.Struct({ n: Schema.Int }));
 /** What a program worked with, and what that cost then. */
 const RunModel = Schema.Struct({ id: ModelId, price: Schema.NullOr(Price) });
@@ -77,6 +86,9 @@ const asPauses = rows(Schema.Struct({ isLast: Schema.NullOr(Schema.Boolean) }));
 const asUuids = rows(Schema.Struct({ uuid: Schema.String }));
 const asMessages = rows(Schema.Struct({ id: Schema.String, uuid: Schema.String, content: Schema.NullOr(Content) }));
 
+export const entryPartsOf = (sql: SqlClient.SqlClient) =>
+  makeEntryParts(sql, { schema: "plugin_claude", number: "n", line: "entry", type: "text" });
+
 /** The lines of the conversation itself, and not of a helper's. */
 const MAIN = "";
 
@@ -84,11 +96,13 @@ const MAIN = "";
 export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
   const sql = yield* SqlClient.SqlClient;
   const provideSql = Effect.provideService(SqlClient.SqlClient, sql);
-  const { begin, livesIn, forget } = yield* makeSessionBase("plugin_claude", id);
+  const { begin, livesIn } = yield* makeSessionBase("plugin_claude", id);
+  const entryParts = entryPartsOf(sql);
+  const parts = entryParts.read("e");
   const load = (subpath: string): Effect.Effect<ReadonlyArray<Row>> =>
     sql`
-      SELECT n::float8 AS n, entry FROM plugin_claude.entries
-      WHERE session_id = ${id} AND subpath = ${subpath} ORDER BY n
+      SELECT e.n::float8 AS n, e.entry, ${parts} AS parts FROM plugin_claude.entries e
+      WHERE e.session_id = ${id} AND e.subpath = ${subpath} ORDER BY e.n
     `.pipe(asEntries, query);
   /**
    * With the last line that somebody said. Where the program has the record, what was said is not kept here too: a line has
@@ -108,15 +122,31 @@ export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
       )
     `);
 
+  /** Where a program has the record, lines stay only until their turn is over. */
+  const isHere = Effect.map(
+    sql`SELECT 1 FROM plugin_claude.sessions WHERE id = ${id} AND harness IS NULL`,
+    (found) => found.length > 0,
+  );
   const write = Effect.fnUntraced(function* (subpath: string, entries: ReadonlyArray<SessionStoreEntry>) {
     let last = 0;
     for (const entry of entries) {
-      const [row] = yield* sql`
+      const whole = yield* encodeEntry(entry);
+      const taken = BinaryParts.takeOut(whole);
+      const isApart = taken.parts.length > 0 && (yield* isHere);
+      const written = sql`
         INSERT INTO plugin_claude.entries (session_id, subpath, uuid, message_uuid, entry) VALUES (
-          ${id}, ${subpath}, ${entry.uuid ?? null}, ${queuedIn(entry) ?? null}, ${yield* encodeEntry(entry)}
+          ${id}, ${subpath}, ${entry.uuid ?? null}, ${queuedIn(entry) ?? null}, ${isApart ? taken.rest : whole}
         )
-        ON CONFLICT (session_id, subpath, uuid) DO NOTHING RETURNING n::float8 AS n
-      `.pipe(asNumbers);
+        ON CONFLICT (session_id, subpath, uuid) DO NOTHING RETURNING n
+      `;
+      const more = isApart
+        ? sql`, ${entryParts.write(
+            id,
+            taken.parts.map((part) => ({ ...part, line: 0 })),
+            sql`(SELECT n FROM line)`,
+          )}`
+        : sql``;
+      const [row] = yield* sql`WITH line AS (${written})${more} SELECT n::float8 AS n FROM line`.pipe(asNumbers);
       last = row?.n ?? last;
     }
     return last;
@@ -164,7 +194,7 @@ export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
     ),
     /** The lines since the last turn whose end Loft was told of. */
     unsettled: sql`
-      SELECT e.n::float8 AS n, e.entry
+      SELECT e.n::float8 AS n, e.entry, ${parts} AS parts
       FROM plugin_claude.entries e JOIN plugin_claude.sessions s ON s.id = e.session_id
       WHERE s.id = ${id} AND e.subpath = ${MAIN} AND e.n > s.settled ORDER BY e.n
     `.pipe(asEntries, query),
@@ -193,9 +223,9 @@ export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
     /** The last line that has the totals so far. */
     costs: Effect.map(
       sql`
-        SELECT n::float8 AS n, entry FROM plugin_claude.entries
-        WHERE session_id = ${id} AND subpath = ${MAIN} AND uuid IS NULL AND entry LIKE '%"cost-state"%'
-        ORDER BY n DESC LIMIT 1
+        SELECT e.n::float8 AS n, e.entry, ${parts} AS parts FROM plugin_claude.entries e
+        WHERE e.session_id = ${id} AND e.subpath = ${MAIN} AND e.uuid IS NULL AND e.entry LIKE '%"cost-state"%'
+        ORDER BY e.n DESC LIMIT 1
       `.pipe(asEntries, query),
       ([row]) => row?.entry,
     ),
@@ -257,7 +287,7 @@ export const makeSessionRows = Effect.fnUntraced(function* (id: string) {
         begin(undefined),
         Effect.flatMap(write(MAIN, entries), (n) => settle(n)),
       ).pipe(atomically, provideSql),
-    forget,
+    forget: entryParts.forget(id),
   };
 });
 export type SessionRows = Effect.Success<ReturnType<typeof makeSessionRows>>;

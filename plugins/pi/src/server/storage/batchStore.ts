@@ -8,6 +8,7 @@ import type * as SqlError from "effect/sql/SqlError";
 import type { Batch, StoredState } from "./batch.ts";
 import type { BatchRows } from "./batchRows.ts";
 import { brandSeq } from "./brands.ts";
+import { entryPartsOf } from "./reading.ts";
 import { addressColumns, addressKey, encodeRecord, parseRecord, RecordType } from "./records.ts";
 
 // A batch takes two trips to the database: one brings all that it is checked against, and one stores it. A session may
@@ -33,6 +34,7 @@ const asState = rows(
 export const makeBatchStore = (sql: SqlClient.SqlClient, session: string) => {
   /** Rows as one value, however many there are: a statement takes only so many. */
   const given = (values: ReadonlyArray<unknown>) => sql`json_to_recordset(${encodeRecord(values)}::text::json)`;
+  const entryParts = entryPartsOf(sql);
   const idsOf = (ids: ReadonlyArray<number>) => sql`${ids.map(String)}::text[]::bigint[]`;
 
   /** Nobody else commits to the session from then on, until the transaction ends. */
@@ -152,10 +154,10 @@ export const makeBatchStore = (sql: SqlClient.SqlClient, session: string) => {
         `,
     ].filter((part) => part !== false);
     return Effect.asVoid(sql`
-      ${sql.csv(
-        "WITH",
-        parts.map((part, index) => sql`${sql.literal(`part_${index}`)} AS (${part})`),
-      )}
+      ${sql.csv("WITH", [
+        ...parts.map((part, index) => sql`${sql.literal(`part_${index}`)} AS (${part})`),
+        ...(batch.parts.length > 0 ? [entryParts.write(session, batch.parts, sql`line`)] : []),
+      ])}
       UPDATE plugin_pi.sessions SET next_seq = ${seq + 1}::bigint, next_id = greatest(next_id, ${highestId + 1}::bigint)
       WHERE id = ${session}
     `);

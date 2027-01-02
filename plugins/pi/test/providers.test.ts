@@ -166,6 +166,24 @@ it.live("tries again as often as is set, and says then what the provider said", 
   }),
 );
 
+it.live("keeps the beginning of a refusal that says the whole request back", () =>
+  Effect.gen(function* () {
+    const { apis, talk } = yield* begun();
+    const raw = "iVBORw0K".repeat(100_000);
+    const error = { type: "invalid_request_error", message: "No such tool", metadata: { raw } };
+    yield* Effect.forEach(PROTOCOLS, (protocol) =>
+      Effect.gen(function* () {
+        const { last, say } = yield* talk(protocol, { options: { retries: 0 } });
+        apis.failing.push({ status: 400, body: JsonText.of({ type: "error", error }) });
+        yield* say("hello");
+        const said = last()?.error ?? "";
+        expect(said).toContain("No such tool");
+        expect(said.length, protocol).toBeLessThan(5100);
+      }),
+    );
+  }),
+);
+
 it.live("says of an account with nothing left what that means, which some call a wrong request", () =>
   Effect.gen(function* () {
     const { apis, talk } = yield* begun();

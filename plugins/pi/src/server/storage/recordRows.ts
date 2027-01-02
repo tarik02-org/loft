@@ -18,13 +18,12 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 import { brandSeq } from "./brands.ts";
-import { RequestInvalid, scanFrom } from "./reading.ts";
+import { ENTRIES, recordOf, RequestInvalid, scanFrom, StoredRecord } from "./reading.ts";
 import type { Condition, Reading } from "./reading.ts";
-import { parseRecord } from "./records.ts";
 
 type StoredTask = TaskRecord<JsonValue, JsonValue, JsonValue>;
 
-const asEntries = rows(Schema.Struct({ record: Schema.String, commit_seq: Schema.FiniteFromString }));
+const asEntries = rows(Schema.Struct({ ...StoredRecord.fields, commit_seq: Schema.FiniteFromString }));
 
 /** The conversations, entries, tasks and submissions of one session, as they are read. */
 export const makeRecordRows = (sql: SqlClient.SqlClient, session: string, reading: Reading) => {
@@ -70,11 +69,9 @@ export const makeRecordRows = (sql: SqlClient.SqlClient, session: string, readin
     const scope =
       conversationId === undefined ? sql`session_id = ${session}` : visible(yield* ancestry(conversationId, undefined));
     const [row] = yield* asEntries(sql`
-      SELECT record::text AS record, commit_seq::text FROM plugin_pi.entries WHERE ${scope} AND id = ${id}
+      SELECT ${reading.columns(ENTRIES)}, commit_seq::text FROM plugin_pi.entries WHERE ${scope} AND id = ${id}
     `);
-    return row === undefined
-      ? undefined
-      : { entry: parseRecord<EntryRecord>(row.record), commitSeq: brandSeq(row.commit_seq) };
+    return row === undefined ? undefined : { entry: recordOf<EntryRecord>(row), commitSeq: brandSeq(row.commit_seq) };
   });
 
   return {
@@ -94,7 +91,7 @@ export const makeRecordRows = (sql: SqlClient.SqlClient, session: string, readin
     latestHead: (conversationId: ConversationId, atOrBefore: EntryId | undefined) =>
       Effect.flatMap(ancestry(conversationId, atOrBefore), (segments) =>
         reading.one<EntryRecord & { readonly head: EntryId }>(sql`
-          SELECT record::text AS record FROM plugin_pi.entries
+          SELECT ${reading.columns(ENTRIES)} FROM plugin_pi.entries
           WHERE ${visible(segments)} AND head IS NOT NULL ORDER BY id DESC LIMIT 1
         `),
       ),
@@ -102,7 +99,7 @@ export const makeRecordRows = (sql: SqlClient.SqlClient, session: string, readin
       const from = scanFrom(query.order, cursor, "descending");
       const segments = yield* ancestry(query.conversationId, query.maxEntryId);
       const oldest = query.minEntryId === undefined ? [] : [sql`id >= ${query.minEntryId}`];
-      return yield* reading.page<EntryRecord>("plugin_pi.entries", [visible(segments), ...oldest], limit, from);
+      return yield* reading.page<EntryRecord>(ENTRIES, [visible(segments), ...oldest], limit, from);
     }),
     task: (id: number) => reading.byId<StoredTask>("plugin_pi.tasks", id),
     scanTasks: (query: TaskQuery, limit: number, cursor: Cursor | undefined) => {
