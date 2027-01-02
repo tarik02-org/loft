@@ -297,6 +297,7 @@
     "./timeline/gapRooms": "./src/timeline/gapRooms.ts",
     "./timeline/handoverWords": "./src/timeline/handoverWords.ts",
     "./timeline/inSight": "./src/timeline/inSight.ts",
+    "./timeline/mail": "./src/timeline/mail.ts",
     "./timeline/makeTimeline": "./src/timeline/makeTimeline.ts",
     "./timeline/names": "./src/timeline/names.ts",
     "./timeline/openNames": "./src/timeline/openNames.ts",

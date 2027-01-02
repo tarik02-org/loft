@@ -105,6 +105,7 @@ function unchanged({ input: before, open }: History, input: TimelineInput) {
     isEach(input.children, before.children) &&
     isEach(input.requests, before.requests) &&
     isEach(input.waiting ?? [], before.waiting ?? []) &&
+    isEach(input.waits ?? [], before.waits ?? []) &&
     isEach(
       input.live.tools.filter((tool) => tool.isLeft),
       before.live.tools.filter((tool) => tool.isLeft),
@@ -163,6 +164,12 @@ export function makeTimeline() {
           before.around.reports.map(({ content }) => content),
           beside.reports.map(({ content }) => content),
         ) &&
+        isEach(
+          before.around.answering.map(({ answer }) => answer),
+          beside.answering.map(({ answer }) => answer),
+        ) &&
+        isEach(before.around.told, beside.told) &&
+        isEach(before.around.waits, beside.waits) &&
         isEach(before.around.waiting, beside.waiting) &&
         isEach(before.around.requests, beside.requests) &&
         [...before.asked].every(([name, was]) => input.expanded.has(name) === was) &&

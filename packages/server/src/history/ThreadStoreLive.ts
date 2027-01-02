@@ -548,14 +548,19 @@ export const makeThreadStore = Effect.fn("makeThreadStore")(function* () {
     stir: Effect.fn("ThreadStore.stir")(function* (id, by) {
       const isPersons = by === "person";
       const isOnlyWoken =
-        isPersons || by === "message" ? sql`false` : by === "woke" ? sql`(woken OR state <> 'running')` : sql`woken`;
+        isPersons || by === "message"
+          ? sql`false`
+          : by === "woke" || by === "asked"
+            ? sql`(woken OR state <> 'running')`
+            : sql`woken`;
+      const isUnseen = by === "asked" ? sql`false` : isOnlyWoken;
       yield* sql`
         UPDATE threads SET result = NULL, state = CASE WHEN queued_at IS NULL OR ${isPersons}::boolean THEN 'running' ELSE state END,
           queued_at = CASE WHEN NOT ${isPersons}::boolean THEN queued_at END,
           queued_for = CASE WHEN NOT ${isPersons}::boolean THEN queued_for END,
           resume_at = NULL, wakes_at = NULL, woken = ${isOnlyWoken},
-          updated_at = CASE WHEN ${isOnlyWoken} THEN updated_at ELSE ${yield* now} END,
-          closed_at = CASE WHEN ${isOnlyWoken} OR ${by === "goingOn"}::boolean THEN closed_at END,
+          updated_at = CASE WHEN ${isUnseen} THEN updated_at ELSE ${yield* now} END,
+          closed_at = CASE WHEN ${isUnseen} OR ${by === "goingOn"}::boolean THEN closed_at END,
           is_kept_open = is_kept_open AND NOT ${isPersons}::boolean,
           reopened_at = CASE WHEN ${isPersons}::boolean THEN ${yield* now} ELSE reopened_at END
         WHERE id = ${id}

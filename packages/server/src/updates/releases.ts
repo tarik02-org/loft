@@ -1,7 +1,7 @@
 import type { CredentialRef } from "@loft/domain/Credential";
 import { notesOf } from "@loft/domain/Updatable";
 import type { ReleaseNotes } from "@loft/domain/Updatable";
-import { REPOSITORY, withoutDownloads } from "@loft/domain/ReleaseFiles";
+import { changesSince, EDGE, edgeBundle, REPOSITORY, withoutDownloads } from "@loft/domain/ReleaseFiles";
 import { NAMESPACES } from "@loft/domain/Signed";
 import { Rejected } from "@loft/domain/error";
 import { GitHubRelease, publishedNightlies, releaseInfo, ReleaseInfo, type UpdateSource } from "@loft/domain/Update";
@@ -18,10 +18,10 @@ import { makeTokenHeader } from "../credentials/tokenHeader.ts";
 
 const RELEASES = UrlPath.make`https://api.github.com/repos/${UrlPath.segments(REPOSITORY)}/releases`;
 const ABOUT = "bundle.json";
-const SIGNATURE = `${ABOUT}.sig`;
 const PATIENCE = "1 minute";
 
 const Release = Schema.Struct({
+  name: Schema.optionalKey(Schema.NullOr(Schema.String)),
   published_at: Schema.optionalKey(GitHubRelease.fields.published_at),
   security: GitHubRelease.fields.security,
   body: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -52,9 +52,9 @@ const asFile = HttpClientRequest.setHeader("accept", "application/octet-stream")
 
 /**
  * Asks for the newest bundle. What has not changed since the last time costs neither side anything. With `keys`, one of
- * these has to have signed what is said of it, before any of that is believed.
+ * these has to have signed what is said of it, before any of that is believed. `commit` is that of the one that runs.
  */
-export const makeReleases = Effect.fn("makeReleases")(function* () {
+export const makeReleases = Effect.fn("makeReleases")(function* (commit?: string) {
   const http = yield* HttpClient.HttpClient;
   const tokenHeader = yield* makeTokenHeader({ by: "updates" });
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof SshSignature.signer>>>();
@@ -70,6 +70,7 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
       const first = {
         Stable: `${base}/latest`,
         Nightly: `${base}?per_page=100`,
+        Edge: `${base}/tags/${EDGE}`,
         Address: `${base}/${ABOUT}`,
       }[source._tag];
       const { host } = new URL(first);
@@ -117,22 +118,25 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
         if (release === undefined) {
           return yield* unavailable("GitHub has no nightly release");
         }
-      } else if (source._tag === "Stable") {
+      } else if (source._tag !== "Address") {
         release = yield* HttpClientResponse.schemaBodyJson(Release)(answer).pipe(
           Effect.catchTag(["SchemaError", "HttpClientError"], saidElse),
         );
       }
+      const isEdge = source._tag === "Edge";
+      const named = isEdge ? edgeBundle(release?.name ?? "") : ABOUT;
       const requestOf = (name: string) =>
         release === undefined
           ? Effect.succeed(HttpClientRequest.get(UrlPath.make`${UrlPath.raw(base)}/${UrlPath.segments(name)}`))
           : addressIn(release, name);
-      const about = release === undefined ? answer : yield* Effect.flatMap(requestOf(ABOUT), ask);
+      const about = release === undefined ? answer : yield* Effect.flatMap(requestOf(named), ask);
       yield* isThere(about);
       const said = new Uint8Array(yield* Effect.catchTag(about.arrayBuffer, "HttpClientError", saidElse));
       if (keys !== undefined) {
-        const isNamed = release === undefined || release.assets.some(({ name }) => name === SIGNATURE);
+        const signatureName = `${named}.sig`;
+        const isNamed = release === undefined || release.assets.some(({ name }) => name === signatureName);
         const signature = isNamed
-          ? yield* requestOf(SIGNATURE).pipe(
+          ? yield* requestOf(signatureName).pipe(
               Effect.flatMap(ask),
               Effect.flatMap(
                 HttpClientResponse.matchStatus({
@@ -157,13 +161,14 @@ export const makeReleases = Effect.fn("makeReleases")(function* () {
         saidElse,
       );
       const request = yield* requestOf(file);
-      const body = release?.body;
+      const changes = withoutDownloads(release?.body ?? "");
       const found: Found = {
         ...released,
         request: sign(request),
-        notes: notesOf(body === undefined || body === null ? body : withoutDownloads(body), release?.html_url),
+        notes: notesOf(isEdge && commit !== undefined ? changesSince(changes, commit) : changes, release?.html_url),
         release:
-          release === undefined
+          // The prerelease of Edge is always the same one, and as old as the first build.
+          release === undefined || isEdge
             ? releaseInfo(publishedAt ?? DateTime.formatIso(released.built), security)
             : releaseInfo(release.published_at ?? publishedAt, release.security ?? security),
       };

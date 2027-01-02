@@ -36,6 +36,24 @@ gh workflow run deployed.yml -f version=<version>
 2. `server.yml` makes and starts the bundle. `programs.yml` builds and signs the programs for computers and sandbox servers if they aren't in the cache. `image.yml` makes the image from the bundle for each kind of machine, and `files.yml` makes the single files, documentation and desktop packages. Each desktop package takes its server from the archive for that system.
 3. Once all pass, `publish.yml` signs the files and uploads them to a draft with the changes since the previous nightly. It tags the image and publishes the draft. The Nightly channel chooses by publication time, not by the order of commit hashes on the same day. It checks the signature and the build time in `bundle.json` before updating a signed Loft.
 
+### How an Edge build comes about
+
+`edge.yml` starts when `ci.yml` has ended for a push to `master`. It makes only what a Loft that updates itself needs:
+
+1. `plan-edge` takes the newest commit of `master` whose **passed** succeeded, whichever push woke it. So of several pushes in a row only the last is built, and after a failed build the next push tries again. It stops if the channel already has that commit.
+2. `server.yml` makes and starts the bundle of that commit, as for a nightly. `programs.yml` mostly finds its programs in the cache.
+3. `sign-release` signs it, and `publish-edge` uploads what isn't there yet.
+
+All builds are in **one prerelease with the tag `edge`**, so the list of releases has one entry for them, and watchers get one mail, not one per merge. It is never "Latest". The tag stays where it was made.
+
+| File                                      | What it is                                               |
+| ----------------------------------------- | -------------------------------------------------------- |
+| `bundle-<version>.json`, and `.sig` of it | what `bundle.json` is for a nightly                      |
+| `loft-update-<version>.zip`               | the bundle                                               |
+| `loft-support-<program>-…-<hash>.gz`      | a program, named by its content, so that builds share it |
+
+**The title of the prerelease is the newest version**, and Loft begins there. It changes last, when all files are up, so nobody gets half of a build. Nothing is ever replaced, so an update that has begun still finds its files. The newest 12 builds stay, and the newest 12 of each program.
+
 ### Try a pull request
 
 Give it the label `preview`. Then it has an image and a prerelease `pr-<number>` with all files, and a comment says how to start them. Each push renews them, and they go once it's closed or loses the label. They aren't signed, as only `master` has the key, so no Loft updates itself to one. Pull requests from forks have none.
@@ -52,7 +70,7 @@ Give it the label `preview`. Then it has an image and a prerelease `pr-<number>`
 
 [Compatibility](../server/compatibility.md) has the rules, as people read them. This is what they ask of a change.
 
-**While there are only nightlies**, the web app, desktop shell, programs in `crates` and launcher support only the current contract. Build nothing for older ones yet. The database is the exception: every published nightly [updates directly](database.md#migrations), and saved work stays readable, including history and local drafts.
+**While there are only nightlies**, the web app, desktop shell, programs in `crates` and launcher support only the current contract. Build nothing for older ones yet. The database is the exception: every published nightly and Edge build [updates directly](database.md#migrations), and saved work stays readable, including history and local drafts.
 
 **From the first stable release:**
 
@@ -107,7 +125,7 @@ Loft puts programs on other machines: Loft Link, Loft Microsandbox and Pi's daem
 - **`SupportPrograms`** gets them with `makeDownload`, as plugins get theirs, and keeps them in `support/ready` of the data folder by their hashes. So a program that hasn't changed isn't downloaded again with the next version.
 - **When:** as soon as a computer or sandbox server connects, or else with the first use. Before an update starts the next version, `prepare` gets for that one all that this version has downloaded or used. If that fails, the update doesn't go on.
 - **Cleaned up** a day after the last server that has them in its `support.json`, so the version before finds its own if it comes back.
-- **Without `LOFT_RELEASE`**, as `pnpm bundle` runs on your computer, nothing is taken out and nothing is downloaded. Only `server.yml` sets it.
+- **Without `LOFT_RELEASE`**, as `pnpm bundle` runs on your computer, nothing is taken out and nothing is downloaded. Only `server.yml` sets it, for Edge to `edge`.
 
 ### Single files
 
@@ -149,14 +167,14 @@ At each start, such a build creates the tables of all migrations that ran once m
 
 Everything that is released is signed with one Ed25519 key, in the format of `ssh-keygen -Y sign`. The public half is in `LOFT_KEYS` in `domain/src/Signed.ts`, and in `crates/cli/protocol/keys.json`.
 
-| Signed             | Checked by                                                           |
-| ------------------ | -------------------------------------------------------------------- |
-| `bundle.json`      | Loft, before it installs a version                                   |
-| files of plugins   | Loft                                                                 |
-| the program `loft` | each computer                                                        |
-| `SHA256SUMS`       | [whoever checks a download](../server/install.md#check-the-download) |
+| Signed                      | Checked by                                                           |
+| --------------------------- | -------------------------------------------------------------------- |
+| `bundle.json`, also of Edge | Loft, before it installs a version                                   |
+| files of plugins            | Loft                                                                 |
+| the program `loft`          | each computer                                                        |
+| `SHA256SUMS`                | [whoever checks a download](../server/install.md#check-the-download) |
 
-Signing comes once everything is built and tested, by `publish.yml`. Only the programs for computers are signed earlier, as their signatures go into the bundle. All of it runs at GitHub, not on our own runners, where other jobs could read the key. The key is in the environment `signing`, which only `master` can use, and in the owner's vault. A signature means that something came through CI. It doesn't mean that it is good.
+Signing comes once everything is built and tested, by `publish.yml` and `edge.yml`. Only the programs for computers are signed earlier, as their signatures go into the bundle. All of it runs at GitHub, not on our own runners, where other jobs could read the key. The key is in the environment `signing`, which only `master` can use, and in the owner's vault. A signature means that something came through CI. It doesn't mean that it is good.
 
 A workflow that calls `publish.yml` or `programs.yml` needs `secrets: inherit`. Otherwise the key is silently empty.
 

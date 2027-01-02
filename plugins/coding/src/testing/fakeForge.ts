@@ -18,8 +18,8 @@ import type {
   UnplacedMine,
   UnplacedMyIssue,
 } from "../contract/Adapters.ts";
-import { ForgeKind, ForgeProblem, hasFailed, mergedWith } from "../contract/Forge.ts";
-import type { Access, Comment, Commit, MergeMethod, Person, Pull, PullFile, Stack, Status } from "../contract/Forge.ts";
+import { ForgeKind, ForgeProblem, MergeMethod, hasFailed, mergedWith } from "../contract/Forge.ts";
+import type { Access, Comment, Commit, Person, Pull, PullFile, Stack, Status } from "../contract/Forge.ts";
 import type { HostSearch, UnplacedFound } from "../contract/finding.ts";
 import * as ServerPlugin from "@loft/plugin/server/ServerPlugin";
 import * as JsonText from "@loft/utils/JsonText";
@@ -315,12 +315,16 @@ export const adapter: ForgeAdapter = {
         "pulls",
       ),
     mine: ({ token }) => signedIn(token, listingOf(mine, token), "mine"),
-    pull: ({ token, number }) =>
+    pull: ({ token, number }, { isLook } = { isLook: false }) =>
       signedIn(
         token,
         Effect.suspend(() => {
           const pull = pulls.get(number);
-          return pull === undefined ? missing : Effect.succeed(pull);
+          if (pull === undefined) {
+            return missing;
+          }
+          // Real hosts aren't asked for that where nobody reads it.
+          return Effect.succeed(isLook ? { ...pull, methods: MergeMethod.literals, areMethodsGuessed: true } : pull);
         }),
         "pull",
       ),
@@ -479,7 +483,7 @@ export const adapter: ForgeAdapter = {
         const { mergesBy: _was, ...pull } = pulls.get(number) ?? aPull(number);
         pulls.set(number, how === null ? pull : { ...pull, mergesBy: how.method });
       }),
-    terms: () => Effect.succeed({ methods: ["squash"], canWait: true }),
+    terms: () => Effect.succeed({ _tag: "CanWait" }),
     updateBranch: ({ number }, { commit }) =>
       Effect.suspend(() => {
         const pull = pulls.get(number) ?? aPull(number);
