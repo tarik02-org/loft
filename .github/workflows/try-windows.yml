@@ -31,7 +31,7 @@ jobs:
         on:
           - {
               name: wine,
-              machine: ubuntu-26.04,
+              machine: ubuntu-24.04,
               container: "electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe",
             }
           - { name: win2025, machine: windows-2025 }
@@ -67,9 +67,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Take the server for this computer
-        run: |
-          mkdir --parents packages/server/dist/binaries
-          unzip -p server/loft-Windows-x86_64.zip loft.exe > packages/server/dist/binaries/loft-win-x64.exe
+        run: node packages/ci/src/main.ts take-windows-binary server
 
       - name: Build the shell
         run: pnpm --dir packages/desktop build

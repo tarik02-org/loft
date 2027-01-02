@@ -97,9 +97,7 @@ jobs:
         if: matrix.system == 'mac'
 
       - name: Take the server for this computer
-        run: |
-          mkdir --parents packages/server/dist/binaries
-          unzip -p server/loft-Windows-x86_64.zip loft.exe > packages/server/dist/binaries/loft-win-x64.exe
+        run: node packages/ci/src/main.ts take-windows-binary server
         if: matrix.system == 'win'
 
       - name: Make the package

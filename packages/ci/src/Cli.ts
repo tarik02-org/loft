@@ -98,6 +98,12 @@ const archiveBinaries = Command.make("archive-binaries", {}, () =>
   Binaries.archiveBinaries("packages/server/dist", RELEASE_FILES),
 ).pipe(Command.withDescription("Put the binaries into archives for the release"));
 
+const takeWindowsBinary = Command.make(
+  "take-windows-binary",
+  { archives: Argument.String("archives") },
+  ({ archives }) => Binaries.takeWindowsBinary(archives, "packages/server/dist"),
+).pipe(Command.withDescription("Take the binary for Windows out of its archive, for the desktop app"));
+
 const archiveDocs = Command.make("archive-docs", {}, () =>
   Binaries.archiveDocs("packages/server/dist", RELEASE_FILES),
 ).pipe(Command.withDescription("Put the documentation of the bundle into an archive for the release"));
@@ -185,6 +191,7 @@ export const command = Command.make("ci").pipe(
     tagRelease,
     archiveBundle,
     archiveBinaries,
+    takeWindowsBinary,
     archiveDocs,
     packageDesktop,
     tryInstaller,
