@@ -34,6 +34,7 @@ import { EquipmentLive } from "./equipment/EquipmentLive.ts";
 import { InstancesLive } from "./equipment/InstancesLive.ts";
 import { TurnedOffLive } from "./equipment/TurnedOffLive.ts";
 import { EnvironmentsLive } from "./environments/EnvironmentsLive.ts";
+import { KnownHostFilesLive } from "./environments/KnownHostFilesLive.ts";
 import { KeptShellsLive } from "./environments/KeptShellsLive.ts";
 import { TicketsGivenBackLive } from "./environments/TicketsGivenBackLive.ts";
 import { demoPlugins } from "./machines/folderMachines.ts";
@@ -161,6 +162,7 @@ const RoomsLive = Layer.merge(
   Layer.provideMerge(Layer.mergeAll(OAuthAppsLive, CredentialUsesLive, CredentialCardsLive, KeyLeavesLive)),
   Layer.provideMerge(OwnTlsLive),
   Layer.provideMerge(SecretsLive),
+  Layer.provideMerge(KnownHostFilesLive),
 );
 
 const McpLive = ({ mcpServers = McpServersLive }: ServicesOptions) =>

@@ -1,3 +1,4 @@
+import { atomically } from "@loft/database/statements";
 import type * as Domain from "@loft/domain/Auth";
 import { strangersName } from "@loft/domain/hiddenText";
 import * as Duration from "effect/Duration";
@@ -7,8 +8,8 @@ import * as Redacted from "effect/Redacted";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Result from "effect/Result";
+import * as SqlClient from "effect/sql/SqlClient";
 
-import { Changes } from "../changes/Changes.ts";
 import { Secrets } from "../secrets/Secrets.ts";
 import { OWN_PATH, ProgramSignIns } from "./ProgramSignIns.ts";
 import { makeWaitingPrograms, WAITS } from "./waitingPrograms.ts";
@@ -23,10 +24,14 @@ const OWN_LIMITS: Domain.Limits = [{ level: "full", reach: { _tag: "Everywhere" 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 const makeProgramSignIns = Effect.fn("makeProgramSignIns")(function* () {
+  const sql = yield* SqlClient.SqlClient;
   const secrets = yield* Secrets;
   const random = yield* SecureRandom.SecureRandom;
-  const waiting = yield* makeWaitingPrograms((yield* Changes).tell("programs"));
+  const waiting = yield* makeWaitingPrograms();
   const { fresh, hashOf, give, exchange, revoke } = yield* makeProgramGrants(waiting.heard);
+
+  const inOne = <A, E>(effect: Effect.Effect<A, E>) =>
+    Effect.provideService(atomically(effect), SqlClient.SqlClient, sql);
 
   const programOf = (clientId: string) =>
     Effect.gen(function* () {
@@ -87,19 +92,16 @@ const makeProgramSignIns = Effect.fn("makeProgramSignIns")(function* () {
     }),
     waiting: waiting.list,
     letIn: Effect.fn("ProgramSignIns.letIn")(function* ({ code, name }) {
-      const one = yield* waiting.find(code);
+      const one = yield* waiting.take(code);
       if (one === undefined) {
         return yield* invalid("This app is no longer waiting. Start the sign-in again in the app.");
       }
       const { secret, client, resource } = one;
+      // Together, so that it still waits where the name is taken.
       yield* give({ name, limits: OWN_LIMITS, days: null, secret, client, resource });
-      yield* waiting.forget(one);
       return undefined;
-    }),
-    refuse: Effect.fn("ProgramSignIns.refuse")(function* (code) {
-      const one = yield* waiting.find(code);
-      yield* one === undefined ? Effect.void : waiting.refuse(one);
-    }),
+    }, inOne),
+    refuse: Effect.fn("ProgramSignIns.refuse")(waiting.refuse),
     exchange,
     revoke,
   });

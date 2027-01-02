@@ -21,12 +21,12 @@ import * as Metric from "effect/Metric";
 import * as Stream from "effect/Stream";
 
 import { TurnedOff } from "../equipment/TurnedOff.ts";
-import { DataDirectory } from "../site/DataDirectory.ts";
 import { ComputerLinks } from "./ComputerLinks.ts";
 import { makeDaemons } from "./daemons.ts";
 import { EnvironmentConnections, sameTarget } from "./EnvironmentConnections.ts";
 import type { Opened } from "./EnvironmentConnections.ts";
 import { HOST_KEY_ALIAS } from "./hostKeyAlias.ts";
+import { KnownHostFiles } from "./KnownHostFiles.ts";
 import { mayBeUsed } from "./mayBeUsed.ts";
 import { makeMadeMachine } from "./madeMachine.ts";
 import { SshIdentities } from "./SshIdentities.ts";
@@ -88,7 +88,7 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
   const identities = yield* SshIdentities;
   const filesOf = yield* makeSshWays();
   const links = yield* ComputerLinks;
-  const { path: dataDir } = yield* DataDirectory;
+  const hosts = yield* KnownHostFiles;
   const turnedOff = yield* TurnedOff;
   /** Those over SSH that are turned off: who read the environment before that still asks for it. */
   let off: ReadonlySet<string> = new Set();
@@ -103,7 +103,7 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
     yield* isAllowed(environment);
     const { host, user, port, identityFile, credential, follows } = said;
     const files =
-      follows === undefined ? { knownHostsFile: `${dataDir}/known_hosts` } : yield* filesOf(environment, said);
+      follows === undefined ? { knownHostsFile: yield* hosts.environments } : yield* filesOf(environment, said);
     const target: SshTarget = {
       host,
       ...(user === undefined ? {} : { user }),
@@ -321,9 +321,16 @@ export const makeEnvironmentConnections = Effect.fn("makeEnvironmentConnections"
     scanHostKey: Effect.fn("EnvironmentConnections.scanHostKey")((environment) =>
       onSsh(environment, scanHostKey, { lines: [], fingerprints: [] }),
     ),
-    trustHostKey: Effect.fn("EnvironmentConnections.trustHostKey")((environment, key) =>
-      onSsh(environment, (target) => acceptHostKey(target, key.lines), undefined),
-    ),
+    trustHostKey: Effect.fn("EnvironmentConnections.trustHostKey")(function* (environment, key) {
+      const { target } = environment;
+      if (target._tag !== "Ssh") {
+        return;
+      }
+      const found = yield* sshTarget(environment, target);
+      yield* hosts.add(
+        Effect.tryPromise({ try: () => acceptHostKey(found, key.lines), catch: unconnected(environment) }),
+      );
+    }),
   });
 });
 

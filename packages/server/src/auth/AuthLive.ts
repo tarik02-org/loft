@@ -6,8 +6,10 @@ import * as Kdf from "effect/crypto/Kdf";
 import * as Password from "effect/crypto/Password";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { SecretsLive } from "../secrets/SecretsLive.ts";
 import { isOnOwnComputer } from "../site/ownComputer.ts";
 import { makeApiTokens } from "./apiTokens.ts";
+import { AttemptStoreLive } from "./AttemptStoreLive.ts";
 import { Auth } from "./Auth.ts";
 import { makeIdentities } from "./identities.ts";
 import { makeOwnerPassword } from "./ownerPassword.ts";
@@ -113,4 +115,6 @@ export const AuthLive = ({
 }: {
   readonly hashedBy?: Kdf.Argon2id;
 } = {}) =>
-  Layer.effect(Auth, makeAuth()).pipe(Layer.provide([OwnerStoreLive, Password.layer({ algorithm: hashedBy })]));
+  Layer.effect(Auth, makeAuth()).pipe(
+    Layer.provide([AttemptStoreLive, OwnerStoreLive, SecretsLive, Password.layer({ algorithm: hashedBy })]),
+  );

@@ -3,12 +3,14 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { addressNow, originNow } from "../site/originNow.ts";
 import { Site } from "../site/Site.ts";
-import { makeAttempts } from "./attempts.ts";
+import { AttemptStoreLive } from "./AttemptStoreLive.ts";
+import { makeAttempts, makeSharedAttempts } from "./attempts.ts";
 import { Caller } from "./Auth.ts";
 import { AGREE_PATH, DEVICE_GRANT, MCP_PATH, OWN_PATH, ProgramSignIns } from "./ProgramSignIns.ts";
 
@@ -40,7 +42,7 @@ const answer = (body: object, status = 200) =>
 
 /** Answers strangers only so often: each has the server work out hashes and seals. */
 const within = <R>(
-  attempts: ReturnType<typeof makeAttempts>,
+  attempts: Pick<ReturnType<typeof makeAttempts>, "take">,
   answered: Effect.Effect<HttpServerResponse.HttpServerResponse, never, R>,
 ) =>
   Effect.gen(function* () {
@@ -167,8 +169,8 @@ export const programSignInRoutes = HttpRouter.use((router) =>
     yield* router.add("POST", REGISTER, within(makeAttempts(OF_REGISTERING), registerWith(programs)));
     yield* router.add("POST", TOKEN, within(makeAttempts(OF_TOKENS), tokenWith(programs)));
     // As few as attempts at the password: few can wait at once, and nobody alone is to have all of those places.
-    yield* router.add("POST", DEVICE, within(makeAttempts(), waitWith(programs)));
+    yield* router.add("POST", DEVICE, within(yield* makeSharedAttempts("device"), waitWith(programs)));
     yield* router.add("POST", REVOKE, within(makeAttempts(OF_TOKENS), revokeWith(programs)));
     yield* router.add("GET", OWN_PATH, own);
   }),
-);
+).pipe(Layer.provide(AttemptStoreLive));

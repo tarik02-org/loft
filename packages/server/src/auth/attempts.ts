@@ -3,6 +3,9 @@ import { ownNetwork } from "@loft/domain/networks";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { AttemptStore } from "./AttemptStore.ts";
+import type { Full } from "./AttemptStore.ts";
+
 /** So many at once, and then one each time so many milliseconds have passed. */
 interface Limit {
   readonly burst: number;
@@ -27,13 +30,29 @@ const spend = ({ burst, every }: Limit, before: number, now: number) => {
   return { next, wait };
 };
 
+/** Takes one of both. Where the owner is signed in, others' attempts do not count against them. */
+const spendBoth = Effect.fnUntraced(function* (
+  { perAddress, altogether }: Limits,
+  full: Full,
+  trusted: boolean,
+  now: number,
+) {
+  const own = spend(perAddress, full.own, now);
+  const all = trusted ? { next: full.all, wait: 0 } : spend(altogether, full.all, now);
+  const wait = Math.max(own.wait, all.wait);
+  if (wait > 0) {
+    return yield* new TooManyAttempts({ seconds: Math.ceil(wait / 1000) });
+  }
+  return { own: own.next, all: all.next } satisfies Full;
+});
+
 /**
- * Counts attempts, as at the password if nothing else is said. Nobody is locked out for good: what was used up comes back with time, others'
- * attempts do not count against an address where the owner is signed in, and passkeys and sessions do not come by here.
- * A restart forgets the counts.
+ * Counts attempts, as at the password if nothing else is said. Nobody is locked out for good: what was used up comes back
+ * with time, others' attempts do not count against an address where the owner is signed in, and passkeys and sessions do
+ * not come by here. It counts for this server alone, and a restart forgets it: enough for what only keeps it from too
+ * much work.
  */
-export const makeAttempts = ({ perAddress, altogether }: Limits = OF_PASSWORD) => {
-  /** When each will have all of its attempts back. */
+export const makeAttempts = (limits: Limits = OF_PASSWORD) => {
   const full = new Map<string, number>();
   let allFull = 0;
 
@@ -47,14 +66,9 @@ export const makeAttempts = ({ perAddress, altogether }: Limits = OF_PASSWORD) =
         }
       }
       const network = ownNetwork(address);
-      const own = spend(perAddress, full.get(network) ?? 0, now);
-      const all = trusted ? { next: allFull, wait: 0 } : spend(altogether, allFull, now);
-      const wait = Math.max(own.wait, all.wait);
-      if (wait > 0) {
-        return yield* new TooManyAttempts({ seconds: Math.ceil(wait / 1000) });
-      }
-      full.set(network, own.next);
-      allFull = all.next;
+      const next = yield* spendBoth(limits, { own: full.get(network) ?? 0, all: allFull }, trusted, now);
+      full.set(network, next.own);
+      allFull = next.all;
     }),
     /** After a right password. */
     forgive: (address: string) =>
@@ -63,3 +77,21 @@ export const makeAttempts = ({ perAddress, altogether }: Limits = OF_PASSWORD) =
       }),
   };
 };
+
+/**
+ * The same for all servers on the database, so that no more can be tried where there are more of them. Only what this
+ * server would let through is counted there: strangers can have it write no more often than that.
+ */
+export const makeSharedAttempts = Effect.fn("makeSharedAttempts")(function* (at: string) {
+  const store = yield* AttemptStore;
+  const here = makeAttempts();
+
+  return {
+    take: Effect.fn("SharedAttempts.take")(function* (address: string, trusted: boolean) {
+      yield* here.take(address, trusted);
+      const now = yield* Clock.currentTimeMillis;
+      yield* store.change(at, ownNetwork(address), (full) => spendBoth(OF_PASSWORD, full, trusted, now));
+    }),
+    forgive: (address: string) => Effect.andThen(here.forgive(address), store.forget(at, ownNetwork(address))),
+  };
+});

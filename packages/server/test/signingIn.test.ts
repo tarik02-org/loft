@@ -13,6 +13,7 @@ import * as Password from "effect/crypto/Password";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 
+import { AttemptStoreTest } from "../src/auth/AttemptStoreTest.ts";
 import { Auth } from "../src/auth/Auth.ts";
 import type { Issued } from "../src/auth/Auth.ts";
 import { makeAuth } from "../src/auth/AuthLive.ts";
@@ -21,6 +22,7 @@ import { OwnerStoreTest } from "../src/auth/OwnerStoreTest.ts";
 import { issueSetupLink } from "../src/auth/setupLink.ts";
 import { DataDirectory } from "../src/site/DataDirectory.ts";
 import { makeAuthenticator } from "./support/fakes/authenticator.ts";
+import { SecretsHere } from "./support/kits/credentialsHere.ts";
 import { ORIGIN, SiteHere, VISITOR as HOME } from "./support/kits/siteHere.ts";
 
 const PASSWORD = "tides at dawn";
@@ -47,7 +49,9 @@ const makeHere = Effect.gen(function* () {
   );
   const context = yield* Layer.build(
     Layer.effect(Auth, makeAuth()).pipe(
-      Layer.provideMerge(Layer.mergeAll(OwnerStoreTest, Plain, WithoutDatabase, Folder, SiteHere)),
+      Layer.provideMerge(
+        Layer.mergeAll(OwnerStoreTest, AttemptStoreTest, SecretsHere, Plain, WithoutDatabase, Folder, SiteHere),
+      ),
       Layer.provideMerge(node),
     ),
   );

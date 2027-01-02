@@ -1,6 +1,6 @@
 import { query } from "@loft/database/statements";
 import { millisOf, rows, uuid } from "@loft/database/Store";
-import { now } from "@loft/database/time";
+import { now, timeOf } from "@loft/database/time";
 import * as Domain from "@loft/domain/Auth";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -150,6 +150,16 @@ export const makeOwnerStore = Effect.map(SqlClient.SqlClient, (sql) => {
         ),
         Effect.map(isThere),
       ),
+    useChallenge: (hash, expiresAt) =>
+      Effect.gen(function* () {
+        // Later than they end, as the clock of another server may be behind.
+        yield* query(sql`DELETE FROM used_challenges WHERE expires_at < ${yield* now} - interval '1 hour'`);
+        const added = yield* query(sql`
+          INSERT INTO used_challenges (hash, expires_at) VALUES (${hash}, ${timeOf(expiresAt)})
+          ON CONFLICT DO NOTHING RETURNING 1
+        `);
+        return isThere(added);
+      }),
   });
 });
 

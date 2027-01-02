@@ -8,6 +8,7 @@ import * as Redacted from "effect/Redacted";
 
 import { CredentialPlaces } from "../src/credentials/CredentialPlaces.ts";
 import { CredentialUses } from "../src/credentials/CredentialUses.ts";
+import { KnownHostFilesAlone } from "../src/environments/KnownHostFilesLive.ts";
 import { GitRemotesLive } from "../src/git/GitRemotesLive.ts";
 import { DataDirectory } from "../src/site/DataDirectory.ts";
 import { explain } from "../src/skills/error.ts";
@@ -20,10 +21,13 @@ const KEY = CredentialRef.make(`${OWN_STORE}/harbour`);
 const looking = (token = "") =>
   GitRemotesLive.pipe(
     Layer.provide([
-      Layer.effect(
-        DataDirectory,
-        Effect.flatMap(FileSystem.FileSystem, (fs) =>
-          Effect.map(Effect.orDie(fs.makeTempDirectoryScoped()), (path) => ({ path })),
+      Layer.provide(
+        KnownHostFilesAlone,
+        Layer.effect(
+          DataDirectory,
+          Effect.flatMap(FileSystem.FileSystem, (fs) =>
+            Effect.map(Effect.orDie(fs.makeTempDirectoryScoped()), (path) => ({ path })),
+          ),
         ),
       ),
       Layer.mock(CredentialUses, { record: () => Effect.void }),
