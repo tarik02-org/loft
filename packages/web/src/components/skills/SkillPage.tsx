@@ -17,7 +17,7 @@ import { unheard } from "@loft/utils/answering";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import { EllipsisIcon, FilePlusIcon, MapPinIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { EquipmentLevel } from "#/components/equipment/EquipmentLevel.tsx";
 import { Missing } from "#/components/frame/PageTrouble.tsx";
@@ -112,10 +112,10 @@ function Shown({ skill, changes, onChanges, onRemove }: ShownProps) {
   const { name, source, current, newer, problem } = skill;
   const lists = useEquipmentLists();
   const from = sourceOf(useSkills(), skill);
-  const { data, error } = useSkillFiles(name, current.digest);
-  // Those of the version before stay until the new ones are here.
+  const { data, error, isFetching } = useSkillFiles(name, current.digest);
+  // Those before stay until the new ones are here. What is kept of a version may have been read just after the next came.
   const [read, setRead] = useState<{ readonly digest: string; readonly files: ReadonlyArray<SkillFile> }>();
-  if (data !== undefined && read?.digest !== current.digest) {
+  if (data !== undefined && !isFetching && (read?.digest !== current.digest || read.files !== data.current)) {
     setRead({ digest: current.digest, files: data.current });
   }
   const scopeLabel = useScopeLabel();
@@ -226,6 +226,15 @@ function Editing({ skill: { name, current }, changes, onChanges, files, digest }
   const edit = useEditSkill(name);
   const [adding, setAdding] = useState("");
   const isOver = changes?.isSaved === true && changes.of !== digest;
+  const forget = useEffectEvent(() => {
+    onChanges(undefined);
+  });
+  useEffect(() => {
+    // That version may come back, and is without them then.
+    if (isOver) {
+      forget();
+    }
+  }, [isOver]);
   const texts = (isOver ? undefined : changes?.texts) ?? new Map<string, string | null>();
   const isChanged = changes !== undefined && !changes.isSaved;
   // What is written is a change to what is in sight, and no other version.

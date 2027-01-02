@@ -139,6 +139,12 @@ it("keeps what was written in one of one's own, and what was saved in its place"
   ]);
   await app.until("what is kept now", () => field()?.value === "# Newer rules, as they are kept");
   expect(field()).toBe(before);
+
+  elsewhere(() => {
+    skills = skills.map((one) => (one.name === "own-rules" ? skill("own-rules", { _tag: "Own" }) : one));
+  });
+  await app.sees("About own-rules");
+  await app.until("what was there first", () => field()?.value === "# Rules");
 });
 
 it("opens the newer version of the one that it was pressed for", async () => {
