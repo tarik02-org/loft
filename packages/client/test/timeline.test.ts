@@ -614,6 +614,43 @@ it("shows what an agent finished with as its answer, and the call only if it was
   expect(rows.map(brief).at(-1)).toBe("answer: I wait.");
 });
 
+it("keeps what an agent says to a message at work in sight, without a row for the call, whatever follows", () => {
+  const say = { callId: CallId.make("s"), name: "say", arguments: {} };
+  const items = [
+    userAt(1, "go"),
+    itemAt(2, says("", [bash("a")])),
+    resultAt(3, "a"),
+    userAt(4, "which database?"),
+    itemAt(5, says("Postgres. I go on.", [say])),
+  ];
+  const working = rowsFor(items, { running: true });
+  expect(working.map(brief)).toEqual([
+    "user: go",
+    "working",
+    "work",
+    "steer: which database?",
+    "text: Postgres. I go on.",
+    "thinking: Thinking",
+  ]);
+  const said = resultAt(6, "s");
+  const again = [itemAt(7, says("", [bash("b")])), resultAt(8, "b"), itemAt(9, says("Done."))];
+  const ends = ["steer: which database?", "answer: Postgres. I go on.", "work", "answer: Done."];
+  const rows = rowsFor([...items, said, ...again]);
+  expect(rows.map(brief).slice(-4)).toEqual(ends);
+  const answers = (all: ReadonlyArray<Row>) => all.flatMap((row) => (row.kind === "assistant" ? [row] : []));
+  expect(answers(rows).map(({ isBetween }) => isBetween)).toEqual([true, undefined]);
+  // Nothing may come between it and the end but a thought.
+  for (const thinking of ["", "Is that all?"]) {
+    const ended = rowsFor([...items, said, itemAt(7, says("Done.", [], thinking))]);
+    expect(answers(ended).map(({ text, final }) => [text, final])).toEqual([
+      ["Postgres. I go on.", true],
+      ["Done.", true],
+    ]);
+  }
+  const refused = itemAt(6, { _tag: "ToolResult", callId: say.callId, name: "say", text: "No", isError: true });
+  expect(rowsFor([...items, refused, ...again]).map(brief)).toContain("group: Used 1 tool and ran 1 command");
+});
+
 it("shows subagents that a script started beside it, and their answers in them", () => {
   const script = { callId: CallId.make("s"), name: "codemode", arguments: { code: "" } };
   const items = [userAt(1, "go"), itemAt(2, says("", [script])), resultAt(3, "s"), report(4), itemAt(5, says("Done."))];

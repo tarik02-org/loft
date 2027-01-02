@@ -806,6 +806,9 @@ function ReceivedMessage({ row }: { readonly row: RowOf<"user"> }) {
 /** Each part of the row under an answer by itself, so that a narrow page has whole ones in a second line. */
 const POINTED_AT =
   "opacity-0 transition-opacity duration-200 group-hover/assistant:opacity-100 pointer-coarse:opacity-100";
+/** Over the end of a message that the agent went straight on after. A finger has the menu of the message. */
+const OVER_THE_END =
+  "pointer-events-none absolute end-0 -bottom-2 rounded-md bg-background opacity-0 transition-opacity duration-200 group-hover/assistant:pointer-events-auto group-hover/assistant:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 pointer-coarse:hidden";
 
 export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) {
   const { changes } = useContext(TimelineContext);
@@ -816,6 +819,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
   // What is still being said has no place yet.
   const position = row.item?.position;
   const said = row.item?.content;
+  const isOver = row.isBetween === true && row.work === undefined;
   const isBrokenOff = said?._tag === "Assistant" && (said.stopped === true || said.error !== null);
   return (
     <div
@@ -850,7 +854,7 @@ export function AssistantMessage({ row }: { readonly row: RowOf<"assistant"> }) 
         <div
           className={cn(
             "flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums select-none",
-            !row.isWithin && "mt-1.5",
+            isOver ? OVER_THE_END : !row.isWithin && "mt-1.5",
           )}
         >
           {row.work !== undefined && <WorkBelow work={row.work} />}
