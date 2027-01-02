@@ -1,5 +1,5 @@
 import { showHidden } from "@loft/domain/hiddenText";
-import { isLeave } from "@loft/domain/Request";
+import { isLeave, RequestId } from "@loft/domain/Request";
 import type { Ask, LeaveAsk, Request } from "@loft/domain/Request";
 import { CheckIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
@@ -12,6 +12,8 @@ import { RequestCard } from "#/components/requests/RequestCard.tsx";
 import { LogRow } from "@loft/ui/LogRow";
 import { describeAnswer } from "@loft/client/requests/requests";
 import type { RowOf } from "@loft/client/timeline/row";
+import { useUndo } from "@loft/client/queries/requests";
+import { Button } from "@loft/ui/button";
 import { Tip } from "@loft/ui/Tip";
 
 /** How much of what it is answered with has to be seen. */
@@ -78,6 +80,22 @@ const inWords = (ask: Exclude<Ask, LeaveAsk>): Exclude<Ask, LeaveAsk> =>
     ? { ...ask, questions: ask.questions.map((one) => ({ ...one, question: partsOfQuestion(one).label })) }
     : ask;
 
+function UndoButton({ id }: { readonly id: string }) {
+  const undo = useUndo();
+  return (
+    <Button
+      size="xs"
+      variant="ghost-muted"
+      isBusy={undo.isPending}
+      onClick={() => {
+        undo.mutate(RequestId.make(id), { failed: "Couldn't undo it" });
+      }}
+    >
+      Undo
+    </Button>
+  );
+}
+
 /** What became of a request, in a line. What a person said to questions is there whole, and leave opens. */
 export function Answered({ row }: { readonly row: RowOf<"answered"> }) {
   const [leave] = leavesIn([row]);
@@ -91,7 +109,12 @@ export function Answered({ row }: { readonly row: RowOf<"answered"> }) {
   if (ask._tag === "Questions" && answer._tag === "Said") {
     return <AnsweredQuestions id={row.id} by={by} ask={ask} answer={answer} />;
   }
-  const Icon = answer._tag === "Declined" ? XIcon : answer._tag === "Withdrawn" ? Undo2Icon : CheckIcon;
+  const Icon =
+    answer._tag === "Declined" || answer._tag === "Outdated"
+      ? XIcon
+      : answer._tag === "Withdrawn"
+        ? Undo2Icon
+        : CheckIcon;
   const text = showHidden(`${describeAnswer(inWords(ask), answer)}${by === undefined ? "" : ` · ${by}`}`);
   return (
     <LogRow
@@ -101,6 +124,7 @@ export function Answered({ row }: { readonly row: RowOf<"answered"> }) {
           <span className="block truncate">{text}</span>
         </Tip>
       }
+      trailing={ask._tag === "Change" && answer._tag === "Changed" && !answer.isUndone && <UndoButton id={row.id} />}
     />
   );
 }

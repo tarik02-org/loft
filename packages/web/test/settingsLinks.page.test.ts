@@ -14,9 +14,9 @@ const app = await openApp(["harbour"], (server) => {
 });
 const dialog = () => oneHere('[role="dialog"]');
 
-it.for(Object.entries(LINKS))(
+it.each(Object.entries(LINKS))(
   "opens %s over the thread that has it",
-  async ([name, href]) => {
+  async (name, href) => {
     app.say("harbour", "idle", [user("Which one?"), agent(`See [${name}](${href}).`)]);
     await app.open("harbour");
     await app.sees(name);

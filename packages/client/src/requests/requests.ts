@@ -3,7 +3,8 @@ import type { PluginAction } from "@loft/domain/Access";
 import type { AskedKind, CredentialAsk } from "@loft/domain/CredentialAsk";
 import { withPlainMentions } from "@loft/domain/Mention";
 import type { ProjectId } from "@loft/domain/Project";
-import type { Ask, Ending, Installed, LeaveAnswer, LeaveAsk, Said } from "@loft/domain/Request";
+import { placeWanted } from "@loft/domain/Request";
+import type { Ask, ChangePlace, Ending, Installed, LeaveAnswer, LeaveAsk, Said } from "@loft/domain/Request";
 import { describeSource } from "@loft/domain/Update";
 
 import * as Excerpt from "@loft/utils/Excerpt";
@@ -40,6 +41,10 @@ export function describeSecret(ask: CredentialAsk): string {
 const aboutQuestions = ({ questions }: AskOf<"Questions">): string =>
   questions.length === 1 ? (questions[0]?.question ?? "") : questions.map(({ name }) => name).join(", ");
 
+/** `Project Harbour`, and everywhere as it is. */
+export const placeInWords = ({ at, name }: Pick<ChangePlace, "at" | "name">): string =>
+  at._tag === "Everywhere" ? name : `${at._tag} ${name}`;
+
 const ofBuild = (isApp: boolean) => `build of ${isApp ? "the app" : "Loft"}`;
 const askedToInstall = (of: Installed): string => {
   if (of._tag === "Build") {
@@ -69,6 +74,8 @@ export function asked(ask: Ask, actions: ReadonlyArray<PluginAction>): string {
       return `The agent needs ${describeSecret(ask)}`;
     case "Install":
       return askedToInstall(ask.of);
+    case "Change":
+      return `Change “${ask.of.title}”?`;
     case "Visit":
       return ask.unlock === undefined
         ? `${ask.from} asks you to open a page`
@@ -99,6 +106,8 @@ export function aboutAsk(ask: Ask): string | undefined {
       return ask.purpose === "" ? undefined : Excerpt.line(ask.purpose);
     case "Install":
       return Excerpt.line(ask.what);
+    case "Change":
+      return Excerpt.line(`${ask.of.value}: ${ask.why}`);
     case "Questions":
       return undefined;
   }
@@ -132,6 +141,8 @@ const describeEnd = (ask: AskOf<"Questions">, answer: Ending): string => {
     case "Filled":
     case "Visited":
     case "Given":
+    case "Changed":
+    case "Outdated":
       return `${whoIn(answer)} left it to the agent: ${about}`;
   }
 };
@@ -185,6 +196,28 @@ export function describeLeave(
   };
 }
 
+const describeChange = (ask: AskOf<"Change">, answer: Ending, note: string): string => {
+  const { title, value } = ask.of;
+  switch (answer._tag) {
+    case "Changed": {
+      const place = placeWanted(ask, answer.at);
+      return `${whoIn(answer)} changed “${title}” to ${value}${place === undefined ? "" : ` · ${placeInWords(place)}`}${answer.isUndone ? " · undone" : ""}`;
+    }
+    case "Outdated":
+      return `“${title}” had been changed since it was proposed, so nothing was changed`;
+    // The others are answers to other kinds of requests.
+    case "Declined":
+    case "Approved":
+    case "Filled":
+    case "Visited":
+    case "Given":
+    case "Said":
+    case "YouDecide":
+    case "Withdrawn":
+      return `${whoIn(answer)} didn't change “${title}”${note}`;
+  }
+};
+
 /** What the person did, in a line, or in one for each question. Of leave `describeLeave` says it. */
 export function describeAnswer(ask: Exclude<Ask, LeaveAsk>, answer: Ending): string {
   const note = answer._tag === "Declined" && answer.note !== undefined ? `: ${answer.note}` : "";
@@ -208,6 +241,8 @@ export function describeAnswer(ask: Exclude<Ask, LeaveAsk>, answer: Ending): str
         ? `${whoIn(answer)} didn't open ${place} for ${ask.from}${note}`
         : `${whoIn(answer)} opened ${place} for ${ask.from}`;
     }
+    case "Change":
+      return describeChange(ask, answer, note);
     case "Questions":
       return describeEnd(ask, answer);
   }

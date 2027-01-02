@@ -225,6 +225,7 @@ export const SENT_AGAIN = {
   "requests.tagged": "read",
   "requests.takeBack": "gone",
   "requests.takeTag": "gone",
+  "requests.undo": "same",
   "search.find": "read",
   "search.inThread": "read",
   "secrets.card": "read",

@@ -21,7 +21,10 @@ import { ProjectId } from "./Project.ts";
 import { ThreadId } from "./Thread.ts";
 import { Speaker, Thing } from "./Permission.ts";
 import { PluginSigner } from "./PluginSigner.ts";
+import { Holding } from "./Policy.ts";
 import { Source } from "./Settings.ts";
+import { SettingsChange } from "./SettingsChange.ts";
+import { SettingsPageId } from "./SettingsPlace.ts";
 import { BuildSource } from "./Update.ts";
 import { inLine } from "./setOff.ts";
 import { QuestionLayout } from "./Theme.ts";
@@ -243,6 +246,44 @@ export const InstallAsk = Schema.TaggedStruct("Install", {
   asked: AskedBy,
 });
 
+/** A setting of Loft, and what an agent would have it say. */
+export const SettingWanted = Schema.TaggedStruct("Setting", {
+  page: SettingsPageId,
+  row: Schema.String,
+  title: Schema.String,
+  /** What it does, as the settings say it. */
+  description: Schema.optionalKey(Schema.String),
+  /** What is written, and the same in words. */
+  change: SettingsChange,
+  value: Schema.String,
+});
+export type SettingWanted = typeof SettingWanted.Type;
+
+/** A place that a change can be for, with how it was there as it was proposed. */
+export const ChangePlace = Schema.Struct({
+  at: Holding,
+  name: Schema.String,
+  /** What holds there, in words, and who says it: nobody where it is what is usual. */
+  value: Schema.String,
+  source: Schema.NullOr(Source),
+  /** What the place says of it itself, as the change that leads back to that. */
+  before: SettingsChange,
+});
+export type ChangePlace = typeof ChangePlace.Type;
+
+/**
+ * Something that an agent would have changed for longer than its thread. Only the person makes the change, signed in at the
+ * app, whatever levels and policies say. They see what there is and what would be in its place, and choose where.
+ */
+export const ChangeAsk = Schema.TaggedStruct("Change", {
+  of: Schema.Union([SettingWanted]),
+  /** Why, in the agent's words. */
+  why: Schema.String,
+  /** The first one is where the agent would have it. */
+  places: Schema.NonEmptyArray(ChangePlace),
+});
+export type ChangeAsk = typeof ChangeAsk.Type;
+
 /** What an agent, or a server it uses, wants of the person. */
 export const Ask = Schema.Union([
   /** Leave to do something. */
@@ -269,6 +310,7 @@ export const Ask = Schema.Union([
   /** A secret, of which the agent gets the name. Only Loft's own tool asks for one. */
   CredentialAsk,
   InstallAsk,
+  ChangeAsk,
   /** Answers of an agent's own, which are given together. */
   Schema.TaggedStruct("Questions", {
     questions: Schema.Array(Question),
@@ -347,6 +389,10 @@ export const Answer = Schema.Union([
   }),
   /** The agent is to decide it itself. */
   Schema.TaggedStruct("YouDecide", through),
+  /** Written there just as it was shown. `isUndone` once the person has taken it back. */
+  Schema.TaggedStruct("Changed", { ...through, at: Holding, isUndone: Schema.optionalKey(Schema.Literal(true)) }),
+  /** Nothing was written, as it was not as it was shown any more. Only the server says so. */
+  Schema.TaggedStruct("Outdated", { ...through, at: Holding }),
   /** With what the agent should do instead, if the person said it. For longer, it is never asked again. */
   Schema.TaggedStruct("Declined", {
     ...through,
@@ -554,6 +600,7 @@ const ANSWERS: Readonly<Record<Ask["_tag"], ReadonlyArray<Answer["_tag"]>>> = {
   Visit: ["Visited"],
   Credential: ["Given"],
   Install: ["Approved"],
+  Change: ["Changed"],
   Questions: ["Said", "YouDecide"],
 };
 
@@ -600,6 +647,9 @@ function problemWithSaid(
   return undefined;
 }
 
+export const placeWanted = ({ places }: Pick<ChangeAsk, "places">, at: Holding): ChangePlace | undefined =>
+  places.find((one) => Equal.equals(one.at, at));
+
 /** Why an answer does not fit what was asked. Anything can be declined. */
 /** What somebody else has the agent do is allowed or not for the turn that they have a hand in, and for nothing after it. */
 const canLast = (ask: Ask, programs: Request["programs"], { things, lasting }: Longer): boolean =>
@@ -628,6 +678,9 @@ export function problemWithAnswer(ask: Ask, answer: Answer, programs?: Request["
       : answer.letter.trim() === ""
         ? "There is nothing in it"
         : undefined;
+  }
+  if (ask._tag === "Change" && answer._tag === "Changed") {
+    return placeWanted(ask, answer.at) === undefined || answer.isUndone ? "It can't be changed there" : undefined;
   }
   return ask._tag === "Form" && answer._tag === "Filled"
     ? problemWithForm(ask, answer)

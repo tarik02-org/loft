@@ -6,10 +6,10 @@ import { showHidden } from "@loft/domain/hiddenText";
 import { Note } from "@loft/ui/notes";
 import { Fragment } from "react";
 
+import { AgentsWords } from "#/components/requests/AgentsWords.tsx";
 import { RequestFrame } from "#/components/requests/RequestFrame.tsx";
 import { useRequest } from "#/components/requests/useRequest.ts";
 import type { CardProps } from "#/components/requests/useRequest.ts";
-import { Words } from "#/components/requests/Words.tsx";
 
 /** Leave to have something that the agent has made run as a part of Loft, for this once or for longer. */
 export function InstallCard({ ask, ...card }: CardProps & { readonly ask: AskOf<"Install"> }) {
@@ -44,12 +44,7 @@ export function InstallCard({ ask, ...card }: CardProps & { readonly ask: AskOf<
           </Fragment>
         ))}
       </dl>
-      <figure className="grid gap-1">
-        <figcaption className="text-xs text-muted-foreground">In the agent's words</figcaption>
-        <blockquote className="rounded-lg bg-muted/60 px-3 py-2">
-          <Words of={card.request}>{what}</Words>
-        </blockquote>
-      </figure>
+      <AgentsWords of={card.request}>{what}</AgentsWords>
     </RequestFrame>
   );
 }

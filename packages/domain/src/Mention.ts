@@ -85,16 +85,8 @@ const decodedId = (id: string): string | undefined => Option.getOrUndefined(Perc
 const messageHref = (id: string, comment: string | undefined) =>
   `loft:message/${encodedId(id)}${comment === undefined ? "" : UrlPath.make`?comment=${UrlPath.raw(encodedId(comment))}`}`;
 
-const hrefId = ({ kind, id }: OwnTarget): string => {
-  switch (kind) {
-    case "file":
-      return encodedId(id);
-    case "settings":
-      return encodedId(id).replaceAll("%3A", ":");
-    default:
-      return id;
-  }
-};
+const hrefId = ({ kind, id }: OwnTarget): string =>
+  kind === "file" ? encodedId(id) : kind === "settings" ? encodedId(id).replaceAll("%3A", ":") : id;
 
 export const mentionHref = (target: MentionTarget): string =>
   target.plugin === undefined

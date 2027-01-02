@@ -9,6 +9,7 @@ import { useRouter } from "@tanstack/react-router";
 import { AppWindowIcon } from "lucide-react";
 import { useContext } from "react";
 import type { ReactNode } from "react";
+import { unheard } from "@loft/utils/answering";
 
 import { toSettings } from "#/components/frame/SettingsLink.tsx";
 import { isOfSettings, ownPath, settingsOfPath, threadOfPath } from "#/components/links/ownPage.ts";
@@ -43,7 +44,7 @@ function OwnPage({ path, children }: { readonly path: string; readonly children:
         return;
       }
       const said = router.options.parseSearch(new URL(path, "http://loft").search);
-      void router.navigate({ to: ".", search: (now) => ({ ...now, ...toSettings(undefined), ...said }) });
+      unheard(router.navigate({ to: ".", search: (now) => ({ ...now, ...toSettings(undefined), ...said }) }));
     },
   });
 }
