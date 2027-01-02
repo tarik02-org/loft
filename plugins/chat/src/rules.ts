@@ -70,6 +70,15 @@ export const About = Schema.Union([
 ]);
 export type About = typeof About.Type;
 
+export const keyOf = (about: About): string =>
+  about._tag === "Kind"
+    ? about.kind
+    : about._tag === "Place"
+      ? `place ${about.place}`
+      : about._tag === "Person"
+        ? `person ${about.userId}`
+        : about._tag;
+
 /** What differs there from what holds without it. */
 export const Says = Schema.Struct({
   listensTo: Schema.optionalKey(Fields.fields.listensTo),

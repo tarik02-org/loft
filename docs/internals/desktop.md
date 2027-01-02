@@ -21,7 +21,7 @@ chmod +x crates/cli/dist/*
 
 **Help → Licenses** shows what others made that is in the shell. Those of Chromium are a file that Electron brings, and CI refuses a package without it.
 
-`files.yml` makes the packages on Linux. Nobody known to Apple or Microsoft has signed them, and nothing starts them in CI. If you change `src/electron`, the preloads or the bundling, try it by hand.
+`files.yml` makes the package for Macs on Linux, and the one for Windows on Windows. There it also installs it and starts the server in it, but nothing starts the app itself in CI. Nobody known to Apple or Microsoft has signed them. If you change `src/electron`, the preloads or the bundling, try it by hand.
 
 On a Mac, Electron shows notifications only for signed programs. To test them, make a certificate of your own in Keychain Access, trust it for code signing, and package with `-c.mac.identity=<its name>`.
 
@@ -29,7 +29,7 @@ On a Mac, Electron shows notifications only for signed programs. To test them, m
 
 `web/src/host/Host.ts` is what the app asks of its surroundings: keys, notifications, passkeys, sign-in windows. `browser.ts` and `shell.ts` answer it.
 
-The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Change the preload and the web app together under the [client policy](releasing.md#client-compatibility).
+The app talks to the shell with `ShellBridge` of `@loft/domain/Shell`. Change the preload and the web app together. From the first stable release, the two can be a minor version apart, in both directions: [Compatibility](releasing.md#compatibility).
 
 ## What a page may do
 
@@ -37,6 +37,7 @@ The shell treats the server's page like any other page:
 
 - **No Node, and a sandbox.** The preload adds one object, `loftShell`, only on the origin of the connected server. The shell checks each sender again and reads messages by a schema.
 - **A window stays on its origin.** Web pages, mail addresses and links to an editor open outside, and anything else not at all. Signing in to a service has a window of its own.
+- **The clipboard and fullscreen are all it may ask the system for**, and only the page itself, not a frame in it.
 - **Each server has its own partition**, with its cookie.
 - **`http` only for private networks** and this machine.
 - **`loft://` links** can be written by anybody. So `link.ts` rebuilds the path from the few forms it knows, and an unknown server is only offered, never opened.
@@ -48,6 +49,22 @@ The shell treats the server's page like any other page:
 Electron has no such menu, and only the shell knows which word is misspelled. So the page lets the event through, the shell tells it what can be done (`ShellMenu`), and `TextMenu` draws it. The page answers what was chosen, and the shell does that to the menu it told of last, once. **Paste** is the same as by the key, so files, pictures and secrets go the usual way.
 
 A field adds entries of its own with `offerBesideText`. The message field gives those of its **+**. With Shift, before the page asks for menus, and within a craft, the shell shows the system's menu instead.
+
+## The menu of the app
+
+`appMenu.ts` in `client/src/commands` is its only description. It names commands, so their titles, keys and what they do stay in the catalog and where they are offered. Commands of plugins come along by their heading: **Tabs** in View, **This thread** and **Threads** in Thread, and any other in a submenu there. To add an entry, put its command into `STRUCTURE`. `standings` of `useCommands` says how it stands now, such as "Unpin" or a check.
+
+| Where                        | Who draws it                                                                                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS                        | the system, at the top of the screen                                                                                                               |
+| Windows, Linux and a browser | the page, in the Loft menu of the sidebar. Alt opens it in the desktop app, F10 anywhere. In a window as narrow as a phone, Alt shows the system's |
+| KDE with a global menu, X11  | the system too. Electron exports none for a window on Wayland                                                                                      |
+
+**The page tells how its menu is** (`AppMenu`), at most every 0.2 seconds and only if something has changed. `appMenus.ts` shows that of the window in front. The shell answers with the ID of what was chosen, and does by itself only what `SHELL_DOINGS` and `ShellOwn` name. It pastes for a page once for each time that the person has pressed something, so that a page gets no copied files by itself. Without a page that tells, as in the picker or with an older Loft, there are the entries that the shell does itself.
+
+**A key does its thing once.** The page hears each key first. On a Mac, one that the page leaves alone goes on to the menu, and comes back as chosen. The page passes over that if it has just had the key (`leftAlone.ts`). So a key that has no meaning in a terminal has none by the menu either. Where a craft has the focus, the page never heard of the key, and the menu does it. Elsewhere Electron registers no key of a command.
+
+On a Mac, what is enabled or checked changes in the items that are there, so a menu that is open stays open.
 
 ## Windows and saved servers
 

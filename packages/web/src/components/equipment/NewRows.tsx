@@ -1,20 +1,28 @@
 import type { KnownEnvironment } from "@loft/client/equipment/environments";
 import { machineState } from "@loft/client/equipment/machines";
 import type { Template } from "@loft/domain/Template";
+import { Button } from "@loft/ui/button";
 import { Spinner } from "@loft/ui/spinner";
 import { STEP } from "@loft/ui/stepAlong";
 import { cn } from "@loft/ui/utils";
 import { CheckIcon } from "lucide-react";
+import { Fragment } from "react";
 
 import { NEW_WAYS, NOT_MADE, OF_TEMPLATE, WAYS } from "#/components/environments/newWays.ts";
 import type { NewWay } from "#/components/environments/newWays.ts";
+import { CREATE } from "#/components/environments/pastLimit.ts";
 import { PickerGroup } from "#/components/equipment/PickerGroup.tsx";
 import { ROW } from "#/components/equipment/pickerRow.ts";
 
 /** What became of a press on a template. */
 export type Making =
   | { readonly _tag: "Asked" }
-  | { readonly _tag: "Failed"; readonly why: string }
+  | {
+      readonly _tag: "Failed";
+      readonly why: string;
+      /** Whether a person can have it all the same. */
+      readonly mayPass: boolean;
+    }
   /** It is attached, and may still be on its way, or not get there. */
   | { readonly _tag: "Made"; readonly environment: KnownEnvironment };
 
@@ -40,10 +48,15 @@ const toldOf = (making: Making): Told => {
   }
 };
 
+/** It comes below the row that was pressed, which may be the last in sight. */
+const bringIntoSight = (button: HTMLElement | null) => {
+  button?.scrollIntoView({ block: "nearest" });
+};
+
 interface NewRowsProps {
   readonly templates: ReadonlyArray<Template>;
   readonly makingOf: (template: Template) => Making | undefined;
-  readonly onMake: (template: Template) => void;
+  readonly onMake: (template: Template, anyway?: boolean) => void;
   readonly onWay: (way: NewWay) => void;
   /** Whether there is nothing above it. */
   readonly isAlone: boolean;
@@ -59,36 +72,54 @@ export function NewRows({ templates, makingOf, onMake, onWay, isAlone }: NewRows
         // The focus stays on it, which it would not if it were off.
         const isTaken = making !== undefined && making._tag !== "Failed";
         return (
-          <button
-            key={template.id}
-            {...STEP}
-            type="button"
-            aria-disabled={isTaken}
-            className={cn(ROW, "w-full flex-wrap gap-y-0", isTaken && "cursor-default hover:bg-transparent")}
-            onClick={() => {
-              if (!isTaken) {
-                onMake(template);
-              }
-            }}
-          >
-            <OF_TEMPLATE.icon aria-hidden className="size-4 shrink-0 text-icon-muted" />
-            <span className="min-w-12 flex-1 truncate">{template.name}</span>
-            {told?.is !== "wrong" && (
-              <span
-                role="status"
-                className="flex max-w-3/5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground max-md:text-sm"
+          <Fragment key={template.id}>
+            <button
+              {...STEP}
+              type="button"
+              aria-disabled={isTaken}
+              className={cn(ROW, "w-full flex-wrap gap-y-0", isTaken && "cursor-default hover:bg-transparent")}
+              onClick={() => {
+                if (!isTaken) {
+                  onMake(template);
+                }
+              }}
+            >
+              <OF_TEMPLATE.icon aria-hidden className="size-4 shrink-0 text-icon-muted" />
+              <span className="min-w-12 flex-1 truncate">{template.name}</span>
+              {told?.is !== "wrong" && (
+                <span
+                  role="status"
+                  className="flex max-w-3/5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground max-md:text-sm"
+                >
+                  {told?.is === "coming" && <Spinner size="xs" tone="muted" />}
+                  {told?.is === "there" && <CheckIcon aria-hidden className="size-3 shrink-0" />}
+                  <span className="truncate">{told?.says ?? OF_TEMPLATE.detail}</span>
+                </span>
+              )}
+              {told?.is === "wrong" && (
+                <span
+                  role="alert"
+                  className="w-full ps-6 pb-1.5 text-xs wrap-anywhere text-error-foreground max-md:ps-7"
+                >
+                  {told.says}
+                </span>
+              )}
+            </button>
+            {making?._tag === "Failed" && making.mayPass && (
+              <Button
+                ref={bringIntoSight}
+                {...STEP}
+                size="xs"
+                variant="outline"
+                className="ms-8 mb-1.5 max-md:ms-9 pointer-coarse:h-10"
+                onClick={() => {
+                  onMake(template, true);
+                }}
               >
-                {told?.is === "coming" && <Spinner size="xs" tone="muted" />}
-                {told?.is === "there" && <CheckIcon aria-hidden className="size-3 shrink-0" />}
-                <span className="truncate">{told?.says ?? OF_TEMPLATE.detail}</span>
-              </span>
+                {CREATE}
+              </Button>
             )}
-            {told?.is === "wrong" && (
-              <span role="alert" className="w-full ps-6 pb-1.5 text-xs wrap-anywhere text-error-foreground max-md:ps-7">
-                {told.says}
-              </span>
-            )}
-          </button>
+          </Fragment>
         );
       })}
       {WAYS.map((way) => {

@@ -98,6 +98,9 @@ const someRows = Effect.gen(function* () {
     VALUES (${session.id}, 'https://push.example/1', '', '', 'phone', 'https://loft.example', ${time})
   `;
   yield* sql`INSERT INTO profiles (name,engine,model) VALUES ('Review','pi','provider/model')`;
+  yield* sql`INSERT INTO zones (name, settings, created_at) VALUES
+    ('Delayed', '{"failover": {"delaySeconds": 30, "maxFailoversPerTurn": 1}}', ${time}),
+    ('Plain', '{"failover": {"maxFailoversPerTurn": 1}}', ${time})`;
   yield* sql`INSERT INTO skills (name,source,current,updated_at) VALUES ('review','{"_tag":"Own"}','{}',${time})`;
   yield* sql`INSERT INTO skill_files (skill,is_newer,path,executable,size,digest,content)
     VALUES ('review',false,'SKILL.md',false,4,'digest','read')`;
@@ -110,6 +113,8 @@ const someRows = Effect.gen(function* () {
           (SELECT count(*)::int FROM push_devices WHERE session_id = ${session.id}::uuid) AS devices,
           (SELECT all_zones AND project_id IS NULL FROM profiles WHERE name = 'Review') AS profile,
           (SELECT all_zones AND project_id IS NULL FROM skills WHERE name = 'review') AS skill,
+          (SELECT json_object_agg(name, settings->'failover'->'waitMinutes') FROM zones
+            WHERE name IN ('Delayed', 'Plain')) AS waits,
           (SELECT convert_from(content,'UTF8') FROM skill_files WHERE skill = 'review') AS file
       `,
       ([found]) => found,
@@ -169,6 +174,8 @@ it.live("bring a database that has rows to the same tables as a new one", () =>
       devices: 1,
       profile: true,
       skill: true,
+      // A delay that somebody has set still ends with a switch.
+      waits: { Delayed: 0, Plain: null },
       file: "read",
     });
   }),

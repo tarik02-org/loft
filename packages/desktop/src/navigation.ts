@@ -36,8 +36,8 @@ export const isApp = (address: string): boolean => {
   return url !== null && !NOT_APP.test(url.pathname);
 };
 
-/** The two that the app uses. It has no use for the camera, the place or notifications. */
-const PERMISSIONS: ReadonlySet<string> = new Set(["clipboard-read", "clipboard-sanitized-write"]);
+/** Those that the app uses. It has no use for the camera, the place or notifications. */
+const PERMISSIONS: ReadonlySet<string> = new Set(["clipboard-read", "clipboard-sanitized-write", "fullscreen"]);
 
 /**
  * Whether the server's own page asks for one of them, and not a page inside of it. Chromium tells who asks as an origin

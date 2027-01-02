@@ -22,13 +22,13 @@ Loft waits **3 days** from publication by default. Change **Minimum release age*
 
 The **Nightly** channel follows the newest published nightly in [Releases](https://github.com/tarik02-org/loft/releases). It needs no GitHub token. If your installation still looks for the single tag `nightly`, [update by hand](#update-by-hand) once with a new image or [single file](install.md#run-the-single-file).
 
-You can go straight to the newest nightly, even after missing several. [Back up](backup.md) first, including the key that opens your files and credentials. If the startup transaction fails, its changes roll back. Restarting an older version does **not** undo a conversion that already committed.
+You can go straight to the newest nightly, even after missing several, but [without guarantees](compatibility.md#nightlies). [Back up](backup.md) first, including the key that opens your files and credentials. If the startup transaction fails, its changes roll back. Restarting an older version does **not** undo a conversion that already committed.
 
 Going back to an older nightly works for as long as no newer one has taken anything away from the database. Then the older one says so and doesn't start. Nightlies from before 29 December 2026 don't work with a converted database at all.
 
 ## When there are stable releases
 
-Within a minor version, you can skip patches. To change minor versions, install the **last patch of the previous minor** first. For example, if 0.2.7 is the last 0.2 release, go from 0.2.0 to 0.2.7 before installing 0.3. Don't skip a minor. The same applies when restoring a stable backup: start from the version that made the backup. This policy doesn't restrict nightly updates.
+Go from one minor version to the next without skipping any, and update Loft before the programs that connect to it. [Compatibility](compatibility.md#update-to-the-next-minor-version) has the steps with an example, and says which versions work together.
 
 ## Let Loft update itself
 
@@ -39,7 +39,7 @@ Loft looks for a newer version every five minutes, and at once when you press **
 - **If the new version fails** to start within two minutes, or ends within ten, Loft goes back to the one before. **Settings → Updates** says why.
 - **It needs** about 200 MB in the data folder, and twice the memory until the old server has finished, half an hour at most.
 
-The container stays the same, so its tag no longer says which version runs. **Settings → Updates** does. Replace the image now and then, too: Node.js, `git`, `ssh` and what starts the servers come from it.
+The container stays the same, so its tag no longer says which version runs. **Settings → Updates** does. Replace the image now and then, too: Node.js, `git`, `ssh` and what starts the servers come from it. [How old it may be](compatibility.md#what-works-together).
 
 ## Restart the server
 
@@ -65,6 +65,8 @@ docker pull ghcr.io/tarik02-org/loft:nightly
 docker stop loft && docker rm loft
 docker run …     # as in Install, with the same volumes
 ```
+
+The tag `nightly` is always the newest nightly. For any other version, use the tag of that version in both commands.
 
 [Back up](backup.md) the database first.
 
@@ -121,4 +123,4 @@ WHERE datname = current_database() AND pid <> pg_backend_pid() AND query ILIKE '
 2. Start the image or file of the older version on the same data.
 3. If Loft had updated itself from exactly that version, it continues with the newer one. Delete `versions/chosen.json` in the data folder, and start it again.
 
-A version usually only adds to the database, so the older one can use it. If it took something away, the older version refuses to start and says so. Then [restore a copy](backup.md#restore) from before the update.
+Between stable versions, this is only for [patches of the same minor version](compatibility.md#go-back). A nightly usually only adds to the database, so an older one can use it. If it took something away, the older one refuses to start and says so. Then [restore a copy](backup.md#restore) from before the update.

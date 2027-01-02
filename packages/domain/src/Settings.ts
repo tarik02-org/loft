@@ -42,6 +42,7 @@ export const MOST_WAKES = 1000;
 export const WAKES = { min: 1, max: MOST_WAKES } as const;
 export const SETTLE_DAYS = { min: 0, max: 365 } as const;
 export const FAILOVER_DELAY_SECONDS = { min: 0, max: 3600 } as const;
+export const FAILOVER_WAIT_MINUTES = { min: 0, max: 1440 } as const;
 export const STARTED_AT_ONCE = { min: 1, max: 100 } as const;
 
 export const Unanswered = Schema.Literals(["goOn", "wait"]);
@@ -52,6 +53,11 @@ export const Failover = Schema.Struct({
   profiles: Schema.optionalKey(Schema.UniqueArray(ProfileId.check(Schema.isNonEmpty()))),
   allowHarnessSwitch: Schema.optionalKey(Schema.Boolean),
   maxFailoversPerTurn: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** A limit that lifts within so many minutes is waited for, and nothing is switched. With 0 a backup always takes over. */
+  waitMinutes: Schema.optionalKey(wholeIn(FAILOVER_WAIT_MINUTES)),
+  /** Whether a backup takes over where the model still can't answer after a wait. */
+  switchAfterWait: Schema.optionalKey(Schema.Boolean),
+  /** How long a person can still choose something else, once it is to be switched. */
   delaySeconds: Schema.optionalKey(wholeIn(FAILOVER_DELAY_SECONDS)),
 });
 export type Failover = typeof Failover.Type;
@@ -200,6 +206,8 @@ export const sourceName = ({ kind, name }: Source): string =>
 export interface Layer {
   readonly source: Source;
   readonly settings: PlaceSettings;
+  /** The place that a preset is used in. */
+  readonly at?: Source;
 }
 
 /** A place that has settings. */
@@ -254,11 +262,13 @@ export function layersOf(
     }
 
     const source = { kind: "preset", id, name } as const;
+    const held = places[index];
+    const used = { settings, ...(held === undefined ? {} : { at: held.source }) };
     if (mode === "enforced") {
-      enforced.push({ source: { ...source, enforced: true }, settings });
+      enforced.push({ source: { ...source, enforced: true }, ...used });
     } else {
       const at = defaults.get(index) ?? [];
-      at.push({ source, settings });
+      at.push({ source, ...used });
       defaults.set(index, at);
     }
   }
@@ -346,6 +356,26 @@ function picker<K extends keyof Settings>(layers: ReadonlyArray<Layer>, keys: re
   return { source: from, at };
 }
 
+/** How many sandboxes of a zone or a project may be awake at once. */
+export interface AwakeShare {
+  readonly place: Source;
+  /** The place itself, or a preset that is used there. */
+  readonly source: Source;
+  readonly most: number;
+}
+
+/** Each zone and project has a share of its own, so what one says takes nothing from what another does. */
+const awakeSharesIn = (layers: ReadonlyArray<Layer>): ReadonlyArray<AwakeShare> => {
+  const shares = new Map<string, AwakeShare>();
+  for (const { source, at: place = source, settings } of layers) {
+    const most = settings.machines?.atOnce;
+    if (most !== undefined && place.id !== null && (place.kind === "zone" || place.kind === "project")) {
+      shares.set(place.id, { place, source, most });
+    }
+  }
+  return [...shares.values()];
+};
+
 /** What the layers say together. A new setting is a field above and its rule here. */
 export function resolve(layers: ReadonlyArray<Layer>) {
   const said = <Key extends keyof Settings>(key: Key): ReadonlyArray<Said<NonNullable<Settings[Key]>>> =>
@@ -368,12 +398,16 @@ export function resolve(layers: ReadonlyArray<Layer>) {
     profiles: last("profiles"),
     allowHarnessSwitch: last("allowHarnessSwitch"),
     maxFailoversPerTurn: last("maxFailoversPerTurn"),
+    waitMinutes: last("waitMinutes"),
+    switchAfterWait: last("switchAfterWait"),
     delaySeconds: last("delaySeconds"),
   };
   const failover: Required<Failover> = {
     profiles: failoverFrom.profiles?.value ?? [],
     allowHarnessSwitch: failoverFrom.allowHarnessSwitch?.value ?? false,
     maxFailoversPerTurn: failoverFrom.maxFailoversPerTurn?.value ?? 2,
+    waitMinutes: failoverFrom.waitMinutes?.value ?? 10,
+    switchAfterWait: failoverFrom.switchAfterWait?.value ?? true,
     delaySeconds: failoverFrom.delaySeconds?.value ?? 0,
   };
 
@@ -423,6 +457,7 @@ export function resolve(layers: ReadonlyArray<Layer>) {
   return {
     ...values,
     failoverFrom,
+    awakeShares: awakeSharesIn(layers),
     pickerFrom: { model: model.source, handover: handover.source, settle: settle.source },
     /** The zone that this is in; none for what holds everywhere. */
     zone: layers.find(({ source }) => source.kind === "zone")?.source,
@@ -497,10 +532,10 @@ export const USUALLY_STARTED_AT_ONCE = 5;
 export const startedAtOnceIn = ({ startedAtOnce }: Pick<Resolved, "startedAtOnce">): number =>
   startedAtOnce?.value ?? USUALLY_STARTED_AT_ONCE;
 
-/** What holds for environments that Loft made: each number on its own, a template's before that of any place. */
-export const machineSettings = ({ machines }: Resolved, own: Retention = {}): Required<MachineSettings> => ({
+/** How long environments stay that Loft made: each number on its own, a template's before that of any place. */
+export const machineSettings = ({ machines }: Resolved, own: Retention = {}): Required<Retention> => ({
   ...USUAL,
-  ...Object.fromEntries([...machines].map(([name, { value }]) => [name, value])),
+  ...Object.fromEntries([...machines].flatMap(([name, { value }]) => (name === "atOnce" ? [] : [[name, value]]))),
   ...own,
 });
 

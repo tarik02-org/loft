@@ -64,6 +64,7 @@ function useOwnCommands(projectId: Project["id"]) {
   return useMemo(
     () =>
       commands && {
+        ...commands,
         offer: (...[id, offer]: Parameters<typeof commands.offer>) =>
           commands.offer(id, () => (docks.isShown(projectId) ? offer() : undefined)),
       },

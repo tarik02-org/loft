@@ -56,6 +56,15 @@ export function ThreadCommands() {
     "settings.open": () => {
       openSettings(ALL_SETTINGS);
     },
+    "updates.open": () => {
+      openSettings("updates");
+    },
+    "diagnostics.open": () => {
+      openSettings("diagnostics");
+    },
+    "docs.open": () => {
+      window.open("/docs/", "_blank", "noopener");
+    },
     ...Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`thread.go${index + 1}`, goTo(listed[index])])),
   });
   return current === undefined ? null : <CurrentProject key={current.project.id} branch={current} />;
@@ -70,10 +79,11 @@ function CurrentProject({ branch }: { readonly branch: Branch }) {
   const thread = membersOf(branch).find(({ id }) => id === threadId);
   const changes = useProjectChanges({ ...branch, branch });
   const changesOf = useThreadChanges();
+  const closing = thread?.parent === null ? changesOf(thread, branch).settle : undefined;
   const link = thread === undefined ? projectLink(project.id) : threadLink(thread.id);
-  useCommands({
+  const commands: Parameters<typeof useCommands>[0] = {
     "thread.settle": changes.settle.onSelect,
-    "thread.close": thread?.parent === null ? changesOf(thread, branch).settle.onSelect : undefined,
+    "thread.close": closing?.onSelect,
     "thread.snooze": () => {
       ask({ kind: "snooze", projects: [project] });
     },
@@ -97,6 +107,13 @@ function CurrentProject({ branch }: { readonly branch: Branch }) {
           : { kind: "renameThread", thread },
       );
     },
+  };
+  useCommands(commands, {
+    standings: () => ({
+      "thread.settle": { label: `${changes.settle.label} the ${branch.isProject ? "project" : "thread"}` },
+      "thread.close": closing && { label: `${closing.label} the thread` },
+      "thread.pin": { label: changes.pin.label },
+    }),
   });
   return null;
 }

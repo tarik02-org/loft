@@ -164,6 +164,10 @@ export function describeFact(
           return { title: "Allow a different harness", value: onOrOff(fact.value) };
         case "maxFailoversPerTurn":
           return { title: "Maximum switches per turn", value: String(fact.value) };
+        case "waitMinutes":
+          return { title: "Wait for a limit, minutes", value: String(fact.value) };
+        case "switchAfterWait":
+          return { title: "Switch after waiting", value: onOrOff(fact.value) };
         case "delaySeconds":
           return { title: "Delay before switching, seconds", value: String(fact.value) };
       }

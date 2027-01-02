@@ -123,12 +123,16 @@ export const Machine = Schema.Struct({
 });
 export type Machine = typeof Machine.Type;
 
+/** A person has read what it costs to have one more awake than may be, and wants it. Nothing where an agent asks. */
+const anyway = Schema.optionalKey(Schema.Literal(true));
+
 export const NewMachine = Schema.Struct({
   templateId: TemplateId,
   /** Attached there, and gone with it. Without one it is kept. */
   projectId: Schema.NullOr(ProjectId),
   /** For that thread of the project and its subagents alone. */
   threadId: Schema.optionalKey(ThreadId),
+  anyway,
 });
 export type NewMachine = typeof NewMachine.Type;
 
@@ -138,6 +142,7 @@ export const UpdateMachine = Schema.Struct({
   /** Not `false` for one without a project, which nothing else keeps. */
   kept: Schema.optionalKey(Schema.Boolean),
   heldUntil: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+  anyway,
 });
 export type UpdateMachine = typeof UpdateMachine.Type;
 

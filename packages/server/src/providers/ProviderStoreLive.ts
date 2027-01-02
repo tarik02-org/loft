@@ -3,6 +3,7 @@ import { makeFitting, rows } from "@loft/database/Store";
 import { CredentialRef } from "@loft/domain/Credential";
 import { PROVIDERS } from "@loft/domain/TurnedOff";
 import * as Provider from "@loft/domain/Provider";
+import { TurnLimits } from "@loft/domain/TurnSlot";
 import { Zones } from "@loft/domain/Zones";
 import { together } from "@loft/database/together";
 import { setZones, zonesOf } from "@loft/database/zones";
@@ -42,6 +43,8 @@ const withoutBroken = (one: typeof AnyProvider.Type): ListedProvider => ({
 });
 const Marked = Schema.Struct({ id: Schema.String, mark: Provider.ProviderMark });
 const asMarks = rows(Marked);
+const asLimits = rows(Schema.Struct({ id: Schema.String, limits: TurnLimits }));
+const encodeLimits = Schema.encodeEffect(Schema.fromJsonString(TurnLimits));
 const asZones = rows(Schema.Struct({ id: Schema.String, zones: Zones }));
 const ZONED = { table: "provider_places", id: "provider", named: "provider_zones", whose: "provider" };
 const encodeMark = Schema.encodeEffect(Schema.fromJsonString(Provider.ProviderMark));
@@ -112,6 +115,7 @@ export const makeProviderStore = Effect.fn("makeProviderStore")(function* () {
       yield* sql`DELETE FROM provider_models WHERE provider = ${name}`;
       yield* sql`DELETE FROM provider_marks WHERE provider = ${name}`;
       yield* sql`DELETE FROM provider_places WHERE provider = ${name}`;
+      yield* sql`DELETE FROM provider_limits WHERE provider = ${name}`;
       yield* sql`DELETE FROM turned_off WHERE page = ${PROVIDERS} AND row = ${name}`;
     }, sql.withTransaction),
     sayOfModels: Effect.fn("ProviderStore.sayOfModels")(function* (name, models) {
@@ -158,6 +162,21 @@ export const makeProviderStore = Effect.fn("makeProviderStore")(function* () {
       yield* sql`INSERT INTO provider_places (provider) VALUES (${name}) ON CONFLICT DO NOTHING`;
       yield* Effect.provideService(setZones(ZONED, name, zones), SqlClient.SqlClient, sql);
     }, sql.withTransaction),
+    turnLimits: Effect.map(
+      asLimits(sql`SELECT provider AS id, limits FROM provider_limits`),
+      (all) => new Map(all.map(({ id, limits }) => [id, limits])),
+    ),
+    setTurnLimits: Effect.fn("ProviderStore.setTurnLimits")(function* (name, limits) {
+      if (limits.all === undefined && Object.keys(limits.models).length === 0) {
+        yield* sql`DELETE FROM provider_limits WHERE provider = ${name}`;
+        return;
+      }
+      const json = yield* Effect.orDie(encodeLimits(limits));
+      yield* sql`
+        INSERT INTO provider_limits (provider, limits) VALUES (${name}, ${json}::text::jsonb)
+        ON CONFLICT (provider) DO UPDATE SET limits = excluded.limits
+      `;
+    }),
     forgetTyped: Effect.fn("ProviderStore.forgetTyped")(function* (name, id) {
       yield* sql`DELETE FROM provider_models WHERE provider = ${name} AND model = ${id} AND is_typed`;
     }),

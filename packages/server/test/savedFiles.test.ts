@@ -35,8 +35,6 @@ endMachines();
 // What agents do with files that were sent, and what they save, is in `attachments.test.ts`.
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-/** Machines of several tests are awake at once. */
-const MANY = { machines: { atOnce: 100 } };
 
 /** For a message that is still to be sent. */
 const add = Effect.fnUntraced(function* (name: string, content = name) {
@@ -161,9 +159,9 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a file 
       const states = Effect.forEach([old.id, late.id, kept.id], stateOf);
       yield* attachments.tidy;
       expect(yield* states).toEqual(["Here", "Here", "Here"]);
-      yield* saveSettings({ ...MANY, files: { keepDays: 30 } });
+      yield* saveSettings({ files: { keepDays: 30 } });
       yield* attachments.tidy;
-      yield* saveSettings(MANY);
+      yield* saveSettings({});
       expect(yield* states).toEqual(["Gone", "Here", "Here"]);
       expect(yield* Effect.flip(attachments.open(old.id))).toMatchObject({ _tag: "NotFound" });
       // The conversation speaks of it by that path.
@@ -230,9 +228,9 @@ layer(MachinesHere, { excludeTestServices: true, timeout: "1 minute" })("a link 
       yield* attachments.keep(id);
       const forAnother = yield* attachments.again(other);
       yield* fs.remove(path);
-      yield* saveSettings({ ...MANY, files: { keepDays: 30 } });
+      yield* saveSettings({ files: { keepDays: 30 } });
       yield* attachments.tidy;
-      yield* saveSettings(MANY);
+      yield* saveSettings({});
       // The path that it would have had from the beginning.
       expect(yield* nowOf(id)).toMatchObject({ state: "Here", link: null, path: "/attachments/report.txt" });
       expect([yield* read(id), yield* read(forAnother.id)]).toEqual(["first", "another"]);
@@ -336,13 +334,13 @@ layer(WithCalls, { excludeTestServices: true, timeout: "1 minute" })("a file tha
       expect(yield* show(placeWith(large, "bySize", box))).toEqual([linked, 11 * MB, "/srv/large.log"]);
       expect(yield* show(placeWith(small, "bySize", box), "small.log")).toEqual(["Saved small.log", 5, undefined]);
       expect(yield* show(placeWith(small, "never", box))).toEqual([linked, 5, "/srv/large.log"]);
-      yield* saveSettings({ ...MANY, files: { copyUpToMb: 11 } });
+      yield* saveSettings({ files: { copyUpToMb: 11 } });
       expect(yield* show(placeWith(large, "bySize", box))).toEqual(["Saved large.log", 11 * MB, undefined]);
-      yield* saveSettings({ ...MANY, files: { copyUpToMb: 0 } });
+      yield* saveSettings({ files: { copyUpToMb: 0 } });
       expect(yield* show(placeWith(small, "bySize", box))).toEqual([linked, 5, "/srv/large.log"]);
       expect(yield* show(placeWith(small, "bySize"))).toEqual(["Saved large.log", 5, undefined]);
       expect(yield* show(placeWith(large, "always", box))).toEqual(["Saved large.log", 11 * MB, undefined]);
-      yield* saveSettings(MANY);
+      yield* saveSettings({});
     }),
   );
 });

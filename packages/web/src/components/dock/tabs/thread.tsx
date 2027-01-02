@@ -1,5 +1,6 @@
 import { useIsUnsure } from "@loft/client/connection/connection";
 import { isAwaited } from "@loft/domain/Request";
+import { isAtWork } from "@loft/domain/Thread";
 import { Trouble } from "@loft/ui/Trouble";
 import { Waiting } from "@loft/ui/Waiting";
 import { BotIcon, MessageSquareIcon } from "lucide-react";
@@ -50,7 +51,7 @@ function ThreadTab(props: TabProps) {
     ? "needs you"
     : thread === undefined
       ? false
-      : thread.state === "running"
+      : isAtWork(thread)
         ? !isUnsure && thread.state
         : isNews(all, thread)
           ? thread.state === "failed"

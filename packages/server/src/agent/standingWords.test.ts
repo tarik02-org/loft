@@ -39,6 +39,13 @@ it("says what an agent does and for how long", () => {
   expect(doingLine({ ...working, turn: undefined }, now)).toBeUndefined();
 });
 
+it("says which model it waits for, and until when", () => {
+  const limit: WaitsFor = { _tag: "Limit", name: "north/opus to answer again", since: 0, at: now };
+  const line = 'Waits for "north/opus to answer again", at 1970-01-05T04:00 UTC.';
+  expect(doingLine({ ...working, waits: [event("a"), limit] }, now)).toBe(line);
+  expect(doingLine({ ...working, turn: undefined, waits: [limit] }, now)).toBe(line);
+});
+
 it("says that it waits for the person, and since when it rests and what wakes it", () => {
   expect(doingLine({ ...working, asked: { question: "Which one?" } }, now)).toBe(
     'At work for 12m, waits for the person to answer "Which one?".',

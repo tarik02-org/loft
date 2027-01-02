@@ -24,7 +24,7 @@ Choose environments and folders under the message. You can add one to a running 
 
 A **template** says what a sandbox is made from: an image, processors, memory, a setup script, and the folders to keep. Create templates on the page Environments. They need [a server that runs sandboxes](../server/sandboxes.md).
 
-You can create a sandbox from a thread: press a template in the list of environments below the message. Agents can create one, too: [by themselves on the level Standard](permissions.md#levels), on **Ask first** and **Colleague** after asking you. **Awake at once** in Settings says how many can run together. Loft looks after it:
+You can create a sandbox from a thread: press a template in the list of environments below the message. Agents can create one, too: [by themselves on the level Standard](permissions.md#levels), on **Ask first** and **Colleague** after asking you. How many can be awake together [is set for each server](../server/sandboxes.md#how-many-are-awake). Loft looks after it:
 
 | It is        | When                                              | What is left                              |
 | ------------ | ------------------------------------------------- | ----------------------------------------- |
@@ -35,7 +35,11 @@ You can create a sandbox from a thread: press a template in the list of environm
 
 **If the disk of their server is almost full**, sandboxes are archived earlier than that, [the longest unused first](../server/sandboxes.md#limits-of-a-server). The row of a sandbox says so.
 
-**If too many are awake**, or the server that runs them is away, agents are told why and wait: a line above the message field says for which sandbox. Loft wakes them one after another once there is one again, and whoever asked first comes first. You never wait behind them.
+**If too many are awake** on a server, or it is away, agents are told why and wait: a line above the message field says for which sandbox. Loft wakes them one after another once there is one again, and whoever asked first comes first. Work on another server goes on meanwhile.
+
+You never wait behind them. If there is no room for yours either, Loft says what is in the way, and **Wake anyway** or **Create anyway** has it awake all the same. That isn't offered where you have set the limit on CPU or memory yourself, and never to agents.
+
+**To keep a project or a zone from taking all places**, enter a number for **Sandboxes awake at once** in its settings. It counts the sandboxes of that project or zone, with all projects inside it. It is empty at first, and the limits of the server hold as well.
 
 When you settle a project or its last open thread, unused sandboxes [go to sleep early](../server/sandboxes.md#when-sandboxes-sleep). The next command wakes a sandbox. To keep it, choose **Keep awake** for a while or **Keep for good** in its menu. Change the times in Settings, or in its template.
 

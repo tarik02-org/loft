@@ -10,6 +10,8 @@ The **Back** and **Forward** arrows follow the history of this window. In the de
 
 At the top are the pages of Loft. **Projects**, **Pull requests**, **Issues**, **Environments** and **Connections** are always there, and **Sandboxes**, **Contacts**, **Memory**, **Usage** and **Problems** are behind **Show more**. A number says how many things wait for you, such as a contact suggestion or a memory change to approve. A yellow dot asks for your attention, and a red one means something isn't working. **Show more** shows the signs of the pages folded away.
 
+In **Connections → Add**, search by name or category. For example, type `ssh` to add one host or import several from `~/.ssh/config`.
+
 On a wide screen, **Connections** uses the sidebar for its own pages. Choose **← Loft** to return, or press `Mod+K` to search across Loft.
 
 The ring beside **Usage** fills as you use your quotas. It takes the fullest limit of each provider and shows their average. Point at it to see each one. The ring turns yellow when any limit reaches 80% and red when you reach one.
@@ -108,7 +110,7 @@ Agents can type into the terminals of their own commands, but not where a passwo
 
 Results contain all your words, in any order. The output of commands isn't searched by `Mod+K`, but `Mod+F` finds it.
 
-`Mod+/` lists all keys. Change them in **Settings → Shortcuts**.
+`Mod+/` lists all keys. Change them in **Settings → Shortcuts**. What you need most is also in the menu: under **Loft** at the top of the sidebar, which `F10` opens, or at the top of the screen in the desktop app on a Mac.
 
 ## Glance
 

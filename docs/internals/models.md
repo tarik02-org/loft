@@ -49,13 +49,41 @@ A failure pauses the model for the time the provider said, otherwise for 5, 15, 
 
 With `LOFT_CLUSTER_PORT`, PostgreSQL keeps issues and reservations in `provider_health`. A row lock serializes changes. Reset and the new deadlines of the waiting threads commit together. Only the same thread on the same server can steer a probe. Each reservation has an ID, expires after a minute by the database clock and is renewed every 15 seconds. If the thread changes hands before that minute is up, its successor waits for the outstanding probe instead of treating it as another failure. A late result for an expired reservation cannot change the circuit, though the provider may still receive the request.
 
-With a positive delay, `threads.pending_failover` holds the target, deadline, reset time and attempts. The thread stays running without reserving a model. The runner wakes on thread changes or the deadline, including after a restart. Both the person's choice and the final handoff check the pending ID under the thread lock. Waiting for reset replaces the switch deadline with the original provider's cooldown; resetting in Settings brings it forward. A failed session needs a restart message, whereas a blocked model never took the original message.
+`afterFailure.ts` decides between waiting, a backup and the end. `waitMinutes` says whether a backup takes over, and `delaySeconds` only how long the person can still object, so the two don't contradict each other. Where somebody had set a delay before `waitMinutes` existed, migration 44 set that to 0: their threads still switch. Only a rate limit, a quota and an overload are waited for. Without a time from the provider, the pause of `ProviderHealth` counts. After ten waits in a row without an answer the turn ends, so no thread retries forever. `waits` counts them, and an answer in between starts the count again.
+
+`threads.pending_failover` holds a wait or a countdown: its phase, target, deadline, reset time and attempts. The thread stays running without reserving a model. Without a backup, the target is the model itself (`hasBackup`), because an older server reads the same column and needs one. The runner wakes on thread changes or the deadline, including after a restart.
+
+**Threads that waited for the same model don't all ask at once.** At the reset, the first one probes. The others stay in the waiting phase and look every five seconds whether its probe has an answer. All that were due while no server ran restore the issue as over but unproven, so the same holds after a restart. A reset that the provider told gets another minute, as clocks differ.
+
+**To others the thread waits, though its state is `running`.** `isAtWork` and `modelWaitOf` in `domain` tell the two apart, for the sidebar and for agents. `Waiting` has a `Limit` with the model and the time. If that is more than two hours away, `Subagents.sayLimit` tells whoever asked for an answer, once. Both the person's choice and the final handoff check the pending ID under the thread lock. Waiting for reset replaces the switch deadline with the original provider's cooldown; resetting in Settings brings it forward. Another model for the thread ends the wait, and the turn goes on with that. At the end of a wait, `checkThread` looks again whether the model may still be used there, as settings can change in days. Stopping a thread that waits before it has its first message answers whoever asked: nothing else would. A failed session needs a restart message, whereas a blocked model never took the original message.
 
 A profile's primary model and ordered `targets` come before the place's backup profiles. A model target names its provider exactly. A profile target contributes its primary model and setup, not another pool. `fallbackOf` distinguishes a `next` chain from a pool: a chain can switch profiles or temporarily use a plain model. Explicit `targets` win over `next` at every step. Editing unrelated settings preserves the original fields. Do not convert a chain to a one-element pool: it would lose the return to the original model and the rest of the chain. Without a place list, a bare model can try other named providers.
 
 `Profiles.choose` selects a healthy target at thread creation. `failover` takes the first; `balance` advances a round-robin cursor per profile in the server process. Previews never advance it. The model, harness and setup written to the thread keep the choice across turns and restarts. A switch within a pool keeps the pool's profile ID, so the next failure still checks its targets first. Editing the profile updates its threads as before.
 
 Each field comes from the nearest place that sets it. Only offered, permitted profiles count. Only a switch in an existing thread needs explicit permission to change harnesses and uses the ordinary handoff. Switching to a profile writes the choice itself; a temporary provider route still keeps `threads.instead_of`. A turn that runs out of choices fails with its attempts. Messages that reached no provider stay in the inbox.
+
+## Turns at once
+
+`provider_limits` says how many turns may be at work at a provider, and with single models of it. It belongs to the provider and not to a place, as it guards an account that all places share. `turn_slots` has a row for each turn where a limit may count. `TurnSlot.ts` in `domain` has the rule, and `agent/TurnSlotsLive.ts` keeps the rows.
+
+```text
+threadRuns.tryModel   take: waits    -> works      then the model is reserved and asked
+callBench             a call > 10 s  -> rests      the slot is free for others
+                      its result is there -> waits, as `back` -> works
+the turn ends         the row is gone
+```
+
+- **Nobody waits for a slot that waits for them.** A parent that waits for its subagent, a thread, the person or a long command rests, so that the one it waits for can work, also with a limit of 1. Before its agent hears the result, it takes a slot again. If all are taken, it is the next one in line.
+- **The order:** those that come back, then the person's messages, then agents and automations, each by how long they wait. One that waits for a model that is full holds up none that need another.
+- **All servers count together.** They give slots one after another under an advisory lock. A row counts only while its server has the lease of the thread, so a slot of a server that died is free within 30 seconds. A server that is told to stop keeps the slot of a turn until its step is done, and hands a waiting agent what its call came to at once. One in line keeps the time since when it waits over a restart. But the first one that is taken up again can get a free slot before the others are back.
+- **Subagents** use the same line for their five at once, also where no limit is set.
+- **Questions beside threads don't count.** Titles and approvals are one short request each. An approval also lets a turn go on that has a slot: if it waited, the two could hold each other up.
+- **A model that is paused takes no slot.** The thread waits for the reset first, and then for its turn. It has no slot either while another thread tries the model again, as that one may need it.
+- **Another model for a thread in line** moves it to the line of that one, with the time that it has waited.
+- **Where no provider has a limit, nothing more is asked or written** for a thread that is no subagent: `workOf` says so with what a run reads anyway. A turn that was at work before a limit was set isn't counted until its next run.
+
+`startNow` gives a slot past the limit. Stop takes the row away, and holds the messages that no model had.
 
 ## Questions beside threads
 

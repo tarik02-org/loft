@@ -1,5 +1,7 @@
 import { ask, makeAtomically, orDieAway } from "@loft/database/Store";
+import { modelWaitOf } from "@loft/domain/Thread";
 import type * as Thread from "@loft/domain/Thread";
+import { SUBAGENTS_AT_ONCE } from "@loft/domain/TurnSlot";
 import * as Tool from "@loft/engine/Tool";
 import * as Iso from "@loft/utils/Iso";
 import * as Clock from "effect/Clock";
@@ -29,14 +31,18 @@ import { makeHolds } from "./holds.ts";
 import type { Hold } from "./holds.ts";
 import type { KeptLease } from "./keptLeases.ts";
 import { isTasked } from "./role.ts";
-import { AT_ONCE, Subagents } from "./Subagents.ts";
+import { Subagents } from "./Subagents.ts";
 import { Started, startedOf } from "./starts.ts";
 
+/** So many more of one agent may wait for their turn: this is what one that starts them without end can cost. */
+const MOST_WAITING = 20;
 /** How often an agent that only ended its turn is asked whether it is done, for one thing that it was asked. */
 const MOST_ASKED = 2;
 const GO_ON =
   "Your turn has ended, but another agent still waits for your answer, and Loft knows of nothing to come that this answer waits for. If the work is not done, go on with it now. If it is, or if you cannot go on without something, call `finish` with all that was asked for.";
 const UNSAID = "[It did not say whether it is done.]";
+/** What comes of one that was stopped while it waited to begin. */
+const NOT_BEGUN = { state: "stopped", text: "It was stopped before it began." } as const;
 /** For so long nothing has happened in a thread that waits, and somebody for it. In milliseconds. */
 const TOO_LONG = 2 * 3_600_000;
 
@@ -121,8 +127,10 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
             Effect.gen(function* () {
               const siblings = yield* ask(threadStore.children(parentId));
               const working = siblings.filter((child) => child.state === "running" && child.parent?.callId !== callId);
-              if (working.length >= AT_ONCE) {
-                return yield* Tool.failed(`${AT_ONCE} subagents work already. Wait for one of them.`);
+              if (working.length >= SUBAGENTS_AT_ONCE + MOST_WAITING) {
+                return yield* Tool.failed(
+                  `${SUBAGENTS_AT_ONCE} subagents work already, and ${MOST_WAITING} more wait for their turn. Wait for some of them.`,
+                );
               }
               const isBegun = siblings.some((child) => child.parent?.callId === callId);
               const handed = isBegun ? undefined : yield* take({ forward }, { threadId: parentId, callId });
@@ -142,7 +150,15 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
                 discard: true,
               });
               yield* wake(child.id);
-              return { value: startedOf(child.id), text: `Started subagent ${child.id}`, ...alongOf(handed) };
+              const waits =
+                working.length < SUBAGENTS_AT_ONCE
+                  ? ""
+                  : `. It waits for its turn, as ${SUBAGENTS_AT_ONCE} of your subagents work already. It begins by itself once one of them is done: do not start it again.`;
+              return {
+                value: startedOf(child.id),
+                text: `Started subagent ${child.id}${waits}`,
+                ...alongOf(handed),
+              };
             }),
           );
         }),
@@ -273,20 +289,15 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     return true;
   });
 
-  /** Tells whoever has waited for long what for, once: it may do something about it. */
-  const sayWaiting = Effect.fnUntraced(function* (
-    { id, title, state, parent }: ThreadMeta,
-    items: ReadonlyArray<Thread.Item>,
+  /** Tells whoever asked for an answer what that waits for, once: it may do something about it. */
+  const sayHeldUp = Effect.fnUntraced(function* (
+    { id, title, parent }: Pick<ThreadMeta, "id" | "title" | "parent">,
     unanswered: ReadonlyArray<Unanswered>,
-    holds: (one: Unanswered) => ReadonlyArray<Hold>,
+    holds: (one: Unanswered) => ReadonlyArray<string>,
     guarded: KeptLease["guarded"],
   ) {
-    const since = items.at(-1)?.createdAt;
-    if (state === "running" || since === undefined || (yield* Clock.currentTimeMillis) - since < TOO_LONG) {
-      return;
-    }
     for (const one of unanswered) {
-      const things = holds(one).map((hold) => `“${hold.name}” (since ${Iso.minute(hold.since)} UTC)`);
+      const things = holds(one);
       if (one.isForScript || things.length === 0) {
         continue;
       }
@@ -310,6 +321,35 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
     }
   });
 
+  /** The same for one at rest, once that takes long. */
+  const sayWaiting = Effect.fnUntraced(function* (
+    { id, title, state, parent }: ThreadMeta,
+    items: ReadonlyArray<Thread.Item>,
+    unanswered: ReadonlyArray<Unanswered>,
+    holds: (one: Unanswered) => ReadonlyArray<Hold>,
+    guarded: KeptLease["guarded"],
+  ) {
+    const since = items.at(-1)?.createdAt;
+    if (state === "running" || since === undefined || (yield* Clock.currentTimeMillis) - since < TOO_LONG) {
+      return;
+    }
+    yield* sayHeldUp(
+      { id, title, parent },
+      unanswered,
+      (one) => holds(one).map((hold) => `“${hold.name}” (since ${Iso.minute(hold.since)} UTC)`),
+      guarded,
+    );
+  });
+
+  const sayLimit: Subagents["Service"]["sayLimit"] = Effect.fn("subagents.sayLimit")(function* (thread, guarded) {
+    const wait = modelWaitOf(thread);
+    if (wait === undefined || wait.until === null || wait.until - (yield* Clock.currentTimeMillis) < TOO_LONG) {
+      return;
+    }
+    const thing = `${wait.model} to answer again, at ${Iso.minute(wait.until)} UTC`;
+    yield* sayHeldUp(thread, yield* ask(inbox.unanswered(thread.id)), () => [thing], guarded);
+  });
+
   const stopAll = Effect.fn("subagents.stopAll")(function* (parentId: Thread.ThreadId) {
     const children = yield* ask(threadStore.children(parentId));
     yield* Effect.forEach(
@@ -321,6 +361,12 @@ export const makeSubagents = Effect.fn("makeSubagents")(function* () {
 
   return Subagents.of({
     tools,
+    sayLimit,
+    sayNotBegun: Effect.fn("subagents.sayNotBegun")(function* (thread, guarded) {
+      const due = (yield* ask(inbox.unanswered(thread.id))).filter(({ isDelivered }) => !isDelivered);
+      const { save } = yield* prepareAnswers(thread, due, NOT_BEGUN);
+      yield* Effect.all(yield* guarded(save), { discard: true });
+    }),
     report: Effect.fn("subagents.report")(function* (
       thread: ThreadMeta,
       failed: boolean,

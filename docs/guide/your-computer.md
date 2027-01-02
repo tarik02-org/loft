@@ -66,7 +66,7 @@ At the first start, it asks where Loft should run: [on this computer](../server/
 
 The app shows Loft in a window of its own, with a tray icon, notifications, and `loft://` links. Everything else is as in the browser.
 
-To work side by side, choose **File → New window** (Ctrl+Alt+Shift+N, or ⌘⌥⇧N on a Mac). On Windows and Linux, press Alt to show the menu. Choose the same server to share its sign-in, or another one, including **This computer**. **Open another server…** switches only the current window.
+To work side by side, choose **File → New window** (Ctrl+Alt+Shift+N, or ⌘⌥⇧N on a Mac). On Windows and Linux, the menu is under **Loft**, at the top of the sidebar. Press Alt to open it, also while the sidebar is hidden. Choose the same server to share its sign-in, or another one, including **This computer**. **Open another server…** switches only the current window.
 
 Right-click a word that is underlined as misspelled for suggestions, or to add it to the dictionary. Hold Shift for the system's own menu.
 
@@ -79,7 +79,7 @@ There is a build for Macs with Apple chips and for Windows on x64, with [each ni
 - **macOS** refuses the first start. Open **System Settings → Privacy & Security**, and choose **Open Anyway**.
 - **Windows** says that it protected your PC. Choose **More info**, then **Run anyway**.
 
-The app doesn't update itself. You rarely need a new one, as everything inside the window comes from your server. That is also so for Loft on this computer, which has [its own updates](../server/updates.md#loft-on-your-own-computer).
+The app doesn't update itself. You rarely need [a new one](../server/compatibility.md), as everything inside the window comes from your server. That is also so for Loft on this computer, which has [its own updates](../server/updates.md#loft-on-your-own-computer).
 
 ## The program `loft`
 
@@ -101,7 +101,7 @@ On Windows, the first line is `irm https://loft.example.com/link/windows/login |
 
 ### Update it
 
-`loft update` gets the version that fits your Loft. You can also update a computer from **Environments** or **Settings → Updates**: when it says **Update available**, choose **Update**. Running commands continue. If the new version doesn't start, the old one comes back.
+`loft update` gets the version that fits your Loft, so [update Loft first](../server/compatibility.md). You can also update a computer from **Environments** or **Settings → Updates**: when it says **Update available**, choose **Update**. Running commands continue. If the new version doesn't start, the old one comes back.
 
 If `loft` came with the desktop app or a package manager, update it there.
 

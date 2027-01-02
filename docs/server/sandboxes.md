@@ -110,7 +110,27 @@ To go back to an older image, turn **Follow** off and enter its tag.
 
 For an image in a private registry, add a login to the [keychain](../guide/keychain.md) with the registry as its site, such as `ghcr.io`.
 
-At first, three sandboxes can be awake at once. Change this under **Awake at once** in **Settings → General**.
+## How many are awake
+
+Each server has its own limits, so one that is full keeps nobody from another. What counts is the memory that its sandboxes were given, not what they use at the moment.
+
+Without a number of yours, sandboxes on a Linux server can be awake as long as they have at most three quarters of its memory together, and at least 2 GB stay free for Loft and other programs:
+
+| Memory of the server | For sandboxes | That is, with 4 GB each |
+| -------------------- | ------------- | ----------------------- |
+| **128 GB**           | 96 GB         | 24                      |
+| **32 GB**            | 24 GB         | 6                       |
+| **8 GB**             | 6 GB          | 1                       |
+
+A single sandbox may have more than that while no other one is awake there.
+
+To change this, open the menu of the server's row under **Sandbox providers** and choose **Limits…**. Under **All sandboxes together**, enter how many can be awake, or how much CPU and memory they can have. Those that are awake stay awake.
+
+- **CPU and memory that you enter** hold for everybody.
+- **The number of sandboxes**, and the memory where that field is empty, hold for agents. [You can go past them](../guide/environments.md#sandboxes).
+- **On a Mac or a computer with Windows**, half of the CPUs and memory hold for everybody where you enter nothing.
+
+An agent can't make a sandbox that is awake larger than these limits allow either.
 
 ## Limits of a server
 
@@ -132,11 +152,11 @@ The server's row says when Loft makes room, and when it needs you. You're also n
 
 The program on the server has to be of this version or newer.
 
-On a Mac or a computer with Windows, the same dialog says what all sandboxes may have together. When the drive or that share is almost full, the server's row says so.
+On a Mac or a computer with Windows, the same dialog also says how much of the disk all sandboxes may have together. When the drive or that share is almost full, the server's row says so.
 
 ## Update or remove a server
 
-The program works with newer versions of Loft for as long as both understand each other. **Settings → Updates** says when there is a newer one, and **Update** installs it. If the new one doesn't start, or can't connect within a minute, the one before is back, and the row says why. Sandboxes and the commands in them keep running meanwhile.
+Update the program after Loft itself: [which versions work together](compatibility.md). **Settings → Updates** says when there is a newer one, and **Update** installs it. If the new one doesn't start, or can't connect within a minute, the one before is back, and the row says why. Sandboxes and the commands in them keep running meanwhile.
 
 An older program that can't do that yet, or one that Loft has no signature for, has the command to run on the server there instead.
 

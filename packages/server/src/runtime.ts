@@ -9,6 +9,7 @@ import { AllowOffersLive } from "./access/AllowOffersLive.ts";
 import { ApprovingLive } from "./access/ApprovingLive.ts";
 import { MayAsksLive } from "./access/MayAsksLive.ts";
 import { AgentsLive } from "./agent/AgentsLive.ts";
+import { TurnSlotsLive } from "./agent/TurnSlotsLive.ts";
 import { SaidByHandLive } from "./access/SaidByHandLive.ts";
 import { AttachmentsLive } from "./files/AttachmentsLive.ts";
 import { StoredFilesLive } from "./files/StoredFilesLive.ts";
@@ -186,7 +187,7 @@ export const ServicesLive = (options: ServicesOptions = {}) =>
     Layer.provideMerge(RoomToldLive, NotificationsLive(options.notifications)),
     Layer.provideMerge(OwnThingsLive, UpdatesLive),
   ).pipe(
-    Layer.provideMerge(AgentsLive),
+    Layer.provideMerge(Layer.provideMerge(AgentsLive, TurnSlotsLive)),
     // Before the runner: it goes on at once with threads that need plugins and providers.
     Layer.provideMerge(
       Layer.unwrap(
