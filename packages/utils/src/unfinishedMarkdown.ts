@@ -50,6 +50,20 @@ export function partsOf(text: string): ReadonlyArray<Part> {
   return [...parts, { start, text: text.slice(start) }];
 }
 
+/** Where the line begins that opens a fence which nothing closes: nowhere in a text where each is closed. */
+export function openFenceIn(text: string): number {
+  let fence: string | undefined;
+  let start = 0;
+  let at = 0;
+  for (const line of text.split("\n")) {
+    const after = fenceAfter(fence, line);
+    start = fence === undefined ? at : start;
+    fence = after;
+    at += line.length + 1;
+  }
+  return fence === undefined ? Number.POSITIVE_INFINITY : start;
+}
+
 /** What ends the paragraph before it: a heading, a point of a list, a row of a table, a quote or a fence. */
 const ENDS_BEFORE = /^\s*(?:#{1,6}\s|[-+*]\s|\d{1,9}[.)]\s|\||>|`{3}|~{3})/;
 /** So many lines of code are held back at most, where none of them is empty. */
