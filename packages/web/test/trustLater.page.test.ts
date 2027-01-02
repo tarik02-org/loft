@@ -73,7 +73,7 @@ const fill = async (field: string, text: string) => {
 
 it("says that a new SSH host is added, though it does not answer, and lets a person trust it later", async () => {
   window.history.pushState(null, "", "/connections?section=hosts");
-  await app.press("Connect Host");
+  await app.press("Connect SSH host");
   await fill("[placeholder='web-1']", "harbour");
   await fill("[name=address]", "10.0.0.11");
   await fill("[name=user]", "deploy");

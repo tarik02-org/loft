@@ -51,13 +51,15 @@ In **Connections**, choose your bot under **Chat bots**. On a phone, use **Back*
 - **People & access**: set limits for a kind of person or for one person.
 - **Defaults & setup**: change what applies everywhere and manage the linked account.
 
-Choose a person and a chat in the preview to see which rules apply. Changes to a rule are saved as you make them:
+Open a default rule or an exception to edit it. Use **Add rule** to search the dropdown for someone or a chat without an exception. Choose a name to open the editor. **All known people** and **All known chats** include both. Choose **Default** to remove an override.
+
+The list shows levels for a direct chat with each person, or for a member in each chat. In **Effective result**, change the person or chat to see which rules apply to that pair. The preview includes your edits. Choose **Save** to apply them or **Cancel** to discard them.
 
 | Rule                 | Says                                                                        |
 | -------------------- | --------------------------------------------------------------------------- |
 | **Reads**            | only mentions, everything, everything in batches, or nothing                |
 | **Sends to**         | a new thread for each mention, one thread for the chat, or one you choose   |
-| **Project**          | where new threads are created                                               |
+| **Project**          | where new threads are created; an existing thread keeps its own project     |
 | **Permission level** | how far agents go for them                                                  |
 | **Approvals**        | whether you're asked in your direct chat, in the same chat, or only in Loft |
 | **Can write first**  | which project or thread may write there without being asked                 |
