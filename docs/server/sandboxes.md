@@ -142,7 +142,7 @@ The limits hold for templates, for new sandboxes, and when somebody changes a si
 
 By default, that starts when less than a twentieth of the disk is free, but at least 25 GB and at most 50 GB, and stops at one and a half times as much. On a disk under 125 GB, it starts at a fifth. **Limits…** has both numbers, and turns it off.
 
-To archive a sandbox, Loft has to wake it, and for a moment that takes about as much room again as the sandbox has. So it takes only one that fits, and never two at once. Those whose time is over wait for their turn then, and those that you keep or need soon until there is room again.
+To archive a sandbox, Loft has to wake it, and for a moment that takes about as much room again as the sandbox has. So it takes only one that fits, and never two at once. Those whose time is over wait for their turn then, and those that you keep or need soon until there is room again. Those that you archive yourself wait while Loft makes room, or go one at a time, until there is enough room to wake a few together.
 
 The server's row says when Loft makes room, and when it needs you. You're also notified, once:
 

@@ -579,7 +579,12 @@ impl<L: Library> Machines<L> {
                 removed(std::fs::remove_file(file))?;
                 return Ok(Kept::Disk);
             }
-            Some(Status::Running) => self.library.pause(&name).await?,
+            Some(Status::Running) => {
+                if let Err(problem) = self.library.let_go(&name).await {
+                    eprintln!("{name} didn't let go of its caches: {}", problem.detail);
+                }
+                self.library.pause(&name).await?;
+            }
             Some(Status::Paused) => {}
         }
         let kept = match self.library.save(&name, &file).await {
