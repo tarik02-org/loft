@@ -152,7 +152,7 @@ export function ManyChoices<Value extends string, Several extends boolean>({
           <WhileHere>
             <Combobox.Portal>
               <OpenPopupRegistration />
-              <Combobox.Positioner sideOffset={4} align="start" className="z-[130]">
+              <Combobox.Positioner sideOffset={4} align="start" className="z-50">
                 <Combobox.Popup
                   aria-label={label}
                   className="glass-popup isolate flex max-h-(--available-height) w-[max(var(--anchor-width),--spacing(72))] max-w-(--available-width) flex-col overflow-hidden rounded-lg text-foreground shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] outline-none dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)]"
